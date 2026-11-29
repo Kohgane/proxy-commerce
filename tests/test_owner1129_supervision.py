@@ -298,3 +298,67 @@ def test_measured_sample_or_other_volume_is_dropped_back_to_ledger(monkeypatch):
     assert j["cost_note"].startswith("실측 버림 — 실측 주소가 견본") and "현재가 미확인" in j["cost_note"]
     j2 = SR._judge_row(row, None, {}, [], [], [], {**L, "prev": None})
     assert j2["cost"] is None                                        # 옛 원가도 없으면 원가 모름(지어내지 않음)
+
+
+# ── 4. 아마존 다시 가져오기 — 한 손님 세션 ─────────────────────────────────────
+
+WALL = ('<html><form method="get" action="/errors/validateCaptcha"><input type="hidden" name="amzn" value="A1"/>'
+        '<input type="hidden" name="amzn-r" value="/dp/B0C38WV1F6"/><button>Continue shopping</button></form></html>')
+
+
+class _Resp:
+    def __init__(self, code, text):
+        self.status_code, self.text = code, text
+
+
+class _Sess:
+    def __init__(self, pages):
+        self.pages, self.calls, self.headers = pages, [], {}
+        import requests
+        self.cookies = requests.cookies.RequestsCookieJar()
+
+    def get(self, url, headers=None, timeout=30, allow_redirects=True):
+        self.calls.append(url)
+        if "/gp/bestsellers" in url or "validateCaptcha" in url:
+            self.cookies.set("session-id", "1", domain=".amazon.com")
+            return _Resp(200, "<html>ok</html>")
+        return _Resp(200, self.pages.pop(0))
+
+
+def test_amazon_session_follows_continue_button_then_reads(monkeypatch):
+    from src.collectors import amazon_session as A
+    monkeypatch.setenv("AMAZON_SESSION_FETCH", "1")
+    monkeypatch.delenv("ADAPTER_DRY_RUN", raising=False)
+    monkeypatch.setattr(A, "GAP", (0, 0))
+    monkeypatch.setattr(A.time, "sleep", lambda s: None)
+    page = "<html>" + "x" * 60000 + '<span class="a-offscreen">$43.95</span></html>'
+    s = _Sess([WALL, page])
+    monkeypatch.setattr(A, "_SESS", {"www.amazon.com": s})
+    h = A.fetch("https://www.amazon.com/dp/B0C38WV1F6")
+    assert h == page
+    assert any("validateCaptcha" in u and "amzn=A1" in u for u in s.calls)          # 단추 주소를 한 번 따라감
+    assert A.blocked(WALL) and not A.blocked(page)
+
+
+def test_scraper_falls_back_to_session_only_when_wall(monkeypatch):
+    from src.collectors import universal_scraper as U
+    from src.collectors import amazon_session as A
+    monkeypatch.setenv("AMAZON_SESSION_FETCH", "1")
+    monkeypatch.delenv("ADAPTER_DRY_RUN", raising=False)
+    monkeypatch.setattr(U, "_DRY_RUN", False, raising=False)
+
+    class R:
+        def __init__(self, text):
+            self._t, self.apparent_encoding = text.encode(), "utf-8"
+
+        def raise_for_status(self):
+            pass
+
+        def iter_content(self, chunk_size=0):
+            yield self._t
+    import requests
+    monkeypatch.setattr(requests, "get", lambda *a, **k: R(WALL))
+    monkeypatch.setattr(A, "fetch", lambda url, tries=3: "<html>열림</html>")
+    assert U._fetch_html("https://www.amazon.com/dp/B0C38WV1F6") == "<html>열림</html>"
+    monkeypatch.setattr(requests, "get", lambda *a, **k: R("<html>보통 가게</html>"))
+    assert U._fetch_html("https://shop.example.com/products/a") == "<html>보통 가게</html>"
