@@ -374,3 +374,17 @@ def test_ssaddr_build_advances_census_inline(state, monkeypatch):
     d = A.build("chezgoga", up=up)
     assert d["census"]["state"] == "done" and d["census"]["counts"] == {"SALE": {"11|11": 2}, "SUSPENSION": {"22|22": 2}}
     assert d["verdict"]["suspension"]["src"] == "전수"
+
+
+def test_url_canon_force_refetch_on_canonical_amazon(monkeypatch):
+    from src.services import oneshot_ops as O
+    from src.seller_console import collect_history_store as chs
+    from src.services import amazon_refetch as AR
+    monkeypatch.setattr(chs, "get", lambda iid, **k: {"id": iid, "url": "https://www.amazon.com/dp/B0C38WV1F6", "seller_id": "u1", "extra_json": "{}"})
+    calls = []
+    monkeypatch.setattr(AR, "run", lambda iid, sids=None, **k: calls.append(iid) or {"ok": True, "saved": True, "after": {"images": 7}})
+    iid = "b22f4104" + "0" * 28
+    r = O.url_canon(iid)
+    assert r["changed"] is False and "refetch" not in r and calls == []             # 기본은 그대로(정본이면 안 돌림)
+    r = O.url_canon(iid, force_refetch=True)
+    assert calls == [iid] and r["refetch"]["ok"] and r["refetch"]["reason"] == ""

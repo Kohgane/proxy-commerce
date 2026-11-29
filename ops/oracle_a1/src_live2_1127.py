@@ -81,6 +81,7 @@ BLOCK_STOP = [2]                                                       # 연속 
 CUR2CC = {"USD": "US", "JPY": "JP", "GBP": "GB", "SGD": "SG", "SEK": "SE", "TWD": "TW", "CAD": "CA", "AUD": "AU",
           "CNY": "CN", "HKD": "HK", "CHF": "CH", "DKK": "DK", "NOK": "NO", "KRW": "KR"}
 COOKIE = [""]
+CART = {}                                                              # 가게 → 같은 쿠키로 cart.js가 돌려준 통화
 APP_CUR = {"USD", "EUR", "JPY", "CNY", "KRW"}                         # src/price.py DEFAULT_FX_RATES — 앱이 원화로 바꿀 수 있는 통화
 MKT = [""]                                                          # 429가 끝까지 안 풀린 가게 수 — 2곳이면 이 IP는 Shopify가 막은 것
 
@@ -160,6 +161,7 @@ def shop_catalog(host):
             got = str((c.json() or {}).get("currency") or "") if c.ok else ""
         except Exception:                                              # noqa: BLE001
             got = ""
+        CART[host] = got
         if got == want:
             return cat, want, done, ""
         # 11-29 SHOPCUR1129 탐침(블루호스트 · 가게 6곳 × 쿠키 3): cart_currency를 줬는데 가게가 그 통화를 안 받으면(mungo&maud GBP · liewood EUR)
