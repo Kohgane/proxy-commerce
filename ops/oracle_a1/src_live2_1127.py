@@ -73,6 +73,8 @@ GAP = [2.5]
 _LAST = [0.0]
 STATS = {"요청": 0, "429": 0, "429로 포기": 0}
 BLOCKED = [0]
+SHOP_GAP = [0.0]                                                       # 11-29: 가게 사이 쉼(초) — Shopify가 IP 단위로 막아 가게를 이어 두드리지 않게
+BLOCK_STOP = [2]                                                       # 연속 이만큼 가게가 429면 이 IP는 쉼(나머지는 다음 회차)
 #: 11-28 블루호스트 실측: 쿠키 없으면 가게가 그 IP의 나라 시장(유럽 EUR 등)으로 값을 보인다 — `localization=<나라>` 쿠키로 시장을 고른다.
 #   장부 원가가 그 통화로 적혀 있던 시장(대부분 미국 USD)으로 읽어야 옛 원가와 견줄 수 있고, 관부가세·배송비는 마진 계산이 따로 더한다
 #   (한국 시장 값은 관부가세가 들어간 값일 수 있어 두 번 더해진다). EUR은 나라 하나로 못 정해 가게 기본값.
@@ -262,6 +264,44 @@ def _bh_write(kg, store, done):
     os.replace(dst + ".tmp", dst)
 
 
+def read_amazon(host, url):
+    """아마존 상품 화면 하나 — amz_http(한 손님 세션 · 확인 화면이면 단추 한 번) → offer(화면에 적힌 값·재고만).
+    값 칸이 다른 옵션(ASIN)이면 쓰지 않는다 · 404 = 내려감 · 끝내 막히면 unknown(지어내지 않음)."""
+    try:
+        here = os.path.dirname(os.path.abspath(__file__))
+        sys.path.insert(0, os.path.join(here, ".."))
+        import amz_http
+    except Exception as e:                                             # noqa: BLE001
+        return {"state": "unknown", "why": f"아마존 — amz_http 못 불러옴 {type(e).__name__}"}
+    m = re.search(r"/(?:dp|gp/product)/([A-Z0-9]{10})", url)
+    if not m:
+        return {"state": "unknown", "why": "아마존 — 주소에 ASIN 없음"}
+    asin = m.group(1)
+    S = AMZ.get(host)
+    if S is None:
+        S = AMZ[host] = amz_http.Sess(dom=host)
+    try:
+        h = S.get(f"https://{host}/dp/{asin}") or ""
+    except Exception as e:                                             # noqa: BLE001
+        return {"state": "unknown", "why": f"아마존 열기 실패 {type(e).__name__}"}
+    if S.code == 404:
+        return {"state": "gone", "via": "아마존 화면 404"}
+    if not h:
+        return {"state": "unknown", "why": f"아마존 — 막힘({str(S.last or '')[:40]})"}
+    o = amz_http.offer(h, asin=asin)
+    if o.get("other"):
+        return {"state": "unknown", "why": f"아마존 — 값 칸이 다른 옵션({o['other']})"}
+    if o.get("p") and o.get("cur"):
+        return {"cost": float(o["p"]), "currency": o["cur"], "state": "ok" if o.get("ok") else "soldout",
+                "via": f"아마존 화면(offer · {o.get('av') or '재고 문구 없음'})"}
+    if re.search(r"unavailable|out of stock", str(o.get("av") or ""), re.I):
+        return {"state": "soldout", "via": f"아마존 화면({o.get('av')})"}
+    return {"state": "unknown", "why": f"아마존 — 값 못 읽음({o.get('av') or '값 칸 없음'})"}
+
+
+AMZ = {}
+
+
 def rowkey(r):
     return str(r.get("channel_no") or r.get("origin_no") or r.get("code") or "")
 
@@ -295,6 +335,10 @@ def main(argv):
     max_min = float(argv[argv.index("--max-min") + 1]) if "--max-min" in argv else 100.0
     if "--gap" in argv:
         GAP[0] = float(argv[argv.index("--gap") + 1])
+    if "--shop-gap" in argv:
+        SHOP_GAP[0] = float(argv[argv.index("--shop-gap") + 1])
+    if "--block-stop" in argv:
+        BLOCK_STOP[0] = int(argv[argv.index("--block-stop") + 1])
     t0 = time.time()
     kg = os.environ.get("KG_HOME") or os.path.expanduser("~")
     os.makedirs(os.path.join(kg, "ora_state"), exist_ok=True)
@@ -303,7 +347,15 @@ def main(argv):
         ck = json.load(open(ck_path))
     except Exception:                                                  # noqa: BLE001
         ck = {}
-    if ck.get("day") != TODAY or "--fresh" in argv:
+    retry = "--retry-unknown" in argv
+    if retry and ck.get("rows"):
+        # 11-29 감독 5: 어제 잰 줄은 그 날짜로 두고(장부에 날짜 그대로) 못 잰 줄(아마존·Shopify 429·403…)만 다시
+        for v in ck["rows"].values():
+            v.setdefault("day", ck.get("day") or TODAY)
+        ck["rows"] = {k: v for k, v in ck["rows"].items() if v.get("state") in ("ok", "soldout", "gone")}
+        ck["day"] = TODAY
+        print("못 잰 줄만 다시 — 어제 잰 줄", len(ck["rows"]), "줄은 그대로(날짜 유지)")
+    elif ck.get("day") != TODAY or "--fresh" in argv:
         ck = {"day": TODAY, "rows": {}}
     done = ck["rows"]
     for k in [k for k, v in done.items() if "429" in str(v.get("why") or "")]:
@@ -346,26 +398,39 @@ def main(argv):
             stopped = f"{max_min:.0f}분 넘음 — 가게 {len(by_host) - hi}곳 남김"
             break
         if "amazon." in host:
+            # 11-29 감독 5: 이미 있는 아마존 수집 길(amz_http 한 손님 세션 · offer = 화면에 적힌 값만)로 가격·재고만 — 막히면 「실측 못 함」
             for r in left:
-                done[rowkey(r)] = {"state": "unknown", "why": "아마존 — 서버 실측 막힘"}
+                done[rowkey(r)] = read_amazon(host, r["url"])
+            n_ok = sum(1 for r in left if done[rowkey(r)].get("state") in ("ok", "soldout", "gone"))
+            print(f"  {host}: 아마존 {len(left)}줄 · 읽음 {n_ok} · 막힘·못 읽음 {len(left) - n_ok}")
+            json.dump(ck, open(ck_path + ".tmp", "w"), ensure_ascii=False)
+            os.replace(ck_path + ".tmp", ck_path)
+            if "--bh" in argv:
+                _bh_write(kg, store, done)
             continue
         try:
             shop = [r for r in left if "/products/" in r["url"]]
             other = [r for r in left if "/products/" not in r["url"]]
-            if shop and BLOCKED[0] >= 2:
+            # 11-29 감독 5: 한 가게가 429여도 다른 가게는 계속 — 가게 사이 간격을 벌리고(--shop-gap) 그 가게만 다음 회차.
+            #   연속 BLOCK_STOP곳이 다 429면 그때만 이 IP를 쉬게 한다(예전엔 2곳이면 나머지 전부 건너뜀).
+            if shop and BLOCKED[0] >= BLOCK_STOP[0]:
                 for r in shop:
-                    done.setdefault(rowkey(r), {"state": "unknown", "why": "Shopify 429 — 이 IP 막힘(건너뜀)"})
-                print(f"  {host}: {len(shop)}줄 건너뜀(이 IP가 Shopify에 막힘)")
+                    done.setdefault(rowkey(r), {"state": "unknown", "why": "Shopify 429 — 이 IP 연속 막힘(다음 회차)"})
+                print(f"  {host}: {len(shop)}줄 다음 회차(연속 {BLOCKED[0]}곳 429)")
                 shop = []
             if shop:
+                if SHOP_GAP[0] > 0:
+                    time.sleep(SHOP_GAP[0])
                 cat, cur, complete, why = shop_catalog(host)
-                if cat is None and "429" in why:                       # 목록부터 429로 막힘 → 상품마다 다시 두드리지 않는다
+                if cat is None and "429" in why:                       # 목록부터 429로 막힘 → 상품마다 다시 두드리지 않는다 · 그 가게만 다음 회차
                     BLOCKED[0] += 1
                     for r in shop:
-                        done.setdefault(rowkey(r), {"state": "unknown", "why": "Shopify 429 — 이 IP 막힘"})
-                    print(f"  {host}: {len(shop)}줄 — 목록 429(막힘 {BLOCKED[0]}곳째)")
+                        done.setdefault(rowkey(r), {"state": "unknown", "why": "Shopify 429 — 이 가게 다음 회차"})
+                    print(f"  {host}: {len(shop)}줄 — 목록 429(연속 {BLOCKED[0]}곳째 · 이 가게만 다음 회차)")
                     shop = []
                     cat = {}
+                elif cat is not None:
+                    BLOCKED[0] = 0
                 miss = []
                 for r in shop:
                     h = handle_of(r["url"])
@@ -393,6 +458,8 @@ def main(argv):
         os.replace(ck_path + ".tmp", ck_path)
         if "--bh" in argv:
             _bh_write(kg, store, done)
+    for v in done.values():
+        v.setdefault("day", TODAY)                                     # 오늘 읽은 줄 = 오늘 날짜(어제 줄은 위에서 그 날짜)
     tally, why = {}, {}
     out = []
     for r in todo:
@@ -406,7 +473,7 @@ def main(argv):
             why[got.get("why")] = why.get(got.get("why"), 0) + 1
             continue
         row = {k: r[k] for k in ("channel_no", "origin_no", "code") if r.get(k)}
-        row.update(url=r["url"], updated=TODAY, src_state=st, via=got.get("via") or got.get("why") or "")
+        row.update(url=r["url"], updated=got.get("day") or TODAY, src_state=st, via=got.get("via") or got.get("why") or "")
         if got.get("cost") and str(got.get("currency") or "").upper() not in APP_CUR:
             # 11-28: 앱 마진 계산이 아는 통화(USD·EUR·JPY·CNY·KRW)만 원가로 — 그 밖(SGD·HKD·TWD·SEK·GBP…)은 원가를 싣지 않고
             #   재고 상태만(품절·내려감은 그대로 뺌) · 원가는 옛 장부 값(「현재가 미확인」)으로 남는다.

@@ -203,6 +203,12 @@ def find(idx: Dict[str, Dict], row: Dict) -> Optional[Dict]:
         for k in ("url", "vault_reason", "vault_job", "cp_sold", "src_state", "updated"):
             if not best.get(k) and h.get(k):
                 best[k] = h[k]
+    # 오너 11-29 감독 3: 실측 원가가 옛 장부 원가와 너무 다르면(가격비 0.5~2 밖) 「실측 가격 이상」으로 빼게 — 옛 원가를 곁에 둔다
+    if best.get("cost") and _base_src(best.get("src")) in ("소싱처 실측", "품번 일치"):
+        for h in hits[1:]:
+            if h.get("cost") and _base_src(h.get("src")) not in ("소싱처 실측", "품번 일치", OWNER_SRC, "이름 일치"):
+                best["prev"] = {"cost": h["cost"], "currency": h.get("currency", ""), "src": h.get("src", ""), "updated": h.get("updated", "")}
+                break
     return best
 
 

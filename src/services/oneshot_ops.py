@@ -942,6 +942,17 @@ def _undiscard(item_id: str, why: str) -> Dict:
     return {"ok": ok, "why": "" if ok else "버린 기록이 없거나 저장하지 못했어요", "was": prev}
 
 
+def refetch_summary(got: Dict) -> Dict:
+    """「다시 가져오기」 결과 요약 — `reason`(실패 사유) 칸이 늘 있다(성공이면 빈 글자 · 실패인데 사유가 없으면 그렇다고)."""
+    g = got or {}
+    out = {k: g.get(k) for k in ("ok", "error", "reason", "saved", "before", "after", "sku_fill") if k in g}
+    if g.get("ok"):
+        out["reason"] = ""
+    elif not out.get("reason"):
+        out["reason"] = str(g.get("error") or ("저장 못 함(행 쓰기 실패)" if g.get("saved") is False else "사유 원문 없음"))
+    return out
+
+
 def url_canon(item_id: str, *, refetch: bool = True) -> Dict:
     """오너 11-28 감독 5(오너 확인됨): 짧은 링크(a.co 등)로 저장된 소싱처 주소를 정본 주소로 고쳐 쓴다 — 원래 주소는 `raw_url`에 보존(되돌릴 수 있게).
     `refetch`면 이어서 서버 「다시 가져오기」(아마존 — 사진·옵션가). 마켓 전송 0(스스 「사진 다시 보내기」는 오너 탭 그대로).
@@ -972,9 +983,9 @@ def url_canon(item_id: str, *, refetch: bool = True) -> Dict:
         try:
             from src.services import amazon_refetch as _ar
             got = _ar.run(iid, {sid} if sid else None)
-            out["refetch"] = {k: got.get(k) for k in ("ok", "error", "reason", "saved", "after") if k in got}   # 11-28: 실패 사유(reason)를 결과에 — 처음엔 빠져 4건 사유를 진단으로 다시 봐야 했다
+            out["refetch"] = refetch_summary(got)   # 11-28·29: 실패 사유 칸을 **항상** — 처음엔 빠져 4건 사유를 진단으로 다시 봐야 했다
         except Exception as exc:                                   # noqa: BLE001 — 주소는 고쳤다(다시 가져오기만 실패)
-            out["refetch"] = {"ok": False, "error": f"{type(exc).__name__}: {str(exc)[:120]}"}
+            out["refetch"] = {"ok": False, "error": f"{type(exc).__name__}: {str(exc)[:120]}", "reason": f"{type(exc).__name__}: {str(exc)[:120]}"}
     try:
         it2 = chs.get(iid) or {}
         ex = json.loads(it2.get("extra_json") or "{}") or {}
