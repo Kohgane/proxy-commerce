@@ -12,6 +12,7 @@
 from __future__ import annotations
 
 import json
+import re
 import logging
 from typing import Any, Dict, List
 
@@ -102,7 +103,15 @@ def store_audit(channel_nos=()) -> Dict[str, Any]:
 def item_audit(market_no: str) -> Dict[str, Any]:
     from src.db import collect_history_pg as P
     from src.services import coupang_image_check as C
-    rows = P.find_by_text(market_no, limit=3)
+    rows = P.find_by_text(market_no, limit=3) if market_no.isdigit() else []
+    if not rows and re.fullmatch(r"[0-9a-f-]{8,36}", market_no or ""):
+        # 오너 11-29 감독 4: 수집 행 id(앞 8자리 이상)로도 — 아마존 짧은 링크 4행은 행 id로만 안다
+        from src.seller_console import collect_history_store as chs
+        it = chs.get(market_no) if len(market_no) >= 32 else None
+        if it is None:
+            hits = [x for x in (chs.list_items(days=365, lean=True) or []) if str(x.get("id") or "").startswith(market_no)]
+            it = chs.get(str(hits[0]["id"])) if len(hits) == 1 else None
+        rows = [it] if it else []
     out = []
     for r in rows:
         try:
@@ -119,7 +128,14 @@ def item_audit(market_no: str) -> Dict[str, Any]:
                     "mode": ex.get("mode") or "", "enrich_state": ex.get("enrich_state") or "",
                     "images_stored": len(ex.get("images_stored") or []), "detail_images": len(ex.get("detail_images") or []),
                     "rep_image": ex.get("rep_image") or "", "images": imgs, "title": r.get("title"),
-                    "skus": len(ex.get("skus") or []), "options": [o.get("name") for o in (ex.get("options") or []) if isinstance(o, dict)]})
+                    "skus": len(ex.get("skus") or []), "options": [o.get("name") for o in (ex.get("options") or []) if isinstance(o, dict)],
+                    # 오너 11-29 감독 4: 「다시 가져오기」 결과 원문(실패 사유 칸) · 옵션별 가격 · 등록된 마켓
+                    "amazon_refetch": ex.get("amazon_refetch") or {}, "sku_fill": ex.get("sku_fill") or {},
+                    "sku_prices": [{"opt": s.get("options") or s.get("name") or s.get("values"), "price": s.get("price"), "asin": s.get("asin")}
+                                   for s in (ex.get("skus") or [])[:12] if isinstance(s, dict)],
+                    "sku_missing": len(ex.get("sku_missing") or []), "price": ex.get("price"), "currency": ex.get("currency"),
+                    "uploaded": [{"market": u.get("market"), "product_no": u.get("product_no") or u.get("id")} for u in (ex.get("uploaded") or [])
+                                 if isinstance(u, dict)][:6], "photo_resent": ex.get("photo_resent") or []})
     return {"market_no": market_no, "rows": out}
 
 

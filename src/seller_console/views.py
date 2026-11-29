@@ -5365,8 +5365,10 @@ def admin_smartstore_relist():
             # 오너 11-27 02:07 ②: 줄에 세우고 바로 시작 — 일꾼이 새로 떠도 10분 틱·부팅이 저장한 쪽부터 잇는다(처음부터 다시 안 함)
             out = SR.start_build(store, by_uid=_uid)
             return jsonify(out)
-        if act == "run":
-            out = SR.start(store, int(body.get("confirm") or -1), by=str(session.get("email") or session.get("user_id") or ""), by_uid=_uid)
+        if act in ("run", "probe"):
+            # 오너 11-29 감독 2: 「probe」 = 권한 승인 뒤 1건만 시험(잠금이 풀리는 유일한 길 · 오너 탭)
+            out = SR.start(store, int(body.get("confirm") or -1), by=str(session.get("email") or session.get("user_id") or ""), by_uid=_uid,
+                           probe=(act == "probe"))
             return jsonify(out), (200 if out.get("ok") else 409)
         if act == "stop":
             return jsonify({"ok": SR.stop(store)})
@@ -5395,7 +5397,8 @@ def admin_smartstore_relist():
                         headers={"Content-Disposition": f"attachment; filename=relist_{store}_{str(p.get('at') or '')[:10]}.csv"})
     data = {"store": store, "label": R.store_label(store), "can_run": store in SR.RUN_STORES,
             "plan": {k: v for k, v in p.items() if k != "rows"}, "run": __import__("src.services.durable_job", fromlist=["status"]).status(SR._RUN_KEY.format(store)),
-            "build": SR.build_state(store), "why_zero": SR.why_zero(p),
+            "build": SR.build_state(store), "why_zero": SR.why_zero(p), "auth": SR.authority(store),
+            "policy_on": SR.policy_on(p.get("rows") or []),
             "ledger": __import__("src.services.relist_ledger", fromlist=["summary"]).summary(store)}
     if not _wants_html():
         return jsonify({"ok": True, **data, "rows": (p.get("rows") or [])[:2000]})

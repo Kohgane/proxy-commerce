@@ -612,5 +612,33 @@
       "오스프리",
       "카멜백"
     ]
-  }
+  },
+  "brand_context_doc": "오너 11-29 감독 3: 브랜드 이름이 상품명에 「짧은 이름」으로만 나오는 경우(MEMO Paris → 「MEMO Odéon 30ml」) — 짧은 낱말이 단독으로 있고 같은 줄(상품명·네이버 카테고리)에 그 브랜드 품목 단서(향수: ml·EDP·Eau de Parfum·오 드 퍼퓸…)가 있을 때만 그 브랜드로 본다. 「메모지」「Memo Pad」처럼 단서가 없으면 아님. 등록 사전검증·판매 재개 공용(`risk_gate.blacklist_words`).",
+  "brand_context": [
+    {
+      "brand": [
+        "Memo Paris",
+        "memoparis",
+        "메모파리"
+      ],
+      "word": [
+        "memo",
+        "메모"
+      ],
+      "cue": [
+        "ml",
+        "edp",
+        "edt",
+        "eau de parfum",
+        "eau de toilette",
+        "parfum",
+        "perfume",
+        "fragrance",
+        "오 드 퍼퓸",
+        "오드퍼퓸",
+        "퍼퓸",
+        "향수"
+      ]
+    }
+  ]
 }

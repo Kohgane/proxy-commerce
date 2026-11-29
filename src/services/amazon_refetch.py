@@ -92,6 +92,8 @@ def run(item_id: str, seller_ids: Optional[set] = None, *, fetch=None, fetch_htm
     logger.info("[아마존 다시 가져오기] item=%s ok=%s 전=%s 후=%s 저장=%s", item_id, rec["ok"], before, rec["after"], ok)
     if ok and ex.get("amazon_variants") and fill_children:
         rec["sku_fill"] = fill_skus(item_id, seller_ids, fetch_html=fetch_html)
+    if rec["ok"] and not ok:
+        rec["reason"] = "읽었는데 행에 저장하지 못했어요(저장 실패)"
     return {"ok": ok and rec["ok"], "saved": ok, **rec}
 
 

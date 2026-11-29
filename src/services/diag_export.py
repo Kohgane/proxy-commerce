@@ -23,7 +23,7 @@ from typing import Any, Dict, Optional
 logger = logging.getLogger(__name__)
 
 SNAP_PREFIX = "diag:snap:"
-NAMES = ("restarts", "sources", "relist", "reenrich", "stores", "item", "prevalidate", "jobs", "blacklist", "taobao")
+NAMES = ("restarts", "sources", "relist", "reenrich", "stores", "item", "prevalidate", "jobs", "blacklist", "taobao", "ssaddr")
 MAX_BYTES = 400_000
 
 #: 이름째 지우는 칸(대소문자 무시 · 부분 일치) — 주문·배송·개인 연락처
@@ -136,7 +136,46 @@ def _relist(arg: str) -> Dict:
             "skip20": skip20, "brand_rows": brand_rows, "code_kinds": dict(kinds), "modified_top": mods,
             "why_zero": SR.why_zero(p),
             "on_head": [{f: x.get(f) for f in keep} for x in rows if x.get("action") == "on"][:20],
-            "build": SR.build_state(store), "run": {k: v for k, v in DJ.status(SR._RUN_KEY.format(store)).items() if k != "targets"}}
+            "build": SR.build_state(store), "run": _run_brief(DJ.status(SR._RUN_KEY.format(store))),
+            # 오너 11-29 감독 2·3: 판매 재개 잠금 · 켤 것 중 품목 주의(향수·화장품·건강식품) · 실측 가격 이상 · 금지 브랜드 줄(MEMO 등)
+            "auth": SR.authority(store), "policy_on": SR.policy_on(rows),
+            "price_odd": [{f: x.get(f) for f in keep3} for x in rows if "price_odd" in (x.get("exclude") or [])][:40],
+            "memo_rows": [{f: x.get(f) for f in keep3} for x in rows if "memo" in str(x.get("name") or "").lower()
+                          or "메모" in str(x.get("name") or "")][:20],
+            # 오너 11-29 감독 5: 켤 것 중 현재가 미확인 줄 — 소싱처 갈래별(아마존 · Shopify 가게 · 요시다카반 · 그 밖)
+            "on_unmeasured_by_src": _src_groups([x for x in ons if not x.get("cost_live")])}
+
+
+def _src_group(url: str) -> str:
+    u = str(url or "").lower()
+    if "amazon." in u:
+        return "아마존"
+    if "yoshidakaban" in u:
+        return "요시다카반"
+    if "/products/" in u:
+        return "Shopify 가게"
+    return "그 밖" if u.startswith("http") else "주소 없음"
+
+
+def _src_groups(rows) -> Dict:
+    from collections import Counter as _C
+    from urllib.parse import urlparse as _u
+    g = _C(_src_group(x.get("src_url")) for x in rows)
+    hosts = _C((_u(str(x.get("src_url") or "")).hostname or "") for x in rows if _src_group(x.get("src_url")) == "Shopify 가게")
+    return {"n": len(rows), "by": dict(g), "shopify_hosts": dict(hosts.most_common(30))}
+
+
+def _run_brief(st: Dict) -> Dict:
+    """판매 재개 기록 — 대상 목록은 빼고, 끝낸 줄은 사유 코드별 수 + 앞 5줄 원문만(크기)."""
+    from collections import Counter as _C
+    done = st.get("done") or []
+    out = {k: v for k, v in st.items() if k not in ("targets", "done")}
+    out["done_n"] = len(done)
+    out["ok_n"] = sum(1 for d in done if d.get("ok"))
+    from src.services.smartstore_relist import reason_code
+    out["fail_by_code"] = dict(_C(d.get("code") or reason_code(d.get("raw")) for d in done if not d.get("ok")))
+    out["fail_head"] = [{"channel_no": d.get("channel_no"), "raw": str(d.get("raw") or "")[:300]} for d in done if not d.get("ok")][:5]
+    return out
 
 
 def _reenrich(arg: str) -> Dict:
@@ -154,8 +193,9 @@ def _stores(arg: str) -> Dict:
 
 
 def _item(arg: str) -> Dict:
+    """`arg` = 마켓 상품번호(글자 검색) 또는 수집 행 id 앞 8자리 이상(오너 11-29 감독 4 — 아마존 4행은 행 id로만 안다)."""
     from src.services.admin_diag import item_audit, item_verdict
-    d = item_audit(str(arg or "")[:20])
+    d = item_audit(str(arg or "")[:36])
     return {**d, "verdict": item_verdict(d)}
 
 
@@ -221,8 +261,20 @@ def _taobao_diag(arg: str) -> Dict:
     return {"via": via, "rows": out}
 
 
+def _ssaddr(arg: str) -> Dict:
+    """오너 11-29 감독 1 — 스토어 주소록(id·이름·국내/해외 구분) · 판매중 3·판매중지 3 배송 칸 · 출고지 전수 분포(긴 작업).
+    네이버 **조회만** · 주소 글자·전화는 싣지 않는다. arg = 스토어(chezgoga · gocosmos)."""
+    from src.seller_console import smartstore_routing as R
+    from src.services import ss_address_audit as A
+    store = (arg or "chezgoga").strip()
+    if store not in R.STORES:
+        return {"error": f"그런 스토어가 없어요: {store[:20]}"}
+    return A.build(store)
+
+
 _BUILDERS = {"restarts": _restarts, "sources": _sources, "relist": _relist, "reenrich": _reenrich, "stores": _stores,
-             "item": _item, "prevalidate": _prevalidate, "jobs": _jobs, "blacklist": _blacklist_diag, "taobao": _taobao_diag}
+             "item": _item, "prevalidate": _prevalidate, "jobs": _jobs, "blacklist": _blacklist_diag, "taobao": _taobao_diag,
+             "ssaddr": _ssaddr}
 
 
 def build(name: str, arg: str = "") -> Dict:

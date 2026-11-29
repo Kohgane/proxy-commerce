@@ -354,7 +354,7 @@ def test_live_source_price_wins_and_soldout_skips(state, monkeypatch):
     """오너 11-27 15:18 0-3: 소싱처 현재가(실측)가 옛 장부 원가보다 먼저 · 출처 「소싱처 실측(날짜)」 · 품절이면 사유로 뺌."""
     SR = _env(monkeypatch)
     from src.services import relist_ledger as RL
-    RL.load_part("chezgoga", 1, 1, "sourcing_map", [{"code": "CP-15000000001", "cost": "400", "currency": "USD"},
+    RL.load_part("chezgoga", 1, 1, "sourcing_map", [{"code": "CP-15000000001", "cost": "45", "currency": "USD"},
                                                     {"code": "CP-15000000002", "cost": "40", "currency": "USD"}])
     RL.load_part("chezgoga", 1, 1, "source_live", [
         {"code": "CP-15000000001", "cost": "42", "currency": "USD", "updated": "2026-11-27", "src_state": "ok", "via": "shopify .js"},

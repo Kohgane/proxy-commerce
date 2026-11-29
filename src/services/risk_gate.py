@@ -474,13 +474,37 @@ def active_blacklist() -> List[str]:
     return [t for t in _blacklist() if str(t).strip().lower() not in allow]
 
 
-def blacklist_words(text: str, words=None) -> List[str]:
-    """글 속 금지 브랜드 낱말(호환 액세서리 자리·다른 낱말의 일부는 뺌) — 등록 사전검증·판매 재개 공용."""
+def blacklist_words(text: str, words=None, context: str = "") -> List[str]:
+    """글 속 금지 브랜드 낱말(호환 액세서리 자리·다른 낱말의 일부는 뺌) — 등록 사전검증·판매 재개 공용.
+    오너 11-29 감독 3: 짧은 이름으로만 쓰인 브랜드(「MEMO Odéon 30ml」 → Memo Paris)도 — `context_brands`(단서 있을 때만)."""
     words = list(words) if words is not None else active_blacklist()
     out = []
     for w in words:
         if _pat(w, False).search(str(text or "")) and not not_brand_here(text, w):
             out.append(w)
+    for b in context_brands(text, words, context=context):
+        if b not in out:
+            out.append(b)
+    return out
+
+
+def context_brands(text: str, words=None, context: str = "") -> List[str]:
+    """`risk_tokens.json brand_context` — 짧은 낱말(「memo」)이 단독으로 있고 같은 줄(글 + 카테고리)에 품목 단서(ml·EDP·향수…)가 있으면
+    그 브랜드(지금 막는 목록에 있을 때만 · 목록의 그 낱말 그대로 돌려준다). 단서가 없으면 아님(「메모지」「Memo Pad」)."""
+    words = list(words) if words is not None else active_blacklist()
+    low = {str(w).strip().lower(): w for w in words}
+    t = str(text or "")
+    tl = (t + " " + str(context or "")).lower()
+    out = []
+    for rule in tokens().get("brand_context") or []:
+        hit = next((low[b.lower()] for b in rule.get("brand") or [] if b.lower() in low), None)
+        if not hit:
+            continue
+        if not any(re.search(r"(?<![0-9A-Za-z가-힣])" + re.escape(w) + r"(?![0-9A-Za-z가-힣])", t, re.I) for w in rule.get("word") or []):
+            continue
+        if any(re.search(r"(?<![a-z])" + re.escape(c.lower()) + r"(?![a-z])", tl) or (c.lower() == "ml" and re.search(r"\d\s*ml\b", tl))
+               for c in rule.get("cue") or []):
+            out.append(hit)
     return out
 
 
@@ -616,6 +640,17 @@ def scan(extra: dict, *, pending_images: int = 0, owner=None, pending_eta_sec: i
                     raw.append(n)
             h["why"] = "등록 금지 브랜드 목록에 있는 이름 — 걸린 낱말: " + " · ".join(f"「{f}」" for f in list(dict.fromkeys(raw))[:6])
             hits.append(h)
+    # 오너 11-29 감독 3: 짧은 이름만 쓴 브랜드(「MEMO Odéon 30ml」 = Memo Paris) — 판매 재개와 같은 `context_brands`
+    if not any(h.get("key") == "blacklist" for h in hits):
+        _cb = context_brands(_ttl, active_blacklist(), context=" ".join(str(v or "") for v in where_text.values()))
+        if _cb:
+            _words = [w for r in tokens().get("brand_context") or [] if any(b.lower() == _cb[0].lower() for b in r.get("brand") or [])
+                      for w in r.get("word") or []]
+            h = _hit("blacklist", "브랜드 블랙리스트", "브랜드 블랙리스트", "hold", _words or _cb, False, {"상품명": _ttl}, [],
+                     "등록 금지 브랜드 목록에 있는 이름")
+            if h:
+                h["why"] = f"등록 금지 브랜드 「{_cb[0]}」 — 상품명의 짧은 이름 + 향수 단서로 그 브랜드로 봤어요"
+                hits.append(h)
     # Y11O-2(오너): 품목 주의(src/uploaders/item_caution.json) — 항공 운송 제한 품목(향수·캔들·레이저포인터…) = 주의(막지 않음)
     for it in _item_cautions():
         if it.get("label") in allow:
