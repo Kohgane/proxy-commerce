@@ -362,3 +362,15 @@ def test_scraper_falls_back_to_session_only_when_wall(monkeypatch):
     assert U._fetch_html("https://www.amazon.com/dp/B0C38WV1F6") == "<html>열림</html>"
     monkeypatch.setattr(requests, "get", lambda *a, **k: R("<html>보통 가게</html>"))
     assert U._fetch_html("https://shop.example.com/products/a") == "<html>보통 가게</html>"
+
+
+def test_ssaddr_build_advances_census_inline(state, monkeypatch):
+    """운영 11-29: 띄운 집계가 「목록 읽는 중」에 멈춤 — 진단을 부를 때마다 그 자리에서도 잇는다."""
+    from src.services import ss_address_audit as A
+    from src.utils import bg_job
+    monkeypatch.setattr(bg_job, "start", lambda name, fn: (False, {}))              # 서버 스레드가 못 도는 경우
+    up = _FakeNaver()
+    monkeypatch.setattr(A, "_up", lambda store: up)
+    d = A.build("chezgoga", up=up)
+    assert d["census"]["state"] == "done" and d["census"]["counts"] == {"SALE": {"11|11": 2}, "SUSPENSION": {"22|22": 2}}
+    assert d["verdict"]["suspension"]["src"] == "전수"
