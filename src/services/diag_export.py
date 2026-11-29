@@ -173,7 +173,8 @@ def _run_brief(st: Dict) -> Dict:
     out["done_n"] = len(done)
     out["ok_n"] = sum(1 for d in done if d.get("ok"))
     from src.services.smartstore_relist import reason_code
-    out["fail_by_code"] = dict(_C(d.get("code") or reason_code(d.get("raw")) for d in done if not d.get("ok")))
+    # [사유 코드, 수] 쌍으로 — 코드 글자(「NotValid.address…」)가 칸 이름이면 개인정보 지우개가 칸째 지운다(11-29 운영에서 {}로 나옴)
+    out["fail_by_code"] = [[k, n] for k, n in _C(d.get("code") or reason_code(d.get("raw")) for d in done if not d.get("ok")).most_common()]
     out["fail_head"] = [{"channel_no": d.get("channel_no"), "raw": str(d.get("raw") or "")[:300]} for d in done if not d.get("ok")][:5]
     return out
 

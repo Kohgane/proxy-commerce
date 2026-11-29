@@ -272,8 +272,29 @@ def test_relist_diag_carries_auth_policy_price_odd_and_unmeasured_split(state, m
     _go(SR, monkeypatch, lambda o: {"ok": False, "raw": AUTH}, 3)
     from src.services import diag_export as D
     d = D._relist("chezgoga")
-    assert d["auth"]["locked"] and d["run"]["fail_by_code"] == {"NotValid.address.overseas.salesAuthority": 1}
+    assert d["auth"]["locked"] and d["run"]["fail_by_code"] == [["NotValid.address.overseas.salesAuthority", 1]]
+    from src.services.diag_export import sanitize
+    assert sanitize(d["run"])["fail_by_code"] == [["NotValid.address.overseas.salesAuthority", 1]]   # 지우개가 칸째 안 지움
     assert d["run"]["done_n"] == 1 and "targets" not in d["run"] and "done" not in d["run"]
     assert d["policy_on"]["by"] == {"향수": 1}
     assert [x["channel_no"] for x in d["price_odd"]] == ["c9"] and d["memo_rows"][0]["channel_no"] == "c0"
     assert d["on_unmeasured_by_src"]["by"] == {"아마존": 1, "Shopify 가게": 1}
+
+
+def test_measured_sample_or_other_volume_is_dropped_back_to_ledger(monkeypatch):
+    """운영 11-29: MEMO 30ml 10줄이 견본 주소(`…-vial-sample-5ml` 28 USD · `…-sample-1-5ml` 8 USD)로 실측돼 켤 목록에 — 실측 버림."""
+    monkeypatch.setenv("MARKET_COMMISSION_PCT_SMARTSTORE", "5.5")
+    from src.services import smartstore_relist as SR
+    assert SR.live_mismatch("메모 오데옹 Odéon 오 드 퍼퓸 30ml", "https://us.memoparis.com/products/odeon-luxurious-vial-sample-5ml") == "실측 주소가 견본(sample·vial)"
+    assert SR.live_mismatch("메모 오데옹 로즈버드 30ml", "https://us.memoparis.com/products/odeon-rosebud-eau-de-parfum-75ml").startswith("용량 다름")
+    assert SR.live_mismatch("메모 오션 레더 30ml", "https://us.memoparis.com/products/ocean-leather-eau-de-parfum-30ml") == ""
+    assert SR.live_mismatch("Cloud7 Collar", "https://cloud7.de/products/x") == ""
+    row = {"origin_no": "o1", "channel_no": "c1", "name": "Odéon 오 드 퍼퓸 30ml", "sale_price": 300000, "category": ""}
+    L = {"cost": 28.0, "currency": "USD", "src": "소싱처 실측", "updated": "2026-11-28",
+         "url": "https://us.memoparis.com/products/odeon-luxurious-vial-sample-5ml",
+         "prev": {"cost": 190.0, "currency": "USD", "src": "볼트 소싱맵", "updated": "2026-11-18"}}
+    j = SR._judge_row(row, None, {}, [], [], [], L)
+    assert j["cost"] == 190.0 and j["cost_live"] is False and "price_odd" not in j["exclude"]
+    assert j["cost_note"].startswith("실측 버림 — 실측 주소가 견본") and "현재가 미확인" in j["cost_note"]
+    j2 = SR._judge_row(row, None, {}, [], [], [], {**L, "prev": None})
+    assert j2["cost"] is None                                        # 옛 원가도 없으면 원가 모름(지어내지 않음)
