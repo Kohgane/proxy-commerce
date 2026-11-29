@@ -336,10 +336,46 @@ def policy_on(rows) -> Dict:
     return {"n": len(out), "by": by, "rows": out}
 
 
+_ML_NAME = re.compile(r"(\d+(?:\.\d+)?)\s*ml\b", re.I)
+_ML_URL = re.compile(r"(?<![0-9])(\d+(?:-\d+)?)-?ml(?![a-z])", re.I)
+_SAMPLE_URL = re.compile(r"sample|vial|tester|miniature|travel-size|discovery-set", re.I)
+
+
+def live_mismatch(name: str, url: str) -> str:
+    """실측한 소싱처 주소가 그 상품이 아닌 꼴 — 견본(sample·vial)이거나 용량(ml)이 상품명과 다르면 사유, 아니면 빈 글자.
+    오너 11-29 감독 3: 「MEMO Odéon 30ml」을 `…odeon-luxurious-vial-sample-5ml`(28 USD)로 잰 줄."""
+    path = str(url or "").split("?")[0].lower()
+    nm = str(name or "")
+    if _SAMPLE_URL.search(path) and not _SAMPLE_URL.search(nm):
+        return "실측 주소가 견본(sample·vial)"
+    a = {m.replace(".0", "") for m in _ML_NAME.findall(nm)}
+    b = {m.replace("-", ".") for m in _ML_URL.findall(path)}
+    if a and b and not (a & b):
+        return f"용량 다름(상품 {'/'.join(sorted(a))}ml · 실측 주소 {'/'.join(sorted(b))}ml)"
+    return ""
+
+
+def _drop_mismatched_live(r: Dict, L: Optional[Dict]) -> Optional[Dict]:
+    """실측 줄이 다른 상품(견본·용량 다름)이면 그 실측은 버리고 옛 장부 원가로 — 「현재가 미확인」(지어내지 않음)."""
+    from src.services.relist_ledger import _base_src
+    if not (L and L.get("cost") and _base_src(L.get("src")) in ("소싱처 실측", "품번 일치")):
+        return L
+    why = live_mismatch(r.get("name") or "", L.get("url") or "")
+    if not why:
+        return L
+    pv = L.get("prev") if isinstance(L.get("prev"), dict) else None
+    out = {k: v for k, v in L.items() if k not in ("cost", "currency", "src", "prev", "src_state")}
+    if pv:
+        out.update(cost=pv["cost"], currency=pv.get("currency", ""), src=pv.get("src", ""), updated=pv.get("updated", ""))
+    out["live_dropped"] = why
+    return out
+
+
 def _judge_row(r: Dict, o: Optional[Dict], s: Dict, knife, brands, theme, L: Optional[Dict] = None) -> Dict:
     """한 줄 판정(사진 빼고) — 사유·마진·켤 순서 단계. 사진은 켤 후보에만 따로 잰다.
     `L` = 볼트 장부 줄(오너 11-27 11:51 — 원가·소싱처·볼트 사유·쿠팡 판매 건수)."""
     from src.services import relist_ledger as RL
+    L = _drop_mismatched_live(r, L)
     s = {"ss": int(s.get("ss") or 0), "cp": max(int(s.get("cp") or 0), int((L or {}).get("cp_sold") or 0))}
     sold = (s["ss"] + s["cp"]) > 0
     mg = _margin(r, o, sold, L)
@@ -405,7 +441,8 @@ def _judge_row(r: Dict, o: Optional[Dict], s: Dict, knife, brands, theme, L: Opt
         sp = 0
     return {**r, "item_id": (o or {}).get("item_id", ""), "sold_ss": s["ss"], "sold_cp": s["cp"], "views": None,
             "cost": mg["cost"], "currency": mg["currency"], "cost_src": mg["cost_src"], "margin": mg["margin"],
-            "cost_live": bool(mg.get("cost_live")), "cost_note": str(mg.get("cost_note") or ""),
+            "cost_live": bool(mg.get("cost_live")),
+            "cost_note": (f"실측 버림 — {L['live_dropped']} · " if (L or {}).get("live_dropped") else "") + str(mg.get("cost_note") or ""),
             "vault_reason": str((L or {}).get("vault_reason") or ""), "vault_job": str((L or {}).get("vault_job") or ""),
             "src_url": str((o or {}).get("url") or (L or {}).get("url") or "")[:300],
             "owner_ok": bool(r.get("owner_ok")),

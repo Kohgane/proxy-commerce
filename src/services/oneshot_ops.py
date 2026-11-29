@@ -179,7 +179,7 @@ def _run(row: dict) -> Dict:
                                option_overrides=(row.get("option_overrides")
                                                  if isinstance(row.get("option_overrides"), dict) else None))
     if op == "url_canon":
-        return url_canon(item_id, refetch=row.get("refetch", True) is not False)
+        return url_canon(item_id, refetch=row.get("refetch", True) is not False, force_refetch=row.get("force_refetch") is True)
     if op == "discard":
         return _discard(item_id, str(row.get("why") or ""))
     if op == "option_retry":
@@ -953,7 +953,7 @@ def refetch_summary(got: Dict) -> Dict:
     return out
 
 
-def url_canon(item_id: str, *, refetch: bool = True) -> Dict:
+def url_canon(item_id: str, *, refetch: bool = True, force_refetch: bool = False) -> Dict:
     """오너 11-28 감독 5(오너 확인됨): 짧은 링크(a.co 등)로 저장된 소싱처 주소를 정본 주소로 고쳐 쓴다 — 원래 주소는 `raw_url`에 보존(되돌릴 수 있게).
     `refetch`면 이어서 서버 「다시 가져오기」(아마존 — 사진·옵션가). 마켓 전송 0(스스 「사진 다시 보내기」는 오너 탭 그대로).
     `item_id`는 앞 8자리만 줘도 최근 365일에서 하나로 맞으면 그 행."""
@@ -970,7 +970,21 @@ def url_canon(item_id: str, *, refetch: bool = True) -> Dict:
         return {"ok": False, "item_id": iid, "error": "그 수집 행이 없어요"}
     iid, old, sid = str(it["id"]), str(it.get("url") or ""), str(it.get("seller_id") or "")
     if not short_link_market(old):
-        return {"ok": True, "item_id": iid, "changed": False, "url": old[:200], "why": "이미 정본 주소(짧은 링크 아님)"}
+        out = {"ok": True, "item_id": iid, "changed": False, "url": old[:200], "why": "이미 정본 주소(짧은 링크 아님)"}
+        if force_refetch and "amazon." in old.lower():
+            # 오너 11-29 감독 4: 주소는 이미 고쳤고 「다시 가져오기」만 실패했던 4행 — 원인(쿠키 없는 새 손님) 수리 뒤 다시 돌린다
+            try:
+                from src.services import amazon_refetch as _ar
+                out["refetch"] = refetch_summary(_ar.run(iid, {sid} if sid else None))
+            except Exception as exc:                               # noqa: BLE001
+                out["refetch"] = {"ok": False, "reason": f"{type(exc).__name__}: {str(exc)[:120]}"}
+            try:
+                it2 = chs.get(iid) or {}
+                from src.services import photo_fix as _pf
+                out["resend"] = _pf.resend_targets(json.loads(it2.get("extra_json") or "{}") or {})
+            except Exception:                                      # noqa: BLE001
+                pass
+        return out
     r = resolve_share_link(old)
     new = str(r.get("canonical_url") or "")
     if not (r.get("ok") and new.startswith("http")):

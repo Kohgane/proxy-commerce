@@ -272,8 +272,119 @@ def test_relist_diag_carries_auth_policy_price_odd_and_unmeasured_split(state, m
     _go(SR, monkeypatch, lambda o: {"ok": False, "raw": AUTH}, 3)
     from src.services import diag_export as D
     d = D._relist("chezgoga")
-    assert d["auth"]["locked"] and d["run"]["fail_by_code"] == {"NotValid.address.overseas.salesAuthority": 1}
+    assert d["auth"]["locked"] and d["run"]["fail_by_code"] == [["NotValid.address.overseas.salesAuthority", 1]]
+    from src.services.diag_export import sanitize
+    assert sanitize(d["run"])["fail_by_code"] == [["NotValid.address.overseas.salesAuthority", 1]]   # 지우개가 칸째 안 지움
     assert d["run"]["done_n"] == 1 and "targets" not in d["run"] and "done" not in d["run"]
     assert d["policy_on"]["by"] == {"향수": 1}
     assert [x["channel_no"] for x in d["price_odd"]] == ["c9"] and d["memo_rows"][0]["channel_no"] == "c0"
     assert d["on_unmeasured_by_src"]["by"] == {"아마존": 1, "Shopify 가게": 1}
+
+
+def test_measured_sample_or_other_volume_is_dropped_back_to_ledger(monkeypatch):
+    """운영 11-29: MEMO 30ml 10줄이 견본 주소(`…-vial-sample-5ml` 28 USD · `…-sample-1-5ml` 8 USD)로 실측돼 켤 목록에 — 실측 버림."""
+    monkeypatch.setenv("MARKET_COMMISSION_PCT_SMARTSTORE", "5.5")
+    from src.services import smartstore_relist as SR
+    assert SR.live_mismatch("메모 오데옹 Odéon 오 드 퍼퓸 30ml", "https://us.memoparis.com/products/odeon-luxurious-vial-sample-5ml") == "실측 주소가 견본(sample·vial)"
+    assert SR.live_mismatch("메모 오데옹 로즈버드 30ml", "https://us.memoparis.com/products/odeon-rosebud-eau-de-parfum-75ml").startswith("용량 다름")
+    assert SR.live_mismatch("메모 오션 레더 30ml", "https://us.memoparis.com/products/ocean-leather-eau-de-parfum-30ml") == ""
+    assert SR.live_mismatch("Cloud7 Collar", "https://cloud7.de/products/x") == ""
+    row = {"origin_no": "o1", "channel_no": "c1", "name": "Odéon 오 드 퍼퓸 30ml", "sale_price": 300000, "category": ""}
+    L = {"cost": 28.0, "currency": "USD", "src": "소싱처 실측", "updated": "2026-11-28",
+         "url": "https://us.memoparis.com/products/odeon-luxurious-vial-sample-5ml",
+         "prev": {"cost": 190.0, "currency": "USD", "src": "볼트 소싱맵", "updated": "2026-11-18"}}
+    j = SR._judge_row(row, None, {}, [], [], [], L)
+    assert j["cost"] == 190.0 and j["cost_live"] is False and "price_odd" not in j["exclude"]
+    assert j["cost_note"].startswith("실측 버림 — 실측 주소가 견본") and "현재가 미확인" in j["cost_note"]
+    j2 = SR._judge_row(row, None, {}, [], [], [], {**L, "prev": None})
+    assert j2["cost"] is None                                        # 옛 원가도 없으면 원가 모름(지어내지 않음)
+
+
+# ── 4. 아마존 다시 가져오기 — 한 손님 세션 ─────────────────────────────────────
+
+WALL = ('<html><form method="get" action="/errors/validateCaptcha"><input type="hidden" name="amzn" value="A1"/>'
+        '<input type="hidden" name="amzn-r" value="/dp/B0C38WV1F6"/><button>Continue shopping</button></form></html>')
+
+
+class _Resp:
+    def __init__(self, code, text):
+        self.status_code, self.text = code, text
+
+
+class _Sess:
+    def __init__(self, pages):
+        self.pages, self.calls, self.headers = pages, [], {}
+        import requests
+        self.cookies = requests.cookies.RequestsCookieJar()
+
+    def get(self, url, headers=None, timeout=30, allow_redirects=True):
+        self.calls.append(url)
+        if "/gp/bestsellers" in url or "validateCaptcha" in url:
+            self.cookies.set("session-id", "1", domain=".amazon.com")
+            return _Resp(200, "<html>ok</html>")
+        return _Resp(200, self.pages.pop(0))
+
+
+def test_amazon_session_follows_continue_button_then_reads(monkeypatch):
+    from src.collectors import amazon_session as A
+    monkeypatch.setenv("AMAZON_SESSION_FETCH", "1")
+    monkeypatch.delenv("ADAPTER_DRY_RUN", raising=False)
+    monkeypatch.setattr(A, "GAP", (0, 0))
+    monkeypatch.setattr(A.time, "sleep", lambda s: None)
+    page = "<html>" + "x" * 60000 + '<span class="a-offscreen">$43.95</span></html>'
+    s = _Sess([WALL, page])
+    monkeypatch.setattr(A, "_SESS", {"www.amazon.com": s})
+    h = A.fetch("https://www.amazon.com/dp/B0C38WV1F6")
+    assert h == page
+    assert any("validateCaptcha" in u and "amzn=A1" in u for u in s.calls)          # 단추 주소를 한 번 따라감
+    assert A.blocked(WALL) and not A.blocked(page)
+
+
+def test_scraper_falls_back_to_session_only_when_wall(monkeypatch):
+    from src.collectors import universal_scraper as U
+    from src.collectors import amazon_session as A
+    monkeypatch.setenv("AMAZON_SESSION_FETCH", "1")
+    monkeypatch.delenv("ADAPTER_DRY_RUN", raising=False)
+    monkeypatch.setattr(U, "_DRY_RUN", False, raising=False)
+
+    class R:
+        def __init__(self, text):
+            self._t, self.apparent_encoding = text.encode(), "utf-8"
+
+        def raise_for_status(self):
+            pass
+
+        def iter_content(self, chunk_size=0):
+            yield self._t
+    import requests
+    monkeypatch.setattr(requests, "get", lambda *a, **k: R(WALL))
+    monkeypatch.setattr(A, "fetch", lambda url, tries=3: "<html>열림</html>")
+    assert U._fetch_html("https://www.amazon.com/dp/B0C38WV1F6") == "<html>열림</html>"
+    monkeypatch.setattr(requests, "get", lambda *a, **k: R("<html>보통 가게</html>"))
+    assert U._fetch_html("https://shop.example.com/products/a") == "<html>보통 가게</html>"
+
+
+def test_ssaddr_build_advances_census_inline(state, monkeypatch):
+    """운영 11-29: 띄운 집계가 「목록 읽는 중」에 멈춤 — 진단을 부를 때마다 그 자리에서도 잇는다."""
+    from src.services import ss_address_audit as A
+    from src.utils import bg_job
+    monkeypatch.setattr(bg_job, "start", lambda name, fn: (False, {}))              # 서버 스레드가 못 도는 경우
+    up = _FakeNaver()
+    monkeypatch.setattr(A, "_up", lambda store: up)
+    d = A.build("chezgoga", up=up)
+    assert d["census"]["state"] == "done" and d["census"]["counts"] == {"SALE": {"11|11": 2}, "SUSPENSION": {"22|22": 2}}
+    assert d["verdict"]["suspension"]["src"] == "전수"
+
+
+def test_url_canon_force_refetch_on_canonical_amazon(monkeypatch):
+    from src.services import oneshot_ops as O
+    from src.seller_console import collect_history_store as chs
+    from src.services import amazon_refetch as AR
+    monkeypatch.setattr(chs, "get", lambda iid, **k: {"id": iid, "url": "https://www.amazon.com/dp/B0C38WV1F6", "seller_id": "u1", "extra_json": "{}"})
+    calls = []
+    monkeypatch.setattr(AR, "run", lambda iid, sids=None, **k: calls.append(iid) or {"ok": True, "saved": True, "after": {"images": 7}})
+    iid = "b22f4104" + "0" * 28
+    r = O.url_canon(iid)
+    assert r["changed"] is False and "refetch" not in r and calls == []             # 기본은 그대로(정본이면 안 돌림)
+    r = O.url_canon(iid, force_refetch=True)
+    assert calls == [iid] and r["refetch"]["ok"] and r["refetch"]["reason"] == ""

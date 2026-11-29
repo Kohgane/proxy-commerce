@@ -81,6 +81,7 @@ BLOCK_STOP = [2]                                                       # 연속 
 CUR2CC = {"USD": "US", "JPY": "JP", "GBP": "GB", "SGD": "SG", "SEK": "SE", "TWD": "TW", "CAD": "CA", "AUD": "AU",
           "CNY": "CN", "HKD": "HK", "CHF": "CH", "DKK": "DK", "NOK": "NO", "KRW": "KR"}
 COOKIE = [""]
+CART = {}                                                              # 가게 → 같은 쿠키로 cart.js가 돌려준 통화
 APP_CUR = {"USD", "EUR", "JPY", "CNY", "KRW"}                         # src/price.py DEFAULT_FX_RATES — 앱이 원화로 바꿀 수 있는 통화
 MKT = [""]                                                          # 429가 끝까지 안 풀린 가게 수 — 2곳이면 이 IP는 Shopify가 막은 것
 
@@ -160,8 +161,23 @@ def shop_catalog(host):
             got = str((c.json() or {}).get("currency") or "") if c.ok else ""
         except Exception:                                              # noqa: BLE001
             got = ""
+        CART[host] = got
         if got == want:
             return cat, want, done, ""
+        # 11-29 SHOPCUR1129 탐침(블루호스트 · 가게 6곳 × 쿠키 3): cart_currency를 줬는데 가게가 그 통화를 안 받으면(mungo&maud GBP · liewood EUR)
+        #   cart.js는 그 세션의 실제 통화를 돌려주고, products.json·상품 .js(센트)도 같은 값이었다 → cart.js 통화를 **상품 .js 센트가 목록 값×100과
+        #   같을 때만**(같은 맥락 확인) 쓴다. 안 맞으면 아래 JSON-LD 대조로.
+        if got and allp:
+            h0, pr0 = next(iter(allp.items()))
+            try:
+                j = _get(f"https://{host}/products/{h0}.js", timeout=15)
+                cents = {int(v.get("price") or 0) for v in (j.json() or {}).get("variants") or []} if j.ok else set()
+            except Exception:                                          # noqa: BLE001
+                cents = set()
+            if cents & {int(round(x * 100)) for x in pr0}:
+                return cat, got, done, ""
+        cur, why = verified_currency(host, allp)
+        return cat, cur, done, (why + f" · cart.js {got or '못 읽음'}/요청 {want}") if why else why
     cur, why = verified_currency(host, allp)
     return cat, cur, done, why
 
@@ -268,8 +284,12 @@ def read_amazon(host, url):
     """아마존 상품 화면 하나 — amz_http(한 손님 세션 · 확인 화면이면 단추 한 번) → offer(화면에 적힌 값·재고만).
     값 칸이 다른 옵션(ASIN)이면 쓰지 않는다 · 404 = 내려감 · 끝내 막히면 unknown(지어내지 않음)."""
     try:
-        here = os.path.dirname(os.path.abspath(__file__))
-        sys.path.insert(0, os.path.join(here, ".."))
+        # 11-29: 러너가 스크립트를 다른 자리에서 돌린다(블루호스트 bg 등) — 볼트 scripts/ 자리를 차례로 본다
+        kg = os.environ.get("KG_HOME") or os.path.expanduser("~")
+        for d in (os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."), os.path.join(kg, "vault", "scripts"),
+                  os.path.expanduser("~/vault/scripts"), os.path.expanduser("~/kg/vault/scripts"), "/home1/ikymximy/vault/scripts"):
+            if os.path.exists(os.path.join(d, "amz_http.py")) and d not in sys.path:
+                sys.path.insert(0, d)
         import amz_http
     except Exception as e:                                             # noqa: BLE001
         return {"state": "unknown", "why": f"아마존 — amz_http 못 불러옴 {type(e).__name__}"}
@@ -352,7 +372,10 @@ def main(argv):
         # 11-29 감독 5: 어제 잰 줄은 그 날짜로 두고(장부에 날짜 그대로) 못 잰 줄(아마존·Shopify 429·403…)만 다시
         for v in ck["rows"].values():
             v.setdefault("day", ck.get("day") or TODAY)
-        ck["rows"] = {k: v for k, v in ck["rows"].items() if v.get("state") in ("ok", "soldout", "gone")}
+        mt = argv[argv.index("--retry-match") + 1] if "--retry-match" in argv else ""
+        # --retry-match 글자: 못 잰 줄 중 사유에 그 글자가 든 것만 다시(예: 「아마존」) — 나머지 못 잰 줄은 그대로 둔다
+        ck["rows"] = {k: v for k, v in ck["rows"].items()
+                      if v.get("state") in ("ok", "soldout", "gone") or (mt and mt not in str(v.get("why") or ""))}
         ck["day"] = TODAY
         print("못 잰 줄만 다시 — 어제 잰 줄", len(ck["rows"]), "줄은 그대로(날짜 유지)")
     elif ck.get("day") != TODAY or "--fresh" in argv:

@@ -24,6 +24,7 @@ KIND = "ss_addr_census"
 PAGE_SIZE = 100
 MAX_PAGES = 40
 STATUSES = ("SALE", "SUSPENSION")
+INLINE_SEC = 150                                                  # 진단 한 번에 집계를 이만큼 잇는다
 #: 주소록 칸 중 **싣지 않는 것**(주소 글자·우편번호·전화·받는 사람) — 이름에 이 낱말이 들면 뺀다
 _DROP = ("address", "addr", "zip", "postal", "post", "phone", "tel", "mobile", "receiver", "detail", "road", "jibun", "base", "email")
 #: 해외 구분으로 읽을 칸 이름(네이버가 주는 이름이 바뀌어도 잡게 — 값이 참/거짓이거나 OVERSEAS 같은 글자)
@@ -288,8 +289,13 @@ def build(store: str, *, up=None, start: bool = True) -> Dict:
     if start:
         try:
             start_census(store)
+            # 11-29 운영: 띄운 집계가 30분 넘게 「목록 읽는 중」 그대로(서버 스레드가 못 돎) — 진단을 부를 때마다 이 자리에서도
+            #   INLINE_SEC만큼 잇는다(저장한 커서부터 · 다른 일꾼이 살아서 잡고 있으면 손대지 않음 — durable_job.drive 규칙).
+            from src.services import durable_job as DJ
+            if DJ.status(census_key(store)).get("state") == "running":
+                DJ.drive(census_key(store), budget=INLINE_SEC)
         except Exception as exc:                                   # noqa: BLE001
-            logger.warning("[주소록 집계] 시작 실패: %s", exc)
+            logger.warning("[주소록 집계] 시작·잇기 실패: %s", exc)
     cen = census(store)
     return {"store": store, "at": _now(), "book": book, "samples": smp,
             "census": {k: cen.get(k) for k in ("state", "progress", "counts", "listed", "total", "errors", "error_head",

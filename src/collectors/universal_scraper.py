@@ -148,9 +148,22 @@ def _fetch_html(url: str, timeout: int = _TIMEOUT) -> Optional[str]:
             content += chunk
             if len(content) >= cap:
                 break
-        return content.decode(resp.apparent_encoding or "utf-8", errors="replace")
+        text = content.decode(resp.apparent_encoding or "utf-8", errors="replace")
+        if amazon:
+            from . import amazon_session as _as
+            if _as.blocked(text) and _as.enabled():
+                # 오너 11-29 감독 4: 쿠키 없는 새 손님이라 확인 화면 — 한 손님 세션(쿠키 통 · 「계속 쇼핑」 단추 한 번)으로 다시
+                return _as.fetch(url) or text
+        return text
     except Exception as exc:
         logger.warning("HTML fetch 실패 (%s): %s", url[:100], exc)
+        try:
+            from .amazon_pdp import is_amazon_page as _is_amz2
+            from . import amazon_session as _as
+            if _is_amz2(None, url) and _as.enabled():
+                return _as.fetch(url)                               # 503 등으로 막힌 아마존도 세션으로 한 번 더
+        except Exception:                                           # noqa: BLE001
+            pass
         return None
 
 
