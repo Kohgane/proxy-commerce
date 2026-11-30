@@ -1,0 +1,370 @@
+"""오너 11-30 감독 — 계약.
+
+1. 재개 잠금은 줄 단위 — 권한이 필요한 줄(해외 출고지 · 켤 때 해외로 맞출 줄 · 출고지 모름)만 막는다 · 같은 상품 판매중이면 「중복」 ·
+   카테고리 어긋남이면 「카테고리 확인 필요」.
+2. 고코스모스도 같은 규칙(RUN_STORES) · 셰고가에서 고친 판정(MEMO 문맥·견본 실측·가격 이상)이 고코스모스에도 같은 함수로.
+3. 카테고리 어긋남: PT- 코드·반려 낱말 → 「반려동물용품」 · 제안은 운영 트리 리프 · 지금 가능/권한 뒤.
+7. 「1건만 보내 보기」 성공 → 목록 다시 만들기 · 이틀 넘은 목록은 재개 안 함 · 재개분 2시간 지켜보기 → 반려 목록.
+8. 판매중 해외 출고지로 맞추기: 국내 재고 줄은 「유지」 · 1건 먼저 · 연속 5건 · 되돌리기 · 권한 잠금 · 다른 칸은 안 바꿈.
+"""
+from __future__ import annotations
+
+import time
+from datetime import datetime, timedelta, timezone
+
+import pytest
+
+
+@pytest.fixture
+def state(monkeypatch):
+    s = {}
+    import src.db.image_translate_queue_pg as st
+    monkeypatch.setattr(st, "state_get", lambda k: s.get(k))
+    monkeypatch.setattr(st, "state_set", lambda k, v: s.__setitem__(k, v))
+    return s
+
+
+AUTH = "NotValid.address.overseas.salesAuthority · 해외상품 판매권한을 신청하셔야"
+BOOK = [{"id": "111", "name": "국내", "kind": "GENERAL", "overseas": False}, {"id": "999", "name": "해외", "kind": "RELEASE", "overseas": True},
+        {"id": "222", "name": "반품", "kind": "REFUND_OR_EXCHANGE", "overseas": False}]
+
+
+def _census(state, store, rows):
+    from src.services import ss_address_audit as A
+    state[A.census_key(store)] = {"state": "done", "finished_at": datetime.now(timezone.utc).isoformat(), "book": BOOK, "targets": rows}
+
+
+def _t(s, o, c, n, sh, k="", g="생활/건강>생활용품"):
+    return {"s": s, "o": o, "c": c, "n": n, "k": k, "g": g, "sh": sh, "rt": "222"}
+
+
+# ── 1. 줄 단위 잠금 · 중복 · 카테고리 ─────────────────────────────────────────
+
+def test_apply_census_ship_dup_and_category(state):
+    from src.services import smartstore_relist as SR
+    _census(state, "chezgoga", [
+        _t("SALE", "o1", "c1", "HiFiGo xDuoo LINK10 Dual", "111"),
+        _t("SUSPENSION", "o2", "c2", "하이파이고 HiFiGo xDuoo LINK10 Dual", "111"),
+        _t("SUSPENSION", "o3", "c3", "Cloud7 Dog Collar Central Park", "999", "PT-CLOUD7-0072", "화장품/미용>네일케어>네일아트"),
+        _t("SUSPENSION", "o4", "c4", "KeyUnity KR04 Titanium", "111"),
+    ])
+    judged = [{"origin_no": o, "channel_no": c, "name": n, "seller_code": "", "exclude": [], "exclude_detail": []}
+              for o, c, n in (("o2", "c2", "HiFiGo xDuoo LINK10 Dual"), ("o3", "c3", "Cloud7 Dog Collar Central Park"), ("o4", "c4", "KeyUnity KR04 Titanium"))]
+    SR._apply_census("chezgoga", judged, bad={"c3": {"now": "화장품/미용>네일케어>네일아트", "want_root": "반려동물용품", "suggest_id": ""}})
+    by = {x["channel_no"]: x for x in judged}
+    assert by["c2"]["exclude"] == ["dup_selling"] and "c1" in by["c2"]["exclude_detail"][0]          # 같은 상품 판매중
+    assert by["c3"]["ship"] == "overseas" and "cat_check" in by["c3"]["exclude"]
+    assert by["c4"]["ship"] == "domestic" and by["c4"]["switch_to"] == "999"                         # 켤 때 해외로 맞춤
+    assert SR.needs_authority(by["c4"]) and SR.needs_authority(by["c3"])
+    SR.SWITCH_ON_RESUME, old = (), SR.SWITCH_ON_RESUME
+    try:
+        j = [{"origin_no": "o4", "channel_no": "c4", "name": "x", "exclude": [], "exclude_detail": []}]
+        SR._apply_census("chezgoga", j, bad={})
+        assert not SR.needs_authority(j[0])                                                            # 맞추기 규칙이 없으면 국내 줄은 지금 가능
+    finally:
+        SR.SWITCH_ON_RESUME = old
+    assert "dup_selling" in SR.LOCKED and SR.REASON_KO["cat_check"].startswith("카테고리 확인 필요")
+
+
+def _plan(state, store, rows, age_days=0.1):
+    from src.services import smartstore_relist as SR
+    at = (datetime.now(timezone.utc) - timedelta(days=age_days)).isoformat()
+    state[SR._PLAN_KEY.format(store)] = {"at": at, "rows": rows, "on": len(rows)}
+    return SR
+
+
+def _on(o, ship, switch=""):
+    return {"origin_no": o, "channel_no": "c" + o, "name": "상품 " + o, "action": "on", "ship": ship, "switch_to": switch}
+
+
+def _lock(state, store):
+    from src.services import smartstore_relist as SR
+    state[SR._RUN_KEY.format(store)] = {"state": "finished", "done": [{"channel_no": "x", "ok": False, "raw": AUTH}], "total": 1}
+
+
+def test_locked_store_sends_only_rows_without_authority(state, monkeypatch):
+    SR = _plan(state, "chezgoga", [_on("1", "overseas"), _on("2", "domestic"), _on("3", "domestic", "999")])
+    _lock(state, "chezgoga")
+    from src.utils import bg_job
+    monkeypatch.setattr(bg_job, "start", lambda name, fn: (True, {}))
+    assert SR.start("chezgoga", 3, "o")["ok"] is False                                  # 잠김 — 3건이 아니라 1건(국내·맞추기 없음)만
+    d = SR.start("chezgoga", 1, "o")
+    assert d["ok"] and SR.run_state("chezgoga")["targets"][0]["origin_no"] == "2"
+    SR2 = _plan(state, "chezgoga", [_on("1", "overseas"), _on("3", "domestic", "999")])
+    state[SR2._RUN_KEY.format("chezgoga")] = {"state": "finished", "done": [{"channel_no": "x", "ok": False, "raw": AUTH}]}
+    r = SR2.start("chezgoga", 2, "o")
+    assert r["ok"] is False and r["locked"] and "0건" in r["error"]                    # 맞출 줄뿐이면 지금 0건
+
+
+def test_stale_plan_refused(state):
+    SR = _plan(state, "gocosmos", [_on("1", "overseas")], age_days=2.5)
+    r = SR.start("gocosmos", 1, "o")
+    assert r["ok"] is False and r["stale"] and "다시 만들기" in r["error"]
+
+
+def test_gocosmos_runs_and_switches_domestic_rows_before_resuming(state, monkeypatch):
+    SR = _plan(state, "gocosmos", [_on("1", "overseas"), _on("2", "domestic", "999")])
+    assert "gocosmos" in SR.RUN_STORES
+
+    class Up:
+        def __init__(self):
+            self.calls = []
+
+        def _modify_origin(self, no, mutate):
+            op = {"deliveryInfo": {"claimDeliveryInfo": {"shippingAddressId": 111, "returnAddressId": 222}}}
+            ch = mutate(op)
+            self.calls.append(("MOD", no, ch))
+            return {"success": True, "before": op}
+
+        def _api_request(self, m, path, data=None):
+            self.calls.append((m, path))
+            return {}
+
+        def count_products(self, s):
+            return 0
+    up = Up()
+    import src.uploaders.naver_uploader as N
+    monkeypatch.setattr(N, "NaverSmartStoreUploader", lambda account=None: up)
+    from src.utils import bg_job
+    monkeypatch.setattr(bg_job, "start", lambda name, fn: (True, {}))
+    assert SR.start("gocosmos", 2, "o")["ok"]
+    SR._run("gocosmos")
+    mods = [c for c in up.calls if c[0] == "MOD"]
+    assert len(mods) == 1 and mods[0][1] == "2"
+    cl = mods[0][2]["deliveryInfo"]["claimDeliveryInfo"]
+    assert cl["shippingAddressId"] == 999 and cl["returnAddressId"] == 222                    # 반품지는 그대로 · 출고지만
+    puts = [c for c in up.calls if c[0] == "PUT"]
+    assert [p[1] for p in puts] == ["/v1/products/origin-products/1/change-status", "/v1/products/origin-products/2/change-status"]
+
+
+def test_judge_rules_same_for_gocosmos():
+    from src.services import smartstore_relist as SR
+    from src.services import risk_gate as RG
+    row = {"origin_no": "o", "channel_no": "c", "name": "메모 Memo 오데옹 Odéon 오 드 퍼퓸 30ml", "sale_price": 300000, "category": ""}
+    j = SR._judge_row(row, None, {}, [], ["Memo Paris"], [], None)
+    assert "brand" in j["exclude"]
+    assert RG.blacklist_words("MEMO Odéon 30ml", ["Memo Paris"]) == ["Memo Paris"]
+    assert SR.live_mismatch("x 30ml", "https://s/products/x-sample-1-5ml")
+    assert SR.price_ratio({"cost": 19.95, "currency": "USD", "prev": {"cost": 69.95, "currency": "USD"}}) < 0.5
+    # 판정 함수는 스토어를 받지 않는다 — 고코스모스 목록도 같은 _judge_row·_apply_census를 탄다(스토어별 분기 없음)
+    import inspect
+    assert "store" not in inspect.signature(SR._judge_row).parameters
+
+
+def test_probe_success_rebuilds_list_and_watch_added(state, monkeypatch):
+    SR = _plan(state, "chezgoga", [_on("1", "overseas"), _on("2", "overseas")])
+    _lock(state, "chezgoga")
+    built = []
+    monkeypatch.setattr(SR, "start_build", lambda store, by_uid="": built.append(store) or {"ok": True})
+    from src.utils import bg_job
+    monkeypatch.setattr(bg_job, "start", lambda name, fn: (True, {}))
+
+    class Up:
+        def count_products(self, s):
+            return 0
+    import src.uploaders.naver_uploader as N
+    monkeypatch.setattr(N, "NaverSmartStoreUploader", lambda account=None: Up())
+    assert SR.start("chezgoga", 1, "o", probe=True)["ok"]
+    SR._run("chezgoga", lambda o: {"ok": True})
+    r = SR.run_state("chezgoga")
+    assert built == ["chezgoga"] and "잠금이 풀렸어요" in r["push"]["body"]
+    from src.services import ss_relist_watch as W
+    assert [x["channel_no"] for x in W.rows()] == ["c1"]
+
+
+def test_relist_watch_records_rejection_when_back_to_suspension(state, monkeypatch):
+    from src.services import ss_relist_watch as W
+    from src.services import risk_gate as RG
+    W.add("chezgoga", [{"channel_no": "c1", "name": "A", "ok": True}, {"channel_no": "c2", "name": "B", "ok": True}])
+    rec = []
+    monkeypatch.setattr(RG, "record_rejected", lambda **k: rec.append(k) or {"ok": True})
+
+    class Up:
+        def _api_request(self, m, path, data=None):
+            return {"originProduct": {"statusType": "SUSPENSION" if path.endswith("/c1") else "SALE"}}
+    out = W.tick(up_for=lambda s: Up())
+    assert out["back_to_bad"] == ["c1"] and rec[0]["product_no"] == "c1" and rec[0]["market"] == "스마트스토어(셰고가)"
+    assert [r["channel_no"] for r in W.rows()] == ["c2"]
+    s = W.rows()
+    s[0]["until"] = (datetime.now(timezone.utc) - timedelta(seconds=1)).isoformat()
+    state[W.KEY] = {"rows": s}
+    assert W.tick(up_for=lambda s: Up())["left"] == 0                                         # 2시간 무사 → 뺌
+
+
+# ── 3. 카테고리 ───────────────────────────────────────────────────────────────
+
+LEAVES = {"5001": "반려동물용품>강아지 용품>목줄/하네스>목줄", "5002": "반려동물용품>강아지 용품>목줄/하네스>하네스",
+          "5003": "반려동물용품>강아지 용품>의류>레인코트", "5004": "반려동물용품>고양이 용품>목줄", "6001": "화장품/미용>네일케어>네일아트"}
+
+
+def test_category_mismatch_and_suggestion():
+    from src.services import ss_category_audit as CA
+    m = CA.mismatch("Cloud7 Dog Collar Central Park", "화장품/미용>네일케어>네일아트", "PT-CLOUD7-0072")
+    assert m and m["want_root"] == "반려동물용품" and "PT-CLOUD7" in m["why"]
+    assert CA.mismatch("MiaCara Parete", "화장품/미용>네일케어>네일아트", "PT-MIACARA-0010")                 # 이름에 단서 없어도 코드로
+    assert CA.mismatch("Cloud7 Dog Collar", "반려동물용품>강아지 용품>목줄/하네스>목줄", "PT-CLOUD7-1") is None
+    assert CA.mismatch("KeyUnity KR04 Titanium", "생활/건강>공구", "") is None                               # 단서 없으면 안 걸림
+    assert CA.mismatch("포터 PORTER 요시다 FREE STYLE SLING BAG", "패션잡화>남성가방>슬링백", "PT-707-15165") is None   # PT- 앞머리만으론 아님(포터)
+    assert CA.suggest("Cloud7 Dog Collar", "반려동물용품", LEAVES)["leaf_id"] == "5001"
+    assert CA.suggest("Cloud7 Dog Raincoat Dublin", "반려동물용품", LEAVES)["leaf_id"] == "5003"
+    assert CA.suggest("Cat Collar", "반려동물용품", LEAVES)["leaf_id"] == "5004"
+    assert CA.suggest("MiaCara Parete", "반려동물용품", LEAVES)["leaf_id"] == ""                              # 못 정하면 오너가
+
+
+def test_category_audit_marks_now_or_after_authority():
+    from src.services import ss_category_audit as CA
+    cr = {"ok": True, "book": BOOK, "overseas_ids": ["999"], "domestic_ids": ["111", "222"], "rows": [
+        _t("SALE", "o1", "c1", "Found My Animal Leash", "111", "PT-FOUNDMY-0001", "화장품/미용>네일케어>네일아트"),
+        _t("SUSPENSION", "o2", "c2", "Cloud7 Dog Collar", "999", "PT-CLOUD7-0072", "화장품/미용>네일케어>네일아트"),
+        _t("SALE", "o3", "c3", "KeyUnity KR04", "111", "", "생활/건강>공구")]}
+    a = CA.audit("chezgoga", cr=cr, leaves=LEAVES)
+    by = {r["channel_no"]: r for r in a["rows"]}
+    assert a["n"] == 2 and by["c1"]["when"] == "지금 가능" and by["c2"]["when"] == "권한 뒤" and not a["authority"]
+    assert a["groups"] == {"화장품/미용 → 반려동물용품": 2}
+    cr["rows"].append(_t("SALE", "o9", "c9", "x", "999"))
+    assert CA.audit("gocosmos", cr=cr, leaves=LEAVES)["rows"][1]["when"] == "지금 가능"                   # 해외 출고지 판매중 있음 = 권한 있음
+
+
+# ── 8. 해외 출고지로 맞추기 ────────────────────────────────────────────────────
+
+def test_ship_switch_plan_keeps_domestic_stock(state):
+    from src.services import ss_ship_switch as SW
+    _census(state, "gocosmos", [_t("SALE", "o1", "c1", "Cloud7 Collar", "111"), _t("SALE", "o2", "c2", "[국내 재고] 멜리타 유리 서버 1L", "111"),
+                                _t("SALE", "o3", "c3", "이미 해외", "999"), _t("SUSPENSION", "o4", "c4", "중지", "111")])
+    p = SW.build_plan("gocosmos")
+    assert p["ok"] and [r["origin_no"] for r in p["targets"]] == ["o1"] and p["after"] == "999"
+    assert p["keep"][0]["origin_no"] == "o2" and p["keep"][0]["keep_why"].startswith("국내 발송 — 유지")
+
+
+def test_ship_switch_locked_first_fail_and_revert(state, monkeypatch):
+    from src.services import ss_ship_switch as SW
+    _census(state, "chezgoga", [_t("SALE", f"o{i}", f"c{i}", f"상품{i}", "111") for i in range(8)])
+    SW.build_plan("chezgoga")
+    _lock(state, "chezgoga")
+    r = SW.start("chezgoga", 8, "o")
+    assert r["ok"] is False and r["locked"] and "상품판매권한 신청" in r["error"]                          # 권한 잠금 그대로
+    from src.services import smartstore_relist as SR
+    state.pop(SR._RUN_KEY.format("chezgoga"))
+    from src.utils import bg_job
+    monkeypatch.setattr(bg_job, "start", lambda name, fn: (True, {}))
+    assert SW.start("chezgoga", 8, "o", runner=lambda t: {"ok": False, "raw": AUTH})["ok"]
+    rec = state[SW.RUN_KEY.format("chezgoga")]
+    while rec.get("state") == "running":
+        rec = SW._step(SW.RUN_KEY.format("chezgoga"), rec, time.time() + 5)
+    assert rec["halt"] == "first_fail" and len(rec["done"]) == 1 and rec["tally"] == "1건 보냄 · 성공 0 · 실패 1 · 안 보냄 7"
+    calls = []
+
+    def ok(t):
+        calls.append(t)
+        return {"ok": True, "before": "111"}
+    assert SW.start("chezgoga", 8, "o", runner=ok)["ok"]
+    rec = state[SW.RUN_KEY.format("chezgoga")]
+    while rec.get("state") == "running":
+        rec = SW._step(SW.RUN_KEY.format("chezgoga"), rec, time.time() + 5)
+    assert rec["state"] == "done" and all(t["to"] == "999" for t in calls)
+    calls.clear()
+    assert SW.start("chezgoga", 8, "o", revert=True, runner=ok)["ok"]
+    rec = state[SW.RUN_KEY.format("chezgoga")]
+    while rec.get("state") == "running":
+        rec = SW._step(SW.RUN_KEY.format("chezgoga"), rec, time.time() + 5)
+    assert rec["revert"] and len(calls) == 8 and all(t["to"] == "111" for t in calls)                      # 원래 출고지로
+
+
+def test_switch_one_changes_only_shipping_address():
+    from src.services import ss_ship_switch as SW
+
+    class Up:
+        def _modify_origin(self, no, mutate):
+            op = {"deliveryInfo": {"deliveryType": "DELIVERY", "deliveryFee": {"baseFee": 0},
+                                   "claimDeliveryInfo": {"shippingAddressId": 111, "returnAddressId": 222, "returnDeliveryFee": 25000}}}
+            self.change = mutate(op)
+            return {"success": True, "before": op}
+    up = Up()
+    assert SW._switch_one(up, "o1", "999") == {"ok": True, "raw": "", "before": "111"}
+    di = up.change["deliveryInfo"]
+    assert di["claimDeliveryInfo"] == {"shippingAddressId": 999, "returnAddressId": 222, "returnDeliveryFee": 25000}
+    assert di["deliveryType"] == "DELIVERY" and di["deliveryFee"] == {"baseFee": 0} and list(up.change) == ["deliveryInfo"]
+
+
+# ── 진단 ─────────────────────────────────────────────────────────────────────
+
+def test_census_rows_and_deliv_compare(state):
+    from src.services import ss_address_audit as A
+    _census(state, "gocosmos", [_t("SALE", "o1", "c1", "해외 상품", "999"), _t("SALE", "o2", "c2", "국내 상품", "111")])
+    cr = A.census_rows("gocosmos")
+    assert cr["ok"] and cr["overseas_ids"] == ["999"] and A.ship_scope("111", cr) == "domestic"
+
+    class Up:
+        def _api_request(self, m, path, data=None):
+            o = path.rsplit("/", 1)[1]
+            ov = o == "o1"
+            return {"originProduct": {"deliveryInfo": {"deliveryType": "DELIVERY", "deliveryFee": {"baseFee": 0 if ov else 3000},
+                                                       "claimDeliveryInfo": {"shippingAddressId": 999 if ov else 111, "returnAddressId": 222}},
+                                      "detailAttribute": {"importer": "x", "customsCode": "K-26"}}}
+    d = A.deliv_compare("gocosmos", up=Up())
+    keys = [x["key"] for x in d["diff"]]
+    assert keys == ["deliveryFee.baseFee"]                                                          # 출고지 id 말고 갈리는 칸만
+    assert "originProduct.detailAttribute.customsCode" in d["hint_keys"]
+
+
+def test_old_census_without_rows_is_redone(state, monkeypatch):
+    from src.services import ss_address_audit as A
+    state[A.census_key("chezgoga")] = {"state": "done", "finished_at": datetime.now(timezone.utc).isoformat(), "targets": [{"s": "SALE", "o": "1"}]}
+    assert not A.census_rows("chezgoga")["ok"]
+    from src.utils import bg_job
+    monkeypatch.setattr(bg_job, "start", lambda name, fn: (False, {}))
+    assert A.start_census("chezgoga").get("already") is None                                       # 줄 없는 옛 판 → 다시 띄움
+
+
+def test_diag_names_registered():
+    from src.services.diag_export import NAMES, _BUILDERS
+    for n in ("sscat", "ssprod", "ssship"):
+        assert n in NAMES and n in _BUILDERS
+    from src.services import durable_job as DJ
+    assert DJ._KIND_MODULES["ss_ship_switch"] == "src.services.ss_ship_switch"
+
+
+# ── 4. 실측 스크립트 — 변형 고르기 · 리다이렉트에 쿠키 다시 붙이기 ────────────────
+
+def _srclive():
+    import importlib.util
+    spec = importlib.util.spec_from_file_location("src_live2_1127_t", "ops/oracle_a1/src_live2_1127.py")
+    m = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(m)
+    return m
+
+
+def test_pick_variant_skips_addon_and_uses_ledger_variant():
+    m = _srclive()
+    m.VARS[("creative.lighting", "bombard-cannon-humidifier")] = [
+        {"id": "1", "title": "Black", "sku": "bombard-cannon-humidifier-black", "av": True, "price": 74.95},
+        {"id": "2", "title": "White", "sku": "bombard-cannon-humidifier-white", "av": True, "price": 74.95},
+        {"id": "3", "title": "Liquid Scent - 3 - pack", "sku": "bombard-cannon-humidifier-liquid-scent-3-pack", "av": True, "price": 19.95}]
+    p, av, how = m.pick_variant("creative.lighting", "bombard-cannon-humidifier", {"code": "bombard-cannon-hum", "cost": 54.95})
+    assert p == 74.95 and how == "부속 변형 빼고 값 하나"                                   # 19.95 향 팩이 아니라 본품
+    m.VARS[("s", "h")] = [{"id": "7", "title": "S", "sku": "a", "av": True, "price": 30.0}, {"id": "8", "title": "L", "sku": "b", "av": True, "price": 40.0}]
+    assert m.pick_variant("s", "h", {"url": "https://s/products/h?variant=8"})[0] == 40.0
+    assert m.pick_variant("s", "h", {"cost": 30.0})[2] == "장부 옛 원가와 같은 변형"
+    p, av, how = m.pick_variant("s", "h", {"cost": 35.0})
+    assert p is None and how.startswith("변형 못 정함")                                        # 못 정하면 안 넣음
+
+
+def test_redirect_followed_with_same_cookie():
+    m = _srclive()
+
+    class R:
+        def __init__(self, code, loc="", body=None):
+            self.status_code, self.headers, self.ok, self._b = code, {"Location": loc} if loc else {}, code < 400, body
+
+        def json(self):
+            return self._b
+    seen = []
+
+    class S:
+        def get(self, url, timeout=25, headers=None, allow_redirects=True):
+            seen.append((url, (headers or {}).get("Cookie")))
+            return R(301, "https://shop.com/cart.js") if url.startswith("https://www.") else R(200, body={"currency": "USD"})
+    m.S = S()
+    m.COOKIE[0] = "localization=US; cart_currency=USD"
+    r = m._get_follow("https://www.shop.com/cart.js", 15)
+    assert r.json()["currency"] == "USD" and seen[1] == ("https://shop.com/cart.js", "localization=US; cart_currency=USD")

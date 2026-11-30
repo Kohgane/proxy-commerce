@@ -62,6 +62,7 @@
       {% for k, n in (p.by_reason or {}).items()|sort(attribute=1, reverse=True) %}<a href="?store={{ d.store }}&why={{ k }}#rl-skip" class="{{ 'on' if why == k }}" data-role="rl-why-{{ k }}">{{ reason_ko.get(k, k) }} <b>{{ '{:,}'.format(n) }}</b></a>{% endfor %}
     </nav>
     {% if d.why_zero %}<p class="rl-zero" data-role="rl-zero">{{ d.why_zero }}</p>{% endif %}
+    {% if d.age_days is not none and d.age_days > d.stale_days %}<p class="rl-zero" data-role="rl-stale">목록이 {{ '%.1f'|format(d.age_days) }}일 묵었어요 — 재개 전에 「목록 다시 만들기」를 먼저(이틀 넘은 목록으로는 보내지 않아요).</p>{% endif %}
     <div class="rl-verdict" data-role="rl-verdict">켤 {{ p.on }}건 / 뺄 {{ p.skip }}건 · 빈자리 {{ p.room if p.room is not none else '모름' }}칸 (한도 {{ '{:,}'.format(p.limit) }} − 지금 {{ p.now_count if p.now_count is not none else '?' }})</div>
     <section class="rl-card" data-role="rl-summary">
       <h2>요약 <span class="rl-sub">{{ p.at[:16]|replace('T', ' ') }} UTC · 판매중지 {{ p.read }}{% if p.total is not none %}/{{ p.total }}{% endif %}건 읽음{% if not p.complete %} · <span class="rl-bad">다 못 읽음 {{ p.error }}</span>{% endif %}</span></h2>
@@ -71,6 +72,7 @@
         {% if p.mirrors is defined %}<tr><th>원본 기록</th><td data-role="rl-origin">우리 수집 기록 있음 {{ p.ours }} · 볼트 장부에서 원가 찾음 {{ p.ledger_hit or 0 }} · 쿠팡 미러 {{ p.mirrors }}(그중 원가 못 찾음 {{ (p.by_reason or {}).get('mirror', 0) }}) · 기록 없음 {{ (p.by_reason or {}).get('no_source', 0) }}</td></tr>{% endif %}
         <tr><th>볼트 장부</th><td data-role="rl-ledger">{% if d.ledger.rows %}{{ '{:,}'.format(d.ledger.rows) }}줄(원가 있음 {{ '{:,}'.format(d.ledger.with_cost) }}) · {% for k, n in d.ledger.by_src.items() %}{{ k }} {{ n }}{% if not loop.last %} · {% endif %}{% endfor %} · 받은 때 {{ (d.ledger.at or '')[:16]|replace('T', ' ') }}{% else %}아직 못 받았어요 — 볼트 오라클 작업이 보내면 다음 목록 만들기부터 써요{% endif %}{% if p.owner_ok %} · 오너 확인으로 켠 것 {{ p.owner_ok }}{% endif %}</td></tr>
         <tr><th>뺄 사유</th><td data-role="rl-reasons">{% for k, n in p.by_reason.items() %}{{ reason_ko.get(k, k) }} {{ n }}{% if not loop.last %} · {% endif %}{% else %}없음{% endfor %}</td></tr>
+        <tr><th>출고지</th><td data-role="rl-ship-split">{% if p.on_now is defined %}<strong>지금 켤 수 있음 {{ p.on_now }}건</strong>(국내 출고지 · 맞추기 없음) · <strong>권한 뒤 켤 수 있음 {{ p.on_after_auth }}건</strong>{% if p.on_switch %} — 그중 {{ p.on_switch }}건은 국내 출고지라 켤 때 해외 출고지로 맞춰요{% endif %}{% if p.census_note %} <span class="rl-sub">({{ p.census_note }})</span>{% endif %}{% else %}<span class="rl-sub">출고지 나누기는 다음 목록부터</span>{% endif %}</td></tr>
         {% if d.policy_on and d.policy_on.n %}<tr><th>품목 주의</th><td data-role="rl-policy">켤 것 중 <strong>{{ d.policy_on.n }}건</strong> — {% for k, n in d.policy_on.by.items() %}{{ k }} {{ n }}{% if not loop.last %} · {% endif %}{% endfor %} <span class="rl-sub">(등록에선 향수·캔들 「항공 운송 주의」, 화장품·건강식품 「인증 주의」 — 막지 않음 · 판매 재개에 걸지는 오너 결정)</span></td></tr>{% endif %}
         {% if p.on_unmeasured %}<tr><th>원가</th><td>켤 것 중 <strong>{{ p.on_unmeasured }}건은 현재가 미확인</strong> — 장부 원가(날짜)로 판정했어요 · 줄마다 「현재가 미확인」 표시 · 5~6월 등록분은 잰 줄부터 앞에</td></tr>{% endif %}
         <tr><th>가격</th><td>켤 것 중 정책가와 다른 {{ p.price_diff }}건 — <strong>표시만</strong>(재개와 함께 바꾸지 않아요 · 가격 변경은 따로 확인)</td></tr>
@@ -88,7 +90,8 @@
     <button type="button" class="btn btn-primary rl-btn" data-role="rl-build-resume" {% if not (b.state == 'running' and b.stalled) %}hidden{% endif %}>멈췄어요 — 이어서 하기</button>
     <button type="button" class="btn btn-ghost rl-btn" data-role="rl-build" {% if b.state == 'running' %}disabled{% endif %}>{% if b.state == 'running' %}목록 만드는 중…{% else %}{{ '목록 다시 만들기' if p.at else '목록 만들기' }}(읽기만 · 전송 0){% endif %}</button>
     {% if d.can_run %}
-    <button type="button" class="btn btn-primary rl-btn" data-role="rl-go" data-count="{{ p.on or 0 }}" {% if not p.on or r.state == 'running' or b.state == 'running' or au.locked %}disabled{% endif %}>{% if r.state == 'running' %}도는 중 {{ (r.done or [])|length }}/{{ r.total }}{% elif au.locked %}판매 재개 잠김 — {{ au.line }}{% else %}{{ p.on or 0 }}건 판매 재개{% endif %}</button>
+    {% set go_n = (p.on_now or 0) if au.locked else (p.on or 0) %}
+    <button type="button" class="btn btn-primary rl-btn" data-role="rl-go" data-count="{{ go_n }}" {% if not go_n or r.state == 'running' or b.state == 'running' %}disabled{% endif %}>{% if r.state == 'running' %}도는 중 {{ (r.done or [])|length }}/{{ r.total }}{% elif au.locked and not go_n %}판매 재개 잠김 — {{ au.line }}{% elif au.locked %}지금 켤 수 있는 {{ go_n }}건 판매 재개(국내 출고지){% else %}{{ go_n }}건 판매 재개{% endif %}</button>
     {% if au.locked and p.on and r.state != 'running' %}<button type="button" class="btn btn-ghost rl-btn" data-role="rl-probe">권한 받았어요 — 1건만 보내 보기</button>{% endif %}
     <button type="button" class="btn btn-primary rl-btn" data-role="rl-run-resume" {% if not (r.state == 'running' and r.stalled) %}hidden{% endif %}>멈췄어요 — 이어서 하기</button>
     <button type="button" class="btn btn-ghost rl-btn" data-role="rl-stop" {% if r.state != 'running' %}hidden{% endif %}>멈춤</button>
@@ -99,6 +102,26 @@
     <table class="rl-t mt-2" data-role="rl-fail" {% if not (r.done or [])|selectattr('ok', 'equalto', false)|list %}hidden{% endif %}><thead><tr><th>실패</th><th>네이버 응답 원문</th></tr></thead><tbody>
       {% for x in (r.done or []) if not x.ok %}<tr><td>{{ x.name }}<div class="rl-sub">{{ x.channel_no }}</div></td><td class="rl-bad">{{ x.raw }}</td></tr>{% endfor %}
     </tbody></table>
+  </section>
+
+  {% set sp = d.ship or {} %}{% set sr = d.ship_run or {} %}
+  <section class="rl-card" data-role="rl-ship" id="rl-ship"><h2>해외 출고지로 맞추기 — 판매중 상품</h2>
+    <p class="rl-sub">판매중인데 국내 출고지인 줄을 이 스토어 해외 출고지로 바꿔요(반품·교환지는 그대로). 국내 재고·국내 발송 상품은 빼고 그대로 둬요. 1건 먼저 보내고 실패면 멈춰요 · 같은 사유 연속 5건이면 멈춰요.</p>
+    {% if sr.halt %}<div class="rl-halt" role="alert" data-role="rl-ship-halt"><strong>{{ sr.halt_why }}</strong>{{ sr.halt_line }}<div class="rl-sub">{{ sr.tally }}</div><code>네이버 응답 원문: {{ sr.halt_raw }}</code></div>{% endif %}
+    {% if sp.ok %}<p data-role="rl-ship-n"><strong>해외 출고지로 맞추기 {{ sp.n }}건</strong> → {{ sp.after }} 「{{ sp.after_name }}」 · 국내 발송 — 유지 {{ sp.keep_n }}건 <span class="rl-sub">(목록 {{ (sp.at or '')[:16]|replace('T', ' ') }} UTC · 출고지 집계 {{ (sp.census_at or '')[:16]|replace('T', ' ') }})</span></p>
+    <table class="rl-t"><thead><tr><th>상품</th><th>출고지 전 → 후</th></tr></thead><tbody>
+      {% for x in (sp.targets or [])[:20] %}<tr data-role="rl-ship-row"><td>{{ x.name }}<div class="rl-sub">{{ x.channel_no }}</div></td><td>{{ x.before }} 「{{ (sp.before_names or {}).get(x.before, '') }}」 → {{ x.after }} 「{{ sp.after_name }}」</td></tr>{% endfor %}
+      {% for x in (sp.keep or [])[:10] %}<tr data-role="rl-ship-keep"><td>{{ x.name }}<div class="rl-sub">{{ x.channel_no }}</div></td><td class="rl-sub">{{ x.keep_why }}</td></tr>{% endfor %}
+    </tbody></table>{% if sp.n > 20 %}<p class="rl-sub">앞 20건만 보여요 — 전체는 원문(JSON).</p>{% endif %}
+    {% else %}<p class="rl-sub" data-role="rl-ship-none">{{ sp.error or '아직 목록이 없어요 — 「맞추기 목록 만들기」(읽기만)' }}</p>{% endif %}
+    <button type="button" class="btn btn-ghost rl-btn" data-role="rl-ship-plan">맞추기 목록 만들기(읽기만 · 전송 0)</button>
+    {% if d.can_run %}
+    <button type="button" class="btn btn-primary rl-btn" data-role="rl-ship-go" data-count="{{ sp.n or 0 }}" {% if not sp.n or sr.state == 'running' or au.locked %}disabled{% endif %}>{% if sr.state == 'running' %}도는 중 {{ (sr.done or [])|length }}/{{ sr.total }}{% elif au.locked %}잠김 — {{ au.line }}{% else %}해외 출고지로 맞추기 {{ sp.n or 0 }}건{% endif %}</button>
+    {% set rv = (sr.done or [])|selectattr('ok')|list %}
+    <button type="button" class="btn btn-ghost rl-btn" data-role="rl-ship-revert" data-count="{{ rv|length }}" {% if not rv or sr.revert or sr.state == 'running' or au.locked %}hidden{% endif %}>되돌리기 — 바꾼 {{ rv|length }}건을 원래 출고지로</button>
+    <button type="button" class="btn btn-ghost rl-btn" data-role="rl-ship-stop" {% if sr.state != 'running' %}hidden{% endif %}>멈춤</button>
+    {% endif %}
+    <div class="rl-sub" data-role="rl-ship-state" aria-live="polite">{% if sr.state in ('done', 'stopped') %}지난 실행({{ '되돌리기' if sr.revert else '맞추기' }} · {{ '멈춤' if sr.state == 'stopped' else '끝' }}): {{ sr.tally }}{% endif %}</div>
   </section>
 
   {% if on_rows %}
@@ -200,6 +223,26 @@
       st.textContent = '1건 보내는 중…'; watchingRun = true; watch();
     });
   });
+  function twoTap(btn, label, msg, body, st2) {
+    if (!btn) return; var armed2 = false;
+    btn.addEventListener('click', function () {
+      if (!armed2) { armed2 = true; btn.textContent = '한 번 더 누르면 ' + label; st2.textContent = msg; return; }
+      btn.disabled = true;
+      post(body(btn)).then(function (d) { if (!d.ok) { st2.textContent = d.error || '시작하지 못했어요.'; btn.disabled = false; armed2 = false; return; }
+        st2.textContent = '도는 중 0/' + (d.total || '?') + ' — 끝나면 푸시로 알려요.'; setTimeout(function () { location.reload(); }, 4000); });
+    });
+  }
+  var sst = document.querySelector('[data-role=rl-ship-state]');
+  var sgo = document.querySelector('[data-role=rl-ship-go]'), srv = document.querySelector('[data-role=rl-ship-revert]');
+  if (sgo) twoTap(sgo, sgo.getAttribute('data-count') + '건 해외 출고지로', '판매중 상품의 출고지를 해외 출고지로 바꿔요(1건 먼저) — 확인하고 한 번 더 눌러 주세요.',
+                  function (b) { return {action: 'ship_run', confirm: Number(b.getAttribute('data-count'))}; }, sst);
+  if (srv) twoTap(srv, srv.getAttribute('data-count') + '건 되돌리기', '바꾼 줄을 원래 출고지로 돌려요 — 확인하고 한 번 더 눌러 주세요.',
+                  function (b) { return {action: 'ship_revert', confirm: Number(b.getAttribute('data-count'))}; }, sst);
+  var spl = document.querySelector('[data-role=rl-ship-plan]');
+  if (spl) spl.addEventListener('click', function () { spl.disabled = true; sst.textContent = '출고지 집계에서 목록 만드는 중(읽기만)…';
+    post({action: 'ship_plan'}).then(function (d) { spl.disabled = false; sst.textContent = d.ok ? ('맞추기 ' + d.n + '건 · 유지 ' + d.keep_n + '건 — 다시 그립니다') : (d.error || '못 만들었어요'); if (d.ok) setTimeout(function () { location.reload(); }, 900); }); });
+  var sstop = document.querySelector('[data-role=rl-ship-stop]');
+  if (sstop) sstop.addEventListener('click', function () { sstop.disabled = true; post({action: 'ship_stop'}).then(function () { sst.textContent = '멈추는 중 — 지금 보내던 한 건까지 끝내요.'; }); });
   if (stopB) stopB.addEventListener('click', function () { stopB.disabled = true; post({action: 'stop'}).then(function () { st.textContent = '멈추는 중 — 지금 보내던 한 건까지 끝내요.'; }); });
   // 오너 11-27 11:51 ③: 뺄 줄 골라 켤 목록으로(오너 확인) · ①: 줄 하나 원가 넣기 — 목록만 고친다(네이버 전송 0)
   var pickGo = document.querySelector('[data-role=rl-pick-go]'), pickOut = document.querySelector('[data-role=rl-pick-out]');

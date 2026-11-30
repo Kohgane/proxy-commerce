@@ -54,11 +54,16 @@ class _UResp:
 
 class _USession:
     """requests 없는 곳(블루호스트)용 — get(url, timeout)만."""
-    def get(self, url, timeout=25, headers=None):
+    def get(self, url, timeout=25, headers=None, allow_redirects=True):
         import urllib.request as U
         import urllib.error as UE
+
+        class _NoRedir(U.HTTPRedirectHandler):
+            def redirect_request(self, *a, **k):
+                return None
+        op = U.build_opener() if allow_redirects else U.build_opener(_NoRedir)
         try:
-            with U.urlopen(U.Request(url, headers={**HDR, **(headers or {})}), timeout=timeout) as r:
+            with op.open(U.Request(url, headers={**HDR, **(headers or {})}), timeout=timeout) as r:
                 return _UResp(r.status, r.read(), {k.title(): v for k, v in r.headers.items()})
         except UE.HTTPError as e:
             return _UResp(e.code, e.read() or b"", {k.title(): v for k, v in (e.headers or {}).items()})
@@ -81,7 +86,45 @@ BLOCK_STOP = [2]                                                       # 연속 
 CUR2CC = {"USD": "US", "JPY": "JP", "GBP": "GB", "SGD": "SG", "SEK": "SE", "TWD": "TW", "CAD": "CA", "AUD": "AU",
           "CNY": "CN", "HKD": "HK", "CHF": "CH", "DKK": "DK", "NOK": "NO", "KRW": "KR"}
 COOKIE = [""]
-CART = {}                                                              # 가게 → 같은 쿠키로 cart.js가 돌려준 통화
+CART = {}
+VARS = {}                                                              # (가게, 핸들) → 변형 목록(제목·SKU·값·재고)
+VSTAT = {}                                                             # 변형 고르기 집계(사유별)
+ADDON = re.compile(r"pack|refill|scent|replacement|spare|sample|cover|accessor|filter|bulb|strap only|add-?on", re.I)
+
+
+def pick_variant(host, handle, row):
+    """11-30 감독 4(creative.lighting 19.95 = 「Liquid Scent 3-pack」을 집음): 최저가 변형이 아니라 장부의 변형 값.
+    ① 주소 ?variant= ② SKU = 장부 코드(앞자리) ③ 부속 변형(팩·리필·향·교체…) 빼기 ④ 남은 값이 하나 ⑤ 장부 옛 원가와 같은 값의 변형
+    → `(값, 재고, 사유)` · 못 정하면 `(None, None, "변형 못 정함 …")`."""
+    vs = VARS.get((host, handle)) or []
+    vs = [v for v in vs if v["price"] > 0]
+    if not vs:
+        return None, None, "변형 없음"
+    m = re.search(r"[?&]variant=(\d+)", str(row.get("url") or ""))
+    if m:
+        hit = [v for v in vs if v["id"] == m.group(1)]
+        if hit:
+            return hit[0]["price"], hit[0]["av"], "주소의 variant"
+    code = str(row.get("code") or "").lower()
+    if code:
+        hit = [v for v in vs if v["sku"].lower() == code or (len(code) >= 8 and v["sku"].lower().startswith(code))]
+        if len({v["price"] for v in hit}) == 1:
+            return hit[0]["price"], any(v["av"] for v in hit), "SKU = 장부 코드"
+    main = [v for v in vs if not ADDON.search(v["title"])] or vs
+    prices = sorted({v["price"] for v in main})
+    if len(prices) == 1:
+        return prices[0], any(v["av"] for v in main), ("값 하나" if len(main) == len(vs) else "부속 변형 빼고 값 하나")
+    on = sorted({v["price"] for v in main if v["av"]})
+    if len(on) == 1:
+        return on[0], True, "재고 있는 변형 값 하나"
+    try:
+        old = round(float(row.get("cost") or 0), 2)
+    except (TypeError, ValueError):
+        old = 0
+    hit = [v for v in main if old and abs(v["price"] - old) < 0.011]
+    if hit:
+        return hit[0]["price"], hit[0]["av"], "장부 옛 원가와 같은 변형"
+    return None, None, f"변형 못 정함(값 {len(prices)}가지 {prices[:4]})"                                                              # 가게 → 같은 쿠키로 cart.js가 돌려준 통화
 APP_CUR = {"USD", "EUR", "JPY", "CNY", "KRW"}                         # src/price.py DEFAULT_FX_RATES — 앱이 원화로 바꿀 수 있는 통화
 MKT = [""]                                                          # 429가 끝까지 안 풀린 가게 수 — 2곳이면 이 IP는 Shopify가 막은 것
 
@@ -96,6 +139,27 @@ def psql(sql):
     return r.stdout.strip() if r.returncode == 0 else ("ERR " + r.stderr.strip()[:300])
 
 
+def _get_follow(url, timeout):
+    """11-30 감독 4: Shopify cart.js가 www↔apex로 301을 준다 — 리다이렉트를 손으로 따라가며 **같은 쿠키를 다시** 붙인다
+    (requests는 다른 호스트로 넘어갈 때 Cookie 머리글을 버린다 → cart.js가 쿠키 없는 손님 통화(EUR)를 말했다). 최대 3홉."""
+    hdr = {"Cookie": COOKIE[0]} if COOKIE[0] else None
+    for _ in range(4):
+        try:
+            r = S.get(url, timeout=timeout, headers=hdr, allow_redirects=False)
+        except TypeError:                                              # 시험용 가짜 세션(리다이렉트 인자 없음)
+            return S.get(url, timeout=timeout, headers=hdr)
+        loc = (r.headers.get("Location") or r.headers.get("location") or "") if r.status_code in (301, 302, 303, 307, 308) else ""
+        if not loc:
+            return r
+        from urllib.parse import urljoin
+        url = urljoin(url, loc)
+        HOPS.append(f"{r.status_code}→{urlparse(url).hostname}")
+    return r
+
+
+HOPS = []
+
+
 def _get(url, timeout=25):
     """모든 요청 사이 전체 간격 · 429면 Retry-After(없으면 30·60·90초) 쉬고 최대 3번 다시."""
     r = None
@@ -105,7 +169,7 @@ def _get(url, timeout=25):
             time.sleep(w)
         _LAST[0] = time.time()
         STATS["요청"] += 1
-        r = S.get(url, timeout=timeout, headers=({"Cookie": COOKIE[0]} if COOKIE[0] else None))
+        r = _get_follow(url, timeout)
         if r.status_code != 429:
             return r
         if k == 3:
@@ -147,6 +211,10 @@ def shop_catalog(host):
             prices = [x for x in prices if x > 0]
             if p.get("handle") and prices:
                 cat[str(p["handle"]).lower()] = (round(min(prices), 2), bool(av))
+                VARS[(host, str(p["handle"]).lower())] = [{"id": str(v.get("id") or ""), "title": str(v.get("title") or ""),
+                                                           "sku": str(v.get("sku") or ""), "av": bool(v.get("available")),
+                                                           "price": round(float(str(v.get("price") or "0").replace(",", "") or 0), 2)}
+                                                          for v in vs]
                 allp[str(p["handle"])] = {round(x, 2) for x in prices}
         if len(prods) < 250:
             done = True
@@ -179,7 +247,67 @@ def shop_catalog(host):
         cur, why = verified_currency(host, allp)
         return cat, cur, done, (why + f" · cart.js {got or '못 읽음'}/요청 {want}") if why else why
     cur, why = verified_currency(host, allp)
+    if not cur and allp:
+        m = meta_currency(host, allp)
+        if m:
+            return m[0], m[1], m[2], ""
     return cat, cur, done, why
+
+
+def meta_currency(host, allp):
+    """11-30 감독 4 — 쿠키 없이 가는 길: 가게 공개 정보 /meta.json의 currency(가게 기본 통화)가 쿠키 없는 cart.js 통화와 같고
+    쿠키 없는 products.json 첫 상품 값×100이 쿠키 없는 상품 .js 센트와 같을 때만 → 쿠키 없이 다시 받은 목록을 그 통화로. 아니면 None."""
+    keep = COOKIE[0]
+    COOKIE[0] = ""
+    try:
+        return _meta_currency(host)
+    except Exception as e:                                             # noqa: BLE001 — 안 되면 그 길은 버린다(지어내지 않음)
+        print(f"    meta.json 길 안 됨 {host}: {type(e).__name__}")
+        return None
+    finally:
+        COOKIE[0] = keep
+
+
+def _meta_currency(host):
+    if True:
+        mj = _get(f"https://{host}/meta.json", timeout=15)
+        M = str((mj.json() or {}).get("currency") or "") if mj.ok else ""
+        c = _get(f"https://{host}/cart.js", timeout=15)
+        C = str((c.json() or {}).get("currency") or "") if c.ok else ""
+        if not M or C != M:
+            print(f"    meta.json 길 안 됨 {host}: meta {M or '?'} · cart {C or '?'}")
+            return None
+        r = _get(f"https://{host}/products.json?limit=250&page=1")
+        prods = (r.json() or {}).get("products") or [] if r.ok else []
+        if not prods:
+            return None
+        h0 = prods[0].get("handle")
+        p0 = {round(float(v.get("price") or 0) * 100) for v in prods[0].get("variants") or []}
+        j = _get(f"https://{host}/products/{h0}.js", timeout=15)
+        cents = {int(v.get("price") or 0) for v in (j.json() or {}).get("variants") or []} if j.ok else set()
+        if not (p0 & cents):
+            print(f"    meta.json 길 안 됨 {host}: 목록 값과 .js 센트가 다름")
+            return None
+        cat, ok_all = {}, True
+        page = 1
+        while page <= MAX_PAGES:
+            rr = _get(f"https://{host}/products.json?limit=250&page={page}")
+            ps = (rr.json() or {}).get("products") or [] if rr.ok else []
+            for p in ps:
+                vs = [v for v in p.get("variants") or [] if isinstance(v, dict)]
+                av = [v for v in vs if v.get("available")]
+                pr = [float(str(v.get("price") or "0").replace(",", "")) for v in (av or vs)]
+                pr = [x for x in pr if x > 0]
+                if p.get("handle") and pr:
+                    cat[str(p["handle"]).lower()] = (round(min(pr), 2), bool(av))
+                    VARS[(host, str(p["handle"]).lower())] = [{"id": str(v.get("id") or ""), "title": str(v.get("title") or ""),
+                                                               "sku": str(v.get("sku") or ""), "av": bool(v.get("available")),
+                                                               "price": round(float(str(v.get("price") or "0").replace(",", "") or 0), 2)} for v in vs]
+            if len(ps) < 250:
+                break
+            page += 1
+        print(f"    meta.json 길로 확인 {host}: 통화 {M}(meta = 쿠키 없는 cart.js · 목록 값 = .js 센트)")
+        return cat, M, True
 
 
 def verified_currency(host, allp, tries=3):
@@ -458,9 +586,13 @@ def main(argv):
                 for r in shop:
                     h = handle_of(r["url"])
                     if cat is not None and h in cat and cur:
-                        price, av = cat[h]
+                        price, av, how = pick_variant(host, h, r)
+                        VSTAT[how.split("(")[0]] = VSTAT.get(how.split("(")[0], 0) + 1
+                        if price is None:
+                            done[rowkey(r)] = {"state": "unknown", "why": how}
+                            continue
                         done[rowkey(r)] = {"cost": price, "currency": cur, "state": "ok" if av else "soldout",
-                                           "via": f"shopify products.json(시장 {MKT[0] or '가게 기본'})"}
+                                           "via": f"shopify products.json(시장 {MKT[0] or '가게 기본'} · {how})"}
                     else:
                         miss.append(r)
                 for r in miss:                                         # 목록에 없거나 목록 못 읽음 → 그 상품만 한 번
@@ -511,6 +643,8 @@ def main(argv):
             except (TypeError, ValueError, ZeroDivisionError):
                 pass
         out.append(row)
+    print("HTTP 도구", "requests" if requests is not None else "urllib", "· 리다이렉트 손으로 따라감", len(HOPS), "번", HOPS[:6])
+    print("변형 고르기", VSTAT)
     print("결과", tally, "· 요청", STATS, "·", f"{(time.time() - t0) / 60:.0f}분", "·", stopped or "끝까지")
     print("못 읽은 이유", dict(sorted(why.items(), key=lambda kv: -kv[1])))
     for x in out[:12]:

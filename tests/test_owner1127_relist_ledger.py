@@ -500,7 +500,7 @@ def test_src_live2_reads_whole_shop_catalog_checkpoints_and_only_appends_queue(m
     monkeypatch.setattr(m, "psql", lambda sql: pushed.append(sql) or "")
     assert m.main(["chezgoga", "--dry"]) == 0 and pushed == []
     rows = _j.loads((tmp_path / "ora_state" / "srclive2_chezgoga.json").read_text())["rows"]
-    assert rows["1"] == {"cost": 38.25, "currency": "EUR", "state": "ok", "via": "shopify products.json(시장 가게 기본)"}
+    assert rows["1"] == {"cost": 38.25, "currency": "EUR", "state": "ok", "via": "shopify products.json(시장 가게 기본 · 재고 있는 변형 값 하나)"}   # 11-30: 어느 변형 값인지 출처에
     assert rows["2"]["state"] == "gone" and rows["3"]["state"] == "unknown" and rows["4"]["state"] == "soldout"
     assert not any("dog-leash.js" in u for u in calls)                 # 목록에 있으면 상품마다 안 읽음
     n = len(calls)
