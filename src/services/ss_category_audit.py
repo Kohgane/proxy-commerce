@@ -3,7 +3,8 @@
 운영 11-29: 셰고가 반려동물 용품 119줄(관리 코드 `PT-…` · 11-09 23:47~23:58 한 번에 등록)이 「화장품/미용>네일케어>네일아트」.
 
 판정은 **강한 단서만**(오탐을 줄이려고 — 애매하면 안 걸린다):
-  · 반려동물: 관리 코드가 `PT-`(반려동물 라인) 또는 상품명에 반려 낱말(dog·cat·collar·leash·harness·강아지·목줄…) → 「반려동물용품」이어야
+  · 반려동물: 관리 코드 `PT-CLOUD7/MIACARA/MUNGOMAUD/FOUNDMY-`·반려동물 브랜드 이름 또는 상품명에 반려 낱말(dog·cat·collar·leash·harness·강아지·목줄…)
+    → 「반려동물용품」이어야(`PT-`만으로는 안 됨 — 포터도 `PT-707-…`)
   · 그 밖: 분류기(`category_classifier`)가 확신(≥0.8)한 묶음 중 루트가 뚜렷한 것만(화장품·식품·출산/육아)
 네이버 카테고리 맨 앞(루트)이 기대와 다르면 「어긋남」. 제안 = 운영 네이버 트리(`naver_categories.tree`)에서 기대 루트 아래 리프 중
 상품명 낱말(목줄·리드줄·하네스·의류·이동장·방석·식기·장난감·담요)과 맞는 것 — 못 찾으면 「제안 못 함」(지어내지 않음).
@@ -32,11 +33,20 @@ _PET_LEAF = (
 )
 
 
+#: 반려동물 브랜드(운영 11-29: 네일아트로 간 119줄의 브랜드 · 관리 코드 PT-<브랜드>-). `PT-`만으로는 안 된다 —
+#   포터(요시다카반)도 `PT-707-15164`처럼 같은 앞머리를 쓴다(11-30 고코스모스 장부).
+PET_BRANDS = re.compile(r"cloud\s*7|miacara|mia\s*cara|mungo\s*(&amp;|&|and)?\s*maud|found\s*my\s*animal", re.I)
+PET_CODES = re.compile(r"^PT-(CLOUD7|MIACARA|MUNGOMAUD|FOUNDMY)-", re.I)
+
+
 def expected_root(name: str, code: str = "") -> Optional[Dict]:
     """`{root, why}` 또는 None(강한 단서 없음)."""
     nm = str(name or "")
-    if str(code or "").upper().startswith("PT-"):
-        return {"root": PET_ROOT, "why": f"관리 코드 {code}(반려동물 라인)"}
+    if PET_CODES.match(str(code or "")):
+        return {"root": PET_ROOT, "why": f"관리 코드 {code}(반려동물 브랜드 라인)"}
+    mb = PET_BRANDS.search(nm)
+    if mb:
+        return {"root": PET_ROOT, "why": f"반려동물 브랜드 「{mb.group(0)}」"}
     m = PET_WORDS.search(nm)
     if m:
         return {"root": PET_ROOT, "why": f"상품명 낱말 「{m.group(0)}」"}

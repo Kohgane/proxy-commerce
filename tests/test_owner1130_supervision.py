@@ -204,6 +204,7 @@ def test_category_mismatch_and_suggestion():
     assert CA.mismatch("MiaCara Parete", "화장품/미용>네일케어>네일아트", "PT-MIACARA-0010")                 # 이름에 단서 없어도 코드로
     assert CA.mismatch("Cloud7 Dog Collar", "반려동물용품>강아지 용품>목줄/하네스>목줄", "PT-CLOUD7-1") is None
     assert CA.mismatch("KeyUnity KR04 Titanium", "생활/건강>공구", "") is None                               # 단서 없으면 안 걸림
+    assert CA.mismatch("포터 PORTER 요시다 FREE STYLE SLING BAG", "패션잡화>남성가방>슬링백", "PT-707-15165") is None   # PT- 앞머리만으론 아님(포터)
     assert CA.suggest("Cloud7 Dog Collar", "반려동물용품", LEAVES)["leaf_id"] == "5001"
     assert CA.suggest("Cloud7 Dog Raincoat Dublin", "반려동물용품", LEAVES)["leaf_id"] == "5003"
     assert CA.suggest("Cat Collar", "반려동물용품", LEAVES)["leaf_id"] == "5004"
@@ -321,3 +322,49 @@ def test_diag_names_registered():
         assert n in NAMES and n in _BUILDERS
     from src.services import durable_job as DJ
     assert DJ._KIND_MODULES["ss_ship_switch"] == "src.services.ss_ship_switch"
+
+
+# ── 4. 실측 스크립트 — 변형 고르기 · 리다이렉트에 쿠키 다시 붙이기 ────────────────
+
+def _srclive():
+    import importlib.util
+    spec = importlib.util.spec_from_file_location("src_live2_1127_t", "ops/oracle_a1/src_live2_1127.py")
+    m = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(m)
+    return m
+
+
+def test_pick_variant_skips_addon_and_uses_ledger_variant():
+    m = _srclive()
+    m.VARS[("creative.lighting", "bombard-cannon-humidifier")] = [
+        {"id": "1", "title": "Black", "sku": "bombard-cannon-humidifier-black", "av": True, "price": 74.95},
+        {"id": "2", "title": "White", "sku": "bombard-cannon-humidifier-white", "av": True, "price": 74.95},
+        {"id": "3", "title": "Liquid Scent - 3 - pack", "sku": "bombard-cannon-humidifier-liquid-scent-3-pack", "av": True, "price": 19.95}]
+    p, av, how = m.pick_variant("creative.lighting", "bombard-cannon-humidifier", {"code": "bombard-cannon-hum", "cost": 54.95})
+    assert p == 74.95 and how == "부속 변형 빼고 값 하나"                                   # 19.95 향 팩이 아니라 본품
+    m.VARS[("s", "h")] = [{"id": "7", "title": "S", "sku": "a", "av": True, "price": 30.0}, {"id": "8", "title": "L", "sku": "b", "av": True, "price": 40.0}]
+    assert m.pick_variant("s", "h", {"url": "https://s/products/h?variant=8"})[0] == 40.0
+    assert m.pick_variant("s", "h", {"cost": 30.0})[2] == "장부 옛 원가와 같은 변형"
+    p, av, how = m.pick_variant("s", "h", {"cost": 35.0})
+    assert p is None and how.startswith("변형 못 정함")                                        # 못 정하면 안 넣음
+
+
+def test_redirect_followed_with_same_cookie():
+    m = _srclive()
+
+    class R:
+        def __init__(self, code, loc="", body=None):
+            self.status_code, self.headers, self.ok, self._b = code, {"Location": loc} if loc else {}, code < 400, body
+
+        def json(self):
+            return self._b
+    seen = []
+
+    class S:
+        def get(self, url, timeout=25, headers=None, allow_redirects=True):
+            seen.append((url, (headers or {}).get("Cookie")))
+            return R(301, "https://shop.com/cart.js") if url.startswith("https://www.") else R(200, body={"currency": "USD"})
+    m.S = S()
+    m.COOKIE[0] = "localization=US; cart_currency=USD"
+    r = m._get_follow("https://www.shop.com/cart.js", 15)
+    assert r.json()["currency"] == "USD" and seen[1] == ("https://shop.com/cart.js", "localization=US; cart_currency=USD")
