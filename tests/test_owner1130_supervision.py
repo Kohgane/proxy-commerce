@@ -3,7 +3,7 @@
 1. 재개 잠금은 줄 단위 — 권한이 필요한 줄(해외 출고지 · 켤 때 해외로 맞출 줄 · 출고지 모름)만 막는다 · 같은 상품 판매중이면 「중복」 ·
    카테고리 어긋남이면 「카테고리 확인 필요」.
 2. 고코스모스도 같은 규칙(RUN_STORES) · 셰고가에서 고친 판정(MEMO 문맥·견본 실측·가격 이상)이 고코스모스에도 같은 함수로.
-3. 카테고리 어긋남: PT- 코드·반려 낱말 → 「반려동물용품」 · 제안은 운영 트리 리프 · 지금 가능/권한 뒤.
+3. 카테고리 어긋남: PT- 코드·반려 낱말 → 「생활/건강>반려동물」 아래(네이버에 「반려동물용품」 루트는 없음) · 제안은 운영 트리 리프 · 지금 가능/권한 뒤.
 7. 「1건만 보내 보기」 성공 → 목록 다시 만들기 · 이틀 넘은 목록은 재개 안 함 · 재개분 2시간 지켜보기 → 반려 목록.
 8. 판매중 해외 출고지로 맞추기: 국내 재고 줄은 「유지」 · 1건 먼저 · 연속 5건 · 되돌리기 · 권한 잠금 · 다른 칸은 안 바꿈.
 """
@@ -50,7 +50,7 @@ def test_apply_census_ship_dup_and_category(state):
     ])
     judged = [{"origin_no": o, "channel_no": c, "name": n, "seller_code": "", "exclude": [], "exclude_detail": []}
               for o, c, n in (("o2", "c2", "HiFiGo xDuoo LINK10 Dual"), ("o3", "c3", "Cloud7 Dog Collar Central Park"), ("o4", "c4", "KeyUnity KR04 Titanium"))]
-    SR._apply_census("chezgoga", judged, bad={"c3": {"now": "화장품/미용>네일케어>네일아트", "want_root": "반려동물용품", "suggest_id": ""}})
+    SR._apply_census("chezgoga", judged, bad={"c3": {"now": "화장품/미용>네일케어>네일아트", "want_root": "생활/건강>반려동물", "suggest_id": ""}})
     by = {x["channel_no"]: x for x in judged}
     assert by["c2"]["exclude"] == ["dup_selling"] and "c1" in by["c2"]["exclude_detail"][0]          # 같은 상품 판매중
     assert by["c3"]["ship"] == "overseas" and "cat_check" in by["c3"]["exclude"]
@@ -193,22 +193,37 @@ def test_relist_watch_records_rejection_when_back_to_suspension(state, monkeypat
 
 # ── 3. 카테고리 ───────────────────────────────────────────────────────────────
 
-LEAVES = {"5001": "반려동물용품>강아지 용품>목줄/하네스>목줄", "5002": "반려동물용품>강아지 용품>목줄/하네스>하네스",
-          "5003": "반려동물용품>강아지 용품>의류>레인코트", "5004": "반려동물용품>고양이 용품>목줄", "6001": "화장품/미용>네일케어>네일아트"}
+#: 운영 네이버 트리(볼트 srv_snap/nv/nv_cats.json · 5,003 리프) 그대로의 경로·번호 — 반려는 전부 「생활/건강>반려동물>…」
+LEAVES = {"50015542": "생활/건강>반려동물>외출용품>목줄", "50015920": "생활/건강>반려동물>외출용품>가슴줄",
+          "50015781": "생활/건강>반려동물>외출용품>리드줄", "50007157": "생활/건강>반려동물>패션용품>레인코트",
+          "50015601": "생활/건강>반려동물>외출용품>이동장/이동가방", "50006725": "생활/건강>반려동물>리빙용품>쿠션/방석",
+          "50006675": "생활/건강>반려동물>강아지 장난감/훈련>장난감/토이", "50006720": "생활/건강>반려동물>고양이 장난감>토이/쿠션/공",
+          "50000403": "화장품/미용>네일케어>네일아트"}
 
 
 def test_category_mismatch_and_suggestion():
     from src.services import ss_category_audit as CA
+    pet = CA.PET_ROOT
+    assert pet == "생활/건강>반려동물"
     m = CA.mismatch("Cloud7 Dog Collar Central Park", "화장품/미용>네일케어>네일아트", "PT-CLOUD7-0072")
-    assert m and m["want_root"] == "반려동물용품" and "PT-CLOUD7" in m["why"]
+    assert m and m["want_root"] == pet and m["now_root"] == "화장품/미용>네일케어" and "PT-CLOUD7" in m["why"]
     assert CA.mismatch("MiaCara Parete", "화장품/미용>네일케어>네일아트", "PT-MIACARA-0010")                 # 이름에 단서 없어도 코드로
-    assert CA.mismatch("Cloud7 Dog Collar", "반려동물용품>강아지 용품>목줄/하네스>목줄", "PT-CLOUD7-1") is None
+    # 11-30 고침: 제자리(생활/건강>반려동물>…)에 있는 반려용품은 어긋남이 아니다(옛 판은 루트 한 칸을 「반려동물용품」과 견줘 전부 걸었다)
+    assert CA.mismatch("Cloud7 Dog Collar", "생활/건강>반려동물>외출용품>목줄", "PT-CLOUD7-1") is None
+    assert CA.mismatch("Cloud7 Dog Collar", "생활/건강>공구>수작업공구", "PT-CLOUD7-1")                       # 같은 루트라도 반려 밖이면 어긋남
     assert CA.mismatch("KeyUnity KR04 Titanium", "생활/건강>공구", "") is None                               # 단서 없으면 안 걸림
     assert CA.mismatch("포터 PORTER 요시다 FREE STYLE SLING BAG", "패션잡화>남성가방>슬링백", "PT-707-15165") is None   # PT- 앞머리만으론 아님(포터)
-    assert CA.suggest("Cloud7 Dog Collar", "반려동물용품", LEAVES)["leaf_id"] == "5001"
-    assert CA.suggest("Cloud7 Dog Raincoat Dublin", "반려동물용품", LEAVES)["leaf_id"] == "5003"
-    assert CA.suggest("Cat Collar", "반려동물용품", LEAVES)["leaf_id"] == "5004"
-    assert CA.suggest("MiaCara Parete", "반려동물용품", LEAVES)["leaf_id"] == ""                              # 못 정하면 오너가
+    assert CA.mismatch("CAT6 Ethernet Cable 2m", "디지털/가전>PC부품>케이블", "") is None                     # cat·collar·harness는 다른 물건에도
+    assert CA.mismatch("Linen Band Collar Shirt", "패션의류>남성의류>셔츠", "") is None
+    assert CA.suggest("Cloud7 Dog Collar", pet, LEAVES)["leaf_id"] == "50015542"
+    assert CA.suggest("Cloud7 Dog Harness Tivoli", pet, LEAVES)["leaf_id"] == "50015920"                     # 하네스 리프는 없음 → 가슴줄
+    assert CA.suggest("Cloud7 Dog Raincoat Dublin", pet, LEAVES)["leaf_id"] == "50007157"
+    assert CA.suggest("MiaCara Cat Toy Ball", pet, LEAVES)["leaf_id"] == "50006720"                          # 고양이 장난감은 고양이 갈래로
+    assert CA.suggest("Cloud7 Dog Toy", pet, LEAVES)["leaf_id"] == "50006675"
+    s = CA.suggest("Cloud7 Dog Collar", pet, LEAVES)
+    assert "「Collar」" in s["why"] and "(?<!" not in s["why"]                                              # 근거는 상품명 낱말 그대로
+    assert CA.suggest("MiaCara Parete", pet, LEAVES)["leaf_id"] == ""                                       # 못 정하면 오너가
+    assert CA.suggest("Cloud7 Dog Blanket", pet, LEAVES)["leaf_id"] == ""                                   # 담요 리프 없음 — 지어내지 않음
 
 
 def test_category_audit_marks_now_or_after_authority():
@@ -216,11 +231,14 @@ def test_category_audit_marks_now_or_after_authority():
     cr = {"ok": True, "book": BOOK, "overseas_ids": ["999"], "domestic_ids": ["111", "222"], "rows": [
         _t("SALE", "o1", "c1", "Found My Animal Leash", "111", "PT-FOUNDMY-0001", "화장품/미용>네일케어>네일아트"),
         _t("SUSPENSION", "o2", "c2", "Cloud7 Dog Collar", "999", "PT-CLOUD7-0072", "화장품/미용>네일케어>네일아트"),
+        _t("SALE", "o4", "c4", "Cloud7 Dog Leash", "111", "PT-CLOUD7-0001", "생활/건강>반려동물>외출용품>리드줄"),
         _t("SALE", "o3", "c3", "KeyUnity KR04", "111", "", "생활/건강>공구")]}
     a = CA.audit("chezgoga", cr=cr, leaves=LEAVES)
     by = {r["channel_no"]: r for r in a["rows"]}
     assert a["n"] == 2 and by["c1"]["when"] == "지금 가능" and by["c2"]["when"] == "권한 뒤" and not a["authority"]
-    assert a["groups"] == {"화장품/미용 → 반려동물용품": 2}
+    assert "c4" not in by                                                                                  # 제자리 반려용품은 안 걸림
+    assert by["c1"]["suggest_id"] == "50015781" and by["c2"]["suggest_id"] == "50015542"
+    assert a["groups"] == {"화장품/미용>네일케어 → 생활/건강>반려동물": 2}
     cr["rows"].append(_t("SALE", "o9", "c9", "x", "999"))
     assert CA.audit("gocosmos", cr=cr, leaves=LEAVES)["rows"][1]["when"] == "지금 가능"                   # 해외 출고지 판매중 있음 = 권한 있음
 
