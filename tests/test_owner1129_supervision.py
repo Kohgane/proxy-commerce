@@ -29,7 +29,7 @@ def _plan(state, n):
     from src.services import smartstore_relist as SR
     rows = [{"origin_no": f"o{i}", "channel_no": f"c{i}", "name": f"상품 {i}", "action": "on", "tier": 4, "modified": "2026-06-01",
              "our_reason": "기록 없음", "sale_price": 100000, "margin": 30.0, "sold_ss": 0, "sold_cp": 0} for i in range(n)]
-    state[SR._PLAN_KEY.format("chezgoga")] = {"at": "2026-11-29T00:00:00+00:00", "rows": rows, "on": n, "skip": 0, "limit": 1000,
+    state[SR._PLAN_KEY.format("chezgoga")] = {"at": __import__("datetime").datetime.now(__import__("datetime").timezone.utc).isoformat(), "rows": rows, "on": n, "skip": 0, "limit": 1000,
                                                "room": 597, "now_count": 403, "read": n, "total": n, "complete": True, "by_reason": {},
                                                "tiers": {}, "status_counts": {}, "price_diff": 0, "views_note": ""}
     return SR

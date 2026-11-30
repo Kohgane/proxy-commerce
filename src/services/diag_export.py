@@ -23,7 +23,8 @@ from typing import Any, Dict, Optional
 logger = logging.getLogger(__name__)
 
 SNAP_PREFIX = "diag:snap:"
-NAMES = ("restarts", "sources", "relist", "reenrich", "stores", "item", "prevalidate", "jobs", "blacklist", "taobao", "ssaddr")
+NAMES = ("restarts", "sources", "relist", "reenrich", "stores", "item", "prevalidate", "jobs", "blacklist", "taobao", "ssaddr",
+         "sscat", "ssprod", "ssship")
 MAX_BYTES = 400_000
 
 #: 이름째 지우는 칸(대소문자 무시 · 부분 일치) — 주문·배송·개인 연락처
@@ -267,15 +268,70 @@ def _ssaddr(arg: str) -> Dict:
     네이버 **조회만** · 주소 글자·전화는 싣지 않는다. arg = 스토어(chezgoga · gocosmos)."""
     from src.seller_console import smartstore_routing as R
     from src.services import ss_address_audit as A
-    store = (arg or "chezgoga").strip()
+    store, _, opt = (arg or "chezgoga").strip().partition("|")
     if store not in R.STORES:
         return {"error": f"그런 스토어가 없어요: {store[:20]}"}
+    if opt == "deliv":
+        # 오너 11-30 감독 8: 해외·국내 출고지 판매중 원문 대조(함께 바뀌어야 할 칸) · 전자상거래업자부호 같은 칸이 API에 있나
+        up = A._up(store)
+        return {"deliv": A.deliv_compare(store, up=up), "seller": A.seller_codes(up)}
+    if opt == "force":
+        A.start_census(store, force=True)
     return A.build(store)
+
+
+def _sscat(arg: str) -> Dict:
+    """오너 11-30 감독 3 — 카테고리 어긋남 전수(판매중·판매중지) · 줄마다 지금 → 제안 · 근거 · 지금 가능/권한 뒤(읽기만)."""
+    from src.services import ss_category_audit as CA
+    return CA.audit((arg or "chezgoga").strip(), limit=300)
+
+
+def _ssprod(arg: str) -> Dict:
+    """오너 11-30 감독 5 — 스스 채널 번호 하나를 두 스토어에서 직접 읽어 원상품 번호·관리 코드 → 수집 행 확정(읽기만)."""
+    from src.seller_console import smartstore_routing as R
+    from src.services import ss_address_audit as A
+    no = "".join(ch for ch in str(arg or "") if ch.isdigit())[:15]
+    out = {"channel_no": no, "stores": {}}
+    for st in R.STORES:
+        up = A._up(st)
+        res = up._api_request("GET", f"/v2/products/channel-products/{no}")
+        err = A._err(res)
+        if err:
+            out["stores"][st] = {"error": err[:200]}
+            continue
+        op = (res or {}).get("originProduct") or {}
+        ch = (res or {}).get("smartstoreChannelProduct") or {}
+        cr = A.census_rows(st)
+        hit = next((t for t in cr.get("rows") or [] if str(t.get("c")) == no), {})
+        out["stores"][st] = {"name": str(op.get("name") or "")[:80], "status": op.get("statusType"),
+                             "seller_code": ((op.get("detailAttribute") or {}).get("sellerCodeInfo") or {}).get("sellerManagementCode"),
+                             "channel_name": str(ch.get("channelProductName") or "")[:80], "origin_no": hit.get("o") or "",
+                             "census_code": hit.get("k") or ""}
+    from src.db import collect_history_pg as P
+    found = []
+    for st, d in out["stores"].items():
+        for q in [d.get("origin_no"), no]:
+            if q:
+                for r in P.find_by_text(str(q), limit=3) or []:
+                    found.append({"store": st, "by": q, "id": r.get("id"), "title": str(r.get("title") or "")[:60], "url": r.get("url")})
+    out["collect_rows"] = found
+    return out
+
+
+def _ssship(arg: str) -> Dict:
+    """오너 11-30 감독 8 — 해외 출고지로 맞추기 목록(읽기만 · 저장) + 지금 실행 기록."""
+    from src.services import ss_ship_switch as SW
+    store = (arg or "chezgoga").strip()
+    p = SW.build_plan(store)
+    if not p.get("ok"):
+        return p
+    return {**{k: v for k, v in p.items() if k not in ("targets", "keep")}, "targets_head": p["targets"][:40], "keep": p["keep"][:80],
+            "locked": SW.locked(store), "run": {k: v for k, v in SW.run_state(store).items() if k not in ("targets", "done", "prev_done")}}
 
 
 _BUILDERS = {"restarts": _restarts, "sources": _sources, "relist": _relist, "reenrich": _reenrich, "stores": _stores,
              "item": _item, "prevalidate": _prevalidate, "jobs": _jobs, "blacklist": _blacklist_diag, "taobao": _taobao_diag,
-             "ssaddr": _ssaddr}
+             "ssaddr": _ssaddr, "sscat": _sscat, "ssprod": _ssprod, "ssship": _ssship}
 
 
 def build(name: str, arg: str = "") -> Dict:

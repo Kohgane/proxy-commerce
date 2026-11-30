@@ -5372,6 +5372,17 @@ def admin_smartstore_relist():
             return jsonify(out), (200 if out.get("ok") else 409)
         if act == "stop":
             return jsonify({"ok": SR.stop(store)})
+        # 오너 11-30 감독 8: 판매중 상품 해외 출고지로 맞추기 · 되돌리기(목록 만들기는 읽기만 · 실행은 오너 탭 두 번)
+        if act in ("ship_plan", "ship_run", "ship_revert", "ship_stop"):
+            from src.services import ss_ship_switch as SW
+            if act == "ship_plan":
+                out = SW.build_plan(store)
+                return jsonify({k: v for k, v in out.items() if k not in ("targets", "keep")}), (200 if out.get("ok") else 409)
+            if act == "ship_stop":
+                return jsonify({"ok": SW.stop(store)})
+            out = SW.start(store, int(body.get("confirm") or -1), by=str(session.get("email") or session.get("user_id") or ""),
+                           by_uid=_uid, revert=(act == "ship_revert"))
+            return jsonify(out), (200 if out.get("ok") else 409)
         # 오너 11-27 11:51 ③①: 뺄 줄 골라 켤 목록으로(오너 확인) · 되돌리기 · 줄 하나 원가 넣기 — 목록만 고친다(마켓 전송 0)
         if act == "pick":
             out = SR.owner_pick(store, body.get("channel_nos") or [], by=str(session.get("email") or session.get("user_id") or ""))
@@ -5390,7 +5401,9 @@ def admin_smartstore_relist():
         return jsonify({"ok": False, "error": "알 수 없는 요청이에요."}), 400
     if str(request.args.get("progress") or "") == "1":
         from src.services import durable_job as _DJ
-        return jsonify({"ok": True, **_DJ.status(SR._RUN_KEY.format(store)), "build": SR.build_state(store)})
+        from src.services import ss_ship_switch as _SW
+        _sr = {k: v for k, v in _SW.run_state(store).items() if k not in ("targets", "prev_done")}
+        return jsonify({"ok": True, **_DJ.status(SR._RUN_KEY.format(store)), "build": SR.build_state(store), "ship_run": _sr})
     p = SR.plan(store)
     if str(request.args.get("csv") or "") == "1":
         return Response(SR.csv_text(p), mimetype="text/csv; charset=utf-8",
@@ -5398,6 +5411,9 @@ def admin_smartstore_relist():
     data = {"store": store, "label": R.store_label(store), "can_run": store in SR.RUN_STORES,
             "plan": {k: v for k, v in p.items() if k != "rows"}, "run": __import__("src.services.durable_job", fromlist=["status"]).status(SR._RUN_KEY.format(store)),
             "build": SR.build_state(store), "why_zero": SR.why_zero(p), "auth": SR.authority(store),
+            "age_days": SR._plan_age_days(p), "stale_days": SR.STALE_DAYS,
+            "ship": __import__("src.services.ss_ship_switch", fromlist=["plan"]).plan(store),
+            "ship_run": __import__("src.services.ss_ship_switch", fromlist=["run_state"]).run_state(store),
             "policy_on": SR.policy_on(p.get("rows") or []),
             "ledger": __import__("src.services.relist_ledger", fromlist=["summary"]).summary(store)}
     if not _wants_html():

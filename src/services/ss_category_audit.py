@@ -1,0 +1,123 @@
+"""오너 11-30 감독 3 — 스마트스토어 카테고리 오매칭 전수 + 고칠 목록(읽기만 · 전송 0).
+
+운영 11-29: 셰고가 반려동물 용품 119줄(관리 코드 `PT-…` · 11-09 23:47~23:58 한 번에 등록)이 「화장품/미용>네일케어>네일아트」.
+
+판정은 **강한 단서만**(오탐을 줄이려고 — 애매하면 안 걸린다):
+  · 반려동물: 관리 코드가 `PT-`(반려동물 라인) 또는 상품명에 반려 낱말(dog·cat·collar·leash·harness·강아지·목줄…) → 「반려동물용품」이어야
+  · 그 밖: 분류기(`category_classifier`)가 확신(≥0.8)한 묶음 중 루트가 뚜렷한 것만(화장품·식품·출산/육아)
+네이버 카테고리 맨 앞(루트)이 기대와 다르면 「어긋남」. 제안 = 운영 네이버 트리(`naver_categories.tree`)에서 기대 루트 아래 리프 중
+상품명 낱말(목줄·리드줄·하네스·의류·이동장·방석·식기·장난감·담요)과 맞는 것 — 못 찾으면 「제안 못 함」(지어내지 않음).
+"""
+from __future__ import annotations
+
+import re
+from collections import Counter
+from typing import Dict, List, Optional
+
+PET_ROOT = "반려동물용품"
+PET_WORDS = re.compile(r"(?<![a-z])(dog|dogs|puppy|cat|cats|kitten|pet|pets|collar|leash|harness|lead|poop bag|dog bed)(?![a-z])|"
+                       r"강아지|고양이|반려|애견|애묘|펫|목줄|리드줄|하네스|배변", re.I)
+_ROOT_OF_CODE = {"BTY": ("화장품/미용",), "FOD": ("식품",), "BBY": ("출산/육아",)}
+#: 상품명 낱말 → 반려동물용품 아래 리프 이름에 들 낱말(앞이 먼저)
+_PET_LEAF = (
+    (re.compile(r"harness|하네스", re.I), ("하네스",)),
+    (re.compile(r"leash|lead|리드줄", re.I), ("리드줄", "목줄")),
+    (re.compile(r"collar|목줄", re.I), ("목줄",)),
+    (re.compile(r"raincoat|coat|jacket|sweater|hoodie|우비|코트|패딩|의류", re.I), ("의류", "레인코트", "패딩")),
+    (re.compile(r"carrier|bag|이동장|캐리어", re.I), ("이동장", "가방", "캐리어")),
+    (re.compile(r"bed|cushion|mat|방석|쿠션|매트", re.I), ("방석", "쿠션", "하우스", "침대")),
+    (re.compile(r"bowl|feeder|식기|밥그릇", re.I), ("식기", "급식기")),
+    (re.compile(r"toy|ball|장난감", re.I), ("장난감",)),
+    (re.compile(r"blanket|담요", re.I), ("담요",)),
+)
+
+
+def expected_root(name: str, code: str = "") -> Optional[Dict]:
+    """`{root, why}` 또는 None(강한 단서 없음)."""
+    nm = str(name or "")
+    if str(code or "").upper().startswith("PT-"):
+        return {"root": PET_ROOT, "why": f"관리 코드 {code}(반려동물 라인)"}
+    m = PET_WORDS.search(nm)
+    if m:
+        return {"root": PET_ROOT, "why": f"상품명 낱말 「{m.group(0)}」"}
+    try:
+        from src.seller_console.category_classifier import classify
+        c = classify(nm)
+    except Exception:                                              # noqa: BLE001
+        return None
+    if c.get("code") in _ROOT_OF_CODE and float(c.get("confidence") or 0) >= 0.8 and not c.get("needs_manual"):
+        return {"root": _ROOT_OF_CODE[c["code"]][0], "why": f"분류기 {c.get('label')}({', '.join(c.get('matched') or [])[:30]})"}
+    return None
+
+
+def mismatch(name: str, category: str, code: str = "") -> Optional[Dict]:
+    exp = expected_root(name, code)
+    if not exp:
+        return None
+    root = str(category or "").split(">")[0].strip()
+    if not root or root == exp["root"]:
+        return None
+    return {"now": category, "now_root": root, "want_root": exp["root"], "why": exp["why"]}
+
+
+def suggest(name: str, want_root: str, leaves: Optional[Dict[str, str]] = None) -> Dict:
+    """`{leaf_id, path, why}` — 운영 트리에서 기대 루트 아래 리프. 못 찾으면 `leaf_id=''`."""
+    if leaves is None:
+        try:
+            from src.uploaders import naver_categories as NC
+            leaves = (NC.tree() or {}).get("leaves") or {}
+        except Exception:                                          # noqa: BLE001
+            leaves = {}
+    if not leaves:
+        return {"leaf_id": "", "path": "", "why": "네이버 카테고리 트리를 못 받음 — 제안 못 함"}
+    under = {i: p for i, p in leaves.items() if str(p).startswith(want_root)}
+    if want_root == PET_ROOT:
+        nm = str(name or "")
+        animal = "고양이" if re.search(r"(?<![a-z])(cat|cats|kitten)(?![a-z])|고양이|애묘", nm, re.I) else "강아지"
+        for rx, words in _PET_LEAF:
+            if rx.search(nm):
+                for w in words:
+                    hit = sorted((p, i) for i, p in under.items() if w in str(p).split(">")[-1] and animal in str(p))
+                    hit = hit or sorted((p, i) for i, p in under.items() if w in str(p).split(">")[-1])
+                    if hit:
+                        return {"leaf_id": hit[0][1], "path": hit[0][0], "why": f"상품명 「{rx.pattern.split('|')[0]}」 → 「{w}」 리프({animal})"}
+        return {"leaf_id": "", "path": "", "why": f"「{want_root}」 아래 맞는 리프 낱말 없음 — 오너가 고름"}
+    return {"leaf_id": "", "path": "", "why": f"「{want_root}」 아래 리프는 오너가 고름(자동 제안은 반려동물만)"}
+
+
+def audit(store: str, *, leaves: Optional[Dict[str, str]] = None, cr: Optional[Dict] = None, limit: int = 400) -> Dict:
+    """전수(판매중·판매중지) — 출고지 집계 줄(`ss_address_audit.census_rows`)을 쓴다. 줄마다 지금 → 제안 · 근거 · 전송 가능 여부."""
+    from src.services import ss_address_audit as A
+    cr = cr or A.census_rows(store)
+    if not cr.get("ok"):
+        return {"error": cr.get("why"), "rows": []}
+    authority = _store_has_authority(store, cr)
+    out, groups = [], Counter()
+    for t in cr["rows"]:
+        mm = mismatch(t.get("n") or "", t.get("g") or "", t.get("k") or "")
+        if not mm:
+            continue
+        sg = suggest(t.get("n") or "", mm["want_root"], leaves)
+        scope = A.ship_scope(t.get("sh"), cr)
+        can_now = scope == "domestic" or authority
+        groups[f"{mm['now_root']} → {mm['want_root']}"] += 1
+        out.append({"status": t.get("s"), "channel_no": t.get("c"), "origin_no": t.get("o"), "name": (t.get("n") or "")[:60],
+                    "code": t.get("k"), "now": mm["now"], "want_root": mm["want_root"], "why": mm["why"],
+                    "suggest_id": sg["leaf_id"], "suggest_path": sg["path"], "suggest_why": sg["why"],
+                    "ship": scope, "when": "지금 가능" if can_now else "권한 뒤"})
+    by_status = Counter(r["status"] for r in out)
+    return {"store": store, "n": len(out), "by_status": dict(by_status), "groups": dict(groups.most_common()),
+            "now_n": sum(1 for r in out if r["when"] == "지금 가능"), "suggested_n": sum(1 for r in out if r["suggest_id"]),
+            "authority": authority, "rows": out[:limit]}
+
+
+def _store_has_authority(store: str, cr: Dict) -> bool:
+    """해외 출고지 상품이 판매중이면 그 스토어는 권한이 있는 쪽(고코스모스 270건) — 읽은 사실로만."""
+    from src.services import ss_address_audit as A
+    return any(t.get("s") == "SALE" and A.ship_scope(t.get("sh"), cr) == "overseas" for t in cr.get("rows") or [])
+
+
+def bad_channels(store: str) -> Dict[str, Dict]:
+    """재개 목록용 — 채널 번호 → 어긋남(켜기 전에 고치기가 먼저 · 「카테고리 확인 필요」)."""
+    a = audit(store, limit=10 ** 6)
+    return {r["channel_no"]: r for r in a.get("rows") or []}

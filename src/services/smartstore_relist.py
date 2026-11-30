@@ -30,7 +30,9 @@ from typing import Any, Callable, Dict, List, Optional
 
 logger = logging.getLogger(__name__)
 
-RUN_STORES = ("chezgoga",)                 # 오너 11-26: 셰고가만 실행. 고코스모스는 보기만(말할 때 추가)
+RUN_STORES = ("chezgoga", "gocosmos")      # 오너 11-26: 셰고가만 → 11-30 감독 2: 고코스모스도 같은 규칙으로(전송은 오너 탭)
+STALE_DAYS = 2                             # 오너 11-30 ⑦: 목록이 이틀 넘게 묵었으면 재개 전에 다시 만들기 먼저
+SWITCH_ON_RESUME = ("chezgoga", "gocosmos")  # 오너 11-30 21:07·21:11: 국내 출고지 판매중지 줄도 켤 때 해외 출고지로 맞춰서 켠다
 CHUNK = 50
 SOLD_FLOOR_PCT = 15.0
 PAGE_SIZE = 100
@@ -51,9 +53,10 @@ REASON_KO = {
     "rejected_hist": "반려 이력",
     "cost_name_only": "원가 이름 일치 — 확인 필요",
     "price_odd": "실측 가격 이상(확인 필요)",
+    "dup_selling": "중복 — 같은 상품이 판매중", "cat_check": "카테고리 확인 필요(켜기 전에 고치기)",
 }
 #: 오너 11-27 11:51 ③: 오너가 「켤 목록으로」 골라도 못 옮기는 사유(도검·렌즈·금지 브랜드 · 볼트에 반려·상표로 내린 기록)
-LOCKED = ("knife", "lens", "brand", "brand_golf", "brand_apparel", "vault_hard", "rejected_hist")
+LOCKED = ("knife", "lens", "brand", "brand_golf", "brand_apparel", "vault_hard", "rejected_hist", "dup_selling")
 
 
 def _now() -> str:
@@ -453,6 +456,56 @@ def _judge_row(r: Dict, o: Optional[Dict], s: Dict, knife, brands, theme, L: Opt
             "photo_small": None, "tier": tier, "exclude": [k for k, _ in why], "exclude_detail": [d for _, d in why]}
 
 
+_DUP_TAG = re.compile(r"\[[^\]]*\]|\([^)]*\)")
+
+
+def dup_key(name: str) -> str:
+    t = _DUP_TAG.sub(" ", str(name or "").lower().replace("&amp;", "&"))
+    return re.sub(r"[^0-9a-z가-힣]+", "", t)
+
+
+def _apply_census(store: str, judged: List[Dict], cr: Optional[Dict] = None, bad: Optional[Dict] = None) -> str:
+    """오너 11-30 감독 1·3: 출고지 전수 집계 줄로 — 줄마다 출고지(국내·해외) · 같은 상품이 판매중이면 「중복」 · 카테고리 어긋남이면
+    「카테고리 확인 필요」. 집계가 없으면 출고지 「모름」으로 두고 그렇다고 말한다(지어내지 않음)."""
+    from src.services import ss_address_audit as A
+    cr = cr if cr is not None else A.census_rows(store)
+    if not cr.get("ok"):
+        for x in judged:
+            x["ship"], x["ship_id"] = "unknown", ""
+        return cr.get("why") or "출고지 집계 없음"
+    by_origin = {t["o"]: t for t in cr["rows"]}
+    sale = [t for t in cr["rows"] if t.get("s") == "SALE"]
+    sale_name = {dup_key(t.get("n")): t.get("c") for t in sale if dup_key(t.get("n"))}
+    sale_code = {str(t.get("k")).strip(): t.get("c") for t in sale if str(t.get("k") or "").strip()}
+    if bad is None:
+        try:
+            from src.services import ss_category_audit as CA
+            bad = {r["channel_no"]: r for r in (CA.audit(store, cr=cr, limit=10 ** 6).get("rows") or [])}
+        except Exception as exc:                                   # noqa: BLE001
+            logger.warning("[재개 목록] 카테고리 전수 실패(계속): %s", exc)
+            bad = {}
+    oid = (cr.get("overseas_ids") or [""])[0] if len(cr.get("overseas_ids") or []) == 1 else ""
+    for x in judged:
+        t = by_origin.get(x.get("origin_no")) or {}
+        x["ship_id"] = t.get("sh") or ""
+        x["ship"] = A.ship_scope(x["ship_id"], cr)
+        x["switch_to"] = oid if (store in SWITCH_ON_RESUME and x["ship"] == "domestic" and oid) else ""
+        same = sale_code.get(str(x.get("seller_code") or "").strip()) or sale_name.get(dup_key(x.get("name")))
+        if same:
+            x["exclude"].append("dup_selling")
+            x["exclude_detail"].append(f"같은 상품이 판매중(채널 {same})")
+        b = bad.get(x.get("channel_no"))
+        if b:
+            x["exclude"].append("cat_check")
+            x["exclude_detail"].append(f"{b['now']} → {b['want_root']}" + (f" · 제안 {b['suggest_path']}" if b.get("suggest_id") else ""))
+    return ""
+
+
+def needs_authority(x: Dict) -> bool:
+    """이 줄을 켜려면 해외상품 판매권한이 필요한가 — 해외 출고지 줄 · 켤 때 해외 출고지로 맞출 줄 · 출고지 모름(보수적으로)."""
+    return x.get("ship") != "domestic" or bool(x.get("switch_to"))
+
+
 def _advance(store: str, rec: Dict, deadline: float, *, up, size_of, now_count=None, save=None) -> Dict:
     """목록 만들기 한 걸음 — 단계(fetch → judge → photos → final)와 커서를 rec에 적는다. `save(rec)`는 100건마다 부른다.
     읽기만(마켓 전송 0). 끝나면 `plan(store)`에 결과 · rec.state=done."""
@@ -514,6 +567,7 @@ def _advance(store: str, rec: Dict, deadline: float, *, up, size_of, now_count=N
         judged = [_judge_row(r, ours.get(r["channel_no"]), sales.get(r["channel_no"], {"ss": 0, "cp": 0}), knife, brands, theme,
                              RL.find(led, r)) for r in rec.get("fetched") or []]
         rec["ledger"] = RL.summary(store)
+        rec["census_note"] = _apply_census(store, judged)
         elig = [x for x in judged if not x["exclude"]]
         # 오너 11-28 감독 2: 5~6월 등록분은 원가가 오래됐다 — 같은 단계 안에서 현재가를 잰 줄을 앞에(못 잰 줄은 뒤로)
         elig.sort(key=lambda x: (x["tier"], _stale_unmeasured(x), -(x["sold_ss"] + x["sold_cp"]), _neg(x["reg"])))
@@ -571,6 +625,11 @@ def _advance(store: str, rec: Dict, deadline: float, *, up, size_of, now_count=N
            "tiers": {str(t): sum(1 for x in rows if x["action"] == "on" and x["tier"] == t) for t in (1, 3, 4)},
            "price_diff": sum(1 for x in rows if x["action"] == "on" and x["price_diff"]),
            "on_unmeasured": sum(1 for x in rows if x["action"] == "on" and not x.get("cost_live")),   # 11-28 감독 2: 현재가 미확인으로 켜는 줄
+           # 오너 11-30 감독 1: 잠금은 줄 단위 — 지금 켤 수 있음(국내 출고지 · 맞추기 없음) / 권한 뒤
+           "on_now": sum(1 for x in rows if x["action"] == "on" and not needs_authority(x)),
+           "on_after_auth": sum(1 for x in rows if x["action"] == "on" and needs_authority(x)),
+           "on_switch": sum(1 for x in rows if x["action"] == "on" and x.get("switch_to")),
+           "census_note": rec.get("census_note") or "",
            "photos_checked": int(rec.get("photo_i") or 0), "rss_peak_mb": rec.get("rss_peak_mb"),
            "mirrors": sum(1 for x in rows if _is_mirror(x)),
            "ours": sum(1 for x in rows if x.get("item_id")),
@@ -860,12 +919,19 @@ def start(store: str, confirm: int, by: str, *, runner=None, by_uid: str = "", p
     targets = [x for x in p.get("rows") or [] if x.get("action") == "on"]
     if not targets:
         return {"ok": False, "error": "켤 상품이 없어요 — 목록을 먼저 만들어 주세요."}
+    stale = _plan_age_days(p)
+    if stale is not None and stale > STALE_DAYS and not probe:
+        # 오너 11-30 ⑦: 이틀 넘게 묵은 목록으로 보내지 않는다(원가·재고·출고지가 바뀌었을 수 있음)
+        return {"ok": False, "stale": True, "error": f"목록이 {stale:.1f}일 묵었어요 — 「목록 다시 만들기」를 먼저 눌러 주세요(이틀 넘으면 재개 안 함)."}
     auth = authority(store)
     if auth.get("locked") and not probe:
-        # 오너 11-29 감독 2: 권한 없음이 확인되면 「판매 재개」 자체를 잠근다 — 권한 승인 뒤 「1건만 시험」으로 풀린다
-        return {"ok": False, "locked": True, "error": auth["line"], "raw": auth.get("raw", "")}
+        # 오너 11-30 감독 1: 잠금은 줄 단위 — 권한이 필요한 줄(해외 출고지 · 켤 때 해외로 맞출 줄 · 출고지 모름)만 막고 나머지는 보낸다
+        targets = [x for x in targets if not needs_authority(x)]
+        if not targets:
+            return {"ok": False, "locked": True, "error": auth["line"] + " — 지금 켤 수 있는 줄(국내 출고지 · 맞추기 없음)이 0건이에요",
+                    "raw": auth.get("raw", "")}
     if probe:
-        targets = targets[:1]
+        targets = (([x for x in targets if needs_authority(x)] or targets) if auth.get("locked") else targets)[:1]
         if int(confirm) != 1:
             return {"ok": False, "error": "1건 시험은 한 건만 보내요 — 화면을 새로 고친 뒤 다시 눌러 주세요."}
     elif int(confirm) != len(targets):
@@ -883,7 +949,8 @@ def start(store: str, confirm: int, by: str, *, runner=None, by_uid: str = "", p
     if runner is not None:
         _RUNNER_OVERRIDE[store] = runner
     rec = {"store": store, "total": len(targets), "by": str(by or "")[:200], "plan_at": p.get("at"),
-           "targets": [{"origin_no": x["origin_no"], "channel_no": x["channel_no"], "name": x["name"][:60]} for x in targets],
+           "targets": [{"origin_no": x["origin_no"], "channel_no": x["channel_no"], "name": x["name"][:60],
+                        "switch_to": x.get("switch_to") or ""} for x in targets],
            "done": [], "stop": False, "probe": bool(probe)}
     r = DJ.begin(key, "relist_run", rec, by_uid=by_uid)
     if not r["started"]:
@@ -901,7 +968,21 @@ def stop(store: str) -> bool:
     return True
 
 
-def _resume_one(up, origin_no: str) -> Dict:
+def _plan_age_days(p: Dict) -> Optional[float]:
+    try:
+        at = datetime.fromisoformat(str(p.get("at")))
+        return (datetime.now(timezone.utc) - at).total_seconds() / 86400
+    except Exception:                                              # noqa: BLE001
+        return None
+
+
+def _resume_one(up, origin_no: str, switch_to: str = "") -> Dict:
+    if switch_to:
+        # 오너 11-30 21:07·21:11: 국내 출고지 판매중지 줄은 해외 출고지로 맞춘 뒤 켠다(반품·교환지는 그대로)
+        from src.services.ss_ship_switch import _switch_one
+        sw = _switch_one(up, origin_no, switch_to)
+        if not sw.get("ok"):
+            return {"ok": False, "raw": "출고지 맞추기 실패 — " + str(sw.get("raw") or "")[:380]}
     res = up._api_request("PUT", f"/v1/products/origin-products/{origin_no}/change-status", data={"statusType": "SALE"})
     if not isinstance(res, dict) or "error" in res:
         return {"ok": False, "raw": str((res or {}).get("error") if isinstance(res, dict) else res)[:400]}
@@ -914,7 +995,7 @@ def _run_step(key: str, rec: Dict, deadline: float, *, runner=None, up=None) -> 
     if up is None:
         from src.uploaders.naver_uploader import NaverSmartStoreUploader
         up = NaverSmartStoreUploader(account=store)
-    runner = runner or _RUNNER_OVERRIDE.get(store) or (lambda o: _resume_one(up, o))
+    custom = runner or _RUNNER_OVERRIDE.get(store)
     targets = rec.get("targets") or []
     while time.time() < deadline:
         cur = run_state(store)
@@ -928,7 +1009,7 @@ def _run_step(key: str, rec: Dict, deadline: float, *, runner=None, up=None) -> 
             return _finish(store, cur, up)
         t = targets[len(done)]
         try:
-            r = runner(t["origin_no"]) or {}
+            r = (custom(t["origin_no"]) if custom else _resume_one(up, t["origin_no"], t.get("switch_to") or "")) or {}
         except Exception as exc:                                   # noqa: BLE001 — 한 건 실패가 나머지를 막지 않는다
             r = {"ok": False, "raw": f"{type(exc).__name__}: {str(exc)[:200]}"}
         cur = run_state(store)                                     # 보내는 사이 눌린 「멈춤」을 덮지 않게 다시 읽고 덧붙인다
@@ -977,9 +1058,25 @@ def _finish(store: str, rec: Dict, up) -> Dict:
     from src.seller_console import smartstore_routing as R
     word = "멈춤" if rec.get("state") == "stopped" else "완료"
     rec["tally"] = tally(rec)
+    oks = [d for d in rec.get("done") or [] if d.get("ok")]
+    if oks:
+        # 오너 11-30 ⑦: 재개한 줄은 2시간 동안 판매중지·판매금지로 돌아가는지 본다(반려면 그 상품만 반려 목록에)
+        try:
+            from src.services import ss_relist_watch as W
+            W.add(store, oks)
+        except Exception as exc:                                   # noqa: BLE001
+            logger.warning("[셰고가 재개] 지켜보기 등록 실패(계속): %s", exc)
+    if rec.get("probe") and oks:
+        # 오너 11-30 ⑦: 「1건만 보내 보기」 성공 → 잠금 풀림 → 그 시점 판정으로 목록 다시 만들기(끝나면 그 줄이 푸시)
+        try:
+            rec["rebuild"] = start_build(store, by_uid=str(rec.get("by_uid") or ""))
+        except Exception as exc:                                   # noqa: BLE001
+            rec["rebuild"] = {"ok": False, "error": f"{type(exc).__name__}: {str(exc)[:120]}"}
     rec["push"] = {"title": f"{R.store_label(store)} 판매 재개 {word} — {rec['tally']}",
                    "body": (f"{rec.get('halt_why')} — {rec.get('halt_line')}" if rec.get("halt") else
-                            f"실패 {len(rec.get('done') or []) - rec['ok_count']}건은 네이버 원문으로 남겼어요."),
+                            ("1건 시험 성공 — 잠금이 풀렸어요. 목록을 지금 판정으로 다시 만드는 중이에요(끝나면 다시 알려요)."
+                             if rec.get("probe") and oks else
+                             f"실패 {len(rec.get('done') or []) - rec['ok_count']}건은 네이버 원문으로 남겼어요.")),
                    "path": f"/seller/admin/smartstore-relist?store={store}"}
     _state_set(_RUN_KEY.format(store), rec)
     logger.warning("[셰고가 재개] %s 끝 — 성공 %d/%d · 다시 읽은 수 %s", store, rec["ok_count"], rec.get("total"), rec["after_counts"])

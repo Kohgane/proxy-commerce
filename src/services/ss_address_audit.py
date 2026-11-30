@@ -11,7 +11,9 @@
 """
 from __future__ import annotations
 
+import json
 import logging
+import re
 import time
 from collections import Counter
 from datetime import datetime, timezone
@@ -128,8 +130,9 @@ def _nos(res, status: str) -> List[Dict]:
             if str(ch.get("statusType") or status) != status:
                 continue
             out.append({"origin_no": str((c or {}).get("originProductNo") or ch.get("originProductNo") or ""),
-                        "channel_no": str(ch.get("channelProductNo") or ""), "name": str(ch.get("name") or "")[:60],
-                        "category": str(ch.get("wholeCategoryName") or "")[:60]})
+                        "channel_no": str(ch.get("channelProductNo") or ""), "name": str(ch.get("name") or "")[:80],
+                        "category": str(ch.get("wholeCategoryName") or "")[:80],
+                        "code": str(ch.get("sellerManagementCode") or (c or {}).get("sellerManagementCode") or "")[:40]})
     return out
 
 
@@ -175,7 +178,9 @@ def start_census(store: str, *, by_uid: str = "", force: bool = False) -> Dict:
     cur = DJ.status(census_key(store))
     if cur.get("state") == "running" and not force:
         return {"ok": True, "already": True}
-    if cur.get("state") == "done" and not force and str(cur.get("finished_at") or "")[:10] == _now()[:10]:
+    fresh = str(cur.get("finished_at") or "")[:10] == _now()[:10]
+    has_rows = any("sh" in t for t in (cur.get("targets") or [])[:5])     # 11-30: 줄마다 출고지를 남기기 전 판이면 다시
+    if cur.get("state") == "done" and not force and fresh and has_rows:
         return {"ok": True, "already": True, "done": True}
     rec = {"store": store, "phase": "list", "status_i": 0, "page_next": 1, "targets": [], "cursor": 0,
            "counts": {}, "errors": 0, "error_head": [], "progress": {"label": "목록 읽는 중"}}
@@ -186,6 +191,10 @@ def start_census(store: str, *, by_uid: str = "", force: bool = False) -> Dict:
 def _step(key: str, rec: Dict, deadline: float, *, up=None) -> Dict:
     store = str(rec.get("store") or "")
     up = up or _up(store)
+    if "book" not in rec:
+        b = address_book(up)
+        rec["book"] = [{k: r.get(k) for k in ("id", "name", "kind", "overseas")} for r in b.get("rows") or []]
+        rec["book_error"] = b.get("error") or ""
     while time.time() < deadline:
         if rec.get("phase") == "list":
             si = int(rec.get("status_i") or 0)
@@ -200,7 +209,9 @@ def _step(key: str, rec: Dict, deadline: float, *, up=None) -> Dict:
                 rec.update(state="failed", error=f"{s} 목록 {page}쪽 못 읽음 — {err}")
                 return rec
             got = _nos(res, s)
-            rec["targets"] = (rec.get("targets") or []) + [{"s": s, "o": g["origin_no"]} for g in got if g["origin_no"]]
+            # 11-30: 줄마다 이름·관리 코드·카테고리·채널 번호까지 — 재개 잠금(줄 단위)·출고지 맞추기·카테고리 전수가 같은 줄을 쓴다
+            rec["targets"] = (rec.get("targets") or []) + [{"s": s, "o": g["origin_no"], "c": g["channel_no"], "n": g["name"],
+                                                            "k": g["code"], "g": g["category"]} for g in got if g["origin_no"]]
             rec.setdefault("listed", {})[s] = len([t for t in rec["targets"] if t["s"] == s])
             rec.setdefault("total", {})[s] = (res or {}).get("totalElements")
             if len(got) < PAGE_SIZE or page >= MAX_PAGES:
@@ -225,6 +236,7 @@ def _step(key: str, rec: Dict, deadline: float, *, up=None) -> Dict:
             k = "읽기 실패"
         else:
             k = f"{d.get('ship_id') or '없음'}|{d.get('return_id') or '없음'}"
+            t["sh"], t["rt"] = d.get("ship_id") or "", d.get("return_id") or ""
         c[k] = int(c.get(k) or 0) + 1
         rec["cursor"] = i + 1
         rec["progress"] = {"n": i + 1, "total": len(tg), "label": f"출고지 집계 {i + 1:,}/{len(tg):,}"}
@@ -235,6 +247,104 @@ def census(store: str) -> Dict:
     from src.services import durable_job as DJ
     st = DJ.status(census_key(store))
     return {k: v for k, v in st.items() if k != "targets"}
+
+
+def census_rows(store: str) -> Dict:
+    """`{ok, at, book, overseas_ids, domestic_ids, rows}` — 끝난 전수 집계의 줄(상태·원상품·채널·이름·관리 코드·카테고리·출고지·반품지).
+    끝나지 않았거나 줄마다 출고지를 남기기 전 판이면 `ok=False`(지어내지 않음 — 쓰는 쪽은 「출고지 모름」)."""
+    from src.services import durable_job as DJ
+    st = DJ.get(census_key(store))
+    rows = [t for t in st.get("targets") or [] if "sh" in t]
+    if st.get("state") != "done" or not rows:
+        return {"ok": False, "why": f"출고지 전수 집계가 아직 없어요({st.get('state') or '없음'})", "rows": [], "book": st.get("book") or []}
+    book = st.get("book") or []
+    return {"ok": True, "at": st.get("finished_at"), "book": book, "rows": rows,
+            "overseas_ids": sorted(str(b["id"]) for b in book if b.get("overseas") is True),
+            "domestic_ids": sorted(str(b["id"]) for b in book if b.get("overseas") is False)}
+
+
+def ship_scope(ship_id: str, cr: Dict) -> str:
+    """출고지 id → `overseas` · `domestic` · `unknown`(주소록 구분 칸이 없거나 집계 없음)."""
+    sid = str(ship_id or "")
+    if sid and sid in (cr.get("overseas_ids") or []):
+        return "overseas"
+    if sid and sid in (cr.get("domestic_ids") or []):
+        return "domestic"
+    return "unknown"
+
+
+# ── 해외 배송 칸 비교(오너 11-30 감독 8 — 칸을 추측으로 더하지 않게 읽어서 확정) ─────────────────────
+
+_SHIP_KEYS = ("shippingAddressId", "returnAddressId")
+_HINT = re.compile(r"customs|import|overseas|abroad|foreign|purchase|agent|commerce|business|delivery|claim|origin|tax|seller|code",
+                   re.I)
+
+
+def _walk(obj, path=""):
+    if isinstance(obj, dict):
+        for k, v in obj.items():
+            yield from _walk(v, f"{path}.{k}" if path else str(k))
+    elif isinstance(obj, list):
+        for i, v in enumerate(obj[:3]):
+            yield from _walk(v, f"{path}[{i}]")
+    else:
+        yield path, obj
+
+
+def _deliv_full(up, origin_no: str) -> Dict:
+    res = up._api_request("GET", f"/v2/products/origin-products/{origin_no}")
+    err = _err(res)
+    if err:
+        return {"origin_no": origin_no, "error": err}
+    op = (res or {}).get("originProduct") or {}
+    di = op.get("deliveryInfo") or {}
+    flat = {p: v for p, v in _walk(di) if not any(d in p.lower() for d in ("detailaddress", "baseaddress", "phone", "zipcode"))}
+    hints = {p: v for p, v in _walk({"originProduct": {k: v for k, v in op.items() if k not in ("detailContent", "images")},
+                                     "smartstoreChannelProduct": (res or {}).get("smartstoreChannelProduct") or {}})
+             if _HINT.search(p.rsplit(".", 1)[-1]) and not isinstance(v, (dict, list)) and len(str(v)) <= 60
+             and not p.startswith("originProduct.deliveryInfo")}
+    return {"origin_no": origin_no, "deliveryInfo": flat, "hints": hints}
+
+
+def deliv_compare(store: str, *, up=None, n: int = 5) -> Dict:
+    """해외 출고지 판매중 n건 vs 국내 출고지 판매중 n건의 `deliveryInfo` 전체(평탄 · 주소 글자 없음) — 출고지·반품지 id 말고
+    값이 갈리는 칸을 뽑는다. 상품 몸통에서 통관·수입·구매대행·사업자 부호 같은 이름의 칸도 이름째 보여 준다(값은 짧은 것만)."""
+    up = up or _up(store)
+    cr = census_rows(store)
+    if not cr["ok"]:
+        return {"error": cr["why"]}
+    sale = [t for t in cr["rows"] if t["s"] == "SALE"]
+    ov = [t for t in sale if ship_scope(t.get("sh"), cr) == "overseas"][:n]
+    do = [t for t in sale if ship_scope(t.get("sh"), cr) == "domestic"][:n]
+    A = [{"channel_no": t.get("c"), "name": t.get("n"), **_deliv_full(up, t["o"])} for t in ov]
+    B = [{"channel_no": t.get("c"), "name": t.get("n"), **_deliv_full(up, t["o"])} for t in do]
+
+    def vals(rows, key):
+        return sorted({json.dumps(r.get("deliveryInfo", {}).get(key), ensure_ascii=False, default=str) for r in rows if not r.get("error")})
+    keys = sorted({k for r in A + B for k in (r.get("deliveryInfo") or {})})
+    diff = []
+    for k in keys:
+        if k.rsplit(".", 1)[-1] in _SHIP_KEYS:
+            continue
+        va, vb = vals(A, k), vals(B, k)
+        if va != vb:
+            diff.append({"key": k, "overseas": va[:4], "domestic": vb[:4]})
+    hint_keys = sorted({k for r in A + B for k in (r.get("hints") or {})})
+    return {"store": store, "overseas": A, "domestic": B, "diff": diff, "hint_keys": hint_keys,
+            "line": ("출고지·반품지 id 말고 값이 갈리는 칸 없음" if not diff else
+                     f"출고지·반품지 id 말고 값이 갈리는 칸 {len(diff)}개: " + ", ".join(d["key"] for d in diff[:12]))}
+
+
+def seller_codes(up) -> Dict:
+    """판매자 쪽 읽기 — 전자상거래업자부호 같은 칸이 API에 있는지(읽기만 · 응답 칸 이름과 짧은 값)."""
+    out = {}
+    for path in ("/v1/seller/channels", "/v1/seller/account"):
+        res = up._api_request("GET", path)
+        err = _err(res)
+        out[path] = {"error": err} if err else {
+            "keys": sorted({p for p, _v in _walk(res)})[:60],
+            "hints": {p: v for p, v in _walk(res) if _HINT.search(p.rsplit(".", 1)[-1]) and len(str(v)) <= 60}}
+    return out
 
 
 # ── 판정 ─────────────────────────────────────────────────────────────────────
@@ -289,8 +399,8 @@ def build(store: str, *, up=None, start: bool = True) -> Dict:
     if start:
         try:
             start_census(store)
-            # 11-29 운영: 띄운 집계가 30분 넘게 「목록 읽는 중」 그대로(서버 스레드가 못 돎) — 진단을 부를 때마다 이 자리에서도
-            #   INLINE_SEC만큼 잇는다(저장한 커서부터 · 다른 일꾼이 살아서 잡고 있으면 손대지 않음 — durable_job.drive 규칙).
+            # 진단을 부를 때마다 이 자리에서도 INLINE_SEC만큼 잇는다(저장한 커서부터 · 다른 일꾼이 살아서 잡고 있으면 손대지 않음).
+            #   (11-29 정정: 「30분 넘게 목록 읽는 중」은 집계가 멈춘 게 아니라 진단 사본이 16:10 것이었다 — 집계는 16:35에 끝나 있었다.)
             from src.services import durable_job as DJ
             if DJ.status(census_key(store)).get("state") == "running":
                 DJ.drive(census_key(store), budget=INLINE_SEC)

@@ -232,7 +232,8 @@ def test_admin_page_summary_csv_and_view_only_gocosmos(admin, state, monkeypatch
     r = admin.get("/seller/admin/smartstore-relist?store=chezgoga&csv=1")
     assert r.status_code == 200 and "text/csv" in r.headers["Content-Type"] and "9001" in r.get_data(as_text=True)
     g = admin.get("/seller/admin/smartstore-relist?store=gocosmos", headers={"Accept": "text/html"}).get_data(as_text=True)
-    assert 'data-role="rl-view-only"' in g and 'data-role="rl-go"' not in g
+    # 오너 11-30 감독 2: 고코스모스도 같은 규칙으로 실행(전송은 오너 탭) — 보기만이던 11-26 규칙을 바꿈. 목록이 없으면 여전히 안 감.
+    assert 'data-role="rl-go"' in g and 'data-role="rl-view-only"' not in g
     assert admin.post("/seller/admin/smartstore-relist?store=gocosmos", json={"action": "run", "confirm": 1}).status_code == 409
     assert admin.get("/seller/admin/smartstore-relist?store=chezgoga").get_json()["plan"]["room"] == 597
 
