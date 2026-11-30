@@ -516,7 +516,9 @@ def main(argv):
         got = json.load(open(fp))
         n = 0
         for k, v in (got.get("rows") or {}).items():
-            if isinstance(v, dict) and v.get("state") in ("ok", "soldout", "gone") and done.get(k, {}).get("state") not in ("ok", "soldout", "gone"):
+            # --prefer-file(11-30): 다른 IP가 새로 읽은 줄이 이긴다(Shopify 변형·통화 고친 판) — 그 파일에 없는 줄(오라클 아마존)은 그대로
+            if isinstance(v, dict) and v.get("state") in ("ok", "soldout", "gone") and (
+                    "--prefer-file" in argv or done.get(k, {}).get("state") not in ("ok", "soldout", "gone")):
                 done[k] = v
                 n += 1
         print("다른 IP 결과 합침", n, "줄 ·", fp, "·", got.get("at"))
