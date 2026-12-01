@@ -182,3 +182,17 @@ def test_relgap_summary_counts_prefix_host_and_overlap(monkeypatch):
     r = D._relgap("chezgoga|sum")
     assert r["mirror"] == {"n": 2, "prefix": {"CP": 2}, "host": {"(없음)": 2}, "also": {"dup_selling": 1}}
     assert r["no_source"]["prefix"] == {"24자리 16진": 1} and r["cost_name_only"]["host"] == {"cloud7.de": 1}
+
+
+def test_fit_hist_bands_live_and_only_margin():
+    """오너 12-01 감독 3: 마진 미달 줄 전부의 인상 폭 띠 — 현재가 확인/미확인 따로, 마진만 걸린 줄 따로(진단에 80줄만 실리던 것 보완)."""
+    from src.services.diag_export import fit_hist
+    fits = [{"fit_pct": 0.2, "cost_live": True, "exclude": ["margin_low"]},
+            {"fit_pct": 7.0, "cost_live": True, "exclude": ["margin_low", "dup_selling"]},
+            {"fit_pct": 40.0, "cost_live": False, "exclude": ["margin_low"]},
+            {"fit_pct": 15.0, "cost_live": True, "exclude": ["margin_low"]}]
+    h = fit_hist(fits)
+    assert h["live"] == {"≤5%": 1, "5~10%": 1, "10~15%": 1}
+    assert h["unmeasured"] == {">30%": 1}
+    assert h["only_margin"]["live"] == {"≤5%": 1, "10~15%": 1}
+    assert h["only_margin"]["unmeasured"] == {">30%": 1}

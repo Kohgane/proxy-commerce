@@ -81,6 +81,22 @@ def _sources(arg: str) -> Dict:
     return {**data, "verdict": SA.verdict(data)}
 
 
+FIT_BANDS = ((5, "≤5%"), (10, "5~10%"), (15, "10~15%"), (30, "15~30%"), (10 ** 9, ">30%"))
+
+
+def fit_hist(fits) -> Dict:
+    """오너 12-01 감독 3 — 마진 미달 줄 전부의 인상 폭 띠(현재가 확인/미확인 따로) · 「마진만 걸린 줄」(값만 맞추면 켤 수 있음) 따로."""
+    out = {"live": {}, "unmeasured": {}, "only_margin": {"live": {}, "unmeasured": {}}}
+    for x in fits:
+        pct = float(x.get("fit_pct") or 0)
+        band = next(lbl for top, lbl in FIT_BANDS if pct <= top)
+        side = "live" if x.get("cost_live") else "unmeasured"
+        out[side][band] = out[side].get(band, 0) + 1
+        if list(x.get("exclude") or []) == ["margin_low"]:
+            out["only_margin"][side][band] = out["only_margin"][side].get(band, 0) + 1
+    return out
+
+
 def _relist(arg: str) -> Dict:
     """셰고가(기본) 목록 요약 + 뺄 사유별 표본(사유마다 5 · 고정 시드) + 목록 만들기·판매 재개 진행."""
     from src.services import smartstore_relist as SR
@@ -138,7 +154,7 @@ def _relist(arg: str) -> Dict:
     fits = sorted([x for x in rows if x.get("fit_price")], key=lambda x: (not x.get("cost_live"), x.get("fit_pct") or 0))
     fit_rows = [{f: x.get(f) for f in fitf} for x in fits[:80]]
     return {"store": store, "plan": {k: v for k, v in p.items() if k != "rows"}, "samples": samples,
-            "margin_inputs": mi, "on20": on20, "fit_rows": fit_rows,
+            "margin_inputs": mi, "on20": on20, "fit_rows": fit_rows, "fit_hist": fit_hist(fits),
             "skip20": skip20, "brand_rows": brand_rows, "code_kinds": dict(kinds), "modified_top": mods,
             "why_zero": SR.why_zero(p),
             "on_head": [{f: x.get(f) for f in keep} for x in rows if x.get("action") == "on"][:20],
