@@ -24,7 +24,7 @@ logger = logging.getLogger(__name__)
 
 SNAP_PREFIX = "diag:snap:"
 NAMES = ("restarts", "sources", "relist", "reenrich", "stores", "item", "prevalidate", "jobs", "blacklist", "taobao", "ssaddr",
-         "sscat", "ssprod", "ssship", "ssmodel", "sscan", "relgap", "sscatfix", "ssrereg", "ssimgs", "ssopts")
+         "sscat", "ssprod", "ssship", "ssmodel", "sscan", "relgap", "sscatfix", "ssrereg", "ssimgs", "ssopts", "sssale", "ssrep", "tbsearch")
 MAX_BYTES = 400_000
 
 #: 이름째 지우는 칸(대소문자 무시 · 부분 일치) — 주문·배송·개인 연락처
@@ -488,8 +488,99 @@ def _ssrereg(arg: str) -> Dict:
     p = RR.build_plan(store)
     if not p.get("ok"):
         return p
-    keep = ("channel_no", "name", "status", "group", "now", "to_path", "to_why", "sold_ss", "sold_cp", "reviews", "wish", "verdict", "fit_price")
+    keep = ("channel_no", "name", "status", "group", "now", "to_path", "to_why", "sold_ss", "sold_cp", "sold_unknown", "reviews", "wish", "verdict",
+            "fit_price")
     return {**{k: v for k, v in p.items() if k != "rows"}, "rows": [{k: r.get(k) for k in keep} for r in p["rows"][:400]]}
+
+
+def _sssale(arg: str) -> Dict:
+    """오너 12-02 오후 감독 1 — 판매중 줄 마진 전수(읽기만 · 목록 저장 — 화면 「판매중 마진 다시 보기」와 같음).
+    `store` = 다시 만들고 요약 · `store|read` = 저장본만. 표본 20(고정 시드) · 손계산 재료 3줄(역마진·하한 미만·통과 각 1) · 작업별 건수."""
+    from src.services import ss_sale_margin as SM
+    from src.services import smartstore_relist as SR
+    store, _, opt = (arg or "chezgoga").strip().partition("|")
+    store = store or "chezgoga"
+    p = SM.plan(store) if opt == "read" else SM.build_plan(store)
+    if not p.get("ok"):
+        return p
+    rows = p.get("rows") or []
+    keep = ("channel_no", "name", "sale_price", "stock", "cost", "currency", "cost_src", "cost_live", "cost_note", "margin", "floor",
+            "fit_price", "fit_pct", "neg", "src_state", "dup_of", "rereg", "sold_ss", "sold_cp", "category")
+    rnd = random.Random(1202)
+    pick = lambda xs: [{k: x.get(k) for k in keep} for x in xs]           # noqa: E731
+    neg = [x for x in rows if x.get("neg") and x.get("cost_live")]
+    low = [x for x in rows if x.get("below") and not x.get("neg") and x.get("cost_live")]
+    okr = [x for x in rows if x.get("margin") is not None and not x.get("below") and x.get("cost_live")]
+    hand = [x for x in (neg[:1] + low[:1] + okr[:1])]
+    mi = SR_margin_inputs()
+    modes = {m: {"n": len(SM.targets(store, m, p=p)), "head": SM.targets(store, m, p=p)[:15]} for m in SM.MODES}
+    from collections import Counter
+    return {**{k: v for k, v in p.items() if k != "rows"}, "modes": modes, "margin_inputs": mi,
+            "sample20": pick(rnd.sample(rows, min(20, len(rows)))), "hand3": pick(hand),
+            "neg_rows": pick(sorted(neg, key=lambda x: float(x.get("margin") or 0))[:40]),
+            "unmeasured_by_src": dict(Counter(str(x.get("cost_src") or "원가 없음").split("(")[0] for x in rows
+                                              if x.get("cost") is None or not x.get("cost_live")).most_common(12)),
+            "price_run": {k: v for k, v in SM.run_state(store).items() if k != "targets"}, "auth": SM.authority(store)}
+
+
+def SR_margin_inputs() -> Dict:
+    """손계산 재료 — 운영 환율·배대지·국제배송·관부가세·수수료·국내배송(판매 재개 진단과 같은 값)."""
+    try:
+        import os as _os
+        from src import price as P
+        fx = P._build_fx_rates()
+        return {"fx": {k: float(v) for k, v in (fx or {}).items() if isinstance(v, (int, float)) or hasattr(v, "as_tuple")},
+                "forwarder_fee_jpy": _os.getenv("FORWARDER_FEE_JPY", "300"), "shipping_fee_krw": _os.getenv("SHIPPING_FEE_DEFAULT", "12000"),
+                "customs_rate": _os.getenv("CUSTOMS_RATE_DEFAULT", "0.20"), "customs_threshold_krw": _os.getenv("CUSTOMS_THRESHOLD_KRW", "150000"),
+                "commission_pct": float(P.commission_pct("smartstore")[0] or 0), "domestic_shipping_krw": float(P.domestic_shipping_krw("smartstore"))}
+    except Exception as exc:                                       # noqa: BLE001
+        return {"error": f"{type(exc).__name__}: {str(exc)[:120]}"}
+
+
+def _ssrep(arg: str) -> Dict:
+    """오너 12-02 오후 감독 4 — 대표 사진 직접 바꾸기 목록·지난 실행·켤 목록에서 뺀 줄 수(읽기만)."""
+    from src.services import ss_rep_photo as RP
+    store = (arg or "chezgoga").strip() or "chezgoga"
+    return {"store": store, **RP.view(store), "bad": sorted(RP.bad_channels(store))}
+
+
+TB_PRESET = {"tosummer": ["观夏", "观夏 香薰", "To Summer 观夏"]}       # 12-02 오후 감독 5: To Summer(관샤 観夏) — 중국 향 브랜드
+
+
+def _tbsearch(arg: str) -> Dict:
+    """오너 12-02 오후 감독 5 — 온바운드(万邦) 타오바오 **검색**으로 브랜드 공식 가게 찾기(To Summer 등 · 읽기만).
+    arg = 검색어(「|」로 여럿 · 최대 3) — 검색어마다 1번(온바운드 일일 한도 한 칸씩 · 막힘이면 안 부름). 제목·값·가게·상품번호만.
+    볼트 읽기 길(diagro)은 인자를 ASCII로만 받는다 → 미리 정한 이름(`TB_PRESET`)이면 서버에서 한자 검색어로 바꾼다."""
+    from src.collectors import taobao_provider_onebound as OB
+    qs = []
+    for q in str(arg or "").split("|"):
+        q = q.strip()
+        qs += TB_PRESET.get(q.lower(), [q] if q else [])
+    qs = qs[:3]
+    if OB.keys_missing():
+        return {"ok": False, "why": "온바운드 키 없음"}
+    blk = OB.quota_block()
+    if blk:
+        return {"ok": False, "why": "온바운드 일일 한도 막힘", "block": blk}
+    out = []
+    for q in qs:
+        if not OB._take():
+            out.append({"q": q, "ok": False, "why": "오늘 온바운드 한도 다 씀"}); break
+        try:
+            st, txt = OB.search_items(q, transport=_tb_transport())
+            j = json.loads(txt or "{}")
+        except Exception as exc:                                   # noqa: BLE001
+            out.append({"q": q, "ok": False, "why": f"{type(exc).__name__}: {str(exc)[:120]}"}); continue
+        items = ((j.get("items") or {}).get("item") or []) if isinstance(j.get("items"), dict) else []
+        out.append({"q": q, "ok": st == 200 and not j.get("error"), "status": st, "error": str(j.get("error") or j.get("reason") or "")[:160],
+                    "n": len(items), "items": [{k: it.get(k) for k in ("title", "price", "promotion_price", "num_iid", "nick", "seller_nick",
+                                                                        "shop_title", "sales", "detail_url")} for it in items[:25]]})
+    return {"ok": True, "rows": out, "used_today": OB.used_today()}
+
+
+def _tb_transport():
+    """시험이 바꿔 끼우는 자리 — 운영은 None(온바운드 모듈이 직접 부름)."""
+    return None
 
 
 def _relgap(arg: str) -> Dict:
@@ -535,7 +626,8 @@ def _relgap(arg: str) -> Dict:
 
 _BUILDERS = {"restarts": _restarts, "sources": _sources, "relist": _relist, "reenrich": _reenrich, "stores": _stores,
              "item": _item, "prevalidate": _prevalidate, "jobs": _jobs, "blacklist": _blacklist_diag, "taobao": _taobao_diag,
-             "ssaddr": _ssaddr, "sscat": _sscat, "ssprod": _ssprod, "ssship": _ssship, "ssmodel": _ssmodel, "sscan": _sscan, "relgap": _relgap, "sscatfix": _sscatfix, "ssrereg": _ssrereg, "ssimgs": _ssimgs, "ssopts": _ssopts}
+             "ssaddr": _ssaddr, "sscat": _sscat, "ssprod": _ssprod, "ssship": _ssship, "ssmodel": _ssmodel, "sscan": _sscan, "relgap": _relgap, "sscatfix": _sscatfix, "ssrereg": _ssrereg, "ssimgs": _ssimgs, "ssopts": _ssopts,
+             "sssale": _sssale, "ssrep": _ssrep, "tbsearch": _tbsearch}
 
 
 def build(name: str, arg: str = "") -> Dict:

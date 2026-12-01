@@ -5407,6 +5407,21 @@ def admin_smartstore_relist():
             out = PR.start(store, int(body.get("confirm") or -1), by=str(session.get("email") or session.get("user_id") or ""),
                            by_uid=_uid, revert=(act == "price_revert"))
             return jsonify(out), (200 if out.get("ok") else 409)
+        # 오너 12-02 오후 감독 1·2: 판매중 마진 전수(읽기만) · 판매중 값 맞추기 · 품절 처리(재고 0) · 자리 비우기(판매중지) — 1건 먼저 · 되돌리기
+        if act in ("sale_plan", "sale_go", "sale_revert"):
+            from src.services import ss_sale_margin as SM
+            if act == "sale_plan":
+                out = SM.build_plan(store)
+                return jsonify({k: v for k, v in out.items() if k != "rows"}), (200 if out.get("ok") else 409)
+            out = SM.start(store, str(body.get("mode") or ""), int(body.get("confirm") or -1),
+                           by=str(session.get("email") or session.get("user_id") or ""), by_uid=_uid, revert=(act == "sale_revert"))
+            return jsonify(out), (200 if out.get("ok") else 409)
+        # 오너 12-02 오후 감독 4: 대표 사진 직접 바꾸기(원본 그대로 네이버 이미지 서버 → 대표 사진 주소만) · 되돌리기
+        if act in ("rep_go", "rep_revert"):
+            from src.services import ss_rep_photo as RP
+            out = RP.start(store, int(body.get("confirm") or -1), by=str(session.get("email") or session.get("user_id") or ""),
+                           by_uid=_uid, revert=(act == "rep_revert"))
+            return jsonify(out), (200 if out.get("ok") else 409)
         # 오너 11-27 11:51 ③①: 뺄 줄 골라 켤 목록으로(오너 확인) · 되돌리기 · 줄 하나 원가 넣기 — 목록만 고친다(마켓 전송 0)
         if act == "pick":
             out = SR.owner_pick(store, body.get("channel_nos") or [], by=str(session.get("email") or session.get("user_id") or ""))
@@ -5448,6 +5463,8 @@ def admin_smartstore_relist():
             "price": __import__("src.services.ss_price_relist", fromlist=["candidates"]).candidates(store, plan=p),
             "price_run": __import__("src.services.ss_price_relist", fromlist=["run_state"]).run_state(store),
             "price_done": [d for d in __import__("src.services.ss_price_relist", fromlist=["done_rows"]).done_rows(store) if not d.get("reverted")],
+            "sale": __import__("src.services.ss_sale_margin", fromlist=["view"]).view(store),
+            "rep": __import__("src.services.ss_rep_photo", fromlist=["view"]).view(store),
             "policy_on": SR.policy_on(p.get("rows") or []),
             "ledger": __import__("src.services.relist_ledger", fromlist=["summary"]).summary(store)}
     if not _wants_html():

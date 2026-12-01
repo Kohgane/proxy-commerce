@@ -6,7 +6,8 @@
       trayvax   = 생활/건강>쟁반에 앉은 TRAYVAX(같은 대분류로 고칠 수 있는 리드줄 2건 제외)
   · 줄마다 판매 수(우리 주문 기록 — 스마트스토어·쿠팡) · 리뷰 수 · 찜 수. **커머스 API엔 리뷰·찜 수를 읽는 길이 없다**
     (리뷰는 노출 설정 칸뿐) → 블루호스트가 공개 상품 화면에서 읽어 `rereg_load`로 넣은 값만 쓴다. 못 읽은 줄은 「못 읽음」(0으로 치지 않음).
-  · 다시 등록 후보 = 판매·리뷰·찜이 **전부 0으로 확인된 줄**. 기록이 있는 줄은 그대로 두고 따로 표시.
+  · 다시 등록 후보 = 리프가 정해진 줄 전부(12-02 오후 감독 정정: 리뷰·찜 0 확인 조건 뺌 — 옛 줄을 안 지우니 잃는 게 없다).
+    판매·리뷰·찜은 표로만. 판매중이던 옛 줄은 **새 줄 등록 성공을 다시 읽어 확인한 뒤에만** 판매중지(순서가 뒤바뀌면 상품이 잠깐 사라진다).
   · 등록 한도: 한도 = 판매중·판매대기·품절 합계(볼트 「스마트스토어 등록 한도」 09-03 실측) — 셰고가는 상품이 2,081개인데 한도 1,000 →
     판매중지는 한도에 안 잡힌다. 옛 줄을 판매중지로 두면 자리를 안 먹는다(판매중이던 옛 줄은 새 줄 등록 뒤 판매중지 — 자리 ±0).
   · 새 등록 = 옛 원상품 몸통 그대로(상세·사진·옵션) 위에 카테고리 · 맞춘가(있으면) · 해외 출고지 6칸(판매중 해외 출고지 값 · 돈 칸 낮추지 않음)만 바꿔
@@ -134,23 +135,43 @@ def build_plan(store: str, *, catfix: Optional[Dict] = None, sales: Optional[Dic
         sg = sig.get(c) or {}
         sold = int(s.get("ss") or 0) + int(s.get("cp") or 0)
         rev, wish = sg.get("reviews"), sg.get("wish")
-        if sold or (rev or 0) or (wish or 0):
-            verdict = "기록 있음 — 그대로 둠"
-        elif rev is None or wish is None:
-            verdict = "리뷰·찜 못 읽음"
-        elif not to_id:
-            verdict = "리프 못 정함"
-        else:
-            verdict = "다시 등록 후보"
+        # 12-02 오후 감독 정정 ①: 「리뷰·찜 0 확인」 조건은 뺀다 — 옛 줄을 안 지우니(판매중지로 남김) 잃는 게 없다.
+        #   후보 = 손검수 세 묶음 중 리프가 정해진 줄 전부(판매·리뷰·찜은 표로만)
+        verdict = "다시 등록 후보" if to_id else "리프 못 정함"
         rows.append({"channel_no": c, "origin_no": r.get("origin_no"), "name": r.get("name"), "status": r.get("status"),
                      "group": g, "now": r.get("now"), "to_id": to_id, "to_path": to_path, "to_why": to_why[:200],
                      "fit_price": fits.get(c), "sold_ss": int(s.get("ss") or 0), "sold_cp": int(s.get("cp") or 0), "reviews": rev, "wish": wish,
                      "verdict": verdict if c not in done else "다시 등록함", "replaced_by": (done.get(c) or {}).get("new_channel_no")})
-    out = {"ok": True, "store": store, "at": _now(), "catfix_at": cf.get("at"), "n": len(rows),
+    oc = orders_cover()
+    for r in rows:                                                 # 주문 기록이 안 덮는 기간이 있으면 판매 0을 「미확인」으로(그래도 후보)
+        r["sold_unknown"] = not oc.get("covers") and not (r["sold_ss"] or r["sold_cp"])
+    out = {"ok": True, "store": store, "at": _now(), "catfix_at": cf.get("at"), "n": len(rows), "orders_cover": oc,
            "by_group": dict(Counter(r["group"] for r in rows)), "by_verdict": dict(Counter(r["verdict"] for r in rows)),
            "candidates": sum(1 for r in rows if r["verdict"] == "다시 등록 후보"), "rows": rows}
     _st().state_set(PLAN_KEY.format(store), out)
     return out
+
+
+REG_FROM = "2026-05-17"                   # 오너 12-02 오후: 두 스토어 상품 등록 시작일
+
+
+def orders_cover() -> Dict:
+    """우리 주문 기록이 스마트스토어 판매를 등록 시작일부터 덮는가 — `{n, first, last, covers, line}`.
+    12-02 오후 운영 원문(ordcover_1202): 주문 표에 스마트스토어 주문이 0건(쿠팡 2026-08 1건뿐) → 판매 수는 「미확인」이다(0이 아님)."""
+    try:
+        from src.seller_console.orders.sheets_adapter import _order_backend
+        ds = sorted(str(o.get("placed_at") or "")[:10] for o in _order_backend().all_row_dicts() or []
+                    if str(o.get("marketplace") or "").lower().startswith(("smartstore", "naver")) and o.get("placed_at"))
+    except Exception as exc:                                       # noqa: BLE001
+        return {"n": None, "covers": False, "line": f"주문 기록을 못 읽었어요({type(exc).__name__}) — 판매 수 미확인"}
+    covers = bool(ds) and ds[0] <= REG_FROM
+    if not ds:
+        line = f"우리 주문 기록에 스마트스토어 주문이 없어요 — {REG_FROM}부터 지금까지 판매 수는 「미확인」(0이 아님)"
+    elif not covers:
+        line = f"우리 주문 기록이 {ds[0]}부터예요 — {REG_FROM}~{ds[0]} 판매 수는 「미확인」"
+    else:
+        line = f"우리 주문 기록이 {ds[0]}부터 {ds[-1]}까지 — 등록 시작일({REG_FROM})부터 덮어요"
+    return {"n": len(ds), "first": ds[0] if ds else "", "last": ds[-1] if ds else "", "covers": covers, "line": line}
 
 
 def _sales(store: str) -> Dict:
@@ -194,11 +215,31 @@ def clone_register(up, origin_no: str, to_leaf: str, *, price: Optional[int] = N
             "new_channel_no": str(res.get("smartstoreChannelProductNo") or "")}
 
 
+def confirm_new(up, new_channel_no: str) -> Dict:
+    """새 줄 등록 성공을 다시 읽어 확인 — `GET channel-products/{no}`가 판매중(SALE)이면 ok. 못 읽거나 다른 상태면 그 원문."""
+    if not str(new_channel_no or "").strip():
+        return {"ok": False, "raw": "새 줄 번호가 응답에 없어요"}
+    res = up._api_request("GET", f"/v2/products/channel-products/{new_channel_no}")
+    if not isinstance(res, dict) or "error" in res:
+        return {"ok": False, "raw": "새 줄 다시 읽기 실패 — " + str((res or {}).get("error") if isinstance(res, dict) else res)[:300]}
+    st = str(((res.get("originProduct") or {}).get("statusType")) or "")
+    ch = str(((res.get("smartstoreChannelProduct") or {}).get("channelProductDisplayStatusType")) or "")
+    if st != "SALE":
+        return {"ok": False, "raw": f"새 줄 상태가 판매중이 아니에요({st or '미상'}{(' · 전시 ' + ch) if ch else ''})"}
+    return {"ok": True, "raw": "", "status": st}
+
+
 def _go_one(up, t: Dict, want6: Dict) -> Dict:
     r = clone_register(up, t["origin_no"], t["to_id"], price=t.get("fit_price"), want6=want6)
     if not r.get("ok"):
         return r
-    if t.get("status") == "SALE":                                  # 판매중이던 옛 줄은 새 줄 등록 뒤 판매중지(자리 ±0)
+    if t.get("status") == "SALE":
+        # 12-02 오후 감독 3: 새 줄이 판매중으로 읽혀야만 옛 줄 판매중지(자리: 새 줄 +1 · 옛 줄 −1) — 못 읽으면 옛 줄 그대로(두 줄 판매중 표시)
+        cf = confirm_new(up, r.get("new_channel_no") or "")
+        if not cf.get("ok"):
+            r["raw"] = "새 줄 등록됨 · 판매중 확인 못 해 옛 줄은 그대로 판매중 — " + cf["raw"]
+            r["old_still_selling"] = True
+            return r
         res = up._api_request("PUT", f"/v1/products/origin-products/{t['origin_no']}/change-status", data={"statusType": "SUSPENSION"})
         if not isinstance(res, dict) or "error" in res:
             r["raw"] = "새 줄 등록됨 · 옛 줄 판매중지 실패(같은 상품 두 줄 판매중 — 확인 필요) — " + str((res or {}).get("error") if isinstance(res, dict) else res)[:300]
@@ -226,7 +267,7 @@ def start(store: str, confirm: int, by: str, *, by_uid: str = "", runner=None) -
     if isinstance(room, int) and len(targets) - sale_n > room:
         targets = [t for t in targets if t.get("status") == "SALE"] + [t for t in targets if t.get("status") != "SALE"][:max(0, room)]
     if not targets:
-        return {"ok": False, "error": "다시 등록할 줄이 없어요(판매·리뷰·찜 전부 0 · 리프 정한 줄만)."}
+        return {"ok": False, "error": "다시 등록할 줄이 없어요(리프 정한 줄만)."}
     if int(confirm) != len(targets):
         return {"ok": False, "error": f"건수가 바뀌었어요(지금 {len(targets)}건) — 화면을 새로 고친 뒤 다시 눌러 주세요."}
     if runner is not None:

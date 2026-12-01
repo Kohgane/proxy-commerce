@@ -49,6 +49,7 @@
   .rl-six div, .rl-lines div { font-size: .85rem; line-height: 1.6; overflow-wrap: anywhere; }
   .rl-lines { margin: var(--space-2) 0; }
   .rl-k { color: var(--text-muted, var(--muted)); }
+  .rl-modeh { margin-top: var(--space-3); padding-top: var(--space-2); border-top: 1px solid var(--border); }
   .rl-v { white-space: nowrap; }
   .rl-ok { color: var(--teal); font-weight: 600; }
   .rl-flag { color: var(--warn); font-weight: 600; white-space: nowrap; }
@@ -173,14 +174,15 @@
   {% set rg = d.rereg or {} %}{% set rgr = d.rereg_run or {} %}
   {% set gko = {'pet_nail': '네일아트에 앉은 반려용품', 'boardgame': '보드게임 기본 리프', 'trayvax': '쟁반에 앉은 TRAYVAX'} %}
   <section class="rl-card" data-role="rl-rereg" id="rl-rereg"><h2>다시 등록 — 대분류가 틀린 상품(지우지 않음)</h2>
-    <p class="rl-sub">네이버는 등록 뒤 대분류를 못 바꿔요. 그래서 <strong>새 상품으로 다시 등록하고 옛 상품은 판매중지로 남겨요</strong>(삭제 안 함 · 「대체됨」으로 표시해 판매 재개 목록·중복 판정에서 영구히 빠져요). 대상은 손으로 확인한 묶음만이고, <strong>판매·리뷰·찜이 전부 0으로 확인된 상품만</strong> 보내요 — 기록이 있는 상품은 그대로 둬요. 판매중지 상품은 등록 한도에 안 잡혀요(판매중·판매대기·품절 합계). 1건 먼저 · 같은 사유 연속 5건이면 멈춤.</p>
+    <p class="rl-sub">네이버는 등록 뒤 대분류를 못 바꿔요. 그래서 <strong>새 상품으로 다시 등록하고 옛 상품은 판매중지로 남겨요</strong>(삭제 안 함 · 「대체됨」으로 표시해 판매 재개 목록·중복 판정에서 영구히 빠져요). 대상은 손으로 확인한 묶음 중 <strong>리프가 정해진 상품 전부</strong>예요(옛 상품을 지우지 않으니 판매·리뷰·찜은 표로만 봐요). 판매중이던 옛 상품은 <strong>새 상품이 판매중으로 다시 읽힌 뒤에만</strong> 판매중지로 돌려요 — 순서가 바뀌면 상품이 잠깐 사라져요. 판매중지 상품은 등록 한도에 안 잡혀요(판매중·판매대기·품절 합계). 1건 먼저 · 같은 사유 연속 5건이면 멈춤.</p>
     {% if rgr.halt %}<div class="rl-halt" role="alert" data-role="rl-rereg-halt"><strong>{{ rgr.halt_why }}</strong>{{ rgr.halt_line }}<div class="rl-sub">{{ rgr.tally }}</div><code>네이버 응답 원문: {{ rgr.halt_raw }}</code></div>{% endif %}
     {% if rg.ok %}
     <p data-role="rl-rereg-n"><strong>다시 등록 후보 {{ rg.candidates }}건</strong> / 묶음 {{ rg.n }}건 <span class="rl-sub">({% for k, v in (rg.by_group or {}).items() %}{{ gko.get(k, k) }} {{ v }}{% if not loop.last %} · {% endif %}{% endfor %} · 목록 {{ (rg.at or '')[:16]|replace('T', ' ') }} UTC)</span></p>
+    {% if rg.orders_cover %}<p class="rl-sub" data-role="rl-rereg-cover">{{ rg.orders_cover.line }}</p>{% endif %}
     <div class="rl-lines" data-role="rl-rereg-verdict">{% for k, v in (rg.by_verdict or {}).items() %}<div><span class="rl-k">{{ k }}</span> <strong class="rl-v">{{ v }}건</strong></div>{% endfor %}</div>
     <table class="rl-t"><thead><tr><th>상품</th><th>판매·리뷰·찜</th></tr></thead><tbody>
       {% for x in (rg.rows or [])[:20] %}<tr data-role="rl-rereg-row"><td>{{ x.name }}<div class="rl-sub">{{ x.channel_no }} · {{ x.now }} → {{ x.to_path or '리프 못 정함' }}</div></td>
-        <td class="rl-lines"><div><span class="rl-k">판매</span> <span class="rl-v">{{ x.sold_ss + x.sold_cp }}</span></div><div><span class="rl-k">리뷰</span> <span class="rl-v">{{ '못 읽음' if x.reviews is none else x.reviews }}</span></div><div><span class="rl-k">찜</span> <span class="rl-v">{{ '못 읽음' if x.wish is none else x.wish }}</span></div><div class="rl-sub">{{ x.verdict }}</div></td></tr>{% endfor %}
+        <td class="rl-lines"><div><span class="rl-k">판매</span> <span class="rl-v">{{ '미확인' if x.sold_unknown else x.sold_ss + x.sold_cp }}</span></div><div><span class="rl-k">리뷰</span> <span class="rl-v">{{ '못 읽음' if x.reviews is none else x.reviews }}</span></div><div><span class="rl-k">찜</span> <span class="rl-v">{{ '못 읽음' if x.wish is none else x.wish }}</span></div><div class="rl-sub">{{ x.verdict }}</div></td></tr>{% endfor %}
     </tbody></table>{% if (rg.rows or [])|length > 20 %}<p class="rl-sub">앞 20건만 보여요.</p>{% endif %}
     {% else %}<p class="rl-sub" data-role="rl-rereg-none">{{ rg.error or '아직 목록이 없어요 — 「다시 등록 목록 만들기」(읽기만)' }}</p>{% endif %}
     <button type="button" class="btn btn-ghost rl-btn" data-role="rl-rereg-plan">다시 등록 목록 만들기(읽기만 · 전송 0)</button>
@@ -192,20 +194,63 @@
 
   {% set pc = d.price or {} %}{% set prr = d.price_run or {} %}{% set pdn = d.price_done or [] %}
   <section class="rl-card" data-role="rl-price" id="rl-price"><h2>값 올려 켜기 — 마진만 걸린 판매중지 상품</h2>
-    <p class="rl-sub">현재가를 확인한 상품 중 <strong>마진 하한만 걸린 줄</strong>을 맞춘가(관부가세·배송·수수료 포함 손계산식 그대로 · 100원 올림)로 값을 올리고 판매를 재개해요. <strong>인상 폭 {{ pc.max_pct|int }}% 이하만</strong> — 그보다 큰 줄은 시장가를 확인할 수 있을 때만 올려요. 1건 먼저 보내고 실패면 멈춰요 · 같은 사유 연속 5건이면 멈춰요 · 재개가 실패하면 값은 바로 원래대로 · 켠 상품은 2시간 지켜봐요. 판매 재개 버튼과는 따로예요.</p>
+    <p class="rl-sub">현재가를 확인한 상품 중 <strong>마진 하한만 걸린 줄</strong>을 맞춘가(관부가세·배송·수수료 포함 손계산식 그대로 · 100원 올림)로 값을 올리고 판매를 재개해요. <strong>인상 폭 {{ pc.max_pct|int }}% 이하는 전부 후보</strong>예요. 그보다 큰 줄은 값이 틀렸을 가능성부터 봐요(실측 ÷ 옛 장부 원가 · 변형을 몰라 가장 비싼 변형 값으로 판정 · 통화가 바뀜) — 이상이 없으면 후보에 「인상 30%↑」로 넣고, 이상이 있으면 「실측 가격 이상」으로 빼요. 빈자리보다 많으면 팔린 적 있는 상품 → 스토어 주제 → 인상 폭 작은 순. 1건 먼저 보내고 실패면 멈춰요 · 같은 사유 연속 5건이면 멈춰요 · 재개가 실패하면 값은 바로 원래대로 · 켠 상품은 2시간 지켜봐요. 판매 재개 버튼과는 따로예요.</p>
     {% if prr.halt %}<div class="rl-halt" role="alert" data-role="rl-price-halt"><strong>{{ prr.halt_why }}</strong>{{ prr.halt_line }}<div class="rl-sub">{{ prr.tally }}</div><code>네이버 응답 원문: {{ prr.halt_raw }}</code></div>{% endif %}
     {% if pc.n %}
-    <p data-role="rl-price-n"><strong>후보 {{ pc.n }}건</strong> · 인상 5% 이하 {{ (pc.by_band or {}).get('≤5%', 0) }} · 5~10% {{ (pc.by_band or {}).get('5~10%', 0) }}{% if pc.over_room %} · 빈자리가 모자라 뒤로 미룬 {{ pc.over_room }}건{% endif %} <span class="rl-sub">(목록 {{ (pc.at or '')[:16]|replace('T', ' ') }} UTC)</span></p>
+    <p data-role="rl-price-n"><strong>빈자리 {{ pc.room_left if pc.room_left is not none else '?' }} · 후보 {{ pc.total }}</strong> → 이번에 보낼 {{ pc.n }}건{% if pc.over_room %} · 빈자리가 모자라 뒤로 미룬 {{ pc.over_room }}건{% endif %} <span class="rl-sub">(팔린 적 있는 {{ pc.sold_n or 0 }} · 주제 {{ pc.theme_n or 0 }} · 목록 {{ (pc.at or '')[:16]|replace('T', ' ') }} UTC)</span></p>
+    <div class="rl-lines" data-role="rl-price-bands">{% for k in ['≤5%', '5~10%', '10~15%', '15~30%', '30%↑'] %}{% if (pc.by_band or {}).get(k) %}<div><span class="rl-k">인상 {{ k }}</span> <strong class="rl-v">{{ pc.by_band[k] }}건</strong></div>{% endif %}{% endfor %}</div>
     <table class="rl-t"><thead><tr><th>상품</th><th>지금 → 맞춘가</th></tr></thead><tbody>
       {% for x in pc.rows[:20] %}<tr data-role="rl-price-row"><td>{{ x.name }}<div class="rl-sub">{{ x.channel_no }} · 마진 {{ x.margin }}% → 하한 {{ x.floor|int }}% · 원가 {{ x.cost }} {{ x.currency }}</div></td>
-        <td><span class="rl-v">{{ '{:,}'.format(x.sale_price|int) }}</span> → <strong class="rl-v">{{ '{:,}'.format(x.fit_price|int) }}</strong><div class="rl-sub">+{{ '{:,}'.format(x.fit_up|int) }}원 · {{ x.fit_pct }}%</div></td></tr>{% endfor %}
-    </tbody></table>{% if pc.n > 20 %}<p class="rl-sub">앞 20건만 보여요(인상 폭 작은 순).</p>{% endif %}
-    {% else %}<p class="rl-sub" data-role="rl-price-none">지금 후보가 없어요 — 현재가를 확인한 줄 중 마진만 걸리고 인상 {{ pc.max_pct|int if pc.max_pct else 10 }}% 이하인 줄이 없어요.</p>{% endif %}
+        <td><span class="rl-v">{{ '{:,}'.format(x.sale_price|int) }}</span> → <strong class="rl-v">{{ '{:,}'.format(x.fit_price|int) }}</strong><div class="rl-sub">+{{ '{:,}'.format(x.fit_up|int) }}원 · {{ x.fit_pct }}%{% if x.over30 %} · <span class="rl-warn">인상 30%↑</span>{% endif %}</div></td></tr>{% endfor %}
+    </tbody></table>{% if pc.n > 20 %}<p class="rl-sub">앞 20건만 보여요(보낼 순서대로).</p>{% endif %}
+    {% else %}<p class="rl-sub" data-role="rl-price-none">지금 후보가 없어요 — 현재가를 확인한 줄 중 마진만 걸린 줄이 없어요.</p>{% endif %}
+    {% if pc.odd %}<details data-role="rl-price-odd"><summary class="rl-sub">실측 가격 이상 — 인상 30%↑인데 값이 틀렸을 수 있어 뺀 {{ pc.odd_n }}건</summary>
+      <table class="rl-t"><tbody>{% for x in pc.odd[:20] %}<tr><td>{{ x.name }}<div class="rl-sub">{{ x.channel_no }} · 인상 {{ x.fit_pct }}% · 원가 {{ x.cost }} {{ x.currency }}</div></td><td class="rl-sub">{{ x.why }}</td></tr>{% endfor %}</tbody></table></details>{% endif %}
     {% if d.can_run %}
     <button type="button" class="btn btn-primary rl-btn" data-role="rl-price-go" data-count="{{ pc.n or 0 }}" {% if not pc.n or prr.state == 'running' or au.locked %}disabled{% endif %}>{% if au.locked %}권한 뒤 — {{ au.line }}{% elif prr.state == 'running' %}도는 중 {{ (prr.done or [])|length }}/{{ prr.total }}{% else %}{{ pc.n or 0 }}건 값 올려 켜기(1건 먼저){% endif %}</button>
     <button type="button" class="btn btn-ghost rl-btn" data-role="rl-price-revert" data-count="{{ pdn|length }}" {% if not pdn or prr.state == 'running' or au.locked %}hidden{% endif %}>되돌리기 — 올린 {{ pdn|length }}건 원래 가격·판매중지로</button>
     {% endif %}
     <div class="rl-sub" data-role="rl-price-state" aria-live="polite">{% if prr.state in ('done', 'stopped') %}지난 실행({{ '되돌리기' if prr.revert else '값 올려 켜기' }} · {{ '멈춤' if prr.state == 'stopped' else '끝' }}): {{ prr.tally }}{% endif %}</div>
+  </section>
+
+  {% set sm = d.sale or {} %}{% set smr = (sm.run or {}) %}{% set sma = sm.auth or {} %}
+  <section class="rl-card" data-role="rl-sale" id="rl-sale"><h2>판매중 상품 마진 — 지금 손해로 팔리는 줄</h2>
+    <p class="rl-sub">판매중 상품에 판매 재개와 <strong>같은 마진 판정</strong>(현재가 실측 · 관부가세 · 배송 · 수수료 · 변형은 가장 비싼 값)을 돌려요. 값 맞추기는 현재가를 확인한 줄만 · 역마진 줄 먼저. 품절 처리는 재고만 0으로(판매중지 아님). 자리 비우기는 소싱처에서 내려간 상품 · 같은 상품 중복을 판매중지로(되돌리기 = 판매 재개). 1건 먼저 · 같은 사유 연속 5건이면 멈춤 · 값·재고 바꾼 상품은 2시간 지켜봐요.</p>
+    {% if smr.halt %}<div class="rl-halt" role="alert" data-role="rl-sale-halt"><strong>{{ smr.halt_why }}</strong>{{ smr.halt_line }}<div class="rl-sub">{{ smr.tally }}</div><code>네이버 응답 원문: {{ smr.halt_raw }}</code></div>{% endif %}
+    {% if sm.ok %}
+    <p data-role="rl-sale-n"><strong>판매중 {{ sm.n }}건</strong> · 현재가 확인 {{ sm.measured }} · 미확인 {{ sm.unmeasured }} <span class="rl-sub">(목록 {{ (sm.at or '')[:16]|replace('T', ' ') }} UTC)</span></p>
+    <div class="rl-lines" data-role="rl-sale-sum">
+      <div><span class="rl-k">마진 하한 미만</span> <strong class="rl-v">{{ sm.below }}건</strong> <span class="rl-sub">(현재가 확인 {{ sm.below_live }})</span></div>
+      <div><span class="rl-k">그중 역마진(팔면 손해)</span> <strong class="rl-v rl-bad">{{ sm.neg }}건</strong> <span class="rl-sub">(현재가 확인 {{ sm.neg_live }})</span></div>
+      <div><span class="rl-k">소싱처 품절인데 판매중</span> <strong class="rl-v">{{ sm.soldout }}건</strong></div>
+      <div><span class="rl-k">소싱처에서 내려갔는데 판매중</span> <strong class="rl-v">{{ sm.gone }}건</strong></div>
+      <div><span class="rl-k">같은 상품 중복 판매중</span> <strong class="rl-v">{{ sm.dup }}건</strong></div>
+      <div><span class="rl-k">다시 등록 묶음의 옛 상품</span> <strong class="rl-v">{{ sm.rereg_old }}건</strong> <span class="rl-sub">(다시 등록이 새 상품 확인 뒤 판매중지 — 따로 안 비움)</span></div>
+    </div>
+    {% for m in ['price', 'soldout', 'free'] %}{% set md = (sm.modes or {}).get(m) or {} %}
+    <div class="rl-sub rl-modeh"><strong>{{ md.label }} {{ md.n or 0 }}건</strong></div>
+    {% if md.rows %}<table class="rl-t"><tbody>{% for x in md.rows[:8] %}<tr data-role="rl-sale-row-{{ m }}"><td>{{ x.name }}<div class="rl-sub">{{ x.channel_no }}{% if m == 'price' %} · 마진 {{ x.margin }}% → 하한 {{ x.floor|int }}% · 원가 {{ x.cost }} {{ x.currency }}{% elif m == 'soldout' %} · 지금 재고 {{ x.stock }}{% elif x.dup_of %} · 남길 상품 {{ x.dup_of }}{% else %} · 소싱처에서 내려감{% endif %}</div></td>
+      <td>{% if m == 'price' %}<span class="rl-v">{{ '{:,}'.format(x.sale_price|int) }}</span> → <strong class="rl-v">{{ '{:,}'.format(x.fit_price|int) }}</strong>{% if x.neg %}<div class="rl-sub rl-bad">역마진</div>{% endif %}{% elif m == 'soldout' %}재고 → 0{% else %}판매중지{% endif %}</td></tr>{% endfor %}</tbody></table>{% endif %}
+    {% if d.can_run %}
+    <button type="button" class="btn btn-primary rl-btn" data-role="rl-sale-go" data-mode="{{ m }}" data-count="{{ md.n or 0 }}" {% if not md.n or smr.state == 'running' or sma.locked %}disabled{% endif %}>{% if sma.locked %}권한 뒤 — {{ sma.line }}{% elif smr.state == 'running' %}도는 중 {{ (smr.done or [])|length }}/{{ smr.total }}{% else %}{{ md.label }} {{ md.n or 0 }}건(1건 먼저){% endif %}</button>
+    {% if md.undo %}<button type="button" class="btn btn-ghost rl-btn" data-role="rl-sale-revert" data-mode="{{ m }}" data-count="{{ md.undo }}" {% if smr.state == 'running' %}hidden{% endif %}>되돌리기 — {{ md.label }} {{ md.undo }}건 원래대로</button>{% endif %}
+    {% endif %}{% endfor %}
+    {% else %}<p class="rl-sub" data-role="rl-sale-none">{{ sm.error or '아직 판정이 없어요 — 「판매중 마진 다시 보기」(읽기만)' }}</p>{% endif %}
+    <button type="button" class="btn btn-ghost rl-btn" data-role="rl-sale-plan">판매중 마진 다시 보기(읽기만 · 전송 0)</button>
+    <div class="rl-sub" data-role="rl-sale-state" aria-live="polite">{% if smr.state in ('done', 'stopped') %}지난 실행({{ '되돌리기 · ' if smr.revert else '' }}{{ ((sm.modes or {}).get(smr.mode) or {}).get('label', smr.mode) }} · {{ '멈춤' if smr.state == 'stopped' else '끝' }}): {{ smr.tally }}{% endif %}</div>
+  </section>
+
+  {% set rp = d.rep or {} %}{% set rpr = rp.run or {} %}
+  <section class="rl-card" data-role="rl-rep" id="rl-rep"><h2>대표 사진 바꾸기 — 상품 사진이 아닌 줄</h2>
+    <p class="rl-sub">대표 사진이 배송 안내 카드처럼 상품 사진이 아닌 상품이에요. 공식몰 상품 사진 <strong>원본을 그대로</strong>(변환 없음 · 짧은 변 500px 미만은 안 보냄) 네이버 이미지 서버에 올리고 <strong>대표 사진만</strong> 바꿔요 — 추가 사진은 그대로. 바꾼 뒤 다시 읽어 대조하고, 옛 대표 사진 주소를 적어 둬 되돌릴 수 있어요. 고치기 전까지 이 상품들은 판매 재개 목록에서 「대표 사진 확인 필요」로 빠져요{% if rp.bad_n %}(지금 {{ rp.bad_n }}건){% endif %}.</p>
+    {% if rpr.halt %}<div class="rl-halt" role="alert" data-role="rl-rep-halt"><strong>{{ rpr.halt_why }}</strong>{{ rpr.halt_line }}<div class="rl-sub">{{ rpr.tally }}</div><code>네이버 응답 원문: {{ rpr.halt_raw }}</code></div>{% endif %}
+    {% if rp.rows %}<table class="rl-t"><tbody>{% for x in rp.rows[:15] %}<tr data-role="rl-rep-row"><td>{{ x.name or x.channel_no }}<div class="rl-sub">{{ x.channel_no }}{% if not x.origin_no %} · <span class="rl-warn">원상품 번호 못 찾음</span>{% endif %}</div></td><td class="rl-sub">{{ x.why }}</td></tr>{% endfor %}</tbody></table>
+    {% else %}<p class="rl-sub" data-role="rl-rep-none">바꿀 목록이 아직 없어요.</p>{% endif %}
+    {% if d.can_run %}
+    <button type="button" class="btn btn-primary rl-btn" data-role="rl-rep-go" data-count="{{ rp.n or 0 }}" {% if not rp.n or rpr.state == 'running' %}disabled{% endif %}>{% if rpr.state == 'running' %}도는 중 {{ (rpr.done or [])|length }}/{{ rpr.total }}{% else %}대표 사진 바꾸기 {{ rp.n or 0 }}건(1건 먼저){% endif %}</button>
+    {% if rp.undo %}<button type="button" class="btn btn-ghost rl-btn" data-role="rl-rep-revert" data-count="{{ rp.undo }}">되돌리기 — {{ rp.undo }}건 옛 대표 사진으로</button>{% endif %}
+    {% endif %}
+    <div class="rl-sub" data-role="rl-rep-state" aria-live="polite">{% if rpr.state in ('done', 'stopped') %}지난 실행({{ '되돌리기' if rpr.revert else '바꾸기' }} · {{ '멈춤' if rpr.state == 'stopped' else '끝' }}): {{ rpr.tally }}{% endif %}</div>
   </section>
 
   {% if on_rows %}
@@ -347,6 +392,22 @@
                   function (b) { return {action: 'price_go', confirm: Number(b.getAttribute('data-count'))}; }, pst);
   if (prv) twoTap(prv, prv.getAttribute('data-count') + '건 되돌리기', '올린 상품의 가격을 원래대로 돌리고 판매중지로 돌려요 — 확인하고 한 번 더 눌러 주세요.',
                   function (b) { return {action: 'price_revert', confirm: Number(b.getAttribute('data-count'))}; }, pst);
+  var smst = document.querySelector('[data-role=rl-sale-state]');
+  document.querySelectorAll('[data-role=rl-sale-go]').forEach(function (b) {
+    twoTap(b, b.getAttribute('data-count') + '건 보내기', '판매중 상품에 보내요(1건 먼저 · 같은 사유 5건 연속이면 멈춤 · 되돌리기 있음) — 확인하고 한 번 더 눌러 주세요.',
+           function (x) { return {action: 'sale_go', mode: x.getAttribute('data-mode'), confirm: Number(x.getAttribute('data-count'))}; }, smst); });
+  document.querySelectorAll('[data-role=rl-sale-revert]').forEach(function (b) {
+    twoTap(b, b.getAttribute('data-count') + '건 되돌리기', '바꾼 상품을 원래 값·재고·판매 상태로 돌려요 — 확인하고 한 번 더 눌러 주세요.',
+           function (x) { return {action: 'sale_revert', mode: x.getAttribute('data-mode'), confirm: Number(x.getAttribute('data-count'))}; }, smst); });
+  var smp = document.querySelector('[data-role=rl-sale-plan]');
+  if (smp) smp.addEventListener('click', function () { smp.disabled = true; smst.textContent = '판매중 상품을 읽고 마진을 보는 중(읽기만)…';
+    post({action: 'sale_plan'}).then(function (d) { smp.disabled = false; smst.textContent = d.ok ? ('판매중 ' + d.n + ' · 하한 미만 ' + d.below + ' · 역마진 ' + d.neg + ' — 다시 그립니다') : (d.error || '못 만들었어요'); if (d.ok) setTimeout(function () { location.reload(); }, 900); }); });
+  var rpst = document.querySelector('[data-role=rl-rep-state]');
+  var rpgo = document.querySelector('[data-role=rl-rep-go]'), rprv = document.querySelector('[data-role=rl-rep-revert]');
+  if (rpgo) twoTap(rpgo, rpgo.getAttribute('data-count') + '건 대표 사진 바꾸기', '원본 사진을 그대로 네이버에 올리고 대표 사진만 바꿔요(1건 먼저 · 다시 읽어 대조) — 확인하고 한 번 더 눌러 주세요.',
+                   function (b) { return {action: 'rep_go', confirm: Number(b.getAttribute('data-count'))}; }, rpst);
+  if (rprv) twoTap(rprv, rprv.getAttribute('data-count') + '건 되돌리기', '바꾼 상품의 대표 사진을 옛 주소로 돌려요 — 확인하고 한 번 더 눌러 주세요.',
+                   function (b) { return {action: 'rep_revert', confirm: Number(b.getAttribute('data-count'))}; }, rpst);
   var spl = document.querySelector('[data-role=rl-ship-plan]');
   if (spl) spl.addEventListener('click', function () { spl.disabled = true; sst.textContent = '출고지 집계에서 목록 만드는 중(읽기만)…';
     post({action: 'ship_plan'}).then(function (d) { spl.disabled = false; sst.textContent = d.ok ? ('맞추기 ' + d.n + '건 · 유지 ' + d.keep_n + '건 — 다시 그립니다') : (d.error || '못 만들었어요'); if (d.ok) setTimeout(function () { location.reload(); }, 900); }); });

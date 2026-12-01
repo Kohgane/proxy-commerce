@@ -55,6 +55,7 @@ REASON_KO = {
     "price_odd": "실측 가격 이상(확인 필요)",
     "dup_selling": "중복 — 같은 상품이 판매중", "cat_check": "카테고리 확인 필요(켜기 전에 고치기)",
     "replaced": "대체됨 — 새 줄로 다시 등록",
+    "rep_check": "대표 사진 확인 필요(상품 사진이 아님)",
 }
 #: 오너 11-27 11:51 ③: 오너가 「켤 목록으로」 골라도 못 옮기는 사유(도검·렌즈·금지 브랜드 · 볼트에 반려·상표로 내린 기록)
 LOCKED = ("knife", "lens", "brand", "brand_golf", "brand_apparel", "vault_hard", "rejected_hist", "dup_selling", "replaced")
@@ -449,6 +450,9 @@ def _judge_row(r: Dict, o: Optional[Dict], s: Dict, knife, brands, theme, L: Opt
             "cost_live": bool(mg.get("cost_live")),
             "cost_note": (f"실측 버림 — {L['live_dropped']} · " if (L or {}).get("live_dropped") else "") + str(mg.get("cost_note") or ""),
             "vault_reason": str((L or {}).get("vault_reason") or ""), "vault_job": str((L or {}).get("vault_job") or ""),
+            # 12-02 오후 감독 2: 인상 30%↑ 줄의 「값이 틀렸나」 판정 재료 — 실측 ÷ 장부 옛 원가 · 실측이 어떻게 골랐나(변형 최고 원가 등)
+            "price_ratio": price_ratio(L), "cost_via": str((L or {}).get("via") or "")[:60],
+            "prev_currency": str((((L or {}).get("prev") or {}) if isinstance((L or {}).get("prev"), dict) else {}).get("currency") or ""),
             "src_url": str((o or {}).get("url") or (L or {}).get("url") or "")[:300],
             "owner_ok": bool(r.get("owner_ok")),
             "floor": mg["floor"], "policy_price": pp,
@@ -541,6 +545,11 @@ def _apply_census(store: str, judged: List[Dict], cr: Optional[Dict] = None, bad
         repl = _RR.replaced(store)
     except Exception:                                              # noqa: BLE001
         repl = {}
+    try:
+        from src.services import ss_rep_photo as _RP
+        rep_bad = _RP.bad_channels(store)
+    except Exception:                                              # noqa: BLE001
+        rep_bad = {}
     for x in judged:
         if str(x.get("channel_no") or "") in repl:
             x["exclude"].append("replaced")
@@ -554,6 +563,9 @@ def _apply_census(store: str, judged: List[Dict], cr: Optional[Dict] = None, bad
         if same:
             x["exclude"].append("dup_selling")
             x["exclude_detail"].append(f"같은 상품이 판매중(채널 {same})")
+        if str(x.get("channel_no") or "") in rep_bad:          # 12-02 오후 감독 4: 안내 카드 사진으로 켜지 않게(고치면 풀림)
+            x["exclude"].append("rep_check")
+            x["exclude_detail"].append(str(rep_bad[str(x["channel_no"])].get("why") or "대표 사진이 상품이 아님")[:120])
         b = bad.get(x.get("channel_no"))
         if b:
             x["exclude"].append("cat_check")
