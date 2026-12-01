@@ -24,7 +24,7 @@ logger = logging.getLogger(__name__)
 
 SNAP_PREFIX = "diag:snap:"
 NAMES = ("restarts", "sources", "relist", "reenrich", "stores", "item", "prevalidate", "jobs", "blacklist", "taobao", "ssaddr",
-         "sscat", "ssprod", "ssship", "ssmodel", "sscan", "relgap", "sscatfix", "ssrereg", "ssimgs")
+         "sscat", "ssprod", "ssship", "ssmodel", "sscan", "relgap", "sscatfix", "ssrereg", "ssimgs", "ssopts")
 MAX_BYTES = 400_000
 
 #: 이름째 지우는 칸(대소문자 무시 · 부분 일치) — 주문·배송·개인 연락처
@@ -465,6 +465,22 @@ def _ssimgs(arg: str) -> Dict:
     return {"store": store, "n": len(out), "of": len(nm), "rows": out}
 
 
+def _ssopts(arg: str) -> Dict:
+    """오너 12-02 감독 4 — 옵션 있는 줄의 옵션 조합 이름·추가금(출고지 전수에서 · 읽기만). `store|k` = 400줄씩 k번째 조각.
+    줄: [채널, 관리 코드, 상품명 앞 50자, [[조합 이름, 추가금]…]]. 블루호스트 변형 고르기가 이 이름으로 소싱처 변형을 맞춘다."""
+    from src.services import ss_address_audit as A
+    store, _, part = (arg or "chezgoga").strip().partition("|")
+    cr = A.census_rows(store)
+    if not cr.get("ok"):
+        return {"ok": False, "why": cr.get("why")}
+    rows = [t for t in cr["rows"] if t.get("opt")]
+    k = int(part or 0)
+    sl = rows[k * 400:(k + 1) * 400]
+    return {"store": store, "census_at": cr.get("at"), "with_opt": len(rows), "part": k, "parts": -(-len(rows) // 400),
+            "no_opt_field": sum(1 for t in cr["rows"] if "opt" not in t),
+            "rows": [[str(t.get("c") or ""), str(t.get("k") or ""), str(t.get("n") or "")[:50], t["opt"]] for t in sl]}
+
+
 def _ssrereg(arg: str) -> Dict:
     """오너 12-02 감독 3 — 다시 등록 목록 만들기(읽기만 · 목록 저장) · 줄마다 판매·리뷰·찜 · 판정."""
     from src.services import ss_reregister as RR
@@ -519,7 +535,7 @@ def _relgap(arg: str) -> Dict:
 
 _BUILDERS = {"restarts": _restarts, "sources": _sources, "relist": _relist, "reenrich": _reenrich, "stores": _stores,
              "item": _item, "prevalidate": _prevalidate, "jobs": _jobs, "blacklist": _blacklist_diag, "taobao": _taobao_diag,
-             "ssaddr": _ssaddr, "sscat": _sscat, "ssprod": _ssprod, "ssship": _ssship, "ssmodel": _ssmodel, "sscan": _sscan, "relgap": _relgap, "sscatfix": _sscatfix, "ssrereg": _ssrereg, "ssimgs": _ssimgs}
+             "ssaddr": _ssaddr, "sscat": _sscat, "ssprod": _ssprod, "ssship": _ssship, "ssmodel": _ssmodel, "sscan": _sscan, "relgap": _relgap, "sscatfix": _sscatfix, "ssrereg": _ssrereg, "ssimgs": _ssimgs, "ssopts": _ssopts}
 
 
 def build(name: str, arg: str = "") -> Dict:

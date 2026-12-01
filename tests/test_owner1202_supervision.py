@@ -268,3 +268,20 @@ def test_ssimgs_reps_chunks_and_name_match_reads_all_our_images(monkeypatch):
     monkeypatch.setattr(N, "NaverSmartStoreUploader", Up)
     r = D._ssimgs("chezgoga|nm")
     assert r["of"] == 2 and r["rows"][0]["ours"] == ["https://ours/rep.jpg", "https://ours/a.jpg", "https://ours/b.jpg"]
+
+
+# ── 4. 옵션 조합 이름 ───────────────────────────────────────────────────────────
+
+def test_census_keeps_option_names_and_ssopts_chunks(state):
+    from src.services import ss_address_audit as A
+    from src.services import diag_export as D
+
+    class Up:
+        def _api_request(self, m, path, data=None):
+            return {"originProduct": {"deliveryInfo": {"claimDeliveryInfo": {}}, "detailAttribute": {"optionInfo": {"optionCombinations": [
+                {"optionName1": "Black", "optionName2": "M", "price": 0}, {"optionName1": "Olive", "optionName2": "L", "price": 5000}]}}}}
+    d = A.delivery_of(Up(), "o1")
+    assert d["opt"] == [["Black/M", 0], ["Olive/L", 5000]]
+    _census(state, "chezgoga", [{**_t("SALE", "o1", "111", GO_SALE), "opt": d["opt"]}, _t("SALE", "o2", "111", GO_SALE)])
+    r = D._ssopts("chezgoga|0")
+    assert r["with_opt"] == 1 and r["rows"][0][0] == "co1" and r["rows"][0][3][1] == ["Olive/L", 5000] and r["no_opt_field"] == 1
