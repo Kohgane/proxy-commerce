@@ -24,7 +24,7 @@ logger = logging.getLogger(__name__)
 
 SNAP_PREFIX = "diag:snap:"
 NAMES = ("restarts", "sources", "relist", "reenrich", "stores", "item", "prevalidate", "jobs", "blacklist", "taobao", "ssaddr",
-         "sscat", "ssprod", "ssship", "ssmodel", "sscan", "relgap", "sscatfix", "ssrereg")
+         "sscat", "ssprod", "ssship", "ssmodel", "sscan", "relgap", "sscatfix", "ssrereg", "ssimgs")
 MAX_BYTES = 400_000
 
 #: 이름째 지우는 칸(대소문자 무시 · 부분 일치) — 주문·배송·개인 연락처
@@ -439,6 +439,32 @@ def _sscatfix(arg: str) -> Dict:
             "none": [{f: r.get(f) for f in ("channel_no", "name", "now", "none_why")} for r in p.get("none") or []]}
 
 
+def _ssimgs(arg: str) -> Dict:
+    """오너 12-02 감독 6 — 사진 재료(읽기만). `store|nm` = 이름 일치 줄마다 우리 사진 전부(대표+추가 · 원상품 조회) + 공식몰 주소 ·
+    `store|reps|k` = 목록 줄 대표 사진 주소 500줄씩 k번째 조각(대표 사진이 상품이 아닌 줄 전수용 · 읽기 한도 240KB)."""
+    from src.services import smartstore_relist as SR
+    store, _, rest = (arg or "chezgoga").strip().partition("|")
+    mode, _, part = rest.partition("|")
+    rows = SR.plan(store).get("rows") or []
+    if mode == "reps":
+        k = int(part or 0)
+        sl = rows[k * 500:(k + 1) * 500]
+        return {"store": store, "part": k, "parts": -(-len(rows) // 500), "n": len(sl),
+                "rows": [[str(x.get("channel_no") or ""), str(x.get("rep_image") or "")] for x in sl if x.get("rep_image")]}
+    nm = [x for x in rows if "cost_name_only" in (x.get("exclude") or [])]
+    from src.uploaders.naver_uploader import NaverSmartStoreUploader
+    up = NaverSmartStoreUploader(account=store)
+    out = []
+    for x in nm[:120]:
+        res = up._api_request("GET", f"/v2/products/origin-products/{x.get('origin_no')}")
+        im = ((res or {}).get("originProduct") or {}).get("images") or {} if isinstance(res, dict) else {}
+        urls = [str((im.get("representativeImage") or {}).get("url") or "")] + [str(o.get("url") or "") for o in im.get("optionalImages") or []
+                                                                               if isinstance(o, dict)]
+        out.append({"c": str(x.get("channel_no") or ""), "k": x.get("seller_code"), "n": str(x.get("name") or "")[:60],
+                    "url": str(x.get("src_url") or ""), "ours": [u for u in urls if u][:10]})
+    return {"store": store, "n": len(out), "of": len(nm), "rows": out}
+
+
 def _ssrereg(arg: str) -> Dict:
     """오너 12-02 감독 3 — 다시 등록 목록 만들기(읽기만 · 목록 저장) · 줄마다 판매·리뷰·찜 · 판정."""
     from src.services import ss_reregister as RR
@@ -493,7 +519,7 @@ def _relgap(arg: str) -> Dict:
 
 _BUILDERS = {"restarts": _restarts, "sources": _sources, "relist": _relist, "reenrich": _reenrich, "stores": _stores,
              "item": _item, "prevalidate": _prevalidate, "jobs": _jobs, "blacklist": _blacklist_diag, "taobao": _taobao_diag,
-             "ssaddr": _ssaddr, "sscat": _sscat, "ssprod": _ssprod, "ssship": _ssship, "ssmodel": _ssmodel, "sscan": _sscan, "relgap": _relgap, "sscatfix": _sscatfix, "ssrereg": _ssrereg}
+             "ssaddr": _ssaddr, "sscat": _sscat, "ssprod": _ssprod, "ssship": _ssship, "ssmodel": _ssmodel, "sscan": _sscan, "relgap": _relgap, "sscatfix": _sscatfix, "ssrereg": _ssrereg, "ssimgs": _ssimgs}
 
 
 def build(name: str, arg: str = "") -> Dict:

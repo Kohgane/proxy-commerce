@@ -244,3 +244,27 @@ def test_replaced_rows_leave_relist_for_good(state):
     judged = [{"channel_no": "c1", "origin_no": "o1", "name": "x", "exclude": [], "exclude_detail": []}]
     SR._apply_census("chezgoga", judged, bad={})
     assert judged[0]["exclude"] == ["replaced"] and "replaced" in SR.LOCKED and "n1" in judged[0]["exclude_detail"][0]
+
+
+# ── 6. 사진 재료 진단 ───────────────────────────────────────────────────────────
+
+def test_ssimgs_reps_chunks_and_name_match_reads_all_our_images(monkeypatch):
+    from src.services import diag_export as D
+    from src.services import smartstore_relist as SR
+    rows = [{"channel_no": f"c{i}", "origin_no": f"o{i}", "name": "n", "rep_image": f"https://img/{i}.jpg", "seller_code": "KM-1",
+             "src_url": "https://shop/products/x", "exclude": ["cost_name_only"] if i < 2 else ["margin_low"]} for i in range(1203)]
+    monkeypatch.setattr(SR, "plan", lambda store: {"rows": rows})
+    r = D._ssimgs("chezgoga|reps|2")
+    assert r["parts"] == 3 and r["n"] == 203 and r["rows"][0] == ["c1000", "https://img/1000.jpg"]
+
+    class Up:
+        def __init__(self, account=None):
+            pass
+
+        def _api_request(self, m, path, data=None):
+            return {"originProduct": {"images": {"representativeImage": {"url": "https://ours/rep.jpg"},
+                                                 "optionalImages": [{"url": "https://ours/a.jpg"}, {"url": "https://ours/b.jpg"}]}}}
+    import src.uploaders.naver_uploader as N
+    monkeypatch.setattr(N, "NaverSmartStoreUploader", Up)
+    r = D._ssimgs("chezgoga|nm")
+    assert r["of"] == 2 and r["rows"][0]["ours"] == ["https://ours/rep.jpg", "https://ours/a.jpg", "https://ours/b.jpg"]
