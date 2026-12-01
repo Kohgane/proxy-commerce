@@ -75,14 +75,28 @@ def load(store: str, kind: str, rows: List[Dict]) -> Dict:
         if not c:
             continue
         if kind == "leaf":
-            if not str(r.get("leaf_id") or "").isdigit():
+            lid, lpath = str(r.get("leaf_id") or ""), str(r.get("leaf_path") or "")
+            if not lid.isdigit() and r.get("leaf_q"):
+                # 블루호스트는 리프 번호를 모른다 — 낱말로 운영 트리에서 찾되 **반려동물 아래 딱 하나**일 때만(여럿·없음이면 비움)
+                lid, lpath = resolve_pet_leaf(str(r["leaf_q"]))
+            if not lid.isdigit():
                 continue
-            cur[c] = {"leaf_id": str(r["leaf_id"]), "leaf_path": str(r.get("leaf_path") or "")[:200], "why": str(r.get("why") or "")[:300]}
+            cur[c] = {"leaf_id": lid, "leaf_path": lpath[:200], "why": str(r.get("why") or "")[:300]}
         else:
             cur[c] = {k: (int(r[k]) if str(r.get(k, "")).isdigit() else None) for k in ("reviews", "wish")}
         n += 1
     _st().state_set(key.format(store), {"rows": cur, "at": _now()})
     return {"ok": True, "store": store, "kind": kind, "n": n}
+
+
+def resolve_pet_leaf(q: str) -> tuple:
+    """`q`(공백 낱말) → 반려동물 아래 리프 하나 `(id, 전체 이름)` · 여럿·없음이면 `("", "")`(지어내지 않음)."""
+    try:
+        from src.uploaders import naver_categories as NC
+        hits = [h for h in NC.search(q, limit=50) if "반려동물" in str(h.get("name") or "")]
+    except Exception:                                              # noqa: BLE001
+        return "", ""
+    return (str(hits[0]["id"]), str(hits[0]["name"])) if len(hits) == 1 else ("", "")
 
 
 def build_plan(store: str, *, catfix: Optional[Dict] = None, sales: Optional[Dict] = None) -> Dict:

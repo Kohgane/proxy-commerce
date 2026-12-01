@@ -147,7 +147,15 @@ def _resent_at(ex: Dict, market: str) -> str:
 
 
 def resend_targets(ex: Dict) -> List[Dict]:
-    """스스에 올린 **뒤에** 다시 가져오기로 사진이 바뀌었고, 그 뒤로 다시 보내지 않은 등록 기록."""
+    """스스에 올린 **뒤에** 다시 가져오기로 사진이 바뀌었고, 그 뒤로 다시 보내지 않은 등록 기록.
+    12-02: 대표 사진을 소싱처 첫 상품 사진으로 바꾼 줄(`rep_fix`)도 — 그 뒤로 다시 보내지 않았으면."""
+    rf = rep_fix_targets(ex)
+    out0 = _resend_refetch(ex)
+    have = {r["market"] for r in out0}
+    return out0 + [r for r in rf if r["market"] not in have]
+
+
+def _resend_refetch(ex: Dict) -> List[Dict]:
     rec = (ex or {}).get("amazon_refetch")
     if not isinstance(rec, dict) or not rec.get("ok") or not rec.get("at"):
         return []
@@ -219,3 +227,42 @@ def bundle(rows: List[Dict], extra_of: Callable[[Dict], Dict]) -> Dict:
         else:
             small += 1
     return {"n": len(ids), "ready": ready, "small": small, "ids": ids}
+
+
+def rep_pick(store: str, channel_no: str, url: str, card: str = "", why: str = "") -> Dict:
+    """오너 12-02 감독 6 — 대표 사진이 상품이 아닌 줄(케이트맥레오드 「MELT WARNING」 배송 안내 카드 19줄 · 블루호스트 손검수)을
+    **소싱처 원본 첫 상품 사진**(주소 그대로 · 픽셀 변경 0)으로: 수집 행 `images` 맨 앞에 그 주소 · 안내 카드는 맨 뒤로(빼지 않음).
+    `images_original`(수집 원본 목록)은 건드리지 않는다(Y11-E). `rep_fix` 표식 → 「사진 다시 보내기」 대상(전송은 오너 탭)."""
+    import json as _json
+    from src.seller_console import collect_history_store as CH
+    from src.services import smartstore_relist as SR
+    if not str(url or "").startswith("http"):
+        return {"ok": False, "why": "사진 주소가 아니에요"}
+    row = next((x for x in SR.plan(store).get("rows") or [] if str(x.get("channel_no")) == str(channel_no)), None)
+    item_id = str((row or {}).get("item_id") or "")
+    if not item_id:
+        return {"ok": False, "why": "그 채널의 수집 행을 못 찾음(목록에 수집 행 번호 없음)"}
+    item = CH.get(item_id)
+    if not item:
+        return {"ok": False, "why": "수집 행 없음"}
+    ex = _json.loads(item.get("extra_json") or "{}") or {}
+    imgs = [u for u in ex.get("images") or [] if isinstance(u, str) and u]
+    before = imgs[0] if imgs else ""
+    new = [url] + [u for u in imgs if u not in (url, card)] + ([card] if card and card in imgs else [])
+    if new == imgs:
+        return {"ok": True, "unchanged": True, "item_id": item_id}
+    ex["images"] = new
+    ex["rep_fix"] = {"at": time.strftime("%Y-%m-%dT%H:%M:%S+00:00", time.gmtime()), "url": url, "card": card, "before": before,
+                     "why": str(why or "")[:200], "store": store}
+    ok = CH.update(item_id, image_url=url, extra_json=_json.dumps(ex, ensure_ascii=False))
+    return {"ok": bool(ok), "item_id": item_id, "before": before}
+
+
+def rep_fix_targets(ex: Dict) -> List[Dict]:
+    """대표 사진을 바꾼 **뒤로** 다시 보내지 않은 스스 등록 기록(`rep_fix`)."""
+    rec = (ex or {}).get("rep_fix")
+    if not isinstance(rec, dict) or not rec.get("at"):
+        return []
+    at = str(rec["at"])
+    return [{"market": r["market"], "label": r.get("label") or r.get("chip") or r["market"], "product_id": r["product_id"], "why": "대표 사진 바꿈"}
+            for r in _ss_records(ex) if _resent_at(ex, r["market"]) < at]

@@ -78,7 +78,7 @@ _CURRENT_ROW: "contextvars.ContextVar[Optional[dict]]" = contextvars.ContextVar(
 OPS = ("polish_page", "ocr_recheck", "attn_backfill", "review_status", "prevalidate", "image_probe", "carry_requeue",
        "retranslate", "owner_decision", "register", "relist_fix", "coupang_refresh", "naver_resend", "coupang_inspect",
        "thumb_probe", "coupang_relist", "register_report", "discard", "dims_fetch", "check_item", "option_retry", "undiscard",
-       "naver_find", "naver_split_ok", "reject_route", "rep_clean", "diag_snapshot", "relist_ledger_load", "url_canon", "rereg_load")
+       "naver_find", "naver_split_ok", "reject_route", "rep_clean", "diag_snapshot", "relist_ledger_load", "url_canon", "rereg_load", "rep_pick")
 
 
 def _now() -> str:
@@ -138,6 +138,11 @@ def _run(row: dict) -> Dict:
         else:
             _nm, _, _ag = item_id.partition(":")
         return _dx.snapshot(_nm, _ag)
+    if op == "rep_pick":
+        # 오너 12-02 감독 6: 대표 사진이 상품이 아닌 줄 → 소싱처 첫 상품 사진을 맨 앞에(수집 행만 · 마켓 전송 0 · 다시 보내기는 오너 탭)
+        from src.services import photo_fix as _pf
+        return _pf.rep_pick(str(row.get("store") or ""), str(row.get("channel_no") or ""), str(row.get("url") or ""),
+                            str(row.get("card") or ""), str(row.get("why") or ""))
     if op == "rereg_load":
         # 오너 12-02 감독 3: 다시 등록 — 블루호스트가 읽은 리프(소싱처 상품 화면)·리뷰·찜 수 → 앱 상태(마켓 전송 0)
         from src.services import ss_reregister as _rr

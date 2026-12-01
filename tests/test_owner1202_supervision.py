@@ -285,3 +285,40 @@ def test_census_keeps_option_names_and_ssopts_chunks(state):
     _census(state, "chezgoga", [{**_t("SALE", "o1", "111", GO_SALE), "opt": d["opt"]}, _t("SALE", "o2", "111", GO_SALE)])
     r = D._ssopts("chezgoga|0")
     assert r["with_opt"] == 1 and r["rows"][0][0] == "co1" and r["rows"][0][3][1] == ["Olive/L", 5000] and r["no_opt_field"] == 1
+
+
+def test_rereg_leaf_by_keyword_only_when_one_pet_leaf(state, monkeypatch):
+    from src.services import ss_reregister as RR
+    from src.uploaders import naver_categories as NC
+    tree = [{"id": "1", "name": "생활/건강>반려동물>강아지 용품>방석/쿠션"}, {"id": "2", "name": "생활/건강>반려동물>고양이 용품>방석/쿠션"},
+            {"id": "3", "name": "생활/건강>반려동물>식기/급수기>식기/식탁"}, {"id": "4", "name": "가구/인테리어>침구>방석"}]
+    monkeypatch.setattr(NC, "search", lambda q, limit=30: [t for t in tree if all(w in t["name"] for w in q.split())])
+    out = RR.load("chezgoga", "leaf", [{"channel_no": "a", "leaf_q": "식기", "why": "Gusto = bowl"},
+                                       {"channel_no": "b", "leaf_q": "방석", "why": "Coperta = blanket"}])
+    rows = state[RR.LEAF_KEY.format("chezgoga")]["rows"]
+    assert out["n"] == 1 and rows["a"]["leaf_id"] == "3" and "b" not in rows          # 방석은 반려동물 아래 둘 → 안 정함
+
+
+# ── 6. 대표 사진 바꾸기 ─────────────────────────────────────────────────────────
+
+def test_rep_pick_moves_official_first_card_last_and_marks_resend(monkeypatch):
+    import json
+    from src.services import photo_fix as PF
+    from src.services import smartstore_relist as SR
+    from src.seller_console import collect_history_store as CH
+    store = {"it1": {"id": "it1", "extra_json": json.dumps({
+        "images": ["https://shop/card.jpg", "https://shop/a.jpg", "https://shop/b.jpg"],
+        "uploaded": [{"market": "smartstore_chezgoga", "product_id": "13", "at": "2026-11-01T00:00:00+00:00"}]})}}
+    monkeypatch.setattr(SR, "plan", lambda s: {"rows": [{"channel_no": "c1", "item_id": "it1"}]})
+    monkeypatch.setattr(CH, "get", lambda i, **k: store.get(i))
+    saved = {}
+    monkeypatch.setattr(CH, "update", lambda i, **f: saved.update(f) or True)
+    r = PF.rep_pick("chezgoga", "c1", "https://kate/official1.jpg", "https://shop/card.jpg", "MELT WARNING 카드")
+    ex = json.loads(saved["extra_json"])
+    assert r["ok"] and ex["images"] == ["https://kate/official1.jpg", "https://shop/a.jpg", "https://shop/b.jpg", "https://shop/card.jpg"]
+    assert saved["image_url"] == "https://kate/official1.jpg" and ex["rep_fix"]["before"] == "https://shop/card.jpg"
+    from src.seller_console import listing_status as MS
+    monkeypatch.setattr(MS, "records", lambda e: [{"market": "smartstore_chezgoga", "product_id": "13", "at": "2026-11-01T00:00:00+00:00"}])
+    t = PF.resend_targets(ex)
+    assert [x["product_id"] for x in t] == ["13"] and t[0]["why"] == "대표 사진 바꿈"            # 다시 보내기 대상(전송은 오너 탭)
+    assert PF.rep_pick("chezgoga", "zz", "https://x/y.jpg")["ok"] is False                       # 수집 행 못 찾으면 안 바꿈
