@@ -24,7 +24,7 @@ logger = logging.getLogger(__name__)
 
 SNAP_PREFIX = "diag:snap:"
 NAMES = ("restarts", "sources", "relist", "reenrich", "stores", "item", "prevalidate", "jobs", "blacklist", "taobao", "ssaddr",
-         "sscat", "ssprod", "ssship", "ssmodel", "sscan")
+         "sscat", "ssprod", "ssship", "ssmodel", "sscan", "relgap")
 MAX_BYTES = 400_000
 
 #: 이름째 지우는 칸(대소문자 무시 · 부분 일치) — 주문·배송·개인 연락처
@@ -399,9 +399,29 @@ def _sscan(arg: str) -> Dict:
     return r
 
 
+def _relgap(arg: str) -> Dict:
+    """오너 12-01 감독 4 — 원가 못 찾은 줄 전부(원본 주소 없음 · 쿠팡 미러 · 이름 일치) — 관리 코드·이름·원가 출처·소싱처 호스트만(읽기만).
+    갈래별 건수는 CC가 볼트 장부와 대조해 낸다(쿠팡 미러가 어느 장부에서 왜 빠졌나 · 접두별 공식몰)."""
+    from urllib.parse import urlparse
+    from src.services import smartstore_relist as SR
+    store = (arg or "chezgoga").strip()
+    rows = SR.plan(store).get("rows") or []
+    want = ("no_source", "mirror", "cost_name_only")
+    out = {k: [] for k in want}
+    for x in rows:
+        ex = x.get("exclude") or []
+        for k in want:
+            if k in ex:
+                out[k].append({"c": x.get("channel_no"), "o": x.get("origin_no"), "k": x.get("seller_code"), "n": str(x.get("name") or "")[:70],
+                               "cost": x.get("cost"), "cur": x.get("currency"), "src": x.get("cost_src"),
+                               "host": urlparse(str(x.get("src_url") or "")).netloc, "cat": str(x.get("category") or "")[:40],
+                               "detail": [d for d in (x.get("exclude_detail") or []) if d][:2]})
+    return {"store": store, "plan_at": SR.plan(store).get("at"), "n": {k: len(v) for k, v in out.items()}, **out}
+
+
 _BUILDERS = {"restarts": _restarts, "sources": _sources, "relist": _relist, "reenrich": _reenrich, "stores": _stores,
              "item": _item, "prevalidate": _prevalidate, "jobs": _jobs, "blacklist": _blacklist_diag, "taobao": _taobao_diag,
-             "ssaddr": _ssaddr, "sscat": _sscat, "ssprod": _ssprod, "ssship": _ssship, "ssmodel": _ssmodel, "sscan": _sscan}
+             "ssaddr": _ssaddr, "sscat": _sscat, "ssprod": _ssprod, "ssship": _ssship, "ssmodel": _ssmodel, "sscan": _sscan, "relgap": _relgap}
 
 
 def build(name: str, arg: str = "") -> Dict:
