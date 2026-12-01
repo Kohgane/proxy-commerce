@@ -33,6 +33,7 @@ from typing import Any, Dict, List, Optional
 logger = logging.getLogger(__name__)
 
 ENDPOINT = "https://api-gw.onebound.cn/taobao/item_get/"
+SEARCH_ENDPOINT = "https://api-gw.onebound.cn/taobao/item_search/"     # 12-02 오후 감독 5: 진단 tbsearch(브랜드 공식 가게 찾기)만
 ENV_KEY, ENV_SECRET, ENV_CAP = "ONEBOUND_KEY", "ONEBOUND_SECRET", "ONEBOUND_DAILY_CAP"
 ENV_REFRESH_STALE = "ONEBOUND_REFRESH_STALE"
 DEFAULT_CAP = 60
@@ -490,6 +491,17 @@ def _get(params: dict, transport=None):
             continue
         return status, text
     raise last_exc or RuntimeError("재시도 뒤에도 응답 없음")
+
+
+def search_items(q: str, *, transport=None) -> tuple:
+    """`(status, text)` — 온바운드 타오바오 **검색**(item_search) 한 번. 한도 칸은 부르는 쪽이 `_take()`로 먼저 잡는다.
+    온바운드로 나가는 길을 이 모듈 하나로 두려고 여기에 둔다(다른 모듈은 엔드포인트를 직접 부르지 않음)."""
+    import requests
+    params = {"key": os.getenv(ENV_KEY, ""), "secret": os.getenv(ENV_SECRET, ""), "q": q, "page": 1, "lang": "zh-CN"}
+    if transport is not None:
+        return transport(SEARCH_ENDPOINT, params)
+    r = requests.get(SEARCH_ENDPOINT, params=params, timeout=TIMEOUT)
+    return r.status_code, r.text or ""
 
 
 def call(num_iid: str, *, refresh: bool = False, no_cache: bool = False, transport=None) -> Dict[str, Any]:

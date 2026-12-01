@@ -562,14 +562,12 @@ def _tbsearch(arg: str) -> Dict:
     blk = OB.quota_block()
     if blk:
         return {"ok": False, "why": "온바운드 일일 한도 막힘", "block": blk}
-    import os as _os
     out = []
     for q in qs:
         if not OB._take():
             out.append({"q": q, "ok": False, "why": "오늘 온바운드 한도 다 씀"}); break
-        params = {"key": _os.getenv(OB.ENV_KEY, ""), "secret": _os.getenv(OB.ENV_SECRET, ""), "q": q, "page": 1, "lang": "zh-CN"}
         try:
-            st, txt = OB._get(params, transport=_tb_transport())
+            st, txt = OB.search_items(q, transport=_tb_transport())
             j = json.loads(txt or "{}")
         except Exception as exc:                                   # noqa: BLE001
             out.append({"q": q, "ok": False, "why": f"{type(exc).__name__}: {str(exc)[:120]}"}); continue
@@ -581,12 +579,8 @@ def _tbsearch(arg: str) -> Dict:
 
 
 def _tb_transport():
-    """item_search 주소로 — 온바운드 `_get`은 item_get 주소를 쓰므로 같은 재시도 규칙으로 주소만 바꾼다."""
-    def tr(_endpoint, params):
-        import requests
-        r = requests.get("https://api-gw.onebound.cn/taobao/item_search/", params=params, timeout=30)
-        return r.status_code, r.text or ""
-    return tr
+    """시험이 바꿔 끼우는 자리 — 운영은 None(온바운드 모듈이 직접 부름)."""
+    return None
 
 
 def _relgap(arg: str) -> Dict:
