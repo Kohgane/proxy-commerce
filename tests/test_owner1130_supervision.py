@@ -409,6 +409,7 @@ def test_registration_holds_pet_into_nail_art(monkeypatch):
     assert NC.hold(pet) is None                                                         # 오너가 직접 고른 리프는 오너 뜻
     auto.update(cid="50000403", src="coupang")
     assert NC.hold({"title": "OPI Nail Lacquer Big Apple Red"}) is None                 # 단서 없으면 안 걸림
-    from src.seller_console import upload_dispatcher as UD
-    import inspect
-    assert '"category_mismatch"' in inspect.getsource(UD)                               # 등록 직전 게이트도 같은 사유로 막음
+    from src.seller_console.upload_dispatcher import UploadDispatcher
+    hs = UploadDispatcher.readiness_holds({**pet, "images": ["https://x/a.jpg"], "price": 100000}, "smartstore")
+    cat = [h for h in hs if h.get("fix") == "naver_category"]
+    assert cat and cat[0]["code"] == "category_mismatch"                                # 사전검증·등록 직전 게이트도 같은 보류
