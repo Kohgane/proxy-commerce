@@ -168,3 +168,17 @@ def test_category_fix_only_same_root_sends_by_group_first_fail_and_revert(state,
     assert CF.start("gocosmos", g["key"], 2, "o", revert=True, runner=lambda t: seen.append(t) or {"ok": True})["ok"]
     drive()
     assert [t["to"] for t in seen] == ["50004828", "50004828"] and all(d["reverted"] for d in CF.done_rows("gocosmos"))
+
+
+def test_relgap_summary_counts_prefix_host_and_overlap(monkeypatch):
+    """12-01 감독 4 진단: 셰고가는 줄 전부가 읽기 한도를 넘어 「store|sum」으로 건수만 — 접두·가게·같이 걸린 사유."""
+    from src.services import diag_export as D
+    from src.services import smartstore_relist as SR
+    rows = [{"seller_code": "CP-16387177193", "exclude": ["mirror", "dup_selling"], "src_url": ""},
+            {"seller_code": "CP-16387177194", "exclude": ["mirror"], "src_url": ""},
+            {"seller_code": "699b07668d8f23157b2ad7a7", "exclude": ["no_source"], "src_url": ""},
+            {"seller_code": "PT-CLOUD7-0001", "exclude": ["cost_name_only"], "src_url": "https://cloud7.de/products/x"}]
+    monkeypatch.setattr(SR, "plan", lambda store: {"at": "t", "rows": rows})
+    r = D._relgap("chezgoga|sum")
+    assert r["mirror"] == {"n": 2, "prefix": {"CP": 2}, "host": {"(없음)": 2}, "also": {"dup_selling": 1}}
+    assert r["no_source"]["prefix"] == {"24자리 16진": 1} and r["cost_name_only"]["host"] == {"cloud7.de": 1}

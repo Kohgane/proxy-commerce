@@ -29,9 +29,11 @@ SRC_KO = {"sourcing_map": "볼트 소싱맵", "sourcing_map_name": "볼트 소�
           "catalog": "등록 체인 카탈로그", "coupang_mirror": "쿠팡 미러 장부", "vault_log": "볼트 작업 기록", "owner": OWNER_SRC,
           "source_live": "소싱처 실측", "name_match": "이름 일치(확인 필요)",
           # 오너 11-28 감독 3: 브랜드 공식몰에서 **품번이 정확히 하나로 맞은** 상품의 오늘 가격 — 이름 일치와 달리 그 상품이 맞다(실측과 같게 본다)
-          "code_match": "품번 일치(공식몰)"}
+          "code_match": "품번 일치(공식몰)",
+          # 오너 12-01 감독 4: 이름으로 찾은 공식몰 상품의 대표 사진이 우리 대표 사진과 지각 해시로 맞으면 — 그 상품이 맞다(원가 사용)
+          "name_photo_match": "이름+사진 일치(공식몰)"}
 #: 오너 11-27 15:18 0-3: 원가가 여럿이면 오너 입력 → 소싱처 실측(오늘 가격) → 그 밖 장부 순
-_SRC_RANK = {OWNER_SRC: 0, "소싱처 실측": 1, "품번 일치": 2}   # 비교는 `_base_src`(괄호 앞)로
+_SRC_RANK = {OWNER_SRC: 0, "소싱처 실측": 1, "품번 일치": 2, "이름+사진 일치": 2}   # 비교는 `_base_src`(괄호 앞)로
 _CUR = re.compile(r"^[A-Z]{3}$")
 _NO = re.compile(r"^\d{5,15}$")
 _SKU = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.\-]{1,39}$")
@@ -204,9 +206,9 @@ def find(idx: Dict[str, Dict], row: Dict) -> Optional[Dict]:
             if not best.get(k) and h.get(k):
                 best[k] = h[k]
     # 오너 11-29 감독 3: 실측 원가가 옛 장부 원가와 너무 다르면(가격비 0.5~2 밖) 「실측 가격 이상」으로 빼게 — 옛 원가를 곁에 둔다
-    if best.get("cost") and _base_src(best.get("src")) in ("소싱처 실측", "품번 일치"):
+    if best.get("cost") and _base_src(best.get("src")) in ("소싱처 실측", "품번 일치", "이름+사진 일치"):
         for h in hits[1:]:
-            if h.get("cost") and _base_src(h.get("src")) not in ("소싱처 실측", "품번 일치", OWNER_SRC, "이름 일치"):
+            if h.get("cost") and _base_src(h.get("src")) not in ("소싱처 실측", "품번 일치", "이름+사진 일치", OWNER_SRC, "이름 일치"):
                 best["prev"] = {"cost": h["cost"], "currency": h.get("currency", ""), "src": h.get("src", ""), "updated": h.get("updated", "")}
                 break
     return best
