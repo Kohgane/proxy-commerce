@@ -482,6 +482,31 @@ def dup_key(name: str) -> str:
     return re.sub(r"[^0-9a-z가-힣]+", "", t)
 
 
+def rereg_channels(store: str) -> Dict[str, Dict]:
+    """12-02 감독 7: 「다시 등록」 묶음 줄(네일아트 반려용품 · 보드게임 기본 리프 · 쟁반 TRAYVAX — 손검수로 대분류 틀림) → 켤 목록에서
+    「카테고리 확인 필요」로 뺀다. 고코스모스 켤 11줄 중 7줄이 이 묶음이었다(쿠팡 예측 다리 전수는 이 줄들을 확신으로 못 잡음).
+    다시 등록 목록을 아직 안 만들었으면 카테고리 고칠 목록(redo·none)에서 같은 묶음 규칙으로. 못 읽으면 빈 사전."""
+    try:
+        from src.services import ss_reregister as RR
+        rows = RR.plan(store).get("rows")
+        if rows is None:
+            from src.services import ss_category_fix as CF
+            cf = CF.plan(store)
+            rows = [dict(r, group=RR.group_of(r)) for r in list(cf.get("redo") or []) + list(cf.get("none") or [])]
+    except Exception as exc:                                       # noqa: BLE001
+        logger.warning("[재개 목록] 다시 등록 묶음 못 읽음(계속): %s", exc)
+        return {}
+    out = {}
+    for r in rows or []:
+        c, g = str(r.get("channel_no") or ""), str(r.get("group") or "")
+        if not c or not g:
+            continue
+        out[c] = {"now": str(r.get("now") or ""), "want_root": str(r.get("to_path") or "").split(">")[0].strip() or "다시 등록",
+                  "suggest_id": str(r.get("to_id") or ""), "suggest_path": str(r.get("to_path") or ""),
+                  "why": "다시 등록 묶음 — " + RR.GROUP_KO.get(g, g), "src": "rereg"}
+    return out
+
+
 def _apply_census(store: str, judged: List[Dict], cr: Optional[Dict] = None, bad: Optional[Dict] = None) -> str:
     """오너 11-30 감독 1·3: 출고지 전수 집계 줄로 — 줄마다 출고지(국내·해외) · 같은 상품이 판매중이면 「중복」 · 카테고리 어긋남이면
     「카테고리 확인 필요」. 집계가 없으면 출고지 「모름」으로 두고 그렇다고 말한다(지어내지 않음)."""
@@ -508,7 +533,9 @@ def _apply_census(store: str, judged: List[Dict], cr: Optional[Dict] = None, bad
                 bad.setdefault(c, r)
         except Exception as exc:                                   # noqa: BLE001
             logger.warning("[재개 목록] 카테고리 전수(다리) 못 읽음(계속): %s", exc)
-    oid = (cr.get("overseas_ids") or [""])[0] if len(cr.get("overseas_ids") or []) == 1 else ""
+        for c, r in rereg_channels(store).items():                 # 12-02 감독 7: 다시 등록 묶음(손검수로 대분류 틀림) — 켜지 말고 다시 등록
+            bad.setdefault(c, r)
+    oid =(cr.get("overseas_ids") or [""])[0] if len(cr.get("overseas_ids") or []) == 1 else ""
     try:                                                           # 12-02 감독 3: 다시 등록으로 대체된 옛 줄 — 켤 목록·중복 판정에서 영구히 뺀다
         from src.services import ss_reregister as _RR
         repl = _RR.replaced(store)

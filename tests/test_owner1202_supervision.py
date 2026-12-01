@@ -246,6 +246,34 @@ def test_replaced_rows_leave_relist_for_good(state):
     assert judged[0]["exclude"] == ["replaced"] and "replaced" in SR.LOCKED and "n1" in judged[0]["exclude_detail"][0]
 
 
+def test_rereg_group_rows_never_turn_on(state, monkeypatch):
+    """12-02 감독 7 원문: 고코스모스 켤 11줄 중 7줄이 다시 등록 묶음(보드게임 기본 리프 3 · 쟁반 TRAYVAX 4) — 「카테고리 확인 필요」로 빠진다."""
+    from src.services import ss_reregister as RR
+    from src.services import smartstore_relist as SR
+    from src.services import ss_category_audit as CA
+    from src.services import ss_category_scan as CS
+    from src.db import image_translate_queue_pg as st
+    monkeypatch.setattr(CA, "audit", lambda store, **k: {"rows": []})
+    monkeypatch.setattr(CS, "bad_channels", lambda store: {})
+    st.state_set(RR.PLAN_KEY.format("gocosmos"), {"rows": [
+        {"channel_no": "c1", "group": "boardgame", "now": "생활/건강>수집품>게임>보드게임", "to_id": "", "to_path": ""},
+        {"channel_no": "c2", "group": "trayvax", "now": "생활/건강>주방용품>주방잡화>쟁반", "to_id": "5", "to_path": "패션잡화>지갑>카드지갑"}]})
+    _census(state, "gocosmos", [_t("SALE", "s9", "111", GO_SALE)])
+    judged = [{"channel_no": c, "origin_no": "o" + c, "name": "x" + c, "exclude": [], "exclude_detail": []} for c in ("c1", "c2", "c3")]
+    SR._apply_census("gocosmos", judged)
+    assert [j["exclude"] for j in judged] == [["cat_check"], ["cat_check"], []]
+    assert "보드게임" in judged[0]["exclude_detail"][0] and "패션잡화" in judged[1]["exclude_detail"][0]
+    assert SR.rereg_channels("gocosmos")["c2"]["why"].endswith("쟁반에 앉은 TRAYVAX")
+
+
+def test_rereg_channels_falls_back_to_catfix_groups(state, monkeypatch):
+    from src.services import ss_category_fix as CF
+    from src.services import smartstore_relist as SR
+    monkeypatch.setattr(CF, "plan", lambda store: {"redo": [{"channel_no": "c1", "now": "a>보드게임", "name": "x"},
+                                                           {"channel_no": "c2", "now": "a>향수", "name": "y"}], "none": []})
+    assert list(SR.rereg_channels("gocosmos")) == ["c1"]                                         # 묶음 밖(다리 예측만) 줄은 안 뺀다
+
+
 # ── 6. 사진 재료 진단 ───────────────────────────────────────────────────────────
 
 def test_ssimgs_reps_chunks_and_name_match_reads_all_our_images(monkeypatch):
