@@ -2295,7 +2295,7 @@ class UploadDispatcher:
             _pv = self._prevalidate_market(product_data, market)
             if not _pv.ok and (_pv.error_code in ("smartstore_token_failed", "smartstore_limit_full",
                                                   "smartstore_price_floor", "option_limit",
-                                                  "category_not_leaf", "category_unset")
+                                                  "category_not_leaf", "category_unset", "category_mismatch")
                                or "naver_category" in (_pv.fixes or [])):
                 return UploadResult(market=market, success=False, error_code=_pv.error_code,
                                     message=f"전송 전에 보류했습니다 — {_pv.message}", hint=_pv.hint,

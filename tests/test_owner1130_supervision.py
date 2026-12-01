@@ -386,3 +386,29 @@ def test_redirect_followed_with_same_cookie():
     m.COOKIE[0] = "localization=US; cart_currency=USD"
     r = m._get_follow("https://www.shop.com/cart.js", 15)
     assert r.json()["currency"] == "USD" and seen[1] == ("https://shop.com/cart.js", "localization=US; cart_currency=USD")
+
+
+# ── 3. 등록 쪽 — 같은 오매칭이 새로 나가지 않게 ──────────────────────────────────
+
+def test_registration_holds_pet_into_nail_art(monkeypatch):
+    """05-17 등록 119줄(반려 목줄 → 네일아트)과 같은 모양: 자동으로 정한 리프가 상품 갈래와 어긋나면 보내기 전에 보류."""
+    from src.uploaders import naver_categories as NC
+    leaves = {"50000403": "화장품/미용>네일케어>네일아트", "50015542": "생활/건강>반려동물>외출용품>목줄"}
+    monkeypatch.setattr(NC, "tree", lambda *a, **k: {"leaves": leaves, "parents": []})
+    auto = {}
+    monkeypatch.setattr(NC, "pick", lambda p: (auto.get("cid", ""), auto.get("src", "")))
+    pet = {"title": "Cloud7 Dog Collar Central Park Black Silver", "sku": "PT-CLOUD7-0072"}
+    auto.update(cid="50000403", src="coupang")
+    h = NC.hold(pet)
+    assert h and h["code"] == NC.REASON_MISMATCH == "category_mismatch" and "생활/건강>반려동물" in h["line"]
+    auto.update(cid="50000403", src="learned")
+    assert NC.hold(pet)["code"] == "category_mismatch"
+    auto.update(cid="50015542", src="coupang")
+    assert NC.hold(pet) is None                                                         # 제자리
+    auto.update(cid="50000403", src="manual")
+    assert NC.hold(pet) is None                                                         # 오너가 직접 고른 리프는 오너 뜻
+    auto.update(cid="50000403", src="coupang")
+    assert NC.hold({"title": "OPI Nail Lacquer Big Apple Red"}) is None                 # 단서 없으면 안 걸림
+    from src.seller_console import upload_dispatcher as UD
+    import inspect
+    assert '"category_mismatch"' in inspect.getsource(UD)                               # 등록 직전 게이트도 같은 사유로 막음
