@@ -450,10 +450,26 @@ def _judge_row(r: Dict, o: Optional[Dict], s: Dict, knife, brands, theme, L: Opt
             "src_url": str((o or {}).get("url") or (L or {}).get("url") or "")[:300],
             "owner_ok": bool(r.get("owner_ok")),
             "floor": mg["floor"], "policy_price": pp,
+            # 오너 12-01 감독 3: 마진 미달 줄 — 하한을 채우는 판매가(지금 손계산식 그대로 · 100원 올림) · 지금가 대비 인상 폭
+            **_fit(mg, sp),
             "price_diff": (pp is not None and sp > 0 and abs(pp - sp) / sp >= 0.01),
             "our_reason": "기록 없음" if not (ex.get("takedowns") or ex.get("risk_skip") or rej) else
                           (dict(why).get("ours_reject") or "기록 있음"),
             "photo_small": None, "tier": tier, "exclude": [k for k, _ in why], "exclude_detail": [d for _, d in why]}
+
+
+def _fit(mg: Dict, sale: int) -> Dict:
+    """마진 하한(`floor`)을 채우는 판매가 — `calc_sell_price`(등록 판매가와 같은 식: 관부가세·배송·수수료 포함) → 100원 올림.
+    원가가 없거나 마진이 이미 하한 이상이면 빈칸."""
+    if mg.get("cost") is None or mg.get("margin") is None or mg["margin"] >= mg["floor"] or sale <= 0:
+        return {"fit_price": None, "fit_up": None, "fit_pct": None}
+    try:
+        from src.price import calc_sell_price
+        fp = int(calc_sell_price(mg["cost"], mg["currency"], "smartstore", float(mg["floor"])))
+    except Exception:                                              # noqa: BLE001 — 못 내면 빈칸(지어내지 않음)
+        return {"fit_price": None, "fit_up": None, "fit_pct": None}
+    fp = -(-fp // 100) * 100
+    return {"fit_price": fp, "fit_up": fp - sale, "fit_pct": round((fp - sale) / sale * 100, 1)}
 
 
 _DUP_TAG = re.compile(r"\[[^\]]*\]|\([^)]*\)")
@@ -630,6 +646,10 @@ def _advance(store: str, rec: Dict, deadline: float, *, up, size_of, now_count=N
            "on": len(on_ids), "skip": len(rows) - len(on_ids), "by_reason": by_reason,
            "tiers": {str(t): sum(1 for x in rows if x["action"] == "on" and x["tier"] == t) for t in (1, 3, 4)},
            "price_diff": sum(1 for x in rows if x["action"] == "on" and x["price_diff"]),
+           # 오너 12-01 감독 3: 마진 미달 중 값 맞추면 켤 수 있는 줄(현재가 확인된 것만 — 옛 원가 줄은 실측 들어오면 다시)
+           "fit": {"n": sum(1 for x in rows if x.get("fit_price")),
+                   "live": sum(1 for x in rows if x.get("fit_price") and x.get("cost_live")),
+                   "unmeasured": sum(1 for x in rows if x.get("fit_price") and not x.get("cost_live"))},
            "on_unmeasured": sum(1 for x in rows if x["action"] == "on" and not x.get("cost_live")),   # 11-28 감독 2: 현재가 미확인으로 켜는 줄
            # 오너 11-30 감독 1: 잠금은 줄 단위 — 지금 켤 수 있음(국내 출고지 · 맞추기 없음) / 권한 뒤
            "on_now": sum(1 for x in rows if x["action"] == "on" and not needs_authority(x)),

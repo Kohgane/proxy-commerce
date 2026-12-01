@@ -132,8 +132,13 @@ def _relist(arg: str) -> Dict:
     keep3 = keep + ("cost_src", "cost_note", "policy_price", "seller_code", "vault_reason", "src_url", "owner_ok")
     ons = [x for x in rows if x.get("action") == "on"]
     on20 = [{f: x.get(f) for f in keep3} for x in rnd.sample(ons, min(20, len(ons)))]
+    # 오너 12-01 감독 3: 마진 미달 → 값 맞추면 켤 수 있는 줄(현재가 확인된 줄 먼저 · 인상 폭 작은 순)
+    fitf = ("channel_no", "name", "sale_price", "fit_price", "fit_up", "fit_pct", "margin", "floor", "cost", "currency", "cost_live",
+            "cost_src", "exclude")
+    fits = sorted([x for x in rows if x.get("fit_price")], key=lambda x: (not x.get("cost_live"), x.get("fit_pct") or 0))
+    fit_rows = [{f: x.get(f) for f in fitf} for x in fits[:80]]
     return {"store": store, "plan": {k: v for k, v in p.items() if k != "rows"}, "samples": samples,
-            "margin_inputs": mi, "on20": on20,
+            "margin_inputs": mi, "on20": on20, "fit_rows": fit_rows,
             "skip20": skip20, "brand_rows": brand_rows, "code_kinds": dict(kinds), "modified_top": mods,
             "why_zero": SR.why_zero(p),
             "on_head": [{f: x.get(f) for f in keep} for x in rows if x.get("action") == "on"][:20],

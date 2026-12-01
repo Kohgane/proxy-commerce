@@ -100,3 +100,21 @@ def test_category_scan_uses_brandless_name_and_marks_unfixable_root_changes(stat
 
 
 import time  # noqa: E402
+
+
+def test_fit_price_meets_floor_with_same_formula_and_rounds_up_100(monkeypatch):
+    """12-01 감독 3: 마진 미달 줄 — 하한을 채우는 판매가 = 등록 판매가와 같은 식 → 100원 올림 → 그 값으로 다시 재면 하한 이상.
+    수수료율은 운영 값(margin_inputs commission_pct 15) — 없으면 가격을 안 낸다(짐작 금지)."""
+    monkeypatch.setenv("MARKET_COMMISSION_PCT_SMARTSTORE", "15")
+    from decimal import Decimal
+    from src.price import landed_cost_krw, net_margin_pct
+    from src.services import smartstore_relist as SR
+    mg = {"cost": 190.0, "currency": "USD", "margin": 12.0, "floor": 25.0}
+    f = SR._fit(mg, 480000)
+    assert f["fit_price"] % 100 == 0 and f["fit_up"] == f["fit_price"] - 480000 and f["fit_pct"] == round(f["fit_up"] / 480000 * 100, 1)
+    m = net_margin_pct(Decimal(f["fit_price"]), landed_cost_krw(Decimal("190"), "USD"), "smartstore")
+    assert float(m) >= 25.0 and float(net_margin_pct(Decimal(f["fit_price"] - 100), landed_cost_krw(Decimal("190"), "USD"), "smartstore")) < 25.0 + 0.1
+    assert SR._fit({**mg, "margin": 30.0}, 480000)["fit_price"] is None                       # 이미 하한 이상
+    assert SR._fit({**mg, "cost": None}, 480000)["fit_price"] is None                          # 원가 없음 — 지어내지 않음
+    monkeypatch.delenv("MARKET_COMMISSION_PCT_SMARTSTORE")
+    assert SR._fit(mg, 480000)["fit_price"] is None                                            # 수수료율 모르면 안 냄
