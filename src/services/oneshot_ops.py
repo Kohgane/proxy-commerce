@@ -386,9 +386,11 @@ def _mem_after(row: dict, mem0: Optional[dict]) -> None:
         rel = _rss.release("oneshot:" + str(row.get("op") or ""))
         now = {t.name for t in threading.enumerate()}
         new = sorted(n for n in now - set((mem0 or {}).get("names") or ()))[:8]
+        # 12-02: 그사이 끝난 스레드도 — 다른 일이 끝나 수가 줄면 「새로 남은 스레드」와 수가 안 맞아 보인다(스위트 한 번 빨강 34≠35)
+        ended = sorted(n for n in set((mem0 or {}).get("names") or ()) - now)[:8]
         _rw.record("op_job", op=str(row.get("op") or ""), item=str(row.get("item_id") or "")[:8],
                    start_mb=(mem0 or {}).get("mb"), rel_before_mb=rel[0], rel_after_mb=rel[1],
-                   threads_before=(mem0 or {}).get("threads"), threads_after=threading.active_count(), new_threads=new,
+                   threads_before=(mem0 or {}).get("threads"), threads_after=threading.active_count(), new_threads=new, ended_threads=ended,
                    **_mp.after((mem0 or {}).get("probe")))
     except Exception as exc:                                     # noqa: BLE001 — 기록 실패가 줄을 막지 않는다
         logger.debug("[일회성 작업] 메모리 기록 실패: %s", exc)
