@@ -285,3 +285,15 @@ def test_census_keeps_option_names_and_ssopts_chunks(state):
     _census(state, "chezgoga", [{**_t("SALE", "o1", "111", GO_SALE), "opt": d["opt"]}, _t("SALE", "o2", "111", GO_SALE)])
     r = D._ssopts("chezgoga|0")
     assert r["with_opt"] == 1 and r["rows"][0][0] == "co1" and r["rows"][0][3][1] == ["Olive/L", 5000] and r["no_opt_field"] == 1
+
+
+def test_rereg_leaf_by_keyword_only_when_one_pet_leaf(state, monkeypatch):
+    from src.services import ss_reregister as RR
+    from src.uploaders import naver_categories as NC
+    tree = [{"id": "1", "name": "생활/건강>반려동물>강아지 용품>방석/쿠션"}, {"id": "2", "name": "생활/건강>반려동물>고양이 용품>방석/쿠션"},
+            {"id": "3", "name": "생활/건강>반려동물>식기/급수기>식기/식탁"}, {"id": "4", "name": "가구/인테리어>침구>방석"}]
+    monkeypatch.setattr(NC, "search", lambda q, limit=30: [t for t in tree if all(w in t["name"] for w in q.split())])
+    out = RR.load("chezgoga", "leaf", [{"channel_no": "a", "leaf_q": "식기", "why": "Gusto = bowl"},
+                                       {"channel_no": "b", "leaf_q": "방석", "why": "Coperta = blanket"}])
+    rows = state[RR.LEAF_KEY.format("chezgoga")]["rows"]
+    assert out["n"] == 1 and rows["a"]["leaf_id"] == "3" and "b" not in rows          # 방석은 반려동물 아래 둘 → 안 정함
