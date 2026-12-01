@@ -237,3 +237,26 @@ def test_image_translate_lane_does_not_send_when_inflight_could_reach_pause_cap(
     monkeypatch.setattr(W, "lease", lambda name: True)
     monkeypatch.setitem(A._GATE, "inflight", 1)                    # 다른 줄이 한 장 보내는 중
     assert A._drain(5) == 0 and q.requeued == ["j1"] and q.sent == []
+
+
+def test_scan_same_thing_pairs_are_not_mismatch_even_for_stored_rows(state):
+    """12-01 손검수: 시계줄 ↔ 웨어러블 액세서리 같은 쌍은 어긋남이 아니다 — 새 판정과 이미 저장된 전수 줄 둘 다."""
+    from src.services import ss_category_scan as CS
+    j = CS.judge("밴드", "패션잡화>시계줄", {"id": "1", "name": "디지털/가전>웨어러블 디바이스>웨어러블 디바이스 액세서리"})
+    assert j["verdict"] == "맞음"
+    j2 = CS.judge("지갑", "생활/건강>주방용품>쟁반", {"id": "2", "name": "패션잡화>지갑>카드/명함지갑"})
+    assert j2["verdict"] == "어긋남"
+    from src.db import image_translate_queue_pg as st
+    st.state_set(CS.KEY.format("chezgoga"), {"state": "done", "out": [
+        {"s": "SUSPENSION", "c": "9", "now": "패션잡화>시계줄", "sug_path": "디지털/가전>웨어러블 디바이스 액세서리", "verdict": "어긋남", "why": "x"},
+        {"s": "SUSPENSION", "c": "8", "now": "생활/건강>쟁반", "sug_path": "패션잡화>카드/명함지갑", "verdict": "어긋남", "why": "y"}]})
+    from src.services import ss_address_audit as A
+    A_rows = {"ok": True, "rows": []}
+    import pytest
+    mp = pytest.MonkeyPatch()
+    mp.setattr(A, "census_rows", lambda store: A_rows)
+    try:
+        r = CS.result("chezgoga", sample=0)
+    finally:
+        mp.undo()
+    assert r["bad_n"] == 1 and r["bad"][0]["c"] == "8" and r["verdicts"] == {"맞음": 1, "어긋남": 1}

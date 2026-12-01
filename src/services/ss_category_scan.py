@@ -52,6 +52,20 @@ def start(store: str, *, by_uid: str = "", force: bool = False) -> Dict:
     return {"ok": True, "total": len(rows), "started": r.get("started")}
 
 
+#: 12-01 손검수(표본 60 · 고정 씨앗): 대분류는 달라도 **같은 물건의 바른 자리**인 쌍 — 어긋남이 아니다.
+#:   시계줄 ↔ 웨어러블 액세서리(셰고가 44 · 고코스모스 28 — 표본 12쌍 전부 시계줄이 맞음) · 패션잡화 가방 → 스포츠 보스턴백(19 · 표본 전부 지금이 맞음) ·
+#:   사이드테이블 ↔ 테이블세트(16 · 접이식 식탁) · 차량용 휴대폰 거치대 ↔ 휴대폰 거치대.
+SAME_THING = (({"시계줄"}, {"웨어러블 디바이스 액세서리"}),
+              ({"크로스백", "메신저백", "숄더백", "토트백", "백팩", "힙색", "슬링백"}, {"보스턴백"}),
+              ({"사이드테이블"}, {"테이블세트"}),
+              ({"차량용휴대폰거치대"}, {"휴대폰거치대"}))
+
+
+def same_thing(now: str, sug: str) -> bool:
+    a, b = str(now or "").split(">")[-1].strip(), str(sug or "").split(">")[-1].strip()
+    return any((a in x and b in y) or (a in y and b in x) for x, y in SAME_THING)
+
+
 def judge(name: str, now: str, sug: Dict) -> Dict:
     """한 줄 판정 — `{mode, sug_id, sug_path, score, verdict, why}`. verdict: 어긋남 · 후보 · 맞음 · 못 정함."""
     sid, spath = str(sug.get("id") or ""), str(sug.get("name") or "")
@@ -63,7 +77,7 @@ def judge(name: str, now: str, sug: Dict) -> Dict:
     else:
         return {"mode": "none", "sug_id": "", "sug_path": "", "score": 0.0, "verdict": "못 정함",
                 "why": str(sug.get("why") or "쿠팡 예측·네이버 다리가 고르지 못함")[:120]}
-    same = root(spath) == root(now)
+    same = root(spath) == root(now) or same_thing(now, spath)
     if same:
         verdict = "맞음"
     else:
@@ -110,6 +124,10 @@ def result(store: str, *, sample: int = 30, seed: int = 1201) -> Dict:
     from src.services import ss_address_audit as A
     st = DJ.get(KEY.format(store))
     out = [r for r in st.get("out") or [] if isinstance(r, dict)]
+    for r in out:                                                  # 판정 규칙이 나중에 바뀌어도 다시 돌리지 않고 같은 기준으로
+        if r.get("verdict") in ("어긋남", "후보") and same_thing(r.get("now"), r.get("sug_path")):
+            r["verdict"] = "맞음"
+            r["why"] = f"{r.get('why') or ''} · 같은 물건 다른 갈래(지금 자리도 맞음)".strip(" ·")
     if st.get("state") != "done":
         return {"ok": False, "state": st.get("state") or "없음", "progress": st.get("progress"), "n": len(out)}
     cr = A.census_rows(store)
