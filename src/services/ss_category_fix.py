@@ -60,12 +60,16 @@ def build_plan(store: str, *, audit: Optional[Dict] = None, scan: Optional[Dict]
                "src": "반려 단서"}
         if not row["to_id"]:
             s = scan_by_c.get(c) or {}
-            if s.get("sug_id") and str(s.get("sug_path") or "") != str(row["now"] or ""):
+            # 12-01 운영 sscatfix: 미아카라(반려 브랜드 · 이탈리아어 상품명) 13줄이 다리의 「오 드 퍼퓸」 후보로 향수 묶음에 들어갔다 —
+            #   반려 단서 줄은 다리 답이 반려동물 아래일 때만 받는다(단서와 어긋난 답은 안 씀).
+            if s.get("sug_id") and "반려동물" in str(s.get("sug_path") or "") and str(s.get("sug_path") or "") != str(row["now"] or ""):
                 row.update(to_id=str(s["sug_id"]), to_path=str(s.get("sug_path") or ""), src="반려 단서 + 쿠팡 예측 다리",
                            why=f"{r.get('why') or ''} · {s.get('why') or ''}".strip(" ·"))
             else:
                 if not s:
                     tail = "카테고리 전수에 이 줄 없음(전수 끝난 뒤 다시)"
+                elif s.get("sug_id") and "반려동물" not in str(s.get("sug_path") or ""):
+                    tail = f"쿠팡 예측 다리 답 「{s.get('sug_path')}」이 반려 단서와 어긋나 안 씀(상품명만으론 반려용품 종류를 모름)"
                 elif s.get("sug_id"):
                     tail = f"쿠팡 예측 다리 답이 지금 카테고리와 같음(「{s.get('sug_path')}」)"
                 else:

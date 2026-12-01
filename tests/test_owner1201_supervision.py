@@ -206,15 +206,19 @@ def test_build_plan_fills_audit_no_suggestion_from_scan_and_says_why_left(state)
         {"channel_no": "1", "origin_no": "o1", "name": "A", "now": "생활/건강>주방용품>쟁반", "suggest_id": "", "suggest_why": "리프 모름", "when": "지금 가능"},
         {"channel_no": "2", "origin_no": "o2", "name": "B", "now": "생활/건강>주방용품>쟁반", "suggest_id": "", "suggest_why": "리프 모름", "when": "지금 가능"},
         {"channel_no": "3", "origin_no": "o3", "name": "C", "now": pet, "suggest_id": "", "suggest_why": "리프 모름", "when": "지금 가능"},
-        {"channel_no": "4", "origin_no": "o4", "name": "D", "now": pet, "suggest_id": "", "suggest_why": "리프 모름", "when": "지금 가능"}]}
+        {"channel_no": "4", "origin_no": "o4", "name": "D", "now": pet, "suggest_id": "", "suggest_why": "리프 모름", "when": "지금 가능"},
+        {"channel_no": "5", "origin_no": "o5", "name": "MiaCara Coperta", "now": "화장품/미용>네일케어>네일아트", "suggest_id": "",
+         "suggest_why": "리프 모름", "when": "권한 뒤"}]}
     scan = {"ok": True, "bad": [], "all": [
         {"c": "1", "sug_id": "500", "sug_path": pet, "verdict": "맞음", "why": "쿠팡 예측 「목줄」"},
         {"c": "2", "sug_id": "", "sug_path": "", "verdict": "못 정함", "why": "쿠팡 예측·네이버 다리가 고르지 못함"},
-        {"c": "3", "sug_id": "500", "sug_path": pet, "verdict": "맞음", "why": "같음"}]}
+        {"c": "3", "sug_id": "500", "sug_path": pet, "verdict": "맞음", "why": "같음"},
+        {"c": "5", "sug_id": "700", "sug_path": "화장품/미용>향수>여성향수", "verdict": "후보", "why": "쿠팡 예측 「오 드 퍼퓸」"}]}
     p = CF.build_plan("gocosmos", audit=audit, scan=scan)
     assert p["fix_n"] == 1 and p["groups"][0]["to_id"] == "500" and p["groups"][0]["rows"][0]["src"] == "반려 단서 + 쿠팡 예측 다리"
     why = {r["channel_no"]: r["none_why"] for r in p["none"]}
-    assert set(why) == {"2", "3", "4"}
+    assert set(why) == {"2", "3", "4", "5"}                         # 12-01 운영: 미아카라가 향수 묶음에 들어가던 것
+    assert "반려 단서와 어긋나" in why["5"] and all("향수" not in g["key"] for g in p["groups"])
     assert "고르지 못함" in why["2"] and "지금 카테고리와 같음" in why["3"] and "전수에 이 줄 없음" in why["4"]
 
 
