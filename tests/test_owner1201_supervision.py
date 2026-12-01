@@ -260,3 +260,17 @@ def test_scan_same_thing_pairs_are_not_mismatch_even_for_stored_rows(state):
     finally:
         mp.undo()
     assert r["bad_n"] == 1 and r["bad"][0]["c"] == "8" and r["verdicts"] == {"맞음": 1, "어긋남": 1}
+
+
+def test_sscatfix_diag_summarizes_plan_with_none_reasons(monkeypatch):
+    """오너 12-01 감독 2: 고칠 목록 진단 — 묶음 건수·다시 등록 머리·못 정한 줄 이유(줄마다)."""
+    from src.services import diag_export as D
+    from src.services import ss_category_fix as CF
+    row = {"channel_no": "1", "name": "A", "status": "SALE", "now": "생활/건강>쟁반", "to_path": "생활/건강>리드줄", "when": "지금 가능",
+           "src": "반려 단서", "why": "w", "origin_no": "o1"}
+    monkeypatch.setattr(CF, "build_plan", lambda store: {"ok": True, "store": store, "fix_n": 1, "redo_n": 0, "none_n": 1,
+                                                          "groups": [{"key": "k", "n": 1, "now_n": 1, "to_id": "5", "rows": [row]}],
+                                                          "redo": [], "none": [{**row, "none_why": "이유"}]})
+    r = D._sscatfix("gocosmos")
+    assert r["fix_n"] == 1 and r["groups"][0]["n"] == 1 and "origin_no" not in r["groups"][0]["head"][0]
+    assert r["none"] == [{"channel_no": "1", "name": "A", "now": "생활/건강>쟁반", "none_why": "이유"}]
