@@ -565,3 +565,20 @@ def test_ship_card_six_fields_and_rest_opens_only_after_verified_probe(state, mo
     assert "disabled" not in go.split(">")[0] and "나머지 1건" in go
     assert "1건 시험 통과 — 6칸이 실제로 들어갔어요" in h and 'originProductNo' in h and "6칸 전부 원래 값으로" in h
     assert "맞음" in h and 'data-role="rl-ship-verify"' in h
+
+
+def test_ship_profile_sale_split_and_diag_shows_all_six_in_korean(state):
+    """12-01 운영: 해외 출고지 줄이 갈렸다(고코스모스 471 = 판매중 268 + 판매중지 203 · DELIVERY 349 / DIRECT 122).
+    판매중 줄만의 분포를 따로 · 진단은 6칸을 한글 칸 이름으로(출고지·통관 판매 칸이 개인정보 가림에 지워지지 않게)."""
+    from src.services import ss_ship_switch as SW
+    from src.services import diag_export as D
+    cj = dict(OV_DV, deliveryType="DELIVERY", deliveryCompany="CJGLS", returnDeliveryFee=30000, exchangeDeliveryFee=50000)
+    _census(state, "gocosmos", [_t("SALE", "a1", "c1", "x", "999", dv=cj), _t("SALE", "a2", "c2", "x", "999", dv=cj),
+                                _t("SALE", "a3", "c3", "x", "999"), _t("SUSPENSION", "s1", "d1", "x", "999"),
+                                _t("SUSPENSION", "s2", "d2", "x", "999"), _t("SALE", "o1", "e1", "국내", "111")])
+    pf = SW.store_profile("gocosmos")
+    assert pf["sale_n"] == 3 and pf["dist_sale"]["deliveryType"] == [["DELIVERY", 2], ["DIRECT", 1]]
+    assert pf["dist"]["deliveryType"] == [["DIRECT", 3], ["DELIVERY", 2]] and pf["want"]["deliveryType"] == "DIRECT"
+    out = D._ssship("gocosmos")
+    assert set(out["맞출값"]) == set(SW.LABEL.values()) and out["맞출값"]["출고지"] == 999
+    assert "통관 판매 칸" in out["근거"]["dist_sale"] and "전6칸" in out["targets_head"][0]
