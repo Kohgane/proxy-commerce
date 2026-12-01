@@ -182,3 +182,95 @@ def test_relgap_summary_counts_prefix_host_and_overlap(monkeypatch):
     r = D._relgap("chezgoga|sum")
     assert r["mirror"] == {"n": 2, "prefix": {"CP": 2}, "host": {"(없음)": 2}, "also": {"dup_selling": 1}}
     assert r["no_source"]["prefix"] == {"24자리 16진": 1} and r["cost_name_only"]["host"] == {"cloud7.de": 1}
+
+
+def test_fit_hist_bands_live_and_only_margin():
+    """오너 12-01 감독 3: 마진 미달 줄 전부의 인상 폭 띠 — 현재가 확인/미확인 따로, 마진만 걸린 줄 따로(진단에 80줄만 실리던 것 보완)."""
+    from src.services.diag_export import fit_hist
+    fits = [{"fit_pct": 0.2, "cost_live": True, "exclude": ["margin_low"]},
+            {"fit_pct": 7.0, "cost_live": True, "exclude": ["margin_low", "dup_selling"]},
+            {"fit_pct": 40.0, "cost_live": False, "exclude": ["margin_low"]},
+            {"fit_pct": 15.0, "cost_live": True, "exclude": ["margin_low"]}]
+    h = fit_hist(fits)
+    assert h["live"] == {"≤5%": 1, "5~10%": 1, "10~15%": 1}
+    assert h["unmeasured"] == {">30%": 1}
+    assert h["only_margin"]["live"] == {"≤5%": 1, "10~15%": 1}
+    assert h["only_margin"]["unmeasured"] == {">30%": 1}
+
+
+def test_build_plan_fills_audit_no_suggestion_from_scan_and_says_why_left(state):
+    """오너 12-01 감독 2: 반려 단서 「제안 못 함」 줄은 같은 줄의 쿠팡 예측 다리 답으로 채우고, 그래도 못 정한 줄은 줄마다 이유."""
+    from src.services import ss_category_fix as CF
+    pet = "생활/건강>반려동물>외출용품>리드줄"
+    audit = {"rows": [
+        {"channel_no": "1", "origin_no": "o1", "name": "A", "now": "생활/건강>주방용품>쟁반", "suggest_id": "", "suggest_why": "리프 모름", "when": "지금 가능"},
+        {"channel_no": "2", "origin_no": "o2", "name": "B", "now": "생활/건강>주방용품>쟁반", "suggest_id": "", "suggest_why": "리프 모름", "when": "지금 가능"},
+        {"channel_no": "3", "origin_no": "o3", "name": "C", "now": pet, "suggest_id": "", "suggest_why": "리프 모름", "when": "지금 가능"},
+        {"channel_no": "4", "origin_no": "o4", "name": "D", "now": pet, "suggest_id": "", "suggest_why": "리프 모름", "when": "지금 가능"}]}
+    scan = {"ok": True, "bad": [], "all": [
+        {"c": "1", "sug_id": "500", "sug_path": pet, "verdict": "맞음", "why": "쿠팡 예측 「목줄」"},
+        {"c": "2", "sug_id": "", "sug_path": "", "verdict": "못 정함", "why": "쿠팡 예측·네이버 다리가 고르지 못함"},
+        {"c": "3", "sug_id": "500", "sug_path": pet, "verdict": "맞음", "why": "같음"}]}
+    p = CF.build_plan("gocosmos", audit=audit, scan=scan)
+    assert p["fix_n"] == 1 and p["groups"][0]["to_id"] == "500" and p["groups"][0]["rows"][0]["src"] == "반려 단서 + 쿠팡 예측 다리"
+    why = {r["channel_no"]: r["none_why"] for r in p["none"]}
+    assert set(why) == {"2", "3", "4"}
+    assert "고르지 못함" in why["2"] and "지금 카테고리와 같음" in why["3"] and "전수에 이 줄 없음" in why["4"]
+
+
+def test_image_translate_lane_does_not_send_when_inflight_could_reach_pause_cap(monkeypatch):
+    """12-01 스위트 빨강(21 ≠ 20): 다른 줄이 보내는 중인 장이 실패하면 상한에 닿는 순간엔 이 줄은 보내지 않고 대기로 되돌린다."""
+    from src.services import image_translate_auto as A
+
+    class Q:
+        requeued, sent = [], []
+        def lease_next(self): return {"id": "j1"}
+        def requeue(self, i): self.requeued.append(i)
+        def failed_since(self, _): return A.FAIL_PAUSE_AT - 1
+        def day_count(self, _): return 0
+        def finish(self, *a): pass
+    q = Q()
+    monkeypatch.setattr(A, "_q", lambda: q)
+    monkeypatch.setattr(A, "pause_state", lambda: {})
+    monkeypatch.setattr(A, "_translate_job", lambda job: q.sent.append(job) or ("failed", "x"))
+    from src.services import workers as W
+    monkeypatch.setattr(W, "lease", lambda name: True)
+    monkeypatch.setitem(A._GATE, "inflight", 1)                    # 다른 줄이 한 장 보내는 중
+    assert A._drain(5) == 0 and q.requeued == ["j1"] and q.sent == []
+
+
+def test_scan_same_thing_pairs_are_not_mismatch_even_for_stored_rows(state):
+    """12-01 손검수: 시계줄 ↔ 웨어러블 액세서리 같은 쌍은 어긋남이 아니다 — 새 판정과 이미 저장된 전수 줄 둘 다."""
+    from src.services import ss_category_scan as CS
+    j = CS.judge("밴드", "패션잡화>시계줄", {"id": "1", "name": "디지털/가전>웨어러블 디바이스>웨어러블 디바이스 액세서리"})
+    assert j["verdict"] == "맞음"
+    j2 = CS.judge("지갑", "생활/건강>주방용품>쟁반", {"id": "2", "name": "패션잡화>지갑>카드/명함지갑"})
+    assert j2["verdict"] == "어긋남"
+    from src.db import image_translate_queue_pg as st
+    st.state_set(CS.KEY.format("chezgoga"), {"state": "done", "out": [
+        {"s": "SUSPENSION", "c": "9", "now": "패션잡화>시계줄", "sug_path": "디지털/가전>웨어러블 디바이스 액세서리", "verdict": "어긋남", "why": "x"},
+        {"s": "SUSPENSION", "c": "8", "now": "생활/건강>쟁반", "sug_path": "패션잡화>카드/명함지갑", "verdict": "어긋남", "why": "y"}]})
+    from src.services import ss_address_audit as A
+    A_rows = {"ok": True, "rows": []}
+    import pytest
+    mp = pytest.MonkeyPatch()
+    mp.setattr(A, "census_rows", lambda store: A_rows)
+    try:
+        r = CS.result("chezgoga", sample=0)
+    finally:
+        mp.undo()
+    assert r["bad_n"] == 1 and r["bad"][0]["c"] == "8" and r["verdicts"] == {"맞음": 1, "어긋남": 1}
+
+
+def test_sscatfix_diag_summarizes_plan_with_none_reasons(monkeypatch):
+    """오너 12-01 감독 2: 고칠 목록 진단 — 묶음 건수·다시 등록 머리·못 정한 줄 이유(줄마다)."""
+    from src.services import diag_export as D
+    from src.services import ss_category_fix as CF
+    row = {"channel_no": "1", "name": "A", "status": "SALE", "now": "생활/건강>쟁반", "to_path": "생활/건강>리드줄", "when": "지금 가능",
+           "src": "반려 단서", "why": "w", "origin_no": "o1"}
+    monkeypatch.setattr(CF, "build_plan", lambda store: {"ok": True, "store": store, "fix_n": 1, "redo_n": 0, "none_n": 1,
+                                                          "groups": [{"key": "k", "n": 1, "now_n": 1, "to_id": "5", "rows": [row]}],
+                                                          "redo": [], "none": [{**row, "none_why": "이유"}]})
+    r = D._sscatfix("gocosmos")
+    assert r["fix_n"] == 1 and r["groups"][0]["n"] == 1 and "origin_no" not in r["groups"][0]["head"][0]
+    assert r["none"] == [{"channel_no": "1", "name": "A", "now": "생활/건강>쟁반", "none_why": "이유"}]

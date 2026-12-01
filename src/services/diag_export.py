@@ -24,7 +24,7 @@ logger = logging.getLogger(__name__)
 
 SNAP_PREFIX = "diag:snap:"
 NAMES = ("restarts", "sources", "relist", "reenrich", "stores", "item", "prevalidate", "jobs", "blacklist", "taobao", "ssaddr",
-         "sscat", "ssprod", "ssship", "ssmodel", "sscan", "relgap")
+         "sscat", "ssprod", "ssship", "ssmodel", "sscan", "relgap", "sscatfix")
 MAX_BYTES = 400_000
 
 #: 이름째 지우는 칸(대소문자 무시 · 부분 일치) — 주문·배송·개인 연락처
@@ -79,6 +79,22 @@ def _sources(arg: str) -> Dict:
     rows = [r for r in (list_items(days=days, extra_keys=SA.KEYS) or []) if not is_test_account(r.get("seller_id"))]   # 11-28 감독 6: 시험용 행 뺌
     data = {"days": days, **SA.audit(rows)}
     return {**data, "verdict": SA.verdict(data)}
+
+
+FIT_BANDS = ((5, "≤5%"), (10, "5~10%"), (15, "10~15%"), (30, "15~30%"), (10 ** 9, ">30%"))
+
+
+def fit_hist(fits) -> Dict:
+    """오너 12-01 감독 3 — 마진 미달 줄 전부의 인상 폭 띠(현재가 확인/미확인 따로) · 「마진만 걸린 줄」(값만 맞추면 켤 수 있음) 따로."""
+    out = {"live": {}, "unmeasured": {}, "only_margin": {"live": {}, "unmeasured": {}}}
+    for x in fits:
+        pct = float(x.get("fit_pct") or 0)
+        band = next(lbl for top, lbl in FIT_BANDS if pct <= top)
+        side = "live" if x.get("cost_live") else "unmeasured"
+        out[side][band] = out[side].get(band, 0) + 1
+        if list(x.get("exclude") or []) == ["margin_low"]:
+            out["only_margin"][side][band] = out["only_margin"][side].get(band, 0) + 1
+    return out
 
 
 def _relist(arg: str) -> Dict:
@@ -138,7 +154,7 @@ def _relist(arg: str) -> Dict:
     fits = sorted([x for x in rows if x.get("fit_price")], key=lambda x: (not x.get("cost_live"), x.get("fit_pct") or 0))
     fit_rows = [{f: x.get(f) for f in fitf} for x in fits[:80]]
     return {"store": store, "plan": {k: v for k, v in p.items() if k != "rows"}, "samples": samples,
-            "margin_inputs": mi, "on20": on20, "fit_rows": fit_rows,
+            "margin_inputs": mi, "on20": on20, "fit_rows": fit_rows, "fit_hist": fit_hist(fits),
             "skip20": skip20, "brand_rows": brand_rows, "code_kinds": dict(kinds), "modified_top": mods,
             "why_zero": SR.why_zero(p),
             "on_head": [{f: x.get(f) for f in keep} for x in rows if x.get("action") == "on"][:20],
@@ -330,7 +346,15 @@ def _ssship(arg: str) -> Dict:
     p = SW.build_plan(store)
     if not p.get("ok"):
         return p
-    return {**{k: v for k, v in p.items() if k not in ("targets", "keep")}, "targets_head": p["targets"][:40], "keep": p["keep"][:80],
+    # 12-01: 6칸 이름에 address·customs가 들어 있어 개인정보 가림이 칸째 지웠다 — 진단엔 한글 칸 이름으로(값은 숫자·코드뿐)
+    def ko(d):
+        return {SW.LABEL.get(k, k): v for k, v in (d or {}).items()}
+    pf = dict(p.get("profile") or {})
+    for k in ("dist", "unanimous", "dist_sale"):
+        pf[k] = ko(pf.get(k))
+    head = [{**{k: v for k, v in r.items() if k != "before6"}, "전6칸": ko(r.get("before6"))} for r in p["targets"][:40]]
+    return {**{k: v for k, v in p.items() if k not in ("targets", "keep", "want", "profile")}, "맞출값": ko(p.get("want")), "근거": pf,
+            "targets_head": head, "keep": p["keep"][:80],
             "locked": SW.locked(store), "run": {k: v for k, v in SW.run_state(store).items() if k not in ("targets", "done", "prev_done")}}
 
 
@@ -393,10 +417,25 @@ def _sscan(arg: str) -> Dict:
         return {"started": st, "result": {k: v for k, v in r.items() if k != "bad"}}
     if not r.get("ok"):
         return r
+    r.pop("all", None)                                             # 2천 줄 원문은 진단 한도(240KB)를 넘는다 — 묶음·어긋남만
     keep = ("s", "c", "o", "n", "now", "sug_path", "sug_id", "mode", "score", "why", "fixable", "when", "q")
     r["bad"] = [{k: x.get(k) for k in keep} for x in r["bad"][:400]]
     r["sample"] = [{k: x.get(k) for k in keep} for x in r["sample"]]
     return r
+
+
+def _sscatfix(arg: str) -> Dict:
+    """오너 12-01 감독 2 — 카테고리 고칠 목록 만들기(반려 단서 + 쿠팡 예측 다리 · 읽기만 · 목록 저장 — 화면 「고칠 목록 만들기」와 같음).
+    묶음별 건수·지금 가능 · 다시 등록 갈래 · 못 정한 줄은 줄마다 이유."""
+    from src.services import ss_category_fix as CF
+    store = (arg or "chezgoga").strip() or "chezgoga"
+    p = CF.build_plan(store)
+    keep = ("channel_no", "name", "status", "now", "to_path", "when", "src", "why")
+    return {**{k: v for k, v in p.items() if k not in ("groups", "redo", "none")},
+            "groups": [{k: g[k] for k in ("key", "n", "now_n", "to_id")} | {"head": [{f: r.get(f) for f in keep} for r in g["rows"][:5]]}
+                       for g in p.get("groups") or []],
+            "redo_head": [{f: r.get(f) for f in keep} for r in (p.get("redo") or [])[:40]],
+            "none": [{f: r.get(f) for f in ("channel_no", "name", "now", "none_why")} for r in p.get("none") or []]}
 
 
 def _relgap(arg: str) -> Dict:
@@ -442,7 +481,7 @@ def _relgap(arg: str) -> Dict:
 
 _BUILDERS = {"restarts": _restarts, "sources": _sources, "relist": _relist, "reenrich": _reenrich, "stores": _stores,
              "item": _item, "prevalidate": _prevalidate, "jobs": _jobs, "blacklist": _blacklist_diag, "taobao": _taobao_diag,
-             "ssaddr": _ssaddr, "sscat": _sscat, "ssprod": _ssprod, "ssship": _ssship, "ssmodel": _ssmodel, "sscan": _sscan, "relgap": _relgap}
+             "ssaddr": _ssaddr, "sscat": _sscat, "ssprod": _ssprod, "ssship": _ssship, "ssmodel": _ssmodel, "sscan": _sscan, "relgap": _relgap, "sscatfix": _sscatfix}
 
 
 def build(name: str, arg: str = "") -> Dict:

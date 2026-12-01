@@ -88,16 +88,20 @@ def store_profile(store: str, cr: Optional[Dict] = None) -> Dict:
     rows = [t for t in cr["rows"] if A.ship_scope(t.get("sh"), cr) == "overseas" and isinstance(t.get("dv"), dict)]
     if not rows:
         return {"ok": False, "error": "해외 출고지 줄에 배송 칸 기록이 없어요 — 출고지 집계를 다시 돌린 뒤(줄마다 5칸을 남기는 판)"}
-    want, dist, unan = {"shippingAddressId": _norm(ov[0])}, {}, {}
+    want, dist, unan, dist_sale = {"shippingAddressId": _norm(ov[0])}, {}, {}, {}
+    sale = [t for t in rows if t.get("s") == "SALE"]
     for k in FIVE:
         c = Counter(_json.dumps(_norm(t["dv"].get(k)), ensure_ascii=False) for t in rows)
         top = c.most_common()
         want[k] = _json.loads(top[0][0])
         dist[k] = [[_json.loads(v), n] for v, n in top[:4]]
         unan[k] = len(top) == 1
+        # 12-01 감독 1: 「판매중 해외 출고지 줄 안에서 갈리는지」를 따로(고코스모스 판매중 268 — 판매중지까지 섞지 않고)
+        cs = Counter(_json.dumps(_norm(t["dv"].get(k)), ensure_ascii=False) for t in sale)
+        dist_sale[k] = [[_json.loads(v), n] for v, n in cs.most_common(4)]
     by_status = Counter(t.get("s") for t in rows)
     out = {"ok": True, "store": store, "at": _now(), "n": len(rows), "by_status": dict(by_status), "after": str(ov[0]),
-           "want": want, "dist": dist, "unanimous": unan, "census_at": cr.get("at")}
+           "want": want, "dist": dist, "unanimous": unan, "dist_sale": dist_sale, "sale_n": len(sale), "census_at": cr.get("at")}
     _st().state_set(PROFILE_KEY.format(store), out)
     return out
 
@@ -160,7 +164,7 @@ def build_plan(store: str, cr: Optional[Dict] = None) -> Dict:
             targets.append(row)
     out = {"ok": True, "store": store, "at": _now(), "census_at": cr.get("at"), "after": after, "after_name": names.get(after, ""),
            "before_names": {k: names.get(k, "") for k in {r["before"] for r in targets + keep}},
-           "want": want, "profile": {k: pf[k] for k in ("n", "by_status", "dist", "unanimous")},
+           "want": want, "profile": {k: pf[k] for k in ("n", "by_status", "dist", "unanimous", "dist_sale", "sale_n")},
            "n": len(targets), "keep_n": len(keep), "targets": targets, "keep": keep, "probe": None}
     _st().state_set(PLAN_KEY.format(store), out)
     return out

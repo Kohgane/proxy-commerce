@@ -48,6 +48,8 @@ def build_plan(store: str, *, audit: Optional[Dict] = None, scan: Optional[Dict]
     audit = audit if audit is not None else CA.audit(store, limit=10 ** 6)
     scan = scan if scan is not None else CS.result(store, sample=0)
     seen, fix, redo, none = set(), [], [], []
+    # 오너 12-01 감독 2: 반려 단서가 「제안 못 함」인 줄은 같은 줄의 쿠팡 예측 다리 답(전수 · 브랜드 뺀 이름)으로 채운다
+    scan_by_c = {str(x.get("c")): x for x in (scan.get("all") or []) + (scan.get("bad") or []) if x.get("c")} if scan.get("ok") else {}
     for r in audit.get("rows") or []:
         c = str(r.get("channel_no") or "")
         if not c or c in seen:
@@ -57,8 +59,20 @@ def build_plan(store: str, *, audit: Optional[Dict] = None, scan: Optional[Dict]
                "to_id": r.get("suggest_id") or "", "to_path": r.get("suggest_path") or "", "why": r.get("why"), "when": r.get("when"),
                "src": "반려 단서"}
         if not row["to_id"]:
-            none.append({**row, "none_why": r.get("suggest_why") or "제안 못 함"})
-        elif root(row["to_path"]) == root(row["now"]):
+            s = scan_by_c.get(c) or {}
+            if s.get("sug_id") and str(s.get("sug_path") or "") != str(row["now"] or ""):
+                row.update(to_id=str(s["sug_id"]), to_path=str(s.get("sug_path") or ""), src="반려 단서 + 쿠팡 예측 다리",
+                           why=f"{r.get('why') or ''} · {s.get('why') or ''}".strip(" ·"))
+            else:
+                if not s:
+                    tail = "카테고리 전수에 이 줄 없음(전수 끝난 뒤 다시)"
+                elif s.get("sug_id"):
+                    tail = f"쿠팡 예측 다리 답이 지금 카테고리와 같음(「{s.get('sug_path')}」)"
+                else:
+                    tail = str(s.get("why") or "쿠팡 예측 다리도 못 고름")
+                none.append({**row, "none_why": f"{r.get('suggest_why') or '반려 단서로 제안 못 함'} · {tail}"[:200]})
+                continue
+        if root(row["to_path"]) == root(row["now"]):
             fix.append(row)
         else:
             redo.append(row)
