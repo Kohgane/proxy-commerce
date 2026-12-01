@@ -170,6 +170,26 @@
     <div class="rl-sub" data-role="rl-cat-state" aria-live="polite">{% if cr2.state in ('done', 'stopped') %}지난 실행({{ '되돌리기' if cr2.revert else '고치기' }} · {{ '멈춤' if cr2.state == 'stopped' else '끝' }}): {{ cr2.tally }}{% endif %}</div>
   </section>
 
+  {% set rg = d.rereg or {} %}{% set rgr = d.rereg_run or {} %}
+  {% set gko = {'pet_nail': '네일아트에 앉은 반려용품', 'boardgame': '보드게임 기본 리프', 'trayvax': '쟁반에 앉은 TRAYVAX'} %}
+  <section class="rl-card" data-role="rl-rereg" id="rl-rereg"><h2>다시 등록 — 대분류가 틀린 상품(지우지 않음)</h2>
+    <p class="rl-sub">네이버는 등록 뒤 대분류를 못 바꿔요. 그래서 <strong>새 상품으로 다시 등록하고 옛 상품은 판매중지로 남겨요</strong>(삭제 안 함 · 「대체됨」으로 표시해 판매 재개 목록·중복 판정에서 영구히 빠져요). 대상은 손으로 확인한 묶음만이고, <strong>판매·리뷰·찜이 전부 0으로 확인된 상품만</strong> 보내요 — 기록이 있는 상품은 그대로 둬요. 판매중지 상품은 등록 한도에 안 잡혀요(판매중·판매대기·품절 합계). 1건 먼저 · 같은 사유 연속 5건이면 멈춤.</p>
+    {% if rgr.halt %}<div class="rl-halt" role="alert" data-role="rl-rereg-halt"><strong>{{ rgr.halt_why }}</strong>{{ rgr.halt_line }}<div class="rl-sub">{{ rgr.tally }}</div><code>네이버 응답 원문: {{ rgr.halt_raw }}</code></div>{% endif %}
+    {% if rg.ok %}
+    <p data-role="rl-rereg-n"><strong>다시 등록 후보 {{ rg.candidates }}건</strong> / 묶음 {{ rg.n }}건 <span class="rl-sub">({% for k, v in (rg.by_group or {}).items() %}{{ gko.get(k, k) }} {{ v }}{% if not loop.last %} · {% endif %}{% endfor %} · 목록 {{ (rg.at or '')[:16]|replace('T', ' ') }} UTC)</span></p>
+    <div class="rl-lines" data-role="rl-rereg-verdict">{% for k, v in (rg.by_verdict or {}).items() %}<div><span class="rl-k">{{ k }}</span> <strong class="rl-v">{{ v }}건</strong></div>{% endfor %}</div>
+    <table class="rl-t"><thead><tr><th>상품</th><th>판매·리뷰·찜</th></tr></thead><tbody>
+      {% for x in (rg.rows or [])[:20] %}<tr data-role="rl-rereg-row"><td>{{ x.name }}<div class="rl-sub">{{ x.channel_no }} · {{ x.now }} → {{ x.to_path or '리프 못 정함' }}</div></td>
+        <td class="rl-lines"><div><span class="rl-k">판매</span> <span class="rl-v">{{ x.sold_ss + x.sold_cp }}</span></div><div><span class="rl-k">리뷰</span> <span class="rl-v">{{ '못 읽음' if x.reviews is none else x.reviews }}</span></div><div><span class="rl-k">찜</span> <span class="rl-v">{{ '못 읽음' if x.wish is none else x.wish }}</span></div><div class="rl-sub">{{ x.verdict }}</div></td></tr>{% endfor %}
+    </tbody></table>{% if (rg.rows or [])|length > 20 %}<p class="rl-sub">앞 20건만 보여요.</p>{% endif %}
+    {% else %}<p class="rl-sub" data-role="rl-rereg-none">{{ rg.error or '아직 목록이 없어요 — 「다시 등록 목록 만들기」(읽기만)' }}</p>{% endif %}
+    <button type="button" class="btn btn-ghost rl-btn" data-role="rl-rereg-plan">다시 등록 목록 만들기(읽기만 · 전송 0)</button>
+    {% if d.can_run %}
+    <button type="button" class="btn btn-primary rl-btn" data-role="rl-rereg-go" data-count="{{ rg.candidates or 0 }}" {% if not rg.candidates or rgr.state == 'running' or au.locked %}disabled{% endif %}>{% if au.locked %}권한 뒤 — {{ au.line }}{% elif rgr.state == 'running' %}도는 중 {{ (rgr.done or [])|length }}/{{ rgr.total }}{% else %}{{ rg.candidates or 0 }}건 다시 등록(1건 먼저){% endif %}</button>
+    {% endif %}
+    <div class="rl-sub" data-role="rl-rereg-state" aria-live="polite">{% if rgr.state in ('done', 'stopped') %}지난 실행(다시 등록 · {{ '멈춤' if rgr.state == 'stopped' else '끝' }}): {{ rgr.tally }}{% endif %}</div>
+  </section>
+
   {% set pc = d.price or {} %}{% set prr = d.price_run or {} %}{% set pdn = d.price_done or [] %}
   <section class="rl-card" data-role="rl-price" id="rl-price"><h2>값 올려 켜기 — 마진만 걸린 판매중지 상품</h2>
     <p class="rl-sub">현재가를 확인한 상품 중 <strong>마진 하한만 걸린 줄</strong>을 맞춘가(관부가세·배송·수수료 포함 손계산식 그대로 · 100원 올림)로 값을 올리고 판매를 재개해요. <strong>인상 폭 {{ pc.max_pct|int }}% 이하만</strong> — 그보다 큰 줄은 시장가를 확인할 수 있을 때만 올려요. 1건 먼저 보내고 실패면 멈춰요 · 같은 사유 연속 5건이면 멈춰요 · 재개가 실패하면 값은 바로 원래대로 · 켠 상품은 2시간 지켜봐요. 판매 재개 버튼과는 따로예요.</p>
@@ -315,6 +335,12 @@
                   function (b) { return {action: 'ship_run', confirm: Number(b.getAttribute('data-count'))}; }, sst);
   if (srv) twoTap(srv, srv.getAttribute('data-count') + '건 되돌리기', '바꾼 줄의 6칸을 전부 원래 값으로 돌려요 — 확인하고 한 번 더 눌러 주세요.',
                   function (b) { return {action: 'ship_revert', confirm: Number(b.getAttribute('data-count'))}; }, sst);
+  var rst = document.querySelector('[data-role=rl-rereg-state]'), rgo = document.querySelector('[data-role=rl-rereg-go]');
+  if (rgo) twoTap(rgo, rgo.getAttribute('data-count') + '건 다시 등록', '새 상품으로 등록하고 옛 상품은 판매중지로 남겨요(1건 먼저 · 같은 사유 5건 연속이면 멈춤) — 확인하고 한 번 더 눌러 주세요.',
+                  function (b) { return {action: 'rereg_go', confirm: Number(b.getAttribute('data-count'))}; }, rst);
+  var rpl = document.querySelector('[data-role=rl-rereg-plan]');
+  if (rpl) rpl.addEventListener('click', function () { rpl.disabled = true; rst.textContent = '목록 만드는 중(읽기만)…';
+    post({action: 'rereg_plan'}).then(function (d) { rpl.disabled = false; rst.textContent = d.ok ? ('후보 ' + d.candidates + ' / ' + d.n + '건 — 다시 그립니다') : (d.error || '못 만들었어요'); if (d.ok) setTimeout(function () { location.reload(); }, 900); }); });
   var pst = document.querySelector('[data-role=rl-price-state]');
   var pgo = document.querySelector('[data-role=rl-price-go]'), prv = document.querySelector('[data-role=rl-price-revert]');
   if (pgo) twoTap(pgo, pgo.getAttribute('data-count') + '건 값 올려 켜기', '값을 맞춘가로 올리고 판매를 재개해요(1건 먼저 · 같은 사유 5건 연속이면 멈춤) — 확인하고 한 번 더 눌러 주세요.',

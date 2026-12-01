@@ -169,3 +169,78 @@ def test_price_run_first_fail_stops_and_ok_rows_go_to_watch(state, monkeypatch):
     assert PR.candidates("gocosmos")["n"] == 0                                                           # 올린 줄은 후보에서 빠짐
     monkeypatch.setattr(SR, "authority", lambda store: {"locked": True, "line": "권한 없음"})
     assert PR.start("gocosmos", 4, "o", revert=True)["locked"]                                           # 권한 잠금이면 안 보냄
+
+
+# ── 3. 다시 등록(지우지 않음) ───────────────────────────────────────────────────
+
+def _cf_row(c, name, now, to_id="", to_path="", src="쿠팡 예측 다리", status="SUSPENSION"):
+    return {"channel_no": c, "origin_no": "o" + c, "name": name, "status": status, "now": now, "to_id": to_id, "to_path": to_path,
+            "why": "w", "src": src}
+
+
+def test_rereg_plan_only_sure_groups_zero_records_and_leaf(state, monkeypatch):
+    from src.services import ss_reregister as RR
+    from src.services import smartstore_relist as SR
+    monkeypatch.setattr(SR, "plan", lambda store: {"rows": []})
+    pet = "생활/건강>반려동물>외출용품>리드줄"
+    cf = {"ok": True, "at": "t",
+          "groups": [{"rows": [_cf_row("L1", "TRAYVAX 강아지 리드줄", "생활/건강>주방용품>쟁반", "1", pet)]}],
+          "redo": [_cf_row("A", "Cloud7 목줄", "화장품/미용>네일케어>네일아트", "1", pet, src="반려 단서"),
+                   _cf_row("B", "edelkrone 슬라이더", "생활/건강>문구/사무>보드게임", "2", "디지털/가전>카메라>셀카봉", status="SALE"),
+                   _cf_row("C", "TRAYVAX 카드지갑", "생활/건강>주방용품>쟁반", "3", "패션잡화>지갑>카드/명함지갑"),
+                   _cf_row("D", "포터 메신저백", "패션잡화>크로스백", "4", "스포츠/레저>보스턴백"),               # 다리 예측만 → 대상 아님
+                   _cf_row("L1", "TRAYVAX 강아지 리드줄", "생활/건강>주방용품>쟁반", "1", pet)],                 # 같은 대분류 고칠 줄 → 제외
+          "none": [_cf_row("M", "MiaCara Coperta", "화장품/미용>네일케어>네일아트", src="반려 단서")]}
+    p = RR.build_plan("chezgoga", catfix=cf, sales={"B": {"ss": 2, "cp": 0}})
+    by = {r["channel_no"]: r for r in p["rows"]}
+    assert set(by) == {"A", "B", "C", "M"} and by["A"]["group"] == "pet_nail" and by["B"]["group"] == "boardgame"
+    assert by["B"]["verdict"] == "기록 있음 — 그대로 둠"                                               # 판매 2
+    assert by["A"]["verdict"] == "리뷰·찜 못 읽음"                                                     # 0으로 치지 않음
+    assert by["M"]["to_id"] == "" and "반려용품 종류" in by["M"]["to_why"]
+    RR.load("chezgoga", "signals", [{"channel_no": c, "reviews": "0", "wish": "0"} for c in ("A", "C", "M")])
+    RR.load("chezgoga", "leaf", [{"channel_no": "M", "leaf_id": "50014430", "leaf_path": "생활/건강>반려동물>쿠션/방석", "why": "Coperta = 담요"}])
+    p = RR.build_plan("chezgoga", catfix=cf, sales={})
+    by = {r["channel_no"]: r for r in p["rows"]}
+    assert by["A"]["verdict"] == by["C"]["verdict"] == by["M"]["verdict"] == "다시 등록 후보" and by["M"]["to_id"] == "50014430"
+    assert p["candidates"] == 3
+
+
+def test_rereg_clone_keeps_body_changes_category_price_ship_and_old_sale_row_suspended():
+    from src.services import ss_reregister as RR
+    calls = []
+
+    class Up:
+        def _api_request(self, m, path, data=None):
+            calls.append((m, path, data))
+            if m == "GET":
+                return {"originProduct": {"originProductNo": 1, "statusType": "SUSPENSION", "name": "N", "leafCategoryId": "999",
+                                          "salePrice": 50000, "images": {"representativeImage": {"url": "https://shop-phinf/x.jpg"}},
+                                          "deliveryInfo": {"deliveryType": "DELIVERY", "deliveryCompany": "CJGLS",
+                                                           "claimDeliveryInfo": {"shippingAddressId": 111, "returnDeliveryFee": 5000,
+                                                                                 "exchangeDeliveryFee": 10000}}},
+                        "smartstoreChannelProduct": {"channelProductNo": 7, "channelProductName": "N"}}
+            if m == "POST":
+                return {"originProductNo": 2, "smartstoreChannelProductNo": 8}
+            return {}
+    base = {"shippingAddressId": 999, **GO_SALE}
+    r = RR._go_one(Up(), {"origin_no": "1", "to_id": "50015781", "fit_price": 61000, "status": "SALE"}, base)
+    assert r["ok"] and r["new_channel_no"] == "8"
+    post = next(c for c in calls if c[0] == "POST")[2]
+    op = post["originProduct"]
+    assert op["leafCategoryId"] == "50015781" and op["salePrice"] == 61000 and op["statusType"] == "SALE" and "originProductNo" not in op
+    assert op["images"]["representativeImage"]["url"] == "https://shop-phinf/x.jpg"                     # 사진 그대로
+    cl = op["deliveryInfo"]["claimDeliveryInfo"]
+    assert cl["shippingAddressId"] == 999 and (cl["returnDeliveryFee"], cl["exchangeDeliveryFee"]) == (30000, 50000)
+    assert "channelProductNo" not in post["smartstoreChannelProduct"]
+    assert calls[-1] == ("PUT", "/v1/products/origin-products/1/change-status", {"statusType": "SUSPENSION"})   # 판매중이던 옛 줄 → 판매중지
+
+
+def test_replaced_rows_leave_relist_for_good(state):
+    from src.services import ss_reregister as RR
+    from src.services import smartstore_relist as SR
+    from src.db import image_translate_queue_pg as st
+    st.state_set(RR.MAP_KEY.format("chezgoga"), {"map": {"c1": {"new_channel_no": "n1"}}})
+    _census(state, "chezgoga", [_t("SALE", "s1", "111", GO_SALE)])
+    judged = [{"channel_no": "c1", "origin_no": "o1", "name": "x", "exclude": [], "exclude_detail": []}]
+    SR._apply_census("chezgoga", judged, bad={})
+    assert judged[0]["exclude"] == ["replaced"] and "replaced" in SR.LOCKED and "n1" in judged[0]["exclude_detail"][0]

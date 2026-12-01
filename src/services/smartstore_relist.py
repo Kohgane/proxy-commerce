@@ -54,9 +54,10 @@ REASON_KO = {
     "cost_name_only": "원가 이름 일치 — 확인 필요",
     "price_odd": "실측 가격 이상(확인 필요)",
     "dup_selling": "중복 — 같은 상품이 판매중", "cat_check": "카테고리 확인 필요(켜기 전에 고치기)",
+    "replaced": "대체됨 — 새 줄로 다시 등록",
 }
 #: 오너 11-27 11:51 ③: 오너가 「켤 목록으로」 골라도 못 옮기는 사유(도검·렌즈·금지 브랜드 · 볼트에 반려·상표로 내린 기록)
-LOCKED = ("knife", "lens", "brand", "brand_golf", "brand_apparel", "vault_hard", "rejected_hist", "dup_selling")
+LOCKED = ("knife", "lens", "brand", "brand_golf", "brand_apparel", "vault_hard", "rejected_hist", "dup_selling", "replaced")
 
 
 def _now() -> str:
@@ -508,7 +509,16 @@ def _apply_census(store: str, judged: List[Dict], cr: Optional[Dict] = None, bad
         except Exception as exc:                                   # noqa: BLE001
             logger.warning("[재개 목록] 카테고리 전수(다리) 못 읽음(계속): %s", exc)
     oid = (cr.get("overseas_ids") or [""])[0] if len(cr.get("overseas_ids") or []) == 1 else ""
+    try:                                                           # 12-02 감독 3: 다시 등록으로 대체된 옛 줄 — 켤 목록·중복 판정에서 영구히 뺀다
+        from src.services import ss_reregister as _RR
+        repl = _RR.replaced(store)
+    except Exception:                                              # noqa: BLE001
+        repl = {}
     for x in judged:
+        if str(x.get("channel_no") or "") in repl:
+            x["exclude"].append("replaced")
+            x["exclude_detail"].append(f"새 줄로 다시 등록됨(채널 {repl[str(x['channel_no'])].get('new_channel_no')})")
+            continue
         t = by_origin.get(x.get("origin_no")) or {}
         x["ship_id"] = t.get("sh") or ""
         x["ship"] = A.ship_scope(x["ship_id"], cr)
