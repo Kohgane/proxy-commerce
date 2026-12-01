@@ -1004,13 +1004,18 @@ def _plan_age_days(p: Dict) -> Optional[float]:
 
 
 def _resume_one(up, origin_no: str, switch_to: str = "", want: Optional[Dict] = None) -> Dict:
-    if switch_to:
+    if switch_to or want:
         # 오너 11-30 21:07·21:11: 국내 출고지 판매중지 줄은 해외 출고지로 맞춘 뒤 켠다(반품·교환지는 그대로)
-        #   12-01 감독 1: 출고지 id 하나가 아니라 6칸(그 스토어 기존 해외 출고지 줄 최빈값) — 출고지 맞추기와 같은 함수
+        #   12-01 감독 1: 출고지 id 하나가 아니라 6칸 — 출고지 맞추기와 같은 함수
+        #   12-02 감독 1: 기준 = 판매중 해외 출고지 값(셰고가는 고코스모스 판매중 값) · 돈 칸은 낮추지 않음 ·
+        #     이미 해외 출고지인 줄도 켤 때 같은 값으로(국내 재고로 남긴 줄은 출고지가 달라 안 건드림)
         from src.services.ss_ship_switch import _switch_one
         if not want:
             return {"ok": False, "raw": "해외 출고지 6칸 기준이 없어요 — 「맞추기 목록 만들기」로 스토어 기준을 먼저 읽어야 해요"}
-        sw = _switch_one(up, origin_no, {**want, "shippingAddressId": switch_to})
+        if switch_to:
+            sw = _switch_one(up, origin_no, {**want, "shippingAddressId": switch_to}, floor=True)
+        else:
+            sw = _switch_one(up, origin_no, want, floor=True, only_if_sid=str(want.get("shippingAddressId") or ""))
         if not sw.get("ok"):
             return {"ok": False, "raw": "출고지 맞추기 실패 — " + str(sw.get("raw") or "")[:380]}
     res = up._api_request("PUT", f"/v1/products/origin-products/{origin_no}/change-status", data={"statusType": "SALE"})
@@ -1039,10 +1044,13 @@ def _run_step(key: str, rec: Dict, deadline: float, *, runner=None, up=None) -> 
             return _finish(store, cur, up)
         t = targets[len(done)]
         try:
-            if t.get("switch_to") and "want6" not in rec:
+            if "want6" not in cur and not custom:
+                # 12-02 감독 1: 판매중 해외 출고지 값(셰고가는 고코스모스 판매중 값) — 실행마다 한 번 읽어 기록에 남김(줄마다 전수 안 읽음)
                 from src.services import ss_ship_switch as _SW
-                rec["want6"] = (_SW.profile(store) or {}).get("want") or {}
-            r = (custom(t["origin_no"]) if custom else _resume_one(up, t["origin_no"], t.get("switch_to") or "", rec.get("want6"))) or {}
+                bw = _SW.base_want(store)
+                cur["want6"] = bw.get("want") or {}
+                cur["want6_from"] = bw.get("from") or bw.get("error") or ""
+            r = (custom(t["origin_no"]) if custom else _resume_one(up, t["origin_no"], t.get("switch_to") or "", cur.get("want6"))) or {}
         except Exception as exc:                                   # noqa: BLE001 — 한 건 실패가 나머지를 막지 않는다
             r = {"ok": False, "raw": f"{type(exc).__name__}: {str(exc)[:200]}"}
         cur = run_state(store)                                     # 보내는 사이 눌린 「멈춤」을 덮지 않게 다시 읽고 덧붙인다

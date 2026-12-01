@@ -110,6 +110,66 @@ def profile(store: str) -> Dict:
     return dict(_st().state_get(PROFILE_KEY.format(store)) or {})
 
 
+#: 12-02 감독 1: 돈 칸 — 맞출 값이 지금 값보다 낮으면 낮추지 않는다(두 스토어 공용 · 판매 재개도)
+FEES = ("returnDeliveryFee", "exchangeDeliveryFee")
+
+
+def base_want(store: str, *, cr: Optional[Dict] = None, profiles: Optional[Dict] = None) -> Dict:
+    """맞출 값의 기준 — **판매중** 해외 출고지 줄의 최빈값. 그 스토어에 판매중 해외 출고지 줄이 없으면 있는 스토어 것
+    (12-02 감독 1: 셰고가 해외 출고지 1,631줄은 전부 판매중지 · 그 최빈값 반품 5,000·교환 10,000은 해외 반품 실비보다 낮다 → 고코스모스 판매중 값).
+    출고지 id는 늘 그 스토어 자기 해외 출고지. `{ok, want{6칸}, from, from_n}` — 기준 줄이 어디에도 없으면 ok=False(지어내지 않음)."""
+    from src.seller_console import smartstore_routing as R
+    profiles = profiles if profiles is not None else {}
+    own = profiles.get(store) or store_profile(store, cr)
+    if not own.get("ok"):
+        return {"ok": False, "error": own.get("error")}
+    order = [store] + [s for s in R.STORES if s != store]
+    for src in order:
+        pf = own if src == store else (profiles.get(src) or store_profile(src))
+        if not pf.get("ok") or not pf.get("sale_n"):
+            continue
+        ds = pf.get("dist_sale") or {}
+        want = {"shippingAddressId": own["want"]["shippingAddressId"]}
+        for k in FIVE:
+            top = ds.get(k) or []
+            want[k] = top[0][0] if top else None
+        return {"ok": True, "want": want, "from": src, "from_n": int(pf.get("sale_n") or 0)}
+    return {"ok": False, "error": "판매중 해외 출고지 줄이 어느 스토어에도 없어요 — 맞출 값의 기준을 못 정함"}
+
+
+def want_for(cur6: Dict, base: Dict) -> Dict:
+    """한 줄의 맞출 6칸 — 기준값으로 맞추되 돈 칸(반품·교환비)은 **지금 값과 기준 중 큰 값**(낮추지 않음) ·
+    기준에 값이 없는 칸은 그 줄 값 그대로(통관 판매 칸처럼 — 지어내지 않음)."""
+    out = {}
+    for k, _ in SIX:
+        b, c = _norm(base.get(k)), _norm((cur6 or {}).get(k))
+        if k in FEES and isinstance(b, (int, float)) and isinstance(c, (int, float)) and not isinstance(c, bool):
+            out[k] = max(b, c)
+        elif b is None and k != "deliveryCompany":
+            out[k] = c
+        else:
+            out[k] = b
+    if out.get("deliveryType") == "DIRECT":                        # 직접배송이면 택배사 칸 없음(기존 줄 그대로)
+        out["deliveryCompany"] = None
+    return out
+
+
+def fee_change(rows: List[Dict], base: Dict) -> Dict:
+    """화면 요약 한 줄 — 반품·교환비가 **올라가는 줄** · 기준보다 높아 **그대로 두는 줄**(낮추지 않음) · 돈 칸이 안 바뀌는 줄.
+    rows = [{before6, want}]."""
+    out = {"n": len(rows), "return_up": 0, "exchange_up": 0, "kept_higher": 0, "fee_same": 0}
+    for r in rows:
+        b, w = r.get("before6") or {}, r.get("want") or {}
+        num = lambda v: v if isinstance(v, (int, float)) and not isinstance(v, bool) else None      # noqa: E731
+        up = {k: num(w.get(k)) is not None and (num(b.get(k)) is None or num(w.get(k)) > num(b.get(k))) for k in FEES}
+        out["return_up"] += up["returnDeliveryFee"]
+        out["exchange_up"] += up["exchangeDeliveryFee"]
+        out["kept_higher"] += any(num(b.get(k)) is not None and num(base.get(k)) is not None and num(b.get(k)) > num(base.get(k))
+                                  for k in FEES)
+        out["fee_same"] += not any(up.values())
+    return out
+
+
 def six_of(op: Dict) -> Dict:
     """원상품 몸통에서 6칸 — 없는 칸은 None."""
     di = (op or {}).get("deliveryInfo") or {}
@@ -147,7 +207,10 @@ def build_plan(store: str, cr: Optional[Dict] = None) -> Dict:
     pf = store_profile(store, cr)
     if not pf.get("ok"):
         return {"ok": False, "error": pf.get("error")}
-    want = pf["want"]
+    bw = base_want(store, cr=cr, profiles={store: pf})
+    if not bw.get("ok"):
+        return {"ok": False, "error": bw.get("error")}
+    want = bw["want"]
     names = {str(b.get("id")): b.get("name") for b in cr.get("book") or []}
     targets, keep = [], []
     for t in cr["rows"]:
@@ -156,7 +219,7 @@ def build_plan(store: str, cr: Optional[Dict] = None) -> Dict:
         dv = t.get("dv") if isinstance(t.get("dv"), dict) else {}
         before6 = {"shippingAddressId": _norm(t.get("sh")), **{k: _norm(dv.get(k)) for k in FIVE}}
         row = {"origin_no": t["o"], "channel_no": t.get("c"), "name": (t.get("n") or "")[:60], "code": t.get("k") or "",
-               "before": t.get("sh"), "after": after, "return": t.get("rt"), "before6": before6}
+               "before": t.get("sh"), "after": after, "return": t.get("rt"), "before6": before6, "want": want_for(before6, want)}
         why = domestic_stock_why(row["name"], row["code"])
         if why:
             keep.append({**row, "keep_why": f"국내 발송 — 유지({why})"})
@@ -164,7 +227,9 @@ def build_plan(store: str, cr: Optional[Dict] = None) -> Dict:
             targets.append(row)
     out = {"ok": True, "store": store, "at": _now(), "census_at": cr.get("at"), "after": after, "after_name": names.get(after, ""),
            "before_names": {k: names.get(k, "") for k in {r["before"] for r in targets + keep}},
-           "want": want, "profile": {k: pf[k] for k in ("n", "by_status", "dist", "unanimous", "dist_sale", "sale_n")},
+           "want": want, "want_from": bw["from"], "want_from_n": bw["from_n"], "store_mode": pf["want"],
+           "fee_change": fee_change(targets, want),
+           "profile": {k: pf[k] for k in ("n", "by_status", "dist", "unanimous", "dist_sale", "sale_n")},
            "n": len(targets), "keep_n": len(keep), "targets": targets, "keep": keep, "probe": None}
     _st().state_set(PLAN_KEY.format(store), out)
     return out
@@ -176,24 +241,33 @@ def locked(store: str) -> Dict:
     return SR.authority(store)
 
 
-def _switch_one(up, origin_no: str, want) -> Dict:
-    """6칸을 `want`로(문자열이면 옛 호출 — 출고지 id 하나). 돌려줌 `{ok, raw, before, before6, naver}` — naver = 네이버 응답 원문(앞 600자)."""
+def _switch_one(up, origin_no: str, want, *, floor: bool = False, only_if_sid: str = "") -> Dict:
+    """6칸을 `want`로(문자열이면 옛 호출 — 출고지 id 하나). 돌려줌 `{ok, raw, before, before6, naver, want}` — naver = 네이버 응답 원문(앞 600자).
+    `floor=True`: 조회한 그 줄의 지금 6칸으로 `want_for`(돈 칸은 낮추지 않음 — 12-02 감독 1 · 판매 재개).
+    `only_if_sid`: 그 줄 출고지가 이 id일 때만 바꿈(판매 재개에서 이미 해외 출고지인 줄 — 국내 재고 줄은 안 건드림)."""
+    eff = {}
     if not isinstance(want, dict):
         want = {"shippingAddressId": want}
         mutate = lambda op: _apply(op, {**six_of(op), **want})                  # noqa: E731 — 출고지만
     else:
-        mutate = lambda op: _apply(op, want)                                     # noqa: E731
+        def mutate(op):
+            cur = six_of(op)
+            if only_if_sid and str(cur.get("shippingAddressId") or "") != str(only_if_sid):
+                return None
+            w = want_for(cur, want) if floor else want
+            eff.update(w)
+            return _apply(op, w)
     r = up._modify_origin(origin_no, mutate)
     op = r.get("before") or {}
     b6 = six_of(op) if op else {}
     before = str(b6.get("shippingAddressId") or "")
     if r.get("unchanged"):
-        return {"ok": True, "raw": "이미 그 값", "before": before, "before6": b6, "naver": "보내지 않음(이미 같음)"}
+        return {"ok": True, "raw": "이미 그 값", "before": before, "before6": b6, "naver": "보내지 않음(이미 같음)", "want": eff}
     naver = r.get("raw") if r.get("success") else (r.get("raw") or r.get("error"))
     import json as _json
     naver_s = naver if isinstance(naver, str) else _json.dumps(naver, ensure_ascii=False, default=str)
     return {"ok": bool(r.get("success")), "raw": "" if r.get("success") else str(r.get("error") or r.get("raw") or "")[:400],
-            "before": before, "before6": b6, "naver": str(naver_s or "")[:600]}
+            "before": before, "before6": b6, "naver": str(naver_s or "")[:600], "want": eff}
 
 
 def verify_one(up, origin_no: str, want: Dict) -> Dict:
@@ -238,7 +312,7 @@ def start(store: str, confirm: int, by: str, *, by_uid: str = "", revert: bool =
         elif not (pr.get("ok") and pr.get("plan_at") == p.get("at")):
             return {"ok": False, "need_probe": True,
                     "error": "1건 먼저 보내고 6칸이 실제로 들어갔는지 대조한 뒤에 나머지가 열려요 — 「1건만 보내 보기」를 먼저."}
-        targets = [{"origin_no": r["origin_no"], "channel_no": r.get("channel_no"), "name": r.get("name"), "want": p["want"],
+        targets = [{"origin_no": r["origin_no"], "channel_no": r.get("channel_no"), "name": r.get("name"), "want": r.get("want") or p["want"],
                     "to": str(p["want"].get("shippingAddressId") or r.get("after")), "from": r.get("before")} for r in rows]
     if not targets:
         return {"ok": False, "error": "바꿀 줄이 없어요 — 「해외 출고지로 맞추기 목록 만들기」를 먼저(되돌리기는 바꾼 줄이 있을 때만)."}

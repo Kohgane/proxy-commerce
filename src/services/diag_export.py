@@ -352,7 +352,8 @@ def _ssship(arg: str) -> Dict:
     pf = dict(p.get("profile") or {})
     for k in ("dist", "unanimous", "dist_sale"):
         pf[k] = ko(pf.get(k))
-    head = [{**{k: v for k, v in r.items() if k != "before6"}, "전6칸": ko(r.get("before6"))} for r in p["targets"][:40]]
+    head = [{**{k: v for k, v in r.items() if k not in ("before6", "want")}, "전6칸": ko(r.get("before6")), "후6칸": ko(r.get("want"))}
+            for r in p["targets"][:40]]
     return {**{k: v for k, v in p.items() if k not in ("targets", "keep", "want", "profile")}, "맞출값": ko(p.get("want")), "근거": pf,
             "targets_head": head, "keep": p["keep"][:80],
             "locked": SW.locked(store), "run": {k: v for k, v in SW.run_state(store).items() if k not in ("targets", "done", "prev_done")}}
