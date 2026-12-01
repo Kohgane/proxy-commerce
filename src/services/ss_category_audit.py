@@ -1,11 +1,13 @@
 """오너 11-30 감독 3 — 스마트스토어 카테고리 오매칭 전수 + 고칠 목록(읽기만 · 전송 0).
 
-운영 11-29: 셰고가 반려동물 용품 119줄(관리 코드 `PT-…` · 11-09 23:47~23:58 한 번에 등록)이 「화장품/미용>네일케어>네일아트」.
+운영: 셰고가 반려동물 용품(관리 코드 `PT-CLOUD7/MIACARA/MUNGOMAUD/FOUNDMY-`)이 「화장품/미용>네일케어>네일아트」 —
+05-17 등록 때부터(블루호스트 기록 06-19·08-06·08-30 · 08-30 스냅샷 211개). 11-29 보고의 「11-09 23:47~23:58」은 수정 시각이었다.
 
 판정은 **강한 단서만**(오탐을 줄이려고 — 애매하면 안 걸린다):
-  · 반려동물: 관리 코드 `PT-CLOUD7/MIACARA/MUNGOMAUD/FOUNDMY-`·반려동물 브랜드 이름 또는 상품명에 반려 낱말(dog·cat·collar·leash·harness·강아지·목줄…)
-    → 「반려동물용품」이어야(`PT-`만으로는 안 됨 — 포터도 `PT-707-…`)
-  · 그 밖: 분류기(`category_classifier`)가 확신(≥0.8)한 묶음 중 루트가 뚜렷한 것만(화장품·식품·출산/육아)
+  · 반려동물: 관리 코드 `PT-CLOUD7/MIACARA/MUNGOMAUD/FOUNDMY-` · 반려동물 브랜드 이름 · 또는 상품명에 **동물 말 + 반려 용품 말**
+    (dog·강아지… + collar·leash·목줄·이동장·사료…) → 「생활/건강>반려동물」 아래여야(`PT-`만으로는 안 됨 — 포터도 `PT-707-…`).
+    네이버 운영 트리에 「반려동물용품」 루트는 없다(루트 11개 · 반려 리프 120개 전부 `생활/건강>반려동물>…`).
+  · (12-01 뺌) 분류기 갈래 — 운영 전수에서 Softears 이어폰·커피 그라인더·티포트를 「식품」으로 걸었다(오탐 29·26줄)
 지금 카테고리가 기대 경로 앞머리 아래가 아니면 「어긋남」. 제안 = 운영 네이버 트리(`naver_categories.tree`)에서 기대 경로 아래 리프 중
 상품명 낱말과 이름이 맞는 리프(목줄·리드줄·가슴줄·레인코트·패딩·이동장/이동가방·쿠션/방석·침대/해먹·식기/식탁·장난감/토이) —
 못 찾으면 「제안 못 함」(지어내지 않음).
@@ -17,9 +19,11 @@ from collections import Counter
 from typing import Dict, List, Optional
 
 PET_ROOT = "생활/건강>반려동물"
-PET_WORDS = re.compile(r"(?<![a-z])(dog|dogs|puppy|puppies|kitten|kittens|leash|poop bags?)(?![a-z])|"
-                       r"강아지|고양이|반려견|반려묘|반려동물|애견|애묘|목줄|리드줄|배변", re.I)
-_ROOT_OF_CODE = {"BTY": ("화장품/미용",), "FOD": ("식품",), "BBY": ("출산/육아",)}
+#: 상품명 낱말만으로는 **동물 말 + 반려 용품 말이 둘 다** 있을 때만(12-01 운영 전수 오탐: 고양이털 테이프클리너 · DOGS 동전지갑 ·
+#   「What The Dog Doing」 피젯토이 · Kitten Paw 화장 브러시 · BLACK DOG 캠핑 의자 — 동물 말 하나로는 반려용품이 아니다)
+PET_ANIMAL = re.compile(r"(?<![a-z])(dog|dogs|puppy|puppies|cat|cats|kitten|kittens|pet|pets)(?![a-z])|강아지|고양이|반려견|반려묘|반려동물|애견|애묘", re.I)
+PET_GEAR = re.compile(r"(?<![a-z])(collar|leash|lead|harness|carrier|kennel|crate|poop bags?|litter|kibble|dog food|cat food|feeder)(?![a-z])|"
+                      r"목줄|리드줄|하네스|가슴줄|이동장|이동가방|켄넬|배변|사료|급식기|모래", re.I)
 #: 상품명 낱말 → 반려동물용품 아래 리프 이름에 들 낱말(앞이 먼저)
 _PET_LEAF = (
     (re.compile(r"harness|하네스|가슴줄", re.I), ("가슴줄",)),
@@ -52,16 +56,11 @@ def expected_root(name: str, code: str = "") -> Optional[Dict]:
     mb = PET_BRANDS.search(nm)
     if mb:
         return {"root": PET_ROOT, "why": f"반려동물 브랜드 「{mb.group(0)}」"}
-    m = PET_WORDS.search(nm)
-    if m:
-        return {"root": PET_ROOT, "why": f"상품명 낱말 「{m.group(0)}」"}
-    try:
-        from src.seller_console.category_classifier import classify
-        c = classify(nm)
-    except Exception:                                              # noqa: BLE001
-        return None
-    if c.get("code") in _ROOT_OF_CODE and float(c.get("confidence") or 0) >= 0.8 and not c.get("needs_manual"):
-        return {"root": _ROOT_OF_CODE[c["code"]][0], "why": f"분류기 {c.get('label')}({', '.join(c.get('matched') or [])[:30]})"}
+    ma, mg = PET_ANIMAL.search(nm), PET_GEAR.search(nm)
+    if ma and mg:
+        return {"root": PET_ROOT, "why": f"상품명 낱말 「{ma.group(0)}」+「{mg.group(0)}」"}
+    # 12-01: 분류기(category_classifier) 갈래는 뺐다 — 운영 전수에서 「Softears」 이어폰(tea 포함)·커피 그라인더·티포트가
+    #   「식품」으로 걸렸다(제자리 주방·음향 용품). 강한 단서만 남긴다.
     return None
 
 
