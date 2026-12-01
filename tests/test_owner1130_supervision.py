@@ -140,7 +140,8 @@ def test_gocosmos_runs_and_switches_domestic_rows_before_resuming(state, monkeyp
     assert SW.store_profile("gocosmos")["ok"]
     assert SR.start("gocosmos", 2, "o")["ok"]
     SR._run("gocosmos")
-    mods = [c for c in up.calls if c[0] == "MOD"]
+    # 12-02 감독 1: 이미 해외 출고지인 줄도 켤 때 같은 값으로 맞추므로 한 번 읽는다 — 바뀐 몸통이 있는 건 국내→해외 줄 하나
+    mods = [c for c in up.calls if c[0] == "MOD" and c[2]]
     assert len(mods) == 1 and mods[0][1] == "2"
     di = mods[0][2]["deliveryInfo"]
     cl = di["claimDeliveryInfo"]
@@ -315,7 +316,10 @@ def test_ship_switch_probe_verify_opens_rest_and_revert_restores_six(state, monk
     from src.services import smartstore_relist as SR
     _census(state, "chezgoga", [_t("SALE", f"o{i}", f"c{i}", f"상품{i}", "111") for i in range(8)] +
             [_t("SUSPENSION", "s1", "x1", "해외", "999")])
+    # 12-02 감독 1: 셰고가엔 판매중 해외 출고지 줄이 없다 → 맞출 값은 판매중 줄이 있는 스토어(고코스모스) 것
+    _census(state, "gocosmos", [_t("SALE", "g1", "gc1", "해외", "999")])
     SW.build_plan("chezgoga")
+    assert SW.plan("chezgoga")["want_from"] == "gocosmos"
     _lock(state, "chezgoga")
     r = SW.start("chezgoga", 1, "o", probe=True)
     assert r["ok"] is False and r["locked"] and "상품판매권한 신청" in r["error"]                          # 권한 잠금 그대로

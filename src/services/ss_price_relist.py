@@ -1,0 +1,218 @@
+"""오너 12-02 감독 2 — 「값 올려 켜기」: 마진만 걸린 판매중지 줄을 **맞춘가로 값을 올리고 판매 재개**(한 묶음).
+
+  · 후보(시장가 검사 없이 가는 띠) = 목록(`smartstore_relist.plan`) 줄 중
+      현재가 확인(`cost_live`) · 뺄 사유가 「마진 하한 미만」 하나뿐 · 맞춘가 인상 폭 ≤ 10%.
+    10% 넘는 줄은 시장가 재료가 있을 때만(지금은 없음 — 대기함).
+  · 한 줄 = ① 판매가를 맞춘가로(`_modify_origin` — 조회한 몸통 위에 `salePrice` 한 칸) ② 판매 재개(`_resume_one` —
+    판매 재개와 같은 함수 · 해외 출고지 6칸 맞추기 포함). ②가 실패하면 ①을 바로 원래 가격으로 되돌린다(값만 오른 판매중지 줄 안 남김).
+  · 1건 먼저(실패면 멈춤) · 같은 사유 연속 5건 멈춤 · 빈자리(등록 한도) 안쪽만 · 권한 잠금이면 안 보냄.
+  · 되돌리기 = 바꾼 줄의 판매가를 원래 값으로 + 판매중지로(바꾸기 전 상태 그대로).
+  · 켠 줄은 2시간 지켜보기(`ss_relist_watch`) — 판매중지·금지로 돌아가면 그 상품만 반려 목록.
+  · 전송은 오너 탭(관리자 화면 두 번 누름). 후보 목록은 읽기만.
+"""
+from __future__ import annotations
+
+import logging
+import time
+from datetime import datetime, timezone
+from typing import Dict, List, Optional
+
+logger = logging.getLogger(__name__)
+
+RUN_KEY = "ss_price_relist:run:{}"
+DONE_KEY = "ss_price_relist:done:{}"
+KIND = "ss_price_relist"
+MAX_PCT = 10.0                                                         # 12-02 감독 2: 시장가 없이 가는 띠
+
+
+def _now() -> str:
+    return datetime.now(timezone.utc).isoformat(timespec="seconds")
+
+
+def _st():
+    from src.db import image_translate_queue_pg as st
+    return st
+
+
+def candidates(store: str, *, plan: Optional[Dict] = None) -> Dict:
+    """읽기만 — `{ok, at, n, room, rows[…], over_room, by_band}`. 인상 폭 작은 순 · 빈자리 넘는 줄은 `over_room`으로 따로."""
+    from src.services import smartstore_relist as SR
+    p = plan if plan is not None else SR.plan(store)
+    rows = [x for x in p.get("rows") or [] if isinstance(x, dict)]
+    done_o = {d.get("origin_no") for d in done_rows(store) if not d.get("reverted")}
+    c = [x for x in rows if x.get("cost_live") and list(x.get("exclude") or []) == ["margin_low"]
+         and x.get("fit_price") and x.get("fit_pct") is not None and float(x["fit_pct"]) <= MAX_PCT
+         and x.get("origin_no") not in done_o]
+    c.sort(key=lambda x: (float(x["fit_pct"]), str(x.get("channel_no"))))
+    room = p.get("room")
+    room_n = max(0, int(room) - int(p.get("on") or 0)) if isinstance(room, int) else None   # 켤 목록이 먼저 빈자리를 쓴다
+    keep = ("origin_no", "channel_no", "name", "sale_price", "fit_price", "fit_up", "fit_pct", "margin", "floor", "cost", "currency",
+            "cost_src", "switch_to")
+    pick = [{k: x.get(k) for k in keep} for x in c]
+    over = pick[room_n:] if room_n is not None else []
+    pick = pick[:room_n] if room_n is not None else pick
+    return {"ok": bool(p.get("rows") is not None), "at": p.get("at"), "store": store, "n": len(pick), "rows": pick,
+            "over_room": len(over), "room_left": room_n, "max_pct": MAX_PCT,
+            "by_band": {"≤5%": sum(1 for x in pick if float(x["fit_pct"]) <= 5), "5~10%": sum(1 for x in pick if float(x["fit_pct"]) > 5)}}
+
+
+def done_rows(store: str) -> List[Dict]:
+    return [d for d in (_st().state_get(DONE_KEY.format(store)) or {}).get("rows") or [] if isinstance(d, dict)]
+
+
+def _set_price(up, origin_no: str, price: int) -> Dict:
+    def mutate(op):
+        if int(float(op.get("salePrice") or 0)) == int(price):
+            return None
+        return {"salePrice": int(price)}
+    r = up._modify_origin(origin_no, mutate)
+    before = int(float(((r.get("before") or {}).get("salePrice")) or 0))
+    if r.get("unchanged"):
+        return {"ok": True, "before": before, "raw": "이미 그 가격"}
+    return {"ok": bool(r.get("success")), "before": before, "raw": "" if r.get("success") else str(r.get("error") or r.get("raw") or "")[:400]}
+
+
+def _go_one(up, t: Dict, want6: Dict) -> Dict:
+    """값 올림 → 재개. 재개가 실패하면 값을 원래대로(판매중지 줄에 값만 오른 채로 두지 않음)."""
+    from src.services import smartstore_relist as SR
+    pr = _set_price(up, t["origin_no"], int(t["fit_price"]))
+    if not pr.get("ok"):
+        return {"ok": False, "raw": "가격 바꾸기 실패 — " + pr["raw"], "before_price": pr.get("before")}
+    rs = SR._resume_one(up, t["origin_no"], t.get("switch_to") or "", want6)
+    if not rs.get("ok"):
+        back = _set_price(up, t["origin_no"], int(pr["before"])) if pr.get("before") else {"ok": False}
+        return {"ok": False, "raw": "판매 재개 실패 — " + str(rs.get("raw") or "")[:360] + ("" if back.get("ok") else " · 가격 되돌리기도 실패(확인 필요)"),
+                "before_price": pr.get("before"), "price_restored": bool(back.get("ok"))}
+    return {"ok": True, "raw": "", "before_price": pr.get("before")}
+
+
+def _revert_one(up, t: Dict) -> Dict:
+    pr = _set_price(up, t["origin_no"], int(t["before_price"]))
+    if not pr.get("ok"):
+        return {"ok": False, "raw": "가격 되돌리기 실패 — " + pr["raw"]}
+    res = up._api_request("PUT", f"/v1/products/origin-products/{t['origin_no']}/change-status", data={"statusType": "SUSPENSION"})
+    if not isinstance(res, dict) or "error" in res:
+        return {"ok": False, "raw": "가격은 되돌렸고 판매중지 실패 — " + str((res or {}).get("error") if isinstance(res, dict) else res)[:300]}
+    return {"ok": True, "raw": ""}
+
+
+_RUNNER: Dict = {}
+
+
+def start(store: str, confirm: int, by: str, *, by_uid: str = "", revert: bool = False, runner=None) -> Dict:
+    from src.services import durable_job as DJ
+    from src.services import smartstore_relist as SR
+    key = RUN_KEY.format(store)
+    if DJ.status(key).get("state") == "running":
+        return {"ok": False, "error": "이미 도는 중이에요."}
+    lk = SR.authority(store)
+    if lk.get("locked"):
+        return {"ok": False, "locked": True, "error": lk.get("line") or "판매 재개 권한이 잠겨 있어요"}
+    if revert:
+        targets = [{k: d.get(k) for k in ("origin_no", "channel_no", "name", "before_price", "fit_price")}
+                   for d in done_rows(store) if not d.get("reverted") and d.get("before_price")]
+    else:
+        c = candidates(store)
+        targets = c["rows"]
+    if not targets:
+        return {"ok": False, "error": "보낼 줄이 없어요." if not revert else "되돌릴 줄이 없어요."}
+    if int(confirm) != len(targets):
+        return {"ok": False, "error": f"건수가 바뀌었어요(지금 {len(targets)}건) — 화면을 새로 고친 뒤 다시 눌러 주세요."}
+    if runner is not None:
+        _RUNNER[store] = runner
+    rec = {"store": store, "total": len(targets), "by": str(by or "")[:200], "revert": bool(revert), "targets": targets,
+           "done": [], "stop": False}
+    DJ.begin(key, KIND, rec, by_uid=by_uid)
+    return {"ok": True, "total": len(targets)}
+
+
+def _step(key: str, rec: Dict, deadline: float, *, up=None) -> Dict:
+    from src.services import smartstore_relist as SR
+    store = str(rec.get("store") or "")
+    runner = _RUNNER.get(store)
+    if runner is None:
+        if up is None:
+            from src.uploaders.naver_uploader import NaverSmartStoreUploader
+            up = NaverSmartStoreUploader(account=store)
+        if rec.get("revert"):
+            runner = lambda t: _revert_one(up, t)                                     # noqa: E731
+        else:
+            runner = lambda t: _go_one(up, t, rec.get("want6") or {})                 # noqa: E731
+    targets = rec.get("targets") or []
+    while time.time() < deadline:
+        cur = _st().state_get(key) or rec
+        if cur.get("stop"):
+            cur.update(state="stopped", stopped_at=_now())
+            return _finish(cur)
+        if not cur.get("revert") and "want6" not in cur and _RUNNER.get(store) is None:
+            from src.services import ss_ship_switch as SW
+            bw = SW.base_want(store)
+            cur["want6"] = bw.get("want") or {}
+            rec["want6"] = cur["want6"]
+        done = cur.get("done") or []
+        if len(done) >= len(targets):
+            cur["state"] = "done"
+            return _finish(cur)
+        t = targets[len(done)]
+        try:
+            r = runner(t) or {}
+        except Exception as exc:                                   # noqa: BLE001
+            r = {"ok": False, "raw": f"{type(exc).__name__}: {str(exc)[:200]}"}
+        cur.setdefault("done", []).append({**{k: t.get(k) for k in ("origin_no", "channel_no", "name", "fit_price", "sale_price")},
+                                           "before_price": r.get("before_price") or t.get("before_price") or t.get("sale_price"),
+                                           "ok": bool(r.get("ok")), "raw": r.get("raw", ""),
+                                           "code": "" if r.get("ok") else SR.reason_code(r.get("raw"))})
+        dn = cur["done"]
+        halt = ""
+        if len(dn) == SR.FIRST_PROBE and not dn[-1]["ok"] and len(targets) > SR.FIRST_PROBE:
+            halt = "first_fail"
+        elif len(dn) >= SR.SAME_REASON_STOP and all(not d["ok"] for d in dn[-SR.SAME_REASON_STOP:]) \
+                and len({d.get("code") for d in dn[-SR.SAME_REASON_STOP:]}) == 1 and len(dn) < len(targets):
+            halt = "same_reason"
+        cur["progress"] = {"n": len(dn), "total": len(targets), "label": f"{'되돌리기' if cur.get('revert') else '값 올려 켜기'} {len(dn):,}/{len(targets):,}"}
+        if halt:
+            cur.update(state="stopped", stopped_at=_now(), halt=halt, halt_raw=str(dn[-1].get("raw") or "")[:400],
+                       halt_line=SR.guide_line(dn[-1].get("raw"), store),
+                       halt_why=("첫 1건이 실패해서 멈췄어요" if halt == "first_fail" else f"같은 사유 실패가 연속 {SR.SAME_REASON_STOP}건이라 멈췄어요"))
+            _st().state_set(key, cur)
+            return _finish(cur)
+        _st().state_set(key, cur)
+        rec = cur
+    return rec
+
+
+def _finish(rec: Dict) -> Dict:
+    from src.services import smartstore_relist as SR
+    store = str(rec.get("store") or "")
+    rec["finished_at"] = _now()
+    rec["tally"] = SR.tally(rec)
+    acc = done_rows(store)
+    ok = [d for d in rec.get("done") or [] if d.get("ok")]
+    if rec.get("revert"):
+        back = {d["origin_no"] for d in ok}
+        for d in acc:
+            if d.get("origin_no") in back:
+                d["reverted"] = True
+    else:
+        acc += [{**d, "at": rec["finished_at"]} for d in ok]
+        try:                                                       # 12-02 감독 2: 켠 줄 2시간 지켜보기
+            from src.services import ss_relist_watch as W
+            W.add(store, ok)
+        except Exception as exc:                                   # noqa: BLE001
+            logger.warning("[값 올려 켜기] 지켜보기 못 넣음: %s", exc)
+    _st().state_set(DONE_KEY.format(store), {"rows": acc})
+    _st().state_set(RUN_KEY.format(store), rec)
+    return rec
+
+
+def run_state(store: str) -> Dict:
+    from src.services import durable_job as DJ
+    return DJ.status(RUN_KEY.format(store))
+
+
+def _register():
+    from src.services import durable_job as DJ
+    DJ.register(KIND, lambda key, rec, deadline: _step(key, rec, deadline))
+
+
+_register()

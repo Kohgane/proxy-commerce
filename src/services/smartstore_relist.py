@@ -54,9 +54,10 @@ REASON_KO = {
     "cost_name_only": "원가 이름 일치 — 확인 필요",
     "price_odd": "실측 가격 이상(확인 필요)",
     "dup_selling": "중복 — 같은 상품이 판매중", "cat_check": "카테고리 확인 필요(켜기 전에 고치기)",
+    "replaced": "대체됨 — 새 줄로 다시 등록",
 }
 #: 오너 11-27 11:51 ③: 오너가 「켤 목록으로」 골라도 못 옮기는 사유(도검·렌즈·금지 브랜드 · 볼트에 반려·상표로 내린 기록)
-LOCKED = ("knife", "lens", "brand", "brand_golf", "brand_apparel", "vault_hard", "rejected_hist", "dup_selling")
+LOCKED = ("knife", "lens", "brand", "brand_golf", "brand_apparel", "vault_hard", "rejected_hist", "dup_selling", "replaced")
 
 
 def _now() -> str:
@@ -508,7 +509,16 @@ def _apply_census(store: str, judged: List[Dict], cr: Optional[Dict] = None, bad
         except Exception as exc:                                   # noqa: BLE001
             logger.warning("[재개 목록] 카테고리 전수(다리) 못 읽음(계속): %s", exc)
     oid = (cr.get("overseas_ids") or [""])[0] if len(cr.get("overseas_ids") or []) == 1 else ""
+    try:                                                           # 12-02 감독 3: 다시 등록으로 대체된 옛 줄 — 켤 목록·중복 판정에서 영구히 뺀다
+        from src.services import ss_reregister as _RR
+        repl = _RR.replaced(store)
+    except Exception:                                              # noqa: BLE001
+        repl = {}
     for x in judged:
+        if str(x.get("channel_no") or "") in repl:
+            x["exclude"].append("replaced")
+            x["exclude_detail"].append(f"새 줄로 다시 등록됨(채널 {repl[str(x['channel_no'])].get('new_channel_no')})")
+            continue
         t = by_origin.get(x.get("origin_no")) or {}
         x["ship_id"] = t.get("sh") or ""
         x["ship"] = A.ship_scope(x["ship_id"], cr)
@@ -1004,13 +1014,18 @@ def _plan_age_days(p: Dict) -> Optional[float]:
 
 
 def _resume_one(up, origin_no: str, switch_to: str = "", want: Optional[Dict] = None) -> Dict:
-    if switch_to:
+    if switch_to or want:
         # 오너 11-30 21:07·21:11: 국내 출고지 판매중지 줄은 해외 출고지로 맞춘 뒤 켠다(반품·교환지는 그대로)
-        #   12-01 감독 1: 출고지 id 하나가 아니라 6칸(그 스토어 기존 해외 출고지 줄 최빈값) — 출고지 맞추기와 같은 함수
+        #   12-01 감독 1: 출고지 id 하나가 아니라 6칸 — 출고지 맞추기와 같은 함수
+        #   12-02 감독 1: 기준 = 판매중 해외 출고지 값(셰고가는 고코스모스 판매중 값) · 돈 칸은 낮추지 않음 ·
+        #     이미 해외 출고지인 줄도 켤 때 같은 값으로(국내 재고로 남긴 줄은 출고지가 달라 안 건드림)
         from src.services.ss_ship_switch import _switch_one
         if not want:
             return {"ok": False, "raw": "해외 출고지 6칸 기준이 없어요 — 「맞추기 목록 만들기」로 스토어 기준을 먼저 읽어야 해요"}
-        sw = _switch_one(up, origin_no, {**want, "shippingAddressId": switch_to})
+        if switch_to:
+            sw = _switch_one(up, origin_no, {**want, "shippingAddressId": switch_to}, floor=True)
+        else:
+            sw = _switch_one(up, origin_no, want, floor=True, only_if_sid=str(want.get("shippingAddressId") or ""))
         if not sw.get("ok"):
             return {"ok": False, "raw": "출고지 맞추기 실패 — " + str(sw.get("raw") or "")[:380]}
     res = up._api_request("PUT", f"/v1/products/origin-products/{origin_no}/change-status", data={"statusType": "SALE"})
@@ -1039,10 +1054,13 @@ def _run_step(key: str, rec: Dict, deadline: float, *, runner=None, up=None) -> 
             return _finish(store, cur, up)
         t = targets[len(done)]
         try:
-            if t.get("switch_to") and "want6" not in rec:
+            if "want6" not in cur and not custom:
+                # 12-02 감독 1: 판매중 해외 출고지 값(셰고가는 고코스모스 판매중 값) — 실행마다 한 번 읽어 기록에 남김(줄마다 전수 안 읽음)
                 from src.services import ss_ship_switch as _SW
-                rec["want6"] = (_SW.profile(store) or {}).get("want") or {}
-            r = (custom(t["origin_no"]) if custom else _resume_one(up, t["origin_no"], t.get("switch_to") or "", rec.get("want6"))) or {}
+                bw = _SW.base_want(store)
+                cur["want6"] = bw.get("want") or {}
+                cur["want6_from"] = bw.get("from") or bw.get("error") or ""
+            r = (custom(t["origin_no"]) if custom else _resume_one(up, t["origin_no"], t.get("switch_to") or "", cur.get("want6"))) or {}
         except Exception as exc:                                   # noqa: BLE001 — 한 건 실패가 나머지를 막지 않는다
             r = {"ok": False, "raw": f"{type(exc).__name__}: {str(exc)[:200]}"}
         cur = run_state(store)                                     # 보내는 사이 눌린 「멈춤」을 덮지 않게 다시 읽고 덧붙인다

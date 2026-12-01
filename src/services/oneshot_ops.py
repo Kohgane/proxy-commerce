@@ -73,12 +73,12 @@ INFLIGHT_PREFIX = "ops:oneshot:inflight:"
 INTERRUPTED_KEY = "ops:oneshot:interrupted"
 #: 도중에 끊겨도 다시 돌려도 되는 줄(조회·사전검증만 — 마켓에 쓰지 않는다). 등록·전송·결정 적용은 다시 넣지 않는다(중복 등록 방지).
 REQUEUE_SAFE_OPS = ("prevalidate", "check_item", "dims_fetch", "review_status", "image_probe", "thumb_probe", "coupang_inspect",
-                    "naver_find", "diag_snapshot", "relist_ledger_load")
+                    "naver_find", "diag_snapshot", "relist_ledger_load", "rereg_load")
 _CURRENT_ROW: "contextvars.ContextVar[Optional[dict]]" = contextvars.ContextVar("oneshot_row", default=None)
 OPS = ("polish_page", "ocr_recheck", "attn_backfill", "review_status", "prevalidate", "image_probe", "carry_requeue",
        "retranslate", "owner_decision", "register", "relist_fix", "coupang_refresh", "naver_resend", "coupang_inspect",
        "thumb_probe", "coupang_relist", "register_report", "discard", "dims_fetch", "check_item", "option_retry", "undiscard",
-       "naver_find", "naver_split_ok", "reject_route", "rep_clean", "diag_snapshot", "relist_ledger_load", "url_canon")
+       "naver_find", "naver_split_ok", "reject_route", "rep_clean", "diag_snapshot", "relist_ledger_load", "url_canon", "rereg_load")
 
 
 def _now() -> str:
@@ -138,6 +138,10 @@ def _run(row: dict) -> Dict:
         else:
             _nm, _, _ag = item_id.partition(":")
         return _dx.snapshot(_nm, _ag)
+    if op == "rereg_load":
+        # 오너 12-02 감독 3: 다시 등록 — 블루호스트가 읽은 리프(소싱처 상품 화면)·리뷰·찜 수 → 앱 상태(마켓 전송 0)
+        from src.services import ss_reregister as _rr
+        return _rr.load(str(row.get("store") or ""), str(row.get("kind") or ""), row.get("rows") or [])
     if op == "relist_ledger_load":
         # 오너 11-27 11:51 ①: 볼트 장부 요약 조각(원가·통화·소싱처 주소·갱신일·볼트 사유·쿠팡 판매 건수) → `relist:ledger:<store>` 캐시.
         #   허용 칸만 남긴다(손님 정보·비밀값 칸은 버림) · 마켓 전송 0 · 상품 행 쓰기 0
@@ -382,9 +386,11 @@ def _mem_after(row: dict, mem0: Optional[dict]) -> None:
         rel = _rss.release("oneshot:" + str(row.get("op") or ""))
         now = {t.name for t in threading.enumerate()}
         new = sorted(n for n in now - set((mem0 or {}).get("names") or ()))[:8]
+        # 12-02: 그사이 끝난 스레드도 — 다른 일이 끝나 수가 줄면 「새로 남은 스레드」와 수가 안 맞아 보인다(스위트 한 번 빨강 34≠35)
+        ended = sorted(n for n in set((mem0 or {}).get("names") or ()) - now)[:8]
         _rw.record("op_job", op=str(row.get("op") or ""), item=str(row.get("item_id") or "")[:8],
                    start_mb=(mem0 or {}).get("mb"), rel_before_mb=rel[0], rel_after_mb=rel[1],
-                   threads_before=(mem0 or {}).get("threads"), threads_after=threading.active_count(), new_threads=new,
+                   threads_before=(mem0 or {}).get("threads"), threads_after=threading.active_count(), new_threads=new, ended_threads=ended,
                    **_mp.after((mem0 or {}).get("probe")))
     except Exception as exc:                                     # noqa: BLE001 — 기록 실패가 줄을 막지 않는다
         logger.debug("[일회성 작업] 메모리 기록 실패: %s", exc)

@@ -121,7 +121,9 @@ def test_drain_records_heavy_op_memory_and_new_threads(monkeypatch):
     r = recs[0]
     assert r["kind"] == "op_job" and r["op"] == "dims_fetch" and r["item"] == "4863d363"
     assert (r["start_mb"], r["rel_before_mb"], r["rel_after_mb"]) == (250, 262, 240)
-    assert r["threads_after"] == r["threads_before"] + 1 and r["new_threads"] == ["leftover-sdk"]
+    # 12-02: 스위트 안에선 앞 테스트의 짧은 스레드가 그사이 끝날 수 있다 — 끝난 것까지 세면 수가 맞는다
+    assert r["new_threads"] == ["leftover-sdk"]
+    assert r["threads_after"] == r["threads_before"] + len(r["new_threads"]) - len(r["ended_threads"])
 
 
 def test_drain_memory_record_failure_does_not_stop_queue(monkeypatch):
@@ -294,3 +296,33 @@ def test_risk_gate_furniture_snack_cart_and_eco_formula_are_not_food_or_drug():
     assert "인증: 수입식품" in labels({"title_ko": "간식", "description": "进口零食大礼包"})
     assert "의약품·의료기기" not in labels({"title_ko": "원목 수납장", "description_ko": "임신 및 유아용 환경 친화적 처방"})
     assert "의약품·의료기기" in labels({"title_ko": "처방전 필요 의약품"})
+
+
+def test_drain_record_counts_threads_that_ended_during_the_op(monkeypatch):
+    """12-02 스위트 빨강(34≠35): 앞서 있던 스레드가 잡 사이에 끝나도 수가 맞게 — 끝난 스레드 이름을 같이 남긴다."""
+    from src.services import oneshot_ops as O
+    from src.db import image_translate_queue_pg as st
+    from src.utils import rss, render_worker
+    store = {O.QUEUE_KEY: {"rows": [{"op": "dims_fetch", "item_id": "4863d363"}]}}
+    monkeypatch.setattr(st, "_enabled", lambda: False)
+    monkeypatch.setattr(st, "_MEM_STATE", store)
+    monkeypatch.setattr(rss, "read_mb", lambda: (250, 300))
+    monkeypatch.setattr(rss, "release", lambda reason="": (262, 240))
+    recs = []
+    monkeypatch.setattr(render_worker, "record", lambda kind, **kw: recs.append(dict(kw, kind=kind)))
+    old_ev = threading.Event()
+    old = threading.Thread(target=old_ev.wait, args=(5,), daemon=True, name="earlier-test-thread")
+    old.start()
+    new_ev = threading.Event()
+
+    def _run(row):
+        old_ev.set()
+        old.join(2)                                                   # 앞서 있던 스레드가 잡 사이에 끝남
+        threading.Thread(target=new_ev.wait, args=(2,), daemon=True, name="leftover-sdk").start()
+        return {"ok": True}
+    monkeypatch.setattr(O, "_run", _run)
+    O.drain()
+    new_ev.set()
+    r = recs[0]
+    assert r["new_threads"] == ["leftover-sdk"] and r["ended_threads"] == ["earlier-test-thread"]
+    assert r["threads_after"] == r["threads_before"] + 1 - 1

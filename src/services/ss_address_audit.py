@@ -152,9 +152,17 @@ def delivery_of(up, origin_no: str) -> Dict:
     dv = {"deliveryType": di.get("deliveryType"), "deliveryCompany": di.get("deliveryCompany"),
           "returnDeliveryFee": cl.get("returnDeliveryFee"), "exchangeDeliveryFee": cl.get("exchangeDeliveryFee"),
           "businessCustomsClearanceSaleYn": di.get("businessCustomsClearanceSaleYn")}
+    # 오너 12-02 감독 4: 옵션 조합 이름(색·사이즈·용량) — 소싱처 변형 이름과 대조해 변형 원가를 고른다(이름·값만 · 손님 정보 없음)
+    oi = (op.get("detailAttribute") or {}).get("optionInfo") or {}
+    opt = []
+    for cmb in (oi.get("optionCombinations") or [])[:40]:
+        if isinstance(cmb, dict):
+            nm = "/".join(str(cmb.get(f"optionName{i}") or "").strip() for i in (1, 2, 3) if str(cmb.get(f"optionName{i}") or "").strip())
+            if nm:
+                opt.append([nm[:60], int(cmb.get("price") or 0)])
     return {"origin_no": origin_no, "ship_id": str(cl.get("shippingAddressId") or ""), "return_id": str(cl.get("returnAddressId") or ""),
             "delivery_type": str(di.get("deliveryType") or ""), "attr_type": str(di.get("deliveryAttributeType") or ""),
-            "company": str(di.get("deliveryCompany") or ""), "flags": flags, "dv": dv,
+            "company": str(di.get("deliveryCompany") or ""), "flags": flags, "dv": dv, "opt": opt,
             "origin_area": str(oa.get("originAreaCode") or ""), "import": bool(oa.get("importer"))}
 
 
@@ -183,7 +191,7 @@ def start_census(store: str, *, by_uid: str = "", force: bool = False) -> Dict:
     if cur.get("state") == "running" and not force:
         return {"ok": True, "already": True}
     fresh = str(cur.get("finished_at") or "")[:10] == _now()[:10]
-    has_rows = any("sh" in t and "dv" in t for t in (cur.get("targets") or [])[:5])     # 11-30 출고지 · 12-01 배송 5칸 — 그 전 판이면 다시
+    has_rows = any("sh" in t and "dv" in t and "opt" in t for t in (cur.get("targets") or [])[:5])   # 12-02 옵션 이름도     # 11-30 출고지 · 12-01 배송 5칸 — 그 전 판이면 다시
     if cur.get("state") == "done" and not force and fresh and has_rows:
         return {"ok": True, "already": True, "done": True}
     rec = {"store": store, "phase": "list", "status_i": 0, "page_next": 1, "targets": [], "cursor": 0,
@@ -242,6 +250,7 @@ def _step(key: str, rec: Dict, deadline: float, *, up=None) -> Dict:
             k = f"{d.get('ship_id') or '없음'}|{d.get('return_id') or '없음'}"
             t["sh"], t["rt"] = d.get("ship_id") or "", d.get("return_id") or ""
             t["dv"] = d.get("dv") or {}
+            t["opt"] = d.get("opt") or []
         c[k] = int(c.get(k) or 0) + 1
         rec["cursor"] = i + 1
         rec["progress"] = {"n": i + 1, "total": len(tg), "label": f"출고지 집계 {i + 1:,}/{len(tg):,}"}

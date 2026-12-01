@@ -24,7 +24,7 @@ logger = logging.getLogger(__name__)
 
 SNAP_PREFIX = "diag:snap:"
 NAMES = ("restarts", "sources", "relist", "reenrich", "stores", "item", "prevalidate", "jobs", "blacklist", "taobao", "ssaddr",
-         "sscat", "ssprod", "ssship", "ssmodel", "sscan", "relgap", "sscatfix")
+         "sscat", "ssprod", "ssship", "ssmodel", "sscan", "relgap", "sscatfix", "ssrereg", "ssimgs", "ssopts")
 MAX_BYTES = 400_000
 
 #: 이름째 지우는 칸(대소문자 무시 · 부분 일치) — 주문·배송·개인 연락처
@@ -352,7 +352,8 @@ def _ssship(arg: str) -> Dict:
     pf = dict(p.get("profile") or {})
     for k in ("dist", "unanimous", "dist_sale"):
         pf[k] = ko(pf.get(k))
-    head = [{**{k: v for k, v in r.items() if k != "before6"}, "전6칸": ko(r.get("before6"))} for r in p["targets"][:40]]
+    head = [{**{k: v for k, v in r.items() if k not in ("before6", "want")}, "전6칸": ko(r.get("before6")), "후6칸": ko(r.get("want"))}
+            for r in p["targets"][:40]]
     return {**{k: v for k, v in p.items() if k not in ("targets", "keep", "want", "profile")}, "맞출값": ko(p.get("want")), "근거": pf,
             "targets_head": head, "keep": p["keep"][:80],
             "locked": SW.locked(store), "run": {k: v for k, v in SW.run_state(store).items() if k not in ("targets", "done", "prev_done")}}
@@ -438,6 +439,59 @@ def _sscatfix(arg: str) -> Dict:
             "none": [{f: r.get(f) for f in ("channel_no", "name", "now", "none_why")} for r in p.get("none") or []]}
 
 
+def _ssimgs(arg: str) -> Dict:
+    """오너 12-02 감독 6 — 사진 재료(읽기만). `store|nm` = 이름 일치 줄마다 우리 사진 전부(대표+추가 · 원상품 조회) + 공식몰 주소 ·
+    `store|reps|k` = 목록 줄 대표 사진 주소 500줄씩 k번째 조각(대표 사진이 상품이 아닌 줄 전수용 · 읽기 한도 240KB)."""
+    from src.services import smartstore_relist as SR
+    store, _, rest = (arg or "chezgoga").strip().partition("|")
+    mode, _, part = rest.partition("|")
+    rows = SR.plan(store).get("rows") or []
+    if mode == "reps":
+        k = int(part or 0)
+        sl = rows[k * 500:(k + 1) * 500]
+        return {"store": store, "part": k, "parts": -(-len(rows) // 500), "n": len(sl),
+                "rows": [[str(x.get("channel_no") or ""), str(x.get("rep_image") or "")] for x in sl if x.get("rep_image")]}
+    nm = [x for x in rows if "cost_name_only" in (x.get("exclude") or [])]
+    from src.uploaders.naver_uploader import NaverSmartStoreUploader
+    up = NaverSmartStoreUploader(account=store)
+    out = []
+    for x in nm[:120]:
+        res = up._api_request("GET", f"/v2/products/origin-products/{x.get('origin_no')}")
+        im = ((res or {}).get("originProduct") or {}).get("images") or {} if isinstance(res, dict) else {}
+        urls = [str((im.get("representativeImage") or {}).get("url") or "")] + [str(o.get("url") or "") for o in im.get("optionalImages") or []
+                                                                               if isinstance(o, dict)]
+        out.append({"c": str(x.get("channel_no") or ""), "k": x.get("seller_code"), "n": str(x.get("name") or "")[:60],
+                    "url": str(x.get("src_url") or ""), "ours": [u for u in urls if u][:10]})
+    return {"store": store, "n": len(out), "of": len(nm), "rows": out}
+
+
+def _ssopts(arg: str) -> Dict:
+    """오너 12-02 감독 4 — 옵션 있는 줄의 옵션 조합 이름·추가금(출고지 전수에서 · 읽기만). `store|k` = 400줄씩 k번째 조각.
+    줄: [채널, 관리 코드, 상품명 앞 50자, [[조합 이름, 추가금]…]]. 블루호스트 변형 고르기가 이 이름으로 소싱처 변형을 맞춘다."""
+    from src.services import ss_address_audit as A
+    store, _, part = (arg or "chezgoga").strip().partition("|")
+    cr = A.census_rows(store)
+    if not cr.get("ok"):
+        return {"ok": False, "why": cr.get("why")}
+    rows = [t for t in cr["rows"] if t.get("opt")]
+    k = int(part or 0)
+    sl = rows[k * 400:(k + 1) * 400]
+    return {"store": store, "census_at": cr.get("at"), "with_opt": len(rows), "part": k, "parts": -(-len(rows) // 400),
+            "no_opt_field": sum(1 for t in cr["rows"] if "opt" not in t),
+            "rows": [[str(t.get("c") or ""), str(t.get("k") or ""), str(t.get("n") or "")[:50], t["opt"]] for t in sl]}
+
+
+def _ssrereg(arg: str) -> Dict:
+    """오너 12-02 감독 3 — 다시 등록 목록 만들기(읽기만 · 목록 저장) · 줄마다 판매·리뷰·찜 · 판정."""
+    from src.services import ss_reregister as RR
+    store = (arg or "chezgoga").strip() or "chezgoga"
+    p = RR.build_plan(store)
+    if not p.get("ok"):
+        return p
+    keep = ("channel_no", "name", "status", "group", "now", "to_path", "to_why", "sold_ss", "sold_cp", "reviews", "wish", "verdict", "fit_price")
+    return {**{k: v for k, v in p.items() if k != "rows"}, "rows": [{k: r.get(k) for k in keep} for r in p["rows"][:400]]}
+
+
 def _relgap(arg: str) -> Dict:
     """오너 12-01 감독 4 — 원가 못 찾은 줄 전부(원본 주소 없음 · 쿠팡 미러 · 이름 일치) — 관리 코드·이름·원가 출처·소싱처 호스트만(읽기만).
     갈래별 건수는 CC가 볼트 장부와 대조해 낸다(쿠팡 미러가 어느 장부에서 왜 빠졌나 · 접두별 공식몰)."""
@@ -481,7 +535,7 @@ def _relgap(arg: str) -> Dict:
 
 _BUILDERS = {"restarts": _restarts, "sources": _sources, "relist": _relist, "reenrich": _reenrich, "stores": _stores,
              "item": _item, "prevalidate": _prevalidate, "jobs": _jobs, "blacklist": _blacklist_diag, "taobao": _taobao_diag,
-             "ssaddr": _ssaddr, "sscat": _sscat, "ssprod": _ssprod, "ssship": _ssship, "ssmodel": _ssmodel, "sscan": _sscan, "relgap": _relgap, "sscatfix": _sscatfix}
+             "ssaddr": _ssaddr, "sscat": _sscat, "ssprod": _ssprod, "ssship": _ssship, "ssmodel": _ssmodel, "sscan": _sscan, "relgap": _relgap, "sscatfix": _sscatfix, "ssrereg": _ssrereg, "ssimgs": _ssimgs, "ssopts": _ssopts}
 
 
 def build(name: str, arg: str = "") -> Dict:
