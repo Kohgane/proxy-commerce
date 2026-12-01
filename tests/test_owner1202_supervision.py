@@ -95,3 +95,77 @@ def test_resume_raises_overseas_rows_fees_and_leaves_domestic_stock_rows(state, 
     assert sent[-1] is None                                                                           # 국내 출고지 줄은 안 건드림
     sw = SW._switch_one(Up(111, 25000, 50000), "o4", {**base, "shippingAddressId": 999}, floor=True)
     assert sw["ok"] and sw["want"]["shippingAddressId"] == 999 and sw["want"]["returnDeliveryFee"] == 30000
+
+
+# ── 2. 값 올려 켜기 ─────────────────────────────────────────────────────────────
+
+def _prow(no, pct, *, live=True, exclude=("margin_low",), switch_to=""):
+    return {"origin_no": "o" + no, "channel_no": "c" + no, "name": "상품" + no, "sale_price": 100000, "fit_price": int(100000 * (1 + pct / 100)),
+            "fit_up": int(100000 * pct / 100), "fit_pct": pct, "margin": 20.0, "floor": 25.0, "cost": 50.0, "currency": "USD",
+            "cost_src": "소싱처 실측", "cost_live": live, "exclude": list(exclude), "switch_to": switch_to}
+
+
+def test_price_candidates_only_live_margin_only_within_10pct_and_room():
+    from src.services import ss_price_relist as PR
+    plan = {"at": "t", "room": 3, "on": 1, "rows": [_prow("1", 0.2), _prow("2", 9.9), _prow("3", 4.0), _prow("4", 10.1),
+                                                     _prow("5", 1.0, live=False), _prow("6", 2.0, exclude=("margin_low", "dup_selling"))]}
+    c = PR.candidates("gocosmos", plan=plan)
+    assert [x["channel_no"] for x in c["rows"]] == ["c1", "c3"]                 # 빈자리 3 − 켤 목록 1 = 2건 · 인상 폭 작은 순
+    assert c["over_room"] == 1 and c["by_band"] == {"≤5%": 2, "5~10%": 0}
+
+
+def test_price_go_raises_then_resumes_and_restores_price_when_resume_fails(state, monkeypatch):
+    from src.services import ss_price_relist as PR
+    from src.services import smartstore_relist as SR
+    calls = []
+
+    class Up:
+        def __init__(self, fail_resume=False):
+            self.price, self.fail = 100000, fail_resume
+
+        def _modify_origin(self, no, mutate):
+            op = {"salePrice": self.price}
+            ch = mutate(op)
+            calls.append(("price", no, ch))
+            if ch:
+                self.price = ch["salePrice"]
+            return {"success": True, "before": op} if ch else {"unchanged": True, "before": op}
+
+        def _api_request(self, m, path, data=None):
+            calls.append((m, path, data))
+            return {"error": "BAD_REQUEST 판매 재개 거부"} if self.fail else {}
+    monkeypatch.setattr(SR, "_resume_one", lambda up, o, sw, w: {"ok": not up.fail, "raw": "" if not up.fail else "거부"})
+    t = _prow("1", 4.0)
+    ok = PR._go_one(Up(), t, {})
+    assert ok["ok"] and ok["before_price"] == 100000 and calls[0][2] == {"salePrice": 104000}
+    calls.clear()
+    up = Up(fail_resume=True)
+    bad = PR._go_one(up, t, {})
+    assert not bad["ok"] and bad["price_restored"] and up.price == 100000                               # 재개 실패 → 값 원래대로
+    calls.clear()
+    rv = PR._revert_one(Up(), {"origin_no": "o1", "before_price": 90000})
+    assert rv["ok"] and calls[0][2] == {"salePrice": 90000} and calls[1][2] == {"statusType": "SUSPENSION"}
+
+
+def test_price_run_first_fail_stops_and_ok_rows_go_to_watch(state, monkeypatch):
+    from src.services import ss_price_relist as PR
+    from src.services import smartstore_relist as SR
+    from src.services import durable_job as DJ
+    monkeypatch.setattr(SR, "authority", lambda store: {"locked": False})
+    monkeypatch.setattr(SR, "plan", lambda store: {"at": "t", "room": 10, "on": 0, "rows": [_prow(str(i), 1.0 + i) for i in range(4)]})
+    from src.utils import bg_job
+    monkeypatch.setattr(bg_job, "start", lambda name, fn: (True, {}))
+    assert PR.start("gocosmos", 3, "o")["ok"] is False                                                   # 건수 다르면 안 보냄
+    assert PR.start("gocosmos", 4, "o", runner=lambda t: {"ok": False, "raw": "NotValid.x"})["ok"]
+    rec = DJ.get(PR.RUN_KEY.format("gocosmos"))
+    rec = PR._step(PR.RUN_KEY.format("gocosmos"), rec, __import__("time").time() + 5)
+    assert rec["halt"] == "first_fail" and len(rec["done"]) == 1
+    state.pop(PR.RUN_KEY.format("gocosmos"), None)
+    assert PR.start("gocosmos", 4, "o", runner=lambda t: {"ok": True, "before_price": 100000})["ok"]
+    rec = PR._step(PR.RUN_KEY.format("gocosmos"), DJ.get(PR.RUN_KEY.format("gocosmos")), __import__("time").time() + 5)
+    assert rec["state"] == "done" and len(PR.done_rows("gocosmos")) == 4
+    from src.services import ss_relist_watch as W
+    assert {r["channel_no"] for r in W.rows()} == {"c0", "c1", "c2", "c3"}
+    assert PR.candidates("gocosmos")["n"] == 0                                                           # 올린 줄은 후보에서 빠짐
+    monkeypatch.setattr(SR, "authority", lambda store: {"locked": True, "line": "권한 없음"})
+    assert PR.start("gocosmos", 4, "o", revert=True)["locked"]                                           # 권한 잠금이면 안 보냄
