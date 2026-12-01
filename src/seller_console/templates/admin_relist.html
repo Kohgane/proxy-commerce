@@ -147,6 +147,25 @@
     {% endif %}
     <div class="rl-sub" data-role="rl-ship-state" aria-live="polite">{% if sr.state in ('done', 'stopped') %}지난 실행({{ '되돌리기' if sr.revert else ('1건 시험' if sr.probe else '맞추기') }} · {{ '멈춤' if sr.state == 'stopped' else '끝' }}): {{ sr.tally }}{% endif %}</div>
   </section>
+  {% set cf = d.catfix or {} %}{% set cr2 = d.catfix_run or {} %}{% set cfd = d.catfix_done or [] %}
+  <section class="rl-card" data-role="rl-cat" id="rl-cat"><h2>카테고리 고치기 — 한 화면</h2>
+    <p class="rl-sub">네이버는 <strong>등록 뒤 대분류를 바꿀 수 없어요</strong>(「상품 등록 후 대분류는 변경할 수 없습니다.」 — 11-06 네이버 응답). 그래서 같은 대분류 안에서 고칠 줄만 보낼 수 있고, 대분류가 다른 줄은 다시 등록해야 해요(삭제·재등록은 오너 결정). 묶음 단위로 1건 먼저 보내고 실패면 멈춰요 · 같은 사유 연속 5건이면 멈춰요.</p>
+    {% if cr2.halt %}<div class="rl-halt" role="alert" data-role="rl-cat-halt"><strong>{{ cr2.halt_why }}</strong>{{ cr2.halt_line }}<div class="rl-sub">{{ cr2.tally }}</div><code>네이버 응답 원문: {{ cr2.halt_raw }}</code></div>{% endif %}
+    {% if cf.ok %}
+    <p data-role="rl-cat-n"><strong>고칠 수 있음 {{ cf.fix_n }}건</strong>(같은 대분류) · <strong>다시 등록해야 함 {{ cf.redo_n }}건</strong>(대분류 다름) · 제안 못 함 {{ cf.none_n }}건 <span class="rl-sub">(목록 {{ (cf.at or '')[:16]|replace('T', ' ') }} UTC{% if not cf.scan_ok %} · 쿠팡 예측 전수는 아직 — 반려 단서만{% endif %})</span></p>
+    {% for g in cf.groups or [] %}<div class="rl-lines" data-role="rl-cat-group"><div><strong>{{ g.now }}</strong> → <strong>{{ g.to_path }}</strong> · {{ g.n }}건(지금 가능 {{ g.now_n }} · 권한 뒤 {{ g.n - g.now_n }})</div>
+      {% for x in g.rows[:5] %}<div class="rl-sub">{{ x.name }} · {{ x.channel_no }} · {{ x.why }}</div>{% endfor %}
+      {% if d.can_run %}{% set gn = (g.rows|selectattr('when', 'equalto', '지금 가능')|list)|length if au.locked else g.n %}
+      <button type="button" class="btn btn-primary rl-btn" data-role="rl-cat-go" data-group="{{ g.key }}" data-count="{{ gn }}" {% if not gn or cr2.state == 'running' %}disabled{% endif %}>이 묶음 {{ gn }}건 고치기(1건 먼저)</button>
+      {% set rvn = (cfd|selectattr('group', 'equalto', g.key)|list)|length %}{% if rvn %}<button type="button" class="btn btn-ghost rl-btn" data-role="rl-cat-revert" data-group="{{ g.key }}" data-count="{{ rvn }}">되돌리기 — 바꾼 {{ rvn }}건 원래 카테고리로</button>{% endif %}{% endif %}
+    </div>{% endfor %}
+    {% if cf.redo_n %}<div class="rl-lines" data-role="rl-cat-redo"><div><strong>다시 등록해야 함 {{ cf.redo_n }}건</strong> — 보내기 버튼 없음(삭제·재등록은 오너 결정)</div>
+      {% for k, v in (cf.redo_groups or {}).items() %}<div class="rl-sub">{{ k }} · {{ v }}건</div>{% endfor %}
+      {% for x in (cf.redo or [])[:8] %}<div class="rl-sub">{{ x.name }} · {{ x.now }} → {{ x.to_path }}</div>{% endfor %}</div>{% endif %}
+    {% else %}<p class="rl-sub" data-role="rl-cat-none">아직 목록이 없어요 — 「고칠 목록 만들기」(읽기만)</p>{% endif %}
+    <button type="button" class="btn btn-ghost rl-btn" data-role="rl-cat-plan">고칠 목록 만들기(읽기만 · 전송 0)</button>
+    <div class="rl-sub" data-role="rl-cat-state" aria-live="polite">{% if cr2.state in ('done', 'stopped') %}지난 실행({{ '되돌리기' if cr2.revert else '고치기' }} · {{ '멈춤' if cr2.state == 'stopped' else '끝' }}): {{ cr2.tally }}{% endif %}</div>
+  </section>
 
   {% if on_rows %}
   <section class="rl-card" data-role="rl-on" id="rl-on"><h2>켤 것 — 앞 {{ on_rows|length }}건(순서대로)</h2>
@@ -258,6 +277,16 @@
   }
   var sst = document.querySelector('[data-role=rl-ship-state]');
   var sgo = document.querySelector('[data-role=rl-ship-go]'), srv = document.querySelector('[data-role=rl-ship-revert]');
+  var cst = document.querySelector('[data-role=rl-cat-state]');
+  document.querySelectorAll('[data-role=rl-cat-go]').forEach(function (b) {
+    twoTap(b, b.getAttribute('data-count') + '건 고치기', '이 묶음의 카테고리를 바꿔요(1건 먼저 · 같은 대분류 안) — 확인하고 한 번 더 눌러 주세요.',
+           function (x) { return {action: 'cat_run', group: x.getAttribute('data-group'), confirm: Number(x.getAttribute('data-count'))}; }, cst); });
+  document.querySelectorAll('[data-role=rl-cat-revert]').forEach(function (b) {
+    twoTap(b, b.getAttribute('data-count') + '건 되돌리기', '바꾼 줄을 원래 카테고리로 돌려요 — 확인하고 한 번 더 눌러 주세요.',
+           function (x) { return {action: 'cat_revert', group: x.getAttribute('data-group'), confirm: Number(x.getAttribute('data-count'))}; }, cst); });
+  var cpl = document.querySelector('[data-role=rl-cat-plan]');
+  if (cpl) cpl.addEventListener('click', function () { cpl.disabled = true; cst.textContent = '두 전수를 합쳐 목록 만드는 중(읽기만)…';
+    post({action: 'cat_plan'}).then(function (d) { cpl.disabled = false; cst.textContent = d.ok ? ('고칠 수 있음 ' + d.fix_n + ' · 다시 등록 ' + d.redo_n + ' — 다시 그립니다') : (d.error || '못 만들었어요'); if (d.ok) setTimeout(function () { location.reload(); }, 900); }); });
   var spr = document.querySelector('[data-role=rl-ship-probe]');
   if (spr) twoTap(spr, '1건만 보내 보기', '판매중 상품 1건의 출고지·배송 칸 6개를 해외 출고지 상품과 같게 바꾸고, 다시 읽어 대조해요 — 확인하고 한 번 더 눌러 주세요.',
                   function () { return {action: 'ship_probe', confirm: 1}; }, sst);
