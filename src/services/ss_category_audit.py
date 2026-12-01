@@ -6,8 +6,9 @@
   · 반려동물: 관리 코드 `PT-CLOUD7/MIACARA/MUNGOMAUD/FOUNDMY-`·반려동물 브랜드 이름 또는 상품명에 반려 낱말(dog·cat·collar·leash·harness·강아지·목줄…)
     → 「반려동물용품」이어야(`PT-`만으로는 안 됨 — 포터도 `PT-707-…`)
   · 그 밖: 분류기(`category_classifier`)가 확신(≥0.8)한 묶음 중 루트가 뚜렷한 것만(화장품·식품·출산/육아)
-네이버 카테고리 맨 앞(루트)이 기대와 다르면 「어긋남」. 제안 = 운영 네이버 트리(`naver_categories.tree`)에서 기대 루트 아래 리프 중
-상품명 낱말(목줄·리드줄·하네스·의류·이동장·방석·식기·장난감·담요)과 맞는 것 — 못 찾으면 「제안 못 함」(지어내지 않음).
+지금 카테고리가 기대 경로 앞머리 아래가 아니면 「어긋남」. 제안 = 운영 네이버 트리(`naver_categories.tree`)에서 기대 경로 아래 리프 중
+상품명 낱말과 이름이 맞는 리프(목줄·리드줄·가슴줄·레인코트·패딩·이동장/이동가방·쿠션/방석·침대/해먹·식기/식탁·장난감/토이) —
+못 찾으면 「제안 못 함」(지어내지 않음).
 """
 from __future__ import annotations
 
@@ -15,21 +16,25 @@ import re
 from collections import Counter
 from typing import Dict, List, Optional
 
-PET_ROOT = "반려동물용품"
-PET_WORDS = re.compile(r"(?<![a-z])(dog|dogs|puppy|cat|cats|kitten|pet|pets|collar|leash|harness|lead|poop bag|dog bed)(?![a-z])|"
-                       r"강아지|고양이|반려|애견|애묘|펫|목줄|리드줄|하네스|배변", re.I)
+PET_ROOT = "생활/건강>반려동물"
+PET_WORDS = re.compile(r"(?<![a-z])(dog|dogs|puppy|puppies|kitten|kittens|leash|poop bags?)(?![a-z])|"
+                       r"강아지|고양이|반려견|반려묘|반려동물|애견|애묘|목줄|리드줄|배변", re.I)
 _ROOT_OF_CODE = {"BTY": ("화장품/미용",), "FOD": ("식품",), "BBY": ("출산/육아",)}
 #: 상품명 낱말 → 반려동물용품 아래 리프 이름에 들 낱말(앞이 먼저)
 _PET_LEAF = (
-    (re.compile(r"harness|하네스", re.I), ("하네스",)),
-    (re.compile(r"leash|lead|리드줄", re.I), ("리드줄", "목줄")),
+    (re.compile(r"harness|하네스|가슴줄", re.I), ("가슴줄",)),
+    (re.compile(r"leash|(?<![a-z])lead(?![a-z])|리드줄", re.I), ("리드줄",)),
     (re.compile(r"collar|목줄", re.I), ("목줄",)),
-    (re.compile(r"raincoat|coat|jacket|sweater|hoodie|우비|코트|패딩|의류", re.I), ("의류", "레인코트", "패딩")),
-    (re.compile(r"carrier|bag|이동장|캐리어", re.I), ("이동장", "가방", "캐리어")),
-    (re.compile(r"bed|cushion|mat|방석|쿠션|매트", re.I), ("방석", "쿠션", "하우스", "침대")),
-    (re.compile(r"bowl|feeder|식기|밥그릇", re.I), ("식기", "급식기")),
-    (re.compile(r"toy|ball|장난감", re.I), ("장난감",)),
-    (re.compile(r"blanket|담요", re.I), ("담요",)),
+    (re.compile(r"raincoat|rain coat|우비|레인코트", re.I), ("레인코트",)),
+    (re.compile(r"puffer|padded|패딩", re.I), ("패딩",)),
+    (re.compile(r"jacket|coat|fleece|점퍼|플리스", re.I), ("플리스/점퍼",)),
+    (re.compile(r"sweater|jumper|hoodie|t-?shirt|티셔츠|니트", re.I), ("티셔츠",)),
+    (re.compile(r"carrier|travel bag|이동장|캐리어|이동가방", re.I), ("이동장/이동가방",)),
+    (re.compile(r"(?<![a-z])bed(?![a-z])|hammock|침대|해먹", re.I), ("침대/해먹",)),
+    (re.compile(r"cushion|방석|쿠션", re.I), ("쿠션/방석",)),
+    (re.compile(r"(?<![a-z])mat(?![a-z])|매트", re.I), ("매트",)),
+    (re.compile(r"bowl|feeder|식기|밥그릇", re.I), ("식기/식탁",)),
+    (re.compile(r"(?<![a-z])(toy|ball)(?![a-z])|장난감", re.I), ("장난감/토이", "토이/쿠션/공")),
 )
 
 
@@ -60,14 +65,22 @@ def expected_root(name: str, code: str = "") -> Optional[Dict]:
     return None
 
 
+def under(category: str, want: str) -> bool:
+    """`category`가 `want` 경로 앞머리 아래인가(칸 단위 비교 — 「생활/건강>반려동물」은 「생활/건강>반려동물용…」과 다르다)."""
+    cat = [c.strip() for c in str(category or "").split(">") if c.strip()]
+    w = [c.strip() for c in str(want or "").split(">") if c.strip()]
+    return bool(w) and cat[:len(w)] == w
+
+
 def mismatch(name: str, category: str, code: str = "") -> Optional[Dict]:
     exp = expected_root(name, code)
     if not exp:
         return None
-    root = str(category or "").split(">")[0].strip()
-    if not root or root == exp["root"]:
+    if not str(category or "").strip() or under(category, exp["root"]):
         return None
-    return {"now": category, "now_root": root, "want_root": exp["root"], "why": exp["why"]}
+    parts = [c.strip() for c in str(category).split(">")]
+    now_root = ">".join(parts[:len(exp["root"].split(">"))])
+    return {"now": category, "now_root": now_root, "want_root": exp["root"], "why": exp["why"]}
 
 
 def suggest(name: str, want_root: str, leaves: Optional[Dict[str, str]] = None) -> Dict:
@@ -80,17 +93,20 @@ def suggest(name: str, want_root: str, leaves: Optional[Dict[str, str]] = None) 
             leaves = {}
     if not leaves:
         return {"leaf_id": "", "path": "", "why": "네이버 카테고리 트리를 못 받음 — 제안 못 함"}
-    under = {i: p for i, p in leaves.items() if str(p).startswith(want_root)}
+    below = {i: p for i, p in leaves.items() if under(p, want_root)}
     if want_root == PET_ROOT:
         nm = str(name or "")
-        animal = "고양이" if re.search(r"(?<![a-z])(cat|cats|kitten)(?![a-z])|고양이|애묘", nm, re.I) else "강아지"
+        animal = "고양이" if re.search(r"(?<![a-z])(cat|cats|kitten|kittens)(?![a-z])|고양이|애묘|반려묘", nm, re.I) else "강아지"
         for rx, words in _PET_LEAF:
-            if rx.search(nm):
-                for w in words:
-                    hit = sorted((p, i) for i, p in under.items() if w in str(p).split(">")[-1] and animal in str(p))
-                    hit = hit or sorted((p, i) for i, p in under.items() if w in str(p).split(">")[-1])
-                    if hit:
-                        return {"leaf_id": hit[0][1], "path": hit[0][0], "why": f"상품명 「{rx.pattern.split('|')[0]}」 → 「{w}」 리프({animal})"}
+            m = rx.search(nm)
+            if not m:
+                continue
+            leafs = [(w, p, i) for w in words for i, p in below.items() if w == str(p).split(">")[-1].strip()]
+            # 동물 이름이 경로에 든 리프 먼저(고양이 장난감이 「강아지 장난감/훈련」으로 가지 않게) → 없으면 동물 말 없는 리프
+            pick = next((x for x in leafs if animal in x[1]), None) or next(
+                (x for x in leafs if "강아지" not in x[1] and "고양이" not in x[1]), None) or (leafs[0] if leafs else None)
+            if pick:
+                return {"leaf_id": pick[2], "path": pick[1], "why": f"상품명 「{m.group(0)}」 → 「{pick[0]}」 리프({animal})"}
         return {"leaf_id": "", "path": "", "why": f"「{want_root}」 아래 맞는 리프 낱말 없음 — 오너가 고름"}
     return {"leaf_id": "", "path": "", "why": f"「{want_root}」 아래 리프는 오너가 고름(자동 제안은 반려동물만)"}
 
