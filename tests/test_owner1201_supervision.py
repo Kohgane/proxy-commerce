@@ -32,3 +32,71 @@ def test_category_pick_and_bridge_use_name_without_brand(monkeypatch):
     assert seen == ["카드지갑 Contour Wallet"]
     name, _ = NC._predict_input({"title_ko": "토라스 Product 1 충전기", "brand": "TORRAS"})
     assert name == "Product 1 충전기"
+
+
+import pytest  # noqa: E402
+from datetime import datetime, timezone  # noqa: E402
+
+
+@pytest.fixture
+def state(monkeypatch):
+    s = {}
+    import src.db.image_translate_queue_pg as st
+    monkeypatch.setattr(st, "state_get", lambda k: s.get(k))
+    monkeypatch.setattr(st, "state_set", lambda k, v: s.__setitem__(k, v))
+    return s
+
+
+BOOK = [{"id": "111", "name": "국내", "kind": "GENERAL", "overseas": False}, {"id": "999", "name": "해외", "kind": "RELEASE", "overseas": True}]
+
+
+def _census(state, store, rows):
+    from src.services import ss_address_audit as A
+    state[A.census_key(store)] = {"state": "done", "finished_at": datetime.now(timezone.utc).isoformat(), "book": BOOK, "targets": rows}
+
+
+def _r(s, c, n, g, sh="111"):
+    return {"s": s, "o": "o" + c, "c": c, "n": n, "k": "", "g": g, "sh": sh, "rt": "222", "dv": {}}
+
+
+def test_category_scan_uses_brandless_name_and_marks_unfixable_root_changes(state):
+    """12-01 운영 오매칭 그대로: TRAYVAX 지갑=쟁반(대분류 다름 → 수정 불가 · 다시 등록) · 토라스 충전기=보드게임 ·
+    다리가 후보만 내면 「후보」(빼지 않음) · 못 고르면 「못 정함 + 왜」 · 맞으면 「맞음」."""
+    from src.services import ss_category_scan as CS
+    from src.services import durable_job as DJ
+    _census(state, "gocosmos", [
+        _r("SALE", "1", "트레이백스 TRAYVAX 카드지갑 미니지갑 Contour Wallet", "생활/건강>주방용품>주방잡화>쟁반"),
+        _r("SALE", "2", "토라스 Product 1 폰액세서리 충전기", "생활/건강>수집품>게임>보드게임", sh="999"),
+        _r("SUSPENSION", "3", "가방 바론피그 BARON FIG Venture Backpack", "패션잡화>여성가방>백팩"),
+        _r("SALE", "4", "이상한 물건", "생활/건강>생활용품"),
+        _r("SALE", "5", "니콜라토이 What The Dog Doing Slider", "생활/건강>수집품>게임>보드게임")])
+    asked = []
+
+    def sug(p):
+        q = p["title_ko"]
+        asked.append(q)
+        if "카드지갑" in q:
+            return {"id": "50000662", "name": "패션잡화>지갑>카드/명함지갑", "score": 0.82, "coupang": "카드지갑"}
+        if "충전기" in q:
+            return {"id": "50004600", "name": "디지털/가전>휴대폰액세서리>휴대폰충전기>충전기", "score": 0.8, "coupang": "충전기"}
+        if "Backpack" in q:
+            return {"id": "50000644", "name": "패션잡화>여성가방>백팩", "score": 0.9, "coupang": "백팩"}
+        if "Slider" in q:
+            return {"id": "", "name": "", "candidates": [{"id": "50000221", "name": "디지털/가전>기타"}], "coupang": "피젯"}
+        return {"id": "", "name": "", "why": "쿠팡 예측이 카테고리 이름을 돌려주지 않았어요"}
+    assert CS.start("gocosmos")["ok"]
+    rec = DJ.get(CS.KEY.format("gocosmos"))
+    rec = CS._step(CS.KEY.format("gocosmos"), rec, time.time() + 5, suggest=sug)
+    DJ.save(CS.KEY.format("gocosmos"), rec)
+    assert asked[0] == "카드지갑 미니지갑 Contour Wallet"                                       # 브랜드 뺀 이름으로 물음
+    r = CS.result("gocosmos")
+    assert r["ok"] and r["verdicts"] == {"어긋남": 2, "맞음": 1, "못 정함": 1, "후보": 1}
+    by = {x["c"]: x for x in r["bad"]}
+    assert set(by) == {"1", "2"} and not by["1"]["fixable"] and not by["2"]["fixable"]          # 대분류 다름 → 수정 불가
+    assert r["groups"] == {"생활/건강 → 패션잡화": 1, "생활/건강 → 디지털/가전": 1}
+    assert by["2"]["when"] == "지금 가능" and len(r["sample"]) == 2
+    bad = CS.bad_channels("gocosmos")
+    assert set(bad) == {"1", "2"} and bad["1"]["want_root"] == "패션잡화"                         # 켤 목록 「카테고리 확인 필요」 재료
+
+
+import time  # noqa: E402

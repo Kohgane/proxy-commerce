@@ -24,7 +24,7 @@ logger = logging.getLogger(__name__)
 
 SNAP_PREFIX = "diag:snap:"
 NAMES = ("restarts", "sources", "relist", "reenrich", "stores", "item", "prevalidate", "jobs", "blacklist", "taobao", "ssaddr",
-         "sscat", "ssprod", "ssship", "ssmodel")
+         "sscat", "ssprod", "ssship", "ssmodel", "sscan")
 MAX_BYTES = 400_000
 
 #: 이름째 지우는 칸(대소문자 무시 · 부분 일치) — 주문·배송·개인 연락처
@@ -377,9 +377,26 @@ def _ssmodel(arg: str) -> Dict:
     return out
 
 
+def _sscan(arg: str) -> Dict:
+    """오너 12-01 감독 2 — 카테고리 전수(쿠팡 예측 다리 · 브랜드 뺀 상품명). 「store」 = 결과(없으면 시작) · 「store|start」 = 다시 시작."""
+    from src.services import ss_category_scan as CS
+    store, _, opt = str(arg or "chezgoga").partition("|")
+    store = store.strip() or "chezgoga"
+    r = CS.result(store)
+    if opt.strip() == "start" or (not r.get("ok") and r.get("state") in ("없음", "failed", None)):
+        st = CS.start(store, force=(opt.strip() == "start"))
+        return {"started": st, "result": {k: v for k, v in r.items() if k != "bad"}}
+    if not r.get("ok"):
+        return r
+    keep = ("s", "c", "o", "n", "now", "sug_path", "sug_id", "mode", "score", "why", "fixable", "when", "q")
+    r["bad"] = [{k: x.get(k) for k in keep} for x in r["bad"][:400]]
+    r["sample"] = [{k: x.get(k) for k in keep} for x in r["sample"]]
+    return r
+
+
 _BUILDERS = {"restarts": _restarts, "sources": _sources, "relist": _relist, "reenrich": _reenrich, "stores": _stores,
              "item": _item, "prevalidate": _prevalidate, "jobs": _jobs, "blacklist": _blacklist_diag, "taobao": _taobao_diag,
-             "ssaddr": _ssaddr, "sscat": _sscat, "ssprod": _ssprod, "ssship": _ssship, "ssmodel": _ssmodel}
+             "ssaddr": _ssaddr, "sscat": _sscat, "ssprod": _ssprod, "ssship": _ssship, "ssmodel": _ssmodel, "sscan": _sscan}
 
 
 def build(name: str, arg: str = "") -> Dict:

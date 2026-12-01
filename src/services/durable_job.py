@@ -35,7 +35,7 @@ _KIND_MODULES = {"relist_build": "src.services.smartstore_relist", "relist_run":
                  "taobao_reenrich": "src.services.taobao_reenrich_batch", "bulk_collect": "src.api.extension_api",
                  "ocr_census": "src.services.ocr_compare_diag", "ncat_table": "src.dashboard.admin_views",
                  "ss_addr_census": "src.services.ss_address_audit",
-                 "ss_ship_switch": "src.services.ss_ship_switch"}
+                 "ss_ship_switch": "src.services.ss_ship_switch", "ss_cat_scan": "src.services.ss_category_scan"}
 _ME = f"{os.getenv('RENDER_INSTANCE_ID', 'local')}:{os.getpid()}"
 
 

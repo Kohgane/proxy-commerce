@@ -484,6 +484,12 @@ def _apply_census(store: str, judged: List[Dict], cr: Optional[Dict] = None, bad
         except Exception as exc:                                   # noqa: BLE001
             logger.warning("[재개 목록] 카테고리 전수 실패(계속): %s", exc)
             bad = {}
+        try:                                                       # 12-01 감독 2: 반려동물 말고 전부 — 쿠팡 예측 다리 전수의 확신한 어긋남도
+            from src.services import ss_category_scan as CS
+            for c, r in CS.bad_channels(store).items():
+                bad.setdefault(c, r)
+        except Exception as exc:                                   # noqa: BLE001
+            logger.warning("[재개 목록] 카테고리 전수(다리) 못 읽음(계속): %s", exc)
     oid = (cr.get("overseas_ids") or [""])[0] if len(cr.get("overseas_ids") or []) == 1 else ""
     for x in judged:
         t = by_origin.get(x.get("origin_no")) or {}
