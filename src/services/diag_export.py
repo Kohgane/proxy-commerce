@@ -403,9 +403,28 @@ def _relgap(arg: str) -> Dict:
     """오너 12-01 감독 4 — 원가 못 찾은 줄 전부(원본 주소 없음 · 쿠팡 미러 · 이름 일치) — 관리 코드·이름·원가 출처·소싱처 호스트만(읽기만).
     갈래별 건수는 CC가 볼트 장부와 대조해 낸다(쿠팡 미러가 어느 장부에서 왜 빠졌나 · 접두별 공식몰)."""
     from urllib.parse import urlparse
+    from collections import Counter
     from src.services import smartstore_relist as SR
-    store = (arg or "chezgoga").strip()
+    store, _, opt = (arg or "chezgoga").strip().partition("|")
+    store = store or "chezgoga"
     rows = SR.plan(store).get("rows") or []
+    if opt == "sum":                                                     # 셰고가는 줄 전부가 읽기 한도(240KB)를 넘는다 — 건수만
+        def pre(c):
+            c = str(c or "")
+            if c.startswith("CP-"):
+                return "CP"
+            if re.match(r"^[0-9a-f]{24}$", c):
+                return "24자리 16진"
+            if re.match(r"^B0[A-Z0-9]{8}$", c):
+                return "ASIN"
+            return c.split("-")[0][:10].upper() or "(없음)"
+        out = {"store": store, "plan_at": SR.plan(store).get("at")}
+        for k in ("no_source", "mirror", "cost_name_only"):
+            rs = [x for x in rows if k in (x.get("exclude") or [])]
+            out[k] = {"n": len(rs), "prefix": dict(Counter(pre(x.get("seller_code")) for x in rs).most_common(20)),
+                      "host": dict(Counter(urlparse(str(x.get("src_url") or "")).netloc or "(없음)" for x in rs).most_common(12)),
+                      "also": dict(Counter(e for x in rs for e in (x.get("exclude") or []) if e != k).most_common(8))}
+        return out
     want = ("no_source", "mirror", "cost_name_only")
     out = {k: [] for k in want}
     for x in rows:
