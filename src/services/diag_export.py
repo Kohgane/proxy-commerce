@@ -24,7 +24,7 @@ logger = logging.getLogger(__name__)
 
 SNAP_PREFIX = "diag:snap:"
 NAMES = ("restarts", "sources", "relist", "reenrich", "stores", "item", "prevalidate", "jobs", "blacklist", "taobao", "ssaddr",
-         "sscat", "ssprod", "ssship")
+         "sscat", "ssprod", "ssship", "ssmodel")
 MAX_BYTES = 400_000
 
 #: 이름째 지우는 칸(대소문자 무시 · 부분 일치) — 주문·배송·개인 연락처
@@ -329,9 +329,57 @@ def _ssship(arg: str) -> Dict:
             "locked": SW.locked(store), "run": {k: v for k, v in SW.run_state(store).items() if k not in ("targets", "done", "prev_done")}}
 
 
+def _ssmodel(arg: str) -> Dict:
+    """오너 12-01 감독 2·3 — 쇼핑 검색 API 대신 쓸 길 확인(읽기만): 커머스 카탈로그 `GET /v1/product-models`를 상품명으로.
+    `arg` = 「store|상품명」. 파라미터 이름이 문서에 안 보여 몇 가지로 불러 보고 상태·응답 앞부분·카테고리 칸만 돌려준다.
+    + 앱 키로 쇼핑 검색 `openapi.naver.com/v1/search/shop.json` 한 번(상태·오류 코드만 · 키 값 0)."""
+    import json as _json
+    from src.services import ss_address_audit as A
+    store, _, q = str(arg or "").partition("|")
+    store, q = (store or "chezgoga").strip(), (q or "").strip()
+    if q.startswith("c:"):                                             # 진단 인자는 ASCII만 — 채널 번호로 받아 이름은 집계 줄에서
+        hit = next((t for t in A.census_rows(store).get("rows") or [] if str(t.get("c")) == q[2:]), {})
+        q = str(hit.get("n") or "")
+    q = (q or "TRAYVAX wallet")[:60]
+    up = A._up(store)
+    out = {"store": store, "query": q, "models": []}
+    from urllib.parse import urlencode
+    for params in ({"name": q}, {"modelName": q}, {"keyword": q}, {"query": q}):
+        res = up._api_request("GET", "/v1/product-models?" + urlencode({**params, "size": 5}))
+        err = A._err(res)
+        body = res if isinstance(res, dict) else {}
+        items = body.get("contents") or body.get("simpleProductModels") or body.get("productModels") or []
+        out["models"].append({"param": list(params)[0], "error": err[:300] if err else "", "keys": sorted(body.keys())[:12],
+                              "n": len(items) if isinstance(items, list) else None,
+                              "head": [{k: v for k, v in (it or {}).items() if k in ("id", "name", "wholeCategoryId", "wholeCategoryName",
+                                       "categoryId", "lowestPrice", "lowPrice", "price", "brandName", "manufacturerName")}
+                                       for it in (items or [])[:3] if isinstance(it, dict)]})
+    import os
+    import requests
+    key = (os.getenv("NAVER_SEARCH_CLIENT_ID") or "").strip()
+    sec = (os.getenv("NAVER_SEARCH_CLIENT_SECRET") or "").strip()
+    if not key:
+        out["shop"] = {"error": "NAVER_SEARCH_CLIENT_ID 없음(앱 환경)"}
+    else:
+        try:
+            r = requests.get("https://openapi.naver.com/v1/search/shop.json", params={"query": q, "display": 3}, timeout=12,
+                             headers={"X-Naver-Client-Id": key, "X-Naver-Client-Secret": sec})
+            j = {}
+            try:
+                j = r.json()
+            except Exception:                                          # noqa: BLE001
+                pass
+            out["shop"] = {"http": r.status_code, "errorCode": j.get("errorCode"), "errorMessage": str(j.get("errorMessage") or "")[:120],
+                           "total": j.get("total"), "head": [{k: it.get(k) for k in ("category1", "category2", "category3", "lprice")}
+                                                             for it in (j.get("items") or [])[:3]]}
+        except Exception as exc:                                       # noqa: BLE001
+            out["shop"] = {"error": f"{type(exc).__name__}: {str(exc)[:120]}"}
+    return out
+
+
 _BUILDERS = {"restarts": _restarts, "sources": _sources, "relist": _relist, "reenrich": _reenrich, "stores": _stores,
              "item": _item, "prevalidate": _prevalidate, "jobs": _jobs, "blacklist": _blacklist_diag, "taobao": _taobao_diag,
-             "ssaddr": _ssaddr, "sscat": _sscat, "ssprod": _ssprod, "ssship": _ssship}
+             "ssaddr": _ssaddr, "sscat": _sscat, "ssprod": _ssprod, "ssship": _ssship, "ssmodel": _ssmodel}
 
 
 def build(name: str, arg: str = "") -> Dict:
