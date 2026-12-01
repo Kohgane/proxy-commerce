@@ -54,7 +54,13 @@ def test_resolve_accepts_prefix_sku_name_url():
     c = D.resolve(iid[:8])[0]
     assert c["sku"] == "913382613725" and c["title"].startswith("VRSUK") and c["collected_at"]
     assert D.resolve("없는상품명xyz") == [] and D.resolve("a") == []
-    assert D.resolve(iid[:4]) == []                                         # 너무 짧은 ID 조각은 ID로 안 찾는다
+    # 너무 짧은 ID 조각은 ID로 안 찾는다. 단 그 4자가 SKU·상품명·URL에도 들어 있으면 그쪽으로 찾히는 게 맞다 —
+    #   12-01 CI: 무작위 ID 「3725efb86301」의 앞 4자 「3725」가 SKU 913382613725 안에 있어 1건이 나왔다(뒤섞인 실패).
+    hay = "913382613725 VRSUK 리클라이너 오일 왁스 가죽 https://detail.tmall.com/item.htm?id=913382613725".lower()
+    if iid[:4].lower() not in hay:
+        assert D.resolve(iid[:4]) == []
+    else:
+        assert [c["id"] for c in D.resolve(iid[:4])] == [iid]                 # ID가 아니라 SKU·이름·URL로 찾힌 것
 
 
 def test_start_does_not_say_started_when_item_missing(monkeypatch):
