@@ -54,6 +54,9 @@ _STATE_KEY = "imgko_auto:global"
 _CN_RE = re.compile(r"(^|\.)(taobao|tmall|1688)\.com$")
 
 _WORKER = {"thread": None, "lock": threading.Lock()}
+#: 12-01: 줄이 여럿이면 A줄의 20번째 실패로 멈추는 사이 B줄이 이미 한 장을 보내 21장이 됐다(스위트 한 번 빨강).
+#: 보내기 전에 「지금까지 실패 + 지금 보내는 중」이 상한 아래일 때만 보낸다 — 상한이 정확히 20장이 되게.
+_GATE = {"lock": threading.Lock(), "inflight": 0}
 
 
 # ── 규칙 ──────────────────────────────────────────────────────────────────────
@@ -457,11 +460,20 @@ def _drain(max_pages: int = 10_000) -> int:
             return n
         # Y11-C: 「오늘 n/상한」은 **텐센트에 실제로 보낸 수**다 — 세는 곳은 `translate_image`(PictureWithoutText도 1회 ·
         #   OCR 「한자 0」·스페이서·예산 건너뜀은 0회). 예전엔 줄에서 꺼낼 때마다 셌다(보내지 않은 장도).
+        with _GATE["lock"]:
+            if pause_state().get("paused") or q.failed_since(_since_resume()) + _GATE["inflight"] >= FAIL_PAUSE_AT:
+                q.requeue(job["id"])              # 보내지 않았다 — 멈춤이거나, 보내는 중인 장이 다 실패하면 상한에 닿는다
+                return n
+            _GATE["inflight"] += 1
         try:
-            status_, reason = _translate_job(job)
-        except Exception as exc:                   # pragma: no cover
-            status_, reason = "failed", f"{type(exc).__name__}: {exc}"
-        q.finish(job["id"], status_, reason)
+            try:
+                status_, reason = _translate_job(job)
+            except Exception as exc:                   # pragma: no cover
+                status_, reason = "failed", f"{type(exc).__name__}: {exc}"
+            q.finish(job["id"], status_, reason)
+        finally:
+            with _GATE["lock"]:
+                _GATE["inflight"] -= 1
         n += 1
         if status_ == "failed" and q.failed_since(_since_resume()) >= FAIL_PAUSE_AT:
             pause(f"번역 실패 {FAIL_PAUSE_AT}장 누적 — 원인을 확인한 뒤 「재개」를 눌러 주세요(마지막 사유: {reason[:80]})")

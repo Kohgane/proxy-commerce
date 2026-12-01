@@ -216,3 +216,24 @@ def test_build_plan_fills_audit_no_suggestion_from_scan_and_says_why_left(state)
     why = {r["channel_no"]: r["none_why"] for r in p["none"]}
     assert set(why) == {"2", "3", "4"}
     assert "고르지 못함" in why["2"] and "지금 카테고리와 같음" in why["3"] and "전수에 이 줄 없음" in why["4"]
+
+
+def test_image_translate_lane_does_not_send_when_inflight_could_reach_pause_cap(monkeypatch):
+    """12-01 스위트 빨강(21 ≠ 20): 다른 줄이 보내는 중인 장이 실패하면 상한에 닿는 순간엔 이 줄은 보내지 않고 대기로 되돌린다."""
+    from src.services import image_translate_auto as A
+
+    class Q:
+        requeued, sent = [], []
+        def lease_next(self): return {"id": "j1"}
+        def requeue(self, i): self.requeued.append(i)
+        def failed_since(self, _): return A.FAIL_PAUSE_AT - 1
+        def day_count(self, _): return 0
+        def finish(self, *a): pass
+    q = Q()
+    monkeypatch.setattr(A, "_q", lambda: q)
+    monkeypatch.setattr(A, "pause_state", lambda: {})
+    monkeypatch.setattr(A, "_translate_job", lambda job: q.sent.append(job) or ("failed", "x"))
+    from src.services import workers as W
+    monkeypatch.setattr(W, "lease", lambda name: True)
+    monkeypatch.setitem(A._GATE, "inflight", 1)                    # 다른 줄이 한 장 보내는 중
+    assert A._drain(5) == 0 and q.requeued == ["j1"] and q.sent == []
