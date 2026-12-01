@@ -608,3 +608,18 @@ def test_src_live2_reads_each_shop_in_the_market_of_its_ledger_currency(monkeypa
     seen.clear()
     assert m.main(["chezgoga", "--dry", "--fresh", "--market", "none"]) == 0      # --fresh = 오늘 읽은 줄도 다시
     assert seen["us.example.com"] == {""}
+
+
+def test_name_photo_match_is_used_like_code_match(state, monkeypatch):
+    """오너 12-01 감독 4: 이름으로 찾은 공식몰 상품의 대표 사진이 우리 대표 사진과 지각 해시로 맞으면 「이름+사진 일치(공식몰)」 —
+    원가를 쓰고(확인 필요로 빼지 않음) 현재가 확인으로 본다. 이름만 맞은 줄은 그대로 「원가 이름 일치 — 확인 필요」."""
+    SR = _env(monkeypatch)
+    from src.services import relist_ledger as RL
+    RL.load_part("chezgoga", 1, 1, "name_match", [{"code": "CP-15000000001", "cost": "40", "currency": "USD"}])
+    RL.load_part("chezgoga", 1, 1, "name_photo_match", [{"code": "CP-15000000002", "cost": "40", "currency": "USD", "updated": "2026-12-01"}])
+    up = _mirrors(monkeypatch, [("이름만 맞은 지갑", "CP-15000000001"), ("사진까지 맞은 지갑", "CP-15000000002")])
+    p = SR.build("chezgoga", up=up, size_of=_size)
+    by = {x["channel_no"]: x for x in p["rows"]}
+    assert by["30000"]["exclude"] == ["cost_name_only"]
+    assert "cost_name_only" not in by["30001"]["exclude"] and by["30001"]["cost_src"] == "이름+사진 일치(공식몰)"
+    assert by["30001"]["cost_live"] is True and not by["30001"]["cost_note"]

@@ -415,7 +415,9 @@ def _relgap(arg: str) -> Dict:
                 out[k].append({"c": x.get("channel_no"), "o": x.get("origin_no"), "k": x.get("seller_code"), "n": str(x.get("name") or "")[:70],
                                "cost": x.get("cost"), "cur": x.get("currency"), "src": x.get("cost_src"),
                                "host": urlparse(str(x.get("src_url") or "")).netloc, "cat": str(x.get("category") or "")[:40],
-                               "detail": [d for d in (x.get("exclude_detail") or []) if d][:2]})
+                               "detail": [d for d in (x.get("exclude_detail") or []) if d][:2],
+                               # 12-01 감독 4: 이름 일치 줄 사진 대조용(우리 대표 사진 · 이름으로 찾은 공식몰 상품 주소) — 볼트 파일에만
+                               **({"rep": str(x.get("rep_image") or ""), "url": str(x.get("src_url") or "")} if k == "cost_name_only" else {})})
     return {"store": store, "plan_at": SR.plan(store).get("at"), "n": {k: len(v) for k, v in out.items()}, **out}
 
 
