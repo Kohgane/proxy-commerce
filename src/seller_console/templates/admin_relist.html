@@ -43,6 +43,15 @@
              margin: 0 0 var(--space-3); }
   .rl-halt strong { font-family: var(--font-display); display: block; margin-bottom: var(--space-1); }
   .rl-halt code { display: block; white-space: pre-wrap; overflow-wrap: anywhere; font-size: .8rem; color: var(--text-muted, var(--muted)); margin-top: var(--space-1); }
+  .rl-probe { padding: var(--space-3); border-left: 3px solid var(--teal); background: var(--surface); border-radius: var(--radius); margin: var(--space-2) 0; }
+  .rl-probe strong { font-family: var(--font-display); display: block; margin-bottom: var(--space-1); }
+  .rl-probe code { display: block; white-space: pre-wrap; overflow-wrap: anywhere; font-size: .8rem; color: var(--text-muted, var(--muted)); margin: var(--space-1) 0; }
+  .rl-six div, .rl-lines div { font-size: .85rem; line-height: 1.6; overflow-wrap: anywhere; }
+  .rl-lines { margin: var(--space-2) 0; }
+  .rl-k { color: var(--text-muted, var(--muted)); }
+  .rl-v { white-space: nowrap; }
+  .rl-ok { color: var(--teal); font-weight: 600; }
+  .rl-flag { color: var(--warn); font-weight: 600; white-space: nowrap; }
   .rl-sticky { position: sticky; bottom: 0; background: var(--surface); padding: var(--space-2) 0; border-top: 1px solid var(--border); }
 </style>
 <div class="rl-wrap" data-role="relist" data-store="{{ d.store }}">
@@ -105,23 +114,38 @@
   </section>
 
   {% set sp = d.ship or {} %}{% set sr = d.ship_run or {} %}
+  {% macro six(v) %}{% if v is none %}없음{% elif v is sameas true %}true{% elif v is sameas false %}false{% elif v is number and 1000 <= v < 10000000 %}{{ '{:,}'.format(v|int) }}{% else %}{{ v }}{% endif %}{% endmacro %}
+  {% set lab = d.ship_label or {} %}{% set sw_o = (d.ship_switched or [])|map(attribute='origin_no')|list %}
+  {% set rest = (sp.targets or [])|rejectattr('origin_no', 'in', sw_o)|list %}{% set pr = sp.probe or {} %}
+  {% set probe_ok = pr.ok and pr.plan_at == sp.at %}
   <section class="rl-card" data-role="rl-ship" id="rl-ship"><h2>해외 출고지로 맞추기 — 판매중 상품</h2>
-    <p class="rl-sub">판매중인데 국내 출고지인 줄을 이 스토어 해외 출고지로 바꿔요(반품·교환지는 그대로). 국내 재고·국내 발송 상품은 빼고 그대로 둬요. 1건 먼저 보내고 실패면 멈춰요 · 같은 사유 연속 5건이면 멈춰요.</p>
+    <p class="rl-sub">판매중인데 국내 출고지인 줄을 이 스토어 <strong>기존 해외 출고지 상품과 같게</strong> 바꿔요 — 출고지와 배송 칸 5개(배송 방법·택배사·반품비·교환비·통관 판매 칸). 맞출 값은 코드가 아니라 이 스토어 해외 출고지 상품에서 가장 많은 값이에요. 반품·교환지는 그대로 · 국내 재고·국내 발송 상품은 빼요. <strong>1건 먼저 보내고 다시 읽어 6칸이 들어갔는지 대조</strong>한 뒤에만 나머지가 열려요.</p>
     {% if sr.halt %}<div class="rl-halt" role="alert" data-role="rl-ship-halt"><strong>{{ sr.halt_why }}</strong>{{ sr.halt_line }}<div class="rl-sub">{{ sr.tally }}</div><code>네이버 응답 원문: {{ sr.halt_raw }}</code></div>{% endif %}
     {% if sp.ok %}<p data-role="rl-ship-n"><strong>해외 출고지로 맞추기 {{ sp.n }}건</strong> → {{ sp.after }} 「{{ sp.after_name }}」 · 국내 발송 — 유지 {{ sp.keep_n }}건 <span class="rl-sub">(목록 {{ (sp.at or '')[:16]|replace('T', ' ') }} UTC · 출고지 집계 {{ (sp.census_at or '')[:16]|replace('T', ' ') }})</span></p>
-    <table class="rl-t"><thead><tr><th>상품</th><th>출고지 전 → 후</th></tr></thead><tbody>
-      {% for x in (sp.targets or [])[:20] %}<tr data-role="rl-ship-row"><td>{{ x.name }}<div class="rl-sub">{{ x.channel_no }}</div></td><td>{{ x.before }} 「{{ (sp.before_names or {}).get(x.before, '') }}」 → {{ x.after }} 「{{ sp.after_name }}」</td></tr>{% endfor %}
+    {% set pf = sp.profile or {} %}
+    <div class="rl-lines" data-role="rl-ship-want"><div class="rl-sub">맞출 값 — 근거: 이 스토어 해외 출고지 상품 {{ pf.n }}건에서 가장 많은 값</div>
+      {% for k, v in (sp.want or {}).items() %}<div><span class="rl-k">{{ lab.get(k, k) }}</span> <strong class="rl-v">{{ six(v) }}</strong> <span class="rl-sub">{% if k == 'shippingAddressId' %}(주소록 해외 출고지){% else %}({% for x in (pf.dist or {}).get(k, []) %}<span class="rl-v">{{ six(x[0]) }} {{ x[1] }}건</span>{% if not loop.last %} · {% endif %}{% endfor %}){% endif %}</span>{% if k != 'shippingAddressId' and not (pf.unanimous or {}).get(k) %} <span class="rl-flag">갈림 — 최빈값</span>{% endif %}</div>{% endfor %}
+    </div>
+    <table class="rl-t"><thead><tr><th>상품</th><th>6칸 전 → 후</th></tr></thead><tbody>
+      {% for x in rest[:20] %}<tr data-role="rl-ship-row"><td>{{ x.name }}<div class="rl-sub">{{ x.channel_no }}</div></td><td class="rl-six">{% for k, v in (sp.want or {}).items() %}<div><span class="rl-k">{{ lab.get(k, k) }}</span> <span class="rl-v">{{ six((x.before6 or {}).get(k)) }}</span> → <strong class="rl-v">{{ six(v) }}</strong></div>{% endfor %}</td></tr>{% endfor %}
       {% for x in (sp.keep or [])[:10] %}<tr data-role="rl-ship-keep"><td>{{ x.name }}<div class="rl-sub">{{ x.channel_no }}</div></td><td class="rl-sub">{{ x.keep_why }}</td></tr>{% endfor %}
-    </tbody></table>{% if sp.n > 20 %}<p class="rl-sub">앞 20건만 보여요 — 전체는 원문(JSON).</p>{% endif %}
+    </tbody></table>{% if rest|length > 20 %}<p class="rl-sub">앞 20건만 보여요 — 전체는 원문(JSON).</p>{% endif %}
+    {% if pr %}<div class="rl-probe" data-role="rl-ship-probe-result"><strong>{% if probe_ok %}1건 시험 통과 — 6칸이 실제로 들어갔어요{% elif pr.plan_at != sp.at %}지난 목록의 1건 시험이에요 — 이 목록으로 다시 1건{% else %}1건 시험 — 6칸이 다 들어가지 않았어요(나머지 안 열림){% endif %}</strong>
+      <div class="rl-sub">{{ pr.name }} · {{ pr.channel_no }} · {{ (pr.at or '')[:16]|replace('T', ' ') }} UTC</div>
+      <code>네이버 응답 원문: {{ pr.naver or pr.raw }}</code>
+      {% if (pr.verify or {}).rows %}<div class="rl-lines" data-role="rl-ship-verify"><div class="rl-sub">다시 읽어 대조 — 보낸 값 / 다시 읽은 값</div>
+        {% for r in pr.verify.rows %}<div><span class="rl-k">{{ r.label }}</span> <span class="rl-v">{{ six(r.want) }}</span> / <span class="rl-v">{{ six(r.got) }}</span> {% if r.same %}<span class="rl-ok">맞음</span>{% else %}<span class="rl-flag">다름</span>{% endif %}</div>{% endfor %}
+      </div>{% endif %}</div>{% endif %}
     {% else %}<p class="rl-sub" data-role="rl-ship-none">{{ sp.error or '아직 목록이 없어요 — 「맞추기 목록 만들기」(읽기만)' }}</p>{% endif %}
     <button type="button" class="btn btn-ghost rl-btn" data-role="rl-ship-plan">맞추기 목록 만들기(읽기만 · 전송 0)</button>
     {% if d.can_run %}
-    <button type="button" class="btn btn-primary rl-btn" data-role="rl-ship-go" data-count="{{ sp.n or 0 }}" {% if not sp.n or sr.state == 'running' or au.locked %}disabled{% endif %}>{% if sr.state == 'running' %}도는 중 {{ (sr.done or [])|length }}/{{ sr.total }}{% elif au.locked %}잠김 — {{ au.line }}{% else %}해외 출고지로 맞추기 {{ sp.n or 0 }}건{% endif %}</button>
-    {% set rv = (sr.done or [])|selectattr('ok')|list %}
-    <button type="button" class="btn btn-ghost rl-btn" data-role="rl-ship-revert" data-count="{{ rv|length }}" {% if not rv or sr.revert or sr.state == 'running' or au.locked %}hidden{% endif %}>되돌리기 — 바꾼 {{ rv|length }}건을 원래 출고지로</button>
+    <button type="button" class="btn btn-primary rl-btn" data-role="rl-ship-probe" data-count="1" {% if not rest or sr.state == 'running' or au.locked or probe_ok %}disabled{% endif %}>{% if au.locked %}잠김 — {{ au.line }}{% elif probe_ok %}1건 시험 통과{% else %}1건만 보내 보기(6칸){% endif %}</button>
+    <button type="button" class="btn btn-primary rl-btn" data-role="rl-ship-go" data-count="{{ rest|length }}" {% if not rest or sr.state == 'running' or au.locked or not probe_ok %}disabled{% endif %}>{% if sr.state == 'running' %}도는 중 {{ (sr.done or [])|length }}/{{ sr.total }}{% elif not probe_ok %}나머지 — 1건 시험 통과 뒤에 열려요{% else %}나머지 {{ rest|length }}건 해외 출고지로{% endif %}</button>
+    {% set rv = d.ship_switched or [] %}
+    <button type="button" class="btn btn-ghost rl-btn" data-role="rl-ship-revert" data-count="{{ rv|length }}" {% if not rv or sr.state == 'running' or au.locked %}hidden{% endif %}>되돌리기 — 바꾼 {{ rv|length }}건 6칸 전부 원래 값으로</button>
     <button type="button" class="btn btn-ghost rl-btn" data-role="rl-ship-stop" {% if sr.state != 'running' %}hidden{% endif %}>멈춤</button>
     {% endif %}
-    <div class="rl-sub" data-role="rl-ship-state" aria-live="polite">{% if sr.state in ('done', 'stopped') %}지난 실행({{ '되돌리기' if sr.revert else '맞추기' }} · {{ '멈춤' if sr.state == 'stopped' else '끝' }}): {{ sr.tally }}{% endif %}</div>
+    <div class="rl-sub" data-role="rl-ship-state" aria-live="polite">{% if sr.state in ('done', 'stopped') %}지난 실행({{ '되돌리기' if sr.revert else ('1건 시험' if sr.probe else '맞추기') }} · {{ '멈춤' if sr.state == 'stopped' else '끝' }}): {{ sr.tally }}{% endif %}</div>
   </section>
 
   {% if on_rows %}
@@ -234,9 +258,12 @@
   }
   var sst = document.querySelector('[data-role=rl-ship-state]');
   var sgo = document.querySelector('[data-role=rl-ship-go]'), srv = document.querySelector('[data-role=rl-ship-revert]');
-  if (sgo) twoTap(sgo, sgo.getAttribute('data-count') + '건 해외 출고지로', '판매중 상품의 출고지를 해외 출고지로 바꿔요(1건 먼저) — 확인하고 한 번 더 눌러 주세요.',
+  var spr = document.querySelector('[data-role=rl-ship-probe]');
+  if (spr) twoTap(spr, '1건만 보내 보기', '판매중 상품 1건의 출고지·배송 칸 6개를 해외 출고지 상품과 같게 바꾸고, 다시 읽어 대조해요 — 확인하고 한 번 더 눌러 주세요.',
+                  function () { return {action: 'ship_probe', confirm: 1}; }, sst);
+  if (sgo) twoTap(sgo, sgo.getAttribute('data-count') + '건 해외 출고지로', '나머지 판매중 상품의 6칸을 바꿔요(같은 사유 5건 연속이면 멈춤) — 확인하고 한 번 더 눌러 주세요.',
                   function (b) { return {action: 'ship_run', confirm: Number(b.getAttribute('data-count'))}; }, sst);
-  if (srv) twoTap(srv, srv.getAttribute('data-count') + '건 되돌리기', '바꾼 줄을 원래 출고지로 돌려요 — 확인하고 한 번 더 눌러 주세요.',
+  if (srv) twoTap(srv, srv.getAttribute('data-count') + '건 되돌리기', '바꾼 줄의 6칸을 전부 원래 값으로 돌려요 — 확인하고 한 번 더 눌러 주세요.',
                   function (b) { return {action: 'ship_revert', confirm: Number(b.getAttribute('data-count'))}; }, sst);
   var spl = document.querySelector('[data-role=rl-ship-plan]');
   if (spl) spl.addEventListener('click', function () { spl.disabled = true; sst.textContent = '출고지 집계에서 목록 만드는 중(읽기만)…';
