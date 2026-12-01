@@ -105,13 +105,14 @@ def _prow(no, pct, *, live=True, exclude=("margin_low",), switch_to=""):
             "cost_src": "소싱처 실측", "cost_live": live, "exclude": list(exclude), "switch_to": switch_to}
 
 
-def test_price_candidates_only_live_margin_only_within_10pct_and_room():
+def test_price_candidates_only_live_margin_only_and_room():
+    """12-02 오후 감독 정정 ②: 10% 상한은 뺐다(30% 이하는 전부 · 그 위는 값 이상 검사) — 현재가·마진만 조건과 빈자리는 그대로."""
     from src.services import ss_price_relist as PR
     plan = {"at": "t", "room": 3, "on": 1, "rows": [_prow("1", 0.2), _prow("2", 9.9), _prow("3", 4.0), _prow("4", 10.1),
                                                      _prow("5", 1.0, live=False), _prow("6", 2.0, exclude=("margin_low", "dup_selling"))]}
     c = PR.candidates("gocosmos", plan=plan)
     assert [x["channel_no"] for x in c["rows"]] == ["c1", "c3"]                 # 빈자리 3 − 켤 목록 1 = 2건 · 인상 폭 작은 순
-    assert c["over_room"] == 1 and c["by_band"] == {"≤5%": 2, "5~10%": 0}
+    assert c["total"] == 4 and c["over_room"] == 2 and c["by_band"] == {"≤5%": 2}
 
 
 def test_price_go_raises_then_resumes_and_restores_price_when_resume_fails(state, monkeypatch):
@@ -194,15 +195,17 @@ def test_rereg_plan_only_sure_groups_zero_records_and_leaf(state, monkeypatch):
     p = RR.build_plan("chezgoga", catfix=cf, sales={"B": {"ss": 2, "cp": 0}})
     by = {r["channel_no"]: r for r in p["rows"]}
     assert set(by) == {"A", "B", "C", "M"} and by["A"]["group"] == "pet_nail" and by["B"]["group"] == "boardgame"
-    assert by["B"]["verdict"] == "기록 있음 — 그대로 둠"                                               # 판매 2
-    assert by["A"]["verdict"] == "리뷰·찜 못 읽음"                                                     # 0으로 치지 않음
-    assert by["M"]["to_id"] == "" and "반려용품 종류" in by["M"]["to_why"]
+    # 12-02 오후 감독 정정 ①: 리뷰·찜 0 확인 조건 뺌 — 리프 정한 줄은 판매·리뷰·찜과 상관없이 후보(표로만 보여 줌)
+    assert by["B"]["verdict"] == "다시 등록 후보" and by["B"]["sold_ss"] == 2
+    assert by["A"]["verdict"] == "다시 등록 후보" and by["A"]["reviews"] is None
+    assert by["M"]["verdict"] == "리프 못 정함" and by["M"]["to_id"] == "" and "반려용품 종류" in by["M"]["to_why"]
+    assert p["candidates"] == 3
     RR.load("chezgoga", "signals", [{"channel_no": c, "reviews": "0", "wish": "0"} for c in ("A", "C", "M")])
     RR.load("chezgoga", "leaf", [{"channel_no": "M", "leaf_id": "50014430", "leaf_path": "생활/건강>반려동물>쿠션/방석", "why": "Coperta = 담요"}])
     p = RR.build_plan("chezgoga", catfix=cf, sales={})
     by = {r["channel_no"]: r for r in p["rows"]}
     assert by["A"]["verdict"] == by["C"]["verdict"] == by["M"]["verdict"] == "다시 등록 후보" and by["M"]["to_id"] == "50014430"
-    assert p["candidates"] == 3
+    assert p["candidates"] == 4
 
 
 def test_rereg_clone_keeps_body_changes_category_price_ship_and_old_sale_row_suspended():
@@ -212,6 +215,8 @@ def test_rereg_clone_keeps_body_changes_category_price_ship_and_old_sale_row_sus
     class Up:
         def _api_request(self, m, path, data=None):
             calls.append((m, path, data))
+            if m == "GET" and "channel-products/8" in path:                  # 12-02 오후 감독 3: 새 줄을 다시 읽어 판매중 확인
+                return {"originProduct": {"statusType": "SALE"}, "smartstoreChannelProduct": {"channelProductDisplayStatusType": "ON"}}
             if m == "GET":
                 return {"originProduct": {"originProductNo": 1, "statusType": "SUSPENSION", "name": "N", "leafCategoryId": "999",
                                           "salePrice": 50000, "images": {"representativeImage": {"url": "https://shop-phinf/x.jpg"}},

@@ -37,7 +37,8 @@ _KIND_MODULES = {"relist_build": "src.services.smartstore_relist", "relist_run":
                  "ss_addr_census": "src.services.ss_address_audit",
                  "ss_ship_switch": "src.services.ss_ship_switch", "ss_cat_scan": "src.services.ss_category_scan",
                  "ss_cat_fix": "src.services.ss_category_fix", "ss_price_relist": "src.services.ss_price_relist",
-                 "ss_rereg": "src.services.ss_reregister"}
+                 "ss_rereg": "src.services.ss_reregister", "ss_sale_fix": "src.services.ss_sale_margin",
+                 "ss_rep_photo": "src.services.ss_rep_photo"}
 _ME = f"{os.getenv('RENDER_INSTANCE_ID', 'local')}:{os.getpid()}"
 
 

@@ -1,8 +1,10 @@
 """오너 12-02 감독 2 — 「값 올려 켜기」: 마진만 걸린 판매중지 줄을 **맞춘가로 값을 올리고 판매 재개**(한 묶음).
 
-  · 후보(시장가 검사 없이 가는 띠) = 목록(`smartstore_relist.plan`) 줄 중
-      현재가 확인(`cost_live`) · 뺄 사유가 「마진 하한 미만」 하나뿐 · 맞춘가 인상 폭 ≤ 10%.
-    10% 넘는 줄은 시장가 재료가 있을 때만(지금은 없음 — 대기함).
+  · 후보 = 목록(`smartstore_relist.plan`) 줄 중 현재가 확인(`cost_live`) · 뺄 사유가 「마진 하한 미만」 하나뿐.
+    12-02 오후 감독 2: 시장가 조건·10% 상한은 뺀다(재고 없는 구매대행 — 비싸서 안 팔리는 건 손해가 아니고 싸게 팔리는 게 손해).
+      인상 ≤ 30% = 전부 후보. 30% 넘는 줄은 **값이 틀렸을 가능성부터**: 실측 ÷ 장부 옛 원가(원화로) ≥ 1.5 · 변형 최고 원가로 판정한 줄 ·
+      실측 통화 ≠ 옛 장부 통화 → 「실측 가격 이상」(안 보냄 · 줄마다 사유). 이상 없으면 후보에 넣고 「인상 30%↑」 표시.
+    순서(빈자리보다 후보가 많을 때): 팔린 적 있는 줄 → 스토어 주제 → 인상 폭 작은 순.
   · 한 줄 = ① 판매가를 맞춘가로(`_modify_origin` — 조회한 몸통 위에 `salePrice` 한 칸) ② 판매 재개(`_resume_one` —
     판매 재개와 같은 함수 · 해외 출고지 6칸 맞추기 포함). ②가 실패하면 ①을 바로 원래 가격으로 되돌린다(값만 오른 판매중지 줄 안 남김).
   · 1건 먼저(실패면 멈춤) · 같은 사유 연속 5건 멈춤 · 빈자리(등록 한도) 안쪽만 · 권한 잠금이면 안 보냄.
@@ -22,7 +24,23 @@ logger = logging.getLogger(__name__)
 RUN_KEY = "ss_price_relist:run:{}"
 DONE_KEY = "ss_price_relist:done:{}"
 KIND = "ss_price_relist"
-MAX_PCT = 10.0                                                         # 12-02 감독 2: 시장가 없이 가는 띠
+MAX_PCT = 30.0                                                         # 12-02 오후 감독 2: 이 폭까지는 묻지 않고 후보
+ODD_RATIO = 1.5                                                        # 30% 넘는 줄 — 실측 ÷ 옛 장부 원가가 이 배 이상이면 「실측 가격 이상」
+
+
+def odd_reasons(x: Dict) -> List[str]:
+    """인상 30%↑ 줄이 값이 틀렸을 가능성 — 사유 목록(빈 목록 = 이상 없음)."""
+    out = []
+    r = x.get("price_ratio")
+    if r is not None and float(r) >= ODD_RATIO:
+        out.append(f"실측 ÷ 장부 옛 원가 {float(r):.2f}배")
+    via = str(x.get("cost_via") or "")
+    if "변형 모름" in via or "최고 원가" in via:
+        out.append("변형을 몰라 가장 비싼 변형 값으로 판정")
+    pc, c = str(x.get("prev_currency") or ""), str(x.get("currency") or "")
+    if pc and c and pc != c:
+        out.append(f"통화가 바뀜({pc} → {c})")
+    return out
 
 
 def _now() -> str:
@@ -35,25 +53,46 @@ def _st():
 
 
 def candidates(store: str, *, plan: Optional[Dict] = None) -> Dict:
-    """읽기만 — `{ok, at, n, room, rows[…], over_room, by_band}`. 인상 폭 작은 순 · 빈자리 넘는 줄은 `over_room`으로 따로."""
+    """읽기만 — `{ok, at, n, room_left, total, rows[…], over_room, odd[…], by_band}`. 순서 = 팔린 줄 → 스토어 주제 → 인상 폭 작은 순 ·
+    빈자리 넘는 줄은 `over_room`으로 따로."""
     from src.services import smartstore_relist as SR
     p = plan if plan is not None else SR.plan(store)
     rows = [x for x in p.get("rows") or [] if isinstance(x, dict)]
     done_o = {d.get("origin_no") for d in done_rows(store) if not d.get("reverted")}
-    c = [x for x in rows if x.get("cost_live") and list(x.get("exclude") or []) == ["margin_low"]
-         and x.get("fit_price") and x.get("fit_pct") is not None and float(x["fit_pct"]) <= MAX_PCT
-         and x.get("origin_no") not in done_o]
-    c.sort(key=lambda x: (float(x["fit_pct"]), str(x.get("channel_no"))))
+    base = [x for x in rows if x.get("cost_live") and list(x.get("exclude") or []) == ["margin_low"]
+            and x.get("fit_price") and x.get("fit_pct") is not None and x.get("origin_no") not in done_o]
+    c, odd = [], []
+    for x in base:
+        if float(x["fit_pct"]) <= MAX_PCT:
+            c.append(x)
+            continue
+        why = odd_reasons(x)
+        if why:
+            odd.append({**{k: x.get(k) for k in ("channel_no", "name", "sale_price", "fit_price", "fit_pct", "cost", "currency")},
+                        "why": " · ".join(why)})
+        else:
+            c.append(x)
+    c.sort(key=lambda x: (0 if (int(x.get("sold_ss") or 0) + int(x.get("sold_cp") or 0)) > 0 else 1,
+                          0 if x.get("tier") == 3 else 1, float(x["fit_pct"]), str(x.get("channel_no"))))
     room = p.get("room")
     room_n = max(0, int(room) - int(p.get("on") or 0)) if isinstance(room, int) else None   # 켤 목록이 먼저 빈자리를 쓴다
     keep = ("origin_no", "channel_no", "name", "sale_price", "fit_price", "fit_up", "fit_pct", "margin", "floor", "cost", "currency",
-            "cost_src", "switch_to")
-    pick = [{k: x.get(k) for k in keep} for x in c]
+            "cost_src", "switch_to", "tier", "sold_ss", "sold_cp")
+    pick = [{**{k: x.get(k) for k in keep}, "over30": float(x["fit_pct"]) > MAX_PCT} for x in c]
+    total = len(pick)
     over = pick[room_n:] if room_n is not None else []
     pick = pick[:room_n] if room_n is not None else pick
-    return {"ok": bool(p.get("rows") is not None), "at": p.get("at"), "store": store, "n": len(pick), "rows": pick,
-            "over_room": len(over), "room_left": room_n, "max_pct": MAX_PCT,
-            "by_band": {"≤5%": sum(1 for x in pick if float(x["fit_pct"]) <= 5), "5~10%": sum(1 for x in pick if float(x["fit_pct"]) > 5)}}
+
+    def band(v):
+        v = float(v)
+        return "≤5%" if v <= 5 else "5~10%" if v <= 10 else "10~15%" if v <= 15 else "15~30%" if v <= 30 else "30%↑"
+    by_band: Dict[str, int] = {}
+    for x in pick:
+        by_band[band(x["fit_pct"])] = by_band.get(band(x["fit_pct"]), 0) + 1
+    return {"ok": bool(p.get("rows") is not None), "at": p.get("at"), "store": store, "n": len(pick), "rows": pick, "total": total,
+            "over_room": len(over), "room_left": room_n, "max_pct": MAX_PCT, "odd": odd, "odd_n": len(odd), "by_band": by_band,
+            "sold_n": sum(1 for x in pick if (int(x.get("sold_ss") or 0) + int(x.get("sold_cp") or 0)) > 0),
+            "theme_n": sum(1 for x in pick if x.get("tier") == 3)}
 
 
 def done_rows(store: str) -> List[Dict]:
