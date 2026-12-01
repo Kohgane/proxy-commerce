@@ -124,7 +124,7 @@ def result(store: str, *, sample: int = 30, seed: int = 1201) -> Dict:
     return {"ok": True, "store": store, "at": st.get("finished_at"), "census_at": st.get("census_at"), "n": len(out),
             "verdicts": dict(Counter(r["verdict"] for r in out)), "groups": dict(groups.most_common()),
             "bad_n": len(bad), "bad_by_status": dict(Counter(r["s"] for r in bad)), "errors": st.get("errors", 0),
-            "bad": bad, "sample": smp, "none_why": dict(Counter(r["why"][:60] for r in out if r["verdict"] == "못 정함").most_common(8))}
+            "bad": bad, "sample": smp, "all": out, "none_why": dict(Counter(r["why"][:60] for r in out if r["verdict"] == "못 정함").most_common(8))}
 
 
 def bad_channels(store: str) -> Dict[str, Dict]:

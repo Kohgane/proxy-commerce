@@ -417,6 +417,7 @@ def _sscan(arg: str) -> Dict:
         return {"started": st, "result": {k: v for k, v in r.items() if k != "bad"}}
     if not r.get("ok"):
         return r
+    r.pop("all", None)                                             # 2천 줄 원문은 진단 한도(240KB)를 넘는다 — 묶음·어긋남만
     keep = ("s", "c", "o", "n", "now", "sug_path", "sug_id", "mode", "score", "why", "fixable", "when", "q")
     r["bad"] = [{k: x.get(k) for k in keep} for x in r["bad"][:400]]
     r["sample"] = [{k: x.get(k) for k in keep} for x in r["sample"]]

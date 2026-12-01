@@ -196,3 +196,23 @@ def test_fit_hist_bands_live_and_only_margin():
     assert h["unmeasured"] == {">30%": 1}
     assert h["only_margin"]["live"] == {"≤5%": 1, "10~15%": 1}
     assert h["only_margin"]["unmeasured"] == {">30%": 1}
+
+
+def test_build_plan_fills_audit_no_suggestion_from_scan_and_says_why_left(state):
+    """오너 12-01 감독 2: 반려 단서 「제안 못 함」 줄은 같은 줄의 쿠팡 예측 다리 답으로 채우고, 그래도 못 정한 줄은 줄마다 이유."""
+    from src.services import ss_category_fix as CF
+    pet = "생활/건강>반려동물>외출용품>리드줄"
+    audit = {"rows": [
+        {"channel_no": "1", "origin_no": "o1", "name": "A", "now": "생활/건강>주방용품>쟁반", "suggest_id": "", "suggest_why": "리프 모름", "when": "지금 가능"},
+        {"channel_no": "2", "origin_no": "o2", "name": "B", "now": "생활/건강>주방용품>쟁반", "suggest_id": "", "suggest_why": "리프 모름", "when": "지금 가능"},
+        {"channel_no": "3", "origin_no": "o3", "name": "C", "now": pet, "suggest_id": "", "suggest_why": "리프 모름", "when": "지금 가능"},
+        {"channel_no": "4", "origin_no": "o4", "name": "D", "now": pet, "suggest_id": "", "suggest_why": "리프 모름", "when": "지금 가능"}]}
+    scan = {"ok": True, "bad": [], "all": [
+        {"c": "1", "sug_id": "500", "sug_path": pet, "verdict": "맞음", "why": "쿠팡 예측 「목줄」"},
+        {"c": "2", "sug_id": "", "sug_path": "", "verdict": "못 정함", "why": "쿠팡 예측·네이버 다리가 고르지 못함"},
+        {"c": "3", "sug_id": "500", "sug_path": pet, "verdict": "맞음", "why": "같음"}]}
+    p = CF.build_plan("gocosmos", audit=audit, scan=scan)
+    assert p["fix_n"] == 1 and p["groups"][0]["to_id"] == "500" and p["groups"][0]["rows"][0]["src"] == "반려 단서 + 쿠팡 예측 다리"
+    why = {r["channel_no"]: r["none_why"] for r in p["none"]}
+    assert set(why) == {"2", "3", "4"}
+    assert "고르지 못함" in why["2"] and "지금 카테고리와 같음" in why["3"] and "전수에 이 줄 없음" in why["4"]
