@@ -1353,7 +1353,7 @@
             ((r.details || []).length > 1 ? '<ul data-role="m5-result-details">' + r.details.map(function (x) { return '<li>' + esc(x) + '</li>'; }).join('') + '</ul>' : '') +
             (r.hint ? '<div class="m5-note">' + esc(r.hint) + '</div>' : '') +
             (r.action_url ? '<div><a class="m5-fix" data-role="m5-result-action" href="' + esc(r.action_url) + '">' +
-              (r.action_label ? esc(r.action_label) : (['category_not_leaf', 'category_unset'].indexOf(r.error_code) >= 0 ? '카테고리 지정 →' : '고치러 가기')) +
+              (r.action_label ? esc(r.action_label) : (['category_not_leaf', 'category_unset', 'category_mismatch'].indexOf(r.error_code) >= 0 ? '카테고리 지정 →' : '고치러 가기')) +
               '</a></div>' : '')) + '</div>';
   }
   var sendCancel = {}, sentDone = false;

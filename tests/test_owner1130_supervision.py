@@ -386,3 +386,51 @@ def test_redirect_followed_with_same_cookie():
     m.COOKIE[0] = "localization=US; cart_currency=USD"
     r = m._get_follow("https://www.shop.com/cart.js", 15)
     assert r.json()["currency"] == "USD" and seen[1] == ("https://shop.com/cart.js", "localization=US; cart_currency=USD")
+
+
+# ── 3. 등록 쪽 — 같은 오매칭이 새로 나가지 않게 ──────────────────────────────────
+
+def test_registration_holds_pet_into_nail_art(monkeypatch):
+    """05-17 등록 119줄(반려 목줄 → 네일아트)과 같은 모양: 자동으로 정한 리프가 상품 갈래와 어긋나면 보내기 전에 보류."""
+    from src.uploaders import naver_categories as NC
+    leaves = {"50000403": "화장품/미용>네일케어>네일아트", "50015542": "생활/건강>반려동물>외출용품>목줄"}
+    monkeypatch.setattr(NC, "tree", lambda *a, **k: {"leaves": leaves, "parents": []})
+    auto = {}
+    monkeypatch.setattr(NC, "pick", lambda p: (auto.get("cid", ""), auto.get("src", "")))
+    pet = {"title": "Cloud7 Dog Collar Central Park Black Silver", "sku": "PT-CLOUD7-0072"}
+    auto.update(cid="50000403", src="coupang")
+    h = NC.hold(pet)
+    assert h and h["code"] == NC.REASON_MISMATCH == "category_mismatch" and "생활/건강>반려동물" in h["line"]
+    auto.update(cid="50000403", src="learned")
+    assert NC.hold(pet)["code"] == "category_mismatch"
+    auto.update(cid="50015542", src="coupang")
+    assert NC.hold(pet) is None                                                         # 제자리
+    auto.update(cid="50000403", src="manual")
+    assert NC.hold(pet) is None                                                         # 오너가 직접 고른 리프는 오너 뜻
+    auto.update(cid="50000403", src="coupang")
+    assert NC.hold({"title": "OPI Nail Lacquer Big Apple Red"}) is None                 # 단서 없으면 안 걸림
+    from src.seller_console.upload_dispatcher import UploadDispatcher
+    hs = UploadDispatcher.readiness_holds({**pet, "images": ["https://x/a.jpg"], "price": 100000}, "smartstore")
+    cat = [h for h in hs if h.get("fix") == "naver_category"]
+    assert cat and cat[0]["code"] == "category_mismatch"                                # 사전검증·등록 직전 게이트도 같은 보류
+
+
+def test_category_audit_production_false_positives_1201():
+    """12-01 운영 전수(sscat 두 스토어)에서 걸린 오탐을 그대로 — 동물 말 하나·분류기 갈래로는 안 건다. 진짜(TRAYVAX 목줄이 「쟁반」)는 건다."""
+    from src.services import ss_category_audit as CA
+    fp = [("Softears RSV-MK2 / RSV-MKII 5BA Drivers", "디지털/가전>음향가전>이어폰/이어셋>유선이어폰/이어셋"),       # tea 포함
+          ("펠로우 오푸스2 전동 커피그라인더 코니컬버 원두분쇄기 홈카페", "디지털/가전>주방가전>커피머신/메이커>원두분쇄기"),
+          ("누누 NouNou Tea Jug 저그 장줄리앙", "생활/건강>주방용품>주전자/티포트>티포트"),
+          ("바나나 먼지제거 롤러 귀여운 테이프클리너 고양이털 옷먼지 돌돌이 리필 가능", "생활/건강>청소용품>테이프클리너"),
+          ("stacked matsui DOGS Plush Coin Purse Flat 인테리어소품", "패션잡화>지갑>동전지갑"),
+          ("니콜라토이 What The Dog Doing Slider EDC 피젯토이", "생활/건강>수집품>게임>보드게임"),
+          ("BK BEAUTY BRUSHES 컨실러바이럴 Kitten Paw 페이스 브러시", "화장품/미용>베이스메이크업>컨실러"),
+          ("BLACK DOG 블랙 독 마자 포터블 스툴 야외 낚시 의자 캠핑 접이식 벤치", "스포츠/레저>캠핑>캠핑가구>캠핑의자")]
+    for name, cat in fp:
+        assert CA.mismatch(name, cat, "") is None, name
+    for name in ("트레이백스 TRAYVAX 강아지 리드줄 목줄 Essential Dog Collar", "트레이백스 TRAYVAX 강아지 리드줄 목줄 Kilo Niner Leash EDC"):
+        m = CA.mismatch(name, "생활/건강>주방용품>주방잡화>쟁반", "")
+        assert m and m["want_root"] == CA.PET_ROOT and "+" in m["why"], name
+    from src.uploaders import naver_categories as NC
+    assert NC  # 등록 보류도 같은 함수 — 커피 그라인더가 등록에서 막히지 않는다
+    assert CA.mismatch("펠로우 오푸스2 전동 커피그라인더", "디지털/가전>주방가전>커피머신/메이커>원두분쇄기", "") is None

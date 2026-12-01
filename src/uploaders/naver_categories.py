@@ -30,6 +30,8 @@ STATE_KEY = "naver_categories"
 TTL_SEC = 24 * 3600
 REASON_NOT_LEAF = "category_not_leaf"
 REASON_UNSET = "category_unset"
+#: 오너 11-30 감독 3 — 상품명·관리 코드가 뚜렷이 말하는 갈래와 다른 리프(반려 목줄 → 「화장품/미용>네일케어>네일아트」, 05-17 등록 119줄)
+REASON_MISMATCH = "category_mismatch"
 _MEM: Dict = {"at": 0.0, "data": None}
 _LOCK = threading.Lock()
 
@@ -708,6 +710,19 @@ def hold(product: dict, *, account: str = "") -> Optional[Dict[str, str]]:
     if st == "unknown_id":
         return {"code": REASON_NOT_LEAF,
                 "line": f"네이버 카테고리 {cid}가 네이버 목록에 없어요 — 카테고리를 다시 지정하세요(카테고리 지정 →)"}
+    if src != "manual":
+        # 오너 11-30 감독 3: 자동으로 정한 리프가 상품명·관리 코드의 뚜렷한 갈래와 어긋나면 보낸 뒤엔 못 고친다 — 보내기 전에 보류.
+        #   판정은 카테고리 전수(`ss_category_audit`)와 같은 함수 · 강한 단서만(애매하면 안 걸림) · 오너가 직접 고른 리프는 오너 뜻.
+        path = name_of(cid)
+        if path:
+            from src.services import ss_category_audit as _CA
+            p = product or {}
+            mm = _CA.mismatch(p.get("title") or p.get("title_ko") or "", path,
+                              str(p.get("seller_code") or p.get("sku") or ""))
+            if mm:
+                return {"code": REASON_MISMATCH,
+                        "line": f"네이버 카테고리 「{path}」가 상품과 안 맞아요({mm['why']} → 「{mm['want_root']}」 아래여야) — "
+                                f"카테고리를 다시 지정하세요(카테고리 지정 →)"}
     return None
 
 
