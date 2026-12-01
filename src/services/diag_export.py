@@ -544,11 +544,19 @@ def _ssrep(arg: str) -> Dict:
     return {"store": store, **RP.view(store), "bad": sorted(RP.bad_channels(store))}
 
 
+TB_PRESET = {"tosummer": ["观夏", "观夏 香薰", "To Summer 观夏"]}       # 12-02 오후 감독 5: To Summer(관샤 観夏) — 중국 향 브랜드
+
+
 def _tbsearch(arg: str) -> Dict:
     """오너 12-02 오후 감독 5 — 온바운드(万邦) 타오바오 **검색**으로 브랜드 공식 가게 찾기(To Summer 등 · 읽기만).
-    arg = 검색어(「|」로 여럿 · 최대 3) — 검색어마다 1번(온바운드 일일 한도 한 칸씩 · 막힘이면 안 부름). 제목·값·가게·상품번호만."""
+    arg = 검색어(「|」로 여럿 · 최대 3) — 검색어마다 1번(온바운드 일일 한도 한 칸씩 · 막힘이면 안 부름). 제목·값·가게·상품번호만.
+    볼트 읽기 길(diagro)은 인자를 ASCII로만 받는다 → 미리 정한 이름(`TB_PRESET`)이면 서버에서 한자 검색어로 바꾼다."""
     from src.collectors import taobao_provider_onebound as OB
-    qs = [q.strip() for q in str(arg or "").split("|") if q.strip()][:3]
+    qs = []
+    for q in str(arg or "").split("|"):
+        q = q.strip()
+        qs += TB_PRESET.get(q.lower(), [q] if q else [])
+    qs = qs[:3]
     if OB.keys_missing():
         return {"ok": False, "why": "온바운드 키 없음"}
     blk = OB.quota_block()

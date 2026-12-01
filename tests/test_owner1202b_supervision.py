@@ -339,3 +339,16 @@ def test_tbsearch_diag_counts_quota_and_keeps_only_item_fields(state, monkeypatc
     assert r["rows"][1]["why"] == "오늘 온바운드 한도 다 씀"                                         # 한도 넘으면 안 부름
     monkeypatch.setattr(OB, "quota_block", lambda now=None: {"code": "4013"})
     assert D._tbsearch("观夏")["ok"] is False
+
+
+def test_tbsearch_preset_turns_ascii_name_into_chinese_queries(state, monkeypatch):
+    from src.services import diag_export as D
+    from src.collectors import taobao_provider_onebound as OB
+    monkeypatch.setattr(OB, "keys_missing", lambda: [])
+    monkeypatch.setattr(OB, "quota_block", lambda now=None: {})
+    monkeypatch.setattr(OB, "_take", lambda manual=False: True)
+    monkeypatch.setattr(OB, "used_today", lambda: 0)
+    seen = []
+    monkeypatch.setattr(D, "_tb_transport", lambda: (lambda ep, p: seen.append(p["q"]) or (200, '{"items": {"item": []}}')))
+    D._tbsearch("tosummer")
+    assert seen == ["观夏", "观夏 香薰", "To Summer 观夏"]
