@@ -434,3 +434,33 @@ def test_category_audit_production_false_positives_1201():
     from src.uploaders import naver_categories as NC
     assert NC  # 등록 보류도 같은 함수 — 커피 그라인더가 등록에서 막히지 않는다
     assert CA.mismatch("펠로우 오푸스2 전동 커피그라인더", "디지털/가전>주방가전>커피머신/메이커>원두분쇄기", "") is None
+
+
+def test_relist_ship_split_label_follows_store_lock(state, monkeypatch):
+    """12-01 운영: 고코스모스(권한 있음 · 안 잠김)인데 「지금 0 · 권한 뒤 8」로 보였다(보내기 버튼은 8건 맞음). 안 잠긴 스토어는 「지금 N건」."""
+    from datetime import datetime, timezone
+    monkeypatch.setenv("SELLER_CONSOLE_AUTH", "0")
+    from src.order_webhook import app
+    import src.seller_console.views as V
+    from src.services import smartstore_relist as SR
+    monkeypatch.setattr(V, "_is_admin_user", lambda: True)
+    now = datetime.now(timezone.utc).isoformat(timespec="seconds")
+    rows = [{"action": "on", "channel_no": f"c{i}", "origin_no": f"o{i}", "name": "x", "exclude": [], "exclude_detail": [],
+             "ship": "domestic", "switch_to": "999", "modified": now[:10], "sale_price": 10000, "seller_code": "", "margin": 0.3,
+             "cost_note": "", "cost_src": "", "policy_price": None, "price_diff": None, "owner_ok": False, "our_reason": "", "raw": ""}
+            for i in range(8)]
+    plan = {"at": now, "total": 392, "read": 392, "on": 8, "skip": 0, "room": 29, "limit": 1000, "now_count": 971, "secs": 24.4,
+            "tiers": {"1": 0, "3": 4, "4": 4}, "by_reason": {}, "status_counts": {"SALE": 971, "SUSPENSION": 392}, "ledger_hit": 244,
+            "on_unmeasured": 8, "ours": 1, "mirrors": 0, "owner_ok": 0, "price_diff": 5, "photos_checked": 0, "complete": True,
+            "error": "", "on_now": 0, "on_after_auth": 8, "on_switch": 6, "census_note": "", "rows": rows}
+    monkeypatch.setattr(SR, "plan", lambda store: dict(plan))
+    c = app.test_client()
+    lock = {"locked": False}
+    monkeypatch.setattr(SR, "authority", lambda store: dict(lock))
+    h = c.get("/seller/admin/smartstore-relist?store=gocosmos", headers={"Accept": "text/html"}).get_data(as_text=True)
+    cell = h[h.index('data-role="rl-ship-split"'):][:400]
+    assert "지금 켤 수 있음 8건" in cell and "권한 뒤" not in cell and "6건은 국내 출고지" in cell
+    lock.update(locked=True, line="셰고가에 해외상품 판매권한이 없어요")
+    h = c.get("/seller/admin/smartstore-relist?store=chezgoga", headers={"Accept": "text/html"}).get_data(as_text=True)
+    cell = h[h.index('data-role="rl-ship-split"'):][:400]
+    assert "지금 켤 수 있음 0건" in cell and "권한 뒤 켤 수 있음 8건" in cell
