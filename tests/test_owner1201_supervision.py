@@ -1,0 +1,170 @@
+"""오너 12-01 감독 — 계약.
+
+2. 카테고리 판정에서 브랜드 칸을 뺀다 — 「트레이백스 TRAYVAX …」가 사전의 「트레이」에 걸려 「주방잡화>쟁반」(운영 12-01 블루호스트 확인).
+"""
+from __future__ import annotations
+
+
+def test_strip_brand_removes_brand_and_its_transliteration_only():
+    from src.uploaders.naver_categories import strip_brand as S
+    # 운영 이름 그대로(브랜드 칸 없이도 음역 짝이면 뺌)
+    assert S("트레이백스 TRAYVAX 카드지갑 미니지갑 Contour Wallet - Raw 해외직구") == "카드지갑 미니지갑 Contour Wallet - Raw 해외직구"
+    assert S("트레이백스 TRAYVAX The Merit Badge Hoodie 해외직구 정품") == "The Merit Badge Hoodie 해외직구 정품"
+    assert S("[해외직구] 트레이백스 TRAYVAX 벨트") == "[해외직구] 벨트"
+    # 브랜드 칸을 알면 그 낱말 + 바로 앞 한글 음역
+    assert S("가방 바론피그 BARON FIG Venture Backpack 해외직구 정품", "BARON FIG") == "가방 Venture Backpack 해외직구 정품"
+    assert S("토라스 Product 1 폰액세서리 충전기 해외직구 정품", "TORRAS") == "Product 1 폰액세서리 충전기 해외직구 정품"
+    # 지우면 안 되는 것 — 카테고리 낱말이 앞에 있음 · 소리가 다름 · 짧은 약어
+    assert S("카드지갑 TRAYVAX Contour") == "카드지갑 TRAYVAX Contour"
+    assert S("가방 바론피그 BARON FIG Venture Backpack") == "가방 바론피그 BARON FIG Venture Backpack"
+    assert S("강아지 LED 목줄") == "강아지 LED 목줄"
+    assert S("충전기 토라스 Product", "TORRAS") == "충전기 토라스 Product"
+
+
+def test_category_pick_and_bridge_use_name_without_brand(monkeypatch):
+    from src.uploaders import naver_categories as NC
+    from src.uploaders.naver_uploader import NaverSmartStoreUploader as SS
+    seen = []
+    monkeypatch.setattr(SS, "match_category", classmethod(lambda cls, title: seen.append(title) or ""))
+    monkeypatch.setattr(NC, "learned", lambda scope, title: "")
+    monkeypatch.setattr(NC, "suggest", lambda p: {"id": ""})
+    NC.pick({"title": "트레이백스 TRAYVAX 카드지갑 Contour Wallet"})
+    assert seen == ["카드지갑 Contour Wallet"]
+    name, _ = NC._predict_input({"title_ko": "토라스 Product 1 충전기", "brand": "TORRAS"})
+    assert name == "Product 1 충전기"
+
+
+import pytest  # noqa: E402
+from datetime import datetime, timezone  # noqa: E402
+
+
+@pytest.fixture
+def state(monkeypatch):
+    s = {}
+    import src.db.image_translate_queue_pg as st
+    monkeypatch.setattr(st, "state_get", lambda k: s.get(k))
+    monkeypatch.setattr(st, "state_set", lambda k, v: s.__setitem__(k, v))
+    return s
+
+
+BOOK = [{"id": "111", "name": "국내", "kind": "GENERAL", "overseas": False}, {"id": "999", "name": "해외", "kind": "RELEASE", "overseas": True}]
+
+
+def _census(state, store, rows):
+    from src.services import ss_address_audit as A
+    state[A.census_key(store)] = {"state": "done", "finished_at": datetime.now(timezone.utc).isoformat(), "book": BOOK, "targets": rows}
+
+
+def _r(s, c, n, g, sh="111"):
+    return {"s": s, "o": "o" + c, "c": c, "n": n, "k": "", "g": g, "sh": sh, "rt": "222", "dv": {}}
+
+
+def test_category_scan_uses_brandless_name_and_marks_unfixable_root_changes(state):
+    """12-01 운영 오매칭 그대로: TRAYVAX 지갑=쟁반(대분류 다름 → 수정 불가 · 다시 등록) · 토라스 충전기=보드게임 ·
+    다리가 후보만 내면 「후보」(빼지 않음) · 못 고르면 「못 정함 + 왜」 · 맞으면 「맞음」."""
+    from src.services import ss_category_scan as CS
+    from src.services import durable_job as DJ
+    _census(state, "gocosmos", [
+        _r("SALE", "1", "트레이백스 TRAYVAX 카드지갑 미니지갑 Contour Wallet", "생활/건강>주방용품>주방잡화>쟁반"),
+        _r("SALE", "2", "토라스 Product 1 폰액세서리 충전기", "생활/건강>수집품>게임>보드게임", sh="999"),
+        _r("SUSPENSION", "3", "가방 바론피그 BARON FIG Venture Backpack", "패션잡화>여성가방>백팩"),
+        _r("SALE", "4", "이상한 물건", "생활/건강>생활용품"),
+        _r("SALE", "5", "니콜라토이 What The Dog Doing Slider", "생활/건강>수집품>게임>보드게임")])
+    asked = []
+
+    def sug(p):
+        q = p["title_ko"]
+        asked.append(q)
+        if "카드지갑" in q:
+            return {"id": "50000662", "name": "패션잡화>지갑>카드/명함지갑", "score": 0.82, "coupang": "카드지갑"}
+        if "충전기" in q:
+            return {"id": "50004600", "name": "디지털/가전>휴대폰액세서리>휴대폰충전기>충전기", "score": 0.8, "coupang": "충전기"}
+        if "Backpack" in q:
+            return {"id": "50000644", "name": "패션잡화>여성가방>백팩", "score": 0.9, "coupang": "백팩"}
+        if "Slider" in q:
+            return {"id": "", "name": "", "candidates": [{"id": "50000221", "name": "디지털/가전>기타"}], "coupang": "피젯"}
+        return {"id": "", "name": "", "why": "쿠팡 예측이 카테고리 이름을 돌려주지 않았어요"}
+    assert CS.start("gocosmos")["ok"]
+    rec = DJ.get(CS.KEY.format("gocosmos"))
+    rec = CS._step(CS.KEY.format("gocosmos"), rec, time.time() + 5, suggest=sug)
+    DJ.save(CS.KEY.format("gocosmos"), rec)
+    assert asked[0] == "카드지갑 미니지갑 Contour Wallet"                                       # 브랜드 뺀 이름으로 물음
+    r = CS.result("gocosmos")
+    assert r["ok"] and r["verdicts"] == {"어긋남": 2, "맞음": 1, "못 정함": 1, "후보": 1}
+    by = {x["c"]: x for x in r["bad"]}
+    assert set(by) == {"1", "2"} and not by["1"]["fixable"] and not by["2"]["fixable"]          # 대분류 다름 → 수정 불가
+    assert r["groups"] == {"생활/건강 → 패션잡화": 1, "생활/건강 → 디지털/가전": 1}
+    assert by["2"]["when"] == "지금 가능" and len(r["sample"]) == 2
+    bad = CS.bad_channels("gocosmos")
+    assert set(bad) == {"1", "2"} and bad["1"]["want_root"] == "패션잡화"                         # 켤 목록 「카테고리 확인 필요」 재료
+
+
+import time  # noqa: E402
+
+
+def test_fit_price_meets_floor_with_same_formula_and_rounds_up_100(monkeypatch):
+    """12-01 감독 3: 마진 미달 줄 — 하한을 채우는 판매가 = 등록 판매가와 같은 식 → 100원 올림 → 그 값으로 다시 재면 하한 이상.
+    수수료율은 운영 값(margin_inputs commission_pct 15) — 없으면 가격을 안 낸다(짐작 금지)."""
+    monkeypatch.setenv("MARKET_COMMISSION_PCT_SMARTSTORE", "15")
+    from decimal import Decimal
+    from src.price import landed_cost_krw, net_margin_pct
+    from src.services import smartstore_relist as SR
+    mg = {"cost": 190.0, "currency": "USD", "margin": 12.0, "floor": 25.0}
+    f = SR._fit(mg, 480000)
+    assert f["fit_price"] % 100 == 0 and f["fit_up"] == f["fit_price"] - 480000 and f["fit_pct"] == round(f["fit_up"] / 480000 * 100, 1)
+    m = net_margin_pct(Decimal(f["fit_price"]), landed_cost_krw(Decimal("190"), "USD"), "smartstore")
+    assert float(m) >= 25.0 and float(net_margin_pct(Decimal(f["fit_price"] - 100), landed_cost_krw(Decimal("190"), "USD"), "smartstore")) < 25.0 + 0.1
+    assert SR._fit({**mg, "margin": 30.0}, 480000)["fit_price"] is None                       # 이미 하한 이상
+    assert SR._fit({**mg, "cost": None}, 480000)["fit_price"] is None                          # 원가 없음 — 지어내지 않음
+    monkeypatch.delenv("MARKET_COMMISSION_PCT_SMARTSTORE")
+    assert SR._fit(mg, 480000)["fit_price"] is None                                            # 수수료율 모르면 안 냄
+
+
+def test_category_fix_only_same_root_sends_by_group_first_fail_and_revert(state, monkeypatch):
+    """12-01 감독 2: 고칠 목록 = 같은 대분류만(TRAYVAX 목줄 쟁반→반려 리드줄) · 대분류 다른 줄은 「다시 등록해야 함」(버튼 없음) ·
+    묶음 단위 · 1건 먼저 실패면 멈춤 · 잠긴 스토어는 「지금 가능」 줄만 · 되돌리기 = 원래 리프."""
+    from src.services import ss_category_fix as CF
+    from src.services import smartstore_relist as SR
+    audit = {"rows": [
+        {"channel_no": "c1", "origin_no": "o1", "name": "TRAYVAX 강아지 리드줄", "status": "SALE", "now": "생활/건강>주방용품>주방잡화>쟁반",
+         "suggest_id": "50015781", "suggest_path": "생활/건강>반려동물>외출용품>리드줄", "why": "상품명 낱말", "when": "지금 가능"},
+        {"channel_no": "c2", "origin_no": "o2", "name": "TRAYVAX Kilo Leash", "status": "SALE", "now": "생활/건강>주방용품>주방잡화>쟁반",
+         "suggest_id": "50015781", "suggest_path": "생활/건강>반려동물>외출용품>리드줄", "why": "상품명 낱말", "when": "권한 뒤"},
+        {"channel_no": "c3", "origin_no": "o3", "name": "Cloud7 Dog Collar", "status": "SUSPENSION", "now": "화장품/미용>네일케어>네일아트",
+         "suggest_id": "50015542", "suggest_path": "생활/건강>반려동물>외출용품>목줄", "why": "관리 코드", "when": "권한 뒤"},
+        {"channel_no": "c4", "origin_no": "o4", "name": "MiaCara Parete", "status": "SUSPENSION", "now": "화장품/미용>네일케어>네일아트",
+         "suggest_id": "", "suggest_path": "", "suggest_why": "「생활/건강>반려동물」 아래 맞는 리프 낱말 없음 — 오너가 고름", "why": "관리 코드", "when": "권한 뒤"}]}
+    scan = {"ok": True, "bad": [{"c": "c5", "o": "o5", "n": "트레이백스 TRAYVAX 카드지갑", "s": "SALE", "now": "생활/건강>주방용품>주방잡화>쟁반",
+                                 "sug_id": "50000662", "sug_path": "패션잡화>지갑>카드/명함지갑", "why": "쿠팡 예측", "when": "지금 가능"}]}
+    p = CF.build_plan("gocosmos", audit=audit, scan=scan)
+    assert p["fix_n"] == 2 and p["redo_n"] == 2 and p["none_n"] == 1
+    assert p["redo_groups"] == {"화장품/미용 → 생활/건강": 1, "생활/건강 → 패션잡화": 1}
+    g = p["groups"][0]
+    assert g["n"] == 2 and g["now_n"] == 1 and g["to_id"] == "50015781"
+    from src.utils import bg_job
+    monkeypatch.setattr(bg_job, "start", lambda name, fn: (True, {}))
+    state[SR._RUN_KEY.format("gocosmos")] = {"state": "finished", "done": [{"channel_no": "x", "ok": False,
+                                                                           "raw": "NotValid.address.overseas.salesAuthority"}]}
+    assert CF.start("gocosmos", g["key"], 2, "o")["ok"] is False                                       # 잠김 → 지금 가능 1건만
+    calls = []
+
+    def bad(t):
+        calls.append(t)
+        return {"ok": False, "raw": "NotChangable.product.category.id 상품 등록 후 대분류는 변경할 수 없습니다."}
+    assert CF.start("gocosmos", g["key"], 1, "o", runner=bad)["ok"]
+
+    def drive():
+        rec = state[CF.RUN_KEY.format("gocosmos")]
+        while rec.get("state") == "running":
+            rec = CF._step(CF.RUN_KEY.format("gocosmos"), rec, time.time() + 5)
+        return rec
+    rec = drive()
+    assert rec["state"] == "done" and calls[0]["to"] == "50015781" and not CF.done_rows("gocosmos")
+    state.pop(SR._RUN_KEY.format("gocosmos"))                                                            # 권한 있는 스토어
+    ok = lambda t: {"ok": True, "before": "50004828"}                                                    # noqa: E731
+    assert CF.start("gocosmos", g["key"], 2, "o", runner=ok)["ok"]
+    assert drive()["tally"].startswith("2건 보냄 · 성공 2")
+    seen = []
+    assert CF.start("gocosmos", g["key"], 2, "o", revert=True, runner=lambda t: seen.append(t) or {"ok": True})["ok"]
+    drive()
+    assert [t["to"] for t in seen] == ["50004828", "50004828"] and all(d["reverted"] for d in CF.done_rows("gocosmos"))

@@ -148,9 +148,13 @@ def delivery_of(up, origin_no: str) -> Dict:
     flags = {_safe_key(k): v for k, v in di.items() if isinstance(v, bool)}
     flags.update({"claim." + _safe_key(k): v for k, v in cl.items() if isinstance(v, bool)})
     oa = ((op.get("detailAttribute") or {}).get("originAreaInfo") or {})
+    # 오너 12-01 감독 1: 해외 출고지로 맞출 때 같이 바꿀 배송 칸 5개 — 줄마다 남겨 스토어 해외 출고지 줄의 최빈값을 낸다(없는 칸은 None)
+    dv = {"deliveryType": di.get("deliveryType"), "deliveryCompany": di.get("deliveryCompany"),
+          "returnDeliveryFee": cl.get("returnDeliveryFee"), "exchangeDeliveryFee": cl.get("exchangeDeliveryFee"),
+          "businessCustomsClearanceSaleYn": di.get("businessCustomsClearanceSaleYn")}
     return {"origin_no": origin_no, "ship_id": str(cl.get("shippingAddressId") or ""), "return_id": str(cl.get("returnAddressId") or ""),
             "delivery_type": str(di.get("deliveryType") or ""), "attr_type": str(di.get("deliveryAttributeType") or ""),
-            "company": str(di.get("deliveryCompany") or ""), "flags": flags,
+            "company": str(di.get("deliveryCompany") or ""), "flags": flags, "dv": dv,
             "origin_area": str(oa.get("originAreaCode") or ""), "import": bool(oa.get("importer"))}
 
 
@@ -179,7 +183,7 @@ def start_census(store: str, *, by_uid: str = "", force: bool = False) -> Dict:
     if cur.get("state") == "running" and not force:
         return {"ok": True, "already": True}
     fresh = str(cur.get("finished_at") or "")[:10] == _now()[:10]
-    has_rows = any("sh" in t for t in (cur.get("targets") or [])[:5])     # 11-30: 줄마다 출고지를 남기기 전 판이면 다시
+    has_rows = any("sh" in t and "dv" in t for t in (cur.get("targets") or [])[:5])     # 11-30 출고지 · 12-01 배송 5칸 — 그 전 판이면 다시
     if cur.get("state") == "done" and not force and fresh and has_rows:
         return {"ok": True, "already": True, "done": True}
     rec = {"store": store, "phase": "list", "status_i": 0, "page_next": 1, "targets": [], "cursor": 0,
@@ -237,6 +241,7 @@ def _step(key: str, rec: Dict, deadline: float, *, up=None) -> Dict:
         else:
             k = f"{d.get('ship_id') or '없음'}|{d.get('return_id') or '없음'}"
             t["sh"], t["rt"] = d.get("ship_id") or "", d.get("return_id") or ""
+            t["dv"] = d.get("dv") or {}
         c[k] = int(c.get(k) or 0) + 1
         rec["cursor"] = i + 1
         rec["progress"] = {"n": i + 1, "total": len(tg), "label": f"출고지 집계 {i + 1:,}/{len(tg):,}"}

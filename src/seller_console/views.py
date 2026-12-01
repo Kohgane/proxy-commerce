@@ -5373,15 +5373,25 @@ def admin_smartstore_relist():
         if act == "stop":
             return jsonify({"ok": SR.stop(store)})
         # 오너 11-30 감독 8: 판매중 상품 해외 출고지로 맞추기 · 되돌리기(목록 만들기는 읽기만 · 실행은 오너 탭 두 번)
-        if act in ("ship_plan", "ship_run", "ship_revert", "ship_stop"):
+        if act in ("ship_plan", "ship_probe", "ship_run", "ship_revert", "ship_stop"):
             from src.services import ss_ship_switch as SW
             if act == "ship_plan":
                 out = SW.build_plan(store)
                 return jsonify({k: v for k, v in out.items() if k not in ("targets", "keep")}), (200 if out.get("ok") else 409)
             if act == "ship_stop":
                 return jsonify({"ok": SW.stop(store)})
+            # 12-01 감독 1: 「1건만 보내 보기」(ship_probe) → 다시 읽어 6칸 대조 통과해야 「나머지」(ship_run)가 열린다
             out = SW.start(store, int(body.get("confirm") or -1), by=str(session.get("email") or session.get("user_id") or ""),
-                           by_uid=_uid, revert=(act == "ship_revert"))
+                           by_uid=_uid, revert=(act == "ship_revert"), probe=(act == "ship_probe"))
+            return jsonify(out), (200 if out.get("ok") else 409)
+        # 오너 12-01 감독 2: 카테고리 고칠 목록(읽기만) · 묶음 단위 보내기(1건 먼저 · 같은 사유 5건 멈춤) · 되돌리기 — 같은 대분류만
+        if act in ("cat_plan", "cat_run", "cat_revert"):
+            from src.services import ss_category_fix as CF
+            if act == "cat_plan":
+                out = CF.build_plan(store)
+                return jsonify({k: v for k, v in out.items() if k in ("ok", "fix_n", "redo_n", "none_n", "scan_ok")}), 200
+            out = CF.start(store, str(body.get("group") or ""), int(body.get("confirm") or -1),
+                           by=str(session.get("email") or session.get("user_id") or ""), by_uid=_uid, revert=(act == "cat_revert"))
             return jsonify(out), (200 if out.get("ok") else 409)
         # 오너 11-27 11:51 ③①: 뺄 줄 골라 켤 목록으로(오너 확인) · 되돌리기 · 줄 하나 원가 넣기 — 목록만 고친다(마켓 전송 0)
         if act == "pick":
@@ -5413,6 +5423,11 @@ def admin_smartstore_relist():
             "build": SR.build_state(store), "why_zero": SR.why_zero(p), "auth": SR.authority(store),
             "age_days": SR._plan_age_days(p), "stale_days": SR.STALE_DAYS,
             "ship": __import__("src.services.ss_ship_switch", fromlist=["plan"]).plan(store),
+            "ship_switched": [d for d in __import__("src.services.ss_ship_switch", fromlist=["switched"]).switched(store) if not d.get("reverted")],
+            "ship_label": __import__("src.services.ss_ship_switch", fromlist=["LABEL"]).LABEL,
+            "catfix": __import__("src.services.ss_category_fix", fromlist=["plan"]).plan(store),
+            "catfix_run": __import__("src.services.ss_category_fix", fromlist=["run_state"]).run_state(store),
+            "catfix_done": [d for d in __import__("src.services.ss_category_fix", fromlist=["done_rows"]).done_rows(store) if not d.get("reverted")],
             "ship_run": __import__("src.services.ss_ship_switch", fromlist=["run_state"]).run_state(store),
             "policy_on": SR.policy_on(p.get("rows") or []),
             "ledger": __import__("src.services.relist_ledger", fromlist=["summary"]).summary(store)}

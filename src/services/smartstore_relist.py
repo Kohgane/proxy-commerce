@@ -450,10 +450,26 @@ def _judge_row(r: Dict, o: Optional[Dict], s: Dict, knife, brands, theme, L: Opt
             "src_url": str((o or {}).get("url") or (L or {}).get("url") or "")[:300],
             "owner_ok": bool(r.get("owner_ok")),
             "floor": mg["floor"], "policy_price": pp,
+            # 오너 12-01 감독 3: 마진 미달 줄 — 하한을 채우는 판매가(지금 손계산식 그대로 · 100원 올림) · 지금가 대비 인상 폭
+            **_fit(mg, sp),
             "price_diff": (pp is not None and sp > 0 and abs(pp - sp) / sp >= 0.01),
             "our_reason": "기록 없음" if not (ex.get("takedowns") or ex.get("risk_skip") or rej) else
                           (dict(why).get("ours_reject") or "기록 있음"),
             "photo_small": None, "tier": tier, "exclude": [k for k, _ in why], "exclude_detail": [d for _, d in why]}
+
+
+def _fit(mg: Dict, sale: int) -> Dict:
+    """마진 하한(`floor`)을 채우는 판매가 — `calc_sell_price`(등록 판매가와 같은 식: 관부가세·배송·수수료 포함) → 100원 올림.
+    원가가 없거나 마진이 이미 하한 이상이면 빈칸."""
+    if mg.get("cost") is None or mg.get("margin") is None or mg["margin"] >= mg["floor"] or sale <= 0:
+        return {"fit_price": None, "fit_up": None, "fit_pct": None}
+    try:
+        from src.price import calc_sell_price
+        fp = int(calc_sell_price(mg["cost"], mg["currency"], "smartstore", float(mg["floor"])))
+    except Exception:                                              # noqa: BLE001 — 못 내면 빈칸(지어내지 않음)
+        return {"fit_price": None, "fit_up": None, "fit_pct": None}
+    fp = -(-fp // 100) * 100
+    return {"fit_price": fp, "fit_up": fp - sale, "fit_pct": round((fp - sale) / sale * 100, 1)}
 
 
 _DUP_TAG = re.compile(r"\[[^\]]*\]|\([^)]*\)")
@@ -484,6 +500,12 @@ def _apply_census(store: str, judged: List[Dict], cr: Optional[Dict] = None, bad
         except Exception as exc:                                   # noqa: BLE001
             logger.warning("[재개 목록] 카테고리 전수 실패(계속): %s", exc)
             bad = {}
+        try:                                                       # 12-01 감독 2: 반려동물 말고 전부 — 쿠팡 예측 다리 전수의 확신한 어긋남도
+            from src.services import ss_category_scan as CS
+            for c, r in CS.bad_channels(store).items():
+                bad.setdefault(c, r)
+        except Exception as exc:                                   # noqa: BLE001
+            logger.warning("[재개 목록] 카테고리 전수(다리) 못 읽음(계속): %s", exc)
     oid = (cr.get("overseas_ids") or [""])[0] if len(cr.get("overseas_ids") or []) == 1 else ""
     for x in judged:
         t = by_origin.get(x.get("origin_no")) or {}
@@ -624,6 +646,10 @@ def _advance(store: str, rec: Dict, deadline: float, *, up, size_of, now_count=N
            "on": len(on_ids), "skip": len(rows) - len(on_ids), "by_reason": by_reason,
            "tiers": {str(t): sum(1 for x in rows if x["action"] == "on" and x["tier"] == t) for t in (1, 3, 4)},
            "price_diff": sum(1 for x in rows if x["action"] == "on" and x["price_diff"]),
+           # 오너 12-01 감독 3: 마진 미달 중 값 맞추면 켤 수 있는 줄(현재가 확인된 것만 — 옛 원가 줄은 실측 들어오면 다시)
+           "fit": {"n": sum(1 for x in rows if x.get("fit_price")),
+                   "live": sum(1 for x in rows if x.get("fit_price") and x.get("cost_live")),
+                   "unmeasured": sum(1 for x in rows if x.get("fit_price") and not x.get("cost_live"))},
            "on_unmeasured": sum(1 for x in rows if x["action"] == "on" and not x.get("cost_live")),   # 11-28 감독 2: 현재가 미확인으로 켜는 줄
            # 오너 11-30 감독 1: 잠금은 줄 단위 — 지금 켤 수 있음(국내 출고지 · 맞추기 없음) / 권한 뒤
            "on_now": sum(1 for x in rows if x["action"] == "on" and not needs_authority(x)),
@@ -976,11 +1002,14 @@ def _plan_age_days(p: Dict) -> Optional[float]:
         return None
 
 
-def _resume_one(up, origin_no: str, switch_to: str = "") -> Dict:
+def _resume_one(up, origin_no: str, switch_to: str = "", want: Optional[Dict] = None) -> Dict:
     if switch_to:
         # 오너 11-30 21:07·21:11: 국내 출고지 판매중지 줄은 해외 출고지로 맞춘 뒤 켠다(반품·교환지는 그대로)
+        #   12-01 감독 1: 출고지 id 하나가 아니라 6칸(그 스토어 기존 해외 출고지 줄 최빈값) — 출고지 맞추기와 같은 함수
         from src.services.ss_ship_switch import _switch_one
-        sw = _switch_one(up, origin_no, switch_to)
+        if not want:
+            return {"ok": False, "raw": "해외 출고지 6칸 기준이 없어요 — 「맞추기 목록 만들기」로 스토어 기준을 먼저 읽어야 해요"}
+        sw = _switch_one(up, origin_no, {**want, "shippingAddressId": switch_to})
         if not sw.get("ok"):
             return {"ok": False, "raw": "출고지 맞추기 실패 — " + str(sw.get("raw") or "")[:380]}
     res = up._api_request("PUT", f"/v1/products/origin-products/{origin_no}/change-status", data={"statusType": "SALE"})
@@ -1009,7 +1038,10 @@ def _run_step(key: str, rec: Dict, deadline: float, *, runner=None, up=None) -> 
             return _finish(store, cur, up)
         t = targets[len(done)]
         try:
-            r = (custom(t["origin_no"]) if custom else _resume_one(up, t["origin_no"], t.get("switch_to") or "")) or {}
+            if t.get("switch_to") and "want6" not in rec:
+                from src.services import ss_ship_switch as _SW
+                rec["want6"] = (_SW.profile(store) or {}).get("want") or {}
+            r = (custom(t["origin_no"]) if custom else _resume_one(up, t["origin_no"], t.get("switch_to") or "", rec.get("want6"))) or {}
         except Exception as exc:                                   # noqa: BLE001 — 한 건 실패가 나머지를 막지 않는다
             r = {"ok": False, "raw": f"{type(exc).__name__}: {str(exc)[:200]}"}
         cur = run_state(store)                                     # 보내는 사이 눌린 「멈춤」을 덮지 않게 다시 읽고 덧붙인다

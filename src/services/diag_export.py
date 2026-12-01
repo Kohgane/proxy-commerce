@@ -24,7 +24,7 @@ logger = logging.getLogger(__name__)
 
 SNAP_PREFIX = "diag:snap:"
 NAMES = ("restarts", "sources", "relist", "reenrich", "stores", "item", "prevalidate", "jobs", "blacklist", "taobao", "ssaddr",
-         "sscat", "ssprod", "ssship")
+         "sscat", "ssprod", "ssship", "ssmodel", "sscan", "relgap")
 MAX_BYTES = 400_000
 
 #: 이름째 지우는 칸(대소문자 무시 · 부분 일치) — 주문·배송·개인 연락처
@@ -132,8 +132,13 @@ def _relist(arg: str) -> Dict:
     keep3 = keep + ("cost_src", "cost_note", "policy_price", "seller_code", "vault_reason", "src_url", "owner_ok")
     ons = [x for x in rows if x.get("action") == "on"]
     on20 = [{f: x.get(f) for f in keep3} for x in rnd.sample(ons, min(20, len(ons)))]
+    # 오너 12-01 감독 3: 마진 미달 → 값 맞추면 켤 수 있는 줄(현재가 확인된 줄 먼저 · 인상 폭 작은 순)
+    fitf = ("channel_no", "name", "sale_price", "fit_price", "fit_up", "fit_pct", "margin", "floor", "cost", "currency", "cost_live",
+            "cost_src", "exclude")
+    fits = sorted([x for x in rows if x.get("fit_price")], key=lambda x: (not x.get("cost_live"), x.get("fit_pct") or 0))
+    fit_rows = [{f: x.get(f) for f in fitf} for x in fits[:80]]
     return {"store": store, "plan": {k: v for k, v in p.items() if k != "rows"}, "samples": samples,
-            "margin_inputs": mi, "on20": on20,
+            "margin_inputs": mi, "on20": on20, "fit_rows": fit_rows,
             "skip20": skip20, "brand_rows": brand_rows, "code_kinds": dict(kinds), "modified_top": mods,
             "why_zero": SR.why_zero(p),
             "on_head": [{f: x.get(f) for f in keep} for x in rows if x.get("action") == "on"][:20],
@@ -329,9 +334,94 @@ def _ssship(arg: str) -> Dict:
             "locked": SW.locked(store), "run": {k: v for k, v in SW.run_state(store).items() if k not in ("targets", "done", "prev_done")}}
 
 
+def _ssmodel(arg: str) -> Dict:
+    """오너 12-01 감독 2·3 — 쇼핑 검색 API 대신 쓸 길 확인(읽기만): 커머스 카탈로그 `GET /v1/product-models`를 상품명으로.
+    `arg` = 「store|상품명」. 파라미터 이름이 문서에 안 보여 몇 가지로 불러 보고 상태·응답 앞부분·카테고리 칸만 돌려준다.
+    + 앱 키로 쇼핑 검색 `openapi.naver.com/v1/search/shop.json` 한 번(상태·오류 코드만 · 키 값 0)."""
+    import json as _json
+    from src.services import ss_address_audit as A
+    store, _, q = str(arg or "").partition("|")
+    store, q = (store or "chezgoga").strip(), (q or "").strip()
+    if q.startswith("c:"):                                             # 진단 인자는 ASCII만 — 채널 번호로 받아 이름은 집계 줄에서
+        hit = next((t for t in A.census_rows(store).get("rows") or [] if str(t.get("c")) == q[2:]), {})
+        q = str(hit.get("n") or "")
+    q = (q or "TRAYVAX wallet")[:60]
+    up = A._up(store)
+    out = {"store": store, "query": q, "models": []}
+    from urllib.parse import urlencode
+    for params in ({"name": q}, {"modelName": q}, {"keyword": q}, {"query": q}):
+        res = up._api_request("GET", "/v1/product-models?" + urlencode({**params, "size": 5}))
+        err = A._err(res)
+        body = res if isinstance(res, dict) else {}
+        items = body.get("contents") or body.get("simpleProductModels") or body.get("productModels") or []
+        out["models"].append({"param": list(params)[0], "error": err[:300] if err else "", "keys": sorted(body.keys())[:12],
+                              "n": len(items) if isinstance(items, list) else None,
+                              "head": [{k: v for k, v in (it or {}).items() if k in ("id", "name", "wholeCategoryId", "wholeCategoryName",
+                                       "categoryId", "lowestPrice", "lowPrice", "price", "brandName", "manufacturerName")}
+                                       for it in (items or [])[:3] if isinstance(it, dict)]})
+    import os
+    import requests
+    key = (os.getenv("NAVER_SEARCH_CLIENT_ID") or "").strip()
+    sec = (os.getenv("NAVER_SEARCH_CLIENT_SECRET") or "").strip()
+    if not key:
+        out["shop"] = {"error": "NAVER_SEARCH_CLIENT_ID 없음(앱 환경)"}
+    else:
+        try:
+            r = requests.get("https://openapi.naver.com/v1/search/shop.json", params={"query": q, "display": 3}, timeout=12,
+                             headers={"X-Naver-Client-Id": key, "X-Naver-Client-Secret": sec})
+            j = {}
+            try:
+                j = r.json()
+            except Exception:                                          # noqa: BLE001
+                pass
+            out["shop"] = {"http": r.status_code, "errorCode": j.get("errorCode"), "errorMessage": str(j.get("errorMessage") or "")[:120],
+                           "total": j.get("total"), "head": [{k: it.get(k) for k in ("category1", "category2", "category3", "lprice")}
+                                                             for it in (j.get("items") or [])[:3]]}
+        except Exception as exc:                                       # noqa: BLE001
+            out["shop"] = {"error": f"{type(exc).__name__}: {str(exc)[:120]}"}
+    return out
+
+
+def _sscan(arg: str) -> Dict:
+    """오너 12-01 감독 2 — 카테고리 전수(쿠팡 예측 다리 · 브랜드 뺀 상품명). 「store」 = 결과(없으면 시작) · 「store|start」 = 다시 시작."""
+    from src.services import ss_category_scan as CS
+    store, _, opt = str(arg or "chezgoga").partition("|")
+    store = store.strip() or "chezgoga"
+    r = CS.result(store)
+    if opt.strip() == "start" or (not r.get("ok") and r.get("state") in ("없음", "failed", None)):
+        st = CS.start(store, force=(opt.strip() == "start"))
+        return {"started": st, "result": {k: v for k, v in r.items() if k != "bad"}}
+    if not r.get("ok"):
+        return r
+    keep = ("s", "c", "o", "n", "now", "sug_path", "sug_id", "mode", "score", "why", "fixable", "when", "q")
+    r["bad"] = [{k: x.get(k) for k in keep} for x in r["bad"][:400]]
+    r["sample"] = [{k: x.get(k) for k in keep} for x in r["sample"]]
+    return r
+
+
+def _relgap(arg: str) -> Dict:
+    """오너 12-01 감독 4 — 원가 못 찾은 줄 전부(원본 주소 없음 · 쿠팡 미러 · 이름 일치) — 관리 코드·이름·원가 출처·소싱처 호스트만(읽기만).
+    갈래별 건수는 CC가 볼트 장부와 대조해 낸다(쿠팡 미러가 어느 장부에서 왜 빠졌나 · 접두별 공식몰)."""
+    from urllib.parse import urlparse
+    from src.services import smartstore_relist as SR
+    store = (arg or "chezgoga").strip()
+    rows = SR.plan(store).get("rows") or []
+    want = ("no_source", "mirror", "cost_name_only")
+    out = {k: [] for k in want}
+    for x in rows:
+        ex = x.get("exclude") or []
+        for k in want:
+            if k in ex:
+                out[k].append({"c": x.get("channel_no"), "o": x.get("origin_no"), "k": x.get("seller_code"), "n": str(x.get("name") or "")[:70],
+                               "cost": x.get("cost"), "cur": x.get("currency"), "src": x.get("cost_src"),
+                               "host": urlparse(str(x.get("src_url") or "")).netloc, "cat": str(x.get("category") or "")[:40],
+                               "detail": [d for d in (x.get("exclude_detail") or []) if d][:2]})
+    return {"store": store, "plan_at": SR.plan(store).get("at"), "n": {k: len(v) for k, v in out.items()}, **out}
+
+
 _BUILDERS = {"restarts": _restarts, "sources": _sources, "relist": _relist, "reenrich": _reenrich, "stores": _stores,
              "item": _item, "prevalidate": _prevalidate, "jobs": _jobs, "blacklist": _blacklist_diag, "taobao": _taobao_diag,
-             "ssaddr": _ssaddr, "sscat": _sscat, "ssprod": _ssprod, "ssship": _ssship}
+             "ssaddr": _ssaddr, "sscat": _sscat, "ssprod": _ssprod, "ssship": _ssship, "ssmodel": _ssmodel, "sscan": _sscan, "relgap": _relgap}
 
 
 def build(name: str, arg: str = "") -> Dict:

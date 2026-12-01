@@ -34,8 +34,16 @@ def _census(state, store, rows):
     state[A.census_key(store)] = {"state": "done", "finished_at": datetime.now(timezone.utc).isoformat(), "book": BOOK, "targets": rows}
 
 
-def _t(s, o, c, n, sh, k="", g="생활/건강>생활용품"):
-    return {"s": s, "o": o, "c": c, "n": n, "k": k, "g": g, "sh": sh, "rt": "222"}
+#: 12-01 감독 1 — 운영 고코스모스 표본 그대로(해외 출고지 줄 5건 · 국내 5건 · 11-30 deliv 비교)
+OV_DV = {"deliveryType": "DIRECT", "deliveryCompany": None, "returnDeliveryFee": 50000, "exchangeDeliveryFee": 100000,
+         "businessCustomsClearanceSaleYn": False}
+DOM_DV = {"deliveryType": "DELIVERY", "deliveryCompany": "CJGLS", "returnDeliveryFee": 25000, "exchangeDeliveryFee": 50000,
+          "businessCustomsClearanceSaleYn": None}
+
+
+def _t(s, o, c, n, sh, k="", g="생활/건강>생활용품", dv=None):
+    return {"s": s, "o": o, "c": c, "n": n, "k": k, "g": g, "sh": sh, "rt": "222",
+            "dv": dict(dv if dv is not None else (OV_DV if sh == "999" else DOM_DV))}
 
 
 # ── 1. 줄 단위 잠금 · 중복 · 카테고리 ─────────────────────────────────────────
@@ -127,12 +135,19 @@ def test_gocosmos_runs_and_switches_domestic_rows_before_resuming(state, monkeyp
     monkeypatch.setattr(N, "NaverSmartStoreUploader", lambda account=None: up)
     from src.utils import bg_job
     monkeypatch.setattr(bg_job, "start", lambda name, fn: (True, {}))
+    from src.services import ss_ship_switch as SW
+    _census(state, "gocosmos", [_t("SALE", "o9", "c9", "해외", "999"), _t("SUSPENSION", "o8", "c8", "해외2", "999")])
+    assert SW.store_profile("gocosmos")["ok"]
     assert SR.start("gocosmos", 2, "o")["ok"]
     SR._run("gocosmos")
     mods = [c for c in up.calls if c[0] == "MOD"]
     assert len(mods) == 1 and mods[0][1] == "2"
-    cl = mods[0][2]["deliveryInfo"]["claimDeliveryInfo"]
-    assert cl["shippingAddressId"] == 999 and cl["returnAddressId"] == 222                    # 반품지는 그대로 · 출고지만
+    di = mods[0][2]["deliveryInfo"]
+    cl = di["claimDeliveryInfo"]
+    # 12-01 감독 1: 켤 때도 6칸 — 출고지 + 그 스토어 해외 출고지 줄 최빈값(반품지 id는 그대로)
+    assert cl["shippingAddressId"] == 999 and cl["returnAddressId"] == 222
+    assert cl["returnDeliveryFee"] == 50000 and cl["exchangeDeliveryFee"] == 100000
+    assert di["deliveryType"] == "DIRECT" and "deliveryCompany" not in di and di["businessCustomsClearanceSaleYn"] is False
     puts = [c for c in up.calls if c[0] == "PUT"]
     assert [p[1] for p in puts] == ["/v1/products/origin-products/1/change-status", "/v1/products/origin-products/2/change-status"]
 
@@ -252,56 +267,108 @@ def test_ship_switch_plan_keeps_domestic_stock(state):
     p = SW.build_plan("gocosmos")
     assert p["ok"] and [r["origin_no"] for r in p["targets"]] == ["o1"] and p["after"] == "999"
     assert p["keep"][0]["origin_no"] == "o2" and p["keep"][0]["keep_why"].startswith("국내 발송 — 유지")
+    # 6칸 기준 = 기존 해외 출고지 줄 최빈값(코드에 숫자 없음) · 줄마다 전 6칸
+    assert p["want"] == {"shippingAddressId": 999, **OV_DV}
+    assert p["targets"][0]["before6"] == {"shippingAddressId": 111, **DOM_DV}
 
 
-def test_ship_switch_locked_first_fail_and_revert(state, monkeypatch):
+def test_ship_profile_uses_store_overseas_rows_mode_and_shows_split(state):
+    """셰고가처럼 판매중 해외 줄이 없어도 판매중지 해외 줄이 표본 · 값이 갈리면 분포를 보이고 최빈값을 쓴다 · 표본 없으면 지어내지 않음."""
     from src.services import ss_ship_switch as SW
-    _census(state, "chezgoga", [_t("SALE", f"o{i}", f"c{i}", f"상품{i}", "111") for i in range(8)])
+    odd = dict(OV_DV, returnDeliveryFee=40000)
+    _census(state, "chezgoga", [_t("SUSPENSION", f"s{i}", f"c{i}", "x", "999") for i in range(4)] +
+            [_t("SUSPENSION", "s9", "c9", "x", "999", dv=odd), _t("SALE", "a1", "d1", "y", "111")])
+    pf = SW.store_profile("chezgoga")
+    assert pf["ok"] and pf["n"] == 5 and pf["by_status"] == {"SUSPENSION": 5}
+    assert pf["want"]["returnDeliveryFee"] == 50000 and pf["dist"]["returnDeliveryFee"] == [[50000, 4], [40000, 1]]
+    assert pf["unanimous"]["returnDeliveryFee"] is False and pf["unanimous"]["deliveryType"] is True
+    _census(state, "gocosmos", [_t("SALE", "a1", "d1", "y", "111")])
+    assert SW.store_profile("gocosmos")["ok"] is False                                                     # 해외 줄 없음 → 기준 없음
+
+
+class _Runner:
+    """가짜 보내기 — 6칸을 보낸 그대로 「다시 읽힘」. bad=True면 다시 읽었더니 택배사가 남아 있음."""
+    def __init__(self, ok=True, bad=False):
+        self.ok, self.bad, self.calls = ok, bad, []
+
+    def __call__(self, t):
+        self.calls.append(t)
+        if not self.ok:
+            return {"ok": False, "raw": AUTH}
+        return {"ok": True, "before": "111", "before6": {"shippingAddressId": 111, **DOM_DV}, "naver": '{"originProductNo": 1}'}
+
+    def verify(self, t):
+        got = dict(t["want"], deliveryCompany="CJGLS") if self.bad else dict(t["want"])
+        rows = [{"key": k, "label": k, "want": t["want"].get(k), "got": got.get(k), "same": t["want"].get(k) == got.get(k)} for k in got]
+        return {"ok": all(r["same"] for r in rows), "rows": rows}
+
+
+def _drive(state, SW, store):
+    rec = state[SW.RUN_KEY.format(store)]
+    while rec.get("state") == "running":
+        rec = SW._step(SW.RUN_KEY.format(store), rec, time.time() + 5)
+    return rec
+
+
+def test_ship_switch_probe_verify_opens_rest_and_revert_restores_six(state, monkeypatch):
+    from src.services import ss_ship_switch as SW
+    from src.services import smartstore_relist as SR
+    _census(state, "chezgoga", [_t("SALE", f"o{i}", f"c{i}", f"상품{i}", "111") for i in range(8)] +
+            [_t("SUSPENSION", "s1", "x1", "해외", "999")])
     SW.build_plan("chezgoga")
     _lock(state, "chezgoga")
-    r = SW.start("chezgoga", 8, "o")
+    r = SW.start("chezgoga", 1, "o", probe=True)
     assert r["ok"] is False and r["locked"] and "상품판매권한 신청" in r["error"]                          # 권한 잠금 그대로
-    from src.services import smartstore_relist as SR
     state.pop(SR._RUN_KEY.format("chezgoga"))
     from src.utils import bg_job
     monkeypatch.setattr(bg_job, "start", lambda name, fn: (True, {}))
-    assert SW.start("chezgoga", 8, "o", runner=lambda t: {"ok": False, "raw": AUTH})["ok"]
-    rec = state[SW.RUN_KEY.format("chezgoga")]
-    while rec.get("state") == "running":
-        rec = SW._step(SW.RUN_KEY.format("chezgoga"), rec, time.time() + 5)
-    assert rec["halt"] == "first_fail" and len(rec["done"]) == 1 and rec["tally"] == "1건 보냄 · 성공 0 · 실패 1 · 안 보냄 7"
-    calls = []
+    r = SW.start("chezgoga", 8, "o")
+    assert r["ok"] is False and r.get("need_probe")                                                         # 1건 시험 전엔 나머지 안 열림
+    assert SW.start("chezgoga", 1, "o", probe=True, runner=_Runner(bad=True))["ok"]
+    rec = _drive(state, SW, "chezgoga")
+    assert rec["halt"] == "verify_fail" and "deliveryCompany" in rec["halt_line"]                           # 다시 읽어 6칸 안 맞으면 멈춤
+    assert SW.plan("chezgoga")["probe"]["ok"] is False and SW.start("chezgoga", 7, "o").get("need_probe")
+    assert [d["origin_no"] for d in SW.switched("chezgoga")] == ["o0"]                                      # 보낸 1건은 바뀐 줄로 남음(되돌리기 대상)
+    run = _Runner()
+    assert SW.start("chezgoga", 1, "o", probe=True, runner=run)["ok"]                                       # 다음 1건(o1)로 다시 시험
+    rec = _drive(state, SW, "chezgoga")
+    pr = SW.plan("chezgoga")["probe"]
+    assert rec["state"] == "done" and pr["ok"] and pr["naver"] == '{"originProductNo": 1}' and pr["verify"]["ok"]
+    assert run.calls[0]["want"] == {"shippingAddressId": 999, **OV_DV}                                     # 보낸 것 = 6칸
+    assert run.calls[0]["origin_no"] == "o1"
+    assert SW.start("chezgoga", 6, "o", runner=run)["ok"]                                                   # 이제 나머지 6건(시험한 2건 빼고)
+    rec = _drive(state, SW, "chezgoga")
+    assert rec["state"] == "done" and len(run.calls) == 7 and len(SW.switched("chezgoga")) == 8
+    from src.services import ss_relist_watch as W
+    assert len(W.rows()) == 8                                                                               # 바꾼 줄 2시간 지켜보기
+    run.calls.clear()
+    assert SW.start("chezgoga", 8, "o", revert=True, runner=run)["ok"]
+    rec = _drive(state, SW, "chezgoga")
+    assert rec["revert"] and len(run.calls) == 8
+    assert all(t["want"] == {"shippingAddressId": 111, **DOM_DV} for t in run.calls)                         # 6칸 전부 원래 값으로
+    assert all(d.get("reverted") for d in SW.switched("chezgoga"))
 
-    def ok(t):
-        calls.append(t)
-        return {"ok": True, "before": "111"}
-    assert SW.start("chezgoga", 8, "o", runner=ok)["ok"]
-    rec = state[SW.RUN_KEY.format("chezgoga")]
-    while rec.get("state") == "running":
-        rec = SW._step(SW.RUN_KEY.format("chezgoga"), rec, time.time() + 5)
-    assert rec["state"] == "done" and all(t["to"] == "999" for t in calls)
-    calls.clear()
-    assert SW.start("chezgoga", 8, "o", revert=True, runner=ok)["ok"]
-    rec = state[SW.RUN_KEY.format("chezgoga")]
-    while rec.get("state") == "running":
-        rec = SW._step(SW.RUN_KEY.format("chezgoga"), rec, time.time() + 5)
-    assert rec["revert"] and len(calls) == 8 and all(t["to"] == "111" for t in calls)                      # 원래 출고지로
 
-
-def test_switch_one_changes_only_shipping_address():
+def test_switch_one_sets_six_and_keeps_other_fields():
     from src.services import ss_ship_switch as SW
 
     class Up:
         def _modify_origin(self, no, mutate):
-            op = {"deliveryInfo": {"deliveryType": "DELIVERY", "deliveryFee": {"baseFee": 0},
-                                   "claimDeliveryInfo": {"shippingAddressId": 111, "returnAddressId": 222, "returnDeliveryFee": 25000}}}
+            op = {"deliveryInfo": {"deliveryType": "DELIVERY", "deliveryCompany": "CJGLS", "deliveryFee": {"baseFee": 0},
+                                   "claimDeliveryInfo": {"shippingAddressId": 111, "returnAddressId": 222, "returnDeliveryFee": 25000,
+                                                         "exchangeDeliveryFee": 50000}}}
             self.change = mutate(op)
-            return {"success": True, "before": op}
+            return {"success": True, "before": op, "raw": {"originProductNo": 1}}
     up = Up()
-    assert SW._switch_one(up, "o1", "999") == {"ok": True, "raw": "", "before": "111"}
+    r = SW._switch_one(up, "o1", {"shippingAddressId": 999, **OV_DV})
+    assert r["ok"] and r["before"] == "111" and r["before6"] == {"shippingAddressId": 111, **DOM_DV} and '"originProductNo": 1' in r["naver"]
     di = up.change["deliveryInfo"]
-    assert di["claimDeliveryInfo"] == {"shippingAddressId": 999, "returnAddressId": 222, "returnDeliveryFee": 25000}
-    assert di["deliveryType"] == "DELIVERY" and di["deliveryFee"] == {"baseFee": 0} and list(up.change) == ["deliveryInfo"]
+    assert di["claimDeliveryInfo"] == {"shippingAddressId": 999, "returnAddressId": 222, "returnDeliveryFee": 50000, "exchangeDeliveryFee": 100000}
+    assert di["deliveryType"] == "DIRECT" and "deliveryCompany" not in di and di["businessCustomsClearanceSaleYn"] is False
+    assert di["deliveryFee"] == {"baseFee": 0} and list(up.change) == ["deliveryInfo"]                     # 다른 칸은 그대로
+    up2 = Up()
+    assert SW._switch_one(up2, "o1", "999")["ok"]                                                           # 옛 호출(출고지 하나)도 그대로
+    assert up2.change["deliveryInfo"]["deliveryType"] == "DELIVERY" and up2.change["deliveryInfo"]["claimDeliveryInfo"]["shippingAddressId"] == 999
 
 
 # ── 진단 ─────────────────────────────────────────────────────────────────────
@@ -464,3 +531,37 @@ def test_relist_ship_split_label_follows_store_lock(state, monkeypatch):
     h = c.get("/seller/admin/smartstore-relist?store=chezgoga", headers={"Accept": "text/html"}).get_data(as_text=True)
     cell = h[h.index('data-role="rl-ship-split"'):][:400]
     assert "지금 켤 수 있음 0건" in cell and "권한 뒤 켤 수 있음 8건" in cell
+
+
+def test_ship_card_six_fields_and_rest_opens_only_after_verified_probe(state, monkeypatch):
+    """12-01 감독 1 화면: 전→후 표에 6칸 · 맞출 값의 근거(분포) · 1건 시험 통과 전엔 「나머지」 잠김 · 통과하면 열리고 원문·대조표."""
+    monkeypatch.setenv("SELLER_CONSOLE_AUTH", "0")
+    from src.order_webhook import app
+    import src.seller_console.views as V
+    from src.services import ss_ship_switch as SW
+    monkeypatch.setattr(V, "_is_admin_user", lambda: True)
+    _census(state, "gocosmos", [_t("SALE", "o1", "c1", "Cloud7 Collar", "111"), _t("SALE", "o2", "c2", "TRAYVAX Wallet", "111"),
+                                _t("SALE", "o3", "c3", "해외", "999")])
+    p = SW.build_plan("gocosmos")
+    c = app.test_client()
+
+    def page():
+        h = c.get("/seller/admin/smartstore-relist?store=gocosmos", headers={"Accept": "text/html"}).get_data(as_text=True)
+        return h[h.index('data-role="rl-ship"'):h.index("</section>", h.index('data-role="rl-ship"'))]
+    h = page()
+    for word in ("출고지", "배송 방법", "택배사", "반품비", "교환비", "통관 판매 칸"):
+        assert word in h
+    import re as _re
+    flat = _re.sub(r"<[^>]+>", "", h)
+    assert "DELIVERY → DIRECT" in flat and "25,000 → 50,000" in flat and "CJGLS → 없음" in flat
+    go = h[h.index('data-role="rl-ship-go"'):][:300]
+    assert "disabled" in go and "1건 시험 통과 뒤에 열려요" in go
+    p["probe"] = {"ok": True, "plan_at": p["at"], "at": p["at"], "channel_no": "c1", "name": "Cloud7 Collar", "naver": '{"originProductNo": 1}',
+                  "verify": {"ok": True, "rows": [{"label": "반품비", "want": 50000, "got": 50000, "same": True}]}}
+    state[SW.PLAN_KEY.format("gocosmos")] = p
+    state[SW.DONE_KEY.format("gocosmos")] = {"rows": [{"origin_no": "o1", "before6": {"shippingAddressId": 111}}]}
+    h = page()
+    go = h[h.index('data-role="rl-ship-go"'):][:300]
+    assert "disabled" not in go.split(">")[0] and "나머지 1건" in go
+    assert "1건 시험 통과 — 6칸이 실제로 들어갔어요" in h and 'originProductNo' in h and "6칸 전부 원래 값으로" in h
+    assert "맞음" in h and 'data-role="rl-ship-verify"' in h

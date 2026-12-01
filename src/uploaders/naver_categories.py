@@ -365,6 +365,7 @@ def _predict_input(p: dict) -> Tuple[str, str]:
     name = (str(p.get("title_ko") or "").strip()
             or re.sub(r"^\s*\[[^\]]*\]\s*", "", str(p.get("title") or "")).strip())
     name = strip_gift(name) or name                # Y14 R2: 쿠팡 등록(`category_for`)과 같은 재료 — 증정품이 예측을 끌지 않게
+    name = strip_brand(name, str(p.get("brand") or p.get("brand_name") or "")) or name   # 12-01 감독 2: 브랜드 낱말이 카테고리로 먹지 않게
     raw = str(p.get("description_ko") or p.get("description") or p.get("description_html") or "")
     desc = re.sub(r"\s+", " ", re.sub(r"<[^>]+>", " ", raw)).strip()[:300]
     if _HANJA_KANA.search(desc):
@@ -642,6 +643,39 @@ def strip_gift(title: str) -> str:
     return re.sub(r"\s{2,}", " ", t).strip()
 
 
+#: 한글 첫소리 → 그 소리로 시작하는 로마자(브랜드 음역 짝 알아보기 — 「트레이백스 TRAYVAX」·「토라스 TORRAS」)
+_CHO_LATIN = {"ㄱ": "GK", "ㄲ": "GK", "ㄴ": "N", "ㄷ": "DT", "ㄸ": "DT", "ㄹ": "RL", "ㅁ": "M", "ㅂ": "BV", "ㅃ": "BP", "ㅅ": "SC",
+              "ㅆ": "S", "ㅇ": "AEIOUWY", "ㅈ": "JZG", "ㅉ": "JZ", "ㅊ": "C", "ㅋ": "KCQ", "ㅌ": "T", "ㅍ": "PF", "ㅎ": "H"}
+_CHO = "ㄱㄲㄴㄷㄸㄹㅁㅂㅃㅅㅆㅇㅈㅉㅊㅋㅌㅍㅎ"
+
+
+def _cho(ch: str) -> str:
+    o = ord(ch) - 0xAC00
+    return _CHO[o // 588] if 0 <= o < 11172 else ""
+
+
+def strip_brand(title: str, brand: str = "") -> str:
+    """오너 12-01 감독 2 — 카테고리 판정에서 **브랜드 칸을 뺀다**. 「트레이백스 TRAYVAX 카드지갑」이 정본 사전의 「트레이」에 걸려
+    「주방잡화>쟁반」이 됐다(블루호스트 nv_register CATMAP · 운영 12-01 확인). 브랜드를 알면 그 낱말과 바로 앞 한글 음역 한 낱말을 뺀다.
+    모르면 맨 앞 「한글 낱말 + 로마자 대문자 낱말(4자 이상)」이 같은 소리로 시작할 때만(음역 짝) 뺀다 — 「카드지갑 TRAYVAX」는 안 뺀다."""
+    t = str(title or "")
+    b = str(brand or "").strip()
+    if b and len(b) >= 2:
+        m = re.search(r"(?:(?<=\s)|^)(?:([가-힣]{2,})\s+)?" + re.escape(b) + r"(?![A-Za-z0-9])", t, re.I)
+        if m:
+            t = (t[:m.start()] + " " + t[m.end():])
+            return re.sub(r"\s{2,}", " ", t).strip() or str(title or "")
+        # 브랜드 로마자가 이름에 없고 맨 앞이 그 음역 한 낱말뿐(「토라스 Product 1 …」·브랜드 TORRAS) — 같은 소리로 시작할 때만
+        m = re.match(r"^\s*(?:\[[^\]]*\]\s*)?([가-힣]{2,})(?=\s)", t)
+        if m and b[0].upper() in _CHO_LATIN.get(_cho(m.group(1)[0]), ""):
+            t = t[:m.start(1)] + t[m.end(1):]
+            return re.sub(r"\s{2,}", " ", t).strip() or str(title or "")
+    m = re.match(r"^\s*(?:\[[^\]]*\]\s*)?([가-힣]{2,})\s+([A-Z][A-Z0-9&'.-]{3,})(?![a-z])", t)
+    if m and m.group(2)[0] in _CHO_LATIN.get(_cho(m.group(1)[0]), ""):
+        t = t[:m.start(1)] + t[m.end(2):]
+    return re.sub(r"\s{2,}", " ", t).strip() or str(title or "")
+
+
 def pick(product: dict) -> Tuple[str, str]:
     """`(leafCategoryId, 출처)` — 출처: manual(오너 지정) · learned(오너가 고른 기록) · pattern(정본 사전 매칭) ·
     coupang(쿠팡 예측 다리) · ""(못 정함). 등록·사전검증·카드가 **이 한 함수**로 정한다."""
@@ -655,11 +689,12 @@ def pick(product: dict) -> Tuple[str, str]:
         if fx and str(fx.get("after") or "") == manual:
             return manual, ("map" if fx.get("provider") == "map" else "ai")
         return manual, "manual"
+    brand = str(p.get("brand") or p.get("brand_name") or "")
     title = strip_gift(p.get("title_ko") or p.get("title") or "")
     hit = learned(scope_for(p), title)
     if hit:
         return hit, "learned"
-    hit = SS.match_category(strip_gift(p.get("title") or p.get("title_ko") or ""))
+    hit = SS.match_category(strip_brand(strip_gift(p.get("title") or p.get("title_ko") or ""), brand))
     if hit:
         return hit, "pattern"
     if p.get("naver_category_no_auto"):
