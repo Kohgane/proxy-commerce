@@ -5467,6 +5467,9 @@ def admin_smartstore_relist():
             "rep": __import__("src.services.ss_rep_photo", fromlist=["view"]).view(store),
             "policy_on": SR.policy_on(p.get("rows") or []),
             "ledger": __import__("src.services.relist_ledger", fromlist=["summary"]).summary(store)}
+    # 오너 12-03 감독 5: 맨 위 「오늘 누를 것」 — 권장 순서 · 앞 단계가 바꾼 빈자리 다시 계산 · 끝난 단계 접힘(읽기만)
+    from src.services import owner_today as _OT
+    data["today"] = _OT.steps(data, sale_done=__import__("src.services.ss_sale_margin", fromlist=["done_rows"]).done_rows(store))
     if not _wants_html():
         return jsonify({"ok": True, **data, "rows": (p.get("rows") or [])[:2000]})
     rows = p.get("rows") or []
@@ -5476,6 +5479,34 @@ def admin_smartstore_relist():
                            locked=SR.LOCKED, why=_why, skip_total=len(_skips),
                            on_rows=[x for x in rows if x.get("action") == "on"][:40],
                            skip_rows=_skips[:60])
+
+
+@bp.route("/admin/coupang-sale", methods=["GET", "POST"])
+def admin_coupang_sale():
+    """오너 12-03 감독 4 — 쿠팡 두 계정 판매중 값 맞추기(스마트스토어와 같은 틀 · 1건 먼저 · 5건 멈춤 · 되돌리기 · 오너 탭 두 번). 관리자만.
+    목록은 오라클 원가 판정이 큐로 넘긴다(읽기만). GET `?raw=1` JSON · POST `{action: cp_go|cp_revert|cp_stop, acc, confirm}`."""
+    if not _is_admin_user():
+        return jsonify({"ok": False, "error": "관리자만 볼 수 있어요."}), 403
+    from src.services import cp_sale_fix as CP
+    if request.method == "POST":
+        body = request.get_json(silent=True) or {}
+        act, acc = str(body.get("action") or ""), str(body.get("acc") or "")
+        if act == "cp_stop":
+            from src.services import durable_job as _DJ
+            rec = _DJ.get(CP.RUN_KEY.format(acc))
+            if rec.get("state") == "running":
+                rec["stop"] = True
+                _DJ.save(CP.RUN_KEY.format(acc), rec)
+            return jsonify({"ok": True})
+        if act in ("cp_go", "cp_revert"):
+            out = CP.start(acc, int(body.get("confirm") or -1), by=str(session.get("email") or session.get("user_id") or ""),
+                           by_uid=str(session.get("user_id") or ""), revert=(act == "cp_revert"))
+            return jsonify(out), (200 if out.get("ok") else 409)
+        return jsonify({"ok": False, "error": "알 수 없는 요청이에요."}), 400
+    data = {"accs": [CP.view(a) for a in CP.ACCOUNTS]}
+    if not _wants_html():
+        return jsonify({"ok": True, **data})
+    return render_template("admin_coupang_sale.html", d=data)
 
 
 @bp.get("/admin/diag/restarts")
@@ -15124,42 +15155,6 @@ def _persist_monitor_result(item_id: str, seller_id: str, item: dict, mon: dict)
         collect_history_store.update(item_id, seller_id=seller_id, extra_json=_json.dumps(extra, ensure_ascii=False))
     except Exception as exc:
         logger.warning("모니터 결과 저장 실패(%s): %s", item_id, exc)
-
-
-def run_auto_source_monitor(*, days: int = 14, max_items: int = 200, only_stale_hours: float = 6.0,
-                            seller_id: Optional[str] = None) -> dict:
-    """모든(또는 특정 셀러) 최근 수집 상품의 소싱처를 자동 재확인한다.
-
-    Render Cron(`/cron/sourcing-monitor`) 또는 페이지 자동확인에서 호출.
-    최근 확인분(only_stale_hours 이내)은 건너뛰어 과도한 스크래핑을 방지한다.
-    """
-    from . import collect_history_store
-    from datetime import datetime as _dt
-
-    items = collect_history_store.list_items(days=days, seller_id=seller_id)
-    checked = changed = skipped = 0
-    alerts: list[dict] = []
-    for it in items[:max_items]:
-        extra = _parse_history_extra(it)
-        mon = extra.get("monitor") or {}
-        last = mon.get("checked_at")
-        if last and only_stale_hours:
-            try:
-                age_h = (datetime.now(timezone.utc) - _dt.fromisoformat(last)).total_seconds() / 3600.0
-                if age_h < only_stale_hours:
-                    skipped += 1
-                    continue
-            except Exception:
-                pass
-        sid = str(it.get("seller_id") or "") or None
-        res = _check_source_change(it)
-        _persist_monitor_result(it.get("id"), sid, it, res)
-        checked += 1
-        if res.get("change") not in ("none", "unknown", None):
-            changed += 1
-            alerts.append({"id": it.get("id"), "title": it.get("title"), "summary": res.get("summary")})
-    return {"total": len(items), "checked": checked, "changed": changed,
-            "skipped": skipped, "alerts": alerts[:50]}
 
 
 @bp.get("/sourcing/monitor")

@@ -173,6 +173,16 @@ def _sales_index(ours: Dict[str, Dict]) -> Dict[str, Dict[str, int]]:
         out[ch] = {"ss": ss.get(ch, 0), "cp": cp}
     for ch, n in ss.items():
         out.setdefault(ch, {"ss": n, "cp": 0})
+    # 오너 12-03 감독 2: 스마트스토어 주문 기록(앱 · 05-17부터 채움 · 새 주문은 주문 알림 길에서) — 주문 표와 겹치면 큰 쪽
+    try:
+        from src.services import ss_orders as _so
+        from src.seller_console import smartstore_routing as _R
+        for _store in _R.STORES:
+            for ch, n in _so.sold_index(_store).items():
+                cur = out.setdefault(ch, {"ss": 0, "cp": 0})
+                cur["ss"] = max(int(cur.get("ss") or 0), int(n))
+    except Exception as exc:                                       # noqa: BLE001 — 못 읽으면 주문 표만
+        logger.warning("[판매 수] 스마트스토어 주문 기록 못 읽음: %s", exc)
     return out
 
 
@@ -454,6 +464,7 @@ def _judge_row(r: Dict, o: Optional[Dict], s: Dict, knife, brands, theme, L: Opt
             "price_ratio": price_ratio(L), "cost_via": str((L or {}).get("via") or "")[:60],
             "prev_currency": str((((L or {}).get("prev") or {}) if isinstance((L or {}).get("prev"), dict) else {}).get("currency") or ""),
             "src_url": str((o or {}).get("url") or (L or {}).get("url") or "")[:300],
+            "src_title": str((L or {}).get("title") or "")[:160],          # 12-03 감독 1: 실측 주소 상품명(묶음·세트 판정)
             "owner_ok": bool(r.get("owner_ok")),
             "floor": mg["floor"], "policy_price": pp,
             # 오너 12-01 감독 3: 마진 미달 줄 — 하한을 채우는 판매가(지금 손계산식 그대로 · 100원 올림) · 지금가 대비 인상 폭

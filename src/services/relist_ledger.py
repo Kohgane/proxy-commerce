@@ -8,7 +8,7 @@
 10분 틱이 `load_part`로 이 캐시(`relist:ledger:<store>`)에 합친다.
 
 한 줄에 싣는 것 = 상품번호(스스 채널 번호 또는 쿠팡 `CP-` 번호) · 원가 · 통화 · 소싱처 주소 · 갱신일 · 출처 · 볼트 사유
-(판매중지 때 그 작업이 남긴 사유) · 쿠팡 판매 건수. **그 밖의 칸은 버린다**(손님 정보·비밀값이 섞여 와도 저장 안 함).
+(판매중지 때 그 작업이 남긴 사유) · 쿠팡 판매 건수 · 소싱처 상품명(12-03 — 묶음·세트 판정). **그 밖의 칸은 버린다**(손님 정보·비밀값이 섞여 와도 저장 안 함).
 오너가 화면에서 넣은 원가는 출처 「오너 입력」으로 같은 캐시에 들어가고, 장부를 다시 받아도 덮이지 않는다.
 """
 from __future__ import annotations
@@ -35,7 +35,11 @@ SRC_KO = {"sourcing_map": "볼트 소싱맵", "sourcing_map_name": "볼트 소�
           # 오너 12-02 오후 감독 5: 관리 코드가 퍼센티 상품 id(24자리)인 줄 — 퍼센티가 적어 둔 원본 주소(가격 없음 · 원가는 실측으로)
           "percenty_src": "퍼센티 원본 주소",
           # 오너 12-02 오후 감독 5: 요시다카반 고정 정가 — 6월 멀티샵(PT Porter) 품번·엔화가(없으면 판매가 ÷ 9.5×1.10 역산) · 현재가 미확인
-          "porter_june": "포터 5월 정가(멀티샵)"}
+          "porter_june": "포터 5월 정가(멀티샵)",
+          # 오너 12-03 감독 1: 실측 주소의 상품명(값 맞추기 30%↑ 검증 — 묶음·세트 상품인지) · 원가 없음
+          "src_title": "소싱처 상품명",
+          # 오너 12-03 감독 6: 퍼센티 id가 11-23 내보내기에 없는 줄 — 같은 내보내기의 **상품명이 정규화해 같은** 줄의 원본 주소(가격 없음 · 원가는 실측으로)
+          "percenty_name": "퍼센티 원본 주소(이름 일치)"}
 #: 오너 11-27 15:18 0-3: 원가가 여럿이면 오너 입력 → 소싱처 실측(오늘 가격) → 그 밖 장부 순
 _SRC_RANK = {OWNER_SRC: 0, "소싱처 실측": 1, "품번 일치": 2, "이름+사진 일치": 2}   # 비교는 `_base_src`(괄호 앞)로
 _CUR = re.compile(r"^[A-Z]{3}$")
@@ -111,7 +115,7 @@ def clean_row(raw) -> Optional[Dict]:
     st = str(raw.get("src_state") or "").strip().lower()
     if st in ("ok", "soldout", "gone"):
         out["src_state"] = st
-    for k, n in (("updated", 32), ("vault_reason", 80), ("vault_job", 60), ("via", 60)):
+    for k, n in (("updated", 32), ("vault_reason", 80), ("vault_job", 60), ("via", 60), ("title", 160)):
         v = str(raw.get(k) or "").strip()
         if v:
             out[k] = v[:n]
@@ -121,7 +125,7 @@ def clean_row(raw) -> Optional[Dict]:
             out["cp_sold"] = min(n, 100000)
     except (TypeError, ValueError):
         pass
-    if not any(k in out for k in ("cost", "url", "vault_reason", "cp_sold", "src_state")):     # 번호만 있고 쓸 게 없는 줄
+    if not any(k in out for k in ("cost", "url", "vault_reason", "cp_sold", "src_state", "title")):     # 번호만 있고 쓸 게 없는 줄
         return None
     return out
 
@@ -206,7 +210,7 @@ def find(idx: Dict[str, Dict], row: Dict) -> Optional[Dict]:
     hits.sort(key=lambda v: (not v.get("cost"), _SRC_RANK.get(_base_src(v.get("src")), 5)))
     best = dict(hits[0])
     for h in hits[1:]:                                              # 원가 줄에 없는 칸(주소·볼트 사유·쿠팡 판매)은 다른 장부에서 채운다
-        for k in ("url", "vault_reason", "vault_job", "cp_sold", "src_state", "updated"):
+        for k in ("url", "vault_reason", "vault_job", "cp_sold", "src_state", "updated", "title"):
             if not best.get(k) and h.get(k):
                 best[k] = h[k]
     # 오너 11-29 감독 3: 실측 원가가 옛 장부 원가와 너무 다르면(가격비 0.5~2 밖) 「실측 가격 이상」으로 빼게 — 옛 원가를 곁에 둔다

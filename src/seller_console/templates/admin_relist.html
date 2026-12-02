@@ -54,6 +54,29 @@
   .rl-ok { color: var(--teal); font-weight: 600; }
   .rl-flag { color: var(--warn); font-weight: 600; white-space: nowrap; }
   .rl-sticky { position: sticky; bottom: 0; background: var(--surface); padding: var(--space-2) 0; border-top: 1px solid var(--border); }
+  /* 오너 12-03 감독 5: 오늘 누를 것 — 권장 순서 한 묶음(390px 한 화면) */
+  .rl-today { padding: var(--space-3); border: 1px solid var(--border); border-left: 3px solid var(--gold); border-radius: var(--radius-lg);
+              background: var(--surface); margin-bottom: var(--space-3); }
+  .rl-today h2 { font-family: var(--font-display); font-size: var(--h3, 1.15rem); margin: 0 0 var(--space-2); }
+  .rl-today ol { list-style: none; margin: 0; padding: 0; }
+  .rl-step { display: grid; grid-template-columns: 1.6em 1fr auto; gap: 2px var(--space-2); align-items: start; padding: 8px 0;
+             border-top: 1px solid var(--border); }
+  .rl-step:first-child { border-top: 0; }
+  .rl-step .no { font-family: var(--font-display); color: var(--text-muted, var(--muted)); text-align: right; }
+  .rl-step.next .no { color: var(--orange); }
+  .rl-step .lab { font-weight: 600; overflow-wrap: anywhere; }
+  .rl-step .lab b { font-family: var(--font-display); }
+  .rl-step .ln { grid-column: 2 / 4; font-size: .8rem; color: var(--text-muted, var(--muted)); line-height: 1.45; }
+  .rl-step .go { min-height: 44px; min-width: 44px; display: inline-flex; align-items: center; justify-content: center; padding: 0 var(--space-2);
+                 border-radius: var(--radius-pill); border: 1px solid var(--border); text-decoration: none; color: var(--text); font-size: .8rem;
+                 white-space: nowrap; }
+  .rl-when { display: inline-block; font-size: .72rem; padding: 1px 8px; border-radius: var(--radius-pill); border: 1px solid var(--border);
+             margin-left: 4px; white-space: nowrap; font-weight: 500; }
+  .rl-when.now { border-color: var(--teal); color: var(--teal); }
+  .rl-when.probe { border-color: var(--warn); color: var(--warn); }
+  .rl-when.later { color: var(--text-muted, var(--muted)); }
+  .rl-step.fin .lab { font-weight: 400; color: var(--text-muted, var(--muted)); }
+  .rl-today .rl-none { font-size: .78rem; color: var(--text-muted, var(--muted)); margin-top: var(--space-2); }
 </style>
 <div class="rl-wrap" data-role="relist" data-store="{{ d.store }}">
   <p class="pc-overline">관리자 · 판매 재개</p>
@@ -63,6 +86,21 @@
   {# 오너 11-29 감독 2: 멈춘 까닭·네이버 응답 원문을 화면 맨 위에 #}
   {% if r.halt %}<div class="rl-halt" role="alert" data-role="rl-halt"><strong>{{ r.halt_why }}</strong>{{ r.halt_line }}<div class="rl-sub">{{ r.tally }}</div><code>네이버 응답 원문: {{ r.halt_raw }}</code></div>
   {% elif au.locked %}<div class="rl-halt" role="alert" data-role="rl-locked"><strong>판매 재개를 잠갔어요</strong>{{ au.line }}<div class="rl-sub">{{ au.evidence }}</div><code>네이버 응답 원문: {{ au.raw }}</code></div>{% endif %}
+  {% set td = d.today or {} %}{% if td.steps %}{% set ns = namespace(first=true) %}
+  <section class="rl-today" data-role="rl-today" aria-labelledby="rl-today-h"><h2 id="rl-today-h">오늘 누를 것{% if td.todo_n %} <span class="rl-sub">· {{ td.todo_n }}단계(지금 {{ td.now_n }})</span>{% endif %}</h2>
+    <ol>{% for s in td.steps %}{% if s.done %}
+      <li class="rl-step fin" data-role="rl-today-done" data-key="{{ s.key }}"><span class="no">{{ s.no }}</span><span class="lab">{{ s.label }} — 끝</span><a class="go" href="#{{ s.anchor }}">보기</a>
+        <span class="ln">성공 {{ s.ok }} · 실패 {{ s.fail }}{% if s.undo %} · 되돌리기 {{ s.undo }}{% endif %}</span></li>
+      {% elif s.n %}{% set is_next = ns.first and s.when != '권한 뒤' %}{% if is_next %}{% set ns.first = false %}{% endif %}
+      <li class="rl-step{{ ' next' if is_next }}" data-role="rl-today-step" data-key="{{ s.key }}" data-n="{{ s.n }}"><span class="no">{{ s.no }}</span>
+        <span class="lab">{{ s.label }} <b>{{ '{:,}'.format(s.n) }}건</b><span class="rl-when {{ 'now' if s.when == '지금' else ('later' if s.when == '권한 뒤' else 'probe') }}">{{ s.when }}</span></span>
+        <a class="go" href="#{{ s.anchor }}" aria-label="{{ s.label }} 칸으로">{% if s.running %}도는 중{% else %}가기{% endif %}</a>
+        <span class="ln">{{ s.line }}{% if s.sub %}<br>{{ s.sub }}{% endif %}</span></li>
+      {% endif %}{% endfor %}</ol>
+    {% set idle = td.steps|selectattr('n', 'equalto', 0)|rejectattr('done')|map(attribute='label')|list %}
+    {% if idle %}<p class="rl-none" data-role="rl-today-none">할 것 없음: {{ idle|join(' · ') }}</p>{% endif %}
+    <p class="rl-none" data-role="rl-today-cp"><a href="/seller/admin/coupang-sale">쿠팡 두 계정 판매중 값 맞추기 →</a></p>
+  </section>{% endif %}
   {% if not p.at %}
     <div class="rl-verdict" data-role="rl-verdict">{% if (d.build or {}).state == 'running' %}목록을 만드는 중이에요 — 진행은 아래에서 저절로 바뀌어요{% else %}아직 목록을 안 만들었어요 — 아래 「목록 만들기」(읽기만 · 전송 0){% endif %}</div>
   {% else %}
@@ -215,7 +253,7 @@
 
   {% set sm = d.sale or {} %}{% set smr = (sm.run or {}) %}{% set sma = sm.auth or {} %}
   <section class="rl-card" data-role="rl-sale" id="rl-sale"><h2>판매중 상품 마진 — 지금 손해로 팔리는 줄</h2>
-    <p class="rl-sub">판매중 상품에 판매 재개와 <strong>같은 마진 판정</strong>(현재가 실측 · 관부가세 · 배송 · 수수료 · 변형은 가장 비싼 값)을 돌려요. 값 맞추기는 현재가를 확인한 줄만 · 역마진 줄 먼저. 품절 처리는 재고만 0으로(판매중지 아님). 자리 비우기는 소싱처에서 내려간 상품 · 같은 상품 중복을 판매중지로(되돌리기 = 판매 재개). 1건 먼저 · 같은 사유 연속 5건이면 멈춤 · 값·재고 바꾼 상품은 2시간 지켜봐요.</p>
+    <p class="rl-sub">판매중 상품에 판매 재개와 <strong>같은 마진 판정</strong>(현재가 실측 · 관부가세 · 배송 · 수수료 · 변형은 가장 비싼 값)을 돌려요. 값 맞추기는 현재가를 확인하고 원가를 믿을 수 있는 줄만 — 「1건 먼저」는 인상 폭이 가장 작은 줄, 그 뒤 역마진 → 마진 미달. 인상 30%↑는 값 검증(실측 ÷ 옛 원가 · 변형 · 통화 · 원화 국내 가게 · 실측 상품이 묶음·세트)을 통과한 줄만 따로 눌러요. 검증을 못 통과한 역마진 줄은 「원가 의심 · 역마진 가능」으로 재고만 0으로 둘 수 있어요(되돌리기 가능). 품절 처리는 재고만 0으로(판매중지 아님). 자리 비우기는 소싱처에서 내려간 상품 · 같은 상품 중복을 판매중지로(되돌리기 = 판매 재개). 1건 먼저 · 같은 사유 연속 5건이면 멈춤 · 값·재고 바꾼 상품은 2시간 지켜봐요.</p>
     {% if smr.halt %}<div class="rl-halt" role="alert" data-role="rl-sale-halt"><strong>{{ smr.halt_why }}</strong>{{ smr.halt_line }}<div class="rl-sub">{{ smr.tally }}</div><code>네이버 응답 원문: {{ smr.halt_raw }}</code></div>{% endif %}
     {% if sm.ok %}
     <p data-role="rl-sale-n"><strong>판매중 {{ sm.n }}건</strong> · 현재가 확인 {{ sm.measured }} · 미확인 {{ sm.unmeasured }} <span class="rl-sub">(목록 {{ (sm.at or '')[:16]|replace('T', ' ') }} UTC)</span></p>
@@ -228,14 +266,16 @@
       <div><span class="rl-k">같은 상품 중복 판매중</span> <strong class="rl-v">{{ sm.dup }}건</strong></div>
       <div><span class="rl-k">다시 등록 묶음의 옛 상품</span> <strong class="rl-v">{{ sm.rereg_old }}건</strong> <span class="rl-sub">(다시 등록이 새 상품 확인 뒤 판매중지 — 따로 안 비움)</span></div>
     </div>
-    {% for m in ['price', 'soldout', 'free'] %}{% set md = (sm.modes or {}).get(m) or {} %}
+    {% if (sm.held or {}).n %}<details data-role="rl-sale-held"><summary class="rl-sub">실측 가격 이상 — 값 맞추기에서 뺀 {{ sm.held.n }}건(인상 30%↑ {{ sm.held.big }})</summary>
+      <table class="rl-t"><tbody>{% for x in sm.held.rows %}<tr><td>{{ x.name }}<div class="rl-sub">{{ x.channel_no }} · 인상 {{ x.fit_pct }}% · 원가 {{ x.cost }} {{ x.currency }}{% if x.neg %} · <span class="rl-bad">역마진</span>{% endif %}</div></td><td class="rl-sub">{{ x.why }}</td></tr>{% endfor %}</tbody></table></details>{% endif %}
+    {% for m in ['free', 'soldout', 'restock', 'suspect', 'price', 'price_big'] %}{% set md = (sm.modes or {}).get(m) or {} %}{% if m != 'restock' or md.n or md.undo %}
     <div class="rl-sub rl-modeh"><strong>{{ md.label }} {{ md.n or 0 }}건</strong></div>
-    {% if md.rows %}<table class="rl-t"><tbody>{% for x in md.rows[:8] %}<tr data-role="rl-sale-row-{{ m }}"><td>{{ x.name }}<div class="rl-sub">{{ x.channel_no }}{% if m == 'price' %} · 마진 {{ x.margin }}% → 하한 {{ x.floor|int }}% · 원가 {{ x.cost }} {{ x.currency }}{% elif m == 'soldout' %} · 지금 재고 {{ x.stock }}{% elif x.dup_of %} · 남길 상품 {{ x.dup_of }}{% else %} · 소싱처에서 내려감{% endif %}</div></td>
-      <td>{% if m == 'price' %}<span class="rl-v">{{ '{:,}'.format(x.sale_price|int) }}</span> → <strong class="rl-v">{{ '{:,}'.format(x.fit_price|int) }}</strong>{% if x.neg %}<div class="rl-sub rl-bad">역마진</div>{% endif %}{% elif m == 'soldout' %}재고 → 0{% else %}판매중지{% endif %}</td></tr>{% endfor %}</tbody></table>{% endif %}
+    {% if md.rows %}<table class="rl-t"><tbody>{% for x in md.rows[:8] %}<tr data-role="rl-sale-row-{{ m }}"><td>{{ x.name }}<div class="rl-sub">{{ x.channel_no }}{% if m in ('price', 'price_big') %}{% if loop.first %} · <strong>1건 먼저</strong>{% endif %} · 마진 {{ x.margin }}% → 하한 {{ x.floor|int }}% · 원가 {{ x.cost }} {{ x.currency }}{% elif m == 'soldout' %} · 지금 재고 {{ x.stock }}{% elif m == 'restock' %} · 소싱처 재고가 돌아왔어요{% elif m == 'suspect' %} · 마진 {{ x.margin }}% · 원가 {{ x.cost }} {{ x.currency }} · {{ x.check }}{% elif x.dup_of %} · 남길 상품 {{ x.dup_of }}{% else %} · 소싱처에서 내려감{% endif %}</div></td>
+      <td>{% if m in ('price', 'price_big') %}<span class="rl-v">{{ '{:,}'.format(x.sale_price|int) }}</span> → <strong class="rl-v">{{ '{:,}'.format(x.fit_price|int) }}</strong><div class="rl-sub">+{{ x.fit_pct }}%</div>{% if x.neg %}<div class="rl-sub rl-bad">역마진</div>{% endif %}{% elif m in ('soldout', 'suspect') %}재고 → 0{% elif m == 'restock' %}재고 → {{ ((x.before_stock or {}).stock) if (x.before_stock or {}).stock is not none else '원래 값' }}{% else %}판매중지{% endif %}</td></tr>{% endfor %}</tbody></table>{% endif %}
     {% if d.can_run %}
     <button type="button" class="btn btn-primary rl-btn" data-role="rl-sale-go" data-mode="{{ m }}" data-count="{{ md.n or 0 }}" {% if not md.n or smr.state == 'running' or sma.locked %}disabled{% endif %}>{% if sma.locked %}권한 뒤 — {{ sma.line }}{% elif smr.state == 'running' %}도는 중 {{ (smr.done or [])|length }}/{{ smr.total }}{% else %}{{ md.label }} {{ md.n or 0 }}건(1건 먼저){% endif %}</button>
     {% if md.undo %}<button type="button" class="btn btn-ghost rl-btn" data-role="rl-sale-revert" data-mode="{{ m }}" data-count="{{ md.undo }}" {% if smr.state == 'running' %}hidden{% endif %}>되돌리기 — {{ md.label }} {{ md.undo }}건 원래대로</button>{% endif %}
-    {% endif %}{% endfor %}
+    {% endif %}{% endif %}{% endfor %}
     {% else %}<p class="rl-sub" data-role="rl-sale-none">{{ sm.error or '아직 판정이 없어요 — 「판매중 마진 다시 보기」(읽기만)' }}</p>{% endif %}
     <button type="button" class="btn btn-ghost rl-btn" data-role="rl-sale-plan">판매중 마진 다시 보기(읽기만 · 전송 0)</button>
     <div class="rl-sub" data-role="rl-sale-state" aria-live="polite">{% if smr.state in ('done', 'stopped') %}지난 실행({{ '되돌리기 · ' if smr.revert else '' }}{{ ((sm.modes or {}).get(smr.mode) or {}).get('label', smr.mode) }} · {{ '멈춤' if smr.state == 'stopped' else '끝' }}): {{ smr.tally }}{% endif %}</div>
