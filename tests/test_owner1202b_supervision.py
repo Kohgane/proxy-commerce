@@ -364,3 +364,20 @@ def test_sale_price_skips_rows_whose_cost_may_be_another_variant(sale_env, state
     assert "가장 비싼 변형" in by["N1"]["odd"] and not by["L1"]["odd"]
     assert [t["channel_no"] for t in SM.targets("gocosmos", "price", p=p)] == ["L1"]
     assert p["neg_sure"] == 1 and p["odd"] == 1 and p["neg_live"] == 2                                      # R1(다시 등록 옛 줄)은 믿을 수 있는 역마진
+
+
+def test_same_group_siblings_outside_hand_list_never_turn_on(state, monkeypatch):
+    """12-02 오후 운영 원문: 고코스모스 켤 20줄 중 8줄이 손검수 목록 밖 형제 줄(TRAYVAX Venture 쟁반 4 · 보드게임 리프 4)."""
+    from src.services import smartstore_relist as SR
+    monkeypatch.setattr(SR, "rereg_channels", lambda store: {})
+    judged = [
+        {"channel_no": "t1", "name": "트레이백스 TRAYVAX 카드지갑 Venture Billfold", "category": "생활/건강>주방용품>주방잡화>쟁반"},
+        {"channel_no": "b1", "name": "에델크로네 Vertical Module v2", "category": "생활/건강>수집품>게임>보드게임"},
+        {"channel_no": "k1", "name": "다른 쟁반 원목 트레이", "category": "생활/건강>주방용품>주방잡화>쟁반"},       # TRAYVAX 아님 — 그대로
+        {"channel_no": "a1", "name": "알레시 에스프레소 메이커", "category": "생활/건강>주방용품>커피용품>커피추출기"},
+    ]
+    for j in judged:
+        j.update(origin_no="o" + j["channel_no"], exclude=[], exclude_detail=[])
+    SR._apply_census("gocosmos", judged, cr={"ok": True, "rows": [], "overseas_ids": []}, bad={})
+    assert [j["exclude"] for j in judged] == [["cat_check"], ["cat_check"], [], []]
+    assert "같은 묶음 규칙" in judged[0]["exclude_detail"][0] and "보드게임" in judged[1]["exclude_detail"][0]

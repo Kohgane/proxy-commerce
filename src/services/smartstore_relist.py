@@ -511,6 +511,21 @@ def rereg_channels(store: str) -> Dict[str, Dict]:
     return out
 
 
+def _same_group(x: Dict) -> Optional[Dict]:
+    """12-02 오후 감독 7: 손검수 목록 밖이어도 그 줄 자기 카테고리가 다시 등록 묶음 규칙(보드게임 기본 리프 · 쟁반에 앉은 TRAYVAX)에
+    걸리면 「카테고리 확인 필요」. 운영 12-02 05:50 고코스모스 켤 20줄 중 8줄이 이 형제 줄(TRAYVAX Venture 4 · 에델크로네·아웃인·
+    토라스·ONO 보드게임 4)이었다. 반려 네일아트 묶음은 소싱처 단서가 있어야 해서 여기서 안 건다."""
+    try:
+        from src.services import ss_reregister as RR
+        g = RR.group_of({"now": x.get("category"), "name": x.get("name")})
+    except Exception:                                              # noqa: BLE001
+        return None
+    if g not in ("boardgame", "trayvax"):
+        return None
+    return {"now": str(x.get("category") or ""), "want_root": "다시 등록(같은 묶음 규칙)", "suggest_id": "", "suggest_path": "",
+            "why": "다시 등록 묶음과 같은 규칙(손검수 목록 밖) — " + RR.GROUP_KO.get(g, g), "src": "rereg_rule"}
+
+
 def _apply_census(store: str, judged: List[Dict], cr: Optional[Dict] = None, bad: Optional[Dict] = None) -> str:
     """오너 11-30 감독 1·3: 출고지 전수 집계 줄로 — 줄마다 출고지(국내·해외) · 같은 상품이 판매중이면 「중복」 · 카테고리 어긋남이면
     「카테고리 확인 필요」. 집계가 없으면 출고지 「모름」으로 두고 그렇다고 말한다(지어내지 않음)."""
@@ -566,7 +581,7 @@ def _apply_census(store: str, judged: List[Dict], cr: Optional[Dict] = None, bad
         if str(x.get("channel_no") or "") in rep_bad:          # 12-02 오후 감독 4: 안내 카드 사진으로 켜지 않게(고치면 풀림)
             x["exclude"].append("rep_check")
             x["exclude_detail"].append(str(rep_bad[str(x["channel_no"])].get("why") or "대표 사진이 상품이 아님")[:120])
-        b = bad.get(x.get("channel_no"))
+        b = bad.get(x.get("channel_no")) or _same_group(x)
         if b:
             x["exclude"].append("cat_check")
             x["exclude_detail"].append(f"{b['now']} → {b['want_root']}" + (f" · 제안 {b['suggest_path']}" if b.get("suggest_id") else ""))
