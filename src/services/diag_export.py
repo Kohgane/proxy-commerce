@@ -24,7 +24,7 @@ logger = logging.getLogger(__name__)
 
 SNAP_PREFIX = "diag:snap:"
 NAMES = ("restarts", "sources", "relist", "reenrich", "stores", "item", "prevalidate", "jobs", "blacklist", "taobao", "ssaddr",
-         "sscat", "ssprod", "ssship", "ssmodel", "sscan", "relgap", "sscatfix", "ssrereg", "ssimgs", "ssopts", "sssale", "ssrep", "tbsearch")
+         "sscat", "ssprod", "ssship", "ssmodel", "sscan", "relgap", "sscatfix", "ssrereg", "ssimgs", "ssopts", "sssale", "ssrep", "tbsearch", "sstoday")
 MAX_BYTES = 400_000
 
 #: 이름째 지우는 칸(대소문자 무시 · 부분 일치) — 주문·배송·개인 연락처
@@ -625,10 +625,23 @@ def _relgap(arg: str) -> Dict:
     return {"store": store, "plan_at": SR.plan(store).get("at"), "n": {k: len(v) for k, v in out.items()}, **out}
 
 
+def _sstoday(arg: str) -> Dict:
+    """오너 12-03 감독 7 — 화면 맨 위 「오늘 누를 것」 그대로(읽기만 · 화면과 같은 재료 `owner_today.screen_data`).
+    보고 맨 위 「오너가 누를 것」 표를 화면 숫자 그대로 옮기려고 둔다."""
+    from src.services import owner_today as OT
+    store = (arg or "gocosmos").strip()
+    d = OT.screen_data(store)
+    t = d.get("today") or {}
+    keep = ("no", "key", "label", "n", "when", "sub", "done", "ok", "fail", "undo", "running", "line")
+    return {"store": store, "plan_at": (d.get("plan") or {}).get("at"), "locked": bool((d.get("auth") or {}).get("locked")),
+            "todo_n": t.get("todo_n"), "now_n": t.get("now_n"), "first": t.get("first"),
+            "steps": [{k: s.get(k) for k in keep} for s in t.get("steps") or []]}
+
+
 _BUILDERS = {"restarts": _restarts, "sources": _sources, "relist": _relist, "reenrich": _reenrich, "stores": _stores,
              "item": _item, "prevalidate": _prevalidate, "jobs": _jobs, "blacklist": _blacklist_diag, "taobao": _taobao_diag,
              "ssaddr": _ssaddr, "sscat": _sscat, "ssprod": _ssprod, "ssship": _ssship, "ssmodel": _ssmodel, "sscan": _sscan, "relgap": _relgap, "sscatfix": _sscatfix, "ssrereg": _ssrereg, "ssimgs": _ssimgs, "ssopts": _ssopts,
-             "sssale": _sssale, "ssrep": _ssrep, "tbsearch": _tbsearch}
+             "sssale": _sssale, "ssrep": _ssrep, "tbsearch": _tbsearch, "sstoday": _sstoday}
 
 
 def build(name: str, arg: str = "") -> Dict:

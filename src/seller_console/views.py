@@ -5447,29 +5447,9 @@ def admin_smartstore_relist():
     if str(request.args.get("csv") or "") == "1":
         return Response(SR.csv_text(p), mimetype="text/csv; charset=utf-8",
                         headers={"Content-Disposition": f"attachment; filename=relist_{store}_{str(p.get('at') or '')[:10]}.csv"})
-    data = {"store": store, "label": R.store_label(store), "can_run": store in SR.RUN_STORES,
-            "plan": {k: v for k, v in p.items() if k != "rows"}, "run": __import__("src.services.durable_job", fromlist=["status"]).status(SR._RUN_KEY.format(store)),
-            "build": SR.build_state(store), "why_zero": SR.why_zero(p), "auth": SR.authority(store),
-            "age_days": SR._plan_age_days(p), "stale_days": SR.STALE_DAYS,
-            "ship": __import__("src.services.ss_ship_switch", fromlist=["plan"]).plan(store),
-            "ship_switched": [d for d in __import__("src.services.ss_ship_switch", fromlist=["switched"]).switched(store) if not d.get("reverted")],
-            "ship_label": __import__("src.services.ss_ship_switch", fromlist=["LABEL"]).LABEL,
-            "catfix": __import__("src.services.ss_category_fix", fromlist=["plan"]).plan(store),
-            "catfix_run": __import__("src.services.ss_category_fix", fromlist=["run_state"]).run_state(store),
-            "catfix_done": [d for d in __import__("src.services.ss_category_fix", fromlist=["done_rows"]).done_rows(store) if not d.get("reverted")],
-            "ship_run": __import__("src.services.ss_ship_switch", fromlist=["run_state"]).run_state(store),
-            "rereg": __import__("src.services.ss_reregister", fromlist=["plan"]).plan(store),
-            "rereg_run": __import__("src.services.ss_reregister", fromlist=["run_state"]).run_state(store),
-            "price": __import__("src.services.ss_price_relist", fromlist=["candidates"]).candidates(store, plan=p),
-            "price_run": __import__("src.services.ss_price_relist", fromlist=["run_state"]).run_state(store),
-            "price_done": [d for d in __import__("src.services.ss_price_relist", fromlist=["done_rows"]).done_rows(store) if not d.get("reverted")],
-            "sale": __import__("src.services.ss_sale_margin", fromlist=["view"]).view(store),
-            "rep": __import__("src.services.ss_rep_photo", fromlist=["view"]).view(store),
-            "policy_on": SR.policy_on(p.get("rows") or []),
-            "ledger": __import__("src.services.relist_ledger", fromlist=["summary"]).summary(store)}
-    # 오너 12-03 감독 5: 맨 위 「오늘 누를 것」 — 권장 순서 · 앞 단계가 바꾼 빈자리 다시 계산 · 끝난 단계 접힘(읽기만)
+    # 오너 12-03 감독 5: 맨 위 「오늘 누를 것」 — 화면 재료와 같은 것을 진단(`sstoday`)도 쓴다(읽기만 · 한 곳)
     from src.services import owner_today as _OT
-    data["today"] = _OT.steps(data, sale_done=__import__("src.services.ss_sale_margin", fromlist=["done_rows"]).done_rows(store))
+    data = _OT.screen_data(store, p)
     if not _wants_html():
         return jsonify({"ok": True, **data, "rows": (p.get("rows") or [])[:2000]})
     rows = p.get("rows") or []

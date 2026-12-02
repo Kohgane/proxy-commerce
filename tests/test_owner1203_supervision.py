@@ -352,3 +352,21 @@ def test_bundle_host_holds_creative_lighting_rows_even_under_30pct():
     assert PR.bundle_host(dict(x, src_url="https://nounou.kr/products/spoon")) == ""
     rows = [dict(_row("A", margin=-130.0, fit_pct=266.0), odd=SM.odd_reason(x))]
     assert SM.targets("x", "price_big", p={"rows": rows}) == [] and [t["channel_no"] for t in SM.targets("x", "suspect", p={"rows": rows})] == ["A"]
+
+
+def test_sstoday_diag_reads_same_screen_data_as_view(monkeypatch):
+    """감독 7 — 보고 맨 위 표 = 화면 「오늘 누를 것」 숫자 그대로(진단 `sstoday`는 화면과 같은 재료 · 읽기만)."""
+    from src.services import diag_export as D
+    from src.services import owner_today as OT
+    assert "sstoday" in D.NAMES
+    fake = {"plan": {"at": "2026-12-03T00:00"}, "auth": {"locked": True},
+            "today": {"todo_n": 2, "now_n": 1, "first": "품절 처리",
+                      "steps": [{"no": 1, "key": "soldout", "label": "품절 처리", "n": 3, "when": "지금", "sub": "", "done": False,
+                                 "ok": 0, "fail": 0, "undo": 0, "running": False, "line": "x", "extra": "빠짐"}]}}
+    seen = []
+    monkeypatch.setattr(OT, "screen_data", lambda store, p=None: seen.append(store) or fake)
+    out = D._sstoday("chezgoga")
+    assert seen == ["chezgoga"] and out["locked"] is True and out["first"] == "품절 처리"
+    assert out["steps"][0]["n"] == 3 and "extra" not in out["steps"][0]
+    src = open("src/seller_console/views.py", encoding="utf-8").read()
+    assert "_OT.screen_data(store, p)" in src          # 화면도 같은 함수(두 곳에서 따로 세지 않음)
