@@ -169,9 +169,15 @@ def test_rereg_cover_line_uses_app_order_record(state, monkeypatch):
     from src.services import ss_orders as SO
     yday = (datetime.now(timezone(timedelta(hours=9))) - timedelta(days=1)).date().isoformat()
     for s in ("chezgoga", "gocosmos"):
-        state[SO.KEY.format(s)] = {"rows": {"P": {"po": "P", "ch": "1", "qty": 1}}, "cover": {"from": "2026-05-17", "to": yday}}
+        state[SO.KEY.format(s)] = {"rows": {"P": {"po": "P", "ch": "1", "qty": 1, "paid": "2026-06-01T10:00:00.0+09:00"}},
+                                   "cover": {"from": "2026-05-17", "to": yday}}
     oc = RR.orders_cover()
     assert oc["covers"] and oc["src"] == "ss_orders" and "덮어요" in oc["line"]
+    # 12-03 실측: 창을 다 돌았어도 30일 넘은 주문이 0건이면(API가 지난 기간을 안 줌) 덮음 인정 안 함
+    for s in ("chezgoga", "gocosmos"):
+        state[SO.KEY.format(s)]["rows"] = {"P": {"po": "P", "ch": "1", "qty": 1, "paid": yday + "T10:00:00.0+09:00"}}
+    oc = RR.orders_cover()
+    assert not oc["covers"] and "미확인" in oc["line"] and "지난 기간" in oc["line"]
 
 
 # ── 3. 매일 실측 — 하루 한 통 · 재고 되살리기 · 끊김 감시 ───────────────────────────────
@@ -334,3 +340,15 @@ def test_cp_screen_renders_for_admin(flask_client, state, monkeypatch):
     html = client.get("/seller/admin/coupang-sale", headers={"Accept": "text/html"}).get_data(as_text=True)
     assert "대시월렛 패스포트" in html and "1건 먼저" in html and "역마진" in html and "confirm(" not in html
     assert client.get("/seller/admin/coupang-sale?raw=1").get_json()["accs"][0]["n"] == 1
+
+
+def test_bundle_host_holds_creative_lighting_rows_even_under_30pct():
+    from src.services import ss_price_relist as PR
+    from src.services import ss_sale_margin as SM
+    x = {"name": "크리에이티브라이팅 Solar Powered Wall Aura", "src_url": "https://creative.lighting/products/solar-powered-wall-aura",
+         "currency": "USD", "cost_live": True, "cost_via": "shopify products.json(시장 US · 값 하나)"}
+    assert "Pack 묶음" in " ".join(PR.odd_reasons(x)) and "Pack 묶음" in SM.odd_reason(x)
+    assert PR.bundle_host(dict(x, name="크리에이티브라이팅 조명 2개 세트")) == ""                # 우리도 묶음을 판다
+    assert PR.bundle_host(dict(x, src_url="https://nounou.kr/products/spoon")) == ""
+    rows = [dict(_row("A", margin=-130.0, fit_pct=266.0), odd=SM.odd_reason(x))]
+    assert SM.targets("x", "price_big", p={"rows": rows}) == [] and [t["channel_no"] for t in SM.targets("x", "suspect", p={"rows": rows})] == ["A"]

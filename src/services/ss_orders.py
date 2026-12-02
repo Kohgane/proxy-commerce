@@ -26,6 +26,7 @@ KIND = "ss_orders_backfill"
 REG_FROM = "2026-05-17"
 _KST = timezone(timedelta(hours=9))
 WINDOW_H = 24
+HISTORY_DAYS = 30
 _KEEP = ("po", "ch", "origin", "qty", "amt", "paid", "status")
 
 
@@ -93,7 +94,11 @@ def cover(store: str) -> Dict:
     rows = list((record(store).get("rows") or {}).values())
     c["n"] = len(rows)
     yday = (datetime.now(_KST) - timedelta(days=1)).date().isoformat()
-    c["covers"] = bool(c.get("from")) and str(c.get("from")) <= REG_FROM and str(c.get("to") or "") >= yday
+    old = (datetime.now(_KST) - timedelta(days=HISTORY_DAYS)).date().isoformat()
+    # 12-03 실측: 커머스 API 주문 변경 조회는 지난 기간 창에 0건을 준다(10-14 고코스모스 주문이 있었는데 0 · nvord_probe_1203a).
+    #   창을 다 돌았어도 30일 넘은 주문이 하나도 안 잡혔으면 「덮음」을 인정하지 않는다(그 전 판매 수 = 미확인).
+    c["history_ok"] = any(str(r.get("paid") or "")[:10] and str(r.get("paid"))[:10] < old for r in rows if isinstance(r, dict))
+    c["covers"] = bool(c.get("from")) and str(c.get("from")) <= REG_FROM and str(c.get("to") or "") >= yday and c["history_ok"]
     return c
 
 
