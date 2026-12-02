@@ -35,6 +35,21 @@ _BUNDLE = re.compile(r"(set\s*of\s*\d+|pack\s*of\s*\d+|\b\d+\s*-?\s*(?:pack|pk|p
                      r"\b\d+\s*er\s*-?\s*(?:pack|set)\b|\b(?:duo|trio)\b|\d+\s*개\s*(?:입|세트)|세트|묶음)", re.I)
 
 
+#: 12-03 감독 1: 가게가 같은 상품을 Pack 묶음 변형(1·2·4·10 Pack)으로 판다고 **실측으로 확인한** 가게 — 실측 원가가 묶음 값일 수 있다.
+#:   creative.lighting: 블루호스트 `.js` 표본 2/2(StellarOrb 1 Pack $44.95 · 4 Pack $149.95 ↔ 장부 실측 $204.95 /
+#:   Solar Powered Garden Spotlight 2·4·10 Pack ↔ 실측 $219.95) · 가게 목록은 두 IP 다 429(전수 못 읽음).
+BUNDLE_HOSTS = ("creative.lighting",)
+
+
+def bundle_host(x: Dict) -> str:
+    """실측 주소 가게가 묶음 변형으로 파는 가게면 그 가게 이름 — 우리 상품명에 묶음 낱말이 있으면(묶음을 판다) 빈 글자."""
+    u = str(x.get("src_url") or "").lower()
+    host = u.split("//", 1)[-1].split("/", 1)[0].replace("www.", "")
+    if host in BUNDLE_HOSTS and not _BUNDLE.search(str(x.get("name") or "")):
+        return host
+    return ""
+
+
 def bundle_word(x: Dict) -> str:
     """실측 주소(상품명 · 주소 끝 이름)에만 있는 묶음 낱말 — 없으면 빈 글자."""
     src = " ".join([str(x.get("src_title") or ""),
@@ -68,6 +83,8 @@ def odd_reasons(x: Dict) -> List[str]:
         out.append("원화 원가(국내 가게) — 해외 배송·관부가세를 붙인 마진이라 틀림")
     if (b := bundle_word(x)):
         out.append(f"실측 상품이 묶음·세트({b})")
+    elif (h := bundle_host(x)):
+        out.append(f"가게가 Pack 묶음 변형으로 팜({h}) — 낱개 값 확인 전")
     return out
 
 

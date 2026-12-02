@@ -167,6 +167,10 @@ def odd_reason(j: Dict) -> str:
     via = str(j.get("cost_via") or "")
     if "변형 모름" in via or "최고 원가" in via:
         return "변형을 몰라 가장 비싼 변형 값으로 잼(묶음일 수 있음)"
+    from src.services import ss_price_relist as PR
+    if (h := PR.bundle_host(j)):
+        # 12-03 감독 1: 가게가 Pack 묶음 변형으로 파는 줄 — 실측 원가가 묶음 값일 수 있어 인상 폭과 무관하게 값 맞추기 보류
+        return f"가게가 Pack 묶음 변형으로 팜({h}) — 낱개 값 확인 전"
     if j.get("cost_live") and str(j.get("currency") or "").upper() == "KRW":
         # 12-03 감독 1: 원화 원가 = 국내 가게(nounou.kr 등) — 마진식이 배대지·국제배송·관부가세를 붙여 손해처럼 보인다(값을 올리면 틀린 값)
         return "원화 원가(국내 가게) — 해외 배송식 마진이라 틀림"
