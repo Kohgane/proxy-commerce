@@ -352,3 +352,15 @@ def test_tbsearch_preset_turns_ascii_name_into_chinese_queries(state, monkeypatc
     monkeypatch.setattr(D, "_tb_transport", lambda: (lambda ep, p: seen.append(p["q"]) or (200, '{"items": {"item": []}}')))
     D._tbsearch("tosummer")
     assert seen == ["观夏", "观夏 香薰", "To Summer 观夏"]
+
+
+def test_sale_price_skips_rows_whose_cost_may_be_another_variant(sale_env, state):
+    """12-02 오후 손검수: 크리에이티브라이팅 조명 「역마진 −555%」 = 변형을 몰라 가장 비싼 변형(묶음) 값 — 판매중 값을 그 값으로 올리지 않는다."""
+    from src.services import ss_sale_margin as SM
+    led = state["relist:ledger:gocosmos"]["rows"]
+    led["ch:N1"]["소싱처 실측"]["via"] = "shopify products.json(시장 US · 변형 모름(우리 이름·옵션에 낱말 없음) — 최고 원가"
+    p = SM.build_plan("gocosmos", fetched=sale_env)
+    by = {x["channel_no"]: x for x in p["rows"]}
+    assert "가장 비싼 변형" in by["N1"]["odd"] and not by["L1"]["odd"]
+    assert [t["channel_no"] for t in SM.targets("gocosmos", "price", p=p)] == ["L1"]
+    assert p["neg_sure"] == 1 and p["odd"] == 1 and p["neg_live"] == 2                                      # R1(다시 등록 옛 줄)은 믿을 수 있는 역마진

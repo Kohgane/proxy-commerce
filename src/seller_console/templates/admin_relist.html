@@ -221,7 +221,8 @@
     <p data-role="rl-sale-n"><strong>판매중 {{ sm.n }}건</strong> · 현재가 확인 {{ sm.measured }} · 미확인 {{ sm.unmeasured }} <span class="rl-sub">(목록 {{ (sm.at or '')[:16]|replace('T', ' ') }} UTC)</span></p>
     <div class="rl-lines" data-role="rl-sale-sum">
       <div><span class="rl-k">마진 하한 미만</span> <strong class="rl-v">{{ sm.below }}건</strong> <span class="rl-sub">(현재가 확인 {{ sm.below_live }})</span></div>
-      <div><span class="rl-k">그중 역마진(팔면 손해)</span> <strong class="rl-v rl-bad">{{ sm.neg }}건</strong> <span class="rl-sub">(현재가 확인 {{ sm.neg_live }})</span></div>
+      <div><span class="rl-k">그중 역마진(팔면 손해)</span> <strong class="rl-v rl-bad">{{ sm.neg_sure if sm.neg_sure is not none else sm.neg }}건</strong> <span class="rl-sub">(원가를 믿을 수 있는 줄 · 현재가 확인 {{ sm.neg_live }})</span></div>
+      {% if sm.odd %}<div><span class="rl-k">값 맞추기 보류</span> <strong class="rl-v">{{ sm.odd }}건</strong> <span class="rl-sub">(실측 원가가 이 상품 값이 아닐 수 있음 — 변형을 몰라 가장 비싼 변형 값 · 옛 원가와 2배 넘게 다름)</span></div>{% endif %}
       <div><span class="rl-k">소싱처 품절인데 판매중</span> <strong class="rl-v">{{ sm.soldout }}건</strong></div>
       <div><span class="rl-k">소싱처에서 내려갔는데 판매중</span> <strong class="rl-v">{{ sm.gone }}건</strong></div>
       <div><span class="rl-k">같은 상품 중복 판매중</span> <strong class="rl-v">{{ sm.dup }}건</strong></div>

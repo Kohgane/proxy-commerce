@@ -505,11 +505,11 @@ def _sssale(arg: str) -> Dict:
         return p
     rows = p.get("rows") or []
     keep = ("channel_no", "name", "sale_price", "stock", "cost", "currency", "cost_src", "cost_live", "cost_note", "margin", "floor",
-            "fit_price", "fit_pct", "neg", "src_state", "dup_of", "rereg", "sold_ss", "sold_cp", "category")
+            "fit_price", "fit_pct", "neg", "src_state", "dup_of", "rereg", "sold_ss", "sold_cp", "category", "odd")
     rnd = random.Random(1202)
     pick = lambda xs: [{k: x.get(k) for k in keep} for x in xs]           # noqa: E731
-    neg = [x for x in rows if x.get("neg") and x.get("cost_live")]
-    low = [x for x in rows if x.get("below") and not x.get("neg") and x.get("cost_live")]
+    neg = [x for x in rows if x.get("neg") and x.get("cost_live") and not x.get("odd")]
+    low = [x for x in rows if x.get("below") and not x.get("neg") and x.get("cost_live") and not x.get("odd")]
     okr = [x for x in rows if x.get("margin") is not None and not x.get("below") and x.get("cost_live")]
     hand = [x for x in (neg[:1] + low[:1] + okr[:1])]
     mi = SR_margin_inputs()
@@ -518,6 +518,7 @@ def _sssale(arg: str) -> Dict:
     return {**{k: v for k, v in p.items() if k != "rows"}, "modes": modes, "margin_inputs": mi,
             "sample20": pick(rnd.sample(rows, min(20, len(rows)))), "hand3": pick(hand),
             "neg_rows": pick(sorted(neg, key=lambda x: float(x.get("margin") or 0))[:40]),
+            "odd_rows": pick([x for x in rows if x.get("below") and x.get("cost_live") and x.get("odd")][:30]),
             "unmeasured_by_src": dict(Counter(str(x.get("cost_src") or "원가 없음").split("(")[0] for x in rows
                                               if x.get("cost") is None or not x.get("cost_live")).most_common(12)),
             "price_run": {k: v for k, v in SM.run_state(store).items() if k != "targets"}, "auth": SM.authority(store)}

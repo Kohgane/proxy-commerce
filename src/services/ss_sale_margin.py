@@ -120,6 +120,7 @@ def build_plan(store: str, *, up=None, fetched: Optional[Dict] = None) -> Dict:
         rows.append({k: j.get(k) for k in ("origin_no", "channel_no", "name", "sale_price", "stock", "seller_code", "reg", "cost", "currency",
                                             "cost_src", "cost_live", "cost_note", "margin", "floor", "fit_price", "fit_up", "fit_pct",
                                             "sold_ss", "sold_cp", "tier", "category", "price_ratio", "cost_via")}
+                    | {"odd": odd_reason(j)}
                     | {"src_state": src_state, "rereg": bool(rereg.get(r["channel_no"])),
                        "below": m is not None and fl is not None and m < fl, "neg": m is not None and m < 0})
     dup = _dups(rows)
@@ -136,6 +137,18 @@ def build_plan(store: str, *, up=None, fetched: Optional[Dict] = None) -> Dict:
     return out
 
 
+def odd_reason(j: Dict) -> str:
+    """값 맞추기 보류 사유 — 실측 원가가 이 줄 값이 아닐 수 있다(12-02 오후 손검수: 크리에이티브라이팅 조명 역마진 −555%는
+    「변형 모름 → 가장 비싼 변형(묶음) 값」이었다 · 우리는 낱개를 판다). 켤 목록엔 보수적이지만 판매중 값을 올리면 틀린 값이 된다.
+    빈 글자 = 그대로 써도 됨."""
+    if "price_odd" in (j.get("exclude") or []):
+        return "실측 가격 이상(옛 장부 원가와 2배 넘게 다름)"
+    via = str(j.get("cost_via") or "")
+    if "변형 모름" in via or "최고 원가" in via:
+        return "변형을 몰라 가장 비싼 변형 값으로 잼(묶음일 수 있음)"
+    return ""
+
+
 def summary(rows: List[Dict]) -> Dict:
     measured = [x for x in rows if x.get("cost") is not None and x.get("cost_live")]
     return {"n": len(rows), "measured": len(measured),
@@ -143,6 +156,10 @@ def summary(rows: List[Dict]) -> Dict:
             "no_cost": sum(1 for x in rows if x.get("cost") is None),
             "below": sum(1 for x in rows if x.get("below")), "neg": sum(1 for x in rows if x.get("neg")),
             "below_live": sum(1 for x in measured if x.get("below")), "neg_live": sum(1 for x in measured if x.get("neg")),
+            # 값 맞추기 보류(실측 가격 이상 · 변형 최고 원가) — 하한 미만·역마진 중 원가를 믿을 수 있는 줄만 따로
+            "below_sure": sum(1 for x in measured if x.get("below") and not x.get("odd")),
+            "neg_sure": sum(1 for x in measured if x.get("neg") and not x.get("odd")),
+            "odd": sum(1 for x in measured if x.get("below") and x.get("odd")),
             "soldout": sum(1 for x in rows if x.get("src_state") == "soldout"),
             "gone": sum(1 for x in rows if x.get("src_state") == "gone"),
             "dup": sum(1 for x in rows if x.get("dup_of")), "rereg_old": sum(1 for x in rows if x.get("rereg"))}
@@ -168,6 +185,7 @@ def targets(store: str, mode: str, *, p: Optional[Dict] = None) -> List[Dict]:
     if mode == "price":
         # 현재가 확인된 줄만(옛 원가로 값을 바꾸지 않음) · 소싱처 품절·내려감 줄은 빼고(그 줄은 품절 처리·자리 비우기) · 역마진 맨 위
         c = [x for x in rows if x.get("below") and x.get("cost_live") and x.get("fit_price") and x.get("src_state") not in ("soldout", "gone")
+             and not x.get("odd")
              and not x.get("dup_of") and not x.get("rereg")]
         c.sort(key=lambda x: (not x.get("neg"), float(x.get("margin") or 0)))
     elif mode == "soldout":
