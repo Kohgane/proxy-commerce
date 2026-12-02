@@ -99,6 +99,7 @@
       {% endif %}{% endfor %}</ol>
     {% set idle = td.steps|selectattr('n', 'equalto', 0)|rejectattr('done')|map(attribute='label')|list %}
     {% if idle %}<p class="rl-none" data-role="rl-today-none">할 것 없음: {{ idle|join(' · ') }}</p>{% endif %}
+    <p class="rl-none" data-role="rl-today-cp"><a href="/seller/admin/coupang-sale">쿠팡 두 계정 판매중 값 맞추기 →</a></p>
   </section>{% endif %}
   {% if not p.at %}
     <div class="rl-verdict" data-role="rl-verdict">{% if (d.build or {}).state == 'running' %}목록을 만드는 중이에요 — 진행은 아래에서 저절로 바뀌어요{% else %}아직 목록을 안 만들었어요 — 아래 「목록 만들기」(읽기만 · 전송 0){% endif %}</div>

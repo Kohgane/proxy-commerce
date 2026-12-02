@@ -1,0 +1,63 @@
+{% extends "_base.html" %}
+{% block title %}쿠팡 판매중 값 맞추기{% endblock %}
+{% block content %}
+{# 오너 12-03 감독 4 — 스마트스토어 판매중 값 맞추기와 같은 틀 · 목록은 오라클 원가 판정(읽기만) · 보내기는 오너 탭 두 번 #}
+<style>
+  .cp-wrap { max-width: var(--content-max); margin: 0 auto; padding: var(--space-3); }
+  .cp-card { background: var(--surface); border: 1px solid var(--border); border-left: 3px solid var(--gold); border-radius: var(--radius-lg);
+             padding: var(--space-3); margin-bottom: var(--space-3); }
+  .cp-card h2 { font-family: var(--font-display); font-size: var(--h3, 1.15rem); margin: 0 0 var(--space-2); }
+  .cp-t { width: 100%; border-collapse: collapse; font-size: .88rem; }
+  .cp-t td { padding: 6px 4px; border-bottom: 1px solid var(--border); vertical-align: top; overflow-wrap: anywhere; }
+  .cp-t td:last-child { white-space: nowrap; text-align: right; }
+  .cp-sub { font-size: .78rem; color: var(--text-muted, var(--muted)); }
+  .cp-bad { color: var(--danger); } .cp-v { white-space: nowrap; }
+  .cp-btn { min-height: 44px; width: 100%; margin-top: var(--space-2); }
+  .cp-halt { padding: var(--space-2) var(--space-3); border-left: 3px solid var(--danger); background: var(--surface); border-radius: var(--radius);
+             margin: 0 0 var(--space-2); font-size: .9rem; }
+  .cp-halt code { display: block; white-space: pre-wrap; overflow-wrap: anywhere; font-size: .78rem; color: var(--text-muted, var(--muted)); }
+</style>
+<div class="cp-wrap" data-role="coupang-sale">
+  <p class="pc-overline">관리자 · 쿠팡</p>
+  <h1 class="pc-h2">쿠팡 판매중 값 맞추기</h1>
+  <p class="cp-sub">판매중 옵션의 지금 값이 정책 값(목표 마진 · 관부가세·배송·배대지·수수료 포함)보다 낮은 줄이에요. <strong>1건 먼저</strong>는 인상 폭이 가장 작은 줄 — 그 뒤 역마진(팔면 손해) → 마진 미달. 보내기 직전에 지금 값을 다시 읽어 이미 맞춘가 이상이면 건너뛰고, 보낸 뒤 다시 읽어 대조해요. 같은 사유 실패 5건이면 멈춤 · 되돌리기 = 원래 판매가. 옵션 가격 수정은 상품 수정이 아니라 재승인(검수)을 타지 않았어요(값 사다리로 올린 6개 중 5개 승인완료 그대로 · 12-03 실측). 값 지킴(매시간)이 24시간 안에 본 상품은 이 목록에 없어요.</p>
+  {% for a in d.accs %}{% set r = a.run or {} %}
+  <section class="cp-card" data-role="cp-acc" data-acc="{{ a.acc }}" id="cp-{{ a.acc }}"><h2>{{ a.label }} · 값 맞추기 {{ '{:,}'.format(a.n) }}건 <span class="cp-sub">(역마진 {{ '{:,}'.format(a.neg_n) }})</span></h2>
+    {% if r.halt %}<div class="cp-halt" role="alert" data-role="cp-halt"><strong>{{ r.halt_why }}</strong> · {{ r.tally }}<code>쿠팡 응답 원문: {{ r.halt_raw }}</code></div>{% endif %}
+    {% set sm = a.summary or {} %}{% if sm %}<p class="cp-sub" data-role="cp-sum">판매중 옵션 {{ '{:,}'.format(sm.sale_opts or 0) }} · 원가 판정 승인완료 {{ '{:,}'.format(sm.approved or 0) }}: 역마진 {{ '{:,}'.format(sm.neg or 0) }} · 마진 미달 {{ '{:,}'.format(sm.low or 0) }} · 현재가 미확인 {{ '{:,}'.format(sm.unknown or 0) }} · 판매중인데 수량 0(재고 맞추기가 이미 0) {{ '{:,}'.format(sm.qty0 or 0) }}</p>{% endif %}
+    {% if a.rows %}<table class="cp-t"><tbody>{% for x in a.rows %}<tr data-role="cp-row"><td>{{ x.name }}{% if x.opt %} · {{ x.opt }}{% endif %}<div class="cp-sub">{{ x.vid }}{% if loop.first %} · <strong>1건 먼저</strong>{% endif %} · 원가 {{ x.cost }} {{ x.cur }}</div></td>
+      <td><span class="cp-v">{{ '{:,}'.format(x.sale|int) }}</span> → <strong class="cp-v">{{ '{:,}'.format(x.fit|int) }}</strong><div class="cp-sub">+{{ x.pct }}%</div>{% if x.neg %}<div class="cp-sub cp-bad">역마진</div>{% endif %}</td></tr>{% endfor %}</tbody></table>
+    {% if a.n > 20 %}<p class="cp-sub">앞 20건만 보여요(보낼 순서대로).</p>{% endif %}
+    {% else %}<p class="cp-sub" data-role="cp-none">{{ '목록이 아직 없어요 — 오라클 원가 판정이 넘기면 보여요(읽기만).' if not a.at else '보낼 줄이 없어요.' }}</p>{% endif %}
+    <button type="button" class="btn btn-primary cp-btn" data-role="cp-go" data-acc="{{ a.acc }}" data-count="{{ a.n }}" {% if not a.n or r.state == 'running' %}disabled{% endif %}>{% if r.state == 'running' %}도는 중 {{ (r.done or [])|length }}/{{ r.total }}{% else %}{{ a.label }} 값 맞추기 {{ '{:,}'.format(a.n) }}건(1건 먼저){% endif %}</button>
+    {% if a.undo %}<button type="button" class="btn btn-ghost cp-btn" data-role="cp-revert" data-acc="{{ a.acc }}" data-count="{{ a.undo }}" {% if r.state == 'running' %}hidden{% endif %}>되돌리기 — 바꾼 {{ a.undo }}건 원래 값으로</button>{% endif %}
+    <button type="button" class="btn btn-ghost cp-btn" data-role="cp-stop" data-acc="{{ a.acc }}" {% if r.state != 'running' %}hidden{% endif %}>멈춤</button>
+    <div class="cp-sub" aria-live="polite">{% if r.state in ('done', 'stopped') %}지난 실행({{ '되돌리기' if r.revert else '값 맞추기' }} · {{ '멈춤' if r.state == 'stopped' else '끝' }}): {{ r.tally }}{% endif %}{% if a.at %} · 목록 {{ a.at[:16]|replace('T', ' ') }} UTC{% endif %}</div>
+  </section>{% endfor %}
+</div>
+<script>
+(function () {
+  function post(body) {
+    return fetch(location.pathname, {method: 'POST', headers: {'Content-Type': 'application/json'}, credentials: 'same-origin', body: JSON.stringify(body)})
+      .then(function (r) { return r.json().catch(function () { return {ok: false, error: 'HTTP ' + r.status}; }); })
+      .catch(function (e) { return {ok: false, error: '네트워크 오류 — ' + ((e && e.message) || e)}; });
+  }
+  // 두 번 누름(판매 재개 화면과 같은 방식) — 첫 누름은 문구만 바꾸고, 두 번째에 보낸다.
+  function twice(b, action) {
+    var label = b.textContent.trim(), armed = false;
+    b.addEventListener('click', function () {
+      if (!armed) { armed = true; b.textContent = '한 번 더 누르면 쿠팡에 보내요 — ' + label; return; }
+      b.disabled = true;
+      post({action: action, acc: b.dataset.acc, confirm: Number(b.dataset.count)}).then(function (j) {
+        if (!j.ok) { b.disabled = false; armed = false; b.textContent = (j.error || '시작하지 못했어요') + ' — ' + label; return; }
+        location.reload();
+      });
+    });
+  }
+  document.querySelectorAll('[data-role=cp-go]').forEach(function (b) { twice(b, 'cp_go'); });
+  document.querySelectorAll('[data-role=cp-revert]').forEach(function (b) { twice(b, 'cp_revert'); });
+  document.querySelectorAll('[data-role=cp-stop]').forEach(function (b) { b.addEventListener('click', function () {
+    post({action: 'cp_stop', acc: b.dataset.acc}).then(function () { location.reload(); }); }); });
+})();
+</script>
+{% endblock %}

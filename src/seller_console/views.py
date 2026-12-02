@@ -5481,6 +5481,34 @@ def admin_smartstore_relist():
                            skip_rows=_skips[:60])
 
 
+@bp.route("/admin/coupang-sale", methods=["GET", "POST"])
+def admin_coupang_sale():
+    """오너 12-03 감독 4 — 쿠팡 두 계정 판매중 값 맞추기(스마트스토어와 같은 틀 · 1건 먼저 · 5건 멈춤 · 되돌리기 · 오너 탭 두 번). 관리자만.
+    목록은 오라클 원가 판정이 큐로 넘긴다(읽기만). GET `?raw=1` JSON · POST `{action: cp_go|cp_revert|cp_stop, acc, confirm}`."""
+    if not _is_admin_user():
+        return jsonify({"ok": False, "error": "관리자만 볼 수 있어요."}), 403
+    from src.services import cp_sale_fix as CP
+    if request.method == "POST":
+        body = request.get_json(silent=True) or {}
+        act, acc = str(body.get("action") or ""), str(body.get("acc") or "")
+        if act == "cp_stop":
+            from src.services import durable_job as _DJ
+            rec = _DJ.get(CP.RUN_KEY.format(acc))
+            if rec.get("state") == "running":
+                rec["stop"] = True
+                _DJ.save(CP.RUN_KEY.format(acc), rec)
+            return jsonify({"ok": True})
+        if act in ("cp_go", "cp_revert"):
+            out = CP.start(acc, int(body.get("confirm") or -1), by=str(session.get("email") or session.get("user_id") or ""),
+                           by_uid=str(session.get("user_id") or ""), revert=(act == "cp_revert"))
+            return jsonify(out), (200 if out.get("ok") else 409)
+        return jsonify({"ok": False, "error": "알 수 없는 요청이에요."}), 400
+    data = {"accs": [CP.view(a) for a in CP.ACCOUNTS]}
+    if not _wants_html():
+        return jsonify({"ok": True, **data})
+    return render_template("admin_coupang_sale.html", d=data)
+
+
 @bp.get("/admin/diag/restarts")
 def admin_diag_restarts():
     """오너 11-27 02:07 ② — **읽기 전용**: 일꾼이 왜 새로 떴나(`rss:restart` 최근 60줄 원문). exit = 우리 메모리 상한이 내림(사유·MB·상한) ·

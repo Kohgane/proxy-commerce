@@ -273,3 +273,64 @@ def test_today_locked_store_and_finished_step_folds():
     assert by["soldout"]["when"] == "1건 먼저가 권한 판정" and by["rereg"]["when"] == "권한 뒤"
     assert by["relist"]["n"] == 0 and "권한 뒤 282" in by["relist"]["sub"]
     assert OT.done_line(by["free"]) == "성공 2 · 실패 1 · 되돌리기 2"
+
+
+# ── 4. 쿠팡 판매중 값 맞추기 ─────────────────────────────────────────────────────
+
+def test_cp_load_targets_probe_first_then_neg(state):
+    from src.services import cp_sale_fix as CP
+    rows = [{"vid": "11", "sid": "1", "name": "a", "sale": 100000, "fit": 120000, "neg": False},
+            {"vid": "12", "sid": "1", "name": "b", "sale": 100000, "fit": 150000, "neg": True},
+            {"vid": "13", "sid": "2", "name": "c", "sale": 100000, "fit": 103000, "neg": False},
+            {"vid": "x", "sale": 1, "fit": 2}, {"vid": "14", "sale": 100000, "fit": 90000}]                   # 번호 꼴 아님 · 내리는 값 = 버림
+    assert CP.load("gogane", 1, 1, rows, {"neg": 1})["total"] == 3
+    assert [t["vid"] for t in CP.targets("gogane")] == ["13", "12", "11"]                                     # 1건 먼저 = 인상 최소 → 역마진
+    assert not CP.load("nope", 1, 1, rows)["ok"]
+
+
+def test_cp_go_skips_when_price_already_raised_and_verifies_after():
+    from src.services import cp_sale_fix as CP
+
+    class Up:
+        def __init__(self, now):
+            self.now, self.calls = now, []
+
+        def _api_request(self, m, path, data=None):
+            self.calls.append((m, path))
+            if m == "GET":
+                return {"data": {"salePrice": self.now}}
+            self.now = int(path.rsplit("/prices/", 1)[1].split("?")[0])
+            return {"code": "SUCCESS"}
+    up = Up(130000)
+    r = CP._go_one(up, {"vid": "11", "fit": 120000, "sale": 100000})
+    assert r["ok"] and r["skipped"] and not any(m == "PUT" for m, _ in up.calls)               # 이미 맞춘가 이상 — 안 보냄
+    up = Up(100000)
+    r = CP._go_one(up, {"vid": "11", "fit": 120000, "sale": 100000})
+    assert r["ok"] and r["before"] == 100000 and r["after"] == 120000
+    assert ("PUT", "/v2/providers/seller_api/apis/api/v1/marketplace/vendor-items/11/prices/120000?forceSalePriceUpdate=true") in up.calls
+    assert CP._revert_one(up, {"vid": "11", "before": 100000})["ok"] and up.now == 100000
+
+
+def test_cp_run_first_fail_stops_and_done_rows_revertable(state, no_bg):
+    from src.services import cp_sale_fix as CP
+    from src.services import durable_job as DJ
+    CP.load("woojoo", 1, 1, [{"vid": "21", "sale": 100000, "fit": 110000}, {"vid": "22", "sale": 100000, "fit": 130000, "neg": True}])
+    key = CP.RUN_KEY.format("woojoo")
+    assert CP.start("woojoo", 2, "o", runner=lambda t: {"ok": False, "raw": "403 권한"})["ok"]
+    rec = CP._step(key, DJ.get(key), time.time() + 5)
+    assert rec["halt"] == "first_fail" and len(rec["done"]) == 1
+    assert CP.start("woojoo", 2, "o", runner=lambda t: {"ok": True, "before": 100000, "after": t["fit"]})["ok"]
+    rec = CP._step(key, DJ.get(key), time.time() + 5)
+    assert rec["state"] == "done" and CP.targets("woojoo") == [] and CP.view("woojoo")["undo"] == 2
+
+
+def test_cp_screen_renders_for_admin(flask_client, state, monkeypatch):
+    client = flask_client
+    from src.seller_console import views as V
+    from src.services import cp_sale_fix as CP
+    monkeypatch.setattr(V, "_is_admin_user", lambda: True)
+    CP.load("gogane", 1, 1, [{"vid": "11", "sid": "1", "name": "대시월렛 패스포트", "sale": 100000, "fit": 120000, "neg": True}],
+            {"sale_opts": 83310, "approved": 25399, "neg": 506, "low": 5733, "unknown": 3775, "qty0": 1799})
+    html = client.get("/seller/admin/coupang-sale", headers={"Accept": "text/html"}).get_data(as_text=True)
+    assert "대시월렛 패스포트" in html and "1건 먼저" in html and "역마진" in html and "confirm(" not in html
+    assert client.get("/seller/admin/coupang-sale?raw=1").get_json()["accs"][0]["n"] == 1

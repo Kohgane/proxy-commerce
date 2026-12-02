@@ -73,13 +73,13 @@ INFLIGHT_PREFIX = "ops:oneshot:inflight:"
 INTERRUPTED_KEY = "ops:oneshot:interrupted"
 #: 도중에 끊겨도 다시 돌려도 되는 줄(조회·사전검증만 — 마켓에 쓰지 않는다). 등록·전송·결정 적용은 다시 넣지 않는다(중복 등록 방지).
 REQUEUE_SAFE_OPS = ("prevalidate", "check_item", "dims_fetch", "review_status", "image_probe", "thumb_probe", "coupang_inspect",
-                    "naver_find", "diag_snapshot", "relist_ledger_load", "rereg_load", "rep_load", "ss_orders_load", "ss_orders_backfill")
+                    "naver_find", "diag_snapshot", "relist_ledger_load", "rereg_load", "rep_load", "ss_orders_load", "ss_orders_backfill", "cp_sale_load")
 _CURRENT_ROW: "contextvars.ContextVar[Optional[dict]]" = contextvars.ContextVar("oneshot_row", default=None)
 OPS = ("polish_page", "ocr_recheck", "attn_backfill", "review_status", "prevalidate", "image_probe", "carry_requeue",
        "retranslate", "owner_decision", "register", "relist_fix", "coupang_refresh", "naver_resend", "coupang_inspect",
        "thumb_probe", "coupang_relist", "register_report", "discard", "dims_fetch", "check_item", "option_retry", "undiscard",
        "naver_find", "naver_split_ok", "reject_route", "rep_clean", "diag_snapshot", "relist_ledger_load", "url_canon", "rereg_load", "rep_pick",
-       "rep_load", "ss_orders_load", "ss_orders_backfill")
+       "rep_load", "ss_orders_load", "ss_orders_backfill", "cp_sale_load")
 
 
 def _now() -> str:
@@ -144,6 +144,10 @@ def _run(row: dict) -> Dict:
         from src.services import photo_fix as _pf
         return _pf.rep_pick(str(row.get("store") or ""), str(row.get("channel_no") or ""), str(row.get("url") or ""),
                             str(row.get("card") or ""), str(row.get("why") or ""))
+    if op == "cp_sale_load":
+        # 오너 12-03 감독 4: 쿠팡 판매중 값 맞추기 목록 조각(오라클 원가 판정 · 읽기만) → 앱 상태(마켓 전송 0)
+        from src.services import cp_sale_fix as _cp
+        return _cp.load(str(row.get("acc") or ""), row.get("part") or 1, row.get("parts") or 1, row.get("rows") or [], row.get("summary"))
     if op == "ss_orders_load":
         # 오너 12-03 감독 2: 새 스마트스토어 주문(기존 주문 알림 길 → 오라클 큐) — 상품주문번호·채널 상품번호·수량·금액·결제일·상태만
         from src.services import ss_orders as _so
