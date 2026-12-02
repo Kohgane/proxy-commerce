@@ -167,8 +167,13 @@ def orders_cover() -> Dict:
             n = sum(int(c.get("n") or 0) for c in cs.values())
             frm = min(str(c.get("from")) for c in cs.values())
             to = min(str(c.get("to") or "") for c in cs.values())
-            line = (f"스마트스토어 주문 기록(앱) {frm}~{to} · {n}건 — 등록 시작일({REG_FROM})부터 덮어요" if ok else
-                    f"스마트스토어 주문 기록(앱)이 {frm}~{to}까지만 — 그 뒤 판매 수는 「미확인」(채우는 중)")
+            if ok:
+                line = f"스마트스토어 주문 기록(앱) {frm}~{to} · {n}건 — 등록 시작일({REG_FROM})부터 덮어요"
+            elif not all(c.get("history_ok") for c in cs.values()):
+                line = (f"스마트스토어 주문 기록(앱) {n}건 — 커머스 API가 지난 기간 주문을 돌려주지 않아(30일 넘은 주문 0건) "
+                        f"{REG_FROM}부터의 판매 수는 「미확인」(새 주문은 주문 알림 길로 쌓여요)")
+            else:
+                line = f"스마트스토어 주문 기록(앱)이 {frm}~{to}까지만 — 그 뒤 판매 수는 「미확인」(채우는 중)"
             return {"n": n, "first": frm, "last": to, "covers": ok, "line": line, "src": "ss_orders"}
     except Exception as exc:                                       # noqa: BLE001
         logger.warning("[다시 등록] 앱 주문 기록 못 읽음: %s", exc)

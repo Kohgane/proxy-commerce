@@ -169,9 +169,15 @@ def test_rereg_cover_line_uses_app_order_record(state, monkeypatch):
     from src.services import ss_orders as SO
     yday = (datetime.now(timezone(timedelta(hours=9))) - timedelta(days=1)).date().isoformat()
     for s in ("chezgoga", "gocosmos"):
-        state[SO.KEY.format(s)] = {"rows": {"P": {"po": "P", "ch": "1", "qty": 1}}, "cover": {"from": "2026-05-17", "to": yday}}
+        state[SO.KEY.format(s)] = {"rows": {"P": {"po": "P", "ch": "1", "qty": 1, "paid": "2026-06-01T10:00:00.0+09:00"}},
+                                   "cover": {"from": "2026-05-17", "to": yday}}
     oc = RR.orders_cover()
     assert oc["covers"] and oc["src"] == "ss_orders" and "덮어요" in oc["line"]
+    # 12-03 실측: 창을 다 돌았어도 30일 넘은 주문이 0건이면(API가 지난 기간을 안 줌) 덮음 인정 안 함
+    for s in ("chezgoga", "gocosmos"):
+        state[SO.KEY.format(s)]["rows"] = {"P": {"po": "P", "ch": "1", "qty": 1, "paid": yday + "T10:00:00.0+09:00"}}
+    oc = RR.orders_cover()
+    assert not oc["covers"] and "미확인" in oc["line"] and "지난 기간" in oc["line"]
 
 
 # ── 3. 매일 실측 — 하루 한 통 · 재고 되살리기 · 끊김 감시 ───────────────────────────────
