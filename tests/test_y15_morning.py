@@ -117,8 +117,9 @@ def test_drain_records_heavy_op_memory_and_new_threads(monkeypatch):
     O.drain()
     for ev in left:
         ev.set()
-    assert len(recs) == 1                                         # 무거운 줄만 기록(가벼운 줄은 안 잰다)
-    r = recs[0]
+    ops = [x for x in recs if x.get("kind") == "op_job"]              # 12-03: 앞 테스트 스레드의 다른 기록은 세지 않는다
+    assert len(ops) == 1                                          # 무거운 줄만 기록(가벼운 줄은 안 잰다)
+    r = ops[0]
     assert r["kind"] == "op_job" and r["op"] == "dims_fetch" and r["item"] == "4863d363"
     assert (r["start_mb"], r["rel_before_mb"], r["rel_after_mb"]) == (250, 262, 240)
     # 12-02: 스위트 안에선 앞 테스트의 짧은 스레드가 그사이 끝날 수 있다 — 끝난 것까지 세면 수가 맞는다
@@ -323,6 +324,7 @@ def test_drain_record_counts_threads_that_ended_during_the_op(monkeypatch):
     monkeypatch.setattr(O, "_run", _run)
     O.drain()
     new_ev.set()
-    r = recs[0]
+    # 12-03(같은 빨강 세 번째): 앞선 테스트가 남긴 백그라운드 스레드도 같은 record를 부를 수 있다 → 첫 줄이 아니라 이 줄의 op_job 기록을 고른다
+    r = next(x for x in recs if x.get("kind") == "op_job" and x.get("item") == "4863d363")
     assert r["new_threads"] == ["leftover-sdk"] and r["ended_threads"] == ["earlier-test-thread"]
     assert r["threads_after"] == r["threads_before"] + 1 - 1

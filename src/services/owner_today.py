@@ -131,3 +131,32 @@ def done_line(s: Dict) -> str:
         parts.append(f"되돌리기 {s['undo']}")
     return " · ".join(parts)
 
+
+def screen_data(store: str, p: Optional[Dict] = None) -> Dict:
+    """판매 재개 화면 재료 전부 + 「오늘 누를 것」(`today`). 화면과 진단 `sstoday`가 같이 쓴다(읽기만)."""
+    from src.seller_console import smartstore_routing as R
+    from src.services import smartstore_relist as SR
+    if p is None:
+        p = SR.plan(store)
+    data = {"store": store, "label": R.store_label(store), "can_run": store in SR.RUN_STORES,
+            "plan": {k: v for k, v in p.items() if k != "rows"}, "run": __import__("src.services.durable_job", fromlist=["status"]).status(SR._RUN_KEY.format(store)),
+            "build": SR.build_state(store), "why_zero": SR.why_zero(p), "auth": SR.authority(store),
+            "age_days": SR._plan_age_days(p), "stale_days": SR.STALE_DAYS,
+            "ship": __import__("src.services.ss_ship_switch", fromlist=["plan"]).plan(store),
+            "ship_switched": [d for d in __import__("src.services.ss_ship_switch", fromlist=["switched"]).switched(store) if not d.get("reverted")],
+            "ship_label": __import__("src.services.ss_ship_switch", fromlist=["LABEL"]).LABEL,
+            "catfix": __import__("src.services.ss_category_fix", fromlist=["plan"]).plan(store),
+            "catfix_run": __import__("src.services.ss_category_fix", fromlist=["run_state"]).run_state(store),
+            "catfix_done": [d for d in __import__("src.services.ss_category_fix", fromlist=["done_rows"]).done_rows(store) if not d.get("reverted")],
+            "ship_run": __import__("src.services.ss_ship_switch", fromlist=["run_state"]).run_state(store),
+            "rereg": __import__("src.services.ss_reregister", fromlist=["plan"]).plan(store),
+            "rereg_run": __import__("src.services.ss_reregister", fromlist=["run_state"]).run_state(store),
+            "price": __import__("src.services.ss_price_relist", fromlist=["candidates"]).candidates(store, plan=p),
+            "price_run": __import__("src.services.ss_price_relist", fromlist=["run_state"]).run_state(store),
+            "price_done": [d for d in __import__("src.services.ss_price_relist", fromlist=["done_rows"]).done_rows(store) if not d.get("reverted")],
+            "sale": __import__("src.services.ss_sale_margin", fromlist=["view"]).view(store),
+            "rep": __import__("src.services.ss_rep_photo", fromlist=["view"]).view(store),
+            "policy_on": SR.policy_on(p.get("rows") or []),
+            "ledger": __import__("src.services.relist_ledger", fromlist=["summary"]).summary(store)}
+    data["today"] = steps(data, sale_done=__import__("src.services.ss_sale_margin", fromlist=["done_rows"]).done_rows(store))
+    return data
