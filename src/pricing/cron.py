@@ -56,43 +56,8 @@ def reprice():
     return bg_job.accepted("reprice", started, state)
 
 
-@cron_bp.post("/sourcing-monitor")
-def sourcing_monitor_cron():
-    """수집 상품 소싱처 변화 자동 확인 (Render Cron / 외부 스케줄러 훅).
-
-    헤더 ``X-Cron-Secret`` 이 ``CRON_SECRET`` 환경변수와 일치해야 실행.
-    (키 미설정 시 허용 — Render 크론에서 헤더 없이 호출 가능)
-
-    Query Params:
-        days, max_items, stale_hours — 확인 범위/주기 조정(선택).
-    """
-    cron_secret = os.getenv("CRON_SECRET")
-    if cron_secret:
-        if request.headers.get("X-Cron-Secret", "") != cron_secret:
-            return jsonify({"ok": False, "error": "Unauthorized"}), 401
-
-    def _int(name, default):
-        try:
-            return int(request.args.get(name, default))
-        except (TypeError, ValueError):
-            return default
-
-    days, max_items = _int("days", 14), _int("max_items", 200)
-    stale = float(request.args.get("stale_hours", 6) or 6)
-
-    # Z8 같은 유형: 최대 200건 재확인을 요청 안에서 돌렸다 — 백그라운드(동시 1개)로.
-    def _work():
-        from src.seller_console.views import run_auto_source_monitor
-        try:
-            summary = run_auto_source_monitor(days=days, max_items=max_items, only_stale_hours=stale)
-        except Exception as exc:
-            logger.error("소싱처 자동확인 오류: %s", exc)
-            return {"ok": False, "error": f"소싱처 자동확인 중 오류: {type(exc).__name__}: {str(exc)[:200]}"}
-        return {"ok": True, **summary}
-
-    from src.utils import bg_job
-    started, state = bg_job.start("sourcing-monitor", _work)
-    return bg_job.accepted("sourcing-monitor", started, state)
+# 오너 12-03 감독 3: `/cron/sourcing-monitor`는 지웠다 — 부르는 곳이 없었다(수집 기록 재확인 흔적 1줄 · 10-22).
+#   매일 실측은 오라클 일과(daily_live) → 장부 「소싱처 실측」 → 판매중 판정·하루 한 통 요약(`ss_sale_margin.daily_summary`)으로 한 길.
 
 
 @cron_bp.post("/supabase-backup")
@@ -273,6 +238,13 @@ def _run_full_tick(app, limit: int, pilot_chunk: int, tick_budget: float) -> dic
                     result["relist_watch_kick"] = bool(_started)
             except Exception as exc:               # noqa: BLE001 — 지켜보기 실패가 번역 틱을 막지 않는다
                 logger.warning("스스 재개 지켜보기 깨우기 실패(틱은 계속): %s", exc)
+            # 오너 12-03 감독 3: 매일 실측 끊김 감시 — 장부 「소싱처 실측」을 이틀 넘게 못 받았으면 하루 한 통(상태 읽기만)
+            try:
+                from src.services import ss_sale_margin as _ssm
+                from src.seller_console import smartstore_routing as _ssr
+                result["live_stale"] = {s_: _ssm.live_stale_check(s_) for s_ in _ssr.STORES}
+            except Exception as exc:               # noqa: BLE001 — 감시 실패가 번역 틱을 막지 않는다
+                logger.warning("매일 실측 끊김 감시 실패(틱은 계속): %s", exc)
             # Y11X(오너 2026-10-17): 한 장짜리 일회성 작업(이 장만 다시 다듬기 · 이 장만 OCR 다시 판정) — 줄이 있을 때만.
             try:
                 from src.services import oneshot_ops as _one

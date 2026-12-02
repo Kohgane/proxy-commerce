@@ -158,6 +158,20 @@ REG_FROM = "2026-05-17"                   # 오너 12-02 오후: 두 스토어 �
 def orders_cover() -> Dict:
     """우리 주문 기록이 스마트스토어 판매를 등록 시작일부터 덮는가 — `{n, first, last, covers, line}`.
     12-02 오후 운영 원문(ordcover_1202): 주문 표에 스마트스토어 주문이 0건(쿠팡 2026-08 1건뿐) → 판매 수는 「미확인」이다(0이 아님)."""
+    try:                                                           # 오너 12-03 감독 2: 앱 스마트스토어 주문 기록(두 스토어 · 05-17부터)이 먼저
+        from src.services import ss_orders as _so
+        from src.seller_console import smartstore_routing as _R
+        cs = {s: _so.cover(s) for s in _R.STORES}
+        if all(c.get("from") for c in cs.values()):
+            ok = all(c.get("covers") for c in cs.values())
+            n = sum(int(c.get("n") or 0) for c in cs.values())
+            frm = min(str(c.get("from")) for c in cs.values())
+            to = min(str(c.get("to") or "") for c in cs.values())
+            line = (f"스마트스토어 주문 기록(앱) {frm}~{to} · {n}건 — 등록 시작일({REG_FROM})부터 덮어요" if ok else
+                    f"스마트스토어 주문 기록(앱)이 {frm}~{to}까지만 — 그 뒤 판매 수는 「미확인」(채우는 중)")
+            return {"n": n, "first": frm, "last": to, "covers": ok, "line": line, "src": "ss_orders"}
+    except Exception as exc:                                       # noqa: BLE001
+        logger.warning("[다시 등록] 앱 주문 기록 못 읽음: %s", exc)
     try:
         from src.seller_console.orders.sheets_adapter import _order_backend
         ds = sorted(str(o.get("placed_at") or "")[:10] for o in _order_backend().all_row_dicts() or []

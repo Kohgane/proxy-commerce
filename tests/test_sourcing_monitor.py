@@ -95,41 +95,8 @@ def test_monitor_page_renders(client):
     assert "소싱처 변화 모니터링" in resp.get_data(as_text=True)
 
 
-# 자동확인 — 배치 러너 + cron 엔드포인트
-def test_run_auto_monitor_skips_recent_and_counts_changes():
+# 12-03 감독 3: `/cron/sourcing-monitor`·`run_auto_source_monitor`는 지웠다(부르는 곳 0) — 매일 실측은 장부 「소싱처 실측」 길 하나.
+def test_cron_sourcing_monitor_route_is_gone(client):
     from src.seller_console import views
-    from datetime import datetime, timezone, timedelta
-    recent = datetime.now(timezone.utc).isoformat()
-    old = (datetime.now(timezone.utc) - timedelta(hours=48)).isoformat()
-    fresh_item = {"id": "fresh", "url": "https://x/1", "price": "100", "currency": "USD",
-                  "extra_json": json.dumps({"monitor": {"checked_at": recent, "change": "none"}})}
-    stale_item = {"id": "stale", "url": "https://x/2", "price": "100", "currency": "USD",
-                  "extra_json": json.dumps({"monitor": {"checked_at": old, "change": "none"}, "price_original": "100"})}
-    with patch("src.seller_console.collect_history_store.list_items", return_value=[fresh_item, stale_item]), \
-         patch("src.seller_console.collect_history_store.update", return_value=True), \
-         patch.object(views, "_check_source_change", return_value={"change": "price", "summary": "가격 ▲", "checked_at": "2026-06-17T00:00:00"}):
-        summary = views.run_auto_source_monitor(only_stale_hours=6)
-    assert summary["skipped"] == 1      # fresh 건너뜀
-    assert summary["checked"] == 1      # stale 확인
-    assert summary["changed"] == 1
-    assert summary["alerts"][0]["id"] == "stale"
-
-
-def test_cron_sourcing_monitor_route(client, monkeypatch):
-    monkeypatch.delenv("CRON_SECRET", raising=False)
-    from src.utils import bg_job
-    bg_job.reset()
-    with patch("src.seller_console.views.run_auto_source_monitor",
-               return_value={"total": 3, "checked": 2, "changed": 1, "skipped": 1, "alerts": []}):
-        resp = client.post("/cron/sourcing-monitor")
-        st = bg_job.join("sourcing-monitor")       # Z8: 일은 요청 밖 — 즉시 202, 결과는 작업 상태에
-    assert resp.status_code == 202 and resp.get_json()["started"] is True
-    data = st["result"]
-    assert st["state"] == "done" and data["ok"] is True
-    assert data["checked"] == 2 and data["changed"] == 1
-
-
-def test_cron_sourcing_monitor_requires_secret(client, monkeypatch):
-    monkeypatch.setenv("CRON_SECRET", "s3cret")
-    resp = client.post("/cron/sourcing-monitor")  # 헤더 없음 → 401
-    assert resp.status_code == 401
+    assert not hasattr(views, "run_auto_source_monitor")
+    assert client.post("/cron/sourcing-monitor").status_code in (404, 405)

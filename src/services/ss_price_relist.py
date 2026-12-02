@@ -15,6 +15,7 @@
 from __future__ import annotations
 
 import logging
+import re
 import time
 from datetime import datetime, timezone
 from typing import Dict, List, Optional
@@ -28,8 +29,31 @@ MAX_PCT = 30.0                                                         # 12-02 �
 ODD_RATIO = 1.5                                                        # 30% 넘는 줄 — 실측 ÷ 옛 장부 원가가 이 배 이상이면 「실측 가격 이상」
 
 
+#: 12-03 감독 1: 실측 주소가 묶음·세트 상품인지 — 소싱처 상품명·주소 끝 이름에서. 우리 상품명에도 같은 말이 있으면 묶음을 파는 것(괜찮음).
+#:   「kit」·「double」처럼 상품 이름 자체에 흔한 낱말은 넣지 않는다(오탐).
+_BUNDLE = re.compile(r"(set\s*of\s*\d+|pack\s*of\s*\d+|\b\d+\s*-?\s*(?:pack|pk|pcs|pieces|count|ct)\b|\bbundle\b|\bcombo\b|"
+                     r"\b\d+\s*er\s*-?\s*(?:pack|set)\b|\b(?:duo|trio)\b|\d+\s*개\s*(?:입|세트)|세트|묶음)", re.I)
+
+
+def bundle_word(x: Dict) -> str:
+    """실측 주소(상품명 · 주소 끝 이름)에만 있는 묶음 낱말 — 없으면 빈 글자."""
+    src = " ".join([str(x.get("src_title") or ""),
+                    re.sub(r"[-_/]+", " ", str(x.get("src_url") or "").split("?")[0].rstrip("/").rsplit("/", 1)[-1])])
+    m = _BUNDLE.search(src)
+    if not m:
+        return ""
+    if _BUNDLE.search(str(x.get("name") or "")):
+        return ""                                                  # 우리도 묶음을 판다
+    return m.group(0).strip()
+
+
+def domestic_krw(x: Dict) -> bool:
+    """원가가 원화(국내 가게)인 줄 — 마진식(배대지·국제배송 12,000원·관부가세)이 해외 직구 기준이라 국내 가게엔 안 맞는다."""
+    return str(x.get("currency") or "").upper() == "KRW"
+
+
 def odd_reasons(x: Dict) -> List[str]:
-    """인상 30%↑ 줄이 값이 틀렸을 가능성 — 사유 목록(빈 목록 = 이상 없음)."""
+    """인상 30%↑ 줄이 값이 틀렸을 가능성 — 사유 목록(빈 목록 = 이상 없음). 판매중 값 맞추기(`ss_sale_margin`)도 같은 검증을 쓴다."""
     out = []
     r = x.get("price_ratio")
     if r is not None and float(r) >= ODD_RATIO:
@@ -40,6 +64,10 @@ def odd_reasons(x: Dict) -> List[str]:
     pc, c = str(x.get("prev_currency") or ""), str(x.get("currency") or "")
     if pc and c and pc != c:
         out.append(f"통화가 바뀜({pc} → {c})")
+    if domestic_krw(x):
+        out.append("원화 원가(국내 가게) — 해외 배송·관부가세를 붙인 마진이라 틀림")
+    if (b := bundle_word(x)):
+        out.append(f"실측 상품이 묶음·세트({b})")
     return out
 
 

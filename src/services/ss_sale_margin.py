@@ -5,9 +5,18 @@
   · 결과(읽기만 · 저장): 마진 하한 미만 · 그중 역마진(팔면 손해) · 현재가 미확인 · 소싱처 품절·내려감인데 판매중 · 중복 판매중 ·
     다시 등록 묶음의 옛 줄(손검수 대분류 틀림).
   · 보내기(오너 탭 · 두 번 누름 · 1건 먼저 · 같은 사유 연속 5건 멈춤 · 되돌리기):
-      price   = 판매중 값 맞추기 — 지금가 → 맞춘가(현재가 확인된 줄만 · 역마진 줄 맨 위). 판매 상태는 그대로.
+      price   = 판매중 값 맞추기 — 지금가 → 맞춘가(현재가 확인 · 원가를 믿을 수 있는 줄 · 인상 30% 이하). 판매 상태는 그대로.
+                12-03 감독 1: 「1건 먼저」가 고르는 줄 = 인상 폭이 가장 작은 줄 → 그 뒤 역마진 → 마진 미달(마진 낮은 순).
+      price_big = 인상 30%↑ — 값 올려 켜기와 같은 검증(실측 ÷ 옛 원가 · 변형 최고 원가 · 통화 · 원화 국내 가게 · 실측 상품이 묶음·세트)을
+                통과한 줄만 따로 한 묶음(「30%↑ n건」 따로 누름). 못 통과한 줄은 「실측 가격 이상」으로 빼고 보내지 않는다.
       soldout = 품절 처리 — 소싱처 **품절** 줄의 재고를 0으로(판매중지 아님 · 되돌리기 = 원래 재고).
+      suspect = 원가 의심 · 역마진 가능 — 역마진인데 값 검증을 못 통과한 줄(원가가 이 상품 값이 아닐 수 있음 · 그래도 손해 위험) →
+                재고 0(품절 처리와 같은 길 · 되돌리기 = 원래 재고). 원화 국내 가게 줄은 넣지 않는다(마진식이 틀린 것이지 손해가 아님).
       free    = 자리 비우기 — 소싱처에서 **내려간** 줄 · 같은 상품 중복 판매중 줄 → 판매중지(되돌리기 = 판매 재개).
+      restock = 재고 되살리기(12-03 감독 3) — 우리가 품절 처리한 줄이 매일 실측에서 다시 「재고 있음」이면 원래 재고로(오너 탭).
+  · 매일(12-03 감독 3 — Claude 없이): 오라클 일과가 두 스토어 소싱처 실측을 장부에 넣으면 마지막 조각에서 판매중 판정을 다시 만들고
+    `daily_summary`가 「판매중인데 역마진 n · 품절 n · 내려감 n · 재입고 n」을 오너에게 **하루 한 통**(전부 0이면 안 보냄).
+    실측이 이틀 넘게 안 들어오면 `live_stale_check`가 하루 한 통(끊김 감시).
                 다시 등록 묶음의 옛 판매중 줄은 세기만(다시 등록이 새 줄 확인 뒤 옛 줄을 판매중지 — 자리 ±0, 따로 비우면 상품이 잠깐 사라짐).
   · 값 바꾼 줄·품절 처리 줄은 2시간 지켜보기(`ss_relist_watch`).
   · 권한: 셰고가 판매중 줄은 국내 출고지라 가격 수정이 권한에 걸리는지 모른다 — 「1건 먼저」가 확인이고, 네이버가 salesAuthority로
@@ -26,8 +35,13 @@ PLAN_KEY = "ss_sale_margin:plan:{}"
 RUN_KEY = "ss_sale_fix:run:{}"
 DONE_KEY = "ss_sale_fix:done:{}"
 KIND = "ss_sale_fix"
-MODES = ("price", "soldout", "free")
-MODE_KO = {"price": "판매중 값 맞추기", "soldout": "품절 처리", "free": "자리 비우기"}
+MODES = ("price", "price_big", "soldout", "suspect", "free", "restock")
+MODE_KO = {"price": "판매중 값 맞추기", "price_big": "판매중 값 맞추기 — 인상 30%↑", "soldout": "품절 처리",
+           "suspect": "원가 의심 · 역마진 가능 — 재고 0", "free": "자리 비우기", "restock": "재고 되살리기"}
+DAILY_KEY = "ss_sale_margin:daily:{}"
+STALE_HOURS = 48
+STOCK_MODES = ("soldout", "suspect")
+WATCH_MODES = ("price", "price_big", "soldout", "suspect")
 PAGE = 500
 MAX_PAGES = 10
 
@@ -119,8 +133,9 @@ def build_plan(store: str, *, up=None, fetched: Optional[Dict] = None) -> Dict:
         m, fl = j.get("margin"), j.get("floor")
         rows.append({k: j.get(k) for k in ("origin_no", "channel_no", "name", "sale_price", "stock", "seller_code", "reg", "cost", "currency",
                                             "cost_src", "cost_live", "cost_note", "margin", "floor", "fit_price", "fit_up", "fit_pct",
-                                            "sold_ss", "sold_cp", "tier", "category", "price_ratio", "cost_via")}
-                    | {"odd": odd_reason(j)}
+                                            "sold_ss", "sold_cp", "tier", "category", "price_ratio", "cost_via", "prev_currency",
+                                            "src_url", "src_title")}
+                    | {"odd": odd_reason(j), "check": " · ".join(_check(j))}
                     | {"src_state": src_state, "rereg": bool(rereg.get(r["channel_no"])),
                        "below": m is not None and fl is not None and m < fl, "neg": m is not None and m < 0})
     dup = _dups(rows)
@@ -137,6 +152,12 @@ def build_plan(store: str, *, up=None, fetched: Optional[Dict] = None) -> Dict:
     return out
 
 
+def _check(j: Dict) -> List[str]:
+    """12-03 감독 1: 값 올려 켜기와 같은 검증 사유(인상 30%↑ 줄에 건다 · 빈 목록 = 통과)."""
+    from src.services import ss_price_relist as PR
+    return PR.odd_reasons(j)
+
+
 def odd_reason(j: Dict) -> str:
     """값 맞추기 보류 사유 — 실측 원가가 이 줄 값이 아닐 수 있다(12-02 오후 손검수: 크리에이티브라이팅 조명 역마진 −555%는
     「변형 모름 → 가장 비싼 변형(묶음) 값」이었다 · 우리는 낱개를 판다). 켤 목록엔 보수적이지만 판매중 값을 올리면 틀린 값이 된다.
@@ -146,6 +167,9 @@ def odd_reason(j: Dict) -> str:
     via = str(j.get("cost_via") or "")
     if "변형 모름" in via or "최고 원가" in via:
         return "변형을 몰라 가장 비싼 변형 값으로 잼(묶음일 수 있음)"
+    if j.get("cost_live") and str(j.get("currency") or "").upper() == "KRW":
+        # 12-03 감독 1: 원화 원가 = 국내 가게(nounou.kr 등) — 마진식이 배대지·국제배송·관부가세를 붙여 손해처럼 보인다(값을 올리면 틀린 값)
+        return "원화 원가(국내 가게) — 해외 배송식 마진이라 틀림"
     return ""
 
 
@@ -174,22 +198,83 @@ def done_rows(store: str) -> List[Dict]:
 
 
 _KEEP = ("origin_no", "channel_no", "name", "sale_price", "fit_price", "fit_up", "fit_pct", "margin", "floor", "cost", "currency",
-         "cost_src", "stock", "src_state", "dup_of", "neg")
+         "cost_src", "stock", "src_state", "dup_of", "neg", "odd", "check")
+BIG_PCT = 30.0
+
+
+def _big(x: Dict) -> bool:
+    return x.get("fit_pct") is not None and float(x.get("fit_pct") or 0) > BIG_PCT
+
+
+def _price_base(rows: List[Dict]) -> List[Dict]:
+    """값 맞추기 바탕 — 마진 하한 미만 · 현재가 확인 · 맞춘가 있음 · 소싱처 품절·내려감 아님(그 줄은 품절 처리·자리 비우기) ·
+    중복·다시 등록 옛 줄 아님."""
+    return [x for x in rows if x.get("below") and x.get("cost_live") and x.get("fit_price") and x.get("src_state") not in ("soldout", "gone")
+            and not x.get("dup_of") and not x.get("rereg")]
+
+
+def _probe_first(c: List[Dict]) -> List[Dict]:
+    """12-03 감독 1: 1건 먼저 = 인상 폭이 가장 작은 줄 · 그 뒤 역마진 → 마진 미달(마진 낮은 순)."""
+    if not c:
+        return c
+    first = min(c, key=lambda x: (float(x.get("fit_pct") or 0), str(x.get("channel_no"))))
+    rest = sorted([x for x in c if x is not first], key=lambda x: (not x.get("neg"), float(x.get("margin") or 0), str(x.get("channel_no"))))
+    return [first] + rest
+
+
+def held(rows: List[Dict]) -> List[Dict]:
+    """「실측 가격 이상」 — 값 맞추기에서 뺀 줄(모든 줄의 원가 의심 + 30%↑ 검증 실패) · 사유 한 줄씩."""
+    out = []
+    for x in _price_base(rows):
+        why = x.get("odd") or (x.get("check") if _big(x) else "")
+        if why:
+            out.append({**{k: x.get(k) for k in ("channel_no", "name", "sale_price", "fit_price", "fit_pct", "margin", "neg", "cost", "currency")},
+                        "why": why})
+    return out
+
+
+def restock_targets(store: str, *, p: Optional[Dict] = None) -> List[Dict]:
+    """재고 되살리기 — 우리가 품절 처리(재고 0)한 줄 중 지금 판정에서 소싱처 재고가 돌아온 줄(src_state가 품절·내려감 아님 ·
+    현재가 확인). 되살릴 값 = 품절 처리 때 적어 둔 원래 재고."""
+    p = p if p is not None else plan(store)
+    now = {str(x.get("channel_no")): x for x in p.get("rows") or [] if isinstance(x, dict)}
+    out = []
+    for d in done_rows(store):
+        if d.get("mode") != "soldout" or d.get("reverted"):
+            continue
+        x = now.get(str(d.get("channel_no")))
+        if x and x.get("cost_live") and x.get("src_state") not in ("soldout", "gone"):
+            out.append({**{k: d.get(k) for k in ("origin_no", "channel_no", "name", "before_stock")}, "stock": x.get("stock")})
+    return out
 
 
 def targets(store: str, mode: str, *, p: Optional[Dict] = None) -> List[Dict]:
     """보낼 줄 — 이미 보내고 안 되돌린 줄은 뺀다."""
     p = p if p is not None else plan(store)
+    if mode == "restock":
+        return restock_targets(store, p=p)
     sent = {(d.get("mode"), d.get("channel_no")) for d in done_rows(store) if not d.get("reverted")}
     rows = [x for x in p.get("rows") or [] if isinstance(x, dict) and (mode, x.get("channel_no")) not in sent]
     if mode == "price":
-        # 현재가 확인된 줄만(옛 원가로 값을 바꾸지 않음) · 소싱처 품절·내려감 줄은 빼고(그 줄은 품절 처리·자리 비우기) · 역마진 맨 위
-        c = [x for x in rows if x.get("below") and x.get("cost_live") and x.get("fit_price") and x.get("src_state") not in ("soldout", "gone")
-             and not x.get("odd")
-             and not x.get("dup_of") and not x.get("rereg")]
-        c.sort(key=lambda x: (not x.get("neg"), float(x.get("margin") or 0)))
+        # 현재가 확인 · 원가를 믿을 수 있는 줄(옛 원가·변형 최고 원가·원화 국내 가게로 값을 바꾸지 않음) · 인상 30% 이하
+        c = _probe_first([x for x in _price_base(rows) if not x.get("odd") and not _big(x)])
+    elif mode == "price_big":
+        # 인상 30%↑ — 검증 통과 줄만(맨 뒤 별도 묶음)
+        c = _probe_first([x for x in _price_base(rows) if not x.get("odd") and _big(x) and not x.get("check")])
     elif mode == "soldout":
         c = [x for x in rows if x.get("src_state") == "soldout" and not x.get("rereg") and int(x.get("stock") or 0) > 0]
+    elif mode == "suspect":
+        # 역마진인데 값 검증을 못 통과(원가 의심) — 손해 위험이 남아 재고 0으로 둘 수 있게. 원화 국내 가게 줄은 손해가 아니라 빼고.
+        sus = []
+        for x in _price_base(rows):
+            if not x.get("neg") or int(x.get("stock") or 0) <= 0:
+                continue
+            why = [w for w in str(x.get("odd") or "").split(" · ") if w and "원화" not in w]
+            if _big(x):
+                why += [w for w in str(x.get("check") or "").split(" · ") if w and "원화" not in w]
+            if why:
+                sus.append(dict(x, check=" · ".join(dict.fromkeys(why))))
+        c = sorted(sus, key=lambda x: float(x.get("margin") or 0))
     elif mode == "free":
         c = [x for x in rows if (x.get("src_state") == "gone" or x.get("dup_of")) and not x.get("rereg")]
     else:
@@ -248,7 +333,10 @@ def _go_one(up, mode: str, t: Dict) -> Dict:
     if mode == "price":
         pr = PR._set_price(up, t["origin_no"], int(t["fit_price"]))
         return {"ok": pr.get("ok"), "raw": pr.get("raw", ""), "before_price": pr.get("before")}
-    if mode == "soldout":
+    if mode == "price_big":
+        pr = PR._set_price(up, t["origin_no"], int(t["fit_price"]))
+        return {"ok": pr.get("ok"), "raw": pr.get("raw", ""), "before_price": pr.get("before")}
+    if mode in STOCK_MODES:
         sr = _set_stock(up, t["origin_no"], 0)
         return {"ok": sr.get("ok"), "raw": sr.get("raw", ""), "before_stock": sr.get("before")}
     if mode == "free":
@@ -258,10 +346,10 @@ def _go_one(up, mode: str, t: Dict) -> Dict:
 
 def _revert_one(up, mode: str, t: Dict) -> Dict:
     from src.services import ss_price_relist as PR
-    if mode == "price":
+    if mode in ("price", "price_big"):
         pr = PR._set_price(up, t["origin_no"], int(t["before_price"]))
         return {"ok": pr.get("ok"), "raw": pr.get("raw", "")}
-    if mode == "soldout":
+    if mode in STOCK_MODES:
         sr = _set_stock(up, t["origin_no"], None, before=t.get("before_stock") or {})
         return {"ok": sr.get("ok"), "raw": sr.get("raw", "")}
     if mode == "free":
@@ -282,7 +370,10 @@ def start(store: str, mode: str, confirm: int, by: str, *, by_uid: str = "", rev
     lk = authority(store)
     if lk.get("locked"):
         return {"ok": False, "locked": True, "error": lk.get("line") or "권한이 잠겨 있어요"}
-    if revert:
+    restock = mode == "restock"
+    if restock:                                                    # 재고 되살리기 = 품절 처리 줄을 원래 재고로(그 줄만 되돌리기)
+        tg, mode, revert = restock_targets(store), "soldout", True
+    elif revert:
         tg = [d for d in done_rows(store) if d.get("mode") == mode and not d.get("reverted")]
     else:
         tg = targets(store, mode)
@@ -292,7 +383,7 @@ def start(store: str, mode: str, confirm: int, by: str, *, by_uid: str = "", rev
         return {"ok": False, "error": f"건수가 바뀌었어요(지금 {len(tg)}건) — 화면을 새로 고친 뒤 다시 눌러 주세요."}
     if runner is not None:
         _RUNNER[store] = runner
-    DJ.begin(key, KIND, {"store": store, "mode": mode, "revert": bool(revert), "total": len(tg), "by": str(by or "")[:200],
+    DJ.begin(key, KIND, {"store": store, "mode": mode, "revert": bool(revert), "restock": restock, "total": len(tg), "by": str(by or "")[:200],
                          "targets": tg, "done": [], "stop": False}, by_uid=by_uid)
     return {"ok": True, "total": len(tg)}
 
@@ -334,7 +425,7 @@ def _step(key: str, rec: Dict, deadline: float, *, up=None) -> Dict:
         elif len(dn) >= SR.SAME_REASON_STOP and all(not d["ok"] for d in dn[-SR.SAME_REASON_STOP:]) \
                 and len({d.get("code") for d in dn[-SR.SAME_REASON_STOP:]}) == 1 and len(dn) < len(tg):
             halt = "same_reason"
-        lab = ("되돌리기 — " if cur.get("revert") else "") + MODE_KO.get(mode, mode)
+        lab = MODE_KO["restock"] if cur.get("restock") else ("되돌리기 — " if cur.get("revert") else "") + MODE_KO.get(mode, mode)
         cur["progress"] = {"n": len(dn), "total": len(tg), "label": f"{lab} {len(dn):,}/{len(tg):,}"}
         if halt:
             cur.update(state="stopped", stopped_at=_now(), halt=halt, halt_raw=str(dn[-1].get("raw") or "")[:400],
@@ -361,7 +452,7 @@ def _finish(rec: Dict) -> Dict:
                 d["reverted"] = True
     else:
         acc += [{**d, "at": rec["finished_at"]} for d in ok]
-        if mode in ("price", "soldout"):
+        if mode in WATCH_MODES:
             try:                                                   # 값·재고 바꾼 판매중 줄도 2시간 지켜보기(판매중지·금지로 돌아가면 반려 목록)
                 from src.services import ss_relist_watch as W
                 W.add(store, ok)
@@ -370,6 +461,84 @@ def _finish(rec: Dict) -> Dict:
     _st().state_set(DONE_KEY.format(store), {"rows": acc})
     _st().state_set(RUN_KEY.format(store), rec)
     return rec
+
+
+def _owner_uid() -> str:
+    try:
+        from src.auth.identity import OWNER_USER_ID
+        return str(OWNER_USER_ID or "")
+    except Exception:                                              # noqa: BLE001
+        return ""
+
+
+def _push(title: str, body: str, path: str) -> bool:
+    uid = _owner_uid()
+    if not uid:
+        return False
+    try:
+        from src.notifications.apns import notify
+        notify(uid, title, body, path)
+        return True
+    except Exception as exc:                                       # noqa: BLE001 — 알림 실패가 판정을 바꾸지 않는다
+        logger.warning("[판매중 마진] 하루 요약 푸시 실패: %s", exc)
+        return False
+
+
+def _kst_day() -> str:
+    from datetime import timedelta
+    return (datetime.now(timezone.utc) + timedelta(hours=9)).strftime("%Y-%m-%d")
+
+
+def daily_counts(store: str, p: Optional[Dict] = None) -> Dict:
+    """하루 요약 숫자 — 판매중인데 역마진(원가를 믿을 수 있는 줄) · 품절(재고 0 할 줄) · 내려감 · 재입고(되살릴 줄)."""
+    p = p if p is not None else plan(store)
+    rows = [x for x in p.get("rows") or [] if isinstance(x, dict)]
+    return {"neg": sum(1 for x in rows if x.get("neg") and x.get("cost_live") and not x.get("odd")),
+            "soldout": len(targets(store, "soldout", p=p)),
+            "gone": sum(1 for x in rows if x.get("src_state") == "gone" and not x.get("rereg")),
+            "restock": len(restock_targets(store, p=p))}
+
+
+def daily_summary(store: str, *, force: bool = False) -> Dict:
+    """12-03 감독 3: 하루 한 통 — 전부 0이면 안 보냄 · 같은 날(KST) 두 번 안 보냄(`force` = 시험)."""
+    from src.seller_console import smartstore_routing as R
+    c = daily_counts(store)
+    day = _kst_day()
+    last = dict(_st().state_get(DAILY_KEY.format(store)) or {})
+    if not any(c.values()):
+        return {"sent": False, "why": "전부 0", **c}
+    if last.get("day") == day and not force:
+        return {"sent": False, "why": "오늘 이미 보냄", **c}
+    title = (f"{R.store_label(store)} 판매중 — 역마진 {c['neg']} · 품절 {c['soldout']} · 내려감 {c['gone']} · 재입고 {c['restock']}")
+    ok = _push(title, "매일 실측으로 다시 판정했어요 — 「오늘 누를 것」에서 순서대로 눌러 주세요.",
+               f"/seller/admin/smartstore-relist?store={store}#rl-today")
+    _st().state_set(DAILY_KEY.format(store), {**last, "day": day, "at": _now(), "counts": c, "sent": ok})
+    return {"sent": ok, **c}
+
+
+def live_stale_check(store: str, *, now: Optional[datetime] = None) -> Dict:
+    """12-03 감독 3 끊김 감시: 장부 「소싱처 실측」을 받은 때가 `STALE_HOURS` 넘게 지났으면 하루 한 통."""
+    from src.services import relist_ledger as RL
+    from src.seller_console import smartstore_routing as R
+    src = ((RL._get(store).get("sources") or {}).get("소싱처 실측") or {})
+    at = str(src.get("at") or "")
+    if not at:
+        return {"stale": False, "why": "실측을 아직 한 번도 안 받음"}
+    try:
+        age_h = ((now or datetime.now(timezone.utc)) - datetime.fromisoformat(at)).total_seconds() / 3600
+    except ValueError:
+        return {"stale": False, "why": "받은 때 꼴이 아님"}
+    if age_h < STALE_HOURS:
+        return {"stale": False, "age_h": round(age_h, 1)}
+    last = dict(_st().state_get(DAILY_KEY.format(store)) or {})
+    day = _kst_day()
+    if last.get("stale_day") == day:
+        return {"stale": True, "sent": False, "age_h": round(age_h, 1)}
+    ok = _push(f"{R.store_label(store)} 매일 실측이 {int(age_h // 24)}일째 안 들어왔어요",
+               f"마지막으로 받은 때 {at[:16].replace('T', ' ')} UTC — 오라클 일과(daily_live)를 확인해 주세요.",
+               f"/seller/admin/smartstore-relist?store={store}")
+    _st().state_set(DAILY_KEY.format(store), {**last, "stale_day": day, "stale_at": at})
+    return {"stale": True, "sent": ok, "age_h": round(age_h, 1)}
 
 
 def run_state(store: str) -> Dict:
@@ -387,7 +556,10 @@ def view(store: str) -> Dict:
         out["modes"][m] = {"n": len(t), "rows": t[:20], "label": MODE_KO[m],
                            "undo": sum(1 for d in done_rows(store) if d.get("mode") == m and not d.get("reverted"))}
     out["run"] = {k: v for k, v in run_state(store).items() if k not in ("targets",)}
+    out["daily"] = dict(_st().state_get(DAILY_KEY.format(store)) or {})
     out["auth"] = authority(store)
+    hd = held(p.get("rows") or [])
+    out["held"] = {"n": len(hd), "big": sum(1 for x in hd if float(x.get("fit_pct") or 0) > BIG_PCT), "rows": hd[:20]}
     return out
 
 

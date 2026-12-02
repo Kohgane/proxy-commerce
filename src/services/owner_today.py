@@ -1,0 +1,133 @@
+"""오너 12-03 감독 5 — 스토어 화면 맨 위 「오늘 누를 것」 한 묶음.
+
+버튼이 14줄로 흩어져 있었다. 스토어마다 권장 순서대로 한 줄씩(순서 번호 · 건수 · 한 줄 설명 · 지금/권한 뒤 · 그 칸으로 가는 링크).
+  권장 순서 = 자리 비우기 → 품절 처리 → 값 맞추기 → 출고지 → 카테고리 → 재개 → 값 올려 켜기 → 다시 등록.
+  · 앞 단계가 뒤 단계 건수를 바꾸면 화면이 다시 계산한다 — 자리 비우기로 판매중지한 줄(목록 만든 뒤 성공분)만큼 빈자리가 늘고,
+    아직 안 누른 자리 비우기 건수는 「자리 비우기 뒤 n건」으로 따로 보인다.
+  · 끝난 단계(지난 실행이 끝나고 남은 건수 0)는 「성공 a · 실패 b · 되돌리기 c」 한 줄로 접힌다.
+읽기만 — 이 모듈은 아무것도 보내지 않는다(보내기는 각 칸의 버튼 · 오너 탭).
+"""
+from __future__ import annotations
+
+from typing import Dict, List, Optional
+
+ORDER = ("free", "soldout", "price", "ship", "cat", "relist", "price_on", "rereg")
+LABEL = {"free": "자리 비우기", "soldout": "품절 처리", "price": "판매중 값 맞추기", "ship": "해외 출고지 맞추기",
+         "cat": "카테고리 고치기", "relist": "판매 재개", "price_on": "값 올려 켜기", "rereg": "다시 등록"}
+ANCHOR = {"free": "rl-sale", "soldout": "rl-sale", "price": "rl-sale", "ship": "rl-ship", "cat": "rl-cat", "relist": "rl-actions",
+          "price_on": "rl-price", "rereg": "rl-rereg"}
+
+
+def _tally_nums(rec: Dict) -> Dict:
+    """지난 실행 → 성공·실패 수(완료 건만)."""
+    done = [d for d in (rec or {}).get("done") or [] if isinstance(d, dict)]
+    return {"ok": sum(1 for d in done if d.get("ok")), "fail": sum(1 for d in done if not d.get("ok"))}
+
+
+def _when(locked: bool, probe_decides: bool = False) -> str:
+    if locked:
+        return "권한 뒤"
+    return "1건 먼저가 권한 판정" if probe_decides else "지금"
+
+
+def freed_since(sale_done: List[Dict], plan_at: str) -> int:
+    """목록(판매 재개 목록) 만든 뒤 자리 비우기로 판매중지한 줄 수 — 그만큼 빈자리가 늘었다(되돌린 줄 빼고)."""
+    at = str(plan_at or "")
+    return sum(1 for d in sale_done or [] if isinstance(d, dict) and d.get("mode") == "free" and not d.get("reverted")
+               and str(d.get("at") or "") > at)
+
+
+def steps(d: Dict, *, sale_done: Optional[List[Dict]] = None) -> Dict:
+    """`admin_smartstore_relist` 화면 재료(`d`)에서 오늘 누를 것 8줄. `sale_done` = 판매중 고치기 기록(빈자리 다시 계산용)."""
+    p = d.get("plan") or {}
+    au = d.get("auth") or {}
+    locked = bool(au.get("locked"))
+    sm = d.get("sale") or {}
+    modes = sm.get("modes") or {}
+    smr = sm.get("run") or {}
+    sale_locked = bool((sm.get("auth") or {}).get("locked"))
+    # 판매중 줄 작업: 이 작업만의 잠금이 있으면 권한 뒤 · 스토어가 판매 재개 잠금이면 「1건 먼저가 권한 판정」(국내 출고지 판매중 줄)
+    sale_when = _when(sale_locked, probe_decides=locked)
+
+    def n_of(m):
+        return int((modes.get(m) or {}).get("n") or 0)
+
+    def undo_of(*ms):
+        return sum(int((modes.get(m) or {}).get("undo") or 0) for m in ms)
+
+    def sale_rec(*ms):
+        return smr if (smr.get("mode") in ms and smr.get("state") in ("done", "stopped")) else {}
+
+    out: List[Dict] = []
+
+    def add(key, n, line, when, rec=None, undo=0, sub=""):
+        t = _tally_nums(rec or {})
+        finished = bool(rec) and n == 0
+        out.append({"key": key, "label": LABEL[key], "n": int(n or 0), "line": line, "when": when, "anchor": ANCHOR[key],
+                    "sub": sub, "done": finished, "ok": t["ok"], "fail": t["fail"], "undo": int(undo or 0),
+                    "running": (rec or {}).get("state") == "running"})
+
+    free_n = n_of("free")
+    add("free", free_n, "소싱처에서 내려간 상품 · 같은 상품 중복을 판매중지(되돌리기 = 판매 재개) — 빈자리가 늘어요",
+        sale_when, sale_rec("free"), undo_of("free"))
+    add("soldout", n_of("soldout") + n_of("suspect"), "소싱처 품절인 상품 재고 0(판매중지 아님)",
+        sale_when, sale_rec("soldout", "suspect"), undo_of("soldout", "suspect"),
+        sub=" · ".join(x for x in ((f"품절 {n_of('soldout')} · 원가 의심 · 역마진 가능 {n_of('suspect')}" if n_of("suspect") else ""),
+                                     (f"재입고 — 재고 되살리기 {n_of('restock')}" if n_of("restock") else "")) if x))
+    add("price", n_of("price") + n_of("price_big"), "판매중인데 마진 하한 미만 — 지금가 → 맞춘가(역마진 먼저)",
+        sale_when, sale_rec("price", "price_big"), undo_of("price", "price_big"),
+        sub=(f"인상 30% 이하 {n_of('price')} · 인상 30%↑ {n_of('price_big')}(따로 누름)" if n_of("price_big") else ""))
+    sp = d.get("ship") or {}
+    sw_o = {x.get("origin_no") for x in d.get("ship_switched") or []}
+    ship_n = len([t for t in sp.get("targets") or [] if t.get("origin_no") not in sw_o])
+    sr = d.get("ship_run") or {}
+    add("ship", ship_n, "판매중 국내 출고지 상품을 해외 출고지로(6칸 · 1건 먼저 대조)", _when(locked),
+        sr if sr.get("state") in ("done", "stopped") else {}, len(d.get("ship_switched") or []))
+    cf = d.get("catfix") or {}
+    cr = d.get("catfix_run") or {}
+    cat_now = sum(int(g.get("now_n") or 0) for g in cf.get("groups") or [])
+    cat_n = int(cf.get("fix_n") or 0)
+    add("cat", cat_now if locked else cat_n, "같은 대분류 안에서 카테고리만 고치기(묶음별)",
+        "지금" if (cat_now or not locked) else "권한 뒤", cr if cr.get("state") in ("done", "stopped") else {},
+        len(d.get("catfix_done") or []), sub=(f"권한 뒤 {cat_n - cat_now}" if locked and cat_n > cat_now else ""))
+    r = d.get("run") or {}
+    on = int(p.get("on_now") if (locked and p.get("on_now") is not None) else (p.get("on") or 0))
+    add("relist", on, "판매중지 상품 중 켤 것 판매 재개", "지금" if (not locked or on) else "권한 뒤",
+        r if r.get("state") in ("finished", "stopped") and str(r.get("plan_at") or "") == str(p.get("at") or "") else {}, 0,
+        sub=(f"권한 뒤 {p.get('on_after_auth')}" if locked and p.get("on_after_auth") else ""))
+    pc = d.get("price") or {}
+    prr = d.get("price_run") or {}
+    freed = freed_since(sale_done or [], p.get("at"))
+    room_left = pc.get("room_left")
+    total = int(pc.get("total") or 0)
+    if isinstance(room_left, int):
+        room_now = room_left + freed
+        n_now = min(total, max(0, room_now))
+        n_after = min(total, max(0, room_now + free_n))
+        sub = f"빈자리 {room_now} · 후보 {total}"
+        if freed:
+            sub += f" (자리 비우기로 {freed}자리 늘어 다시 셈)"
+        if free_n and n_after > n_now:
+            sub += f" · 자리 비우기 뒤 {n_after}건"
+    else:
+        n_now, sub = int(pc.get("n") or 0), ""
+    add("price_on", n_now, "마진만 걸린 판매중지 상품 — 값을 맞춘가로 올리고 판매 재개", _when(locked),
+        prr if prr.get("state") in ("done", "stopped") else {}, len(d.get("price_done") or []), sub=sub)
+    rg = d.get("rereg") or {}
+    rgr = d.get("rereg_run") or {}
+    add("rereg", int(rg.get("candidates") or 0), "대분류가 틀린 상품을 새로 등록(옛 상품은 지우지 않고 판매중지 + 대체됨)",
+        _when(locked), rgr if rgr.get("state") in ("done", "stopped") else {}, 0)
+    for i, s in enumerate(out, 1):
+        s["no"] = i
+    todo = [s for s in out if s["n"] and not s["done"]]
+    return {"steps": out, "todo_n": len(todo), "now_n": sum(1 for s in todo if s["when"] != "권한 뒤"),
+            "first": (todo[0]["label"] if todo else "")}
+
+
+def done_line(s: Dict) -> str:
+    """접힌 한 줄 — 「성공 a · 실패 b · 되돌리기 c」."""
+    parts = [f"성공 {s.get('ok', 0)}", f"실패 {s.get('fail', 0)}"]
+    if s.get("undo"):
+        parts.append(f"되돌리기 {s['undo']}")
+    return " · ".join(parts)
+

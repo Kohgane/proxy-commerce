@@ -77,7 +77,9 @@ def test_sale_targets_live_only_neg_first_and_separate_soldout_free(sale_env):
     from src.services import ss_sale_margin as SM
     p = SM.build_plan("gocosmos", fetched=sale_env)
     price = SM.targets("gocosmos", "price", p=p)
-    assert [t["channel_no"] for t in price] == ["N1", "L1"]                     # 현재가 확인 · 역마진 먼저 · 다시 등록 옛 줄(R1)·옛 원가(U1) 빠짐
+    # 12-03 감독 1: 인상 30%↑(N1 +60%)는 따로 한 묶음 · 다시 등록 옛 줄(R1)·옛 원가(U1) 빠짐
+    assert [t["channel_no"] for t in price] == ["L1"]
+    assert [t["channel_no"] for t in SM.targets("gocosmos", "price_big", p=p)] == ["N1"]
     assert [t["channel_no"] for t in SM.targets("gocosmos", "soldout", p=p)] == ["S1"]
     assert sorted(t["channel_no"] for t in SM.targets("gocosmos", "free", p=p)) == ["D1", "X2"]
 
@@ -134,10 +136,10 @@ def test_sale_run_first_fail_stops_and_authority_reply_locks_only_this_job(sale_
     key = SM.RUN_KEY.format("gocosmos")
     assert SM.start("gocosmos", "price", 9, "o")["ok"] is False                                 # 건수 다르면 안 보냄
     raw = "400 Bad Request - {\"code\":\"NotValid.salesAuthority\",\"message\":\"해외상품 판매권한이 없습니다\"}"
-    assert SM.start("gocosmos", "price", 2, "o", runner=lambda t: {"ok": False, "raw": raw})["ok"]
+    assert SM.start("gocosmos", "price_big", 1, "o", runner=lambda t: {"ok": False, "raw": raw})["ok"]
     rec = SM._step(key, DJ.get(key), time.time() + 5)
-    assert rec["halt"] == "first_fail" and len(rec["done"]) == 1
-    assert SM.authority("gocosmos")["locked"] and SM.start("gocosmos", "price", 2, "o")["locked"]
+    assert len(rec["done"]) == 1 and not rec["done"][0]["ok"]
+    assert SM.authority("gocosmos")["locked"] and SM.start("gocosmos", "price", 1, "o")["locked"]
 
 
 def test_sale_run_ok_rows_watched_and_drop_out_of_targets(sale_env, no_bg, state):
@@ -145,13 +147,16 @@ def test_sale_run_ok_rows_watched_and_drop_out_of_targets(sale_env, no_bg, state
     from src.services import durable_job as DJ
     SM.build_plan("gocosmos", fetched=sale_env)
     key = SM.RUN_KEY.format("gocosmos")
-    assert SM.start("gocosmos", "price", 2, "o", runner=lambda t: {"ok": True, "before_price": 100000})["ok"]
+    assert SM.start("gocosmos", "price", 1, "o", runner=lambda t: {"ok": True, "before_price": 100000})["ok"]
     rec = SM._step(key, DJ.get(key), time.time() + 5)
     assert rec["state"] == "done" and SM.targets("gocosmos", "price") == []
+    assert SM.start("gocosmos", "price_big", 1, "o", runner=lambda t: {"ok": True, "before_price": 100000})["ok"]
+    rec = SM._step(key, DJ.get(key), time.time() + 5)
+    assert rec["state"] == "done" and SM.targets("gocosmos", "price_big") == []
     from src.services import ss_relist_watch as W
     assert {r["channel_no"] for r in W.rows()} == {"N1", "L1"}
     v = SM.view("gocosmos")
-    assert v["modes"]["price"]["undo"] == 2 and v["modes"]["soldout"]["n"] == 1
+    assert v["modes"]["price"]["undo"] == 1 and v["modes"]["price_big"]["undo"] == 1 and v["modes"]["soldout"]["n"] == 1
 
 
 # ── 2. 값 올려 켜기 — 30% · 값 이상 · 순서 ─────────────────────────────────────

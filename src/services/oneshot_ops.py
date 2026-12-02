@@ -73,13 +73,13 @@ INFLIGHT_PREFIX = "ops:oneshot:inflight:"
 INTERRUPTED_KEY = "ops:oneshot:interrupted"
 #: 도중에 끊겨도 다시 돌려도 되는 줄(조회·사전검증만 — 마켓에 쓰지 않는다). 등록·전송·결정 적용은 다시 넣지 않는다(중복 등록 방지).
 REQUEUE_SAFE_OPS = ("prevalidate", "check_item", "dims_fetch", "review_status", "image_probe", "thumb_probe", "coupang_inspect",
-                    "naver_find", "diag_snapshot", "relist_ledger_load", "rereg_load", "rep_load")
+                    "naver_find", "diag_snapshot", "relist_ledger_load", "rereg_load", "rep_load", "ss_orders_load", "ss_orders_backfill")
 _CURRENT_ROW: "contextvars.ContextVar[Optional[dict]]" = contextvars.ContextVar("oneshot_row", default=None)
 OPS = ("polish_page", "ocr_recheck", "attn_backfill", "review_status", "prevalidate", "image_probe", "carry_requeue",
        "retranslate", "owner_decision", "register", "relist_fix", "coupang_refresh", "naver_resend", "coupang_inspect",
        "thumb_probe", "coupang_relist", "register_report", "discard", "dims_fetch", "check_item", "option_retry", "undiscard",
        "naver_find", "naver_split_ok", "reject_route", "rep_clean", "diag_snapshot", "relist_ledger_load", "url_canon", "rereg_load", "rep_pick",
-       "rep_load")
+       "rep_load", "ss_orders_load", "ss_orders_backfill")
 
 
 def _now() -> str:
@@ -144,6 +144,14 @@ def _run(row: dict) -> Dict:
         from src.services import photo_fix as _pf
         return _pf.rep_pick(str(row.get("store") or ""), str(row.get("channel_no") or ""), str(row.get("url") or ""),
                             str(row.get("card") or ""), str(row.get("why") or ""))
+    if op == "ss_orders_load":
+        # 오너 12-03 감독 2: 새 스마트스토어 주문(기존 주문 알림 길 → 오라클 큐) — 상품주문번호·채널 상품번호·수량·금액·결제일·상태만
+        from src.services import ss_orders as _so
+        return _so.load(str(row.get("store") or ""), row.get("rows") or [], cover_to=str(row.get("cover_to") or "")[:10])
+    if op == "ss_orders_backfill":
+        # 오너 12-03 감독 2: 05-17부터 주문 채우기 시작(긴 작업 · 읽기만 — 네이버 조회 · 마켓 전송 0)
+        from src.services import ss_orders as _so
+        return _so.start_backfill(str(row.get("store") or ""), since=str(row.get("since") or _so.REG_FROM)[:10])
     if op == "rep_load":
         # 오너 12-02 오후 감독 4: 대표 사진이 상품이 아닌 줄(bad — 켤 목록에서 뺌) · 바꿀 원본 사진(fix) → 앱 상태(마켓 전송 0)
         from src.services import ss_rep_photo as _rp
@@ -168,6 +176,16 @@ def _run(row: dict) -> Dict:
                 out["rebuild"] = _sr.start_build(out["store"], by_uid=str(_own or ""))
             else:
                 out["rebuild"] = {"ok": False, "why": "목록 만들기·판매 재개가 도는 중 — 다음에 「목록 다시 만들기」"}
+            if str(row.get("src") or "") == "source_live":
+                # 오너 12-03 감독 3: 매일 실측(오라클 일과)의 마지막 조각 — 판매중 판정도 다시(읽기만) → 하루 한 통 요약(전부 0이면 안 보냄)
+                from src.services import ss_sale_margin as _sm
+                try:
+                    if _sm.run_state(out["store"]).get("state") != "running":
+                        _p = _sm.build_plan(out["store"])
+                        out["sale_plan"] = {k: _p.get(k) for k in ("ok", "n", "neg", "soldout", "gone", "error")}
+                        out["daily"] = _sm.daily_summary(out["store"])
+                except Exception as exc:                           # noqa: BLE001 — 요약 실패가 장부 받기를 되돌리지 않는다
+                    out["daily"] = {"sent": False, "why": f"{type(exc).__name__}: {str(exc)[:120]}"}
         return out
     if op == "attn_backfill":
         return _attn_backfill()
