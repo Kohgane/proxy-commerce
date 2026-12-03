@@ -348,3 +348,13 @@ def test_revert_one_row_only_touches_that_row(state, monkeypatch):
     monkeypatch.setattr(DJ, "status", lambda key: {})
     out = SM.start("gocosmos", "price", None, "t", revert=True, only=[{"channel_no": "2"}])
     assert out["ok"] and out["total"] == 1 and [t["channel_no"] for t in seen["targets"]] == ["2"]
+
+
+def test_revert_one_op_is_allowed_and_reaches_start(monkeypatch):
+    """12-03: op를 OPS 허용 목록에 안 넣어 운영에서 「모르는 작업」으로 버려졌다 — 큐 길(_run)로 끝까지 닿는지."""
+    from src.services import oneshot_ops as OO
+    from src.services import ss_sale_margin as SM
+    seen = {}
+    monkeypatch.setattr(SM, "start", lambda store, mode, confirm, by, **kw: seen.update(store=store, mode=mode, **kw) or {"ok": True, "total": 1})
+    out = OO._run({"op": "sale_fix_revert_one", "item_id": "gocosmos:sale_fix_revert_one:1", "store": "gocosmos", "mode": "price", "channel_no": "1"})
+    assert out == {"ok": True, "total": 1} and seen["revert"] is True and seen["only"] == [{"channel_no": "1"}]
