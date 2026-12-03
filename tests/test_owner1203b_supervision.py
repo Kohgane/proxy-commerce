@@ -295,3 +295,56 @@ def test_sstoday_diag_carries_auto_state_and_last_run_raw(monkeypatch):
     assert d["auto"]["last"]["ok"] == 1 and d["last_run"]["auto"] is True
     row = d["last_run"]["done"][0]
     assert row["before_price"] == 1000 and row["fit_price"] == 1200 and len(row["raw"]) == 200
+
+
+class _PriceUp:
+    """스스 원상품 가격만 흉내 — _modify_origin(origin_no, mutate)."""
+    def __init__(self, price):
+        self.price, self.sent = price, []
+
+    def _modify_origin(self, origin_no, mutate):
+        before = {"salePrice": self.price}
+        ch = mutate(dict(before))
+        if ch is None:
+            return {"unchanged": True, "before": before}
+        self.price = ch["salePrice"]; self.sent.append(ch["salePrice"])
+        return {"success": True, "before": before}
+
+
+def test_raise_paths_never_lower_a_live_price_that_is_already_higher():
+    """12-03 자동 첫 회 사고: 목록 뒤 58,700원이 된 줄을 맞춘가 54,000원으로 내렸다 — 올리기 길은 지금 값이 맞춘가 이상이면 안 보낸다."""
+    from src.services import ss_price_relist as PR
+    from src.services import ss_sale_margin as SM
+    up = _PriceUp(58700)
+    r = SM._go_one(up, "price", {"origin_no": "1", "fit_price": 54000})
+    assert r["ok"] and r["skipped"] and up.sent == [] and up.price == 58700 and "안 내림" in r["raw"]
+    up = _PriceUp(44500)
+    r = SM._go_one(up, "price", {"origin_no": "1", "fit_price": 54000})
+    assert r["ok"] and not r["skipped"] and up.sent == [54000]
+    up = _PriceUp(90000)                                           # 값 올려 켜기도 같은 길
+    assert PR._set_price(up, "1", 80000, up_only=True)["skipped"] and up.sent == []
+    up = _PriceUp(54000)                                           # 되돌리기는 내려가도 된다(원래 값으로)
+    assert PR._set_price(up, "1", 44500)["ok"] and up.sent == [44500]
+
+
+def test_skipped_row_is_not_the_verified_first_and_not_in_undo(state, monkeypatch):
+    from src.services import first_verify as FV
+    called = []
+    monkeypatch.setattr(FV, "check", lambda *a, **k: called.append(a) or {"ok": True, "line": "x"})
+    dn = [{"ok": True, "skipped": True}]
+    assert FV.first_halt("gocosmos", "price", {"origin_no": "1"}, dn) == "" and not called
+    dn.append({"ok": True})
+    assert FV.first_halt("gocosmos", "price", {"origin_no": "2"}, dn) == "" and len(called) == 1
+
+
+def test_revert_one_row_only_touches_that_row(state, monkeypatch):
+    from src.services import ss_sale_margin as SM
+    from src.services import durable_job as DJ
+    monkeypatch.setattr(SM, "authority", lambda store: {"locked": False})
+    rows = [{"mode": "price", "channel_no": c, "origin_no": "o" + c, "before_price": 1000, "fit_price": 1200} for c in ("1", "2", "3")]
+    monkeypatch.setattr(SM, "done_rows", lambda store: rows)
+    seen = {}
+    monkeypatch.setattr(DJ, "begin", lambda key, kind, rec, by_uid="": seen.update(rec))
+    monkeypatch.setattr(DJ, "status", lambda key: {})
+    out = SM.start("gocosmos", "price", None, "t", revert=True, only=[{"channel_no": "2"}])
+    assert out["ok"] and out["total"] == 1 and [t["channel_no"] for t in seen["targets"]] == ["2"]

@@ -152,14 +152,23 @@ def done_rows(store: str) -> List[Dict]:
     return [d for d in (_st().state_get(DONE_KEY.format(store)) or {}).get("rows") or [] if isinstance(d, dict)]
 
 
-def _set_price(up, origin_no: str, price: int) -> Dict:
+def _set_price(up, origin_no: str, price: int, *, up_only: bool = False) -> Dict:
+    """`up_only` = 올리기 작업(판매중 값 맞추기 · 값 올려 켜기) — 보내기 직전 다시 읽은 지금 값이 맞춘가 이상이면 안 보낸다.
+    12-03 자동 첫 회: 목록 뒤에 다른 손이 58,700원으로 올려 둔 줄을 맞춘가 54,000원으로 **내렸다**(「값 내리기 제외」 위반) — 그 길을 막는다.
+    되돌리기는 `up_only=False`(원래 값으로 돌아가는 건 내려가도 맞다)."""
+    seen: Dict = {}
+
     def mutate(op):
-        if int(float(op.get("salePrice") or 0)) == int(price):
+        cur = int(float(op.get("salePrice") or 0))
+        seen["cur"] = cur
+        if cur == int(price) or (up_only and cur >= int(price)):
             return None
         return {"salePrice": int(price)}
     r = up._modify_origin(origin_no, mutate)
-    before = int(float(((r.get("before") or {}).get("salePrice")) or 0))
+    before = int(float(((r.get("before") or {}).get("salePrice")) or 0)) or int(seen.get("cur") or 0)
     if r.get("unchanged"):
+        if up_only and before > int(price):
+            return {"ok": True, "before": before, "skipped": True, "raw": f"이미 {before:,}원(맞춘가 {int(price):,}원보다 높음) — 안 내림"}
         return {"ok": True, "before": before, "raw": "이미 그 가격"}
     return {"ok": bool(r.get("success")), "before": before, "raw": "" if r.get("success") else str(r.get("error") or r.get("raw") or "")[:400]}
 
@@ -167,12 +176,12 @@ def _set_price(up, origin_no: str, price: int) -> Dict:
 def _go_one(up, t: Dict, want6: Dict) -> Dict:
     """값 올림 → 재개. 재개가 실패하면 값을 원래대로(판매중지 줄에 값만 오른 채로 두지 않음)."""
     from src.services import smartstore_relist as SR
-    pr = _set_price(up, t["origin_no"], int(t["fit_price"]))
+    pr = _set_price(up, t["origin_no"], int(t["fit_price"]), up_only=True)
     if not pr.get("ok"):
         return {"ok": False, "raw": "가격 바꾸기 실패 — " + pr["raw"], "before_price": pr.get("before")}
     rs = SR._resume_one(up, t["origin_no"], t.get("switch_to") or "", want6)
     if not rs.get("ok"):
-        back = _set_price(up, t["origin_no"], int(pr["before"])) if pr.get("before") else {"ok": False}
+        back = (_set_price(up, t["origin_no"], int(pr["before"])) if not pr.get("skipped") else {"ok": True}) if pr.get("before") else {"ok": False}
         return {"ok": False, "raw": "판매 재개 실패 — " + str(rs.get("raw") or "")[:360] + ("" if back.get("ok") else " · 가격 되돌리기도 실패(확인 필요)"),
                 "before_price": pr.get("before"), "price_restored": bool(back.get("ok"))}
     return {"ok": True, "raw": "", "before_price": pr.get("before")}

@@ -149,6 +149,11 @@ def _run(row: dict) -> Dict:
         from src.services import ss_sale_margin as _sm
         st_ = str(row.get("store") or "")
         return _sm.auto_run(st_) if op == "sale_auto_run" else _sm.set_auto_cap(st_, int(row.get("cap") or 0))
+    if op == "sale_fix_revert_one":
+        # 12-03 자동 첫 회 내림 사고 1건 — 그 줄만 원래 값으로(되돌리기 = 안전장치에 들어 있던 길 · 다른 49줄은 그대로)
+        from src.services import ss_sale_margin as _sm
+        return _sm.start(str(row.get("store") or ""), str(row.get("mode") or "price"), None, "CC 내림 사고 되돌리기(12-03)",
+                         revert=True, only=[{"channel_no": str(row.get("channel_no") or "")}])
     if op == "cp_auto_report":
         from src.services import cp_sale_fix as _cp
         return _cp.auto_report(str(row.get("acc") or ""), row.get("report") or {})
