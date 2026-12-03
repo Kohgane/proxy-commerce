@@ -1,0 +1,249 @@
+"""오너 12-03 오후 감독 계약 — 30%↑ 이름으로 찾은 주소 · 장부 넣기 가드 · 요약 정정 한 줄 · 셰고가 판매중지 「지금」 ·
+첫 1건 다시 읽어 대조 · 오늘 누를 것 한 번 누름 · 쿠팡 묶음 단위 · 운영 키 칸 진단(이름만)."""
+import time
+
+import pytest
+
+
+@pytest.fixture
+def state(monkeypatch):
+    from src.db import image_translate_queue_pg as st
+    s = {}
+    monkeypatch.setattr(st, "state_get", lambda k: s.get(k))
+    monkeypatch.setattr(st, "state_set", lambda k, v: s.__setitem__(k, v))
+    monkeypatch.setattr(st, "state_update", None, raising=False)
+    return s
+
+
+@pytest.fixture
+def no_bg(monkeypatch):
+    from src.utils import bg_job
+    monkeypatch.setattr(bg_job, "start", lambda name, fn: (True, {}))
+
+
+# ── 2. 30%↑ — 실측 주소를 이름으로만 찾은 줄은 대조 전엔 뺀다 ─────────────────────────
+
+def test_url_found_by_name_only_is_held_from_big_bundle():
+    from src.services import relist_ledger as RL
+    from src.services import ss_price_relist as PR
+    idx = {"ch:1": {"소싱처 실측": {"src": "소싱처 실측", "cost": 71.25, "currency": "USD", "url": "https://shop/a"},
+                    "볼트 소싱맵(이름으로 찾음)": {"src": "볼트 소싱맵(이름으로 찾음)", "cost": 95, "currency": "USD", "url": "https://shop/a"}}}
+    L = RL.find(idx, {"channel_no": "1"})
+    assert L["url_by_name"] is True
+    assert "이름으로 찾음" in " ".join(PR.odd_reasons({"url_by_name": True}))
+    idx["ch:1"]["이름+사진 일치(공식몰)"] = {"src": "이름+사진 일치(공식몰)", "cost": 95, "url": "https://shop/a"}   # 사진까지 맞으면 확인된 것
+    assert RL.find(idx, {"channel_no": "1"})["url_by_name"] is False
+    idx2 = {"ch:2": {"소싱처 실측": {"src": "소싱처 실측", "cost": 10, "currency": "USD", "url": "https://shop/b"},
+                     "볼트 소싱맵": {"src": "볼트 소싱맵", "cost": 10, "url": "https://shop/b"}}}
+    assert RL.find(idx2, {"channel_no": "2"})["url_by_name"] is False
+
+
+# ── 5. 장부 넣기 — 조각을 모아 한 번에 · 반 넘게 줄면 안 바꿈 ────────────────────────
+
+def _live(n, store="gocosmos"):
+    return [{"channel_no": str(13000000000 + i), "cost": 10, "currency": "USD", "url": f"https://s/{i}", "updated": "2026-12-03"} for i in range(n)]
+
+
+def test_ledger_parts_wait_then_swap_and_shrink_is_refused(state):
+    from src.services import relist_ledger as RL
+    assert RL.load_part("gocosmos", 1, 1, "source_live", _live(100))["applied"]
+    out = RL.load_part("gocosmos", 1, 1, "source_live", _live(30))                     # 12-03 첫 회 사고 꼴(790 → 92)
+    assert out["ok"] is False and out["refused"]["old"] == 100 and out["refused"]["new"] == 30
+    assert sum(1 for v in RL.index("gocosmos").values() if "소싱처 실측" in v) == 100      # 옛 줄 그대로
+    a = RL.load_part("gocosmos", 1, 2, "source_live", _live(60))
+    assert a["ok"] and a["applied"] is False and a["waiting"] == [2]                    # 조각 1만 온 동안 장부는 그대로
+    assert sum(1 for v in RL.index("gocosmos").values() if "소싱처 실측" in v) == 100
+    b = RL.load_part("gocosmos", 2, 2, "source_live", _live(110)[60:])
+    assert b["applied"] and b["rows"] == 110 and b["prev_rows"] == 100
+    assert RL.load_part("gocosmos", 1, 1, "source_live", _live(10), allow_shrink=True)["applied"]   # 일부러 줄일 때만
+
+
+def test_ledger_op_last_part_rebuild_only_when_applied(state, monkeypatch):
+    from src.services import oneshot_ops as O
+    from src.services import relist_ledger as RL
+    from src.services import smartstore_relist as SR
+    RL.load_part("gocosmos", 1, 1, "source_live", _live(100))
+    calls = []
+    monkeypatch.setattr(SR, "start_build", lambda s, by_uid="": calls.append(s) or {"ok": True})
+    monkeypatch.setattr(SR, "_busy", lambda s: False)
+    out = O._run({"op": "relist_ledger_load", "item_id": "g:1", "store": "gocosmos", "part": 1, "parts": 1, "src": "source_live",
+                  "rows": _live(20), "rebuild": True})
+    assert out["ok"] is False and calls == []                                           # 거절된 넣기는 목록을 다시 만들지 않는다
+
+
+# ── 5. 하루 요약 — 틀린 값은 정정 한 통 대신 다음 요약 맨 위 한 줄 ─────────────────────
+
+def test_daily_note_rides_next_summary_once(state, monkeypatch):
+    from src.services import oneshot_ops as O
+    from src.services import ss_sale_margin as SM
+    sent = []
+    monkeypatch.setattr(SM, "_push", lambda t, b, p: sent.append(b) or True)
+    monkeypatch.setattr(SM, "daily_counts", lambda s, p=None: {"neg": 1, "soldout": 0, "gone": 0, "restock": 0})
+    assert O._run({"op": "daily_note", "item_id": "n", "store": "chezgoga", "note": "어제(12-03) 요약 숫자는 틀렸어요"})["ok"]
+    assert SM.daily_summary("chezgoga")["sent"]
+    assert sent[0].startswith("어제(12-03) 요약 숫자는 틀렸어요")
+    SM.daily_summary("chezgoga", force=True)
+    assert "틀렸어요" not in sent[1]                                                     # 한 번만
+
+
+# ── 6. 셰고가 — 판매중지는 권한에 안 걸린다(11-30 104건) · 값·재고는 1건 먼저가 판정 ──────────
+
+def test_locked_store_free_is_now_but_price_and_stock_probe():
+    from src.services import owner_today as OT
+    v = {"plan": {"at": "t", "on": 0, "on_now": 0}, "auth": {"locked": True}, "sale": {"modes": {
+        "free": {"n": 14}, "soldout": {"n": 8}, "suspect": {"n": 1}, "price": {"n": 42}, "price_big": {"n": 2}}, "run": {}, "auth": {}},
+        "ship": {}, "catfix": {}, "price": {}, "rereg": {}}
+    by = {s["key"]: s for s in OT.steps(v)["steps"]}
+    assert by["free"]["when"] == "지금"
+    assert by["soldout"]["when"] == by["price"]["when"] == "1건 먼저가 권한 판정"
+
+
+# ── 4. 첫 1건 다시 읽어 대조 ────────────────────────────────────────────────────
+
+def test_first_item_reread_mismatch_halts_sale_run(state, no_bg, monkeypatch):
+    from src.services import durable_job as DJ
+    from src.services import first_verify as FV
+    from src.services import ss_sale_margin as SM
+    rows = [{"origin_no": "o1", "channel_no": "1", "name": "a", "sale_price": 100, "fit_price": 120, "fit_pct": 20.0, "margin": 5, "floor": 25,
+             "cost_live": True, "below": True, "neg": False, "stock": 3, "odd": "", "check": "", "src_state": "", "dup_of": "", "rereg": False},
+            {"origin_no": "o2", "channel_no": "2", "name": "b", "sale_price": 100, "fit_price": 125, "fit_pct": 25.0, "margin": 5, "floor": 25,
+             "cost_live": True, "below": True, "neg": False, "stock": 3, "odd": "", "check": "", "src_state": "", "dup_of": "", "rereg": False}]
+    state[SM.PLAN_KEY.format("gocosmos")] = {"rows": rows}
+    sent = []
+
+    class Up:
+        def _api_request(self, m, path, data=None):
+            return {"originProduct": {"salePrice": 100, "statusType": "SALE"}}               # 보냈다는데 다시 읽으니 그대로
+    monkeypatch.setitem(SM._RUNNER, "gocosmos", lambda t: sent.append(t["channel_no"]) or {"ok": True})
+    monkeypatch.setitem(FV._READER, "gocosmos", lambda no: Up()._api_request("GET", no)["originProduct"])
+    assert SM.start("gocosmos", "price", 2, "o")["ok"]
+    key = SM.RUN_KEY.format("gocosmos")
+    rec = SM._step(key, DJ.get(key), time.time() + 5)
+    assert rec["state"] == "stopped" and rec["halt"] == "verify_fail" and sent == ["1"]  # 나머지는 안 보냄
+    assert "120" in rec["halt_raw"] and rec["halt_why"] == FV.HALT_WHY
+    monkeypatch.setitem(FV._READER, "gocosmos", lambda no: {"salePrice": 120 if no == "o1" else 125, "statusType": "SALE"})
+    assert FV.check("gocosmos", "price", {"origin_no": "o1", "fit_price": 120})["ok"]
+    assert not FV.check("gocosmos", "stock0", {"origin_no": "o1"}) is None
+
+
+# ── 4. 오늘 누를 것 — 한 번 누름 ────────────────────────────────────────────────
+
+def test_today_chain_runs_parts_in_order_and_stops_on_halt(state, monkeypatch):
+    from src.services import today_chain as TC
+    from src.services import ss_sale_margin as SM
+    monkeypatch.setattr(SM, "targets", lambda s, m, p=None: [1] * {"soldout": 3, "suspect": 2}.get(m, 0))
+    started, st = [], {"state": "running"}
+    monkeypatch.setattr(SM, "start", lambda s, m, c, by, by_uid="": started.append((m, c)) or {"ok": True, "total": 1})
+    monkeypatch.setattr(SM, "run_state", lambda s: dict(st))
+    assert TC.start("gocosmos", "rereg", 1, "o")["ok"] is False                         # 다시 등록은 이어서 안 함
+    assert TC.start("gocosmos", "soldout", 4, "o")["ok"] is False                       # 건수 바뀜
+    assert TC.start("gocosmos", "soldout", 5, "o")["ok"] and started == [("soldout", None)]
+    assert TC.tick("gocosmos") == {"waiting": True}
+    st.update(state="done")
+    assert TC.tick("gocosmos")["next"]["mode"] == "suspect" and started[-1] == ("suspect", None)
+    st.update(state="stopped", halt="verify_fail", halt_why="대조 실패", halt_raw="가격이 100원")
+    TC.tick("gocosmos")
+    s = TC.state("gocosmos")
+    assert s["state"] == "stopped" and s["halt"] == "verify_fail" and "100원" in s["halt_raw"]
+
+
+def test_screen_data_puts_one_tap_count_on_auto_steps_only(monkeypatch):
+    from src.services import owner_today as OT
+    from src.services import today_chain as TC
+    monkeypatch.setattr(TC, "parts", lambda s, k: [{"kind": "sale", "mode": k, "n": 7}])
+    monkeypatch.setattr(TC, "state", lambda s: {"state": "stopped", "halt_why": "대조 실패"})
+    v = {"plan": {"at": "t", "on": 0}, "auth": {"locked": False}, "sale": {"modes": {"free": {"n": 7}, "price_big": {"n": 3}}, "run": {}, "auth": {}},
+         "ship": {}, "catfix": {}, "price": {}, "rereg": {"candidates": 4}}
+    d = {"today": OT.steps(v)}
+    for st_ in d["today"]["steps"]:                                      # screen_data와 같은 붙이기(이어서 = AUTO 단계만)
+        if st_["key"] in TC.AUTO and st_["n"] and st_["when"] != "권한 뒤":
+            st_["chain_n"] = sum(x["n"] for x in TC.parts("x", st_["key"]))
+    by = {s_["key"]: s_ for s_ in d["today"]["steps"]}
+    assert by["free"]["chain_n"] == 7 and "chain_n" not in by["rereg"]
+    assert "rereg" not in TC.AUTO and "price_big" not in TC.AUTO
+
+
+# ── 3. 쿠팡 — 묶음 단위(역마진 30% 이하 → 역마진 30%↑ → 마진 미달) ──────────────────────
+
+def test_cp_bands_split_and_each_band_has_own_probe(state):
+    from src.services import cp_sale_fix as CP
+    rows = [{"vid": "11", "name": "a", "sale": 100000, "fit": 120000, "neg": False},
+            {"vid": "12", "name": "b", "sale": 100000, "fit": 150000, "neg": True},
+            {"vid": "13", "name": "c", "sale": 100000, "fit": 110000, "neg": True},
+            {"vid": "14", "name": "d", "sale": 100000, "fit": 105000, "neg": False}]
+    CP.load("gogane", 1, 1, rows)
+    assert [t["vid"] for t in CP.targets("gogane", band="neg")] == ["13"]
+    assert [t["vid"] for t in CP.targets("gogane", band="neg_big")] == ["12"]
+    assert [t["vid"] for t in CP.targets("gogane", band="low")] == ["14", "11"]
+    v = CP.view("gogane")
+    assert [(b["band"], b["n"]) for b in v["bands"]] == [("neg", 1), ("neg_big", 1), ("low", 2)]
+    assert CP.start("gogane", 1, "o", band="zzz")["ok"] is False
+
+
+# ── 1·7. 운영 키 칸 진단 — 이름만 ───────────────────────────────────────────────
+
+def test_envready_diag_reports_names_not_values(monkeypatch):
+    from src.services import diag_export as D
+    from src.uploaders import coupang_uploader as CU
+    monkeypatch.setattr(CU.CoupangUploader, "_api_request", lambda self, m, p, data=None: {"code": "SUCCESS"})   # 네트워크 0
+    monkeypatch.setenv("COUPANG_WOOJOO_ACCESS_KEY", "ce4f2dc6-secretish-access")
+    monkeypatch.setenv("APNS_KEY_P8", "-----BEGIN PRIVATE KEY-----xyz")
+    monkeypatch.delenv("IOS_APP_ID", raising=False)
+    out = D._envready("")
+    assert out["env"]["APNS_KEY_P8"] is True and out["env"]["IOS_APP_ID"] is False
+    assert "BEGIN PRIVATE" not in str(out) and "secretish" not in str(out)
+    assert "envready" in D.NAMES
+
+
+# ── 긴급 3. 값 자동 올리기(오너 12-03 15:41) ─────────────────────────────────────
+
+def _prow(c, pct, **kw):
+    r = {"origin_no": "o" + c, "channel_no": c, "name": "p" + c, "sale_price": 100, "fit_price": int(100 * (1 + pct / 100)), "fit_pct": pct,
+         "margin": 5, "floor": 25, "cost_live": True, "below": True, "neg": False, "stock": 3, "odd": "", "check": "", "src_state": "",
+         "dup_of": "", "rereg": False}
+    r.update(kw)
+    return r
+
+
+def test_auto_targets_skip_name_only_big_and_already_raised_today(state):
+    from src.services import ss_sale_margin as SM
+    state[SM.PLAN_KEY.format("gocosmos")] = {"rows": [_prow("1", 5), _prow("2", 10, url_by_name=True), _prow("3", 40), _prow("4", 8),
+                                                       _prow("5", 12, odd="변형을 몰라 가장 비싼 변형 값으로 잼")]}
+    state[SM.DONE_KEY.format("gocosmos")] = {"rows": [{"mode": "price", "channel_no": "4", "at": SM._now()}]}
+    assert [x["channel_no"] for x in SM.auto_targets("gocosmos")] == ["1"]          # 이름으로만 찾은 주소 · 30%↑ · 원가 의심 · 오늘 올린 줄 뺌
+
+
+def test_auto_run_caps_first_run_records_result_and_once_a_day(state, no_bg, monkeypatch):
+    from src.services import durable_job as DJ
+    from src.services import ss_sale_margin as SM
+    state[SM.PLAN_KEY.format("gocosmos")] = {"rows": [_prow(str(i), 5 + i * 0.1) for i in range(60)]}
+    monkeypatch.setitem(SM._RUNNER, "gocosmos", lambda t: {"ok": True})
+    out = SM.auto_run("gocosmos")
+    assert out["ok"] and out["n"] == 50 and out["cap"] == 50                          # 첫 회 50
+    key = SM.RUN_KEY.format("gocosmos")
+    rec = SM._step(key, DJ.get(key), time.time() + 5)
+    assert rec["state"] == "done" and SM.auto_state("gocosmos")["last"]["ok"] == 50
+    assert SM.auto_run("gocosmos")["why"] == "오늘 이미 띄움"
+    assert "자동으로 올린 50건" in SM.auto_line("gocosmos")
+    assert SM.set_auto_cap("gocosmos", 0)["cap"] == 0                                # 결과 보고 뒤 상한 풀기
+
+
+def test_auto_run_waits_when_price_is_locked_by_authority(state, monkeypatch):
+    from src.services import ss_sale_margin as SM
+    state[SM.PLAN_KEY.format("chezgoga")] = {"rows": [_prow("1", 5)]}
+    monkeypatch.setattr(SM, "authority", lambda s: {"locked": True, "line": "권한"})
+    assert SM.auto_run("chezgoga")["why"].startswith("권한 뒤")
+
+
+def test_daily_summary_carries_auto_lines_for_ss_and_coupang(state, monkeypatch):
+    from src.services import cp_sale_fix as CP
+    from src.services import oneshot_ops as O
+    from src.services import ss_sale_margin as SM
+    sent = []
+    monkeypatch.setattr(SM, "_push", lambda t, b, p: sent.append(b) or True)
+    monkeypatch.setattr(SM, "daily_counts", lambda s, p=None: {"neg": 1, "soldout": 0, "gone": 0, "restock": 0})
+    state[SM.AUTO_KEY.format("gocosmos")] = {"last": {"ok": 7, "fail": 1, "halt": "same_reason", "halt_why": "같은 사유 5건"}}
+    assert O._run({"op": "cp_auto_report", "item_id": "c", "acc": "gogane", "report": {"ok": 12, "halt": ""}})["ok"]
+    SM.daily_summary("gocosmos")
+    assert "스스 자동으로 올린 7건(실패 1) · 멈춤: 같은 사유 5건" in sent[0] and "쿠팡 고가네 자동으로 올린 12건" in sent[0]
+    assert CP.auto_line() == "쿠팡 고가네 자동으로 올린 12건"

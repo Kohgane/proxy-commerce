@@ -137,8 +137,20 @@ def _key(r: Dict) -> str:
     return ""
 
 
-def load_part(store: str, part: int, parts: int, src: str, rows: List) -> Dict:
-    """장부 조각 하나를 합친다 — 같은 출처의 이전 줄은 새로 받은 조각으로 바뀐다(조각 1이 오면 그 출처 줄을 먼저 비움).
+#: 12-03 오후 감독 5(같은 유형 전수): 한 출처를 통째로 바꾸는 넣기가 장부를 갈아 끼워 줄이는 사고(12-03 매일 실측 첫 회 — 790줄 → 92줄)를
+#:   **서버가** 막는다 — 보내는 쪽 가드가 빠져도. 옛 줄이 이만큼 이상이고 새 줄이 그 절반 미만이면 바꾸지 않고 원문을 남긴다.
+SHRINK_MIN_OLD = 50
+SHRINK_RATIO = 0.5
+
+
+def _src_count(idx: Dict, src_ko: str) -> int:
+    return sum(1 for v in idx.values() if isinstance(v, dict) and src_ko in v)
+
+
+def load_part(store: str, part: int, parts: int, src: str, rows: List, *, allow_shrink: bool = False) -> Dict:
+    """장부 조각 하나를 합친다 — 같은 출처의 이전 줄은 새로 받은 조각으로 바뀐다.
+    12-03 오후 감독 5: 조각은 **모아 두었다가 마지막 조각이 오면 한 번에 바꾼다**(조각 1이 오자마자 그 출처를 비우던 길 — 중간에 끊기면 장부가 반쪽).
+    바꾸기 전 줄 수 가드: 옛 줄 ≥ `SHRINK_MIN_OLD`인데 새 줄이 그 `SHRINK_RATIO` 미만이면 안 바꾸고 `refused`(옛 줄 그대로 · `allow_shrink`로만 통과).
     「오너 입력」 줄은 건드리지 않는다."""
     from src.seller_console import smartstore_routing as R
     if store not in R.STORES:
@@ -154,23 +166,43 @@ def load_part(store: str, part: int, parts: int, src: str, rows: List) -> Dict:
     for x in got:
         x["src"] = src_ko
     dropped = len(rows or []) - len(got)
+    res: Dict = {}
 
     def _fn(cur):
         idx = {k: dict(v) for k, v in (cur.get("rows") or {}).items() if isinstance(v, dict)}
-        if part <= 1:                                                  # 조각 1 = 그 출처를 새로 받는다(다른 출처·오너 입력은 그대로)
-            for k in list(idx):
-                idx[k].pop(src_ko, None)
-                if not idx[k]:
-                    del idx[k]
-        for x in got:
-            idx.setdefault(_key(x), {})[src_ko] = x
         srcs = dict(cur.get("sources") or {})
-        srcs[src_ko] = {"at": _now(), "parts_seen": sorted(set((srcs.get(src_ko) or {}).get("parts_seen", []) + [part]))
-                        if part > 1 else [part], "parts": parts}
-        return {"store": store, "at": _now(), "rows": idx, "sources": srcs}
+        stage_all = dict(cur.get("staged") or {})
+        stg = {"rows": {}, "parts_seen": []} if part <= 1 else dict(stage_all.get(src_ko) or {"rows": {}, "parts_seen": []})
+        stg_rows = dict(stg.get("rows") or {})
+        for x in got:
+            stg_rows[_key(x)] = x
+        seen = sorted(set(list(stg.get("parts_seen") or []) + [part]))
+        if not set(range(1, max(parts, 1) + 1)) <= set(seen):        # 아직 다 안 옴 — 모아만 둔다(장부는 그대로)
+            stage_all[src_ko] = {"rows": stg_rows, "parts_seen": seen, "parts": parts, "at": _now()}
+            res.update(applied=False, waiting=sorted(set(range(1, parts + 1)) - set(seen)))
+            return {**cur, "store": store, "rows": idx, "sources": srcs, "staged": stage_all}
+        stage_all.pop(src_ko, None)
+        old_n, new_n = _src_count(idx, src_ko), len(stg_rows)
+        if not allow_shrink and old_n >= SHRINK_MIN_OLD and new_n < old_n * SHRINK_RATIO:
+            info = {"at": _now(), "old": old_n, "new": new_n, "why": f"새 줄 {new_n}이 옛 줄 {old_n}의 절반 미만 — 갈아 끼우지 않음(옛 줄 그대로)"}
+            srcs[src_ko] = {**(srcs.get(src_ko) or {}), "refused": info}
+            res.update(applied=False, refused=info)
+            return {**cur, "store": store, "rows": idx, "sources": srcs, "staged": stage_all}
+        for k in list(idx):
+            idx[k].pop(src_ko, None)
+            if not idx[k]:
+                del idx[k]
+        for x in stg_rows.values():
+            idx.setdefault(_key(x), {})[src_ko] = x
+        srcs[src_ko] = {"at": _now(), "parts_seen": seen, "parts": parts, "rows": new_n, "prev_rows": old_n}
+        res.update(applied=True, rows=new_n, prev_rows=old_n)
+        return {"store": store, "at": _now(), "rows": idx, "sources": srcs, "staged": stage_all}
     _update(store, _fn)
-    logger.info("[재개 장부] %s %s 조각 %d/%d — %d줄 받음 · %d줄 버림", store, src_ko, part, parts, len(got), dropped)
-    return {"ok": True, "store": store, "src": src_ko, "part": part, "parts": parts, "kept": len(got), "dropped": dropped}
+    logger.info("[재개 장부] %s %s 조각 %d/%d — %d줄 받음 · %d줄 버림 · %s", store, src_ko, part, parts, len(got), dropped, res)
+    out = {"ok": not res.get("refused"), "store": store, "src": src_ko, "part": part, "parts": parts, "kept": len(got), "dropped": dropped, **res}
+    if res.get("refused"):
+        out["why"] = res["refused"]["why"]
+    return out
 
 
 def set_owner_cost(store: str, channel_no: str, cost, currency: str, url: str = "") -> Dict:
@@ -213,6 +245,12 @@ def find(idx: Dict[str, Dict], row: Dict) -> Optional[Dict]:
         for k in ("url", "vault_reason", "vault_job", "cp_sold", "src_state", "updated", "title"):
             if not best.get(k) and h.get(k):
                 best[k] = h[k]
+    # 오너 12-03 오후 감독 2: 실측 주소를 **이름으로만** 찾았는가 — 같은 주소를 말하는 다른 장부가 이름 일치 갈래뿐이면(사진·품번·볼트 소싱맵 확정 줄 없음)
+    #   같은 상품인지 대조 전이다. 인상 30%↑ 묶음 검증이 이 표시로 뺀다(알레시 MSA32 = 「볼트 소싱맵(이름으로 찾음)」 주소 → 다른 상품일 수 있음).
+    u = str(best.get("url") or "")
+    if u:
+        same = [str(h.get("src") or "") for h in hits if str(h.get("url") or "") == u and _base_src(h.get("src")) != "소싱처 실측"]
+        best["url_by_name"] = bool(same) and all(_name_only_src(x) for x in same)
     # 오너 11-29 감독 3: 실측 원가가 옛 장부 원가와 너무 다르면(가격비 0.5~2 밖) 「실측 가격 이상」으로 빼게 — 옛 원가를 곁에 둔다
     if best.get("cost") and _base_src(best.get("src")) in ("소싱처 실측", "품번 일치", "이름+사진 일치"):
         for h in hits[1:]:
@@ -220,6 +258,14 @@ def find(idx: Dict[str, Dict], row: Dict) -> Optional[Dict]:
                 best["prev"] = {"cost": h["cost"], "currency": h.get("currency", ""), "src": h.get("src", ""), "updated": h.get("updated", "")}
                 break
     return best
+
+
+#: 이름만으로 주소를 이은 장부(같은 상품인지 사진·품번으로 확인 안 됨) — 「이름+사진 일치」·「품번 일치」는 확인된 것이라 빠진다
+_NAME_ONLY = ("볼트 소싱맵(이름으로 찾음)", "이름 일치(확인 필요)", "퍼센티 원본 주소(이름 일치)")
+
+
+def _name_only_src(src) -> str:
+    return str(src or "") in _NAME_ONLY
 
 
 def _base_src(src) -> str:

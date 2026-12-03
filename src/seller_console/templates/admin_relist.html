@@ -76,6 +76,9 @@
   .rl-when.probe { border-color: var(--warn); color: var(--warn); }
   .rl-when.later { color: var(--text-muted, var(--muted)); }
   .rl-step.fin .lab { font-weight: 400; color: var(--text-muted, var(--muted)); }
+  .rl-today .rl-once { grid-column: 2 / 4; justify-self: start; width: auto; margin-top: var(--space-1); min-height: 44px; white-space: nowrap;
+    border: 1px solid var(--teal); color: var(--teal); border-radius: 999px; padding: 0 var(--space-3); background: transparent; }
+  .rl-today .rl-chain { font-size: .85rem; margin: 0 0 var(--space-2); color: var(--ink-soft, var(--text)); }
   .rl-today .rl-none { font-size: .78rem; color: var(--text-muted, var(--muted)); margin-top: var(--space-2); }
 </style>
 <div class="rl-wrap" data-role="relist" data-store="{{ d.store }}">
@@ -88,6 +91,8 @@
   {% elif au.locked %}<div class="rl-halt" role="alert" data-role="rl-locked"><strong>판매 재개를 잠갔어요</strong>{{ au.line }}<div class="rl-sub">{{ au.evidence }}</div><code>네이버 응답 원문: {{ au.raw }}</code></div>{% endif %}
   {% set td = d.today or {} %}{% if td.steps %}{% set ns = namespace(first=true) %}
   <section class="rl-today" data-role="rl-today" aria-labelledby="rl-today-h"><h2 id="rl-today-h">오늘 누를 것{% if td.todo_n %} <span class="rl-sub">· {{ td.todo_n }}단계(지금 {{ td.now_n }})</span>{% endif %}</h2>
+    {% set tch = td.chain or {} %}
+    {% if tch.state %}<p class="rl-chain" data-role="rl-today-chain" aria-live="polite">{% if tch.state == 'running' %}「{{ tch.label }}」 이어서 도는 중 — {{ (tch.idx or 0) + 1 }}/{{ (tch.parts or [])|length }}번째 일 · 끝나면 다음 일이 10분 안에 저절로 <button type="button" class="btn btn-ghost rl-btn" data-role="rl-today-stop">이어서 멈춤</button>{% elif tch.state == 'stopped' %}「{{ tch.label }}」 이어서 멈춤 — {{ tch.halt_why }}{% if tch.halt_raw %} · 원문: {{ tch.halt_raw[:160] }}{% endif %}{% elif tch.state == 'done' %}「{{ tch.label }}」 이어서 끝{% endif %}</p>{% endif %}
     <ol>{% for s in td.steps %}{% if s.done %}
       <li class="rl-step fin" data-role="rl-today-done" data-key="{{ s.key }}"><span class="no">{{ s.no }}</span><span class="lab">{{ s.label }} — 끝</span><a class="go" href="#{{ s.anchor }}">보기</a>
         <span class="ln">성공 {{ s.ok }} · 실패 {{ s.fail }}{% if s.undo %} · 되돌리기 {{ s.undo }}{% endif %}</span></li>
@@ -95,8 +100,10 @@
       <li class="rl-step{{ ' next' if is_next }}" data-role="rl-today-step" data-key="{{ s.key }}" data-n="{{ s.n }}"><span class="no">{{ s.no }}</span>
         <span class="lab">{{ s.label }} <b>{{ '{:,}'.format(s.n) }}건</b><span class="rl-when {{ 'now' if s.when == '지금' else ('later' if s.when == '권한 뒤' else 'probe') }}">{{ s.when }}</span></span>
         <a class="go" href="#{{ s.anchor }}" aria-label="{{ s.label }} 칸으로">{% if s.running %}도는 중{% else %}가기{% endif %}</a>
-        <span class="ln">{{ s.line }}{% if s.sub %}<br>{{ s.sub }}{% endif %}</span></li>
+        <span class="ln">{{ s.line }}{% if s.sub %}<br>{{ s.sub }}{% endif %}</span>
+        {% if s.chain_n and not s.running and (tch.state != 'running') %}<button type="button" class="btn btn-ghost rl-btn rl-once" data-role="rl-today-go" data-key="{{ s.key }}" data-count="{{ s.chain_n }}">한 번에 {{ '{:,}'.format(s.chain_n) }}건</button>{% endif %}</li>
       {% endif %}{% endfor %}</ol>
+    <p class="rl-chain" data-role="rl-today-st" aria-live="polite"></p>
     {% set idle = td.steps|selectattr('n', 'equalto', 0)|rejectattr('done')|map(attribute='label')|list %}
     {% if idle %}<p class="rl-none" data-role="rl-today-none">할 것 없음: {{ idle|join(' · ') }}</p>{% endif %}
     <p class="rl-none" data-role="rl-today-cp"><a href="/seller/admin/coupang-sale">쿠팡 두 계정 판매중 값 맞추기 →</a></p>
@@ -433,6 +440,12 @@
                   function (b) { return {action: 'price_go', confirm: Number(b.getAttribute('data-count'))}; }, pst);
   if (prv) twoTap(prv, prv.getAttribute('data-count') + '건 되돌리기', '올린 상품의 가격을 원래대로 돌리고 판매중지로 돌려요 — 확인하고 한 번 더 눌러 주세요.',
                   function (b) { return {action: 'price_revert', confirm: Number(b.getAttribute('data-count'))}; }, pst);
+  var tdst = document.querySelector('[data-role=rl-today-st]');
+  document.querySelectorAll('[data-role=rl-today-go]').forEach(function (b) {
+    twoTap(b, b.textContent, '이 단계를 한 번에 — 일마다 1건 먼저 보내고 다시 읽어 대조한 뒤 나머지를 자동으로 이어요(대조 실패·같은 사유 5건이면 멈추고 원문). 확인하고 한 번 더 눌러 주세요.',
+           function (x) { return {action: 'today_go', key: x.getAttribute('data-key'), confirm: Number(x.getAttribute('data-count'))}; }, tdst); });
+  var tds = document.querySelector('[data-role=rl-today-stop]');
+  if (tds) tds.addEventListener('click', function () { tds.disabled = true; post({action: 'today_stop'}).then(function () { location.reload(); }); });
   var smst = document.querySelector('[data-role=rl-sale-state]');
   document.querySelectorAll('[data-role=rl-sale-go]').forEach(function (b) {
     twoTap(b, b.getAttribute('data-count') + '건 보내기', '판매중 상품에 보내요(1건 먼저 · 같은 사유 5건 연속이면 멈춤 · 되돌리기 있음) — 확인하고 한 번 더 눌러 주세요.',

@@ -245,6 +245,13 @@ def _run_full_tick(app, limit: int, pilot_chunk: int, tick_budget: float) -> dic
                 result["live_stale"] = {s_: _ssm.live_stale_check(s_) for s_ in _ssr.STORES}
             except Exception as exc:               # noqa: BLE001 — 감시 실패가 번역 틱을 막지 않는다
                 logger.warning("매일 실측 끊김 감시 실패(틱은 계속): %s", exc)
+            # 오너 12-03 오후 감독 4: 「오늘 누를 것」 한 번 누름 — 도는 일이 끝났으면 다음 일(멈췄으면 이어서도 멈춤)
+            try:
+                from src.services import today_chain as _tc
+                from src.seller_console import smartstore_routing as _ssr2
+                result["today_chain"] = {s_: _tc.tick(s_) for s_ in _ssr2.STORES}
+            except Exception as exc:               # noqa: BLE001
+                logger.warning("오늘 누를 것 이어서 틱 실패(틱은 계속): %s", exc)
             # Y11X(오너 2026-10-17): 한 장짜리 일회성 작업(이 장만 다시 다듬기 · 이 장만 OCR 다시 판정) — 줄이 있을 때만.
             try:
                 from src.services import oneshot_ops as _one

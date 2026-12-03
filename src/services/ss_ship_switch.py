@@ -316,7 +316,7 @@ def start(store: str, confirm: int, by: str, *, by_uid: str = "", revert: bool =
                     "to": str(p["want"].get("shippingAddressId") or r.get("after")), "from": r.get("before")} for r in rows]
     if not targets:
         return {"ok": False, "error": "바꿀 줄이 없어요 — 「해외 출고지로 맞추기 목록 만들기」를 먼저(되돌리기는 바꾼 줄이 있을 때만)."}
-    if int(confirm) != len(targets):
+    if confirm is not None and int(confirm) != len(targets):
         return {"ok": False, "error": f"건수가 바뀌었어요(지금 {len(targets)}건) — 화면을 새로 고친 뒤 다시 눌러 주세요."}
     if runner is not None:
         _RUNNER[store] = runner

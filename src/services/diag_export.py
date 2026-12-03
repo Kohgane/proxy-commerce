@@ -24,7 +24,7 @@ logger = logging.getLogger(__name__)
 
 SNAP_PREFIX = "diag:snap:"
 NAMES = ("restarts", "sources", "relist", "reenrich", "stores", "item", "prevalidate", "jobs", "blacklist", "taobao", "ssaddr",
-         "sscat", "ssprod", "ssship", "ssmodel", "sscan", "relgap", "sscatfix", "ssrereg", "ssimgs", "ssopts", "sssale", "ssrep", "tbsearch", "sstoday")
+         "sscat", "ssprod", "ssship", "ssmodel", "sscan", "relgap", "sscatfix", "ssrereg", "ssimgs", "ssopts", "sssale", "ssrep", "tbsearch", "sstoday", "envready")
 MAX_BYTES = 400_000
 
 #: 이름째 지우는 칸(대소문자 무시 · 부분 일치) — 주문·배송·개인 연락처
@@ -638,10 +638,45 @@ def _sstoday(arg: str) -> Dict:
             "steps": [{k: s.get(k) for k in keep} for s in t.get("steps") or []]}
 
 
+def _envready(arg: str) -> Dict:
+    """오너 12-03 오후 감독 1·7 — 이름만(값 0): 운영 env에 키 칸이 있는가 · 쿠팡 두 계정이 앱이 읽는 키로 지금 답하는가(조회 1번 · 쓰기 0) ·
+    애플 로그인·푸시·패스키 칸 · AASA 응답. 키 값·끝자리는 싣지 않는다(액세스 키 앞 8자리 = 윙 화면에 보이는 값만)."""
+    import os
+    names = ("COUPANG_ACCESS_KEY", "COUPANG_SECRET_KEY", "COUPANG_VENDOR_ID", "COUPANG_GOGANE_ACCESS_KEY", "COUPANG_GOGANE_SECRET_KEY",
+             "COUPANG_WOOJOO_ACCESS_KEY", "COUPANG_WOOJOO_SECRET_KEY", "APPLE_CLIENT_ID", "APPLE_TEAM_ID", "APPLE_KEY_ID", "APPLE_PRIVATE_KEY",
+             "APPLE_CLIENT_SECRET", "APNS_KEY_ID", "APNS_KEY_P8", "APNS_TEAM_ID", "APNS_TOPIC", "IOS_APP_ID", "WEBAUTHN_RP_ID", "WEBAUTHN_ORIGIN")
+    out: Dict[str, Any] = {"env": {n: bool(str(os.getenv(n, "") or "").strip()) for n in names}, "coupang": {}}
+    try:
+        from src.pipeline.coupang_replicate import _cred_detail
+        from src.uploaders.coupang_uploader import CoupangUploader
+        for acc in ("gogane", "woojoo"):
+            d = _cred_detail(acc)
+            row = {"access_env": d.get("access_env"), "secret_env": d.get("secret_env"), "vendor_env": d.get("vendor_env"),
+                   "access8": str(d.get("access") or "")[:8], "problems": d.get("problems") or []}
+            if d.get("access") and d.get("secret") and not d.get("problems"):
+                up = CoupangUploader(access_key=d["access"], secret_key=d["secret"], vendor_id=d["vendor"], account=acc)
+                res = up._api_request("GET", f"/v2/providers/seller_api/apis/api/v1/marketplace/seller-products?vendorId={d['vendor']}&maxPerPage=1")
+                row["probe"] = "ok" if isinstance(res, dict) and "error" not in res else str((res or {}).get("error") if isinstance(res, dict) else res)[:160]
+            else:
+                row["probe"] = "키 없음 또는 문제 — 조회 안 함"
+            out["coupang"][acc] = row
+    except Exception as exc:                                       # noqa: BLE001
+        out["coupang_error"] = f"{type(exc).__name__}: {str(exc)[:160]}"
+    try:
+        from src.order_webhook import app
+        r = app.test_client().get("/.well-known/apple-app-site-association")
+        j = r.get_json(silent=True) or {}
+        out["aasa"] = {"status": r.status_code, "webcredentials": (j.get("webcredentials") or {}).get("apps"),
+                       "applinks": bool((j.get("applinks") or {}).get("details"))}
+    except Exception as exc:                                       # noqa: BLE001
+        out["aasa"] = {"error": f"{type(exc).__name__}: {str(exc)[:160]}"}
+    return out
+
+
 _BUILDERS = {"restarts": _restarts, "sources": _sources, "relist": _relist, "reenrich": _reenrich, "stores": _stores,
              "item": _item, "prevalidate": _prevalidate, "jobs": _jobs, "blacklist": _blacklist_diag, "taobao": _taobao_diag,
              "ssaddr": _ssaddr, "sscat": _sscat, "ssprod": _ssprod, "ssship": _ssship, "ssmodel": _ssmodel, "sscan": _sscan, "relgap": _relgap, "sscatfix": _sscatfix, "ssrereg": _ssrereg, "ssimgs": _ssimgs, "ssopts": _ssopts,
-             "sssale": _sssale, "ssrep": _ssrep, "tbsearch": _tbsearch, "sstoday": _sstoday}
+             "sssale": _sssale, "ssrep": _ssrep, "tbsearch": _tbsearch, "sstoday": _sstoday, "envready": _envready}
 
 
 def build(name: str, arg: str = "") -> Dict:
