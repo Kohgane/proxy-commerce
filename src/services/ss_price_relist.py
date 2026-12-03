@@ -133,6 +133,7 @@ def candidates(store: str, *, plan: Optional[Dict] = None) -> Dict:
             "cost_src", "switch_to", "tier", "sold_ss", "sold_cp")
     pick = [{**{k: x.get(k) for k in keep}, "over30": float(x["fit_pct"]) > MAX_PCT} for x in c]
     total = len(pick)
+    all_rows = list(pick)                                          # 12-04 감독 5: 넘침 계산(판매 재개와 합쳐 자를 순서)은 자르기 전 전체로
     over = pick[room_n:] if room_n is not None else []
     pick = pick[:room_n] if room_n is not None else pick
 
@@ -142,7 +143,7 @@ def candidates(store: str, *, plan: Optional[Dict] = None) -> Dict:
     by_band: Dict[str, int] = {}
     for x in pick:
         by_band[band(x["fit_pct"])] = by_band.get(band(x["fit_pct"]), 0) + 1
-    return {"ok": bool(p.get("rows") is not None), "at": p.get("at"), "store": store, "n": len(pick), "rows": pick, "total": total,
+    return {"ok": bool(p.get("rows") is not None), "at": p.get("at"), "store": store, "n": len(pick), "rows": pick, "all_rows": all_rows, "total": total,
             "over_room": len(over), "room_left": room_n, "max_pct": MAX_PCT, "odd": odd, "odd_n": len(odd), "by_band": by_band,
             "sold_n": sum(1 for x in pick if (int(x.get("sold_ss") or 0) + int(x.get("sold_cp") or 0)) > 0),
             "theme_n": sum(1 for x in pick if x.get("tier") == 3)}
@@ -152,7 +153,7 @@ def done_rows(store: str) -> List[Dict]:
     return [d for d in (_st().state_get(DONE_KEY.format(store)) or {}).get("rows") or [] if isinstance(d, dict)]
 
 
-def _set_price(up, origin_no: str, price: int, *, up_only: bool = False) -> Dict:
+def _set_price(up, origin_no: str, price: int, *, up_only: bool = False, expect: Optional[Dict] = None) -> Dict:
     """`up_only` = 올리기 작업(판매중 값 맞추기 · 값 올려 켜기) — 보내기 직전 다시 읽은 지금 값이 맞춘가 이상이면 안 보낸다.
     12-03 자동 첫 회: 목록 뒤에 다른 손이 58,700원으로 올려 둔 줄을 맞춘가 54,000원으로 **내렸다**(「값 내리기 제외」 위반) — 그 길을 막는다.
     되돌리기는 `up_only=False`(원래 값으로 돌아가는 건 내려가도 맞다)."""
@@ -161,11 +162,18 @@ def _set_price(up, origin_no: str, price: int, *, up_only: bool = False) -> Dict
     def mutate(op):
         cur = int(float(op.get("salePrice") or 0))
         seen["cur"] = cur
+        why = LG.changed(op, expect)                               # 12-04 감독 3: 목록 만든 뒤 다른 손이 바꾼 줄은 안 보냄
+        if why:
+            seen["changed"] = why
+            return None
         if cur == int(price) or (up_only and cur >= int(price)):
             return None
         return {"salePrice": int(price)}
+    from src.services import live_guard as LG
     r = up._modify_origin(origin_no, mutate)
     before = int(float(((r.get("before") or {}).get("salePrice")) or 0)) or int(seen.get("cur") or 0)
+    if seen.get("changed"):
+        return LG.skip_row(seen["changed"], before)
     if r.get("unchanged"):
         if up_only and before > int(price):
             return {"ok": True, "before": before, "skipped": True, "raw": f"이미 {before:,}원(맞춘가 {int(price):,}원보다 높음) — 안 내림"}
@@ -176,7 +184,10 @@ def _set_price(up, origin_no: str, price: int, *, up_only: bool = False) -> Dict
 def _go_one(up, t: Dict, want6: Dict) -> Dict:
     """값 올림 → 재개. 재개가 실패하면 값을 원래대로(판매중지 줄에 값만 오른 채로 두지 않음)."""
     from src.services import smartstore_relist as SR
-    pr = _set_price(up, t["origin_no"], int(t["fit_price"]), up_only=True)
+    pr = _set_price(up, t["origin_no"], int(t["fit_price"]), up_only=True,
+                    expect={"salePrice": t.get("sale_price"), "statusType": "SUSPENSION"})
+    if pr.get("skipped") and "다른 손" in str(pr.get("raw") or ""):
+        return {"ok": True, "skipped": True, "raw": pr["raw"], "before_price": pr.get("before")}   # 값도 상태도 안 건드림
     if not pr.get("ok"):
         return {"ok": False, "raw": "가격 바꾸기 실패 — " + pr["raw"], "before_price": pr.get("before")}
     rs = SR._resume_one(up, t["origin_no"], t.get("switch_to") or "", want6)
@@ -261,7 +272,7 @@ def _step(key: str, rec: Dict, deadline: float, *, up=None) -> Dict:
             r = {"ok": False, "raw": f"{type(exc).__name__}: {str(exc)[:200]}"}
         cur.setdefault("done", []).append({**{k: t.get(k) for k in ("origin_no", "channel_no", "name", "fit_price", "sale_price")},
                                            "before_price": r.get("before_price") or t.get("before_price") or t.get("sale_price"),
-                                           "ok": bool(r.get("ok")), "raw": r.get("raw", ""),
+                                           "ok": bool(r.get("ok")), "raw": r.get("raw", ""), "skipped": bool(r.get("skipped")),
                                            "code": "" if r.get("ok") else SR.reason_code(r.get("raw"))})
         dn = cur["done"]
         halt = ""
@@ -291,7 +302,7 @@ def _finish(rec: Dict) -> Dict:
     rec["finished_at"] = _now()
     rec["tally"] = SR.tally(rec)
     acc = done_rows(store)
-    ok = [d for d in rec.get("done") or [] if d.get("ok")]
+    ok = [d for d in rec.get("done") or [] if d.get("ok") and not d.get("skipped")]   # 건너뛴 줄(다른 손이 바꿈)은 되돌릴 것·지켜볼 것 없음
     if rec.get("revert"):
         back = {d["origin_no"] for d in ok}
         for d in acc:

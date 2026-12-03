@@ -59,7 +59,7 @@ def test_suspect_go_sets_stock_zero_and_revert_restores():
 
     class Up:
         def __init__(self):
-            self.op = {"stockQuantity": 4, "detailAttribute": {"optionInfo": {"optionCombinations": []}}}
+            self.op = {"stockQuantity": 4, "statusType": "SALE", "detailAttribute": {"optionInfo": {"optionCombinations": []}}}
 
         def _modify_origin(self, no, mutate):
             ch = mutate(self.op)
@@ -276,7 +276,7 @@ def test_today_locked_store_and_finished_step_folds():
     v["sale"]["modes"]["free"] = {"n": 0, "undo": 2}
     by = {s["key"]: s for s in OT.steps(v)["steps"]}
     assert by["free"]["done"] and (by["free"]["ok"], by["free"]["fail"], by["free"]["undo"]) == (2, 1, 2)
-    assert by["soldout"]["when"] == "1건 먼저가 권한 판정" and by["rereg"]["when"] == "권한 뒤"
+    assert by["soldout"]["when"] == "지금" and by["rereg"]["when"] == "권한 뒤"   # 12-04 감독 5
     assert by["relist"]["n"] == 0 and "권한 뒤 282" in by["relist"]["sub"]
     assert OT.done_line(by["free"]) == "성공 2 · 실패 1 · 되돌리기 2"
 

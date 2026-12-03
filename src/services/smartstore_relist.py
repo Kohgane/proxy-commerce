@@ -1131,12 +1131,18 @@ def _run_step(key: str, rec: Dict, deadline: float, *, runner=None, up=None) -> 
                 bw = _SW.base_want(store)
                 cur["want6"] = bw.get("want") or {}
                 cur["want6_from"] = bw.get("from") or bw.get("error") or ""
-            r = (custom(t["origin_no"]) if custom else _resume_one(up, t["origin_no"], t.get("switch_to") or "", cur.get("want6"))) or {}
+            if custom:
+                r = custom(t["origin_no"]) or {}
+            else:
+                from src.services import live_guard as LG       # 12-04 감독 3: 목록 만든 뒤 다른 손이 켜거나 값을 바꾼 줄은 안 건드림
+                g = LG.check(up, t["origin_no"], {"statusType": "SUSPENSION", "salePrice": t.get("sale_price")})
+                r = LG.skip_row(g["changed"]) if g.get("changed") else \
+                    (_resume_one(up, t["origin_no"], t.get("switch_to") or "", cur.get("want6")) or {})
         except Exception as exc:                                   # noqa: BLE001 — 한 건 실패가 나머지를 막지 않는다
             r = {"ok": False, "raw": f"{type(exc).__name__}: {str(exc)[:200]}"}
         cur = run_state(store)                                     # 보내는 사이 눌린 「멈춤」을 덮지 않게 다시 읽고 덧붙인다
         cur.setdefault("done", []).append({"channel_no": t["channel_no"], "name": t["name"], "ok": bool(r.get("ok")), "raw": r.get("raw", ""),
-                                           "code": "" if r.get("ok") else reason_code(r.get("raw"))})
+                                           "skipped": bool(r.get("skipped")), "code": "" if r.get("ok") else reason_code(r.get("raw"))})
         cur["progress"] = {"n": len(cur["done"]), "total": len(targets), "label": f"판매 재개 {len(cur['done']):,}/{len(targets):,}"}
         cur["heartbeat_at"] = _now()
         # 오너 11-29 감독 2: 헛두드림 막기 — ① 첫 1건이 실패하면 멈춘다 ② 같은 사유 실패가 연속 5건이면 멈춘다(남은 건 안 보냄)
@@ -1175,7 +1181,8 @@ def _run(store: str, runner=None) -> Dict:
 
 def _finish(store: str, rec: Dict, up) -> Dict:
     rec["finished_at"] = _now()
-    rec["ok_count"] = sum(1 for d in rec.get("done") or [] if d.get("ok"))
+    rec["ok_count"] = sum(1 for d in rec.get("done") or [] if d.get("ok") and not d.get("skipped"))
+    rec["skip_count"] = sum(1 for d in rec.get("done") or [] if d.get("skipped"))
     try:                                                           # 끝나면 상태별 수를 다시 읽는다
         rec["after_counts"] = {s: up.count_products([s]) for s in ("SALE", "WAIT", "OUTOFSTOCK", "SUSPENSION")}
     except Exception as exc:                                       # noqa: BLE001
@@ -1183,7 +1190,7 @@ def _finish(store: str, rec: Dict, up) -> Dict:
     from src.seller_console import smartstore_routing as R
     word = "멈춤" if rec.get("state") == "stopped" else "완료"
     rec["tally"] = tally(rec)
-    oks = [d for d in rec.get("done") or [] if d.get("ok")]
+    oks = [d for d in rec.get("done") or [] if d.get("ok") and not d.get("skipped")]
     if oks:
         # 오너 11-30 ⑦: 재개한 줄은 2시간 동안 판매중지·판매금지로 돌아가는지 본다(반려면 그 상품만 반려 목록에)
         try:

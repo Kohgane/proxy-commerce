@@ -189,15 +189,18 @@ def _revert_one(up, t: Dict) -> Dict:
 _RUNNER: Dict = {}
 
 
-def start(store: str, confirm: int, by: str, *, by_uid: str = "", revert: bool = False, runner=None) -> Dict:
+def start(store: str, confirm, by: str, *, by_uid: str = "", revert: bool = False, runner=None, only_n: int = 0) -> Dict:
+    """`only_n` = 앞 n건만(12-04 감독 5: 셰고가 권한 없이 대표 사진 PUT이 되는지 1건으로 확인 — confirm 없이)."""
     from src.services import durable_job as DJ
     key = RUN_KEY.format(store)
     if DJ.status(key).get("state") == "running":
         return {"ok": False, "error": "이미 도는 중이에요."}
     tg = [d for d in done_rows(store) if not d.get("reverted") and d.get("before_url")] if revert else targets(store)
+    if only_n and not revert:
+        tg = tg[:int(only_n)]
     if not tg:
         return {"ok": False, "error": "보낼 줄이 없어요." if not revert else "되돌릴 줄이 없어요."}
-    if int(confirm) != len(tg):
+    if confirm is not None and int(confirm) != len(tg):
         return {"ok": False, "error": f"건수가 바뀌었어요(지금 {len(tg)}건) — 화면을 새로 고친 뒤 다시 눌러 주세요."}
     if runner is not None:
         _RUNNER[store] = runner

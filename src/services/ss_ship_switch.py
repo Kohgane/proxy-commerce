@@ -241,10 +241,11 @@ def locked(store: str) -> Dict:
     return SR.authority(store)
 
 
-def _switch_one(up, origin_no: str, want, *, floor: bool = False, only_if_sid: str = "") -> Dict:
+def _switch_one(up, origin_no: str, want, *, floor: bool = False, only_if_sid: str = "", expect: Optional[Dict] = None) -> Dict:
     """6칸을 `want`로(문자열이면 옛 호출 — 출고지 id 하나). 돌려줌 `{ok, raw, before, before6, naver, want}` — naver = 네이버 응답 원문(앞 600자).
     `floor=True`: 조회한 그 줄의 지금 6칸으로 `want_for`(돈 칸은 낮추지 않음 — 12-02 감독 1 · 판매 재개).
     `only_if_sid`: 그 줄 출고지가 이 id일 때만 바꿈(판매 재개에서 이미 해외 출고지인 줄 — 국내 재고 줄은 안 건드림)."""
+    from src.services import live_guard as LG
     eff = {}
     if not isinstance(want, dict):
         want = {"shippingAddressId": want}
@@ -252,6 +253,10 @@ def _switch_one(up, origin_no: str, want, *, floor: bool = False, only_if_sid: s
     else:
         def mutate(op):
             cur = six_of(op)
+            why = LG.changed(op, expect)                           # 12-04 감독 3: 목록 만든 뒤 다른 손이 바꾼 줄은 안 보냄
+            if why:
+                eff["_changed"] = why
+                return None
             if only_if_sid and str(cur.get("shippingAddressId") or "") != str(only_if_sid):
                 return None
             w = want_for(cur, want) if floor else want
@@ -261,6 +266,8 @@ def _switch_one(up, origin_no: str, want, *, floor: bool = False, only_if_sid: s
     op = r.get("before") or {}
     b6 = six_of(op) if op else {}
     before = str(b6.get("shippingAddressId") or "")
+    if eff.get("_changed"):
+        return {**LG.skip_row(eff.pop("_changed"), before), "before6": b6, "naver": "보내지 않음(다른 손이 바꿈)", "want": eff}
     if r.get("unchanged"):
         return {"ok": True, "raw": "이미 그 값", "before": before, "before6": b6, "naver": "보내지 않음(이미 같음)", "want": eff}
     naver = r.get("raw") if r.get("success") else (r.get("raw") or r.get("error"))
@@ -346,7 +353,8 @@ def _step(key: str, rec: Dict, deadline: float, *, up=None) -> Dict:
         if up is None:
             from src.uploaders.naver_uploader import NaverSmartStoreUploader
             up = NaverSmartStoreUploader(account=store)
-        runner = lambda t: _switch_one(up, t["origin_no"], t.get("want") or t["to"])          # noqa: E731
+        runner = lambda t: _switch_one(up, t["origin_no"], t.get("want") or t["to"],             # noqa: E731
+                                       expect=None if rec.get("revert") else {"shippingAddressId": t.get("before")})
     targets = rec.get("targets") or []
     while time.time() < deadline:
         cur = _st().state_get(key) or rec
@@ -366,9 +374,10 @@ def _step(key: str, rec: Dict, deadline: float, *, up=None) -> Dict:
         cur.setdefault("done", []).append({"origin_no": t["origin_no"], "channel_no": t.get("channel_no"), "name": t.get("name"),
                                            "before": r.get("before") or t.get("from"), "after": t["to"], "ok": bool(r.get("ok")),
                                            "before6": r.get("before6") or {}, "want": t.get("want") or {}, "naver": r.get("naver", ""),
-                                           "raw": r.get("raw", ""), "code": "" if r.get("ok") else SR.reason_code(r.get("raw"))})
+                                           "raw": r.get("raw", ""), "skipped": bool(r.get("skipped")),
+                                           "code": "" if r.get("ok") else SR.reason_code(r.get("raw"))})
         dn = cur["done"]
-        if cur.get("probe") and dn[-1]["ok"] and t.get("want"):
+        if cur.get("probe") and dn[-1]["ok"] and not dn[-1].get("skipped") and t.get("want"):
             # 12-01 감독 1: 1건을 다시 읽어 6칸 대조 — 맞아야만 나머지가 열린다
             if up is None and _RUNNER.get(store) is not None:
                 vr = getattr(_RUNNER[store], "verify", None)
@@ -410,7 +419,7 @@ def _finish(rec: Dict) -> Dict:
     rec["finished_at"] = _now()
     rec["tally"] = SR.tally(rec)
     store = str(rec.get("store") or "")
-    ok_rows = [d for d in rec.get("done") or [] if d.get("ok")]
+    ok_rows = [d for d in rec.get("done") or [] if d.get("ok") and not d.get("skipped")]
     acc = switched(store)
     if rec.get("revert"):
         back = {d["origin_no"] for d in ok_rows}

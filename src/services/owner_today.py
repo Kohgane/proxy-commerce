@@ -46,8 +46,10 @@ def steps(d: Dict, *, sale_done: Optional[List[Dict]] = None) -> Dict:
     modes = sm.get("modes") or {}
     smr = sm.get("run") or {}
     sale_locked = bool((sm.get("auth") or {}).get("locked"))
-    # 판매중 줄 작업: 이 작업만의 잠금이 있으면 권한 뒤 · 스토어가 판매 재개 잠금이면 「1건 먼저가 권한 판정」(국내 출고지 판매중 줄)
-    sale_when = _when(sale_locked, probe_decides=locked)
+    # 판매중 줄 작업: 이 작업만의 잠금이 있으면 권한 뒤 · 그 밖엔 「지금」.
+    #   12-04 감독 5: 셰고가(판매 재개 잠금 스토어)도 가격 수정 38/38(12-03 자동) · 판매중지 104(11-30)가 권한 없이 됐다 —
+    #   재고 0도 같은 원상품 PUT이라 「1건 먼저가 권한 판정」 대신 「지금」(막히면 1건 먼저가 멈추고 원문을 보여 준다).
+    sale_when = _when(sale_locked)
 
     def n_of(m):
         return int((modes.get(m) or {}).get("n") or 0)
@@ -170,4 +172,42 @@ def screen_data(store: str, p: Optional[Dict] = None) -> Dict:
             except Exception:                                      # noqa: BLE001 — 건수 못 세면 버튼만 안 보인다
                 st_["chain_n"] = 0
     data["today"]["chain"] = TC.state(store)
+    try:                                                           # 12-04 감독 5: 빈자리 넘칠 때 자를 순서(읽기만)
+        data["today"]["overflow"] = overflow(store, p)
+    except Exception as exc:                                       # noqa: BLE001
+        data["today"]["overflow"] = {"ok": False, "why": str(exc)[:120]}
     return data
+
+
+def overflow(store: str, p: Optional[Dict] = None) -> Dict:
+    """오너 12-04 감독 5 — 판매 재개 「켤 것」 + 값 올려 켜기 후보가 빈자리를 넘칠 때 **어느 줄부터 자르나**(읽기만).
+    순서(남기는 쪽 먼저) = 팔린 줄 → 스토어 주제 → 인상 폭 작은 줄(판매 재개는 인상 0) → 상품번호. 빈자리 밖 줄 = 자를 줄.
+    권한 뒤(셰고가)엔 지금은 0건이라도 「권한 뒤 켤 수 있음」 숫자로 미리 센다."""
+    from collections import Counter
+    from src.services import smartstore_relist as SR
+    from src.services import ss_price_relist as PR
+    p = p if p is not None else SR.plan(store)
+    room = p.get("room")
+    if not isinstance(room, int):
+        return {"ok": False, "why": "빈자리를 아직 몰라요(목록 만들기 전)"}
+
+    def sold(x):
+        return int(x.get("sold_ss") or 0) + int(x.get("sold_cp") or 0) > 0 or x.get("tier") == 1
+    pool = [{"kind": "판매 재개", "channel_no": x.get("channel_no"), "name": str(x.get("name") or "")[:40], "sold": sold(x),
+             "theme": x.get("tier") == 3, "pct": 0.0} for x in (p.get("rows") or []) if x.get("action") == "on"]
+    try:
+        cd = PR.candidates(store, plan=p)
+    except Exception:                                              # noqa: BLE001
+        cd = {}
+    pool += [{"kind": "값 올려 켜기", "channel_no": x.get("channel_no"), "name": str(x.get("name") or "")[:40], "sold": sold(x),
+              "theme": x.get("tier") == 3, "pct": float(x.get("fit_pct") or 0)} for x in (cd.get("all_rows") or cd.get("rows") or [])
+             if not x.get("over30")]
+    pool.sort(key=lambda x: (not x["sold"], not x["theme"], x["pct"], str(x["channel_no"])))
+    keep, cut = pool[:room], pool[room:]
+
+    def why(x):
+        return "팔린 줄" if x["sold"] else ("주제" if x["theme"] else "나머지")
+    return {"ok": True, "room": room, "total": len(pool), "cut_n": len(cut), "keep_n": len(keep),
+            "cut_by_kind": dict(Counter(x["kind"] for x in cut)), "cut_by_why": dict(Counter(why(x) for x in cut)),
+            "keep_by_kind": dict(Counter(x["kind"] for x in keep)),
+            "last_kept": keep[-3:], "first_cut": cut[:3], "order": "팔린 줄 → 스토어 주제 → 인상 폭 작은 줄"}

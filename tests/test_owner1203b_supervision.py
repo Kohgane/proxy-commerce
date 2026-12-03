@@ -95,7 +95,7 @@ def test_locked_store_free_is_now_but_price_and_stock_probe():
         "ship": {}, "catfix": {}, "price": {}, "rereg": {}}
     by = {s["key"]: s for s in OT.steps(v)["steps"]}
     assert by["free"]["when"] == "지금"
-    assert by["soldout"]["when"] == by["price"]["when"] == "1건 먼저가 권한 판정"
+    assert by["soldout"]["when"] == by["price"]["when"] == "지금"                     # 12-04: 셰고가 가격 38/38 권한 없이 됨
 
 
 # ── 4. 첫 1건 다시 읽어 대조 ────────────────────────────────────────────────────
@@ -243,10 +243,13 @@ def test_daily_summary_carries_auto_lines_for_ss_and_coupang(state, monkeypatch)
     monkeypatch.setattr(SM, "_push", lambda t, b, p: sent.append(b) or True)
     monkeypatch.setattr(SM, "daily_counts", lambda s, p=None: {"neg": 1, "soldout": 0, "gone": 0, "restock": 0})
     state[SM.AUTO_KEY.format("gocosmos")] = {"last": {"ok": 7, "fail": 1, "halt": "same_reason", "halt_why": "같은 사유 5건"}}
-    assert O._run({"op": "cp_auto_report", "item_id": "c", "acc": "gogane", "report": {"ok": 12, "halt": ""}})["ok"]
+    # 12-04 감독 2: 쿠팡 자동은 앱 길(cp_sale_fix.auto_run)의 결과로 한 줄 — 옛 오라클 보고(cp_auto_report)는 따로 남기고 줄은 안 바꿈
+    state[CP.AUTO_KEY.format("gogane")] = {"last": {"ok": 12, "skip": 3, "fail": 0, "halt": ""}}
+    assert O._run({"op": "cp_auto_report", "item_id": "c", "acc": "gogane", "report": {"ok": 1, "halt": ""}})["ok"]
     SM.daily_summary("gocosmos")
-    assert "스스 자동으로 올린 7건(실패 1) · 멈춤: 같은 사유 5건" in sent[0] and "쿠팡 고가네 자동으로 올린 12건" in sent[0]
-    assert CP.auto_line() == "쿠팡 고가네 자동으로 올린 12건"
+    assert "스스 자동으로 올린 7건(실패 1) · 멈춤: 같은 사유 5건" in sent[0] and "쿠팡 고가네 자동으로 올린 12건(건너뜀 3 · 실패 0)" in sent[0]
+    assert CP.auto_line() == "쿠팡 고가네 자동으로 올린 12건(건너뜀 3 · 실패 0)"
+    assert CP.auto_state("gogane")["pguard_report"]["ok"] == 1
 
 
 def test_today_links_in_menu_app_shell_and_dashboard_admin_only(monkeypatch):
@@ -303,7 +306,7 @@ class _PriceUp:
         self.price, self.sent = price, []
 
     def _modify_origin(self, origin_no, mutate):
-        before = {"salePrice": self.price}
+        before = {"salePrice": self.price, "statusType": "SALE"}
         ch = mutate(dict(before))
         if ch is None:
             return {"unchanged": True, "before": before}
@@ -358,3 +361,31 @@ def test_revert_one_op_is_allowed_and_reaches_start(monkeypatch):
     monkeypatch.setattr(SM, "start", lambda store, mode, confirm, by, **kw: seen.update(store=store, mode=mode, **kw) or {"ok": True, "total": 1})
     out = OO._run({"op": "sale_fix_revert_one", "item_id": "gocosmos:sale_fix_revert_one:1", "store": "gocosmos", "mode": "price", "channel_no": "1"})
     assert out == {"ok": True, "total": 1} and seen["revert"] is True and seen["only"] == [{"channel_no": "1"}]
+
+
+def test_ssaudit_diag_reports_today_rows_relist_fails_and_reread(monkeypatch):
+    """12-04 감독 1·3: 오너가 누른 것·자동 결과 원문 — 오늘 줄(작업별) · 중복 표본 · 재개 실패 원문 · 다시 읽은 값."""
+    from datetime import datetime, timezone
+    from src.services import diag_export as DX
+    from src.services import ss_sale_margin as SM
+    from src.services import smartstore_relist as SR
+    from src.services import first_verify as FV
+    from src.services import ss_relist_watch as W
+    from src.services import risk_gate as RG
+    now = datetime.now(timezone.utc).isoformat(timespec="seconds")
+    monkeypatch.setattr(SM, "done_rows", lambda store: [
+        {"mode": "free", "channel_no": "1", "origin_no": "o1", "name": "a", "at": now},
+        {"mode": "price", "channel_no": "2", "origin_no": "o2", "name": "b", "fit_price": 1200, "before_price": 1000, "at": now},
+        {"mode": "price", "channel_no": "3", "origin_no": "o3", "name": "c", "fit_price": 54000, "before_price": 58700, "reverted": True, "at": now}])
+    monkeypatch.setattr(SM, "plan", lambda store: {"at": now, "n": 9, "rows": [{"channel_no": "1", "dup_of": "9"}, {"channel_no": "9", "name": "keep", "origin_no": "o9"}]})
+    monkeypatch.setattr(SR, "run_state", lambda store: {"state": "done", "done": [{"channel_no": "5", "ok": False, "raw": "x" * 900}, {"channel_no": "6", "ok": True}]})
+    monkeypatch.setattr(SR, "plan", lambda store: {"now_count": 900, "limit": 1000, "room": 100})
+    monkeypatch.setattr(W, "rows", lambda: [])
+    monkeypatch.setattr(RG, "rejected_products", lambda: [])
+    prices = {"o2": 1200, "o3": 58700, "o9": 5000}
+    monkeypatch.setitem(FV._READER, "gocosmos", lambda org: {"salePrice": prices.get(org), "statusType": "SALE"})
+    d = DX._ssaudit("gocosmos|9")
+    assert d["free_dup_sample"][0]["남긴"] == "9" and d["free_dup_sample"][0]["남긴_이름"] == "keep"
+    assert len(d["relist_last_run"]["fail"]) == 1 and len(d["relist_last_run"]["fail"][0]["raw"]) == 400
+    assert d["price_reread"]["same_as_fit"] == 2 and d["price_reread"]["differs"] == []          # 되돌린 줄은 원래 값과 대조
+    assert d["picks"][0]["price"] == 5000
