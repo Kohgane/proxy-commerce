@@ -375,7 +375,8 @@ def test_switch_one_sets_six_and_keeps_other_fields():
     di = up.change["deliveryInfo"]
     assert di["claimDeliveryInfo"] == {"shippingAddressId": 999, "returnAddressId": 222, "returnDeliveryFee": 50000, "exchangeDeliveryFee": 100000}
     assert di["deliveryType"] == "DIRECT" and "deliveryCompany" not in di and di["businessCustomsClearanceSaleYn"] is False
-    assert di["deliveryFee"] == {"baseFee": 0} and list(up.change) == ["deliveryInfo"]                     # 다른 칸은 그대로
+    assert di["deliveryFee"] == {"baseFee": 0} and sorted(up.change) == ["deliveryInfo", "detailAttribute"]   # 다른 칸은 그대로
+    assert up.change["detailAttribute"] == {"customsTaxType": "PURCHASE_AGENT"}       # 12-04: 해외 출고지면 관부가세 칸 필수(없던 줄)
     up2 = Up()
     assert SW._switch_one(up2, "o1", "999")["ok"]                                                           # 옛 호출(출고지 하나)도 그대로
     assert up2.change["deliveryInfo"]["deliveryType"] == "DELIVERY" and up2.change["deliveryInfo"]["claimDeliveryInfo"]["shippingAddressId"] == 999

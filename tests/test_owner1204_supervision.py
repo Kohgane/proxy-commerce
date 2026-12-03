@@ -240,3 +240,16 @@ def test_cp_auto_waits_for_all_parts_and_readback_retries_once(state, monkeypatc
     up = Up()
     r = CP._go_one(up, {"vid": "1", "sale": 1000, "fit": 1100})
     assert r["ok"] and r["after"] == 1100 and up.reads == 3
+
+
+def test_overseas_switch_fills_missing_customs_tax_type():
+    """12-03 판매 재개 실패 2건 원문: 해외 출고지면 관부가세(customsTaxType) 필수 — 없는 옛 줄은 등록과 같은 값으로 채움."""
+    from src.services import ss_ship_switch as SW
+    from src.uploaders.naver_uploader import NaverSmartStoreUploader as N
+    up = _Op(statusType="SUSPENSION", deliveryInfo={"shippingAddressId": 1, "claimDeliveryInfo": {}}, detailAttribute={"x": 1})
+    r = SW._switch_one(up, "1", {"shippingAddressId": 9})
+    assert r["ok"] and up.op["detailAttribute"] == {"x": 1, "customsTaxType": N.CUSTOMS_TAX_TYPE}
+    assert SW.CUSTOMS_TAX_TYPE == N.CUSTOMS_TAX_TYPE                    # 등록과 같은 값
+    up2 = _Op(statusType="SALE", deliveryInfo={"shippingAddressId": 1}, detailAttribute={"customsTaxType": "PURCHASE_AGENT"})
+    SW._switch_one(up2, "1", {"shippingAddressId": 9})
+    assert "detailAttribute" not in up2.sent[0]                        # 이미 있으면 안 건드림
