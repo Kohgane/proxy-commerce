@@ -126,6 +126,8 @@ def test_gocosmos_runs_and_switches_domestic_rows_before_resuming(state, monkeyp
 
         def _api_request(self, m, path, data=None):
             self.calls.append((m, path))
+            if m == "GET" and path.startswith("/v2/products/origin-products/"):   # 12-03 오후: 첫 1건 다시 읽어 대조
+                return {"originProduct": {"statusType": "SALE"}}
             return {}
 
         def count_products(self, s):
