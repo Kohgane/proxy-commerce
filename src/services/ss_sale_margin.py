@@ -339,12 +339,9 @@ def _status(up, origin_no: str, st: str) -> Dict:
 
 def _go_one(up, mode: str, t: Dict) -> Dict:
     from src.services import ss_price_relist as PR
-    if mode == "price":
-        pr = PR._set_price(up, t["origin_no"], int(t["fit_price"]))
-        return {"ok": pr.get("ok"), "raw": pr.get("raw", ""), "before_price": pr.get("before")}
-    if mode == "price_big":
-        pr = PR._set_price(up, t["origin_no"], int(t["fit_price"]))
-        return {"ok": pr.get("ok"), "raw": pr.get("raw", ""), "before_price": pr.get("before")}
+    if mode in ("price", "price_big"):                             # 올리기만 — 지금 값이 맞춘가 이상이면 안 보냄(12-03 내림 사고)
+        pr = PR._set_price(up, t["origin_no"], int(t["fit_price"]), up_only=True)
+        return {"ok": pr.get("ok"), "raw": pr.get("raw", ""), "before_price": pr.get("before"), "skipped": bool(pr.get("skipped"))}
     if mode in STOCK_MODES:
         sr = _set_stock(up, t["origin_no"], 0)
         return {"ok": sr.get("ok"), "raw": sr.get("raw", ""), "before_stock": sr.get("before")}
@@ -385,6 +382,9 @@ def start(store: str, mode: str, confirm: int, by: str, *, by_uid: str = "", rev
         tg, mode, revert = restock_targets(store), "soldout", True
     elif revert:
         tg = [d for d in done_rows(store) if d.get("mode") == mode and not d.get("reverted")]
+        if only is not None:                                       # 한 줄만 되돌리기(12-03 내림 사고 1건) — 나머지는 그대로
+            pick = {str(x.get("channel_no") or "") for x in only}
+            tg = [d for d in tg if str(d.get("channel_no") or "") in pick]
     else:
         tg = targets(store, mode) if only is None else list(only)
     if not tg:
@@ -424,7 +424,7 @@ def _step(key: str, rec: Dict, deadline: float, *, up=None) -> Dict:
             r = {"ok": False, "raw": f"{type(exc).__name__}: {str(exc)[:200]}"}
         cur.setdefault("done", []).append({**{k: t.get(k) for k in ("origin_no", "channel_no", "name", "sale_price", "fit_price", "stock",
                                                                      "before_price", "before_stock")},
-                                           "mode": mode, "ok": bool(r.get("ok")), "raw": r.get("raw", ""),
+                                           "mode": mode, "ok": bool(r.get("ok")), "raw": r.get("raw", ""), "skipped": bool(r.get("skipped")),
                                            "before_price": r.get("before_price") or t.get("before_price") or t.get("sale_price"),
                                            "before_stock": r.get("before_stock") or t.get("before_stock"),
                                            "code": "" if r.get("ok") else SR.reason_code(r.get("raw"))})
@@ -457,7 +457,7 @@ def _finish(rec: Dict) -> Dict:
     rec["finished_at"] = _now()
     rec["tally"] = SR.tally(rec)
     acc = done_rows(store)
-    ok = [d for d in rec.get("done") or [] if d.get("ok")]
+    ok = [d for d in rec.get("done") or [] if d.get("ok") and not d.get("skipped")]   # 건너뛴 줄은 되돌릴 것도 없다
     if rec.get("revert"):
         back = {d["channel_no"] for d in ok}
         for d in acc:
@@ -476,7 +476,8 @@ def _finish(rec: Dict) -> Dict:
     if rec.get("auto"):
         dn = rec.get("done") or []
         a = dict(_st().state_get(AUTO_KEY.format(store)) or {})
-        a["last"] = {"at": rec["finished_at"], "ok": sum(1 for d in dn if d.get("ok")), "fail": sum(1 for d in dn if not d.get("ok")),
+        a["last"] = {"at": rec["finished_at"], "ok": sum(1 for d in dn if d.get("ok") and not d.get("skipped")),
+                     "skip": sum(1 for d in dn if d.get("skipped")), "fail": sum(1 for d in dn if not d.get("ok")),
                      "total": rec.get("total"), "halt": rec.get("halt") or "", "halt_why": rec.get("halt_why") or "",
                      "halt_raw": str(rec.get("halt_raw") or "")[:300]}
         _st().state_set(AUTO_KEY.format(store), a)
@@ -551,7 +552,8 @@ def auto_line(store: str) -> str:
     last = auto_state(store).get("last") or {}
     if not last:
         return ""
-    s_ = f"자동으로 올린 {last.get('ok', 0)}건(실패 {last.get('fail', 0)})"
+    s_ = f"자동으로 올린 {last.get('ok', 0)}건(실패 {last.get('fail', 0)}"
+    s_ += (f" · 이미 더 높아 안 내림 {last['skip']}" if last.get("skip") else "") + ")"
     if last.get("halt"):
         s_ += f" · 멈춤: {last.get('halt_why') or last.get('halt')}"
     return s_

@@ -64,7 +64,10 @@ def check(store: str, kind: str, t: Dict, up=None) -> Optional[Dict]:
 
 def first_halt(store: str, kind: str, t: Dict, dn: list, *, up=None, revert: bool = False, first: int = 1) -> str:
     """실행 루프에서 부른다 — 첫 1건이 성공했을 때만 대조 · 다르면 `dn[-1]`에 `verify`를 붙이고 'verify_fail'."""
-    if revert or len(dn) != first or not dn[-1].get("ok"):
+    if revert or not dn or not dn[-1].get("ok") or dn[-1].get("skipped"):
+        return ""
+    sent = [d for d in dn if d.get("ok") and not d.get("skipped")]   # 안 보낸 줄(이미 더 높은 값 · 건너뜀)은 「첫 1건」에 안 센다
+    if len(sent) != first:
         return ""
     v = check(store, kind, t, up)
     if v is None:
