@@ -37,7 +37,7 @@ def test_is_reverse_cost_words():
 
 def test_official_list_price_replaces_reverse_cost():
     from src.services import relist_ledger as RL
-    assert RL.SRC_KO["porter_official"] == "포터 정가(공식몰 税込)"
+    assert RL.SRC_KO["porter_official"] == "포터 정가(공식몰 税込)" and RL.SRC_KO["porter_galleria"] == "포터 정가(갤러리아몰 税込)"
     rev = {"src": "포터 5월 정가(멀티샵)", "channel_no": "1", "cost": 94641.0, "currency": "JPY", "code": "PT-994-25002"}
     off = {"src": "포터 정가(공식몰 税込)", "channel_no": "1", "cost": 64900.0, "currency": "JPY", "code": "PT-994-25002"}
     b = RL.find({"ch:1": {"a": rev, "b": off}}, {"channel_no": "1"})
