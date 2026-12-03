@@ -79,7 +79,7 @@ OPS = ("polish_page", "ocr_recheck", "attn_backfill", "review_status", "prevalid
        "retranslate", "owner_decision", "register", "relist_fix", "coupang_refresh", "naver_resend", "coupang_inspect",
        "thumb_probe", "coupang_relist", "register_report", "discard", "dims_fetch", "check_item", "option_retry", "undiscard",
        "naver_find", "naver_split_ok", "reject_route", "rep_clean", "diag_snapshot", "relist_ledger_load", "url_canon", "rereg_load", "rep_pick",
-       "rep_load", "ss_orders_load", "ss_orders_backfill", "cp_sale_load")
+       "rep_load", "ss_orders_load", "ss_orders_backfill", "cp_sale_load", "daily_note")
 
 
 def _now() -> str:
@@ -144,6 +144,10 @@ def _run(row: dict) -> Dict:
         from src.services import photo_fix as _pf
         return _pf.rep_pick(str(row.get("store") or ""), str(row.get("channel_no") or ""), str(row.get("url") or ""),
                             str(row.get("card") or ""), str(row.get("why") or ""))
+    if op == "daily_note":
+        # 오너 12-03 오후 감독 5: 틀린 숫자로 나간 하루 요약 — 정정 한 통 대신 다음 요약 맨 위 한 줄(앱 상태만 · 마켓 전송 0)
+        from src.services import ss_sale_margin as _sm
+        return _sm.set_daily_note(str(row.get("store") or ""), str(row.get("note") or ""))
     if op == "cp_sale_load":
         # 오너 12-03 감독 4: 쿠팡 판매중 값 맞추기 목록 조각(오라클 원가 판정 · 읽기만) → 앱 상태(마켓 전송 0)
         from src.services import cp_sale_fix as _cp
@@ -169,8 +173,8 @@ def _run(row: dict) -> Dict:
         #   허용 칸만 남긴다(손님 정보·비밀값 칸은 버림) · 마켓 전송 0 · 상품 행 쓰기 0
         from src.services import relist_ledger as _rl
         out = _rl.load_part(str(row.get("store") or ""), row.get("part") or 1, row.get("parts") or 1,
-                            str(row.get("src") or ""), row.get("rows") or [])
-        if out.get("ok") and row.get("rebuild"):                     # 마지막 조각 — 목록 다시 만들기(읽기만 · 도는 중이면 그대로)
+                            str(row.get("src") or ""), row.get("rows") or [], allow_shrink=bool(row.get("allow_shrink")))
+        if out.get("ok") and out.get("applied") and row.get("rebuild"):                     # 마지막 조각 — 목록 다시 만들기(읽기만 · 도는 중이면 그대로)
             from src.services import smartstore_relist as _sr
             if not _sr._busy(out["store"]):
                 try:                                               # 오너 11-27 오후 ①: 끝나면 오너에게 푸시 한 통(「N건 판매 재개」만 누르면 되게)

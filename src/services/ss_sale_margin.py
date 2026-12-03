@@ -46,6 +46,11 @@ PAGE = 500
 MAX_PAGES = 10
 
 
+def _vf_why() -> str:
+    from src.services import first_verify as _FV
+    return _FV.HALT_WHY
+
+
 def _now() -> str:
     return datetime.now(timezone.utc).isoformat(timespec="seconds")
 
@@ -134,7 +139,7 @@ def build_plan(store: str, *, up=None, fetched: Optional[Dict] = None) -> Dict:
         rows.append({k: j.get(k) for k in ("origin_no", "channel_no", "name", "sale_price", "stock", "seller_code", "reg", "cost", "currency",
                                             "cost_src", "cost_live", "cost_note", "margin", "floor", "fit_price", "fit_up", "fit_pct",
                                             "sold_ss", "sold_cp", "tier", "category", "price_ratio", "cost_via", "prev_currency",
-                                            "src_url", "src_title")}
+                                            "src_url", "src_title", "url_by_name")}
                     | {"odd": odd_reason(j), "check": " · ".join(_check(j))}
                     | {"src_state": src_state, "rereg": bool(rereg.get(r["channel_no"])),
                        "below": m is not None and fl is not None and m < fl, "neg": m is not None and m < 0})
@@ -383,7 +388,7 @@ def start(store: str, mode: str, confirm: int, by: str, *, by_uid: str = "", rev
         tg = targets(store, mode)
     if not tg:
         return {"ok": False, "error": "보낼 줄이 없어요." if not revert else "되돌릴 줄이 없어요."}
-    if int(confirm) != len(tg):
+    if confirm is not None and int(confirm) != len(tg):
         return {"ok": False, "error": f"건수가 바뀌었어요(지금 {len(tg)}건) — 화면을 새로 고친 뒤 다시 눌러 주세요."}
     if runner is not None:
         _RUNNER[store] = runner
@@ -429,12 +434,15 @@ def _step(key: str, rec: Dict, deadline: float, *, up=None) -> Dict:
         elif len(dn) >= SR.SAME_REASON_STOP and all(not d["ok"] for d in dn[-SR.SAME_REASON_STOP:]) \
                 and len({d.get("code") for d in dn[-SR.SAME_REASON_STOP:]}) == 1 and len(dn) < len(tg):
             halt = "same_reason"
+        if not halt:                                                 # 12-03 오후 감독 4: 첫 1건 다시 읽어 대조
+            from src.services import first_verify as _FV
+            halt = _FV.first_halt(store, {"price": "price", "price_big": "price", "soldout": "stock0", "suspect": "stock0", "free": "suspend"}.get(mode, ""), t, dn, up=up, revert=bool(cur.get("revert")))
         lab = MODE_KO["restock"] if cur.get("restock") else ("되돌리기 — " if cur.get("revert") else "") + MODE_KO.get(mode, mode)
         cur["progress"] = {"n": len(dn), "total": len(tg), "label": f"{lab} {len(dn):,}/{len(tg):,}"}
         if halt:
             cur.update(state="stopped", stopped_at=_now(), halt=halt, halt_raw=str(dn[-1].get("raw") or "")[:400],
                        halt_line=SR.guide_line(dn[-1].get("raw"), store),
-                       halt_why=("첫 1건이 실패해서 멈췄어요" if halt == "first_fail" else f"같은 사유 실패가 연속 {SR.SAME_REASON_STOP}건이라 멈췄어요"))
+                       halt_why=(_vf_why() if halt == "verify_fail" else "첫 1건이 실패해서 멈췄어요" if halt == "first_fail" else f"같은 사유 실패가 연속 {SR.SAME_REASON_STOP}건이라 멈췄어요"))
             _st().state_set(key, cur)
             return _finish(cur)
         _st().state_set(key, cur)
@@ -514,10 +522,31 @@ def daily_summary(store: str, *, force: bool = False) -> Dict:
     if last.get("day") == day and not force:
         return {"sent": False, "why": "오늘 이미 보냄", **c}
     title = (f"{R.store_label(store)} 판매중 — 역마진 {c['neg']} · 품절 {c['soldout']} · 내려감 {c['gone']} · 재입고 {c['restock']}")
-    ok = _push(title, "매일 실측으로 다시 판정했어요 — 「오늘 누를 것」에서 순서대로 눌러 주세요.",
-               f"/seller/admin/smartstore-relist?store={store}#rl-today")
-    _st().state_set(DAILY_KEY.format(store), {**last, "day": day, "at": _now(), "counts": c, "sent": ok})
-    return {"sent": ok, **c}
+    body = "매일 실측으로 다시 판정했어요 — 「오늘 누를 것」에서 순서대로 눌러 주세요."
+    note = str(last.get("note") or "").strip()
+    if note:                                                       # 12-03 오후 감독 5: 정정 한 통 대신 다음 요약 맨 위 한 줄(보낸 뒤 지움)
+        body = note + "\n" + body
+    ok = _push(title, body, f"/seller/admin/smartstore-relist?store={store}#rl-today")
+    rec = {**last, "day": day, "at": _now(), "counts": c, "sent": ok}
+    if ok and note:
+        rec.pop("note", None)
+        rec["note_sent"] = {"at": _now(), "note": note}
+    _st().state_set(DAILY_KEY.format(store), rec)
+    return {"sent": ok, "note": note if ok else "", **c}
+
+
+def set_daily_note(store: str, note: str) -> Dict:
+    """다음 하루 요약 맨 위에 붙일 한 줄(정정 한 통을 따로 보내지 않는다 · 한 번 붙으면 지워짐). 마켓 전송 0."""
+    from src.seller_console import smartstore_routing as R
+    if store not in R.STORES:
+        return {"ok": False, "why": "그런 스토어가 없어요"}
+    n = str(note or "").strip()[:200]
+    if not n:
+        return {"ok": False, "why": "빈 글"}
+    last = dict(_st().state_get(DAILY_KEY.format(store)) or {})
+    last["note"] = n
+    _st().state_set(DAILY_KEY.format(store), last)
+    return {"ok": True, "store": store, "note": n}
 
 
 def live_stale_check(store: str, *, now: Optional[datetime] = None) -> Dict:

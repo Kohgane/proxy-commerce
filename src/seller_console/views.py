@@ -5407,6 +5407,14 @@ def admin_smartstore_relist():
             out = PR.start(store, int(body.get("confirm") or -1), by=str(session.get("email") or session.get("user_id") or ""),
                            by_uid=_uid, revert=(act == "price_revert"))
             return jsonify(out), (200 if out.get("ok") else 409)
+        # 오너 12-03 오후 감독 4: 「오늘 누를 것」 한 번 누름 — 그 단계 일을 차례로(1건 먼저 → 다시 읽어 대조 → 나머지 · 멈추면 원문)
+        if act in ("today_go", "today_stop"):
+            from src.services import today_chain as TC
+            if act == "today_stop":
+                return jsonify(TC.stop(store))
+            out = TC.start(store, str(body.get("key") or ""), int(body.get("confirm") or -1),
+                           by=str(session.get("email") or session.get("user_id") or ""), by_uid=_uid)
+            return jsonify(out), (200 if out.get("ok") else 409)
         # 오너 12-02 오후 감독 1·2: 판매중 마진 전수(읽기만) · 판매중 값 맞추기 · 품절 처리(재고 0) · 자리 비우기(판매중지) — 1건 먼저 · 되돌리기
         if act in ("sale_plan", "sale_go", "sale_revert"):
             from src.services import ss_sale_margin as SM
@@ -5480,7 +5488,7 @@ def admin_coupang_sale():
             return jsonify({"ok": True})
         if act in ("cp_go", "cp_revert"):
             out = CP.start(acc, int(body.get("confirm") or -1), by=str(session.get("email") or session.get("user_id") or ""),
-                           by_uid=str(session.get("user_id") or ""), revert=(act == "cp_revert"))
+                           by_uid=str(session.get("user_id") or ""), revert=(act == "cp_revert"), band=str(body.get("band") or ""))
             return jsonify(out), (200 if out.get("ok") else 409)
         return jsonify({"ok": False, "error": "알 수 없는 요청이에요."}), 400
     data = {"accs": [CP.view(a) for a in CP.ACCOUNTS]}

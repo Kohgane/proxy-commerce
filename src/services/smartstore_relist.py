@@ -61,6 +61,11 @@ REASON_KO = {
 LOCKED = ("knife", "lens", "brand", "brand_golf", "brand_apparel", "vault_hard", "rejected_hist", "dup_selling", "replaced")
 
 
+def _vf_why() -> str:
+    from src.services import first_verify as _FV
+    return _FV.HALT_WHY
+
+
 def _now() -> str:
     return datetime.now(timezone.utc).isoformat(timespec="seconds")
 
@@ -465,6 +470,7 @@ def _judge_row(r: Dict, o: Optional[Dict], s: Dict, knife, brands, theme, L: Opt
             "prev_currency": str((((L or {}).get("prev") or {}) if isinstance((L or {}).get("prev"), dict) else {}).get("currency") or ""),
             "src_url": str((o or {}).get("url") or (L or {}).get("url") or "")[:300],
             "src_title": str((L or {}).get("title") or "")[:160],          # 12-03 감독 1: 실측 주소 상품명(묶음·세트 판정)
+            "url_by_name": bool((L or {}).get("url_by_name")),              # 12-03 오후 감독 2: 실측 주소를 이름으로만 찾음(같은 상품 대조 전)
             "owner_ok": bool(r.get("owner_ok")),
             "floor": mg["floor"], "policy_price": pp,
             # 오너 12-01 감독 3: 마진 미달 줄 — 하한을 채우는 판매가(지금 손계산식 그대로 · 100원 올림) · 지금가 대비 인상 폭
@@ -1036,7 +1042,7 @@ def start(store: str, confirm: int, by: str, *, runner=None, by_uid: str = "", p
         targets = (([x for x in targets if needs_authority(x)] or targets) if auth.get("locked") else targets)[:1]
         if int(confirm) != 1:
             return {"ok": False, "error": "1건 시험은 한 건만 보내요 — 화면을 새로 고친 뒤 다시 눌러 주세요."}
-    elif int(confirm) != len(targets):
+    elif confirm is not None and int(confirm) != len(targets):
         return {"ok": False, "error": f"건수가 바뀌었어요(지금 {len(targets)}건) — 화면을 새로 고친 뒤 다시 눌러 주세요."}
     key = _RUN_KEY.format(store)
     cur = DJ.status(key)
@@ -1141,10 +1147,13 @@ def _run_step(key: str, rec: Dict, deadline: float, *, runner=None, up=None) -> 
         elif len(dn) >= SAME_REASON_STOP and all(not d.get("ok") for d in dn[-SAME_REASON_STOP:]) \
                 and len({d.get("code") or reason_code(d.get("raw")) for d in dn[-SAME_REASON_STOP:]}) == 1 and len(dn) < len(targets):
             halt = "same_reason"
+        if not halt:                                                 # 12-03 오후 감독 4: 첫 1건 다시 읽어 대조
+            from src.services import first_verify as _FV
+            halt = _FV.first_halt(store, "sale", t, dn, up=(None if custom else up), revert=False)
         if halt:
             cur.update(state="stopped", stopped_at=_now(), halt=halt, halt_raw=str(dn[-1].get("raw") or "")[:400],
                        halt_line=guide_line(dn[-1].get("raw"), store),
-                       halt_why=("첫 1건이 실패해서 멈췄어요" if halt == "first_fail"
+                       halt_why=(_vf_why() if halt == "verify_fail" else "첫 1건이 실패해서 멈췄어요" if halt == "first_fail"
                                  else f"같은 사유 실패가 연속 {SAME_REASON_STOP}건이라 멈췄어요"))
             _state_set(_RUN_KEY.format(store), cur)
             logger.warning("[셰고가 재개] %s 멈춤(%s) — %s · %s", store, halt, tally(cur), cur["halt_raw"][:160])

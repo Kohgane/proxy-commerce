@@ -41,6 +41,11 @@ _BUNDLE = re.compile(r"(set\s*of\s*\d+|pack\s*of\s*\d+|\b\d+\s*-?\s*(?:pack|pk|p
 BUNDLE_HOSTS = ("creative.lighting",)
 
 
+def _vf_why() -> str:
+    from src.services import first_verify as _FV
+    return _FV.HALT_WHY
+
+
 def bundle_host(x: Dict) -> str:
     """실측 주소 가게가 묶음 변형으로 파는 가게면 그 가게 이름 — 우리 상품명에 묶음 낱말이 있으면(묶음을 판다) 빈 글자."""
     u = str(x.get("src_url") or "").lower()
@@ -81,6 +86,9 @@ def odd_reasons(x: Dict) -> List[str]:
         out.append(f"통화가 바뀜({pc} → {c})")
     if domestic_krw(x):
         out.append("원화 원가(국내 가게) — 해외 배송·관부가세를 붙인 마진이라 틀림")
+    if x.get("url_by_name"):
+        # 12-03 오후 감독 2: 실측 주소를 이름으로만 찾은 줄 — 사진·용량·품번으로 같은 상품인지 대조하기 전엔 30%↑ 묶음에서 뺀다
+        out.append("실측 주소를 이름으로 찾음 — 같은 상품 대조 전")
     if (b := bundle_word(x)):
         out.append(f"실측 상품이 묶음·세트({b})")
     elif (h := bundle_host(x)):
@@ -200,7 +208,7 @@ def start(store: str, confirm: int, by: str, *, by_uid: str = "", revert: bool =
         targets = c["rows"]
     if not targets:
         return {"ok": False, "error": "보낼 줄이 없어요." if not revert else "되돌릴 줄이 없어요."}
-    if int(confirm) != len(targets):
+    if confirm is not None and int(confirm) != len(targets):
         return {"ok": False, "error": f"건수가 바뀌었어요(지금 {len(targets)}건) — 화면을 새로 고친 뒤 다시 눌러 주세요."}
     if runner is not None:
         _RUNNER[store] = runner
@@ -253,11 +261,14 @@ def _step(key: str, rec: Dict, deadline: float, *, up=None) -> Dict:
         elif len(dn) >= SR.SAME_REASON_STOP and all(not d["ok"] for d in dn[-SR.SAME_REASON_STOP:]) \
                 and len({d.get("code") for d in dn[-SR.SAME_REASON_STOP:]}) == 1 and len(dn) < len(targets):
             halt = "same_reason"
+        if not halt:                                                 # 12-03 오후 감독 4: 첫 1건 다시 읽어 대조
+            from src.services import first_verify as _FV
+            halt = _FV.first_halt(store, "price_sale", t, dn, up=up, revert=bool(cur.get("revert")))
         cur["progress"] = {"n": len(dn), "total": len(targets), "label": f"{'되돌리기' if cur.get('revert') else '값 올려 켜기'} {len(dn):,}/{len(targets):,}"}
         if halt:
             cur.update(state="stopped", stopped_at=_now(), halt=halt, halt_raw=str(dn[-1].get("raw") or "")[:400],
                        halt_line=SR.guide_line(dn[-1].get("raw"), store),
-                       halt_why=("첫 1건이 실패해서 멈췄어요" if halt == "first_fail" else f"같은 사유 실패가 연속 {SR.SAME_REASON_STOP}건이라 멈췄어요"))
+                       halt_why=(_vf_why() if halt == "verify_fail" else "첫 1건이 실패해서 멈췄어요" if halt == "first_fail" else f"같은 사유 실패가 연속 {SR.SAME_REASON_STOP}건이라 멈췄어요"))
             _st().state_set(key, cur)
             return _finish(cur)
         _st().state_set(key, cur)

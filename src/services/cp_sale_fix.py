@@ -77,11 +77,26 @@ def done_rows(acc: str) -> List[Dict]:
     return [d for d in (_st().state_get(DONE_KEY.format(acc)) or {}).get("rows") or [] if isinstance(d, dict)]
 
 
-def targets(acc: str, *, p: Optional[Dict] = None) -> List[Dict]:
-    """보낼 줄 — 1건 먼저 = 인상 폭 가장 작은 줄 · 그 뒤 역마진 → 마진 미달(인상 폭 작은 순). 보내고 안 되돌린 줄은 뺀다."""
+#: 12-03 오후 감독 3: 묶음 단위로 누른다 — 역마진(원가 확실 · 인상 30% 이하) → 역마진 인상 30%↑(따로) → 마진 미달
+BANDS = ("neg", "neg_big", "low")
+BAND_KO = {"neg": "역마진(인상 30% 이하)", "neg_big": "역마진 · 인상 30%↑(따로)", "low": "마진 미달"}
+BIG_PCT = 30.0
+
+
+def band_of(x: Dict) -> str:
+    if x.get("neg"):
+        return "neg_big" if float(x.get("pct") or 0) > BIG_PCT else "neg"
+    return "low"
+
+
+def targets(acc: str, *, p: Optional[Dict] = None, band: str = "") -> List[Dict]:
+    """보낼 줄 — 묶음(`band`)마다 1건 먼저 = 그 묶음에서 인상 폭 가장 작은 줄 · 나머지 인상 폭 작은 순. 보내고 안 되돌린 줄은 뺀다.
+    `band` 없음 = 옛 순서(역마진 → 마진 미달 — 한꺼번에)."""
     p = p if p is not None else plan(acc)
     sent = {d.get("vid") for d in done_rows(acc) if not d.get("reverted")}
     c = [x for x in p.get("rows") or [] if isinstance(x, dict) and x.get("vid") not in sent]
+    if band:
+        c = [x for x in c if band_of(x) == band]
     if not c:
         return []
     first = min(c, key=lambda x: (float(x.get("pct") or 0), str(x.get("vid"))))
@@ -132,21 +147,23 @@ def _revert_one(up, t: Dict) -> Dict:
 _RUNNER: Dict = {}
 
 
-def start(acc: str, confirm: int, by: str, *, by_uid: str = "", revert: bool = False, runner=None) -> Dict:
+def start(acc: str, confirm: int, by: str, *, by_uid: str = "", revert: bool = False, runner=None, band: str = "") -> Dict:
     from src.services import durable_job as DJ
     if acc not in ACCOUNTS:
         return {"ok": False, "error": "그런 계정이 없어요."}
     key = RUN_KEY.format(acc)
     if DJ.status(key).get("state") == "running":
         return {"ok": False, "error": "이미 도는 중이에요."}
-    tg = [d for d in done_rows(acc) if not d.get("reverted") and not d.get("skipped")] if revert else targets(acc)
+    if band and band not in BANDS:
+        return {"ok": False, "error": "그런 묶음이 없어요."}
+    tg = [d for d in done_rows(acc) if not d.get("reverted") and not d.get("skipped")] if revert else targets(acc, band=band)
     if not tg:
         return {"ok": False, "error": "되돌릴 줄이 없어요." if revert else "보낼 줄이 없어요."}
     if int(confirm) != len(tg):
         return {"ok": False, "error": f"건수가 바뀌었어요(지금 {len(tg)}건) — 화면을 새로 고친 뒤 다시 눌러 주세요."}
     if runner is not None:
         _RUNNER[acc] = runner
-    DJ.begin(key, KIND, {"acc": acc, "revert": bool(revert), "total": len(tg), "by": str(by or "")[:200],
+    DJ.begin(key, KIND, {"acc": acc, "revert": bool(revert), "band": band, "total": len(tg), "by": str(by or "")[:200],
                          "targets": [{k: t.get(k) for k in _KEEP + ("before",)} for t in tg], "done": [], "stop": False}, by_uid=by_uid)
     return {"ok": True, "total": len(tg)}
 
@@ -228,8 +245,12 @@ def run_state(acc: str) -> Dict:
 def view(acc: str) -> Dict:
     p = plan(acc)
     tg = targets(acc, p=p) if p.get("rows") is not None else []
+    bands = []
+    for b in BANDS:
+        bt = targets(acc, p=p, band=b) if p.get("rows") is not None else []
+        bands.append({"band": b, "label": BAND_KO[b], "n": len(bt), "first": bt[0] if bt else None})
     return {"acc": acc, "label": ACC_KO.get(acc, acc), "at": p.get("at"), "summary": p.get("summary") or {},
-            "n": len(tg), "neg_n": sum(1 for x in tg if x.get("neg")), "rows": tg[:20],
+            "n": len(tg), "neg_n": sum(1 for x in tg if x.get("neg")), "rows": tg[:20], "bands": bands,
             "undo": sum(1 for d in done_rows(acc) if not d.get("reverted") and not d.get("skipped")),
             "run": {k: v for k, v in run_state(acc).items() if k != "targets"}}
 

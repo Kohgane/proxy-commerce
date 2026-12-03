@@ -68,8 +68,10 @@ def steps(d: Dict, *, sale_done: Optional[List[Dict]] = None) -> Dict:
                     "running": (rec or {}).get("state") == "running"})
 
     free_n = n_of("free")
+    # 12-03 오후 감독 6: 판매중지(`change-status SUSPENSION`)는 권한에 안 걸린다 — 11-30 셰고가 중복 104건 판매중지 성공(권한 없는 채).
+    #   권한에 걸린 건 판매 재개(SALE · 해외 출고지 배송 칸 검사 `salesAuthority`)였다. 값·재고는 상품 몸통을 통째로 다시 보내서 1건 먼저가 판정.
     add("free", free_n, "소싱처에서 내려간 상품 · 같은 상품 중복을 판매중지(되돌리기 = 판매 재개) — 빈자리가 늘어요",
-        sale_when, sale_rec("free"), undo_of("free"))
+        _when(sale_locked), sale_rec("free"), undo_of("free"))
     add("soldout", n_of("soldout") + n_of("suspect"), "소싱처 품절인 상품 재고 0(판매중지 아님)",
         sale_when, sale_rec("soldout", "suspect"), undo_of("soldout", "suspect"),
         sub=" · ".join(x for x in ((f"품절 {n_of('soldout')} · 원가 의심 · 역마진 가능 {n_of('suspect')}" if n_of("suspect") else ""),
@@ -159,4 +161,13 @@ def screen_data(store: str, p: Optional[Dict] = None) -> Dict:
             "policy_on": SR.policy_on(p.get("rows") or []),
             "ledger": __import__("src.services.relist_ledger", fromlist=["summary"]).summary(store)}
     data["today"] = steps(data, sale_done=__import__("src.services.ss_sale_margin", fromlist=["done_rows"]).done_rows(store))
+    # 오너 12-03 오후 감독 4: 한 번 누름 — 단계마다 이어서 돌 건수(30%↑ · 다시 등록 빼고) · 지금 이어서 상태
+    from src.services import today_chain as TC
+    for st_ in data["today"].get("steps") or []:
+        if st_.get("key") in TC.AUTO and st_.get("n") and st_.get("when") != "권한 뒤":
+            try:
+                st_["chain_n"] = sum(int(x["n"]) for x in TC.parts(store, st_["key"]))
+            except Exception:                                      # noqa: BLE001 — 건수 못 세면 버튼만 안 보인다
+                st_["chain_n"] = 0
+    data["today"]["chain"] = TC.state(store)
     return data

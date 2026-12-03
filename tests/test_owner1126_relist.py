@@ -29,12 +29,15 @@ class FakeUp:
                     "regDate": p.get("reg", "2026-10-01T00:00:00"), "modifiedDate": p.get("mod", "2026-11-01T00:00:00"),
                     "representativeImage": {"url": p.get("img", M + p["ch"] + "_big.jpg")}, "stockQuantity": 5,
                     "wholeCategoryName": p.get("cat", "")}]} for p in chunk]}
+        if method == "GET" and path.startswith("/v2/products/origin-products/"):     # 12-03 오후: 첫 1건 다시 읽어 대조
+            return {"originProduct": {"statusType": getattr(self, "status", {}).get(path.split("/")[-1], "SUSPENSION")}}
         if path.startswith("/v2/products/channel-products/"):
             return {"originProduct": {"images": {"optionalImages": []}}}
         if path.endswith("/change-status"):
             no = path.split("/")[-2]
             if no in self.fail:
                 return {"error": "HTTP 400 {\"code\":\"InvalidStatus\",\"message\":\"재고 수량이 0입니다\"}"}
+            self.status = {**getattr(self, "status", {}), no: (data or {}).get("statusType")}
             self.counts["SALE"] = self.counts.get("SALE", 0) + 1
             self.counts["SUSPENSION"] = self.counts.get("SUSPENSION", 0) - 1
             return {"ok": True}

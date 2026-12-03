@@ -24,6 +24,11 @@ DONE_KEY = "ss_cat_fix:done:{}"
 KIND = "ss_cat_fix"
 
 
+def _vf_why() -> str:
+    from src.services import first_verify as _FV
+    return _FV.HALT_WHY
+
+
 def _now() -> str:
     return datetime.now(timezone.utc).isoformat(timespec="seconds")
 
@@ -144,7 +149,7 @@ def start(store: str, group_key: str, confirm: int, by: str, *, by_uid: str = ""
                    for r in rows]
     if not targets:
         return {"ok": False, "error": "보낼 줄이 없어요(권한 뒤 줄은 권한 승인 뒤)."}
-    if int(confirm) != len(targets):
+    if confirm is not None and int(confirm) != len(targets):
         return {"ok": False, "error": f"건수가 바뀌었어요(지금 {len(targets)}건) — 화면을 새로 고친 뒤 다시 눌러 주세요."}
     if runner is not None:
         _RUNNER[store] = runner
@@ -188,10 +193,13 @@ def _step(key: str, rec: Dict, deadline: float, *, up=None) -> Dict:
         elif len(dn) >= SR.SAME_REASON_STOP and all(not d["ok"] for d in dn[-SR.SAME_REASON_STOP:]) \
                 and len({d.get("code") for d in dn[-SR.SAME_REASON_STOP:]}) == 1 and len(dn) < len(targets):
             halt = "same_reason"
+        if not halt:                                                 # 12-03 오후 감독 4: 첫 1건 다시 읽어 대조
+            from src.services import first_verify as _FV
+            halt = _FV.first_halt(store, "category", t, dn, up=up, revert=bool(cur.get("revert")))
         if halt:
             cur.update(state="stopped", stopped_at=_now(), halt=halt, halt_raw=str(dn[-1].get("raw") or "")[:400],
                        halt_line=SR.guide_line(dn[-1].get("raw"), store),
-                       halt_why=("첫 1건이 실패해서 멈췄어요" if halt == "first_fail" else f"같은 사유 실패가 연속 {SR.SAME_REASON_STOP}건이라 멈췄어요"))
+                       halt_why=(_vf_why() if halt == "verify_fail" else "첫 1건이 실패해서 멈췄어요" if halt == "first_fail" else f"같은 사유 실패가 연속 {SR.SAME_REASON_STOP}건이라 멈췄어요"))
             _st().state_set(key, cur)
             return _finish(cur)
         _st().state_set(key, cur)
