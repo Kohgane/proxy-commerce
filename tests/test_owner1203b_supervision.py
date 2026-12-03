@@ -95,7 +95,7 @@ def test_locked_store_free_is_now_but_price_and_stock_probe():
         "ship": {}, "catfix": {}, "price": {}, "rereg": {}}
     by = {s["key"]: s for s in OT.steps(v)["steps"]}
     assert by["free"]["when"] == "지금"
-    assert by["soldout"]["when"] == by["price"]["when"] == "1건 먼저가 권한 판정"
+    assert by["soldout"]["when"] == by["price"]["when"] == "지금"                     # 12-04: 셰고가 가격 38/38 권한 없이 됨
 
 
 # ── 4. 첫 1건 다시 읽어 대조 ────────────────────────────────────────────────────
@@ -243,10 +243,13 @@ def test_daily_summary_carries_auto_lines_for_ss_and_coupang(state, monkeypatch)
     monkeypatch.setattr(SM, "_push", lambda t, b, p: sent.append(b) or True)
     monkeypatch.setattr(SM, "daily_counts", lambda s, p=None: {"neg": 1, "soldout": 0, "gone": 0, "restock": 0})
     state[SM.AUTO_KEY.format("gocosmos")] = {"last": {"ok": 7, "fail": 1, "halt": "same_reason", "halt_why": "같은 사유 5건"}}
-    assert O._run({"op": "cp_auto_report", "item_id": "c", "acc": "gogane", "report": {"ok": 12, "halt": ""}})["ok"]
+    # 12-04 감독 2: 쿠팡 자동은 앱 길(cp_sale_fix.auto_run)의 결과로 한 줄 — 옛 오라클 보고(cp_auto_report)는 따로 남기고 줄은 안 바꿈
+    state[CP.AUTO_KEY.format("gogane")] = {"last": {"ok": 12, "skip": 3, "fail": 0, "halt": ""}}
+    assert O._run({"op": "cp_auto_report", "item_id": "c", "acc": "gogane", "report": {"ok": 1, "halt": ""}})["ok"]
     SM.daily_summary("gocosmos")
-    assert "스스 자동으로 올린 7건(실패 1) · 멈춤: 같은 사유 5건" in sent[0] and "쿠팡 고가네 자동으로 올린 12건" in sent[0]
-    assert CP.auto_line() == "쿠팡 고가네 자동으로 올린 12건"
+    assert "스스 자동으로 올린 7건(실패 1) · 멈춤: 같은 사유 5건" in sent[0] and "쿠팡 고가네 자동으로 올린 12건(건너뜀 3 · 실패 0)" in sent[0]
+    assert CP.auto_line() == "쿠팡 고가네 자동으로 올린 12건(건너뜀 3 · 실패 0)"
+    assert CP.auto_state("gogane")["pguard_report"]["ok"] == 1
 
 
 def test_today_links_in_menu_app_shell_and_dashboard_admin_only(monkeypatch):
@@ -303,7 +306,7 @@ class _PriceUp:
         self.price, self.sent = price, []
 
     def _modify_origin(self, origin_no, mutate):
-        before = {"salePrice": self.price}
+        before = {"salePrice": self.price, "statusType": "SALE"}
         ch = mutate(dict(before))
         if ch is None:
             return {"unchanged": True, "before": before}

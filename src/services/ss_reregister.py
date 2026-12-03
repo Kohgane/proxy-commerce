@@ -249,6 +249,10 @@ def confirm_new(up, new_channel_no: str) -> Dict:
 
 
 def _go_one(up, t: Dict, want6: Dict) -> Dict:
+    from src.services import live_guard as LG                      # 12-04 감독 3: 옛 줄을 목록 만든 뒤 다른 손이 바꿨으면 새로 안 만듦
+    g = LG.check(up, t["origin_no"], {"statusType": t.get("status"), "leafCategoryId": t.get("now")})
+    if g.get("changed"):
+        return LG.skip_row(g["changed"])
     r = clone_register(up, t["origin_no"], t["to_id"], price=t.get("fit_price"), want6=want6)
     if not r.get("ok"):
         return r
@@ -326,6 +330,7 @@ def _step(key: str, rec: Dict, deadline: float, *, up=None) -> Dict:
             r = {"ok": False, "raw": f"{type(exc).__name__}: {str(exc)[:200]}"}
         cur.setdefault("done", []).append({**{k: t.get(k) for k in ("origin_no", "channel_no", "name", "to_path", "group")},
                                            "ok": bool(r.get("ok")), "raw": r.get("raw", ""), "new_origin_no": r.get("new_origin_no"),
+                                           "skipped": bool(r.get("skipped")),
                                            "new_channel_no": r.get("new_channel_no"), "old_still_selling": bool(r.get("old_still_selling")),
                                            "code": "" if r.get("ok") else SR.reason_code(r.get("raw"))})
         dn = cur["done"]

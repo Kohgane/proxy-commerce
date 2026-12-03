@@ -252,6 +252,12 @@ def _run_full_tick(app, limit: int, pilot_chunk: int, tick_budget: float) -> dic
                 result["today_chain"] = {s_: _tc.tick(s_) for s_ in _ssr2.STORES}
             except Exception as exc:               # noqa: BLE001
                 logger.warning("오늘 누를 것 이어서 틱 실패(틱은 계속): %s", exc)
+            # 오너 12-04 감독 2: 쿠팡 자동 값 올리기(앱 쿠팡 값 맞추기 길) — 두 계정 따로 · 하루 한 번 · 2시간 승인완료 다시 읽기
+            try:
+                from src.services import cp_sale_fix as _cpf
+                result["cp_auto"] = _cpf.tick()
+            except Exception as exc:               # noqa: BLE001
+                logger.warning("쿠팡 자동 값 올리기 틱 실패(틱은 계속): %s", exc)
             # Y11X(오너 2026-10-17): 한 장짜리 일회성 작업(이 장만 다시 다듬기 · 이 장만 OCR 다시 판정) — 줄이 있을 때만.
             try:
                 from src.services import oneshot_ops as _one

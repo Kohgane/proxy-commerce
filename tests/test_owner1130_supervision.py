@@ -126,13 +126,17 @@ def test_gocosmos_runs_and_switches_domestic_rows_before_resuming(state, monkeyp
 
         def _api_request(self, m, path, data=None):
             self.calls.append((m, path))
-            if m == "GET" and path.startswith("/v2/products/origin-products/"):   # 12-03 오후: 첫 1건 다시 읽어 대조
-                return {"originProduct": {"statusType": "SALE"}}
+            no = path.split("/origin-products/")[-1].split("/")[0]
+            if m == "PUT" and path.endswith("/change-status"):
+                self.on.add(no)
+            if m == "GET" and path.startswith("/v2/products/origin-products/"):   # 12-03 오후 대조 · 12-04 보내기 직전 다시 읽기
+                return {"originProduct": {"statusType": "SALE" if no in self.on else "SUSPENSION"}}
             return {}
 
         def count_products(self, s):
             return 0
     up = Up()
+    up.on = set()
     import src.uploaders.naver_uploader as N
     monkeypatch.setattr(N, "NaverSmartStoreUploader", lambda account=None: up)
     from src.utils import bg_job

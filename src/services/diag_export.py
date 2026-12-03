@@ -734,7 +734,8 @@ def _ssaudit(arg: str) -> Dict:
                       "error": (op or {}).get("_error") if op else "origin_no 모름"})
     return {"store": store, "kst_today": kst, "days": days, "done_by_day": by_day, "free_dup_sample": sample, "free_rows": len(free),
             "free_dup_rows": len(dup), "relist_last_run": relist, "chain": chain, "watch_rows": [r for r in W.rows() if r.get("store") == store][:40],
-            "rejected_recent": rej[:40], "counts": counts, "price_reread": reread, "picks": picks}
+            "rejected_recent": rej[:40], "counts": counts, "price_reread": reread, "picks": picks,
+            "last_runs": (SM.last_runs(store) if hasattr(SM, "last_runs") else {})}
 
 def _envready(arg: str) -> Dict:
     """오너 12-03 오후 감독 1·7 — 이름만(값 0): 운영 env에 키 칸이 있는가 · 쿠팡 두 계정이 앱이 읽는 키로 지금 답하는가(조회 1번 · 쓰기 0) ·

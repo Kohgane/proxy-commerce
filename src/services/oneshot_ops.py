@@ -80,7 +80,7 @@ OPS = ("polish_page", "ocr_recheck", "attn_backfill", "review_status", "prevalid
        "thumb_probe", "coupang_relist", "register_report", "discard", "dims_fetch", "check_item", "option_retry", "undiscard",
        "naver_find", "naver_split_ok", "reject_route", "rep_clean", "diag_snapshot", "relist_ledger_load", "url_canon", "rereg_load", "rep_pick",
        "rep_load", "ss_orders_load", "ss_orders_backfill", "cp_sale_load", "daily_note", "sale_auto_run", "sale_auto_cap", "cp_auto_report",
-       "sale_fix_revert_one")
+       "sale_fix_revert_one", "cp_auto_run", "cp_auto_cap", "rep_photo_one")
 
 
 def _now() -> str:
@@ -155,6 +155,15 @@ def _run(row: dict) -> Dict:
         from src.services import ss_sale_margin as _sm
         return _sm.start(str(row.get("store") or ""), str(row.get("mode") or "price"), None, "CC 내림 사고 되돌리기(12-03)",
                          revert=True, only=[{"channel_no": str(row.get("channel_no") or "")}])
+    if op == "rep_photo_one":
+        # 12-04 감독 5: 셰고가 대표 사진 바꾸기(원상품 PUT)가 권한 없이 되는지 — 목록 맨 앞 1건만(되돌리기 = 원래 사진)
+        from src.services import ss_rep_photo as _rp
+        return _rp.start(str(row.get("store") or ""), None, "CC 1건 확인(12-04 감독 5)", only_n=1)
+    if op in ("cp_auto_run", "cp_auto_cap"):
+        # 12-04 감독 2: 쿠팡 자동 값 올리기(앱 쿠팡 값 맞추기 길) — 지금 한 번 · 상한 바꾸기(첫 회 50 → 결과 보고 뒤 0=없음)
+        from src.services import cp_sale_fix as _cp
+        acc_ = str(row.get("acc") or "")
+        return _cp.auto_run(acc_, force=bool(row.get("force"))) if op == "cp_auto_run" else _cp.set_auto_cap(acc_, int(row.get("cap") or 0))
     if op == "cp_auto_report":
         from src.services import cp_sale_fix as _cp
         return _cp.auto_report(str(row.get("acc") or ""), row.get("report") or {})

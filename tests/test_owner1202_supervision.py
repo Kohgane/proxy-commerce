@@ -125,7 +125,7 @@ def test_price_go_raises_then_resumes_and_restores_price_when_resume_fails(state
             self.price, self.fail = 100000, fail_resume
 
         def _modify_origin(self, no, mutate):
-            op = {"salePrice": self.price}
+            op = {"salePrice": self.price, "statusType": "SUSPENSION"}     # 12-04: 값 올려 켜기는 판매중지 줄 · 목록 값 그대로일 때만
             ch = mutate(op)
             calls.append(("price", no, ch))
             if ch:
@@ -218,7 +218,7 @@ def test_rereg_clone_keeps_body_changes_category_price_ship_and_old_sale_row_sus
             if m == "GET" and "channel-products/8" in path:                  # 12-02 오후 감독 3: 새 줄을 다시 읽어 판매중 확인
                 return {"originProduct": {"statusType": "SALE"}, "smartstoreChannelProduct": {"channelProductDisplayStatusType": "ON"}}
             if m == "GET":
-                return {"originProduct": {"originProductNo": 1, "statusType": "SUSPENSION", "name": "N", "leafCategoryId": "999",
+                return {"originProduct": {"originProductNo": 1, "statusType": "SALE", "name": "N", "leafCategoryId": "999",
                                           "salePrice": 50000, "images": {"representativeImage": {"url": "https://shop-phinf/x.jpg"}},
                                           "deliveryInfo": {"deliveryType": "DELIVERY", "deliveryCompany": "CJGLS",
                                                            "claimDeliveryInfo": {"shippingAddressId": 111, "returnDeliveryFee": 5000,

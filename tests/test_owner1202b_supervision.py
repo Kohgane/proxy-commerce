@@ -103,6 +103,8 @@ class _Up:
 
     def _api_request(self, m, path, data=None):
         self.calls.append((m, path, data))
+        if m == "GET" and not self.fail:                                # 12-04: 보내기 직전 다시 읽기 · 되돌리기 뒤 대조
+            return {"originProduct": dict(self.op)}
         return {"error": self.fail} if self.fail else {}
 
 
@@ -126,6 +128,7 @@ def test_sale_price_and_free_and_their_reverts():
     up = _Up()
     assert SM._go_one(up, "free", {"origin_no": "o9"})["ok"]
     assert up.calls[-1] == ("PUT", "/v1/products/origin-products/o9/change-status", {"statusType": "SUSPENSION"})
+    assert up.calls[-2][0] == "GET"                                    # 12-04: 판매중지 직전 지금 상태를 다시 읽음
     assert SM._revert_one(up, "free", {"origin_no": "o9"})["ok"] and up.calls[-1][2] == {"statusType": "SALE"}
 
 

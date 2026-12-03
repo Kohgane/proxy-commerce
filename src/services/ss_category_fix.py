@@ -111,13 +111,22 @@ def done_rows(store: str) -> List[Dict]:
     return [d for d in (_st().state_get(DONE_KEY.format(store)) or {}).get("rows") or [] if isinstance(d, dict)]
 
 
-def _fix_one(up, origin_no: str, to_id: str) -> Dict:
+def _fix_one(up, origin_no: str, to_id: str, expect: Optional[Dict] = None) -> Dict:
+    from src.services import live_guard as LG
+    seen: Dict = {}
+
     def mutate(op):
+        why = LG.changed(op, expect)                               # 12-04 감독 3: 목록 만든 뒤 다른 손이 카테고리를 바꾼 줄은 안 보냄
+        if why:
+            seen["changed"] = why
+            return None
         if str(op.get("leafCategoryId") or "") == str(to_id):
             return None
         return {"leafCategoryId": str(to_id)}
     r = up._modify_origin(origin_no, mutate)
     before = str(((r.get("before") or {}).get("leafCategoryId")) or "")
+    if seen.get("changed"):
+        return LG.skip_row(seen["changed"], before)
     if r.get("unchanged"):
         return {"ok": True, "raw": "이미 그 카테고리", "before": before}
     return {"ok": bool(r.get("success")), "raw": "" if r.get("success") else str(r.get("error") or r.get("raw") or "")[:400],
@@ -167,7 +176,7 @@ def _step(key: str, rec: Dict, deadline: float, *, up=None) -> Dict:
         if up is None:
             from src.uploaders.naver_uploader import NaverSmartStoreUploader
             up = NaverSmartStoreUploader(account=store)
-        runner = lambda t: _fix_one(up, t["origin_no"], t["to"])                # noqa: E731
+        runner = lambda t: _fix_one(up, t["origin_no"], t["to"], {"leafCategoryId": t.get("from")})   # noqa: E731
     targets = rec.get("targets") or []
     while time.time() < deadline:
         cur = _st().state_get(key) or rec
@@ -185,6 +194,7 @@ def _step(key: str, rec: Dict, deadline: float, *, up=None) -> Dict:
             r = {"ok": False, "raw": f"{type(exc).__name__}: {str(exc)[:200]}"}
         cur.setdefault("done", []).append({**{k: t.get(k) for k in ("origin_no", "channel_no", "name", "to")},
                                            "before": r.get("before") or "", "ok": bool(r.get("ok")), "raw": r.get("raw", ""),
+                                           "skipped": bool(r.get("skipped")),
                                            "code": "" if r.get("ok") else SR.reason_code(r.get("raw"))})
         dn = cur["done"]
         halt = ""
@@ -213,7 +223,7 @@ def _finish(rec: Dict) -> Dict:
     rec["finished_at"] = _now()
     rec["tally"] = SR.tally(rec)
     acc = done_rows(store)
-    ok = [d for d in rec.get("done") or [] if d.get("ok")]
+    ok = [d for d in rec.get("done") or [] if d.get("ok") and not d.get("skipped")]
     if rec.get("revert"):
         back = {d["origin_no"] for d in ok}
         for d in acc:

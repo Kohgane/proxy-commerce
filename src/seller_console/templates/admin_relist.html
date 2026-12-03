@@ -76,6 +76,7 @@
   .rl-when.probe { border-color: var(--warn); color: var(--warn); }
   .rl-when.later { color: var(--text-muted, var(--muted)); }
   .rl-step.fin .lab { font-weight: 400; color: var(--text-muted, var(--muted)); }
+  .rl-overflow { margin-top: var(--space-2); padding: var(--space-2) var(--space-3); border-left: 3px solid var(--gold); background: var(--surface); }
   .rl-today .rl-once { grid-column: 2 / 4; justify-self: start; width: auto; margin-top: var(--space-1); min-height: 44px; white-space: nowrap;
     border: 1px solid var(--teal); color: var(--teal); border-radius: 999px; padding: 0 var(--space-3); background: transparent; }
   .rl-today .rl-chain { font-size: .85rem; margin: 0 0 var(--space-2); color: var(--ink-soft, var(--text)); }
@@ -104,6 +105,12 @@
         {% if s.chain_n and not s.running and (tch.state != 'running') %}<button type="button" class="btn btn-ghost rl-btn rl-once" data-role="rl-today-go" data-key="{{ s.key }}" data-count="{{ s.chain_n }}">한 번에 {{ '{:,}'.format(s.chain_n) }}건</button>{% endif %}</li>
       {% endif %}{% endfor %}</ol>
     <p class="rl-chain" data-role="rl-today-st" aria-live="polite"></p>
+    {% set ov = td.overflow or {} %}{% if ov.ok and ov.cut_n %}
+    <div class="rl-overflow" data-role="rl-overflow"><strong>빈자리 {{ '{:,}'.format(ov.room) }} · 켤 후보 {{ '{:,}'.format(ov.total) }} → {{ '{:,}'.format(ov.cut_n) }}건은 자리가 없어요.</strong>
+      남기는 순서는 {{ ov.order }} — 자리 밖 {{ ov.cut_n }}건은 {% for k, v in ov.cut_by_kind.items() %}{{ k }} {{ v }}{{ ' · ' if not loop.last }}{% endfor %}
+      ({% for k, v in ov.cut_by_why.items() %}{{ k }} {{ v }}{{ ' · ' if not loop.last }}{% endfor %})이고, 자리 비우기로 빈자리가 늘면 이 순서대로 들어가요.
+      {% if ov.first_cut %}<div class="rl-sub">경계 — 마지막으로 남는 줄: {{ (ov.last_kept[-1] or {}).name }} · 처음 잘리는 줄: {{ ov.first_cut[0].name }}{% if ov.first_cut[0].pct %}(+{{ ov.first_cut[0].pct }}%){% endif %}</div>{% endif %}
+    </div>{% endif %}
     {% set idle = td.steps|selectattr('n', 'equalto', 0)|rejectattr('done')|map(attribute='label')|list %}
     {% if idle %}<p class="rl-none" data-role="rl-today-none">할 것 없음: {{ idle|join(' · ') }}</p>{% endif %}
     <p class="rl-none" data-role="rl-today-cp"><a href="/seller/admin/coupang-sale">쿠팡 두 계정 판매중 값 맞추기 →</a></p>

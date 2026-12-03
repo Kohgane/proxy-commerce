@@ -309,7 +309,7 @@ struct WebView: UIViewRepresentable {
             decisionHandler(.allow)
         }
         static func oauthProvider(_ path: String) -> String? {
-            for p in ["google", "kakao", "naver"] where path.hasPrefix("/auth/\(p)/start") || path == "/auth/\(p)" || path == "/auth/\(p)/login" { return p }
+            for p in ["google", "kakao", "naver", "apple"] where path.hasPrefix("/auth/\(p)/start") || path == "/auth/\(p)" || path == "/auth/\(p)/login" { return p }
             return nil
         }
         static func nextParam(_ u: URL) -> String {

@@ -34,6 +34,7 @@ logger = logging.getLogger(__name__)
 PLAN_KEY = "ss_sale_margin:plan:{}"
 RUN_KEY = "ss_sale_fix:run:{}"
 DONE_KEY = "ss_sale_fix:done:{}"
+LAST_KEY = "ss_sale_fix:last:{}:{}"                                  # (스토어, 작업) — 작업마다 지난 실행 원문
 KIND = "ss_sale_fix"
 MODES = ("price", "price_big", "soldout", "suspect", "free", "restock")
 MODE_KO = {"price": "판매중 값 맞추기", "price_big": "판매중 값 맞추기 — 인상 30%↑", "soldout": "품절 처리",
@@ -301,11 +302,17 @@ def authority(store: str) -> Dict:
     return {"locked": True, "line": SR.guide_line(last.get("raw"), store), "raw": str(last.get("raw") or "")[:300]}
 
 
-def _set_stock(up, origin_no: str, want: Optional[int], before: Optional[Dict] = None) -> Dict:
-    """재고 — want=0이면 0으로(옵션 조합마다 0) · before가 있으면 그 값으로 되돌림. `{ok, before, raw}`."""
+def _set_stock(up, origin_no: str, want: Optional[int], before: Optional[Dict] = None, expect: Optional[Dict] = None) -> Dict:
+    """재고 — want=0이면 0으로(옵션 조합마다 0) · before가 있으면 그 값으로 되돌림. `{ok, before, raw}`.
+    `expect`(12-04 감독 3): 목록 만든 때 판매가·상태 — 지금 다르면 안 보냄(건너뜀)."""
+    from src.services import live_guard as LG
     snap: Dict = {}
 
     def mutate(op):
+        why = LG.changed(op, expect)
+        if why:
+            snap["changed"] = why
+            return None
         oi = (op.get("detailAttribute") or {}).get("optionInfo") or {}
         combos = oi.get("optionCombinations") or []
         snap["stock"] = op.get("stockQuantity")
@@ -325,6 +332,8 @@ def _set_stock(up, origin_no: str, want: Optional[int], before: Optional[Dict] =
             change["detailAttribute"] = da
         return change
     r = up._modify_origin(origin_no, mutate)
+    if snap.get("changed"):
+        return LG.skip_row(snap.pop("changed"), snap)
     if r.get("unchanged"):
         return {"ok": True, "before": snap, "raw": "이미 그 재고"}
     return {"ok": bool(r.get("success")), "before": snap, "raw": "" if r.get("success") else str(r.get("error") or r.get("raw") or "")[:400]}
@@ -339,22 +348,37 @@ def _status(up, origin_no: str, st: str) -> Dict:
 
 def _go_one(up, mode: str, t: Dict) -> Dict:
     from src.services import ss_price_relist as PR
+    from src.services import live_guard as LG
+    exp = {"salePrice": t.get("sale_price"), "statusType": "SALE"}      # 12-04 감독 3: 목록 만든 때 값 · 판매중 — 다르면 다른 손
     if mode in ("price", "price_big"):                             # 올리기만 — 지금 값이 맞춘가 이상이면 안 보냄(12-03 내림 사고)
-        pr = PR._set_price(up, t["origin_no"], int(t["fit_price"]), up_only=True)
+        pr = PR._set_price(up, t["origin_no"], int(t["fit_price"]), up_only=True, expect=exp)
         return {"ok": pr.get("ok"), "raw": pr.get("raw", ""), "before_price": pr.get("before"), "skipped": bool(pr.get("skipped"))}
     if mode in STOCK_MODES:
-        sr = _set_stock(up, t["origin_no"], 0)
-        return {"ok": sr.get("ok"), "raw": sr.get("raw", ""), "before_stock": sr.get("before")}
+        sr = _set_stock(up, t["origin_no"], 0, expect=exp)
+        return {"ok": sr.get("ok"), "raw": sr.get("raw", ""), "before_stock": sr.get("before"), "skipped": bool(sr.get("skipped"))}
     if mode == "free":
+        g = LG.check(up, t["origin_no"], {"statusType": "SALE"})
+        if g.get("changed"):
+            return LG.skip_row(g["changed"])
         return _status(up, t["origin_no"], "SUSPENSION")
     return {"ok": False, "raw": "모르는 작업"}
+
+
+def store_of(up) -> str:
+    return str(getattr(up, "account", "") or "")
 
 
 def _revert_one(up, mode: str, t: Dict) -> Dict:
     from src.services import ss_price_relist as PR
     if mode in ("price", "price_big"):
         pr = PR._set_price(up, t["origin_no"], int(t["before_price"]))
-        return {"ok": pr.get("ok"), "raw": pr.get("raw", "")}
+        if not pr.get("ok"):
+            return {"ok": False, "raw": pr.get("raw", "")}
+        from src.services import first_verify as FV                # 12-04 감독 3: 되돌리기도 보낸 뒤 다시 읽어 값 대조
+        v = FV.check(store_of(up), "price", {"origin_no": t["origin_no"], "fit_price": int(t["before_price"])}, up)
+        if v is not None and not v.get("ok"):
+            return {"ok": False, "raw": "되돌림 대조 실패 — " + str(v.get("line") or "")}
+        return {"ok": True, "raw": pr.get("raw", ""), "verify": (v or {}).get("line", "")}
     if mode in STOCK_MODES:
         sr = _set_stock(up, t["origin_no"], None, before=t.get("before_stock") or {})
         return {"ok": sr.get("ok"), "raw": sr.get("raw", "")}
@@ -473,6 +497,13 @@ def _finish(rec: Dict) -> Dict:
                 logger.warning("[판매중 고치기] 지켜보기 못 넣음: %s", exc)
     _st().state_set(DONE_KEY.format(store), {"rows": acc})
     _st().state_set(RUN_KEY.format(store), rec)
+    # 12-04 감독 1: 작업마다 지난 실행을 따로 — 한 칸(RUN_KEY)을 모든 작업이 덮어써 12-03 자리 비우기 실패 원문이 사라졌다
+    kind = ("revert_" if rec.get("revert") else "") + ("auto_" if rec.get("auto") else "") + mode
+    _st().state_set(LAST_KEY.format(store, kind), {**{k: rec.get(k) for k in ("state", "mode", "revert", "auto", "total", "by", "started_at",
+                                                                             "finished_at", "halt", "halt_why", "halt_raw", "tally")},
+                                                   "done": [{k: (str(d.get(k))[:300] if k == "raw" else d.get(k)) for k in
+                                                             ("origin_no", "channel_no", "name", "ok", "skipped", "raw", "code", "sale_price",
+                                                              "fit_price", "before_price") if k in d} for d in (rec.get("done") or [])[:300]]})
     if rec.get("auto"):
         dn = rec.get("done") or []
         a = dict(_st().state_get(AUTO_KEY.format(store)) or {})
@@ -666,6 +697,17 @@ def live_stale_check(store: str, *, now: Optional[datetime] = None) -> Dict:
                f"/seller/admin/smartstore-relist?store={store}")
     _st().state_set(DAILY_KEY.format(store), {**last, "stale_day": day, "stale_at": at})
     return {"stale": True, "sent": ok, "age_h": round(age_h, 1)}
+
+
+def last_runs(store: str) -> Dict:
+    """작업마다 지난 실행(되돌리기·자동 따로) — 진단·보고용."""
+    out = {}
+    for m in MODES:
+        for pre in ("", "auto_", "revert_"):
+            v = _st().state_get(LAST_KEY.format(store, pre + m))
+            if v:
+                out[pre + m] = v
+    return out
 
 
 def run_state(store: str) -> Dict:
