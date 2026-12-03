@@ -2964,3 +2964,16 @@ a.hb-tile:hover { border-color: var(--teal); }
 .auth-panel .divider::before, .auth-panel .divider::after { content: ''; flex: 1; border-top: 1px solid var(--auth-line-soft); }
 .auth-diag { border-top: 1px solid var(--auth-line-soft); }
 .auth-diag .auth-diag-row { border: 1px solid var(--auth-line-soft); border-radius: .5rem; padding: .5rem .6rem; margin-bottom: .5rem; }
+
+/* 오너 12-03 추가: 대시보드 「오늘 누를 것」 카드(관리자만) */
+.hb-today { margin-bottom: var(--space-3); border-left: 3px solid var(--gold); }
+.hb-today-list { list-style: none; margin: var(--space-2) 0 0; padding: 0; display: grid; gap: 2px; }
+.hb-today-list a { display: grid; grid-template-columns: 1fr auto; gap: 0 var(--space-2); align-items: center; min-height: 44px; padding: 6px 0;
+  border-top: 1px solid var(--border); color: inherit; text-decoration: none; }
+.hb-today-list li:first-child a { border-top: 0; }
+.hb-today-name { font-weight: 600; }
+.hb-today-n b { font-family: var(--font-display); font-size: 1.15rem; color: var(--teal); }
+.hb-today-list .hb-meta { grid-column: 1 / -1; }
+
+/* 오너 12-03 추가: 푸시·요약 링크 #rl-today 가 위 고정 바에 가리지 않게 */
+#rl-today { scroll-margin-top: calc(var(--topbar-h) + var(--space-2)); }

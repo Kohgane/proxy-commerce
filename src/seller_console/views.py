@@ -1286,6 +1286,19 @@ def _render_dashboard_home():
     #   소싱 대기는 「진단」(/seller/diagnostics) 한 곳으로 옮겼다.
     from .home_bundles import build as _bundles
     context["home"] = _bundles(_seller_identities(), ticks=_is_admin_user())
+    # 오너 12-03 추가: 대시보드 첫 화면에 스토어별 「오늘 누를 것 n단계」 카드(관리자만 · 누르면 그 화면) — 화면과 같은 재료(읽기만)
+    context["owner_today"] = []
+    if _is_admin_user():
+        from src.services import owner_today as _OT
+        from src.seller_console import smartstore_routing as _R
+        for _st_ in ("chezgoga", "gocosmos"):
+            try:
+                _td = _OT.screen_data(_st_).get("today") or {}
+                context["owner_today"].append({"store": _st_, "label": _R.store_label(_st_), "todo_n": _td.get("todo_n") or 0,
+                                               "now_n": _td.get("now_n") or 0, "first": _td.get("first") or ""})
+            except Exception as exc:                               # noqa: BLE001 — 카드 하나 못 그려도 대시보드는 연다
+                logger.warning("[대시보드] 오늘 누를 것 %s 못 셈: %s", _st_, exc)
+                context["owner_today"].append({"store": _st_, "label": _st_, "error": "못 셈"})
     return render_template("dashboard.html", widgets=widgets, page="dashboard", **context)
 
 
