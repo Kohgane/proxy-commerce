@@ -26,6 +26,7 @@ KIND = "cp_sale_fix"
 FIRST_PROBE = 1
 SAME_REASON_STOP = 5
 VI_PATH = "/v2/providers/seller_api/apis/api/v1/marketplace/vendor-items/{vid}"
+READBACK_WAIT = 2.0                                                   # 보낸 뒤 다시 읽기가 옛 값이면 이만큼 기다려 한 번 더
 _KEEP = ("sid", "vid", "name", "opt", "sale", "fit", "be", "neg", "pct", "cost", "cur", "src")   # src = 소싱처 주소 있음(오라클 sid_src)
 
 
@@ -137,6 +138,9 @@ def _go_one(up, t: Dict) -> Dict:
     if not r["ok"]:
         return {"ok": False, "raw": r["raw"], "before": now}
     after = _now_price(up, t["vid"])
+    if after is not None and after != int(t["fit"]):                # 12-04 첫 회: 4건이 바로 다시 읽으면 옛 값 — 쿠팡 반영이 늦을 수 있어 한 번 더
+        time.sleep(READBACK_WAIT)
+        after = _now_price(up, t["vid"])
     return {"ok": after == int(t["fit"]) if after is not None else True, "before": now if now is not None else t.get("sale"),
             "after": after, "raw": "" if after in (None, int(t["fit"])) else f"보냈는데 다시 읽은 값이 {after:,}원"}
 
@@ -353,6 +357,8 @@ def auto_run(acc: str, *, force: bool = False) -> Dict:
                                   "halt": "stale", "halt_why": f"목록이 {age_h:.0f}시간 전 것 — 오라클 판정 목록을 다시 받아야 함"})
         _st().state_set(AUTO_KEY.format(acc), a)
         return {"ok": False, "why": a["last"]["halt_why"]}
+    if int(p.get("part") or 1) < int(p.get("parts") or 1):          # 12-04 첫 회: 8조각 중 7조각만 들어온 때 돌았다 — 다 받은 뒤에만
+        return {"ok": False, "why": f"목록 받는 중({p.get('part')}/{p.get('parts')}조각) — 다 받으면 돈다(오늘 안 막음)"}
     if (p.get("rows") or []) and not any("src" in x for x in p["rows"] if isinstance(x, dict)):
         return {"ok": False, "why": "옛 목록(소싱처 주소 칸 없음) — 오라클이 주소 칸을 넣어 다시 보내면 돈다(오늘 안 막음)"}
     cap = int(a.get("cap", AUTO_FIRST_CAP))

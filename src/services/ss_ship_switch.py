@@ -170,6 +170,9 @@ def fee_change(rows: List[Dict], base: Dict) -> Dict:
     return out
 
 
+CUSTOMS_TAX_TYPE = "PURCHASE_AGENT"                                   # 등록(naver_uploader.CUSTOMS_TAX_TYPE)과 같은 값 — 구매대행
+
+
 def six_of(op: Dict) -> Dict:
     """원상품 몸통에서 6칸 — 없는 칸은 None."""
     di = (op or {}).get("deliveryInfo") or {}
@@ -261,7 +264,14 @@ def _switch_one(up, origin_no: str, want, *, floor: bool = False, only_if_sid: s
                 return None
             w = want_for(cur, want) if floor else want
             eff.update(w)
-            return _apply(op, w)
+            ch = _apply(op, w)
+            # 12-04 감독 1: 해외 출고지로 바꿀 때 관부가세 칸(customsTaxType)이 없는 옛 줄은 네이버가 거부
+            #   (「출고지가 해외 주소인 경우 … 관부가세 입력이 필수」 — 12-03 판매 재개 실패 2건 원문) → 등록과 같은 값(구매대행)으로 채움
+            da = op.get("detailAttribute") or {}
+            if ch is not None and str(da.get("customsTaxType") or "") in ("", "NOT_APPLICABLE"):
+                ch["detailAttribute"] = {**da, "customsTaxType": CUSTOMS_TAX_TYPE}
+                eff["customsTaxType"] = CUSTOMS_TAX_TYPE
+            return ch
     r = up._modify_origin(origin_no, mutate)
     op = r.get("before") or {}
     b6 = six_of(op) if op else {}
