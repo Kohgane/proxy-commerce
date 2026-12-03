@@ -218,3 +218,25 @@ def test_rep_photo_one_sends_only_first(state, monkeypatch):
     monkeypatch.setattr(DJ, "status", lambda key: {})
     out = OO._run({"op": "rep_photo_one", "item_id": "chezgoga:rep1", "store": "chezgoga"})
     assert out == {"ok": True, "total": 1} and [t["channel_no"] for t in seen["targets"]] == ["1"]
+
+
+def test_cp_auto_waits_for_all_parts_and_readback_retries_once(state, monkeypatch):
+    from src.services import cp_sale_fix as CP
+    _cp_plan(state, "gogane", [_row(1, 1000, 1100)])
+    state[CP.PLAN_KEY.format("gogane")].update(part=7, parts=8)
+    r = CP.auto_run("gogane")
+    assert not r["ok"] and "7/8" in r["why"] and CP.auto_state("gogane").get("day") is None
+    monkeypatch.setattr(CP, "READBACK_WAIT", 0)
+
+    class Up:
+        def __init__(self):
+            self.price, self.reads = 1000, 0
+
+        def _api_request(self, m, path, data=None):
+            if m == "GET":
+                self.reads += 1
+                return {"data": {"salePrice": 1000 if self.reads < 3 else 1100}}   # 보낸 직후 한 번은 옛 값
+            return {"code": "SUCCESS"}
+    up = Up()
+    r = CP._go_one(up, {"vid": "1", "sale": 1000, "fit": 1100})
+    assert r["ok"] and r["after"] == 1100 and up.reads == 3
