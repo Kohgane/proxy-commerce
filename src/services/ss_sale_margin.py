@@ -207,7 +207,7 @@ def done_rows(store: str) -> List[Dict]:
 
 
 _KEEP = ("origin_no", "channel_no", "name", "sale_price", "fit_price", "fit_up", "fit_pct", "margin", "floor", "cost", "currency",
-         "cost_src", "stock", "src_state", "dup_of", "neg", "odd", "check")
+         "cost_src", "stock", "src_state", "dup_of", "neg", "odd", "check", "url_by_name")
 BIG_PCT = 30.0
 
 
@@ -369,7 +369,8 @@ def _revert_one(up, mode: str, t: Dict) -> Dict:
 _RUNNER: Dict = {}
 
 
-def start(store: str, mode: str, confirm: int, by: str, *, by_uid: str = "", revert: bool = False, runner=None) -> Dict:
+def start(store: str, mode: str, confirm: int, by: str, *, by_uid: str = "", revert: bool = False, runner=None,
+          only: Optional[List[Dict]] = None, auto: bool = False) -> Dict:
     from src.services import durable_job as DJ
     if mode not in MODES:
         return {"ok": False, "error": "그런 작업이 없어요."}
@@ -385,14 +386,14 @@ def start(store: str, mode: str, confirm: int, by: str, *, by_uid: str = "", rev
     elif revert:
         tg = [d for d in done_rows(store) if d.get("mode") == mode and not d.get("reverted")]
     else:
-        tg = targets(store, mode)
+        tg = targets(store, mode) if only is None else list(only)
     if not tg:
         return {"ok": False, "error": "보낼 줄이 없어요." if not revert else "되돌릴 줄이 없어요."}
     if confirm is not None and int(confirm) != len(tg):
         return {"ok": False, "error": f"건수가 바뀌었어요(지금 {len(tg)}건) — 화면을 새로 고친 뒤 다시 눌러 주세요."}
     if runner is not None:
         _RUNNER[store] = runner
-    DJ.begin(key, KIND, {"store": store, "mode": mode, "revert": bool(revert), "restock": restock, "total": len(tg), "by": str(by or "")[:200],
+    DJ.begin(key, KIND, {"store": store, "mode": mode, "revert": bool(revert), "restock": restock, "auto": bool(auto), "total": len(tg), "by": str(by or "")[:200],
                          "targets": tg, "done": [], "stop": False}, by_uid=by_uid)
     return {"ok": True, "total": len(tg)}
 
@@ -472,7 +473,88 @@ def _finish(rec: Dict) -> Dict:
                 logger.warning("[판매중 고치기] 지켜보기 못 넣음: %s", exc)
     _st().state_set(DONE_KEY.format(store), {"rows": acc})
     _st().state_set(RUN_KEY.format(store), rec)
+    if rec.get("auto"):
+        dn = rec.get("done") or []
+        a = dict(_st().state_get(AUTO_KEY.format(store)) or {})
+        a["last"] = {"at": rec["finished_at"], "ok": sum(1 for d in dn if d.get("ok")), "fail": sum(1 for d in dn if not d.get("ok")),
+                     "total": rec.get("total"), "halt": rec.get("halt") or "", "halt_why": rec.get("halt_why") or "",
+                     "halt_raw": str(rec.get("halt_raw") or "")[:300]}
+        _st().state_set(AUTO_KEY.format(store), a)
     return rec
+
+
+# ── 오너 12-03 15:41 「값 올리게 해라」 — 판매중 값 맞추기를 매일 실측 뒤 자동으로 ─────────────────────────
+AUTO_KEY = "ss_sale_margin:auto:{}"
+#: 첫 회는 스토어마다 50건 — 결과 원문을 보고한 뒤 상한을 푼다(op `sale_auto_cap` · 0 = 상한 없음)
+AUTO_FIRST_CAP = 50
+
+
+def auto_targets(store: str, *, p: Optional[Dict] = None) -> List[Dict]:
+    """자동으로 올릴 줄 = 판매중 값 맞추기(역마진·마진 미달 · 인상 30% 이하 · 현재가 실측 · 변형 확정 · 통화 확인 — `targets(price)`)에서
+    **실측 주소를 이름으로만 찾은 줄** · 30%↑ 검증 사유가 하나라도 있는 줄 · 오늘(KST) 이미 올린 줄을 뺀다. 순서는 그대로(1건 먼저 = 인상 최소)."""
+    today = _kst_day()
+    up_today = {d.get("channel_no") for d in done_rows(store) if d.get("mode") in ("price", "price_big") and not d.get("reverted")
+                and _kst_of(str(d.get("at") or "")) == today}
+    return [x for x in targets(store, "price", p=p) if not x.get("url_by_name") and not x.get("check") and x.get("channel_no") not in up_today]
+
+
+def _kst_of(iso: str) -> str:
+    from datetime import timedelta
+    try:
+        return (datetime.fromisoformat(iso.replace("Z", "+00:00")) + timedelta(hours=9)).strftime("%Y-%m-%d")
+    except Exception:                                              # noqa: BLE001
+        return ""
+
+
+def auto_state(store: str) -> Dict:
+    return dict(_st().state_get(AUTO_KEY.format(store)) or {})
+
+
+def set_auto_cap(store: str, cap: int) -> Dict:
+    a = auto_state(store)
+    a["cap"] = max(0, int(cap))
+    _st().state_set(AUTO_KEY.format(store), a)
+    return {"ok": True, "store": store, "cap": a["cap"]}
+
+
+def auto_run(store: str) -> Dict:
+    """매일 실측 판정 뒤(또는 op `sale_auto_run`) — 도는 중이면 안 함 · 이 작업 권한 잠금이면 「권한 뒤」 · 같은 날 두 번 안 띄움.
+    실행은 손으로 누를 때와 같은 길(1건 먼저 → 다시 읽어 대조 → 이어서 · 같은 사유 5건 멈춤 · 되돌리기 값 보관 · 2시간 지켜보기)."""
+    from src.seller_console import smartstore_routing as R
+    if store not in R.STORES:
+        return {"ok": False, "why": "그런 스토어가 없어요"}
+    a = auto_state(store)
+    day = _kst_day()
+    if a.get("day") == day:
+        return {"ok": False, "why": "오늘 이미 띄움"}
+    if run_state(store).get("state") == "running":
+        return {"ok": False, "why": "판매중 고치기가 도는 중"}
+    if authority(store).get("locked"):
+        return {"ok": False, "why": "권한 뒤(값 수정이 권한에 걸림)"}
+    cap = int(a.get("cap", AUTO_FIRST_CAP))
+    tg = auto_targets(store)
+    if cap:
+        tg = tg[:cap]
+    if not tg:
+        a.update(day=day, last_none=_now())
+        _st().state_set(AUTO_KEY.format(store), a)
+        return {"ok": False, "why": "올릴 줄 없음"}
+    out = start(store, "price", len(tg), "자동(매일 실측 · 오너 12-03 승인)", by_uid=_owner_uid(), only=tg, auto=True)
+    if out.get("ok"):
+        a.update(day=day, started=_now(), n=len(tg), cap=cap)
+        _st().state_set(AUTO_KEY.format(store), a)
+    return {**out, "n": len(tg), "cap": cap}
+
+
+def auto_line(store: str) -> str:
+    """하루 요약에 붙일 한 줄 — 지난 자동 실행 결과(멈췄으면 사유)."""
+    last = auto_state(store).get("last") or {}
+    if not last:
+        return ""
+    s_ = f"자동으로 올린 {last.get('ok', 0)}건(실패 {last.get('fail', 0)})"
+    if last.get("halt"):
+        s_ += f" · 멈춤: {last.get('halt_why') or last.get('halt')}"
+    return s_
 
 
 def _owner_uid() -> str:
@@ -523,6 +605,16 @@ def daily_summary(store: str, *, force: bool = False) -> Dict:
         return {"sent": False, "why": "오늘 이미 보냄", **c}
     title = (f"{R.store_label(store)} 판매중 — 역마진 {c['neg']} · 품절 {c['soldout']} · 내려감 {c['gone']} · 재입고 {c['restock']}")
     body = "매일 실측으로 다시 판정했어요 — 「오늘 누를 것」에서 순서대로 눌러 주세요."
+    al = auto_line(store)
+    if store == "gocosmos":                                        # 쿠팡 자동 값 올리기(값 지킴 자동 단계)는 한 통에만
+        try:
+            from src.services import cp_sale_fix as _CP
+            cl = _CP.auto_line()
+            al = " · ".join(x for x in (al and f"스스 {al}", cl) if x)
+        except Exception:                                          # noqa: BLE001
+            pass
+    if al:
+        body = al + "\n" + body
     note = str(last.get("note") or "").strip()
     if note:                                                       # 12-03 오후 감독 5: 정정 한 통 대신 다음 요약 맨 위 한 줄(보낸 뒤 지움)
         body = note + "\n" + body

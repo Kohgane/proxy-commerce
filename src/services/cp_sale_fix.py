@@ -255,6 +255,33 @@ def view(acc: str) -> Dict:
             "run": {k: v for k, v in run_state(acc).items() if k != "targets"}}
 
 
+# 오너 12-03 15:41 「값 올리게 해라」 — 쿠팡 자동 값 올리기는 오라클 값 지킴(pguard)의 자동 단계가 한다(같은 길 · 링크·변형·통화 확인 · 인상 30% 이하).
+#   그 결과(계정 · 올린 수 · 멈춘 사유)를 op `cp_auto_report`로 받아 하루 요약에 한 줄로 싣는다.
+AUTO_KEY = "cp_sale:auto:{}"
+
+
+def auto_report(acc: str, rep: Dict) -> Dict:
+    if acc not in ACCOUNTS:
+        return {"ok": False, "why": "그런 계정이 없어요"}
+    keep = {k: rep.get(k) for k in ("at", "ok", "fail", "skip", "total", "cap", "halt", "halt_why", "probe", "watch_bad") if k in rep}
+    keep["at"] = keep.get("at") or _now()
+    _st().state_set(AUTO_KEY.format(acc), {"last": keep})
+    return {"ok": True, "acc": acc}
+
+
+def auto_line() -> str:
+    parts = []
+    for acc in ACCOUNTS:
+        last = (_st().state_get(AUTO_KEY.format(acc)) or {}).get("last") or {}
+        if not last:
+            continue
+        t = f"쿠팡 {ACC_KO[acc]} 자동으로 올린 {last.get('ok', 0)}건"
+        if last.get("halt"):
+            t += f"(멈춤: {last.get('halt_why') or last.get('halt')})"
+        parts.append(t)
+    return " · ".join(parts)
+
+
 def _register():
     from src.services import durable_job as DJ
     DJ.register(KIND, lambda key, rec, deadline: _step(key, rec, deadline))

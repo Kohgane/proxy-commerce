@@ -79,7 +79,7 @@ OPS = ("polish_page", "ocr_recheck", "attn_backfill", "review_status", "prevalid
        "retranslate", "owner_decision", "register", "relist_fix", "coupang_refresh", "naver_resend", "coupang_inspect",
        "thumb_probe", "coupang_relist", "register_report", "discard", "dims_fetch", "check_item", "option_retry", "undiscard",
        "naver_find", "naver_split_ok", "reject_route", "rep_clean", "diag_snapshot", "relist_ledger_load", "url_canon", "rereg_load", "rep_pick",
-       "rep_load", "ss_orders_load", "ss_orders_backfill", "cp_sale_load", "daily_note")
+       "rep_load", "ss_orders_load", "ss_orders_backfill", "cp_sale_load", "daily_note", "sale_auto_run", "sale_auto_cap", "cp_auto_report")
 
 
 def _now() -> str:
@@ -144,6 +144,14 @@ def _run(row: dict) -> Dict:
         from src.services import photo_fix as _pf
         return _pf.rep_pick(str(row.get("store") or ""), str(row.get("channel_no") or ""), str(row.get("url") or ""),
                             str(row.get("card") or ""), str(row.get("why") or ""))
+    if op in ("sale_auto_run", "sale_auto_cap"):
+        # 오너 12-03 15:41 「값 올리게 해라」 — 판매중 값 맞추기 자동(손 탭과 같은 길) · 상한 바꾸기(첫 회 50 → 결과 보고 뒤 0=상한 없음)
+        from src.services import ss_sale_margin as _sm
+        st_ = str(row.get("store") or "")
+        return _sm.auto_run(st_) if op == "sale_auto_run" else _sm.set_auto_cap(st_, int(row.get("cap") or 0))
+    if op == "cp_auto_report":
+        from src.services import cp_sale_fix as _cp
+        return _cp.auto_report(str(row.get("acc") or ""), row.get("report") or {})
     if op == "daily_note":
         # 오너 12-03 오후 감독 5: 틀린 숫자로 나간 하루 요약 — 정정 한 통 대신 다음 요약 맨 위 한 줄(앱 상태만 · 마켓 전송 0)
         from src.services import ss_sale_margin as _sm
@@ -192,6 +200,7 @@ def _run(row: dict) -> Dict:
                         _p = _sm.build_plan(out["store"])
                         out["sale_plan"] = {k: _p.get(k) for k in ("ok", "n", "neg", "soldout", "gone", "error")}
                         out["daily"] = _sm.daily_summary(out["store"])
+                        out["auto"] = _sm.auto_run(out["store"])           # 오너 12-03 15:41: 판정 뒤 자동 값 맞추기(조건 · 상한 · 1건 먼저)
                 except Exception as exc:                           # noqa: BLE001 — 요약 실패가 장부 받기를 되돌리지 않는다
                     out["daily"] = {"sent": False, "why": f"{type(exc).__name__}: {str(exc)[:120]}"}
         return out

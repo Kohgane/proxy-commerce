@@ -193,3 +193,57 @@ def test_envready_diag_reports_names_not_values(monkeypatch):
     assert out["env"]["APNS_KEY_P8"] is True and out["env"]["IOS_APP_ID"] is False
     assert "BEGIN PRIVATE" not in str(out) and "secretish" not in str(out)
     assert "envready" in D.NAMES
+
+
+# ── 긴급 3. 값 자동 올리기(오너 12-03 15:41) ─────────────────────────────────────
+
+def _prow(c, pct, **kw):
+    r = {"origin_no": "o" + c, "channel_no": c, "name": "p" + c, "sale_price": 100, "fit_price": int(100 * (1 + pct / 100)), "fit_pct": pct,
+         "margin": 5, "floor": 25, "cost_live": True, "below": True, "neg": False, "stock": 3, "odd": "", "check": "", "src_state": "",
+         "dup_of": "", "rereg": False}
+    r.update(kw)
+    return r
+
+
+def test_auto_targets_skip_name_only_big_and_already_raised_today(state):
+    from src.services import ss_sale_margin as SM
+    state[SM.PLAN_KEY.format("gocosmos")] = {"rows": [_prow("1", 5), _prow("2", 10, url_by_name=True), _prow("3", 40), _prow("4", 8),
+                                                       _prow("5", 12, odd="변형을 몰라 가장 비싼 변형 값으로 잼")]}
+    state[SM.DONE_KEY.format("gocosmos")] = {"rows": [{"mode": "price", "channel_no": "4", "at": SM._now()}]}
+    assert [x["channel_no"] for x in SM.auto_targets("gocosmos")] == ["1"]          # 이름으로만 찾은 주소 · 30%↑ · 원가 의심 · 오늘 올린 줄 뺌
+
+
+def test_auto_run_caps_first_run_records_result_and_once_a_day(state, no_bg, monkeypatch):
+    from src.services import durable_job as DJ
+    from src.services import ss_sale_margin as SM
+    state[SM.PLAN_KEY.format("gocosmos")] = {"rows": [_prow(str(i), 5 + i * 0.1) for i in range(60)]}
+    monkeypatch.setitem(SM._RUNNER, "gocosmos", lambda t: {"ok": True})
+    out = SM.auto_run("gocosmos")
+    assert out["ok"] and out["n"] == 50 and out["cap"] == 50                          # 첫 회 50
+    key = SM.RUN_KEY.format("gocosmos")
+    rec = SM._step(key, DJ.get(key), time.time() + 5)
+    assert rec["state"] == "done" and SM.auto_state("gocosmos")["last"]["ok"] == 50
+    assert SM.auto_run("gocosmos")["why"] == "오늘 이미 띄움"
+    assert "자동으로 올린 50건" in SM.auto_line("gocosmos")
+    assert SM.set_auto_cap("gocosmos", 0)["cap"] == 0                                # 결과 보고 뒤 상한 풀기
+
+
+def test_auto_run_waits_when_price_is_locked_by_authority(state, monkeypatch):
+    from src.services import ss_sale_margin as SM
+    state[SM.PLAN_KEY.format("chezgoga")] = {"rows": [_prow("1", 5)]}
+    monkeypatch.setattr(SM, "authority", lambda s: {"locked": True, "line": "권한"})
+    assert SM.auto_run("chezgoga")["why"].startswith("권한 뒤")
+
+
+def test_daily_summary_carries_auto_lines_for_ss_and_coupang(state, monkeypatch):
+    from src.services import cp_sale_fix as CP
+    from src.services import oneshot_ops as O
+    from src.services import ss_sale_margin as SM
+    sent = []
+    monkeypatch.setattr(SM, "_push", lambda t, b, p: sent.append(b) or True)
+    monkeypatch.setattr(SM, "daily_counts", lambda s, p=None: {"neg": 1, "soldout": 0, "gone": 0, "restock": 0})
+    state[SM.AUTO_KEY.format("gocosmos")] = {"last": {"ok": 7, "fail": 1, "halt": "same_reason", "halt_why": "같은 사유 5건"}}
+    assert O._run({"op": "cp_auto_report", "item_id": "c", "acc": "gogane", "report": {"ok": 12, "halt": ""}})["ok"]
+    SM.daily_summary("gocosmos")
+    assert "스스 자동으로 올린 7건(실패 1) · 멈춤: 같은 사유 5건" in sent[0] and "쿠팡 고가네 자동으로 올린 12건" in sent[0]
+    assert CP.auto_line() == "쿠팡 고가네 자동으로 올린 12건"
