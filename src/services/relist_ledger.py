@@ -36,6 +36,11 @@ SRC_KO = {"sourcing_map": "볼트 소싱맵", "sourcing_map_name": "볼트 소�
           "percenty_src": "퍼센티 원본 주소",
           # 오너 12-02 오후 감독 5: 요시다카반 고정 정가 — 6월 멀티샵(PT Porter) 품번·엔화가(없으면 판매가 ÷ 9.5×1.10 역산) · 현재가 미확인
           "porter_june": "포터 5월 정가(멀티샵)",
+          # 오너 12-04 별건(포터 원가 정정): 위 「5월 정가」는 판매가 ÷ (9.5×1.10) 역산이라 원가로 안 씀 → 요시다카반 공식몰(정규 판매) 품번 페이지의
+          #   税込 정가(엔)를 품번이 정확히 맞는 줄에만 다시 채운다 — 정규 판매점 갤러리아몰 오늘 값(품번이 상품명에 든 칸 하나)이 먼저,
+          #   없으면 공식몰 품번 인덱스(08-31) · 둘 다 없으면 원가 없음(역산 안 함 · 이름으로 잇지 않음)
+          "porter_galleria": "포터 정가(갤러리아몰 税込)",
+          "porter_official": "포터 정가(공식몰 税込)",
           # 오너 12-03 감독 1: 실측 주소의 상품명(값 맞추기 30%↑ 검증 — 묶음·세트 상품인지) · 원가 없음
           "src_title": "소싱처 상품명",
           # 오너 12-03 감독 6: 퍼센티 id가 11-23 내보내기에 없는 줄 — 같은 내보내기의 **상품명이 정규화해 같은** 줄의 원본 주소(가격 없음 · 원가는 실측으로)
@@ -237,6 +242,16 @@ def find(idx: Dict[str, Dict], row: Dict) -> Optional[Dict]:
     hits = [r for k in keys for r in (idx.get(k) or {}).values() if isinstance(r, dict)]
     if not hits:
         return None
+    # 오너 12-04 별건(포터): 판매가에서 거꾸로 계산한 원가(「멀티샵 판매가 ÷ (9.5×1.10) 역산」)는 1.44~1.50배 부풀었다(감독 대조:
+    #   994-25002 역산 ¥94,641 ↔ 정가 ¥64,900) — 원가로 쓰지 않는다(「원가 의심」 · 판정에서 뺌). 주소·볼트 사유 같은 다른 칸은 그대로 쓴다.
+    doubt = ""
+    clean = []
+    for h in hits:
+        if h.get("cost") and is_reverse_cost(h):
+            doubt = doubt or str(h.get("via") or h.get("src") or "")
+            h = {k: v for k, v in h.items() if k not in ("cost", "currency")}
+        clean.append(h)
+    hits = clean
     # 11-28: 원가 없는 줄(소싱처 실측 품절·내려감 · 통화 못 쓰는 실측)이 순위만으로 다른 장부의 원가를 가리지 않게 — 원가 있는 줄 먼저,
     #   그 안에서 오너 입력 → 소싱처 실측 → 품번 일치 → 그 밖. 원가 없는 줄의 품절·내려감(src_state)은 아래에서 채워 넣는다.
     hits.sort(key=lambda v: (not v.get("cost"), _SRC_RANK.get(_base_src(v.get("src")), 5)))
@@ -257,7 +272,22 @@ def find(idx: Dict[str, Dict], row: Dict) -> Optional[Dict]:
             if h.get("cost") and _base_src(h.get("src")) not in ("소싱처 실측", "품번 일치", "이름+사진 일치", OWNER_SRC, "이름 일치"):
                 best["prev"] = {"cost": h["cost"], "currency": h.get("currency", ""), "src": h.get("src", ""), "updated": h.get("updated", "")}
                 break
+    if doubt and not best.get("cost"):
+        best["cost_doubt"] = f"원가 의심 — 판매가에서 거꾸로 계산한 원가({doubt[:50]}) · 판정에서 뺌"
     return best
+
+
+#: 오너 12-04 별건 5(같은 유형 전수): 「판매가에서 거꾸로 계산한 원가」를 알아보는 낱말 — 장부 줄의 `via`(어떻게 얻었나)
+_REVERSE_VIA = re.compile(r"역산|÷|판매가에서|거꾸로")
+#: 출처 통째로 원가 의심 — 「포터 5월 정가(멀티샵)」는 운영 장부에 `via`가 안 실려(12-04 실측: 셰고가 94 · 고코스모스 26 전부 via 빈칸)
+#:   CSV 엔화가 줄과 역산 줄을 가를 수 없다 → 출처 전체를 원가로 안 씀. 정가는 갤러리아몰(정규 판매점) 税込로 다시 채운 새 출처가 대신한다.
+_REVERSE_SRC = ("포터 5월 정가(멀티샵)",)
+
+
+def is_reverse_cost(entry: Optional[Dict]) -> bool:
+    e = entry or {}
+    return _base_src(e.get("src")) in _REVERSE_SRC or str(e.get("src") or "") in _REVERSE_SRC \
+        or bool(_REVERSE_VIA.search(str(e.get("via") or "")))
 
 
 #: 이름만으로 주소를 이은 장부(같은 상품인지 사진·품번으로 확인 안 됨) — 「이름+사진 일치」·「품번 일치」는 확인된 것이라 빠진다

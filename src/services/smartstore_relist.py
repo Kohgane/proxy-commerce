@@ -235,6 +235,8 @@ def _margin(row: Dict, ours: Optional[Dict], sold: bool, ledger: Optional[Dict] 
         from src.services.relist_ledger import src_label
         cost, cur, src = ledger["cost"], str(ledger.get("currency") or ""), src_label(ledger) or "볼트 장부"
     if not (cost and cur):
+        if (ledger or {}).get("cost_doubt"):                      # 12-04 별건: 거꾸로 계산한 원가는 뺐다 — 화면에 그렇게 적는다
+            out["cost_note"] = str(ledger["cost_doubt"])
         return out
     try:
         c = Decimal(str(cost).replace(",", ""))
