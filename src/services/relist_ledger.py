@@ -237,6 +237,16 @@ def find(idx: Dict[str, Dict], row: Dict) -> Optional[Dict]:
     hits = [r for k in keys for r in (idx.get(k) or {}).values() if isinstance(r, dict)]
     if not hits:
         return None
+    # 오너 12-04 별건(포터): 판매가에서 거꾸로 계산한 원가(「멀티샵 판매가 ÷ (9.5×1.10) 역산」)는 1.44~1.50배 부풀었다(감독 대조:
+    #   994-25002 역산 ¥94,641 ↔ 정가 ¥64,900) — 원가로 쓰지 않는다(「원가 의심」 · 판정에서 뺌). 주소·볼트 사유 같은 다른 칸은 그대로 쓴다.
+    doubt = ""
+    clean = []
+    for h in hits:
+        if h.get("cost") and is_reverse_cost(h):
+            doubt = doubt or str(h.get("via") or "")
+            h = {k: v for k, v in h.items() if k not in ("cost", "currency")}
+        clean.append(h)
+    hits = clean
     # 11-28: 원가 없는 줄(소싱처 실측 품절·내려감 · 통화 못 쓰는 실측)이 순위만으로 다른 장부의 원가를 가리지 않게 — 원가 있는 줄 먼저,
     #   그 안에서 오너 입력 → 소싱처 실측 → 품번 일치 → 그 밖. 원가 없는 줄의 품절·내려감(src_state)은 아래에서 채워 넣는다.
     hits.sort(key=lambda v: (not v.get("cost"), _SRC_RANK.get(_base_src(v.get("src")), 5)))
@@ -257,7 +267,17 @@ def find(idx: Dict[str, Dict], row: Dict) -> Optional[Dict]:
             if h.get("cost") and _base_src(h.get("src")) not in ("소싱처 실측", "품번 일치", "이름+사진 일치", OWNER_SRC, "이름 일치"):
                 best["prev"] = {"cost": h["cost"], "currency": h.get("currency", ""), "src": h.get("src", ""), "updated": h.get("updated", "")}
                 break
+    if doubt and not best.get("cost"):
+        best["cost_doubt"] = f"원가 의심 — 판매가에서 거꾸로 계산한 원가({doubt[:50]}) · 판정에서 뺌"
     return best
+
+
+#: 오너 12-04 별건 5(같은 유형 전수): 「판매가에서 거꾸로 계산한 원가」를 알아보는 낱말 — 장부 줄의 `via`(어떻게 얻었나)
+_REVERSE_VIA = re.compile(r"역산|÷|판매가에서|거꾸로")
+
+
+def is_reverse_cost(entry: Optional[Dict]) -> bool:
+    return bool(_REVERSE_VIA.search(str((entry or {}).get("via") or "")))
 
 
 #: 이름만으로 주소를 이은 장부(같은 상품인지 사진·품번으로 확인 안 됨) — 「이름+사진 일치」·「품번 일치」는 확인된 것이라 빠진다
