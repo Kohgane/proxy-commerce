@@ -280,3 +280,18 @@ def test_today_links_in_menu_app_shell_and_dashboard_admin_only(monkeypatch):
     assert "hb-owner-today" not in h and "nav-today-chezgoga" not in h
     m = c.get("/seller/m?tab=more", headers={"Accept": "text/html"}).get_data(as_text=True)
     assert "m-today-chezgoga" not in m
+
+
+def test_sstoday_diag_carries_auto_state_and_last_run_raw(monkeypatch):
+    """긴급 3: 자동 값 올리기 첫 회 원문을 CC가 진단으로 읽는다 — 상태·건별 전→후·원문(읽기만)."""
+    from src.services import diag_export as DX
+    from src.services import owner_today as OT
+    from src.services import ss_sale_margin as SM
+    monkeypatch.setattr(OT, "screen_data", lambda store, p=None: {"today": {"todo_n": 1, "now_n": 1, "first": "판매중 값 맞추기", "steps": []}})
+    monkeypatch.setattr(SM, "auto_state", lambda store: {"cap": 50, "last": {"ok": 1, "fail": 0, "halt": ""}})
+    monkeypatch.setattr(SM, "run_state", lambda store: {"state": "finished", "auto": True, "total": 1, "done": [
+        {"channel_no": "1", "name": "x", "mode": "price", "ok": True, "before_price": 1000, "fit_price": 1200, "code": "", "raw": "ok" * 300}]})
+    d = DX._sstoday("gocosmos")
+    assert d["auto"]["last"]["ok"] == 1 and d["last_run"]["auto"] is True
+    row = d["last_run"]["done"][0]
+    assert row["before_price"] == 1000 and row["fit_price"] == 1200 and len(row["raw"]) == 200
