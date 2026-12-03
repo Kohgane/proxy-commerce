@@ -90,7 +90,7 @@
   {% if r.halt %}<div class="rl-halt" role="alert" data-role="rl-halt"><strong>{{ r.halt_why }}</strong>{{ r.halt_line }}<div class="rl-sub">{{ r.tally }}</div><code>네이버 응답 원문: {{ r.halt_raw }}</code></div>
   {% elif au.locked %}<div class="rl-halt" role="alert" data-role="rl-locked"><strong>판매 재개를 잠갔어요</strong>{{ au.line }}<div class="rl-sub">{{ au.evidence }}</div><code>네이버 응답 원문: {{ au.raw }}</code></div>{% endif %}
   {% set td = d.today or {} %}{% if td.steps %}{% set ns = namespace(first=true) %}
-  <section class="rl-today" data-role="rl-today" aria-labelledby="rl-today-h"><h2 id="rl-today-h">오늘 누를 것{% if td.todo_n %} <span class="rl-sub">· {{ td.todo_n }}단계(지금 {{ td.now_n }})</span>{% endif %}</h2>
+  <section class="rl-today" id="rl-today" data-role="rl-today" aria-labelledby="rl-today-h"><h2 id="rl-today-h">오늘 누를 것{% if td.todo_n %} <span class="rl-sub">· {{ td.todo_n }}단계(지금 {{ td.now_n }})</span>{% endif %}</h2>
     {% set tch = td.chain or {} %}
     {% if tch.state %}<p class="rl-chain" data-role="rl-today-chain" aria-live="polite">{% if tch.state == 'running' %}「{{ tch.label }}」 이어서 도는 중 — {{ (tch.idx or 0) + 1 }}/{{ (tch.parts or [])|length }}번째 일 · 끝나면 다음 일이 10분 안에 저절로 <button type="button" class="btn btn-ghost rl-btn" data-role="rl-today-stop">이어서 멈춤</button>{% elif tch.state == 'stopped' %}「{{ tch.label }}」 이어서 멈춤 — {{ tch.halt_why }}{% if tch.halt_raw %} · 원문: {{ tch.halt_raw[:160] }}{% endif %}{% elif tch.state == 'done' %}「{{ tch.label }}」 이어서 끝{% endif %}</p>{% endif %}
     <ol>{% for s in td.steps %}{% if s.done %}

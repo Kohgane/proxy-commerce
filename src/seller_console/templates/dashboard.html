@@ -16,6 +16,18 @@
   <div class="hb-col hb-col-l">
   {% set a = h.attention or {} %}
   {# V41-2(오너 2026-10-28 「간결·임팩트」): 첫 화면 = 세리프 큰 숫자 하나(오늘 할 일) + 할 일 셋 + 「더보기」. 표는 아래로 접는다. #}
+  {% if owner_today %}{# 오너 12-03 추가: 스토어별 「오늘 누를 것」 — 관리자만 · 누르면 그 화면 맨 위 묶음으로 #}
+  <section class="hb-card hb-today" data-role="hb-owner-today" aria-label="오늘 누를 것">
+    <span class="console-kpi-label">오늘 누를 것</span>
+    <ul class="hb-today-list">{% for o in owner_today %}
+      <li><a href="/seller/admin/smartstore-relist?store={{ o.store }}#rl-today" data-role="hb-today-{{ o.store }}">
+        <span class="hb-today-name">스마트스토어 — {{ o.label }}</span>
+        {% if o.error %}<span class="hb-meta">{{ o.error }}</span>{% else %}<span class="hb-today-n"><b>{{ o.todo_n }}</b>단계{% if o.todo_n %} · 지금 {{ o.now_n }}{% endif %}</span>
+        {% if o.first %}<span class="hb-meta">첫 단계 {{ o.first }}</span>{% endif %}{% endif %}</a></li>{% endfor %}
+      <li><a href="/seller/admin/coupang-sale" data-role="hb-today-coupang"><span class="hb-today-name">쿠팡 값 맞추기</span><span class="hb-meta">두 계정 · 묶음별</span></a></li>
+    </ul>
+  </section>
+  {% endif %}
   <section class="hb-card hb-a hb-hero{% if a.n %} is-alert{% endif %}" data-role="hb-attention">
     <div class="hb-hero-head">
       <span class="console-kpi-label">오늘 할 일 · {{ lane.name_ko if lane else '' }}</span>

@@ -100,6 +100,11 @@
 <section class="m-pane" id="pane-more" data-pane="more">
   <button id="installBtn" class="btn btn-cta w-100 mb-2 d-none kgp-web-only" onclick="installApp()"><i class="bi bi-phone"></i> 고가브릿지 앱 설치</button>
   <div class="vstack gap-2">
+    {% if is_admin %}{# 오너 12-03 추가: 폰 앱 셸 더보기에도 「오늘 누를 것」 · 쿠팡 값 맞추기(관리자만) #}
+    <a href="/seller/admin/smartstore-relist?store=chezgoga#rl-today" class="m-card p-3 text-decoration-none text-dark" data-role="m-today-chezgoga"><i class="bi bi-list-check"></i> 스마트스토어 — 오늘 누를 것(셰고가)</a>
+    <a href="/seller/admin/smartstore-relist?store=gocosmos#rl-today" class="m-card p-3 text-decoration-none text-dark" data-role="m-today-gocosmos"><i class="bi bi-list-check"></i> 스마트스토어 — 오늘 누를 것(고코스모스)</a>
+    <a href="/seller/admin/coupang-sale" class="m-card p-3 text-decoration-none text-dark" data-role="m-coupang-sale"><i class="bi bi-tag"></i> 쿠팡 값 맞추기</a>
+    {% endif %}
     <a href="/seller/markets/connect" class="m-card p-3 text-decoration-none text-dark"><i class="bi bi-shop"></i> 마켓 연동</a>
     <a href="/seller/me" class="m-card p-3 text-decoration-none text-dark"><i class="bi bi-person-circle"></i> 내 작업공간·설정</a>
     <a href="/seller/guide/iphone" class="m-card p-3 text-decoration-none text-dark kgp-web-only" data-role="phone-guide-link"><i class="bi bi-phone"></i> 아이폰에서 수집하기</a>

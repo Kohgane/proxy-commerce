@@ -633,9 +633,21 @@ def _sstoday(arg: str) -> Dict:
     d = OT.screen_data(store)
     t = d.get("today") or {}
     keep = ("no", "key", "label", "n", "when", "sub", "done", "ok", "fail", "undo", "running", "line")
-    return {"store": store, "plan_at": (d.get("plan") or {}).get("at"), "locked": bool((d.get("auth") or {}).get("locked")),
-            "todo_n": t.get("todo_n"), "now_n": t.get("now_n"), "first": t.get("first"),
-            "steps": [{k: s.get(k) for k in keep} for s in t.get("steps") or []]}
+    out = {"store": store, "plan_at": (d.get("plan") or {}).get("at"), "locked": bool((d.get("auth") or {}).get("locked")),
+           "todo_n": t.get("todo_n"), "now_n": t.get("now_n"), "first": t.get("first"),
+           "steps": [{k: s.get(k) for k in keep} for s in t.get("steps") or []]}
+    # 오너 12-03 긴급 3 — 자동 값 올리기 첫 회 원문(상태 · 지난 실행 · 건별 전→후)을 CC가 그대로 읽어 보고한다(읽기만)
+    try:
+        from src.services import ss_sale_margin as SM
+        out["auto"] = SM.auto_state(store)
+        r = SM.run_state(store) or {}
+        dk = ("channel_no", "name", "mode", "ok", "before_price", "sale_price", "fit_price", "code", "raw")
+        out["last_run"] = {**{k: r.get(k) for k in ("state", "kind", "mode", "auto", "total", "ok_count", "started_at", "finished_at",
+                                                      "halt", "halt_why", "halt_raw", "tally")},
+                           "done": [{k: (str(x.get(k))[:200] if k == "raw" else x.get(k)) for k in dk if k in x} for x in (r.get("done") or [])[:80]]}
+    except Exception as exc:                                       # noqa: BLE001 — 진단은 화면 숫자만으로도 쓸모 있다
+        out["auto_error"] = str(exc)[:200]
+    return out
 
 
 def _envready(arg: str) -> Dict:

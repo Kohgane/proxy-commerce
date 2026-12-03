@@ -247,3 +247,51 @@ def test_daily_summary_carries_auto_lines_for_ss_and_coupang(state, monkeypatch)
     SM.daily_summary("gocosmos")
     assert "스스 자동으로 올린 7건(실패 1) · 멈춤: 같은 사유 5건" in sent[0] and "쿠팡 고가네 자동으로 올린 12건" in sent[0]
     assert CP.auto_line() == "쿠팡 고가네 자동으로 올린 12건"
+
+
+def test_today_links_in_menu_app_shell_and_dashboard_admin_only(monkeypatch):
+    """12-03 추가: 오너가 판매 재개 화면을 못 찾았다 — 왼쪽 메뉴·앱 더보기·대시보드 첫 화면에 「오늘 누를 것」(관리자만)."""
+    monkeypatch.setenv("SELLER_CONSOLE_AUTH", "0")
+    from src.order_webhook import app
+    import src.seller_console.views as V
+    from src.services import owner_today as OT
+    real_screen = OT.screen_data
+    monkeypatch.setattr(OT, "screen_data", lambda store, p=None: {"today": {"todo_n": 3 if store == "chezgoga" else 0, "now_n": 2, "first": "품절 처리"}})
+    c = app.test_client()
+    monkeypatch.setattr(V, "_is_admin_user", lambda: True)
+    with c.session_transaction() as s:
+        s["user_role"] = "admin"; s["user_id"] = "u1"; s["email"] = "a@x"
+    h = c.get("/seller/dashboard", headers={"Accept": "text/html"}).get_data(as_text=True)
+    card = h[h.index('data-role="hb-owner-today"'):][:1500]
+    assert "/seller/admin/smartstore-relist?store=chezgoga#rl-today" in card and "?store=gocosmos#rl-today" in card
+    assert "<b>3</b>단계" in card and "첫 단계 품절 처리" in card and "/seller/admin/coupang-sale" in card
+    for role in ("nav-today-chezgoga", "nav-today-gocosmos", "nav-coupang-sale"):
+        assert f'data-role="{role}"' in h
+    m = c.get("/seller/m?tab=more", headers={"Accept": "text/html"}).get_data(as_text=True)
+    for role in ("m-today-chezgoga", "m-today-gocosmos", "m-coupang-sale"):
+        assert role in m
+    monkeypatch.setattr(OT, "screen_data", real_screen)
+    r = c.get("/seller/admin/smartstore-relist?store=chezgoga", headers={"Accept": "text/html"}).get_data(as_text=True)
+    assert 'id="rl-today"' in r                                  # 푸시·요약 링크의 #rl-today 가 실제로 그 묶음으로 간다
+    monkeypatch.setattr(V, "_is_admin_user", lambda: False)
+    with c.session_transaction() as s:
+        s["user_role"] = "seller"
+    h = c.get("/seller/dashboard", headers={"Accept": "text/html"}).get_data(as_text=True)
+    assert "hb-owner-today" not in h and "nav-today-chezgoga" not in h
+    m = c.get("/seller/m?tab=more", headers={"Accept": "text/html"}).get_data(as_text=True)
+    assert "m-today-chezgoga" not in m
+
+
+def test_sstoday_diag_carries_auto_state_and_last_run_raw(monkeypatch):
+    """긴급 3: 자동 값 올리기 첫 회 원문을 CC가 진단으로 읽는다 — 상태·건별 전→후·원문(읽기만)."""
+    from src.services import diag_export as DX
+    from src.services import owner_today as OT
+    from src.services import ss_sale_margin as SM
+    monkeypatch.setattr(OT, "screen_data", lambda store, p=None: {"today": {"todo_n": 1, "now_n": 1, "first": "판매중 값 맞추기", "steps": []}})
+    monkeypatch.setattr(SM, "auto_state", lambda store: {"cap": 50, "last": {"ok": 1, "fail": 0, "halt": ""}})
+    monkeypatch.setattr(SM, "run_state", lambda store: {"state": "finished", "auto": True, "total": 1, "done": [
+        {"channel_no": "1", "name": "x", "mode": "price", "ok": True, "before_price": 1000, "fit_price": 1200, "code": "", "raw": "ok" * 300}]})
+    d = DX._sstoday("gocosmos")
+    assert d["auto"]["last"]["ok"] == 1 and d["last_run"]["auto"] is True
+    row = d["last_run"]["done"][0]
+    assert row["before_price"] == 1000 and row["fit_price"] == 1200 and len(row["raw"]) == 200
