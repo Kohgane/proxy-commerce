@@ -243,7 +243,7 @@ def find(idx: Dict[str, Dict], row: Dict) -> Optional[Dict]:
     clean = []
     for h in hits:
         if h.get("cost") and is_reverse_cost(h):
-            doubt = doubt or str(h.get("via") or "")
+            doubt = doubt or str(h.get("via") or h.get("src") or "")
             h = {k: v for k, v in h.items() if k not in ("cost", "currency")}
         clean.append(h)
     hits = clean
@@ -274,10 +274,15 @@ def find(idx: Dict[str, Dict], row: Dict) -> Optional[Dict]:
 
 #: 오너 12-04 별건 5(같은 유형 전수): 「판매가에서 거꾸로 계산한 원가」를 알아보는 낱말 — 장부 줄의 `via`(어떻게 얻었나)
 _REVERSE_VIA = re.compile(r"역산|÷|판매가에서|거꾸로")
+#: 출처 통째로 원가 의심 — 「포터 5월 정가(멀티샵)」는 운영 장부에 `via`가 안 실려(12-04 실측: 셰고가 94 · 고코스모스 26 전부 via 빈칸)
+#:   CSV 엔화가 줄과 역산 줄을 가를 수 없다 → 출처 전체를 원가로 안 씀. 정가는 갤러리아몰(정규 판매점) 税込로 다시 채운 새 출처가 대신한다.
+_REVERSE_SRC = ("포터 5월 정가(멀티샵)",)
 
 
 def is_reverse_cost(entry: Optional[Dict]) -> bool:
-    return bool(_REVERSE_VIA.search(str((entry or {}).get("via") or "")))
+    e = entry or {}
+    return _base_src(e.get("src")) in _REVERSE_SRC or str(e.get("src") or "") in _REVERSE_SRC \
+        or bool(_REVERSE_VIA.search(str(e.get("via") or "")))
 
 
 #: 이름만으로 주소를 이은 장부(같은 상품인지 사진·품번으로 확인 안 됨) — 「이름+사진 일치」·「품번 일치」는 확인된 것이라 빠진다
