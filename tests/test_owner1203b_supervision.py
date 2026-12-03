@@ -184,6 +184,8 @@ def test_cp_bands_split_and_each_band_has_own_probe(state):
 
 def test_envready_diag_reports_names_not_values(monkeypatch):
     from src.services import diag_export as D
+    from src.uploaders import coupang_uploader as CU
+    monkeypatch.setattr(CU.CoupangUploader, "_api_request", lambda self, m, p, data=None: {"code": "SUCCESS"})   # 네트워크 0
     monkeypatch.setenv("COUPANG_WOOJOO_ACCESS_KEY", "ce4f2dc6-secretish-access")
     monkeypatch.setenv("APNS_KEY_P8", "-----BEGIN PRIVATE KEY-----xyz")
     monkeypatch.delenv("IOS_APP_ID", raising=False)
