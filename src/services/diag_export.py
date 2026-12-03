@@ -24,7 +24,7 @@ logger = logging.getLogger(__name__)
 
 SNAP_PREFIX = "diag:snap:"
 NAMES = ("restarts", "sources", "relist", "reenrich", "stores", "item", "prevalidate", "jobs", "blacklist", "taobao", "ssaddr",
-         "sscat", "ssprod", "ssship", "ssmodel", "sscan", "relgap", "sscatfix", "ssrereg", "ssimgs", "ssopts", "sssale", "ssrep", "tbsearch", "sstoday", "envready")
+         "sscat", "ssprod", "ssship", "ssmodel", "sscan", "relgap", "sscatfix", "ssrereg", "ssimgs", "ssopts", "sssale", "ssrep", "tbsearch", "sstoday", "envready", "ssaudit")
 MAX_BYTES = 400_000
 
 #: 이름째 지우는 칸(대소문자 무시 · 부분 일치) — 주문·배송·개인 연락처
@@ -650,6 +650,92 @@ def _sstoday(arg: str) -> Dict:
     return out
 
 
+
+def _ssaudit(arg: str) -> Dict:
+    """오너 12-04 감독 1·3 — 오늘 보낸 것의 결과 원문(읽기만 · 상품 조회 GET만 · 손님 정보 없음).
+    `store` 또는 `store|채널번호,채널번호`. 판매중 고치기 오늘 줄(작업별) · 자리 비우기 중복 묶음 표본 · 판매 재개 지난 실행(실패 원문) ·
+    이어서 상태 · 2시간 지켜보기 · 판매중 수/빈자리 · 오늘 가격 줄 다시 읽기(맞춘가와 같은지 · 상태) · 지정 채널 지금 값."""
+    from collections import Counter
+    from datetime import datetime, timedelta, timezone
+    from src.services import ss_sale_margin as SM
+    from src.services import smartstore_relist as SR
+    from src.services import first_verify as FV
+    from src.services import ss_relist_watch as W
+    from src.services import risk_gate as RG
+    from src.seller_console import smartstore_routing as R
+    store, _, chs = (arg or "gocosmos").strip().partition("|")
+    store = store or "gocosmos"
+    want_ch = [c.strip() for c in chs.split(",") if c.strip()]
+    kst = (datetime.now(timezone.utc) + timedelta(hours=9)).strftime("%Y-%m-%d")
+
+    def _kday(at: str) -> str:
+        try:
+            return (datetime.fromisoformat(str(at)) + timedelta(hours=9)).strftime("%Y-%m-%d")
+        except Exception:                                          # noqa: BLE001
+            return ""
+    done = SM.done_rows(store)
+    days = sorted({_kday(d.get("at")) for d in done if d.get("at")})[-3:]
+    by_day = {dy: dict(Counter(str(d.get("mode")) + (" 되돌림" if d.get("reverted") else "") for d in done if _kday(d.get("at")) == dy)) for dy in days}
+    p = SM.plan(store)
+    prow = {str(x.get("channel_no")): x for x in (p.get("rows") or [])}
+    free = [d for d in done if d.get("mode") == "free" and _kday(d.get("at")) in days]
+    dup = [d for d in free if (prow.get(str(d.get("channel_no"))) or {}).get("dup_of")]
+    sample = []
+    for d in dup[:5]:
+        keep = str(prow[str(d["channel_no"])].get("dup_of") or "")
+        sample.append({"내린": d.get("channel_no"), "내린_이름": str(d.get("name") or "")[:50], "남긴": keep,
+                       "남긴_이름": str((prow.get(keep) or {}).get("name") or "")[:50], "at": d.get("at")})
+    rs = SR.run_state(store) or {}
+    rdone = rs.get("done") or []
+    relist = {**{k: rs.get(k) for k in ("state", "kind", "total", "ok_count", "started_at", "finished_at", "by", "after_counts", "halt", "halt_why")},
+              "fail": [{"channel_no": d.get("channel_no"), "name": str(d.get("name") or "")[:50], "raw": str(d.get("raw") or "")[:400],
+                        "code": d.get("code")} for d in rdone if not d.get("ok")],
+              "ok": [{"channel_no": d.get("channel_no"), "name": str(d.get("name") or "")[:50]} for d in rdone if d.get("ok")][:20]}
+    try:
+        from src.services import today_chain as TC
+        chain = TC.state(store)
+    except Exception as exc:                                       # noqa: BLE001
+        chain = {"error": str(exc)[:120]}
+    lab = R.store_label(store)
+    since = days[0] if days else kst
+    rej = [{k: r.get(k) for k in ("product_no", "title", "reason", "kind", "date")} for r in RG.rejected_products()
+           if lab in str(r.get("market") or "") and str(r.get("date") or "")[:10] >= since]
+    rp = SR.plan(store) or {}
+    counts = {"relist_plan_at": rp.get("at"), "status_counts": rp.get("status_counts"), "now_count": rp.get("now_count"),
+              "limit": rp.get("limit"), "room": rp.get("room"), "sale_plan_at": p.get("at"), "sale_read": p.get("n")}
+    up = None
+    try:
+        from src.uploaders.naver_uploader import NaverSmartStoreUploader
+        up = NaverSmartStoreUploader(account=store)
+    except Exception as exc:                                       # noqa: BLE001
+        counts["up_error"] = str(exc)[:120]
+    today_price = [d for d in done if d.get("mode") in ("price", "price_big") and _kday(d.get("at")) in days][:120]
+    reread = {"n": len(today_price), "same_as_fit": 0, "differs": [], "status": {}}
+    st_c: Counter = Counter()
+    for d in today_price:
+        op = FV._read(store, str(d.get("origin_no") or ""), up) if d.get("origin_no") else None
+        if not op or op.get("_error"):
+            reread["differs"].append({"channel_no": d.get("channel_no"), "why": (op or {}).get("_error") or "못 읽음"})
+            continue
+        now_p = int(float(op.get("salePrice") or 0))
+        want = int(d.get("before_price") or 0) if d.get("reverted") else int(d.get("fit_price") or 0)
+        st_c[str(op.get("statusType") or "")] += 1
+        if now_p == want:
+            reread["same_as_fit"] += 1
+        else:
+            reread["differs"].append({"channel_no": d.get("channel_no"), "name": str(d.get("name") or "")[:40], "now": now_p, "want": want,
+                                      "reverted": bool(d.get("reverted"))})
+    reread["status"] = dict(st_c)
+    picks = []
+    for ch in want_ch[:20]:
+        org = str((prow.get(ch) or {}).get("origin_no") or next((d.get("origin_no") for d in done if str(d.get("channel_no")) == ch), "") or "")
+        op = FV._read(store, org, up) if org else None
+        picks.append({"channel_no": ch, "origin_no": org, "price": (op or {}).get("salePrice"), "status": (op or {}).get("statusType"),
+                      "error": (op or {}).get("_error") if op else "origin_no 모름"})
+    return {"store": store, "kst_today": kst, "days": days, "done_by_day": by_day, "free_dup_sample": sample, "free_rows": len(free),
+            "free_dup_rows": len(dup), "relist_last_run": relist, "chain": chain, "watch_rows": [r for r in W.rows() if r.get("store") == store][:40],
+            "rejected_recent": rej[:40], "counts": counts, "price_reread": reread, "picks": picks}
+
 def _envready(arg: str) -> Dict:
     """오너 12-03 오후 감독 1·7 — 이름만(값 0): 운영 env에 키 칸이 있는가 · 쿠팡 두 계정이 앱이 읽는 키로 지금 답하는가(조회 1번 · 쓰기 0) ·
     애플 로그인·푸시·패스키 칸 · AASA 응답. 키 값·끝자리는 싣지 않는다(액세스 키 앞 8자리 = 윙 화면에 보이는 값만)."""
@@ -688,7 +774,7 @@ def _envready(arg: str) -> Dict:
 _BUILDERS = {"restarts": _restarts, "sources": _sources, "relist": _relist, "reenrich": _reenrich, "stores": _stores,
              "item": _item, "prevalidate": _prevalidate, "jobs": _jobs, "blacklist": _blacklist_diag, "taobao": _taobao_diag,
              "ssaddr": _ssaddr, "sscat": _sscat, "ssprod": _ssprod, "ssship": _ssship, "ssmodel": _ssmodel, "sscan": _sscan, "relgap": _relgap, "sscatfix": _sscatfix, "ssrereg": _ssrereg, "ssimgs": _ssimgs, "ssopts": _ssopts,
-             "sssale": _sssale, "ssrep": _ssrep, "tbsearch": _tbsearch, "sstoday": _sstoday, "envready": _envready}
+             "sssale": _sssale, "ssrep": _ssrep, "tbsearch": _tbsearch, "sstoday": _sstoday, "envready": _envready, "ssaudit": _ssaudit}
 
 
 def build(name: str, arg: str = "") -> Dict:
