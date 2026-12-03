@@ -33,3 +33,13 @@ def test_is_reverse_cost_words():
     assert RL.is_reverse_cost({"via": "멀티샵 판매가 1원 ÷ (9.5×1.10) 역산"}) and RL.is_reverse_cost({"via": "판매가에서 거꾸로"})
     assert not RL.is_reverse_cost({"via": "6월 CSV(5월 정가)"}) and not RL.is_reverse_cost({})
     assert RL.is_reverse_cost({"src": "포터 5월 정가(멀티샵)"}) and not RL.is_reverse_cost({"src": "볼트 소싱맵"})
+
+
+def test_official_list_price_replaces_reverse_cost():
+    from src.services import relist_ledger as RL
+    assert RL.SRC_KO["porter_official"] == "포터 정가(공식몰 税込)"
+    rev = {"src": "포터 5월 정가(멀티샵)", "channel_no": "1", "cost": 94641.0, "currency": "JPY", "code": "PT-994-25002"}
+    off = {"src": "포터 정가(공식몰 税込)", "channel_no": "1", "cost": 64900.0, "currency": "JPY", "code": "PT-994-25002"}
+    b = RL.find({"ch:1": {"a": rev, "b": off}}, {"channel_no": "1"})
+    assert b["cost"] == 64900.0 and b["src"] == "포터 정가(공식몰 税込)" and "cost_doubt" not in b
+    assert not RL.is_reverse_cost(off)
