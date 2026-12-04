@@ -220,7 +220,9 @@ def test_ship_dry_one_counts_missing_customs_without_sending():
     """12-04 오후 감독 6: 해외 출고지 맞추기 — 보내지 않고 GET만 · 관부가세 빈 줄이면 채운 몸통(PURCHASE_AGENT)."""
     from src.services import ss_ship_switch as SW
 
-    class Up:
+    from src.uploaders.naver_uploader import NaverSmartStoreUploader as N
+
+    class Up(N):                                                   # 12-04 밤 4: dry도 실제 _modify_origin(몸통 조립)을 탄다 — GET만 흉내
         def __init__(self):
             self.calls = []
 

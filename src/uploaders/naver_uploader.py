@@ -62,6 +62,32 @@ def _release() -> None:
         pass
 
 
+
+#: 감독 12-04 밤 1: 거부된 PUT 몸통에서 남길 칸 — 통관·원산지·과세·배송(키·토큰·손님 정보 없음 · 상세 본문·사진 없음)
+SENT_DA_KEYS = ("customsTaxType", "taxType", "originAreaInfo", "minorPurchasable", "certificationTargetExcludeContent")
+SENT_DI_KEYS = ("deliveryType", "deliveryAttributeType", "deliveryCompany", "deliveryBundleGroupUsable", "deliveryFee",
+                "claimDeliveryInfo", "installationFee", "businessCustomsClearanceSaleYn", "customProductAfterOrderYn",
+                "hopeDeliveryGroupId", "expectedDeliveryPeriodType", "todayStockQuantity")
+
+
+def sent_brief(body) -> dict:
+    """보낸(또는 보낼) 원상품 몸통 요약 — `detailAttribute`·`deliveryInfo`의 통관·배송 칸 그대로 + 나머지 칸 이름 목록."""
+    op = (body or {}).get("originProduct") if isinstance(body, dict) else None
+    if not isinstance(op, dict):
+        return {}
+    da = op.get("detailAttribute") if isinstance(op.get("detailAttribute"), dict) else {}
+    di = op.get("deliveryInfo") if isinstance(op.get("deliveryInfo"), dict) else {}
+    oa = da.get("originAreaInfo") if isinstance(da.get("originAreaInfo"), dict) else {}
+    cl = di.get("claimDeliveryInfo") if isinstance(di.get("claimDeliveryInfo"), dict) else {}
+    return {"statusType": op.get("statusType"),
+            "detailAttribute": {**{k: da.get(k) for k in SENT_DA_KEYS if k in da and k != "originAreaInfo"},
+                                "originAreaInfo": {k: oa.get(k) for k in ("originAreaCode", "importer", "content", "plural") if k in oa},
+                                "_keys": sorted(da.keys())},
+            "deliveryInfo": {**{k: di.get(k) for k in SENT_DI_KEYS if k in di and k != "claimDeliveryInfo"},
+                             "claimDeliveryInfo": {k: cl.get(k) for k in ("shippingAddressId", "returnAddressId", "returnDeliveryCompanyPriorityType",
+                                                                           "returnDeliveryFee", "exchangeDeliveryFee", "shippingAddressId") if k in cl},
+                             "_keys": sorted(di.keys())}}
+
 class NaverSmartStoreUploader(BaseUploader):
     """Naver Commerce API (SmartStore)를 통한 상품 업로더."""
 
@@ -459,7 +485,7 @@ class NaverSmartStoreUploader(BaseUploader):
         ch = str(channel_no or '').strip()
         return f'https://smartstore.naver.com/{self.store_slug()}/products/{ch}' if ch else ''
 
-    def _modify_origin(self, origin_no: str, mutate, channel_mutate=None) -> dict:
+    def _modify_origin(self, origin_no: str, mutate, channel_mutate=None, dry: bool = False) -> dict:
         """`GET origin-products/{no}` → `mutate(originProduct)`가 돌려준 칸만 바꿔 → `PUT origin-products/{no}`(조회한 몸통 그대로).
 
         문서: 원상품 수정은 생략한 칸의 처리를 확인하지 못했다 → 조회한 값을 그대로 되돌려 보낸다. 판매 상태가 수정에 허용된 값
@@ -487,6 +513,9 @@ class NaverSmartStoreUploader(BaseUploader):
         if channel_mutate and isinstance(body.get('smartstoreChannelProduct'), dict):
             # Y13-G 3: 채널 상품명처럼 채널 칸도 같은 요청에서(조회한 값 위에 바꿀 칸만)
             body['smartstoreChannelProduct'] = {**body['smartstoreChannelProduct'], **(channel_mutate(body['smartstoreChannelProduct']) or {})}
+        if dry:
+            # 감독 12-04 밤 4: 시험(dry)도 보낼 때와 **같은 mutate·같은 몸통 조립** — PUT만 안 한다
+            return {'success': True, 'dry': True, 'status_type': st, 'before': op, 'body': body}
         res = self._api_request('PUT', f'/v2/products/origin-products/{no}', data=body)
         if not isinstance(res, dict) or 'error' in res:
             from src.uploaders import naver_invalid as _ni
@@ -494,7 +523,7 @@ class NaverSmartStoreUploader(BaseUploader):
             err = (' · '.join(r['line'] for r in inv) if inv
                    else str((res or {}).get('error') if isinstance(res, dict) else res))
             return {'success': False, 'status_type': st, 'before': op, 'error': f'네이버가 수정을 거부했어요 — {err}'[:600],
-                    'raw': (res or {}).get('body') if isinstance(res, dict) else str(res)}
+                    'raw': (res or {}).get('body') if isinstance(res, dict) else str(res), 'sent': sent_brief(body)}
         return {'success': True, 'status_type': st, 'raw': res, 'before': op}
 
     def update_detail_content(self, origin_no: str, detail_html: str) -> dict:

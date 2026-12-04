@@ -1,0 +1,97 @@
+"""감독 12-04 밤 — 관부가세 칸 수리 실전 실패 뒤: dry = 실제 보내는 길(같은 mutate·같은 몸통) · 거부되면 보낸 칸·원문 전체 기록 ·
+「수리 중 — 누르지 마세요」 한 줄(수리 판 올리면 사라짐) · 판매 재개·값 올려 켜기·출고지 맞추기·셰고가 1건이 같은 길."""
+import pytest
+
+from src.uploaders.naver_uploader import NaverSmartStoreUploader as N
+
+
+@pytest.fixture
+def state(monkeypatch):
+    from src.db import image_translate_queue_pg as st
+    mem = {}
+    monkeypatch.setattr(st, "state_get", lambda k: mem.get(k))
+    monkeypatch.setattr(st, "state_set", lambda k, v: mem.__setitem__(k, v))
+    return mem
+
+
+def _op(customs=None):
+    da = {"originAreaInfo": {"originAreaCode": "0200037", "importer": "x"}, "taxType": "TAX"}
+    if customs is not None:
+        da["customsTaxType"] = customs
+    return {"statusType": "SUSPENSION", "name": "시험",
+            "deliveryInfo": {"deliveryType": "DELIVERY", "claimDeliveryInfo": {"shippingAddressId": 1, "returnDeliveryFee": 5000}},
+            "detailAttribute": da}
+
+
+class Up(N):
+    """실제 `_modify_origin`(GET→mutate→몸통 조립→PUT) — 네이버 호출만 흉내. `reject`면 PUT에 400."""
+    def __init__(self, op, reject=False):
+        self.op, self.reject, self.puts, self.calls = op, reject, [], []
+
+    def _api_request(self, m, path, data=None):
+        self.calls.append((m, path))
+        if m == "GET":
+            return {"originProduct": dict(self.op)}
+        if m == "PUT" and "origin-products" in path and not path.endswith("change-status"):
+            self.puts.append(data)
+            if self.reject:
+                return {"error": "HTTP 400", "http_status": 400,
+                        "body": '{"code":"InvalidInputs","invalidInputs":[{"name":"originProduct.detailAttribute.customsTaxType","message":"관부가세 입력이 필수"}]}'}
+        return {}
+
+
+WANT = {"shippingAddressId": 9, "deliveryType": "DELIVERY", "deliveryCompany": None, "returnDeliveryFee": 5000,
+        "exchangeDeliveryFee": 10000, "businessCustomsClearanceSaleYn": None}
+
+
+def test_dry_body_is_exactly_the_body_that_is_sent():
+    from src.services import ss_ship_switch as SW
+    dry_up, real_up = Up(_op()), Up(_op())
+    d = SW._switch_one(dry_up, "1", WANT, floor=True, dry=True)
+    assert d["dry"] and not dry_up.puts                                   # 보내지 않음
+    SW._switch_one(real_up, "1", WANT, floor=True)
+    assert real_up.puts and d["body"] == real_up.puts[0]                 # 같은 mutate · 같은 조립 = 같은 몸통
+    assert d["sent"]["detailAttribute"]["customsTaxType"] == "PURCHASE_AGENT"
+    r = SW.dry_one(Up(_op()), "1", WANT, floor=True)
+    assert r["needs_fill"] and r["customs_after"] == "PURCHASE_AGENT" and r["sent"]["deliveryInfo"]["claimDeliveryInfo"]["shippingAddressId"] == 9
+
+
+def test_relist_dry_follows_the_same_branch_and_never_sends():
+    from src.services import smartstore_relist as SR
+    up = Up(_op())
+    r = SR._resume_one(up, "1", "9", WANT, dry=True)
+    assert r["dry"] and r["ship"]["dry"] and not up.puts
+    assert not any(p.endswith("change-status") for _m, p in up.calls)    # 상태 바꾸기도 안 보냄
+
+
+def test_rejected_put_keeps_sent_fields_and_full_naver_body():
+    from src.services import smartstore_relist as SR
+    up = Up(_op(), reject=True)
+    r = SR._resume_one(up, "1", "9", WANT)
+    assert not r["ok"] and r["raw"].startswith("출고지 맞추기 실패")
+    assert r["sent"]["detailAttribute"]["customsTaxType"] == "PURCHASE_AGENT"
+    assert "invalidInputs" in r["naver_full"] and "customsTaxType" in r["naver_full"]
+    assert "detailContent" not in str(r["sent"])                         # 본문·사진 같은 큰 칸은 안 남김
+
+
+def test_hold_line_shows_until_fix_version_bumps(state, monkeypatch):
+    from src.services import smartstore_relist as SR, ss_ship_switch as SW
+    assert SW.customs_hold("gocosmos") == {"hold": False}
+    state[SR._RUN_KEY.format("gocosmos")] = {"finished_at": "2026-12-04T13:45:00+00:00", "done": [
+        {"channel_no": "111", "ok": False, "raw": "출고지 맞추기 실패 — 네이버가 수정을 거부했어요 — originProduct.detailAttribute.customsTaxType — 값 확인"}]}
+    h = SW.customs_hold("gocosmos")
+    assert h["hold"] and h["line"] == "관부가세 칸 수리 중 — 누르지 마세요" and h["channel_no"] == "111"
+    monkeypatch.setattr(SW, "CUSTOMS_FIX_VER", 2)                       # 실제 수리 커밋이 판을 올리면 → 사라짐
+    assert SW.customs_hold("gocosmos") == {"hold": False}
+
+
+def test_hold_line_renders_above_three_buttons(state, monkeypatch):
+    from src.order_webhook import app
+    from src.seller_console import views as V
+    monkeypatch.setattr(V, "_customs_hold", lambda store: {"hold": True, "line": "관부가세 칸 수리 중 — 누르지 마세요", "channel_no": "111"})
+    monkeypatch.setattr(V, "_is_admin_user", lambda: True)
+    app.config["TESTING"] = True
+    html = app.test_client().get("/seller/admin/smartstore-relist?store=gocosmos", headers={"Accept": "text/html"}).get_data(as_text=True)
+    if 'data-role="rl-go"' not in html:
+        pytest.skip("판매 재개 화면이 이 환경에서 목록 없이 그려짐")
+    assert html.count('data-role="rl-customs-hold"') == 3 and "관부가세 칸 수리 중 — 누르지 마세요" in html

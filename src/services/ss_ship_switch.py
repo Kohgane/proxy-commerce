@@ -171,6 +171,27 @@ def fee_change(rows: List[Dict], base: Dict) -> Dict:
 
 
 CUSTOMS_TAX_TYPE = "PURCHASE_AGENT"                                   # 등록(naver_uploader.CUSTOMS_TAX_TYPE)과 같은 값 — 구매대행
+#: 감독 12-04 밤 6 — 관부가세 칸 수리 판. 실패 기록에 이 판을 찍고(없으면 1 = #1088 수리), 화면 「수리 중 — 누르지 마세요」는
+#:   가장 최근 관부가세 실패가 **지금 판**에서 난 동안만 뜬다. 실제 수리를 넣는 커밋이 이 숫자를 올리면 배포와 함께 저절로 사라진다.
+CUSTOMS_FIX_VER = 1
+CUSTOMS_HOLD_LINE = "관부가세 칸 수리 중 — 누르지 마세요"
+
+
+def customs_hold(store: str) -> Dict:
+    """판매 재개 · 해외 출고지 맞추기 · 값 올려 켜기 중 마지막 관부가세(customsTaxType) 거부가 지금 수리 판에서 났나."""
+    from src.services import smartstore_relist as SR, ss_price_relist as PR
+    last = None
+    for key in (SR._RUN_KEY.format(store), RUN_KEY.format(store), PR.RUN_KEY.format(store)):
+        rec = _st().state_get(key) or {}
+        for d in rec.get("done") or []:
+            if isinstance(d, dict) and not d.get("ok") and "customsTaxType" in str(d.get("raw") or ""):
+                at = str(rec.get("finished_at") or rec.get("stopped_at") or rec.get("started_at") or "")
+                if last is None or at >= last[0]:
+                    last = (at, int(d.get("fix_ver") or 1), d)
+    if not last or last[1] < CUSTOMS_FIX_VER:
+        return {"hold": False}
+    return {"hold": True, "line": CUSTOMS_HOLD_LINE, "at": last[0], "channel_no": last[2].get("channel_no"),
+            "raw": str(last[2].get("raw") or "")[:200]}
 
 
 def six_of(op: Dict) -> Dict:
@@ -244,7 +265,8 @@ def locked(store: str) -> Dict:
     return SR.authority(store)
 
 
-def _switch_one(up, origin_no: str, want, *, floor: bool = False, only_if_sid: str = "", expect: Optional[Dict] = None) -> Dict:
+def _switch_one(up, origin_no: str, want, *, floor: bool = False, only_if_sid: str = "", expect: Optional[Dict] = None,
+                dry: bool = False) -> Dict:
     """6칸을 `want`로(문자열이면 옛 호출 — 출고지 id 하나). 돌려줌 `{ok, raw, before, before6, naver, want}` — naver = 네이버 응답 원문(앞 600자).
     `floor=True`: 조회한 그 줄의 지금 6칸으로 `want_for`(돈 칸은 낮추지 않음 — 12-02 감독 1 · 판매 재개).
     `only_if_sid`: 그 줄 출고지가 이 id일 때만 바꿈(판매 재개에서 이미 해외 출고지인 줄 — 국내 재고 줄은 안 건드림)."""
@@ -268,43 +290,52 @@ def _switch_one(up, origin_no: str, want, *, floor: bool = False, only_if_sid: s
             # 12-04 감독 1: 해외 출고지로 바꿀 때 관부가세 칸(customsTaxType)이 없는 옛 줄은 네이버가 거부
             #   (「출고지가 해외 주소인 경우 … 관부가세 입력이 필수」 — 12-03 판매 재개 실패 2건 원문) → 등록과 같은 값(구매대행)으로 채움
             da = op.get("detailAttribute") or {}
+            eff["_customs_before"] = str(da.get("customsTaxType") or "(없음)")
             if ch is not None and str(da.get("customsTaxType") or "") in ("", "NOT_APPLICABLE"):
                 ch["detailAttribute"] = {**da, "customsTaxType": CUSTOMS_TAX_TYPE}
                 eff["customsTaxType"] = CUSTOMS_TAX_TYPE
             return ch
-    r = up._modify_origin(origin_no, mutate)
+    r = up._modify_origin(origin_no, mutate, dry=True) if dry else up._modify_origin(origin_no, mutate)
     op = r.get("before") or {}
     b6 = six_of(op) if op else {}
     before = str(b6.get("shippingAddressId") or "")
     if eff.get("_changed"):
         return {**LG.skip_row(eff.pop("_changed"), before), "before6": b6, "naver": "보내지 않음(다른 손이 바꿈)", "want": eff}
     if r.get("unchanged"):
-        return {"ok": True, "raw": "이미 그 값", "before": before, "before6": b6, "naver": "보내지 않음(이미 같음)", "want": eff}
+        return {"ok": True, "raw": "이미 그 값", "before": before, "before6": b6, "naver": "보내지 않음(이미 같음)", "want": eff,
+                "unchanged": True}
+    if r.get("dry"):
+        # 감독 12-04 밤 4: 보낼 몸통 그대로(같은 mutate·같은 조립) — 네이버엔 아무것도 안 보냄
+        from src.uploaders.naver_uploader import sent_brief
+        return {"ok": True, "dry": True, "before": before, "before6": b6, "want": eff, "body": r.get("body"),
+                "sent": sent_brief(r.get("body")), "status": str(op.get("statusType") or "")}
     naver = r.get("raw") if r.get("success") else (r.get("raw") or r.get("error"))
     import json as _json
     naver_s = naver if isinstance(naver, str) else _json.dumps(naver, ensure_ascii=False, default=str)
     return {"ok": bool(r.get("success")), "raw": "" if r.get("success") else str(r.get("error") or r.get("raw") or "")[:400],
-            "before": before, "before6": b6, "naver": str(naver_s or "")[:600], "want": eff}
+            "before": before, "before6": b6, "naver": str(naver_s or "")[:600], "want": eff,
+            # 감독 12-04 밤 1: 거부되면 보낸 몸통의 통관·배송 칸(키·손님 정보 없음)과 네이버 응답 원문 전체를 남긴다
+            **({} if r.get("success") else {"sent": r.get("sent") or {}, "naver_full": str(naver_s or "")[:4000]})}
 
 
-def dry_one(up, origin_no: str, want: Dict) -> Dict:
-    """오너 12-04 오후 감독 6 — 보내지 않고(GET만) 보낼 몸통을 만들어 본다: 지금 관부가세 칸 · 고친 뒤 관부가세 칸 · 원산지 칸 모양.
-    실제 보내는 길(`_switch_one`)과 같은 바꾸기(`_apply` + 관부가세 채움)를 쓴다 — 네이버에는 아무것도 안 보냄."""
-    res = up._api_request("GET", f"/v2/products/origin-products/{origin_no}")
-    if not isinstance(res, dict) or "error" in res:
-        return {"ok": False, "error": str((res or {}).get("error") if isinstance(res, dict) else res)[:200]}
-    op = res.get("originProduct") or {}
-    da = op.get("detailAttribute") or {}
-    ch = _apply(op, want if isinstance(want, dict) else {"shippingAddressId": want})
-    before_ct = str(da.get("customsTaxType") or "")
-    after_da = dict(da)
-    if ch is not None and before_ct in ("", "NOT_APPLICABLE"):
-        after_da["customsTaxType"] = CUSTOMS_TAX_TYPE
-    oa = da.get("originAreaInfo") or {}
-    return {"ok": True, "changes": ch is not None, "customs_before": before_ct or "(없음)", "customs_after": str(after_da.get("customsTaxType") or "(없음)"),
-            "needs_fill": ch is not None and before_ct in ("", "NOT_APPLICABLE"),
-            "origin_area": str(oa.get("originAreaCode") or "(없음)"), "importer": bool(oa.get("importer")),
-            "status": str(op.get("statusType") or "")}
+def dry_one(up, origin_no: str, want, *, floor: bool = False, only_if_sid: str = "") -> Dict:
+    """오너 12-04 오후 감독 6 · 12-04 밤 4 — 보내지 않고 **보낼 몸통**을 만든다. 실제 보내는 길(`_switch_one`)을 `dry=True`로 그대로 부른다
+    (예전엔 바꾸기 논리를 따로 베껴 「통과 조건」만 셌다 — 실제 몸통 증명이 아니었다). 네이버에는 GET만."""
+    r = _switch_one(up, origin_no, want if isinstance(want, dict) else {"shippingAddressId": want}, floor=floor, only_if_sid=only_if_sid, dry=True)
+    if r.get("unchanged"):
+        return {"ok": True, "changes": False, "status": "", "sent": {}, "customs_before": "", "customs_after": "", "needs_fill": False,
+                "origin_area": "", "importer": False}
+    if not r.get("dry"):
+        return {"ok": False, "error": str(r.get("raw") or r.get("naver") or "")[:200]}
+    body_op = ((r.get("body") or {}).get("originProduct") or {})
+    da_after = body_op.get("detailAttribute") or {}
+    sent = r.get("sent") or {}
+    return {"ok": True, "changes": True, "status": r.get("status"), "sent": sent,
+            "customs_after": str(da_after.get("customsTaxType") or "(없음)"),
+            "customs_before": str(r.get("want", {}).get("_customs_before") or ""),
+            "needs_fill": "customsTaxType" in (r.get("want") or {}),
+            "origin_area": str((da_after.get("originAreaInfo") or {}).get("originAreaCode") or "(없음)"),
+            "importer": bool((da_after.get("originAreaInfo") or {}).get("importer"))}
 
 
 def verify_one(up, origin_no: str, want: Dict) -> Dict:
@@ -405,7 +436,9 @@ def _step(key: str, rec: Dict, deadline: float, *, up=None) -> Dict:
                                            "before": r.get("before") or t.get("from"), "after": t["to"], "ok": bool(r.get("ok")),
                                            "before6": r.get("before6") or {}, "want": t.get("want") or {}, "naver": r.get("naver", ""),
                                            "raw": r.get("raw", ""), "skipped": bool(r.get("skipped")),
-                                           "code": "" if r.get("ok") else SR.reason_code(r.get("raw"))})
+                                           "code": "" if r.get("ok") else SR.reason_code(r.get("raw")),
+                                           **({"sent": r["sent"], "naver_full": r.get("naver_full", ""), "fix_ver": CUSTOMS_FIX_VER}
+                                              if r.get("sent") else {})})
         dn = cur["done"]
         if cur.get("probe") and dn[-1]["ok"] and not dn[-1].get("skipped") and t.get("want"):
             # 12-01 감독 1: 1건을 다시 읽어 6칸 대조 — 맞아야만 나머지가 열린다
