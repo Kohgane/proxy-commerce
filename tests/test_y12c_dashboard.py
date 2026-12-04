@@ -94,7 +94,9 @@ def test_badge_slots_fixed_order_legacy_coupang_is_gogane_and_empty_kept():
     assert both[0]["product_id"] == "16415921785" and both[0]["dup_count"] == 2      # 같은 자리 2건 = 중복
 
 
-def test_list_row_badges_render_slots_and_unbraced_title():
+def test_list_row_badges_render_slots_and_unbraced_title(monkeypatch):
+    from src.seller_console import views as _V
+    monkeypatch.setattr(_V, "_shared_markets", lambda: True)          # 고·우·셰·코 자리 = 오너 서버 공유 사용자 화면(12-04 저녁 1a)
     uid = "u-y12c-row"
     iid = _add(uid, "플리츠{미니멀} 여성 세트", [PLEATS[0], PLEATS[1], PLEATS[3]])
     # 고정 날짜 픽스처(9~10월) — 기본 30일 창은 날짜가 지나면 이 행을 뺀다(11-09부터 빨강) → 창을 넓혀 잰다
@@ -165,6 +167,8 @@ def test_market_table_four_rows_counts_and_ledger(monkeypatch):
     assert (rows["coupang:woojoo"]["sale"], rows["coupang:woojoo"]["rejected"]) == (2, 1)
     assert rows["smartstore:gocosmos"]["wait"] == 1 and rows["smartstore:gocosmos"]["last_check"] == ""
     assert rows["coupang:woojoo"]["last_check"] in ("02:10", "10-18 02:10")
+    from src.seller_console import views as _V
+    monkeypatch.setattr(_V, "_shared_markets", lambda: True)          # 4행 = 오너 서버 공유 사용자 화면(12-04 저녁 1a)
     html = _client(uid).get("/seller/").get_data(as_text=True)
     t = html[html.index('data-role="hb-markets"'):]
     assert t.count('data-role="hb-market-row"') == 4 and "판매중" in t and "승인대기" in t and "마지막 조회" in t

@@ -804,8 +804,22 @@ def smartstore_approved(store: str = "") -> bool:
             store = ""
     return approved(store)
 
+class _MarketLabels(dict):
+    """오너 12-04 저녁: 「woocommerce」 이름은 보는 사람마다 — 오너 자사몰 이름(코가네멀티샵)은 공유 사용자에게만,
+    공개 가입자에겐 「WooCommerce」(자기 WC 가게). 읽는 곳이 많아(`.get` 10여 곳) 표 한 곳에서 가른다."""
+
+    def __getitem__(self, k):
+        if k == "woocommerce":
+            from .listing_status import show_account_names
+            return "코가네멀티샵(WC)" if show_account_names() else "WooCommerce"
+        return dict.__getitem__(self, k)
+
+    def get(self, k, default=None):
+        return self[k] if k in self else default
+
+
 # 마켓 표시명
-MARKET_LABELS = {
+MARKET_LABELS = _MarketLabels({
     "coupang": "쿠팡",
     "smartstore": "스마트스토어",
     "elevenst": "11번가",
@@ -817,7 +831,7 @@ MARKET_LABELS = {
     # U0b(오너 2026-10-02 정정): 스마트스토어 두 스토어 — 셰고가(고가네 축) · 고코스모스(우주대행 축)
     "smartstore:chezgoga": "스마트스토어 — 셰고가",
     "smartstore:gocosmos": "스마트스토어 — 고코스모스",
-}
+})
 COUPANG_ACCOUNT_CODES = ("coupang:gogane", "coupang:woojoo")
 SMARTSTORE_STORE_CODES = ("smartstore:chezgoga", "smartstore:gocosmos")
 ACCOUNT_MARKET_CODES = COUPANG_ACCOUNT_CODES + SMARTSTORE_STORE_CODES

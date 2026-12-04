@@ -155,6 +155,8 @@ def inject_seller_template_flags():
         "owner_pool_ok": not _owner_pool_denied(),
         # 순찰 43: 오너 도구(등록 파이프) 링크 — 그 화면 입구와 **같은 판정**(정체성 규칙). 부를 때만 잰다(요청 격리가 이미 데운 60초 캐시)
         "viewer_shared": _viewer_shared,
+        # 오너 12-04 저녁: WooCommerce 이름 — 오너 자사몰 이름(코가네멀티샵)은 공유 사용자에게만(부를 때만 잰다)
+        "woo_label": _woo_label,
         "latest_ext_version": _ext_ver,
         "session_account": _acct,
         "diagnostic_reveal_enabled": os.getenv("DIAGNOSTIC_REVEAL", "0") == "1",
@@ -1285,7 +1287,8 @@ def _render_dashboard_home():
     # Y12-A(오너 2026-10-17): 대시보드 = 세 묶음(손댈 것 · 돌아가는 것 · 오늘 쓴 것)만. 계정·마켓 연동 신호·등록 대장·
     #   소싱 대기는 「진단」(/seller/diagnostics) 한 곳으로 옮겼다.
     from .home_bundles import build as _bundles
-    context["home"] = _bundles(_seller_identities(), ticks=_is_admin_user())
+    # 12-04 저녁 감독 1a: 마켓별 현황 4행(고가네·우주대행·셰고가·고코스모스)은 오너 서버 공유 계정 — 공유 사용자만. 나머지는 자기 마켓만.
+    context["home"] = _bundles(_seller_identities(), ticks=_is_admin_user(), shared=_shared_markets(), seller_id=_seller_id())
     # 오너 12-03 추가: 대시보드 첫 화면에 스토어별 「오늘 누를 것 n단계」 카드(관리자만 · 누르면 그 화면) — 화면과 같은 재료(읽기만)
     context["owner_today"] = []
     if _is_admin_user():
@@ -3785,6 +3788,11 @@ def _persist_upload_status(item_id, result_dict) -> None:
 
 
 _BUSINESS_LABELS = (("gogane", "고가네"), ("woojoo", "우주대행"))
+
+
+def _woo_label() -> str:
+    from .listing_status import woo_label
+    return woo_label()
 
 
 def _shared_markets() -> bool:
@@ -10163,7 +10171,7 @@ def pricing():
         {"id": "coupang", "label": "쿠팡"},
         {"id": "smartstore", "label": "스마트스토어"},
         {"id": "11st", "label": "11번가"},
-        {"id": "kohganemultishop", "label": "코가네멀티샵"},
+        {"id": "kohganemultishop", "label": _woo_label()},
         {"id": "shopify", "label": "Shopify"},
     ]
     return render_template(
@@ -11802,6 +11810,8 @@ _MARKETPLACE_LABELS = {
 
 
 def _marketplace_label(marketplace: str) -> str:
+    if marketplace == "kohganemultishop":                        # 오너 12-04 저녁: 오너 자사몰 이름은 공유 사용자에게만
+        return _woo_label()
     try:
         from src.markets.adapters.base import get_marketplace_meta
 
@@ -11923,7 +11933,8 @@ def _result_to_dict(result) -> Dict[str, Any]:
         }
     return {
         "marketplace": result.marketplace,
-        "marketplace_label": labels.get(result.marketplace, result.marketplace),
+        "marketplace_label": (_woo_label() if result.marketplace == "kohganemultishop"
+                              else labels.get(result.marketplace, result.marketplace)),
         "cost_in_krw": int(result.cost_in_krw),
         "customs_in_krw": int(result.customs_in_krw),
         "total_landed_cost": int(result.total_landed_cost),
@@ -12780,6 +12791,10 @@ def _shape_collect_items(items, current_lang):
     """수집이력 행 파셜(collect_history_rows.html)이 기대하는 필드로 item dict를 in-place 가공.
     목록 렌더(collect_history)와 실시간 증분(collect_history_since)이 동일 모양을 쓰게 단일소스.
     """
+    try:
+        _shared_slots = _shared_markets()                        # 고·우·셰·코 자리는 공유 사용자만(12-04 저녁 1a)
+    except Exception:                                            # noqa: BLE001
+        _shared_slots = False
     for it in items:
         try:
             ex = json.loads(it.get("extra_json") or "{}")
@@ -12812,7 +12827,7 @@ def _shape_collect_items(items, current_lang):
         # M7: 마켓별 소형 칩(등록된 마켓만) — 색은 마지막으로 알려진 상태(uploaded[].review). 목록은 마켓에 묻지 않는다.
         from .listing_status import chips as _mk_chips, badge_slots as _mk_slots
         it["market_chips"] = _mk_chips(ex)              # Y7-K: 마켓당 칩 하나 + 중복 배지
-        it["market_slots"] = _mk_slots(ex)              # Y12-C: 고·우·셰·코 고정 자리(빈 자리 = 빈 테두리)
+        it["market_slots"] = _mk_slots(ex, fixed=_shared_slots)   # Y12-C: 고·우·셰·코 고정 자리 — 공유 사용자만(12-04 저녁 1a)
         # 오너 11-25 15:56 ③: 반려 배지 · 반쪽 등록 「쿠팡 남음」
         from .listing_status import rejected as _rej, left_markets as _lm, left_label as _ll
         it["rejected_n"] = len(_rej(ex))
@@ -12995,9 +13010,9 @@ def collect_history():
     sort = (request.args.get("sort") or "action").strip()        # Y12-A: 기본 = 마지막 동작 최신순
     attn_f = request.args.get("attn", "").strip() == "1"           # Y12-A: 「손댈 것만」
     # Y12-D 5(오너 15:32): 대시보드 「마켓별 현황」 칸 → 그 칸의 상품만(자리 `mk` = coupang:gogane… · 칸 `mst` = sale|wait|rejected)
-    from .home_bundles import MARKET_ROWS as _MKR
+    from .home_bundles import MARKET_ROWS as _MKR, MY_MARKETS as _MYM
     mk_f = request.args.get("mk", "").strip()
-    mk_f = mk_f if mk_f in {r[0] for r in _MKR} else ""
+    mk_f = mk_f if mk_f in ({r[0] for r in _MKR} if _shared_markets() else {m for m, _k in _MYM}) else ""
     mst_f = request.args.get("mst", "").strip()
     mst_f = mst_f if (mk_f and mst_f in ("sale", "wait", "rejected")) else ""
     disc_f = request.args.get("discarded", "").strip() == "1"      # Y12-D: 버린 상품만(기본은 숨김 — 드로어에서 되살리기)

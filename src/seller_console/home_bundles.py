@@ -28,6 +28,10 @@ TODO_N = 30
 MARKET_ROWS = (("coupang:gogane", "고가네", "쿠팡"), ("coupang:woojoo", "우주대행", "쿠팡"),
                ("smartstore:chezgoga", "셰고가", "스마트스토어"), ("smartstore:gocosmos", "고코스모스", "스마트스토어"))
 _ACCOUNT_KO = {"gogane": "고가네", "woojoo": "우주대행"}
+#: 12-04 저녁 감독 1a — 위 4행은 **오너 서버 공유 계정**(오너·가족만). 공개 가입자는 자기 마켓만 「내 스토어 · 마켓」으로.
+#:   (예전엔 누구에게나 이 4행이 찍혔다 — 새로 가입한 남의 계정 대시보드에 오너 스토어 이름·연결 상태가 보였다.)
+MY_MARKETS = (("coupang", "쿠팡"), ("smartstore", "스마트스토어"), ("elevenst", "11번가"), ("shopify", "Shopify"),
+              ("woocommerce", "WooCommerce"))
 
 
 def _bucket(state: str) -> Optional[str]:
@@ -178,6 +182,44 @@ def _markets(rows: List[Dict], seller_ids=None) -> Dict:
     return {"rows": out, "last_check": _when(latest)}
 
 
+def _my_markets(rows: List[Dict], seller_id: str = "") -> Dict:
+    """공개 가입자용 마켓별 현황 — 그 사람이 **연결했거나 등록 기록이 있는** 마켓만, 이름은 「내 스토어」(오너 스토어 이름 0).
+    셈은 B 표와 같은 판정(`_bucket`) · 자리 = 마켓 코드 앞부분(`coupang:x` → `coupang`). 연결 = 그 사람 키만(오너 폴백 없음)."""
+    from .listing_status import records
+    ko = dict(MY_MARKETS)
+    acc = {m: {"sale": 0, "wait": 0, "rejected": 0, "checked": None, "seen": False} for m, _k in MY_MARKETS}
+    for r in rows:
+        for rec in records(r.get("extra") or {}):
+            a = acc.get(str(rec.get("market") or "").split(":")[0])
+            if a is None:
+                continue
+            a["seen"] = True
+            rv = rec.get("review") or {}
+            b = _bucket(rv.get("state"))
+            if b:
+                a[b] += 1
+            d = _ts(rv.get("checked_at"))
+            if d and (a["checked"] is None or d > a["checked"]):
+                a["checked"] = d
+    connected: Dict[str, bool] = {}
+    if seller_id:
+        try:
+            from . import market_credentials as mc
+            connected = mc.connected_markets(seller_id, [m for m, _k in MY_MARKETS])
+        except Exception as exc:                                 # noqa: BLE001
+            logger.debug("[대시보드] 내 마켓 연결 확인 실패: %s", exc)
+    out, latest = [], None
+    for m, _k in MY_MARKETS:
+        a = acc[m]
+        if not (a["seen"] or connected.get(m)):
+            continue
+        if a["checked"] and (latest is None or a["checked"] > latest):
+            latest = a["checked"]
+        out.append({"slot": m, "name": "내 스토어", "market_ko": ko[m], "sale": a["sale"], "wait": a["wait"], "rejected": a["rejected"],
+                    "connected": bool(connected.get(m)), "last_check": _when(a["checked"])})
+    return {"rows": out, "last_check": _when(latest), "mine": True}
+
+
 def in_market_cell(item: Dict, slot: str, bucket: str = "") -> bool:
     """Y12-D 5 — 이 상품이 B 표의 그 칸(자리·판매중/승인대기/반려)에 세어졌나. 표와 **같은 판정**(`_bucket`)을 쓴다.
     `bucket` 비면 그 자리에 등록 기록만 있으면 참. 등록 대장(복제 등록분)은 수집 목록 밖이라 목록에 안 나온다."""
@@ -190,7 +232,8 @@ def in_market_cell(item: Dict, slot: str, bucket: str = "") -> bool:
         except Exception:                                        # noqa: BLE001
             return False
     for rec in records(ex):
-        if slot_of(rec["market"]) != slot:
+        mine = slot in dict(MY_MARKETS)                          # 공개 가입자 칸 = 마켓 코드 앞부분
+        if (str(rec["market"]).split(":")[0] if mine else slot_of(rec["market"])) != slot:
             continue
         b = _bucket((rec.get("review") or {}).get("state"))
         if b and (not bucket or b == bucket):
@@ -277,7 +320,7 @@ def _today() -> Dict:
             "polish_used": int(IP.today_count() or 0), "polish_cap": IP.daily_cap()}
 
 
-def build(seller_ids, *, ticks: bool = False) -> Dict:
+def build(seller_ids, *, ticks: bool = False, shared: bool = True, seller_id: str = "") -> Dict:
     """`{attention, running, today, markets, products, recent, last_check}` — 묶음마다 실패해도 다른 묶음은 그린다.
     `ticks`(관리자 화면만): 「돌아가는 것」에 「마지막 틱 HH:MM」, 30분 넘으면 손댈 것 「틱 멈춤 n분」(Y15)."""
     out: Dict = {}
@@ -287,7 +330,7 @@ def build(seller_ids, *, ticks: bool = False) -> Dict:
         logger.warning("[대시보드] 상품 읽기 실패: %s", exc)
         rows = None
     for key, fn in (("attention", lambda: _attention(seller_ids, rows)), ("running", lambda: _running(seller_ids, rows)),
-                    ("today", _today), ("markets", lambda: _markets(rows, seller_ids)), ("products", lambda: _products(rows)),
+                    ("today", _today), ("markets", lambda: _markets(rows, seller_ids) if shared else _my_markets(rows, seller_id)), ("products", lambda: _products(rows)),
                     ("recent", lambda: _recent(rows))):
         try:
             if rows is None and key != "today":

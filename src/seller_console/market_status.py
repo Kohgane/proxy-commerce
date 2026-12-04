@@ -159,13 +159,15 @@ class MarketStatusSummary:
             "coupang": "쿠팡",
             "smartstore": "스마트스토어",
             "11st": "11번가",
-            "kohganemultishop": "코가네멀티샵",
             "woocommerce": "WooCommerce",
             "shopify": "Shopify",
             "amazon": "Amazon",
             "ebay": "eBay",
             "shopee": "Shopee",
         }
+        if self.marketplace == "kohganemultishop":               # 오너 12-04 저녁: 오너 자사몰 이름은 공유 사용자에게만
+            from .listing_status import woo_label
+            return woo_label()
         return _map.get(self.marketplace, self.marketplace)
 
     def to_dict(self) -> dict:
