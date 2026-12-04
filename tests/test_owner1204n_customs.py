@@ -51,9 +51,9 @@ def test_dry_body_is_exactly_the_body_that_is_sent():
     assert d["dry"] and not dry_up.puts                                   # 보내지 않음
     SW._switch_one(real_up, "1", WANT, floor=True)
     assert real_up.puts and d["body"] == real_up.puts[0]                 # 같은 mutate · 같은 조립 = 같은 몸통
-    assert d["sent"]["detailAttribute"]["customsTaxType"] == "PURCHASE_AGENT"
+    assert d["sent"]["detailAttribute"]["customsTaxType"] == "NOT_APPLICABLE"
     r = SW.dry_one(Up(_op()), "1", WANT, floor=True)
-    assert r["needs_fill"] and r["customs_after"] == "PURCHASE_AGENT" and r["sent"]["deliveryInfo"]["claimDeliveryInfo"]["shippingAddressId"] == 9
+    assert r["needs_fill"] and r["customs_after"] == "NOT_APPLICABLE" and r["sent"]["deliveryInfo"]["claimDeliveryInfo"]["shippingAddressId"] == 9
 
 
 def test_relist_dry_follows_the_same_branch_and_never_sends():
@@ -69,7 +69,7 @@ def test_rejected_put_keeps_sent_fields_and_full_naver_body():
     up = Up(_op(), reject=True)
     r = SR._resume_one(up, "1", "9", WANT)
     assert not r["ok"] and r["raw"].startswith("출고지 맞추기 실패")
-    assert r["sent"]["detailAttribute"]["customsTaxType"] == "PURCHASE_AGENT"
+    assert r["sent"]["detailAttribute"]["customsTaxType"] == "NOT_APPLICABLE"
     assert "invalidInputs" in r["naver_full"] and "customsTaxType" in r["naver_full"]
     assert "detailContent" not in str(r["sent"])                         # 본문·사진 같은 큰 칸은 안 남김
 
@@ -77,12 +77,31 @@ def test_rejected_put_keeps_sent_fields_and_full_naver_body():
 def test_hold_line_shows_until_fix_version_bumps(state, monkeypatch):
     from src.services import smartstore_relist as SR, ss_ship_switch as SW
     assert SW.customs_hold("gocosmos") == {"hold": False}
-    state[SR._RUN_KEY.format("gocosmos")] = {"finished_at": "2026-12-04T13:45:00+00:00", "done": [
-        {"channel_no": "111", "ok": False, "raw": "출고지 맞추기 실패 — 네이버가 수정을 거부했어요 — originProduct.detailAttribute.customsTaxType — 값 확인"}]}
+    raw = "출고지 맞추기 실패 — 네이버가 수정을 거부했어요 — originProduct.detailAttribute.customsTaxType — 값 확인"
+    state[SR._RUN_KEY.format("gocosmos")] = {"finished_at": "2026-12-04T13:45:00+00:00", "done": [{"channel_no": "111", "ok": False, "raw": raw}]}
+    assert SW.CUSTOMS_FIX_VER == 2 and SW.customs_hold("gocosmos") == {"hold": False}   # 12-04 밤 실패(판 1)는 이번 수리(판 2)로 사라짐
+    state[SR._RUN_KEY.format("gocosmos")]["done"][0]["fix_ver"] = 2                     # 수리 뒤에도 또 거부되면 → 다시 뜬다
     h = SW.customs_hold("gocosmos")
     assert h["hold"] and h["line"] == "관부가세 칸 수리 중 — 누르지 마세요" and h["channel_no"] == "111"
-    monkeypatch.setattr(SW, "CUSTOMS_FIX_VER", 2)                       # 실제 수리 커밋이 판을 올리면 → 사라짐
+    monkeypatch.setattr(SW, "CUSTOMS_FIX_VER", 3)                       # 다음 수리 커밋이 판을 올리면 → 사라짐
     assert SW.customs_hold("gocosmos") == {"hold": False}
+
+
+def test_failed_row_1204_body_keeps_valid_customs_and_matches_selling_rows():
+    """22:4x 실전 실패 줄 꼴(택배·CJ·통관 판매 칸 true·관세 칸 NOT_APPLICABLE · 이미 해외 출고지) → 기준값(통관 판매 칸 false)으로 보낼 몸통.
+    고친 뒤: 관세 칸은 NOT_APPLICABLE 그대로(덮지 않음) — 판매중 해외 줄(택배·CJ·false·NOT_APPLICABLE)과 같은 꼴."""
+    from src.services import ss_ship_switch as SW
+    op = {**_op("NOT_APPLICABLE"), "deliveryInfo": {"deliveryType": "DELIVERY", "deliveryCompany": "CJGLS", "businessCustomsClearanceSaleYn": True,
+          "claimDeliveryInfo": {"shippingAddressId": 9, "returnDeliveryFee": 30000, "exchangeDeliveryFee": 50000}}}
+    want = {**WANT, "deliveryCompany": "CJGLS", "returnDeliveryFee": 30000, "exchangeDeliveryFee": 50000, "businessCustomsClearanceSaleYn": False}
+    d = SW._switch_one(Up(op), "1", want, floor=True, dry=True)
+    sent = d["sent"]
+    assert sent["detailAttribute"]["customsTaxType"] == "NOT_APPLICABLE" and "customsTaxType" not in d["want"]
+    assert sent["deliveryInfo"]["businessCustomsClearanceSaleYn"] is False and sent["deliveryInfo"]["deliveryType"] == "DELIVERY"
+    for bad in ("", None, "PURCHASE_AGENT"):                              # 비었거나 목록 밖 값만 채운다
+        d2 = SW._switch_one(Up(_op(bad)), "1", WANT, floor=True, dry=True)
+        assert d2["sent"]["detailAttribute"]["customsTaxType"] == "NOT_APPLICABLE"
+    assert SW.CUSTOMS_TAX_TYPE in SW.CUSTOMS_VALID and N.CUSTOMS_TAX_TYPE in SW.CUSTOMS_VALID
 
 
 def test_hold_line_renders_above_three_buttons(state, monkeypatch):
@@ -126,4 +145,4 @@ def test_ssfail_groups_pass_rows_and_dries_with_store_target(state, monkeypatch)
     assert {(g["배송 방법"], g["통관 판매 칸"]) for g in out["groups"]} == {("DIRECT", "False"), ("DELIVERY", "False")}
     assert {r["관세 칸"] for r in out["pass_rows"]} == {"NOT_APPLICABLE", "PURCHASE_AGENT"}
     dry_rows = {r["field"]: r.get("실패 줄 보낼 몸통(dry)") for r in out["table"]}
-    assert dry_rows["deliveryInfo.businessCustomsClearanceSaleYn"] is False and dry_rows["detailAttribute.customsTaxType"] == "PURCHASE_AGENT"
+    assert dry_rows["deliveryInfo.businessCustomsClearanceSaleYn"] is False and dry_rows["detailAttribute.customsTaxType"] == "NOT_APPLICABLE"

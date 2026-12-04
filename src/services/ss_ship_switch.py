@@ -170,10 +170,14 @@ def fee_change(rows: List[Dict], base: Dict) -> Dict:
     return out
 
 
-CUSTOMS_TAX_TYPE = "PURCHASE_AGENT"                                   # 등록(naver_uploader.CUSTOMS_TAX_TYPE)과 같은 값 — 구매대행
+#: 감독 12-04 밤 — 네이버 관부가세 칸이 받는 값은 셋뿐(문서 「원상품 정보 구조체 · customsTaxType」: NOT_APPLICABLE · INCLUDED ·
+#:   EXCLUDED). #1088이 넣던 `PURCHASE_AGENT`는 목록에 없는 값이라 해외 출고지 줄에서 「관부가세 입력 필수」로 거부됐다(22:4x 실전 1건).
+#:   고코스모스 판매중 + 해외 출고지 12줄(택배·CJ·통관 판매 칸 false/true · 직접배송 묶음마다 4줄)이 전부 NOT_APPLICABLE → 그 값으로 채운다.
+CUSTOMS_VALID = ("NOT_APPLICABLE", "INCLUDED", "EXCLUDED")
+CUSTOMS_TAX_TYPE = "NOT_APPLICABLE"                                   # 등록(naver_uploader.CUSTOMS_TAX_TYPE)과 같은 값
 #: 감독 12-04 밤 6 — 관부가세 칸 수리 판. 실패 기록에 이 판을 찍고(없으면 1 = #1088 수리), 화면 「수리 중 — 누르지 마세요」는
 #:   가장 최근 관부가세 실패가 **지금 판**에서 난 동안만 뜬다. 실제 수리를 넣는 커밋이 이 숫자를 올리면 배포와 함께 저절로 사라진다.
-CUSTOMS_FIX_VER = 1
+CUSTOMS_FIX_VER = 2                                                   # 2 = 12-04 밤 수리(값 목록 안의 값만 · 있는 값은 그대로)
 CUSTOMS_HOLD_LINE = "관부가세 칸 수리 중 — 누르지 마세요"
 
 
@@ -287,11 +291,12 @@ def _switch_one(up, origin_no: str, want, *, floor: bool = False, only_if_sid: s
             w = want_for(cur, want) if floor else want
             eff.update(w)
             ch = _apply(op, w)
-            # 12-04 감독 1: 해외 출고지로 바꿀 때 관부가세 칸(customsTaxType)이 없는 옛 줄은 네이버가 거부
-            #   (「출고지가 해외 주소인 경우 … 관부가세 입력이 필수」 — 12-03 판매 재개 실패 2건 원문) → 등록과 같은 값(구매대행)으로 채움
+            # 12-04 감독 1: 해외 출고지면 관부가세 칸(customsTaxType)이 필수(「출고지가 해외 주소인 경우 … 관부가세 입력이 필수」).
+            #   12-04 밤: 채우는 건 **칸이 비었거나 목록 밖 값일 때만** — 이미 있는 NOT_APPLICABLE·INCLUDED·EXCLUDED는 손대지 않는다
+            #   (판매중 해외 줄 12개가 NOT_APPLICABLE로 통과 중 · 덮어쓴 PURCHASE_AGENT가 거부 원인이었다).
             da = op.get("detailAttribute") or {}
             eff["_customs_before"] = str(da.get("customsTaxType") or "(없음)")
-            if ch is not None and str(da.get("customsTaxType") or "") in ("", "NOT_APPLICABLE"):
+            if ch is not None and str(da.get("customsTaxType") or "") not in CUSTOMS_VALID:
                 ch["detailAttribute"] = {**da, "customsTaxType": CUSTOMS_TAX_TYPE}
                 eff["customsTaxType"] = CUSTOMS_TAX_TYPE
             return ch

@@ -131,8 +131,10 @@ class NaverSmartStoreUploader(BaseUploader):
     CATEGORY_PATTERNS = (
         (r"키링", '50000570'),              # 패션잡화>패션소품>키링 (운영 트리 2026-10-08 23:37 KST)
     )
-    # 구매대행 통관 · 반품/교환비 · 판매상태 — 전부 정본 승계.
-    CUSTOMS_TAX_TYPE = 'PURCHASE_AGENT'
+    # 반품/교환비 · 판매상태 — 정본 승계. 관부가세 칸은 12-04 밤 수리: 네이버가 받는 값은 NOT_APPLICABLE·INCLUDED·EXCLUDED 셋뿐
+    #   (문서 「원상품 정보 구조체」). 정본 스크립트의 `PURCHASE_AGENT`는 목록 밖 값 — 국내 출고지 줄엔 저장되지 않고(703줄 GET에 칸 없음)
+    #   해외 출고지 줄에선 「관부가세 입력 필수」로 거부됐다. 템플릿(실 등록 상품)·판매중 해외 줄 12개와 같은 값으로.
+    CUSTOMS_TAX_TYPE = 'NOT_APPLICABLE'
     RETURN_FEE = 25000
     EXCHANGE_FEE = 50000
     STATUS_TYPE = 'SALE'
@@ -762,7 +764,7 @@ class NaverSmartStoreUploader(BaseUploader):
 
         쿠팡과 **다른 값**을 쓰는 지점(어댑터 4지점 중 원산지·배송·카테고리):
           · 원산지 = `originAreaCode "03"` + `"상세설명에 표시"` (스마트스토어 허용 문구·실증)
-          · 통관 = `customsTaxType PURCHASE_AGENT`(구매대행)
+          · 관부가세 = `customsTaxType NOT_APPLICABLE`(12-04 밤 — 네이버 값 목록 안 · 판매중 해외 줄과 같은 값)
           · 반품 25,000 / 교환 50,000 · statusType SALE · 재고 999 · 네이버쇼핑 등록 True
           · 출고지/반품지 = 주소 ID(env, 기본값=정본 실증값)
         추측 금지 — 여기 값은 전부 통과 이력이 있는 스크립트에서 온 것이다.
@@ -875,7 +877,7 @@ class NaverSmartStoreUploader(BaseUploader):
                     # Y7-H(오너 2026-10-09 19:46 KST 400 `etc.itemName` 50자 · `etc.manufacturer` 빈칸): 고시는 한 곳
                     #   (`naver_notice.build`) — 카테고리로 타입(패션의류=WEAR, 그 밖=ETC), 그 타입 칸 **전부** 구매대행 기본값.
                     'productInfoProvidedNotice': self.notice_for(product),
-                    # 구매대행 통관(정본) — 템플릿의 NOT_APPLICABLE을 덮는다(우리가 구매대행이다).
+                    # 관부가세 칸 — 네이버 값 목록(NOT_APPLICABLE·INCLUDED·EXCLUDED) 안의 값만(12-04 밤).
                     'customsTaxType': self.CUSTOMS_TAX_TYPE,
                 },
             },

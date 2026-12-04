@@ -2,7 +2,7 @@
 
 정본 = 오너 SSH 실측 `ss_upload.py`. 쿠팡과 **다른 값**을 쓰는 지점이 있고, 섞으면 안 된다:
   · 원산지 `originAreaCode "03"` + `"상세설명에 표시"` (스마트스토어 허용 문구)
-  · 통관 `customsTaxType PURCHASE_AGENT` · 반품 25,000 / 교환 50,000
+  · 관부가세 `customsTaxType NOT_APPLICABLE`(12-04 밤 — 네이버 값 목록 안) · 반품 25,000 / 교환 50,000
   · 계정 축 = chezgoga / gocosmos (쿠팡 고가네/우주대행과 **별개**)
 
 계약:
@@ -37,7 +37,7 @@ _PRODUCT = {"title": "Fellow Stagg 주전자", "price": 894000, "sku": "B0GS4698
 
 # ── 1. 정본 상수 ────────────────────────────────────────────────────────────────
 def test_canon_constants():
-    assert SS.CUSTOMS_TAX_TYPE == "PURCHASE_AGENT"
+    assert SS.CUSTOMS_TAX_TYPE == "NOT_APPLICABLE"
     assert (SS.RETURN_FEE, SS.EXCHANGE_FEE) == (25000, 50000)
     assert SS.STATUS_TYPE == "SALE" and SS.STOCK_QUANTITY == 999
     assert SS.NAVER_SHOPPING_REGISTRATION is True
@@ -55,7 +55,7 @@ def test_payload_carries_canon(monkeypatch):
     assert op["leafCategoryId"] == ""
     assert op["salePrice"] == 894000
     da = op["detailAttribute"]
-    assert da["customsTaxType"] == "PURCHASE_AGENT"
+    assert da["customsTaxType"] == "NOT_APPLICABLE"
     # ★ 원산지는 쿠팡과 다른 축 — 스마트스토어 허용 문구. 우리 2필드 + 템플릿 `plural` 승계.
     assert da["originAreaInfo"]["originAreaCode"] == "03"
     assert da["originAreaInfo"]["content"] == "상세설명에 표시"
@@ -906,7 +906,7 @@ def test_merge_is_deep_not_shallow(monkeypatch):
     da = SS(account="chezgoga")._build_product_payload(_PRODUCT)["originProduct"]["detailAttribute"]
     assert da["minorPurchasable"] is True                 # 형제 기본값 생존
     assert da["seoInfo"] == {"sellerTags": [{"text": "정본"}]}
-    assert da["customsTaxType"] == "PURCHASE_AGENT"       # 우리 값도 함께
+    assert da["customsTaxType"] == "NOT_APPLICABLE"       # 우리 값도 함께
     assert da["originAreaInfo"]["originAreaCode"] == "03"
 
 
@@ -1072,7 +1072,7 @@ def test_env_address_beats_template(_tpl, monkeypatch):
 def test_customs_and_seller_code_override_template(_tpl):
     """③ 구매대행 통관·판매자코드는 **우리 값이 이긴다**(정본 ss_upload의 da 덮어쓰기 순서)."""
     da = _tpl._build_product_payload(_PRODUCT)["originProduct"]["detailAttribute"]
-    assert da["customsTaxType"] == "PURCHASE_AGENT"          # 템플릿 NOT_APPLICABLE 아님
+    assert da["customsTaxType"] in ("NOT_APPLICABLE", "INCLUDED", "EXCLUDED")   # 12-04 밤: 네이버 값 목록 안(PURCHASE_AGENT 아님)
     assert da["sellerCodeInfo"]["sellerManagementCode"] == "B0GS4698H2"   # hgl-0187 아님
 
 
@@ -1220,7 +1220,7 @@ def test_template_derived_tokens_track_the_file():
 def test_customs_override_beats_template(_real_tpl):
     """구매대행 통관이 템플릿 `NOT_APPLICABLE`을 이긴다."""
     _, p = _real_tpl
-    assert p["originProduct"]["detailAttribute"]["customsTaxType"] == "PURCHASE_AGENT"
+    assert p["originProduct"]["detailAttribute"]["customsTaxType"] == "NOT_APPLICABLE"
 
 
 def test_env_address_beats_template_real(_real_tpl):
