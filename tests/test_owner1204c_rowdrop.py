@@ -217,7 +217,7 @@ def test_apple_start_check_reports_without_values(monkeypatch):
 
 
 def test_ship_dry_one_counts_missing_customs_without_sending():
-    """12-04 오후 감독 6: 해외 출고지 맞추기 — 보내지 않고 GET만 · 관부가세 빈 줄이면 채운 몸통(PURCHASE_AGENT)."""
+    """12-04 오후 감독 6: 해외 출고지 맞추기 — 보내지 않고 GET만 · 관부가세 빈 줄이면 채운 몸통(NOT_APPLICABLE — 12-04 밤)."""
     from src.services import ss_ship_switch as SW
 
     from src.uploaders.naver_uploader import NaverSmartStoreUploader as N
@@ -232,7 +232,7 @@ def test_ship_dry_one_counts_missing_customs_without_sending():
                                       "detailAttribute": {"originAreaInfo": {"originAreaCode": "0200037", "importer": "x"}}}}
     up = Up()
     r = SW.dry_one(up, "123", {"shippingAddressId": 999})
-    assert up.calls == ["GET"] and r["changes"] and r["needs_fill"] and r["customs_before"] == "(없음)" and r["customs_after"] == "PURCHASE_AGENT"
+    assert up.calls == ["GET"] and r["changes"] and r["needs_fill"] and r["customs_before"] == "(없음)" and r["customs_after"] == "NOT_APPLICABLE"
     assert r["origin_area"] == "0200037" and r["importer"] is True
 
 

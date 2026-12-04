@@ -250,6 +250,6 @@ def test_overseas_switch_fills_missing_customs_tax_type():
     r = SW._switch_one(up, "1", {"shippingAddressId": 9})
     assert r["ok"] and up.op["detailAttribute"] == {"x": 1, "customsTaxType": N.CUSTOMS_TAX_TYPE}
     assert SW.CUSTOMS_TAX_TYPE == N.CUSTOMS_TAX_TYPE                    # 등록과 같은 값
-    up2 = _Op(statusType="SALE", deliveryInfo={"shippingAddressId": 1}, detailAttribute={"customsTaxType": "PURCHASE_AGENT"})
+    up2 = _Op(statusType="SALE", deliveryInfo={"shippingAddressId": 1}, detailAttribute={"customsTaxType": "INCLUDED"})
     SW._switch_one(up2, "1", {"shippingAddressId": 9})
-    assert "detailAttribute" not in up2.sent[0]                        # 이미 있으면 안 건드림
+    assert "detailAttribute" not in up2.sent[0]                        # 값 목록 안의 값이 이미 있으면 안 건드림
