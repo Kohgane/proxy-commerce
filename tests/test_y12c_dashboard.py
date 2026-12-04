@@ -12,6 +12,7 @@
 """
 from __future__ import annotations
 
+from src.seller_console import listing_status as MSx
 import json
 import re
 
@@ -191,7 +192,8 @@ def test_product_tiles_count_and_link_to_matching_filters():
 
 
 # ── D 최근 동작 ─────────────────────────────────────────────────────────────────────────────────────
-def test_recent_actions_kst_sorted_status_and_grouped_polish():
+def test_recent_actions_kst_sorted_status_and_grouped_polish(monkeypatch):
+    monkeypatch.setattr(MSx, "show_account_names", lambda: True)    # 계정 이름(우주대행) = 공유 사용자 화면(오너 12-04 저녁)
     uid = "u-y12c-recent"
     ex = {"detail_images_ko": [{"idx": i, "polish": {"at": f"2026-10-15T06:39:{10 + i:02d}+00:00", "version": "edit:1"}}
                                for i in range(3)],

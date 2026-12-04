@@ -82,7 +82,10 @@ def test_public_signup_recent_lines_and_editor_have_no_owner_names():
 def test_shared_and_batch_keep_account_names(monkeypatch):
     from src.seller_console.attention import recent_events
     ex = {"uploaded": REC}
-    assert any(e["text"] == "고가네 상태 조회 → 승인완료" for e in recent_events(ex))     # 요청 밖(배치·요약) = 계정 이름
+    import flask
+    monkeypatch.setattr(flask, "has_request_context", lambda: False)   # 요청 밖(배치·요약) — 앞 테스트가 남긴 요청 문맥과 상관없이
+    assert any(e["text"] == "고가네 상태 조회 → 승인완료" for e in recent_events(ex))     # 요청 밖 = 계정 이름
+    monkeypatch.undo()
     from src.order_webhook import app
     with app.test_request_context("/"):
         assert any(e["text"] == "쿠팡 상태 조회 → 승인완료" for e in recent_events(ex))   # 비로그인 요청 = 마켓 이름
