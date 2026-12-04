@@ -56,9 +56,15 @@ REASON_KO = {
     "dup_selling": "중복 — 같은 상품이 판매중", "cat_check": "카테고리 확인 필요(켜기 전에 고치기)",
     "replaced": "대체됨 — 새 줄로 다시 등록",
     "rep_check": "대표 사진 확인 필요(상품 사진이 아님)",
+    # 오너 12-04 오후 감독 2: 오너가 줄마다 뺀 것(다음 목록에도 빠진 채 · 「되돌리기」로만) · 원가가 90일 넘었고 오늘 실측이 없는 줄
+    "owner_drop": "오너가 뺌",
+    "cost_stale": "현재가 확인 필요(원가 90일 넘음 · 오늘 실측 없음)",
 }
+#: 오너 12-04 오후 감독 2: 원가 날짜가 이만큼 넘었고 오늘 실측이 없으면 켤 목록이 아니라 「현재가 확인 필요」
+COST_STALE_DAYS = 90
 #: 오너 11-27 11:51 ③: 오너가 「켤 목록으로」 골라도 못 옮기는 사유(도검·렌즈·금지 브랜드 · 볼트에 반려·상표로 내린 기록)
-LOCKED = ("knife", "lens", "brand", "brand_golf", "brand_apparel", "vault_hard", "rejected_hist", "dup_selling", "replaced")
+LOCKED = ("knife", "lens", "brand", "brand_golf", "brand_apparel", "vault_hard", "rejected_hist", "dup_selling", "replaced",
+          "owner_drop")                                            # 12-04 오후: 오너가 뺀 줄은 「되돌리기」로만 돌아온다
 
 
 def _vf_why() -> str:
@@ -144,7 +150,8 @@ def _ours_index(store: str) -> Dict[str, Dict]:
                 continue
             for no in (u.get("channel_product_no"), u.get("product_id")):
                 if str(no or "").strip():
-                    out[str(no).strip()] = {"item_id": str(r.get("id") or ""), "url": str(r.get("url") or ""), "ex": ex}
+                    out[str(no).strip()] = {"item_id": str(r.get("id") or ""), "url": str(r.get("url") or ""), "ex": ex,
+                                            "at": str(r.get("collected_at") or "")}
     return out
 
 
@@ -295,6 +302,27 @@ def build_state(store: str) -> Dict:
 
 
 STALE_REG_MONTHS = ("05", "06")
+
+
+def cost_date(mg: Dict, L: Optional[Dict], o: Optional[Dict]) -> str:
+    """판정에 쓴 원가의 날짜(YYYY-MM-DD) — 장부 원가면 장부 「updated」, 우리 수집 기록이면 수집한 날. 모르면 빈칸."""
+    src = str(mg.get("cost_src") or "")
+    if L and L.get("cost") and src not in ("수집 때", "소싱처 재확인"):
+        return str(L.get("updated") or "")[:10]
+    if src == "수집 때":
+        return str((o or {}).get("at") or "")[:10]
+    return ""
+
+
+def cost_age_days(mg: Dict, L: Optional[Dict], o: Optional[Dict], *, today: Optional[str] = None) -> Optional[int]:
+    d = cost_date(mg, L, o)
+    if not re.match(r"^\d{4}-\d{2}-\d{2}$", d):
+        return None
+    try:
+        t = datetime.fromisoformat(today) if today else datetime.now(timezone.utc)
+        return (t.replace(tzinfo=None) - datetime.fromisoformat(d)).days
+    except ValueError:
+        return None
 
 
 def _stale_unmeasured(x: Dict) -> int:
@@ -455,6 +483,10 @@ def _judge_row(r: Dict, o: Optional[Dict], s: Dict, knife, brands, theme, L: Opt
             why.append(("cost_unknown", ""))
     elif mg["margin"] is None or mg["margin"] < mg["floor"]:
         why.append(("margin_low", f"{mg['margin']}% < {mg['floor']:g}%"))
+    if mg["cost"] is not None and not mg.get("cost_live"):
+        age = cost_age_days(mg, L, o)
+        if age is not None and age > COST_STALE_DAYS:
+            why.append(("cost_stale", f"원가 날짜 {age}일 전({cost_date(mg, L, o)}) · 오늘 실측 없음"))
     name_l = (r["name"] + " " + r["category"]).lower()
     tier = 1 if sold else (3 if any(str(w).lower() in name_l for w in theme) else 4)
     pp = mg["policy_price"]
@@ -674,6 +706,7 @@ def _advance(store: str, rec: Dict, deadline: float, *, up, size_of, now_count=N
                              RL.find(led, r)) for r in rec.get("fetched") or []]
         rec["ledger"] = RL.summary(store)
         rec["census_note"] = _apply_census(store, judged)
+        apply_drops(store, judged)
         elig = [x for x in judged if not x["exclude"]]
         # 오너 11-28 감독 2: 5~6월 등록분은 원가가 오래됐다 — 같은 단계 안에서 현재가를 잰 줄을 앞에(못 잰 줄은 뒤로)
         elig.sort(key=lambda x: (x["tier"], _stale_unmeasured(x), -(x["sold_ss"] + x["sold_cp"]), _neg(x["reg"])))
@@ -921,6 +954,69 @@ def owner_unpick(store: str, channel_nos) -> Dict:
     recount(p)
     _state_set(_PLAN_KEY.format(store), p)
     return {"ok": True, "back": n, "on": p["on"], "skip": p["skip"]}
+
+
+def apply_drops(store: str, rows: List[Dict]) -> int:
+    """오너 12-04 오후 감독 2: 오너가 뺀 줄 — 사유 맨 앞에 「오너가 뺌 — …」(다른 사유는 그대로 뒤에). 목록을 새로 만들어도 빠진 채."""
+    from src.services import row_drop as RD
+    d = RD.rows(RD.scope("relist", store))
+    n = 0
+    for x in rows:
+        e = d.get(str(x.get("channel_no")))
+        if not e:
+            continue
+        ex = [k for k in (x.get("exclude") or []) if k != "owner_drop"]
+        det = list(x.get("exclude_detail") or [""] * len(x.get("exclude") or []))
+        det = [dd for k, dd in zip(x.get("exclude") or [], det) if k != "owner_drop"]
+        x["exclude"] = ["owner_drop"] + ex
+        x["exclude_detail"] = [RD.why_line(e)] + det
+        x["owner_ok"] = False
+        n += 1
+    return n
+
+
+def owner_drop(store: str, channel_nos, why: str, by: str = "") -> Dict:
+    """켤 목록에서 한 줄 빼기 — 지금 목록에서 바로 빼고(빈자리 한 칸 비움) 저장소에 남겨 다음 목록에도 빠지게. 마켓 전송 0."""
+    from src.services import row_drop as RD
+    if (b := _busy(store)):
+        return {"ok": False, "error": b}
+    p = plan(store)
+    want = {str(c) for c in (channel_nos or []) if str(c).strip()}
+    names = {str(x.get("channel_no")): str(x.get("name") or "") for x in p.get("rows") or [] if str(x.get("channel_no")) in want}
+    out = RD.drop(RD.scope("relist", store), want, why, by, names)
+    if not out.get("ok"):
+        return out
+    for x in p.get("rows") or []:
+        if str(x.get("channel_no")) in want:
+            x.setdefault("drop_prev", {"action": x.get("action"), "exclude": list(x.get("exclude") or []),
+                                       "exclude_detail": list(x.get("exclude_detail") or [])})
+            x["action"] = "skip"
+    apply_drops(store, p.get("rows") or [])
+    recount(p)
+    _state_set(_PLAN_KEY.format(store), p)
+    return {"ok": True, "dropped": out["dropped"], "on": p["on"], "skip": p["skip"]}
+
+
+def owner_undrop(store: str, channel_nos) -> Dict:
+    """뺀 줄 되돌리기 — 저장소에서 지우고, 지금 목록 줄은 뺀 앞의 모습으로(켤이었으면 켤로)."""
+    from src.services import row_drop as RD
+    if (b := _busy(store)):
+        return {"ok": False, "error": b}
+    want = {str(c) for c in (channel_nos or [])}
+    out = RD.undrop(RD.scope("relist", store), want)
+    p = plan(store)
+    for x in p.get("rows") or []:
+        if str(x.get("channel_no")) not in want:
+            continue
+        prev = x.pop("drop_prev", None)
+        if prev:
+            x.update(action=prev.get("action") or "skip", exclude=prev.get("exclude") or [], exclude_detail=prev.get("exclude_detail") or [])
+        else:
+            keep = [(k, d) for k, d in zip(x.get("exclude") or [], x.get("exclude_detail") or []) if k != "owner_drop"]
+            x.update(exclude=[k for k, _ in keep], exclude_detail=[d for _, d in keep])
+    recount(p)
+    _state_set(_PLAN_KEY.format(store), p)
+    return {"ok": True, "back": out["back"], "on": p["on"], "skip": p["skip"]}
 
 
 def set_cost(store: str, channel_no: str, cost, currency: str, url: str = "", *, up=None, size_of=None) -> Dict:

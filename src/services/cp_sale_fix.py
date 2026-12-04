@@ -95,7 +95,9 @@ def targets(acc: str, *, p: Optional[Dict] = None, band: str = "") -> List[Dict]
     `band` 없음 = 옛 순서(역마진 → 마진 미달 — 한꺼번에)."""
     p = p if p is not None else plan(acc)
     sent = {d.get("vid") for d in done_rows(acc) if not d.get("reverted")}
-    c = [x for x in p.get("rows") or [] if isinstance(x, dict) and x.get("vid") not in sent]
+    from src.services import row_drop as RD                       # 12-04 오후 감독 2: 오너가 이 목록에서 뺀 줄(화면·자동 둘 다 안 고름)
+    dropped = RD.ids(RD.scope("cp", acc))
+    c = [x for x in p.get("rows") or [] if isinstance(x, dict) and x.get("vid") not in sent and str(x.get("vid")) not in dropped]
     if band:
         c = [x for x in c if band_of(x) == band]
     if not c:
@@ -103,6 +105,23 @@ def targets(acc: str, *, p: Optional[Dict] = None, band: str = "") -> List[Dict]
     first = min(c, key=lambda x: (float(x.get("pct") or 0), str(x.get("vid"))))
     rest = sorted([x for x in c if x is not first], key=lambda x: (not x.get("neg"), float(x.get("pct") or 0), str(x.get("vid"))))
     return [first] + rest
+
+
+def drop(acc: str, vids, why: str, by: str = "") -> Dict:
+    """12-04 오후 감독 2: 쿠팡 값 맞추기 목록에서 한 줄 빼기(사유) — 화면·자동 둘 다 다음부터 안 고름 · 마켓 전송 0."""
+    from src.services import row_drop as RD
+    if acc not in ACCOUNTS:
+        return {"ok": False, "error": "그런 계정이 없어요"}
+    want = {str(v) for v in (vids or []) if str(v).strip()}
+    names = {str(x.get("vid")): f"{x.get('name') or ''} {x.get('opt') or ''}".strip() for x in plan(acc).get("rows") or [] if str(x.get("vid")) in want}
+    return RD.drop(RD.scope("cp", acc), want, why, by, names)
+
+
+def undrop(acc: str, vids) -> Dict:
+    from src.services import row_drop as RD
+    if acc not in ACCOUNTS:
+        return {"ok": False, "error": "그런 계정이 없어요"}
+    return RD.undrop(RD.scope("cp", acc), vids)
 
 
 def _uploader(acc: str):
@@ -270,6 +289,7 @@ def view(acc: str) -> Dict:
     return {"acc": acc, "label": ACC_KO.get(acc, acc), "at": p.get("at"), "summary": p.get("summary") or {},
             "n": len(tg), "neg_n": sum(1 for x in tg if x.get("neg")), "rows": tg[:20], "bands": bands,
             "undo": sum(1 for d in done_rows(acc) if not d.get("reverted") and not d.get("skipped")),
+            "dropped": __import__("src.services.row_drop", fromlist=["listing"]).listing(f"cp:{acc}"),
             "run": {k: v for k, v in run_state(acc).items() if k != "targets"}}
 
 

@@ -425,6 +425,18 @@ def _coupang_deep_precheck_not_measured(request, monkeypatch):
 
 
 @pytest.fixture(autouse=True)
+def _fx_extra_no_network(monkeypatch):
+    """12-04 오후: 통화 앱 밖 실시간 환율(`src.fx.extra`) — 테스트는 네트워크 0 · 모듈 메모리 표도 비움.
+    CI는 네트워크가 열려 있어 SGD 같은 통화가 실제로 받아져 옛 계약(「SGD 못 바꿈」)이 흔들렸다. 재는 계약은 `get=`을 직접 넘긴다."""
+    try:
+        from src.fx import extra as _fx
+    except Exception:                                          # pragma: no cover
+        return
+    monkeypatch.setattr(_fx, "_http_get", lambda url: {})
+    _fx._MEM.update(at=0.0, rates={}, fail_at=0.0)
+
+
+@pytest.fixture(autouse=True)
 def reset_order_validator():
     """각 테스트 후 OrderValidator 중복 감지 캐시를 초기화한다.
 

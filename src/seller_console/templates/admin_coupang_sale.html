@@ -1,6 +1,7 @@
 {% extends "_base.html" %}
 {% block title %}쿠팡 판매중 값 맞추기{% endblock %}
 {% block content %}
+{% import "_row_drop.html" as rd %}{{ rd.style() }}
 {# 오너 12-03 감독 4 — 스마트스토어 판매중 값 맞추기와 같은 틀 · 목록은 오라클 원가 판정(읽기만) · 보내기는 오너 탭 두 번 #}
 <style>
   .cp-wrap { max-width: var(--content-max); margin: 0 auto; padding: var(--space-3); }
@@ -31,10 +32,11 @@
   <section class="cp-card" data-role="cp-acc" data-acc="{{ a.acc }}" id="cp-{{ a.acc }}"><h2>{{ a.label }} · 값 맞추기 {{ '{:,}'.format(a.n) }}건 <span class="cp-sub">(역마진 {{ '{:,}'.format(a.neg_n) }})</span></h2>
     {% if r.halt %}<div class="cp-halt" role="alert" data-role="cp-halt"><strong>{{ r.halt_why }}</strong> · {{ r.tally }}<code>쿠팡 응답 원문: {{ r.halt_raw }}</code></div>{% endif %}
     {% set sm = a.summary or {} %}{% if sm %}<p class="cp-sub" data-role="cp-sum">판매중 옵션 {{ '{:,}'.format(sm.sale_opts or 0) }} · 원가 판정 승인완료 {{ '{:,}'.format(sm.approved or 0) }}: 역마진 {{ '{:,}'.format(sm.neg or 0) }} · 마진 미달 {{ '{:,}'.format(sm.low or 0) }} · 현재가 미확인 {{ '{:,}'.format(sm.unknown or 0) }} · 판매중인데 수량 0(재고 맞추기가 이미 0) {{ '{:,}'.format(sm.qty0 or 0) }}</p>{% endif %}
-    {% if a.rows %}<table class="cp-t"><tbody>{% for x in a.rows %}<tr data-role="cp-row"><td>{{ x.name }}{% if x.opt %} · {{ x.opt }}{% endif %}<div class="cp-sub">{{ x.vid }} · 원가 {{ x.cost }} {{ x.cur }}</div></td>
+    {% if a.rows %}<table class="cp-t"><tbody>{% for x in a.rows %}<tr data-role="cp-row"><td>{{ x.name }}{% if x.opt %} · {{ x.opt }}{% endif %}<div class="cp-sub">{{ x.vid }} · 원가 {{ x.cost }} {{ x.cur }}</div>{{ rd.menu('cp', x.vid, a.acc) }}</td>
       <td><span class="cp-v">{{ '{:,}'.format(x.sale|int) }}</span> → <strong class="cp-v">{{ '{:,}'.format(x.fit|int) }}</strong><div class="cp-sub">+{{ x.pct }}%</div>{% if x.neg %}<div class="cp-sub cp-bad">역마진</div>{% endif %}</td></tr>{% endfor %}</tbody></table>
     {% if a.n > 20 %}<p class="cp-sub">앞 20건만 보여요(보낼 순서대로).</p>{% endif %}
     {% else %}<p class="cp-sub" data-role="cp-none">{{ '목록이 아직 없어요 — 오라클 원가 판정이 넘기면 보여요(읽기만).' if not a.at else '보낼 줄이 없어요.' }}</p>{% endif %}
+    {{ rd.dropped('cp', a.dropped, a.acc) }}
     {% if r.state == 'running' %}<button type="button" class="btn btn-primary cp-btn" disabled>도는 중 {{ (r.done or [])|length }}/{{ r.total }}</button>
     {% else %}{% set live = (a.bands or [])|selectattr('n')|list %}<ol class="cp-bands" data-role="cp-bands">{% for b in live %}
       <li><span class="cp-bno">{{ loop.index }}</span><button type="button" class="btn cp-btn cp-band{{ ' first' if loop.first }}" data-role="cp-go" data-acc="{{ a.acc }}" data-band="{{ b.band }}" data-count="{{ b.n }}">{{ b.label }} {{ '{:,}'.format(b.n) }}건</button>
@@ -70,4 +72,5 @@
     post({action: 'cp_stop', acc: b.dataset.acc}).then(function () { location.reload(); }); }); });
 })();
 </script>
+{{ rd.script('cp_drop', 'cp_undrop') }}
 {% endblock %}

@@ -43,6 +43,19 @@ except Exception:  # ImportError / 순환 참조 방어
 
 
 def _build_fx_rates(fx_usdkrw=None, fx_jpykrw=None, fx_eurkrw=None, fx_cnykrw=None, use_live=None):
+    """기본 4통화 표 + 오너 12-04 오후 감독 3: 「통화 앱 밖」 통화(GBP·SGD·HKD·TWD·SEK …)를 실시간 환율로만 넓힌다(`src/fx/extra.py`).
+    넓힌 표를 못 받으면 그 통화는 예전처럼 「지원하지 않는 통화」 — 기본 4통화 값은 넓힌 표가 덮지 않는다."""
+    base = _build_fx_rates_base(fx_usdkrw, fx_jpykrw, fx_eurkrw, fx_cnykrw, use_live)
+    try:
+        from .fx.extra import pairs as _extra_pairs
+        for k, v in _extra_pairs().items():
+            base.setdefault(k, v)
+    except Exception:                                              # noqa: BLE001
+        pass
+    return base
+
+
+def _build_fx_rates_base(fx_usdkrw=None, fx_jpykrw=None, fx_eurkrw=None, fx_cnykrw=None, use_live=None):
     """환율 딕셔너리를 생성한다.
 
     우선순위:
