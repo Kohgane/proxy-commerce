@@ -1182,7 +1182,8 @@ def _plan_age_days(p: Dict) -> Optional[float]:
         return None
 
 
-def _resume_one(up, origin_no: str, switch_to: str = "", want: Optional[Dict] = None) -> Dict:
+def _resume_one(up, origin_no: str, switch_to: str = "", want: Optional[Dict] = None, dry: bool = False) -> Dict:
+    """`dry=True`(감독 12-04 밤 4·5): 판매 재개와 **같은 가지·같은 인자**로 출고지 맞추기 몸통만 만든다 — PUT·상태 바꾸기 0."""
     if switch_to or want:
         # 오너 11-30 21:07·21:11: 국내 출고지 판매중지 줄은 해외 출고지로 맞춘 뒤 켠다(반품·교환지는 그대로)
         #   12-01 감독 1: 출고지 id 하나가 아니라 6칸 — 출고지 맞추기와 같은 함수
@@ -1192,11 +1193,16 @@ def _resume_one(up, origin_no: str, switch_to: str = "", want: Optional[Dict] = 
         if not want:
             return {"ok": False, "raw": "해외 출고지 6칸 기준이 없어요 — 「맞추기 목록 만들기」로 스토어 기준을 먼저 읽어야 해요"}
         if switch_to:
-            sw = _switch_one(up, origin_no, {**want, "shippingAddressId": switch_to}, floor=True)
+            sw = _switch_one(up, origin_no, {**want, "shippingAddressId": switch_to}, floor=True, dry=dry)
         else:
-            sw = _switch_one(up, origin_no, want, floor=True, only_if_sid=str(want.get("shippingAddressId") or ""))
+            sw = _switch_one(up, origin_no, want, floor=True, only_if_sid=str(want.get("shippingAddressId") or ""), dry=dry)
+        if dry:
+            return {"ok": True, "dry": True, "ship": sw}
         if not sw.get("ok"):
-            return {"ok": False, "raw": "출고지 맞추기 실패 — " + str(sw.get("raw") or "")[:380]}
+            return {"ok": False, "raw": "출고지 맞추기 실패 — " + str(sw.get("raw") or "")[:380],
+                    "sent": sw.get("sent") or {}, "naver_full": sw.get("naver_full") or ""}
+    if dry:
+        return {"ok": True, "dry": True, "ship": None}
     res = up._api_request("PUT", f"/v1/products/origin-products/{origin_no}/change-status", data={"statusType": "SALE"})
     if not isinstance(res, dict) or "error" in res:
         return {"ok": False, "raw": str((res or {}).get("error") if isinstance(res, dict) else res)[:400]}
@@ -1240,7 +1246,11 @@ def _run_step(key: str, rec: Dict, deadline: float, *, runner=None, up=None) -> 
             r = {"ok": False, "raw": f"{type(exc).__name__}: {str(exc)[:200]}"}
         cur = run_state(store)                                     # 보내는 사이 눌린 「멈춤」을 덮지 않게 다시 읽고 덧붙인다
         cur.setdefault("done", []).append({"channel_no": t["channel_no"], "name": t["name"], "ok": bool(r.get("ok")), "raw": r.get("raw", ""),
-                                           "skipped": bool(r.get("skipped")), "code": "" if r.get("ok") else reason_code(r.get("raw"))})
+                                           "skipped": bool(r.get("skipped")), "code": "" if r.get("ok") else reason_code(r.get("raw")),
+                                           # 감독 12-04 밤 1: 거부된 줄은 보낸 통관·배송 칸 + 네이버 응답 원문 전체(키·손님 정보 없음)
+                                           **({"origin_no": t.get("origin_no"), "sent": r["sent"], "naver_full": r.get("naver_full", ""),
+                                               "fix_ver": __import__("src.services.ss_ship_switch", fromlist=["x"]).CUSTOMS_FIX_VER}
+                                              if r.get("sent") else {})})
         cur["progress"] = {"n": len(cur["done"]), "total": len(targets), "label": f"판매 재개 {len(cur['done']):,}/{len(targets):,}"}
         cur["heartbeat_at"] = _now()
         # 오너 11-29 감독 2: 헛두드림 막기 — ① 첫 1건이 실패하면 멈춘다 ② 같은 사유 실패가 연속 5건이면 멈춘다(남은 건 안 보냄)

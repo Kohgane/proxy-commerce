@@ -198,7 +198,8 @@ def _go_one(up, t: Dict, want6: Dict) -> Dict:
     if not rs.get("ok"):
         back = (_set_price(up, t["origin_no"], int(pr["before"])) if not pr.get("skipped") else {"ok": True}) if pr.get("before") else {"ok": False}
         return {"ok": False, "raw": "판매 재개 실패 — " + str(rs.get("raw") or "")[:360] + ("" if back.get("ok") else " · 가격 되돌리기도 실패(확인 필요)"),
-                "before_price": pr.get("before"), "price_restored": bool(back.get("ok"))}
+                "before_price": pr.get("before"), "price_restored": bool(back.get("ok")),
+                **({"sent": rs["sent"], "naver_full": rs.get("naver_full", "")} if rs.get("sent") else {})}
     return {"ok": True, "raw": "", "before_price": pr.get("before")}
 
 
@@ -277,7 +278,10 @@ def _step(key: str, rec: Dict, deadline: float, *, up=None) -> Dict:
         cur.setdefault("done", []).append({**{k: t.get(k) for k in ("origin_no", "channel_no", "name", "fit_price", "sale_price")},
                                            "before_price": r.get("before_price") or t.get("before_price") or t.get("sale_price"),
                                            "ok": bool(r.get("ok")), "raw": r.get("raw", ""), "skipped": bool(r.get("skipped")),
-                                           "code": "" if r.get("ok") else SR.reason_code(r.get("raw"))})
+                                           "code": "" if r.get("ok") else SR.reason_code(r.get("raw")),
+                                           **({"sent": r["sent"], "naver_full": r.get("naver_full", ""),
+                                               "fix_ver": __import__("src.services.ss_ship_switch", fromlist=["x"]).CUSTOMS_FIX_VER}
+                                              if r.get("sent") else {})})
         dn = cur["done"]
         halt = ""
         if len(dn) == SR.FIRST_PROBE and not dn[-1]["ok"] and len(targets) > SR.FIRST_PROBE:

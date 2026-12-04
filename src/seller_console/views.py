@@ -5504,7 +5504,18 @@ def admin_smartstore_relist():
                            locked=SR.LOCKED, why=_why, skip_total=len(_skips),
                            on_rows=[x for x in rows if x.get("action") == "on"][:40],
                            skip_rows=_skips[:60],
-                           drops={k: __import__("src.services.row_drop", fromlist=["listing"]).listing(f"{k}:{store}") for k in ("relist", "rereg")})
+                           drops={k: __import__("src.services.row_drop", fromlist=["listing"]).listing(f"{k}:{store}") for k in ("relist", "rereg")},
+                           customs_hold=_customs_hold(store))
+
+
+def _customs_hold(store: str) -> dict:
+    """감독 12-04 밤 6: 관부가세 칸 거부로 멈춘 동안 세 버튼 위 한 줄(수리 판이 올라가면 저절로 사라짐). 읽기 실패면 안 띄움."""
+    try:
+        from src.services import ss_ship_switch as _SW
+        return _SW.customs_hold(store)
+    except Exception as exc:                                     # noqa: BLE001
+        logger.warning("[판매 재개] 관부가세 멈춤 판정 실패: %s", exc)
+        return {"hold": False}
 
 
 @bp.route("/admin/coupang-sale", methods=["GET", "POST"])

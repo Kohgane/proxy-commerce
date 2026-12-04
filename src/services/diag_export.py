@@ -24,7 +24,7 @@ logger = logging.getLogger(__name__)
 
 SNAP_PREFIX = "diag:snap:"
 NAMES = ("restarts", "sources", "relist", "reenrich", "stores", "item", "prevalidate", "jobs", "blacklist", "taobao", "ssaddr",
-         "sscat", "ssprod", "ssship", "ssmodel", "sscan", "relgap", "sscatfix", "ssrereg", "ssimgs", "ssopts", "sssale", "ssrep", "tbsearch", "sstoday", "envready", "ssaudit", "ssshipdry")
+         "sscat", "ssprod", "ssship", "ssmodel", "sscan", "relgap", "sscatfix", "ssrereg", "ssimgs", "ssopts", "sssale", "ssrep", "tbsearch", "sstoday", "envready", "ssaudit", "ssshipdry", "ssfail")
 MAX_BYTES = 400_000
 
 #: 이름째 지우는 칸(대소문자 무시 · 부분 일치) — 주문·배송·개인 연락처
@@ -38,6 +38,99 @@ _PII_RE = [re.compile(p) for p in (r"[\w.+-]+@[\w-]+\.[\w.-]+", r"(?<!\d)01[0167
 
 def _now() -> str:
     return datetime.now(timezone.utc).isoformat(timespec="seconds")
+
+
+#: 칸 대조에서 빼는 큰 칸(상품 내용 · 고시 · 옵션) — 통관·배송 판단과 무관하고 길다
+_FLAT_SKIP = ("optionInfo", "productInfoProvidedNotice", "supplementProductInfo", "seoInfo", "productCertificationInfos",
+              "productAttributes", "detailContent", "images", "customerBenefit", "purchaseReviewInfo", "certificationTargetExcludeContent")
+
+
+def _flat(d, pre: str = "", depth: int = 0, out=None) -> Dict:
+    """몸통 칸을 「detailAttribute.originAreaInfo.importer」 꼴 한 줄로 — 칸 이름은 값으로 내보낸다(개인정보 가림이 칸 이름째 지우지 않게)."""
+    out = {} if out is None else out
+    if isinstance(d, dict) and depth < 4:
+        for k, v in d.items():
+            if k in _FLAT_SKIP:
+                out[f"{pre}{k}"] = "(생략)"
+                continue
+            _flat(v, f"{pre}{k}.", depth + 1, out)
+    else:
+        v = d
+        if isinstance(v, (list, dict)):
+            import json as _j
+            v = _j.dumps(v, ensure_ascii=False, default=str)[:80]
+        out[pre[:-1]] = v if not isinstance(v, str) else v[:80]
+    return out
+
+
+def _ssfail(arg: str) -> Dict:
+    """감독 12-04 밤 1·2 — 판매 재개 「1건 먼저」 관부가세 실패 줄 vs 지금 「판매중 + 해외 출고지」 줄 N개(읽기만 · PUT 0).
+    ① 실패 줄 지금 GET의 detailAttribute·deliveryInfo ② 같은 줄을 재개와 **같은 가지·같은 인자**로 dry(보낼 몸통) ③ 통과 줄 N개 GET.
+    칸마다 한 줄 — 통과 줄 전부에 있는데 보낼 몸통에 없거나 값이 다른 칸에 표시. `arg` = 「store|n」."""
+    from src.services import smartstore_relist as SR, ss_address_audit as A
+    from src.uploaders.naver_uploader import NaverSmartStoreUploader
+    parts = (str(arg or "") + "||").split("|")
+    store = (parts[0] or "gocosmos").strip()
+    n = max(1, min(6, int(parts[1] or 3)))
+    rs = SR.run_state(store)
+    done = rs.get("done") or []
+    bad = next((d for d in reversed(done) if not d.get("ok") and "customsTaxType" in str(d.get("raw") or "")), None)
+    targets = {str(t.get("channel_no")): t for t in rs.get("targets") or []}
+    out = {"store": store, "run": {k: rs.get(k) for k in ("state", "started_at", "finished_at", "halt", "want6_from")},
+           "want6": {SW_LABEL(k): v for k, v in (rs.get("want6") or {}).items()}}
+    up = NaverSmartStoreUploader(account=store)
+    cols, names = {}, []
+    if bad:
+        t = targets.get(str(bad.get("channel_no"))) or {}
+        ono = str(t.get("origin_no") or bad.get("origin_no") or "")
+        out["fail"] = {"channel_no": bad.get("channel_no"), "origin_no": ono, "switch_to": t.get("switch_to") or "",
+                       "raw": str(bad.get("raw") or "")[:400], "naver_full": str(bad.get("naver_full") or "")[:4000]}
+        g = up._api_request("GET", f"/v2/products/origin-products/{ono}")
+        op = (g or {}).get("originProduct") if isinstance(g, dict) else None
+        if isinstance(op, dict):
+            cols["실패 줄 지금"] = _flat({"detailAttribute": op.get("detailAttribute"), "deliveryInfo": op.get("deliveryInfo"),
+                                       "statusType": op.get("statusType")})
+            d = SR._resume_one(up, ono, t.get("switch_to") or "", rs.get("want6") or {}, dry=True)
+            sw = d.get("ship") or {}
+            body_op = ((sw.get("body") or {}).get("originProduct") or {})
+            if body_op:
+                cols["실패 줄 보낼 몸통(dry)"] = _flat({"detailAttribute": body_op.get("detailAttribute"),
+                                                   "deliveryInfo": body_op.get("deliveryInfo"), "statusType": body_op.get("statusType")})
+            out["dry"] = {"unchanged": bool(sw.get("unchanged")), "dry": bool(sw.get("dry")), "raw": str(sw.get("raw") or "")[:200]}
+        else:
+            out["fail_get_error"] = str(g)[:300]
+    else:
+        out["fail"] = None
+    cr = A.census_rows(store)
+    picks = [t for t in cr.get("rows") or [] if t.get("s") == "SALE" and A.ship_scope(t.get("sh"), cr) == "overseas"][:n]
+    for i, t in enumerate(picks, 1):
+        g = up._api_request("GET", f"/v2/products/origin-products/{t['o']}")
+        op = (g or {}).get("originProduct") if isinstance(g, dict) else None
+        if isinstance(op, dict):
+            cols[f"통과{i}"] = _flat({"detailAttribute": op.get("detailAttribute"), "deliveryInfo": op.get("deliveryInfo"),
+                                     "statusType": op.get("statusType")})
+            names.append({"col": f"통과{i}", "channel_no": t.get("c"), "origin_no": t.get("o")})
+    out["pass_rows"] = names
+    fields = sorted({f for c in cols.values() for f in c})
+    passes = [c for k, c in cols.items() if k.startswith("통과")]
+    dry_col = cols.get("실패 줄 보낼 몸통(dry)") or {}
+    table = []
+    for f in fields:
+        pv = [c.get(f, "—") for c in passes]
+        row = {"field": f, **{k: c.get(f, "—") for k, c in cols.items()}}
+        if passes and all(v != "—" for v in pv) and len({str(v) for v in pv}) == 1 and str(dry_col.get(f, "—")) != str(pv[0]):
+            row["flag"] = "통과 줄 전부 같은데 보낼 몸통이 다름"
+        elif passes and all(v != "—" for v in pv) and dry_col and dry_col.get(f, "—") == "—":
+            row["flag"] = "통과 줄에 있고 보낼 몸통에 없음"
+        table.append(row)
+    out["table"] = table
+    out["flags"] = [r for r in table if r.get("flag")]
+    return out
+
+
+def SW_LABEL(k: str) -> str:
+    from src.services import ss_ship_switch as SW
+    return SW.LABEL.get(k, k)
 
 
 def _pii_key(k: str) -> bool:
@@ -832,7 +925,7 @@ def _envready(arg: str) -> Dict:
 
 _BUILDERS = {"restarts": _restarts, "sources": _sources, "relist": _relist, "reenrich": _reenrich, "stores": _stores,
              "item": _item, "prevalidate": _prevalidate, "jobs": _jobs, "blacklist": _blacklist_diag, "taobao": _taobao_diag,
-             "ssaddr": _ssaddr, "sscat": _sscat, "ssprod": _ssprod, "ssship": _ssship, "ssshipdry": _ssshipdry, "ssmodel": _ssmodel, "sscan": _sscan, "relgap": _relgap, "sscatfix": _sscatfix, "ssrereg": _ssrereg, "ssimgs": _ssimgs, "ssopts": _ssopts,
+             "ssaddr": _ssaddr, "sscat": _sscat, "ssprod": _ssprod, "ssship": _ssship, "ssshipdry": _ssshipdry, "ssfail": _ssfail, "ssmodel": _ssmodel, "sscan": _sscan, "relgap": _relgap, "sscatfix": _sscatfix, "ssrereg": _ssrereg, "ssimgs": _ssimgs, "ssopts": _ssopts,
              "sssale": _sssale, "ssrep": _ssrep, "tbsearch": _tbsearch, "sstoday": _sstoday, "envready": _envready, "ssaudit": _ssaudit}
 
 
