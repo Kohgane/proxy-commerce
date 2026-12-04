@@ -1,0 +1,15 @@
+{% extends "public/_public_base.html" %}
+{% block title %}Contact{% endblock %}{% block page_title %}Contact{% endblock %}
+{% block page %}
+{% set _si = site_info or {} %}
+<div class="kick">Contact</div>
+<h1>Contact</h1>
+<p class="lead">For questions about the service, partnerships, account deletion or requests to access your personal information, write to us below. We do not use a contact form, to keep spam out.</p>
+<div class="pub-card" data-role="contact-card">
+  {% if _si.email %}<p data-role="contact-email"><strong>Email</strong><br><a href="mailto:{{ _si.email }}">{{ _si.email }}</a></p>{% endif %}
+  {% if _si.telegram %}<p data-role="contact-telegram"><strong>Telegram</strong><br><a href="{{ _si.telegram }}" rel="noopener">{{ _si.telegram|replace('https://', '') }}</a></p>{% endif %}
+  {% if not _si.email and not _si.telegram %}<p data-role="contact-none">We are setting up our contact channels. Until then, please log in and use Help in the console.</p>{% endif %}
+  <p class="meta" style="margin:0">Operator: {{ _si.name }} · Representative {{ _si.ceo }} · Business registration no. {{ _si.reg_no }} (Republic of Korea)</p>
+</div>
+<p class="meta">How we handle your information: <a href="/privacy?lang=en">Privacy Policy</a>.</p>
+{% endblock %}
