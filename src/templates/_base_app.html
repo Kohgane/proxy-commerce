@@ -1,6 +1,6 @@
 <!doctype html>
 {# 공통 베이스 템플릿 #}
-<html lang="ko"{% if is_app %} class="kgp-app"{% endif %}>
+<html lang="{{ page_lang|default('ko', true) }}"{% if is_app %} class="kgp-app"{% endif %}>
 <head>
   {% set _brand_name = brand_name|default('gogabridj', true) %}
   <meta charset="utf-8">

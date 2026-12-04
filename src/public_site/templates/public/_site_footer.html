@@ -1,16 +1,18 @@
 {# L1 공통 푸터 — 랜딩·공개 페이지·셀러 콘솔. env가 빈 칸은 숨긴다(플레이스홀더·env 이름 노출 0). foot_dark=True면 먹 배경용. #}
 {% set _si = site_info or {} %}
+{% set _fe = (page_lang|default('ko', true)) == 'en' %}{# 감독 12-04 저녁 8: 영어판 페이지(/privacy·/contact ?lang=en) 푸터 낱말 #}
 <div class="site-foot{{ ' is-dark' if foot_dark else '' }}" data-role="site-footer">
   {% if foot_links is not defined or foot_links %}<nav class="site-foot-links" aria-label="서비스 정보">
-    {% if not is_app %}<a href="/pricing">플랜</a>{% endif %}<a href="/terms">이용약관</a><a href="/privacy"><strong>개인정보처리방침</strong></a><a href="/contact">문의</a>
+    {% if _fe %}{% if not is_app %}<a href="/pricing">Plans</a>{% endif %}<a href="/terms">Terms (Korean)</a><a href="/privacy?lang=en"><strong>Privacy Policy</strong></a><a href="/contact?lang=en">Contact</a>
+    {% else %}{% if not is_app %}<a href="/pricing">플랜</a>{% endif %}<a href="/terms">이용약관</a><a href="/privacy"><strong>개인정보처리방침</strong></a><a href="/contact">문의</a>{% endif %}
   </nav>{% endif %}
   <p class="site-foot-biz">
-    <span>상호 {{ _si.name }}</span><span>대표 {{ _si.ceo }}</span><span data-role="biz-reg-no">사업자등록번호 {{ _si.reg_no }}</span>
-    {% if _si.mailorder_no %}<span data-role="biz-mailorder">통신판매업신고번호 {{ _si.mailorder_no }}</span>{% endif %}
-    {% if _si.address %}<span data-role="biz-address">주소 {{ _si.address }}</span>{% endif %}
-    {% if _si.email %}<span data-role="biz-email">문의 <a href="mailto:{{ _si.email }}">{{ _si.email }}</a></span>{% endif %}
+    <span>{{ 'Business name' if _fe else '상호' }} {{ _si.name }}</span><span>{{ 'Representative' if _fe else '대표' }} {{ _si.ceo }}</span><span data-role="biz-reg-no">{{ 'Business registration no.' if _fe else '사업자등록번호' }} {{ _si.reg_no }}</span>
+    {% if _si.mailorder_no %}<span data-role="biz-mailorder">{{ 'Mail-order business no.' if _fe else '통신판매업신고번호' }} {{ _si.mailorder_no }}</span>{% endif %}
+    {% if _si.address %}<span data-role="biz-address">{{ 'Address' if _fe else '주소' }} {{ _si.address }}</span>{% endif %}
+    {% if _si.email %}<span data-role="biz-email">{{ 'Contact' if _fe else '문의' }} <a href="mailto:{{ _si.email }}">{{ _si.email }}</a></span>{% endif %}
   </p>
-  <p class="site-foot-ver" data-role="legal-version">{{ _si.legal_label }}</p>
+  <p class="site-foot-ver" data-role="legal-version">{% if _fe %}Terms and Privacy Policy {{ _si.legal_version }} (effective {{ _si.effective_date }}){% else %}{{ _si.legal_label }}{% endif %}</p>
 </div>
 <style>
   .site-foot { font-size: var(--caption, 13px); line-height: 1.7; color: var(--text-muted); padding: var(--space-3, 24px) 0; }

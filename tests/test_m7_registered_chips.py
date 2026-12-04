@@ -68,7 +68,9 @@ def test_chip_labels_tones_and_backfill():
     assert recs[-1]["product_id"] == "321"                                   # 옛 기록 — 주소에서 번호(소급)
 
 
-def test_list_rows_render_chips_without_asking_markets():
+def test_list_rows_render_chips_without_asking_markets(monkeypatch):
+    from src.seller_console import views as _V
+    monkeypatch.setattr(_V, "_shared_markets", lambda: True)         # 계정 자리 이름(고가네…)은 공유 사용자 화면(오너 12-04 저녁)
     iid = _item("m7-own", UPLOADED)
     none = _item("m7-own", None, title="아직 안 올린 상품")
     h = _client("m7-own").get("/seller/collect/history?days=90").get_data(as_text=True)

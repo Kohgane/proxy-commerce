@@ -6,7 +6,7 @@
 """
 from __future__ import annotations
 
-from flask import Blueprint, render_template
+from flask import Blueprint, render_template, request
 
 from . import site_info
 
@@ -43,11 +43,25 @@ def terms():
     return render_template("public/terms.html", page="terms")
 
 
+def page_lang() -> str:
+    """감독 12-04 저녁 8(출시 174개국): /privacy · /contact 영어판 — `?lang=en|ko`가 먼저, 없으면 언어 쿠키(`kgp_lang`), 기본 한국어(정본)."""
+    q = str(request.args.get("lang") or "").strip().lower()
+    if q in ("en", "ko"):
+        return q
+    return "en" if str(request.cookies.get("kgp_lang") or "").strip().lower() == "en" else "ko"
+
+
+def _bilingual(name: str, page: str):
+    lang = page_lang()
+    tpl = f"public/{name}_en.html" if lang == "en" else f"public/{name}.html"
+    return render_template(tpl, page=page, page_lang=lang, lang_switch=True)
+
+
 @bp.get("/privacy")
 def privacy():
-    return render_template("public/privacy.html", page="privacy")
+    return _bilingual("privacy", "privacy")
 
 
 @bp.get("/contact")
 def contact():
-    return render_template("public/contact.html", page="contact")
+    return _bilingual("contact", "contact")

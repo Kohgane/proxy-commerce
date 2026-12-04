@@ -62,7 +62,7 @@
           </tr>
         </thead>
         <tbody>
-          {% set _mp = {"coupang":"쿠팡","smartstore":"스마트스토어","11st":"11번가","kohganemultishop":"코가네멀티샵","shopify":"Shopify"} %}
+          {% set _mp = {"coupang":"쿠팡","smartstore":"스마트스토어","11st":"11번가","kohganemultishop":woo_label(),"shopify":"Shopify"} %}
           {% for r in summary.rows %}
           <tr>
             <td><span class="pc-badge pc-badge-muted">{{ _mp.get(r.marketplace, r.marketplace or '-') }}</span></td>

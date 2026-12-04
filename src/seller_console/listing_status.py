@@ -77,14 +77,50 @@ BADGE_SLOTS = (("coupang:gogane", ("coupang:gogane", "coupang")), ("coupang:wooj
 _SLOT_OF = {m: slot for slot, ms in BADGE_SLOTS for m in ms}
 
 
+def show_account_names() -> bool:
+    """오너 12-04 저녁: 계정 자리 이름(고가네·우주대행·셰고가·고코스모스 · 코가네멀티샵)은 **공유 사용자(오너·가족)에게만**.
+    공개 가입자 화면엔 마켓 이름(쿠팡·스마트스토어·WooCommerce)만 — 시험 계정 스크린샷에 오너 가게 이름이 찍혔다.
+    요청 밖(배치·텔레그램 요약 = 오너 운영)은 예전대로 계정 이름. 판정이 깨지면 닫는다(이름을 숨긴다)."""
+    try:
+        from flask import has_request_context
+        if not has_request_context():
+            return True
+        from .market_pick import session_is_shared
+        return bool(session_is_shared())
+    except Exception:
+        return False
+
+
+def account_name(market: str) -> str:
+    """등록 기록 한 줄의 이름 — 공유 사용자 = 계정 자리 이름 · 그 밖 = 마켓 이름(쿠팡·스마트스토어…)."""
+    m = str(market or "")
+    s = slot_of(m)
+    if s and show_account_names():
+        return BADGE_NAMES[s]
+    base = m.split(":")[0]
+    return BADGE_NAMES.get(base) or chip_label(base)
+
+
+def woo_label() -> str:
+    """WooCommerce 타일·표 이름 — 오너 자사몰 이름(코가네멀티샵)은 공유 사용자에게만."""
+    return "코가네멀티샵" if show_account_names() else "WooCommerce"
+
+
 def slot_of(market: str) -> str:
     """등록 기록의 마켓 코드 → 고정 자리(고가네·우주대행·셰고가·고코스모스). 자리 밖이면 ""."""
     return _SLOT_OF.get(str(market or ""), "")
 
 
-def badge_slots(extra: dict) -> List[Dict]:
+def badge_slots(extra: dict, fixed: bool = True) -> List[Dict]:
     """Y12-C — 목록 한 줄 뱃지: 고·우·셰·코 네 자리(빈 자리는 `empty`) + 자리 밖 마켓(11번가·멀티샵 등)은 뒤에.
-    자리마다 가장 최근 등록 하나 · 같은 자리에 2건 이상이면 `dup_count`(옛 `coupang`과 `coupang:gogane`도 같은 자리)."""
+    자리마다 가장 최근 등록 하나 · 같은 자리에 2건 이상이면 `dup_count`(옛 `coupang`과 `coupang:gogane`도 같은 자리).
+    12-04 저녁 감독 1a: 네 자리는 오너 서버 공유 계정 이름 — `fixed=False`(공개 가입자)면 자리 없이 **등록한 마켓만**, 이름은 마켓 이름."""
+    if not fixed:
+        out = []
+        for r in chips(extra):
+            base = str(r["market"]).split(":")[0]
+            out.append(dict(r, name=BADGE_NAMES.get(base, r.get("label") or base), short=BADGE_SHORT.get(base, "")))
+        return out
     by: Dict[str, List[Dict]] = {}
     extra_chips: List[Dict] = []
     for r in chips(extra):

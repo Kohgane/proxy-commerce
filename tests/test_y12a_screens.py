@@ -229,6 +229,8 @@ def history_clock(monkeypatch):
 
 def test_list_row_one_line_badges_and_time(monkeypatch, history_clock):
     monkeypatch.setattr(MS, "query", lambda *a, **k: pytest.fail("목록 렌더가 마켓에 물었다"))
+    from src.seller_console import views as _V
+    monkeypatch.setattr(_V, "_shared_markets", lambda: True)         # 계정 자리 뱃지 고·우·셰·코 = 공유 사용자 화면(오너 12-04 저녁)
     uid = "u-y12a-row"
     iid = _seed(uid, UP4)
     html = _client(uid).get("/seller/collect/history?days=365").get_data(as_text=True)

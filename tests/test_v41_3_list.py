@@ -65,7 +65,9 @@ def test_when_column_short_word_only():
     assert '" · "' in _rule(".ch-c-when .ch-when-text::before")
 
 
-def test_rows_render_hooks(client):
+def test_rows_render_hooks(client, monkeypatch):
+    from src.seller_console import views as _V
+    monkeypatch.setattr(_V, "_shared_markets", lambda: True)          # 고·우·셰·코 자리 = 공유 사용자 화면(12-04 저녁 1a)
     _seed()
     html = client.get("/seller/collect/history").get_data(as_text=True)
     assert 'class="ch-thumb ch-thumb-lg"' in html

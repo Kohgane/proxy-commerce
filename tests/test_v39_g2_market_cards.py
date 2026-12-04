@@ -41,4 +41,4 @@ def test_card_has_checkbox_name_badge():
     assert "market-upload-check" in PREVIEW
     assert "market-name" in PREVIEW
     assert "market-badge" in PREVIEW
-    assert "스마트스토어" in PREVIEW and "코가네멀티샵" in PREVIEW
+    assert "스마트스토어" in PREVIEW and "woo_label()" in PREVIEW      # WooCommerce 이름 = 보는 사람마다(오너 12-04 저녁)

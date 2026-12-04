@@ -108,24 +108,53 @@
 > How to test: 1) Sign in. 2) Open Safari, go to any product page (e.g. an Amazon product), tap Share → gogabridj → "담았어요" appears. 3) In the app, open 수집한 상품 to see the item. Marketplace listing requires the seller's own marketplace API keys, so the test account has none connected; the listing screen will show that state honestly.
 > Sign in with Apple is available on the login screen.
 
-### 스크린샷 찍을 화면(6.7형 · 6.5형 각 5장 — 오너가 실기기에서 또는 CC가 시뮬레이터 캡처로)
-1. 대시보드 첫 화면(「오늘 할 일」 · 상품 현황)
-2. 사파리 공유 시트에 「고가브릿지」가 보이는 장면 → 「담았어요」
-3. 수집한 상품 목록(썸네일 줄)
-4. 상품 편집 드로어(사진 · 옵션 · 가격)
-5. 알림 화면(반려·주문 알림 예 — 실제 데이터 아닌 시험 계정 것)
+### 스크린샷 — 12-04 저녁 다시 찍음(`docs/appstore/screens/` · 6.7형 1290×2796 · 6.5형 1242×2688)
 
-**12-04 오후 찍어 둔 것(`docs/appstore/screens/` · 시험 계정 자료 · 6.7형 1290×2796 · 6.5형 1242×2688):**
+12-04 오후 4장은 대시보드 「마켓별 현황」에 오너 가게 이름(고가네·우주대행·셰고가·고코스모스)이 찍혀 못 씀 → `screens/superseded_1204pm/`로 옮김.
+**원인(한 줄):** 대시보드 「마켓별 현황」 칸과 목록 뱃지 자리(고·우·셰·코)가 오너 서버 공유 계정 4개로 **고정**돼 로그인한 누구에게나 그려졌고, 연결 점도 오너 서버 키로 판정됐다 — 새로 가입한 남의 계정에도 떴다(버그, 고침).
 
-| # | 화면 | 6.7형 | 6.5형 | 비고 |
+시험 계정 자료(공유 아닌 가입자 화면): 상품 6개(실사 사진 · 한국어 제목 · 원문 제목 · 값) · 마켓 「내 스토어」 쿠팡·스마트스토어(시험 키) · 판매중 3·2 · 승인대기 1·1 · 소싱처 주소는 `shop.example.com` · 손님·주문 없음.
+상단 상태 막대 자리(6.7형 54pt · 6.5형 44pt)에 9:41·신호·와이파이·배터리.
+
+| # | 화면 | 6.7형 | 6.5형 | 보이는 것 |
 |---|---|---|---|---|
-| 1 | 대시보드 첫 화면 | `appstore-6.7-1-dashboard.png` | `appstore-6.5-1-dashboard.png` | |
-| 2 | 사파리 공유 시트 → 「담았어요」 | — | — | **오너 몫** — 공유 시트는 iOS 화면이라 웹 캡처로 못 찍음(실기기 · 시뮬레이터) |
-| 3 | 수집한 상품 목록 | `appstore-6.7-3-collected.png` | `appstore-6.5-3-collected.png` | |
-| 4 | 상품 편집 드로어 | `appstore-6.7-4-edit.png` | `appstore-6.5-4-edit.png` | |
-| 5 | 알림 | `appstore-6.7-5-notifications.png` | `appstore-6.5-5-notifications.png` | 앱에 알림 「받은 함」 화면이 없어 **알림 설정** 화면 — 받은 알림 목록 장면이 필요하면 실기기 알림 센터 캡처(오너 몫) |
+| 1 | 대시보드 | `appstore-6.7-1-dashboard.png` | `appstore-6.5-1-dashboard.png` | 수집 6 · 등록 완료 5 · 미등록 1 · 마켓별 현황 「내 스토어」 쿠팡 판매중 3 · 스마트스토어 판매중 2 |
+| 2 | 수집한 상품 | `appstore-6.7-2-collected.png` | `appstore-6.5-2-collected.png` | 상품 6 · 사진 썸네일 · 쿠/스 뱃지 |
+| 3 | 편집(썸네일 탭) | `appstore-6.7-3-edit-photos.png` | `appstore-6.5-3-edit-photos.png` | 대표 사진 · 마켓 등록본 「내 스토어」 승인완료/판매대기 |
+| 4 | 번역 전후 | `appstore-6.7-4-translate.png` | `appstore-6.5-4-translate.png` | 제목 「빈티지 가죽 브리프케이스 그레이」 · 원문 「ヴィンテージ レザー ブリーフケース グレー」 · 영문 상품명 |
 
-정직 메모: 위 4장은 앱 웹 화면을 그 크기 브라우저로 찍은 것(상단 상태 막대 없음). 애플은 앱 화면이면 받지만, 실기기 캡처로 바꾸면 더 자연스럽다.
+정직 메모: 대시보드 맨 위 「0건 — 오늘은 손댈 게 없어요」는 시험 계정에 손댈 게 없어서 그대로 둠(반려 같은 가짜 할 일을 만들지 않음). 숫자 칸(6·5·3·2)은 같은 화면에 있다.
+사파리 공유 시트 장면은 iOS 화면이라 웹 캡처로 못 찍는다 — 넣고 싶으면 실기기 캡처(오너 몫, 선택).
+
+#### 장마다 노출 확인(가게 이름 · 손님 정보 · 소싱처 주소)
+
+확인 방법: 찍을 때 그 화면의 **보이는 글자 전부**(`innerText`)와 **마크업**(스크립트·주석 밖)을 저장해 찾음 — 가게 이름 10개 낱말(고가네·우주대행·셰고가·고코스모스·코가네·kohgane·gogane·woojoo·chezgoga·gocosmos) · 전화번호 꼴 · 이메일 꼴 · `http` 주소.
+
+| 장 | 가게 이름(보이는 글자) | 손님 정보(전화·이메일·이름) | 소싱처 주소(보이는 글자) | 마크업에만 있는 것 |
+|---|---|---|---|---|
+| 6.7-1 대시보드 | 0 | 0 | 0 | 바닥글 「상호 고가네」(사업자 표기 · 앱 화면에선 숨김 · 화면 밖) |
+| 6.7-2 수집한 상품 | 0 | 0 | 0 | 같음 · 상품 링크 `shop.example.com`(href, 안 보임) |
+| 6.7-3 편집(사진) | 0 | 0 | 0 | 같음 |
+| 6.7-4 번역 전후 | 0 | 0 | 0 | 같음 |
+| 6.5-1~4 | 0 | 0 | 0 | 6.7형과 같음 |
+
+같은 유형으로 함께 고친 곳(공개 가입자 화면 — before/after `docs/screens/v1204e/`): 대시보드 「최근 동작」 「고가네 등록 · 고가네 상태 조회」 → 「쿠팡 …」 · 목록 뱃지 고·우·셰·코 빈 자리 → 쿠·스 · 등록 창·가격·정산·등록 결과 「코가네멀티샵」 → 「WooCommerce」. 오너·가족(공유 사용자)과 배치·요약은 예전 이름 그대로.
+
+### 빌드 104로 심사 가도 되나 (#1087 「앱 애플 로그인」)
+
+- 빌드 104 = 볼트 `gogabridj-testflight` 4회차(빌드 번호 = 100 + 회차) · 2026-11-25 23:27Z(11-26 08:27 KST) · 볼트 커밋 `e4775d8` 사본(`apps/gogabridj-ios`).
+- #1087이 `mobile/ios`를 건드림: **1줄** — `App/GogabridjApp.swift` `oauthProvider` 목록에 `"apple"` 추가. 빌드 104 사본엔 이 줄이 **없다**(그 뒤 사본 갱신 0 · 다른 파일 차이 0).
+- 104에서 그 줄이 없으면: 로그인 화면 「애플로 계속하기」가 시스템 로그인 창(ASWebAuthenticationSession) 대신 **앱 웹뷰 안에서** 애플 웹 로그인으로 넘어간다. 서버 세션 쿠키가 운영에서 `SameSite=None`이라 웹뷰 안 form_post 복귀는 될 것으로 보이나 **실기기로 확인 안 됨**.
+- 엔타이틀먼트·프로파일: 앱은 애플 웹 로그인(서비스 ID)만 쓰고 `com.apple.developer.applesignin`을 넣지 않는다 → 앱 ID에 Sign in with Apple을 켠 뒤 프로파일을 새로 만들 **필요 없음**.
+- 판정: **새 빌드(105)를 권함** — 심사관이 애플 로그인을 누를 가능성이 높고, 104는 그 길이 다른 로그인(구글·카카오·네이버)과 다르게 웹뷰 안에서 돈다. 올리는 법: 볼트 `apps/gogabridj-ios`를 `mobile/ios`로 맞춰 푸시하면 워크플로가 105로 TestFlight에 올린다(이번엔 안 올림 — 감독 판단 뒤).
+
+### 심사 4.2(웹을 감싼 앱) 대비 — 심사 메모에 넣을 영어
+
+> Beyond the web console, the app uses native iOS features: a Share Extension sends a product link from Safari or any shopping app straight into the seller's collection list (links are held in the Keychain when offline and resent when the app opens), and a clipboard prompt offers to collect a product link the seller has just copied.
+> Push notifications (APNs) tell the seller when a marketplace listing, a pre-listing check or a collection job has finished, and product photos can be taken with the camera or picked from the photo library in the product editor.
+> Google, Kakao, Naver and Apple sign-in run in the system authentication sheet (ASWebAuthenticationSession), and the session is shared with the Share Extension through the Keychain.
+
+(셋째 줄의 Apple은 빌드 105부터 사실 — 104로 내면 셋째 줄에서 「and Apple」을 뺀다.)
 
 ---
 

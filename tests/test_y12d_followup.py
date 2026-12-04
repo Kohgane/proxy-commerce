@@ -186,6 +186,8 @@ def test_test_accounts_out_of_unscoped_totals_but_visible_to_themselves():
 
 def test_market_cell_links_to_its_products(monkeypatch):
     """Y12-D 5 — 「고가네 승인대기 1」 칸을 누르면 그 상품만. 표와 같은 판정(`_bucket`)."""
+    from src.seller_console import views as _V
+    monkeypatch.setattr(_V, "_shared_markets", lambda: True)         # 계정 칸 4개 = 공유 사용자 화면(오너 12-04 저녁)
     wait = {"uploaded": [{"market": "coupang:gogane", "product_id": "1", "review": {"state": "pending"}}]}
     sold = {"uploaded": [{"market": "coupang:gogane", "product_id": "2", "review": {"state": "approved"}},
                          {"market": "smartstore:gocosmos", "product_id": "3"}]}

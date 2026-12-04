@@ -107,11 +107,13 @@ PLEATS = "플리츠 미니멀 여성 여름 세트, 디자인 감각이 돋보�
 
 
 @pytest.mark.skipif(not chromium_hits(), reason="Playwright/chromium 미설치")
-def test_pleats_row_390_badge_is_she_and_title_cut_is_not_se():
+def test_pleats_row_390_badge_is_she_and_title_cut_is_not_se(monkeypatch):
     """운영 ae9cee70 모양(제목 「…여름 세트」 · 고·우·셰·코 4계정 등록). 390px에서 제목 말줄임이 「세」로 끊겨 뱃지 옆에 붙는지 ·
     뱃지 약자가 「셰」인지. 실측: 말줄임은 「플리츠 미니…」(세 아님) · 약자 셰 — 글자 잘림 아님(닫음)."""
     from pathlib import Path
     from playwright.sync_api import sync_playwright
+    from src.seller_console import views as _V
+    monkeypatch.setattr(_V, "_shared_markets", lambda: True)         # 고·우·셰·코 자리 뱃지 = 공유 사용자 화면(오너 12-04 저녁)
     up = [{"market": "coupang", "product_id": "16401838524", "at": "2026-10-02T03:00:00+00:00", "review": {"state": "approved"}},
           {"market": "coupang:woojoo", "account": "woojoo", "product_id": "1", "at": "2026-10-09T03:00:00+00:00",
            "review": {"state": "approved"}},
