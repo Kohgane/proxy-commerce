@@ -19,11 +19,14 @@ def privacy_txt():
     content = (
         f"개인정보처리방침 / Privacy Policy ({si['legal_version']})\n"
         f"시행일: {si['effective_date']}\n\n"
-        f"처리 항목: 이메일, 로그인 제공자 식별값, 접속 IP, 마켓 API 키(암호화 저장), 상품 데이터,\n"
-        f"  주문 처리 시 구매자 정보 조회(원본 미저장, 일부 가린 값만 보관)\n"
+        f"처리 항목: 이메일, 로그인 제공자 식별값, 이름·프로필 사진(소셜 로그인), 비밀번호 암호값·패스키 공개키, 앱 알림 기기 토큰,\n"
+        f"  접속 기록(IP·브라우저/기기 정보), 마켓 API 키(암호화 저장), 상품 데이터·올린 사진, 소싱 검색어, 기능 사용 횟수, 텔레그램 chat_id,\n"
+        f"  주문 처리 시 구매자 정보 조회(마켓 원본 미저장, 일부 가린 값만 보관), 셀러가 입력한 고객 통관 정보, 구매대행 주문 이메일\n"
+        f"분석·광고·크래시 수집 도구 없음 · 추적 없음\n"
         f"보유 기간: 해지 후 30일 안에 파기(마켓 API 키는 삭제·해지 즉시)\n"
-        f"처리 위탁·제3자: 연동 마켓 API, 네이버 파파고, DeepL, Azure, OpenAI, 텐센트 클라우드, Cloudinary, 온바운드, Render, Supabase\n"
-        f"국외 이전: Render(싱가포르), 텐센트 클라우드·온바운드(중국)\n"
+        f"처리 위탁·제3자: 연동 마켓 API, 소셜 로그인(구글·카카오·네이버·애플), Apple APNs, MyMemory, 네이버 파파고, DeepL, Azure, OpenAI, Anthropic,\n"
+        f"  텐센트 클라우드, Cloudinary, 온바운드, 네이버 쇼핑 검색, Resend, Telegram, Render, Supabase\n"
+        f"국외 이전: Render·Supabase(싱가포르), 텐센트 클라우드·온바운드(중국), OpenAI·Anthropic·Cloudinary·Resend·Apple(미국 등), DeepL·MyMemory(독일·이탈리아 등)\n"
         f"개인정보 보호책임자: {si['privacy_officer']}{(' <' + si['email'] + '>') if si['email'] else ''}\n"
         f"전문: /privacy\n"
     )
