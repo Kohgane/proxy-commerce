@@ -70,10 +70,37 @@
 ### 연령 등급 설문 답(전부 「없음」 → 4+)
 만화·실사 폭력 없음 · 성적 콘텐츠 없음 · 욕설 없음 · 약물·음주·흡연 없음 · 공포 없음 · 도박 없음(모의 도박 포함) · 의료 정보 없음 · **제한 없는 웹 접근: 아니오**(앱은 우리 사이트만 열고, 바깥 링크는 사파리로 보냄 — `GogabridjApp.swift` 링크 처리) · 사용자 생성 콘텐츠 공개 공유 없음.
 
-### 앱 개인정보(App Privacy) 답
-- 수집함: **연락처 정보 — 이메일**(로그인 · 계정과 연결 · 추적 아님) · **식별자 — 사용자 ID**(계정과 연결) · **진단 — 크래시 없음**(수집 안 함).
-- 광고·추적: 하지 않음(ATT 창 없음).
-- 사진·카메라·마이크: 사용자가 고른 것만 올림(기기 밖으로 보낼 때만 · 권한 문구는 project.yml에 한국어로 있음).
+### 앱 개인정보(App Privacy) 답 — 12-04 코드·DB 전수로 확정(감독이 이 표대로 App Store Connect에 넣음 · 게시 전 오너 확인)
+
+**전제(코드로 확인):** 아이폰 앱(`mobile/ios`)은 셀러 콘솔 웹(`/seller/m`)을 감싼 셸 + 공유 확장이다. 외부 SDK 0개(`project.yml`에 패키지 없음 — 분석·광고·크래시 도구 없음). 앱 안에서 보이는 웹 화면이 모으는 것도 「앱이 수집」으로 본다. 결제는 지금 없음(요금제 「준비 중」 · 앱 안에선 요금제 링크 숨김 `is_app`).
+**추적(Tracking): 전부 「아니요」** — IDFA·ATT 없음 · 다른 회사 데이터와 엮지 않음 · 데이터 브로커 없음. **용도: 전부 「앱 기능」**(분석·광고·개인화 마케팅 용도 없음).
+
+| # | 애플 분류 › 유형 | 우리 데이터 | 용도 | 계정과 연결 | 추적 | 근거(파일·테이블) |
+|---|---|---|---|---|---|---|
+| 1 | 연락처 정보 › 이메일 주소 | 가입·로그인 이메일(소셜 로그인 제공자가 준 이메일 포함) · 확인/재설정 메일 받는 곳 | 앱 기능 | 예 | 아니요 | `user_identities.email` · `password_accounts.email` · 메일 발송 Resend(`api.resend.com`) |
+| 2 | 연락처 정보 › 이름 | 소셜 로그인 표시 이름(구글 name · 카카오 nickname · 네이버 name · 애플 name) | 앱 기능 | 예 | 아니요 | `user_identities.display_name` · `src/auth/providers/{google,kakao,naver,apple}.py` |
+| 3 | 연락처 정보 › 이름 · 전화번호 · 물리적 주소 | **셀러의 고객** 정보 — 주문 구매자 이름·전화·주소(가린 값만 저장) · 「통관고유부호」 화면에 셀러가 입력한 고객 이름·전화(원값) · 구매대행 주문 고객 이메일 | 앱 기능 | 예(그 셀러 계정 아래) | 아니요 | `orders.buyer_*_masked` · `pccc_store`(`name·phone·pccc`) · `proxy_orders.email` |
+| 4 | 식별자 › 사용자 ID | 계정 ID(`user_id`) · 소셜 로그인 제공자 식별값 · 텔레그램 chat_id(봇 연결한 셀러만) | 앱 기능 | 예 | 아니요 | `user_identities` · `password_accounts.user_id` · `telegram_links.chat_id` |
+| 5 | 식별자 › 기기 ID | 아이폰 알림 기기 토큰(APNs) | 앱 기능 | 예 | 아니요 | 앱 `GogabridjApp.swift` `sharePushToken` → `POST /api/push/apns/register` → `src/notifications/apns.py`(`app_state` 사용자별) |
+| 6 | 사용자 콘텐츠 › 사진 또는 비디오 | 셀러가 앨범·카메라로 고른 상품 사진 | 앱 기능 | 예 | 아니요 | `views.py` 사진 올리기(`request.files["photos"]`) → `image_pipeline.upload_bytes`(Cloudinary) |
+| 7 | 사용자 콘텐츠 › 기타 사용자 콘텐츠 | 담은 상품 자료(링크·제목·가격·옵션·상세·사진 주소) · 공유 시트로 보낸 글/링크/제목 · 「담기」를 누른 클립보드 링크 | 앱 기능 | 예 | 아니요 | `collect_history`(user_id) · 공유 확장 `ShareViewController.swift` → `POST /seller/collect/share` · 클립보드는 `detectPatterns`로 링크인지만 보고 「담기」 때 읽음 |
+| 8 | 검색 기록 | 소싱 검색어(네이버 쇼핑 검색에 보냄 · 요청 기록에 남음) · 저장한 소싱 키워드(Watch) | 앱 기능 | **아니요**(검색어·Watch 모두 사용자 ID 없이 저장 — Watch 저장소에 셀러 칸 없음) | 아니요 | `sourcing/naver_shopping.search_domestic` · `sourcing/pipeline.get_watch_store().add`(platform·keyword·가격대만) |
+| 9 | 사용 데이터 › 제품 상호 작용 | 기능 사용 횟수(번역·사전검증 무료 한도) | 앱 기능 | 예 | 아니요 | `usage_meter.py`(`usage:*` 셀러·월별) |
+| 10 | 진단 › 기타 진단 데이터 | 요청 기록(IP·User-Agent·요청 경로·상태·응답 시간 — 쿠키·키·토큰은 가림) | 앱 기능(오류 확인·보안) | **아니요**(사용자 ID 안 남김) | 아니요 | `src/middleware/request_logger.py`(`remote_addr`·`request_headers` 가림 → 호스팅 로그) |
+| 11 | 기타 데이터 | 마켓 API 키(암호문) · 개인 API 토큰(해시) · 비밀번호(해시) · 패스키 공개키 | 앱 기능 | 예 | 아니요 | `market_links.enc_blob` · `user_tokens` · `password_accounts.password_hash` · `passkey_store` |
+
+**신고 안 함(수집하지 않음 · 근거):**
+- 위치(정밀·대략) — 위치 권한·API 없음. IP로 위치를 뽑지 않음.
+- 연락처(주소록) · 건강·피트니스 · 금융 정보 · 민감 정보 · 메시지(이메일·SMS 본문) · 오디오 · 게임 플레이 — 해당 코드 없음. (마이크 권한 문구는 웹 영상 올리기 대비 · 녹음 저장 없음)
+- 구매 항목 › 구매 내역 — 앱 안 결제 없음(요금제 「준비 중」 · 앱에선 링크 숨김).
+- 진단 › 크래시 데이터 · 성능 데이터 — 크래시·성능 수집 SDK 없음.
+- 광고 데이터 · 기기 광고 식별자(IDFA) — 없음(ATT 창 없음).
+- 브라우징 기록 — 다른 사이트 방문 기록을 모으지 않음(공유로 보낸 링크 1개만 = 7번).
+
+**App Store Connect에 넣는 순서:** 「데이터를 수집합니까」 예 → 위 11줄의 유형 체크(연락처 정보: 이메일·이름·전화번호·물리적 주소 / 식별자: 사용자 ID·기기 ID / 사용자 콘텐츠: 사진 또는 비디오·기타 사용자 콘텐츠 / 검색 기록 / 사용 데이터: 제품 상호 작용 / 진단: 기타 진단 데이터 / 기타 데이터) → 각 유형 용도 「앱 기능」만 → 「사용자 신원과 연결」 = 8번(검색 기록)·10번(진단)은 아니요 · 나머지 예 → 「추적에 사용」 전부 아니요.
+**감독·오너 판단 1곳:** 3번(셀러의 고객 정보)을 「연락처 정보」로 신고하면 스토어 라벨에 「이름·전화번호·주소」가 뜬다 — 앱 사용자 본인 것이 아니라 셀러가 처리하는 고객 정보지만, 애플은 앱이 모으는 다른 사람 정보도 신고하라고 해서 **신고 권장**(빼면 과소 신고).
+- 계정 삭제: 앱 안 `/seller/me/delete`(심사 5.1.1(v)) · 개인정보처리방침 `/privacy` 12-04 보완판(위 표와 같은 항목 · 받는 곳 · 국외 이전).
+- 사진·카메라·마이크·Face ID 권한 문구: `project.yml` 한국어(사용자가 고른 것만 올림).
 
 ### 심사 메모(Review Notes)
 > This app is a companion to the gogabridj web console for cross-border sellers.
