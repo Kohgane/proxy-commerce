@@ -112,8 +112,11 @@ def candidates(store: str, *, plan: Optional[Dict] = None) -> Dict:
     p = plan if plan is not None else SR.plan(store)
     rows = [x for x in p.get("rows") or [] if isinstance(x, dict)]
     done_o = {d.get("origin_no") for d in done_rows(store) if not d.get("reverted")}
+    from src.services import row_drop as RD                       # 12-04 오후 감독 2: 오너가 이 목록에서 뺀 줄
+    dropped = RD.ids(RD.scope("price", store))
     base = [x for x in rows if x.get("cost_live") and list(x.get("exclude") or []) == ["margin_low"]
-            and x.get("fit_price") and x.get("fit_pct") is not None and x.get("origin_no") not in done_o]
+            and x.get("fit_price") and x.get("fit_pct") is not None and x.get("origin_no") not in done_o
+            and str(x.get("channel_no")) not in dropped]
     c, odd = [], []
     for x in base:
         if float(x["fit_pct"]) <= MAX_PCT:
@@ -144,6 +147,7 @@ def candidates(store: str, *, plan: Optional[Dict] = None) -> Dict:
     for x in pick:
         by_band[band(x["fit_pct"])] = by_band.get(band(x["fit_pct"]), 0) + 1
     return {"ok": bool(p.get("rows") is not None), "at": p.get("at"), "store": store, "n": len(pick), "rows": pick, "all_rows": all_rows, "total": total,
+            "dropped": RD.listing(RD.scope("price", store)),
             "over_room": len(over), "room_left": room_n, "max_pct": MAX_PCT, "odd": odd, "odd_n": len(odd), "by_band": by_band,
             "sold_n": sum(1 for x in pick if (int(x.get("sold_ss") or 0) + int(x.get("sold_cp") or 0)) > 0),
             "theme_n": sum(1 for x in pick if x.get("tier") == 3)}

@@ -142,6 +142,11 @@ def build_plan(store: str, *, catfix: Optional[Dict] = None, sales: Optional[Dic
                      "group": g, "now": r.get("now"), "to_id": to_id, "to_path": to_path, "to_why": to_why[:200],
                      "fit_price": fits.get(c), "sold_ss": int(s.get("ss") or 0), "sold_cp": int(s.get("cp") or 0), "reviews": rev, "wish": wish,
                      "verdict": verdict if c not in done else "다시 등록함", "replaced_by": (done.get(c) or {}).get("new_channel_no")})
+    from src.services import row_drop as RD                       # 12-04 오후 감독 2: 오너가 이 목록에서 뺀 줄(다음 목록에도 빠진 채)
+    dr = RD.rows(RD.scope("rereg", store))
+    for r in rows:
+        if r["channel_no"] in dr and r["verdict"] == "다시 등록 후보":
+            r["verdict"], r["drop_why"] = DROPPED, RD.why_line(dr[r["channel_no"]])
     oc = orders_cover()
     for r in rows:                                                 # 주문 기록이 안 덮는 기간이 있으면 판매 0을 「미확인」으로(그래도 후보)
         r["sold_unknown"] = not oc.get("covers") and not (r["sold_ss"] or r["sold_cp"])
@@ -150,6 +155,45 @@ def build_plan(store: str, *, catfix: Optional[Dict] = None, sales: Optional[Dic
            "candidates": sum(1 for r in rows if r["verdict"] == "다시 등록 후보"), "rows": rows}
     _st().state_set(PLAN_KEY.format(store), out)
     return out
+
+
+DROPPED = "오너가 뺌"
+
+
+def _recount(p: Dict) -> Dict:
+    rows = p.get("rows") or []
+    p.update(by_verdict=dict(Counter(r["verdict"] for r in rows)), candidates=sum(1 for r in rows if r["verdict"] == "다시 등록 후보"))
+    return p
+
+
+def drop(store: str, channel_nos, why: str, by: str = "") -> Dict:
+    """12-04 오후 감독 2: 다시 등록 목록에서 한 줄 빼기(사유) — 저장소에 남겨 다음 목록에도 빠짐 · 마켓 전송 0."""
+    from src.services import row_drop as RD
+    p = plan(store)
+    want = {str(c) for c in (channel_nos or []) if str(c).strip()}
+    names = {r["channel_no"]: str(r.get("name") or "") for r in p.get("rows") or [] if r.get("channel_no") in want}
+    out = RD.drop(RD.scope("rereg", store), want, why, by, names)
+    if not out.get("ok"):
+        return out
+    e = RD.rows(RD.scope("rereg", store))
+    for r in p.get("rows") or []:
+        if r.get("channel_no") in want and r.get("verdict") == "다시 등록 후보":
+            r["verdict"], r["drop_why"] = DROPPED, RD.why_line(e.get(r["channel_no"]))
+    _st().state_set(PLAN_KEY.format(store), _recount(p))
+    return {"ok": True, "dropped": out["dropped"], "candidates": p["candidates"]}
+
+
+def undrop(store: str, channel_nos) -> Dict:
+    from src.services import row_drop as RD
+    want = {str(c) for c in (channel_nos or [])}
+    out = RD.undrop(RD.scope("rereg", store), want)
+    p = plan(store)
+    for r in p.get("rows") or []:
+        if r.get("channel_no") in want and r.get("verdict") == DROPPED:
+            r["verdict"] = "다시 등록 후보" if r.get("to_id") else "리프 못 정함"
+            r.pop("drop_why", None)
+    _st().state_set(PLAN_KEY.format(store), _recount(p))
+    return {"ok": True, "back": out["back"], "candidates": p["candidates"]}
 
 
 REG_FROM = "2026-05-17"                   # 오너 12-02 오후: 두 스토어 상품 등록 시작일

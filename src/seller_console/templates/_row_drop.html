@@ -1,0 +1,69 @@
+{# 오너 12-04 오후 감독 2 — 목록에서 한 줄 빼기(사유 한 줄) · 뺀 줄 되돌리기. 켤 목록 · 값 올려 켜기 · 다시 등록 · 쿠팡 값 맞추기 공용.
+   뺀 줄은 다음 목록에도 빠진 채, 돌아오는 길은 「되돌리기」뿐. 목록만 고친다(마켓 전송 0). 화면 JS가 [data-role=rd-drop] · [data-role=rd-undrop]을 잡는다. #}
+{% macro style() %}
+<style>
+  .rd-menu { margin-top: var(--space-1); }
+  .rd-menu > summary { display: inline-flex; align-items: center; min-height: 44px; padding: 0 var(--space-2); cursor: pointer; list-style: none;
+                       font-size: .82rem; color: var(--text-muted, var(--muted)); border: 1px solid var(--border); border-radius: 999px; }
+  .rd-menu > summary::-webkit-details-marker { display: none; }
+  .rd-menu[open] > summary { color: var(--ink); border-color: var(--ink); }
+  .rd-why { display: flex; flex-wrap: wrap; gap: var(--space-1); margin-top: var(--space-1); }
+  .rd-why .rd-btn { min-height: 44px; border-radius: 999px; border: 1px solid var(--border); background: var(--surface); color: var(--ink);
+                    padding: 0 var(--space-3); font-size: .85rem; }
+  .rd-why .rd-btn:focus-visible, .rd-menu > summary:focus-visible, .rd-undo:focus-visible { outline: 2px solid var(--teal); outline-offset: 2px; }
+  .rd-out { font-size: .78rem; color: var(--text-muted, var(--muted)); }
+  .rd-list { margin-top: var(--space-2); }
+  .rd-list > summary { min-height: 44px; display: flex; align-items: center; cursor: pointer; font-size: .88rem; }
+  .rd-list ul { list-style: none; padding: 0; margin: 0; }
+  .rd-list li { display: flex; justify-content: space-between; gap: var(--space-2); align-items: center; padding: var(--space-1) 0;
+                border-bottom: 1px solid var(--border); font-size: .85rem; overflow-wrap: anywhere; }
+  .rd-undo { min-height: 44px; white-space: nowrap; border-radius: 999px; border: 1px solid var(--teal); color: var(--teal); background: transparent;
+             padding: 0 var(--space-3); font-size: .85rem; }
+</style>
+{% endmacro %}
+
+{% macro menu(lst, no, acc='') %}
+<details class="rd-menu" data-role="rd-menu"><summary>이 줄 빼기</summary>
+  <div class="rd-why" role="group" aria-label="뺄 사유">
+    {% for k, v in [('soldout', '품절 의심'), ('cost', '원가 의심'), ('plain', '그냥')] %}<button type="button" class="rd-btn" data-role="rd-drop" data-list="{{ lst }}" data-no="{{ no }}" data-acc="{{ acc }}" data-why="{{ k }}">{{ v }}</button>{% endfor %}
+  </div>
+  <div class="rd-out" data-role="rd-out" aria-live="polite"></div>
+</details>
+{% endmacro %}
+
+{% macro dropped(lst, rows, acc='') %}
+{% if rows %}<details class="rd-list" data-role="rd-list" data-list="{{ lst }}"><summary>오너가 뺀 줄 {{ rows|length }}건 — 다음 목록에도 빠져 있어요</summary>
+  <ul>{% for r in rows[:50] %}<li data-role="rd-row"><span>{{ r.name or r.no }}<br><span class="rd-out">{{ r.no }} · {{ r.why_ko }} · {{ (r.at or '')[:16]|replace('T', ' ') }} UTC</span></span>
+    <button type="button" class="rd-undo" data-role="rd-undrop" data-list="{{ lst }}" data-no="{{ r.no }}" data-acc="{{ acc }}">되돌리기</button></li>{% endfor %}</ul>
+</details>{% endif %}
+{% endmacro %}
+
+{% macro script(action_drop='drop', action_undrop='undrop') %}
+<script>
+(function () {
+  function post(body) {
+    return fetch(location.pathname + location.search, {method: 'POST', headers: {'Content-Type': 'application/json'}, credentials: 'same-origin', body: JSON.stringify(body)})
+      .then(function (r) { return r.json().catch(function () { return {ok: false, error: 'HTTP ' + r.status}; }); })
+      .catch(function (e) { return {ok: false, error: '네트워크 오류 — ' + ((e && e.message) || e)}; });
+  }
+  function body(b, action) {
+    var l = b.getAttribute('data-list'), no = b.getAttribute('data-no');
+    if (l === 'cp') return {action: action === 'drop' ? '{{ action_drop }}' : '{{ action_undrop }}', acc: b.getAttribute('data-acc'), vids: [no], why: b.getAttribute('data-why') || ''};
+    return {action: action, list: l, channel_nos: [no], why: b.getAttribute('data-why') || ''};
+  }
+  document.querySelectorAll('[data-role=rd-drop]').forEach(function (b) { b.addEventListener('click', function () {
+    var out = b.closest('[data-role=rd-menu]').querySelector('[data-role=rd-out]');
+    b.disabled = true; out.textContent = '빼는 중…';
+    post(body(b, 'drop')).then(function (d) {
+      if (!d.ok) { b.disabled = false; out.textContent = d.error || '빼지 못했어요.'; return; }
+      out.textContent = b.textContent + '(으)로 뺐어요 — 다시 그립니다'; setTimeout(function () { location.reload(); }, 700);
+    });
+  }); });
+  document.querySelectorAll('[data-role=rd-undrop]').forEach(function (b) { b.addEventListener('click', function () {
+    b.disabled = true; b.textContent = '되돌리는 중…';
+    post(body(b, 'undrop')).then(function (d) {
+      if (!d.ok) { b.disabled = false; b.textContent = d.error || '되돌리지 못했어요'; return; } location.reload(); });
+  }); });
+})();
+</script>
+{% endmacro %}

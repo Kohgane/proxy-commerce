@@ -140,13 +140,16 @@ def test_relist_marks_unmeasured_ledger_cost_and_puts_measured_may_june_rows_fir
                 c["channelProducts"][0]["sellerManagementCode"] = f"CP-1500000000{i}"
         return res
     up._api_request = api
-    RL.load_part("chezgoga", 1, 1, "sourcing_map", [{"code": f"CP-1500000000{i}", "cost": "40", "currency": "USD", "updated": "2026-05-20"}
+    # 12-04 오후: 원가 날짜가 90일 넘으면 켤 목록이 아니라 「현재가 확인 필요」 — 이 계약(순서)은 90일 안 원가로 본다
+    from datetime import datetime as _dt, timedelta as _tdl, timezone as _tz
+    d30 = (_dt.now(_tz.utc) - _tdl(days=30)).strftime("%Y-%m-%d")
+    RL.load_part("chezgoga", 1, 1, "sourcing_map", [{"code": f"CP-1500000000{i}", "cost": "40", "currency": "USD", "updated": d30}
                                                     for i in range(3)])
     RL.load_part("chezgoga", 1, 1, "source_live", [{"code": "CP-15000000001", "cost": "40", "currency": "USD", "updated": "2026-11-28",
                                                     "src_state": "ok", "via": "shopify products.json"}])
     p = SR.build("chezgoga", up=up, size_of=_size)
     by = {x["channel_no"]: x for x in p["rows"]}
-    assert by["30000"]["cost_note"] == "원가: 볼트 소싱맵(2026-05-20) · 현재가 미확인" and not by["30000"]["cost_live"]
+    assert by["30000"]["cost_note"] == f"원가: 볼트 소싱맵({d30}) · 현재가 미확인" and not by["30000"]["cost_live"]
     assert by["30001"]["cost_note"] == "" and by["30001"]["cost_live"] and by["30001"]["cost_src"] == "소싱처 실측(11-28)"
     on = [x["channel_no"] for x in p["rows"] if x["action"] == "on"]
     assert on.index("30001") < on.index("30000")                       # 5~6월분: 잰 줄이 못 잰 줄보다 앞

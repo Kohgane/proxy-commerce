@@ -287,6 +287,26 @@ def _switch_one(up, origin_no: str, want, *, floor: bool = False, only_if_sid: s
             "before": before, "before6": b6, "naver": str(naver_s or "")[:600], "want": eff}
 
 
+def dry_one(up, origin_no: str, want: Dict) -> Dict:
+    """오너 12-04 오후 감독 6 — 보내지 않고(GET만) 보낼 몸통을 만들어 본다: 지금 관부가세 칸 · 고친 뒤 관부가세 칸 · 원산지 칸 모양.
+    실제 보내는 길(`_switch_one`)과 같은 바꾸기(`_apply` + 관부가세 채움)를 쓴다 — 네이버에는 아무것도 안 보냄."""
+    res = up._api_request("GET", f"/v2/products/origin-products/{origin_no}")
+    if not isinstance(res, dict) or "error" in res:
+        return {"ok": False, "error": str((res or {}).get("error") if isinstance(res, dict) else res)[:200]}
+    op = res.get("originProduct") or {}
+    da = op.get("detailAttribute") or {}
+    ch = _apply(op, want if isinstance(want, dict) else {"shippingAddressId": want})
+    before_ct = str(da.get("customsTaxType") or "")
+    after_da = dict(da)
+    if ch is not None and before_ct in ("", "NOT_APPLICABLE"):
+        after_da["customsTaxType"] = CUSTOMS_TAX_TYPE
+    oa = da.get("originAreaInfo") or {}
+    return {"ok": True, "changes": ch is not None, "customs_before": before_ct or "(없음)", "customs_after": str(after_da.get("customsTaxType") or "(없음)"),
+            "needs_fill": ch is not None and before_ct in ("", "NOT_APPLICABLE"),
+            "origin_area": str(oa.get("originAreaCode") or "(없음)"), "importer": bool(oa.get("importer")),
+            "status": str(op.get("statusType") or "")}
+
+
 def verify_one(up, origin_no: str, want: Dict) -> Dict:
     """보낸 뒤 다시 읽어 6칸 대조 — `{ok, rows[{key, label, want, got, same}]}`."""
     res = up._api_request("GET", f"/v2/products/origin-products/{origin_no}")

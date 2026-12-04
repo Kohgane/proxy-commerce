@@ -24,7 +24,7 @@ logger = logging.getLogger(__name__)
 
 SNAP_PREFIX = "diag:snap:"
 NAMES = ("restarts", "sources", "relist", "reenrich", "stores", "item", "prevalidate", "jobs", "blacklist", "taobao", "ssaddr",
-         "sscat", "ssprod", "ssship", "ssmodel", "sscan", "relgap", "sscatfix", "ssrereg", "ssimgs", "ssopts", "sssale", "ssrep", "tbsearch", "sstoday", "envready", "ssaudit")
+         "sscat", "ssprod", "ssship", "ssmodel", "sscan", "relgap", "sscatfix", "ssrereg", "ssimgs", "ssopts", "sssale", "ssrep", "tbsearch", "sstoday", "envready", "ssaudit", "ssshipdry")
 MAX_BYTES = 400_000
 
 #: 이름째 지우는 칸(대소문자 무시 · 부분 일치) — 주문·배송·개인 연락처
@@ -357,6 +357,37 @@ def _ssship(arg: str) -> Dict:
     return {**{k: v for k, v in p.items() if k not in ("targets", "keep", "want", "profile")}, "맞출값": ko(p.get("want")), "근거": pf,
             "targets_head": head, "keep": p["keep"][:80],
             "locked": SW.locked(store), "run": {k: v for k, v in SW.run_state(store).items() if k not in ("targets", "done", "prev_done")}}
+
+
+def _ssshipdry(arg: str) -> Dict:
+    """오너 12-04 오후 감독 6 — 해외 출고지 맞추기 목록을 **보내지 않고** 시험(GET만): 관부가세 칸이 빈 줄(12-03 실패 2건과 같은 꼴) 몇 줄 ·
+    채운 뒤 몸통에 관부가세가 들어가는지 · 원산지 칸 모양. `arg` = 「store|시작|개수」(한 번에 많아야 150줄)."""
+    from collections import Counter
+    from src.services import ss_ship_switch as SW
+    from src.uploaders.naver_uploader import NaverSmartStoreUploader
+    parts = (str(arg or "") + "||").split("|")
+    store = (parts[0] or "gocosmos").strip()
+    start, n = int(parts[1] or 0), min(150, int(parts[2] or 150))
+    p = SW.plan(store)
+    tg = list(p.get("targets") or [])
+    want = p.get("want") or {}
+    up = NaverSmartStoreUploader(account=store)
+    tally, ct_b, ct_a, oa, errs, samp = Counter(), Counter(), Counter(), Counter(), [], []
+    for t in tg[start:start + n]:
+        r = SW.dry_one(up, str(t.get("origin_no") or ""), t.get("want") or want)
+        if not r.get("ok"):
+            tally["읽기 실패"] += 1
+            errs.append(str(r.get("error") or "")[:120])
+            continue
+        tally["바뀜" if r["changes"] else "이미 같음"] += 1
+        tally["관부가세 빈 줄(실패 2건 꼴)"] += int(bool(r["needs_fill"]))
+        ct_b[r["customs_before"]] += 1
+        ct_a[r["customs_after"]] += 1
+        oa[f"{r['origin_area']}·수입자{'있음' if r['importer'] else '없음'}"] += 1
+        if r["needs_fill"] and len(samp) < 5:
+            samp.append({"channel_no": t.get("channel_no"), "전": r["customs_before"], "후": r["customs_after"]})
+    return {"store": store, "plan_at": p.get("at"), "targets": len(tg), "slice": [start, start + n], "tally": dict(tally),
+            "customs_before": dict(ct_b), "customs_after": dict(ct_a), "origin_area": dict(oa.most_common(8)), "errors": errs[:5], "sample": samp}
 
 
 def _ssmodel(arg: str) -> Dict:
@@ -737,6 +768,32 @@ def _ssaudit(arg: str) -> Dict:
             "rejected_recent": rej[:40], "counts": counts, "price_reread": reread, "picks": picks,
             "last_runs": (SM.last_runs(store) if hasattr(SM, "last_runs") else {})}
 
+def apple_start_check() -> Dict:
+    """오너 12-04 오후 감독 7 — 애플 키 4칸을 넣은 뒤 「로그인 시작」이 애플로 넘어가는지(앱 안에서 한 번 · 따라가지 않음).
+    돌려주는 것: 상태 · 넘어가는 곳(호스트·경로) · client_id가 env와 같은가(값은 싣지 않음) · 돌아올 주소 · 통과 여부."""
+    import os
+    from urllib.parse import parse_qs, urlparse
+    try:
+        from src.order_webhook import app
+        r = app.test_client().get("/auth/apple/start", follow_redirects=False)
+        loc = str(r.headers.get("Location") or "")
+        u = urlparse(loc)
+        q = parse_qs(u.query)
+        cid = str(os.getenv("APPLE_CLIENT_ID", "") or "").strip()
+        out = {"status": r.status_code, "to": f"{u.netloc}{u.path}" if u.netloc else (u.path or "(없음)"),
+               "client_id_same": bool(cid) and (q.get("client_id") or [""])[0] == cid,
+               "redirect_uri": (q.get("redirect_uri") or [""])[0], "response_mode": (q.get("response_mode") or [""])[0]}
+        out["pass"] = (out["status"] in (301, 302, 303) and u.netloc == "appleid.apple.com" and out["client_id_same"]
+                       and out["redirect_uri"].endswith("/auth/apple/callback"))
+        if not out["pass"]:
+            out["why"] = ("키가 없어 로그인 화면으로 되돌아감" if u.netloc != "appleid.apple.com" and "/auth/login" in loc
+                          else "client_id가 env와 다름" if u.netloc == "appleid.apple.com" and not out["client_id_same"]
+                          else "돌아올 주소가 콜백이 아님" if u.netloc == "appleid.apple.com" else f"넘어가지 않음({out['to'][:60]})")
+        return out
+    except Exception as exc:                                       # noqa: BLE001
+        return {"pass": False, "why": f"{type(exc).__name__}: {str(exc)[:160]}"}
+
+
 def _envready(arg: str) -> Dict:
     """오너 12-03 오후 감독 1·7 — 이름만(값 0): 운영 env에 키 칸이 있는가 · 쿠팡 두 계정이 앱이 읽는 키로 지금 답하는가(조회 1번 · 쓰기 0) ·
     애플 로그인·푸시·패스키 칸 · AASA 응답. 키 값·끝자리는 싣지 않는다(액세스 키 앞 8자리 = 윙 화면에 보이는 값만)."""
@@ -761,6 +818,7 @@ def _envready(arg: str) -> Dict:
             out["coupang"][acc] = row
     except Exception as exc:                                       # noqa: BLE001
         out["coupang_error"] = f"{type(exc).__name__}: {str(exc)[:160]}"
+    out["apple_start"] = apple_start_check()
     try:
         from src.order_webhook import app
         r = app.test_client().get("/.well-known/apple-app-site-association")
@@ -774,7 +832,7 @@ def _envready(arg: str) -> Dict:
 
 _BUILDERS = {"restarts": _restarts, "sources": _sources, "relist": _relist, "reenrich": _reenrich, "stores": _stores,
              "item": _item, "prevalidate": _prevalidate, "jobs": _jobs, "blacklist": _blacklist_diag, "taobao": _taobao_diag,
-             "ssaddr": _ssaddr, "sscat": _sscat, "ssprod": _ssprod, "ssship": _ssship, "ssmodel": _ssmodel, "sscan": _sscan, "relgap": _relgap, "sscatfix": _sscatfix, "ssrereg": _ssrereg, "ssimgs": _ssimgs, "ssopts": _ssopts,
+             "ssaddr": _ssaddr, "sscat": _sscat, "ssprod": _ssprod, "ssship": _ssship, "ssshipdry": _ssshipdry, "ssmodel": _ssmodel, "sscan": _sscan, "relgap": _relgap, "sscatfix": _sscatfix, "ssrereg": _ssrereg, "ssimgs": _ssimgs, "ssopts": _ssopts,
              "sssale": _sssale, "ssrep": _ssrep, "tbsearch": _tbsearch, "sstoday": _sstoday, "envready": _envready, "ssaudit": _ssaudit}
 
 

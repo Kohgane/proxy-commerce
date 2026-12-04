@@ -1,6 +1,7 @@
 {% extends "_base.html" %}
 {% block title %}스마트스토어 판매 재개{% endblock %}
 {% block content %}
+{% import "_row_drop.html" as rd %}{{ rd.style() }}
 {# 오너 11-26 11:58 「셰고가 다시 켜라」 — 목록은 읽기만 · 「N건 판매 재개」는 오너 탭(두 번 확인) · 가격은 표시만. #}
 <style>
   .rl-wrap { max-width: var(--content-max); margin: 0 auto; padding: var(--space-3); }
@@ -233,10 +234,11 @@
     {% if rg.orders_cover %}<p class="rl-sub" data-role="rl-rereg-cover">{{ rg.orders_cover.line }}</p>{% endif %}
     <div class="rl-lines" data-role="rl-rereg-verdict">{% for k, v in (rg.by_verdict or {}).items() %}<div><span class="rl-k">{{ k }}</span> <strong class="rl-v">{{ v }}건</strong></div>{% endfor %}</div>
     <table class="rl-t"><thead><tr><th>상품</th><th>판매·리뷰·찜</th></tr></thead><tbody>
-      {% for x in (rg.rows or [])[:20] %}<tr data-role="rl-rereg-row"><td>{{ x.name }}<div class="rl-sub">{{ x.channel_no }} · {{ x.now }} → {{ x.to_path or '리프 못 정함' }}</div></td>
+      {% for x in (rg.rows or [])[:20] %}<tr data-role="rl-rereg-row"><td>{{ x.name }}<div class="rl-sub">{{ x.channel_no }} · {{ x.now }} → {{ x.to_path or '리프 못 정함' }}{% if x.drop_why %} · <span class="rl-warn">{{ x.drop_why }}</span>{% endif %}</div>{% if x.verdict == '다시 등록 후보' %}{{ rd.menu('rereg', x.channel_no) }}{% endif %}</td>
         <td class="rl-lines"><div><span class="rl-k">판매</span> <span class="rl-v">{{ '미확인' if x.sold_unknown else x.sold_ss + x.sold_cp }}</span></div><div><span class="rl-k">리뷰</span> <span class="rl-v">{{ '못 읽음' if x.reviews is none else x.reviews }}</span></div><div><span class="rl-k">찜</span> <span class="rl-v">{{ '못 읽음' if x.wish is none else x.wish }}</span></div><div class="rl-sub">{{ x.verdict }}</div></td></tr>{% endfor %}
     </tbody></table>{% if (rg.rows or [])|length > 20 %}<p class="rl-sub">앞 20건만 보여요.</p>{% endif %}
     {% else %}<p class="rl-sub" data-role="rl-rereg-none">{{ rg.error or '아직 목록이 없어요 — 「다시 등록 목록 만들기」(읽기만)' }}</p>{% endif %}
+    {{ rd.dropped('rereg', drops.rereg) }}
     <button type="button" class="btn btn-ghost rl-btn" data-role="rl-rereg-plan">다시 등록 목록 만들기(읽기만 · 전송 0)</button>
     {% if d.can_run %}
     <button type="button" class="btn btn-primary rl-btn" data-role="rl-rereg-go" data-count="{{ rg.candidates or 0 }}" {% if not rg.candidates or rgr.state == 'running' or au.locked %}disabled{% endif %}>{% if au.locked %}권한 뒤 — {{ au.line }}{% elif rgr.state == 'running' %}도는 중 {{ (rgr.done or [])|length }}/{{ rgr.total }}{% else %}{{ rg.candidates or 0 }}건 다시 등록(1건 먼저){% endif %}</button>
@@ -252,10 +254,11 @@
     <p data-role="rl-price-n"><strong>빈자리 {{ pc.room_left if pc.room_left is not none else '?' }} · 후보 {{ pc.total }}</strong> → 이번에 보낼 {{ pc.n }}건{% if pc.over_room %} · 빈자리가 모자라 뒤로 미룬 {{ pc.over_room }}건{% endif %} <span class="rl-sub">(팔린 적 있는 {{ pc.sold_n or 0 }} · 주제 {{ pc.theme_n or 0 }} · 목록 {{ (pc.at or '')[:16]|replace('T', ' ') }} UTC)</span></p>
     <div class="rl-lines" data-role="rl-price-bands">{% for k in ['≤5%', '5~10%', '10~15%', '15~30%', '30%↑'] %}{% if (pc.by_band or {}).get(k) %}<div><span class="rl-k">인상 {{ k }}</span> <strong class="rl-v">{{ pc.by_band[k] }}건</strong></div>{% endif %}{% endfor %}</div>
     <table class="rl-t"><thead><tr><th>상품</th><th>지금 → 맞춘가</th></tr></thead><tbody>
-      {% for x in pc.rows[:20] %}<tr data-role="rl-price-row"><td>{{ x.name }}<div class="rl-sub">{{ x.channel_no }} · 마진 {{ x.margin }}% → 하한 {{ x.floor|int }}% · 원가 {{ x.cost }} {{ x.currency }}</div></td>
+      {% for x in pc.rows[:20] %}<tr data-role="rl-price-row"><td>{{ x.name }}<div class="rl-sub">{{ x.channel_no }} · 마진 {{ x.margin }}% → 하한 {{ x.floor|int }}% · 원가 {{ x.cost }} {{ x.currency }}</div>{{ rd.menu('price', x.channel_no) }}</td>
         <td><span class="rl-v">{{ '{:,}'.format(x.sale_price|int) }}</span> → <strong class="rl-v">{{ '{:,}'.format(x.fit_price|int) }}</strong><div class="rl-sub">+{{ '{:,}'.format(x.fit_up|int) }}원 · {{ x.fit_pct }}%{% if x.over30 %} · <span class="rl-warn">인상 30%↑</span>{% endif %}</div></td></tr>{% endfor %}
     </tbody></table>{% if pc.n > 20 %}<p class="rl-sub">앞 20건만 보여요(보낼 순서대로).</p>{% endif %}
     {% else %}<p class="rl-sub" data-role="rl-price-none">지금 후보가 없어요 — 현재가를 확인한 줄 중 마진만 걸린 줄이 없어요.</p>{% endif %}
+    {{ rd.dropped('price', pc.dropped) }}
     {% if pc.odd %}<details data-role="rl-price-odd"><summary class="rl-sub">실측 가격 이상 — 인상 30%↑인데 값이 틀렸을 수 있어 뺀 {{ pc.odd_n }}건</summary>
       <table class="rl-t"><tbody>{% for x in pc.odd[:20] %}<tr><td>{{ x.name }}<div class="rl-sub">{{ x.channel_no }} · 인상 {{ x.fit_pct }}% · 원가 {{ x.cost }} {{ x.currency }}</div></td><td class="rl-sub">{{ x.why }}</td></tr>{% endfor %}</tbody></table></details>{% endif %}
     {% if d.can_run %}
@@ -312,10 +315,12 @@
   <section class="rl-card" data-role="rl-on" id="rl-on"><h2>켤 것 — 앞 {{ on_rows|length }}건(순서대로)</h2>
     <table class="rl-t"><thead><tr><th>상품</th><th>판매·마진</th></tr></thead><tbody>
     {% for x in on_rows %}<tr data-role="rl-on-row"><td>{{ x.name }}<div class="rl-sub">{{ x.channel_no }} · {{ {1: '① 팔림', 3: '③ 주제', 4: '④ 최신'}[x.tier] }} · 수정 {{ x.modified[:10] }} · 우리 기록: {{ x.our_reason }}{% if x.cost_note %} · <span class="rl-warn" data-role="rl-cost-note">{{ x.cost_note }}</span>{% elif x.cost_src %} · 원가 출처: {{ x.cost_src }}{% endif %}{% if x.vault_reason %} · 볼트 사유: {{ x.vault_reason }}{% endif %}</div>
-      {% if x.owner_ok %}<button type="button" class="btn btn-ghost btn-sm" data-role="rl-unpick" data-no="{{ x.channel_no }}">뺄 목록으로 되돌리기</button>{% endif %}</td>
+      {% if x.owner_ok %}<button type="button" class="btn btn-ghost btn-sm" data-role="rl-unpick" data-no="{{ x.channel_no }}">뺄 목록으로 되돌리기</button>{% endif %}
+      {{ rd.menu('relist', x.channel_no) }}</td>
       <td>{{ '{:,}'.format(x.sale_price|int) if x.sale_price else '—' }}원{% if x.price_diff %}<div class="rl-sub">정책가 {{ '{:,}'.format(x.policy_price) }}원(표시만)</div>{% endif %}
         <div class="rl-sub">마진 {{ x.margin if x.margin is not none else '—' }}% · 판매 스스 {{ x.sold_ss }}·쿠팡 {{ x.sold_cp }}</div></td></tr>{% endfor %}
-    </tbody></table></section>
+    </tbody></table>{{ rd.dropped('relist', drops.relist) }}</section>
+  {% elif drops.relist %}<section class="rl-card" data-role="rl-on-dropped"><h2>켤 것</h2>{{ rd.dropped('relist', drops.relist) }}</section>
   {% endif %}
   {% if skip_rows %}
   <section class="rl-card" data-role="rl-skip" id="rl-skip"><h2>뺄 것{% if why %} — {{ reason_ko.get(why, why) }}{% endif %} · 앞 {{ skip_rows|length }}/{{ '{:,}'.format(skip_total) }}건</h2>
@@ -504,4 +509,5 @@
   if (watchingBuild || watchingRun) watch();
 })();
 </script>
+{{ rd.script() }}
 {% endblock %}

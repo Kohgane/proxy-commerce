@@ -5450,6 +5450,22 @@ def admin_smartstore_relist():
         if act == "unpick":
             out = SR.owner_unpick(store, body.get("channel_nos") or [])
             return jsonify(out), (200 if out.get("ok") else 409)
+        # 오너 12-04 오후 감독 2: 목록에서 한 줄 빼기(사유: 품절 의심 · 원가 의심 · 그냥) · 되돌리기 — 켤 목록 · 값 올려 켜기 · 다시 등록
+        if act in ("drop", "undrop"):
+            lst, nos = str(body.get("list") or "relist"), body.get("channel_nos") or []
+            by_ = str(session.get("email") or session.get("user_id") or "")
+            if lst == "relist":
+                out = SR.owner_drop(store, nos, str(body.get("why") or ""), by_) if act == "drop" else SR.owner_undrop(store, nos)
+            elif lst == "price":
+                from src.services import row_drop as _RD
+                sc = _RD.scope("price", store)
+                out = _RD.drop(sc, nos, str(body.get("why") or ""), by_) if act == "drop" else _RD.undrop(sc, nos)
+            elif lst == "rereg":
+                from src.services import ss_reregister as _RR
+                out = _RR.drop(store, nos, str(body.get("why") or ""), by_) if act == "drop" else _RR.undrop(store, nos)
+            else:
+                out = {"ok": False, "error": "목록 이름이 틀렸어요."}
+            return jsonify(out), (200 if out.get("ok") else 409)
         if act == "cost":
             out = SR.set_cost(store, str(body.get("channel_no") or ""), body.get("cost"), str(body.get("currency") or ""),
                               str(body.get("url") or ""))
@@ -5479,7 +5495,8 @@ def admin_smartstore_relist():
     return render_template("admin_relist.html", d=data, stores=[(s, R.store_label(s)) for s in R.STORES], reason_ko=SR.REASON_KO,
                            locked=SR.LOCKED, why=_why, skip_total=len(_skips),
                            on_rows=[x for x in rows if x.get("action") == "on"][:40],
-                           skip_rows=_skips[:60])
+                           skip_rows=_skips[:60],
+                           drops={k: __import__("src.services.row_drop", fromlist=["listing"]).listing(f"{k}:{store}") for k in ("relist", "rereg")})
 
 
 @bp.route("/admin/coupang-sale", methods=["GET", "POST"])
@@ -5499,6 +5516,13 @@ def admin_coupang_sale():
                 rec["stop"] = True
                 _DJ.save(CP.RUN_KEY.format(acc), rec)
             return jsonify({"ok": True})
+        # 오너 12-04 오후 감독 2: 목록에서 한 줄 빼기(사유) · 되돌리기 — 목록만(전송 0) · 다음 목록·자동에도 빠진 채
+        if act == "cp_drop":
+            out = CP.drop(acc, body.get("vids") or [], str(body.get("why") or ""), by=str(session.get("email") or session.get("user_id") or ""))
+            return jsonify(out), (200 if out.get("ok") else 400)
+        if act == "cp_undrop":
+            out = CP.undrop(acc, body.get("vids") or [])
+            return jsonify(out), (200 if out.get("ok") else 400)
         if act in ("cp_go", "cp_revert"):
             out = CP.start(acc, int(body.get("confirm") or -1), by=str(session.get("email") or session.get("user_id") or ""),
                            by_uid=str(session.get("user_id") or ""), revert=(act == "cp_revert"), band=str(body.get("band") or ""))
