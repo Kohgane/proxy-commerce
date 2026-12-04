@@ -34,10 +34,14 @@ def _disabled() -> bool:
     return os.getenv("FX_DISABLE_NETWORK", "0") == "1" or os.getenv("FX_USE_LIVE") == "0"
 
 
+def _http_get(url: str):
+    import requests
+    return requests.get(url, timeout=10).json()
+
+
 def fetch_live(get: Optional[Callable] = None) -> Dict[str, str]:
     """실시간 표 — {통화: '1단위 원화'}. frankfurter(KRW 기준 한 번) → 없는 통화만 open.er-api(USD 기준 교차)."""
-    import requests
-    get = get or (lambda url: requests.get(url, timeout=10).json())
+    get = get or _http_get
     out: Dict[str, str] = {}
     try:
         j = get("https://api.frankfurter.app/latest?from=KRW&to=" + ",".join(EXTRA))

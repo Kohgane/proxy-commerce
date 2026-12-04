@@ -4,6 +4,15 @@ from datetime import datetime, timedelta, timezone
 import pytest
 
 
+@pytest.fixture(autouse=True)
+def _fx_extra_clean():
+    """넓힌 환율 표(모듈 메모리)를 시험마다 비움 — 다른 시험 파일로 새지 않게."""
+    from src.fx import extra as X
+    X._MEM.update(at=0.0, rates={}, fail_at=0.0)
+    yield
+    X._MEM.update(at=0.0, rates={}, fail_at=0.0)
+
+
 @pytest.fixture
 def state(monkeypatch):
     s = {}

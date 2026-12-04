@@ -21,7 +21,10 @@ def test_market_status_item_usd_to_krw_conversion(monkeypatch):
     assert item.price_krw == 14000
 
 
-def test_convert_amount_unavailable_rate_returns_false():
+def test_convert_amount_unavailable_rate_returns_false(monkeypatch):
+    # 12-04 오후: SGD는 이제 실시간 표(src.fx.extra)에 있을 수 있다 — 「표에 없으면 못 바꿈」만 고정(네트워크 없이)
+    from src.fx import extra as X
+    monkeypatch.setattr(X, "rates", lambda **k: {})
     amount, ok = convert_amount(10, "SGD", "KRW")
     assert ok is False
     assert amount is None
