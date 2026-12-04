@@ -95,3 +95,35 @@ def test_hold_line_renders_above_three_buttons(state, monkeypatch):
     if 'data-role="rl-go"' not in html:
         pytest.skip("판매 재개 화면이 이 환경에서 목록 없이 그려짐")
     assert html.count('data-role="rl-customs-hold"') == 3 and "관부가세 칸 수리 중 — 누르지 마세요" in html
+
+
+def test_ssfail_groups_pass_rows_and_dries_with_store_target(state, monkeypatch):
+    """2회차: 통과 줄을 (배송 방법 × 통관 판매 칸) 묶음마다 · dry는 실행처럼 base_want로(기록에 want6가 없음)."""
+    from src.services import diag_export as D, smartstore_relist as SR, ss_address_audit as A, ss_ship_switch as SW
+    import src.uploaders.naver_uploader as NU
+    op_fail = {**_op("NOT_APPLICABLE"), "deliveryInfo": {"deliveryType": "DELIVERY", "deliveryCompany": "CJGLS", "businessCustomsClearanceSaleYn": True,
+               "claimDeliveryInfo": {"shippingAddressId": 9, "returnDeliveryFee": 30000, "exchangeDeliveryFee": 50000}}}
+    ops = {"F": op_fail, "P1": {**_op("NOT_APPLICABLE"), "statusType": "SALE"}, "P2": {**_op("PURCHASE_AGENT"), "statusType": "SALE"}}
+
+    class FakeUp(Up):
+        def __init__(self, account=None):
+            super().__init__(op_fail)
+
+        def _api_request(self, m, path, data=None):
+            if m == "GET":
+                return {"originProduct": dict(ops[path.rsplit("/", 1)[-1]])}
+            return super()._api_request(m, path, data)
+    monkeypatch.setattr(NU, "NaverSmartStoreUploader", FakeUp)
+    monkeypatch.setattr(SR, "run_state", lambda store: {"done": [{"channel_no": "c1", "ok": False, "raw": "… detailAttribute.customsTaxType …"}],
+                                                        "targets": [{"channel_no": "c1", "origin_no": "F", "switch_to": ""}]})
+    monkeypatch.setattr(SW, "base_want", lambda store, **k: {"ok": True, "want": {**WANT, "shippingAddressId": 9, "deliveryType": "DELIVERY",
+                                                                                  "deliveryCompany": "CJGLS", "businessCustomsClearanceSaleYn": False}})
+    monkeypatch.setattr(A, "census_rows", lambda store: {"ok": True, "overseas_ids": ["9"], "rows": [
+        {"s": "SALE", "sh": "9", "o": "P1", "c": "p1", "dv": {"deliveryType": "DIRECT", "businessCustomsClearanceSaleYn": False}},
+        {"s": "SALE", "sh": "9", "o": "P2", "c": "p2", "dv": {"deliveryType": "DELIVERY", "businessCustomsClearanceSaleYn": False}}]})
+    out = D._ssfail("gocosmos|1")
+    assert out["dry"]["dry"] is True                                        # 기준값으로 실제 몸통을 만들었다
+    assert {(g["배송 방법"], g["통관 판매 칸"]) for g in out["groups"]} == {("DIRECT", "False"), ("DELIVERY", "False")}
+    assert {r["관세 칸"] for r in out["pass_rows"]} == {"NOT_APPLICABLE", "PURCHASE_AGENT"}
+    dry_rows = {r["field"]: r.get("실패 줄 보낼 몸통(dry)") for r in out["table"]}
+    assert dry_rows["deliveryInfo.businessCustomsClearanceSaleYn"] is False and dry_rows["detailAttribute.customsTaxType"] == "PURCHASE_AGENT"

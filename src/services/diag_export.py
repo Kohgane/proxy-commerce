@@ -73,11 +73,17 @@ def _ssfail(arg: str) -> Dict:
     store = (parts[0] or "gocosmos").strip()
     n = max(1, min(6, int(parts[1] or 3)))
     rs = SR.run_state(store)
+    from src.services import ss_ship_switch as SW
     done = rs.get("done") or []
     bad = next((d for d in reversed(done) if not d.get("ok") and "customsTaxType" in str(d.get("raw") or "")), None)
     targets = {str(t.get("channel_no")): t for t in rs.get("targets") or []}
+    want6 = rs.get("want6") or {}
+    if not want6:
+        # 실행은 want6를 기록에 남기지 않는다(매 걸음 base_want로 다시 계산) — 진단도 같은 값으로 dry(빈 값이면 출고지 가지를 안 탄다)
+        from src.services import ss_ship_switch as SW
+        want6 = (SW.base_want(store) or {}).get("want") or {}
     out = {"store": store, "run": {k: rs.get(k) for k in ("state", "started_at", "finished_at", "halt", "want6_from")},
-           "want6": {SW_LABEL(k): v for k, v in (rs.get("want6") or {}).items()}}
+           "want6": {SW_LABEL(k): v for k, v in want6.items()}}
     up = NaverSmartStoreUploader(account=store)
     cols, names = {}, []
     if bad:
@@ -90,7 +96,7 @@ def _ssfail(arg: str) -> Dict:
         if isinstance(op, dict):
             cols["실패 줄 지금"] = _flat({"detailAttribute": op.get("detailAttribute"), "deliveryInfo": op.get("deliveryInfo"),
                                        "statusType": op.get("statusType")})
-            d = SR._resume_one(up, ono, t.get("switch_to") or "", rs.get("want6") or {}, dry=True)
+            d = SR._resume_one(up, ono, t.get("switch_to") or "", want6, dry=True)
             sw = d.get("ship") or {}
             body_op = ((sw.get("body") or {}).get("originProduct") or {})
             if body_op:
@@ -102,14 +108,25 @@ def _ssfail(arg: str) -> Dict:
     else:
         out["fail"] = None
     cr = A.census_rows(store)
-    picks = [t for t in cr.get("rows") or [] if t.get("s") == "SALE" and A.ship_scope(t.get("sh"), cr) == "overseas"][:n]
+    # 감독 12-04 밤 2(2회차): 통과 줄을 앞 n개만 고르면 배송 방법이 실패 줄과 달랐다(DIRECT 셋) — 판매중·해외 출고지 줄을
+    #   (배송 방법 × 통관 판매 칸)으로 묶어 묶음마다 n개 — 실패 줄과 같은 묶음이 꼭 들어가게
+    groups = {}
+    for t in cr.get("rows") or []:
+        if t.get("s") == "SALE" and A.ship_scope(t.get("sh"), cr) == "overseas":
+            dv = t.get("dv") if isinstance(t.get("dv"), dict) else {}
+            groups.setdefault((str(dv.get("deliveryType")), str(dv.get("businessCustomsClearanceSaleYn"))), []).append(t)
+    out["groups"] = [{"배송 방법": k[0], "통관 판매 칸": k[1], "판매중 해외 줄 수": len(v)} for k, v in sorted(groups.items())]
+    picks = [t for _k, v in sorted(groups.items()) for t in v[:n]][:12]
     for i, t in enumerate(picks, 1):
         g = up._api_request("GET", f"/v2/products/origin-products/{t['o']}")
         op = (g or {}).get("originProduct") if isinstance(g, dict) else None
         if isinstance(op, dict):
             cols[f"통과{i}"] = _flat({"detailAttribute": op.get("detailAttribute"), "deliveryInfo": op.get("deliveryInfo"),
                                      "statusType": op.get("statusType")})
-            names.append({"col": f"통과{i}", "channel_no": t.get("c"), "origin_no": t.get("o")})
+            dv = t.get("dv") if isinstance(t.get("dv"), dict) else {}
+            names.append({"col": f"통과{i}", "channel_no": t.get("c"), "origin_no": t.get("o"),
+                          "배송 방법": dv.get("deliveryType"), "통관 판매 칸": dv.get("businessCustomsClearanceSaleYn"),
+                          "관세 칸": str((op.get("detailAttribute") or {}).get("customsTaxType"))})
     out["pass_rows"] = names
     fields = sorted({f for c in cols.values() for f in c})
     passes = [c for k, c in cols.items() if k.startswith("통과")]
