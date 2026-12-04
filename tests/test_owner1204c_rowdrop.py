@@ -221,3 +221,16 @@ def test_ship_dry_one_counts_missing_customs_without_sending():
     r = SW.dry_one(up, "123", {"shippingAddressId": 999})
     assert up.calls == ["GET"] and r["changes"] and r["needs_fill"] and r["customs_before"] == "(없음)" and r["customs_after"] == "PURCHASE_AGENT"
     assert r["origin_area"] == "0200037" and r["importer"] is True
+
+
+def test_daily_auto_line_counts_only_fresh_runs(state):
+    """12-04 오후 감독 4 — 어제(30시간 넘은) 회차 숫자를 오늘 것처럼 싣지 않는다 · 아무것도 없으면 줄 없음."""
+    from datetime import datetime, timedelta, timezone
+    from src.services import cp_sale_fix as CP
+    from src.services import ss_sale_margin as SM
+    now = datetime(2026, 12, 4, 12, tzinfo=timezone.utc)
+    state[CP.AUTO_KEY.format("gogane")] = {"last": {"at": (now - timedelta(hours=11)).isoformat(), "ok": 173, "skip": 5, "fail": 0}}
+    state[CP.AUTO_KEY.format("woojoo")] = {"last": {"at": (now - timedelta(hours=40)).isoformat(), "ok": 45, "fail": 4}}
+    assert SM.auto_total_line("gocosmos", now=now) == "자동으로 올린 173건(쿠팡 고가네 173 · 우주대행 0 · 스스 0)"
+    assert SM.auto_total_line("chezgoga", with_cp=False, now=now) == ""
+

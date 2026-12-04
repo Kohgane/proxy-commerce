@@ -578,6 +578,52 @@ def auto_run(store: str) -> Dict:
     return {**out, "n": len(tg), "cap": cap}
 
 
+AUTO_FRESH_SEC = 30 * 3600
+
+
+def _fresh(last: Dict, now: Optional[datetime] = None) -> bool:
+    try:
+        at = datetime.fromisoformat(str(last.get("at") or ""))
+        if at.tzinfo is None:
+            at = at.replace(tzinfo=timezone.utc)
+        return ((now or datetime.now(timezone.utc)) - at).total_seconds() <= AUTO_FRESH_SEC
+    except Exception:                                              # noqa: BLE001
+        return False
+
+
+def auto_total_line(store: str, *, with_cp: bool = True, now: Optional[datetime] = None) -> str:
+    """12-04 오후 감독 4 — 하루 한 통 첫 줄: 「자동으로 올린 n건(쿠팡 고가네 a · 우주대행 b · 스스 c)」.
+    지난 30시간 안에 돈 회차만 센다(그 전 회차는 0 — 어제 숫자를 오늘 것처럼 싣지 않음). 실패·멈춤은 뒤에 붙인다."""
+    parts, total, tails = [], 0, []
+    if with_cp:
+        try:
+            from src.services import cp_sale_fix as _CP
+            for acc in _CP.ACCOUNTS:
+                last = _CP.auto_state(acc).get("last") or {}
+                n = int(last.get("ok") or 0) if _fresh(last, now) else 0
+                total += n
+                parts.append(f"쿠팡 {_CP.ACC_KO[acc]} {n}" if not parts else f"{_CP.ACC_KO[acc]} {n}")
+                if _fresh(last, now) and last.get("fail"):
+                    tails.append(f"{_CP.ACC_KO[acc]} 실패 {last['fail']}")
+                if _fresh(last, now) and last.get("halt"):
+                    tails.append(f"{_CP.ACC_KO[acc]} 멈춤: {last.get('halt_why') or last.get('halt')}")
+                if _fresh(last, now) and last.get("watch_bad"):
+                    tails.append(f"{_CP.ACC_KO[acc]} 2시간 뒤 승인완료 아님 {len(last['watch_bad'])}")
+        except Exception:                                          # noqa: BLE001
+            pass
+    last = auto_state(store).get("last") or {}
+    n = int(last.get("ok") or 0) if _fresh(last, now) else 0
+    total += n
+    parts.append(f"스스 {n}")
+    if _fresh(last, now) and last.get("fail"):
+        tails.append(f"스스 실패 {last['fail']}")
+    if _fresh(last, now) and last.get("halt"):
+        tails.append(f"스스 멈춤: {last.get('halt_why') or last.get('halt')}")
+    if not total and not tails:
+        return ""
+    return f"자동으로 올린 {total}건({' · '.join(parts)})" + (" · " + " · ".join(tails) if tails else "")
+
+
 def auto_line(store: str) -> str:
     """하루 요약에 붙일 한 줄 — 지난 자동 실행 결과(멈췄으면 사유)."""
     last = auto_state(store).get("last") or {}
@@ -638,21 +684,14 @@ def daily_summary(store: str, *, force: bool = False) -> Dict:
         return {"sent": False, "why": "오늘 이미 보냄", **c}
     title = (f"{R.store_label(store)} 판매중 — 역마진 {c['neg']} · 품절 {c['soldout']} · 내려감 {c['gone']} · 재입고 {c['restock']}")
     body = "매일 실측으로 다시 판정했어요 — 「오늘 누를 것」에서 순서대로 눌러 주세요."
-    al = auto_line(store)
-    if store == "gocosmos":                                        # 쿠팡 자동 값 올리기(값 지킴 자동 단계)는 한 통에만
-        try:
-            from src.services import cp_sale_fix as _CP
-            cl = _CP.auto_line()
-            al = " · ".join(x for x in (al and f"스스 {al}", cl) if x)
-        except Exception:                                          # noqa: BLE001
-            pass
+    al = auto_total_line(store, with_cp=(store == "gocosmos"))     # 쿠팡 자동 값 올리기는 한 통(고코스모스)에만
     if al:
         body = al + "\n" + body
     note = str(last.get("note") or "").strip()
     if note:                                                       # 12-03 오후 감독 5: 정정 한 통 대신 다음 요약 맨 위 한 줄(보낸 뒤 지움)
         body = note + "\n" + body
     ok = _push(title, body, f"/seller/admin/smartstore-relist?store={store}#rl-today")
-    rec = {**last, "day": day, "at": _now(), "counts": c, "sent": ok}
+    rec = {**last, "day": day, "at": _now(), "counts": c, "sent": ok, "title": title[:200], "body": body[:1000]}   # 12-04 오후 4: 보낸 원문
     if ok and note:
         rec.pop("note", None)
         rec["note_sent"] = {"at": _now(), "note": note}
