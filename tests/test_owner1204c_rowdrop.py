@@ -151,6 +151,7 @@ def test_extra_fx_only_from_live_sources_and_feeds_landed_cost(state, monkeypatc
     from src import price as P
     X._MEM.update(at=0.0, rates={}, fail_at=0.0)
     monkeypatch.delenv("FX_USE_LIVE", raising=False)
+    monkeypatch.delenv("FX_DISABLE_NETWORK", raising=False)        # 다른 시험이 켜 둔 네트워크 끄기를 물려받지 않게
     monkeypatch.delenv("FX_DISABLE_NETWORK", raising=False)
 
     def get(url):
@@ -172,6 +173,7 @@ def test_extra_fx_failure_backs_off_and_old_table_expires(state, monkeypatch):
     from src.fx import extra as X
     X._MEM.update(at=0.0, rates={}, fail_at=0.0)
     monkeypatch.delenv("FX_USE_LIVE", raising=False)
+    monkeypatch.delenv("FX_DISABLE_NETWORK", raising=False)        # 다른 시험이 켜 둔 네트워크 끄기를 물려받지 않게
     calls = []
 
     def boom(url):
