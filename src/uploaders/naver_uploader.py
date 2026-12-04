@@ -64,7 +64,7 @@ def _release() -> None:
 
 
 #: 감독 12-04 밤 1: 거부된 PUT 몸통에서 남길 칸 — 통관·원산지·과세·배송(키·토큰·손님 정보 없음 · 상세 본문·사진 없음)
-SENT_DA_KEYS = ("customsTaxType", "taxType", "originAreaInfo", "minorPurchasable", "certificationTargetExcludeContent")
+SENT_DA_KEYS = ("customsTaxType", "taxType", "originAreaInfo")
 SENT_DI_KEYS = ("deliveryType", "deliveryAttributeType", "deliveryCompany", "deliveryBundleGroupUsable", "deliveryFee",
                 "claimDeliveryInfo", "installationFee", "businessCustomsClearanceSaleYn", "customProductAfterOrderYn",
                 "hopeDeliveryGroupId", "expectedDeliveryPeriodType", "todayStockQuantity")
