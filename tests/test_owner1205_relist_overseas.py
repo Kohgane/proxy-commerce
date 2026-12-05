@@ -60,3 +60,16 @@ def test_domestic_row_switch_still_uses_store_base():
     assert SR._resume_one(up, "1", "9", BASE)["ok"] and len(up.puts) == 1
     di = up.puts[0]["originProduct"]["deliveryInfo"]
     assert di["claimDeliveryInfo"]["shippingAddressId"] == 9 and di["businessCustomsClearanceSaleYn"] is False
+
+
+def test_outofstock_row_is_skipped_not_failed_and_does_not_halt(monkeypatch):
+    """감독 12-05 오전 4 — 11:10 해외 출고지 맞추기가 품절 5줄 연속을 「같은 사유 실패」로 세어 274/702에서 멈췄다."""
+    from src.services import ss_ship_switch as SW, smartstore_relist as SR
+    op = _op()
+    op["statusType"] = "OUTOFSTOCK"
+    op["deliveryInfo"]["claimDeliveryInfo"]["shippingAddressId"] = 1
+    up = Up(op)
+    r = SW._switch_one(up, "1", BASE)
+    assert r["ok"] and r["skipped"] and "OUTOFSTOCK" in r["raw"] and up.puts == []
+    rec = {"done": [{"ok": True}, {"ok": True, "skipped": True}, {"ok": False}], "total": 5}
+    assert SR.tally(rec) == "2건 보냄 · 성공 1 · 실패 1 · 건너뜀 1 · 안 보냄 2"

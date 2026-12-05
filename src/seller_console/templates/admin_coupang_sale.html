@@ -1,7 +1,7 @@
 {% extends "_base.html" %}
 {% block title %}쿠팡 판매중 값 맞추기{% endblock %}
 {% block content %}
-{% import "_row_drop.html" as rd %}{{ rd.style() }}
+{% import "_row_drop.html" as rd %}{{ rd.style() }}{% import "_run_age.html" as ra with context %}{{ ra.style() }}
 {# 오너 12-03 감독 4 — 스마트스토어 판매중 값 맞추기와 같은 틀 · 목록은 오라클 원가 판정(읽기만) · 보내기는 오너 탭 두 번 #}
 <style>
   .cp-wrap { max-width: var(--content-max); margin: 0 auto; padding: var(--space-3); }
@@ -30,7 +30,7 @@
   <p class="cp-sub">판매중 옵션의 지금 값이 정책 값(목표 마진 · 관부가세·배송·배대지·수수료 포함)보다 낮은 줄이에요. <strong>1건 먼저</strong>는 인상 폭이 가장 작은 줄 — 그 뒤 역마진(팔면 손해) → 마진 미달. 보내기 직전에 지금 값을 다시 읽어 이미 맞춘가 이상이면 건너뛰고, 보낸 뒤 다시 읽어 대조해요. 같은 사유 실패 5건이면 멈춤 · 되돌리기 = 원래 판매가. 옵션 가격 수정은 상품 수정이 아니라 재승인(검수)을 타지 않았어요(값 사다리로 올린 6개 중 5개 승인완료 그대로 · 12-03 실측). 값 지킴(매시간)이 24시간 안에 본 상품은 이 목록에 없어요.</p>
   {% for a in d.accs %}{% set r = a.run or {} %}
   <section class="cp-card" data-role="cp-acc" data-acc="{{ a.acc }}" id="cp-{{ a.acc }}"><h2>{{ a.label }} · 값 맞추기 {{ '{:,}'.format(a.n) }}건 <span class="cp-sub">(역마진 {{ '{:,}'.format(a.neg_n) }})</span></h2>
-    {% if r.halt %}<div class="cp-halt" role="alert" data-role="cp-halt"><strong>{{ r.halt_why }}</strong> · {{ r.tally }}<code>쿠팡 응답 원문: {{ r.halt_raw }}</code></div>{% endif %}
+    {% if r.halt %}<div class="cp-halt{{ ra.cls(r) }}" role="alert" data-role="cp-halt">{{ ra.line(r) }}<strong>{{ r.halt_why }}</strong> · {{ r.tally }}<code>쿠팡 응답 원문: {{ r.halt_raw }}</code></div>{% endif %}
     {% set sm = a.summary or {} %}{% if sm %}<p class="cp-sub" data-role="cp-sum">판매중 옵션 {{ '{:,}'.format(sm.sale_opts or 0) }} · 원가 판정 승인완료 {{ '{:,}'.format(sm.approved or 0) }}: 역마진 {{ '{:,}'.format(sm.neg or 0) }} · 마진 미달 {{ '{:,}'.format(sm.low or 0) }} · 현재가 미확인 {{ '{:,}'.format(sm.unknown or 0) }} · 판매중인데 수량 0(재고 맞추기가 이미 0) {{ '{:,}'.format(sm.qty0 or 0) }}</p>{% endif %}
     {% if a.rows %}<table class="cp-t"><tbody>{% for x in a.rows %}<tr data-role="cp-row"><td>{{ x.name }}{% if x.opt %} · {{ x.opt }}{% endif %}<div class="cp-sub">{{ x.vid }} · 원가 {{ x.cost }} {{ x.cur }}</div>{{ rd.menu('cp', x.vid, a.acc) }}</td>
       <td><span class="cp-v">{{ '{:,}'.format(x.sale|int) }}</span> → <strong class="cp-v">{{ '{:,}'.format(x.fit|int) }}</strong><div class="cp-sub">+{{ x.pct }}%</div>{% if x.neg %}<div class="cp-sub cp-bad">역마진</div>{% endif %}</td></tr>{% endfor %}</tbody></table>

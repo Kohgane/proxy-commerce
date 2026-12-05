@@ -319,6 +319,12 @@ def _switch_one(up, origin_no: str, want, *, floor: bool = False, only_if_sid: s
     if r.get("unchanged"):
         return {"ok": True, "raw": "이미 그 값", "before": before, "before6": b6, "naver": "보내지 않음(이미 같음)", "want": eff,
                 "unchanged": True, **({"kept": eff["_kept"]} if eff.get("_kept") else {})}
+    st = str(r.get("status_type") or "")
+    if not r.get("success") and st and st not in ("SALE", "SUSPENSION"):
+        # 감독 12-05 오전 4: 목록 만든 뒤 품절(OUTOFSTOCK) 등으로 바뀐 줄 — 보내지도 않았으니 실패가 아니라 건너뜀
+        #   (11:10 실행이 품절 5줄 연속을 「같은 사유 실패」로 세어 274/702에서 멈췄다)
+        return {**LG.skip_row(f"판매 상태 「{st}」 — 수정은 판매중·판매중지일 때만", before), "before6": b6,
+                "naver": "보내지 않음(판매 상태)", "want": eff}
     if r.get("dry"):
         # 감독 12-04 밤 4: 보낼 몸통 그대로(같은 mutate·같은 조립) — 네이버엔 아무것도 안 보냄
         from src.uploaders.naver_uploader import sent_brief
