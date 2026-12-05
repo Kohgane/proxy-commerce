@@ -2027,8 +2027,11 @@ def collect_share():
                                out={"ok": False, "error": _share_empty_reason(src, raw, inp["v"]) or
                                     link_failure_reason(raw, final_url)}, **ctx)
     from src.api.extension_api import share_collect_core
+    # 감독 12-05 밤 2: 아이폰 공유 확장이 사파리 화면에서 읽어 넘긴 값(`page_price`·`page_jsonld` …) — 서버 재수집보다 먼저
+    from src.collectors.page_hint import from_values as _page_from
+    _page = _page_from(request.values) if _app_json else {}
     out, _res = share_collect_core(raw, url=url, seller_id=_seller_id(), seller_ids=_seller_identities(),
-                                   final_url=final_url, source="share")
+                                   final_url=final_url, source="share", **({"page": _page} if _page else {}))
     _rr = str((_res or {}).get("resolve_reason") or out.get("resolve_reason") or "")
     _pid = str(out.get("item_id_taobao") or (_res or {}).get("item_id_taobao") or "")
     if is_short_link(url):

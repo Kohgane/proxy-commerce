@@ -234,7 +234,7 @@ def test_ledger_live_last_part_rebuilds_sale_plan_and_summary(state, monkeypatch
     from src.services import ss_sale_margin as SM
     monkeypatch.setattr(SR, "_busy", lambda s: False)
     monkeypatch.setattr(SR, "start_build", lambda s, by_uid="": {"ok": True})
-    monkeypatch.setattr(SM, "build_plan", lambda s: {"ok": True, "n": 3})
+    monkeypatch.setattr(SM, "build_plan", lambda s, **k: {"ok": True, "n": 3})
     monkeypatch.setattr(SM, "daily_summary", lambda s: {"sent": True})
     out = OO._run({"op": "relist_ledger_load", "store": "gocosmos", "part": 1, "parts": 1, "src": "source_live", "rebuild": True,
                    "rows": [{"channel_no": "13742940541", "cost": 1.0, "currency": "USD", "src_state": "ok"}]})

@@ -295,7 +295,7 @@ def partial_draft_for_taobao(url: str, *, resolve: bool = True) -> Optional[dict
 
 
 def collect_input(raw: str, *, seller_id: str = "", source: str = "input",
-                  final_url: str = "", translate: bool = True) -> dict:
+                  final_url: str = "", translate: bool = True, page: Optional[dict] = None) -> dict:
     """**입구 하나짜리 함수.** 단건·일괄·API·텔레그램이 전부 이걸 부른다.
 
     실측(오너 2026-09-11, 폰): 「여러 URL 한 번에」가 이 판단을 **제 나름대로** 하고 있어
@@ -351,7 +351,8 @@ def collect_input(raw: str, *, seller_id: str = "", source: str = "input",
         if _rr.get("ok") and _rr.get("canonical_url"):
             raw_short, url = url, _rr["canonical_url"]
     from src.api.extension_api import collect_one_url
-    r = collect_one_url(url, seller_id=seller_id, source=source, **({"raw_url": raw_short} if raw_short else {}))
+    r = collect_one_url(url, seller_id=seller_id, source=source, **({"raw_url": raw_short} if raw_short else {}),
+                        **({"page": page} if page else {}))                # 감독 12-05 밤 2: 공유 확장이 넘긴 화면 값
     if r.get("ok"):
         r["kind"] = "collected"
         return r

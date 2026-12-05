@@ -16,8 +16,8 @@ from typing import Dict, List, Optional
 logger = logging.getLogger(__name__)
 
 KEY = "owner_today:chain:{}"
-AUTO = ("free", "soldout", "price", "ship", "cat", "relist", "price_on")
-LABEL = {"free": "자리 비우기", "soldout": "품절 처리", "price": "판매중 값 맞추기(30% 이하)", "ship": "해외 출고지 맞추기",
+AUTO = ("confirm", "free", "soldout", "price", "ship", "cat", "relist", "price_on")
+LABEL = {"confirm": "상품 확인 필요 — 재고 0", "free": "자리 비우기", "soldout": "품절 처리", "price": "판매중 값 맞추기(30% 이하)", "ship": "해외 출고지 맞추기",
          "cat": "카테고리 고치기", "relist": "판매 재개", "price_on": "값 올려 켜기"}
 
 
@@ -34,8 +34,8 @@ def parts(store: str, key: str) -> List[Dict]:
     """단계 → 차례로 돌 일 목록(건수 0인 일은 뺀다)."""
     from src.services import ss_sale_margin as SM
     out: List[Dict] = []
-    if key in ("free", "soldout", "price"):
-        for m in {"free": ("free",), "soldout": ("soldout", "suspect"), "price": ("price",)}[key]:
+    if key in ("confirm", "free", "soldout", "price"):
+        for m in {"confirm": ("confirm",), "free": ("free",), "soldout": ("soldout", "suspect"), "price": ("price",)}[key]:
             n = len(SM.targets(store, m))
             if n:
                 out.append({"kind": "sale", "mode": m, "n": n})

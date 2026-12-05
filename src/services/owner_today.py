@@ -11,10 +11,10 @@ from __future__ import annotations
 
 from typing import Dict, List, Optional
 
-ORDER = ("free", "soldout", "price", "ship", "cat", "relist", "price_on", "rereg")
-LABEL = {"free": "자리 비우기", "soldout": "품절 처리", "price": "판매중 값 맞추기", "ship": "해외 출고지 맞추기",
+ORDER = ("confirm", "free", "soldout", "price", "ship", "cat", "relist", "price_on", "rereg")
+LABEL = {"confirm": "상품 확인 필요 — 재고 0", "free": "자리 비우기", "soldout": "품절 처리", "price": "판매중 값 맞추기", "ship": "해외 출고지 맞추기",
          "cat": "카테고리 고치기", "relist": "판매 재개", "price_on": "값 올려 켜기", "rereg": "다시 등록"}
-ANCHOR = {"free": "rl-sale", "soldout": "rl-sale", "price": "rl-sale", "ship": "rl-ship", "cat": "rl-cat", "relist": "rl-actions",
+ANCHOR = {"confirm": "rl-sale", "free": "rl-sale", "soldout": "rl-sale", "price": "rl-sale", "ship": "rl-ship", "cat": "rl-cat", "relist": "rl-actions",
           "price_on": "rl-price", "rereg": "rl-rereg"}
 
 
@@ -69,6 +69,10 @@ def steps(d: Dict, *, sale_done: Optional[List[Dict]] = None) -> Dict:
                     "sub": sub, "done": finished, "ok": t["ok"], "fail": t["fail"], "undo": int(undo or 0),
                     "running": (rec or {}).get("state") == "running"})
 
+    # 감독 12-05 밤 3: 이름과 대표 사진이 서로 다른 상품(손님이 다른 상품을 받을 수 있음) — 가려질 때까지 맨 위에 품절 처리(재고 0) 후보
+    if n_of("confirm") or undo_of("confirm"):
+        add("confirm", n_of("confirm"), "이름과 대표 사진이 서로 다른 상품 — 가려질 때까지 재고 0(판매중지 아님 · 되돌리기 = 원래 재고)",
+            sale_when, sale_rec("confirm"), undo_of("confirm"))
     free_n = n_of("free")
     # 12-03 오후 감독 6: 판매중지(`change-status SUSPENSION`)는 권한에 안 걸린다 — 11-30 셰고가 중복 104건 판매중지 성공(권한 없는 채).
     #   권한에 걸린 건 판매 재개(SALE · 해외 출고지 배송 칸 검사 `salesAuthority`)였다. 값·재고는 상품 몸통을 통째로 다시 보내서 1건 먼저가 판정.

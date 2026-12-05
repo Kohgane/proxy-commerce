@@ -46,6 +46,7 @@ struct ShareItem: Codable {
     var url: String
     var title: String
     var ts: Double
+    var page: [String: String]? = nil      // 감독 12-05 밤 2: 사파리 화면에서 읽은 값(값·통화·제목·사진·JSON-LD) — 없으면 nil(옛 보관함 글도 그대로 읽힌다)
 }
 
 enum Outbox {
@@ -82,6 +83,10 @@ enum Collect {
         var f = URLComponents()
         f.queryItems = [URLQueryItem(name: "text", value: i.text), URLQueryItem(name: "url", value: i.url),
                         URLQueryItem(name: "title", value: i.title), URLQueryItem(name: "src", value: "ios-share")]
+        // 감독 12-05 밤 2: 화면에서 읽은 값 — 서버가 재수집보다 먼저 쓴다(`page_price`·`page_currency`·`page_title`·`page_image`·`page_jsonld`)
+        for k in ["price", "currency", "title", "image", "jsonld"] {
+            if let v = i.page?[k], !v.isEmpty { f.queryItems?.append(URLQueryItem(name: "page_" + k, value: v)) }
+        }
         req.httpBody = (f.percentEncodedQuery ?? "").replacingOccurrences(of: "+", with: "%2B").data(using: .utf8)
         URLSession.shared.dataTask(with: req) { data, resp, err in
             let code = (resp as? HTTPURLResponse)?.statusCode ?? 0

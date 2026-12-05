@@ -28,7 +28,7 @@ def test_mismatch_drops_cost_from_bad_url_and_marks_doubt(mem):
     from src.services import relist_ledger as RL
     _seed(RL, "chezgoga")
     out = RL.load_photo_check("chezgoga", [{"channel_no": "13894725755", "origin_no": "9", "bad_url": BAD, "dist": 13}])
-    assert out == {"ok": True, "store": "chezgoga", "n": 1, "found": 0}
+    assert out == {"ok": True, "store": "chezgoga", "n": 1, "found": 0, "cleared": 0}
     L = RL.find(RL.index("chezgoga"), {"channel_no": "13894725755", "origin_no": "9"})
     assert not L.get("cost") and L["photo_mismatch"] and "사진이 우리 사진과 다름(거리 13)" in L["cost_doubt"]
 

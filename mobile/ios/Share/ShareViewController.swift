@@ -13,7 +13,7 @@ final class ShareViewController: UIViewController {
         view.backgroundColor = UIColor.black.withAlphaComponent(0.35)
         layout()
         guard Vault.loggedIn else { return show("고가브릿지 앱에서 먼저 로그인해 주세요", sub: "로그인한 뒤 다시 공유하면 바로 담깁니다.", ok: false) }
-        collect { [weak self] text, url, title in self?.send(text: text, url: url, title: title) }
+        collect { [weak self] text, url, title, page in self?.send(text: text, url: url, title: title, page: page) }
     }
 
     private func layout() {
@@ -60,14 +60,28 @@ final class ShareViewController: UIViewController {
         }
     }
 
-    // 받은 것: 글자·URL·제목 (타오바오 复制链接 문장은 글자로 온다)
-    private func collect(_ done: @escaping (String, String, String) -> Void) {
+    // 받은 것: 글자·URL·제목 (타오바오 复制链接 문장은 글자로 온다) + 사파리 화면에서 읽은 값(Preprocess.js — 값·통화·제목·사진·JSON-LD)
+    private func collect(_ done: @escaping (String, String, String, [String: String]) -> Void) {
         var text = "", url = "", title = ""
+        var page: [String: String] = [:]
+        let lock = NSLock()
         let items = (extensionContext?.inputItems as? [NSExtensionItem]) ?? []
         title = items.first?.attributedContentText?.string ?? ""
         let g = DispatchGroup()
         for it in items {
             for p in it.attachments ?? [] {
+                // 감독 12-05 밤 2: 사파리는 Preprocess.js 결과를 property-list 로 준다(다른 앱 공유엔 없다 — 그땐 예전 그대로)
+                if p.hasItemConformingToTypeIdentifier(UTType.propertyList.identifier) {
+                    g.enter()
+                    p.loadItem(forTypeIdentifier: UTType.propertyList.identifier) { v, _ in
+                        if let d = v as? NSDictionary, let r = d[NSExtensionJavaScriptPreprocessingResultsKey] as? [String: Any] {
+                            lock.lock()
+                            for (k, val) in r { if let sv = val as? String, !sv.isEmpty { page[k] = sv } }
+                            lock.unlock()
+                        }
+                        g.leave()
+                    }
+                }
                 if p.hasItemConformingToTypeIdentifier(UTType.url.identifier) {
                     g.enter()
                     p.loadItem(forTypeIdentifier: UTType.url.identifier) { v, _ in
@@ -83,18 +97,24 @@ final class ShareViewController: UIViewController {
                 }
             }
         }
-        g.notify(queue: .main) { done(text, url, title) }
+        g.notify(queue: .main) {
+            // 사파리가 주소 첨부를 따로 안 줄 때가 있다 — 화면에서 읽은 주소를 쓴다
+            if url.isEmpty, let pu = page["url"], pu.hasPrefix("http") { url = pu }
+            if title.isEmpty, let pt = page["title"] { title = pt }
+            done(text, url, title, page)
+        }
     }
 
-    private func send(text: String, url: String, title: String) {
+    private func send(text: String, url: String, title: String, page: [String: String]) {
         if text.isEmpty && url.isEmpty { return show("담을 내용이 없어요", sub: "상품 링크나 공유 글을 보내 주세요.", ok: false) }
-        let item = ShareItem(text: text, url: url, title: title, ts: Date().timeIntervalSince1970)
+        let item = ShareItem(text: text, url: url, title: title, ts: Date().timeIntervalSince1970, page: page.isEmpty ? nil : page)
         Collect.post(item) { [weak self] r in
             guard let self = self else { return }
             switch r {
             case .offline:
                 // 중국 셀룰러 등으로 끊기면 폰에 보관 → 앱을 열 때 자동으로 다시 보낸다
-                Outbox.add(item)
+                var keep = item; keep.page?["jsonld"] = nil      // 보관함(키체인)엔 긴 JSON-LD 를 두지 않는다 — 값·통화·제목·사진만
+                Outbox.add(keep)
                 self.show("담아 뒀어요", sub: "연결되면 보낼게요 — 고가브릿지 앱을 열면 자동으로 보냅니다.", ok: false)
                 self.autoClose(1.6)
             case .auth:

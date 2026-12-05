@@ -1908,7 +1908,7 @@ def collect_one():
 
 
 def share_collect_core(raw: str, *, url: str, seller_id: str, seller_ids, final_url: str = "",
-                       source: str = "mobile"):
+                       source: str = "mobile", page: Optional[dict] = None):
     """폰 입구 공용 코어 — **중복 확인 → `collect_input` → 응답 모양**(단축어 API·공유 시트 라우트).
 
     M3(2026-09-28): 공유 시트 라우트(`/seller/collect/share`)가 같은 일을 따로 하고 있었다(서버 수집 먼저 →
@@ -1942,7 +1942,7 @@ def share_collect_core(raw: str, *, url: str, seller_id: str, seller_ids, final_
         logger.warning("단건 수집 중복 조회 실패: %s", exc)
     # C-F1: 갈래 판단은 **한 곳**(`collect_input`)에서만 — 입구마다 제 나름대로 하면 갈라진다.
     from src.collectors.share_collect import collect_input
-    res = collect_input(raw, seller_id=seller_id, source=source, final_url=final_url)
+    res = collect_input(raw, seller_id=seller_id, source=source, final_url=final_url, **({"page": page} if page else {}))
     if not res.get("ok"):
         return ({"ok": False, "duplicate": False, "url": res.get("url", ""),
                  "error": res.get("error") or "수집 실패"}, res)
@@ -2072,7 +2072,8 @@ def _amazon_extra(result) -> dict:
     return out
 
 
-def collect_one_url(url: str, *, seller_id: str = "", source: str = "bulk", raw_url: str = "") -> dict:
+def collect_one_url(url: str, *, seller_id: str = "", source: str = "bulk", raw_url: str = "",
+                    page: Optional[dict] = None) -> dict:
     """URL 1건 수집 → 이력 저장. **벌크와 단건(M1-1)이 공유하는 단일 코어**.
 
     반환 {url, ok, item_id?, title?, error?}. 영속 저장(durable)이 확인될 때만 ok=True —
@@ -2107,14 +2108,33 @@ def collect_one_url(url: str, *, seller_id: str = "", source: str = "bulk", raw_
                 "error": ("타오바오 상품 페이지는 서버에서 열 수 없어요(로그인 벽). "
                           "앱 공유 글을 통째로 보내시면 제목으로 초안을 만듭니다.")}
 
+    # 감독 12-05 밤 2: 공유 확장이 넘긴 **그 화면의 값**(사파리에서 본 값·JSON-LD) — 서버 재수집보다 먼저 쓴다.
+    #   서버가 다시 받은 아마존 화면엔 값이 없을 수 있다(심사 계정 공유 줄 값 빈칸). 못 읽으면 빈칸(지어내지 않음).
+    _ph: dict = {}
+    if page:
+        try:
+            from src.collectors.page_hint import resolve as _ph_resolve
+            _ph = _ph_resolve(page, url) or {}
+        except Exception as _phx:                                  # noqa: BLE001 — 화면 값 해석 실패가 수집을 막지 않는다
+            logger.warning("화면 값 해석 실패(계속): %s", _phx)
     try:
-        result = _dispatcher_collect()(url)
+        try:
+            result = _dispatcher_collect()(url)
+        except Exception as _dexc:                                 # noqa: BLE001
+            if not (_ph.get("title") or _ph.get("price")):
+                raise
+            logger.info("수집 코어: 서버 재수집 실패 — 화면 값으로 담음 (%s): %s", url[:80], _dexc)
+            result = None
         # C-F13-1: 정제기를 **코어에서** 통과시킨다(`canonical_price`와 같은 이유).
         #   전엔 등록·검수 파이프에서만 불려서 수집 경로 제목에 「】」 같은 잔해가 남았다(실측).
         from src.collectors.share_text import finalize_title as _fin_title
         title = _fin_title(getattr(result, "title", "") or "", url=url)
         images = list(getattr(result, "images", []) or [])
         price = str(getattr(result, "price", "") or "")
+        if not title.strip() and _ph.get("title"):
+            title = _fin_title(_ph["title"], url=url)
+        if not images and str(_ph.get("image") or "").startswith("http"):
+            images = [_ph["image"]]
         # M3-iOS 보충(2026-09-28 실측): 페이지를 **못 읽어도** 수집기는 빈 결과(제목 ''·사진 0·가격 없음)를 돌려주고,
         #   여기서 그걸 그대로 저장해 `ok=True`가 났다 — 빈 상품이 「수집됨」으로 앉는 **가짜 성공**(일괄·단축어·
         #   텔레그램·공유 시트 공통). 셋 다 비었으면 저장하지 않고 어느 사이트라 안 되는지 말한다.
@@ -2123,6 +2143,9 @@ def collect_one_url(url: str, *, seller_id: str = "", source: str = "bulk", raw_
             logger.info("수집 코어: 빈 결과 — 저장 안 함 (%s)", url[:80])
             return {"url": url, "ok": False, "error": fail_message(url)}
         currency = getattr(result, "currency", "USD")
+        _price_src = ""
+        if _ph.get("price"):                                       # 화면 값 먼저(서버 값은 그 다음)
+            price, currency, _price_src = _ph["price"], _ph.get("currency") or currency, _ph.get("source") or "page"
         # C-F1 회귀 수리: **정본 가격 단일 소스(v72b)를 여기서 건다.**
         #   전엔 벌크 라우트만 `_canon_price`를 불렀다 — 단건·모바일·텔레그램은 안 걸렸다는 뜻이다.
         #   네 입구를 이 코어로 합치면서 벌크가 그걸 잃을 뻔했고(계약이 잡았다), 되살리는 김에
@@ -2148,6 +2171,7 @@ def collect_one_url(url: str, *, seller_id: str = "", source: str = "bulk", raw_
                 extra={"title": title, "title_ko": title, "images": images,
                        "price": price, "currency": currency,
                        **({"raw_url": raw_url} if raw_url and raw_url != url else {}),
+                       **({"price_source": _price_src} if _price_src else {}),
                        **_amazon_extra(result)},
             )
         except _ULR as _lim:                                      # Y15: 이번 달 한도 — 항목별 정직 사유

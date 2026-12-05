@@ -642,7 +642,7 @@ def _sssale(arg: str) -> Dict:
     from src.services import smartstore_relist as SR
     store, _, opt = (arg or "chezgoga").strip().partition("|")
     store = store or "chezgoga"
-    p = SM.plan(store) if opt == "read" else SM.build_plan(store)
+    p = SM.plan(store) if opt == "read" else SM.build_plan(store, disc_budget=150.0)
     if not p.get("ok"):
         return p
     rows = p.get("rows") or []
