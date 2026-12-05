@@ -196,6 +196,10 @@ def _run(row: dict) -> Dict:
         # 오너 12-02 감독 3: 다시 등록 — 블루호스트가 읽은 리프(소싱처 상품 화면)·리뷰·찜 수 → 앱 상태(마켓 전송 0)
         from src.services import ss_reregister as _rr
         return _rr.load(str(row.get("store") or ""), str(row.get("kind") or ""), row.get("rows") or [])
+    if op == "photo_check_load":
+        # 감독 12-05 오후 4: 이름으로만 이은 줄 사진 대조(오라클 · 읽기만) 결과 → 장부(다른 상품이면 그 주소 원가 안 씀 · 사진 맞춘 새 주소 원가)
+        from src.services import relist_ledger as _rl
+        return _rl.load_photo_check(str(row.get("store") or ""), row.get("rows") or [])
     if op == "relist_ledger_load":
         # 오너 11-27 11:51 ①: 볼트 장부 요약 조각(원가·통화·소싱처 주소·갱신일·볼트 사유·쿠팡 판매 건수) → `relist:ledger:<store>` 캐시.
         #   허용 칸만 남긴다(손님 정보·비밀값 칸은 버림) · 마켓 전송 0 · 상품 행 쓰기 0
