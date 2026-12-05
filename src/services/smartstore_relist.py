@@ -1096,7 +1096,11 @@ def guide_line(raw, store: str = "chezgoga") -> str:
 def tally(rec: Dict) -> str:
     done = rec.get("done") or []
     a = sum(1 for d in done if d.get("ok"))
+    sk = sum(1 for d in done if d.get("ok") and d.get("skipped"))
     total = int(rec.get("total") or len(rec.get("targets") or []) or 0)
+    if sk:                                                     # 12-05: 건너뜀(보내지 않음)은 성공에 섞지 않는다
+        return (f"{len(done) - sk:,}건 보냄 · 성공 {a - sk:,} · 실패 {len(done) - a:,} · 건너뜀 {sk:,} · "
+                f"안 보냄 {max(0, total - len(done)):,}")
     return f"{len(done):,}건 보냄 · 성공 {a:,} · 실패 {len(done) - a:,} · 안 보냄 {max(0, total - len(done)):,}"
 
 

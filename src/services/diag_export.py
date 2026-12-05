@@ -102,7 +102,8 @@ def _ssfail(arg: str) -> Dict:
             if body_op:
                 cols["실패 줄 보낼 몸통(dry)"] = _flat({"detailAttribute": body_op.get("detailAttribute"),
                                                    "deliveryInfo": body_op.get("deliveryInfo"), "statusType": body_op.get("statusType")})
-            out["dry"] = {"unchanged": bool(sw.get("unchanged")), "dry": bool(sw.get("dry")), "raw": str(sw.get("raw") or "")[:200]}
+            out["dry"] = {"unchanged": bool(sw.get("unchanged")), "dry": bool(sw.get("dry")), "raw": str(sw.get("raw") or "")[:200],
+                          "kept": str(sw.get("kept") or "")}
         else:
             out["fail_get_error"] = str(g)[:300]
     else:

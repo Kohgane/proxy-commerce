@@ -1,0 +1,8 @@
+{# 감독 12-05 오전 3 — 멈춤·실패 카드 공통: 실행 시각 + 지금 배포 전 기록이면 흐리게(옛 실패를 새 실패로 읽지 않게) #}
+{% macro style() %}<style>
+  .run-age { font-size: .78rem; color: var(--text-muted, var(--muted)); margin-bottom: var(--space-1); }
+  .run-stale { opacity: .55; border-left-color: var(--border, var(--line)) !important; }
+  .run-stale .run-age strong { color: var(--text, var(--ink)); }
+</style>{% endmacro %}
+{% macro cls(rec) %}{% set a = run_age(rec) %}{% if a.stale %} run-stale{% endif %}{% endmacro %}
+{% macro line(rec) %}{% set a = run_age(rec) %}{% if a.at %}<div class="run-age" data-role="run-age"{% if a.stale %} data-stale="1"{% endif %}>실행 {{ a.at }}{% if a.stale %} · <strong>지금 배포({{ a.since }}) 전 기록</strong> — 그 뒤 판에서 다시 누른 결과가 아니에요{% endif %}</div>{% endif %}{% endmacro %}
