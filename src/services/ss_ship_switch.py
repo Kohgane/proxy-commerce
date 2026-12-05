@@ -288,7 +288,17 @@ def _switch_one(up, origin_no: str, want, *, floor: bool = False, only_if_sid: s
                 return None
             if only_if_sid and str(cur.get("shippingAddressId") or "") != str(only_if_sid):
                 return None
-            w = want_for(cur, want) if floor else want
+            if only_if_sid:
+                # 감독 12-05 아침 1: 이미 해외 출고지인 줄(판매 재개) — 출고지는 같고 **돈 칸만 기준 이상으로**. 배송 방법·택배사·
+                #   통관 판매 칸(deliveryInfo.businessCustomsClearanceSaleYn)은 그 줄 값 그대로(기준값으로 true→false 바꾸던 것이
+                #   22:4x 실패 줄의 PUT을 만들었다). 돈 칸도 이미 기준 이상이면 PUT 없이 상태만(거부될 일을 만들지 않는다).
+                fw = want_for(cur, want)
+                w = {**cur, **{k: fw[k] for k in FEES}}
+                if _apply(op, w) is None:
+                    eff["_kept"] = "이미 해외 출고지 · 돈 칸 기준 이상 — 수정 요청 없이 상태만"
+                    return None
+            else:
+                w = want_for(cur, want) if floor else want
             eff.update(w)
             ch = _apply(op, w)
             # 12-04 감독 1: 해외 출고지면 관부가세 칸(customsTaxType)이 필수(「출고지가 해외 주소인 경우 … 관부가세 입력이 필수」).
@@ -308,7 +318,7 @@ def _switch_one(up, origin_no: str, want, *, floor: bool = False, only_if_sid: s
         return {**LG.skip_row(eff.pop("_changed"), before), "before6": b6, "naver": "보내지 않음(다른 손이 바꿈)", "want": eff}
     if r.get("unchanged"):
         return {"ok": True, "raw": "이미 그 값", "before": before, "before6": b6, "naver": "보내지 않음(이미 같음)", "want": eff,
-                "unchanged": True}
+                "unchanged": True, **({"kept": eff["_kept"]} if eff.get("_kept") else {})}
     if r.get("dry"):
         # 감독 12-04 밤 4: 보낼 몸통 그대로(같은 mutate·같은 조립) — 네이버엔 아무것도 안 보냄
         from src.uploaders.naver_uploader import sent_brief

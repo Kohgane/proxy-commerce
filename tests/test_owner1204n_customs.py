@@ -141,8 +141,7 @@ def test_ssfail_groups_pass_rows_and_dries_with_store_target(state, monkeypatch)
         {"s": "SALE", "sh": "9", "o": "P1", "c": "p1", "dv": {"deliveryType": "DIRECT", "businessCustomsClearanceSaleYn": False}},
         {"s": "SALE", "sh": "9", "o": "P2", "c": "p2", "dv": {"deliveryType": "DELIVERY", "businessCustomsClearanceSaleYn": False}}]})
     out = D._ssfail("gocosmos|1")
-    assert out["dry"]["dry"] is True                                        # 기준값으로 실제 몸통을 만들었다
+    # 12-05 아침 1: 이미 해외 출고지 · 돈 칸 기준 이상 → 수정 요청 없음(통관 판매 칸 true→false로 바꾸던 PUT이 사라짐)
+    assert out["dry"]["unchanged"] is True and "상태만" in out["dry"]["kept"]
     assert {(g["배송 방법"], g["통관 판매 칸"]) for g in out["groups"]} == {("DIRECT", "False"), ("DELIVERY", "False")}
     assert {r["관세 칸"] for r in out["pass_rows"]} == {"NOT_APPLICABLE", "PURCHASE_AGENT"}
-    dry_rows = {r["field"]: r.get("실패 줄 보낼 몸통(dry)") for r in out["table"]}
-    assert dry_rows["deliveryInfo.businessCustomsClearanceSaleYn"] is False and dry_rows["detailAttribute.customsTaxType"] == "NOT_APPLICABLE"
