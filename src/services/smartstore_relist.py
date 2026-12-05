@@ -1098,6 +1098,9 @@ def tally(rec: Dict) -> str:
     a = sum(1 for d in done if d.get("ok"))
     sk = sum(1 for d in done if d.get("ok") and d.get("skipped"))
     total = int(rec.get("total") or len(rec.get("targets") or []) or 0)
+    so = sum(1 for d in done if d.get("ok") and d.get("status_only"))
+    if so and not sk:                                          # 12-05 오후 1: PUT 없이 상태만 바꾼 줄
+        return (f"{len(done):,}건 보냄 · 성공 {a:,}(상태만 {so:,}) · 실패 {len(done) - a:,} · 안 보냄 {max(0, total - len(done)):,}")
     if sk:                                                     # 12-05: 건너뜀(보내지 않음)은 성공에 섞지 않는다
         return (f"{len(done) - sk:,}건 보냄 · 성공 {a - sk:,} · 실패 {len(done) - a:,} · 건너뜀 {sk:,} · "
                 f"안 보냄 {max(0, total - len(done)):,}")
@@ -1188,6 +1191,7 @@ def _plan_age_days(p: Dict) -> Optional[float]:
 
 def _resume_one(up, origin_no: str, switch_to: str = "", want: Optional[Dict] = None, dry: bool = False) -> Dict:
     """`dry=True`(감독 12-04 밤 4·5): 판매 재개와 **같은 가지·같은 인자**로 출고지 맞추기 몸통만 만든다 — PUT·상태 바꾸기 0."""
+    sw: Dict = {}
     if switch_to or want:
         # 오너 11-30 21:07·21:11: 국내 출고지 판매중지 줄은 해외 출고지로 맞춘 뒤 켠다(반품·교환지는 그대로)
         #   12-01 감독 1: 출고지 id 하나가 아니라 6칸 — 출고지 맞추기와 같은 함수
@@ -1210,7 +1214,8 @@ def _resume_one(up, origin_no: str, switch_to: str = "", want: Optional[Dict] = 
     res = up._api_request("PUT", f"/v1/products/origin-products/{origin_no}/change-status", data={"statusType": "SALE"})
     if not isinstance(res, dict) or "error" in res:
         return {"ok": False, "raw": str((res or {}).get("error") if isinstance(res, dict) else res)[:400]}
-    return {"ok": True, "raw": ""}
+    # 감독 12-05 오후 1: 출고지 칸을 안 고치고(PUT 없이) 상태만 바꾼 줄은 따로 센다
+    return {"ok": True, "raw": "", **({"status_only": True} if sw.get("unchanged") else {})}
 
 
 def _run_step(key: str, rec: Dict, deadline: float, *, runner=None, up=None) -> Dict:
@@ -1251,6 +1256,7 @@ def _run_step(key: str, rec: Dict, deadline: float, *, runner=None, up=None) -> 
         cur = run_state(store)                                     # 보내는 사이 눌린 「멈춤」을 덮지 않게 다시 읽고 덧붙인다
         cur.setdefault("done", []).append({"channel_no": t["channel_no"], "name": t["name"], "ok": bool(r.get("ok")), "raw": r.get("raw", ""),
                                            "skipped": bool(r.get("skipped")), "code": "" if r.get("ok") else reason_code(r.get("raw")),
+                                           **({"status_only": True} if r.get("status_only") else {}),
                                            # 감독 12-04 밤 1: 거부된 줄은 보낸 통관·배송 칸 + 네이버 응답 원문 전체(키·손님 정보 없음)
                                            **({"origin_no": t.get("origin_no"), "sent": r["sent"], "naver_full": r.get("naver_full", ""),
                                                "fix_ver": __import__("src.services.ss_ship_switch", fromlist=["x"]).CUSTOMS_FIX_VER}

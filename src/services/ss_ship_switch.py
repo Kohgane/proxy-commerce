@@ -520,6 +520,8 @@ def _finish(rec: Dict) -> Dict:
         except Exception as exc:                                   # noqa: BLE001
             logger.warning("[출고지 맞추기] 지켜보기 못 넣음: %s", exc)
     _st().state_set(DONE_KEY.format(store), {"rows": acc})
+    if not rec.get("revert"):
+        _remember_held(store, rec)
     if rec.get("probe"):
         p = plan(store)
         if p and p.get("at") == rec.get("plan_at"):
@@ -539,6 +541,67 @@ def _finish(rec: Dict) -> Dict:
 def run_state(store: str) -> Dict:
     from src.services import durable_job as DJ
     return DJ.status(RUN_KEY.format(store))
+
+
+#: 감독 12-05 오후 2 — 맞추기 목록에 있었는데 판매 상태(품절 등) 때문에 못 보낸 줄. 다시 판매중이 되면 국내 출고지인 채로 켜져 있으니
+#:   매일 실측 판정 뒤 자동으로 그 줄만 해외 출고지로 맞춘다(보내기 직전 다시 읽기 · 목록 만든 때 출고지와 다르면 건너뜀).
+HELD_KEY = "ss_ship_switch:held_status:{}"
+HELD_MARK = ("판매 상태", "OUTOFSTOCK")
+
+
+def _remember_held(store: str, rec: Dict) -> None:
+    cur = dict(_st().state_get(HELD_KEY.format(store)) or {})
+    rows = dict(cur.get("rows") or {})
+    for d in rec.get("done") or []:
+        raw = str(d.get("raw") or "")
+        if d.get("origin_no") and any(m in raw for m in HELD_MARK) and not (d.get("ok") and not d.get("skipped")):
+            rows[str(d["origin_no"])] = {"channel_no": str(d.get("channel_no") or ""), "name": d.get("name"), "at": rec.get("finished_at"),
+                                         "raw": raw[:160]}
+        elif d.get("origin_no") and d.get("ok") and not d.get("skipped"):
+            rows.pop(str(d["origin_no"]), None)
+    _st().state_set(HELD_KEY.format(store), {"rows": rows, "at": _now()})
+
+
+def held_status(store: str) -> Dict:
+    """판매 상태 때문에 못 보낸 줄 — 지난 실행 기록(옛 실패 꼴 포함)을 처음 한 번 합쳐 둔다."""
+    cur = dict(_st().state_get(HELD_KEY.format(store)) or {})
+    if not cur.get("seeded"):
+        r = run_state(store)
+        if r and not r.get("revert"):
+            _remember_held(store, r)
+        cur = dict(_st().state_get(HELD_KEY.format(store)) or {})
+        cur["seeded"] = True
+        _st().state_set(HELD_KEY.format(store), cur)
+    return cur
+
+
+def restock_switch(store: str, sale_channels) -> Dict:
+    """매일 실측 판정 뒤(판매중 전수를 막 읽은 뒤) — 맞추기 목록에 있었고 판매 상태 때문에 못 보낸 줄 중 **지금 판매중**인 줄만 자동으로 맞춘다.
+    조건: 목록 1건 시험 통과 · 권한 잠금 아님 · 도는 중 아님. 보내는 길은 손으로 누를 때와 같다(GET → 출고지가 목록 때와 같을 때만 · 6칸)."""
+    from src.services import durable_job as DJ
+    sale = {str(c) for c in (sale_channels or []) if c}
+    held = (held_status(store).get("rows") or {})
+    if not held:
+        return {"ok": False, "why": "판매 상태로 못 보낸 줄 없음"}
+    if locked(store).get("locked"):
+        return {"ok": False, "why": "권한 잠금"}
+    if DJ.status(RUN_KEY.format(store)).get("state") == "running":
+        return {"ok": False, "why": "출고지 맞추기가 도는 중"}
+    p = plan(store)
+    pr = p.get("probe") or {}
+    if not (p.get("ok") and p.get("want") and pr.get("ok") and pr.get("plan_at") == p.get("at")):
+        return {"ok": False, "why": "목록 1건 시험 통과 전"}
+    done_o = {d.get("origin_no") for d in switched(store) if not d.get("reverted")}
+    rows = [r for r in p.get("targets") or [] if str(r.get("origin_no")) in held and r.get("origin_no") not in done_o
+            and str(r.get("channel_no")) in sale]
+    if not rows:
+        return {"ok": False, "why": f"판매중으로 돌아온 줄 없음(못 보낸 줄 {len(held)})"}
+    targets = [{"origin_no": r["origin_no"], "channel_no": r.get("channel_no"), "name": r.get("name"), "want": r.get("want") or p["want"],
+                "to": str(p["want"].get("shippingAddressId") or r.get("after")), "from": r.get("before")} for r in rows]
+    rec = {"store": store, "total": len(targets), "by": "자동(품절→판매중 · 매일 실측 뒤)", "revert": False, "probe": False, "auto_restock": True,
+           "plan_at": p.get("at"), "targets": targets, "done": [], "stop": False}
+    r = DJ.begin(RUN_KEY.format(store), KIND, rec, by_uid="")
+    return {"ok": True, "n": len(targets), "queued": not r.get("started")}
 
 
 def _register():

@@ -221,6 +221,11 @@ def _run(row: dict) -> Dict:
                         out["sale_plan"] = {k: _p.get(k) for k in ("ok", "n", "neg", "soldout", "gone", "error")}
                         out["daily"] = _sm.daily_summary(out["store"])
                         out["auto"] = _sm.auto_run(out["store"])           # 오너 12-03 15:41: 판정 뒤 자동 값 맞추기(조건 · 상한 · 1건 먼저)
+                        try:                                       # 감독 12-05 오후 2: 품절이라 못 맞춘 줄이 판매중으로 돌아왔으면 해외 출고지로
+                            from src.services import ss_ship_switch as _sw
+                            out["ship_restock"] = _sw.restock_switch(out["store"], [x.get("channel_no") for x in _p.get("rows") or []])
+                        except Exception as exc:                   # noqa: BLE001
+                            out["ship_restock"] = {"ok": False, "why": f"{type(exc).__name__}: {str(exc)[:120]}"}
                 except Exception as exc:                           # noqa: BLE001 — 요약 실패가 장부 받기를 되돌리지 않는다
                     out["daily"] = {"sent": False, "why": f"{type(exc).__name__}: {str(exc)[:120]}"}
         return out

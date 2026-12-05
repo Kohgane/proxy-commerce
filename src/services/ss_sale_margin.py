@@ -144,6 +144,12 @@ def build_plan(store: str, *, up=None, fetched: Optional[Dict] = None) -> Dict:
                     | {"odd": odd_reason(j), "check": " · ".join(_check(j))}
                     | {"src_state": src_state, "rereg": bool(rereg.get(r["channel_no"])),
                        "below": m is not None and fl is not None and m < fl, "neg": m is not None and m < 0})
+        dc = discount_note(r)
+        rows[-1]["list_price"] = r.get("list_price")
+        if dc:
+            # 감독 12-05 오후 5: 즉시할인이 걸린 줄 — 손님이 내는 값(할인가)으로 마진을 셌는데, 값을 고치면 판매가(salePrice)가 바뀌고
+            #   할인은 그 위에 다시 걸린다(맞춘가로 올려도 손님 값은 맞춘가 아래). 할인 꼴(금액·율)을 모르니 값 맞추기에서 빼고 사유를 보인다.
+            rows[-1]["odd"] = " · ".join(x for x in (rows[-1]["odd"], dc) if x)
     dup = _dups(rows)
     for x in rows:
         x["dup_of"] = dup.get(str(x["channel_no"]), "")
@@ -162,6 +168,22 @@ def _check(j: Dict) -> List[str]:
     """12-03 감독 1: 값 올려 켜기와 같은 검증 사유(인상 30%↑ 줄에 건다 · 빈 목록 = 통과)."""
     from src.services import ss_price_relist as PR
     return PR.odd_reasons(j)
+
+
+def discount_note(r: Dict) -> str:
+    """판매가(salePrice)와 할인가(discountedPrice)가 다르면 한 줄 — 같거나 모르면 ""."""
+    try:
+        lp, sp = int(float(r.get("list_price") or 0)), int(float(r.get("sale_price") or 0))
+    except (TypeError, ValueError):
+        return ""
+    if lp and sp and lp > sp:
+        return f"즉시할인 걸림(판매가 {lp:,} · 할인가 {sp:,}) — 할인 뺀 값으로 따로 맞춰야 함"
+    return ""
+
+
+def _expect_price(t: Dict):
+    """보내기 직전 대조할 판매가 = 목록의 **판매가(salePrice)** — 할인가와 비교하면 할인 걸린 줄은 늘 「다른 손이 바꿈」(12-05 25건)."""
+    return t.get("list_price") or t.get("sale_price")
 
 
 def odd_reason(j: Dict) -> str:
@@ -208,7 +230,7 @@ def done_rows(store: str) -> List[Dict]:
 
 
 _KEEP = ("origin_no", "channel_no", "name", "sale_price", "fit_price", "fit_up", "fit_pct", "margin", "floor", "cost", "currency",
-         "cost_src", "stock", "src_state", "dup_of", "neg", "odd", "check", "url_by_name")
+         "cost_src", "stock", "src_state", "dup_of", "neg", "odd", "check", "url_by_name", "list_price")
 BIG_PCT = 30.0
 
 
@@ -349,7 +371,7 @@ def _status(up, origin_no: str, st: str) -> Dict:
 def _go_one(up, mode: str, t: Dict) -> Dict:
     from src.services import ss_price_relist as PR
     from src.services import live_guard as LG
-    exp = {"salePrice": t.get("sale_price"), "statusType": "SALE"}      # 12-04 감독 3: 목록 만든 때 값 · 판매중 — 다르면 다른 손
+    exp = {"salePrice": _expect_price(t), "statusType": "SALE"}        # 12-04 감독 3: 목록 만든 때 값 · 판매중 — 다르면 다른 손(12-05: 판매가끼리)
     if mode in ("price", "price_big"):                             # 올리기만 — 지금 값이 맞춘가 이상이면 안 보냄(12-03 내림 사고)
         pr = PR._set_price(up, t["origin_no"], int(t["fit_price"]), up_only=True, expect=exp)
         return {"ok": pr.get("ok"), "raw": pr.get("raw", ""), "before_price": pr.get("before"), "skipped": bool(pr.get("skipped"))}
