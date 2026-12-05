@@ -87,7 +87,7 @@ def test_relist_status_only_row_is_marked_and_counted():
 
 def test_discounted_row_guard_compares_list_price_and_is_held(monkeypatch):
     """감독 12-05 오후 5 — 자동 25건 「다른 손이 바꿈」: 목록 할인가(discountedPrice)를 판매가(salePrice)와 비교했다.
-    대조는 판매가끼리 · 즉시할인 걸린 줄은 값 맞추기에서 빼고 사유를 보인다."""
+    대조는 판매가끼리 · 즉시할인 표시 한 줄(12-05 오후 3부터 빼지 않고 손님 값 기준으로 맞춤 — test_owner1205_discount_rule)."""
     from src.services import ss_sale_margin as SM, live_guard as LG
     t = {"sale_price": 89400, "list_price": 110400}
     assert SM._expect_price(t) == 110400

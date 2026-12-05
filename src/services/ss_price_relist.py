@@ -118,12 +118,8 @@ def candidates(store: str, *, plan: Optional[Dict] = None) -> Dict:
             and x.get("fit_price") and x.get("fit_pct") is not None and x.get("origin_no") not in done_o
             and str(x.get("channel_no")) not in dropped]
     c, odd = [], []
-    from src.services.ss_sale_margin import discount_note
+    # 감독 12-05 오후 3: 즉시할인 걸린 줄도 넣는다 — 맞춘가 = 손님 값, 판매가는 보내기 직전 할인을 다시 읽어 정함(`_set_price` buyer_plan)
     for x in base:
-        if (dc := discount_note(x)):
-            # 감독 12-05 오후 5: 즉시할인 걸린 줄 — 맞춘가로 판매가를 올려도 할인이 그 위에 다시 걸린다(손님 값이 맞춘가 아래)
-            odd.append({**{k: x.get(k) for k in ("channel_no", "name", "sale_price", "fit_price", "fit_pct", "cost", "currency")}, "why": dc})
-            continue
         if float(x["fit_pct"]) <= MAX_PCT:
             c.append(x)
             continue
@@ -139,7 +135,8 @@ def candidates(store: str, *, plan: Optional[Dict] = None) -> Dict:
     room_n = max(0, int(room) - int(p.get("on") or 0)) if isinstance(room, int) else None   # 켤 목록이 먼저 빈자리를 쓴다
     keep = ("origin_no", "channel_no", "name", "sale_price", "fit_price", "fit_up", "fit_pct", "margin", "floor", "cost", "currency",
             "cost_src", "switch_to", "tier", "sold_ss", "sold_cp", "list_price")
-    pick = [{**{k: x.get(k) for k in keep}, "over30": float(x["fit_pct"]) > MAX_PCT} for x in c]
+    from src.services.ss_sale_margin import discount_note
+    pick = [{**{k: x.get(k) for k in keep}, "over30": float(x["fit_pct"]) > MAX_PCT, "disc": discount_note(x)} for x in c]
     total = len(pick)
     all_rows = list(pick)                                          # 12-04 감독 5: 넘침 계산(판매 재개와 합쳐 자를 순서)은 자르기 전 전체로
     over = pick[room_n:] if room_n is not None else []
@@ -162,7 +159,57 @@ def done_rows(store: str) -> List[Dict]:
     return [d for d in (_st().state_get(DONE_KEY.format(store)) or {}).get("rows") or [] if isinstance(d, dict)]
 
 
-def _set_price(up, origin_no: str, price: int, *, up_only: bool = False, expect: Optional[Dict] = None) -> Dict:
+def _ceil10(v: float) -> int:
+    import math
+    return int(math.ceil(round(float(v), 6) / 10.0) * 10)
+
+
+def discount_of(op: Dict) -> Dict:
+    """원상품의 즉시할인 — `{kind: none|WON|PERCENT|odd, value, line}`. 감독 12-05 오후 3: 할인 걸린 줄도 값 맞추기에 넣는다.
+    PC(discountMethod)와 모바일(mobileDiscountMethod)이 다르면 손님 값이 하나가 아니라 `odd`(보내지 않음)."""
+    pol = ((op or {}).get("customerBenefit") or {}).get("immediateDiscountPolicy") or {}
+    dm, mm = pol.get("discountMethod") or {}, pol.get("mobileDiscountMethod") or {}
+
+    def key(m):
+        return (str(m.get("unitType") or "").upper(), float(m.get("value") or 0)) if m else None
+    if not dm and not mm:
+        return {"kind": "none", "value": 0, "line": ""}
+    if mm and key(mm) != key(dm):
+        return {"kind": "odd", "value": 0, "line": f"PC 즉시할인 {key(dm)}과 모바일 즉시할인 {key(mm)}이 달라 손님 값이 하나가 아님"}
+    unit, v = key(dm)
+    if v <= 0:
+        return {"kind": "none", "value": 0, "line": ""}
+    if unit == "WON":
+        return {"kind": "WON", "value": int(v), "line": f"즉시할인 {int(v):,}원"}
+    if unit == "PERCENT" and 0 < v < 100:
+        return {"kind": "PERCENT", "value": v, "line": f"즉시할인 {v:g}%"}
+    return {"kind": "odd", "value": v, "line": f"즉시할인 꼴을 모름({unit} {v:g})"}
+
+
+def buyer_of(sale: int, d: Dict) -> int:
+    """판매가(salePrice)에 할인을 걸었을 때 손님이 내는 값."""
+    if d.get("kind") == "WON":
+        return int(sale) - int(d["value"])
+    if d.get("kind") == "PERCENT":
+        return int(round(int(sale) * (1 - float(d["value"]) / 100.0)))
+    return int(sale)
+
+
+def list_for(buyer: int, d: Dict) -> int:
+    """손님 값을 `buyer`로 만들 판매가 — 원 할인: 맞춘가 + 할인액 · 율 할인: 맞춘가 ÷ (1 − 율), 10원 단위 올림(감독 12-05 오후 3)."""
+    if d.get("kind") == "WON":
+        return int(buyer) + int(d["value"])
+    if d.get("kind") == "PERCENT":
+        return _ceil10(int(buyer) / (1 - float(d["value"]) / 100.0))
+    return int(buyer)
+
+
+#: 목록 만든 때 손님 값과 지금 손님 값이 이만큼 넘게 다르면 할인이 바뀐 것으로 본다(율 할인 끝자리 반올림 여유)
+BUYER_TOL = 10
+
+
+def _set_price(up, origin_no: str, price: int, *, up_only: bool = False, expect: Optional[Dict] = None,
+               buyer_plan: Optional[int] = None) -> Dict:
     """`up_only` = 올리기 작업(판매중 값 맞추기 · 값 올려 켜기) — 보내기 직전 다시 읽은 지금 값이 맞춘가 이상이면 안 보낸다.
     12-03 자동 첫 회: 목록 뒤에 다른 손이 58,700원으로 올려 둔 줄을 맞춘가 54,000원으로 **내렸다**(「값 내리기 제외」 위반) — 그 길을 막는다.
     되돌리기는 `up_only=False`(원래 값으로 돌아가는 건 내려가도 맞다)."""
@@ -175,26 +222,51 @@ def _set_price(up, origin_no: str, price: int, *, up_only: bool = False, expect:
         if why:
             seen["changed"] = why
             return None
+        if buyer_plan is not None:
+            # 감독 12-05 오후 3: `price` = 손님이 낼 값(맞춘가). 보내기 직전 할인을 다시 읽어 판매가를 정하고,
+            #   목록 만든 때 손님 값(할인가)과 지금 손님 값이 다르면(할인이 생김·바뀜·꺼짐) 안 보낸다.
+            d = discount_of(op)
+            if d["kind"] == "odd":
+                seen["changed"] = d["line"] + " — 안 보냄"
+                return None
+            now_buyer = buyer_of(cur, d)
+            if abs(now_buyer - int(buyer_plan)) > BUYER_TOL:
+                seen["changed"] = (f"즉시할인이 목록 만든 뒤 바뀜(목록 때 손님 값 {int(buyer_plan):,}원 · 지금 {now_buyer:,}원"
+                                   + (f" · 지금 {d['line']}" if d["line"] else " · 지금 할인 없음") + ") — 안 보냄")
+                return None
+            want = list_for(int(price), d)
+            seen.update(target=want, discount=d["line"], buyer_now=now_buyer)
+            if cur == want or (up_only and now_buyer >= int(price)):
+                return None
+            return {"salePrice": want}
         if cur == int(price) or (up_only and cur >= int(price)):
             return None
+        seen["target"] = int(price)
         return {"salePrice": int(price)}
     from src.services import live_guard as LG
     r = up._modify_origin(origin_no, mutate)
     before = int(float(((r.get("before") or {}).get("salePrice")) or 0)) or int(seen.get("cur") or 0)
     if seen.get("changed"):
         return LG.skip_row(seen["changed"], before)
+    disc = {k: seen[k] for k in ("discount",) if seen.get(k)}
     if r.get("unchanged"):
-        if up_only and before > int(price):
-            return {"ok": True, "before": before, "skipped": True, "raw": f"이미 {before:,}원(맞춘가 {int(price):,}원보다 높음) — 안 내림"}
-        return {"ok": True, "before": before, "raw": "이미 그 가격"}
-    return {"ok": bool(r.get("success")), "before": before, "raw": "" if r.get("success") else str(r.get("error") or r.get("raw") or "")[:400]}
+        nb = int(seen.get("buyer_now") or before)
+        if up_only and nb > int(price):
+            why = f"이미 손님 값 {nb:,}원(맞춘가 {int(price):,}원보다 높음)" if disc else f"이미 {before:,}원(맞춘가 {int(price):,}원보다 높음)"
+            return {"ok": True, "before": before, "skipped": True, "raw": why + " — 안 내림", **disc}
+        return {"ok": True, "before": before, "raw": "이미 그 가격", **disc}
+    out = {"ok": bool(r.get("success")), "before": before, "raw": "" if r.get("success") else str(r.get("error") or r.get("raw") or "")[:400], **disc}
+    if seen.get("target") is not None:
+        out["sent_price"] = int(seen["target"])                    # 판매가로 보낸 값(할인 걸린 줄은 맞춘가 + 할인) — 첫 1건 대조가 이 값을 본다
+    return out
 
 
 def _go_one(up, t: Dict, want6: Dict) -> Dict:
     """값 올림 → 재개. 재개가 실패하면 값을 원래대로(판매중지 줄에 값만 오른 채로 두지 않음)."""
     from src.services import smartstore_relist as SR
     pr = _set_price(up, t["origin_no"], int(t["fit_price"]), up_only=True,
-                    expect={"salePrice": t.get("list_price") or t.get("sale_price"), "statusType": "SUSPENSION"})
+                    expect={"salePrice": t.get("list_price") or t.get("sale_price"), "statusType": "SUSPENSION"},
+                    buyer_plan=_buyer_plan(t))
     if pr.get("skipped") and "다른 손" in str(pr.get("raw") or ""):
         return {"ok": True, "skipped": True, "raw": pr["raw"], "before_price": pr.get("before")}   # 값도 상태도 안 건드림
     if not pr.get("ok"):
@@ -205,7 +277,17 @@ def _go_one(up, t: Dict, want6: Dict) -> Dict:
         return {"ok": False, "raw": "판매 재개 실패 — " + str(rs.get("raw") or "")[:360] + ("" if back.get("ok") else " · 가격 되돌리기도 실패(확인 필요)"),
                 "before_price": pr.get("before"), "price_restored": bool(back.get("ok")),
                 **({"sent": rs["sent"], "naver_full": rs.get("naver_full", "")} if rs.get("sent") else {})}
-    return {"ok": True, "raw": "", "before_price": pr.get("before")}
+    return {"ok": True, "raw": "", "before_price": pr.get("before"), **{k: pr[k] for k in ("sent_price", "discount") if pr.get(k)}}
+
+
+def _buyer_plan(t: Dict) -> Optional[int]:
+    """목록 만든 때 손님 값(할인가) — 목록에 판매가(list_price)가 없던 옛 목록은 None(할인 확인 길 없이 예전처럼)."""
+    if t.get("list_price") in (None, "") or t.get("sale_price") in (None, ""):
+        return None
+    try:
+        return int(float(t["sale_price"]))
+    except (TypeError, ValueError):
+        return None
 
 
 def _revert_one(up, t: Dict) -> Dict:
@@ -284,6 +366,7 @@ def _step(key: str, rec: Dict, deadline: float, *, up=None) -> Dict:
                                            "before_price": r.get("before_price") or t.get("before_price") or t.get("sale_price"),
                                            "ok": bool(r.get("ok")), "raw": r.get("raw", ""), "skipped": bool(r.get("skipped")),
                                            "code": "" if r.get("ok") else SR.reason_code(r.get("raw")),
+                                           **{k: r[k] for k in ("sent_price", "discount") if r.get(k)},
                                            **({"sent": r["sent"], "naver_full": r.get("naver_full", ""),
                                                "fix_ver": __import__("src.services.ss_ship_switch", fromlist=["x"]).CUSTOMS_FIX_VER}
                                               if r.get("sent") else {})})
