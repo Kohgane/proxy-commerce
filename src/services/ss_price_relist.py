@@ -118,7 +118,12 @@ def candidates(store: str, *, plan: Optional[Dict] = None) -> Dict:
             and x.get("fit_price") and x.get("fit_pct") is not None and x.get("origin_no") not in done_o
             and str(x.get("channel_no")) not in dropped]
     c, odd = [], []
+    from src.services.ss_sale_margin import discount_note
     for x in base:
+        if (dc := discount_note(x)):
+            # 감독 12-05 오후 5: 즉시할인 걸린 줄 — 맞춘가로 판매가를 올려도 할인이 그 위에 다시 걸린다(손님 값이 맞춘가 아래)
+            odd.append({**{k: x.get(k) for k in ("channel_no", "name", "sale_price", "fit_price", "fit_pct", "cost", "currency")}, "why": dc})
+            continue
         if float(x["fit_pct"]) <= MAX_PCT:
             c.append(x)
             continue
@@ -133,7 +138,7 @@ def candidates(store: str, *, plan: Optional[Dict] = None) -> Dict:
     room = p.get("room")
     room_n = max(0, int(room) - int(p.get("on") or 0)) if isinstance(room, int) else None   # 켤 목록이 먼저 빈자리를 쓴다
     keep = ("origin_no", "channel_no", "name", "sale_price", "fit_price", "fit_up", "fit_pct", "margin", "floor", "cost", "currency",
-            "cost_src", "switch_to", "tier", "sold_ss", "sold_cp")
+            "cost_src", "switch_to", "tier", "sold_ss", "sold_cp", "list_price")
     pick = [{**{k: x.get(k) for k in keep}, "over30": float(x["fit_pct"]) > MAX_PCT} for x in c]
     total = len(pick)
     all_rows = list(pick)                                          # 12-04 감독 5: 넘침 계산(판매 재개와 합쳐 자를 순서)은 자르기 전 전체로
@@ -189,7 +194,7 @@ def _go_one(up, t: Dict, want6: Dict) -> Dict:
     """값 올림 → 재개. 재개가 실패하면 값을 원래대로(판매중지 줄에 값만 오른 채로 두지 않음)."""
     from src.services import smartstore_relist as SR
     pr = _set_price(up, t["origin_no"], int(t["fit_price"]), up_only=True,
-                    expect={"salePrice": t.get("sale_price"), "statusType": "SUSPENSION"})
+                    expect={"salePrice": t.get("list_price") or t.get("sale_price"), "statusType": "SUSPENSION"})
     if pr.get("skipped") and "다른 손" in str(pr.get("raw") or ""):
         return {"ok": True, "skipped": True, "raw": pr["raw"], "before_price": pr.get("before")}   # 값도 상태도 안 건드림
     if not pr.get("ok"):
