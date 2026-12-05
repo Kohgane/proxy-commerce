@@ -256,18 +256,20 @@ def find(idx: Dict[str, Dict], row: Dict) -> Optional[Dict]:
     #   소싱처 실측)는 원가로 안 쓴다(「원가 의심」 · 판정에서 뺌). 사진까지 맞춘 새 주소(「이름+사진 일치」)가 있으면 그걸 쓴다.
     bad = {str(h.get("bad_url")) for h in hits if h.get("photo_mismatch") and h.get("bad_url")}
     pdoubt = ""
+    conflict = ""                                                    # 감독 12-05 밤 3: 이름과 대표 사진이 서로 다른 상품(손님이 다른 상품을 받을 수 있음)
     if bad:
         clean = []
         for h in hits:
             if h.get("photo_mismatch"):
                 pdoubt = pdoubt or f"이름으로 이은 소싱처 사진이 우리 사진과 다름(거리 {h.get('dist')})"
+                conflict = conflict or str(h.get("conflict") or "")
                 continue
             if str(h.get("url") or "") in bad:
                 h = {k: v for k, v in h.items() if k not in ("cost", "currency", "url")}
             clean.append(h)
         hits = clean
         if not hits:
-            return {"cost_doubt": f"원가 의심 — {pdoubt} · 판정에서 뺌", "photo_mismatch": True}
+            return {"cost_doubt": f"원가 의심 — {pdoubt} · 판정에서 뺌", "photo_mismatch": True, **({"conflict": conflict} if conflict else {})}
     # 11-28: 원가 없는 줄(소싱처 실측 품절·내려감 · 통화 못 쓰는 실측)이 순위만으로 다른 장부의 원가를 가리지 않게 — 원가 있는 줄 먼저,
     #   그 안에서 오너 입력 → 소싱처 실측 → 품번 일치 → 그 밖. 원가 없는 줄의 품절·내려감(src_state)은 아래에서 채워 넣는다.
     hits.sort(key=lambda v: (not v.get("cost"), _SRC_RANK.get(_base_src(v.get("src")), 5)))
@@ -290,6 +292,8 @@ def find(idx: Dict[str, Dict], row: Dict) -> Optional[Dict]:
                 break
     if doubt and not best.get("cost"):
         best["cost_doubt"] = f"원가 의심 — 판매가에서 거꾸로 계산한 원가({doubt[:50]}) · 판정에서 뺌"
+    if conflict:
+        best["conflict"] = conflict
     if pdoubt:
         best["photo_mismatch"] = True
         if not best.get("cost"):
@@ -303,13 +307,19 @@ FOUND_SRC = "이름+사진 일치(오라클 사진 대조)"
 
 def load_photo_check(store: str, rows: List) -> Dict:
     """감독 12-05 오후 4 — 이름으로만 이은 줄 사진 대조 결과 넣기(오라클 읽기만 결과 → 앱 장부 · 마켓 전송 0).
-    줄: {channel_no, origin_no, bad_url, dist, found?:{url, price, currency}} — bad_url에서 나온 원가는 안 씀 · found는 「이름+사진 일치」 원가."""
+    줄: {channel_no, origin_no, bad_url, dist, found?:{url, price, currency, via?}, conflict?} — bad_url에서 나온 원가는 안 씀 · found는 「이름+사진 일치」 원가.
+    `conflict`(감독 12-05 밤 3) = 이름과 대표 사진이 서로 다른 상품이라는 한 줄 — 판매중이면 「상품 확인 필요」(재고 0 후보 · 오늘 누를 것 맨 위)."""
     ok, n_found = [], 0
+    clear = []                                                       # 감독 12-05 밤 4: 눈으로 보니 같은 상품 — 「사진 다름」 표시를 지운다(원가를 다시 쓴다)
     for r in rows or []:
+        if isinstance(r, dict) and r.get("clear") and _NO.match(str(r.get("channel_no") or "")):
+            clear.append(str(r["channel_no"]))
+            continue
         if not isinstance(r, dict) or not _NO.match(str(r.get("channel_no") or "")) or not str(r.get("bad_url") or "").startswith("http"):
             continue
         ent = {"channel_no": str(r["channel_no"]), "origin_no": str(r.get("origin_no") or ""), "photo_mismatch": True,
-               "bad_url": str(r["bad_url"])[:1000], "dist": r.get("dist"), "updated": _now()[:10], "src": PHOTO_SRC}
+               "bad_url": str(r["bad_url"])[:1000], "dist": r.get("dist"), "updated": _now()[:10], "src": PHOTO_SRC,
+               **({"conflict": str(r["conflict"])[:240]} if str(r.get("conflict") or "").strip() else {})}
         f = r.get("found") if isinstance(r.get("found"), dict) else None
         fe = None
         if f and str(f.get("url") or "").startswith("http") and _CUR.match(str(f.get("currency") or "")):
@@ -319,7 +329,8 @@ def load_photo_check(store: str, rows: List) -> Dict:
                 pr = 0
             if pr > 0:
                 fe = {"channel_no": ent["channel_no"], "origin_no": ent["origin_no"], "cost": round(pr, 2), "currency": str(f["currency"]),
-                      "url": str(f["url"])[:1000], "updated": _now()[:10], "via": f"사진 대조 거리 {f.get('dist')}", "src": FOUND_SRC}
+                      "url": str(f["url"])[:1000], "updated": _now()[:10],
+                      "via": str(f.get("via") or f"사진 대조 거리 {f.get('dist')}")[:120], "src": FOUND_SRC}
                 n_found += 1
         ok.append((ent, fe))
 
@@ -330,10 +341,12 @@ def load_photo_check(store: str, rows: List) -> Dict:
             idx.setdefault(k, {})[PHOTO_SRC] = ent
             if fe:
                 idx[k][FOUND_SRC] = fe
+        for ch in clear:
+            (idx.get("ch:" + ch) or {}).pop(PHOTO_SRC, None)
         return dict(cur, store=store, rows=idx, at=cur.get("at") or _now())
-    if ok:
+    if ok or clear:
         _update(store, _fn)
-    return {"ok": True, "store": store, "n": len(ok), "found": n_found}
+    return {"ok": True, "store": store, "n": len(ok), "found": n_found, "cleared": len(clear)}
 
 
 #: 오너 12-04 별건 5(같은 유형 전수): 「판매가에서 거꾸로 계산한 원가」를 알아보는 낱말 — 장부 줄의 `via`(어떻게 얻었나)

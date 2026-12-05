@@ -8,7 +8,7 @@
 from __future__ import annotations
 
 import logging
-from typing import Dict, List
+from typing import Dict, List, Optional
 
 logger = logging.getLogger(__name__)
 
@@ -171,7 +171,7 @@ def screens(email: str) -> Dict:
     return {**acc, "mine": len(mine), "rows": rows, "clean": clean}
 
 
-def share_sim(email: str, url: str = "https://www.amazon.com/dp/B0BSHF7WHW") -> Dict:
+def share_sim(email: str, url: str = "https://www.amazon.com/dp/B0BSHF7WHW", page: Optional[Dict] = None) -> Dict:
     """심사자가 사파리에서 아마존 상품 1개를 공유한 것처럼 — 그 계정 세션으로 앱 공유 확장과 같은 요청
     (`POST /seller/collect/share` · X-KG-Source ios-share · Accept json)을 서버 안에서 보낸다. 결과 원문 그대로(가짜 성공 0).
     이건 진짜 수집이다(그 계정 목록에 1줄 생김 — 심사 계정에만)."""
@@ -185,7 +185,9 @@ def share_sim(email: str, url: str = "https://www.amazon.com/dp/B0BSHF7WHW") -> 
     with app.test_client() as c:
         with c.session_transaction() as s:
             s.update(user_id=uid, user_email=str(email).strip().lower(), user_name="", user_role="seller")
-        r = c.post("/seller/collect/share", data={"text": url, "url": url, "title": "", "src": "ios-share"},
+        # 감독 12-05 밤 2: `page` = 공유 확장이 사파리 화면에서 읽어 넘기는 값(price·currency·title·image·jsonld) — 앱과 같은 칸 이름(page_*)
+        _pg = {"page_" + k: str(v) for k, v in (page or {}).items() if k in ("price", "currency", "title", "image", "jsonld") and v}
+        r = c.post("/seller/collect/share", data={"text": url, "url": url, "title": "", "src": "ios-share", **_pg},
                    headers={"Accept": "application/json", "X-KG-Source": "ios-share", "User-Agent": "Mozilla/5.0 (iPhone) gogabridj-ios"})
         body = r.get_data(as_text=True)
     try:

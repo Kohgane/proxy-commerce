@@ -168,7 +168,8 @@ def _run(row: dict) -> Dict:
             return {"ok": True, **_ra.limits(em, go=bool(row.get("go")))}
         if op == "review_screens":
             return {"ok": True, **_ra.screens(em)}
-        return {"ok": True, **_ra.share_sim(em, **({"url": str(row["url"])} if row.get("url") else {}))}
+        return {"ok": True, **_ra.share_sim(em, **({"url": str(row["url"])} if row.get("url") else {}),
+                                            **({"page": row["page"]} if isinstance(row.get("page"), dict) else {}))}
     if op in ("review_seed", "review_check"):
         # 감독 12-04 저녁 3: 심사용 계정 — 견본 상품 6(수집 기록만 · `go` 없으면 계획만) · 심사 메모 3단계 서버 기록 확인(읽기만)
         from src.services import review_account as _ra
@@ -231,7 +232,7 @@ def _run(row: dict) -> Dict:
                 from src.services import ss_sale_margin as _sm
                 try:
                     if _sm.run_state(out["store"]).get("state") != "running":
-                        _p = _sm.build_plan(out["store"])
+                        _p = _sm.build_plan(out["store"], disc_budget=150.0)   # 뒤에서 도는 판정 — 할인 줄 전부 확인(감독 12-05 밤 5)
                         out["sale_plan"] = {k: _p.get(k) for k in ("ok", "n", "neg", "soldout", "gone", "error")}
                         out["daily"] = _sm.daily_summary(out["store"])
                         out["auto"] = _sm.auto_run(out["store"])           # 오너 12-03 15:41: 판정 뒤 자동 값 맞추기(조건 · 상한 · 1건 먼저)
