@@ -80,7 +80,8 @@ OPS = ("polish_page", "ocr_recheck", "attn_backfill", "review_status", "prevalid
        "thumb_probe", "coupang_relist", "register_report", "discard", "dims_fetch", "check_item", "option_retry", "undiscard",
        "naver_find", "naver_split_ok", "reject_route", "rep_clean", "diag_snapshot", "relist_ledger_load", "url_canon", "rereg_load", "rep_pick",
        "rep_load", "ss_orders_load", "ss_orders_backfill", "cp_sale_load", "daily_note", "sale_auto_run", "sale_auto_cap", "cp_auto_report",
-       "sale_fix_revert_one", "cp_auto_run", "cp_auto_cap", "rep_photo_one", "review_seed", "review_check")
+       "sale_fix_revert_one", "cp_auto_run", "cp_auto_cap", "rep_photo_one", "review_seed", "review_check",
+       "review_limits", "review_screens", "review_share_sim")
 
 
 def _now() -> str:
@@ -159,6 +160,15 @@ def _run(row: dict) -> Dict:
         # 12-04 감독 5: 셰고가 대표 사진 바꾸기(원상품 PUT)가 권한 없이 되는지 — 목록 맨 앞 1건만(되돌리기 = 원래 사진)
         from src.services import ss_rep_photo as _rp
         return _rp.start(str(row.get("store") or ""), None, "CC 1건 확인(12-04 감독 5)", only_n=1)
+    if op in ("review_limits", "review_screens", "review_share_sim"):
+        # 감독 12-05 오후 3: 심사 계정 — 한도 Pro(`go` 없으면 계획만) · 5화면 노출 점검(그리기만) · 사파리 공유 서버 흉내(그 계정 목록에 1줄)
+        from src.services import review_account as _ra
+        em = str(row.get("email") or "")
+        if op == "review_limits":
+            return {"ok": True, **_ra.limits(em, go=bool(row.get("go")))}
+        if op == "review_screens":
+            return {"ok": True, **_ra.screens(em)}
+        return {"ok": True, **_ra.share_sim(em, **({"url": str(row["url"])} if row.get("url") else {}))}
     if op in ("review_seed", "review_check"):
         # 감독 12-04 저녁 3: 심사용 계정 — 견본 상품 6(수집 기록만 · `go` 없으면 계획만) · 심사 메모 3단계 서버 기록 확인(읽기만)
         from src.services import review_account as _ra

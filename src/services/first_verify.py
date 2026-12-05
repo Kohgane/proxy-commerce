@@ -69,6 +69,8 @@ def first_halt(store: str, kind: str, t: Dict, dn: list, *, up=None, revert: boo
     sent = [d for d in dn if d.get("ok") and not d.get("skipped")]   # 안 보낸 줄(이미 더 높은 값 · 건너뜀)은 「첫 1건」에 안 센다
     if len(sent) != first:
         return ""
+    if dn[-1].get("sent_price") is not None:                      # 감독 12-05 오후 3: 즉시할인 줄은 판매가로 맞춘가 + 할인을 보냈다 — 보낸 값과 대조
+        t = {**t, "fit_price": dn[-1]["sent_price"]}
     v = check(store, kind, t, up)
     if v is None:
         return ""
