@@ -42,3 +42,17 @@ def test_ops_registered():
     from src.services import oneshot_ops as O
     for op in ("review_limits", "review_screens", "review_share_sim"):
         assert op in O.OPS
+
+
+def test_screens_counts_list_rows_and_flags_others(monkeypatch):
+    """목록은 `fmt=rows`로 행을 채운다 — 그 행까지 세서 내 것만 보이고 남의 것은 0인지(12-05 오후 3: 첫 실행에서 목록 행 0으로 나와 근거가 안 됐음)."""
+    _acc(monkeypatch, ids=("u-review-rows",))
+    from src.seller_console import collect_history_store as chs
+    mine = chs.append(source="sample", url="https://shop.example.com/products/rows-mine", title="견본 줄 내 것", image="", price="10",
+                      currency="USD", extra={}, seller_id="u-review-rows")
+    chs.append(source="url", url="https://shop.example.com/products/rows-other", title="남의 줄", image="", price="10",
+               currency="USD", extra={}, seller_id="someone-else-rows")
+    mine = mine[0] if isinstance(mine, tuple) else mine
+    r = RA.screens("x@example.com")
+    lst = [x for x in r["rows"] if x["screen"] == "목록"][0]
+    assert lst["mine_shown"] >= 1 and lst["items_not_mine"] == 0
