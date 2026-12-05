@@ -81,7 +81,8 @@ OPS = ("polish_page", "ocr_recheck", "attn_backfill", "review_status", "prevalid
        "naver_find", "naver_split_ok", "reject_route", "rep_clean", "diag_snapshot", "relist_ledger_load", "url_canon", "rereg_load", "rep_pick",
        "rep_load", "ss_orders_load", "ss_orders_backfill", "cp_sale_load", "daily_note", "sale_auto_run", "sale_auto_cap", "cp_auto_report",
        "sale_fix_revert_one", "cp_auto_run", "cp_auto_cap", "rep_photo_one", "review_seed", "review_check",
-       "review_limits", "review_screens", "review_share_sim")
+       "review_limits", "review_screens", "review_share_sim",
+       "photo_check_load")      # 감독 12-05 밤: 처리 갈래(#1104)는 있었는데 이 목록에 빠져 「모르는 작업」으로 버려졌다 — 오후 3의 15줄은 들어간 적이 없다
 
 
 def _now() -> str:

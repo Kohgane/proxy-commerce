@@ -105,3 +105,25 @@ def test_photo_flag_can_be_cleared_after_eye_check(monkeypatch):
     assert RL.PHOTO_SRC in mem["chezgoga"]["rows"]["ch:13894694731"]
     r = RL.load_photo_check("chezgoga", [{"channel_no": "13894694731", "clear": True}])
     assert r["cleared"] == 1 and RL.PHOTO_SRC not in mem["chezgoga"]["rows"]["ch:13894694731"]
+
+
+def test_every_oneshot_handler_is_allowed():
+    """감독 12-05 밤: `photo_check_load` 처리 갈래는 있었는데 허용 목록(OPS)에 빠져 운영에서 「모르는 작업」으로 버려졌다.
+    처리 갈래에 나오는 작업 이름은 전부 OPS 에 있어야 한다(같은 유형 재발 방지)."""
+    import re
+    from src.services import oneshot_ops as O
+    src = open(O.__file__, encoding="utf-8").read()
+    body = src[src.index("def _run("):]
+    names = set(re.findall(r'op == "([a-z_0-9]+)"', body))
+    for m in re.findall(r"op in \(([^)]*)\)", body):
+        names |= set(re.findall(r'"([a-z_0-9]+)"', m))
+    assert names and not (names - set(O.OPS)), sorted(names - set(O.OPS))
+
+
+def test_photo_check_load_runs_through_queue(monkeypatch):
+    from src.services import oneshot_ops as O, relist_ledger as RL
+    seen = {}
+    monkeypatch.setattr(RL, "load_photo_check", lambda store, rows: seen.update(store=store, n=len(rows)) or {"ok": True, "n": len(rows)})
+    out = O._run({"op": "photo_check_load", "item_id": "x:1", "store": "gocosmos",
+                  "rows": [{"channel_no": "13279348393", "bad_url": "https://example.com/p/a", "dist": 27}]})
+    assert out.get("ok") and seen == {"store": "gocosmos", "n": 1}
