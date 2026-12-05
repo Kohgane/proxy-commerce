@@ -150,7 +150,11 @@ def screens(email: str) -> Dict:
             r = c.get(path + ("&" if "?" in path else "?") + "app=1", follow_redirects=True,
                       headers={"User-Agent": "Mozilla/5.0 (iPhone) gogabridj-ios"})
             html = r.get_data(as_text=True)
-            ids = set(re.findall(r"/seller/(?:collect/preview|m/item)/([A-Za-z0-9_-]{6,})", html))
+            if path == "/seller/collect/history":
+                # 12-05 오후 3: 목록은 첫 화면에 행이 없고 `fmt=rows`(무한 스크롤)로 채운다 — 그 행도 같은 세션으로 받아 센다
+                rr = c.get(path + "?fmt=rows&app=1", headers={"User-Agent": "Mozilla/5.0 (iPhone) gogabridj-ios"})
+                html = html + rr.get_data(as_text=True)
+            ids = set(re.findall(r"/seller/(?:collect/preview|m/item)/([A-Za-z0-9_-]{6,})", html)) | set(re.findall(r'data-item-id="([A-Za-z0-9_-]{6,})"', html))
             other = sorted(i for i in ids if i not in mine)
             # 아래 사업자 정보(「상호 고가네」 — 전자상거래법 표시 의무)는 가게 데이터가 아니다 — 따로 세고 본문에서만 오너 가게 이름을 찾는다
             foot = html.count("상호 고가네")
@@ -160,7 +164,7 @@ def screens(email: str) -> Dict:
                          "login_page": "/auth/login" in r.request.path,
                          "admin": [m for m in ADMIN_MARKS if m.lower() in low],
                          "owner_names": [m for m in OWNER_MARKS if m.lower() in low],
-                         "items_shown": len(ids), "items_not_mine": len(other),
+                         "items_shown": len(ids), "items_not_mine": len(other), "mine_shown": len(ids & mine),
                          "order_rows": html.count("data-order-row="), "biz_footer": foot, "bytes": len(html)})
     clean = all(r["status"] == 200 and not r["login_page"] and not r["admin"] and not r["owner_names"] and not r["items_not_mine"]
                 and not r["order_rows"] for r in rows)
