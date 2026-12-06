@@ -2072,6 +2072,18 @@ def _amazon_extra(result) -> dict:
     return out
 
 
+def _page_sent(page) -> dict:
+    """감독 12-06 아침 2: 공유 확장이 **보낸 그대로**(Preprocess 결과)를 수집 기록에 남긴다 — 값이 빈칸일 때 「폰이 뭘 보냈나」를 원문으로 본다.
+    값·통화·제목·사진 주소는 줄여서, JSON-LD 는 길이만(본문은 안 남김). 화면 값이 안 왔으면(옛 빌드·사파리 밖 공유) 이 칸 자체가 없다."""
+    try:
+        p = dict(page or {})
+        return {"price": str(p.get("price") or "")[:60], "currency": str(p.get("currency") or "")[:8],
+                "title": str(p.get("title") or "")[:80], "image": str(p.get("image") or "")[:200],
+                "jsonld_len": len(str(p.get("jsonld") or ""))}
+    except Exception:                                              # noqa: BLE001 — 기록 실패가 수집을 막지 않는다
+        return {}
+
+
 def collect_one_url(url: str, *, seller_id: str = "", source: str = "bulk", raw_url: str = "",
                     page: Optional[dict] = None) -> dict:
     """URL 1건 수집 → 이력 저장. **벌크와 단건(M1-1)이 공유하는 단일 코어**.
@@ -2172,6 +2184,7 @@ def collect_one_url(url: str, *, seller_id: str = "", source: str = "bulk", raw_
                        "price": price, "currency": currency,
                        **({"raw_url": raw_url} if raw_url and raw_url != url else {}),
                        **({"price_source": _price_src} if _price_src else {}),
+                       **({"page_sent": _page_sent(page)} if page else {}),
                        **_amazon_extra(result)},
             )
         except _ULR as _lim:                                      # Y15: 이번 달 한도 — 항목별 정직 사유

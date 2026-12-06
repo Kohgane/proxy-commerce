@@ -25,12 +25,34 @@ KGPreprocess.prototype = {
           if (hasNum(whole)) out.price = sym + whole.replace(/[.,]$/, '') + (hasNum(frac) ? '.' + frac : '');
         }
       }
-      // 값 ② 표준 표기(메타·microdata) — 어느 가게든
+      // 값 ② 가게별 「지금 내는 값」 칸(감독 12-06 아침 3) — 알리: 값 칸 class 가 판마다 바뀌어 앞머리로 찾는다(줄 그은 정가 칸은 안 본다)
+      var host = String((doc.location && doc.location.hostname) || '').toLowerCase();
+      if (!out.price && /(^|\.)aliexpress\.(com|us|ru)$/.test(host)) {
+        var ali = doc.querySelectorAll('.product-price-current, .product-price-value, [class*="price--current"], [class*="price-default--current"], [class*="product-price--current"], .uniform-banner-box-price');
+        for (var a = 0; a < ali.length && !out.price; a++) { var at = txt(ali[a]); if (hasNum(at) && at.length <= 40) out.price = at; }
+      }
+      // 라쿠텐: 옛 가게 화면은 JSON-LD·메타가 없고 값이 `.price2`(税込 값)에만 있다
+      if (!out.price && /(^|\.)rakuten\.co\.jp$/.test(host)) {
+        var rk = txt(doc.querySelector('.price2, #priceCalculationConfig, [class*="price--"][class*="primary"]'));
+        if (hasNum(rk) && rk.length <= 40) out.price = rk;
+      }
+      // 값 ③ JSON-LD 를 폰에서 바로 읽는다 — 옵션이 여럿이면 지금 고른 옵션(주소 ?variant= · 장바구니 폼의 id)과 맞는 값
+      var ld = this.ldOffers(doc), sel = '';
+      var mv = /[?&]variant=(\d{6,})/.exec(String(doc.URL || ''));
+      if (mv) sel = mv[1];
+      if (!sel) { var fid = doc.querySelector('form[action*="/cart/add"] [name="id"]'); if (fid && /^\d{6,}$/.test(String(fid.value || ''))) sel = String(fid.value); }
+      var hit = null;
+      if (sel) for (var q = 0; q < ld.length && !hit; q++) if (ld[q].id.indexOf('variant=' + sel) >= 0) hit = ld[q];
+      if (!out.price && hit) { out.price = hit.price; out.currency = hit.currency; }
+      // 값 ④ 표준 표기(메타·microdata) — 어느 가게든
       if (!out.price) out.price = attr('meta[property="product:price:amount"]', 'content') || attr('meta[property="og:price:amount"]', 'content') ||
                                   attr('[itemprop="price"]', 'content') || txt(doc.querySelector('[itemprop="price"]'));
-      out.currency = (attr('meta[property="product:price:currency"]', 'content') || attr('meta[property="og:price:currency"]', 'content') ||
-                      attr('[itemprop="priceCurrency"]', 'content')).toUpperCase().slice(0, 3);
-      out.price = String(out.price || '').slice(0, 40);
+      // 값 ⑤ JSON-LD 첫 값(가게가 기본으로 보여 주는 옵션) — 메타도 없을 때
+      if (!out.price && ld.length) { out.price = ld[0].price; out.currency = ld[0].currency; }
+      if (!out.currency) out.currency = (attr('meta[property="product:price:currency"]', 'content') || attr('meta[property="og:price:currency"]', 'content') ||
+                      attr('[itemprop="priceCurrency"]', 'content'));
+      out.currency = String(out.currency || '').toUpperCase().slice(0, 3);
+      out.price = String(out.price || '').replace(/\s+/g, ' ').trim().replace(/[.,]$/, '').slice(0, 40);
       // 대표 사진
       out.image = attr('meta[property="og:image"]', 'content') || attr('#landingImage', 'data-old-hires') || attr('#landingImage', 'src') || attr('#main-image', 'src');
       if (out.image.indexOf('http') !== 0) out.image = '';
@@ -39,6 +61,35 @@ KGPreprocess.prototype = {
       for (var k = 0; k < lds.length && n < 120000; k++) { var s = String(lds[k].textContent || '').trim(); if (s) { parts.push(s); n += s.length; } }
       out.jsonld = parts.join('\u001e').slice(0, 120000);
     } catch (e) { out.err = String(e).slice(0, 120); }
+    return out;
+  },
+  // JSON-LD 의 상품 값들을 **적힌 순서대로** — Product · ProductGroup(hasVariant) · @graph · offers(하나/여럿/AggregateOffer)
+  ldOffers: function (doc) {
+    var out = [];
+    function offersOf(p) {
+      var o = p && p.offers; if (!o) return;
+      var list = Object.prototype.toString.call(o) === '[object Array]' ? o : [o];
+      for (var i = 0; i < list.length; i++) {
+        var x = list[i]; if (!x || typeof x !== 'object') continue;
+        var price = x.price != null && x.price !== '' ? x.price : (x.lowPrice != null ? x.lowPrice : (x.priceSpecification && x.priceSpecification.price));
+        if (price == null || price === '') continue;
+        out.push({ price: String(price), currency: String(x.priceCurrency || (x.priceSpecification && x.priceSpecification.priceCurrency) || ''),
+                   id: [x['@id'], x.url, p['@id'], p.url].join(' ') });
+      }
+    }
+    function walk(n, d) {
+      if (!n || d > 6) return;
+      if (Object.prototype.toString.call(n) === '[object Array]') { for (var i = 0; i < n.length; i++) walk(n[i], d + 1); return; }
+      if (typeof n !== 'object') return;
+      var t = n['@type'], ts = Object.prototype.toString.call(t) === '[object Array]' ? t.join(' ') : String(t || '');
+      if (/(^| )(Product|ProductGroup)( |$)/i.test(ts)) offersOf(n);
+      if (n['@graph']) walk(n['@graph'], d + 1);
+      if (n.hasVariant) walk(n.hasVariant, d + 1);
+    }
+    try {
+      var lds = doc.querySelectorAll('script[type="application/ld+json"]');
+      for (var k = 0; k < lds.length && k < 12; k++) { try { walk(JSON.parse(String(lds[k].textContent || '')), 0); } catch (e) {} }
+    } catch (e2) {}
     return out;
   },
   run: function (args) { args.completionFunction(this.read(document)); }
