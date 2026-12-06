@@ -1,0 +1,44 @@
+{
+ "shopify-snowpeak": {
+  "url": "https://www.snowpeak.com/products/home-camp-kitchen-set-1?variant=45752518934572",
+  "price": "224.95",
+  "currency": "USD",
+  "how": "아이폰 사파리 엔진(WebKit)으로 연 화면 · 12-06",
+  "note": "화면 값 $224.95 · og:price 224.95 · JSON-LD 224.95"
+ },
+ "shopify-sharge": {
+  "url": "https://sharge.com/products/aeromag-air",
+  "price": "19.90",
+  "currency": "USD",
+  "how": "WebKit 화면 · 12-06",
+  "note": "화면 값 $19.90(줄 그은 $59.90) · og:price 없음 · JSON-LD 는 ProductGroup/hasVariant(옵션 19.90·29.90) — 빌드 107 읽기 코드는 빈칸, 서버가 JSON-LD 로 채움"
+ },
+ "shopify-rovyvon": {
+  "url": "https://www.rovyvon.com/products/e10-lu-compact-edc-flat-flashlight",
+  "price": "109.95",
+  "currency": "USD",
+  "how": "WebKit 화면 · 12-06",
+  "note": "화면 값 $109.95(줄 그은 $129.95)"
+ },
+ "rakuten-m-yamagoiida": {
+  "url": "https://item.rakuten.co.jp/yamagoiida/10000077/",
+  "price": "3490",
+  "currency": "JPY",
+  "how": "WebKit 화면 · 12-06",
+  "note": "화면 값 3,490円(1kg) · 2kg 4,990円 · JSON-LD 3490"
+ },
+ "rakuten-m-masuyone": {
+  "url": "https://item.rakuten.co.jp/masuyone/130007/",
+  "price": "14960",
+  "currency": "JPY",
+  "how": "오라클이 아이폰 머리글로 받은 원문 · 12-06",
+  "note": "값 14,960円(옵션 범위 14,960~25,800 · 쿠폰 6,000円 은 값에 안 넣음) · JSON-LD 여러 줄 — 줄바꿈마다 쪼개던 서버는 못 읽었다"
+ },
+ "rakuten-m-kouragumi": {
+  "url": "https://item.rakuten.co.jp/kouragumi/100005/",
+  "price": "5400",
+  "currency": "JPY",
+  "how": "오라클이 아이폰 머리글로 받은 원문 · 12-06",
+  "note": "값 5,400円"
+ }
+}

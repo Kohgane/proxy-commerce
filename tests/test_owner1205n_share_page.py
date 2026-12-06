@@ -129,3 +129,11 @@ def test_preprocess_js_reads_price_on_real_amazon_pages():
         if want["price"]:
             assert r["currency"] == "USD" and r["source"] == "page"
         assert r["title"] and r["image"].startswith("https://")
+
+
+def test_page_sent_is_kept_on_the_row_even_when_price_blank(monkeypatch):
+    """감독 12-06 아침 2: 값이 빈칸이어도 폰이 보낸 원문(Preprocess 결과)은 기록에 남는다 — JSON-LD 는 길이만."""
+    from src.api import extension_api as E
+    out = E._page_sent({"price": "", "currency": "", "title": "Some product", "image": "https://x.example/i.jpg", "jsonld": "x" * 500})
+    assert out == {"price": "", "currency": "", "title": "Some product", "image": "https://x.example/i.jpg", "jsonld_len": 500}
+    assert E._page_sent({"price": "$" + "9" * 200})["price"] == ("$" + "9" * 200)[:60]
