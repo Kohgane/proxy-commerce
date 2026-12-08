@@ -65,3 +65,25 @@ def run_age(rec: Dict) -> Dict:
     s = _parse(b.get("since")) if b else None
     return {"at": t.astimezone(_KST).strftime("%m-%d %H:%M KST"), "stale": bool(s and t < s),
             "since": s.astimezone(_KST).strftime("%m-%d %H:%M KST") if s else ""}
+
+
+def _skip_kind(raw: str) -> str:
+    """건너뜀 사유를 묶는 열쇠 — 숫자·따옴표 속 값만 지운 원문(같은 꼴끼리 묶인다). 뜻을 지어내지 않는다."""
+    import re
+    t = re.sub(r"「[^」]*」", "「…」", str(raw or ""))
+    t = re.sub(r"[0-9][0-9,\.]*", "#", t)
+    return re.sub(r"\s+", " ", t).strip()[:90] or "사유 기록 없음"
+
+
+def run_skips(rec: Dict, cap: int = 20) -> Dict:
+    """감독 12-08 후속 3 — 실행 기록에서 **건너뛴 줄마다 사유 원문**. {n, rows[{name, channel_no, raw}], more, groups[{why, n}]}.
+    전에는 카드에 「건너뜀 2」 숫자만 있고 왜 건너뛰었는지는 기록(JSON)에만 있었다. 원문 그대로 — 요약·추측 없음."""
+    done = [d for d in (rec or {}).get("done") or [] if isinstance(d, dict) and d.get("skipped")]
+    groups: Dict[str, int] = {}
+    for d in done:
+        k = _skip_kind(d.get("raw"))
+        groups[k] = groups.get(k, 0) + 1
+    rows = [{"name": str(d.get("name") or "")[:80], "channel_no": str(d.get("channel_no") or d.get("vid") or d.get("origin_no") or ""),
+             "raw": str(d.get("raw") or "") or "사유 기록 없음"} for d in done[:cap]]
+    return {"n": len(done), "rows": rows, "more": max(0, len(done) - cap),
+            "groups": [{"why": k, "n": v} for k, v in sorted(groups.items(), key=lambda kv: -kv[1])]}

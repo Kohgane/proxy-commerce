@@ -393,8 +393,7 @@ def start(store: str, confirm: int, by: str, *, by_uid: str = "", revert: bool =
     else:
         if not p.get("ok") or not p.get("want"):
             return {"ok": False, "error": "목록이 없어요 — 「맞추기 목록 만들기」(읽기만)를 먼저."}
-        done_o = {d.get("origin_no") for d in switched(store) if not d.get("reverted")}
-        rows = [r for r in p.get("targets") or [] if r.get("origin_no") not in done_o]
+        rows = sendable(store, p)
         pr = p.get("probe") or {}
         if probe:
             rows = rows[:1]
@@ -573,6 +572,16 @@ def held_status(store: str) -> Dict:
         cur["seeded"] = True
         _st().state_set(HELD_KEY.format(store), cur)
     return cur
+
+
+def sendable(store: str, p: Optional[Dict] = None) -> List[Dict]:
+    """지금 **보낼 수 있는** 줄 — 목록의 줄 중 이미 맞춘 줄과 재입고 대기(품절이라 네이버가 수정을 안 받는) 줄을 뺀 것.
+    감독 12-08 후속 1: 화면 건수(#1115)만 빼고 실제 보내는 목록은 그대로면, 누를 때마다 품절 줄을 다 싣고 가서 전부 건너뛴다(이어서 누르기는 「같은 사유 연속 5건」으로 멈춘다).
+    화면 · 이어서 누르기 · 실제 실행이 **같은 목록**을 쓰게 한 곳에 둔다. 품절 줄은 판매중이 되면 `restock_switch` 가 따로 맞춘다."""
+    p = p if p is not None else plan(store)
+    done_o = {d.get("origin_no") for d in switched(store) if not d.get("reverted")}
+    held = held_origins(store)
+    return [r for r in p.get("targets") or [] if r.get("origin_no") not in done_o and str(r.get("origin_no")) not in held]
 
 
 def held_origins(store: str) -> set:

@@ -59,6 +59,13 @@ def _run_age_global(rec):
     return run_age(rec if isinstance(rec, dict) else {})
 
 
+@bp.app_template_global("run_skips")
+def _run_skips_global(rec):
+    """감독 12-08 후속 3 — 실행 기록 카드의 건너뜀 줄마다 사유 원문(`src/services/run_age.run_skips`)."""
+    from src.services.run_age import run_skips
+    return run_skips(rec if isinstance(rec, dict) else {})
+
+
 @bp.app_template_filter("kst")
 def _kst_filter(value) -> str:
     """Y1(오너 2026-10-04): 화면 시각은 **KST**로. 저장값은 UTC ISO(「16:05」가 실제론 01:05였다).

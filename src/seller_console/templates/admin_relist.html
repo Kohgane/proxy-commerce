@@ -99,12 +99,12 @@
     {% if tch.state %}<p class="rl-chain{% if tch.state == 'stopped' and (tch.later or run_age(tch).stale) %} run-stale{% endif %}" data-role="rl-today-chain"{% if tch.state == 'stopped' and tch.later %} data-later="1"{% endif %} aria-live="polite">{% if tch.state == 'running' %}「{{ tch.label }}」 이어서 도는 중 — {{ (tch.idx or 0) + 1 }}/{{ (tch.parts or [])|length }}번째 일 · 끝나면 다음 일이 10분 안에 저절로 <button type="button" class="btn btn-ghost rl-btn" data-role="rl-today-stop">이어서 멈춤</button>{% elif tch.state == 'stopped' %}{% if tch.stopped_kst %}<span class="run-age d-block" data-role="rl-today-chain-at">{{ tch.stopped_kst }} 기록{% if tch.later %} · <strong>그 뒤 {{ tch.later.at }} 실행이 끝났어요</strong>{% if tch.later.tally %}({{ tch.later.tally }}){% endif %} — 지금 멈춰 있는 게 아니에요{% elif run_age(tch).stale %} · <strong>지금 배포({{ run_age(tch).since }}) 전 기록</strong>{% endif %}</span> {% endif %}「{{ tch.label }}」 이어서 멈춤 — {{ tch.halt_why }}{% if tch.halt_raw %} · 원문: {{ tch.halt_raw[:160] }}{% endif %}{% elif tch.state == 'done' %}「{{ tch.label }}」 이어서 끝{% endif %}</p>{% endif %}
     <ol>{% for s in td.steps %}{% if s.done %}
       <li class="rl-step fin" data-role="rl-today-done" data-key="{{ s.key }}"><span class="no">{{ s.no }}</span><span class="lab">{{ s.label }} — 끝</span><a class="go" href="#{{ s.anchor }}">보기</a>
-        <span class="ln">성공 {{ s.ok }} · 실패 {{ s.fail }}{% if s.undo %} · 되돌리기 {{ s.undo }}{% endif %}</span></li>
+        <span class="ln">성공 {{ s.ok }}{% if s.skip %} · 건너뜀 {{ s.skip }}{% endif %} · 실패 {{ s.fail }}{% if s.undo %} · 되돌리기 {{ s.undo }}{% endif %}{% if s.skip %}<br><span data-role="rl-today-skip">건너뜀 사유 — {{ s.skip_why|join(' · ') }}</span>{% endif %}</span></li>
       {% elif s.n %}{% set is_next = ns.first and s.when != '권한 뒤' %}{% if is_next %}{% set ns.first = false %}{% endif %}
       <li class="rl-step{{ ' next' if is_next }}" data-role="rl-today-step" data-key="{{ s.key }}" data-n="{{ s.n }}"><span class="no">{{ s.no }}</span>
         <span class="lab">{{ s.label }} <b>{{ '{:,}'.format(s.n) }}건</b><span class="rl-when {{ 'now' if s.when == '지금' else ('later' if s.when == '권한 뒤' else 'probe') }}">{{ s.when }}</span></span>
         <a class="go" href="#{{ s.anchor }}" aria-label="{{ s.label }} 칸으로">{% if s.running %}도는 중{% else %}가기{% endif %}</a>
-        <span class="ln">{{ s.line }}{% if s.sub %}<br>{{ s.sub }}{% endif %}</span>
+        <span class="ln">{{ s.line }}{% if s.sub %}<br>{{ s.sub }}{% endif %}{% if s.skip %}<br><span data-role="rl-today-skip">지난 실행에서 건너뜀 {{ s.skip }} — {{ s.skip_why|join(' · ') }}</span>{% endif %}</span>
         {% if s.chain_n and not s.running and (tch.state != 'running') %}<button type="button" class="btn btn-ghost rl-btn rl-once" data-role="rl-today-go" data-key="{{ s.key }}" data-count="{{ s.chain_n }}">한 번에 {{ '{:,}'.format(s.chain_n) }}건</button>{% endif %}</li>
       {% endif %}{% endfor %}</ol>
     <p class="rl-chain" data-role="rl-today-st" aria-live="polite"></p>
@@ -164,7 +164,8 @@
     {% else %}
     <p class="rl-sub mt-2" data-role="rl-view-only">이 스토어는 보기만 해요 — 실행은 오너가 말할 때 열어요.</p>
     {% endif %}
-    <div class="rl-sub mt-2" data-role="rl-state" aria-live="polite">{% if r.state == 'running' %}진행 {{ (r.done or [])|length }}/{{ r.total }}{% elif r.state in ('finished', 'stopped') %}지난 실행({{ '멈춤' if r.state == 'stopped' else '끝' }}{% if r.probe %} · 1건 시험{% endif %}): {{ r.tally or ('성공 ' ~ r.ok_count ~ '/' ~ r.total) }} · 다시 읽은 수 {{ r.after_counts }}{% endif %}</div>
+    <div class="rl-sub mt-2" data-role="rl-state" aria-live="polite">{% if r.state == 'running' %}진행 {{ (r.done or [])|length }}/{{ r.total }}{% elif r.state in ('finished', 'stopped') %}지난 실행({{ '멈춤' if r.state == 'stopped' else '끝' }}{% if r.probe %} · 1건 시험{% endif %}): {{ r.tally or ('성공 ' ~ r.ok_count ~ '/' ~ r.total) }} · 다시 읽은 수(마지막 줄을 보낸 직후에 센 것 — 네이버 집계가 한두 건 늦을 수 있어요) {{ r.after_counts }}{% endif %}</div>
+    {{ ra.skips(r) }}
     {% if (r.done or [])|selectattr('ok', 'equalto', false)|list %}{{ ra.line(r) }}{% endif %}<table class="rl-t mt-2{{ ra.cls(r) }}" data-role="rl-fail" {% if not (r.done or [])|selectattr('ok', 'equalto', false)|list %}hidden{% endif %}><thead><tr><th>실패</th><th>네이버 응답 원문</th></tr></thead><tbody>
       {% for x in (r.done or []) if not x.ok %}<tr><td>{{ x.name }}<div class="rl-sub">{{ x.channel_no }}</div></td><td class="rl-bad">{{ x.raw }}</td></tr>{% endfor %}
     </tbody></table>
@@ -209,6 +210,7 @@
     <button type="button" class="btn btn-ghost rl-btn" data-role="rl-ship-stop" {% if sr.state != 'running' %}hidden{% endif %}>멈춤</button>
     {% endif %}
     <div class="rl-sub" data-role="rl-ship-state" aria-live="polite">{% if sr.state in ('done', 'stopped') %}지난 실행({{ '되돌리기' if sr.revert else ('1건 시험' if sr.probe else '맞추기') }} · {{ '멈춤' if sr.state == 'stopped' else '끝' }}): {{ sr.tally }}{% endif %}</div>
+    {{ ra.skips(sr) }}
   </section>
   {% set cf = d.catfix or {} %}{% set cr2 = d.catfix_run or {} %}{% set cfd = d.catfix_done or [] %}
   <section class="rl-card" data-role="rl-cat" id="rl-cat"><h2>카테고리 고치기 — 한 화면</h2>
@@ -228,6 +230,7 @@
     {% else %}<p class="rl-sub" data-role="rl-cat-none">아직 목록이 없어요 — 「고칠 목록 만들기」(읽기만)</p>{% endif %}
     <button type="button" class="btn btn-ghost rl-btn" data-role="rl-cat-plan">고칠 목록 만들기(읽기만 · 전송 0)</button>
     <div class="rl-sub" data-role="rl-cat-state" aria-live="polite">{% if cr2.state in ('done', 'stopped') %}지난 실행({{ '되돌리기' if cr2.revert else '고치기' }} · {{ '멈춤' if cr2.state == 'stopped' else '끝' }}): {{ cr2.tally }}{% endif %}</div>
+    {{ ra.skips(cr2) }}
   </section>
 
   {% set rg = d.rereg or {} %}{% set rgr = d.rereg_run or {} %}
@@ -250,6 +253,7 @@
     <button type="button" class="btn btn-primary rl-btn" data-role="rl-rereg-go" data-count="{{ rg.candidates or 0 }}" {% if not rg.candidates or rgr.state == 'running' or au.locked %}disabled{% endif %}>{% if au.locked %}권한 뒤 — {{ au.line }}{% elif rgr.state == 'running' %}도는 중 {{ (rgr.done or [])|length }}/{{ rgr.total }}{% else %}{{ rg.candidates or 0 }}건 다시 등록(1건 먼저){% endif %}</button>
     {% endif %}
     <div class="rl-sub" data-role="rl-rereg-state" aria-live="polite">{% if rgr.state in ('done', 'stopped') %}지난 실행(다시 등록 · {{ '멈춤' if rgr.state == 'stopped' else '끝' }}): {{ rgr.tally }}{% endif %}</div>
+    {{ ra.skips(rgr) }}
   </section>
 
   {% set pc = d.price or {} %}{% set prr = d.price_run or {} %}{% set pdn = d.price_done or [] %}
@@ -273,6 +277,7 @@
     <button type="button" class="btn btn-ghost rl-btn" data-role="rl-price-revert" data-count="{{ pdn|length }}" {% if not pdn or prr.state == 'running' or au.locked %}hidden{% endif %}>되돌리기 — 올린 {{ pdn|length }}건 원래 가격·판매중지로</button>
     {% endif %}
     <div class="rl-sub" data-role="rl-price-state" aria-live="polite">{% if prr.state in ('done', 'stopped') %}지난 실행({{ '되돌리기' if prr.revert else '값 올려 켜기' }} · {{ '멈춤' if prr.state == 'stopped' else '끝' }}): {{ prr.tally }}{% endif %}</div>
+    {{ ra.skips(prr) }}
   </section>
 
   {% set sm = d.sale or {} %}{% set smr = (sm.run or {}) %}{% set sma = sm.auth or {} %}
@@ -303,6 +308,7 @@
     {% else %}<p class="rl-sub" data-role="rl-sale-none">{{ sm.error or '아직 판정이 없어요 — 「판매중 마진 다시 보기」(읽기만)' }}</p>{% endif %}
     <button type="button" class="btn btn-ghost rl-btn" data-role="rl-sale-plan">판매중 마진 다시 보기(읽기만 · 전송 0)</button>
     <div class="rl-sub" data-role="rl-sale-state" aria-live="polite">{% if smr.state in ('done', 'stopped') %}지난 실행({{ '되돌리기 · ' if smr.revert else '' }}{{ ((sm.modes or {}).get(smr.mode) or {}).get('label', smr.mode) }} · {{ '멈춤' if smr.state == 'stopped' else '끝' }}): {{ smr.tally }}{% endif %}</div>
+    {{ ra.skips(smr) }}
   </section>
 
   {% set rp = d.rep or {} %}{% set rpr = rp.run or {} %}
@@ -316,6 +322,7 @@
     {% if rp.undo %}<button type="button" class="btn btn-ghost rl-btn" data-role="rl-rep-revert" data-count="{{ rp.undo }}">되돌리기 — {{ rp.undo }}건 옛 대표 사진으로</button>{% endif %}
     {% endif %}
     <div class="rl-sub" data-role="rl-rep-state" aria-live="polite">{% if rpr.state in ('done', 'stopped') %}지난 실행({{ '되돌리기' if rpr.revert else '바꾸기' }} · {{ '멈춤' if rpr.state == 'stopped' else '끝' }}): {{ rpr.tally }}{% endif %}</div>
+    {{ ra.skips(rpr) }}
   </section>
 
   {% if on_rows %}

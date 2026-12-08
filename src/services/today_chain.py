@@ -42,8 +42,7 @@ def parts(store: str, key: str) -> List[Dict]:
     elif key == "ship":
         from src.services import ss_ship_switch as SW
         p = SW.plan(store)
-        done_o = {d.get("origin_no") for d in SW.switched(store) if not d.get("reverted")}
-        n = len([r for r in p.get("targets") or [] if r.get("origin_no") not in done_o])
+        n = len(SW.sendable(store, p))                                  # 재입고 대기(품절) 줄은 싣지 않는다 — 실제 실행(SW.start)과 같은 목록
         pr = p.get("probe") or {}
         if n:
             if not (pr.get("ok") and pr.get("plan_at") == p.get("at")):
