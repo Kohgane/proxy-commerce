@@ -61,12 +61,33 @@ def send_email(
         if resp.ok:
             msg_id = resp.json().get("id", "")
             logger.info("이메일 발송 성공: to=%s id=%s", to, msg_id)
+            _log(True, to, subject, status=resp.status_code)
             return True
         logger.warning("이메일 발송 실패 HTTP %s: %s", resp.status_code, resp.text[:200])
+        _log(False, to, subject, status=resp.status_code, err=_err_name(resp))
         return False
     except Exception as exc:
         logger.warning("이메일 발송 오류: %s", exc)
+        _log(False, to, subject, err=type(exc).__name__)
         return False
+
+
+def _err_name(resp) -> str:
+    """Resend 오류 이름(예 `validation_error`) — 받는 곳·본문이 섞일 수 있는 message는 싣지 않는다."""
+    try:
+        j = resp.json()
+        return str(j.get("name") or "")[:40] if isinstance(j, dict) else ""
+    except Exception:                                            # noqa: BLE001
+        return ""
+
+
+def _log(ok: bool, to, subject, *, status=None, err: str = "", kind: str = "") -> None:
+    """감독 12-08 밤 17 — 발송 결과 한 줄(받는 곳 가림 · `notifications.mail_log`). 기록이 실패해도 발송 결과는 그대로."""
+    try:
+        from src.notifications import mail_log
+        mail_log.record(ok, to, subject, status=status, err=err, kind=kind)
+    except Exception:                                            # noqa: BLE001
+        pass
 
 
 def send_admin_email(subject: str, html: str) -> bool:
@@ -105,7 +126,7 @@ def health_check() -> dict:
             n = len((r.json() or {}).get("data") or [])
         except Exception:                                        # noqa: BLE001
             n = -1
-        return {"status": "ok", "detail": f"Resend 인증 OK · 도메인 {n}개" if n >= 0 else "Resend 인증 OK"}
+        return _with_sent({"status": "ok", "detail": f"Resend 인증 OK · 도메인 {n}개" if n >= 0 else "Resend 인증 OK"})
     # 감독 12-08 후속 6: 전에는 401·403을 전부 「인증 실패」로 적었다 — 그런데 Resend는 **발송 전용 키**(Sending access)로
     #   도메인 조회를 하면 401 `restricted_api_key`를 준다(키는 살아 있고 발송은 된다). 지워진 키는 400 `validation_error`
     #   「API key is invalid」다(Resend 오류 문서). 응답의 오류 이름·문구를 읽어 갈라 적는다(키 값은 응답에 없다).
@@ -118,9 +139,24 @@ def health_check() -> dict:
         pass
     raw = f"HTTP {r.status_code} {name} 「{msg}」" if (name or msg) else f"HTTP {r.status_code}"
     if r.status_code == 401 and (name == "restricted_api_key" or "only send emails" in msg):
-        return {"status": "ok", "detail": f"Resend 발송 전용 키 — 키는 살아 있음(도메인 조회만 권한 밖 · {raw}). 발송이 되는지는 실제 발송 기록으로만 확인"}
+        return _with_sent({"status": "ok", "detail": f"Resend 발송 전용 키 — 키는 살아 있음(도메인 조회만 권한 밖 · {raw}). 발송이 되는지는 실제 발송 기록으로만 확인"})
     if r.status_code == 400 and "invalid" in msg.lower():
-        return {"status": "fail", "detail": f"Resend 키가 없거나 지워짐 — {raw} · RESEND_API_KEY 새로 발급"}
+        return _with_sent({"status": "fail", "detail": f"Resend 키가 없거나 지워짐 — {raw} · RESEND_API_KEY 새로 발급"})
     if r.status_code in (401, 403):
-        return {"status": "fail", "detail": f"Resend 인증 실패 {raw} — RESEND_API_KEY 확인"}
-    return {"status": "warn", "detail": f"Resend 응답 {raw}"}
+        return _with_sent({"status": "fail", "detail": f"Resend 인증 실패 {raw} — RESEND_API_KEY 확인"})
+    return _with_sent({"status": "warn", "detail": f"Resend 응답 {raw}"})
+
+
+def _with_sent(out: dict) -> dict:
+    """감독 12-08 밤 17 — 키 점검 결과에 **실제 발송 기록**을 붙인다: 마지막 발송 성공 시각 · 성공/실패 수. 기록이 없으면 없다고 적는다."""
+    try:
+        from src.notifications import mail_log
+        s = mail_log.summary()
+        out["sent"] = mail_log.line()
+        out["detail"] = f"{out.get('detail', '')} · {out['sent']}"
+        for k in ("last_ok_at", "last_fail_at", "n_ok", "n_fail"):
+            if s.get(k) is not None:
+                out[f"sent_{k}"] = s[k]
+    except Exception:                                            # noqa: BLE001 — 기록을 못 읽어도 키 점검 결과는 그대로
+        pass
+    return out

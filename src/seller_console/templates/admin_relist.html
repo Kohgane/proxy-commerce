@@ -223,7 +223,10 @@
     <p data-role="rl-cat-n"><strong>고칠 수 있음 {{ cf.fix_n }}건</strong>(같은 대분류) · <strong>다시 등록해야 함 {{ cf.redo_n }}건</strong>(대분류 다름) · 제안 못 함 {{ cf.none_n }}건 <span class="rl-sub">(목록 {{ (cf.at or '')[:16]|replace('T', ' ') }} UTC{% if not cf.scan_ok %} · 쿠팡 예측 전수는 아직 — 반려 단서만{% endif %})</span></p>
     {% for g in cf.groups or [] %}<div class="rl-lines" data-role="rl-cat-group"><div><strong>{{ g.now }}</strong> → <strong>{{ g.to_path }}</strong> · {{ g.n }}건({% if au.locked %}지금 가능 {{ g.now_n }} · 권한 뒤 {{ g.n - g.now_n }}{% else %}지금 가능 {{ g.n }}{% if g.n != g.now_n %} <span class="rl-sub" data-role="rl-cat-unlocked">— 목록을 만든 때는 권한 뒤 {{ g.n - g.now_n }}건이었고, 지금은 권한이 있어 다 보낼 수 있어요</span>{% endif %}{% endif %})</div>
       {% for x in g.rows[:5] %}<div class="rl-sub">{{ x.name }} · {{ x.channel_no }} · {{ x.why }}</div>{% endfor %}
-      {% if d.can_run %}{% set gn = (g.rows|selectattr('when', 'equalto', '지금 가능')|list)|length if au.locked else g.n %}
+      {% set ch_o = d.catfix_held or [] %}{% set cd_o = cfd|map(attribute='origin_no')|map('string')|list %}
+      {% set g_live = g.rows|rejectattr('origin_no', 'in', ch_o)|list %}{% set g_wait = (g.rows|length) - (g_live|length) %}
+      {% if g_wait %}<div class="rl-sub" data-role="rl-cat-held">재입고 대기 {{ g_wait }}건 — 품절이라 네이버가 수정을 안 받아요. 판매중으로 돌아오면 매일 실측 뒤 자동으로 고쳐요(누를 것 없음).</div>{% endif %}
+      {% if d.can_run %}{% set g_todo = g_live|rejectattr('origin_no', 'in', cd_o)|list %}{% set gn = (g_todo|selectattr('when', 'equalto', '지금 가능')|list)|length if au.locked else (g_todo|length) %}
       <button type="button" class="btn btn-primary rl-btn" data-role="rl-cat-go" data-group="{{ g.key }}" data-count="{{ gn }}" {% if not gn or cr2.state == 'running' %}disabled{% endif %}>이 묶음 {{ gn }}건 고치기(1건 먼저)</button>
       {% set rvn = (cfd|selectattr('group', 'equalto', g.key)|list)|length %}{% if rvn %}<button type="button" class="btn btn-ghost rl-btn" data-role="rl-cat-revert" data-group="{{ g.key }}" data-count="{{ rvn }}">되돌리기 — 바꾼 {{ rvn }}건 원래 카테고리로</button>{% endif %}{% endif %}
     </div>{% endfor %}
@@ -284,6 +287,14 @@
     <div class="rl-sub" data-role="rl-price-state" aria-live="polite">{% if prr.state in ('done', 'stopped') %}지난 실행({{ '되돌리기' if prr.revert else '값 올려 켜기' }} · {{ '멈춤' if prr.state == 'stopped' else '끝' }}): {{ prr.tally }}{% endif %}</div>
     {{ ra.fails(prr) }}
     {{ ra.skips(prr) }}
+    {% set cn = d.cert_needed or [] %}{% if cn %}<details class="run-skips" data-role="rl-cert-needed" data-n="{{ cn|length }}"><summary>인증 정보 필요(생활화학제품) {{ cn|length }}건 — 켤 목록·값 올려 켜기에서 뺐어요</summary>
+      <div class="run-skip-why">네이버가 인증 정보 없이는 수정을 받지 않은 줄이에요. 인증 정보를 넣기 전에는 다시 보내지 않아요.</div>
+      {% for x in cn[:20] %}<div class="run-skip-row" data-role="rl-cert-row"><div>{{ x.name }} <span class="run-skip-why">{{ x.channel_no }}</span></div><div class="run-skip-why">{{ x.raw }}</div></div>{% endfor %}
+      {% if cn|length > 20 %}<div class="run-skip-why">앞 20건만 보여요.</div>{% endif %}</details>{% endif %}
+    {% set tdr = d.tag_drops or [] %}{% if tdr %}<details class="run-skips" data-role="rl-tag-drops" data-n="{{ tdr|length }}"><summary>태그를 빼고 보낸 줄 {{ tdr|length }}건 — 줄마다 뺀 태그</summary>
+      <div class="run-skip-why">네이버가 「태그로 등록할 수 없는 단어」로 거부한 태그만 빼고 한 번 더 보낸 줄이에요. 나머지 내용은 그대로예요.</div>
+      {% for x in tdr[:20] %}<div class="run-skip-row" data-role="rl-tag-drop-row"><div>{{ x.name }} <span class="run-skip-why">{{ x.origin_no }}</span></div><div class="run-skip-why">뺀 태그: {{ x.tags|join(' · ') }}{% if x.at %} · {{ x.at|kst }}{% endif %}</div></div>{% endfor %}
+      {% if tdr|length > 20 %}<div class="run-skip-why">앞 20건만 보여요.</div>{% endif %}</details>{% endif %}
   </section>
 
   {% set sm = d.sale or {} %}{% set smr = (sm.run or {}) %}{% set sma = sm.auth or {} %}

@@ -106,9 +106,24 @@ def steps(d: Dict, *, sale_done: Optional[List[Dict]] = None) -> Dict:
     cr = d.get("catfix_run") or {}
     cat_now = sum(int(g.get("now_n") or 0) for g in cf.get("groups") or [])
     cat_n = int(cf.get("fix_n") or 0)
-    add("cat", cat_now if locked else cat_n, "같은 대분류 안에서 카테고리만 고치기(묶음별)",
-        "지금" if (cat_now or not locked) else "권한 뒤", cr if cr.get("state") in ("done", "stopped") else {},
-        len(d.get("catfix_done") or []), sub=(f"권한 뒤 {cat_n - cat_now}" if locked and cat_n > cat_now else ""))
+    # 감독 12-08 밤 15: 품절이라 네이버가 수정을 안 받는 줄(재입고 대기)과 이미 고친 줄은 「누를 것」이 아니다 — 출고지 맞추기와 같은 규칙.
+    #   (전에는 목록의 「고칠 수 있음」 수를 그대로 써서, 고친 뒤에도 같은 건수가 남았다.) 목록에 줄이 있으면 줄로 세고, 없으면 예전 수 그대로.
+    cat_done_o = {str(x.get("origin_no")) for x in d.get("catfix_done") or []}
+    cat_held_o = {str(o) for o in d.get("catfix_held") or []}
+    cat_rows = [r for g in cf.get("groups") or [] for r in g.get("rows") or []]
+    cat_open = [r for r in cat_rows if str(r.get("origin_no")) not in cat_done_o]
+    cat_wait = sum(1 for r in cat_open if str(r.get("origin_no")) in cat_held_o)
+    if cat_rows:
+        cat_todo = [r for r in cat_open if str(r.get("origin_no")) not in cat_held_o]
+        cat_show = sum(1 for r in cat_todo if r.get("when") == "지금 가능") if locked else len(cat_todo)
+        cat_later = (len(cat_todo) - cat_show) if locked else 0
+    else:
+        cat_show, cat_later = (cat_now if locked else cat_n), (cat_n - cat_now if locked and cat_n > cat_now else 0)
+    add("cat", cat_show, "같은 대분류 안에서 카테고리만 고치기(묶음별)",
+        "지금" if (cat_show or not locked) else "권한 뒤", cr if cr.get("state") in ("done", "stopped") else {},
+        len(d.get("catfix_done") or []),
+        sub=" · ".join(x for x in ((f"권한 뒤 {cat_later}" if cat_later else ""),
+                                   (f"재입고 대기 {cat_wait} — 품절이라 지금은 못 고쳐요 · 판매중이 되면 자동으로 고쳐요" if cat_wait else "")) if x))
     r = d.get("run") or {}
     on = int(p.get("on_now") if (locked and p.get("on_now") is not None) else (p.get("on") or 0))
     add("relist", on, "판매중지 상품 중 켤 것 판매 재개", "지금" if (not locked or on) else "권한 뒤",
@@ -177,6 +192,9 @@ def screen_data(store: str, p: Optional[Dict] = None) -> Dict:
             "catfix": __import__("src.services.ss_category_fix", fromlist=["plan"]).plan(store),
             "catfix_run": __import__("src.services.ss_category_fix", fromlist=["run_state"]).run_state(store),
             "catfix_done": [d for d in __import__("src.services.ss_category_fix", fromlist=["done_rows"]).done_rows(store) if not d.get("reverted")],
+            "catfix_held": sorted(__import__("src.services.ss_category_fix", fromlist=["held"]).held(store)),
+            "tag_drops": __import__("src.uploaders.naver_tags", fromlist=["listing"]).listing(store),
+            "cert_needed": [{"channel_no": c, **v} for c, v in SR.cert_needed(store).items()],
             "ship_run": __import__("src.services.ss_ship_switch", fromlist=["run_state"]).run_state(store),
             "rereg": __import__("src.services.ss_reregister", fromlist=["plan"]).plan(store),
             "rereg_run": __import__("src.services.ss_reregister", fromlist=["run_state"]).run_state(store),

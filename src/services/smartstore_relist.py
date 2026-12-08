@@ -59,6 +59,7 @@ REASON_KO = {
     # 오너 12-04 오후 감독 2: 오너가 줄마다 뺀 것(다음 목록에도 빠진 채 · 「되돌리기」로만) · 원가가 90일 넘었고 오늘 실측이 없는 줄
     "owner_drop": "오너가 뺌",
     "resumed": "방금 켬 — 이 목록으로 판매 재개를 보낸 줄",             # 감독 12-08 후속 4
+    "cert_needed": "인증 정보 필요(생활화학제품)",                    # 감독 12-08 밤 14a — 네이버가 인증 정보 없이는 수정을 안 받는 줄
     "cost_stale": "현재가 확인 필요(원가 90일 넘음 · 오늘 실측 없음)",
 }
 #: 오너 12-04 오후 감독 2: 원가 날짜가 이만큼 넘었고 오늘 실측이 없으면 켤 목록이 아니라 「현재가 확인 필요」
@@ -66,7 +67,8 @@ COST_STALE_DAYS = 90
 #: 오너 11-27 11:51 ③: 오너가 「켤 목록으로」 골라도 못 옮기는 사유(도검·렌즈·금지 브랜드 · 볼트에 반려·상표로 내린 기록)
 LOCKED = ("knife", "lens", "brand", "brand_golf", "brand_apparel", "vault_hard", "rejected_hist", "dup_selling", "replaced",
           "owner_drop",                                            # 12-04 오후: 오너가 뺀 줄은 「되돌리기」로만 돌아온다
-          "resumed")                                               # 12-08: 방금 켠 줄을 다시 「켤 목록으로」 옮기지 않는다
+          "resumed",                                               # 12-08: 방금 켠 줄을 다시 「켤 목록으로」 옮기지 않는다
+          "cert_needed")                                           # 12-08 밤: 인증 정보가 필요한 줄은 손으로도 켤 목록에 못 옮긴다
 
 
 def _vf_why() -> str:
@@ -92,7 +94,76 @@ def plan(store: str) -> Dict:
     p = dict(_state_get(_PLAN_KEY.format(store)) or {})
     if p.get("rows"):
         _apply_resumed(p, _state_get(_RUN_KEY.format(store)) or {})       # 감독 12-08 후속 4 — 방금 켠 줄은 「켤 것」이 아니다(읽을 때도 같은 규칙)
+        _apply_cert(p, cert_needed(store))                                  # 감독 12-08 밤 14a — 인증 정보가 없어 네이버가 거부한 줄
     return p
+
+
+CERT_KEY = "smartstore_relist:cert_needed:{}"
+#: 네이버 거부 원문에서 「인증 정보가 필요하다」를 알아보는 글(12-08 셰고가 7건 원문 그대로):
+#:   `originProduct.detailAttribute.productCertificationInfos — 값 확인(생활화학/살생물제 인증대상 인증 종류를 선택하셔야 합니다.)`
+CERT_MARK = ("productCertificationInfos", "인증대상 인증 종류")
+_CERT_RUN_KEYS = ("smartstore_relist:run:{}", "ss_price_relist:run:{}")
+
+
+def is_cert_reject(raw) -> bool:
+    t = str(raw or "")
+    return any(m in t for m in CERT_MARK)
+
+
+def _cert_rows_of(rec: Dict) -> Dict[str, Dict]:
+    out: Dict[str, Dict] = {}
+    at = str((rec or {}).get("finished_at") or (rec or {}).get("stopped_at") or "")
+    for d in (rec or {}).get("done") or []:
+        if isinstance(d, dict) and not d.get("ok") and d.get("channel_no") and is_cert_reject(str(d.get("raw") or "") + str(d.get("naver_full") or "")):
+            out[str(d["channel_no"])] = {"origin_no": str(d.get("origin_no") or ""), "name": str(d.get("name") or "")[:60], "at": at,
+                                         "raw": str(d.get("raw") or "")[:240]}
+    return out
+
+
+def remember_cert(store: str, rec: Dict) -> int:
+    """실행 기록에서 인증 거부 줄을 골라 스토어 기록에 더한다(다음 실행이 실행 기록을 덮어써도 남게). 새로 더한 줄 수."""
+    new = _cert_rows_of(rec)
+    if not new:
+        return 0
+    cur = dict(_state_get(CERT_KEY.format(store)) or {})
+    rows = dict(cur.get("rows") or {})
+    n = sum(1 for k in new if k not in rows)
+    rows.update({k: v for k, v in new.items() if k not in rows})
+    if n:
+        _state_set(CERT_KEY.format(store), {"rows": rows, "at": _now()})
+    return n
+
+
+def cert_needed(store: str) -> Dict[str, Dict]:
+    """`{채널 번호: {origin_no, name, at, raw}}` — 인증 정보가 없어 네이버가 수정을 거부한 줄. 적어 둔 기록 + 지금 남아 있는 실행 기록(읽기만)."""
+    rows = dict((_state_get(CERT_KEY.format(store)) or {}).get("rows") or {})
+    for k in _CERT_RUN_KEYS:
+        for c, v in _cert_rows_of(_state_get(k.format(store)) or {}).items():
+            rows.setdefault(c, v)
+    return rows
+
+
+def _apply_cert(p: Dict, cert: Dict[str, Dict]) -> int:
+    """인증 거부 줄을 켤 목록·값 올려 켜기 후보에서 뺀다 — 사유 `cert_needed`를 맨 앞에 붙인다(값 올려 켜기 후보는 사유가 마진 하나뿐인 줄만 본다)."""
+    if not cert:
+        return 0
+    n = 0
+    for x in p.get("rows") or []:
+        c = cert.get(str(x.get("channel_no")))
+        if not c or "cert_needed" in (x.get("exclude") or []):
+            continue
+        x["exclude"] = ["cert_needed"] + list(x.get("exclude") or [])
+        x["exclude_detail"] = [f"네이버 거부 {str(c.get('at') or '')[:10]} — {str(c.get('raw') or '')[-60:]}".strip()] + list(x.get("exclude_detail") or [])
+        x["action"] = "skip"
+        n += 1
+    if n:
+        recount(p)
+        rows = p.get("rows") or []
+        if p.get("on_now") is not None:
+            p["on_now"] = sum(1 for x in rows if x.get("action") == "on" and not needs_authority(x))
+        if p.get("on_after_auth") is not None:
+            p["on_after_auth"] = sum(1 for x in rows if x.get("action") == "on" and needs_authority(x))
+    return n
 
 
 COUNTS_KEY = "smartstore_relist:counts:{}"
@@ -1237,6 +1308,10 @@ def start(store: str, confirm: int, by: str, *, runner=None, by_uid: str = "", p
         return {"ok": False, "error": f"이미 도는 중이에요({len(cur.get('done') or [])}/{cur.get('total')})."}
     if runner is not None:
         _RUNNER_OVERRIDE[store] = runner
+    try:                                                           # 감독 12-08 밤 14a: 새 실행이 지난 기록을 덮어쓰기 전에 인증 거부 줄을 적어 둔다
+        remember_cert(store, cur)
+    except Exception as exc:                                       # noqa: BLE001
+        logger.warning("[셰고가 재개] 지난 인증 거부 줄 적기 실패(계속): %s", type(exc).__name__)
     rec = {"store": store, "total": len(targets), "by": str(by or "")[:200], "plan_at": p.get("at"),
            "targets": [{"origin_no": x["origin_no"], "channel_no": x["channel_no"], "name": x["name"][:60],
                         "switch_to": x.get("switch_to") or ""} for x in targets],
@@ -1412,6 +1487,10 @@ def _finish(store: str, rec: Dict, up) -> Dict:
                              f"실패 {len(rec.get('done') or []) - rec['ok_count']}건은 네이버 원문으로 남겼어요.")),
                    "path": f"/seller/admin/smartstore-relist?store={store}"}
     _state_set(_RUN_KEY.format(store), rec)
+    try:                                                           # 감독 12-08 밤 14a: 인증 정보가 없어 거부된 줄은 다음부터 후보에서 뺀다
+        remember_cert(store, rec)
+    except Exception as exc:                                       # noqa: BLE001
+        logger.warning("[셰고가 재개] 인증 거부 줄 적기 실패(계속): %s", type(exc).__name__)
     try:                                                           # 감독 12-08 후속 4: 켠 줄을 목록에 적어 둔다(다음 실행이 이 기록을 덮어써도 남게)
         p0 = dict(_state_get(_PLAN_KEY.format(store)) or {})
         if p0.get("rows") and _apply_resumed(p0, rec):

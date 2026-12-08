@@ -92,9 +92,15 @@ class EmailImapAdapter(InboundChannelAdapter):
                     json={"from": from_email, "to": [customer_id], "subject": "CS 답변", "text": message},
                     timeout=8,
                 )
+                try:                                             # 감독 12-08 밤 17: 발송 결과 한 줄(받는 곳 가림)
+                    from src.notifications import mail_log
+                    mail_log.record(bool(resp.ok), customer_id, kind="CS 답장", status=resp.status_code)
+                except Exception:                                # noqa: BLE001
+                    pass
                 return resp.ok
             except Exception as exc:
                 logger.warning("email_imap Resend 발송 실패: %s", exc)
+                _mail_line(False, customer_id, err=type(exc).__name__)
         # SMTP fallback
         smtp_host = os.getenv("CS_SMTP_HOST", "smtp.gmail.com")
         smtp_port = int(os.getenv("CS_SMTP_PORT", "587"))
@@ -113,10 +119,21 @@ class EmailImapAdapter(InboundChannelAdapter):
                 server.starttls()
                 server.login(smtp_user, smtp_pass)
                 server.sendmail(from_email, [customer_id], msg.as_string())
+            _mail_line(True, customer_id, via="smtp")
             return True
         except Exception as exc:
             logger.warning("email_imap SMTP 발송 실패: %s", exc)
+            _mail_line(False, customer_id, err=type(exc).__name__, via="smtp")
             return False
+
+
+def _mail_line(ok: bool, to: str, *, err: str = "", via: str = "") -> None:
+    """감독 12-08 밤 17 — 발송 결과 한 줄(받는 곳 가림). 기록 실패가 발송 결과를 바꾸지 않는다."""
+    try:
+        from src.notifications import mail_log
+        mail_log.record(ok, to, kind="CS 답장", err=err, via=via)
+    except Exception:                                              # noqa: BLE001
+        pass
 
 
 def _parse_from(from_header: str) -> tuple[str, str]:

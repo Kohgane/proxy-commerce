@@ -242,6 +242,11 @@ def _run(row: dict) -> Dict:
                             out["ship_restock"] = _sw.restock_switch(out["store"], [x.get("channel_no") for x in _p.get("rows") or []])
                         except Exception as exc:                   # noqa: BLE001
                             out["ship_restock"] = {"ok": False, "why": f"{type(exc).__name__}: {str(exc)[:120]}"}
+                        try:                                       # 감독 12-08 밤 15: 품절이라 못 고친 카테고리 줄이 판매중으로 돌아왔으면 고친다
+                            from src.services import ss_category_fix as _cf
+                            out["cat_restock"] = _cf.restock_fix(out["store"], [x.get("channel_no") for x in _p.get("rows") or []])
+                        except Exception as exc:                   # noqa: BLE001
+                            out["cat_restock"] = {"ok": False, "why": f"{type(exc).__name__}: {str(exc)[:120]}"}
                 except Exception as exc:                           # noqa: BLE001 — 요약 실패가 장부 받기를 되돌리지 않는다
                     out["daily"] = {"sent": False, "why": f"{type(exc).__name__}: {str(exc)[:120]}"}
         return out
