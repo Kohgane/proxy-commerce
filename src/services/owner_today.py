@@ -87,10 +87,16 @@ def steps(d: Dict, *, sale_done: Optional[List[Dict]] = None) -> Dict:
         sub=(f"인상 30% 이하 {n_of('price')} · 인상 30%↑ {n_of('price_big')}(따로 누름)" if n_of("price_big") else ""))
     sp = d.get("ship") or {}
     sw_o = {x.get("origin_no") for x in d.get("ship_switched") or []}
-    ship_n = len([t for t in sp.get("targets") or [] if t.get("origin_no") not in sw_o])
+    # 감독 12-08: 품절이라 네이버가 수정을 안 받는 줄(재입고 대기)은 「누를 것」이 아니다 — 눌러도 전부 건너뛴다.
+    #   매일 실측 뒤 판매중으로 돌아온 줄만 자동으로 맞춘다(restock_switch). 그래서 건수에서 빼고 따로 적는다.
+    held_o = set(d.get("ship_held") or [])
+    ship_left = [t for t in sp.get("targets") or [] if t.get("origin_no") not in sw_o]
+    ship_wait = sum(1 for t in ship_left if t.get("origin_no") in held_o)
+    ship_n = len(ship_left) - ship_wait
     sr = d.get("ship_run") or {}
     add("ship", ship_n, "판매중 국내 출고지 상품을 해외 출고지로(6칸 · 1건 먼저 대조)", _when(locked),
-        sr if sr.get("state") in ("done", "stopped") else {}, len(d.get("ship_switched") or []))
+        sr if sr.get("state") in ("done", "stopped") else {}, len(d.get("ship_switched") or []),
+        sub=(f"재입고 대기 {ship_wait} — 품절이라 지금은 못 보내요 · 판매중이 되면 자동으로 맞춰요" if ship_wait else ""))
     cf = d.get("catfix") or {}
     cr = d.get("catfix_run") or {}
     cat_now = sum(int(g.get("now_n") or 0) for g in cf.get("groups") or [])
@@ -140,6 +146,13 @@ def done_line(s: Dict) -> str:
     return " · ".join(parts)
 
 
+def _ship_held(store: str) -> List:
+    """맞추기 목록 줄 중 판매 상태 때문에 못 보낸 줄의 원상품 번호(목록에 적힌 꼴 그대로 — 화면·건수가 같은 값으로 거른다)."""
+    SS = __import__("src.services.ss_ship_switch", fromlist=["plan"])
+    held = SS.held_origins(store)
+    return [t.get("origin_no") for t in (SS.plan(store).get("targets") or []) if str(t.get("origin_no")) in held]
+
+
 def screen_data(store: str, p: Optional[Dict] = None) -> Dict:
     """판매 재개 화면 재료 전부 + 「오늘 누를 것」(`today`). 화면과 진단 `sstoday`가 같이 쓴다(읽기만)."""
     from src.seller_console import smartstore_routing as R
@@ -153,6 +166,7 @@ def screen_data(store: str, p: Optional[Dict] = None) -> Dict:
             "ship": __import__("src.services.ss_ship_switch", fromlist=["plan"]).plan(store),
             "ship_switched": [d for d in __import__("src.services.ss_ship_switch", fromlist=["switched"]).switched(store) if not d.get("reverted")],
             "ship_label": __import__("src.services.ss_ship_switch", fromlist=["LABEL"]).LABEL,
+            "ship_held": _ship_held(store),
             "catfix": __import__("src.services.ss_category_fix", fromlist=["plan"]).plan(store),
             "catfix_run": __import__("src.services.ss_category_fix", fromlist=["run_state"]).run_state(store),
             "catfix_done": [d for d in __import__("src.services.ss_category_fix", fromlist=["done_rows"]).done_rows(store) if not d.get("reverted")],

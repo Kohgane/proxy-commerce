@@ -575,6 +575,12 @@ def held_status(store: str) -> Dict:
     return cur
 
 
+def held_origins(store: str) -> set:
+    """판매 상태(품절 등) 때문에 못 보낸 줄의 원상품 번호 — 읽기만(씨 뿌리기 없음). 「오늘 누를 것」이 이 줄을 누를 것으로 세지 않게."""
+    cur = _st().state_get(HELD_KEY.format(store)) or {}
+    return {str(k) for k in (cur.get("rows") or {})}
+
+
 def restock_switch(store: str, sale_channels) -> Dict:
     """매일 실측 판정 뒤(판매중 전수를 막 읽은 뒤) — 맞추기 목록에 있었고 판매 상태 때문에 못 보낸 줄 중 **지금 판매중**인 줄만 자동으로 맞춘다.
     조건: 목록 1건 시험 통과 · 권한 잠금 아님 · 도는 중 아님. 보내는 길은 손으로 누를 때와 같다(GET → 출고지가 목록 때와 같을 때만 · 6칸)."""
