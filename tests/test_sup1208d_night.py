@@ -428,3 +428,43 @@ def test_smtp_paths_leave_a_line_too(monkeypatch):
     rows = mem[ML.KEY]["rows"]
     assert [(r["ok"], r["via"], r.get("err")) for r in rows] == [(True, "smtp", None), (False, "smtp", "TimeoutError")]   # 재시도 2번이어도 줄은 하나
     assert "kim.owner" not in str(mem)
+
+
+# ── 빈자리: 목록을 만든 뒤 다시 읽은 수가 있으면 그 수 ─────────────────────
+
+def _room_plan():
+    p = _plan()
+    p.update(at="2026-12-08T05:54:29+00:00", room=388, on=0, limit=1000)
+    for x in p["rows"]:
+        x["exclude"], x["action"] = ["margin_low"], "skip"
+    return p
+
+
+def test_price_on_room_uses_counts_read_after_the_list_was_built(monkeypatch):
+    """★ 12-08 셰고가 — 593건을 켠 뒤에도 「값 올려 켜기 · 빈자리 388」(목록 만든 때 수)로 보였다. 23:40 실측은 28."""
+    from src.services import ss_price_relist as PR
+    mem = {"smartstore_relist:plan:chezgoga": _room_plan()}
+    SR = _sr(monkeypatch, mem)
+    _mem(monkeypatch, mem)
+    assert PR.candidates("chezgoga")["room_left"] == 388                    # 다시 읽은 수가 없으면 목록의 수
+    mem[SR.COUNTS_KEY.format("chezgoga")] = {"at": "2026-12-08T07:29:00+00:00", "why": "값 올려 켜기 끝",
+                                             "counts": {"SALE": 963, "WAIT": 0, "OUTOFSTOCK": 35, "SUSPENSION": 1203}}
+    c = PR.candidates("chezgoga")
+    assert c["room_left"] == 2 and c["room_at"] == "2026-12-08T07:29:00+00:00"
+    assert c["n"] == 2 and c["over_room"] == 2 and c["total"] == 4          # 빈자리 밖 줄은 싣지 않는다
+    mem[SR.COUNTS_KEY.format("chezgoga")]["at"] = "2026-12-08T05:00:00+00:00"    # 목록보다 먼저 읽은 수는 안 쓴다
+    assert PR.candidates("chezgoga")["room_left"] == 388
+    mem[SR.COUNTS_KEY.format("chezgoga")] = {"at": "2026-12-08T07:29:00+00:00", "counts": {"SALE": 963, "WAIT": None, "OUTOFSTOCK": 9}}
+    assert PR.candidates("chezgoga")["room_left"] == 388                    # 셋 중 못 센 게 있으면 지어내지 않는다
+
+
+def test_today_step_adds_only_slots_freed_after_the_room_was_measured():
+    from src.services import owner_today as OT
+    done = [{"mode": "free", "at": "2026-12-08T06:00:00+00:00"}, {"mode": "free", "at": "2026-12-08T08:00:00+00:00"}]
+
+    def sub(room_at):
+        d = {"plan": {"at": "2026-12-08T05:54:29+00:00"}, "auth": {"locked": False},
+             "price": {"ok": True, "total": 3, "room_left": 28, **({"room_at": room_at} if room_at else {})}}
+        return next(s for s in OT.steps(d, sale_done=done)["steps"] if s["label"] == "값 올려 켜기")["sub"]
+    assert sub("2026-12-08T07:29:00+00:00").startswith("빈자리 29 · 후보 3")     # 잰 뒤에 비운 1자리만
+    assert sub(None).startswith("빈자리 30 · 후보 3")                           # 실측이 없으면 목록 만든 뒤 전부(전과 같다)
