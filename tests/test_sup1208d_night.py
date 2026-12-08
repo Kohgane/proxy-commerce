@@ -409,3 +409,22 @@ def test_old_record_that_called_a_sold_out_row_a_failure_is_read_as_waiting(monk
     sk = RA.run_skips(rec)
     assert sk["n"] == 1 and sk["rows"][0]["raw"].startswith("품절(OUTOFSTOCK)이라") and "기록 당시엔 「실패」로" in sk["rows"][0]["raw"]
     assert RA.run_fails({"done": [{"ok": False, "raw": "네이버가 수정을 거부했어요 — 판매 상태 값 확인"}]})["n"] == 1   # 진짜 거부는 그대로 실패
+
+
+def test_smtp_paths_leave_a_line_too(monkeypatch):
+    """Resend 가 아닌 길(SMTP)로 나간 메일도 같은 기록에 — 길 이름만 붙는다."""
+    from src.notifications import mail_log as ML
+    from src.notifications.email_sender import EmailSender
+    mem = {}
+    _mem(monkeypatch, mem)
+    monkeypatch.setenv("SMTP_USER", "u"); monkeypatch.setenv("SMTP_PASSWORD", "p")
+    s = EmailSender()
+    s._user, s._password = "u", "p"
+    monkeypatch.setattr(s, "_smtp_send", lambda msg, to: None)
+    assert s.send("kim.owner@gmail.com", "[고가브릿지] 이메일 인증", "<p>x</p>") is True
+    monkeypatch.setattr(s, "_smtp_send", lambda msg, to: (_ for _ in ()).throw(TimeoutError("t")))
+    monkeypatch.setattr("time.sleep", lambda *_: None)
+    assert s.send("kim.owner@gmail.com", "알림", "<p>x</p>", max_retries=2) is False
+    rows = mem[ML.KEY]["rows"]
+    assert [(r["ok"], r["via"], r.get("err")) for r in rows] == [(True, "smtp", None), (False, "smtp", "TimeoutError")]   # 재시도 2번이어도 줄은 하나
+    assert "kim.owner" not in str(mem)

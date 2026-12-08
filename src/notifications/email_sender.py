@@ -69,12 +69,15 @@ class EmailSender:
 
         msg = self._build_message(to_email, subject, html_body, text_body)
 
+        last_exc = None
         for attempt in range(1, max_retries + 1):
             try:
                 self._smtp_send(msg, to_email)
                 logger.info("이메일 발송 성공: %s (subject=%s)", to_email, subject)
+                self._mail_line(True, to_email, subject)
                 return True
             except Exception as exc:
+                last_exc = exc
                 logger.warning(
                     "이메일 발송 시도 %d/%d 실패 (%s): %s",
                     attempt, max_retries, to_email, exc,
@@ -83,7 +86,17 @@ class EmailSender:
                     time.sleep(RETRY_DELAY * attempt)
 
         logger.error("이메일 발송 최종 실패: %s", to_email)
+        self._mail_line(False, to_email, subject, err=type(last_exc).__name__ if last_exc else "")
         return False
+
+    @staticmethod
+    def _mail_line(ok: bool, to: str, subject: str, *, err: str = "") -> None:
+        """감독 12-08 밤 17 — 발송 결과 한 줄(받는 곳 가림 · 제목은 종류만). 기록 실패가 발송 결과를 바꾸지 않는다."""
+        try:
+            from src.notifications import mail_log
+            mail_log.record(ok, to, subject, err=err, via="smtp")
+        except Exception:                                          # noqa: BLE001
+            pass
 
     def _build_message(self, to_email: str, subject: str, html_body: str, text_body: str) -> MIMEMultipart:
         """MIMEMultipart 메시지 객체 생성."""

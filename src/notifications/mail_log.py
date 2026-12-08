@@ -47,19 +47,20 @@ def kind_of(subject) -> str:
     return "알림"
 
 
-def record(ok: bool, to, subject="", *, status: Optional[int] = None, err: str = "", kind: str = "") -> None:
-    """발송을 **시도한 뒤** 한 줄. `err`는 오류 이름·짧은 사유만(받는 곳·본문 금지)."""
+def record(ok: bool, to, subject="", *, status: Optional[int] = None, err: str = "", kind: str = "", via: str = "") -> None:
+    """발송을 **시도한 뒤** 한 줄. `err`는 오류 이름·짧은 사유만(받는 곳·본문 금지). `via`는 Resend 가 아닌 길일 때만(예: smtp)."""
     try:
         cur = dict(_st().state_get(KEY) or {})
         at = _now()
         row = {"at": at, "ok": bool(ok), "kind": (kind or kind_of(subject))[:20], "to": mask(to),
-               **({"status": int(status)} if status is not None else {}), **({"err": str(err)[:80]} if err and not ok else {})}
+               **({"status": int(status)} if status is not None else {}), **({"err": str(err)[:80]} if err and not ok else {}),
+               **({"via": str(via)[:12]} if via else {})}
         rows = (list(cur.get("rows") or []) + [row])[-KEEP:]
         cur.update(rows=rows, n_ok=int(cur.get("n_ok") or 0) + (1 if ok else 0), n_fail=int(cur.get("n_fail") or 0) + (0 if ok else 1),
                    since=cur.get("since") or at)
         cur["last_ok_at" if ok else "last_fail_at"] = at
         if not ok:
-            cur["last_fail"] = {k: row.get(k) for k in ("kind", "status", "err") if row.get(k) is not None}
+            cur["last_fail"] = {k: row.get(k) for k in ("kind", "status", "err", "via") if row.get(k) is not None}
         _st().state_set(KEY, cur)
     except Exception as exc:                                       # noqa: BLE001 — 기록 실패가 발송 결과를 바꾸지 않는다
         logger.warning("메일 발송 기록 못 적음: %s", type(exc).__name__)
