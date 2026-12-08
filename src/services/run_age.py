@@ -70,8 +70,7 @@ def run_age(rec: Dict) -> Dict:
 def _skip_kind(raw: str) -> str:
     """건너뜀 사유를 묶는 열쇠 — 숫자·따옴표 속 값만 지운 원문(같은 꼴끼리 묶인다). 뜻을 지어내지 않는다."""
     import re
-    t = re.sub(r"「[^」]*」", "「…」", str(raw or ""))
-    t = re.sub(r"[0-9][0-9,\.]*", "#", t)
+    t = re.sub(r"[0-9][0-9,\.]*", "#", str(raw or ""))               # 12-08 오후 13: 「」 안(판매 상태 값 등)은 가리지 않는다 — 그게 사유다
     return re.sub(r"\s+", " ", t).strip()[:90] or "사유 기록 없음"
 
 
@@ -81,9 +80,35 @@ def run_skips(rec: Dict, cap: int = 20) -> Dict:
     done = [d for d in (rec or {}).get("done") or [] if isinstance(d, dict) and d.get("skipped")]
     groups: Dict[str, int] = {}
     for d in done:
-        k = _skip_kind(d.get("raw"))
+        k = _skip_kind(_reword(d.get("raw")))
         groups[k] = groups.get(k, 0) + 1
     rows = [{"name": str(d.get("name") or "")[:80], "channel_no": str(d.get("channel_no") or d.get("vid") or d.get("origin_no") or ""),
-             "raw": str(d.get("raw") or "") or "사유 기록 없음"} for d in done[:cap]]
+             "raw": _reword(d.get("raw")) or "사유 기록 없음"} for d in done[:cap]]
     return {"n": len(done), "rows": rows, "more": max(0, len(done) - cap),
             "groups": [{"why": k, "n": v} for k, v in sorted(groups.items(), key=lambda kv: -kv[1])]}
+
+
+def _reword(raw) -> str:
+    """옛 기록의 앱 문구 고쳐 읽기 — 품절이라 수정을 못 보낸 줄을 「다른 손이 바꿈」이라고 적던 것(12-08 전). 네이버 원문은 건드리지 않는다."""
+    try:
+        from src.services.ss_ship_switch import reword_status_skip
+        return reword_status_skip(str(raw or ""))
+    except Exception:                                              # noqa: BLE001
+        return str(raw or "")
+
+
+def run_fails(rec: Dict, cap: int = 30) -> Dict:
+    """감독 12-08 오후 8 — 실행 기록에서 **실패한 줄마다** 이름·번호·네이버 응답 원문. {n, rows[{name, channel_no, raw, note}], more}.
+    값 올려 켜기는 두 단계(값 바꾸기 → 판매 재개)라 어느 단계에서 막혔고 값이 어떻게 남았는지를 `note`로 붙인다(기록에 있는 것만)."""
+    done = [d for d in (rec or {}).get("done") or [] if isinstance(d, dict) and not d.get("ok")]
+    rows = []
+    for d in done[:cap]:
+        raw = str(d.get("raw") or "") or "응답 기록 없음"
+        note = ""
+        if raw.startswith("가격 바꾸기 실패"):
+            note = "값 바꾸기 단계에서 거부 — 값·판매 상태 그대로(판매 재개는 시도 안 함)"
+        elif raw.startswith("판매 재개 실패"):
+            note = "판매 재개 단계에서 거부 — 올린 값은 " + ("원래대로 되돌림" if d.get("price_restored") else "되돌리지 못함(확인 필요)")
+        rows.append({"name": str(d.get("name") or "")[:80], "channel_no": str(d.get("channel_no") or d.get("vid") or d.get("origin_no") or ""),
+                     "raw": raw, "note": note})
+    return {"n": len(done), "rows": rows, "more": max(0, len(done) - cap)}

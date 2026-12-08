@@ -23,12 +23,19 @@ def _reset():
     MS.reset_cache()
 
 
+def _recent() -> str:
+    """등록 시각 — **지금 기준 하루 전**. 목록 기본 창(30일)은 등록 시각으로 거른다. 날짜를 글자로 박아 두면 30일 뒤에 칩이 사라져
+    브라우저 테스트가 시간 초과로 죽는다(10-08 → 11-08로 한 번 밀었고, 12-08 07:26 UTC에 다시 죽었다 — 감독 12-08 오후 PR에서 발견)."""
+    from datetime import datetime, timedelta, timezone
+    return (datetime.now(timezone.utc) - timedelta(days=1)).isoformat(timespec="seconds")
+
+
 def _extra():
     return {"uploaded": [
         {"market": "smartstore:chezgoga", "market_label": "스마트스토어 — 셰고가", "product_id": "12345", "account": "chezgoga",
          "at": "2026-10-08T07:30:00+00:00"},
         {"market": "coupang:woojoo", "market_label": "쿠팡 — 우주대행", "product_id": "16407690349", "account": "woojoo",
-         "at": "2026-11-08T07:26:18+00:00"},
+         "at": _recent()},
         {"market": "coupang", "market_label": "쿠팡", "external_url": "https://www.coupang.com/vp/products/16401838524",
          "at": "2026-10-02T09:54:59+00:00", "review": {"state": "approved", "label": "승인"}},
         {"market": "elevenst", "market_label": "11번가", "product_id": "9001", "at": "2026-10-08T08:00:00+00:00"},
