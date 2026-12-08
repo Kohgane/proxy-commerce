@@ -95,6 +95,46 @@ def plan(store: str) -> Dict:
     return p
 
 
+COUNTS_KEY = "smartstore_relist:counts:{}"
+COUNT_STATUSES = ("SALE", "WAIT", "OUTOFSTOCK", "SUSPENSION", "CLOSE", "PROHIBITION")
+LIMIT_STATUSES = ("SALE", "WAIT", "OUTOFSTOCK")                   # 스토어 한도(1,000)에 드는 상태 — 판매중·판매대기·품절
+
+
+def refresh_counts(store: str, up=None, why: str = "") -> Dict:
+    """감독 12-08 오후 12 — 상태별 상품 수를 **지금 다시 읽어** 적는다(네이버 검색 조회만 · 전송 0). `{at, why, counts}`.
+
+    요약의 「상태별 수」는 목록을 만든 때 값이라, 판매 재개·값 올려 켜기가 끝난 뒤에도 옛 수(판매중 370)로 남았다.
+    실행이 끝날 때와 켠 줄 지켜보기 틱(10분)마다 다시 읽는다 — 보낸 직후 수는 한두 건 늦게 잡힐 수 있어서 틱이 한 번 더 읽는다.
+    못 센 상태는 None(지어내지 않음)."""
+    if up is None:
+        from src.uploaders.naver_uploader import NaverSmartStoreUploader
+        up = NaverSmartStoreUploader(account=store)
+    counts: Dict = {}
+    for s in COUNT_STATUSES:
+        try:
+            counts[s] = up.count_products([s])
+        except Exception as exc:                                   # noqa: BLE001
+            logger.warning("[상태별 수] %s %s 못 읽음: %s", store, s, type(exc).__name__)
+            counts[s] = None
+    out = {"at": _now(), "why": str(why or "")[:60], "counts": counts}
+    if any(v is not None for v in counts.values()):
+        _state_set(COUNTS_KEY.format(store), out)
+    return out
+
+
+def counts_live(store: str, p: Optional[Dict] = None) -> Dict:
+    """화면용 — 목록을 만든 **뒤에** 다시 읽은 상태별 수가 있으면 `{at, why, counts, in_limit, room}`, 없으면 {}.
+    `in_limit` = 판매중+판매대기+품절(한도에 드는 수) · `room` = 한도 − in_limit(셋 중 못 센 게 있으면 None)."""
+    c = dict(_state_get(COUNTS_KEY.format(store)) or {})
+    p = p if p is not None else dict(_state_get(_PLAN_KEY.format(store)) or {})
+    if not c.get("counts") or str(c.get("at") or "") <= str(p.get("at") or ""):
+        return {}
+    vals = [c["counts"].get(s) for s in LIMIT_STATUSES]
+    in_limit = None if any(v is None for v in vals) else sum(int(v) for v in vals)
+    lim = p.get("limit")
+    return {**c, "in_limit": in_limit, "room": (max(0, int(lim) - in_limit) if (in_limit is not None and lim is not None) else None)}
+
+
 def _apply_resumed(p: Dict, rec: Dict) -> int:
     """이 목록으로 돈 판매 재개에서 **실제로 켠 줄**을 「켤 것」에서 뺀다(사유 `resumed`). 바뀐 줄 수를 돌려준다.
 
@@ -1337,8 +1377,9 @@ def _finish(store: str, rec: Dict, up) -> Dict:
     rec["finished_at"] = _now()
     rec["ok_count"] = sum(1 for d in rec.get("done") or [] if d.get("ok") and not d.get("skipped"))
     rec["skip_count"] = sum(1 for d in rec.get("done") or [] if d.get("skipped"))
-    try:                                                           # 끝나면 상태별 수를 다시 읽는다
-        rec["after_counts"] = {s: up.count_products([s]) for s in ("SALE", "WAIT", "OUTOFSTOCK", "SUSPENSION")}
+    try:                                                           # 끝나면 상태별 수를 다시 읽는다(요약의 「상태별 수」도 같이 갱신 — 12-08 오후 12)
+        cnt = refresh_counts(store, up, "판매 재개 끝")["counts"]
+        rec["after_counts"] = {s: cnt.get(s) for s in ("SALE", "WAIT", "OUTOFSTOCK", "SUSPENSION")}
     except Exception as exc:                                       # noqa: BLE001
         rec["after_counts"] = {"error": f"{type(exc).__name__}: {str(exc)[:120]}"}
     from src.seller_console import smartstore_routing as R
@@ -1352,6 +1393,11 @@ def _finish(store: str, rec: Dict, up) -> Dict:
             W.add(store, oks)
         except Exception as exc:                                   # noqa: BLE001
             logger.warning("[셰고가 재개] 지켜보기 등록 실패(계속): %s", exc)
+        try:                                                       # 감독 12-08 오후 10: 켠 줄이 생겼으니 출고지 목록을 다시(전수 집계부터 · 읽기만)
+            from src.services import ss_ship_switch as _SW2
+            _SW2.request_rebuild(store, "판매 재개 끝")
+        except Exception as exc:                                   # noqa: BLE001
+            logger.warning("[셰고가 재개] 출고지 목록 다시 만들기 요청 실패(계속): %s", type(exc).__name__)
     if rec.get("probe") and oks:
         # 오너 11-30 ⑦: 「1건만 보내 보기」 성공 → 잠금 풀림 → 그 시점 판정으로 목록 다시 만들기(끝나면 그 줄이 푸시)
         try:

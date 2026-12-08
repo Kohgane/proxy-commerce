@@ -172,6 +172,8 @@ def screen_data(store: str, p: Optional[Dict] = None) -> Dict:
             "ship_switched": [d for d in __import__("src.services.ss_ship_switch", fromlist=["switched"]).switched(store) if not d.get("reverted")],
             "ship_label": __import__("src.services.ss_ship_switch", fromlist=["LABEL"]).LABEL,
             "ship_held": _ship_held(store),
+            "ship_rebuild": __import__("src.services.ss_ship_switch", fromlist=["rebuild_due"]).rebuild_due(store),
+            "counts_live": SR.counts_live(store, p),
             "catfix": __import__("src.services.ss_category_fix", fromlist=["plan"]).plan(store),
             "catfix_run": __import__("src.services.ss_category_fix", fromlist=["run_state"]).run_state(store),
             "catfix_done": [d for d in __import__("src.services.ss_category_fix", fromlist=["done_rows"]).done_rows(store) if not d.get("reverted")],

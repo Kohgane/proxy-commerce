@@ -107,6 +107,22 @@ def kick(key: str) -> bool:
     return bool(started)
 
 
+#: 감독 12-08 오후 10 — 줄이 **끝나 저장된 뒤** 부를 뒷일(작업 종류 → 모듈·함수). 함수는 `(store)` 하나를 받는다.
+#:   출고지 전수 집계가 끝나면 → 출고지 맞추기 목록 다시 만들기(요청이 걸려 있을 때만 · 읽기만).
+_AFTER = {"ss_addr_census": ("src.services.ss_ship_switch", "census_done")}
+
+
+def _after(rec: Dict) -> None:
+    hook = _AFTER.get(str(rec.get("kind") or ""))
+    if not hook or rec.get("state") != "done":
+        return
+    try:
+        import importlib
+        getattr(importlib.import_module(hook[0]), hook[1])(str(rec.get("store") or ""))
+    except Exception as exc:                                       # noqa: BLE001 — 뒷일 실패가 끝난 줄을 망치지 않는다
+        logger.warning("[긴 작업] %s 뒷일 실패: %s", rec.get("kind"), type(exc).__name__)
+
+
 def drive(key: str, budget: Optional[float] = None) -> Dict:
     """줄이 끝날 때까지(또는 `budget`초) 걸음을 잇는다. 다른 일꾼이 하트비트를 살려 잡고 있으면 손대지 않는다."""
     t0 = time.time()
@@ -149,6 +165,7 @@ def drive(key: str, budget: Optional[float] = None) -> Dict:
             rec["holder"] = ""
             save(key, rec)
             _notify(rec)
+            _after(rec)
             logger.info("[긴 작업] %s 끝 — %s (%s걸음)", key, rec.get("state"), rec.get("steps"))
             return rec
         save(key, rec)

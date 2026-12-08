@@ -323,7 +323,8 @@ def _switch_one(up, origin_no: str, want, *, floor: bool = False, only_if_sid: s
     if not r.get("success") and st and st not in ("SALE", "SUSPENSION"):
         # 감독 12-05 오전 4: 목록 만든 뒤 품절(OUTOFSTOCK) 등으로 바뀐 줄 — 보내지도 않았으니 실패가 아니라 건너뜀
         #   (11:10 실행이 품절 5줄 연속을 「같은 사유 실패」로 세어 274/702에서 멈췄다)
-        return {**LG.skip_row(f"판매 상태 「{st}」 — 수정은 판매중·판매중지일 때만", before), "before6": b6,
+        #   감독 12-08 오후 13: 이 줄은 누가 바꾼 게 아니라 **상태 때문에 네이버가 수정을 안 받는** 줄이다 — 「다른 손이 바꿈」이라고 쓰지 않는다.
+        return {"ok": True, "skipped": True, "raw": status_skip_text(st), "before": before, "before6": b6,
                 "naver": "보내지 않음(판매 상태)", "want": eff}
     if r.get("dry"):
         # 감독 12-04 밤 4: 보낼 몸통 그대로(같은 mutate·같은 조립) — 네이버엔 아무것도 안 보냄
@@ -337,6 +338,24 @@ def _switch_one(up, origin_no: str, want, *, floor: bool = False, only_if_sid: s
             "before": before, "before6": b6, "naver": str(naver_s or "")[:600], "want": eff,
             # 감독 12-04 밤 1: 거부되면 보낸 몸통의 통관·배송 칸(키·손님 정보 없음)과 네이버 응답 원문 전체를 남긴다
             **({} if r.get("success") else {"sent": r.get("sent") or {}, "naver_full": str(naver_s or "")[:4000]})}
+
+
+def status_skip_text(st: str) -> str:
+    """판매 상태 때문에 수정을 못 보낸 줄의 사유 문구(상태 값을 그대로 넣는다). `HELD_MARK`가 이 문구로 재입고 대기 줄을 알아본다."""
+    st = str(st or "").strip() or "미상"
+    if st == "OUTOFSTOCK":
+        return "품절(OUTOFSTOCK)이라 네이버가 수정을 받지 않아요 — 건너뜀 · 재입고 대기(판매중이 되면 매일 실측 뒤 자동으로 맞춰요)"
+    return f"판매 상태가 「{st}」라 네이버가 수정을 받지 않아요 — 건너뜀(수정은 판매중·판매중지일 때만)"
+
+
+_OLD_STATUS_SKIP = re.compile(r"^다른 손이 바꿈 — 건너뜀\(판매 상태 「([A-Z_]+)」 — 수정은 판매중·판매중지일 때만\)$")
+
+
+def reword_status_skip(raw: str) -> str:
+    """12-08 전 기록의 옛 문구(「다른 손이 바꿈 — 건너뜀(판매 상태 「OUTOFSTOCK」 …)」)를 지금 문구로 읽는다 — 상태 값은 기록 그대로.
+    그 밖의 글은 건드리지 않는다."""
+    m = _OLD_STATUS_SKIP.match(str(raw or "").strip())
+    return status_skip_text(m.group(1)) if m else str(raw or "")
 
 
 def dry_one(up, origin_no: str, want, *, floor: bool = False, only_if_sid: str = "") -> Dict:
@@ -582,6 +601,50 @@ def sendable(store: str, p: Optional[Dict] = None) -> List[Dict]:
     done_o = {d.get("origin_no") for d in switched(store) if not d.get("reverted")}
     held = held_origins(store)
     return [r for r in p.get("targets") or [] if r.get("origin_no") not in done_o and str(r.get("origin_no")) not in held]
+
+
+REBUILD_KEY = "ss_ship_switch:rebuild_due:{}"
+
+
+def request_rebuild(store: str, why: str = "") -> Dict:
+    """감독 12-08 오후 10 — 판매 재개·값 올려 켜기로 **켠 줄이 생긴 뒤** 출고지 맞추기 목록을 저절로 다시 만든다(읽기만 · 전송 0).
+
+    목록은 출고지 전수 집계(`ss_address_audit` — 상품마다 GET)에서 판매중·국내 출고지 줄을 고른 것이라, 집계가 옛것이면
+    그 뒤에 켠 줄은 목록에 없다(12-08: 목록 12-01 자 · 그날 켠 셰고가 593줄 · 고코스모스 54줄이 목록 밖).
+    그래서 ① 전수 집계를 새로 돌리고 ② 끝나면 목록을 다시 만든다(`census_done`). 집계가 이미 도는 중이면 끝난 뒤 한 번 더 돈다
+    (도는 중에 켠 줄은 그 집계가 못 봤을 수 있다). 새 목록은 1건 시험부터 다시다(목록마다 1건 먼저)."""
+    from src.services import ss_address_audit as A
+    from src.services import durable_job as DJ
+    running = DJ.status(A.census_key(store)).get("state") == "running"
+    due = {"at": _now(), "why": str(why or "")[:60], "redo": bool(running)}
+    _st().state_set(REBUILD_KEY.format(store), due)
+    if not running:
+        r = A.start_census(store, force=True)
+        due["started"] = bool(r.get("started") or r.get("ok"))
+    return due
+
+
+def census_done(store: str) -> Dict:
+    """출고지 전수 집계가 끝났을 때(집계 걸음이 부른다) — 다시 만들기 요청이 걸려 있으면 목록을 다시 만든다. 요청이 없으면 아무것도 안 한다."""
+    due = dict(_st().state_get(REBUILD_KEY.format(store)) or {})
+    if not due.get("at"):
+        return {"ok": False, "why": "요청 없음"}
+    if due.get("redo"):
+        from src.services import ss_address_audit as A
+        _st().state_set(REBUILD_KEY.format(store), {**due, "redo": False})
+        A.start_census(store, force=True)
+        return {"ok": True, "again": True}
+    from src.services import durable_job as DJ
+    if DJ.status(RUN_KEY.format(store)).get("state") == "running":
+        return {"ok": False, "why": "출고지 맞추기가 도는 중 — 끝난 뒤 「맞추기 목록 만들기」"}   # 도는 중인 실행의 목록을 갈아끼우지 않는다
+    out = build_plan(store)
+    _st().state_set(REBUILD_KEY.format(store), {})
+    logger.warning("[출고지 맞추기] %s 목록 다시 만듦(%s) — 대상 %s · 그대로 둠 %s", store, due.get("why"), out.get("n"), out.get("keep_n"))
+    return {"ok": bool(out.get("ok")), "n": out.get("n"), "error": out.get("error")}
+
+
+def rebuild_due(store: str) -> Dict:
+    return dict(_st().state_get(REBUILD_KEY.format(store)) or {})
 
 
 def held_origins(store: str) -> set:

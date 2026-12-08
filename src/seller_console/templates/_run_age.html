@@ -18,3 +18,7 @@
   {% for x in k.rows %}<div class="run-skip-row" data-role="run-skip-row"><div>{{ x.name }} <span class="run-skip-why">{{ x.channel_no }}</span></div><div class="run-skip-why">{{ x.raw }}</div></div>{% endfor %}
   {% if k.more %}<div class="run-skip-why">앞 {{ k.rows|length }}건만 보여요 — 나머지 {{ k.more }}건은 원문(JSON).</div>{% endif %}
 </details>{% endif %}{% endmacro %}
+{# 감독 12-08 오후 8 — 실행 기록 카드: 실패한 줄마다 네이버 응답 원문(판매 재개 카드에만 있던 표를 모든 카드에) #}
+{% macro fails(rec) %}{% set f = run_fails(rec) %}{% if f.n %}{{ line(rec) }}<table class="rl-t mt-2{{ cls(rec) }}" data-role="run-fails" data-n="{{ f.n }}"><thead><tr><th>실패 {{ f.n }}건</th><th>네이버 응답 원문</th></tr></thead><tbody>
+  {% for x in f.rows %}<tr data-role="run-fail-row"><td>{{ x.name }}<div class="rl-sub">{{ x.channel_no }}{% if x.note %} · {{ x.note }}{% endif %}</div></td><td class="rl-bad" style="overflow-wrap:anywhere">{{ x.raw }}</td></tr>{% endfor %}
+</tbody></table>{% if f.more %}<p class="rl-sub">앞 {{ f.rows|length }}건만 보여요 — 나머지 {{ f.more }}건은 원문(JSON).</p>{% endif %}{% endif %}{% endmacro %}

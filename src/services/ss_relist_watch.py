@@ -78,6 +78,14 @@ def tick(*, up_for=None) -> Dict:
             continue
         keep.append(r)
     _st().state_set(KEY, {"rows": keep})
+    # 감독 12-08 오후 11·12: 켠 줄을 지켜보는 동안 상태별 수도 다시 읽는다 — 실행 끝난 직후 센 수는 한두 건 늦게 잡힌 적이 있다
+    #   (12-08 고코스모스 740 → 실제 741 · 셰고가 602 → 실제 603). 이번 틱에 실제로 다시 읽은 스토어만(검색 조회 6번 · 전송 0).
+    for store, up in ups.items():
+        try:
+            from src.services import smartstore_relist as SR
+            SR.refresh_counts(store, up, "켠 줄 지켜보기")
+        except Exception as exc:                                   # noqa: BLE001
+            logger.warning("[재개 지켜보기] %s 상태별 수 다시 읽기 실패(계속): %s", store, type(exc).__name__)
     if bad:
         logger.warning("[재개 지켜보기] 판매중지·금지로 돌아감 %s — 반려 목록에 넣음", bad)
     return {"checked": seen, "back_to_bad": bad, "left": len(keep)}

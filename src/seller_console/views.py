@@ -66,6 +66,13 @@ def _run_skips_global(rec):
     return run_skips(rec if isinstance(rec, dict) else {})
 
 
+@bp.app_template_global("run_fails")
+def _run_fails_global(rec):
+    """감독 12-08 오후 8 — 실행 기록 카드의 실패 줄마다 네이버 응답 원문(`src/services/run_age.run_fails`)."""
+    from src.services.run_age import run_fails
+    return run_fails(rec if isinstance(rec, dict) else {})
+
+
 @bp.app_template_filter("kst")
 def _kst_filter(value) -> str:
     """Y1(오너 2026-10-04): 화면 시각은 **KST**로. 저장값은 UTC ISO(「16:05」가 실제론 01:05였다).

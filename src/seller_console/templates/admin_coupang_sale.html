@@ -45,6 +45,7 @@
     {% if a.undo %}<button type="button" class="btn btn-ghost cp-btn" data-role="cp-revert" data-acc="{{ a.acc }}" data-count="{{ a.undo }}" {% if r.state == 'running' %}hidden{% endif %}>되돌리기 — 바꾼 {{ a.undo }}건 원래 값으로</button>{% endif %}
     <button type="button" class="btn btn-ghost cp-btn" data-role="cp-stop" data-acc="{{ a.acc }}" {% if r.state != 'running' %}hidden{% endif %}>멈춤</button>
     <div class="cp-sub" aria-live="polite">{% if r.state in ('done', 'stopped') %}지난 실행({{ '되돌리기' if r.revert else '값 맞추기' }} · {{ '멈춤' if r.state == 'stopped' else '끝' }}): {{ r.tally }}{% endif %}{% if a.at %} · 목록 {{ a.at[:16]|replace('T', ' ') }} UTC{% endif %}</div>
+    {{ ra.fails(r) }}
     {{ ra.skips(r) }}
   </section>{% endfor %}
 </div>

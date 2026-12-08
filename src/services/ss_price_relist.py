@@ -413,6 +413,16 @@ def _finish(rec: Dict) -> Dict:
             logger.warning("[값 올려 켜기] 지켜보기 못 넣음: %s", exc)
     _st().state_set(DONE_KEY.format(store), {"rows": acc})
     _st().state_set(RUN_KEY.format(store), rec)
+    if ok:
+        try:                                                       # 감독 12-08 오후 12: 요약 「상태별 수」가 실행 전 값으로 남지 않게
+            SR.refresh_counts(store, None, "값 올려 켜기 되돌리기 끝" if rec.get("revert") else "값 올려 켜기 끝")
+        except Exception as exc:                                   # noqa: BLE001
+            logger.warning("[값 올려 켜기] 상태별 수 다시 읽기 실패(계속): %s", type(exc).__name__)
+        try:                                                       # 감독 12-08 오후 10: 켠 줄이 생겼으니 출고지 목록을 다시(전수 집계부터 · 읽기만)
+            from src.services import ss_ship_switch as SW
+            SW.request_rebuild(store, "값 올려 켜기 끝")
+        except Exception as exc:                                   # noqa: BLE001
+            logger.warning("[값 올려 켜기] 출고지 목록 다시 만들기 요청 실패(계속): %s", type(exc).__name__)
     return rec
 
 

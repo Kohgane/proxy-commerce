@@ -183,7 +183,7 @@ def test_run_skips_caps_rows_but_counts_all_and_never_invents_a_reason():
             for i in range(114)] + [{"ok": True, "skipped": True, "name": "빈 사유", "vid": "v1"}]
     k = run_skips({"done": done})
     assert k["n"] == 115 and len(k["rows"]) == 20 and k["more"] == 95
-    assert k["groups"][0]["n"] == 114 and "「…」" in k["groups"][0]["why"]
+    assert k["groups"][0]["n"] == 114 and "OUTOFSTOCK" in k["groups"][0]["why"]        # 12-08 오후 13: 상태 값은 가리지 않는다
     assert {"why": "사유 기록 없음", "n": 1} in k["groups"]
     assert run_skips({"done": done[-1:]})["rows"][0] == {"name": "빈 사유", "channel_no": "v1", "raw": "사유 기록 없음"}
 

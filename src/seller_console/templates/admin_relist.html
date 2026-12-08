@@ -128,11 +128,12 @@
     </nav>
     {% if d.why_zero %}<p class="rl-zero" data-role="rl-zero">{{ d.why_zero }}</p>{% endif %}
     {% if d.age_days is not none and d.age_days > d.stale_days %}<p class="rl-zero" data-role="rl-stale">목록이 {{ '%.1f'|format(d.age_days) }}일 묵었어요 — 재개 전에 「목록 다시 만들기」를 먼저(이틀 넘은 목록으로는 보내지 않아요).</p>{% endif %}
-    <div class="rl-verdict" data-role="rl-verdict">켤 {{ p.on }}건 / 뺄 {{ p.skip }}건 · 빈자리 {{ p.room if p.room is not none else '모름' }}칸 (한도 {{ '{:,}'.format(p.limit) }} − 지금 {{ p.now_count if p.now_count is not none else '?' }})</div>
+    {% set cl0 = d.counts_live or {} %}
+    <div class="rl-verdict" data-role="rl-verdict">켤 {{ p.on }}건 / 뺄 {{ p.skip }}건 · {% if cl0.room is not none and cl0.counts %}빈자리 {{ '{:,}'.format(cl0.room) }}칸 <span class="rl-sub" data-role="rl-room-live">({{ (cl0.at or '')[11:16] }} UTC에 다시 읽음 · 한도 {{ '{:,}'.format(p.limit) }} − 판매중·판매대기·품절 {{ '{:,}'.format(cl0.in_limit) }})</span> · 목록 만든 때 셈: {% endif %}빈자리 {{ p.room if p.room is not none else '모름' }}칸 (한도 {{ '{:,}'.format(p.limit) }} − 판매중·판매대기·품절 {{ p.now_count if p.now_count is not none else '?' }}{% if p.by_reason and p.by_reason.get('resumed') %} − 이 목록으로 켠 {{ p.by_reason.get('resumed') }}{% endif %})</div>
     <section class="rl-card" data-role="rl-summary">
       <h2>요약 <span class="rl-sub">{{ p.at[:16]|replace('T', ' ') }} UTC · 판매중지 {{ p.read }}{% if p.total is not none %}/{{ p.total }}{% endif %}건 읽음{% if not p.complete %} · <span class="rl-bad">다 못 읽음 {{ p.error }}</span>{% endif %}</span></h2>
       <table class="rl-t"><tbody>
-        <tr><th>상태별 수</th><td data-role="rl-counts">{% set ko = {'SALE': '판매중', 'WAIT': '판매대기', 'OUTOFSTOCK': '품절', 'SUSPENSION': '판매중지', 'CLOSE': '판매종료', 'PROHIBITION': '판매금지'} %}{% for k, v in (p.status_counts or {}).items() %}{{ ko.get(k, k) }} {{ '{:,}'.format(v) if v is not none else '?' }}{% if not loop.last %} · {% endif %}{% endfor %}</td></tr>
+        <tr><th>상태별 수</th><td data-role="rl-counts">{% set ko = {'SALE': '판매중', 'WAIT': '판매대기', 'OUTOFSTOCK': '품절', 'SUSPENSION': '판매중지', 'CLOSE': '판매종료', 'PROHIBITION': '판매금지'} %}{% set cl = d.counts_live or {} %}{% if cl.counts %}<strong data-role="rl-counts-live">{% for k, v in cl.counts.items() %}{{ ko.get(k, k) }} {{ '{:,}'.format(v) if v is not none else '?' }}{% if not loop.last %} · {% endif %}{% endfor %}</strong><div class="rl-sub">{{ (cl.at or '')[:16]|replace('T', ' ') }} UTC에 다시 읽음({{ cl.why }}){% if cl.room is not none %} · 한도에 드는 수(판매중+판매대기+품절) {{ '{:,}'.format(cl.in_limit) }} → 빈자리 {{ '{:,}'.format(cl.room) }}{% endif %}</div><div class="rl-sub" data-role="rl-counts-plan">목록 만든 때: {% endif %}{% for k, v in (p.status_counts or {}).items() %}{{ ko.get(k, k) }} {{ '{:,}'.format(v) if v is not none else '?' }}{% if not loop.last %} · {% endif %}{% endfor %}{% if cl.counts %}</div>{% endif %}</td></tr>
         <tr><th>켤 순서</th><td>① 팔린 적 있음 {{ (p.tiers or {}).get('1', 0) }} · ② 조회 많은데 안 팔림 — 건너뜀(아래) · ③ {{ d.label }} 주제 {{ (p.tiers or {}).get('3', 0) }} · ④ 나머지 최신 순 {{ (p.tiers or {}).get('4', 0) }}</td></tr>
         {% if p.mirrors is defined %}<tr><th>원본 기록</th><td data-role="rl-origin">우리 수집 기록 있음 {{ p.ours }} · 볼트 장부에서 원가 찾음 {{ p.ledger_hit or 0 }} · 쿠팡 미러 {{ p.mirrors }}(그중 원가 못 찾음 {{ (p.by_reason or {}).get('mirror', 0) }}) · 기록 없음 {{ (p.by_reason or {}).get('no_source', 0) }}</td></tr>{% endif %}
         <tr><th>볼트 장부</th><td data-role="rl-ledger">{% if d.ledger.rows %}{{ '{:,}'.format(d.ledger.rows) }}줄(원가 있음 {{ '{:,}'.format(d.ledger.with_cost) }}) · {% for k, n in d.ledger.by_src.items() %}{{ k }} {{ n }}{% if not loop.last %} · {% endif %}{% endfor %} · 받은 때 {{ (d.ledger.at or '')[:16]|replace('T', ' ') }}{% else %}아직 못 받았어요 — 볼트 오라클 작업이 보내면 다음 목록 만들기부터 써요{% endif %}{% if p.owner_ok %} · 오너 확인으로 켠 것 {{ p.owner_ok }}{% endif %}</td></tr>
@@ -200,6 +201,7 @@
       </div>{% endif %}</div>{% endif %}
     {% else %}<p class="rl-sub" data-role="rl-ship-none">{{ sp.error or '아직 목록이 없어요 — 「맞추기 목록 만들기」(읽기만)' }}</p>{% endif %}
     {% if held_o %}<p class="rl-sub" data-role="rl-ship-held">재입고 대기 {{ held_o|length }}건 — 품절이라 네이버가 수정을 안 받아요. 판매중으로 돌아오면 매일 실측 뒤 자동으로 맞춰요(누를 것 없음).</p>{% endif %}
+    {% set srd = d.ship_rebuild or {} %}{% if srd.at %}<p class="rl-sub" data-role="rl-ship-rebuild">켠 줄이 생겨 출고지 목록을 다시 만드는 중이에요({{ srd.why }} · {{ (srd.at or '')[:16]|replace('T', ' ') }} UTC 요청) — 상품마다 출고지를 다시 읽고 나서 목록이 저절로 바뀌어요. 새 목록은 1건 시험부터 다시예요.</p>{% endif %}
     <button type="button" class="btn btn-ghost rl-btn" data-role="rl-ship-plan">맞추기 목록 만들기(읽기만 · 전송 0)</button>
     {% if d.can_run %}
     {% if customs_hold and customs_hold.hold %}<p class="rl-hold" role="alert" data-role="rl-customs-hold"><strong>{{ customs_hold.line }}</strong><span class="rl-sub"> · 마지막 거부 {{ customs_hold.channel_no }} — 네이버 「관부가세 입력 필수」</span></p>{% endif %}
@@ -210,6 +212,7 @@
     <button type="button" class="btn btn-ghost rl-btn" data-role="rl-ship-stop" {% if sr.state != 'running' %}hidden{% endif %}>멈춤</button>
     {% endif %}
     <div class="rl-sub" data-role="rl-ship-state" aria-live="polite">{% if sr.state in ('done', 'stopped') %}지난 실행({{ '되돌리기' if sr.revert else ('1건 시험' if sr.probe else '맞추기') }} · {{ '멈춤' if sr.state == 'stopped' else '끝' }}): {{ sr.tally }}{% endif %}</div>
+    {{ ra.fails(sr) }}
     {{ ra.skips(sr) }}
   </section>
   {% set cf = d.catfix or {} %}{% set cr2 = d.catfix_run or {} %}{% set cfd = d.catfix_done or [] %}
@@ -218,7 +221,7 @@
     {% if cr2.halt %}<div class="rl-halt{{ ra.cls(cr2) }}" role="alert" data-role="rl-cat-halt">{{ ra.line(cr2) }}<strong>{{ cr2.halt_why }}</strong>{{ cr2.halt_line }}<div class="rl-sub">{{ cr2.tally }}</div><code>네이버 응답 원문: {{ cr2.halt_raw }}</code></div>{% endif %}
     {% if cf.ok %}
     <p data-role="rl-cat-n"><strong>고칠 수 있음 {{ cf.fix_n }}건</strong>(같은 대분류) · <strong>다시 등록해야 함 {{ cf.redo_n }}건</strong>(대분류 다름) · 제안 못 함 {{ cf.none_n }}건 <span class="rl-sub">(목록 {{ (cf.at or '')[:16]|replace('T', ' ') }} UTC{% if not cf.scan_ok %} · 쿠팡 예측 전수는 아직 — 반려 단서만{% endif %})</span></p>
-    {% for g in cf.groups or [] %}<div class="rl-lines" data-role="rl-cat-group"><div><strong>{{ g.now }}</strong> → <strong>{{ g.to_path }}</strong> · {{ g.n }}건(지금 가능 {{ g.now_n }} · 권한 뒤 {{ g.n - g.now_n }})</div>
+    {% for g in cf.groups or [] %}<div class="rl-lines" data-role="rl-cat-group"><div><strong>{{ g.now }}</strong> → <strong>{{ g.to_path }}</strong> · {{ g.n }}건({% if au.locked %}지금 가능 {{ g.now_n }} · 권한 뒤 {{ g.n - g.now_n }}{% else %}지금 가능 {{ g.n }}{% if g.n != g.now_n %} <span class="rl-sub" data-role="rl-cat-unlocked">— 목록을 만든 때는 권한 뒤 {{ g.n - g.now_n }}건이었고, 지금은 권한이 있어 다 보낼 수 있어요</span>{% endif %}{% endif %})</div>
       {% for x in g.rows[:5] %}<div class="rl-sub">{{ x.name }} · {{ x.channel_no }} · {{ x.why }}</div>{% endfor %}
       {% if d.can_run %}{% set gn = (g.rows|selectattr('when', 'equalto', '지금 가능')|list)|length if au.locked else g.n %}
       <button type="button" class="btn btn-primary rl-btn" data-role="rl-cat-go" data-group="{{ g.key }}" data-count="{{ gn }}" {% if not gn or cr2.state == 'running' %}disabled{% endif %}>이 묶음 {{ gn }}건 고치기(1건 먼저)</button>
@@ -230,6 +233,7 @@
     {% else %}<p class="rl-sub" data-role="rl-cat-none">아직 목록이 없어요 — 「고칠 목록 만들기」(읽기만)</p>{% endif %}
     <button type="button" class="btn btn-ghost rl-btn" data-role="rl-cat-plan">고칠 목록 만들기(읽기만 · 전송 0)</button>
     <div class="rl-sub" data-role="rl-cat-state" aria-live="polite">{% if cr2.state in ('done', 'stopped') %}지난 실행({{ '되돌리기' if cr2.revert else '고치기' }} · {{ '멈춤' if cr2.state == 'stopped' else '끝' }}): {{ cr2.tally }}{% endif %}</div>
+    {{ ra.fails(cr2) }}
     {{ ra.skips(cr2) }}
   </section>
 
@@ -253,6 +257,7 @@
     <button type="button" class="btn btn-primary rl-btn" data-role="rl-rereg-go" data-count="{{ rg.candidates or 0 }}" {% if not rg.candidates or rgr.state == 'running' or au.locked %}disabled{% endif %}>{% if au.locked %}권한 뒤 — {{ au.line }}{% elif rgr.state == 'running' %}도는 중 {{ (rgr.done or [])|length }}/{{ rgr.total }}{% else %}{{ rg.candidates or 0 }}건 다시 등록(1건 먼저){% endif %}</button>
     {% endif %}
     <div class="rl-sub" data-role="rl-rereg-state" aria-live="polite">{% if rgr.state in ('done', 'stopped') %}지난 실행(다시 등록 · {{ '멈춤' if rgr.state == 'stopped' else '끝' }}): {{ rgr.tally }}{% endif %}</div>
+    {{ ra.fails(rgr) }}
     {{ ra.skips(rgr) }}
   </section>
 
@@ -277,6 +282,7 @@
     <button type="button" class="btn btn-ghost rl-btn" data-role="rl-price-revert" data-count="{{ pdn|length }}" {% if not pdn or prr.state == 'running' or au.locked %}hidden{% endif %}>되돌리기 — 올린 {{ pdn|length }}건 원래 가격·판매중지로</button>
     {% endif %}
     <div class="rl-sub" data-role="rl-price-state" aria-live="polite">{% if prr.state in ('done', 'stopped') %}지난 실행({{ '되돌리기' if prr.revert else '값 올려 켜기' }} · {{ '멈춤' if prr.state == 'stopped' else '끝' }}): {{ prr.tally }}{% endif %}</div>
+    {{ ra.fails(prr) }}
     {{ ra.skips(prr) }}
   </section>
 
@@ -308,6 +314,7 @@
     {% else %}<p class="rl-sub" data-role="rl-sale-none">{{ sm.error or '아직 판정이 없어요 — 「판매중 마진 다시 보기」(읽기만)' }}</p>{% endif %}
     <button type="button" class="btn btn-ghost rl-btn" data-role="rl-sale-plan">판매중 마진 다시 보기(읽기만 · 전송 0)</button>
     <div class="rl-sub" data-role="rl-sale-state" aria-live="polite">{% if smr.state in ('done', 'stopped') %}지난 실행({{ '되돌리기 · ' if smr.revert else '' }}{{ ((sm.modes or {}).get(smr.mode) or {}).get('label', smr.mode) }} · {{ '멈춤' if smr.state == 'stopped' else '끝' }}): {{ smr.tally }}{% endif %}</div>
+    {{ ra.fails(smr) }}
     {{ ra.skips(smr) }}
   </section>
 
@@ -322,6 +329,7 @@
     {% if rp.undo %}<button type="button" class="btn btn-ghost rl-btn" data-role="rl-rep-revert" data-count="{{ rp.undo }}">되돌리기 — {{ rp.undo }}건 옛 대표 사진으로</button>{% endif %}
     {% endif %}
     <div class="rl-sub" data-role="rl-rep-state" aria-live="polite">{% if rpr.state in ('done', 'stopped') %}지난 실행({{ '되돌리기' if rpr.revert else '바꾸기' }} · {{ '멈춤' if rpr.state == 'stopped' else '끝' }}): {{ rpr.tally }}{% endif %}</div>
+    {{ ra.fails(rpr) }}
     {{ ra.skips(rpr) }}
   </section>
 
