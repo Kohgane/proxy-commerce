@@ -120,6 +120,43 @@ def state(store: str) -> Dict:
     return dict(_st().state_get(KEY.format(store)) or {})
 
 
+def _parse(s) -> Optional[datetime]:
+    try:
+        d = datetime.fromisoformat(str(s or "").replace("Z", "+00:00"))
+    except ValueError:
+        return None
+    return d if d.tzinfo else d.replace(tzinfo=timezone.utc)
+
+
+def _kst(s) -> str:
+    from datetime import timedelta
+    d = _parse(s)
+    return d.astimezone(timezone(timedelta(hours=9))).strftime("%m-%d %H:%M KST") if d else ""
+
+
+def view(store: str) -> Dict:
+    """화면용 상태 — 「이어서 멈춤」 줄에 **멈춘 시각**을 붙이고, 그 뒤에 같은 일이 다시 돌아 끝났으면 `later`(끝난 시각·결과 한 줄)를 붙인다.
+    감독 12-08 오전 4: 12-05에 멈춘 줄(OUTOFSTOCK 연속 5건)이 그 뒤 실행(350 성공)이 끝난 뒤에도 그대로 떠 있었다 —
+    옛 멈춤을 지금 멈춤으로 읽지 않게, 옛 실패 카드(run_age)와 같은 규칙으로 시각을 찍고 흐리게 한다. 읽기만(상태를 고치지 않는다)."""
+    rec = state(store)
+    if rec.get("state") != "stopped":
+        return rec
+    rec["stopped_kst"] = _kst(rec.get("stopped_at"))
+    ps, i = rec.get("parts") or [], int(rec.get("idx") or 0)
+    if not (0 <= i < len(ps)):
+        return rec
+    try:
+        s = _part_state(store, ps[i]) or {}
+    except Exception as exc:                                       # noqa: BLE001 — 표시용 · 못 읽으면 붙이지 않는다
+        logger.warning("이어서 멈춤 뒤 실행 못 읽음: %s", type(exc).__name__)
+        return rec
+    t_stop, t_run = _parse(rec.get("stopped_at")), _parse(s.get("started_at"))
+    # 「그 뒤 실행」 = 멈춘 뒤에 **새로 시작해서** 멈춤 없이 끝난 실행만(같은 실행의 기록을 뒤 실행으로 읽지 않는다)
+    if t_stop and t_run and t_run > t_stop and str(s.get("state") or "") == "done" and not s.get("halt"):
+        rec["later"] = {"at": _kst(s.get("finished_at") or s.get("started_at")), "tally": str(s.get("tally") or "")[:160]}
+    return rec
+
+
 def start(store: str, key: str, confirm: int, by: str, *, by_uid: str = "") -> Dict:
     """두 번 확인한 뒤 부른다 — `confirm` = 화면이 보여 준 이 단계 이어서 건수(바뀌었으면 다시 누르게)."""
     if key not in AUTO:

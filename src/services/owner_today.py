@@ -175,7 +175,7 @@ def screen_data(store: str, p: Optional[Dict] = None) -> Dict:
                 st_["chain_n"] = sum(int(x["n"]) for x in TC.parts(store, st_["key"]))
             except Exception:                                      # noqa: BLE001 — 건수 못 세면 버튼만 안 보인다
                 st_["chain_n"] = 0
-    data["today"]["chain"] = TC.state(store)
+    data["today"]["chain"] = TC.view(store)        # 감독 12-08 오전 4: 멈춘 시각 · 그 뒤 실행이 끝났는지
     try:                                                           # 12-04 감독 5: 빈자리 넘칠 때 자를 순서(읽기만)
         data["today"]["overflow"] = overflow(store, p)
     except Exception as exc:                                       # noqa: BLE001

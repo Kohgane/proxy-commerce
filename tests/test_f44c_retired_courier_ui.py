@@ -59,8 +59,8 @@ def test_the_tracking_axes_are_not_clobbered():
     from src.seller_console.orders.courier_catalog import get_courier_catalog
     rows = {r["name"]: r for r in get_courier_catalog(include_dynamic=False)}
     cj = rows["CJ대한통운"]
-    # F44-b: 17TRACK 코드는 **캐리어 목록 문서가 와야** 채운다 — 빈칸이 정직하다.
-    assert cj["seventeentrack_code"] == ""
+    # F44-b → 감독 12-08: 17TRACK 한국 택배사 코드표가 와서 채웠다(쿠팡 열과는 여전히 다른 축).
+    assert cj["seventeentrack_code"] == "100116"
     assert "cj-korea" in cj["search_terms"]        # 옛 코드는 **검색어로** 남는다
     assert cj["sweet_code"] == "04"
     assert cj["coupang_code"] == "CJGLS"

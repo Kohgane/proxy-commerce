@@ -241,13 +241,18 @@ def test_the_carrier_list_url_is_not_guessed(monkeypatch):
     assert _vendor_rows() == []
 
 
-def test_our_carrier_code_column_is_empty_and_says_so():
-    """★ 17TRACK 코드 축은 **빈칸**이다 — 「아직 안 붙였다」를 정직하게 말한다."""
+def test_our_carrier_code_column_is_filled_only_from_the_code_table():
+    """★ 17TRACK 코드 축 — 감독 12-08: 한국 택배사 코드표가 왔다(볼트 `인프라/17track 한국 택배사 코드표`).
+    **표에 있는 이름만** 채우고, 없는 이름(합동택배)은 빈칸 그대로 — 「아직 모른다」를 정직하게 말한다."""
     from src.seller_console.orders.courier_catalog import get_courier_catalog
+    from src.seller_console.orders.courier_shape import T17_CODES
 
     rows = get_courier_catalog(include_dynamic=False, include_coupang=False)
     assert rows and all("seventeentrack_code" in r for r in rows)
-    assert all(r["seventeentrack_code"] == "" for r in rows)
+    by = {r["name"]: r["seventeentrack_code"] for r in rows}
+    assert by["CJ대한통운"] == "100116" and by["한진택배"] == "100266" and by["우체국택배"] == "11054"
+    assert by["합동택배"] == ""                                            # 표에 없는 이름은 지어내지 않는다
+    assert all(c == "" or (c.isdigit() and int(c) in T17_CODES.values()) for c in by.values())
 
 
 # ---------------------------------------------------------------------------
