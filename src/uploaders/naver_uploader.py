@@ -519,11 +519,32 @@ class NaverSmartStoreUploader(BaseUploader):
             # 감독 12-04 밤 4: 시험(dry)도 보낼 때와 **같은 mutate·같은 몸통 조립** — PUT만 안 한다
             return {'success': True, 'dry': True, 'status_type': st, 'before': op, 'body': body}
         res = self._api_request('PUT', f'/v2/products/origin-products/{no}', data=body)
+        tags_dropped: list = []
+        if not isinstance(res, dict) or 'error' in res:
+            # 감독 12-08 밤 14b: 네이버가 **판매자 태그 낱말**을 거부했으면 그 태그만 빼고 한 번 더(1회) — 다른 칸을 고치려는 요청이
+            #   옛 태그 때문에 통째로 막히지 않게. 뺀 태그·거부된 태그는 줄마다 적는다(`naver_tags`). 그 밖의 거부는 그대로 실패.
+            from src.uploaders import naver_tags as _nt
+            _why = (str(res.get('body') or '') + ' ' + str(res.get('error') or '')) if isinstance(res, dict) else str(res)
+            _names = _nt.rejected_tags(_why)
+            if _names:
+                _acct = str(getattr(self, 'account', '') or '')
+                _body2, _gone = _nt.drop(body, _names + _nt.known_rejected(_acct, no))
+                _nt.remember(_acct, no, rejected=_names, name=str(op.get('name') or ''))
+                if _gone:
+                    res2 = self._api_request('PUT', f'/v2/products/origin-products/{no}', data=_body2)
+                    if isinstance(res2, dict) and 'error' not in res2:
+                        _nt.remember(_acct, no, dropped=_gone, name=str(op.get('name') or ''))
+                        return {'success': True, 'status_type': st, 'raw': res2, 'before': op, 'tags_dropped': [g['text'] for g in _gone]}
+                    _why2 = (str(res2.get('body') or '') + ' ' + str(res2.get('error') or '')) if isinstance(res2, dict) else str(res2)
+                    _nt.remember(_acct, no, rejected=_nt.rejected_tags(_why2))
+                    res, body, tags_dropped = res2, _body2, [g['text'] for g in _gone]
         if not isinstance(res, dict) or 'error' in res:
             from src.uploaders import naver_invalid as _ni
             inv = _ni.rows(res.get('body') or '', '') if isinstance(res, dict) and res.get('http_status') == 400 else []
             err = (' · '.join(r['line'] for r in inv) if inv
                    else str((res or {}).get('error') if isinstance(res, dict) else res))
+            if tags_dropped:
+                err = f"{err} · 태그 「{'」「'.join(tags_dropped)}」를 빼고 한 번 더 보냈지만 또 거부(다시 보내지 않음)"
             return {'success': False, 'status_type': st, 'before': op, 'error': f'네이버가 수정을 거부했어요 — {err}'[:600],
                     'raw': (res or {}).get('body') if isinstance(res, dict) else str(res), 'sent': sent_brief(body)}
         return {'success': True, 'status_type': st, 'raw': res, 'before': op}

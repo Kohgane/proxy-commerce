@@ -92,6 +92,11 @@ class EmailImapAdapter(InboundChannelAdapter):
                     json={"from": from_email, "to": [customer_id], "subject": "CS 답변", "text": message},
                     timeout=8,
                 )
+                try:                                             # 감독 12-08 밤 17: 발송 결과 한 줄(받는 곳 가림)
+                    from src.notifications import mail_log
+                    mail_log.record(bool(resp.ok), customer_id, kind="CS 답장", status=resp.status_code)
+                except Exception:                                # noqa: BLE001
+                    pass
                 return resp.ok
             except Exception as exc:
                 logger.warning("email_imap Resend 발송 실패: %s", exc)

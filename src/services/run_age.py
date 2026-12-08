@@ -77,7 +77,7 @@ def _skip_kind(raw: str) -> str:
 def run_skips(rec: Dict, cap: int = 20) -> Dict:
     """감독 12-08 후속 3 — 실행 기록에서 **건너뛴 줄마다 사유 원문**. {n, rows[{name, channel_no, raw}], more, groups[{why, n}]}.
     전에는 카드에 「건너뜀 2」 숫자만 있고 왜 건너뛰었는지는 기록(JSON)에만 있었다. 원문 그대로 — 요약·추측 없음."""
-    done = [d for d in (rec or {}).get("done") or [] if isinstance(d, dict) and d.get("skipped")]
+    done = [d for d in (rec or {}).get("done") or [] if isinstance(d, dict) and (d.get("skipped") or _old_hold(d))]
     groups: Dict[str, int] = {}
     for d in done:
         k = _skip_kind(_reword(d.get("raw")))
@@ -88,10 +88,28 @@ def run_skips(rec: Dict, cap: int = 20) -> Dict:
             "groups": [{"why": k, "n": v} for k, v in sorted(groups.items(), key=lambda kv: -kv[1])]}
 
 
+_OLD_HOLD = None
+
+
+def _old_hold(d: Dict) -> str:
+    """12-08 밤 전 기록 — 판매 상태(품절 등) 때문에 **보내지도 않은** 줄을 「실패」로 적던 꼴이면 그 상태 값, 아니면 ""(업로더 문구로만 알아본다)."""
+    global _OLD_HOLD
+    if d.get("ok") or d.get("skipped"):
+        return ""
+    if _OLD_HOLD is None:
+        import re
+        _OLD_HOLD = re.compile(r"판매 상태가 「([A-Z_]+|미상)」라 수정 요청을 보내지 않았어요")
+    m = _OLD_HOLD.search(str(d.get("raw") or ""))
+    return m.group(1) if m else ""
+
+
 def _reword(raw) -> str:
-    """옛 기록의 앱 문구 고쳐 읽기 — 품절이라 수정을 못 보낸 줄을 「다른 손이 바꿈」이라고 적던 것(12-08 전). 네이버 원문은 건드리지 않는다."""
+    """옛 기록의 앱 문구 고쳐 읽기 — 품절이라 수정을 못 보낸 줄을 「다른 손이 바꿈」·「실패」로 적던 것(12-08 전). 네이버 원문은 건드리지 않는다."""
     try:
-        from src.services.ss_ship_switch import reword_status_skip
+        from src.services.ss_ship_switch import reword_status_skip, status_skip_text
+        st = _old_hold({"raw": raw})
+        if st:
+            return status_skip_text(st) + " (기록 당시엔 「실패」로 셌어요 — 보내지 않은 줄)"
         return reword_status_skip(str(raw or ""))
     except Exception:                                              # noqa: BLE001
         return str(raw or "")
@@ -100,7 +118,7 @@ def _reword(raw) -> str:
 def run_fails(rec: Dict, cap: int = 30) -> Dict:
     """감독 12-08 오후 8 — 실행 기록에서 **실패한 줄마다** 이름·번호·네이버 응답 원문. {n, rows[{name, channel_no, raw, note}], more}.
     값 올려 켜기는 두 단계(값 바꾸기 → 판매 재개)라 어느 단계에서 막혔고 값이 어떻게 남았는지를 `note`로 붙인다(기록에 있는 것만)."""
-    done = [d for d in (rec or {}).get("done") or [] if isinstance(d, dict) and not d.get("ok")]
+    done = [d for d in (rec or {}).get("done") or [] if isinstance(d, dict) and not d.get("ok") and not _old_hold(d)]
     rows = []
     for d in done[:cap]:
         raw = str(d.get("raw") or "") or "응답 기록 없음"

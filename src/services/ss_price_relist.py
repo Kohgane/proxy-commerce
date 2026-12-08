@@ -258,6 +258,8 @@ def _set_price(up, origin_no: str, price: int, *, up_only: bool = False, expect:
     out = {"ok": bool(r.get("success")), "before": before, "raw": "" if r.get("success") else str(r.get("error") or r.get("raw") or "")[:400], **disc}
     if seen.get("target") is not None:
         out["sent_price"] = int(seen["target"])                    # 판매가로 보낸 값(할인 걸린 줄은 맞춘가 + 할인) — 첫 1건 대조가 이 값을 본다
+    if r.get("tags_dropped"):
+        out["tags_dropped"] = list(r["tags_dropped"])              # 감독 12-08 밤 14b: 네이버가 거부한 태그를 빼고 보낸 줄
     return out
 
 
@@ -277,7 +279,7 @@ def _go_one(up, t: Dict, want6: Dict) -> Dict:
         return {"ok": False, "raw": "판매 재개 실패 — " + str(rs.get("raw") or "")[:360] + ("" if back.get("ok") else " · 가격 되돌리기도 실패(확인 필요)"),
                 "before_price": pr.get("before"), "price_restored": bool(back.get("ok")),
                 **({"sent": rs["sent"], "naver_full": rs.get("naver_full", "")} if rs.get("sent") else {})}
-    return {"ok": True, "raw": "", "before_price": pr.get("before"), **{k: pr[k] for k in ("sent_price", "discount") if pr.get(k)}}
+    return {"ok": True, "raw": "", "before_price": pr.get("before"), **{k: pr[k] for k in ("sent_price", "discount", "tags_dropped") if pr.get(k)}}
 
 
 def _buyer_plan(t: Dict) -> Optional[int]:
@@ -312,6 +314,10 @@ def start(store: str, confirm: int, by: str, *, by_uid: str = "", revert: bool =
     lk = SR.authority(store)
     if lk.get("locked"):
         return {"ok": False, "locked": True, "error": lk.get("line") or "판매 재개 권한이 잠겨 있어요"}
+    try:                                                           # 감독 12-08 밤 14a: 새 실행이 지난 기록을 덮어쓰기 전에 인증 거부 줄을 적어 둔다
+        SR.remember_cert(store, _st().state_get(key) or {})
+    except Exception as exc:                                       # noqa: BLE001
+        logger.warning("[값 올려 켜기] 지난 인증 거부 줄 적기 실패(계속): %s", type(exc).__name__)
     if revert:
         targets = [{k: d.get(k) for k in ("origin_no", "channel_no", "name", "before_price", "fit_price")}
                    for d in done_rows(store) if not d.get("reverted") and d.get("before_price")]
@@ -366,7 +372,7 @@ def _step(key: str, rec: Dict, deadline: float, *, up=None) -> Dict:
                                            "before_price": r.get("before_price") or t.get("before_price") or t.get("sale_price"),
                                            "ok": bool(r.get("ok")), "raw": r.get("raw", ""), "skipped": bool(r.get("skipped")),
                                            "code": "" if r.get("ok") else SR.reason_code(r.get("raw")),
-                                           **{k: r[k] for k in ("sent_price", "discount") if r.get(k)},
+                                           **{k: r[k] for k in ("sent_price", "discount", "tags_dropped") if r.get(k)},
                                            **({"sent": r["sent"], "naver_full": r.get("naver_full", ""),
                                                "fix_ver": __import__("src.services.ss_ship_switch", fromlist=["x"]).CUSTOMS_FIX_VER}
                                               if r.get("sent") else {})})
@@ -413,6 +419,10 @@ def _finish(rec: Dict) -> Dict:
             logger.warning("[값 올려 켜기] 지켜보기 못 넣음: %s", exc)
     _st().state_set(DONE_KEY.format(store), {"rows": acc})
     _st().state_set(RUN_KEY.format(store), rec)
+    try:                                                           # 감독 12-08 밤 14a: 인증 정보가 없어 거부된 줄은 다음부터 후보에서 뺀다
+        SR.remember_cert(store, rec)
+    except Exception as exc:                                       # noqa: BLE001
+        logger.warning("[값 올려 켜기] 인증 거부 줄 적기 실패(계속): %s", type(exc).__name__)
     if ok:
         try:                                                       # 감독 12-08 오후 12: 요약 「상태별 수」가 실행 전 값으로 남지 않게
             SR.refresh_counts(store, None, "값 올려 켜기 되돌리기 끝" if rec.get("revert") else "값 올려 켜기 끝")

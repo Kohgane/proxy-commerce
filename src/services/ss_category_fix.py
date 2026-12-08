@@ -21,6 +21,7 @@ logger = logging.getLogger(__name__)
 PLAN_KEY = "ss_cat_fix:plan:{}"
 RUN_KEY = "ss_cat_fix:run:{}"
 DONE_KEY = "ss_cat_fix:done:{}"
+HELD_KEY = "ss_cat_fix:held:{}"                                   # 감독 12-08 밤 15 — 품절이라 못 고친 줄(재입고 대기)
 KIND = "ss_cat_fix"
 
 
@@ -111,6 +112,83 @@ def done_rows(store: str) -> List[Dict]:
     return [d for d in (_st().state_get(DONE_KEY.format(store)) or {}).get("rows") or [] if isinstance(d, dict)]
 
 
+def held(store: str) -> Dict[str, Dict]:
+    """`{원상품 번호: {channel_no, name, group, to, from, at, raw}}` — 판매 상태(품절 등) 때문에 못 고친 줄. 판매중이 되면 `restock_fix`가 고친다."""
+    cur = dict(_st().state_get(HELD_KEY.format(store)) or {})
+    if not cur.get("seeded"):                                      # 처음 한 번: 이 기능 전에 끝난 실행 기록(품절 줄을 「실패」로 적던 꼴)도 읽어 둔다
+        try:
+            r = _st().state_get(RUN_KEY.format(store)) or {}
+            if r.get("done") and not r.get("revert"):
+                _remember_held(store, r, _cur=cur)
+            cur = dict(_st().state_get(HELD_KEY.format(store)) or {})
+            cur["seeded"] = True
+            _st().state_set(HELD_KEY.format(store), cur)
+        except Exception as exc:                                   # noqa: BLE001 — 읽는 길이 기록 실패로 막히지 않게
+            logger.warning("[카테고리 고치기] 재입고 대기 줄 첫 읽기 실패(계속): %s", type(exc).__name__)
+    return dict(cur.get("rows") or {})
+
+
+def is_status_hold(d: Dict) -> bool:
+    """판매 상태(품절 등) 때문에 **보내지 않은** 줄인가 — 지금 꼴(건너뜀)과 12-08 전 꼴(「실패」로 적힘 · 업로더 문구) 둘 다."""
+    from src.services import ss_ship_switch as SW
+    raw = str(d.get("raw") or "")
+    if d.get("skipped"):
+        return any(m in raw for m in SW.HELD_MARK)
+    return (not d.get("ok")) and "판매 상태가 「" in raw and "수정 요청을 보내지 않았어요" in raw
+
+
+def _remember_held(store: str, rec: Dict, _cur: Optional[Dict] = None) -> None:
+    """실행 기록의 줄로 재입고 대기 목록을 맞춘다 — 판매 상태 때문에 건너뛴 줄은 넣고, 고쳐진 줄은 뺀다(되돌리기 실행은 안 본다)."""
+    if rec.get("revert"):
+        return
+    if _cur is None:
+        held(store)                                                # 첫 읽기(옛 기록 합치기)가 먼저 — 그 뒤의 저장분을 읽는다
+    cur = dict(_cur) if _cur is not None else dict(_st().state_get(HELD_KEY.format(store)) or {})
+    rows = dict(cur.get("rows") or {})
+    tg = {str(t.get("origin_no")): t for t in rec.get("targets") or []}
+    n0 = dict(rows)
+    for d in rec.get("done") or []:
+        o = str(d.get("origin_no") or "")
+        if not o:
+            continue
+        raw = str(d.get("raw") or "")
+        if is_status_hold(d):
+            rows[o] = {"channel_no": str(d.get("channel_no") or ""), "name": d.get("name"), "group": rec.get("group"),
+                       "to": d.get("to") or (tg.get(o) or {}).get("to"),
+                       "from": (tg.get(o) or {}).get("from"), "at": rec.get("finished_at"), "raw": raw[:160]}
+        elif d.get("ok") and not d.get("skipped"):
+            rows.pop(o, None)
+    if rows != n0:
+        _st().state_set(HELD_KEY.format(store), {**{k: v for k, v in cur.items() if k == "seeded"}, "rows": rows, "at": _now()})
+
+
+def restock_fix(store: str, sale_channels) -> Dict:
+    """매일 실측 판정 뒤(판매중 전수를 막 읽은 뒤) — 재입고 대기 줄 가운데 **지금 판매중**인 줄만 자동으로 고친다.
+    조건: 권한 잠금 아님 · 카테고리 고치기·출고지 맞추기가 도는 중 아님(같은 상품을 두 실행이 동시에 만지지 않게).
+    보내는 길은 손으로 누를 때와 같다(GET → 목록 때 카테고리와 같을 때만 · 카테고리 칸 하나)."""
+    from src.services import durable_job as DJ
+    from src.services import smartstore_relist as SR
+    from src.services import ss_ship_switch as SW
+    sale = {str(c) for c in (sale_channels or []) if c}
+    rows = held(store)
+    if not rows:
+        return {"ok": False, "why": "재입고 대기 줄 없음"}
+    if SR.authority(store).get("locked"):
+        return {"ok": False, "why": "권한 잠금"}
+    if DJ.status(RUN_KEY.format(store)).get("state") == "running":
+        return {"ok": False, "why": "카테고리 고치기가 도는 중"}
+    if DJ.status(SW.RUN_KEY.format(store)).get("state") == "running":
+        return {"ok": False, "why": "출고지 맞추기가 도는 중 — 다음 판정 뒤에"}
+    back = [(o, r) for o, r in rows.items() if str(r.get("channel_no")) in sale and r.get("to")]
+    if not back:
+        return {"ok": False, "why": f"판매중으로 돌아온 줄 없음(재입고 대기 {len(rows)})"}
+    targets = [{"origin_no": o, "channel_no": r.get("channel_no"), "name": r.get("name"), "to": r["to"], "from": r.get("from")} for o, r in back]
+    rec = {"store": store, "group": "재입고(품절 → 판매중) 자동", "total": len(targets), "by": "자동(품절→판매중 · 매일 실측 뒤)", "revert": False,
+           "auto_restock": True, "targets": targets, "done": [], "stop": False}
+    r = DJ.begin(RUN_KEY.format(store), KIND, rec, by_uid="")
+    return {"ok": True, "n": len(targets), "queued": not r.get("started")}
+
+
 def _fix_one(up, origin_no: str, to_id: str, expect: Optional[Dict] = None) -> Dict:
     from src.services import live_guard as LG
     seen: Dict = {}
@@ -127,6 +205,12 @@ def _fix_one(up, origin_no: str, to_id: str, expect: Optional[Dict] = None) -> D
     before = str(((r.get("before") or {}).get("leafCategoryId")) or "")
     if seen.get("changed"):
         return LG.skip_row(seen["changed"], before)
+    st = str(r.get("status_type") or "")
+    if not r.get("success") and st and st not in ("SALE", "SUSPENSION"):
+        # 감독 12-08 밤 15: 품절(OUTOFSTOCK) 등 — 네이버가 수정을 안 받는 상태라 **보내지도 않았다**. 실패가 아니라 건너뜀(재입고 대기).
+        #   출고지 맞추기와 같은 문구·같은 규칙(12-08 고코스모스 13747283155 가 「실패 1」로 찍혔다).
+        from src.services import ss_ship_switch as SW
+        return {"ok": True, "skipped": True, "held": True, "raw": SW.status_skip_text(st), "before": before}
     if r.get("unchanged"):
         return {"ok": True, "raw": "이미 그 카테고리", "before": before}
     return {"ok": bool(r.get("success")), "raw": "" if r.get("success") else str(r.get("error") or r.get("raw") or "")[:400],
@@ -153,11 +237,13 @@ def start(store: str, group_key: str, confirm: int, by: str, *, by_uid: str = ""
             return {"ok": False, "error": "그 묶음이 목록에 없어요 — 「고칠 목록 만들기」를 다시."}
         lk = SR.authority(store)
         done_o = {d.get("origin_no") for d in done_rows(store) if not d.get("reverted")}
-        rows = [r for r in g["rows"] if r.get("origin_no") not in done_o and (r.get("when") == "지금 가능" or not lk.get("locked"))]
+        hd = set(held(store))                                      # 감독 12-08 밤 15: 품절이라 못 고치는 줄(재입고 대기)은 싣지 않는다
+        rows = [r for r in g["rows"] if r.get("origin_no") not in done_o and str(r.get("origin_no")) not in hd
+                and (r.get("when") == "지금 가능" or not lk.get("locked"))]
         targets = [{"origin_no": r["origin_no"], "channel_no": r["channel_no"], "name": r["name"], "to": g["to_id"], "from": r["now"]}
                    for r in rows]
     if not targets:
-        return {"ok": False, "error": "보낼 줄이 없어요(권한 뒤 줄은 권한 승인 뒤)."}
+        return {"ok": False, "error": "보낼 줄이 없어요(권한 뒤 줄은 권한 승인 뒤 · 품절 줄은 재입고 대기)."}
     if confirm is not None and int(confirm) != len(targets):
         return {"ok": False, "error": f"건수가 바뀌었어요(지금 {len(targets)}건) — 화면을 새로 고친 뒤 다시 눌러 주세요."}
     if runner is not None:
@@ -233,6 +319,10 @@ def _finish(rec: Dict) -> Dict:
         acc += [{**d, "group": rec.get("group"), "at": rec["finished_at"]} for d in ok]
     _st().state_set(DONE_KEY.format(store), {"rows": acc})
     _st().state_set(RUN_KEY.format(store), rec)
+    try:
+        _remember_held(store, rec)
+    except Exception as exc:                                       # noqa: BLE001 — 기록 실패가 실행 결과를 망치지 않는다
+        logger.warning("[카테고리 고치기] 재입고 대기 줄 적기 실패(계속): %s", type(exc).__name__)
     return rec
 
 
