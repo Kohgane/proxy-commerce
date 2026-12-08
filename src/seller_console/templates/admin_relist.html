@@ -173,7 +173,8 @@
   {% set sp = d.ship or {} %}{% set sr = d.ship_run or {} %}
   {% macro six(v) %}{% if v is none %}없음{% elif v is sameas true %}true{% elif v is sameas false %}false{% elif v is number and 1000 <= v < 10000000 %}{{ '{:,}'.format(v|int) }}{% else %}{{ v }}{% endif %}{% endmacro %}
   {% set lab = d.ship_label or {} %}{% set sw_o = (d.ship_switched or [])|map(attribute='origin_no')|list %}
-  {% set rest = (sp.targets or [])|rejectattr('origin_no', 'in', sw_o)|list %}{% set pr = sp.probe or {} %}
+  {% set held_o = d.ship_held or [] %}
+  {% set rest = (sp.targets or [])|rejectattr('origin_no', 'in', sw_o)|rejectattr('origin_no', 'in', held_o)|list %}{% set pr = sp.probe or {} %}
   {% set probe_ok = pr.ok and pr.plan_at == sp.at %}
   <section class="rl-card" data-role="rl-ship" id="rl-ship"><h2>해외 출고지로 맞추기 — 판매중 상품</h2>
     <p class="rl-sub">판매중인데 국내 출고지인 줄을 <strong>판매중인 해외 출고지 상품과 같게</strong> 바꿔요 — 출고지와 배송 칸 5개(배송 방법·택배사·반품비·교환비·통관 판매 칸). 맞출 값은 코드가 아니라 판매중 해외 출고지 상품에서 가장 많은 값이에요(이 스토어에 판매중 해외 출고지 상품이 없으면 있는 스토어 값). <strong>반품비·교환비는 지금보다 낮추지 않아요.</strong> 반품·교환지는 그대로 · 국내 재고·국내 발송 상품은 빼요. <strong>1건 먼저 보내고 다시 읽어 6칸이 들어갔는지 대조</strong>한 뒤에만 나머지가 열려요.</p>
@@ -197,6 +198,7 @@
         {% for r in pr.verify.rows %}<div><span class="rl-k">{{ r.label }}</span> <span class="rl-v">{{ six(r.want) }}</span> / <span class="rl-v">{{ six(r.got) }}</span> {% if r.same %}<span class="rl-ok">맞음</span>{% else %}<span class="rl-flag">다름</span>{% endif %}</div>{% endfor %}
       </div>{% endif %}</div>{% endif %}
     {% else %}<p class="rl-sub" data-role="rl-ship-none">{{ sp.error or '아직 목록이 없어요 — 「맞추기 목록 만들기」(읽기만)' }}</p>{% endif %}
+    {% if held_o %}<p class="rl-sub" data-role="rl-ship-held">재입고 대기 {{ held_o|length }}건 — 품절이라 네이버가 수정을 안 받아요. 판매중으로 돌아오면 매일 실측 뒤 자동으로 맞춰요(누를 것 없음).</p>{% endif %}
     <button type="button" class="btn btn-ghost rl-btn" data-role="rl-ship-plan">맞추기 목록 만들기(읽기만 · 전송 0)</button>
     {% if d.can_run %}
     {% if customs_hold and customs_hold.hold %}<p class="rl-hold" role="alert" data-role="rl-customs-hold"><strong>{{ customs_hold.line }}</strong><span class="rl-sub"> · 마지막 거부 {{ customs_hold.channel_no }} — 네이버 「관부가세 입력 필수」</span></p>{% endif %}
