@@ -30,15 +30,25 @@ def _env(monkeypatch):
     yield
 
 
+# 등록 시각은 **지금 기준**으로 만든다 — 목록 창(30·90일)은 마지막 등록 시각으로 거른다. 날짜를 글자로 박아 두면 그 창이 지나는 날
+#   (10-08 + 90일 = 2027-01-06) 칩이 사라져 이 파일의 목록 테스트가 한꺼번에 죽는다(같은 꼴로 `test_m6`이 12-08에 죽었다).
+#   한국 시간으로도 같은 날이 되게 UTC 03~04시를 쓴다(화면의 「MM-DD」 대조용).
+from datetime import datetime as _dt, timedelta as _td, timezone as _tz
+_D = (_dt.now(_tz.utc) - _td(days=2)).replace(hour=3, minute=26, second=18, microsecond=0)
+AT_WOO = _D.isoformat(timespec="seconds")
+AT_GOG = (_D - _td(days=1)).replace(hour=1, minute=0, second=0).isoformat(timespec="seconds")
+AT_SS = _D.replace(hour=4, minute=0, second=0).isoformat(timespec="seconds")
+MD = _D.strftime("%m-%d")
+
 UPLOADED = [
     {"market": "coupang:woojoo", "market_label": "쿠팡 — 우주대행", "product_id": "16407690349", "account": "woojoo",
-     "at": "2026-10-08T07:26:18+00:00", "review": {"state": "approved", "label": "승인"}},
+     "at": AT_WOO, "review": {"state": "approved", "label": "승인"}},
     {"market": "coupang:gogane", "market_label": "쿠팡 — 고가네", "product_id": "16400000001", "account": "gogane",
-     "at": "2026-10-07T01:00:00+00:00", "review": {"state": "rejected", "label": "반려"}},
-    {"market": "smartstore:chezgoga", "market_label": "스마트스토어 — 셰고가", "product_id": "5551", "at": "2026-10-08T08:00:00+00:00"},
-    {"market": "smartstore:gocosmos", "market_label": "스마트스토어 — 고코스모스", "product_id": "5552", "at": "2026-10-08T08:00:00+00:00",
+     "at": AT_GOG, "review": {"state": "rejected", "label": "반려"}},
+    {"market": "smartstore:chezgoga", "market_label": "스마트스토어 — 셰고가", "product_id": "5551", "at": AT_SS},
+    {"market": "smartstore:gocosmos", "market_label": "스마트스토어 — 고코스모스", "product_id": "5552", "at": AT_SS,
      "review": {"state": "unknown", "label": "확인 못 함"}},
-    {"market": "elevenst", "market_label": "11번가", "product_id": "9001", "at": "2026-10-08T08:00:00+00:00"},
+    {"market": "elevenst", "market_label": "11번가", "product_id": "9001", "at": AT_SS},
     {"market": "woocommerce", "market_label": "코가네멀티샵", "external_url": "https://kohganemultishop.org/products/321",
      "at": "2026-09-01T00:00:00+00:00"},
 ]
@@ -107,7 +117,7 @@ def test_phone_card_unchecks_registered_and_warns(monkeypatch):
     assert 'data-role="mk-chips"' in h and ">쿠팡·우주대행</button>" in h
     box = h.split('value="coupang:woojoo"')[1].split(">")[0]
     assert "checked" not in box and 'data-registered="1"' in box
-    assert "이미 등록됨 (16407690349, 10-08) — 다시 올리면 중복 상품" in h
+    assert f"이미 등록됨 (16407690349, {MD}) — 다시 올리면 중복 상품" in h
     fresh = _item("fam-m7", None, title="아직 안 올린 세트")
     hf = c.get(f"/seller/m/item/{fresh}").get_data(as_text=True)
     fbox = hf.split('value="coupang:woojoo"')[1].split(">")[0]
@@ -118,7 +128,7 @@ def test_mark_registered_unchecks_rows():
     from src.seller_console.views import _mark_registered
     rows = [{"code": "coupang:woojoo", "checked": True}, {"code": "smartstore:gocosmos", "checked": True}]
     reg = _mark_registered(rows, {"uploaded": UPLOADED[:1]})
-    assert rows[0]["checked"] is False and rows[0]["registered"]["line"] == "이미 등록됨 (16407690349, 10-08) — 다시 올리면 중복 상품"
+    assert rows[0]["checked"] is False and rows[0]["registered"]["line"] == f"이미 등록됨 (16407690349, {MD}) — 다시 올리면 중복 상품"
     assert rows[1]["checked"] is True and "registered" not in rows[1] and list(reg) == ["coupang:woojoo"]
 
 
@@ -127,7 +137,7 @@ def test_desktop_modal_unchecks_registered_tile():
     h = _client("m7-desk").get(f"/seller/collect/preview/{iid}").get_data(as_text=True)
     box = h.split('id="chkElevenst"')[0].rsplit("<input", 1)[1] + h.split('id="chkElevenst"')[1].split(">")[0]
     assert "checked" not in box and 'data-registered="1"' in box
-    assert "이미 등록됨 (9001, 10-08) — 다시 올리면 중복 상품" in h
+    assert f"이미 등록됨 (9001, {MD}) — 다시 올리면 중복 상품" in h
 
 
 BROWSER = pytest.mark.skipif(not os.path.exists("/opt/pw-browsers/chromium") and not os.environ.get("KGP_REQUIRE_BROWSER"),
