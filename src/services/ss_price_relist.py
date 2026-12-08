@@ -138,7 +138,10 @@ def candidates(store: str, *, plan: Optional[Dict] = None) -> Dict:
             room, room_at = int(live["room"]), live.get("at")
     except Exception as exc:                                       # noqa: BLE001 — 못 읽으면 목록의 수 그대로
         logger.warning("[값 올려 켜기] 실측 빈자리 못 읽음(목록 수 사용): %s", type(exc).__name__)
-    room_n = max(0, int(room) - int(p.get("on") or 0)) if isinstance(room, int) else None   # 켤 목록이 먼저 빈자리를 쓴다
+    # 빈자리를 잰 때(목록 만든 때 또는 다시 읽은 때) **뒤에** 값 올려 켜기로 켠 줄은 그만큼 자리를 이미 썼다(앱이 직접 켠 사실 · 조회 0).
+    #   12-08 셰고가: 목록 빈자리 388에서 값 올려 켜기 360건이 안 빠져 「빈자리 388」로 남았다 — 다시 읽은 수가 없는 스토어였다(실제 28).
+    used = sum(1 for d in done_rows(store) if not d.get("reverted") and str(d.get("at") or "") > str(room_at or ""))
+    room_n = max(0, int(room) - int(p.get("on") or 0) - used) if isinstance(room, int) else None   # 켤 목록이 먼저 빈자리를 쓴다
     keep = ("origin_no", "channel_no", "name", "sale_price", "fit_price", "fit_up", "fit_pct", "margin", "floor", "cost", "currency",
             "cost_src", "switch_to", "tier", "sold_ss", "sold_cp", "list_price")
     from src.services.ss_sale_margin import discount_note
@@ -156,7 +159,7 @@ def candidates(store: str, *, plan: Optional[Dict] = None) -> Dict:
         by_band[band(x["fit_pct"])] = by_band.get(band(x["fit_pct"]), 0) + 1
     return {"ok": bool(p.get("rows") is not None), "at": p.get("at"), "store": store, "n": len(pick), "rows": pick, "all_rows": all_rows, "total": total,
             "dropped": RD.listing(RD.scope("price", store)),
-            "over_room": len(over), "room_left": room_n, "room_at": room_at, "max_pct": MAX_PCT, "odd": odd, "odd_n": len(odd), "by_band": by_band,
+            "over_room": len(over), "room_left": room_n, "room_at": room_at, "room_used": used, "max_pct": MAX_PCT, "odd": odd, "odd_n": len(odd), "by_band": by_band,
             "sold_n": sum(1 for x in pick if (int(x.get("sold_ss") or 0) + int(x.get("sold_cp") or 0)) > 0),
             "theme_n": sum(1 for x in pick if x.get("tier") == 3)}
 

@@ -246,6 +246,8 @@ def overflow(store: str, p: Optional[Dict] = None) -> Dict:
               "theme": x.get("tier") == 3, "pct": float(x.get("fit_pct") or 0)} for x in (cd.get("all_rows") or cd.get("rows") or [])
              if not x.get("over30")]
     pool.sort(key=lambda x: (not x["sold"], not x["theme"], x["pct"], str(x["channel_no"])))
+    if isinstance(cd.get("room_left"), int):                       # 12-08 밤: 값 올려 켜기와 같은 빈자리(다시 읽은 수 · 켠 줄만큼 뺀 수) — 켤 목록 몫은 도로 더한다
+        room = cd["room_left"] + sum(1 for x in pool if x["kind"] == "판매 재개")
     keep, cut = pool[:room], pool[room:]
 
     def why(x):

@@ -468,3 +468,43 @@ def test_today_step_adds_only_slots_freed_after_the_room_was_measured():
         return next(s for s in OT.steps(d, sale_done=done)["steps"] if s["label"] == "값 올려 켜기")["sub"]
     assert sub("2026-12-08T07:29:00+00:00").startswith("빈자리 29 · 후보 3")     # 잰 뒤에 비운 1자리만
     assert sub(None).startswith("빈자리 30 · 후보 3")                           # 실측이 없으면 목록 만든 뒤 전부(전과 같다)
+
+
+def test_rows_turned_on_by_price_on_use_up_the_room(monkeypatch):
+    """★ 운영 원문(12-09 00:25 KST): 셰고가 목록 room 621 · on 233(→ 388) · 다시 읽은 수 없음 · 값 올려 켜기 켠 기록 360(전부 목록 뒤) → 실제 빈자리 28."""
+    from src.services import ss_price_relist as PR
+    p = _room_plan()
+    mem = {"smartstore_relist:plan:chezgoga": p,
+           PR.DONE_KEY.format("chezgoga"): {"rows": [{"origin_no": f"x{i}", "ok": True, "at": "2026-12-08T07:28:53+00:00"} for i in range(360)]
+                                            + [{"origin_no": "old", "ok": True, "at": "2026-12-05T00:00:00+00:00"},          # 목록 전에 켠 줄은 목록 수에 이미 들어 있다
+                                               {"origin_no": "rv", "ok": True, "at": "2026-12-08T07:28:53+00:00", "reverted": True}]}}   # 되돌린 줄은 자리를 안 쓴다
+    SR = _sr(monkeypatch, mem)
+    _mem(monkeypatch, mem)
+    c = PR.candidates("chezgoga")
+    assert c["room_left"] == 28 and c["room_used"] == 360 and c["n"] == 4
+    mem[SR.COUNTS_KEY.format("chezgoga")] = {"at": "2026-12-08T07:29:10+00:00", "counts": {"SALE": 963, "WAIT": 0, "OUTOFSTOCK": 9}}
+    c2 = PR.candidates("chezgoga")                                         # 켠 뒤에 다시 읽은 수가 있으면 그 수 — 두 번 빼지 않는다
+    assert c2["room_left"] == 28 and c2["room_used"] == 0
+    mem[PR.DONE_KEY.format("chezgoga")]["rows"].append({"origin_no": "new", "ok": True, "at": "2026-12-08T09:00:00+00:00"})
+    assert PR.candidates("chezgoga")["room_left"] == 27                    # 다시 읽은 뒤에 또 켠 줄은 뺀다
+
+
+def test_verdict_line_and_overflow_use_the_same_room(monkeypatch):
+    os.environ["SELLER_CONSOLE_AUTH"] = "0"
+    from src.order_webhook import app
+    from src.seller_console import views as V
+    from src.services import durable_job as DJ, owner_today as OT, ss_price_relist as PR
+    p = _room_plan()
+    p.update(room=388, now_count=379, by_reason={"resumed": 233, "margin_low": 4}, skip=4, read=4, total=4, complete=True)
+    mem = {"smartstore_relist:plan:chezgoga": p,
+           PR.DONE_KEY.format("chezgoga"): {"rows": [{"origin_no": f"x{i}", "ok": True, "at": "2026-12-08T07:28:53+00:00"} for i in range(386)]}}
+    SR = _sr(monkeypatch, mem)
+    _mem(monkeypatch, mem)
+    ov = OT.overflow("chezgoga", p)
+    assert ov["room"] == 2 and ov["cut_n"] == 2 and ov["total"] == 4       # 빈자리 2 · 후보 4 → 2건은 자리가 없다
+    monkeypatch.setattr(DJ, "status", lambda key: dict(mem.get(key) or {}))
+    monkeypatch.setattr(V, "_is_admin_user", lambda: True)
+    with app.test_client() as c:
+        h = c.get("/seller/admin/smartstore-relist?store=chezgoga", headers={"Accept": "text/html"}).get_data(as_text=True)
+    v = h.split('data-role="rl-verdict"', 1)[1].split("</div>", 1)[0]
+    assert "빈자리 2칸" in v and "값 올려 켜기로 켠 386" in v and "이 목록으로 켠 233" in v
