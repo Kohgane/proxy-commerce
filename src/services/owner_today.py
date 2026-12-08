@@ -131,7 +131,7 @@ def steps(d: Dict, *, sale_done: Optional[List[Dict]] = None) -> Dict:
         sub=(f"권한 뒤 {p.get('on_after_auth')}" if locked and p.get("on_after_auth") else ""))
     pc = d.get("price") or {}
     prr = d.get("price_run") or {}
-    freed = freed_since(sale_done or [], p.get("at"))
+    freed = freed_since(sale_done or [], pc.get("room_at") or p.get("at"))   # 빈자리를 잰 때(실측이 있으면 그때) 뒤로 비운 자리만 더한다
     room_left = pc.get("room_left")
     total = int(pc.get("total") or 0)
     if isinstance(room_left, int):
