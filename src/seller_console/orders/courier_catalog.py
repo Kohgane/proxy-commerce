@@ -55,6 +55,12 @@ def _iter_terms(entry: CourierCatalogEntry) -> Iterable[str]:
                 yield normalized
 
 
+def _t17_code(name: str) -> str:
+    from .courier_shape import code_for
+    c = code_for(name)
+    return str(c) if c else ""
+
+
 def _to_payload(entry: CourierCatalogEntry, source: str = "builtin") -> dict:
     terms = sorted(set(_iter_terms(entry)))
     # F44-a: **마켓별 컬럼**을 한 표에 둔다. 쿠팡 열이 먼저 붙었고(정본 코드표 확보),
@@ -63,9 +69,10 @@ def _to_payload(entry: CourierCatalogEntry, source: str = "builtin") -> dict:
     coupang = _coupang_code_for(entry)
     return {
         "name": entry.name,
-        # F44-b: 추적 공급사 = 17TRACK. 코드는 목록 문서의 정수 `key`라
-        #   **문서가 와야 채운다** — 빈칸이 「아직 안 붙였다」를 정직하게 말한다.
-        "seventeentrack_code": "",
+        # F44-b: 추적 공급사 = 17TRACK. 코드는 목록 문서의 정수 `key`.
+        #   감독 12-08: 한국 택배사 코드표가 왔다(볼트 `인프라/17track 한국 택배사 코드표` — 정적 JSON 을 받아 적은 것) →
+        #   표에 있는 이름만 채운다. 없는 이름은 그대로 빈칸(「아직 모른다」).
+        "seventeentrack_code": _t17_code(entry.name),
         "sweet_code": entry.sweet_code,
         "coupang_code": coupang,
         # 「미지원」은 **빈칸과 다르다** — 빈칸은 「아직 안 붙였다」이고 이건 「그 마켓엔 없다」다.

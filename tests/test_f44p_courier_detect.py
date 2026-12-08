@@ -150,12 +150,21 @@ def test_a_wrong_answer_is_a_miss(keyed, our_code):
     assert out["rows"][0]["verdict"] == "못함"
 
 
-def test_without_our_code_it_reports_instead_of_judging(keyed):
-    """★★★ **지금이 이 상태다.** 17TRACK 캐리어 목록 문서가 없어 우리 코드가 빈칸이다.
+def _blank_codes(monkeypatch):
+    """우리 코드표가 빈 상태를 만든다 — 12-08부터 표가 채워져(볼트 `인프라/17track 한국 택배사 코드표`)
+    기본 상태가 아니다. 표에 없는 택배사(합동택배 등)는 지금도 이 길을 탄다."""
+    real = D._catalog_index
+    monkeypatch.setattr(D, "_catalog_index",
+                        lambda: {k: {**v, D.OUR_CODE_FIELD: ""} for k, v in real().items()})
+
+
+def test_without_our_code_it_reports_instead_of_judging(keyed, monkeypatch):
+    """★★★ 우리 코드가 빈칸인 택배사(코드표에 없는 곳)는 지금도 이 상태다.
 
     그럴 때 「맞다/틀리다」를 말하면 **없는 기준으로 채점하는 것**이다 —
     되돌아온 코드만 적고, 왜 판정 못 하는지 함께 적는다(F44-a 「규격 미지정」과 같은 규율).
     """
+    _blank_codes(monkeypatch)
     with patch("requests.post", side_effect=_router(_accepted(3011))):
         out = D.probe("CJ대한통운\t123")
     r = out["rows"][0]
@@ -184,12 +193,13 @@ def test_one_row_is_not_a_pass(keyed):
     assert "안 잰 곳이 있으면" in D.verdict_sentence(out)
 
 
-def test_all_nine_detected_is_not_yet_a_pass(keyed):
+def test_all_nine_detected_is_not_yet_a_pass(keyed, monkeypatch):
     """★★★ **판정 지점** — 「판별됐다」와 「맞는 걸 판별했다」는 다른 사실이다.
 
     우리 코드표가 비어 있으면 공급사가 뭔가를 내놨다는 것만 안다. 아홉 줄이 전부
     돌아왔다고 `ready`로 묶으면 **확인 못 한 것을 확인했다고** 말하는 것이다.
     """
+    _blank_codes(monkeypatch)
     lines = [f"{name}\t100{i}" for i, (name, _k) in enumerate(D.TARGETS)]
     with patch("requests.post",
                side_effect=_router(*[_accepted(3011) for _ in lines])):

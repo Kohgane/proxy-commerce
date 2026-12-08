@@ -96,11 +96,28 @@ def probe(text: str) -> Dict:
     before = client.quota()
 
     idx = _catalog_index()
-    rows, misses, measured = [], [], 0
+    from . import courier_shape as shape
+    rows, misses, measured, skipped = [], [], 0, 0
     for item in parse_input(text):
         name, number = item["name"], item["number"]
         known = idx.get(name.lower()) if name else None
         want = str((known or {}).get(OUR_CODE_FIELD) or "")
+        # 감독 12-08 오전 5: **묻기 전에 번호 꼴로 먼저 본다**(칸 0) — 꼴이 회사를 말하거나 17TRACK에 없는 회사면 묻지 않는다.
+        sg = shape.guess(number)
+        if sg["skip_17track"]:
+            skipped += 1
+            sure = sg["verdict"] == shape.VERDICT_SURE
+            hit = sure and (not name or name in sg["carriers"] or (known or {}).get("name") in sg["carriers"])
+            verdict = (VERDICT_HIT if hit else VERDICT_INFO) if sure else VERDICT_MISS
+            if name:
+                measured += 1
+                if verdict == VERDICT_MISS:
+                    misses.append(name)
+            rows.append({"name": name, "number": number, "in_catalog": bool(known), "our_code": want,
+                         "codes": [str(c) for c in sg["t17_codes"]], "verdict": verdict,
+                         "note": f"번호 꼴로 판별(칸 0) — {'·'.join(sg['carriers'])} · {sg['why']}",
+                         "accepted": False, "raw": "", "http_status": None, "error": "", "source": "shape"})
+            continue
         got = client.detect_detail(number)
         codes = [str(c) for c in (got.get("codes") or [])]
 
@@ -155,6 +172,7 @@ def probe(text: str) -> Dict:
         "targets": [n for n, _k in TARGETS],
         "quota": after if after.get("ok") else before,
         "spent": _spent(before, after),
+        "shape_skipped": skipped,          # 번호 꼴로 정해 17TRACK에 안 물은 줄 수(칸 0)
         "error": "",
     }
 
