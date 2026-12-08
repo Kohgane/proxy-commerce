@@ -420,7 +420,9 @@ def _finish(rec: Dict) -> Dict:
             logger.warning("[값 올려 켜기] 상태별 수 다시 읽기 실패(계속): %s", type(exc).__name__)
         try:                                                       # 감독 12-08 오후 10: 켠 줄이 생겼으니 출고지 목록을 다시(전수 집계부터 · 읽기만)
             from src.services import ss_ship_switch as SW
-            SW.request_rebuild(store, "값 올려 켜기 끝")
+            if not rec.get("revert"):                               # 되돌리기는 다시 판매중지로 — 목록에 새로 잡힐 줄이 없다
+                sw_by = {str(t.get("channel_no")): str(t.get("switch_to") or "") for t in rec.get("targets") or []}
+                SW.request_rebuild(store, "값 올려 켜기 끝", [{"channel_no": d.get("channel_no"), "switch_to": sw_by.get(str(d.get("channel_no")), "")} for d in ok])
         except Exception as exc:                                   # noqa: BLE001
             logger.warning("[값 올려 켜기] 출고지 목록 다시 만들기 요청 실패(계속): %s", type(exc).__name__)
     return rec

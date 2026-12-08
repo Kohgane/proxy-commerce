@@ -606,21 +606,66 @@ def sendable(store: str, p: Optional[Dict] = None) -> List[Dict]:
 REBUILD_KEY = "ss_ship_switch:rebuild_due:{}"
 
 
-def request_rebuild(store: str, why: str = "") -> Dict:
+CENSUS_FRESH_SEC = 24 * 3600                                     # 전수 집계가 이보다 묵었으면 새로 돈다(상품마다 조회 1번 — 셰고가 약 2,200번)
+
+
+def _age_sec(iso: str) -> Optional[float]:
+    from datetime import datetime, timezone
+    try:
+        d = datetime.fromisoformat(str(iso or "").replace("Z", "+00:00"))
+    except ValueError:
+        return None
+    d = d if d.tzinfo else d.replace(tzinfo=timezone.utc)
+    return (datetime.now(timezone.utc) - d).total_seconds()
+
+
+def _patch_census(store: str, rows: List[Dict]) -> int:
+    """방금 켠 줄을 전수 집계 줄에 반영 — 판매중으로, 켤 때 해외 출고지로 맞춘 줄은 그 출고지로. 앱이 직접 바꾼 사실만 적는다(조회 0).
+    집계가 끝난 상태일 때만. 바꾼 줄 수를 돌려준다."""
+    from src.services import ss_address_audit as A
+    from src.services import durable_job as DJ
+    rec = DJ.get(A.census_key(store))
+    if rec.get("state") != "done":
+        return 0
+    by_c = {str(r.get("channel_no")): r for r in rows or [] if r.get("channel_no")}
+    n = 0
+    for t in rec.get("targets") or []:
+        r = by_c.get(str(t.get("c")))
+        if not r:
+            continue
+        t["s"] = "SALE"
+        if r.get("switch_to"):
+            t["sh"] = str(r["switch_to"])
+        n += 1
+    if n:
+        DJ.save(A.census_key(store), rec)
+    return n
+
+
+def request_rebuild(store: str, why: str = "", rows: Optional[List[Dict]] = None) -> Dict:
     """감독 12-08 오후 10 — 판매 재개·값 올려 켜기로 **켠 줄이 생긴 뒤** 출고지 맞추기 목록을 저절로 다시 만든다(읽기만 · 전송 0).
 
     목록은 출고지 전수 집계(`ss_address_audit` — 상품마다 GET)에서 판매중·국내 출고지 줄을 고른 것이라, 집계가 옛것이면
-    그 뒤에 켠 줄은 목록에 없다(12-08: 목록 12-01 자 · 그날 켠 셰고가 593줄 · 고코스모스 54줄이 목록 밖).
-    그래서 ① 전수 집계를 새로 돌리고 ② 끝나면 목록을 다시 만든다(`census_done`). 집계가 이미 도는 중이면 끝난 뒤 한 번 더 돈다
-    (도는 중에 켠 줄은 그 집계가 못 봤을 수 있다). 새 목록은 1건 시험부터 다시다(목록마다 1건 먼저)."""
+    그 뒤에 켠 줄은 목록에 없다(12-08: 집계·목록 12-01 자 · 그날 켠 셰고가 593줄 · 고코스모스 54줄이 목록 밖).
+    ① `rows`(방금 켠 줄 `{channel_no, switch_to}`)를 집계 줄에 반영한다(조회 0). ② 집계가 하루 안쪽이면 그 집계로 목록을 바로 다시 만든다.
+    ③ 집계가 하루 넘게 묵었거나 없으면 전수 집계를 새로 돌리고 끝나면 목록을 다시 만든다(`census_done`). 집계가 이미 도는 중이면
+    끝난 뒤 한 번 더 돈다(도는 중에 켠 줄은 그 집계가 못 봤을 수 있다). 새 목록은 1건 시험부터 다시다(목록마다 1건 먼저)."""
     from src.services import ss_address_audit as A
     from src.services import durable_job as DJ
-    running = DJ.status(A.census_key(store)).get("state") == "running"
+    cen = DJ.status(A.census_key(store))
+    running = cen.get("state") == "running"
     due = {"at": _now(), "why": str(why or "")[:60], "redo": bool(running)}
+    if running:
+        _st().state_set(REBUILD_KEY.format(store), due)
+        return due
+    due["patched"] = _patch_census(store, rows or [])
+    age = _age_sec(cen.get("finished_at")) if cen.get("state") == "done" else None
+    if age is not None and age < CENSUS_FRESH_SEC:
+        _st().state_set(REBUILD_KEY.format(store), due)
+        return {**due, "rebuilt": census_done(store)}                 # 집계가 새것 — 바로 목록을 다시 만든다
     _st().state_set(REBUILD_KEY.format(store), due)
-    if not running:
-        r = A.start_census(store, force=True)
-        due["started"] = bool(r.get("started") or r.get("ok"))
+    r = A.start_census(store, force=True)
+    due["started"] = bool(r.get("started") or r.get("ok"))
     return due
 
 

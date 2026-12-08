@@ -1395,7 +1395,8 @@ def _finish(store: str, rec: Dict, up) -> Dict:
             logger.warning("[셰고가 재개] 지켜보기 등록 실패(계속): %s", exc)
         try:                                                       # 감독 12-08 오후 10: 켠 줄이 생겼으니 출고지 목록을 다시(전수 집계부터 · 읽기만)
             from src.services import ss_ship_switch as _SW2
-            _SW2.request_rebuild(store, "판매 재개 끝")
+            sw_by = {str(t.get("channel_no")): str(t.get("switch_to") or "") for t in rec.get("targets") or []}
+            _SW2.request_rebuild(store, "판매 재개 끝", [{"channel_no": d.get("channel_no"), "switch_to": sw_by.get(str(d.get("channel_no")), "")} for d in oks])
         except Exception as exc:                                   # noqa: BLE001
             logger.warning("[셰고가 재개] 출고지 목록 다시 만들기 요청 실패(계속): %s", type(exc).__name__)
     if rec.get("probe") and oks:

@@ -177,7 +177,7 @@ def test_resume_finish_and_price_on_finish_both_refresh_counts_and_ask_for_a_new
     monkeypatch.setattr(SR, "_state_get", lambda k: dict(mem.get(k) or {}))
     monkeypatch.setattr(SR, "_state_set", lambda k, v: mem.__setitem__(k, dict(v)))
     monkeypatch.setattr(W, "add", lambda store, oks: None)
-    monkeypatch.setattr(SW, "request_rebuild", lambda store, why="": asked.append((store, why)) or {})
+    monkeypatch.setattr(SW, "request_rebuild", lambda store, why="", rows=None: asked.append((store, why)) or {})
     real = SR.refresh_counts
     monkeypatch.setattr(SR, "refresh_counts", lambda store, up=None, why="": counted.append(why) or real(store, up or _UpCount({"SALE": 603, "WAIT": 0, "OUTOFSTOCK": 9, "SUSPENSION": 1563}), why))
     rec = SR._finish("chezgoga", {"store": "chezgoga", "state": "finished", "plan_at": "A", "total": 1, "probe": False,
@@ -213,11 +213,12 @@ def test_watch_tick_reads_the_counts_again_for_stores_it_touched(monkeypatch):
 
 # ── 10. 켠 뒤 출고지 목록 다시 ─────────────────────────────────────────────
 
-def _ship_env(monkeypatch, census_state, run_state=""):
+def _ship_env(monkeypatch, census_state, run_state="", finished_at="2026-12-01T13:58:31+00:00", targets=None):
     from src.services import ss_ship_switch as SW, ss_address_audit as A, durable_job as DJ
     mem, started, built = {}, [], []
     _mem(monkeypatch, mem)
-    monkeypatch.setattr(DJ, "status", lambda key: {"state": census_state} if key == A.census_key("chezgoga") else {"state": run_state})
+    mem[A.census_key("chezgoga")] = {"state": census_state, "finished_at": finished_at, "targets": targets or []}
+    monkeypatch.setattr(DJ, "status", lambda key: dict(mem.get(key) or {}) if key == A.census_key("chezgoga") else {"state": run_state})
     monkeypatch.setattr(A, "start_census", lambda store, by_uid="", force=False: started.append((store, force)) or {"ok": True, "started": True})
     monkeypatch.setattr(SW, "build_plan", lambda store, cr=None: built.append(store) or {"ok": True, "n": 12, "keep_n": 1})
     return SW, mem, started, built
@@ -266,3 +267,23 @@ def test_ship_card_says_the_list_is_being_rebuilt(monkeypatch):
     h = _screen(monkeypatch, extra={SW.REBUILD_KEY.format("chezgoga"): {"at": "2026-12-08T07:29:00+00:00", "why": "값 올려 켜기 끝", "redo": False}})
     assert 'data-role="rl-ship-rebuild"' in h and "값 올려 켜기 끝" in h and "1건 시험부터 다시" in h
     assert 'data-role="rl-ship-rebuild"' not in _screen(monkeypatch)
+
+
+def test_fresh_census_is_patched_with_the_rows_just_turned_on_and_the_list_is_rebuilt_at_once(monkeypatch):
+    """집계가 하루 안쪽이면 전수 조회를 또 돌리지 않는다 — 방금 켠 줄만 집계에 반영하고(조회 0) 바로 목록을 다시 만든다."""
+    from datetime import datetime, timezone
+    from src.services import ss_address_audit as A
+    tg = [{"s": "SUSPENSION", "c": "c1", "o": "o1", "sh": "111"}, {"s": "SUSPENSION", "c": "c2", "o": "o2", "sh": "111"}, {"s": "SUSPENSION", "c": "c3", "o": "o3", "sh": "111"}]
+    SW, mem, started, built = _ship_env(monkeypatch, "done", finished_at=datetime.now(timezone.utc).isoformat(timespec="seconds"), targets=tg)
+    out = SW.request_rebuild("chezgoga", "판매 재개 끝", [{"channel_no": "c1", "switch_to": "999"}, {"channel_no": "c2", "switch_to": ""}])
+    rows = {t["c"]: t for t in mem[A.census_key("chezgoga")]["targets"]}
+    assert rows["c1"]["s"] == "SALE" and rows["c1"]["sh"] == "999"          # 켤 때 해외로 맞춘 줄
+    assert rows["c2"]["s"] == "SALE" and rows["c2"]["sh"] == "111"          # 출고지는 안 건드린 줄
+    assert rows["c3"]["s"] == "SUSPENSION"
+    assert out["patched"] == 2 and started == [] and built == ["chezgoga"] and SW.rebuild_due("chezgoga") == {}
+
+
+def test_stale_census_is_not_patched_into_a_list_it_is_run_again(monkeypatch):
+    SW, mem, started, built = _ship_env(monkeypatch, "done", targets=[{"s": "SUSPENSION", "c": "c1", "o": "o1", "sh": "111"}])   # 12-01 집계
+    out = SW.request_rebuild("chezgoga", "값 올려 켜기 끝", [{"channel_no": "c1", "switch_to": ""}])
+    assert out["patched"] == 1 and started == [("chezgoga", True)] and built == []
