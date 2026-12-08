@@ -3,6 +3,18 @@
   .run-age { font-size: .78rem; color: var(--text-muted, var(--muted)); margin-bottom: var(--space-1); }
   .run-stale { opacity: .55; border-left-color: var(--border, var(--line)) !important; }
   .run-stale .run-age strong { color: var(--text, var(--ink)); }
+  .run-skips { margin-top: var(--space-2); font-size: .85rem; }
+  .run-skips summary { cursor: pointer; min-height: 44px; display: flex; align-items: center; color: var(--text, var(--ink)); font-weight: 600; }
+  .run-skips .run-skip-row { padding: var(--space-2) 0; border-top: 1px solid var(--border, var(--line)); overflow-wrap: anywhere; }
+  .run-skips .run-skip-why { color: var(--text-muted, var(--muted)); }
 </style>{% endmacro %}
 {% macro cls(rec) %}{% set a = run_age(rec) %}{% if a.stale %} run-stale{% endif %}{% endmacro %}
 {% macro line(rec) %}{% set a = run_age(rec) %}{% if a.at %}<div class="run-age" data-role="run-age"{% if a.stale %} data-stale="1"{% endif %}>실행 {{ a.at }}{% if a.stale %} · <strong>지금 배포({{ a.since }}) 전 기록</strong> — 그 뒤 판에서 다시 누른 결과가 아니에요{% endif %}</div>{% endif %}{% endmacro %}
+
+{# 감독 12-08 후속 3 — 실행 기록 카드: 건너뛴 줄마다 사유 원문(숫자만 보이던 것) #}
+{% macro skips(rec) %}{% set k = run_skips(rec) %}{% if k.n %}<details class="run-skips" data-role="run-skips" data-n="{{ k.n }}"{% if k.n <= 5 %} open{% endif %}>
+  <summary>건너뜀 {{ k.n }}건 — 왜 건너뛰었는지</summary>
+  {% if k.groups|length < k.n %}<div class="run-skip-why" data-role="run-skip-groups">{% for g in k.groups[:6] %}{{ g.why }} <b>{{ g.n }}</b>{{ ' · ' if not loop.last }}{% endfor %}</div>{% endif %}
+  {% for x in k.rows %}<div class="run-skip-row" data-role="run-skip-row"><div>{{ x.name }} <span class="run-skip-why">{{ x.channel_no }}</span></div><div class="run-skip-why">{{ x.raw }}</div></div>{% endfor %}
+  {% if k.more %}<div class="run-skip-why">앞 {{ k.rows|length }}건만 보여요 — 나머지 {{ k.more }}건은 원문(JSON).</div>{% endif %}
+</details>{% endif %}{% endmacro %}

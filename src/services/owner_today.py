@@ -19,9 +19,10 @@ ANCHOR = {"confirm": "rl-sale", "free": "rl-sale", "soldout": "rl-sale", "price"
 
 
 def _tally_nums(rec: Dict) -> Dict:
-    """지난 실행 → 성공·실패 수(완료 건만)."""
+    """지난 실행 → 성공·건너뜀·실패 수(완료 건만). 감독 12-08 후속 3: 건너뛴 줄은 성공이 아니다 — 따로 센다(전에는 성공에 섞였다)."""
     done = [d for d in (rec or {}).get("done") or [] if isinstance(d, dict)]
-    return {"ok": sum(1 for d in done if d.get("ok")), "fail": sum(1 for d in done if not d.get("ok"))}
+    return {"ok": sum(1 for d in done if d.get("ok") and not d.get("skipped")), "skip": sum(1 for d in done if d.get("skipped")),
+            "fail": sum(1 for d in done if not d.get("ok"))}
 
 
 def _when(locked: bool, probe_decides: bool = False) -> str:
@@ -65,8 +66,12 @@ def steps(d: Dict, *, sale_done: Optional[List[Dict]] = None) -> Dict:
     def add(key, n, line, when, rec=None, undo=0, sub=""):
         t = _tally_nums(rec or {})
         finished = bool(rec) and n == 0
+        from src.services.run_age import run_skips
+        sk = run_skips(rec or {}, cap=3) if t["skip"] else {}
         out.append({"key": key, "label": LABEL[key], "n": int(n or 0), "line": line, "when": when, "anchor": ANCHOR[key],
                     "sub": sub, "done": finished, "ok": t["ok"], "fail": t["fail"], "undo": int(undo or 0),
+                    # 감독 12-08 후속 3: 건너뜀 수 + 사유 묶음(원문에서 숫자만 지운 것) — 줄마다 원문은 그 칸의 실행 기록에
+                    "skip": t["skip"], "skip_why": [f"{g['why']} {g['n']}" for g in (sk.get("groups") or [])[:3]],
                     "running": (rec or {}).get("state") == "running"})
 
     # 감독 12-05 밤 3: 이름과 대표 사진이 서로 다른 상품(손님이 다른 상품을 받을 수 있음) — 가려질 때까지 맨 위에 품절 처리(재고 0) 후보

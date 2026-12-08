@@ -106,6 +106,21 @@ def health_check() -> dict:
         except Exception:                                        # noqa: BLE001
             n = -1
         return {"status": "ok", "detail": f"Resend 인증 OK · 도메인 {n}개" if n >= 0 else "Resend 인증 OK"}
+    # 감독 12-08 후속 6: 전에는 401·403을 전부 「인증 실패」로 적었다 — 그런데 Resend는 **발송 전용 키**(Sending access)로
+    #   도메인 조회를 하면 401 `restricted_api_key`를 준다(키는 살아 있고 발송은 된다). 지워진 키는 400 `validation_error`
+    #   「API key is invalid」다(Resend 오류 문서). 응답의 오류 이름·문구를 읽어 갈라 적는다(키 값은 응답에 없다).
+    name, msg = "", ""
+    try:
+        j = r.json()
+        j = j if isinstance(j, dict) else {}
+        name, msg = str(j.get("name") or "")[:40], str(j.get("message") or "")[:120]
+    except Exception:                                            # noqa: BLE001
+        pass
+    raw = f"HTTP {r.status_code} {name} 「{msg}」" if (name or msg) else f"HTTP {r.status_code}"
+    if r.status_code == 401 and (name == "restricted_api_key" or "only send emails" in msg):
+        return {"status": "ok", "detail": f"Resend 발송 전용 키 — 키는 살아 있음(도메인 조회만 권한 밖 · {raw}). 발송이 되는지는 실제 발송 기록으로만 확인"}
+    if r.status_code == 400 and "invalid" in msg.lower():
+        return {"status": "fail", "detail": f"Resend 키가 없거나 지워짐 — {raw} · RESEND_API_KEY 새로 발급"}
     if r.status_code in (401, 403):
-        return {"status": "fail", "detail": f"Resend 인증 실패 HTTP {r.status_code} — RESEND_API_KEY 확인"}
-    return {"status": "warn", "detail": f"Resend 응답 HTTP {r.status_code}"}
+        return {"status": "fail", "detail": f"Resend 인증 실패 {raw} — RESEND_API_KEY 확인"}
+    return {"status": "warn", "detail": f"Resend 응답 {raw}"}

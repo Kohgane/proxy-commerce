@@ -58,13 +58,15 @@ REASON_KO = {
     "rep_check": "대표 사진 확인 필요(상품 사진이 아님)",
     # 오너 12-04 오후 감독 2: 오너가 줄마다 뺀 것(다음 목록에도 빠진 채 · 「되돌리기」로만) · 원가가 90일 넘었고 오늘 실측이 없는 줄
     "owner_drop": "오너가 뺌",
+    "resumed": "방금 켬 — 이 목록으로 판매 재개를 보낸 줄",             # 감독 12-08 후속 4
     "cost_stale": "현재가 확인 필요(원가 90일 넘음 · 오늘 실측 없음)",
 }
 #: 오너 12-04 오후 감독 2: 원가 날짜가 이만큼 넘었고 오늘 실측이 없으면 켤 목록이 아니라 「현재가 확인 필요」
 COST_STALE_DAYS = 90
 #: 오너 11-27 11:51 ③: 오너가 「켤 목록으로」 골라도 못 옮기는 사유(도검·렌즈·금지 브랜드 · 볼트에 반려·상표로 내린 기록)
 LOCKED = ("knife", "lens", "brand", "brand_golf", "brand_apparel", "vault_hard", "rejected_hist", "dup_selling", "replaced",
-          "owner_drop")                                            # 12-04 오후: 오너가 뺀 줄은 「되돌리기」로만 돌아온다
+          "owner_drop",                                            # 12-04 오후: 오너가 뺀 줄은 「되돌리기」로만 돌아온다
+          "resumed")                                               # 12-08: 방금 켠 줄을 다시 「켤 목록으로」 옮기지 않는다
 
 
 def _vf_why() -> str:
@@ -87,7 +89,41 @@ def _state_set(key, val):
 
 
 def plan(store: str) -> Dict:
-    return dict(_state_get(_PLAN_KEY.format(store)) or {})
+    p = dict(_state_get(_PLAN_KEY.format(store)) or {})
+    if p.get("rows"):
+        _apply_resumed(p, _state_get(_RUN_KEY.format(store)) or {})       # 감독 12-08 후속 4 — 방금 켠 줄은 「켤 것」이 아니다(읽을 때도 같은 규칙)
+    return p
+
+
+def _apply_resumed(p: Dict, rec: Dict) -> int:
+    """이 목록으로 돈 판매 재개에서 **실제로 켠 줄**을 「켤 것」에서 뺀다(사유 `resumed`). 바뀐 줄 수를 돌려준다.
+
+    감독 12-08 후속 4: 목록은 판매중지 줄을 읽어 만든 것이라 다시 만들기 전까지 켠 줄이 「켤 것」에 남았다 —
+    「판매 재개 4건」이 실행 뒤에도 그대로 떠서 다시 누르면 같은 줄을 또 싣는다. 실패·건너뜀 줄은 남긴다(다시 보낼 수 있어야 한다).
+    1건 시험은 끝나면 목록을 통째로 다시 만드니 여기서 안 건드린다. 도는 중인 실행도 안 건드린다(건수가 중간에 바뀌면 안 된다)."""
+    if not isinstance(rec, dict) or rec.get("probe") or rec.get("state") not in ("finished", "stopped"):
+        return 0
+    if not rec.get("plan_at") or str(rec.get("plan_at")) != str(p.get("at") or ""):
+        return 0
+    sent = {str(d.get("channel_no")) for d in rec.get("done") or [] if isinstance(d, dict) and d.get("ok") and not d.get("skipped")}
+    if not sent:
+        return 0
+    at = str(rec.get("finished_at") or rec.get("stopped_at") or "")
+    n = 0
+    for x in p.get("rows") or []:
+        if x.get("action") == "on" and str(x.get("channel_no")) in sent:
+            x.update(action="skip", exclude=["resumed"], exclude_detail=[f"{at[:16].replace('T', ' ')} UTC 실행에서 켬"], resumed_at=at)
+            n += 1
+    if n:
+        recount(p)
+        rows = p.get("rows") or []
+        if p.get("on_now") is not None:
+            p["on_now"] = sum(1 for x in rows if x.get("action") == "on" and not needs_authority(x))
+        if p.get("on_after_auth") is not None:
+            p["on_after_auth"] = sum(1 for x in rows if x.get("action") == "on" and needs_authority(x))
+        if p.get("room") is not None:
+            p["room"] = max(0, int(p["room"]) - n)                         # 켠 만큼 빈자리가 줄었다
+    return n
 
 
 def run_state(store: str) -> Dict:
@@ -1329,6 +1365,12 @@ def _finish(store: str, rec: Dict, up) -> Dict:
                              f"실패 {len(rec.get('done') or []) - rec['ok_count']}건은 네이버 원문으로 남겼어요.")),
                    "path": f"/seller/admin/smartstore-relist?store={store}"}
     _state_set(_RUN_KEY.format(store), rec)
+    try:                                                           # 감독 12-08 후속 4: 켠 줄을 목록에 적어 둔다(다음 실행이 이 기록을 덮어써도 남게)
+        p0 = dict(_state_get(_PLAN_KEY.format(store)) or {})
+        if p0.get("rows") and _apply_resumed(p0, rec):
+            _state_set(_PLAN_KEY.format(store), p0)
+    except Exception as exc:                                       # noqa: BLE001 — 표시용 · 실패해도 실행 결과는 그대로
+        logger.warning("[셰고가 재개] 켠 줄 목록 반영 실패(계속): %s", type(exc).__name__)
     logger.warning("[셰고가 재개] %s 끝 — 성공 %d/%d · 다시 읽은 수 %s", store, rec["ok_count"], rec.get("total"), rec["after_counts"])
     return rec
 
