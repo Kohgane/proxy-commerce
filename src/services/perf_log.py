@@ -110,7 +110,34 @@ def make_row(*, path: str, method: str, status: int, elapsed_ms: float, perf: Di
     return {"at": datetime.now(timezone.utc).isoformat(timespec="seconds"), "path": str(path or "")[:120], "m": str(method or "")[:6],
             "st": int(status or 0), "ms": round(float(elapsed_ms or 0), 1), "seg": seg,
             "q": int((counts or {}).get("db_query", 0) or 0), "conn": int((counts or {}).get("db_conn", 0) or 0),
-            "ext": int((counts or {}).get("external_call", 0) or 0), "inflight": int(inflight_at_start or 0), "who": str(who or "")[:6]}
+            "ext": int((counts or {}).get("external_call", 0) or 0), "inflight": int(inflight_at_start or 0), "who": str(who or "")[:6],
+            **({"hosts": _hosts(perf)} if _hosts(perf) else {})}
+
+
+def _hosts(perf: Dict) -> Dict:
+    """바깥 호출이 **어디로** 나갔는지(호스트 이름 → [ms, 건수]) — 주소·쿼리는 싣지 않는다. 많아도 8곳."""
+    out: Dict = {}
+    for h, v in list(((perf or {}).get("external_ms_by_host") or {}).items())[:8]:
+        try:
+            out[str(h)[:60]] = [round(float(v[0]), 1), int(v[1])]
+        except Exception:                                          # noqa: BLE001
+            continue
+    return out
+
+
+_LAST_HOSTS: Dict[str, Dict] = {}
+
+
+def remember_hosts(path: str, perf: Dict) -> None:
+    """방금 끝난 요청의 바깥 호출을 경로별로 하나만 기억한다(프로세스 안 · 진단 `pagetime`이 바로 읽는다)."""
+    p = str(path or "")[:120]
+    if len(_LAST_HOSTS) > 200:
+        _LAST_HOSTS.clear()
+    _LAST_HOSTS[p] = _hosts(perf)
+
+
+def last_hosts(path: str) -> Dict:
+    return dict(_LAST_HOSTS.get(str(path or "")[:120]) or {})
 
 
 def rows() -> List[Dict]:

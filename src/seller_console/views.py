@@ -120,7 +120,8 @@ def inject_seller_template_flags():
     try:
         if session.get("user_id") or session.get("user_email"):
             from . import billing_store
-            _plan = (billing_store.get_account(_seller_id()) or {}).get("plan", "free")
+            #   감독 12-09 아침 2: 화면마다 시트를 읽지 않는다 — 기억한 값(`get_account_view`). 요청마다 1.3초가 여기서 나갔다.
+            _plan = (billing_store.get_account_view(_seller_id()) or {}).get("plan", "free")
     except Exception:
         _plan = None
     # v81 STEP7: 콘솔 상단 '이번 업데이트' 배너 요약(체인지로그 단일 소스). 실패해도 배너만 생략.
@@ -1099,8 +1100,8 @@ def _build_dashboard_home_context(widgets: list[dict[str, Any]], dismissed: bool
 
     source_count = 0
     try:
-        from src.seller_console.my_sources_store import list_sources
-        source_count = len(list_sources())
+        from src.seller_console import my_sources_store as _mss
+        source_count = _mss.count_view()       # 감독 12-09 아침 1: 화면마다 시트를 읽지 않는다(기억한 수)
     except Exception as exc:
         logger.debug("온보딩 소싱처 수 조회 스킵: %s", exc)
 
@@ -1298,7 +1299,30 @@ def _build_dashboard_home_context(widgets: list[dict[str, Any]], dismissed: bool
     }
 
 
+def _dash_state_keys(admin: bool) -> list:
+    """대시보드가 읽는 상태 칸 이름 — 한 번에 미리 읽으려고 모은다(감독 12-09 아침 1: 칸마다 따로 읽어 DB 왕복이 17번이었다)."""
+    keys: list = []
+    try:
+        from src.services import coupang_detail_refresh as _cdr, naver_detail_refresh as _ndr
+        from src.services import image_translate_auto as _A, image_polish as _IP, ext_heartbeat as _HB, workers as _W
+        keys += [_cdr.QUEUE_KEY, _ndr.QUEUE_KEY, _A._day_key(), _IP._day_key(), _W._RUNS_KEY]
+        keys += [_HB.KEY + str(i) for i in (_seller_identities() or []) if i]
+        if admin:
+            from src.services import today_card as _TC
+            keys += [_TC.KEY.format(st) for st in _TODAY_STORES]
+    except Exception as exc:                                       # noqa: BLE001 — 못 모으면 예전처럼 칸마다 읽는다
+        logger.debug("[대시보드] 상태 칸 이름 모으기 실패: %s", exc)
+    return keys
+
+
 def _render_dashboard_home():
+    from src.db import image_translate_queue_pg as _stq
+    #   상태 칸은 요청 처음에 **한 번** 읽는다 — 같은 요청 안의 `state_get`이 DB에 다시 가지 않는다.
+    with _stq.read_scope(prefetch=_dash_state_keys(_is_admin_user())):
+        return _render_dashboard_home_inner()
+
+
+def _render_dashboard_home_inner():
     from src.utils.perf import perf_block as _pb
     with _pb("dash_widgets"):
         widgets = _get_widgets(_seller_id(), _seller_identities())

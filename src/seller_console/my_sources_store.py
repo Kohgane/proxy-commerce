@@ -237,6 +237,37 @@ def list_sources() -> list[dict]:
     return rows
 
 
+_COUNT_KEY = "my_sources:n"
+
+
+def _count_strict() -> int:
+    ws = _sheet()
+    if ws is None:
+        raise RuntimeError("소싱처 시트를 열지 못함")
+    return len([r for r in ws.get_all_records() if (r.get("domain") or "").strip()])
+
+
+def count_view() -> int:
+    """**보여 주기용** 등록 소싱처 수 — 대시보드가 화면마다 시트를 읽지 않게(감독 12-09 아침 1).
+    기억한 값을 돌려주고(5분 · 묵으면 뒤에서 갱신), 추가·삭제가 기억을 지운다. 시트를 못 열면 프로세스 안 목록 수."""
+    if not _SHEET_ID:
+        return len(list_sources())
+    try:
+        from src.utils import swr
+        return int(swr.get(_COUNT_KEY, _count_strict, ttl=300.0))
+    except Exception as exc:
+        logger.debug("소싱처 수 조회 실패: %s", exc)
+        return len(_in_memory)
+
+
+def _count_forget() -> None:
+    try:
+        from src.utils import swr
+        swr.drop(_COUNT_KEY)
+    except Exception:
+        pass
+
+
 def add_source(
     value: str,
     label: str = "",
@@ -258,6 +289,7 @@ def add_source(
     domain = normalize_domain(value)
     if not domain:
         raise ValueError("도메인 형식이 올바르지 않습니다.")
+    _count_forget()
 
     now = _utc_now()
 
@@ -352,6 +384,7 @@ def remove_source(value: str) -> bool:
     domain = normalize_domain(value)
     if not domain:
         return False
+    _count_forget()
     removed = _in_memory.pop(domain, None) is not None
 
     ws = _sheet()

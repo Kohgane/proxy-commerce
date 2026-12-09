@@ -272,10 +272,43 @@ def get_fx_rates() -> Dict[str, Any]:
     c = _FX_CACHE.get("data")
     if c is not None and (now - _FX_CACHE.get("ts", 0.0)) < _FX_TTL:
         return c
+    if c is not None:
+        # 감독 12-09 아침 1: 묵은 값이 있으면 **그 값을 바로 돌려주고** 뒤에서 다시 받는다 —
+        #   10분마다 한 사람이 환율 API를 기다리던 것(대시보드에서 수 초)을 없앤다. 값의 `updated_at`은 받은 때 그대로다.
+        _fx_refresh_async()
+        return c
     data = _compute_fx_rates()
     _FX_CACHE["data"] = data
     _FX_CACHE["ts"] = now
     return data
+
+
+_FX_BUSY = {"on": False}
+
+
+def _fx_refresh_async() -> None:
+    if _FX_BUSY["on"]:
+        return
+    _FX_BUSY["on"] = True
+
+    def _work():
+        import time as _t
+        try:
+            data = _compute_fx_rates()
+            _FX_CACHE["data"] = data
+            _FX_CACHE["ts"] = _t.time()
+        except Exception as exc:                                   # noqa: BLE001 — 실패하면 묵은 값을 그대로 둔다
+            logger.warning("환율 뒤에서 받기 실패: %s", type(exc).__name__)
+        finally:
+            _FX_BUSY["on"] = False
+    import threading
+    threading.Thread(target=_work, name="fx-refresh", daemon=True).start()
+
+
+def warm_fx_async() -> None:
+    """서버가 뜰 때 한 번 — 첫 화면이 환율 API를 기다리지 않게 뒤에서 미리 받는다(값이 이미 있으면 아무것도 안 함)."""
+    if _FX_CACHE.get("data") is None and not _FX_BUSY["on"]:
+        _fx_refresh_async()
 
 
 def _compute_fx_rates() -> Dict[str, Any]:

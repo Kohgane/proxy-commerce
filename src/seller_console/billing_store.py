@@ -84,18 +84,49 @@ def _account_matches_saved(saved: Optional[dict], expected: dict) -> bool:
     )
 
 
+def _sheet_get(sid: str) -> dict:
+    """시트에서 이 셀러의 줄을 읽는다(없으면 free). 실패는 올린다 — 실패를 값으로 기억하지 않게."""
+    ws = _get_worksheet()
+    for row in ws.get_all_records():
+        if str(row.get("seller_id", "") or "") == sid:
+            return _normalize_account(row.get("plan", "free"), row.get("token_balance", 0))
+    return {"plan": "free", "token_balance": 0}
+
+
 def get_account(seller_id: Optional[str]) -> dict:
-    """셀러 결제 상태 {plan, token_balance}."""
+    """셀러 결제 상태 {plan, token_balance} — **원본을 읽는다**(돈·한도를 다루는 자리)."""
     sid = str(seller_id or "")
     if _SHEET_ID:
         try:
-            ws = _get_worksheet()
-            for row in ws.get_all_records():
-                if str(row.get("seller_id", "") or "") == sid:
-                    return _normalize_account(row.get("plan", "free"), row.get("token_balance", 0))
-            return {"plan": "free", "token_balance": 0}
+            return _sheet_get(sid)
         except Exception as exc:
             logger.warning("billing 조회 실패(인메모리 폴백): %s", exc)
+    acc = _in_memory.get(sid) or {}
+    return {"plan": acc.get("plan", "free"), "token_balance": max(0, int(acc.get("token_balance", 0)))}
+
+
+#: 화면 머리줄의 요금제 이름을 기억하는 시간(초). 묵으면 묵은 값을 먼저 보이고 뒤에서 다시 읽는다.
+VIEW_TTL = 300.0
+
+
+def _view_key(sid: str) -> str:
+    return "billing:" + sid
+
+
+def get_account_view(seller_id: Optional[str]) -> dict:
+    """**보여 주기용** 결제 상태 — 화면마다 시트를 읽지 않는다(감독 12-09 아침 2).
+
+    실측: 모든 로그인 화면의 공통 머리줄이 `get_account`로 시트 전체를 읽어 요청마다 1.3초가 나갔다.
+    여기는 기억한 값을 돌려주고(묵으면 뒤에서 갱신), 저장(`_save`)이 그 셀러의 기억을 지운다.
+    돈을 깎거나 한도를 재는 자리는 `get_account`(원본)를 그대로 쓴다."""
+    sid = str(seller_id or "")
+    if not _SHEET_ID:
+        return get_account(sid)                  # 시트가 없으면(테스트·개발) 기억하지 않는다 — 예전과 같은 길
+    try:
+        from src.utils import swr
+        return dict(swr.get(_view_key(sid), lambda: _sheet_get(sid), ttl=VIEW_TTL))
+    except Exception as exc:
+        logger.warning("billing 조회 실패(인메모리 폴백): %s", exc)
     acc = _in_memory.get(sid) or {}
     return {"plan": acc.get("plan", "free"), "token_balance": max(0, int(acc.get("token_balance", 0)))}
 
@@ -133,6 +164,11 @@ def add_tokens(seller_id: Optional[str], amount: int) -> dict:
 
 def _save(sid: str, acc: dict) -> bool:
     normalized = _normalize_account(acc.get("plan", "free"), acc.get("token_balance", 0))
+    try:
+        from src.utils import swr
+        swr.drop(_view_key(sid))                 # 저장하면 화면용 기억을 지운다(다음 화면이 새 값을 읽는다)
+    except Exception:
+        pass
     if _SHEET_ID:
         try:
             ws = _get_worksheet()

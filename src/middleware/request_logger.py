@@ -250,6 +250,7 @@ class RequestLogger:
             if getattr(g, "_kgp_inflight_on", False):
                 g._kgp_inflight_on = False
                 _pl.leave()
+            _pl.remember_hosts(request.path, perf)
             if _pl.wanted(request.path, elapsed_ms):
                 from flask import session as _sess
                 _who = "anon"
