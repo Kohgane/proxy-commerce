@@ -25,13 +25,21 @@
         {{ auth_error }} <span class="d-block opacity-75 mt-1">코드 {{ auth_error_code }}</span>
       </div>
       {% endif %}
+      {% if auth_can_make_password %}
+      {# 감독 12-09 아침 5b: 소셜로 가입한 이메일 — 비밀번호를 만들어 이메일로도 로그인(같은 계정). 메일 링크로 만든다. #}
+      <form method="post" action="/auth/forgot" class="mb-3" data-role="auth-make-password">
+        <input type="hidden" name="email" value="{{ auth_email_value }}">
+        <button type="submit" class="btn btn-outline-secondary w-100">비밀번호를 만들어 이메일로도 로그인</button>
+        <span class="d-block small text-muted mt-1">이 이메일로 링크를 보내 드려요 — 같은 계정에 비밀번호만 붙습니다.</span>
+      </form>
+      {% endif %}
       {% if auth_notice %}
       <div class="alert alert-success py-2 small" role="status" data-role="auth-notice">{{ auth_notice }}</div>
       {% endif %}
       {% if auth_resend %}
       <form method="post" action="/auth/verify-email/resend" class="mb-3" data-role="auth-resend">
         <input type="hidden" name="email" value="{{ auth_email_value }}">
-        <button type="submit" class="btn btn-outline-light btn-sm w-100">인증 메일 다시 보내기</button>
+        <button type="submit" class="btn btn-outline-secondary btn-sm w-100">인증 메일 다시 보내기</button>
       </form>
       {% endif %}
 

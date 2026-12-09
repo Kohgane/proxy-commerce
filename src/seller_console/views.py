@@ -2099,6 +2099,12 @@ def collect_share():
     # 감독 12-05 밤 2: 아이폰 공유 확장이 사파리 화면에서 읽어 넘긴 값(`page_price`·`page_jsonld` …) — 서버 재수집보다 먼저
     from src.collectors.page_hint import from_values as _page_from
     _page = _page_from(request.values) if _app_json else {}
+    # 감독 12-09 아침 6: 앱 공유는 **받아 적고 바로 답한다** — 상품 화면을 읽고 번역하는 8~13초(운영 실측) 동안 확장이 「담는 중…」에 서 있었다.
+    #   읽기·저장은 뒤에서(같은 수집 코어), 결과는 앱 목록·푸시로. 이미 담은 상품이면 여기서 바로 그렇게 답한다(조회 1번 · 통신 0).
+    if _app_json:
+        _fast = _share_fast_accept(raw, url, final_url, _page, _arrival, _route)
+        if _fast is not None:
+            return _fast
     out, _res = share_collect_core(raw, url=url, seller_id=_seller_id(), seller_ids=_seller_identities(),
                                    final_url=final_url, source="share", **({"page": _page} if _page else {}))
     _rr = str((_res or {}).get("resolve_reason") or out.get("resolve_reason") or "")
@@ -2130,6 +2136,54 @@ def collect_share():
         except Exception as exc:
             logger.warning("[M5] 결과 화면 등록 흐름 준비 실패(담기는 됨): %s", exc)
     return render_template("collect_share_result.html", out=out, **ctx)
+
+
+def _share_fast_accept(raw: str, url: str, final_url: str, page: dict, arrival: dict, route: str):
+    """앱 공유를 받아 적고 바로 답한다(감독 12-09 아침 6). 받아 적지 못했으면 None — 부르는 쪽이 예전 길(기다렸다 답하기)로 간다."""
+    from src.services import share_inbox as SI
+    from .help_settings import record_share_arrival
+    if not SI.enabled():
+        return None
+    ids = _seller_identities()
+    try:
+        from .collect_history_store import find_by_product_key
+        dup = find_by_product_key(url, seller_ids=ids)
+    except Exception as exc:                                       # noqa: BLE001 — 중복 조회 실패가 받기를 막지 않는다(뒤에서 다시 본다)
+        logger.warning("[share] 빠른 중복 조회 실패: %s", exc)
+        dup = None
+    if dup:
+        record_share_arrival({**arrival, "authed": True, "route": route, "stage": "saved", "reason": "이미 담은 상품(바로 답함)"})
+        return _share_app_json({"ok": True, "duplicate": True, "item_id": dup.get("id"), "title": dup.get("title", ""),
+                                "message": "이미 수집한 상품입니다."})
+    try:
+        job = SI.accept(seller_id=_seller_id(), seller_ids=ids, raw=raw, url=url, final_url=final_url, page=page, source="share")
+    except Exception as exc:                                       # noqa: BLE001 — 못 적었으면 「받았어요」라고 하지 않는다
+        logger.warning("[share] 받아 적기 실패 — 예전 길로: %s: %s", type(exc).__name__, exc)
+        return None
+    SI.kick(job["id"])
+    record_share_arrival({**arrival, "authed": True, "route": route, "stage": "queued", "reason": "받아 적음 — 뒤에서 담는 중"})
+    logger.info("[share] fast-accept job=%s", job["id"])
+    return jsonify({"ok": True, "pending": True, "job": job["id"], "dup": False,
+                    "headline": "받았어요 ✓", "sub": "상품 내용을 읽는 중이에요 — 잠시 뒤 고가브릿지 앱 목록에 나타나요.",
+                    "path": "/seller/collect/history", "source_icon": _source_icon(url)})
+
+
+@bp.get("/collect/share/inbox.json")
+def collect_share_inbox():
+    """목록 화면이 읽는 「담는 중 · 담지 못한 줄」(자기 것만 · 공유 글 원문은 싣지 않는다)."""
+    _auth_err = _share_bearer_auth()
+    if _auth_err or not _check_auth():
+        return jsonify({"ok": False, "error": _auth_err or "로그인이 필요합니다."}), 401
+    from src.services import share_inbox as SI
+    return jsonify({"ok": True, **SI.for_user(_seller_identities())})
+
+
+@bp.post("/collect/share/inbox/<job_id>/dismiss")
+def collect_share_inbox_dismiss(job_id: str):
+    if not _check_auth():
+        return jsonify({"ok": False, "error": "로그인이 필요합니다."}), 401
+    from src.services import share_inbox as SI
+    return jsonify({"ok": bool(SI.dismiss(job_id, _seller_identities()))})
 
 
 def _share_wants_json() -> bool:
@@ -13318,11 +13372,8 @@ def collect_history():
     try:
         from . import translation_usage
         _sid2 = _seller_id()
-        translation_free = {
-            "limit": translation_usage.free_limit(),
-            "used": translation_usage.get_used(_sid2),
-            "remaining": translation_usage.remaining(_sid2),
-        }
+        #   감독 12-09 아침: 표시용은 기억한 값 — 목록을 열 때마다 시트를 두 번 읽지 않는다(한도를 막는 자리는 원본 그대로).
+        translation_free = translation_usage.view(_sid2)
     except Exception:
         translation_free = {"limit": 20, "used": 0, "remaining": 20}
     logger.info("[collect-history] sort=%s total=%s offset=%s rendered=%s", sort, total_filtered, offset, len(items))
@@ -13336,7 +13387,7 @@ def collect_history():
     # 상품 그룹(v3 P1-5)
     try:
         from . import collect_groups
-        groups = collect_groups.list_groups(_seller_id())
+        groups = collect_groups.list_groups_view(_seller_id())      # 감독 12-09 아침: 표시용은 기억한 값(만들기·지우기가 지움)
     except Exception:
         groups = []
 

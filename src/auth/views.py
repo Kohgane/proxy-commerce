@@ -504,9 +504,17 @@ def _login_page(*, status: int = 200, error: str = "", error_code: str = "", not
     오류까지 사라져 「그냥 새로고침」처럼 보인다. 이제 POST 실패는 같은 응답에서 원인 코드와 함께 보인다.
     """
     oauth_runtime = _oauth_diag()
+    if error_code:                                                 # 감독 12-09 아침 0: 실패는 코드별로 남긴다(이메일 가림)
+        try:
+            from . import auth_log as _al
+            _al.record(error_code, email, status=status, app="kgp-app" in (request.headers.get("User-Agent") or "").lower()
+                       or "gogabridj" in (request.headers.get("User-Agent") or "").lower())
+        except Exception:
+            pass
     return render_template(
         "auth/login.html",
         next_url=next_url,
+        auth_can_make_password=(error_code == "AUTH-LOGIN-SOCIAL"),
         kakao_status=_provider_status("kakao"),
         google_status=_provider_status("google"),
         naver_status=_provider_status("naver"),
@@ -540,6 +548,12 @@ def _oauth_diag():
 
 def _signup_page(*, status: int = 200, error: str = "", error_code: str = "", email: str = "",
                  name: str = "", next_url: str = ""):
+    if error_code:
+        try:
+            from . import auth_log as _al
+            _al.record(error_code, email, status=status)
+        except Exception:
+            pass
     return render_template(
         "auth/signup.html",
         oauth_runtime=_oauth_diag(),
@@ -787,6 +801,11 @@ def login_post():
                 email_verified=bool(acct.get("email_verified")))
     role = "admin" if (acct.get("role") == "admin" or _is_admin_email(email)) else (acct.get("role") or "seller")
     remember = str(request.form.get("remember", "")).lower() in ("1", "on", "true", "yes")
+    # 감독 12-09 아침 5c: 아이폰 앱 안에서는 「자동 로그인」을 켠 것으로 본다(소셜 로그인의 앱 길 `/auth/app/exchange`와 같게).
+    #   체크 상자 기본값이 꺼짐(공용 PC 보호)이라 앱에서 이메일로 로그인하면 세션 쿠키가 「브라우저 세션」짜리였고,
+    #   앱을 완전히 닫았다 열면 웹뷰가 그 쿠키를 버려 다시 로그인 화면이 떴다. 폰 앱은 개인 기기다.
+    if "gogabridjapp" in (request.headers.get("User-Agent") or "").lower():
+        remember = True
     establish_session(user, role=role, remember=remember)
     accounts.touch_login(email)
     logger.info("[auth] login ok uid=%s… → %s", uid[:8], next_url)
@@ -1122,6 +1141,11 @@ def forgot():
         return _login_page(status=503, error_code="AUTH-STORE-DOWN", email=email,
                            error=f"계정 저장소에 연결하지 못했어요 — {_why(exc)}")
     if not acct:
+        # 감독 12-09 아침 5a: 소셜로 가입한 이메일이면 「등록되지 않은 이메일」이 아니다 — 비밀번호를 **만드는** 링크를 보낸다.
+        #   링크를 열어 비밀번호를 정하면 같은 사람(user_id)에 이메일 로그인이 붙는다(새 계정을 만들지 않는다).
+        social = _social_provider_for(email)
+        if social:
+            return _forgot_social(email, social)
         return _login_page(status=404, error_code="AUTH-LOGIN-NO-ACCOUNT", email=email,
                            error="등록되지 않은 이메일입니다 — 먼저 가입해 주세요.")
     token = secrets.token_urlsafe(32)
@@ -1147,11 +1171,90 @@ def forgot():
     return _login_page(email=email, notice="재설정 링크를 메일로 보냈어요(1시간 유효).")
 
 
+def _forgot_social(email: str, social: str):
+    """소셜 가입 이메일에 「비밀번호 만들기」 메일을 보낸다(감독 12-09 아침 5a). 못 보내면 못 보냈다고 한다."""
+    from . import pw_link
+    try:
+        token = pw_link.start(email)
+    except Exception as exc:                                       # noqa: BLE001
+        logger.warning("[auth] 비밀번호 만들기 토큰 저장 실패: %s", type(exc).__name__)
+        return _login_page(status=503, error_code="AUTH-STORE-DOWN", email=email,
+                           error=f"계정 저장소에 연결하지 못했어요 — {_why(exc)}")
+    if not token:
+        return _login_page(status=404, error_code="AUTH-LOGIN-NO-ACCOUNT", email=email,
+                           error="등록되지 않은 이메일입니다 — 먼저 가입해 주세요.")
+    try:
+        from src.notifications.email_resend import send_email
+        url = f"{os.getenv('APP_BASE_URL', 'https://kohganepercentiii.com')}/auth/reset?token={token}"
+        sent = send_email(
+            to=email,
+            subject="[고가브릿지] 비밀번호 만들기",
+            html=f"<p>{social}로 가입하신 계정에 비밀번호를 만드는 링크입니다 (1시간 유효).</p>"
+                 f"<p><a href='{url}'>비밀번호 만들기</a></p>"
+                 f"<p>만들고 나면 이 이메일과 비밀번호로도 같은 계정에 로그인할 수 있어요. {social} 로그인은 그대로 됩니다.</p>"
+                 f"<p>요청한 적이 없으면 이 메일을 무시해 주세요 — 아무것도 바뀌지 않습니다.</p>",
+            text=f"비밀번호 만들기(1시간 유효): {url}",
+        )
+    except Exception as exc:
+        logger.warning("[auth] 비밀번호 만들기 메일 예외: %s", exc)
+        sent = False
+    if not sent:
+        return _login_page(status=503, error_code="AUTH-MAIL-OFF", email=email,
+                           error="메일을 보내지 못했어요 — 메일 발송 설정이 꺼져 있거나 거절됐어요. "
+                                 f"그동안은 위의 「{social}로 로그인」을 써 주세요.")
+    return _login_page(email=email, notice=f"{social}로 가입된 계정이에요 — 비밀번호를 만드는 링크를 메일로 보냈어요(1시간 유효). "
+                                           "만들고 나면 이메일로도 로그인할 수 있어요.")
+
+
+def _make_password_for_social(token: str, password: str):
+    """「비밀번호 만들기」 링크 처리 — 살아 있는 링크면 그 사람(user_id)에 비밀번호 로그인을 붙이고 로그인 화면 응답을 돌려준다.
+    그런 링크가 아니면 None(부르는 쪽이 「유효하지 않은 링크」로 답한다). 새 계정은 만들지 않는다 — user_id는 링크에 적힌 그 사람 것."""
+    from . import password_accounts as accounts
+    from . import pw_link
+    try:
+        link = pw_link.take(token)
+    except Exception as exc:                                       # noqa: BLE001
+        logger.warning("[auth] 비밀번호 만들기 링크 읽기 실패: %s", type(exc).__name__)
+        return _login_page(status=503, error_code="AUTH-STORE-DOWN", error=f"계정 저장소에 연결하지 못했어요 — {_why(exc)}")
+    if not link:
+        return None
+    email, uid = str(link.get("email") or ""), str(link.get("user_id") or "")
+    name = ""
+    try:
+        from .identity import profile as _idprof
+        name = str((_idprof(uid) or {}).get("name") or "")
+    except Exception:
+        name = ""
+    try:
+        try:
+            accounts.create(user_id=uid, email=email, password_hash=_hash_password(password), name=name, role="seller",
+                            email_verified=True, source="social-link")       # 메일 링크를 눌렀으니 이메일은 확인된 것
+        except accounts.AccountExists:
+            accounts.update(email, password_hash=_hash_password(password), reset_token="", reset_token_exp="")
+    except Exception as exc:                                       # noqa: BLE001
+        logger.warning("[auth] 비밀번호 만들기 저장 실패: %s", type(exc).__name__)
+        return _login_page(status=503, error_code="AUTH-SIGNUP-SAVE", email=email,
+                           error=f"비밀번호를 저장하지 못했어요 — {_why(exc)} · 메일의 링크를 다시 요청해 주세요.")
+    try:
+        from .identity import register_login
+        register_login("password", email, uid, display_name=name)   # 다음 로그인이 같은 사람으로 풀리게
+    except Exception as exc:                                       # noqa: BLE001
+        logger.warning("[auth] 정체성 등록 실패(계정 행의 user_id로 로그인된다): %s", type(exc).__name__)
+    logger.info("[auth] 소셜 계정에 비밀번호 로그인 붙임 uid=%s…", uid[:8])
+    return _login_page(email=email, notice="비밀번호를 만들었어요 — 이제 이 이메일과 비밀번호로도 로그인할 수 있어요.")
+
+
 @auth_bp.get("/reset")
 def reset():
-    """비밀번호 재설정 페이지."""
+    """비밀번호 재설정 페이지 — 소셜 계정에 비밀번호를 **만드는** 링크도 같은 화면(제목만 다르다)."""
     token = request.args.get("token", "")
-    return render_template("auth/reset.html", token=token)
+    making = False
+    try:
+        from . import pw_link
+        making = bool(token and pw_link.peek(token))
+    except Exception:
+        making = False
+    return render_template("auth/reset.html", token=token, making=making)
 
 
 @auth_bp.post("/reset")
@@ -1172,6 +1275,9 @@ def reset_post():
         return _login_page(status=503, error_code="AUTH-STORE-DOWN",
                            error=f"계정 저장소에 연결하지 못했어요 — {_why(exc)}")
     if not acct:
+        made = _make_password_for_social(token, password)
+        if made is not None:
+            return made
         return _login_page(status=400, error_code="AUTH-RESET-INVALID", error="유효하지 않거나 이미 쓴 링크입니다.")
     exp = acct.get("reset_token_exp") or ""
     try:
