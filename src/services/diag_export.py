@@ -13,8 +13,10 @@
 """
 from __future__ import annotations
 
+import contextlib
 import json
 import logging
+import os
 import random
 import re
 from datetime import datetime, timezone
@@ -948,6 +950,34 @@ _PAGES = {"dash": "/seller/dashboard", "m": "/seller/m", "m-more": "/seller/m?ta
           "cards": "/seller/admin/today-cards.json", "health": "/health"}
 
 
+@contextlib.contextmanager
+def _query_callers(log):
+    """이 스레드가 DB에 갈 때마다 **부른 자리**(파일:함수 넷)를 적는다 — 조회 글자·값은 적지 않는다. `log`가 None이면 아무것도 안 한다."""
+    if log is None:
+        yield
+        return
+    import threading
+    import traceback
+    from src.db import pg as _pg
+    me, orig = threading.get_ident(), _pg._perf_mark
+
+    def _mark(kind, new_conn=True):
+        if threading.get_ident() == me:
+            st = [f for f in traceback.extract_stack()[:-1] if "/src/" in f.filename and not f.filename.endswith("db/pg.py")]
+            log.append(" < ".join(f"{os.path.basename(f.filename)[:-3]}:{f.name}" for f in st[-4:][::-1])[:200])
+        return orig(kind, new_conn)
+    _pg._perf_mark = _mark
+    try:
+        yield
+    finally:
+        _pg._perf_mark = orig
+
+
+def _tally(log) -> list:
+    import collections
+    return [f"{n}× {k}" for k, n in collections.Counter(log).most_common(40)]
+
+
 def _pagetime(arg: str) -> Dict:
     """감독 12-09 아침 1~3 — 화면을 **서버 안에서** 열어 걸린 시간과 구간(Server-Timing)을 잰다(GET만 · 읽기 화면만).
     `누구|화면,화면…[|반복]` — 누구 = `admin`(관리자) · `u-<계정 앞 6자>`(그 계정 · 관리자 아님) · `anon`(로그인 없음).
@@ -959,6 +989,7 @@ def _pagetime(arg: str) -> Dict:
     who = parts[0] or "admin"
     names = [n for n in (parts[1] if len(parts) > 1 else "dash,m").split(",") if n]
     reps = max(1, min(5, int(parts[2]) if len(parts) > 2 and parts[2].isdigit() else 2))
+    trace = len(parts) > 3 and parts[3] == "q"                      # `…|q` = DB 조회를 **부른 자리**(파일:함수)까지 — 조회 글자·값은 싣지 않는다
     out: Dict[str, Any] = {"who": who if who in ("admin", "anon") else "user", "reps": reps, "pages": {}}
     sess: Dict[str, str] = {}
     if who == "admin":
@@ -989,6 +1020,7 @@ def _pagetime(arg: str) -> Dict:
         except Exception:                                          # noqa: BLE001 — 이메일을 못 채워도 화면은 그려진다
             sess["user_email"] = ""
     from src.order_webhook import app
+    from src.services import perf_log as _PLh
     for name in names[:8]:
         if name.startswith(("fn-today-", "fn-todayold-")):
             # `fn-todayold-` = 읽기 묶음 없이(12-09 전 방식 — 칸마다 따로 읽기) · `fn-today-` = 지금 방식(한 번에 읽기). 같은 배포에서 전후를 잰다.
@@ -1011,15 +1043,19 @@ def _pagetime(arg: str) -> Dict:
             continue
         runs = []
         for _ in range(reps):
+            qlog: list = []
             c = app.test_client()
             if sess:
                 with c.session_transaction() as s:
                     s.update(sess)
             t0 = _t.perf_counter()
             try:
-                r = c.get(path, headers={"Accept": "text/html", "User-Agent": "Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) kgp-pagetime"})
+                with _query_callers(qlog if trace else None):
+                    r = c.get(path, headers={"Accept": "text/html", "User-Agent": "Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) kgp-pagetime"})
                 runs.append({"ms": round((_t.perf_counter() - t0) * 1000, 1), "status": r.status_code, "bytes": len(r.get_data() or b""),
                              "server_timing": str(r.headers.get("Server-Timing") or "")[:600],
+                             **({"hosts": _PLh.last_hosts(path.split("?")[0])} if _PLh.last_hosts(path.split("?")[0]) else {}),
+                             **({"queries": _tally(qlog)} if trace else {}),
                              **({"to": str(r.headers.get("Location") or "").split("?")[0][:80]} if r.status_code in (301, 302, 303) else {})})
             except Exception as exc:                               # noqa: BLE001
                 runs.append({"ms": round((_t.perf_counter() - t0) * 1000, 1), "error": f"{type(exc).__name__}: {str(exc)[:160]}"})
