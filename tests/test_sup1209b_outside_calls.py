@@ -239,9 +239,66 @@ def test_pagetime_can_list_who_called_the_db_without_query_text(monkeypatch):
         pg._perf_mark("db_read")                                   # 이 스레드의 조회 = 부른 자리가 적힌다
     assert len(log) == 1 and "test_" not in log[0] and "SELECT" not in log[0].upper()
     assert pg._perf_mark is orig                                   # 끝나면 원래대로
+    from src.utils import perf
+    orig_ext, log2 = perf.perf_note_external, []
+    with DX._query_callers(log2):
+        perf.perf_note_external("sheets.googleapis.com", 400.0)    # 바깥 호출 = 호스트와 부른 자리(주소·쿼리 없음)
+    assert len(log2) == 1 and log2[0].startswith("HTTP sheets.googleapis.com ← ") and "?" not in log2[0]
+    assert perf.perf_note_external is orig_ext
     with DX._query_callers(None):
         assert pg._perf_mark is orig                               # 켜지 않으면 손대지 않는다
     assert DX._tally(["a", "b", "a"]) == ["2× a", "1× b"]
     out = DX.build("pagetime", "admin|m|1|q")
     assert out["pages"]["m"][0]["status"] == 200 and isinstance(out["pages"]["m"][0]["queries"], list)
     assert "queries" not in DX.build("pagetime", "admin|m|1")["pages"]["m"][0]
+
+
+# ── 대시보드: 마켓 상품 현황(catalog 시트) ──────────────────────────────────
+
+class _Adapter:
+    reads = 0
+    source = "sheets"
+
+    def __init__(self, sheet_id=None):
+        self.sheet_id = "sheet-1"
+
+    def fetch_all(self):
+        from src.seller_console.market_status import AllMarketStatus
+        type(self).reads += 1
+        return AllMarketStatus(summaries=[], items=[], source=type(self).source)
+
+    def _mock_fallback(self, reason=""):
+        from src.seller_console.market_status import AllMarketStatus
+        return AllMarketStatus(summaries=[], items=[], source="mock")
+
+
+def test_market_status_widget_reads_the_catalog_sheet_once_not_per_dashboard(monkeypatch):
+    """운영 실측(#1127 뒤 · 심사 계정): 대시보드 3.2초 중 시트 4번 2.0초 = 이 위젯. 서비스의 5분 캐시는 인스턴스 안이라 화면마다 헛돌았다."""
+    from src.seller_console import market_status_service as MS, widgets as W
+    monkeypatch.setattr(MS, "MarketStatusSheetsAdapter", _Adapter)
+    _Adapter.reads, _Adapter.source = 0, "sheets"
+    for _ in range(4):
+        assert W.build_market_status_widget()["type"] == "market_status"
+    assert _Adapter.reads == 1
+
+
+def test_market_status_fallback_is_not_remembered_and_not_retried_per_page(monkeypatch):
+    from src.seller_console import market_status_service as MS, widgets as W
+    from src.utils import swr
+    monkeypatch.setattr(MS, "MarketStatusSheetsAdapter", _Adapter)
+    _Adapter.reads, _Adapter.source = 0, "mock"                    # 시트 읽기 실패·빈 시트 = 폴백
+    assert W.market_status_view().source == "mock" and W.market_status_view().source == "mock"
+    assert swr.peek(W.MARKET_STATUS_KEY) is None and _Adapter.reads == 1      # 폴백은 기억하지 않는다 · 30초 안엔 다시 안 기다린다
+    swr.drop(W.MARKET_STATUS_KEY)
+    _Adapter.source = "sheets"
+    assert W.market_status_view().source == "sheets" and swr.peek(W.MARKET_STATUS_KEY) is not None
+
+
+def test_writing_the_catalog_sheet_forgets_the_view():
+    from src.seller_console import market_status_sheets as S, widgets as W
+    from src.utils import swr
+    swr.get(W.MARKET_STATUS_KEY, lambda: "옛값", ttl=60)
+    S.MarketStatusSheetsAdapter(sheet_id="").bulk_upsert([])
+    assert swr.peek(W.MARKET_STATUS_KEY) is None
+    from tests._ast_probe import calls_in
+    assert "_forget_view" in calls_in(S.MarketStatusSheetsAdapter.upsert_item)

@@ -56,3 +56,42 @@ def test_pagetime_can_open_pages_at_the_same_moment(monkeypatch):
     assert all(v.get("status") == 200 for v in tg["pages"].values()), tg
     assert "together" not in DX.build("pagetime", "admin|m|1")
     assert "owner-1" not in str(out)
+
+
+def test_relist_screen_reads_state_in_one_bundle_and_never_twice(monkeypatch):
+    """감독 12-09 아침 3 — 판매 재개 화면(GET): 운영 실측 DB 12~14번(같은 칸을 2~3번씩) → 미리 읽기 한 번."""
+    os.environ["SELLER_CONSOLE_AUTH"] = "0"
+    from src.db import image_translate_queue_pg as st
+    from src.services import today_card as TC
+    import src.seller_console.views as V
+    st.reset_for_tests()
+    singles, manys = [], []
+    real1, realn = st._fetch_text, st._fetch_many_text
+    monkeypatch.setattr(st, "_fetch_text", lambda k: (singles.append(k) or real1(k)))
+    monkeypatch.setattr(st, "_fetch_many_text", lambda ks: (manys.append(list(ks)) or realn(ks)))
+    monkeypatch.setattr(V, "_is_admin_user", lambda: True)
+    monkeypatch.setattr(TC, "refresh_async", lambda stores: False)
+    from src.order_webhook import app
+    c = app.test_client()
+    with c.session_transaction() as s:
+        s["user_role"] = "admin"; s["user_id"] = "u1"
+    r = c.get("/seller/admin/smartstore-relist?store=chezgoga", headers={"Accept": "text/html"})
+    assert r.status_code == 200
+    assert len(manys) == 1 and "smartstore_relist:plan:chezgoga" in manys[0]      # 화면 처음에 한 번
+    assert len(singles) == len(set(singles)), sorted(singles)                     # 미리 읽지 못한 칸도 두 번 읽지는 않는다
+    assert [k for k in singles if k in set(manys[0])] == []
+    st.reset_for_tests()
+
+
+def test_relist_post_is_not_wrapped_and_non_admin_is_still_refused(monkeypatch):
+    os.environ["SELLER_CONSOLE_AUTH"] = "0"
+    from src.db import image_translate_queue_pg as st
+    import src.seller_console.views as V
+    manys = []
+    realn = st._fetch_many_text
+    monkeypatch.setattr(st, "_fetch_many_text", lambda ks: (manys.append(list(ks)) or realn(ks)))
+    monkeypatch.setattr(V, "_is_admin_user", lambda: False)
+    from src.order_webhook import app
+    c = app.test_client()
+    assert c.get("/seller/admin/smartstore-relist?store=chezgoga").status_code == 403 and manys == []      # 관리자가 아니면 읽지도 않는다
+    assert c.post("/seller/admin/smartstore-relist", json={"action": "stop", "store": "chezgoga"}).status_code == 403 and manys == []

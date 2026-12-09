@@ -5447,6 +5447,26 @@ def admin_taobao_reenrich():
 
 @bp.route("/admin/smartstore-relist", methods=["GET", "POST"])
 def admin_smartstore_relist():
+    """감독 12-09 아침 3 — 화면(GET)은 상태 칸을 **한 묶음으로** 읽는다.
+    운영 실측(#1127 뒤): 2.0~3.0초 중 DB 1.5초 · 12~14번 — `screen_data` 밖에서 같은 칸을 2~3번씩 따로 읽었다(인증 필요 3 · 통관 보류 3 · 목록 2 · 뺀 줄 2).
+    마지막 값을 보여 주는 식으로 바꾸지 않은 이유: 여기는 오너가 **누르는 화면**이라 묵은 숫자를 보이면 안 된다 — 읽는 횟수만 줄인다."""
+    if request.method != "GET":
+        return _admin_smartstore_relist()
+    from src.db import image_translate_queue_pg as _stq
+    keys: list = []
+    try:
+        from src.services import owner_today as _OT
+        from src.seller_console import smartstore_routing as _R
+        _store = str(request.values.get("store") or "chezgoga")
+        if _store in _R.STORES and _is_admin_user():
+            keys = _OT.state_keys(_store)
+    except Exception as exc:                                       # noqa: BLE001 — 못 모으면 칸마다 한 번씩 읽는다(그래도 겹쳐 읽지는 않는다)
+        logger.debug("[판매 재개] 상태 칸 이름 모으기 실패: %s", exc)
+    with _stq.read_scope(prefetch=keys):
+        return _admin_smartstore_relist()
+
+
+def _admin_smartstore_relist():
     """오너 11-26 11:58 「셰고가 다시 켜라」 — 판매중지 전수 → 켤 것/뺄 것(사유) → 「N건 판매 재개」(오너 탭 · 두 번 확인).
     GET = 화면(`?raw=1` JSON · `?csv=1` 내려받기 · `?progress=1` 진행) · POST `{action: build|run|stop}`. 관리자만.
     목록 만들기는 읽기만(네이버 조회·사진 크기) · 실행은 `RUN_STORES`(셰고가)만 · 가격은 표시만."""

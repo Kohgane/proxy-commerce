@@ -370,4 +370,4 @@ def test_sstoday_diag_reads_same_screen_data_as_view(monkeypatch):
     assert out["steps"][0]["n"] == 3 and "extra" not in out["steps"][0]
     import src.seller_console.views as V
     from tests._ast_probe import calls_in
-    assert "_OT.screen_data" in calls_in(V.admin_smartstore_relist)                # 화면도 같은 함수(두 곳에서 따로 세지 않음)
+    assert "_OT.screen_data" in calls_in(V._admin_smartstore_relist)                # 화면도 같은 함수(두 곳에서 따로 세지 않음)

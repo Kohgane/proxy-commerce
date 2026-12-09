@@ -966,11 +966,23 @@ def _query_callers(log):
             st = [f for f in traceback.extract_stack()[:-1] if "/src/" in f.filename and not f.filename.endswith("db/pg.py")]
             log.append(" < ".join(f"{os.path.basename(f.filename)[:-3]}:{f.name}" for f in st[-4:][::-1])[:200])
         return orig(kind, new_conn)
+    #   바깥 호출(HTTP)도 같은 식으로 — **어느 호스트로, 어디서 불렀나**(주소·쿼리·본문은 적지 않는다).
+    #   12-09: 관리자 주문 화면에만 시트 호출 3번(1.1초)이 남았는데 로컬에선 재현되지 않아 부른 자리를 운영에서 읽어야 했다.
+    from src.utils import perf as _perf
+    orig_ext = _perf.perf_note_external
+
+    def _ext(host, ms):
+        if threading.get_ident() == me:
+            st = [f for f in traceback.extract_stack()[:-1] if "/src/" in f.filename and not f.filename.endswith("utils/perf.py")]
+            log.append(("HTTP " + str(host)[:50] + " ← " + " < ".join(f"{os.path.basename(f.filename)[:-3]}:{f.name}" for f in st[-4:][::-1]))[:240])
+        return orig_ext(host, ms)
     _pg._perf_mark = _mark
+    _perf.perf_note_external = _ext
     try:
         yield
     finally:
         _pg._perf_mark = orig
+        _perf.perf_note_external = orig_ext
 
 
 def _tally(log) -> list:
