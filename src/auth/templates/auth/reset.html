@@ -2,14 +2,15 @@
 <html lang="ko">
 <head>
   {% include "auth/_auth_head.html" %}
-  <title>비밀번호 재설정 — 고가브릿지</title>
+  <title>{{ '비밀번호 만들기' if making else '비밀번호 재설정' }} — 고가브릿지</title>
 </head>
 {% import "auth/_auth_macros.html" as am %}
 <body class="auth-page">
 <div class="auth-card">
   <div class="card auth-panel border-0">
     <div class="card-body p-4">
-      {{ am.brand('비밀번호 재설정') }}
+      {{ am.brand('비밀번호 만들기' if making else '비밀번호 재설정') }}
+      {% if making %}<p class="small opacity-75" data-role="reset-making">소셜로 가입하신 계정에 비밀번호를 붙입니다. 만들고 나면 이메일과 비밀번호로도 같은 계정에 로그인할 수 있어요.</p>{% endif %}
 
       {% with messages = get_flashed_messages(with_categories=true) %}
         {% for cat, msg in messages %}
@@ -27,7 +28,7 @@
           <label class="form-label small" for="reset-confirm">비밀번호 확인</label>
           <input id="reset-confirm" type="password" name="confirm" class="form-control" required minlength="8" autocomplete="new-password">
         </div>
-        <button type="submit" class="btn btn-primary w-100">비밀번호 변경</button>
+        <button type="submit" class="btn btn-primary w-100">{{ '비밀번호 만들기' if making else '비밀번호 변경' }}</button>
       </form>
       <div class="auth-foot text-center mt-3 small">
         <a href="/auth/login" class="text-decoration-none">← 로그인으로 돌아가기</a>
