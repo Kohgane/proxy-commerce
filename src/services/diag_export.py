@@ -1004,6 +1004,7 @@ def _proc_note() -> Dict:
         from src.utils import swr as _swr
         out["swr_ages"] = _swr.ages()
         out["swr_stats"] = dict(_swr.STATS)
+        out["swr_errors"] = _swr.errors()                          # 열쇠 → 마지막 읽기 실패(종류: 글) — 왜 기억되지 않는지
     except Exception as exc:                                       # noqa: BLE001
         out["swr_error"] = type(exc).__name__
     try:
@@ -1126,7 +1127,7 @@ def _pagetime(arg: str) -> Dict:
         for th in ths:
             th.join(60)
         out["together"] = {"n": len(paths), "wall_ms": round((_t.perf_counter() - t_all) * 1000, 1), "pages": res}
-    out["proc_after"] = {k: v for k, v in _proc_note().items() if k in ("swr_ages", "swr_stats")}
+    out["proc_after"] = {k: v for k, v in _proc_note().items() if k in ("swr_ages", "swr_stats", "swr_errors")}
     return out
 
 

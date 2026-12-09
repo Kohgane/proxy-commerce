@@ -277,6 +277,7 @@ class MarketStatusSheetsAdapter:
 
     def _mock_fallback(self, reason: str = "") -> AllMarketStatus:
         """Phase 122 mock 데이터 재사용 (시트 비었거나 권한 깨질 때 폴백)."""
+        self.last_fallback_reason = str(reason or "")          # 12-09: 「빈 시트」(읽기는 됐다)와 「읽기 실패」를 부르는 쪽이 가를 수 있게
         if reason:
             logger.debug("mock_fallback 사유: %s", reason)
         return AllMarketStatus(

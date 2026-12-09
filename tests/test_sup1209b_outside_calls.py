@@ -350,7 +350,9 @@ def test_order_screen_catalog_lookup_reads_the_sheet_once_across_orders(monkeypa
     from src.orders import catalog_lookup as CL
     reads = []
     monkeypatch.setenv("GOOGLE_SHEET_ID", "sheet-1")
-    monkeypatch.setattr(CL, "_read_sheet", lambda sid, ws: reads.append((sid, ws)) or [{"sku": "A-1", "src_url": "https://shop.example/a"}])
+    _rows = lambda sid, ws: reads.append((sid, ws)) or [{"sku": "A-1", "src_url": "https://shop.example/a"}]      # noqa: E731
+    monkeypatch.setattr(CL, "_read_sheet", _rows)                  # 주문 처리 길(원본)
+    monkeypatch.setattr(CL, "_read_sheet_view", _rows)             # 화면용(머리줄이 겹쳐도 읽는 길)
     for _ in range(5):                                             # 주문 다섯 줄 = 객체 다섯 개
         assert CL.CatalogLookup(for_view=True).lookup_by_sku("A-1")["src_url"] == "https://shop.example/a"
     assert reads == [("sheet-1", "catalog")]
@@ -378,4 +380,104 @@ def test_pagetime_says_which_process_ran_and_how_old_the_remembered_values_are(m
     p = out["proc"]
     assert p["pid"] > 0 and p["module_age_sec"] >= 0 and "billing:all" in p["swr_ages"] and p["swr_ages"]["billing:all"] >= 0
     assert "PLANMARK" not in str(out) and "seller-XYZ" not in str(out)      # 값·계정은 싣지 않는다(열쇠 이름과 나이만)
-    assert set(out["proc_after"]) == {"swr_ages", "swr_stats"}
+    assert set(out["proc_after"]) == {"swr_ages", "swr_stats", "swr_errors"} and p["swr_errors"] == {}
+
+
+# ── 실패한 화면용 읽기는 다시 그 자리에서 기다리지 않는다 ───────────────────
+
+def test_fail_behind_never_waits_again_and_recovers_from_the_background(monkeypatch):
+    """12-09 운영(#1129 뒤): 소싱처 수·마켓 상품 현황 읽기가 매번 실패·빈 시트로 끝나 기억되지 않았다 —
+    30초 안에 다시 열 때만 빨랐고, 그 뒤로는 열 때마다 시트 8번(4.7초)을 다시 기다렸다."""
+    from src.utils import swr
+    spawned, n = [], []
+    monkeypatch.setattr(swr, "_spawn", lambda key, loader: spawned.append((key, loader)))
+    state = {"ok": False}
+
+    def load():
+        n.append(1)
+        if not state["ok"]:
+            raise RuntimeError("시트 죽음")
+        return 7
+    with pytest.raises(RuntimeError):
+        swr.get("k", load, fail_ttl=0, fail_behind=True)           # 처음 한 번만 그 자리에서(부팅 때 미리 읽기가 맡는다)
+    assert swr.errors() == {"k": "RuntimeError: 시트 죽음"}
+    for _ in range(3):
+        with pytest.raises(swr.RecentFailure):
+            swr.get("k", load, fail_ttl=0, fail_behind=True)       # 실패 창이 지나도 기다리지 않는다 — 뒤에서 한 번만 다시 읽는다
+    assert n == [1] and len(spawned) == 1
+    state["ok"] = True
+    swr._work(*spawned[0])
+    assert swr.get("k", load, fail_ttl=0, fail_behind=True) == 7 and swr.errors() == {}
+    # 기본값(fail_behind=False)은 예전 그대로: 실패 창이 지나면 그 자리에서 다시 읽는다
+    m = []
+    bad = lambda: m.append(1) or (_ for _ in ()).throw(RuntimeError("x"))     # noqa: E731
+    for _ in range(2):
+        with pytest.raises(RuntimeError):
+            swr.get("k2", bad, fail_ttl=0)
+    assert m == [1, 1]
+
+
+def test_empty_catalog_sheet_is_an_answer_and_is_remembered(monkeypatch):
+    from src.seller_console import market_status_service as MS, widgets as W
+    from src.utils import swr
+
+    class _Empty(_Adapter):
+        def fetch_all(self):
+            type(self).reads += 1
+            self.last_fallback_reason = W.EMPTY_SHEET              # 읽기는 됐고 줄이 없다
+            return self._mock_fallback()
+    monkeypatch.setattr(MS, "MarketStatusSheetsAdapter", _Empty)
+    _Empty.reads = 0
+    for _ in range(4):
+        assert W.market_status_view().source == "mock"
+    assert _Empty.reads == 1 and swr.peek(W.MARKET_STATUS_KEY) is not None
+    assert W.warm_market_status() is True
+
+
+def test_real_adapter_tells_empty_from_failure(monkeypatch):
+    from src.seller_console import market_status_sheets as S, widgets as W
+    import src.utils.sheets as SH
+    a = S.MarketStatusSheetsAdapter(sheet_id="sheet-1")
+    monkeypatch.setattr(SH, "open_sheet_object", lambda sid: object())
+    monkeypatch.setattr(SH, "get_or_create_worksheet", lambda sh, name, headers=None: object())
+    monkeypatch.setattr(SH, "get_all_records_safe", lambda ws, expected_headers=None: [])
+    assert a.fetch_all().source == "mock" and a.last_fallback_reason == W.EMPTY_SHEET
+    monkeypatch.setattr(SH, "open_sheet_object", lambda sid: (_ for _ in ()).throw(RuntimeError("403")))
+    assert a.fetch_all().source == "mock" and a.last_fallback_reason == "403"
+
+
+def test_source_count_survives_a_broken_header_row(monkeypatch):
+    from src.seller_console import my_sources_store as M
+
+    class _Dup:
+        def get_all_records(self, **k):
+            raise ValueError("the header row in the worksheet is not unique")
+
+        def get_all_values(self):
+            return [["domain", "label", "label"], ["a.com", "A", ""], ["", "", ""], ["b.com", "B", ""]]
+    monkeypatch.setattr(M, "_SHEET_ID", "sheet-1")
+    monkeypatch.setattr(M, "_sheet", lambda: _Dup())
+    assert M.count_view() == 2
+
+
+def test_view_reads_do_not_wait_again_after_a_failure(monkeypatch):
+    from src.seller_console import billing_store as B, my_sources_store as M
+    from src.orders import catalog_lookup as CL
+    from src.utils import swr
+    spawned = []
+    monkeypatch.setattr(swr, "_spawn", lambda key, loader: spawned.append(key))
+    monkeypatch.setattr(B, "VIEW_TTL", 0.0)
+    monkeypatch.setattr(B, "_SHEET_ID", "sheet-1")
+    tries = []
+    monkeypatch.setattr(B, "_get_worksheet", lambda: tries.append("b") or (_ for _ in ()).throw(RuntimeError("429")))
+    for _ in range(3):
+        assert B.get_account_view("u1") == {"plan": "free", "token_balance": 0}
+    assert tries == ["b"] and spawned.count(B.VIEW_KEY) == 1        # 처음 한 번만 그 자리에서 · 그 뒤로는 뒤에서
+    monkeypatch.setenv("GOOGLE_SHEET_ID", "sheet-1")
+    monkeypatch.setattr(CL, "VIEW_TTL", 0.0)
+    reads = []
+    monkeypatch.setattr(CL, "_read_sheet_view", lambda sid, ws: reads.append(1) or (_ for _ in ()).throw(RuntimeError("header")))
+    import src.seller_console.views as V
+    for _ in range(3):
+        assert V._order_source_info({"items": [{"sku": "A-1", "title": "t", "qty": 1}]})["source_url"] == ""      # 예전처럼 「원본 미연결」
+    assert reads == [1]

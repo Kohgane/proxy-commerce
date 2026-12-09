@@ -28,6 +28,7 @@ _LOCK = threading.Lock()
 _VAL: Dict[str, Tuple[float, Any]] = {}
 _BUSY: Dict[str, bool] = {}
 _FAIL: Dict[str, float] = {}
+_ERR: Dict[str, str] = {}
 STATS = {"hit": 0, "stale": 0, "load": 0, "bg": 0, "bg_fail": 0, "fail_fast": 0}
 
 
@@ -35,7 +36,11 @@ class RecentFailure(RuntimeError):
     """방금 읽기에 실패했다 — 잠시 다시 부르지 않는다."""
 
 
-def get(key: str, loader: Callable[[], Any], *, ttl: float = 60.0, background: bool = True, fail_ttl: float = 30.0) -> Any:
+def get(key: str, loader: Callable[[], Any], *, ttl: float = 60.0, background: bool = True, fail_ttl: float = 30.0,
+        fail_behind: bool = False) -> Any:
+    """`fail_behind=True`(화면용 값): 한 번 실패한 열쇠는 **다시는 그 자리에서 읽지 않는다** — `fail_ttl` 안에는 바로 실패를 올리고,
+    지난 뒤에는 뒤에서 다시 읽기를 걸어 두고 역시 바로 실패를 올린다(부르는 쪽 폴백). 읽히면 그다음부터 값이 나온다.
+    12-09 운영: 소싱처 수·마켓 상품 현황 읽기가 매번 실패(또는 빈 시트)로 끝나 기억되지 않아, 대시보드가 열 때마다 4~5초를 다시 기다렸다."""
     now = time.time()
     with _LOCK:
         hit = _VAL.get(key)
@@ -49,19 +54,26 @@ def get(key: str, loader: Callable[[], Any], *, ttl: float = 60.0, background: b
             STATS["stale"] += 1
             _refresh_async(key, loader)
             return val
-    if hit is None and failed_at is not None and now - failed_at < fail_ttl:
-        STATS["fail_fast"] += 1
-        raise RecentFailure(key[:40])
+    if hit is None and failed_at is not None:
+        if now - failed_at < fail_ttl:
+            STATS["fail_fast"] += 1
+            raise RecentFailure(key[:40])
+        if fail_behind:
+            STATS["fail_fast"] += 1
+            _refresh_async(key, loader)
+            raise RecentFailure(key[:40])
     STATS["load"] += 1
     try:
         val = loader()
-    except Exception:
+    except Exception as exc:
         with _LOCK:
             _FAIL[key] = time.time()
+            _ERR[key] = f"{type(exc).__name__}: {str(exc)[:120]}"
         raise
     with _LOCK:
         _VAL[key] = (time.time(), val)
         _FAIL.pop(key, None)
+        _ERR.pop(key, None)
     return val
 
 
@@ -85,9 +97,14 @@ def _work(key: str, loader: Callable[[], Any]) -> None:
         val = loader()
         with _LOCK:
             _VAL[key] = (time.time(), val)
+            _FAIL.pop(key, None)
+            _ERR.pop(key, None)
         STATS["bg"] += 1
     except Exception as exc:                                       # noqa: BLE001 — 실패는 묵은 값을 그대로 둔다
         STATS["bg_fail"] += 1
+        with _LOCK:
+            _FAIL[key] = time.time()
+            _ERR[key] = f"{type(exc).__name__}: {str(exc)[:120]}"
         logger.warning("[기억 갱신] %s 실패: %s", key[:40], type(exc).__name__)
     finally:
         with _LOCK:
@@ -99,6 +116,12 @@ def ages() -> Dict[str, int]:
     now = time.time()
     with _LOCK:
         return {k: int(now - at) for k, (at, _v) in _VAL.items()}
+
+
+def errors() -> Dict[str, str]:
+    """열쇠 → 마지막 읽기 실패(종류: 글 120자) — 진단용. 읽히면 지워진다."""
+    with _LOCK:
+        return dict(_ERR)
 
 
 def peek(key: str):
@@ -113,6 +136,7 @@ def drop(key: str = "", *, prefix: str = "") -> None:
         if key:
             _VAL.pop(key, None)
             _FAIL.pop(key, None)
+            _ERR.pop(key, None)
         if prefix:
             for k in [k for k in list(_VAL) + list(_FAIL) if k.startswith(prefix)]:
                 _VAL.pop(k, None)
@@ -124,3 +148,4 @@ def clear() -> None:
         _VAL.clear()
         _BUSY.clear()
         _FAIL.clear()
+        _ERR.clear()

@@ -73,6 +73,8 @@ def build_collect_queue_widget() -> Dict[str, Any]:
 
 
 MARKET_STATUS_KEY = "market_status:all"
+#: 어댑터가 「읽었는데 줄이 없다」고 남기는 사유(`market_status_sheets.fetch_all`)
+EMPTY_SHEET = "시트 비어있음"
 
 
 class _NotFromSheet(Exception):
@@ -97,12 +99,16 @@ def market_status_view():
     from src.utils import swr
 
     def _load():
-        r = MarketStatusService().get_all()
+        one = MarketStatusService()
+        r = one.get_all()
         if getattr(r, "source", "") != "sheets":
+            #   「시트 비어있음」 = 읽기는 됐고 줄이 없다 — 이것도 **답**이다(기억한다). 운영 12-09: 이 답을 기억하지 않아 대시보드가 열 때마다 시트를 다시 읽었다.
+            if getattr(one.sheets_adapter, "last_fallback_reason", "") == EMPTY_SHEET:
+                return r
             raise _NotFromSheet(r)
         return r
     try:
-        return swr.get(MARKET_STATUS_KEY, _load, ttl=300.0)
+        return swr.get(MARKET_STATUS_KEY, _load, ttl=300.0, fail_ttl=300.0, fail_behind=True)
     except _NotFromSheet as nf:
         return nf.result
     except swr.RecentFailure:
@@ -111,7 +117,9 @@ def market_status_view():
 
 def warm_market_status() -> bool:
     """서버가 뜰 때 뒤에서 한 번 — 마켓 상품 현황(catalog 시트)을 미리 읽어 둔다. 시트에서 읽었으면 True."""
-    return getattr(market_status_view(), "source", "") == "sheets"
+    market_status_view()
+    from src.utils import swr
+    return swr.peek(MARKET_STATUS_KEY) is not None
 
 
 def build_market_status_widget() -> Dict[str, Any]:
