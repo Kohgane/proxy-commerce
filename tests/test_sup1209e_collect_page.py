@@ -193,3 +193,49 @@ def test_during_bg_opens_pages_while_the_read_core_runs_and_saves_nothing(monkey
     assert [s["host"] for s in out["bg"]["steps"]] == ["one.example", "two.example"]
     assert all(s["read"] and s["images"] == 2 for s in out["bg"]["steps"]) and out["bg"]["still_running"] is False
     assert out["summary"]["m"]["during"]["n"] == len(out["during"]["m"])
+
+
+# ── 요청 표본(RSS 한 줄): 열 번째 요청마다 응답을 1초 붙잡던 DB 쓰기를 응답 길 밖으로 ─────────
+
+def _probe_setup(monkeypatch, OW, async_on):
+    import threading
+    import time
+    monkeypatch.setattr(OW, "_REQ_PROBE_EVERY", 3)
+    monkeypatch.setattr(OW, "_REQ_PROBE_FLUSH_N", 2)
+    monkeypatch.setattr(OW, "_REQ_PROBE", {"pending": 0, "flushed_at": time.monotonic(), "lock": threading.Lock()})
+    monkeypatch.setattr(OW, "_REQ_PROBE_ASYNC", async_on)
+    spawned, recorded = [], []
+    monkeypatch.setattr(OW, "_req_probe_spawn", lambda fn: spawned.append(fn))
+    monkeypatch.setattr(OW, "_req_probe_record", lambda ep, st: recorded.append((ep, st)))
+    return spawned, recorded
+
+
+def test_request_sample_is_written_behind_the_response(monkeypatch):
+    """운영(12-10 00:30 KST · 뒤 작업 없음): `/seller/m?tab=more` 10번째 요청 1114.9ms — 서버 구간 합 143.97ms · 응답 뒤 훅에서
+    `state_incr` + `record_tick`(DB 쓰기 둘)."""
+    import src.order_webhook as OW
+    spawned, recorded = _probe_setup(monkeypatch, OW, True)
+    c = OW.app.test_client()
+    assert c.get("/auth/login").status_code == 200
+    assert spawned == [] and recorded == []                        # 아직 모을 때가 아니다(메모리에서 세기만)
+    assert c.get("/auth/login").status_code == 200
+    assert len(spawned) == 1 and recorded == []                    # 때가 됐다 — 응답 길에서는 쓰지 않고 뒤로 보낸다
+    spawned[0]()
+    assert len(recorded) == 1 and recorded[0][1] == 200 and recorded[0][0]   # 뒤에서: 엔드포인트 이름 · 상태만
+
+
+def test_request_sample_inline_when_async_is_off(monkeypatch):
+    import src.order_webhook as OW
+    spawned, recorded = _probe_setup(monkeypatch, OW, False)
+    c = OW.app.test_client()
+    c.get("/auth/login")
+    c.get("/auth/login")
+    assert spawned == [] and len(recorded) == 1                    # 테스트·끈 환경은 예전처럼 그 자리에서
+
+
+def test_request_sample_never_breaks_the_response(monkeypatch):
+    import src.order_webhook as OW
+    _probe_setup(monkeypatch, OW, True)
+    monkeypatch.setattr(OW, "_req_probe_spawn", lambda fn: (_ for _ in ()).throw(RuntimeError("스레드 못 띄움")))
+    c = OW.app.test_client()
+    assert [c.get("/auth/login").status_code for _ in range(3)] == [200, 200, 200]
