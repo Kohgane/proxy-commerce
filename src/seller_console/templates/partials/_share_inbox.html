@@ -1,0 +1,43 @@
+{#- 감독 12-09 아침 6 — 앱 공유로 받아 둔 줄: 「담는 중 n건」·「담지 못한 줄(사유)」. 화면을 그릴 때 서버가 세지 않는다 — 뜬 뒤에 읽는다.
+    담기가 끝나면 목록을 한 번 새로 읽어 새 상품을 보인다. 공유 글 원문은 오지 않는다(호스트 이름과 사유만). -#}
+<div class="pc-status pc-status-info mb-3" data-role="share-inbox" role="status" aria-live="polite" hidden>
+  <span data-role="share-inbox-pending"></span>
+  <ul class="list-unstyled mb-0 small" data-role="share-inbox-failed"></ul>
+</div>
+<script>
+(function () {
+  var box = document.querySelector('[data-role="share-inbox"]');
+  if (!box || !window.fetch) return;
+  var pendEl = box.querySelector('[data-role="share-inbox-pending"]'), failEl = box.querySelector('[data-role="share-inbox-failed"]');
+  var hadPending = false, tries = 0;
+  function row(f) {
+    var li = document.createElement('li'), b = document.createElement('button');
+    li.textContent = '담지 못했어요 — ' + (f.host ? f.host + ' · ' : '') + f.error + ' ';
+    b.type = 'button'; b.className = 'btn btn-ghost btn-sm'; b.textContent = '닫기';
+    b.addEventListener('click', function () {
+      fetch('/seller/collect/share/inbox/' + encodeURIComponent(f.id) + '/dismiss', {method: 'POST', credentials: 'same-origin'})
+        .then(function () { li.remove(); if (!failEl.children.length && !pendEl.textContent) box.hidden = true; });
+    });
+    li.appendChild(b); return li;
+  }
+  function paint(j) {
+    var n = (j.pending || []).length;
+    pendEl.textContent = n ? ('공유로 받은 ' + n + '건을 담는 중이에요 — 잠시 뒤 여기 나타나요.') : '';
+    failEl.textContent = '';
+    (j.failed || []).forEach(function (f) { failEl.appendChild(row(f)); });
+    box.hidden = !(n || (j.failed || []).length);
+    if (hadPending && !n) { location.reload(); return; }          /* 담기가 끝났다 — 목록을 새로 읽는다 */
+    hadPending = n > 0;
+    if (n && tries < 60) setTimeout(poll, 4000);
+  }
+  function poll() {
+    tries += 1;
+    fetch('/seller/collect/share/inbox.json', {credentials: 'same-origin', headers: {'Accept': 'application/json'}})
+      .then(function (r) { return r.ok ? r.json() : null; })
+      .then(function (j) { if (j && j.ok) paint(j); })
+      .catch(function () {});
+  }
+  poll();
+  document.addEventListener('visibilitychange', function () { if (!document.hidden) { tries = 0; poll(); } });   /* 공유하고 앱으로 돌아왔을 때 */
+})();
+</script>

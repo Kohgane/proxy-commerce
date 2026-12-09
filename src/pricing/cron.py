@@ -258,6 +258,12 @@ def _run_full_tick(app, limit: int, pilot_chunk: int, tick_budget: float) -> dic
                 result["cp_auto"] = _cpf.tick()
             except Exception as exc:               # noqa: BLE001
                 logger.warning("쿠팡 자동 값 올리기 틱 실패(틱은 계속): %s", exc)
+            # 감독 12-09 아침 6: 앱 공유로 받아 둔 줄 가운데 아직 못 담은 것(서버가 다시 떠서 스레드가 사라진 줄)을 이어서 담는다
+            try:
+                from src.services import share_inbox as _si
+                result["share_inbox"] = _si.sweep()
+            except Exception as exc:               # noqa: BLE001 — 이어 담기 실패가 번역 틱을 막지 않는다
+                logger.warning("공유 받은 줄 이어 담기 실패(틱은 계속): %s", exc)
             # Y11X(오너 2026-10-17): 한 장짜리 일회성 작업(이 장만 다시 다듬기 · 이 장만 OCR 다시 판정) — 줄이 있을 때만.
             try:
                 from src.services import oneshot_ops as _one

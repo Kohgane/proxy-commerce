@@ -17,6 +17,13 @@ _SHARE_HDR = {"Accept": "application/json", "X-KG-Source": "ios-share"}
 _SHARE_FORM = {"text": "【淘宝】https://e.tb.cn/h.abc?tk=x 「상품」", "url": "", "title": "", "src": "ios-share"}
 
 
+@pytest.fixture(autouse=True)
+def _wait_path(monkeypatch):
+    """감독 12-09 아침 6: 앱 공유는 이제 받아 적고 바로 답한다(`test_sup1209_share_fast`가 그 계약).
+    이 파일은 **기다렸다 답하는 길**(스위치를 껐을 때 · 받아 적기에 실패했을 때의 폴백)의 응답 모양 계약이다 — 그 길로 고정한다."""
+    monkeypatch.setenv("SHARE_FAST_ACCEPT", "0")
+
+
 @pytest.fixture
 def app_client(monkeypatch):
     monkeypatch.setenv("SELLER_CONSOLE_AUTH", "0")
