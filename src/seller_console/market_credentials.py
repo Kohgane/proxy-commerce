@@ -873,7 +873,9 @@ def request_isolation_begin():
     오너 마켓 키가 안 보인다. 반환 = 되돌릴 토큰(없으면 None). `request_isolation_end(token)`로 닫는다."""
     try:
         from flask import request
-        if request.path.startswith(_REQ_SKIP):
+        #   감독 12-09 아침 4: `/seller/static/…` 같은 블루프린트 정적 파일도 건너뛴다 — 여기서 세션을 읽으면 응답에
+        #   `Vary: Cookie`가 붙어, 세션 쿠키가 바뀔 때마다 브라우저·앱이 같은 파일을 다시 확인한다(캐시가 헛돈다).
+        if request.path.startswith(_REQ_SKIP) or "/static/" in request.path:
             return None
         ident = _session_identity()
         if not ident or seller_is_shared(ident):
