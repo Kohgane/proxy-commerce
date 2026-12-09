@@ -966,11 +966,23 @@ def _query_callers(log):
             st = [f for f in traceback.extract_stack()[:-1] if "/src/" in f.filename and not f.filename.endswith("db/pg.py")]
             log.append(" < ".join(f"{os.path.basename(f.filename)[:-3]}:{f.name}" for f in st[-4:][::-1])[:200])
         return orig(kind, new_conn)
+    #   바깥 호출(HTTP)도 같은 식으로 — **어느 호스트로, 어디서 불렀나**(주소·쿼리·본문은 적지 않는다).
+    #   12-09: 관리자 주문 화면에만 시트 호출 3번(1.1초)이 남았는데 로컬에선 재현되지 않아 부른 자리를 운영에서 읽어야 했다.
+    from src.utils import perf as _perf
+    orig_ext = _perf.perf_note_external
+
+    def _ext(host, ms):
+        if threading.get_ident() == me:
+            st = [f for f in traceback.extract_stack()[:-1] if "/src/" in f.filename and not f.filename.endswith("utils/perf.py")]
+            log.append(("HTTP " + str(host)[:50] + " ← " + " < ".join(f"{os.path.basename(f.filename)[:-3]}:{f.name}" for f in st[-4:][::-1]))[:240])
+        return orig_ext(host, ms)
     _pg._perf_mark = _mark
+    _perf.perf_note_external = _ext
     try:
         yield
     finally:
         _pg._perf_mark = orig
+        _perf.perf_note_external = orig_ext
 
 
 def _tally(log) -> list:
@@ -980,7 +992,7 @@ def _tally(log) -> list:
 
 def _pagetime(arg: str) -> Dict:
     """감독 12-09 아침 1~3 — 화면을 **서버 안에서** 열어 걸린 시간과 구간(Server-Timing)을 잰다(GET만 · 읽기 화면만).
-    `누구|화면,화면…[|반복]` — 누구 = `admin`(관리자) · `u-<계정 앞 6자>`(그 계정 · 관리자 아님) · `anon`(로그인 없음).
+    `누구|화면,화면…[|반복[|q 또는 c]]` (`q` = DB를 부른 자리 · `c` = 끝에 같은 화면들을 **동시에** 한 번 더) — 누구 = `admin`(관리자) · `u-<계정 앞 6자>`(그 계정 · 관리자 아님) · `anon`(로그인 없음).
     로그인하지 않는다 — 세션 값만 넣어 화면을 그린다(계정의 마지막 로그인 시각 등 아무것도 바뀌지 않는다).
     `fn-today-<스토어>`는 화면이 아니라 `owner_today.screen_data` 한 번의 시간(대시보드가 예전에 요청 안에서 부르던 것).
     결과: 화면마다 `[{ms, status, bytes, server_timing}]` — 계정 식별자·화면 내용은 싣지 않는다."""
@@ -1060,6 +1072,34 @@ def _pagetime(arg: str) -> Dict:
             except Exception as exc:                               # noqa: BLE001
                 runs.append({"ms": round((_t.perf_counter() - t0) * 1000, 1), "error": f"{type(exc).__name__}: {str(exc)[:160]}"})
         out["pages"][name] = runs
+    if len(parts) > 3 and parts[3] == "c":
+        # 감독 12-09 아침 3 — 일꾼 1개에서 **같은 순간** 여러 화면을 열면 얼마나 밀리나. 위에서 하나씩 잰 값과 나란히 본다.
+        import threading
+        paths = [(n, _PAGES[n]) for n in names[:8] if n in _PAGES]
+        res: Dict[str, Any] = {}
+        gate = threading.Event()
+
+        def _one(n, path):
+            c = app.test_client()
+            if sess:
+                with c.session_transaction() as s_:
+                    s_.update(sess)
+            gate.wait(5)
+            t0 = _t.perf_counter()
+            try:
+                r = c.get(path, headers={"Accept": "text/html", "User-Agent": "Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) kgp-pagetime"})
+                res[n] = {"ms": round((_t.perf_counter() - t0) * 1000, 1), "status": r.status_code,
+                          "server_timing": str(r.headers.get("Server-Timing") or "")[:300]}
+            except Exception as exc:                               # noqa: BLE001
+                res[n] = {"ms": round((_t.perf_counter() - t0) * 1000, 1), "error": f"{type(exc).__name__}: {str(exc)[:120]}"}
+        ths = [threading.Thread(target=_one, args=p, daemon=True) for p in paths]
+        for th in ths:
+            th.start()
+        t_all = _t.perf_counter()
+        gate.set()
+        for th in ths:
+            th.join(60)
+        out["together"] = {"n": len(paths), "wall_ms": round((_t.perf_counter() - t_all) * 1000, 1), "pages": res}
     return out
 
 

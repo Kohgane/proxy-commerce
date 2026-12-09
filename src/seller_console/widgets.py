@@ -72,6 +72,43 @@ def build_collect_queue_widget() -> Dict[str, Any]:
     }
 
 
+MARKET_STATUS_KEY = "market_status:all"
+
+
+class _NotFromSheet(Exception):
+    """시트에서 읽은 값이 아니다(폴백) — 기억하지 않고 이번 화면에만 쓴다."""
+
+    def __init__(self, result):
+        super().__init__("not from sheet")
+        self.result = result
+
+
+def market_status_view():
+    """**보여 주기용** 마켓 상품 현황 — 대시보드가 열릴 때마다 `catalog` 시트를 통째로 읽지 않는다(감독 12-09 아침 1).
+
+    운영 실측(#1127 배포 뒤 · 심사 계정): 대시보드 3.2초 중 구글 시트 4번이 2.0초 — 전부 이 위젯이었다.
+    `MarketStatusService`의 5분 캐시는 **인스턴스 안**에 있는데 위젯이 화면마다 새 인스턴스를 만들어 한 번도 맞지 않았다.
+    시트에서 읽은 값만 기억한다(5분 · 묵으면 뒤에서 갱신). 폴백(시트 없음·읽기 실패·빈 시트)은 기억하지 않는다.
+    시트에 쓰는 길(`upsert_item`·`bulk_upsert`)이 기억을 지운다."""
+    from .market_status_service import MarketStatusService
+    svc = MarketStatusService()
+    if not svc.sheets_adapter.sheet_id:
+        return svc.get_all()
+    from src.utils import swr
+
+    def _load():
+        r = MarketStatusService().get_all()
+        if getattr(r, "source", "") != "sheets":
+            raise _NotFromSheet(r)
+        return r
+    try:
+        return swr.get(MARKET_STATUS_KEY, _load, ttl=300.0)
+    except _NotFromSheet as nf:
+        return nf.result
+    except swr.RecentFailure:
+        return svc.sheets_adapter._mock_fallback(reason="방금 시트 읽기 실패 — 잠시 다시 부르지 않음")
+
+
 def build_market_status_widget() -> Dict[str, Any]:
     """마켓별 상품 상태 위젯 데이터.
 
@@ -79,10 +116,7 @@ def build_market_status_widget() -> Dict[str, Any]:
     서비스 로드 실패 시 data_aggregator mock으로 graceful 폴백.
     """
     try:
-        from .market_status_service import MarketStatusService
-        svc = MarketStatusService()
-        result = svc.get_all()
-        data = result.to_legacy_dict()
+        data = market_status_view().to_legacy_dict()
     except Exception as exc:
         logger.warning("MarketStatusService 로드 실패 (mock 폴백): %s", exc)
         data = _safe_call(get_market_product_status)

@@ -57,6 +57,15 @@ _STATE_NORMALIZE: Dict[str, str] = {
 }
 
 
+def _forget_view() -> None:
+    """시트에 쓰면 화면용 기억(`widgets.MARKET_STATUS_KEY`)을 지운다 — 다음 화면이 새 값을 읽는다."""
+    try:
+        from src.utils import swr
+        swr.drop("market_status:all")
+    except Exception:                                              # noqa: BLE001
+        pass
+
+
 class MarketStatusSheetsAdapter:
     """Google Sheets `catalog` 워크시트 기반 마켓 상태 어댑터.
 
@@ -109,6 +118,7 @@ class MarketStatusSheetsAdapter:
         Returns:
             True: 갱신 성공 / False: 실패
         """
+        _forget_view()
         if not self.sheet_id:
             logger.warning("upsert_item: GOOGLE_SHEET_ID 미설정")
             return False
@@ -140,6 +150,7 @@ class MarketStatusSheetsAdapter:
 
     def bulk_upsert(self, items: List[MarketStatusItem]) -> int:
         """일괄 상태 갱신. 변경된 행 수 반환."""
+        _forget_view()
         count = 0
         for item in items:
             if self.upsert_item(item):
