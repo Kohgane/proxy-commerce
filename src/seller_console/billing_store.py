@@ -120,12 +120,13 @@ def get_account_view(seller_id: Optional[str]) -> dict:
     여기는 기억한 값을 돌려주고(묵으면 뒤에서 갱신), 저장(`_save`)이 그 셀러의 기억을 지운다.
     돈을 깎거나 한도를 재는 자리는 `get_account`(원본)를 그대로 쓴다."""
     sid = str(seller_id or "")
-    if _SHEET_ID:
-        try:
-            from src.utils import swr
-            return dict(swr.get(_view_key(sid), lambda: _sheet_get(sid), ttl=VIEW_TTL))
-        except Exception as exc:
-            logger.warning("billing 조회 실패(인메모리 폴백): %s", exc)
+    if not _SHEET_ID:
+        return get_account(sid)                  # 시트가 없으면(테스트·개발) 기억하지 않는다 — 예전과 같은 길
+    try:
+        from src.utils import swr
+        return dict(swr.get(_view_key(sid), lambda: _sheet_get(sid), ttl=VIEW_TTL))
+    except Exception as exc:
+        logger.warning("billing 조회 실패(인메모리 폴백): %s", exc)
     acc = _in_memory.get(sid) or {}
     return {"plan": acc.get("plan", "free"), "token_balance": max(0, int(acc.get("token_balance", 0)))}
 

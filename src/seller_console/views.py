@@ -1100,8 +1100,8 @@ def _build_dashboard_home_context(widgets: list[dict[str, Any]], dismissed: bool
 
     source_count = 0
     try:
-        from src.seller_console.my_sources_store import count_view as _src_count
-        source_count = _src_count()            # 감독 12-09 아침 1: 화면마다 시트를 읽지 않는다(기억한 수)
+        from src.seller_console import my_sources_store as _mss
+        source_count = _mss.count_view()       # 감독 12-09 아침 1: 화면마다 시트를 읽지 않는다(기억한 수)
     except Exception as exc:
         logger.debug("온보딩 소싱처 수 조회 스킵: %s", exc)
 

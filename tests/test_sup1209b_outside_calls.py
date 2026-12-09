@@ -125,9 +125,10 @@ def test_without_a_sheet_the_view_reads_memory_directly(monkeypatch):
 
 
 def test_every_console_page_header_uses_the_view_not_the_sheet():
-    src = open("src/seller_console/views.py", encoding="utf-8").read()
-    head = src[src.index("def inject_seller_template_flags"):src.index("_cl_banner = None")]
-    assert "billing_store.get_account_view(" in head and "billing_store.get_account(" not in head
+    import src.seller_console.views as V
+    from tests._ast_probe import calls_in
+    called = calls_in(V.inject_seller_template_flags)
+    assert "get_account_view" in called and "get_account" not in called
 
 
 # ── 소싱처 수 · 환율 ────────────────────────────────────────────────────────
@@ -141,16 +142,15 @@ def test_source_count_is_remembered_and_forgotten_on_change(monkeypatch):
     M._count_forget()
     ws.rows.append({"domain": "c.com"})
     assert M.count_view() == 3 and ws.reads == 2
-    src = open("src/seller_console/my_sources_store.py", encoding="utf-8").read()
-    for fn in ("def add_source(", "def remove_source("):
-        body = src[src.index(fn):src.index("\ndef ", src.index(fn) + 5)]
-        assert "_count_forget()" in body, fn
+    from tests._ast_probe import calls_in
+    assert "_count_forget" in calls_in(M.add_source) and "_count_forget" in calls_in(M.remove_source)
 
 
 def test_dashboard_context_does_not_read_the_sources_sheet_directly():
-    src = open("src/seller_console/views.py", encoding="utf-8").read()
-    ctx = src[src.index("def _build_dashboard_home_context"):src.index("def _dash_state_keys")]
-    assert "count_view" in ctx and "len(list_sources())" not in ctx
+    import src.seller_console.views as V
+    from tests._ast_probe import calls_in
+    called = calls_in(V._build_dashboard_home_context)
+    assert "count_view" in called and "list_sources" not in called
 
 
 def test_stale_fx_is_served_at_once_and_fetched_behind(monkeypatch):
@@ -177,8 +177,9 @@ def test_stale_fx_is_served_at_once_and_fetched_behind(monkeypatch):
 
 
 def test_boot_warms_fx_behind():
-    src = open("src/order_webhook.py", encoding="utf-8").read()
-    assert "warm_fx_async" in src[src.index("def _boot_chores"):src.index("_BG_STARTED")]
+    import src.order_webhook as OW
+    from tests._ast_probe import calls_in
+    assert "warm_fx_async" in calls_in(OW._boot_chores)
 
 
 # ── 대시보드: 상태 칸 한 번에 ───────────────────────────────────────────────
@@ -220,9 +221,11 @@ def test_perf_row_and_pagetime_carry_outside_hosts_without_urls():
     assert "hosts" not in PL.make_row(path="/x", method="GET", status=200, elapsed_ms=1, perf={}, counts={}, inflight_at_start=0, who="anon")
     PL.remember_hosts("/seller/m", perf)
     assert PL.last_hosts("/seller/m") == {"sheets.googleapis.com": [1298.4, 3]} and PL.last_hosts("/없음") == {}
-    src = open("src/services/diag_export.py", encoding="utf-8").read()
-    assert "last_hosts(" in src[src.index("def _pagetime"):src.index("def _perflog")]
-    assert "remember_hosts(request.path, perf)" in open("src/middleware/request_logger.py", encoding="utf-8").read()
+    from src.services import diag_export as DX
+    from src.middleware import request_logger as RL
+    from tests._ast_probe import calls_in
+    assert "last_hosts" in calls_in(DX._pagetime)
+    assert "remember_hosts" in calls_in(RL.RequestLogger._after_request)
 
 
 def test_pagetime_can_list_who_called_the_db_without_query_text(monkeypatch):

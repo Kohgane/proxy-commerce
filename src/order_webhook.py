@@ -114,8 +114,8 @@ def _boot_chores():
         return
     # 감독 12-09 아침 1: 첫 대시보드가 환율 API를 기다리지 않게 뒤에서 미리 받아 둔다(실패해도 계속 · 값이 있으면 아무것도 안 함).
     try:
-        from src.seller_console.data_aggregator import warm_fx_async as _warm_fx
-        _warm_fx()
+        from src.seller_console import data_aggregator as _da_fx
+        _da_fx.warm_fx_async()
     except Exception as _fxexc:                                  # noqa: BLE001
         logger.debug("환율 미리 받기 건너뜀: %s", _fxexc)
     # C-F19: 로그인 정체성 고정·정리. **배포와 함께 자동**으로 돌고 멱등이다(오너 Shell 불필요).
