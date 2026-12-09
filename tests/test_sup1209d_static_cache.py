@@ -43,3 +43,16 @@ def test_pages_still_vary_by_cookie_and_isolation_still_applies(client, monkeypa
         MC.request_isolation_end(tok)
     with app.test_request_context("/seller/static/m_shell.js"):
         assert MC.request_isolation_begin() is None
+
+
+def test_pagetime_can_open_pages_at_the_same_moment(monkeypatch):
+    """감독 12-09 아침 3 — 일꾼 1개에서 동시에 열면 얼마나 밀리는지 운영에서 잴 수 있다."""
+    from src.services import diag_export as DX, today_card as TC
+    monkeypatch.setattr(TC, "refresh_async", lambda stores: False)
+    monkeypatch.setenv("ADMIN_USER_IDS", "owner-1")
+    out = DX.build("pagetime", "admin|m,m-more,health|1|c")
+    tg = out["together"]
+    assert tg["n"] == 3 and set(tg["pages"]) == {"m", "m-more", "health"} and tg["wall_ms"] > 0
+    assert all(v.get("status") == 200 for v in tg["pages"].values()), tg
+    assert "together" not in DX.build("pagetime", "admin|m|1")
+    assert "owner-1" not in str(out)
