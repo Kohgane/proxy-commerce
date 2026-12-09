@@ -71,12 +71,67 @@ def remaining(seller_id: Optional[str]) -> int:
     return max(0, free_limit() - get_used(seller_id))
 
 
+#: 시트 전체를 한 번 읽어 모든 셀러의 화면용 값을 기억하는 열쇠
+VIEW_KEY = "translation_usage:all"
+
+
+def _sheet_all() -> dict:
+    """시트의 모든 줄 → `{seller_id: 사용 횟수}`. 실패는 올린다 — 실패를 0으로 기억하지 않게."""
+    from src.utils.sheets import get_all_records_safe
+    ws = _get_worksheet()
+    out: dict = {}
+    for row in get_all_records_safe(ws):
+        sid = str(row.get("seller_id", "") or "")
+        if not sid:
+            continue
+        try:
+            out[sid] = max(0, int(row.get("free_used", 0) or 0))
+        except (TypeError, ValueError):
+            out[sid] = 0
+    return out
+
+
+def used_view(seller_id: Optional[str]) -> int:
+    """**보여 주기용** 사용 횟수 — 목록 화면이 열릴 때마다 시트를 읽지 않는다(감독 12-09 아침: 목록 탭 6.4~7.4초 중 시트 12번이 5~6초).
+    기억한 값(5분 · 묵으면 뒤에서 갱신 · 시트 한 번에 모든 셀러), 사용 횟수가 늘면(`increment`) 기억을 지운다.
+    **한도를 막는 자리(번역 실행)는 `get_used`(원본)를 그대로 쓴다.**"""
+    sid = str(seller_id or "")
+    if not _SHEET_ID:
+        return get_used(sid)                     # 시트가 없으면(테스트·개발) 기억하지 않는다
+    try:
+        from src.utils import swr
+        return int((swr.get(VIEW_KEY, _sheet_all, ttl=300.0, fail_ttl=300.0, fail_behind=True) or {}).get(sid, 0))
+    except Exception as exc:
+        logger.warning("번역 사용량 조회 실패(인메모리 폴백): %s", exc)
+    return max(0, int(_in_memory.get(sid, 0)))
+
+
+def warm_view() -> bool:
+    """서버가 뜰 때 뒤에서 한 번 — 화면용 값을 미리 읽어 둔다(시트가 없으면 아무것도 안 함)."""
+    if not _SHEET_ID:
+        return False
+    from src.utils import swr
+    swr.get(VIEW_KEY, _sheet_all, ttl=300.0, fail_ttl=300.0, fail_behind=True)
+    return True
+
+
+def view(seller_id: Optional[str]) -> dict:
+    """목록 화면 표시용 `{limit, used, remaining}` — 시트는 많아야 한 번."""
+    lim, used = free_limit(), used_view(seller_id)
+    return {"limit": lim, "used": used, "remaining": max(0, lim - used)}
+
+
 def increment(seller_id: Optional[str], n: int) -> int:
     """무료 사용 n회 증가 후 새 누계 반환 (n<=0이면 변화 없음)."""
     sid = str(seller_id or "")
     n = int(n or 0)
     if n <= 0:
         return get_used(sid)
+    try:
+        from src.utils import swr
+        swr.drop(VIEW_KEY)                       # 횟수가 바뀌면 화면용 기억을 지운다
+    except Exception:
+        pass
 
     if _SHEET_ID:
         try:

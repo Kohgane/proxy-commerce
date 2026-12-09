@@ -53,6 +53,53 @@ def list_groups(seller_id: Optional[str]) -> list[dict]:
     return [{"id": r.get("id"), "name": r.get("name", "")} for r in rows]
 
 
+#: 시트 전체를 한 번 읽어 모든 셀러의 그룹을 기억하는 열쇠
+VIEW_KEY = "collect_groups:all"
+
+
+def _sheet_all() -> list:
+    """시트의 모든 그룹 줄. 실패는 올린다 — 실패를 빈 목록으로 기억하지 않게."""
+    from src.utils.sheets import get_all_records_safe
+    return [dict(r) for r in get_all_records_safe(_get_worksheet())]
+
+
+def _mine(rows, sid: str) -> list:
+    rows = [r for r in rows if str(r.get("seller_id", "") or "") == sid]
+    rows.sort(key=lambda r: r.get("created_at", ""), reverse=True)
+    return [{"id": r.get("id"), "name": r.get("name", "")} for r in rows]
+
+
+def list_groups_view(seller_id: Optional[str]) -> list[dict]:
+    """**보여 주기용** 그룹 목록 — 목록 화면이 열릴 때마다 시트를 읽지 않는다(감독 12-09 아침).
+    기억한 값(5분 · 묵으면 뒤에서 갱신 · 시트 한 번에 모든 셀러), 만들기·지우기가 기억을 지운다. 시트가 없으면 기억하지 않는다."""
+    sid = str(seller_id or "")
+    if not _SHEET_ID:
+        return list_groups(sid)
+    try:
+        from src.utils import swr
+        return _mine(swr.get(VIEW_KEY, _sheet_all, ttl=300.0, fail_ttl=300.0, fail_behind=True) or [], sid)
+    except Exception as exc:
+        logger.warning("그룹 목록 조회 실패(인메모리 폴백): %s", exc)
+    return _mine(_in_memory, sid)
+
+
+def warm_view() -> bool:
+    """서버가 뜰 때 뒤에서 한 번 — 그룹 목록을 미리 읽어 둔다(시트가 없으면 아무것도 안 함)."""
+    if not _SHEET_ID:
+        return False
+    from src.utils import swr
+    swr.get(VIEW_KEY, _sheet_all, ttl=300.0, fail_ttl=300.0, fail_behind=True)
+    return True
+
+
+def _forget(sid: str = "") -> None:
+    try:
+        from src.utils import swr
+        swr.drop(VIEW_KEY)
+    except Exception:
+        pass
+
+
 def create_group(seller_id: Optional[str], name: str) -> Optional[dict]:
     """그룹 생성. 같은 이름이 있으면 그걸 반환(중복 생성 방지)."""
     sid = str(seller_id or "")
@@ -62,6 +109,7 @@ def create_group(seller_id: Optional[str], name: str) -> Optional[dict]:
     for g in list_groups(sid):
         if g["name"] == name:
             return g
+    _forget(sid)
     gid = secrets.token_hex(4)
     row = {"id": gid, "seller_id": sid, "name": name,
            "created_at": datetime.now(timezone.utc).isoformat()}
@@ -83,6 +131,7 @@ def delete_group(seller_id: Optional[str], group_id: str) -> bool:
     gid = str(group_id or "")
     if not gid:
         return False
+    _forget(sid)
     if _SHEET_ID:
         try:
             ws = _get_worksheet()

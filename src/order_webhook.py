@@ -110,7 +110,10 @@ def _warm_screen_values() -> dict:
     for name, mod, fn in (("billing", "src.seller_console.billing_store", "warm_view"),
                           ("sources", "src.seller_console.my_sources_store", "warm_view"),
                           ("market_status", "src.seller_console.widgets", "warm_market_status"),
-                          ("catalog", "src.orders.catalog_lookup", "warm_view")):
+                          ("catalog", "src.orders.catalog_lookup", "warm_view"),
+                          #   목록 화면(감독 12-09 아침 · 심사 계정 6.3~7.4초 중 시트 12번): 번역 무료 횟수 · 그룹
+                          ("translation_usage", "src.seller_console.translation_usage", "warm_view"),
+                          ("collect_groups", "src.seller_console.collect_groups", "warm_view")):
         try:
             import importlib
             out[name] = bool(getattr(importlib.import_module(mod), fn)())

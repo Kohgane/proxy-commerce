@@ -13318,11 +13318,8 @@ def collect_history():
     try:
         from . import translation_usage
         _sid2 = _seller_id()
-        translation_free = {
-            "limit": translation_usage.free_limit(),
-            "used": translation_usage.get_used(_sid2),
-            "remaining": translation_usage.remaining(_sid2),
-        }
+        #   감독 12-09 아침: 표시용은 기억한 값 — 목록을 열 때마다 시트를 두 번 읽지 않는다(한도를 막는 자리는 원본 그대로).
+        translation_free = translation_usage.view(_sid2)
     except Exception:
         translation_free = {"limit": 20, "used": 0, "remaining": 20}
     logger.info("[collect-history] sort=%s total=%s offset=%s rendered=%s", sort, total_filtered, offset, len(items))
@@ -13336,7 +13333,7 @@ def collect_history():
     # 상품 그룹(v3 P1-5)
     try:
         from . import collect_groups
-        groups = collect_groups.list_groups(_seller_id())
+        groups = collect_groups.list_groups_view(_seller_id())      # 감독 12-09 아침: 표시용은 기억한 값(만들기·지우기가 지움)
     except Exception:
         groups = []
 
