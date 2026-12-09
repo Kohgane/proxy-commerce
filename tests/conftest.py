@@ -25,6 +25,8 @@ os.environ.setdefault("SELLER_CONSOLE_AUTH", "0")
 # 감독 12-09 아침: 느린 요청 기록(`perf_log`)은 운영 기본 ON — 뒤에서 쓰는 스레드가 다른 테스트의 상태 칸을 건드리지 않게 테스트는 끈다
 #   (그 기록 자체의 계약은 `test_sup1209_speed`가 켜서 본다).
 os.environ.setdefault("PERF_LOG", "0")
+# 요청 표본(RSS 한 줄)은 운영에서 뒤 스레드가 쓴다 — 테스트는 그 자리에서 쓴다(뒤 스레드가 다른 테스트의 상태 칸을 건드리지 않게).
+os.environ.setdefault("REQ_PROBE_ASYNC", "0")
 # 순찰 106-C: 등록 전 AI 검수는 운영 기본 ON(`AI_REVIEW` 미설정 시 "1"). 사전검증 잡의 AI 호출 수를 재는 계약(Y8 등)이
 #   그 한 번을 세지 않게 테스트 기본은 끈다 — 검수 자체의 계약(test_y15_patrol106_ai_review)은 켜고 잰다.
 os.environ.setdefault("AI_REVIEW", "0")

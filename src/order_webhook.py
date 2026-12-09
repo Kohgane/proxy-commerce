@@ -1376,10 +1376,36 @@ def _req_probe_flush(force: bool = False):
     return _st.state_incr(REQ_PROBE_KEY, by), by
 
 
+#: 감독 12-09 밤 4: 카운터 올리기·RSS 한 줄(DB 쓰기 둘 · 약 1초)을 **응답 길에서 하지 않는다** — 뒤 스레드로 보낸다. 테스트는 끈다(그 자리에서 쓴다).
+_REQ_PROBE_ASYNC = str(os.getenv("REQ_PROBE_ASYNC", "1")).strip().lower() not in ("0", "false", "no", "off")
+
+
+def _req_probe_spawn(fn) -> None:
+    __import__("threading").Thread(target=fn, name="req-probe", daemon=True).start()
+
+
+def _req_probe_record(endpoint: str, status: int) -> None:
+    """쌓인 요청 수를 DB 카운터에 더하고, `REQ_PROBE_EVERY`의 배수를 넘었으면 RSS·스레드 한 줄(`rss:ticks`). 실패해도 조용히."""
+    try:
+        got = _req_probe_flush()
+        if got:
+            total, by = got
+            if total // _REQ_PROBE_EVERY > (total - by) // _REQ_PROBE_EVERY:      # 이번에 EVERY의 배수를 넘었다
+                from src.utils import render_worker as _rw
+                if _rw.tick_probe_on():
+                    _rw.record_tick("req", n=total, endpoint=endpoint, status=status, **_rw.probe_row())
+    except Exception:                                      # noqa: BLE001 — 측정이 일을 막지 않는다
+        pass
+
+
 @app.after_request
 def _req_rss_sample(response):
     """Y15 순찰 41(오너 2026-10-23): 요청 `REQ_PROBE_EVERY`개마다(기본 10 — 순찰 62) RSS·스레드 한 줄(`rss:ticks`) — 바닥이 틱 사이 어느 구간에서 오르는지.
-    경로는 엔드포인트 이름만(쿼리·값 없음) — 맞는 라우트가 없으면 첫 경로 조각만. 순찰 57: 세는 건 DB 원자 카운터."""
+    경로는 엔드포인트 이름만(쿼리·값 없음) — 맞는 라우트가 없으면 첫 경로 조각만. 순찰 57: 세는 건 DB 원자 카운터.
+
+    감독 12-09 밤 4: 이 기록이 **열 번째 요청마다 응답을 약 1초 붙잡고 있었다**(운영: `/seller/m` 0.14초가 열 번 간격으로 1.09~1.11초 —
+    서버 구간 합은 0.14초 그대로인데 응답 뒤 훅에서 DB 쓰기 둘). 정적 파일 요청도 세므로 화면 하나를 여는 동안에도 걸렸다.
+    여기서는 세기만 하고(메모리), DB 쓰기는 뒤 스레드가 한다."""
     try:
         from src.utils import restart_log as _rl
         _rl.touch_request()                                       # 순찰 73: 요청이 끝난 시각(값만) — 「요청 없음」 감시가 본다
@@ -1388,16 +1414,19 @@ def _req_rss_sample(response):
     try:
         if _REQ_PROBE_EVERY <= 0:
             return response
+        import time as _t
         with _REQ_PROBE["lock"]:
             _REQ_PROBE["pending"] += 1
-        got = _req_probe_flush()
-        if got:
-            total, by = got
-            if total // _REQ_PROBE_EVERY > (total - by) // _REQ_PROBE_EVERY:      # 이번에 EVERY의 배수를 넘었다
-                from src.utils import render_worker as _rw
-                if _rw.tick_probe_on():
-                    ep = str(request.endpoint or "")[:60] or ("path:/" + (request.path or "/").lstrip("/").split("/")[0][:30])
-                    _rw.record_tick("req", n=total, endpoint=ep, status=int(response.status_code or 0), **_rw.probe_row())
+            due = _REQ_PROBE["pending"] >= _REQ_PROBE_FLUSH_N or \
+                _t.monotonic() - _REQ_PROBE["flushed_at"] >= _REQ_PROBE_FLUSH_SEC
+        if not due:
+            return response
+        ep = str(request.endpoint or "")[:60] or ("path:/" + (request.path or "/").lstrip("/").split("/")[0][:30])
+        st = int(response.status_code or 0)
+        if _REQ_PROBE_ASYNC:
+            _req_probe_spawn(lambda: _req_probe_record(ep, st))
+        else:
+            _req_probe_record(ep, st)
     except Exception:                                      # noqa: BLE001 — 측정이 응답을 막지 않는다
         pass
     return response
