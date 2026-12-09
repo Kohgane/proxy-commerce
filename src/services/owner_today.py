@@ -9,7 +9,10 @@
 """
 from __future__ import annotations
 
+import logging
 from typing import Dict, List, Optional
+
+logger = logging.getLogger(__name__)
 
 ORDER = ("confirm", "free", "soldout", "price", "ship", "cat", "relist", "price_on", "rereg")
 LABEL = {"confirm": "상품 확인 필요 — 재고 0", "free": "자리 비우기", "soldout": "품절 처리", "price": "판매중 값 맞추기", "ship": "해외 출고지 맞추기",
@@ -173,8 +176,39 @@ def _ship_held(store: str) -> List:
     return [t.get("origin_no") for t in (SS.plan(store).get("targets") or []) if str(t.get("origin_no")) in held]
 
 
+#: 화면 한 번에 읽는 상태 칸(스토어 이름을 끼워 쓴다) — 처음에 **한 조회로** 다 가져온다(감독 12-09 아침 1·3 · 실측 70번 읽기 → 1번).
+#: 여기 없는 칸을 읽어도 틀리지 않는다(그 칸만 따로 한 번 읽는다) — 느려질 뿐이다. 새 칸을 화면에 붙이면 여기도 넣는다.
+STATE_KEYS = ("smartstore_relist:plan:{}", "smartstore_relist:run:{}", "smartstore_relist:build:{}", "smartstore_relist:counts:{}",
+              "smartstore_relist:cert_needed:{}", "ss_price_relist:run:{}", "ss_price_relist:done:{}", "row_drop:price:{}",
+              "ss_sale_fix:run:{}", "ss_sale_fix:done:{}", "ss_sale_margin:plan:{}", "ss_sale_margin:daily:{}",
+              "ss_rep:plan:{}", "ss_rep:done:{}", "ss_rep:run:{}", "ss_rep:bad:{}",
+              "ss_ship_switch:plan:{}", "ss_ship_switch:run:{}", "ss_ship_switch:switched:{}", "ss_ship_switch:held_status:{}",
+              "ss_ship_switch:rebuild_due:{}", "ss_cat_fix:plan:{}", "ss_cat_fix:run:{}", "ss_cat_fix:done:{}", "ss_cat_fix:held:{}",
+              "ss_tag_drop:{}", "ss_rereg:plan:{}", "ss_rereg:run:{}", "owner_today:chain:{}", "relist:ledger:{}")
+STATE_KEYS_SHARED = ("smartstore:routing",)
+
+
+def state_keys(store: str) -> list:
+    return [k.format(store) for k in STATE_KEYS] + list(STATE_KEYS_SHARED)
+
+
 def screen_data(store: str, p: Optional[Dict] = None) -> Dict:
-    """판매 재개 화면 재료 전부 + 「오늘 누를 것」(`today`). 화면과 진단 `sstoday`가 같이 쓴다(읽기만)."""
+    """판매 재개 화면 재료 전부 + 「오늘 누를 것」(`today`). 화면과 진단 `sstoday`가 같이 쓴다(읽기만).
+    감독 12-09 아침: 상태 칸은 한 묶음으로 읽고(`read_scope` · 미리 읽기), 끝나면 대시보드 카드에 막 센 값을 적는다."""
+    import time as _time
+    from src.db import image_translate_queue_pg as _stq
+    t0 = _time.perf_counter()
+    with _stq.read_scope(prefetch=state_keys(store)):
+        data = _screen_data(store, p)
+    try:
+        from src.services import today_card as _TC
+        _TC.put(store, data.get("today") or {}, ms=(_time.perf_counter() - t0) * 1000.0)
+    except Exception as exc:                                       # noqa: BLE001 — 카드 적기 실패가 화면을 막지 않는다
+        logger.warning("[오늘 누를 것] 카드 적기 실패(계속): %s", type(exc).__name__)
+    return data
+
+
+def _screen_data(store: str, p: Optional[Dict] = None) -> Dict:
     from src.seller_console import smartstore_routing as R
     from src.services import smartstore_relist as SR
     if p is None:

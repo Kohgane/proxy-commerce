@@ -272,7 +272,84 @@ def labeled_pages(limit: int = 60) -> list:
 
 # ── 전역 작은 상태 ────────────────────────────────────────────────────────────
 
+# ── 읽기 묶음(감독 12-09 아침 1·3) ──────────────────────────────────────────
+# 한 화면을 그리는 동안 같은 칸을 여러 번 읽는다(판매 재개 화면 1회 = 상태 읽기 약 70번 · 서로 다른 칸은 26개 — 12-09 실측).
+# 칸마다 DB 왕복 1번이라 화면이 8초가 됐다. `with read_scope():` 안에서는 칸마다 **한 번만** 읽고(글자째 보관),
+# 그 뒤 읽기는 보관한 글자를 다시 풀어 준다(부르는 쪽이 받은 값을 고쳐 써도 다음 읽기에 번지지 않게 매번 새 객체).
+# `prefetch`로 칸 이름들을 주면 처음에 **한 번의 조회로** 다 가져온다. 묶음 안에서 쓴 칸은 보관분을 버린다.
+import contextlib as _contextlib
+import contextvars as _contextvars
+
+_READ_SCOPE = _contextvars.ContextVar("kgp_state_read_scope", default=None)
+READ_SCOPE_STATS = {"hit": 0, "miss": 0, "prefetch": 0}           # 진단용(프로세스 누적)
+
+
+def _fetch_text(key: str) -> str:
+    if not _enabled():
+        with _LOCK:
+            return json.dumps(_MEM_STATE.get(key) or {}, ensure_ascii=False, default=str)
+    with pg.query() as cur:
+        cur.execute("SELECT value::text FROM app_state WHERE key=%s", (key,))
+        r = cur.fetchone()
+    return (r[0] if r and r[0] else "{}")
+
+
+def _fetch_many_text(keys) -> dict:
+    keys = [str(k) for k in keys or [] if k]
+    if not keys:
+        return {}
+    if not _enabled():
+        with _LOCK:
+            return {k: json.dumps(_MEM_STATE.get(k) or {}, ensure_ascii=False, default=str) for k in keys}
+    with pg.query() as cur:
+        cur.execute("SELECT key, value::text FROM app_state WHERE key = ANY(%s)", (keys,))
+        got = {str(r[0]): (r[1] or "{}") for r in cur.fetchall()}
+    return {k: got.get(k, "{}") for k in keys}                    # 없는 칸도 「비어 있음」으로 보관 — 다시 묻지 않는다
+
+
+@_contextlib.contextmanager
+def read_scope(prefetch=None):
+    """이 안의 `state_get`은 칸마다 DB를 한 번만 읽는다. 이미 바깥 묶음이 있으면 그 묶음을 그대로 쓴다(겹쳐도 하나)."""
+    outer = _READ_SCOPE.get()
+    if outer is not None:
+        if prefetch:
+            need = [k for k in prefetch if k not in outer]
+            if need:
+                outer.update(_fetch_many_text(need))
+                READ_SCOPE_STATS["prefetch"] += len(need)
+        yield outer
+        return
+    cache: dict = {}
+    if prefetch:
+        try:
+            cache.update(_fetch_many_text(prefetch))
+            READ_SCOPE_STATS["prefetch"] += len(cache)
+        except Exception:                                          # noqa: BLE001 — 미리 읽기 실패는 하나씩 읽기로 넘어간다
+            cache.clear()
+    token = _READ_SCOPE.set(cache)
+    try:
+        yield cache
+    finally:
+        _READ_SCOPE.reset(token)
+
+
+def _scope_drop(key: str) -> None:
+    c = _READ_SCOPE.get()
+    if c is not None:
+        c.pop(key, None)
+
+
 def state_get(key: str) -> dict:
+    c = _READ_SCOPE.get()
+    if c is not None:
+        t = c.get(key)
+        if t is None:
+            t = c[key] = _fetch_text(key)
+            READ_SCOPE_STATS["miss"] += 1
+        else:
+            READ_SCOPE_STATS["hit"] += 1
+        v = json.loads(t) if t else {}
+        return v if isinstance(v, dict) else {}
     if not _enabled():
         with _LOCK:
             return dict(_MEM_STATE.get(key) or {})
@@ -284,6 +361,7 @@ def state_get(key: str) -> dict:
 
 
 def state_set(key: str, value: dict) -> None:
+    _scope_drop(key)
     if not _enabled():
         with _LOCK:
             _MEM_STATE[key] = dict(value or {})
@@ -297,6 +375,7 @@ def state_set(key: str, value: dict) -> None:
 def state_update(key: str, fn) -> dict:
     """`fn(현재 값) → 새 값`을 **한 번에** — 읽고-덧쓰기 사이에 다른 인스턴스·스레드가 끼어 줄이 사라지지 않게(순찰 57).
     PG면 행을 `FOR UPDATE`로 잡은 트랜잭션 안에서, 아니면 잠금 안에서. 새 값을 돌려준다. `fn`은 짧게(잠금을 잡고 있다)."""
+    _scope_drop(key)
     if not _enabled():
         with _LOCK:
             new = dict(fn(dict(_MEM_STATE.get(key) or {})) or {})
@@ -317,6 +396,7 @@ def state_update(key: str, fn) -> dict:
 
 def state_incr(key: str, by: int = 1) -> int:
     """`value.n`을 원자적으로 `by` 올리고 올린 뒤 값을 돌려준다(인스턴스·재시작을 넘어 이어지는 카운터)."""
+    _scope_drop(key)
     if not _enabled():
         with _LOCK:
             cur = dict(_MEM_STATE.get(key) or {})
@@ -347,6 +427,7 @@ def state_scan(prefix: str, *, field: str = "", equals: str = "", limit: int = 2
 
 
 def state_delete(key: str) -> None:
+    _scope_drop(key)
     if not _enabled():
         with _LOCK:
             _MEM_STATE.pop(key, None)

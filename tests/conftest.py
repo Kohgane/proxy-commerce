@@ -22,6 +22,9 @@ sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..'))
 # 셀러 콘솔 인증 강제는 운영 기본 ON(SELLER_CONSOLE_AUTH 미설정 시 "1"). 단 테스트는
 # 세션 없이 페이지를 직접 호출하므로 OFF로 고정한다(모듈 로드 전에 설정해야 반영됨).
 os.environ.setdefault("SELLER_CONSOLE_AUTH", "0")
+# 감독 12-09 아침: 느린 요청 기록(`perf_log`)은 운영 기본 ON — 뒤에서 쓰는 스레드가 다른 테스트의 상태 칸을 건드리지 않게 테스트는 끈다
+#   (그 기록 자체의 계약은 `test_sup1209_speed`가 켜서 본다).
+os.environ.setdefault("PERF_LOG", "0")
 # 순찰 106-C: 등록 전 AI 검수는 운영 기본 ON(`AI_REVIEW` 미설정 시 "1"). 사전검증 잡의 AI 호출 수를 재는 계약(Y8 등)이
 #   그 한 번을 세지 않게 테스트 기본은 끈다 — 검수 자체의 계약(test_y15_patrol106_ai_review)은 켜고 잰다.
 os.environ.setdefault("AI_REVIEW", "0")

@@ -31,7 +31,7 @@
                                                 ('orders', '/seller/orders', 'bi-receipt', 'bi-receipt-cutoff', '주문'),
                                                 ('more', '/seller/m?tab=more', 'bi-three-dots', 'bi-three-dots', '더보기')] %}
   {% set on = active == key %}
-  <a class="kgp-mtab-item{% if on %} active{% endif %}" href="{{ href }}" data-tab="{{ key }}" {% if on %}aria-current="page"{% endif %}>
+  <a class="kgp-mtab-item{% if on %} active{% endif %}" href="{{ href }}" data-tab="{{ key }}" data-icon="{{ icon }}" data-icon-on="{{ icon_on }}" {% if on %}aria-current="page"{% endif %}>
     <i class="bi {{ icon_on if on else icon }}" aria-hidden="true"></i><span>{{ label }}</span>
   </a>
   {% endfor %}

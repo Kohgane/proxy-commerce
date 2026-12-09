@@ -24,7 +24,7 @@ logger = logging.getLogger(__name__)
 
 SNAP_PREFIX = "diag:snap:"
 NAMES = ("restarts", "sources", "relist", "reenrich", "stores", "item", "prevalidate", "jobs", "blacklist", "taobao", "ssaddr",
-         "sscat", "ssprod", "ssship", "ssmodel", "sscan", "relgap", "sscatfix", "ssrereg", "ssimgs", "ssopts", "sssale", "ssrep", "tbsearch", "sstoday", "envready", "ssaudit", "ssshipdry", "ssfail")
+         "sscat", "ssprod", "ssship", "ssmodel", "sscan", "relgap", "sscatfix", "ssrereg", "ssimgs", "ssopts", "sssale", "ssrep", "tbsearch", "sstoday", "envready", "ssaudit", "ssshipdry", "ssfail", "pagetime", "perflog")
 MAX_BYTES = 400_000
 
 #: 이름째 지우는 칸(대소문자 무시 · 부분 일치) — 주문·배송·개인 연락처
@@ -941,7 +941,114 @@ def _envready(arg: str) -> Dict:
     return out
 
 
-_BUILDERS = {"restarts": _restarts, "sources": _sources, "relist": _relist, "reenrich": _reenrich, "stores": _stores,
+#: 화면 이름 → 주소(GET만 · 읽기 화면만). 진단 인자에는 주소를 못 싣는다(글자 제한) — 이름으로 고른다.
+_PAGES = {"dash": "/seller/dashboard", "m": "/seller/m", "m-more": "/seller/m?tab=more", "m-orders": "/seller/m?tab=orders",
+          "history": "/seller/collect/history", "orders": "/seller/orders", "login": "/auth/login",
+          "relist-chezgoga": "/seller/admin/smartstore-relist?store=chezgoga", "relist-gocosmos": "/seller/admin/smartstore-relist?store=gocosmos",
+          "cards": "/seller/admin/today-cards.json", "health": "/health"}
+
+
+def _pagetime(arg: str) -> Dict:
+    """감독 12-09 아침 1~3 — 화면을 **서버 안에서** 열어 걸린 시간과 구간(Server-Timing)을 잰다(GET만 · 읽기 화면만).
+    `누구|화면,화면…[|반복]` — 누구 = `admin`(관리자) · `u-<계정 앞 6자>`(그 계정 · 관리자 아님) · `anon`(로그인 없음).
+    로그인하지 않는다 — 세션 값만 넣어 화면을 그린다(계정의 마지막 로그인 시각 등 아무것도 바뀌지 않는다).
+    `fn-today-<스토어>`는 화면이 아니라 `owner_today.screen_data` 한 번의 시간(대시보드가 예전에 요청 안에서 부르던 것).
+    결과: 화면마다 `[{ms, status, bytes, server_timing}]` — 계정 식별자·화면 내용은 싣지 않는다."""
+    import time as _t
+    parts = [x.strip() for x in str(arg or "").split("|")]
+    who = parts[0] or "admin"
+    names = [n for n in (parts[1] if len(parts) > 1 else "dash,m").split(",") if n]
+    reps = max(1, min(5, int(parts[2]) if len(parts) > 2 and parts[2].isdigit() else 2))
+    out: Dict[str, Any] = {"who": who if who in ("admin", "anon") else "user", "reps": reps, "pages": {}}
+    sess: Dict[str, str] = {}
+    if who == "admin":
+        from src.auth.admin_resolver import admin_user_ids
+        ids = sorted(admin_user_ids())
+        if not ids:
+            return {**out, "error": "관리자 계정을 못 찾음"}
+        sess = {"user_id": ids[0], "user_role": "admin"}
+    elif who.startswith("u-"):
+        from src.db import pg
+        uid = ""
+        if pg.pg_enabled():
+            with pg.query() as cur:
+                cur.execute("SELECT user_id FROM password_accounts WHERE left(user_id, 6) = %s AND deleted_at IS NULL LIMIT 1", (who[2:8],))
+                r = cur.fetchone()
+                uid = str(r[0]) if r else ""
+                if not uid:
+                    cur.execute("SELECT user_id FROM collect_history WHERE left(user_id, 6) = %s LIMIT 1", (who[2:8],))
+                    r = cur.fetchone()
+                    uid = str(r[0]) if r else ""
+        if not uid:
+            return {**out, "error": "그 계정을 못 찾음"}
+        sess = {"user_id": uid, "user_role": "seller"}
+    if sess.get("user_id"):
+        try:
+            from src.auth.identity import profile as _prof
+            sess["user_email"] = str((_prof(sess["user_id"]) or {}).get("email") or "")
+        except Exception:                                          # noqa: BLE001 — 이메일을 못 채워도 화면은 그려진다
+            sess["user_email"] = ""
+    from src.order_webhook import app
+    for name in names[:8]:
+        if name.startswith(("fn-today-", "fn-todayold-")):
+            # `fn-todayold-` = 읽기 묶음 없이(12-09 전 방식 — 칸마다 따로 읽기) · `fn-today-` = 지금 방식(한 번에 읽기). 같은 배포에서 전후를 잰다.
+            from src.services import owner_today as OT
+            old = name.startswith("fn-todayold-")
+            fn, store_ = (OT._screen_data, name[12:]) if old else (OT.screen_data, name[9:])
+            runs = []
+            for _ in range(reps):
+                t0 = _t.perf_counter()
+                try:
+                    d = fn(store_)
+                    runs.append({"ms": round((_t.perf_counter() - t0) * 1000, 1), "todo_n": (d.get("today") or {}).get("todo_n")})
+                except Exception as exc:                           # noqa: BLE001
+                    runs.append({"ms": round((_t.perf_counter() - t0) * 1000, 1), "error": f"{type(exc).__name__}: {str(exc)[:120]}"})
+            out["pages"][name] = runs
+            continue
+        path = _PAGES.get(name)
+        if not path:
+            out["pages"][name] = [{"error": "모르는 화면 이름"}]
+            continue
+        runs = []
+        for _ in range(reps):
+            c = app.test_client()
+            if sess:
+                with c.session_transaction() as s:
+                    s.update(sess)
+            t0 = _t.perf_counter()
+            try:
+                r = c.get(path, headers={"Accept": "text/html", "User-Agent": "Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) kgp-pagetime"})
+                runs.append({"ms": round((_t.perf_counter() - t0) * 1000, 1), "status": r.status_code, "bytes": len(r.get_data() or b""),
+                             "server_timing": str(r.headers.get("Server-Timing") or "")[:600],
+                             **({"to": str(r.headers.get("Location") or "").split("?")[0][:80]} if r.status_code in (301, 302, 303) else {})})
+            except Exception as exc:                               # noqa: BLE001
+                runs.append({"ms": round((_t.perf_counter() - t0) * 1000, 1), "error": f"{type(exc).__name__}: {str(exc)[:160]}"})
+        out["pages"][name] = runs
+    return out
+
+
+def _perflog(arg: str) -> Dict:
+    """감독 12-09 아침 1~3 — 느린 요청·지켜보는 화면 기록(`perf:log`)의 요약과 마지막 줄들(계정 식별자 없음).
+    인자 = 경로 앞부분 이름(`dash`·`m`·…) 또는 빈 값(전부)."""
+    from src.services import perf_log as PL
+    rows = PL.rows()
+    want = _PAGES.get(str(arg or "").strip(), "").split("?")[0]
+    if want:
+        rows = [r for r in rows if str(r.get("path") or "").startswith(want)]
+    by: Dict[str, Dict] = {}
+    for r in rows:
+        k = f"{r.get('m')} {r.get('path')} · {r.get('who')}"
+        b = by.setdefault(k, {"n": 0, "ms": []})
+        b["n"] += 1
+        b["ms"].append(float(r.get("ms") or 0))
+    summ = {k: {"n": v["n"], "min": min(v["ms"]), "median": sorted(v["ms"])[len(v["ms"]) // 2], "max": max(v["ms"])} for k, v in by.items()}
+    busy = [r for r in rows if int(r.get("inflight") or 0) > 0]
+    return {"n": len(rows), "inflight_now": PL.inflight(), "by_path": summ,
+            "with_others_inflight": {"n": len(busy), "median_ms": (sorted(float(r.get("ms") or 0) for r in busy)[len(busy) // 2] if busy else None)},
+            "last": rows[-60:]}
+
+
+_BUILDERS = {"pagetime": _pagetime, "perflog": _perflog, "restarts": _restarts, "sources": _sources, "relist": _relist, "reenrich": _reenrich, "stores": _stores,
              "item": _item, "prevalidate": _prevalidate, "jobs": _jobs, "blacklist": _blacklist_diag, "taobao": _taobao_diag,
              "ssaddr": _ssaddr, "sscat": _sscat, "ssprod": _ssprod, "ssship": _ssship, "ssshipdry": _ssshipdry, "ssfail": _ssfail, "ssmodel": _ssmodel, "sscan": _sscan, "relgap": _relgap, "sscatfix": _sscatfix, "ssrereg": _ssrereg, "ssimgs": _ssimgs, "ssopts": _ssopts,
              "sssale": _sssale, "ssrep": _ssrep, "tbsearch": _tbsearch, "sstoday": _sstoday, "envready": _envready, "ssaudit": _ssaudit}
