@@ -364,3 +364,18 @@ def test_order_screen_catalog_lookup_reads_the_sheet_once_across_orders(monkeypa
         assert V._order_source_info({"items": [{"sku": "A-1", "title": "상품", "qty": 1}]}).get("source_url") == "https://shop.example/a"
         assert NP._default_lookup_fn()("A-1")["src_url"] == "https://shop.example/a"
     assert len(reads) == n0
+
+
+def test_pagetime_says_which_process_ran_and_how_old_the_remembered_values_are(monkeypatch):
+    """12-09: 잴 때마다 첫 화면이 식어 있었다 — 기억이 이어지는지 운영에서 숫자로 볼 수 있어야 한다."""
+    from src.services import diag_export as DX, today_card as TC
+    from src.utils import swr
+    monkeypatch.setattr(TC, "refresh_async", lambda stores: False)
+    monkeypatch.setenv("ADMIN_USER_IDS", "owner-1")
+    swr.get("billing:all", lambda: {"seller-XYZ": {"plan": "PLANMARK"}}, ttl=60)
+    out = DX.build("pagetime", "admin|m,health|1")
+    assert out["order"] == ["m", "health"]
+    p = out["proc"]
+    assert p["pid"] > 0 and p["module_age_sec"] >= 0 and "billing:all" in p["swr_ages"] and p["swr_ages"]["billing:all"] >= 0
+    assert "PLANMARK" not in str(out) and "seller-XYZ" not in str(out)      # 값·계정은 싣지 않는다(열쇠 이름과 나이만)
+    assert set(out["proc_after"]) == {"swr_ages", "swr_stats"}
