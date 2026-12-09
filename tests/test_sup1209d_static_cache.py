@@ -29,9 +29,17 @@ def test_static_files_are_cacheable_and_do_not_vary_by_cookie(client, path):
     assert not r.headers.get("Set-Cookie")                         # 쿠키를 싣는 응답은 어디서도 캐시되지 않는다
 
 
-def test_pages_still_vary_by_cookie_and_isolation_still_applies(client):
+def test_pages_still_vary_by_cookie_and_isolation_still_applies(client, monkeypatch):
     r = client.get("/seller/m")
     assert r.status_code == 200 and "cookie" in (r.headers.get("Vary") or "").lower()      # 화면은 사람마다 다르다 — 그대로
-    src = open("src/seller_console/market_credentials.py", encoding="utf-8").read()
-    body = src[src.index("def request_isolation_begin"):src.index("def request_isolation_end")]
-    assert '"/static/" in request.path' in body and "_ENV_OVERLAY.set({})" in body         # 정적만 건너뛰고 격리는 그대로
+    # 격리는 그대로: 공유가 아닌 로그인 사람의 화면 요청은 빈 겹으로 시작하고, 정적 파일만 건너뛴다
+    from src.order_webhook import app
+    from src.seller_console import market_credentials as MC
+    monkeypatch.setattr(MC, "_session_identity", lambda: "u1")
+    monkeypatch.setattr(MC, "seller_is_shared", lambda ident: False)
+    with app.test_request_context("/seller/m"):
+        tok = MC.request_isolation_begin()
+        assert tok is not None
+        MC.request_isolation_end(tok)
+    with app.test_request_context("/seller/static/m_shell.js"):
+        assert MC.request_isolation_begin() is None
