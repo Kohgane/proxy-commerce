@@ -316,7 +316,8 @@ def test_boot_warm_fills_screen_values_so_the_first_page_does_not_wait(monkeypat
     monkeypatch.setattr(M, "_sheet", lambda: ws_m)
     monkeypatch.setattr(MS, "MarketStatusSheetsAdapter", _Adapter)
     _Adapter.reads, _Adapter.source = 0, "sheets"
-    assert OW._warm_screen_values() == {"billing": True, "sources": True, "market_status": True}
+    out = OW._warm_screen_values()
+    assert (out["billing"], out["sources"], out["market_status"]) == (True, True, True)
     assert (ws_b.reads, ws_m.reads, _Adapter.reads) == (1, 1, 1)
     # 그 뒤 첫 화면은 시트를 부르지 않는다
     assert B.get_account_view("u1")["plan"] == "plus" and M.count_view() == 1 and W.market_status_view().source == "sheets"
@@ -335,7 +336,31 @@ def test_boot_warm_survives_one_failure_and_does_nothing_without_a_sheet(monkeyp
     monkeypatch.setattr(M, "_sheet", lambda: ws_m)
     monkeypatch.setattr(MS, "MarketStatusSheetsAdapter", _Adapter)
     _Adapter.reads, _Adapter.source = 0, "mock"
-    assert OW._warm_screen_values() == {"billing": False, "sources": True, "market_status": False}
+    out = OW._warm_screen_values()
+    assert (out["billing"], out["sources"], out["market_status"]) == (False, True, False)
     monkeypatch.setattr(B, "_SHEET_ID", None)
     monkeypatch.setattr(M, "_SHEET_ID", None)
     assert OW._warm_screen_values()["billing"] is False and OW._warm_screen_values()["sources"] is False
+
+
+# ── 주문 화면: 소싱처·원가 표시용 카탈로그 ─────────────────────────────────
+
+def test_order_screen_catalog_lookup_reads_the_sheet_once_across_orders(monkeypatch):
+    """운영 실측(#1128 뒤 · 관리자): 주문 화면 1.9초 중 시트 3번 1.5초 = `_order_source_info`가 주문마다 새 `CatalogLookup`을 만들었다."""
+    from src.orders import catalog_lookup as CL
+    reads = []
+    monkeypatch.setenv("GOOGLE_SHEET_ID", "sheet-1")
+    monkeypatch.setattr(CL, "_read_sheet", lambda sid, ws: reads.append((sid, ws)) or [{"sku": "A-1", "src_url": "https://shop.example/a"}])
+    for _ in range(5):                                             # 주문 다섯 줄 = 객체 다섯 개
+        assert CL.CatalogLookup(for_view=True).lookup_by_sku("A-1")["src_url"] == "https://shop.example/a"
+    assert reads == [("sheet-1", "catalog")]
+    assert CL.CatalogLookup().lookup_by_sku("A-1") and len(reads) == 2            # 주문 처리 길(기본값)은 원본을 읽는다
+    assert CL.CatalogLookup(sheet_id="other", for_view=True).lookup_by_sku("A-1") and len(reads) == 3      # 다른 시트는 기억과 섞지 않는다
+    # 화면이 쓰는 두 길(주문 줄의 소싱처 · 순이익 원가)도 같은 기억을 쓴다
+    import src.seller_console.views as V
+    from src.seller_console import net_profit as NP
+    n0 = len(reads)
+    for _ in range(3):
+        assert V._order_source_info({"items": [{"sku": "A-1", "title": "상품", "qty": 1}]}).get("source_url") == "https://shop.example/a"
+        assert NP._default_lookup_fn()("A-1")["src_url"] == "https://shop.example/a"
+    assert len(reads) == n0

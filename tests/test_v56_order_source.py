@@ -17,6 +17,9 @@ VIEWS = Path("src/seller_console/views.py").read_text(encoding="utf-8")
 
 
 class _FakeCL:
+    def __init__(self, *a, **k):                 # 12-09: 화면용 조회는 `for_view=True`로 만든다(시트를 주문마다 읽지 않게)
+        self.kw = k
+
     def lookup_by_sku(self, sku):
         return {"sku": sku, "title_ko": "가방", "src_url": "https://taobao.com/item/999"} if sku == "BAG-1" else None
 

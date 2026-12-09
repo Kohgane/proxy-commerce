@@ -109,7 +109,8 @@ def _warm_screen_values() -> dict:
     out: dict = {}
     for name, mod, fn in (("billing", "src.seller_console.billing_store", "warm_view"),
                           ("sources", "src.seller_console.my_sources_store", "warm_view"),
-                          ("market_status", "src.seller_console.widgets", "warm_market_status")):
+                          ("market_status", "src.seller_console.widgets", "warm_market_status"),
+                          ("catalog", "src.orders.catalog_lookup", "warm_view")):
         try:
             import importlib
             out[name] = bool(getattr(importlib.import_module(mod), fn)())
@@ -135,7 +136,7 @@ def _boot_chores():
         logger.debug("환율 미리 받기 건너뜀: %s", _fxexc)
     # 감독 12-09 아침 1: 배포 뒤 **첫 화면**이 구글 시트를 기다리지 않게 화면용 값을 뒤에서 미리 읽어 둔다.
     #   운영 실측(#1128 뒤 · 심사 계정): 대시보드 첫 열기 9.2초(시트 12번 7.1초) · 둘째 0.9초 — 기억이 비어 있는 첫 한 번이 문제였다.
-    #   읽기 3번(요금제 · 소싱처 수 · 마켓 상품 현황) · 하나가 실패해도 나머지는 읽는다 · 실패는 화면이 예전처럼 그 자리에서 읽는다.
+    #   읽기 4번(요금제 · 소싱처 수 · 마켓 상품 현황 · 주문 화면용 카탈로그) · 하나가 실패해도 나머지는 읽는다 · 실패는 화면이 예전처럼 그 자리에서 읽는다.
     _warm_screen_values()
     # C-F19: 로그인 정체성 고정·정리. **배포와 함께 자동**으로 돌고 멱등이다(오너 Shell 불필요).
     #   실측(2026-09-13 16:02): 로그인할 때마다 새 user_id가 나서 데이터를 쥔 UUID와 흩어졌다.

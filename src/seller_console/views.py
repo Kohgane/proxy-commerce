@@ -9452,7 +9452,7 @@ def _order_source_info(order: dict) -> dict:
     source_url, prod_title = "", ""
     try:
         from src.orders.catalog_lookup import CatalogLookup
-        cl = CatalogLookup()
+        cl = CatalogLookup(for_view=True)        # 감독 12-09 아침: 주문마다 시트를 읽지 않는다(화면용 기억)
         for it in items:
             sku = str((it or {}).get("sku") or "").strip()
             if not sku:
