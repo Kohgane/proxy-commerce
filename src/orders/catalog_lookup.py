@@ -22,13 +22,19 @@ def _read_sheet(sheet_id: str, worksheet: str) -> list:
     return open_sheet(sheet_id, worksheet).get_all_records()
 
 
+def _read_sheet_view(sheet_id: str, worksheet: str) -> list:
+    """화면용 읽기 — 머리줄이 겹치거나 비어 있어도 읽는다(`get_all_records_safe`). 주문 처리 길(`_read_sheet`)은 그대로다."""
+    from ..utils.sheets import get_all_records_safe, open_sheet
+    return get_all_records_safe(open_sheet(sheet_id, worksheet))
+
+
 def warm_view() -> bool:
     """서버가 뜰 때 뒤에서 한 번 — 화면용 카탈로그 행을 미리 읽어 둔다(시트가 없으면 아무것도 안 함)."""
     sheet_id = os.getenv('GOOGLE_SHEET_ID', '')
     if not sheet_id:
         return False
     from ..utils import swr
-    swr.get(VIEW_KEY, lambda: _read_sheet(sheet_id, 'catalog'), ttl=VIEW_TTL)
+    swr.get(VIEW_KEY, lambda: _read_sheet_view(sheet_id, 'catalog'), ttl=VIEW_TTL, fail_ttl=VIEW_TTL, fail_behind=True)
     return True
 
 
@@ -55,7 +61,7 @@ class CatalogLookup:
         if self._for_view and self._sheet_id and self._worksheet == 'catalog' and self._sheet_id == os.getenv('GOOGLE_SHEET_ID', ''):
             from ..utils import swr
             sid, wsn = self._sheet_id, self._worksheet
-            self._cache = swr.get(VIEW_KEY, lambda: _read_sheet(sid, wsn), ttl=VIEW_TTL)
+            self._cache = swr.get(VIEW_KEY, lambda: _read_sheet_view(sid, wsn), ttl=VIEW_TTL, fail_ttl=VIEW_TTL, fail_behind=True)
             return self._cache
         self._cache = _read_sheet(self._sheet_id, self._worksheet)
         logger.debug("CatalogLookup: loaded %d rows from sheet", len(self._cache))

@@ -244,7 +244,8 @@ def _count_strict() -> int:
     ws = _sheet()
     if ws is None:
         raise RuntimeError("소싱처 시트를 열지 못함")
-    return len([r for r in ws.get_all_records() if (r.get("domain") or "").strip()])
+    from src.utils.sheets import get_all_records_safe
+    return len([r for r in get_all_records_safe(ws) if (r.get("domain") or "").strip()])
 
 
 def count_view() -> int:
@@ -254,7 +255,7 @@ def count_view() -> int:
         return len(list_sources())
     try:
         from src.utils import swr
-        return int(swr.get(_COUNT_KEY, _count_strict, ttl=300.0))
+        return int(swr.get(_COUNT_KEY, _count_strict, ttl=300.0, fail_ttl=300.0, fail_behind=True))
     except Exception as exc:
         logger.debug("소싱처 수 조회 실패: %s", exc)
         return len(_in_memory)
@@ -265,7 +266,7 @@ def warm_view() -> bool:
     if not _SHEET_ID:
         return False
     from src.utils import swr
-    swr.get(_COUNT_KEY, _count_strict, ttl=300.0)
+    swr.get(_COUNT_KEY, _count_strict, ttl=300.0, fail_ttl=300.0, fail_behind=True)
     return True
 
 

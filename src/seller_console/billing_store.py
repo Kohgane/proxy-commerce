@@ -136,8 +136,11 @@ def get_account_view(seller_id: Optional[str]) -> dict:
         return get_account(sid)                  # 시트가 없으면(테스트·개발) 기억하지 않는다 — 예전과 같은 길
     try:
         from src.utils import swr
-        acc = (swr.get(VIEW_KEY, _sheet_all, ttl=VIEW_TTL) or {}).get(sid)
-        return dict(acc) if acc else {"plan": "free", "token_balance": 0}
+        try:
+            acc = (swr.get(VIEW_KEY, _sheet_all, ttl=VIEW_TTL, fail_ttl=VIEW_TTL, fail_behind=True) or {}).get(sid)
+            return dict(acc) if acc else {"plan": "free", "token_balance": 0}
+        except swr.RecentFailure:
+            pass                                 # 방금 실패 — 화면마다 다시 기다리지도, 같은 경고를 되풀이하지도 않는다(뒤에서 다시 읽는다)
     except Exception as exc:
         logger.warning("billing 조회 실패(인메모리 폴백): %s", exc)
     acc = _in_memory.get(sid) or {}
@@ -149,7 +152,7 @@ def warm_view() -> bool:
     if not _SHEET_ID:
         return False
     from src.utils import swr
-    swr.get(VIEW_KEY, _sheet_all, ttl=VIEW_TTL)
+    swr.get(VIEW_KEY, _sheet_all, ttl=VIEW_TTL, fail_ttl=VIEW_TTL, fail_behind=True)
     return True
 
 
