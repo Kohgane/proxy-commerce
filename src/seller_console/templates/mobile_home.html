@@ -31,8 +31,9 @@
 {{ ms.topbar({'collect': '상품 수집', 'orders': '주문', 'more': '더보기'}[_pane],
              right='<span class="m-beta kgp-web-only">BETA</span>'|safe) }}
 
-{% if _pane == 'collect' %}
-<section class="m-pane" id="pane-collect" data-pane="collect">
+{# 감독 12-09 아침 2: 수집·더보기 칸은 한 응답에 같이 싣는다 — 탭을 넘길 때 서버를 다시 부르지 않는다(아래 스크립트가 칸만 바꾼다). #}
+{% if _pane != 'orders' %}
+<section class="m-pane" id="pane-collect" data-pane="collect" data-title="상품 수집"{% if _pane != 'collect' %} hidden{% endif %}>
   <p class="text-muted mb-3">상품 링크를 붙여넣거나, 쇼핑 앱에서 <strong>공유 → 고가브릿지</strong>로 보내면 바로 수집돼요.</p>
   <form action="/seller/collect/quick" method="get" class="m-card p-3 mb-3" data-role="m-collect-form" novalidate>
     <label class="form-label fw-semibold" for="mUrl">상품 링크</label>
@@ -66,7 +67,8 @@
   <div class="m-card p-4 text-center text-muted">아직 수집한 상품이 없어요. 위에 링크를 붙여넣어 보세요.</div>
   {% endif %}
 </section>
-{% elif _pane == 'orders' %}
+{% endif %}
+{% if _pane == 'orders' %}
 <section class="m-pane" id="pane-orders" data-pane="orders">
   <div class="row g-2 mb-3">
     <div class="col-3"><div class="m-kpi"><div class="v">{{ kpi.today_new }}</div><div class="small text-muted">신규</div></div></div>
@@ -97,7 +99,7 @@
   <a href="/seller/orders" class="btn btn-ghost w-100 mt-2">주문 전체 관리 →</a>
 </section>
 {% else %}
-<section class="m-pane" id="pane-more" data-pane="more">
+<section class="m-pane" id="pane-more" data-pane="more" data-title="더보기"{% if _pane != 'more' %} hidden{% endif %}>
   <button id="installBtn" class="btn btn-cta w-100 mb-2 d-none kgp-web-only" onclick="installApp()"><i class="bi bi-phone"></i> 고가브릿지 앱 설치</button>
   <div class="vstack gap-2">
     {% if is_admin %}{# 오너 12-03 추가: 폰 앱 셸 더보기에도 「오늘 누를 것」 · 쿠팡 값 맞추기(관리자만) #}
@@ -132,6 +134,38 @@
 
 {{ ms.tabbar(_pane) }}
 
+<script>
+/* 감독 12-09 아침 2: 수집 ↔ 더보기는 이 화면 안의 두 칸이다 — 탭을 누르면 서버로 가지 않고 칸만 바꾼다(주소는 맞춰 둔다). */
+(function () {
+  var panes = {collect: document.getElementById('pane-collect'), more: document.getElementById('pane-more')};
+  if (!panes.collect || !panes.more) return;
+  function show(key, push) {
+    Object.keys(panes).forEach(function (k) { panes[k].hidden = (k !== key); });
+    var t = document.querySelector('[data-role="m-title"]'); if (t) t.textContent = panes[key].getAttribute('data-title') || '';
+    document.querySelectorAll('.kgp-mtab-item').forEach(function (a) {
+      var on = a.getAttribute('data-tab') === key, i = a.querySelector('i');
+      a.classList.toggle('active', on);
+      if (on) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current');
+      if (i && a.getAttribute('data-icon')) { i.className = 'bi ' + a.getAttribute(on ? 'data-icon-on' : 'data-icon'); }
+    });
+    var url = key === 'more' ? '/seller/m?tab=more' : '/seller/m';
+    try { if (push) history.pushState({pane: key}, '', url); } catch (e) {}
+    window.scrollTo(0, 0);
+  }
+  document.addEventListener('click', function (ev) {
+    var a = ev.target.closest && ev.target.closest('.kgp-mtab-item');
+    if (!a || ev.metaKey || ev.ctrlKey || ev.shiftKey) return;
+    var key = a.getAttribute('data-tab');
+    if (!panes[key]) return;                       /* 목록·주문은 다른 화면 — 그대로 이동 */
+    ev.preventDefault(); ev.stopPropagation();     /* 셸의 「이동 중」 뼈대를 띄우지 않는다 */
+    if (!panes[key].hidden) { window.scrollTo({top: 0, behavior: 'smooth'}); return; }
+    show(key, true);
+  }, true);
+  window.addEventListener('popstate', function () {
+    show(/[?&]tab=more(&|$)/.test(location.search) ? 'more' : 'collect', false);
+  });
+})();
+</script>
 <script>
 // 설치형 PWA — 안드로이드: beforeinstallprompt로 '앱 설치' 버튼 노출(앱·설치형 안에선 kgp-web-only라 안 보인다).
 let _deferredPrompt = null;

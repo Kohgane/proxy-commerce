@@ -262,8 +262,12 @@ def test_today_links_in_menu_app_shell_and_dashboard_admin_only(monkeypatch):
     from src.order_webhook import app
     import src.seller_console.views as V
     from src.services import owner_today as OT
-    real_screen = OT.screen_data
-    monkeypatch.setattr(OT, "screen_data", lambda store, p=None: {"today": {"todo_n": 3 if store == "chezgoga" else 0, "now_n": 2, "first": "품절 처리"}})
+    # 감독 12-09 아침 1: 대시보드는 요청 안에서 세지 않는다 — 마지막으로 센 값(`today_card`)을 읽는다.
+    from src.services import today_card as TC
+    monkeypatch.setattr(OT, "screen_data", lambda store, p=None: (_ for _ in ()).throw(AssertionError("대시보드가 화면 재료를 통째로 계산했다")))
+    monkeypatch.setattr(TC, "refresh_async", lambda stores: False)
+    TC.put("chezgoga", {"todo_n": 3, "now_n": 2, "first": "품절 처리"})
+    TC.put("gocosmos", {"todo_n": 0, "now_n": 0, "first": ""})
     c = app.test_client()
     monkeypatch.setattr(V, "_is_admin_user", lambda: True)
     with c.session_transaction() as s:
@@ -277,7 +281,9 @@ def test_today_links_in_menu_app_shell_and_dashboard_admin_only(monkeypatch):
     m = c.get("/seller/m?tab=more", headers={"Accept": "text/html"}).get_data(as_text=True)
     for role in ("m-today-chezgoga", "m-today-gocosmos", "m-coupang-sale"):
         assert role in m
-    monkeypatch.setattr(OT, "screen_data", real_screen)
+    monkeypatch.undo()
+    monkeypatch.setenv("SELLER_CONSOLE_AUTH", "0")
+    monkeypatch.setattr(V, "_is_admin_user", lambda: True)
     r = c.get("/seller/admin/smartstore-relist?store=chezgoga", headers={"Accept": "text/html"}).get_data(as_text=True)
     assert 'id="rl-today"' in r                                  # 푸시·요약 링크의 #rl-today 가 실제로 그 묶음으로 간다
     monkeypatch.setattr(V, "_is_admin_user", lambda: False)

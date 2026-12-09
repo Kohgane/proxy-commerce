@@ -144,12 +144,31 @@ class RequestLogger:
         """Flask 앱에 before/after_request 훅을 등록한다."""
         app.before_request(self._before_request)
         app.after_request(self._after_request)
+        app.teardown_request(self._teardown_request)
+
+    @staticmethod
+    def _teardown_request(_exc=None):
+        """처리 중 요청 수를 꼭 내린다 — 응답 훅이 안 돈 요청(예외)에서도 수가 새지 않게."""
+        try:
+            from flask import g
+            if getattr(g, "_kgp_inflight_on", False):
+                g._kgp_inflight_on = False
+                from src.services import perf_log as _pl
+                _pl.leave()
+        except Exception:
+            pass
 
     def _before_request(self):
         """요청 시작 시각을 기록하고 Request-ID를 생성한다."""
         from flask import g, request
         g.request_id = request.headers.get("X-Request-ID") or str(uuid.uuid4())
         g.request_start = time.perf_counter()
+        try:                                                       # 감독 12-09 아침 3: 같은 순간 처리 중인 다른 요청 수(밀림 근거)
+            from src.services import perf_log as _pl
+            g._kgp_inflight = _pl.enter()
+            g._kgp_inflight_on = True
+        except Exception:
+            pass
 
     def _after_request(self, response):
         """요청 완료 후 로그를 기록하고 응답에 헤더를 추가한다."""
@@ -222,6 +241,25 @@ class RequestLogger:
                     "external_ms_by_host": perf.get("external_ms_by_host") or {},
                     "db_ms_each": perf.get("db_ms_each") or [],
                 }, ensure_ascii=False))
+        except Exception:
+            pass
+
+        # 감독 12-09 아침 1~3: 느린 요청·지켜보는 화면은 운영에서 읽을 수 있게 한 줄 남긴다(요청이 끝난 뒤 따로 쓴다 — `perf_log`).
+        try:
+            from src.services import perf_log as _pl
+            if getattr(g, "_kgp_inflight_on", False):
+                g._kgp_inflight_on = False
+                _pl.leave()
+            if _pl.wanted(request.path, elapsed_ms):
+                from flask import session as _sess
+                _who = "anon"
+                try:
+                    if _sess.get("user_id") or _sess.get("user_email"):
+                        _who = "admin" if str(_sess.get("user_role") or "") == "admin" else "user"
+                except Exception:
+                    _who = "?"
+                _pl.note(_pl.make_row(path=request.path, method=request.method, status=response.status_code, elapsed_ms=elapsed_ms,
+                                      perf=perf, counts=counts, inflight_at_start=getattr(g, "_kgp_inflight", 0), who=_who))
         except Exception:
             pass
 

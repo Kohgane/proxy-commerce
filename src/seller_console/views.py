@@ -1299,7 +1299,9 @@ def _build_dashboard_home_context(widgets: list[dict[str, Any]], dismissed: bool
 
 
 def _render_dashboard_home():
-    widgets = _get_widgets(_seller_id(), _seller_identities())
+    from src.utils.perf import perf_block as _pb
+    with _pb("dash_widgets"):
+        widgets = _get_widgets(_seller_id(), _seller_identities())
     dismissed = request.cookies.get(_ONBOARDING_DISMISS_COOKIE) == "1"
     context = _build_dashboard_home_context(widgets, dismissed=dismissed)
     context["onboarding"]["dismiss_href"] = url_for("seller_console.dismiss_onboarding", next=request.path)
@@ -1309,21 +1311,50 @@ def _render_dashboard_home():
     #   소싱 대기는 「진단」(/seller/diagnostics) 한 곳으로 옮겼다.
     from .home_bundles import build as _bundles
     # 12-04 저녁 감독 1a: 마켓별 현황 4행(고가네·우주대행·셰고가·고코스모스)은 오너 서버 공유 계정 — 공유 사용자만. 나머지는 자기 마켓만.
-    context["home"] = _bundles(_seller_identities(), ticks=_is_admin_user(), shared=_shared_markets(), seller_id=_seller_id())
-    # 오너 12-03 추가: 대시보드 첫 화면에 스토어별 「오늘 누를 것 n단계」 카드(관리자만 · 누르면 그 화면) — 화면과 같은 재료(읽기만)
+    _admin = _is_admin_user()
+    with _pb("dash_bundles"):
+        context["home"] = _bundles(_seller_identities(), ticks=_admin, shared=_shared_markets(), seller_id=_seller_id())
+    # 오너 12-03 추가: 대시보드 첫 화면에 스토어별 「오늘 누를 것 n단계」 카드(관리자만 · 누르면 그 화면).
+    # 감독 12-09 아침 1: **요청 안에서 세지 않는다** — 스토어 둘에 판매 재개 화면 재료를 통째로 계산해 대시보드가 17~18초였다.
+    #   마지막으로 센 값 + 「n분 전」만 보이고, 묵었거나 없으면 뒤에서 다시 센다(`today_card`). 화면은 조금 뒤 스스로 숫자를 바꾼다.
     context["owner_today"] = []
-    if _is_admin_user():
-        from src.services import owner_today as _OT
-        from src.seller_console import smartstore_routing as _R
-        for _st_ in ("chezgoga", "gocosmos"):
-            try:
-                _td = _OT.screen_data(_st_).get("today") or {}
-                context["owner_today"].append({"store": _st_, "label": _R.store_label(_st_), "todo_n": _td.get("todo_n") or 0,
-                                               "now_n": _td.get("now_n") or 0, "first": _td.get("first") or ""})
-            except Exception as exc:                               # noqa: BLE001 — 카드 하나 못 그려도 대시보드는 연다
-                logger.warning("[대시보드] 오늘 누를 것 %s 못 셈: %s", _st_, exc)
-                context["owner_today"].append({"store": _st_, "label": _st_, "error": "못 셈"})
+    if _admin:
+        with _pb("dash_today"):
+            context["owner_today"] = _owner_today_cards()
     return render_template("dashboard.html", widgets=widgets, page="dashboard", **context)
+
+
+_TODAY_STORES = ("chezgoga", "gocosmos")
+
+
+def _owner_today_cards() -> list:
+    """대시보드 「오늘 누를 것」 카드 — 저장된 마지막 값만 읽는다(DB 1회). 묵었거나 없는 스토어는 뒤에서 다시 세게 띄운다."""
+    try:
+        from src.services import today_card as _TC
+        from src.seller_console import smartstore_routing as _R
+        rows = _TC.cards(_TODAY_STORES, label_of=_R.store_label)
+        todo = [r["store"] for r in rows if r.get("pending") or r.get("stale")]
+        if todo:
+            _TC.refresh_async(todo)
+            for r in rows:
+                if r["store"] in todo:
+                    r["refreshing"] = True
+        return rows
+    except Exception as exc:                                       # noqa: BLE001 — 카드를 못 그려도 대시보드는 연다
+        logger.warning("[대시보드] 오늘 누를 것 카드 못 읽음: %s", exc)
+        return [{"store": s, "label": s, "error": "못 읽음"} for s in _TODAY_STORES]
+
+
+@bp.get("/admin/today-cards.json")
+def owner_today_cards_json():
+    """대시보드 카드가 스스로 숫자를 바꿀 때 읽는 값(관리자만 · 저장된 값만 — 여기서도 세지 않는다)."""
+    if not _check_auth():
+        return jsonify({"ok": False, "error": "로그인이 필요합니다."}), 401
+    if not _is_admin_user():
+        return jsonify({"ok": False, "error": "관리자만 볼 수 있어요."}), 403
+    from src.services import today_card as _TC
+    from src.seller_console import smartstore_routing as _R
+    return jsonify({"ok": True, "refreshing": _TC.refreshing(), "cards": _TC.cards(_TODAY_STORES, label_of=_R.store_label)})
 
 
 @bp.get("/diagnostics")
@@ -10981,15 +11012,8 @@ def markets_guide():
                            **_connect_ip_ctx())
 
 
-@bp.get("/m")
-def mobile_home():
-    """모바일 앱 셸 — '간단 수집 + 주문처리'에 집중(PWA, v3 P1-6).
-
-    하단 탭(수집/주문/더보기) + 고가브릿지 토큰 + BETA. 풀기능은 데스크톱 안내.
-    """
-    if not _check_auth():
-        return redirect(url_for("auth.login", next=request.url))
-    sid = _seller_id()
+def _mobile_recent() -> list:
+    """앱 첫 화면 「최근 수집」 8장 — 쓰는 칸만(오너 11-23)."""
     recent = []
     try:
         from .collect_history_store import list_items
@@ -11006,8 +11030,11 @@ def mobile_home():
                            "thumb": thumb, "thumb_alts": alts, "domain": it.get("domain")})
     except Exception as exc:
         logger.debug("모바일 최근 수집 조회 실패: %s", exc)
+    return recent
 
-    kpi = {"today_new": 0, "pending_ship": 0, "shipped": 0, "returned_exchanged": 0}
+
+def _mobile_orders(kpi: dict) -> tuple:
+    """앱 「주문」 칸 — 요약 4수 + 최근 10건. `(kpi, orders, can_sync)`."""
     orders = []
     can_sync = True
     try:
@@ -11024,7 +11051,31 @@ def mobile_home():
             orders.append(d)
     except Exception as exc:
         logger.debug("모바일 주문 조회 실패: %s", exc)
+    return kpi, orders, can_sync
 
+
+@bp.get("/m")
+def mobile_home():
+    """모바일 앱 셸 — '간단 수집 + 주문처리'에 집중(PWA, v3 P1-6).
+
+    하단 탭(수집/주문/더보기) + 고가브릿지 토큰 + BETA. 풀기능은 데스크톱 안내.
+    """
+    if not _check_auth():
+        return redirect(url_for("auth.login", next=request.url))
+    # 감독 12-09 아침 2: **보이는 칸에 필요한 것만** 읽는다. 전에는 어느 탭이든 최근 수집 + 주문 요약 + 주문 10건을 다 읽었다
+    #   (「더보기」를 눌러도 주문을 통째로 읽었다). 수집·더보기 칸은 한 응답에 같이 실어 보내 서로 넘길 때 서버를 다시 부르지 않는다.
+    from src.utils.perf import perf_block as _pb
+    pane = request.args.get("tab") if request.args.get("tab") in ("orders", "more") else "collect"
+    recent = []
+    if pane != "orders":
+        with _pb("m_recent"):
+            recent = _mobile_recent()
+    kpi = {"today_new": 0, "pending_ship": 0, "shipped": 0, "returned_exchanged": 0}
+    orders = []
+    can_sync = True
+    if pane == "orders":
+        with _pb("m_orders"):
+            kpi, orders, can_sync = _mobile_orders(kpi)
     return render_template("mobile_home.html", recent=recent, kpi=kpi, orders=orders, can_sync=can_sync)
 
 
