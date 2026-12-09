@@ -260,6 +260,15 @@ def count_view() -> int:
         return len(_in_memory)
 
 
+def warm_view() -> bool:
+    """서버가 뜰 때 뒤에서 한 번 — 소싱처 수를 미리 읽어 둔다(시트가 없으면 아무것도 안 함)."""
+    if not _SHEET_ID:
+        return False
+    from src.utils import swr
+    swr.get(_COUNT_KEY, _count_strict, ttl=300.0)
+    return True
+
+
 def _count_forget() -> None:
     try:
         from src.utils import swr

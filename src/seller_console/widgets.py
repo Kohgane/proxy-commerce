@@ -109,6 +109,11 @@ def market_status_view():
         return svc.sheets_adapter._mock_fallback(reason="방금 시트 읽기 실패 — 잠시 다시 부르지 않음")
 
 
+def warm_market_status() -> bool:
+    """서버가 뜰 때 뒤에서 한 번 — 마켓 상품 현황(catalog 시트)을 미리 읽어 둔다. 시트에서 읽었으면 True."""
+    return getattr(market_status_view(), "source", "") == "sheets"
+
+
 def build_market_status_widget() -> Dict[str, Any]:
     """마켓별 상품 상태 위젯 데이터.
 

@@ -87,8 +87,8 @@ def test_header_plan_reads_the_sheet_once_not_on_every_page(monkeypatch):
     for _ in range(5):
         assert B.get_account_view("u1") == {"plan": "plus", "token_balance": 7}
     assert ws.reads == 1
-    assert B.get_account_view("u2")["plan"] == "free" and ws.reads == 2      # 셀러마다 따로 기억
-    assert B.get_account("u1")["plan"] == "plus" and ws.reads == 3           # 돈·한도 자리는 원본(매번 읽는다)
+    assert B.get_account_view("u2")["plan"] == "free" and ws.reads == 1      # 시트 한 번 = 모든 셀러(없는 셀러는 free)
+    assert B.get_account("u1")["plan"] == "plus" and ws.reads == 2           # 돈·한도 자리는 원본(매번 읽는다)
 
 
 def test_returned_view_is_a_copy_and_save_forgets_that_seller(monkeypatch):
@@ -96,11 +96,11 @@ def test_returned_view_is_a_copy_and_save_forgets_that_seller(monkeypatch):
     a = B.get_account_view("u1"); a["plan"] = "pro"                # 받은 값을 고쳐도
     assert B.get_account_view("u1")["plan"] == "free"              # 기억은 그대로
     from src.utils import swr
-    assert swr.peek(B._view_key("u1")) is not None
+    assert swr.peek(B.VIEW_KEY) is not None
     ws.get_all_values = lambda: [["seller_id", "plan", "token_balance"], ["u1", "free", "0"]]
     ws.update_cell = lambda r, c, v: ws.rows[0].update({("plan" if c == 2 else "token_balance"): v})
     B.set_plan("u1", "plus")
-    assert swr.peek(B._view_key("u1")) is None                     # 저장 = 그 셀러의 기억을 지운다
+    assert swr.peek(B.VIEW_KEY) is None                            # 저장 = 화면용 기억을 지운다
     assert B.get_account_view("u1")["plan"] == "plus"              # 다음 화면은 새 값
 
 
@@ -112,7 +112,7 @@ def test_sheet_failure_falls_back_like_before_and_is_not_remembered_as_a_plan(mo
     monkeypatch.setattr(B, "_get_worksheet", lambda: tries.append(1) or (_ for _ in ()).throw(RuntimeError("429")))
     assert B.get_account_view("u1") == {"plan": "free", "token_balance": 0}
     assert B.get_account_view("u1") == {"plan": "free", "token_balance": 0}
-    assert tries == [1] and swr.peek(B._view_key("u1")) is None    # 실패한 읽기를 「free」로 기억하지 않는다 · 30초 안엔 다시 안 기다린다
+    assert tries == [1] and swr.peek(B.VIEW_KEY) is None    # 실패한 읽기를 「free」로 기억하지 않는다 · 30초 안엔 다시 안 기다린다
 
 
 def test_without_a_sheet_the_view_reads_memory_directly(monkeypatch):
@@ -302,3 +302,40 @@ def test_writing_the_catalog_sheet_forgets_the_view():
     assert swr.peek(W.MARKET_STATUS_KEY) is None
     from tests._ast_probe import calls_in
     assert "_forget_view" in calls_in(S.MarketStatusSheetsAdapter.upsert_item)
+
+
+# ── 배포 뒤 첫 화면: 서버가 뜰 때 미리 읽어 둔다 ────────────────────────────
+
+def test_boot_warm_fills_screen_values_so_the_first_page_does_not_wait(monkeypatch):
+    """운영 실측(#1128 뒤 · 심사 계정): 대시보드 첫 열기 9.2초(시트 12번 7.1초) · 둘째 0.9초."""
+    import src.order_webhook as OW
+    from src.seller_console import billing_store as B, my_sources_store as M, market_status_service as MS, widgets as W
+    B2, ws_b = _billing(monkeypatch, [{"seller_id": "u1", "plan": "plus", "token_balance": 0}])
+    ws_m = _WS([{"domain": "a.com"}])
+    monkeypatch.setattr(M, "_SHEET_ID", "sheet-1")
+    monkeypatch.setattr(M, "_sheet", lambda: ws_m)
+    monkeypatch.setattr(MS, "MarketStatusSheetsAdapter", _Adapter)
+    _Adapter.reads, _Adapter.source = 0, "sheets"
+    assert OW._warm_screen_values() == {"billing": True, "sources": True, "market_status": True}
+    assert (ws_b.reads, ws_m.reads, _Adapter.reads) == (1, 1, 1)
+    # 그 뒤 첫 화면은 시트를 부르지 않는다
+    assert B.get_account_view("u1")["plan"] == "plus" and M.count_view() == 1 and W.market_status_view().source == "sheets"
+    assert (ws_b.reads, ws_m.reads, _Adapter.reads) == (1, 1, 1)
+    from tests._ast_probe import calls_in
+    assert "_warm_screen_values" in calls_in(OW._boot_chores)
+
+
+def test_boot_warm_survives_one_failure_and_does_nothing_without_a_sheet(monkeypatch):
+    import src.order_webhook as OW
+    from src.seller_console import billing_store as B, my_sources_store as M, market_status_service as MS
+    monkeypatch.setattr(B, "_SHEET_ID", "sheet-1")
+    monkeypatch.setattr(B, "_get_worksheet", lambda: (_ for _ in ()).throw(RuntimeError("429")))
+    ws_m = _WS([{"domain": "a.com"}])
+    monkeypatch.setattr(M, "_SHEET_ID", "sheet-1")
+    monkeypatch.setattr(M, "_sheet", lambda: ws_m)
+    monkeypatch.setattr(MS, "MarketStatusSheetsAdapter", _Adapter)
+    _Adapter.reads, _Adapter.source = 0, "mock"
+    assert OW._warm_screen_values() == {"billing": False, "sources": True, "market_status": False}
+    monkeypatch.setattr(B, "_SHEET_ID", None)
+    monkeypatch.setattr(M, "_SHEET_ID", None)
+    assert OW._warm_screen_values()["billing"] is False and OW._warm_screen_values()["sources"] is False
