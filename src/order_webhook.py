@@ -108,6 +108,7 @@ def _warm_screen_values() -> dict:
     """화면용 값 미리 읽기 — `{이름: 읽었나}`. 부팅 부가 작업(뒤 스레드)에서 부른다. 시트가 없으면 전부 False."""
     out: dict = {}
     for name, mod, fn in (("billing", "src.seller_console.billing_store", "warm_view"),
+                          #   소싱처 줄 = 대시보드의 수 + 수집 화면의 칩(감독 12-09 밤 2 · 수집 화면 2.4초 중 시트 4번 2.1초) — 한 번 읽어 둘 다
                           ("sources", "src.seller_console.my_sources_store", "warm_view"),
                           ("market_status", "src.seller_console.widgets", "warm_market_status"),
                           ("catalog", "src.orders.catalog_lookup", "warm_view"),

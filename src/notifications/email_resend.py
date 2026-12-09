@@ -76,9 +76,28 @@ def _err_name(resp) -> str:
     """Resend 오류 이름(예 `validation_error`) — 받는 곳·본문이 섞일 수 있는 message는 싣지 않는다."""
     try:
         j = resp.json()
-        return str(j.get("name") or "")[:40] if isinstance(j, dict) else ""
+        if not isinstance(j, dict):
+            return ""
+        name = str(j.get("name") or "")[:40]
+        why = _err_why(j.get("message"))
+        return f"{name}:{why}" if (name and why) else (name or why)
     except Exception:                                            # noqa: BLE001
         return ""
+
+
+def _err_why(message) -> str:
+    """오류 문구를 **갈래 이름**으로만 줄인다(문구 원문에는 계정 주인 주소가 들어 있을 수 있어 싣지 않는다).
+
+    감독 12-09 밤 3: 운영 첫 발송 두 건이 403 `validation_error`였는데 이 이름 하나로는 무엇을 고쳐야 하는지 알 수 없었다.
+    Resend 오류 문서의 403 `validation_error` 두 문구를 가른다 — 시험용 발신 주소(계정 주인에게만 발송) / 발신 도메인 미인증."""
+    m = str(message or "").lower()
+    if "testing emails" in m:
+        return "testing_only"
+    if "not verified" in m:
+        return "domain_not_verified"
+    if "api key is invalid" in m:
+        return "key_invalid"
+    return ""
 
 
 def _log(ok: bool, to, subject, *, status=None, err: str = "", kind: str = "") -> None:

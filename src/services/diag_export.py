@@ -945,7 +945,7 @@ def _envready(arg: str) -> Dict:
 
 #: 화면 이름 → 주소(GET만 · 읽기 화면만). 진단 인자에는 주소를 못 싣는다(글자 제한) — 이름으로 고른다.
 _PAGES = {"dash": "/seller/dashboard", "m": "/seller/m", "m-more": "/seller/m?tab=more", "m-orders": "/seller/m?tab=orders",
-          "history": "/seller/collect/history", "orders": "/seller/orders", "login": "/auth/login",
+          "history": "/seller/collect/history", "orders": "/seller/orders", "login": "/auth/login", "collect": "/seller/collect",
           "relist-chezgoga": "/seller/admin/smartstore-relist?store=chezgoga", "relist-gocosmos": "/seller/admin/smartstore-relist?store=gocosmos",
           "cards": "/seller/admin/today-cards.json", "health": "/health"}
 
@@ -1127,8 +1127,67 @@ def _pagetime(arg: str) -> Dict:
         for th in ths:
             th.join(60)
         out["together"] = {"n": len(paths), "wall_ms": round((_t.perf_counter() - t_all) * 1000, 1), "pages": res}
+    if len(parts) > 3 and parts[3] == "b":
+        out["during_bg"] = _during_bg(app, sess, [n for n in names[:4] if n in _PAGES])
     out["proc_after"] = {k: v for k, v in _proc_note().items() if k in ("swr_ages", "swr_stats", "swr_errors")}
     return out
+
+
+#: 「뒤에서 담기」 흉내에 쓰는 공개 상품 주소(읽기만 · 저장 0 · 번역 0). 진단 인자에는 주소를 못 실어 여기 둔다.
+_BG_URLS = ("https://www.amazon.com/dp/B08N5WRWNW", "https://www.amazon.co.jp/dp/B08N5WRWNW",
+            "https://www.allbirds.com/products/mens-tree-runners", "https://books.toscrape.com/catalogue/a-light-in-the-attic_1000/index.html")
+
+
+def _during_bg(app, sess: Dict, names: list) -> Dict:
+    """감독 12-09 밤 4 — 일꾼 1개에서 **뒤에서 담기가 도는 동안** 다른 화면이 얼마나 밀리나.
+
+    실제 담기(`share_inbox.process`)는 줄을 저장하고 푸시를 보내므로 여기서 돌리지 않는다. 대신 담기가 쓰는 **읽기·해석 코어**
+    (`_collect_real_draft` · 번역 끔 · 저장 없음)를 같은 프로세스의 뒤 스레드에서 공개 상품 주소 넷에 차례로 돌리고,
+    그동안 화면을 이어서 연다. 먼저 뒤 작업 없이 3번 연 값(`baseline`)을 재 둔다."""
+    import threading
+    import time as _t
+    from urllib.parse import urlparse
+
+    def _open(path: str) -> float:
+        c = app.test_client()
+        if sess:
+            with c.session_transaction() as s_:
+                s_.update(sess)
+        t0 = _t.perf_counter()
+        c.get(path, headers={"Accept": "text/html", "User-Agent": "Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) kgp-pagetime"})
+        return round((_t.perf_counter() - t0) * 1000, 1)
+
+    names = names or ["m"]
+    res: Dict[str, Any] = {"baseline": {n: [_open(_PAGES[n]) for _ in range(3)] for n in names}, "during": {n: [] for n in names}}
+    steps: list = []
+
+    def _bg() -> None:
+        from src.seller_console.views import _collect_real_draft
+        for u in _BG_URLS:
+            t0 = _t.perf_counter()
+            try:
+                d = _collect_real_draft(u, translate=False)
+                steps.append({"host": urlparse(u).netloc, "ms": round((_t.perf_counter() - t0) * 1000, 1), "read": bool(d),
+                              "images": len((d or {}).get("images") or [])})
+            except Exception as exc:                               # noqa: BLE001
+                steps.append({"host": urlparse(u).netloc, "ms": round((_t.perf_counter() - t0) * 1000, 1), "error": type(exc).__name__})
+
+    th = threading.Thread(target=_bg, name="diag-bg-collect", daemon=True)
+    t_all = _t.perf_counter()
+    th.start()
+    n_open = 0
+    while th.is_alive() and n_open < 60 and _t.perf_counter() - t_all < 45:
+        for n in names:
+            res["during"][n].append(_open(_PAGES[n]))
+            n_open += 1
+        _t.sleep(0.15)
+    th.join(50)
+    res["bg"] = {"total_ms": round((_t.perf_counter() - t_all) * 1000, 1), "steps": steps, "still_running": th.is_alive()}
+
+    def _summ(v: list) -> Dict:
+        return {"n": len(v), "min": min(v), "median": sorted(v)[len(v) // 2], "max": max(v)} if v else {"n": 0}
+    res["summary"] = {n: {"baseline": _summ(res["baseline"][n]), "during": _summ(res["during"][n])} for n in names}
+    return res
 
 
 def _perflog(arg: str) -> Dict:
