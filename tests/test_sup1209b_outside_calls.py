@@ -87,8 +87,8 @@ def test_header_plan_reads_the_sheet_once_not_on_every_page(monkeypatch):
     for _ in range(5):
         assert B.get_account_view("u1") == {"plan": "plus", "token_balance": 7}
     assert ws.reads == 1
-    assert B.get_account_view("u2")["plan"] == "free" and ws.reads == 2      # 셀러마다 따로 기억
-    assert B.get_account("u1")["plan"] == "plus" and ws.reads == 3           # 돈·한도 자리는 원본(매번 읽는다)
+    assert B.get_account_view("u2")["plan"] == "free" and ws.reads == 1      # 시트 한 번 = 모든 셀러(없는 셀러는 free)
+    assert B.get_account("u1")["plan"] == "plus" and ws.reads == 2           # 돈·한도 자리는 원본(매번 읽는다)
 
 
 def test_returned_view_is_a_copy_and_save_forgets_that_seller(monkeypatch):
@@ -96,11 +96,11 @@ def test_returned_view_is_a_copy_and_save_forgets_that_seller(monkeypatch):
     a = B.get_account_view("u1"); a["plan"] = "pro"                # 받은 값을 고쳐도
     assert B.get_account_view("u1")["plan"] == "free"              # 기억은 그대로
     from src.utils import swr
-    assert swr.peek(B._view_key("u1")) is not None
+    assert swr.peek(B.VIEW_KEY) is not None
     ws.get_all_values = lambda: [["seller_id", "plan", "token_balance"], ["u1", "free", "0"]]
     ws.update_cell = lambda r, c, v: ws.rows[0].update({("plan" if c == 2 else "token_balance"): v})
     B.set_plan("u1", "plus")
-    assert swr.peek(B._view_key("u1")) is None                     # 저장 = 그 셀러의 기억을 지운다
+    assert swr.peek(B.VIEW_KEY) is None                            # 저장 = 화면용 기억을 지운다
     assert B.get_account_view("u1")["plan"] == "plus"              # 다음 화면은 새 값
 
 
@@ -112,7 +112,7 @@ def test_sheet_failure_falls_back_like_before_and_is_not_remembered_as_a_plan(mo
     monkeypatch.setattr(B, "_get_worksheet", lambda: tries.append(1) or (_ for _ in ()).throw(RuntimeError("429")))
     assert B.get_account_view("u1") == {"plan": "free", "token_balance": 0}
     assert B.get_account_view("u1") == {"plan": "free", "token_balance": 0}
-    assert tries == [1] and swr.peek(B._view_key("u1")) is None    # 실패한 읽기를 「free」로 기억하지 않는다 · 30초 안엔 다시 안 기다린다
+    assert tries == [1] and swr.peek(B.VIEW_KEY) is None    # 실패한 읽기를 「free」로 기억하지 않는다 · 30초 안엔 다시 안 기다린다
 
 
 def test_without_a_sheet_the_view_reads_memory_directly(monkeypatch):
@@ -302,3 +302,80 @@ def test_writing_the_catalog_sheet_forgets_the_view():
     assert swr.peek(W.MARKET_STATUS_KEY) is None
     from tests._ast_probe import calls_in
     assert "_forget_view" in calls_in(S.MarketStatusSheetsAdapter.upsert_item)
+
+
+# ── 배포 뒤 첫 화면: 서버가 뜰 때 미리 읽어 둔다 ────────────────────────────
+
+def test_boot_warm_fills_screen_values_so_the_first_page_does_not_wait(monkeypatch):
+    """운영 실측(#1128 뒤 · 심사 계정): 대시보드 첫 열기 9.2초(시트 12번 7.1초) · 둘째 0.9초."""
+    import src.order_webhook as OW
+    from src.seller_console import billing_store as B, my_sources_store as M, market_status_service as MS, widgets as W
+    B2, ws_b = _billing(monkeypatch, [{"seller_id": "u1", "plan": "plus", "token_balance": 0}])
+    ws_m = _WS([{"domain": "a.com"}])
+    monkeypatch.setattr(M, "_SHEET_ID", "sheet-1")
+    monkeypatch.setattr(M, "_sheet", lambda: ws_m)
+    monkeypatch.setattr(MS, "MarketStatusSheetsAdapter", _Adapter)
+    _Adapter.reads, _Adapter.source = 0, "sheets"
+    out = OW._warm_screen_values()
+    assert (out["billing"], out["sources"], out["market_status"]) == (True, True, True)
+    assert (ws_b.reads, ws_m.reads, _Adapter.reads) == (1, 1, 1)
+    # 그 뒤 첫 화면은 시트를 부르지 않는다
+    assert B.get_account_view("u1")["plan"] == "plus" and M.count_view() == 1 and W.market_status_view().source == "sheets"
+    assert (ws_b.reads, ws_m.reads, _Adapter.reads) == (1, 1, 1)
+    from tests._ast_probe import calls_in
+    assert "_warm_screen_values" in calls_in(OW._boot_chores)
+
+
+def test_boot_warm_survives_one_failure_and_does_nothing_without_a_sheet(monkeypatch):
+    import src.order_webhook as OW
+    from src.seller_console import billing_store as B, my_sources_store as M, market_status_service as MS
+    monkeypatch.setattr(B, "_SHEET_ID", "sheet-1")
+    monkeypatch.setattr(B, "_get_worksheet", lambda: (_ for _ in ()).throw(RuntimeError("429")))
+    ws_m = _WS([{"domain": "a.com"}])
+    monkeypatch.setattr(M, "_SHEET_ID", "sheet-1")
+    monkeypatch.setattr(M, "_sheet", lambda: ws_m)
+    monkeypatch.setattr(MS, "MarketStatusSheetsAdapter", _Adapter)
+    _Adapter.reads, _Adapter.source = 0, "mock"
+    out = OW._warm_screen_values()
+    assert (out["billing"], out["sources"], out["market_status"]) == (False, True, False)
+    monkeypatch.setattr(B, "_SHEET_ID", None)
+    monkeypatch.setattr(M, "_SHEET_ID", None)
+    assert OW._warm_screen_values()["billing"] is False and OW._warm_screen_values()["sources"] is False
+
+
+# ── 주문 화면: 소싱처·원가 표시용 카탈로그 ─────────────────────────────────
+
+def test_order_screen_catalog_lookup_reads_the_sheet_once_across_orders(monkeypatch):
+    """운영 실측(#1128 뒤 · 관리자): 주문 화면 1.9초 중 시트 3번 1.5초 = `_order_source_info`가 주문마다 새 `CatalogLookup`을 만들었다."""
+    from src.orders import catalog_lookup as CL
+    reads = []
+    monkeypatch.setenv("GOOGLE_SHEET_ID", "sheet-1")
+    monkeypatch.setattr(CL, "_read_sheet", lambda sid, ws: reads.append((sid, ws)) or [{"sku": "A-1", "src_url": "https://shop.example/a"}])
+    for _ in range(5):                                             # 주문 다섯 줄 = 객체 다섯 개
+        assert CL.CatalogLookup(for_view=True).lookup_by_sku("A-1")["src_url"] == "https://shop.example/a"
+    assert reads == [("sheet-1", "catalog")]
+    assert CL.CatalogLookup().lookup_by_sku("A-1") and len(reads) == 2            # 주문 처리 길(기본값)은 원본을 읽는다
+    assert CL.CatalogLookup(sheet_id="other", for_view=True).lookup_by_sku("A-1") and len(reads) == 3      # 다른 시트는 기억과 섞지 않는다
+    # 화면이 쓰는 두 길(주문 줄의 소싱처 · 순이익 원가)도 같은 기억을 쓴다
+    import src.seller_console.views as V
+    from src.seller_console import net_profit as NP
+    n0 = len(reads)
+    for _ in range(3):
+        assert V._order_source_info({"items": [{"sku": "A-1", "title": "상품", "qty": 1}]}).get("source_url") == "https://shop.example/a"
+        assert NP._default_lookup_fn()("A-1")["src_url"] == "https://shop.example/a"
+    assert len(reads) == n0
+
+
+def test_pagetime_says_which_process_ran_and_how_old_the_remembered_values_are(monkeypatch):
+    """12-09: 잴 때마다 첫 화면이 식어 있었다 — 기억이 이어지는지 운영에서 숫자로 볼 수 있어야 한다."""
+    from src.services import diag_export as DX, today_card as TC
+    from src.utils import swr
+    monkeypatch.setattr(TC, "refresh_async", lambda stores: False)
+    monkeypatch.setenv("ADMIN_USER_IDS", "owner-1")
+    swr.get("billing:all", lambda: {"seller-XYZ": {"plan": "PLANMARK"}}, ttl=60)
+    out = DX.build("pagetime", "admin|m,health|1")
+    assert out["order"] == ["m", "health"]
+    p = out["proc"]
+    assert p["pid"] > 0 and p["module_age_sec"] >= 0 and "billing:all" in p["swr_ages"] and p["swr_ages"]["billing:all"] >= 0
+    assert "PLANMARK" not in str(out) and "seller-XYZ" not in str(out)      # 값·계정은 싣지 않는다(열쇠 이름과 나이만)
+    assert set(out["proc_after"]) == {"swr_ages", "swr_stats"}

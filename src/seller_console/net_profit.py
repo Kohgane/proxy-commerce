@@ -30,7 +30,7 @@ def _default_lookup_fn():
     """기본 원가 해석기: 카탈로그 SKU 역참조(있으면). import 실패/미연동은 None 반환(정직)."""
     try:
         from src.orders.catalog_lookup import CatalogLookup
-        cl = CatalogLookup()
+        cl = CatalogLookup(for_view=True)        # 화면의 순이익 표시용 — 시트는 기억한 값(주문 처리 길은 원본)
     except Exception:
         return lambda sku: None
 

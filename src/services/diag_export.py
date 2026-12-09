@@ -990,6 +990,30 @@ def _tally(log) -> list:
     return [f"{n}× {k}" for k, n in collections.Counter(log).most_common(40)]
 
 
+_PROC_T0 = __import__("time").time()
+
+
+def _proc_note() -> Dict:
+    """이 진단이 **어느 프로세스에서** 돌았나 — pid · 이 모듈이 올라온 지 몇 초 · 스레드 수 · 화면용 기억(열쇠 → 묵은 초) · 기억 통계.
+    12-09: 10분마다 잴 때마다 첫 화면이 식어 있었다 — 재시작 기록은 배포 3번뿐이라, 기억이 실제로 이어지는지 숫자로 봐야 했다."""
+    import threading
+    import time as _tm
+    out: Dict[str, Any] = {"pid": os.getpid(), "ppid": os.getppid(), "module_age_sec": int(_tm.time() - _PROC_T0),
+                           "threads": threading.active_count(), "thread": threading.current_thread().name[:40]}
+    try:
+        from src.utils import swr as _swr
+        out["swr_ages"] = _swr.ages()
+        out["swr_stats"] = dict(_swr.STATS)
+    except Exception as exc:                                       # noqa: BLE001
+        out["swr_error"] = type(exc).__name__
+    try:
+        out["instance"] = str(os.getenv("RENDER_INSTANCE_ID") or "")[-8:]
+        out["service"] = str(os.getenv("RENDER_SERVICE_NAME") or "")[:40]
+    except Exception:                                              # noqa: BLE001
+        pass
+    return out
+
+
 def _pagetime(arg: str) -> Dict:
     """감독 12-09 아침 1~3 — 화면을 **서버 안에서** 열어 걸린 시간과 구간(Server-Timing)을 잰다(GET만 · 읽기 화면만).
     `누구|화면,화면…[|반복[|q 또는 c]]` (`q` = DB를 부른 자리 · `c` = 끝에 같은 화면들을 **동시에** 한 번 더) — 누구 = `admin`(관리자) · `u-<계정 앞 6자>`(그 계정 · 관리자 아님) · `anon`(로그인 없음).
@@ -1003,6 +1027,7 @@ def _pagetime(arg: str) -> Dict:
     reps = max(1, min(5, int(parts[2]) if len(parts) > 2 and parts[2].isdigit() else 2))
     trace = len(parts) > 3 and parts[3] == "q"                      # `…|q` = DB 조회를 **부른 자리**(파일:함수)까지 — 조회 글자·값은 싣지 않는다
     out: Dict[str, Any] = {"who": who if who in ("admin", "anon") else "user", "reps": reps, "pages": {}}
+    out["proc"] = _proc_note()                                     # 재기 **전** 프로세스 상태(어느 프로세스 · 뜬 지 몇 초 · 화면용 기억이 얼마나 묵었나)
     sess: Dict[str, str] = {}
     if who == "admin":
         from src.auth.admin_resolver import admin_user_ids
@@ -1033,6 +1058,7 @@ def _pagetime(arg: str) -> Dict:
             sess["user_email"] = ""
     from src.order_webhook import app
     from src.services import perf_log as _PLh
+    out["order"] = names[:8]                                       # 잰 순서(읽는 쪽에서 사전 순서가 바뀌어 보여 첫 화면을 잘못 짚었다)
     for name in names[:8]:
         if name.startswith(("fn-today-", "fn-todayold-")):
             # `fn-todayold-` = 읽기 묶음 없이(12-09 전 방식 — 칸마다 따로 읽기) · `fn-today-` = 지금 방식(한 번에 읽기). 같은 배포에서 전후를 잰다.
@@ -1100,6 +1126,7 @@ def _pagetime(arg: str) -> Dict:
         for th in ths:
             th.join(60)
         out["together"] = {"n": len(paths), "wall_ms": round((_t.perf_counter() - t_all) * 1000, 1), "pages": res}
+    out["proc_after"] = {k: v for k, v in _proc_note().items() if k in ("swr_ages", "swr_stats")}
     return out
 
 

@@ -109,26 +109,48 @@ def get_account(seller_id: Optional[str]) -> dict:
 VIEW_TTL = 300.0
 
 
-def _view_key(sid: str) -> str:
-    return "billing:" + sid
+#: 시트 전체를 한 번 읽어 **모든 셀러**의 화면용 값을 기억하는 열쇠 — 셀러마다 따로 읽지 않는다(시트는 어차피 통째로 온다).
+VIEW_KEY = "billing:all"
+
+
+def _sheet_all() -> dict:
+    """시트의 모든 줄 → `{seller_id: {plan, token_balance}}`. 실패는 올린다 — 실패를 값으로 기억하지 않게."""
+    ws = _get_worksheet()
+    out: dict = {}
+    for row in ws.get_all_records():
+        sid = str(row.get("seller_id", "") or "")
+        if sid:
+            out[sid] = _normalize_account(row.get("plan", "free"), row.get("token_balance", 0))
+    return out
 
 
 def get_account_view(seller_id: Optional[str]) -> dict:
     """**보여 주기용** 결제 상태 — 화면마다 시트를 읽지 않는다(감독 12-09 아침 2).
 
     실측: 모든 로그인 화면의 공통 머리줄이 `get_account`로 시트 전체를 읽어 요청마다 1.3초가 나갔다.
-    여기는 기억한 값을 돌려주고(묵으면 뒤에서 갱신), 저장(`_save`)이 그 셀러의 기억을 지운다.
+    여기는 기억한 값을 돌려주고(묵으면 뒤에서 갱신), 저장(`_save`)이 기억을 지운다.
+    시트를 한 번 읽으면 **모든 셀러** 값이 채워진다 — 서버가 뜰 때 뒤에서 미리 읽어 두면(`warm_view`) 배포 뒤 첫 화면도 기다리지 않는다.
     돈을 깎거나 한도를 재는 자리는 `get_account`(원본)를 그대로 쓴다."""
     sid = str(seller_id or "")
     if not _SHEET_ID:
         return get_account(sid)                  # 시트가 없으면(테스트·개발) 기억하지 않는다 — 예전과 같은 길
     try:
         from src.utils import swr
-        return dict(swr.get(_view_key(sid), lambda: _sheet_get(sid), ttl=VIEW_TTL))
+        acc = (swr.get(VIEW_KEY, _sheet_all, ttl=VIEW_TTL) or {}).get(sid)
+        return dict(acc) if acc else {"plan": "free", "token_balance": 0}
     except Exception as exc:
         logger.warning("billing 조회 실패(인메모리 폴백): %s", exc)
     acc = _in_memory.get(sid) or {}
     return {"plan": acc.get("plan", "free"), "token_balance": max(0, int(acc.get("token_balance", 0)))}
+
+
+def warm_view() -> bool:
+    """서버가 뜰 때 뒤에서 한 번 — 화면용 값을 미리 읽어 둔다(시트가 없으면 아무것도 안 함). 읽었으면 True."""
+    if not _SHEET_ID:
+        return False
+    from src.utils import swr
+    swr.get(VIEW_KEY, _sheet_all, ttl=VIEW_TTL)
+    return True
 
 
 def is_unlimited(seller_id: Optional[str]) -> bool:
@@ -166,7 +188,7 @@ def _save(sid: str, acc: dict) -> bool:
     normalized = _normalize_account(acc.get("plan", "free"), acc.get("token_balance", 0))
     try:
         from src.utils import swr
-        swr.drop(_view_key(sid))                 # 저장하면 화면용 기억을 지운다(다음 화면이 새 값을 읽는다)
+        swr.drop(VIEW_KEY)                       # 저장하면 화면용 기억을 지운다(다음 화면이 새 값을 읽는다)
     except Exception:
         pass
     if _SHEET_ID:

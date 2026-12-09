@@ -94,6 +94,13 @@ def _work(key: str, loader: Callable[[], Any]) -> None:
             _BUSY.pop(key, None)
 
 
+def ages() -> Dict[str, int]:
+    """기억하고 있는 열쇠 → 묵은 초(진단용 · 값은 싣지 않는다)."""
+    now = time.time()
+    with _LOCK:
+        return {k: int(now - at) for k, (at, _v) in _VAL.items()}
+
+
 def peek(key: str):
     """기억에 있는 값(없으면 None) — 바깥을 부르지 않는다."""
     with _LOCK:
