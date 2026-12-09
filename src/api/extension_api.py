@@ -70,6 +70,29 @@ def auth_failure_reason() -> str:
             "단축어 헤더를 교체해 주세요.")
 
 
+def _token_email(user_id: str) -> str:
+    """토큰 주인의 이메일(수집 줄 스코프의 별칭) — 없거나 못 읽으면 빈 글자.
+
+    감독 12-09 밤 2: 수집기 요청마다 사용자 시트를 **통째로** 읽고 있었다 — 운영 `/api/v1/collect/enrich/pending`가 2.6~2.8초
+    (시트 1번 1.9초) · PC 수집 한 건은 두 번 읽었다(중복 확인 · 저장 확인). user_id 의 이메일은 바뀌지 않는 값이라 1시간 기억한다
+    (묵으면 뒤에서 갱신 · 한 번 실패하면 그 자리에서 다시 기다리지 않는다 — 예전에도 실패는 별칭 없이 갔다). 시트가 없으면 바로 읽는다."""
+    uid = str(user_id or "")
+    if not uid:
+        return ""
+
+    def _load() -> str:
+        from src.auth.user_store import get_store as _gs
+        u = _gs().find_by_id(uid)
+        return str(getattr(u, "email", "") or "") if u is not None else ""
+    try:
+        if not os.getenv("GOOGLE_SHEET_ID"):
+            return _load()
+        from src.utils import swr
+        return str(swr.get("user_email:" + uid, _load, ttl=3600.0, fail_ttl=300.0, fail_behind=True) or "")
+    except Exception:                                              # noqa: BLE001 — 별칭을 못 얻어도 본인 user_id 로는 간다
+        return ""
+
+
 def _require_token(scopes: list = None) -> Optional[dict]:
     """Authorization: Bearer 토큰 검증.
 
@@ -462,13 +485,9 @@ def api_exists():
     urls = [str(u) for u in urls if str(u or "").strip()][:200]
     seller_id_val = str(user.get("user_id") or "")
     ids = {seller_id_val}
-    try:
-        from src.auth.user_store import get_store as _gs
-        _u = _gs().find_by_id(seller_id_val)
-        if _u is not None and getattr(_u, "email", ""):
-            ids.add(str(_u.email))
-    except Exception:
-        pass
+    _em = _token_email(seller_id_val)          # 감독 12-09 밤 2: 요청마다 사용자 시트를 읽지 않는다
+    if _em:
+        ids.add(_em)
     # C-F20-1: 스코프를 **정체성 표에서도** 넓힌다(같은 사람의 이메일 별칭).
     #   시트가 닿지 않으면 위 블록이 아무것도 더하지 못해, 별칭으로 저장된 초안이
     #   큐에 안 올라온다 — 사람은 "왜 안 채워지지"만 보고 이유를 알 길이 없다.
@@ -586,13 +605,9 @@ def collect_enrich_pending():
     from src.services import ext_heartbeat as _hb
     _hb.beat(seller_id_val, request.headers.get("X-KGP-Ext-Version", ""), "poll")
     ids = {seller_id_val} if seller_id_val else set()
-    try:
-        from src.auth.user_store import get_store as _gs
-        _u = _gs().find_by_id(seller_id_val)
-        if _u is not None and getattr(_u, "email", ""):
-            ids.add(str(_u.email))
-    except Exception:
-        pass
+    _em = _token_email(seller_id_val)          # 감독 12-09 밤 2: 요청마다 사용자 시트를 읽지 않는다
+    if _em:
+        ids.add(_em)
 
     import json as _json
     from src.seller_console.collect_history_store import list_items as _list
@@ -770,13 +785,9 @@ def collect_enrich_blocked():
 
     seller_id_val = str(user.get("user_id") or "")
     ids = {seller_id_val}
-    try:
-        from src.auth.user_store import get_store as _gs
-        _u = _gs().find_by_id(seller_id_val)
-        if _u is not None and getattr(_u, "email", ""):
-            ids.add(str(_u.email))
-    except Exception:
-        pass
+    _em = _token_email(seller_id_val)          # 감독 12-09 밤 2: 요청마다 사용자 시트를 읽지 않는다
+    if _em:
+        ids.add(_em)
 
     import json as _json
     from src.seller_console.collect_history_store import get as _get, update as _update
@@ -962,13 +973,9 @@ def collect_enrich():
         return jsonify({"ok": False, "error": "item_id가 필요합니다."}), 400
     seller_id_val = str(user.get("user_id") or "")
     ids = {seller_id_val}
-    try:
-        from src.auth.user_store import get_store as _gs
-        _u = _gs().find_by_id(seller_id_val)
-        if _u is not None and getattr(_u, "email", ""):
-            ids.add(str(_u.email))
-    except Exception:
-        pass
+    _em = _token_email(seller_id_val)          # 감독 12-09 밤 2: 요청마다 사용자 시트를 읽지 않는다
+    if _em:
+        ids.add(_em)
     out, code = apply_enrich(item_id, ids, seller_id_val, data)
     return jsonify(out), code
 
@@ -1411,13 +1418,9 @@ def collect_from_extension():
 
     # v42 1-3: 중복 수집 방지 — 같은 상품(정규화 goods-id/ASIN 키)이 이미 있으면 새로 만들지 않고 안내.
     _dedup_ids = {seller_id_val}
-    try:
-        from src.auth.user_store import get_store as _get_user_store_d
-        _du = _get_user_store_d().find_by_id(seller_id_val)
-        if _du is not None and getattr(_du, "email", ""):
-            _dedup_ids.add(str(_du.email))
-    except Exception:
-        pass
+    _em = _token_email(seller_id_val)          # 감독 12-09 밤 2: 요청마다 사용자 시트를 읽지 않는다
+    if _em:
+        _dedup_ids.add(_em)
     try:
         from src.seller_console.collect_history_store import find_by_product_key as _find_dup
         _dup = _find_dup(url, seller_ids=_dedup_ids)
@@ -1689,13 +1692,9 @@ def collect_from_extension():
         #   (user_id+email)로 조회하므로, 자기검증도 같은 식별자 집합으로 재읽기해 '보이는지' 확인.
         #   (토큰 seller_id와 세션 email이 어긋나면 저장은 됐는데 목록에 안 뜨던 스코프 불일치 방지.)
         verify_ids = {seller_id_val}
-        try:
-            from src.auth.user_store import get_store as _get_user_store
-            _u = _get_user_store().find_by_id(seller_id_val)
-            if _u is not None and getattr(_u, "email", ""):
-                verify_ids.add(str(_u.email))
-        except Exception:
-            pass
+        _em = _token_email(seller_id_val)          # 감독 12-09 밤 2: 요청마다 사용자 시트를 읽지 않는다
+        if _em:
+            verify_ids.add(_em)
         saved = False
         try:
             from src.seller_console.collect_history_store import existing_ids as _existing_ids

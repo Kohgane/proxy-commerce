@@ -1540,7 +1540,8 @@ def collect():
     # v17 P1: 유저가 등록한 소싱처(My Sources)를 수집 페이지 '원클릭 마켓' 줄에 칩으로 표시.
     my_sources = []
     try:
-        from src.seller_console.my_sources_store import list_sources as _list_my_sources
+        # 감독 12-09 밤 2: 화면이 열릴 때마다 시트를 통째로 읽지 않는다(2.1초) — 기억한 목록(5분 · 추가·삭제가 지움).
+        from src.seller_console.my_sources_store import list_sources_view as _list_my_sources
         for s in _list_my_sources():
             dom = (s.get("domain") or "").strip()
             if dom:

@@ -237,15 +237,21 @@ def list_sources() -> list[dict]:
     return rows
 
 
-_COUNT_KEY = "my_sources:n"
+_LIST_KEY = "my_sources:list"
 
 
-def _count_strict() -> int:
+def _list_strict() -> list:
     ws = _sheet()
     if ws is None:
         raise RuntimeError("소싱처 시트를 열지 못함")
     from src.utils.sheets import get_all_records_safe
-    return len([r for r in get_all_records_safe(ws) if (r.get("domain") or "").strip()])
+    return [dict(r) for r in get_all_records_safe(ws) if (r.get("domain") or "").strip()]
+
+
+def _list_remembered() -> list:
+    """시트의 소싱처 줄(기억 5분 · 묵으면 뒤에서 갱신 · 한 번 실패하면 그 자리에서 다시 기다리지 않는다). 수와 칩 목록이 **같은 한 번의 읽기**를 쓴다."""
+    from src.utils import swr
+    return swr.get(_LIST_KEY, _list_strict, ttl=300.0, fail_ttl=300.0, fail_behind=True)
 
 
 def count_view() -> int:
@@ -254,26 +260,42 @@ def count_view() -> int:
     if not _SHEET_ID:
         return len(list_sources())
     try:
-        from src.utils import swr
-        return int(swr.get(_COUNT_KEY, _count_strict, ttl=300.0, fail_ttl=300.0, fail_behind=True))
+        return len(_list_remembered())
     except Exception as exc:
         logger.debug("소싱처 수 조회 실패: %s", exc)
         return len(_in_memory)
 
 
+def list_sources_view() -> list[dict]:
+    """**보여 주기용** 등록 소싱처 목록 — 수집 화면의 소싱처 칩(감독 12-09 밤 2).
+
+    12-09 운영: `/seller/collect`가 열릴 때마다 이 시트를 통째로 읽어 2.1초(바깥 호출 4번)를 썼다.
+    기억한 목록을 돌려주고(5분 · 묵으면 뒤에서 갱신), 추가·삭제가 기억을 지운다. 등록·삭제·중복 확인은 `list_sources`(원본) 그대로."""
+    if not _SHEET_ID:
+        return list_sources()
+    rows: list = []
+    try:
+        rows = [dict(r) for r in _list_remembered()]
+    except Exception as exc:
+        logger.debug("소싱처 목록(보여 주기용) 조회 실패: %s", exc)
+    if not rows:
+        rows = [dict(r) for r in _in_memory.values()]
+    rows.sort(key=_sort_key)
+    return rows
+
+
 def warm_view() -> bool:
-    """서버가 뜰 때 뒤에서 한 번 — 소싱처 수를 미리 읽어 둔다(시트가 없으면 아무것도 안 함)."""
+    """서버가 뜰 때 뒤에서 한 번 — 소싱처 줄을 미리 읽어 둔다(대시보드의 수 · 수집 화면의 칩 · 시트가 없으면 아무것도 안 함)."""
     if not _SHEET_ID:
         return False
-    from src.utils import swr
-    swr.get(_COUNT_KEY, _count_strict, ttl=300.0, fail_ttl=300.0, fail_behind=True)
+    _list_remembered()
     return True
 
 
 def _count_forget() -> None:
     try:
         from src.utils import swr
-        swr.drop(_COUNT_KEY)
+        swr.drop(_LIST_KEY)
     except Exception:
         pass
 
