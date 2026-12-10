@@ -528,7 +528,7 @@ class NaverSmartStoreUploader(BaseUploader):
             _names = _nt.rejected_tags(_why)
             if _names:
                 _acct = str(getattr(self, 'account', '') or '')
-                _body2, _gone = _nt.drop(body, _names + _nt.known_rejected(_acct, no))
+                _body2, _gone = _nt.drop(body, _names + _nt.known_rejected(_acct, no), codes=_nt.rejected_codes(_why))
                 _nt.remember(_acct, no, rejected=_names, name=str(op.get('name') or ''))
                 if _gone:
                     res2 = self._api_request('PUT', f'/v2/products/origin-products/{no}', data=_body2)
