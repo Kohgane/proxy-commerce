@@ -295,12 +295,23 @@ def get_naver_products(token, page=1, size=100):
 
     try:
         resp = requests.post(url, headers=headers, json=payload, timeout=30, proxies=get_naver_proxies())
-        if resp.status_code == 200:
-            return resp.json()
-    except Exception as e:
-        print(f"❌ 상품 조회 에러: {e}")
-
-    return None
+    except requests.RequestException as exc:
+        raise RuntimeError(f"네이버 상품 조회 실패: {type(exc).__name__}") from None
+    if resp.status_code != 200:
+        raise RuntimeError(f"네이버 상품 조회 실패: HTTP {resp.status_code}")
+    try:
+        result = resp.json()
+    except ValueError:
+        raise RuntimeError("네이버 상품 조회 실패: JSON 응답 아님") from None
+    if not isinstance(result, dict):
+        raise RuntimeError("네이버 상품 조회 실패: 목록 응답 형식 오류")
+    rows = result.get('contents') if 'contents' in result else result.get('items')
+    if not isinstance(rows, list) or any(not isinstance(row, dict) for row in rows):
+        raise RuntimeError("네이버 상품 조회 실패: 목록 필드 없음/형식 오류")
+    total = result.get('totalElements')
+    if total is not None and (isinstance(total, bool) or not isinstance(total, int) or total < 0):
+        raise RuntimeError("네이버 상품 조회 실패: 전체 건수 형식 오류")
+    return result
 
 
 def get_naver_product_detail(token, channel_product_no):
@@ -337,7 +348,7 @@ sku_cache = set()
 
 
 def telegram_send(msg):
-    if not TELEGRAM_TOKEN or not TELEGRAM_CHAT:
+    if DRY_RUN or not TELEGRAM_TOKEN or not TELEGRAM_CHAT:
         return
     try:
         requests.post(
@@ -349,28 +360,34 @@ def telegram_send(msg):
         pass
 
 
+def _read_wc_page(path, params):
+    """An incomplete cache must not be mistaken for an empty destination."""
+    try:
+        resp = session.get(f"{WC_URL}/wp-json/wc/v3/{path}", params=params, timeout=30)
+    except requests.RequestException as exc:
+        raise RuntimeError(f"WC 목록 조회 실패: {type(exc).__name__}") from None
+    if resp.status_code != 200:
+        raise RuntimeError(f"WC 목록 조회 실패: HTTP {resp.status_code}")
+    try:
+        data = resp.json()
+    except ValueError:
+        raise RuntimeError("WC 목록 조회 실패: JSON 응답 아님") from None
+    if not isinstance(data, list):
+        raise RuntimeError("WC 목록 조회 실패: 목록 응답 형식 오류")
+    return data
+
+
 def preload_wc_categories():
     print("📂 WC 카테고리 캐시...")
     page = 1
     while True:
-        try:
-            resp = session.get(
-                f"{WC_URL}/wp-json/wc/v3/products/categories",
-                params={'per_page': 100, 'page': page}, timeout=30
-            )
-            if resp.status_code != 200:
-                break
-            data = resp.json()
-            if not data:
-                break
-            for cat in data:
-                key = f"{cat['name']}__{cat['parent']}"
-                category_cache[key] = cat['id']
-            page += 1
-            if len(data) < 100:
-                break
-        except Exception:
+        data = _read_wc_page('products/categories', {'per_page': 100, 'page': page})
+        for cat in data:
+            key = f"{cat['name']}__{cat['parent']}"
+            category_cache[key] = cat['id']
+        if len(data) < 100:
             break
+        page += 1
     print(f"  {len(category_cache)}개")
 
 
@@ -378,25 +395,13 @@ def preload_wc_skus():
     print("📦 WC SKU 캐시...")
     page = 1
     while True:
-        try:
-            resp = session.get(
-                f"{WC_URL}/wp-json/wc/v3/products",
-                params={'per_page': 100, 'page': page, '_fields': 'id,sku'},
-                timeout=30
-            )
-            if resp.status_code != 200:
-                break
-            data = resp.json()
-            if not data:
-                break
-            for prod in data:
-                if prod.get('sku'):
-                    sku_cache.add(prod['sku'])
-            page += 1
-            if len(data) < 100:
-                break
-        except Exception:
+        data = _read_wc_page('products', {'per_page': 100, 'page': page, '_fields': 'id,sku'})
+        for prod in data:
+            if prod.get('sku'):
+                sku_cache.add(prod['sku'])
+        if len(data) < 100:
             break
+        page += 1
     print(f"  {len(sku_cache)}개")
 
 
@@ -404,6 +409,8 @@ def get_or_create_wc_category(name, parent_id=0, slug=None):
     cache_key = f"{name}__{parent_id}"
     if cache_key in category_cache:
         return category_cache[cache_key]
+    if DRY_RUN:
+        return None
 
     payload = {'name': name, 'parent': parent_id}
     if slug:
@@ -453,6 +460,8 @@ def calc_price(price_int, margin):
 
 
 def create_wc_product(product_data):
+    if DRY_RUN:
+        return False, None
     try:
         resp = session.post(
             f"{WC_URL}/wp-json/wc/v3/products",
@@ -498,18 +507,6 @@ def main():
         sys.exit(1)
     print(f"  ✅ 토큰 획득 (길이: {len(token)})")
 
-    # 2. WC 캐시
-    preload_wc_categories()
-    preload_wc_skus()
-
-    # 3. 백화점 층 확인/생성
-    floor_ids = {}
-    for floor_name, info in DEPARTMENT_FLOORS.items():
-        cat_id = get_or_create_wc_category(
-            name=floor_name, parent_id=0, slug=info['slug']
-        )
-        floor_ids[floor_name] = cat_id
-
     # 4. 네이버 상품 조회 (페이지네이션)
     print("\n📥 스마트스토어 상품 가져오는 중...")
 
@@ -519,10 +516,12 @@ def main():
     while True:
         result = get_naver_products(token, page=page, size=100)
         if not result:
-            break
+            raise RuntimeError("네이버 상품 조회 실패: 응답 없음")
 
-        contents = result.get('contents', []) or result.get('items', [])
+        contents = result.get('contents') if 'contents' in result else result.get('items')
         if not contents:
+            if (result.get('totalElements') or 0) > len(naver_products):
+                raise RuntimeError("네이버 상품 조회 실패: 전체 건수보다 적은 빈 페이지")
             break
 
         naver_products.extend(contents)
@@ -536,6 +535,23 @@ def main():
         time.sleep(0.5)
 
     print(f"\n📦 총 {len(naver_products)}개 가져옴")
+
+    if not naver_products:
+        print("조회 완료: 동기화 대상 없음")
+        return
+
+    # Only touch the destination after all source pages were read successfully.
+    # 2. WC 캐시
+    preload_wc_categories()
+    preload_wc_skus()
+
+    # 3. 백화점 층 확인/생성
+    floor_ids = {}
+    for floor_name, info in DEPARTMENT_FLOORS.items():
+        cat_id = get_or_create_wc_category(
+            name=floor_name, parent_id=0, slug=info['slug']
+        )
+        floor_ids[floor_name] = cat_id
 
     # 5. 신규 상품만 필터링 + 동기화
     print("\n🚀 신규 상품 동기화...")
