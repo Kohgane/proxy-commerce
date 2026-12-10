@@ -1,7 +1,8 @@
 // 고가브릿지 아이폰 앱 — 셀러 콘솔(/seller/m)을 앱 셸로 감싼다.
 // 들어 있는 것: 먹색(#1a1714) 배경·밝은 상태바·safe-area · 뒤로 스와이프 · 당겨서 새로고침 · 오프라인 안내 ·
 // 바깥 링크는 시스템 브라우저 · 구글/카카오/네이버 로그인은 ASWebAuthenticationSession(웹뷰 차단 회피) ·
-// 로그인 세션을 공유 확장과 나눠 씀(키체인 공유) · 푸시 알림(APNs) 토큰 서버 등록 · gogabridj://open?path=… 딥링크.
+// 로그인 세션을 공유 확장과 나눠 씀(키체인 공유) · 푸시 알림(APNs) 토큰 서버 등록 · gogabridj://open?path=… 딥링크 ·
+// 유니버설 링크(https://kohganepercentiii.com/seller/…·/auth/… — 메일·텔레그램에서 누른 우리 주소)를 웹뷰에서 그대로 연다.
 import SwiftUI
 import WebKit
 import AuthenticationServices
@@ -34,6 +35,34 @@ final class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCent
     static func route(_ path: String) {
         DispatchQueue.main.async { if let f = onPath { f(path) } else { pendingPath = path } }
     }
+
+    // ── 앱으로 들어온 주소 → 웹뷰가 열 경로 ──
+    // ① gogabridj://open?path=/seller/m/item/123  (공유 확장·알림)
+    // ② https://kohganepercentiii.com/seller/…·/auth/…  (유니버설 링크 — 메일·텔레그램·문자에서 누른 우리 주소를 아이폰이 앱으로 넘긴다)
+    //    107까지는 ②를 버려서, 비밀번호 메일 링크를 누르면 앱만 뜨고 원래 화면(로그인)이 그대로였다(감독 12-10 아침).
+    //    경로·쿼리·# 뒤를 **그대로** 웹뷰에 넘긴다 — 토큰이 든 링크(/auth/reset?token=… · /mail/…)가 잘리지 않게.
+    static func appPath(from url: URL) -> String? {
+        let scheme = (url.scheme ?? "").lowercased()
+        if scheme == KG.scheme {
+            let p = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems?.first { $0.name == "path" }?.value
+            if let p = p, p.hasPrefix("/") { return p }
+            return nil
+        }
+        guard scheme == "https", (url.host ?? "").lowercased() == KG.host,
+              let c = URLComponents(url: url, resolvingAgainstBaseURL: false) else { return nil }
+        var p = c.percentEncodedPath.isEmpty ? "/" : c.percentEncodedPath
+        if let q = c.percentEncodedQuery, !q.isEmpty { p += "?" + q }
+        if let f = c.percentEncodedFragment, !f.isEmpty { p += "#" + f }
+        return p
+    }
+    private static var lastOpened: (path: String, at: Date)?
+    // onOpenURL 과 onContinueUserActivity 가 같은 링크로 둘 다 불릴 수 있다 — 1회용 링크(메일 링크 로그인)를 두 번 열지 않게 3초 안 같은 주소는 한 번만.
+    static func open(_ url: URL) {
+        guard let p = appPath(from: url) else { return }
+        if let last = lastOpened, last.path == p, Date().timeIntervalSince(last.at) < 3 { return }
+        lastOpened = (p, Date())
+        route(p)
+    }
 }
 extension Notification.Name { static let kgPushToken = Notification.Name("kgPushToken") }
 
@@ -44,11 +73,11 @@ struct GogabridjApp: App {
         WindowGroup {
             ShellScreen()
                 .preferredColorScheme(.dark)
-                .onOpenURL { url in
-                    // gogabridj://open?path=/seller/m/item/123  (공유 확장·알림에서 들어옴)
-                    guard url.scheme == KG.scheme else { return }
-                    let p = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems?.first { $0.name == "path" }?.value
-                    if let p = p, p.hasPrefix("/") { AppDelegate.route(p) }
+                // 딥링크(gogabridj://open?path=…)와 유니버설 링크(https://kohganepercentiii.com/…) 둘 다 여기로 온다
+                .onOpenURL { url in AppDelegate.open(url) }
+                // 유니버설 링크가 「이어서 하기」로 올 때(앱이 떠 있는 채로 링크를 누른 경우 등) — 같은 길
+                .onContinueUserActivity(NSUserActivityTypeBrowsingWeb) { act in
+                    if let u = act.webpageURL { AppDelegate.open(u) }
                 }
         }
     }
@@ -65,7 +94,11 @@ final class ShellModel: ObservableObject {
     weak var web: WKWebView?
     private var clipCC = 0
     private var flushing = false
-    func load(_ path: String) { web?.load(URLRequest(url: URL(string: path, relativeTo: KG.base)!.absoluteURL)) }
+    // 밖에서 들어온 경로(유니버설 링크)도 여기로 온다 — 주소로 못 만들면 시작 화면으로(강제 풀기로 앱이 죽지 않게)
+    func load(_ path: String) {
+        let u = URL(string: path, relativeTo: KG.base)?.absoluteURL ?? KG.base.appendingPathComponent(KG.startPath)
+        web?.load(URLRequest(url: u))
+    }
     func reload() { offline = false; if web?.url == nil { load(KG.startPath) } else { web?.reload() } }
     func flash(_ t: String) {
         toast = t
