@@ -13,6 +13,12 @@ on:
         default: 'true'
         type: choice
         options: ['true', 'false']
+      probe:
+        description: '시험 조회만(토큰 → 상품 목록 1쪽 · 멀티샵은 부르지 않음)'
+        required: false
+        default: 'false'
+        type: choice
+        options: ['true', 'false']
 
 jobs:
   sync:
@@ -41,5 +47,6 @@ jobs:
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
           TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
           DRY_RUN: ${{ github.event.inputs.dry_run || 'false' }}
+          NAVER_SYNC_PROBE: ${{ github.event.inputs.probe || 'false' }}
         run: |
           python automation/api_sync/naver_commerce_sync.py

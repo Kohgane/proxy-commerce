@@ -172,6 +172,10 @@ UA = 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 Chrome/
 NAVER_API_BASE = 'https://api.commerce.naver.com'
 LAST_TOKEN_ERROR_CODE = ''
 LAST_TOKEN_ERROR_MESSAGE = ''
+#: 감독 12-10 밤 3: 시험 조회만(토큰 → 목록 1쪽씩 · 멀티샵(WC)은 부르지 않는다) — 왜 0건인지 원문을 보려고.
+PROBE = os.environ.get('NAVER_SYNC_PROBE', '').lower() in ('1', 'true', 'yes')
+#: 지금 쓰는 조회 조건의 덧붙은 칸 — 앱이 매일 쓰는 조건(productStatusTypes·page·size)에는 없다.
+SEARCH_EXTRA = {'searchKeywordType': 'CHANNEL_PRODUCT_NO', 'orderType': 'NO'}
 
 
 def parse_naver_error(resp):
@@ -286,11 +290,11 @@ def get_naver_products(token, page=1, size=100):
     }
 
     payload = {
-        'searchKeywordType': 'CHANNEL_PRODUCT_NO',
+        'searchKeywordType': SEARCH_EXTRA['searchKeywordType'],
         'productStatusTypes': ['SALE'],
         'page': page,
         'size': size,
-        'orderType': 'NO',
+        'orderType': SEARCH_EXTRA['orderType'],
     }
 
     try:
@@ -312,6 +316,44 @@ def get_naver_products(token, page=1, size=100):
     if total is not None and (isinstance(total, bool) or not isinstance(total, int) or total < 0):
         raise RuntimeError("네이버 상품 조회 실패: 전체 건수 형식 오류")
     return result
+
+
+def probe(token):
+    """시험 조회 — 지금 조건과 조건 최소(판매 상태 · 쪽 · 크기)를 한 쪽씩 읽어 상태 코드·건수·칸 이름만 찍는다.
+
+    멀티샵(WC)은 부르지 않는다. 0 = 지금 조건으로 상품이 읽힘 · 1 = 지금 조건이 0건이거나 실패.
+    """
+    url = f"{NAVER_API_BASE}/external/v1/products/search"
+    headers = {'Authorization': f'Bearer {token}', 'Content-Type': 'application/json'}
+    minimal = {'productStatusTypes': ['SALE'], 'page': 1, 'size': 1}
+    got = []
+    for label, body in (('지금 조건', dict(minimal, **SEARCH_EXTRA)), ('조건 최소(productStatusTypes·page·size)', minimal)):
+        status, data, err = None, None, ''
+        try:
+            resp = requests.post(url, headers=headers, json=body, timeout=30, proxies=get_naver_proxies())
+            status = resp.status_code
+            try:
+                data = resp.json()
+            except ValueError:
+                err = 'JSON 응답 아님'
+            if status != 200:
+                code, message, _ = parse_naver_error(resp)
+                err = f"{code} {message}".strip()[:300] or err
+        except requests.RequestException as exc:
+            err = type(exc).__name__
+        data = data if isinstance(data, dict) else {}
+        rows = data.get('contents') if isinstance(data.get('contents'), list) else []
+        first = rows[0] if rows and isinstance(rows[0], dict) else {}
+        chans = first.get('channelProducts') if isinstance(first.get('channelProducts'), list) else []
+        print(f"🔎 [{label}] HTTP {status} · totalElements {data.get('totalElements')} · contents {len(rows)} · 응답 칸 {sorted(data.keys())}")
+        if first:
+            print(f"   줄 칸 {sorted(first.keys())}")
+        if chans and isinstance(chans[0], dict):
+            print(f"   channelProducts[0] 칸 {sorted(chans[0].keys())}")
+        if err:
+            print(f"   오류: {err}")
+        got.append(len(rows) if status == 200 else 0)
+    return 0 if got[0] else 1
 
 
 def get_naver_product_detail(token, channel_product_no):
@@ -507,6 +549,10 @@ def main():
         sys.exit(1)
     print(f"  ✅ 토큰 획득 (길이: {len(token)})")
 
+    if PROBE:
+        print("\n🔎 시험 조회(멀티샵은 부르지 않음)...")
+        sys.exit(probe(token))
+
     # 4. 네이버 상품 조회 (페이지네이션)
     print("\n📥 스마트스토어 상품 가져오는 중...")
 
@@ -537,8 +583,11 @@ def main():
     print(f"\n📦 총 {len(naver_products)}개 가져옴")
 
     if not naver_products:
-        print("조회 완료: 동기화 대상 없음")
-        return
+        # 감독 12-10 밤 3: 판매중이 수백 건인 스토어에서 0건은 「대상 없음」이 아니라 조회가 잘못된 것이다 —
+        # 「총 0개 가져옴」이 매일 success 로 끝나 석 달을 아무도 몰랐다. 멀티샵은 건드리지 않고 실패로 끝낸다.
+        print("❌ 스마트스토어 판매중 상품이 0건으로 조회됐습니다 — 조회 조건·권한을 확인해야 합니다(멀티샵은 건드리지 않음).")
+        print(f"   응답: totalElements {result.get('totalElements')} · 칸 {sorted(result.keys())}")
+        sys.exit(1)
 
     # Only touch the destination after all source pages were read successfully.
     # 2. WC 캐시

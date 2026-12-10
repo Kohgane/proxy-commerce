@@ -127,3 +127,67 @@ def test_oneshot_op_can_load_leaves_and_rebuild_in_one_go(rr, monkeypatch):
     assert out["ok"] and out["n"] == 1
     assert out["plan"] == {"ok": True, "n": 4, "candidates": 2, "by_verdict": {"다시 등록 후보": 2, "리프 못 정함": 2},
                            "by_group": {"boardgame": 1, "trayvax": 2, "pet_nail": 1}, "removed": 1}
+
+
+# ── 감독 12-10 밤 5 — 손으로 정한 리프가 지금과 같은 대분류면 「다시 등록」이 아니라 「카테고리 고치기」 ─────────────
+
+def _scan_bad():
+    card = "패션잡화>지갑>카드/명함지갑"
+    return {"ok": True, "all": [], "bad": [
+        {"c": "N1", "o": "oN1", "n": "트레이백스 TRAYVAX 카드지갑 미니지갑 Summit Notebook", "s": "SALE", "now": TRAY, "sug_id": "9002", "sug_path": card,
+         "why": _bridge("남녀공용카드/명함지갑", card), "when": "지금 가능"},
+        {"c": "W1", "o": "oW1", "n": "트레이백스 TRAYVAX 카드지갑 미니지갑 Armored Summit Wallet", "s": "SALE", "now": TRAY, "sug_id": "9002", "sug_path": card,
+         "why": _bridge("남녀공용카드/명함지갑", card), "when": "지금 가능"},
+        {"c": "H1", "o": "oH1", "n": "트레이백스 TRAYVAX Journey Hoodie", "s": "SALE", "now": TRAY, "sug_id": "9003", "sug_path": "패션의류>여성의류>아우터>후드집업",
+         "why": _bridge("여성 후드집업", "패션의류>여성의류>아우터>후드집업"), "when": "지금 가능"}]}
+
+
+def test_a_hand_leaf_in_the_same_top_category_moves_the_row_to_the_fix_list(rr, monkeypatch):
+    """★ 노트 · 차량용휴대폰충전기 · 퍼즐 — 새 리프가 같은 「생활/건강」 안이면 새 상품을 만들 필요가 없다(자리를 안 쓴다)."""
+    RR, st = rr
+    from src.services import ss_category_fix as CF
+    from src.uploaders import naver_categories as NC
+    tree = {"50556": "생활/건강>문구/사무용품>노트/수첩>노트", "50002": "패션잡화>지갑>카드/명함지갑"}
+    monkeypatch.setattr(NC, "leaf_state", lambda cid, **k: "leaf" if str(cid) in tree else "unknown_id")
+    monkeypatch.setattr(NC, "name_of", lambda cid: tree.get(str(cid), ""))
+    RR.load("gocosmos", "leaf", [{"channel_no": "N1", "leaf_id": "50556", "by": RR.NAME_DECIDED, "why": "Summit Notebook — 이름에 Notebook"},
+                                 {"channel_no": "W1", "leaf_id": "50002", "by": RR.NAME_DECIDED, "why": "Wallet"},
+                                 {"channel_no": "H1", "none": True, "why": "후드 — 성별 모름"}])
+    cf = CF.build_plan("gocosmos", audit={"rows": []}, scan=_scan_bad())
+    fix_rows = {x["channel_no"]: x for g in cf["groups"] for x in g["rows"]}
+    assert set(fix_rows) == {"N1"} and cf["fix_n"] == 1                                  # 같은 대분류 → 고칠 수 있음
+    assert fix_rows["N1"]["to_id"] == "50556" and fix_rows["N1"]["to_path"] == "생활/건강>문구/사무용품>노트/수첩>노트"
+    assert fix_rows["N1"]["src"] == CF.HAND_SRC and "Notebook" in fix_rows["N1"]["why"]
+    redo = {x["channel_no"]: x for x in cf["redo"]}
+    assert set(redo) == {"W1", "H1"}                                                     # 다른 대분류 · 못 정한 줄은 다시 등록 쪽 그대로
+    assert redo["W1"]["to_id"] == "50002" and redo["W1"]["src"] == CF.HAND_SRC
+    assert redo["H1"]["to_id"] == "9003"                                                 # 「못 정함」 표시는 고칠 목록 제안을 바꾸지 않는다(다시 등록 쪽에서 뺀다)
+    p = RR.build_plan("gocosmos", catfix=cf, sales={})
+    by = {r["channel_no"]: r for r in p["rows"]}
+    assert "N1" not in by                                                                # 고칠 목록으로 간 줄은 다시 등록 목록에서 빠진다
+    assert by["W1"]["verdict"] == "다시 등록 후보" and by["H1"]["verdict"] == "리프 못 정함" and p["candidates"] == 1
+
+
+def test_without_hand_leaves_the_fix_list_is_built_as_before(rr):
+    RR, st = rr
+    from src.services import ss_category_fix as CF
+    cf = CF.build_plan("gocosmos", audit={"rows": []}, scan=_scan_bad())
+    assert cf["fix_n"] == 0 and {x["channel_no"] for x in cf["redo"]} == {"N1", "W1", "H1"}
+    assert all(x["src"] == "쿠팡 예측 다리" for x in cf["redo"])
+
+
+def test_oneshot_op_rebuilds_the_fix_list_first_when_asked(rr, monkeypatch):
+    RR, st = rr
+    from src.services import oneshot_ops as OO, ss_category_fix as CF, ss_category_audit as CA, ss_category_scan as CS
+    from src.uploaders import naver_categories as NC
+    tree = {"50556": "생활/건강>문구/사무용품>노트/수첩>노트"}
+    monkeypatch.setattr(NC, "leaf_state", lambda cid, **k: "leaf" if str(cid) in tree else "unknown_id")
+    monkeypatch.setattr(NC, "name_of", lambda cid: tree.get(str(cid), ""))
+    monkeypatch.setattr(CA, "audit", lambda store, **k: {"rows": []})
+    monkeypatch.setattr(CS, "result", lambda store, **k: _scan_bad())
+    monkeypatch.setattr(RR, "_sales", lambda store: {})
+    out = OO._run({"op": "rereg_load", "item_id": "gocosmos:rereg_leaf:t2", "store": "gocosmos", "kind": "leaf", "rebuild": "catfix",
+                   "rows": [{"channel_no": "N1", "leaf_id": "50556", "by": RR.NAME_DECIDED, "why": "Notebook"}]})
+    assert out["ok"] and out["catfix"]["ok"] and out["catfix"]["fix_n"] == 1
+    assert out["catfix"]["hand_fix"] == [{"channel_no": "N1", "to_path": "생활/건강>문구/사무용품>노트/수첩>노트"}]
+    assert out["plan"]["n"] == 2 and out["plan"]["candidates"] == 0                      # W1 · H1 은 쿠팡 예측뿐 → 못 정함 · N1 은 고칠 목록으로

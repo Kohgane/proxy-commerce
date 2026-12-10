@@ -210,10 +210,21 @@ def _run(row: dict) -> Dict:
         out = _rr.load(str(row.get("store") or ""), str(row.get("kind") or ""), row.get("rows") or [])
         if out.get("ok") and row.get("rebuild"):
             # 감독 12-10 저녁 2: 리프를 넣은 김에 목록을 다시 만든다(저장된 고칠 목록·주문 기록만 읽음 · 네이버 호출 0 · 마켓 전송 0)
+            cf_out = None
+            if row.get("rebuild") == "catfix":
+                # 감독 12-10 밤 5: 손으로 정한 리프가 같은 대분류면 「카테고리 고치기」 목록으로 옮긴다 — 고칠 목록부터 다시(저장된 전수만 읽음)
+                from src.services import ss_category_fix as _cf
+                c = _cf.build_plan(str(row.get("store") or ""))
+                cf_out = ({"ok": True, "fix_n": c.get("fix_n"), "redo_n": c.get("redo_n"), "none_n": c.get("none_n"),
+                           "hand_fix": [{"channel_no": x.get("channel_no"), "to_path": x.get("to_path")} for g in c.get("groups") or []
+                                        for x in g.get("rows") or [] if x.get("src") == _cf.HAND_SRC]} if c.get("ok")
+                          else {"ok": False, "error": str(c.get("error") or "")[:200]})
             p = _rr.build_plan(str(row.get("store") or ""))
             out["plan"] = ({"ok": True, "n": p.get("n"), "candidates": p.get("candidates"), "by_verdict": p.get("by_verdict"),
                             "by_group": p.get("by_group"), "removed": len(p.get("removed") or [])} if p.get("ok")
                            else {"ok": False, "error": str(p.get("error") or "")[:200]})
+            if cf_out is not None:
+                out["catfix"] = cf_out
         return out
     if op == "photo_check_load":
         # 감독 12-05 오후 4: 이름으로만 이은 줄 사진 대조(오라클 · 읽기만) 결과 → 장부(다른 상품이면 그 주소 원가 안 씀 · 사진 맞춘 새 주소 원가)
