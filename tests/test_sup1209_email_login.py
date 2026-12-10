@@ -24,7 +24,7 @@ def env(monkeypatch):
 
 
 def _token(sent):
-    return re.search(r"/auth/reset\?token=([\w\-]+)", sent[-1]["html"]).group(1)
+    return re.search(r"/mail/reset\?token=([\w\-]+)", sent[-1]["html"]).group(1)
 
 
 def test_forgot_for_a_social_email_sends_a_make_password_link_not_unknown_email(env):
