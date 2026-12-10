@@ -314,7 +314,10 @@ def clone_register(up, origin_no: str, to_leaf: str, *, price: Optional[int] = N
     body = {"originProduct": op}
     ch_body = cur.get("smartstoreChannelProduct")
     if isinstance(ch_body, dict):
+        # 감독 12-10 밤: 전시 상태 칸은 등록에 꼭 있어야 한다 — 빼고 보내면 네이버가 「NotValidEnum」으로 거부(고코스모스 13747288917 · 12-10 21:41 KST).
+        #   옛 줄의 값(판매중지 줄은 SUSPENSION 일 수 있다)을 옮기지 않고 새 줄은 전시중(ON)으로 등록한다 — 등록 템플릿과 같은 값.
         body["smartstoreChannelProduct"] = {k: v for k, v in ch_body.items() if k not in ("channelProductNo", "channelProductDisplayStatusType")}
+        body["smartstoreChannelProduct"]["channelProductDisplayStatusType"] = "ON"
     res = up._api_request("POST", "/v2/products", data=body)
     if not isinstance(res, dict) or "error" in res:
         return {"ok": False, "raw": str((res or {}).get("body") or (res or {}).get("error") if isinstance(res, dict) else res)[:400]}
