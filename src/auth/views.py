@@ -737,7 +737,7 @@ def _send_verify_mail(email: str, name: str, token: str) -> str:
     """인증 메일 — 보낸 결과를 **한 문장으로** 돌려준다(무음 실패 금지)."""
     try:
         from src.notifications.email_resend import send_email
-        verify_url = f"{os.getenv('APP_BASE_URL', 'https://kohganepercentiii.com')}/auth/verify-email?token={token}"
+        verify_url = f"{os.getenv('APP_BASE_URL', 'https://kohganepercentiii.com')}/mail/verify-email?token={token}"
         ok = send_email(
             to=email,
             subject="[고가브릿지] 이메일 인증",
@@ -1153,7 +1153,7 @@ def forgot():
                     reset_token_exp=(datetime.now(timezone.utc) + timedelta(hours=1)).isoformat())
     try:
         from src.notifications.email_resend import send_email
-        reset_url = f"{os.getenv('APP_BASE_URL', 'https://kohganepercentiii.com')}/auth/reset?token={token}"
+        reset_url = f"{os.getenv('APP_BASE_URL', 'https://kohganepercentiii.com')}/mail/reset?token={token}"
         sent = send_email(
             to=email,
             subject="[고가브릿지] 비밀번호 재설정",
@@ -1185,7 +1185,7 @@ def _forgot_social(email: str, social: str):
                            error="등록되지 않은 이메일입니다 — 먼저 가입해 주세요.")
     try:
         from src.notifications.email_resend import send_email
-        url = f"{os.getenv('APP_BASE_URL', 'https://kohganepercentiii.com')}/auth/reset?token={token}"
+        url = f"{os.getenv('APP_BASE_URL', 'https://kohganepercentiii.com')}/mail/reset?token={token}"
         sent = send_email(
             to=email,
             subject="[고가브릿지] 비밀번호 만들기",
@@ -1288,3 +1288,12 @@ def reset_post():
         pass
     accounts.update(acct["email"], password_hash=_hash_password(password), reset_token="", reset_token_exp="")
     return _login_page(email=acct["email"], notice="비밀번호가 변경되었습니다. 로그인해 주세요.")
+
+
+# 감독 12-10 아침: 메일 링크는 `/mail/…` 로 보낸다 — 아이폰 앱이 `/auth/*`·`/seller/*` 주소를 가져가는데(AASA applinks),
+#   앱은 그렇게 넘어온 https 주소를 열지 않아서(자기 스킴 `gogabridj://`만 처리) 메일의 「비밀번호 만들기」를 누르면 앱 로그인 화면만 보였다.
+#   `/mail/…` 은 앱이 가져가지 않는 주소라 사파리에서 그대로 열린다. 화면·처리는 `/auth/reset` · `/auth/verify-email` 과 같은 함수다.
+@auth_bp.record_once
+def _mail_link_routes(state):
+    state.app.add_url_rule("/mail/reset", "auth_mail_reset", reset, methods=["GET"])
+    state.app.add_url_rule("/mail/verify-email", "auth_mail_verify_email", verify_email, methods=["GET"])
