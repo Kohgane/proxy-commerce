@@ -26,7 +26,7 @@ logger = logging.getLogger(__name__)
 
 SNAP_PREFIX = "diag:snap:"
 NAMES = ("restarts", "sources", "relist", "reenrich", "stores", "item", "prevalidate", "jobs", "blacklist", "taobao", "ssaddr",
-         "sscat", "ssprod", "ssship", "ssmodel", "sscan", "relgap", "sscatfix", "ssrereg", "ssimgs", "ssopts", "sssale", "ssrep", "tbsearch", "sstoday", "envready", "ssaudit", "ssshipdry", "ssfail", "pagetime", "perflog")
+         "sscat", "ssprod", "ssship", "ssmodel", "sscan", "relgap", "sscatfix", "ssrereg", "ssimgs", "ssopts", "sssale", "ssrep", "tbsearch", "sstoday", "envready", "ssaudit", "ssshipdry", "ssfail", "pagetime", "perflog", "ssflip")
 MAX_BYTES = 400_000
 
 #: 이름째 지우는 칸(대소문자 무시 · 부분 일치) — 주문·배송·개인 연락처
@@ -1211,7 +1211,124 @@ def _perflog(arg: str) -> Dict:
             "last": rows[-60:]}
 
 
-_BUILDERS = {"pagetime": _pagetime, "perflog": _perflog, "restarts": _restarts, "sources": _sources, "relist": _relist, "reenrich": _reenrich, "stores": _stores,
+_FLIP_RUNS = ("ss_sale_fix:run:{}", "ss_price_relist:run:{}", "smartstore_relist:run:{}", "ss_ship_switch:run:{}", "ss_cat_fix:run:{}",
+              "ss_rep:run:{}", "ss_rereg:run:{}", "owner_today:chain:{}", "ss_sale_margin:auto:{}")
+
+
+def _flip_records(store: str) -> List[Dict]:
+    """우리 앱 실행 기록(작업마다 지난 실행 · 도는 실행 · 지켜보기)을 한 번씩 읽어 둔다 — 줄 대조용."""
+    from src.db import image_translate_queue_pg as st
+    from src.services import ss_sale_margin as SM
+    keys = [SM.LAST_KEY.format(store, m) for m in SM.MODES] + [k.format(store) for k in _FLIP_RUNS] + ["ss_relist_watch:rows"]
+    out = []
+    for k in keys:
+        try:
+            v = st.state_get(k) or {}
+        except Exception:                                          # noqa: BLE001
+            v = {}
+        if v:
+            out.append({"key": k, "v": v})
+    return out
+
+
+def _flip_ours(recs: List[Dict], channel_no: str, origin_no: str = "") -> List[Dict]:
+    """그 줄이 우리 실행 기록에 있나 — `[{key, list, ok, skipped, revert, started_at, finished_at, raw}]`(없으면 빈 목록)."""
+    hits = []
+    for rec in recs:
+        v = rec["v"]
+        for name in ("done", "rows", "targets", "log"):
+            for d in v.get(name) or [] if isinstance(v.get(name), list) else []:
+                if not isinstance(d, dict):
+                    continue
+                if str(d.get("channel_no") or "") == channel_no or (origin_no and str(d.get("origin_no") or "") == origin_no):
+                    hits.append({"key": rec["key"], "list": name, "ok": d.get("ok"), "skipped": d.get("skipped"), "mode": d.get("mode") or v.get("mode"),
+                                 "revert": v.get("revert"), "started_at": v.get("started_at") or v.get("at"),
+                                 "finished_at": v.get("finished_at") or v.get("done_at"), "row_at": d.get("at") or d.get("on_at"),
+                                 "raw": str(d.get("raw") or "")[:80]})
+    return hits
+
+
+def _ssflip(arg: str) -> Dict:
+    """감독 12-10 밤 1·3 (읽기만 — 네이버 목록 조회 · 저장된 기록) — 인자 `스토어|채널번호,채널번호|probe`.
+
+    ① 지금 판매중 목록을 다시 읽어 「판정 때 판매중 목록 − 자리 비우기 성공 + 값 올려 켜기 성공」과 견준다 → 그 뒤 판매중이 된 줄·빠진 줄.
+       줄마다 네이버 수정 시각(`modifiedDate`)과 우리 실행 기록에 있는지. ② 채널 번호를 주면 그 줄도 같은 표로.
+    ③ `probe`: GitHub 「KOHGANE Naver Sync」가 보내는 조회 조건과 조건 최소를 한 쪽씩 보내 상태·건수만 본다(왜 0건인지)."""
+    from src.seller_console import smartstore_routing as R
+    from src.services import ss_address_audit as A, ss_sale_margin as SM, ss_price_relist as PR, smartstore_relist as SR
+    from src.db import image_translate_queue_pg as st
+    parts = [x.strip() for x in str(arg or "").split("|")]
+    store = parts[0] or "chezgoga"
+    if store not in R.STORES:
+        return {"error": f"그런 스토어가 없어요: {store[:20]}"}
+    extra = [c for c in (parts[1].split(",") if len(parts) > 1 else []) if c.strip().isdigit()]
+    up = A._up(store)
+    out: Dict[str, Any] = {"store": store, "read_at": _now()}
+    if len(parts) > 2 and parts[2] == "probe":
+        pr = {}
+        for label, body in (("naver_sync", {"searchKeywordType": "CHANNEL_PRODUCT_NO", "productStatusTypes": ["SALE"], "page": 1, "size": 1, "orderType": "NO"}),
+                            ("minimal", {"productStatusTypes": ["SALE"], "page": 1, "size": 1})):
+            res = up._api_request("POST", "/v1/products/search", data=body)
+            if isinstance(res, dict) and "error" not in res:
+                cs = res.get("contents") or []
+                pr[label] = {"http": 200, "totalElements": res.get("totalElements"), "contents": len(cs), "keys": sorted(res.keys()),
+                             "row_keys": sorted(cs[0].keys()) if cs else [],
+                             "channel_keys": sorted(((cs[0].get("channelProducts") or [{}])[0]).keys()) if cs else []}
+            else:
+                pr[label] = {"http": (res or {}).get("http_status") if isinstance(res, dict) else None,
+                             "error": str((res or {}).get("error") if isinstance(res, dict) else res)[:200],
+                             "body": str((res or {}).get("body") or "")[:300] if isinstance(res, dict) else ""}
+        out["probe"] = pr
+    plan = st.state_get(SM.PLAN_KEY.format(store)) or {}
+    was = {str(r.get("channel_no")): r for r in plan.get("rows") or [] if isinstance(r, dict)}
+    free = st.state_get(SM.LAST_KEY.format(store, "free")) or {}
+    freed = {str(d.get("channel_no")) for d in free.get("done") or [] if isinstance(d, dict) and d.get("ok") and not free.get("revert")}
+    pon = st.state_get(PR.RUN_KEY.format(store)) or {}
+    turned = {str(d.get("channel_no")) for d in pon.get("done") or [] if isinstance(d, dict) and d.get("ok") and not pon.get("revert")}
+    now = SM.fetch_sale(up)
+    rows = {str(r.get("channel_no")): r for r in now.get("rows") or []}
+    expect = (set(was) - freed) | turned
+    recs = _flip_records(store)
+    counts = st.state_get(SR.COUNTS_KEY.format(store)) or {}
+    out.update(plan_at=plan.get("at"), plan_sale=len(was), freed=len(freed), free_finished_at=free.get("finished_at"),
+               price_on=len(turned), price_on_finished_at=pon.get("finished_at"), expect=len(expect), now_sale=len(rows),
+               now_total=now.get("total"), fetch_error=now.get("error") or "", counts=counts,
+               records_read=[{"key": r["key"], "state": r["v"].get("state"), "mode": r["v"].get("mode"), "revert": r["v"].get("revert"),
+                              "started_at": r["v"].get("started_at") or r["v"].get("at"), "finished_at": r["v"].get("finished_at") or r["v"].get("done_at"),
+                              "tally": r["v"].get("tally"), "by_set": bool(r["v"].get("by") or r["v"].get("by_uid")),
+                              "n": len(r["v"].get("done") or r["v"].get("rows") or [])} for r in recs])
+
+    def line(c: str, r: Dict) -> Dict:
+        prev = "자리 비우기로 판매중지(우리 앱)" if c in freed else ("판정 때 판매중 목록에 없음" if c not in was else "판매중")
+        return {"channel_no": c, "origin_no": r.get("origin_no"), "name": str(r.get("name") or "")[:50], "prev": prev,
+                "list_price": r.get("list_price"), "buyer_price": r.get("sale_price"), "modified": r.get("modified"), "reg": r.get("reg"),
+                "ours": _flip_ours(recs, c, str(r.get("origin_no") or ""))}
+    out["on"] = [line(c, rows[c]) for c in sorted(set(rows) - expect)]
+    out["off"] = [{"channel_no": c, "name": str((was.get(c) or {}).get("name") or "")[:50],
+                   "ours": _flip_ours(recs, c, str((was.get(c) or {}).get("origin_no") or ""))} for c in sorted(expect - set(rows))][:40]
+    ex = []
+    for c in extra[:10]:
+        r = rows.get(c)
+        if r is None:                                              # 판매중이 아니면 그 번호만 따로 읽는다
+            res = up._api_request("POST", "/v1/products/search", data={"searchKeywordType": "CHANNEL_PRODUCT_NO", "channelProductNos": [int(c)],
+                                                                         "page": 1, "size": 5})
+            for x in (res.get("contents") or []) if isinstance(res, dict) else []:
+                for ch in (x or {}).get("channelProducts") or []:
+                    if str(ch.get("channelProductNo")) == c:
+                        r = {"origin_no": str(x.get("originProductNo") or ""), "name": ch.get("name"), "list_price": ch.get("salePrice"),
+                             "sale_price": ch.get("discountedPrice") or ch.get("salePrice"), "modified": str(ch.get("modifiedDate") or ""),
+                             "reg": str(ch.get("regDate") or ""), "status": ch.get("statusType")}
+        if r is None:
+            ex.append({"channel_no": c, "error": "못 읽음"})
+            continue
+        w = was.get(c) or {}
+        ex.append({**line(c, r), "status": r.get("status") or "SALE", "plan_list_price": w.get("list_price"), "plan_buyer_price": w.get("sale_price"),
+                   "plan_fit_price": w.get("fit_price"), "plan_send_price": w.get("send_price")})
+    out["extra"] = ex
+    return out
+
+
+_BUILDERS = {"ssflip": _ssflip, "pagetime": _pagetime, "perflog": _perflog, "restarts": _restarts, "sources": _sources, "relist": _relist, "reenrich": _reenrich, "stores": _stores,
              "item": _item, "prevalidate": _prevalidate, "jobs": _jobs, "blacklist": _blacklist_diag, "taobao": _taobao_diag,
              "ssaddr": _ssaddr, "sscat": _sscat, "ssprod": _ssprod, "ssship": _ssship, "ssshipdry": _ssshipdry, "ssfail": _ssfail, "ssmodel": _ssmodel, "sscan": _sscan, "relgap": _relgap, "sscatfix": _sscatfix, "ssrereg": _ssrereg, "ssimgs": _ssimgs, "ssopts": _ssopts,
              "sssale": _sssale, "ssrep": _ssrep, "tbsearch": _tbsearch, "sstoday": _sstoday, "envready": _envready, "ssaudit": _ssaudit}
