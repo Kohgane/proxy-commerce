@@ -207,7 +207,14 @@ def _run(row: dict) -> Dict:
     if op == "rereg_load":
         # 오너 12-02 감독 3: 다시 등록 — 블루호스트가 읽은 리프(소싱처 상품 화면)·리뷰·찜 수 → 앱 상태(마켓 전송 0)
         from src.services import ss_reregister as _rr
-        return _rr.load(str(row.get("store") or ""), str(row.get("kind") or ""), row.get("rows") or [])
+        out = _rr.load(str(row.get("store") or ""), str(row.get("kind") or ""), row.get("rows") or [])
+        if out.get("ok") and row.get("rebuild"):
+            # 감독 12-10 저녁 2: 리프를 넣은 김에 목록을 다시 만든다(저장된 고칠 목록·주문 기록만 읽음 · 네이버 호출 0 · 마켓 전송 0)
+            p = _rr.build_plan(str(row.get("store") or ""))
+            out["plan"] = ({"ok": True, "n": p.get("n"), "candidates": p.get("candidates"), "by_verdict": p.get("by_verdict"),
+                            "by_group": p.get("by_group"), "removed": len(p.get("removed") or [])} if p.get("ok")
+                           else {"ok": False, "error": str(p.get("error") or "")[:200]})
+        return out
     if op == "photo_check_load":
         # 감독 12-05 오후 4: 이름으로만 이은 줄 사진 대조(오라클 · 읽기만) 결과 → 장부(다른 상품이면 그 주소 원가 안 씀 · 사진 맞춘 새 주소 원가)
         from src.services import relist_ledger as _rl
