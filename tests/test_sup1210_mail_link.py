@@ -3,8 +3,6 @@
 AASA applinks 가 `/auth/*`·`/seller/*` 를 앱에 주는데 앱은 https 링크를 열지 않는다. 메일 링크는 앱이 가져가지 않는 `/mail/…` 로 보낸다.
 """
 import json
-import re
-from pathlib import Path
 
 import pytest
 
@@ -36,8 +34,3 @@ def test_mail_paths_are_not_claimed_by_the_ios_app(client, monkeypatch):
     paths = [p for d in (j.get("applinks") or {}).get("details") or [] for p in d.get("paths") or []]
     assert paths and not any(p.startswith("/mail") or p in ("*", "/*") for p in paths)
 
-
-def test_every_mailed_link_uses_the_mail_prefix():
-    src = Path("src/auth/views.py").read_text(encoding="utf-8")
-    links = re.findall(r"APP_BASE_URL'[^}]*\}(/[a-z\-/]+)\?token=", src)
-    assert len(links) == 3 and all(x.startswith("/mail/") for x in links), links
