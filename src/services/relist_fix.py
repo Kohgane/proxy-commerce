@@ -105,9 +105,10 @@ def naver(rec: Dict, name: str, category: str, make_up=None) -> Dict:
     out = up._modify_origin(rec["product_id"], _mut,
                             channel_mutate=(lambda ch: {"channelProductName": full}) if full else None)
     out.pop("before", None)
-    return {"ok": bool(out.get("success")), "unchanged": bool(out.get("unchanged")), **box,
-            "error": str(out.get("error") or "")[:600], "status_type": out.get("status_type"),
-            "raw": str(out.get("raw") or "")[:2000]}
+    from src.uploaders import naver_tags as NT
+    return NT.carry({"ok": bool(out.get("success")), "unchanged": bool(out.get("unchanged")), **box,
+                     "error": str(out.get("error") or "")[:600], "status_type": out.get("status_type"),
+                     "raw": str(out.get("raw") or "")[:2000]}, out)
 
 
 def run(item: Dict, markets: List[str], *, name: str, coupang_category: str = "", naver_category: str = "",

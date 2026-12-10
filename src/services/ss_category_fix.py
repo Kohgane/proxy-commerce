@@ -213,8 +213,9 @@ def _fix_one(up, origin_no: str, to_id: str, expect: Optional[Dict] = None) -> D
         return {"ok": True, "skipped": True, "held": True, "raw": SW.status_skip_text(st), "before": before}
     if r.get("unchanged"):
         return {"ok": True, "raw": "이미 그 카테고리", "before": before}
-    return {"ok": bool(r.get("success")), "raw": "" if r.get("success") else str(r.get("error") or r.get("raw") or "")[:400],
-            "before": before}
+    from src.uploaders import naver_tags as NT
+    return NT.carry({"ok": bool(r.get("success")), "raw": "" if r.get("success") else str(r.get("error") or r.get("raw") or "")[:400],
+                     "before": before}, r)
 
 
 _RUNNER: Dict = {}
@@ -281,7 +282,8 @@ def _step(key: str, rec: Dict, deadline: float, *, up=None) -> Dict:
         cur.setdefault("done", []).append({**{k: t.get(k) for k in ("origin_no", "channel_no", "name", "to")},
                                            "before": r.get("before") or "", "ok": bool(r.get("ok")), "raw": r.get("raw", ""),
                                            "skipped": bool(r.get("skipped")),
-                                           "code": "" if r.get("ok") else SR.reason_code(r.get("raw"))})
+                                           "code": "" if r.get("ok") else SR.reason_code(r.get("raw")),
+                                           **({"tags_dropped": r["tags_dropped"]} if r.get("tags_dropped") else {})})
         dn = cur["done"]
         halt = ""
         if len(dn) == SR.FIRST_PROBE and not dn[-1]["ok"] and len(targets) > SR.FIRST_PROBE:

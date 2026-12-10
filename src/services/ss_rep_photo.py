@@ -145,7 +145,9 @@ def _set_rep(up, origin_no: str, url: str) -> Dict:
     r = up._modify_origin(origin_no, mutate)
     if r.get("unchanged"):
         return {"ok": True, "before": snap.get("before", ""), "raw": "이미 그 사진"}
-    return {"ok": bool(r.get("success")), "before": snap.get("before", ""), "raw": "" if r.get("success") else str(r.get("error") or r.get("raw") or "")[:400]}
+    from src.uploaders import naver_tags as NT
+    return NT.carry({"ok": bool(r.get("success")), "before": snap.get("before", ""),
+                     "raw": "" if r.get("success") else str(r.get("error") or r.get("raw") or "")[:400]}, r)
 
 
 def _read_rep(up, origin_no: str) -> str:
@@ -173,7 +175,8 @@ def _go_one(up, t: Dict, *, get=None) -> Dict:
     if got != new:
         return {"ok": False, "raw": f"다시 읽어 보니 대표 사진이 새 주소가 아니에요(지금 {got[-60:] or '빈칸'})", "before_url": sr.get("before"),
                 "new_url": new}
-    return {"ok": True, "raw": "", "before_url": sr.get("before"), "new_url": new, "size": f"{f['w']}×{f['h']}"}
+    return {"ok": True, "raw": "", "before_url": sr.get("before"), "new_url": new, "size": f"{f['w']}×{f['h']}",
+            **({"tags_dropped": sr["tags_dropped"]} if sr.get("tags_dropped") else {})}
 
 
 def _revert_one(up, t: Dict) -> Dict:
@@ -236,7 +239,8 @@ def _step(key: str, rec: Dict, deadline: float, *, up=None) -> Dict:
         cur.setdefault("done", []).append({**{k: t.get(k) for k in ("origin_no", "channel_no", "name", "url")},
                                            "ok": bool(r.get("ok")), "raw": r.get("raw", ""),
                                            "before_url": r.get("before_url") or t.get("before_url") or "", "new_url": r.get("new_url") or "",
-                                           "size": r.get("size") or "", "code": "" if r.get("ok") else SR.reason_code(r.get("raw"))})
+                                           "size": r.get("size") or "", "code": "" if r.get("ok") else SR.reason_code(r.get("raw")),
+                                           **({"tags_dropped": r["tags_dropped"]} if r.get("tags_dropped") else {})})
         dn = cur["done"]
         halt = ""
         if len(dn) == SR.FIRST_PROBE and not dn[-1]["ok"] and len(tg) > SR.FIRST_PROBE:

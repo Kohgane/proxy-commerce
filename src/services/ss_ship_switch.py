@@ -334,10 +334,11 @@ def _switch_one(up, origin_no: str, want, *, floor: bool = False, only_if_sid: s
     naver = r.get("raw") if r.get("success") else (r.get("raw") or r.get("error"))
     import json as _json
     naver_s = naver if isinstance(naver, str) else _json.dumps(naver, ensure_ascii=False, default=str)
-    return {"ok": bool(r.get("success")), "raw": "" if r.get("success") else str(r.get("error") or r.get("raw") or "")[:400],
-            "before": before, "before6": b6, "naver": str(naver_s or "")[:600], "want": eff,
-            # 감독 12-04 밤 1: 거부되면 보낸 몸통의 통관·배송 칸(키·손님 정보 없음)과 네이버 응답 원문 전체를 남긴다
-            **({} if r.get("success") else {"sent": r.get("sent") or {}, "naver_full": str(naver_s or "")[:4000]})}
+    from src.uploaders import naver_tags as NT
+    return NT.carry({"ok": bool(r.get("success")), "raw": "" if r.get("success") else str(r.get("error") or r.get("raw") or "")[:400],
+                     "before": before, "before6": b6, "naver": str(naver_s or "")[:600], "want": eff,
+                     # 감독 12-04 밤 1: 거부되면 보낸 몸통의 통관·배송 칸(키·손님 정보 없음)과 네이버 응답 원문 전체를 남긴다
+                     **({} if r.get("success") else {"sent": r.get("sent") or {}, "naver_full": str(naver_s or "")[:4000]})}, r)
 
 
 def status_skip_text(st: str) -> str:
@@ -476,6 +477,7 @@ def _step(key: str, rec: Dict, deadline: float, *, up=None) -> Dict:
                                            "before6": r.get("before6") or {}, "want": t.get("want") or {}, "naver": r.get("naver", ""),
                                            "raw": r.get("raw", ""), "skipped": bool(r.get("skipped")),
                                            "code": "" if r.get("ok") else SR.reason_code(r.get("raw")),
+                                           **({"tags_dropped": r["tags_dropped"]} if r.get("tags_dropped") else {}),
                                            **({"sent": r["sent"], "naver_full": r.get("naver_full", ""), "fix_ver": CUSTOMS_FIX_VER}
                                               if r.get("sent") else {})})
         dn = cur["done"]
