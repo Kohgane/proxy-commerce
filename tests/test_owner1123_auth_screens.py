@@ -112,7 +112,11 @@ def test_configured_social_buttons_unchanged(client, monkeypatch):
 
 def test_all_auth_templates_share_the_dark_vault():
     pages = [p for p in AUTH_TPL.glob("*.html") if not p.name.startswith("_")]
-    assert len(pages) == 6
+    # 메일 실패 폴백은 제거됐다. 개수만 맞는 엉뚱한 화면도 통과시키지 않는다.
+    assert {p.name for p in pages} == {
+        "login.html", "signup.html", "magic_link_request.html",
+        "reset.html", "diagnostic_token_issued.html",
+    }
     for p in pages:
         src = p.read_text(encoding="utf-8")
         assert '{% include "auth/_auth_head.html" %}' in src, p.name

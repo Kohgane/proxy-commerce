@@ -76,10 +76,6 @@ def _build_magic_link(raw_token: str, email: str, next_url: str) -> str:
     return f"{base_url.rstrip('/')}/mail/login?{urlencode(query)}"
 
 
-def _admin_emails() -> list[str]:
-    return [e.strip().lower() for e in os.getenv("ADMIN_EMAILS", "").split(",") if e.strip()]
-
-
 def issue_magic_link(email: str, next_url: str = "") -> str:
     raw_token = secrets.token_urlsafe(32)
     token_hash = hashlib.sha256(raw_token.encode("utf-8")).hexdigest()
@@ -156,21 +152,13 @@ def magic_link_send():
             ),
             text=f"로그인 링크 (15분 유효): {link}",
         )
-    except Exception as exc:
-        logger.warning("Magic Link 발송 실패: %s", exc)
+    except Exception:
+        # Provider exceptions may contain the message body and bearer URL.
+        logger.warning("Magic Link 발송 실패")
 
     if sent_ok:
         flash("이메일을 확인하세요. 로그인 링크가 발송되었습니다.", "success")
         return redirect(url_for("magic_link.magic_link_request", next=next_url))
-
-    if email in _admin_emails():
-        logger.info("Magic Link 화면 폴백 — admin 이메일: %s", email)
-        return render_template(
-            "auth/magic_link_fallback.html",
-            link=link,
-            email=email,
-            ttl_minutes=TOKEN_TTL_MINUTES,
-        )
 
     flash("이메일 발송에 실패했습니다.", "danger")
 

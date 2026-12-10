@@ -351,6 +351,17 @@ def test_drawer_shows_retry_when_blocked():
     app, c, V = _drawer_client(row)
     with patch.object(V, "_get_owned_item", lambda i: dict(row)):
         html = c.get("/seller/collect/preview/b1?drawer=1").get_data(as_text=True)
-    assert 'id="enrichRetryBtn"' in html
-    assert "502" not in html, "서랍에 상태코드가 그대로 실렸다"
-    assert "서버가 받지 못했어요" in html
+    from bs4 import BeautifulSoup
+
+    # 빌드 SHA나 정적 파일 주소에도 502가 있을 수 있다(실제 CI: 92c5026).
+    # 버튼이 있는 수집 로그의 표시 문구를 검사한다. 버튼/영역 누락도 실패다.
+    soup = BeautifulSoup(html, "html.parser")
+    retry = soup.find(id="enrichRetryBtn")
+    assert retry is not None
+    status = retry.find_parent("details")
+    assert status is not None
+    message = status.get_text(" ", strip=True)
+    assert "502" not in message, "수집 로그에 상태코드가 그대로 실렸다"
+    assert "서버가 받지 못했어요" in message
+    # 전체 응답에 원래 내부 오류 문장이 새어 나오는 것도 계속 막는다.
+    assert "서버 보강 실패 HTTP 502" not in html
