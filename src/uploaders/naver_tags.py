@@ -21,7 +21,11 @@ logger = logging.getLogger(__name__)
 
 KEY = "ss_tag_drop:{}"
 MARK = "태그로 등록할 수 없는 단어"
+#: 감독 12-10 낮 4: 같은 거부인데 문구가 다른 꼴 — 「유효하지 않는 판매자 입력 태그 코드 (코드: 189598 태그명: 포터가방) 입니다.」
+#   (12-10 고코스모스 값 맞추기 30%↑ 50건 중 2건이 이 문구로 실패 — 앞 문구만 알아봐서 태그를 빼고 다시 보내지 못했다.)
+MARKS = (MARK, "유효하지 않는 판매자 입력 태그")
 _NAME_RE = re.compile(r"태그명\s*[:：]\s*([^)）]+)[)）]")
+_CODE_RE = re.compile(r"코드\s*[:：]\s*(\d+)\s*태그명")
 
 
 def _st():
@@ -40,7 +44,7 @@ def _norm(s) -> str:
 def rejected_tags(text) -> List[str]:
     """거부 응답(원문·오류 글)에서 태그 이름들. 태그 거부가 아니면 []."""
     t = str(text or "")
-    if MARK not in t:
+    if not any(m in t for m in MARKS):
         return []
     out: List[str] = []
     for m in _NAME_RE.finditer(t):
@@ -51,22 +55,36 @@ def rejected_tags(text) -> List[str]:
     return out
 
 
+def rejected_codes(text) -> List[str]:
+    """거부 응답에 태그 **코드**가 같이 적혀 있으면 그 코드들(이름 표기가 몸통과 조금 달라도 같은 태그를 집으려고). 없으면 []."""
+    t = str(text or "")
+    if not any(m in t for m in MARKS):
+        return []
+    out: List[str] = []
+    for m in _CODE_RE.finditer(t):
+        if m.group(1) not in out:
+            out.append(m.group(1))
+    return out
+
+
 def _seller_tags(body: Dict) -> Optional[List]:
     seo = (((body or {}).get("originProduct") or {}).get("detailAttribute") or {}).get("seoInfo")
     tags = (seo or {}).get("sellerTags") if isinstance(seo, dict) else None
     return tags if isinstance(tags, list) else None
 
 
-def drop(body: Dict, names: List[str]) -> Tuple[Dict, List[Dict]]:
-    """`body`(보낼 몸통)에서 이름이 `names`인 판매자 태그만 뺀 **새 몸통**과 뺀 태그 목록(`[{text, code}]`). 못 찾으면 (body, [])."""
+def drop(body: Dict, names: List[str], codes: Optional[List[str]] = None) -> Tuple[Dict, List[Dict]]:
+    """`body`(보낼 몸통)에서 이름이 `names`이거나 코드가 `codes`인 판매자 태그만 뺀 **새 몸통**과 뺀 태그 목록(`[{text, code}]`). 못 찾으면 (body, [])."""
     tags = _seller_tags(body)
     want = {_norm(n) for n in names or [] if _norm(n)}
-    if not tags or not want:
+    want_code = {str(c) for c in codes or [] if str(c)}
+    if not tags or not (want or want_code):
         return body, []
     keep, gone = [], []
     for t in tags:
         text = t.get("text") if isinstance(t, dict) else t
-        if _norm(text) in want:
+        code = str(t.get("code")) if isinstance(t, dict) and t.get("code") not in (None, "") else ""
+        if _norm(text) in want or (code and code in want_code):
             gone.append({"text": str(text), "code": (t.get("code") if isinstance(t, dict) else None)})
         else:
             keep.append(t)
