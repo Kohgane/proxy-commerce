@@ -21,7 +21,7 @@ from typing import Dict, List, Optional
 logger = logging.getLogger(__name__)
 
 KEY = "share:inbox"
-KEEP = 200
+KEEP = 200                                                       # 완료 이력 정리 기준; 미완 작업은 이 수를 넘어도 보존
 RAW_MAX = 4000                                                    # 공유 글 원문은 이만큼만(상품 공유 글은 수백 자)
 PAGE_MAX = 120_000                                                # 폰이 읽어 넘긴 화면 값(JSON-LD 포함) 상한
 STALE_SEC = 90                                                    # 이보다 오래 「담는 중」이면 죽은 것으로 보고 주기 일이 이어서 담는다
@@ -67,7 +67,11 @@ def accept(*, seller_id: str, seller_ids, raw: str, url: str, final_url: str = "
         rows = dict(cur.get("rows") or {})
         rows[row["id"]] = row
         if len(rows) > KEEP:
-            for k in sorted(rows, key=lambda k: str(rows[k].get("at") or ""))[: len(rows) - KEEP]:
+            # KEEP bounds retained history, not accepted work. Never evict an
+            # unfinished (or unrecognised) state: sweep must still find it.
+            finished = [k for k, r in rows.items()
+                        if isinstance(r, dict) and r.get("state") in ("done", "failed")]
+            for k in sorted(finished, key=lambda k: str(rows[k].get("at") or ""))[: len(rows) - KEEP]:
                 rows.pop(k, None)
         return {"rows": rows}
     _st().state_update(KEY, _add)
