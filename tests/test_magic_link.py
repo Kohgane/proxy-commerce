@@ -88,7 +88,7 @@ def test_magic_link_token_created_and_hashed(client):
     assert len(records) == 1
     assert records[0]["email"] == "seller@example.com"
     assert records[0]["token_hash"]
-    assert "/auth/magic-link/verify?" in sent["text"]
+    assert "/mail/login?" in sent["text"]              # 감독 12-10: 메일 주소는 앱이 가져가지 않는 /mail/…
 
 
 def test_magic_link_verify_success(client):
