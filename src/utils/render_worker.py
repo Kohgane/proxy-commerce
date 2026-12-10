@@ -143,9 +143,9 @@ def _record(row: dict) -> None:
     """최근 그리기·사전검증 메모리 기록 60줄(운영 DB `rss:recent`) — 실패해도 일은 계속."""
     try:
         from src.db import image_translate_queue_pg as st
-        cur = st.state_get("rss:recent") or {}
-        rows = list(cur.get("rows") or [])[-59:] + [row]
-        st.state_set("rss:recent", {"rows": rows})
+        # Match rss:ticks: append under the store lock so simultaneous
+        # market/job/render completions cannot overwrite each other's evidence.
+        st.state_update("rss:recent", lambda cur: {"rows": list(cur.get("rows") or [])[-59:] + [row]})
     except Exception as exc:                                      # noqa: BLE001
         logger.debug("[RSS] 기록 실패: %s", exc)
 
