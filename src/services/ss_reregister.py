@@ -33,6 +33,12 @@ SIG_KEY = "ss_rereg:signals:{}"
 KIND = "ss_rereg"
 TRAYVAX = re.compile(r"trayvax|트레이백스", re.I)
 GROUP_KO = {"pet_nail": "네일아트에 앉은 반려용품", "boardgame": "보드게임 기본 리프", "trayvax": "쟁반에 앉은 TRAYVAX"}
+#: 감독 12-10 저녁 2: 상품이 아닌 줄(적립금·상품권)은 목록에 싣지 않는다 — 다시 등록할 것이 아니다(「edelkrone Store Credit」).
+NOT_PRODUCT = re.compile(r"store\s*credit|gift\s*card|e-?gift|적립금|상품권|기프트\s*카드", re.I)
+#: 쿠팡 카테고리 예측 한 줄을 네이버 리프로 옮긴 것(`ss_category_fix` 제안 사유) — 이것만으로는 다시 등록하지 않는다.
+#:   12-10 표: 카메라 슬라이더 → 「셀카봉」 · 차량용 충전기 → 「이어폰 거치대」 · 에스프레소 세트 → 「바디소품」 · 금속 퍼즐 → 「골프 헤드커버」.
+BRIDGE_MARK = "쿠팡 예측"
+NAME_DECIDED = "상품명·브랜드로 정함"
 
 
 def _now() -> str:
@@ -71,23 +77,52 @@ def load(store: str, kind: str, rows: List[Dict]) -> Dict:
         return {"ok": False, "why": "kind는 leaf·signals만"}
     cur = dict((_st().state_get(key.format(store)) or {}).get("rows") or {})
     n = 0
+    bad: List[Dict] = []
     for r in rows or []:
         c = str((r or {}).get("channel_no") or "")
         if not c:
             continue
         if kind == "leaf":
+            if r.get("none"):
+                # 감독 12-10 저녁 2: 「이 줄은 리프를 못 정한다」도 기록한다 — 쿠팡 예측이나 옛 판정이 다시 살아나지 않게
+                cur[c] = {"leaf_id": "", "leaf_path": "", "none": True, "why": str(r.get("why") or "")[:300]}
+                n += 1
+                continue
             lid, lpath = str(r.get("leaf_id") or ""), str(r.get("leaf_path") or "")
             if not lid.isdigit() and r.get("leaf_q"):
                 # 블루호스트는 리프 번호를 모른다 — 낱말로 운영 트리에서 찾되 **반려동물 아래 딱 하나**일 때만(여럿·없음이면 비움)
                 lid, lpath = resolve_pet_leaf(str(r["leaf_q"]))
             if not lid.isdigit():
                 continue
-            cur[c] = {"leaf_id": lid, "leaf_path": lpath[:200], "why": str(r.get("why") or "")[:300]}
+            st = _leaf_state(lid)
+            if st in ("not_leaf", "unknown_id"):                   # 손으로 정한 번호가 운영 트리의 리프가 아니면 받지 않는다(지어낸 번호 방지)
+                bad.append({"channel_no": c, "leaf_id": lid, "why": st})
+                continue
+            if st == "leaf":
+                lpath = _leaf_name(lid) or lpath                   # 이름은 운영 트리 것으로(손으로 적은 이름을 믿지 않는다)
+            cur[c] = {"leaf_id": lid, "leaf_path": lpath[:200], "why": str(r.get("why") or "")[:300],
+                      **({"by": str(r["by"])[:40]} if r.get("by") else {})}
         else:
             cur[c] = {k: (int(r[k]) if str(r.get(k, "")).isdigit() else None) for k in ("reviews", "wish")}
         n += 1
     _st().state_set(key.format(store), {"rows": cur, "at": _now()})
-    return {"ok": True, "store": store, "kind": kind, "n": n}
+    return {"ok": True, "store": store, "kind": kind, "n": n, **({"bad": bad} if bad else {})}
+
+
+def _leaf_state(lid: str) -> str:
+    try:
+        from src.uploaders import naver_categories as NC
+        return NC.leaf_state(lid)
+    except Exception:                                              # noqa: BLE001
+        return "unknown"
+
+
+def _leaf_name(lid: str) -> str:
+    try:
+        from src.uploaders import naver_categories as NC
+        return NC.name_of(lid)
+    except Exception:                                              # noqa: BLE001
+        return ""
 
 
 def resolve_pet_leaf(q: str) -> tuple:
@@ -117,20 +152,29 @@ def build_plan(store: str, *, catfix: Optional[Dict] = None, sales: Optional[Dic
         fits = {str(x.get("channel_no")): x.get("fit_price") for x in SR.plan(store).get("rows") or [] if x.get("fit_price")}
     except Exception:                                              # noqa: BLE001
         fits = {}
-    rows, seen = [], set()
+    rows, seen, removed = [], set(), []
     for r in list(cf.get("redo") or []) + list(cf.get("none") or []):
         c = str(r.get("channel_no") or "")
         g = group_of(r)
         if not c or c in seen or not g or c in fix_c:
             continue
         seen.add(c)
+        if NOT_PRODUCT.search(str(r.get("name") or "")):           # 상품이 아닌 줄 — 목록에서 뺀다(수만 남김)
+            removed.append({"channel_no": c, "name": r.get("name"), "status": r.get("status"), "why": "상품이 아닌 줄(적립금·상품권)"})
+            continue
         to_id, to_path, to_why = str(r.get("to_id") or ""), str(r.get("to_path") or ""), str(r.get("why") or "")
         lf = leaves.get(c)
-        if lf:
-            to_id, to_path, to_why = lf["leaf_id"], lf["leaf_path"], "소싱처 상품 화면으로 정함 — " + lf.get("why", "")
+        if lf and (lf.get("none") or not lf.get("leaf_id")):
+            to_id, to_path, to_why = "", "", "리프 못 정함 — " + str(lf.get("why") or "상품명·브랜드로 정하지 못함")
+        elif lf:
+            to_id, to_path, to_why = lf["leaf_id"], lf["leaf_path"], str(lf.get("by") or "소싱처 상품 화면으로 정함") + " — " + lf.get("why", "")
         elif g == "pet_nail" and "반려동물" not in to_path:
             to_id, to_path = "", ""
             to_why = "리프 못 정함 — 상품명만으론 반려용품 종류를 몰라요(소싱처 상품 화면을 읽어야 함)"
+        elif g in ("boardgame", "trayvax") and to_id and BRIDGE_MARK in to_why:
+            # 감독 12-10 저녁 2: 쿠팡 예측 한 줄을 그대로 옮긴 리프는 후보가 아니다 — 상품명·브랜드로 정한 줄만(`rereg_load` kind=leaf)
+            to_why = f"리프 못 정함 — 쿠팡 예측 한 줄뿐({leaf(to_path)}) · 상품명·브랜드로 확인 안 됨"
+            to_id, to_path = "", ""
         s = sales.get(c) or {"ss": 0, "cp": 0}
         sg = sig.get(c) or {}
         sold = int(s.get("ss") or 0) + int(s.get("cp") or 0)
@@ -152,7 +196,7 @@ def build_plan(store: str, *, catfix: Optional[Dict] = None, sales: Optional[Dic
         r["sold_unknown"] = not oc.get("covers") and not (r["sold_ss"] or r["sold_cp"])
     out = {"ok": True, "store": store, "at": _now(), "catfix_at": cf.get("at"), "n": len(rows), "orders_cover": oc,
            "by_group": dict(Counter(r["group"] for r in rows)), "by_verdict": dict(Counter(r["verdict"] for r in rows)),
-           "candidates": sum(1 for r in rows if r["verdict"] == "다시 등록 후보"), "rows": rows}
+           "candidates": sum(1 for r in rows if r["verdict"] == "다시 등록 후보"), "rows": rows, "removed": removed}
     _st().state_set(PLAN_KEY.format(store), out)
     return out
 
