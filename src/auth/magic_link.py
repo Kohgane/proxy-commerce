@@ -154,22 +154,16 @@ def magic_link_send():
             ),
             text=f"로그인 링크 (15분 유효): {link}",
         )
-    except Exception as exc:
-        logger.warning("Magic Link 발송 실패: %s", exc)
+    except Exception:
+        # Delivery exceptions may contain the message body and its login token.
+        logger.warning("Magic Link 발송 실패")
 
     if sent_ok:
         flash("이메일을 확인하세요. 로그인 링크가 발송되었습니다.", "success")
         return redirect(url_for("magic_link.magic_link_request", next=next_url))
 
-    if email in _admin_emails():
-        logger.info("Magic Link 화면 폴백 — admin 이메일: %s", email)
-        return render_template(
-            "auth/magic_link_fallback.html",
-            link=link,
-            email=email,
-            ttl_minutes=TOKEN_TTL_MINUTES,
-        )
-
+    # Knowing an administrator's email is not proof of mailbox ownership.
+    # Never return a bearer login link in the requesting browser on delivery failure.
     flash("이메일 발송에 실패했습니다.", "danger")
 
     return redirect(url_for("magic_link.magic_link_request", next=next_url))
@@ -230,3 +224,4 @@ def magic_link_verify():
         logger.warning("Magic Link 사용자 저장 실패: %s", exc)
         flash("로그인 처리 중 오류가 발생했습니다.", "danger")
         return redirect(url_for("magic_link.magic_link_request", next=next_url))
+
