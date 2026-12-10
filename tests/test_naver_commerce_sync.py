@@ -5,6 +5,7 @@ import uuid
 from pathlib import Path
 
 import bcrypt
+import pytest
 
 
 MODULE_PATH = Path(__file__).resolve().parents[1] / "automation" / "api_sync" / "naver_commerce_sync.py"
@@ -141,3 +142,159 @@ def test_get_naver_token_ip_not_allowed_diagnostic(monkeypatch, capsys):
     assert "GW.IP_NOT_ALLOWED" in out
     assert "허용되지 않은 IP" in out
     assert mod.LAST_TOKEN_ERROR_CODE == "GW.IP_NOT_ALLOWED"
+
+
+class SyncResponse:
+    def __init__(self, status=200, payload=None, bad_json=False):
+        self.status_code = status
+        self.payload = payload
+        self.bad_json = bad_json
+
+    def json(self):
+        if self.bad_json:
+            raise ValueError("not JSON")
+        return self.payload
+
+
+@pytest.mark.parametrize("response", [
+    SyncResponse(403, {"code": "FORBIDDEN"}),
+    SyncResponse(429, {}),
+    SyncResponse(500, {}),
+    SyncResponse(payload={}, bad_json=True),
+    SyncResponse(payload={}),
+    SyncResponse(payload=[]),
+    SyncResponse(payload={"contents": {}}),
+    SyncResponse(payload={"contents": [None]}),
+    SyncResponse(payload={"contents": [], "totalElements": "2"}),
+])
+def test_source_read_failure_is_not_an_empty_catalog(monkeypatch, response):
+    mod = _load_module(monkeypatch)
+    monkeypatch.setattr(mod.requests, "post", lambda *a, **kw: response)
+    with pytest.raises(RuntimeError, match="네이버 상품 조회 실패"):
+        mod.get_naver_products("test-token")
+
+
+def test_source_timeout_is_not_empty_and_does_not_expose_request(monkeypatch):
+    mod = _load_module(monkeypatch)
+    def fail(*a, **kw):
+        raise mod.requests.Timeout("private request details")
+    monkeypatch.setattr(mod.requests, "post", fail)
+    with pytest.raises(RuntimeError, match="Timeout") as exc:
+        mod.get_naver_products("test-token")
+    assert "private request details" not in str(exc.value)
+
+
+def _main_no_network(monkeypatch, mod):
+    monkeypatch.setattr(mod, "get_outbound_ip", lambda: None)
+    monkeypatch.setattr(mod, "get_naver_token", lambda: "test-token")
+    monkeypatch.setattr(mod.time, "sleep", lambda _: None)
+    def forbidden(*a, **kw):
+        pytest.fail("unexpected destination or notification request")
+    monkeypatch.setattr(mod.session, "get", forbidden)
+    monkeypatch.setattr(mod.session, "post", forbidden)
+    return forbidden
+
+
+@pytest.mark.parametrize("fail_on_page", [1, 2])
+def test_failed_source_page_stops_before_destination(monkeypatch, capsys, fail_on_page):
+    mod = _load_module(monkeypatch, DRY_RUN="false")
+    _main_no_network(monkeypatch, mod)
+    calls = []
+    def source(*a, **kw):
+        page = kw["json"]["page"]
+        calls.append(page)
+        if page == fail_on_page:
+            return SyncResponse(503, {})
+        return SyncResponse(payload={"contents": [{"name": "one"}], "totalElements": 2})
+    monkeypatch.setattr(mod.requests, "post", source)
+    with pytest.raises(RuntimeError, match="HTTP 503"):
+        mod.main()
+    assert calls == list(range(1, fail_on_page + 1))
+    assert "✅ 완료" not in capsys.readouterr().out
+
+
+def test_valid_empty_catalog_finishes_without_destination_writes(monkeypatch, capsys):
+    mod = _load_module(monkeypatch, DRY_RUN="false")
+    _main_no_network(monkeypatch, mod)
+    monkeypatch.setattr(mod.requests, "post",
+                        lambda *a, **kw: SyncResponse(payload={"contents": [], "totalElements": 0}))
+    mod.main()
+    assert "동기화 대상 없음" in capsys.readouterr().out
+
+
+def test_empty_page_with_remaining_total_is_not_success(monkeypatch):
+    mod = _load_module(monkeypatch, DRY_RUN="false")
+    _main_no_network(monkeypatch, mod)
+    monkeypatch.setattr(mod.requests, "post",
+                        lambda *a, **kw: SyncResponse(payload={"contents": [], "totalElements": 2}))
+    with pytest.raises(RuntimeError, match="빈 페이지"):
+        mod.main()
+
+
+@pytest.mark.parametrize("reader", ["preload_wc_categories", "preload_wc_skus"])
+@pytest.mark.parametrize("response", [
+    SyncResponse(403, {}), SyncResponse(500, {}),
+    SyncResponse(payload={}, bad_json=True), SyncResponse(payload={}),
+])
+def test_incomplete_destination_cache_is_not_success(monkeypatch, reader, response):
+    mod = _load_module(monkeypatch)
+    monkeypatch.setattr(mod.session, "get", lambda *a, **kw: response)
+    with pytest.raises(RuntimeError, match="WC 목록 조회 실패"):
+        getattr(mod, reader)()
+
+
+def test_dry_run_guards_all_write_helpers(monkeypatch):
+    mod = _load_module(monkeypatch, DRY_RUN="true",
+                       TELEGRAM_BOT_TOKEN="test", TELEGRAM_CHAT_ID="test")
+    def forbidden(*a, **kw):
+        pytest.fail("dry run attempted a write")
+    monkeypatch.setattr(mod.session, "post", forbidden)
+    monkeypatch.setattr(mod.requests, "post", forbidden)
+    mod.category_cache["known__0"] = 123
+    assert mod.get_or_create_wc_category("known") == 123
+    assert mod.get_or_create_wc_category("new") is None
+    assert mod.create_wc_product({"name": "new"}) == (False, None)
+    mod.telegram_send("test")
+
+
+@pytest.mark.parametrize("dry_run", ["true", "false"])
+def test_complete_source_and_cache_keep_preview_and_live_contract(monkeypatch, capsys, dry_run):
+    mod = _load_module(monkeypatch, DRY_RUN=dry_run)
+    _main_no_network(monkeypatch, mod)
+    item = {"channelProductNo": 123, "name": "Test perfume", "salePrice": 10000,
+            "stockQuantity": 2, "wholeCategoryName": "화장품/미용>향수"}
+    monkeypatch.setattr(mod.requests, "post",
+                        lambda *a, **kw: SyncResponse(payload={"contents": [item], "totalElements": 1}))
+    monkeypatch.setattr(mod.session, "get", lambda *a, **kw: SyncResponse(payload=[]))
+    writes = []
+    def post(url, json=None, timeout=None):
+        writes.append((url, json))
+        return SyncResponse(201, {"id": len(writes)})
+    monkeypatch.setattr(mod.session, "post", post)
+    mod.main()
+    out = capsys.readouterr().out
+    if dry_run == "true":
+        assert writes == []
+        assert "신규(예정): 1개" in out
+    else:
+        products = [body for url, body in writes if url.endswith("/products")]
+        assert len(products) == 1
+        assert products[0]["sku"] == "KGN-123"
+        assert products[0]["stock_quantity"] == 2
+        assert "신규: 1개" in out
+
+
+def test_destination_second_page_failure_prevents_all_writes(monkeypatch):
+    mod = _load_module(monkeypatch, DRY_RUN="false")
+    _main_no_network(monkeypatch, mod)
+    monkeypatch.setattr(mod.requests, "post",
+                        lambda *a, **kw: SyncResponse(payload={"contents": [{"name": "one"}], "totalElements": 1}))
+    def cache(url, params=None, timeout=None):
+        if url.endswith("/categories"):
+            return SyncResponse(payload=[])
+        if params["page"] == 1:
+            return SyncResponse(payload=[{"sku": str(i)} for i in range(100)])
+        return SyncResponse(503, {})
+    monkeypatch.setattr(mod.session, "get", cache)
+    with pytest.raises(RuntimeError, match="WC 목록 조회 실패: HTTP 503"):
+        mod.main()
