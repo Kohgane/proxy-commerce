@@ -46,16 +46,35 @@ def client(monkeypatch, tmp_path):
         yield c
 
 
-def test_resend_failure_admin_email_renders_fallback(client, monkeypatch):
+@pytest.mark.parametrize("email", ["admin@example.com", "seller@example.com", " ADMIN@EXAMPLE.COM "])
+@pytest.mark.parametrize("raises", [False, True])
+def test_delivery_failure_never_discloses_login_token(client, monkeypatch, caplog, email, raises):
     monkeypatch.setenv("ADMIN_EMAILS", "admin@example.com")
-    monkeypatch.setattr("src.messaging.resend_adapter.send_email", lambda **kwargs: False)
+    sent = {}
 
-    resp = client.post("/auth/magic-link", data={"email": "admin@example.com"})
+    def fail_delivery(**kwargs):
+        sent.update(kwargs)
+        if raises:
+            # Provider errors can include the submitted message and bearer URL.
+            raise RuntimeError(kwargs["text"])
+        return False
 
-    html = resp.get_data(as_text=True)
-    assert resp.status_code == 200
-    assert "이메일 발송 실패" in html
-    assert "/auth/magic-link/verify?token=" in html
+    monkeypatch.setattr("src.messaging.resend_adapter.send_email", fail_delivery)
+
+    resp = client.post("/auth/magic-link", data={"email": email})
+
+    assert resp.status_code == 302
+    assert "/auth/magic-link" in resp.headers["Location"]
+    from urllib.parse import parse_qs, urlsplit
+
+    token = parse_qs(urlsplit(sent["text"].split()[-1]).query)["token"][0]
+    assert token not in resp.get_data(as_text=True)
+    assert token not in str(resp.headers)
+    assert token not in caplog.text
+    with client.session_transaction() as sess:
+        assert not sess.get("user_id")
+        assert not sess.get("user_role")
+        assert token not in str(dict(sess))
 
 
 def test_resend_failure_normal_email_no_fallback(client, monkeypatch):
@@ -66,3 +85,4 @@ def test_resend_failure_normal_email_no_fallback(client, monkeypatch):
 
     assert resp.status_code in (301, 302)
     assert "/auth/magic-link" in resp.headers["Location"]
+
