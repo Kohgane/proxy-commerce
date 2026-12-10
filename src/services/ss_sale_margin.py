@@ -418,7 +418,9 @@ def _set_stock(up, origin_no: str, want: Optional[int], before: Optional[Dict] =
         return LG.skip_row(snap.pop("changed"), snap)
     if r.get("unchanged"):
         return {"ok": True, "before": snap, "raw": "이미 그 재고"}
-    return {"ok": bool(r.get("success")), "before": snap, "raw": "" if r.get("success") else str(r.get("error") or r.get("raw") or "")[:400]}
+    from src.uploaders import naver_tags as NT
+    return NT.carry({"ok": bool(r.get("success")), "before": snap,
+                     "raw": "" if r.get("success") else str(r.get("error") or r.get("raw") or "")[:400]}, r)
 
 
 def _status(up, origin_no: str, st: str) -> Dict:
@@ -435,10 +437,11 @@ def _go_one(up, mode: str, t: Dict) -> Dict:
     if mode in ("price", "price_big"):                             # 올리기만 — 지금 값이 맞춘가 이상이면 안 보냄(12-03 내림 사고)
         pr = PR._set_price(up, t["origin_no"], int(t["fit_price"]), up_only=True, expect=exp, buyer_plan=PR._buyer_plan(t))
         return {"ok": pr.get("ok"), "raw": pr.get("raw", ""), "before_price": pr.get("before"), "skipped": bool(pr.get("skipped")),
-                **{k: pr[k] for k in ("sent_price", "discount") if pr.get(k)}}
+                **{k: pr[k] for k in ("sent_price", "discount", "tags_dropped") if pr.get(k)}}
     if mode in STOCK_MODES:
         sr = _set_stock(up, t["origin_no"], 0, expect=exp)
-        return {"ok": sr.get("ok"), "raw": sr.get("raw", ""), "before_stock": sr.get("before"), "skipped": bool(sr.get("skipped"))}
+        from src.uploaders import naver_tags as NT
+        return NT.carry({"ok": sr.get("ok"), "raw": sr.get("raw", ""), "before_stock": sr.get("before"), "skipped": bool(sr.get("skipped"))}, sr)
     if mode == "free":
         g = LG.check(up, t["origin_no"], {"statusType": "SALE"})
         if g.get("changed"):
@@ -461,10 +464,12 @@ def _revert_one(up, mode: str, t: Dict) -> Dict:
         v = FV.check(store_of(up), "price", {"origin_no": t["origin_no"], "fit_price": int(t["before_price"])}, up)
         if v is not None and not v.get("ok"):
             return {"ok": False, "raw": "되돌림 대조 실패 — " + str(v.get("line") or "")}
-        return {"ok": True, "raw": pr.get("raw", ""), "verify": (v or {}).get("line", "")}
+        return {"ok": True, "raw": pr.get("raw", ""), "verify": (v or {}).get("line", ""),
+                **({"tags_dropped": pr["tags_dropped"]} if pr.get("tags_dropped") else {})}
     if mode in STOCK_MODES:
         sr = _set_stock(up, t["origin_no"], None, before=t.get("before_stock") or {})
-        return {"ok": sr.get("ok"), "raw": sr.get("raw", "")}
+        from src.uploaders import naver_tags as NT
+        return NT.carry({"ok": sr.get("ok"), "raw": sr.get("raw", "")}, sr)
     if mode == "free":
         return _status(up, t["origin_no"], "SALE")
     return {"ok": False, "raw": "모르는 작업"}
@@ -535,7 +540,7 @@ def _step(key: str, rec: Dict, deadline: float, *, up=None) -> Dict:
                                            "before_price": r.get("before_price") or t.get("before_price") or t.get("sale_price"),
                                            "before_stock": r.get("before_stock") or t.get("before_stock"),
                                            "code": "" if r.get("ok") else SR.reason_code(r.get("raw")),
-                                           **{k: r[k] for k in ("sent_price", "discount") if r.get(k)}})
+                                           **{k: r[k] for k in ("sent_price", "discount", "tags_dropped") if r.get(k)}})
         dn = cur["done"]
         halt = ""
         if len(dn) == SR.FIRST_PROBE and not dn[-1]["ok"] and len(tg) > SR.FIRST_PROBE:

@@ -97,6 +97,17 @@ def drop(body: Dict, names: List[str], codes: Optional[List[str]] = None) -> Tup
     return {**body, "originProduct": op}, gone
 
 
+def carry(row: Dict, r) -> Dict:
+    """`_modify_origin` 결과(또는 그 결과를 실은 줄) `r`에 `tags_dropped`가 있으면 `row`에 실어 그대로 돌려준다.
+
+    감독 12-10 오후 6: 「거부된 태그만 빼고 한 번 더」는 `_modify_origin` 한 곳에 있고 원상품 몸통을 고치는 모든 길이 그곳을 지난다.
+    줄마다 「무슨 태그를 뺐나」를 남기는 것도 이 한 함수로 — 값 맞추기 · 판매 재개 · 카테고리 · 출고지 · 대표 사진 · 값 올려 켜기."""
+    td = r.get("tags_dropped") if isinstance(r, dict) else None
+    if td and isinstance(row, dict):
+        row["tags_dropped"] = [str(x) for x in td]
+    return row
+
+
 def log(store: str) -> Dict:
     """`{origin_no: {dropped: [{text, code, at}], rejected: [낱말…], name}}` — 줄마다 뺀 태그 · 거부됐던 태그."""
     try:

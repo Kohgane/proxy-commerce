@@ -267,9 +267,8 @@ def _set_price(up, origin_no: str, price: int, *, up_only: bool = False, expect:
     out = {"ok": bool(r.get("success")), "before": before, "raw": "" if r.get("success") else str(r.get("error") or r.get("raw") or "")[:400], **disc}
     if seen.get("target") is not None:
         out["sent_price"] = int(seen["target"])                    # 판매가로 보낸 값(할인 걸린 줄은 맞춘가 + 할인) — 첫 1건 대조가 이 값을 본다
-    if r.get("tags_dropped"):
-        out["tags_dropped"] = list(r["tags_dropped"])              # 감독 12-08 밤 14b: 네이버가 거부한 태그를 빼고 보낸 줄
-    return out
+    from src.uploaders import naver_tags as NT
+    return NT.carry(out, r)                                        # 감독 12-08 밤 14b · 12-10 오후 6: 네이버가 거부한 태그를 빼고 보낸 줄
 
 
 def _go_one(up, t: Dict, want6: Dict) -> Dict:
@@ -288,7 +287,9 @@ def _go_one(up, t: Dict, want6: Dict) -> Dict:
         return {"ok": False, "raw": "판매 재개 실패 — " + str(rs.get("raw") or "")[:360] + ("" if back.get("ok") else " · 가격 되돌리기도 실패(확인 필요)"),
                 "before_price": pr.get("before"), "price_restored": bool(back.get("ok")),
                 **({"sent": rs["sent"], "naver_full": rs.get("naver_full", "")} if rs.get("sent") else {})}
-    return {"ok": True, "raw": "", "before_price": pr.get("before"), **{k: pr[k] for k in ("sent_price", "discount", "tags_dropped") if pr.get(k)}}
+    out = {"ok": True, "raw": "", "before_price": pr.get("before"), **{k: pr[k] for k in ("sent_price", "discount") if pr.get(k)}}
+    td = list(dict.fromkeys(list(pr.get("tags_dropped") or []) + list(rs.get("tags_dropped") or [])))   # 값 단계 + 재개(출고지) 단계에서 뺀 태그
+    return {**out, **({"tags_dropped": td} if td else {})}
 
 
 def _buyer_plan(t: Dict) -> Optional[int]:

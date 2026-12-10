@@ -1362,11 +1362,12 @@ def _resume_one(up, origin_no: str, switch_to: str = "", want: Optional[Dict] = 
                     "sent": sw.get("sent") or {}, "naver_full": sw.get("naver_full") or ""}
     if dry:
         return {"ok": True, "dry": True, "ship": None}
+    from src.uploaders import naver_tags as NT                     # 감독 12-10 오후 6: 출고지 몸통을 보낼 때 뺀 태그는 재개 줄에도 남긴다
     res = up._api_request("PUT", f"/v1/products/origin-products/{origin_no}/change-status", data={"statusType": "SALE"})
     if not isinstance(res, dict) or "error" in res:
-        return {"ok": False, "raw": str((res or {}).get("error") if isinstance(res, dict) else res)[:400]}
+        return NT.carry({"ok": False, "raw": str((res or {}).get("error") if isinstance(res, dict) else res)[:400]}, sw)
     # 감독 12-05 오후 1: 출고지 칸을 안 고치고(PUT 없이) 상태만 바꾼 줄은 따로 센다
-    return {"ok": True, "raw": "", **({"status_only": True} if sw.get("unchanged") else {})}
+    return NT.carry({"ok": True, "raw": "", **({"status_only": True} if sw.get("unchanged") else {})}, sw)
 
 
 def _run_step(key: str, rec: Dict, deadline: float, *, runner=None, up=None) -> Dict:
@@ -1408,6 +1409,7 @@ def _run_step(key: str, rec: Dict, deadline: float, *, runner=None, up=None) -> 
         cur.setdefault("done", []).append({"channel_no": t["channel_no"], "name": t["name"], "ok": bool(r.get("ok")), "raw": r.get("raw", ""),
                                            "skipped": bool(r.get("skipped")), "code": "" if r.get("ok") else reason_code(r.get("raw")),
                                            **({"status_only": True} if r.get("status_only") else {}),
+                                           **({"tags_dropped": r["tags_dropped"]} if r.get("tags_dropped") else {}),
                                            # 감독 12-04 밤 1: 거부된 줄은 보낸 통관·배송 칸 + 네이버 응답 원문 전체(키·손님 정보 없음)
                                            **({"origin_no": t.get("origin_no"), "sent": r["sent"], "naver_full": r.get("naver_full", ""),
                                                "fix_ver": __import__("src.services.ss_ship_switch", fromlist=["x"]).CUSTOMS_FIX_VER}
