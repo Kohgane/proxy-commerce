@@ -71,7 +71,9 @@ def _build_magic_link(raw_token: str, email: str, next_url: str) -> str:
     query = {"token": raw_token, "email": email}
     if next_url:
         query["next"] = next_url
-    return f"{base_url.rstrip('/')}/auth/magic-link/verify?{urlencode(query)}"
+    # 감독 12-10 아침 2: 메일에 싣는 주소는 `/mail/login` — 아이폰 앱(107)이 `/auth/*` 주소를 가져가서 버린다(#1136과 같은 이유).
+    #   처리는 `/auth/magic-link/verify`와 같은 함수다(아래 `_mail_login_route`). 옛 주소도 그대로 살아 있다(이미 보낸 메일 15분).
+    return f"{base_url.rstrip('/')}/mail/login?{urlencode(query)}"
 
 
 def _admin_emails() -> list[str]:
@@ -230,3 +232,9 @@ def magic_link_verify():
         logger.warning("Magic Link 사용자 저장 실패: %s", exc)
         flash("로그인 처리 중 오류가 발생했습니다.", "danger")
         return redirect(url_for("magic_link.magic_link_request", next=next_url))
+
+
+@magic_link_bp.record_once
+def _mail_login_route(state):
+    """메일 링크 로그인 주소를 앱이 가져가지 않는 `/mail/login`으로도 연다 — 같은 함수(토큰 1회용 · 15분 그대로)."""
+    state.app.add_url_rule("/mail/login", "magic_link_mail_login", magic_link_verify, methods=["GET"])

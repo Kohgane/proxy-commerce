@@ -55,7 +55,7 @@ def test_resend_failure_admin_email_renders_fallback(client, monkeypatch):
     html = resp.get_data(as_text=True)
     assert resp.status_code == 200
     assert "이메일 발송 실패" in html
-    assert "/auth/magic-link/verify?token=" in html
+    assert "/mail/login?token=" in html
 
 
 def test_resend_failure_normal_email_no_fallback(client, monkeypatch):
