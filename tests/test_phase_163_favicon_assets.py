@@ -69,7 +69,6 @@ def test_public_templates_use_cache_busted_favicon_links():
     targets = [
         Path("src/auth/templates/auth/login.html"),
         Path("src/auth/templates/auth/signup.html"),
-        Path("src/auth/templates/auth/magic_link_fallback.html"),
         Path("src/auth/templates/auth/magic_link_request.html"),
         Path("src/auth/templates/auth/diagnostic_token_issued.html"),
         Path("src/auth/templates/auth/reset.html"),

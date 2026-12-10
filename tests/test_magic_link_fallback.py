@@ -86,3 +86,18 @@ def test_resend_failure_normal_email_no_fallback(client, monkeypatch):
     assert resp.status_code in (301, 302)
     assert "/auth/magic-link" in resp.headers["Location"]
 
+
+def test_fallback_screen_is_gone(client, monkeypatch):
+    """감독 12-10 낮 1 — 화면 폴백(관리자 이메일이면 로그인 링크를 화면에 그리던 것)은 템플릿째 없앴다.
+
+    발송이 실패하면 누구에게나 같은 응답(요청 화면으로 · 같은 안내)이 나간다 — 관리자 이메일인지 아닌지가 응답으로 드러나지 않는다."""
+    from jinja2 import TemplateNotFound
+    from src.order_webhook import app
+    with pytest.raises(TemplateNotFound):
+        app.jinja_env.get_template("auth/magic_link_fallback.html")
+    monkeypatch.setenv("ADMIN_EMAILS", "admin@example.com")
+    monkeypatch.setattr("src.messaging.resend_adapter.send_email", lambda **kwargs: False)
+    a = client.post("/auth/magic-link", data={"email": "admin@example.com"})
+    b = client.post("/auth/magic-link", data={"email": "seller@example.com"})
+    assert (a.status_code, a.headers["Location"]) == (b.status_code, b.headers["Location"])
+    assert a.get_data(as_text=True) == b.get_data(as_text=True)
