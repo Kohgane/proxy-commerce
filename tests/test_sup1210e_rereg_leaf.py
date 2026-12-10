@@ -191,3 +191,45 @@ def test_oneshot_op_rebuilds_the_fix_list_first_when_asked(rr, monkeypatch):
     assert out["ok"] and out["catfix"]["ok"] and out["catfix"]["fix_n"] == 1
     assert out["catfix"]["hand_fix"] == [{"channel_no": "N1", "to_path": "생활/건강>문구/사무용품>노트/수첩>노트"}]
     assert out["plan"]["n"] == 2 and out["plan"]["candidates"] == 0                      # W1 · H1 은 쿠팡 예측뿐 → 못 정함 · N1 은 고칠 목록으로
+
+
+def test_a_hand_leaf_on_a_pet_clue_row_keeps_it_in_the_pet_group(rr, monkeypatch):
+    """★ 12-10 밤 운영(셰고가): 고칠 목록을 다시 만들었더니 「다시 등록」 목록이 227 → 183줄이 됐다.
+
+    12-02 에 소싱처 상품 화면으로 리프를 정해 둔 미아카라 43줄(네일아트 → 반려동물)의 출처가 통째로 바뀌어 「반려 단서」가 지워졌고,
+    반려 묶음은 그 표시로 가르기 때문에 43줄이 목록에서 사라졌다. 손으로 정한 리프를 얹어도 단서는 남아야 한다.
+    """
+    RR, st = rr
+    from src.services import ss_category_fix as CF
+    from src.uploaders import naver_categories as NC
+    bed = "생활/건강>반려동물>리빙용품>침대/해먹"
+    tree = {"50777": bed}
+    monkeypatch.setattr(NC, "leaf_state", lambda cid, **k: "leaf" if str(cid) in tree else "unknown_id")
+    monkeypatch.setattr(NC, "name_of", lambda cid: tree.get(str(cid), ""))
+    RR.load("chezgoga", "leaf", [{"channel_no": "M1", "leaf_id": "50777", "why": "소싱처 화면 — 강아지 침대"}])      # 12-02 표: by 없음
+    audit = {"rows": [{"channel_no": "M1", "origin_no": "oM1", "name": "MiaCara Rotolo", "status": "SUSPENSION", "now": NAIL,
+                       "suggest_id": "", "suggest_path": "", "why": "관리 코드 PT-MIACARA-0001(반려동물 브랜드 라인)", "when": "지금 가능"},
+                      {"channel_no": "M2", "origin_no": "oM2", "name": "MiaCara Torre", "status": "SUSPENSION", "now": NAIL,
+                       "suggest_id": "50777", "suggest_path": bed, "why": "관리 코드 PT-MIACARA-0002", "when": "지금 가능"}]}
+    cf = CF.build_plan("chezgoga", audit=audit, scan={"ok": True, "all": [], "bad": []})
+    redo = {x["channel_no"]: x for x in cf["redo"]}
+    assert set(redo) == {"M1", "M2"} and cf["fix_n"] == 0
+    assert redo["M1"]["to_id"] == "50777" and redo["M1"]["src"] == "반려 단서 + 소싱처 상품 화면으로 정함"
+    assert redo["M2"]["src"] == "반려 단서"                                              # 손 리프가 없는 줄은 그대로
+    p = RR.build_plan("chezgoga", catfix=cf, sales={})
+    by = {r["channel_no"]: r for r in p["rows"]}
+    assert set(by) == {"M1", "M2"} and p["by_group"] == {"pet_nail": 2}                  # 둘 다 반려 묶음에 남는다
+    assert by["M1"]["verdict"] == "다시 등록 후보" and by["M1"]["to_path"] == bed
+
+
+def test_every_row_that_must_be_reregistered_is_kept_not_only_the_first_300(rr):
+    """12-10 밤 운영(셰고가): 다시 등록 쪽 309줄 중 300줄만 저장됐다 — 「다시 등록」 목록은 저장된 줄로 만들기 때문에 넘친 줄은 조용히 빠진다."""
+    RR, st = rr
+    from src.services import ss_category_fix as CF
+    card = "패션잡화>지갑>카드/명함지갑"
+    bad = [{"c": f"W{i}", "o": f"oW{i}", "n": f"트레이백스 TRAYVAX 카드지갑 미니지갑 Wallet {i}", "s": "SALE", "now": TRAY, "sug_id": "9002", "sug_path": card,
+            "why": _bridge("남녀공용카드/명함지갑", card), "when": "지금 가능"} for i in range(320)]
+    cf = CF.build_plan("chezgoga", audit={"rows": []}, scan={"ok": True, "all": [], "bad": bad})
+    assert cf["redo_n"] == 320 and len(cf["redo"]) == 320
+    assert len(CF.plan("chezgoga")["redo"]) == 320                                       # 저장된 것도 전부
+    assert RR.build_plan("chezgoga", sales={})["n"] == 320

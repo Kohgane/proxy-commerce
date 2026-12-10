@@ -48,6 +48,10 @@ def plan(store: str) -> Dict:
 
 
 HAND_SRC = "상품명·브랜드로 정함"
+CLUE_SRC = "반려 단서"                    # 반려 묶음을 가르는 표시 — 손으로 정한 리프를 얹어도 지우지 않는다
+#: 저장하는 「다시 등록」·「못 정함」 줄 수. 12-10 밤 셰고가: 다시 등록 쪽이 309줄인데 300줄만 남겼다 — 그 줄로 「다시 등록」 목록을 만들기 때문에
+#: 넘친 줄은 조용히 빠진다(이번엔 빠진 묶음 줄이 없었다). 화면은 앞 8줄만 보인다 — 스토어 상품 수(전수 4,000줄 상한)만큼 남긴다.
+REDO_KEEP = 4000
 
 
 def _hand_leaves(store: str) -> Dict:
@@ -65,8 +69,11 @@ def _apply_hand(row: Dict, hand: Dict) -> None:
     ov = hand.get(str(row.get("channel_no") or ""))
     if not ov or str(ov.get("leaf_path") or "") == str(row.get("now") or ""):
         return
-    row.update(to_id=str(ov["leaf_id"]), to_path=str(ov.get("leaf_path") or ""), src=str(ov.get("by") or "소싱처 상품 화면으로 정함"),
-               why=str(ov.get("why") or "")[:200])
+    by = str(ov.get("by") or "소싱처 상품 화면으로 정함")
+    # 12-10 밤 운영(셰고가): 출처를 통째로 바꿨더니 「반려 단서」가 지워져 미아카라 43줄이 다시 등록 목록의 반려 묶음에서 빠졌다
+    #   (묶음은 출처의 「반려 단서」로 가른다 — `ss_reregister.group_of`). 단서는 남기고 손으로 정한 출처를 덧붙인다.
+    src = f"{CLUE_SRC} + {by}" if CLUE_SRC in str(row.get("src") or "") else by
+    row.update(to_id=str(ov["leaf_id"]), to_path=str(ov.get("leaf_path") or ""), src=src, why=str(ov.get("why") or "")[:200])
 
 
 def build_plan(store: str, *, audit: Optional[Dict] = None, scan: Optional[Dict] = None) -> Dict:
@@ -128,7 +135,7 @@ def build_plan(store: str, *, audit: Optional[Dict] = None, scan: Optional[Dict]
            "groups": [{"key": k, "now": v[0]["now"], "to_path": v[0]["to_path"], "to_id": v[0]["to_id"], "n": len(v),
                        "now_n": sum(1 for x in v if x["when"] == "지금 가능"), "rows": v} for k, v in sorted(groups.items(), key=lambda kv: -len(kv[1]))],
            "redo_groups": dict(Counter(f"{root(r['now'])} → {root(r['to_path'])}" for r in redo).most_common()),
-           "redo": redo[:300], "none": none[:200]}
+           "redo": redo[:REDO_KEEP], "none": none[:REDO_KEEP]}
     _st().state_set(PLAN_KEY.format(store), out)
     return out
 
