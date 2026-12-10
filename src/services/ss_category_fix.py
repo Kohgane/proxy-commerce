@@ -47,6 +47,28 @@ def plan(store: str) -> Dict:
     return dict(_st().state_get(PLAN_KEY.format(store)) or {})
 
 
+HAND_SRC = "상품명·브랜드로 정함"
+
+
+def _hand_leaves(store: str) -> Dict:
+    """손으로 정한 리프(`ss_rereg:leaf:{store}` — `rereg_load` kind=leaf) — 리프가 있는 줄만(「못 정함」 표시 줄은 뺀다)."""
+    try:
+        rows = (_st().state_get("ss_rereg:leaf:{}".format(store)) or {}).get("rows") or {}
+    except Exception:                                              # noqa: BLE001
+        return {}
+    return {str(c): r for c, r in rows.items() if isinstance(r, dict) and str(r.get("leaf_id") or "").isdigit() and not r.get("none")}
+
+
+def _apply_hand(row: Dict, hand: Dict) -> None:
+    """감독 12-10 밤 5: 손으로 정한 리프가 있으면 쿠팡 예측·반려 단서 제안 대신 그 리프를 쓴다 — 새 리프가 지금과 같은 대분류면
+    「고칠 수 있음」(카테고리 고치기 · 자리를 안 쓴다) 쪽으로, 다른 대분류면 「다시 등록」 쪽으로 간다(아래 `root` 비교 그대로)."""
+    ov = hand.get(str(row.get("channel_no") or ""))
+    if not ov or str(ov.get("leaf_path") or "") == str(row.get("now") or ""):
+        return
+    row.update(to_id=str(ov["leaf_id"]), to_path=str(ov.get("leaf_path") or ""), src=str(ov.get("by") or "소싱처 상품 화면으로 정함"),
+               why=str(ov.get("why") or "")[:200])
+
+
 def build_plan(store: str, *, audit: Optional[Dict] = None, scan: Optional[Dict] = None) -> Dict:
     """읽기만 — 두 전수를 합쳐 「고칠 수 있음(묶음별)」 · 「다시 등록해야 함」. 저장하고 돌려준다."""
     from src.services import ss_category_audit as CA
@@ -54,6 +76,7 @@ def build_plan(store: str, *, audit: Optional[Dict] = None, scan: Optional[Dict]
     audit = audit if audit is not None else CA.audit(store, limit=10 ** 6)
     scan = scan if scan is not None else CS.result(store, sample=0)
     seen, fix, redo, none = set(), [], [], []
+    hand = _hand_leaves(store)
     # 오너 12-01 감독 2: 반려 단서가 「제안 못 함」인 줄은 같은 줄의 쿠팡 예측 다리 답(전수 · 브랜드 뺀 이름)으로 채운다
     scan_by_c = {str(x.get("c")): x for x in (scan.get("all") or []) + (scan.get("bad") or []) if x.get("c")} if scan.get("ok") else {}
     for r in audit.get("rows") or []:
@@ -64,6 +87,7 @@ def build_plan(store: str, *, audit: Optional[Dict] = None, scan: Optional[Dict]
         row = {"channel_no": c, "origin_no": r.get("origin_no"), "name": r.get("name"), "status": r.get("status"), "now": r.get("now"),
                "to_id": r.get("suggest_id") or "", "to_path": r.get("suggest_path") or "", "why": r.get("why"), "when": r.get("when"),
                "src": "반려 단서"}
+        _apply_hand(row, hand)
         if not row["to_id"]:
             s = scan_by_c.get(c) or {}
             # 12-01 운영 sscatfix: 미아카라(반려 브랜드 · 이탈리아어 상품명) 13줄이 다리의 「오 드 퍼퓸」 후보로 향수 묶음에 들어갔다 —
@@ -94,6 +118,7 @@ def build_plan(store: str, *, audit: Optional[Dict] = None, scan: Optional[Dict]
         row = {"channel_no": c, "origin_no": r.get("o"), "name": r.get("n"), "status": r.get("s"), "now": r.get("now"),
                "to_id": r.get("sug_id") or "", "to_path": r.get("sug_path") or "", "why": r.get("why"), "when": r.get("when"),
                "src": "쿠팡 예측 다리"}
+        _apply_hand(row, hand)
         (fix if root(row["to_path"]) == root(row["now"]) else redo).append(row)
     groups = defaultdict(list)
     for r in fix:

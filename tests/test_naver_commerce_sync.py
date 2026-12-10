@@ -213,13 +213,53 @@ def test_failed_source_page_stops_before_destination(monkeypatch, capsys, fail_o
     assert "✅ 완료" not in capsys.readouterr().out
 
 
-def test_valid_empty_catalog_finishes_without_destination_writes(monkeypatch, capsys):
+def test_zero_products_is_a_failure_and_never_touches_the_destination(monkeypatch, capsys):
+    """★ 감독 12-10 밤 3 · 운영 원문 「📦 총 0개 가져옴」 — 판매중이 수백 건인 스토어에서 매일 success 로 끝났다.
+
+    0건은 「대상 없음」이 아니라 조회가 잘못된 것 — 실패로 끝내고 멀티샵은 부르지 않는다(_main_no_network 가 부르면 깨뜨린다).
+    """
     mod = _load_module(monkeypatch, DRY_RUN="false")
     _main_no_network(monkeypatch, mod)
     monkeypatch.setattr(mod.requests, "post",
                         lambda *a, **kw: SyncResponse(payload={"contents": [], "totalElements": 0}))
-    mod.main()
-    assert "동기화 대상 없음" in capsys.readouterr().out
+    with pytest.raises(SystemExit) as e:
+        mod.main()
+    out = capsys.readouterr().out
+    assert e.value.code == 1 and "0건으로 조회" in out and "totalElements 0" in out and "✅ 완료" not in out
+
+
+def test_probe_reads_one_row_with_each_condition_and_never_touches_the_destination(monkeypatch, capsys):
+    """시험 조회(NAVER_SYNC_PROBE) — 지금 조건과 조건 최소를 한 쪽씩. 상태 코드·건수·칸 이름만 찍는다."""
+    mod = _load_module(monkeypatch, DRY_RUN="false", NAVER_SYNC_PROBE="true")
+    _main_no_network(monkeypatch, mod)
+    row = {"originProductNo": 1, "channelProducts": [{"channelProductNo": 2, "name": "상품"}]}
+    sent = []
+
+    def source(*a, **kw):
+        sent.append(kw["json"])
+        return SyncResponse(payload={"contents": [], "totalElements": 0} if "searchKeywordType" in kw["json"]
+                            else {"contents": [row], "totalElements": 977})
+    monkeypatch.setattr(mod.requests, "post", source)
+    with pytest.raises(SystemExit) as e:
+        mod.main()
+    out = capsys.readouterr().out
+    assert e.value.code == 1                                               # 지금 조건이 0건이면 시험도 실패로 끝난다
+    assert "[지금 조건] HTTP 200 · totalElements 0 · contents 0" in out
+    assert "totalElements 977 · contents 1" in out and "channelProducts[0] 칸 ['channelProductNo', 'name']" in out
+    assert sent == [{"productStatusTypes": ["SALE"], "page": 1, "size": 1, "searchKeywordType": "CHANNEL_PRODUCT_NO", "orderType": "NO"},
+                    {"productStatusTypes": ["SALE"], "page": 1, "size": 1}]
+
+
+def test_probe_prints_the_refusal_code_when_the_search_is_refused(monkeypatch, capsys):
+    mod = _load_module(monkeypatch, DRY_RUN="false", NAVER_SYNC_PROBE="true")
+    _main_no_network(monkeypatch, mod)
+    refused = SyncResponse(400, {"code": "BAD_REQUEST", "message": "searchKeywordType 값 확인"})
+    refused.text = '{"code":"BAD_REQUEST"}'
+    monkeypatch.setattr(mod.requests, "post", lambda *a, **kw: refused)
+    with pytest.raises(SystemExit) as e:
+        mod.main()
+    out = capsys.readouterr().out
+    assert e.value.code == 1 and "HTTP 400" in out and "BAD_REQUEST searchKeywordType 값 확인" in out
 
 
 def test_empty_page_with_remaining_total_is_not_success(monkeypatch):
