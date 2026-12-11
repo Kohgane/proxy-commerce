@@ -126,7 +126,7 @@ final class ShareViewController: UIViewController {
             case .ok(let data, let final), .rejected(let data, let final):
                 // 오너 11-25 15:56 ④: 문구는 **서버가 담긴 그대로** 만든다(headline·sub) — 「수집 목록에 들어갔어요」를
                 //   기본값으로 깔지 않는다(실패·빈 초안에도 그 말이 남았다). 주소만 담겼으면 다음 행동 버튼 하나.
-                var name = "담았어요 ✓", sub = "", img: String?, icon: String?, next: String?
+                var name = ShareResponse.acceptanceMessage(data), sub = "", img: String?, icon: String?, next: String?
                 var good = true
                 if let p = Collect.itemPath(data, final) { self.openPath = p }
                 if let d = data, let j = try? JSONSerialization.jsonObject(with: d) as? [String: Any] {
