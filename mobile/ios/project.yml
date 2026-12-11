@@ -13,6 +13,19 @@ settings:
     CODE_SIGNING_REQUIRED: "NO"
     CODE_SIGN_IDENTITY: ""
 targets:
+  GogabridjOutboxTests:
+    type: bundle.unit-test
+    platform: iOS
+    sources:
+      - Shared
+      - Tests/ShareOutboxTests.swift
+      - Tests/OutboxXCTests.swift
+    scheme:
+      testTargets: [GogabridjOutboxTests]
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: org.kohgane.gogabridj.outbox-tests
+        GENERATE_INFOPLIST_FILE: YES
   Gogabridj:
     type: application
     platform: iOS

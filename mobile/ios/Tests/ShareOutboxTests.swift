@@ -1,8 +1,7 @@
 import Foundation
 
-@main
 struct ShareOutboxTests {
-    static func main() throws {
+    static func run() throws {
         var checks = 0
         func expect(_ condition: Bool, _ name: String) {
             guard condition else { fatalError("FAIL: \(name)") }
@@ -11,7 +10,7 @@ struct ShareOutboxTests {
         func item(_ n: Int) -> ShareItem {
             ShareItem(text: "test \(n)", url: "https://example.com/\(n)", title: "fixture", ts: Double(n))
         }
-        // Actual macOS Keychain, unique test service, no production access group.
+        // Actual simulator Keychain, unique test service, no production access group.
         let service = "org.kohgane.test.outbox." + UUID().uuidString
         let backend = KeychainOutboxBackend(service: service, group: nil)
         let app = DeliveryOutbox(backend: backend)
@@ -74,6 +73,6 @@ struct ShareOutboxTests {
         do { _ = try corruptLegacy.entries(); fatalError("FAIL: corrupt legacy silently erased") }
         catch { checks += 1 }
         expect(failing.values.count == 1, "corrupt legacy leaves existing records untouched")
-        print("ShareOutbox: \(checks) checks passed (real isolated macOS Keychain + injected failures)")
+        print("ShareOutbox: \(checks) checks passed (real isolated simulator Keychain + injected failures)")
     }
 }

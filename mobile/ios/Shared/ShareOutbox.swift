@@ -19,7 +19,8 @@ struct KeychainOutboxBackend: OutboxBackend {
     let group: String?
     private var query: [String: Any] {
         var q: [String: Any] = [kSecClass as String: kSecClassGenericPassword,
-                                kSecAttrService as String: service]
+                                kSecAttrService as String: service,
+                                kSecUseDataProtectionKeychain as String: true]
         if let group = group { q[kSecAttrAccessGroup as String] = group }
         return q
     }
