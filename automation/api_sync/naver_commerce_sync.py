@@ -290,11 +290,9 @@ def get_naver_products(token, page=1, size=100):
     }
 
     payload = {
-        'searchKeywordType': SEARCH_EXTRA['searchKeywordType'],
         'productStatusTypes': ['SALE'],
         'page': page,
         'size': size,
-        'orderType': SEARCH_EXTRA['orderType'],
     }
 
     try:
@@ -321,13 +319,13 @@ def get_naver_products(token, page=1, size=100):
 def probe(token):
     """시험 조회 — 지금 조건과 조건 최소(판매 상태 · 쪽 · 크기)를 한 쪽씩 읽어 상태 코드·건수·칸 이름만 찍는다.
 
-    멀티샵(WC)은 부르지 않는다. 0 = 지금 조건으로 상품이 읽힘 · 1 = 지금 조건이 0건이거나 실패.
+    멀티샵(WC)은 부르지 않는다. 0 = 최소 조건으로 상품이 읽힘 · 1 = 지금 조건이 0건이거나 실패.
     """
     url = f"{NAVER_API_BASE}/external/v1/products/search"
     headers = {'Authorization': f'Bearer {token}', 'Content-Type': 'application/json'}
     minimal = {'productStatusTypes': ['SALE'], 'page': 1, 'size': 1}
     got = []
-    for label, body in (('지금 조건', dict(minimal, **SEARCH_EXTRA)), ('조건 최소(productStatusTypes·page·size)', minimal)):
+    for label, body in (('이전 조건', dict(minimal, **SEARCH_EXTRA)), ('지금 조건(productStatusTypes·page·size)', minimal)):
         status, data, err = None, None, ''
         try:
             resp = requests.post(url, headers=headers, json=body, timeout=30, proxies=get_naver_proxies())
@@ -353,7 +351,7 @@ def probe(token):
         if err:
             print(f"   오류: {err}")
         got.append(len(rows) if status == 200 else 0)
-    return 0 if got[0] else 1
+    return 0 if got[1] else 1
 
 
 def get_naver_product_detail(token, channel_product_no):

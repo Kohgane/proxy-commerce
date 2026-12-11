@@ -243,8 +243,8 @@ def test_probe_reads_one_row_with_each_condition_and_never_touches_the_destinati
     with pytest.raises(SystemExit) as e:
         mod.main()
     out = capsys.readouterr().out
-    assert e.value.code == 1                                               # 지금 조건이 0건이면 시험도 실패로 끝난다
-    assert "[지금 조건] HTTP 200 · totalElements 0 · contents 0" in out
+    assert e.value.code == 0  # 현재 사용하는 최소 조건은 상품을 읽었다
+    assert "[이전 조건] HTTP 200 · totalElements 0 · contents 0" in out
     assert "totalElements 977 · contents 1" in out and "channelProducts[0] 칸 ['channelProductNo', 'name']" in out
     assert sent == [{"productStatusTypes": ["SALE"], "page": 1, "size": 1, "searchKeywordType": "CHANNEL_PRODUCT_NO", "orderType": "NO"},
                     {"productStatusTypes": ["SALE"], "page": 1, "size": 1}]
@@ -338,3 +338,14 @@ def test_destination_second_page_failure_prevents_all_writes(monkeypatch):
     monkeypatch.setattr(mod.session, "get", cache)
     with pytest.raises(RuntimeError, match="WC 목록 조회 실패: HTTP 503"):
         mod.main()
+
+
+@pytest.mark.parametrize("page,size", [(1, 100), (2, 50)])
+def test_source_search_uses_live_verified_minimal_conditions(monkeypatch, page, size):
+    mod = _load_module(monkeypatch)
+    def source(url, **kw):
+        assert url.endswith("/external/v1/products/search")
+        assert kw["json"] == {"productStatusTypes": ["SALE"], "page": page, "size": size}
+        return SyncResponse(payload={"contents": [{"originProductNo": 1}], "totalElements": 991})
+    monkeypatch.setattr(mod.requests, "post", source)
+    assert mod.get_naver_products("token", page=page, size=size)["totalElements"] == 991
