@@ -114,7 +114,9 @@ final class ShareViewController: UIViewController {
             case .offline:
                 // 중국 셀룰러 등으로 끊기면 폰에 보관 → 앱을 열 때 자동으로 다시 보낸다
                 var keep = item; keep.page?["jsonld"] = nil      // 보관함(키체인)엔 긴 JSON-LD 를 두지 않는다 — 값·통화·제목·사진만
-                Outbox.add(keep)
+                guard Outbox.add(keep) else {
+                    return self.show("담지 못했어요", sub: "잠시 뒤 다시 공유해 주세요.", ok: false)
+                }
                 self.show("담아 뒀어요", sub: "연결되면 보낼게요 — 고가브릿지 앱을 열면 자동으로 보냅니다.", ok: false)
                 self.autoClose(1.6)
             case .auth:
@@ -187,4 +189,3 @@ final class ShareViewController: UIViewController {
         }
     }
 }
-

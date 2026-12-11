@@ -109,22 +109,25 @@ final class ShellModel: ObservableObject {
 
     // 공유 확장이 연결 못 해 보관해 둔 것 → 지금 다시 보낸다
     func flushOutbox() {
-        let items = Outbox.all()
-        guard !items.isEmpty, !flushing, Vault.loggedIn else { return }
+        guard let items = Outbox.all(), !items.isEmpty, !flushing, Vault.loggedIn else { return }
         flushing = true
-        var left: [ShareItem] = []; var sent = 0
+        var sent = 0
         let g = DispatchGroup(); let lock = NSLock()
         for it in items {
             g.enter()
-            Collect.post(it) { r in
+            Collect.post(it.item) { r in
                 lock.lock()
-                if r.acknowledged { sent += 1 } else { left.append(it) }
+                if r.acknowledged {
+                    // Failed local acknowledgement leaves the entry for a safe retry.
+                    Outbox.acknowledge(it)
+                    sent += 1
+                }
                 lock.unlock(); g.leave()
             }
         }
         g.notify(queue: .main) { [weak self] in
             guard let self = self else { return }
-            Outbox.save(left); self.flushing = false
+            self.flushing = false
             if sent > 0 { self.flash("보관해 둔 \(sent)개를 보냈어요 ✓"); self.load("/seller/collect") }
         }
     }
@@ -155,7 +158,7 @@ final class ShellModel: ObservableObject {
                     self.flash("담았어요 ✓")
                     self.load(Collect.itemPath(d, u) ?? "/seller/collect")
                 case .offline:
-                    Outbox.add(it); self.flash("담아 뒀어요, 연결되면 보낼게요")
+                    self.flash(Outbox.add(it) ? "담아 뒀어요, 연결되면 보낼게요" : "담지 못했어요 — 잠시 뒤 다시 공유해 주세요")
                 case .auth:
                     self.flash("먼저 로그인해 주세요")
                 case .rejected(let d, _):
@@ -445,4 +448,3 @@ struct WebView: UIViewRepresentable {
         }
     }
 }
-

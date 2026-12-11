@@ -16,15 +16,20 @@ enum KG {
 
 enum Vault {
     private static let service = "org.kohgane.gogabridj.session"
-    static func set(_ key: String, _ value: String?) {
+    @discardableResult static func set(_ key: String, _ value: String?) -> Bool {
         let base: [String: Any] = [kSecClass as String: kSecClassGenericPassword, kSecAttrService as String: service,
                                    kSecAttrAccount as String: key, kSecAttrAccessGroup as String: KG.group]
-        SecItemDelete(base as CFDictionary)
-        guard let v = value, !v.isEmpty, let d = v.data(using: .utf8) else { return }
+        guard let v = value, !v.isEmpty, let d = v.data(using: .utf8) else {
+            let status = SecItemDelete(base as CFDictionary)
+            return status == errSecSuccess || status == errSecItemNotFound
+        }
+        let status = SecItemUpdate(base as CFDictionary, [kSecValueData as String: d] as CFDictionary)
+        if status == errSecSuccess { return true }
+        guard status == errSecItemNotFound else { return false }
         var add = base
         add[kSecValueData as String] = d
         add[kSecAttrAccessible as String] = kSecAttrAccessibleAfterFirstUnlock
-        SecItemAdd(add as CFDictionary, nil)
+        return SecItemAdd(add as CFDictionary, nil) == errSecSuccess
     }
     static func get(_ key: String) -> String? {
         let q: [String: Any] = [kSecClass as String: kSecClassGenericPassword, kSecAttrService as String: service,
@@ -47,20 +52,6 @@ struct ShareItem: Codable {
     var title: String
     var ts: Double
     var page: [String: String]? = nil      // 감독 12-05 밤 2: 사파리 화면에서 읽은 값(값·통화·제목·사진·JSON-LD) — 없으면 nil(옛 보관함 글도 그대로 읽힌다)
-}
-
-enum Outbox {
-    static func all() -> [ShareItem] {
-        guard let s = Vault.get("outbox"), let d = s.data(using: .utf8),
-              let a = try? JSONDecoder().decode([ShareItem].self, from: d) else { return [] }
-        return a
-    }
-    static func save(_ a: [ShareItem]) {
-        if a.isEmpty { Vault.set("outbox", nil); return }
-        guard let d = try? JSONEncoder().encode(Array(a.suffix(50))) else { return }
-        Vault.set("outbox", String(data: d, encoding: .utf8))
-    }
-    static func add(_ i: ShareItem) { var a = all(); a.append(i); save(a) }
 }
 
 enum Collect {
@@ -97,4 +88,3 @@ enum Collect {
         return nil
     }
 }
-

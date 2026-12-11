@@ -21,6 +21,12 @@ jobs:
         run: |
           swiftc mobile/ios/Shared/ShareResponse.swift mobile/ios/Tests/ShareResponseTests.swift -o "$RUNNER_TEMP/share-response-tests"
           "$RUNNER_TEMP/share-response-tests"
+      - name: Verify keychain persistence, stale snapshots, migration and failed writes
+        run: |
+          swiftc mobile/ios/Shared/Shared.swift mobile/ios/Shared/ShareResponse.swift \
+            mobile/ios/Shared/ShareOutbox.swift mobile/ios/Tests/ShareOutboxTests.swift \
+            -o "$RUNNER_TEMP/share-outbox-tests"
+          "$RUNNER_TEMP/share-outbox-tests"
       - name: Generate the native app and share extension project
         working-directory: mobile/ios
         run: |
