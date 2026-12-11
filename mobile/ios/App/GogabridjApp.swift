@@ -118,11 +118,7 @@ final class ShellModel: ObservableObject {
             g.enter()
             Collect.post(it) { r in
                 lock.lock()
-                switch r {
-                case .ok: sent += 1
-                case .fail: break
-                default: left.append(it)
-                }
+                if r.acknowledged { sent += 1 } else { left.append(it) }
                 lock.unlock(); g.leave()
             }
         }
@@ -162,6 +158,9 @@ final class ShellModel: ObservableObject {
                     Outbox.add(it); self.flash("담아 뒀어요, 연결되면 보낼게요")
                 case .auth:
                     self.flash("먼저 로그인해 주세요")
+                case .rejected(let d, _):
+                    let j = d.flatMap { try? JSONSerialization.jsonObject(with: $0) as? [String: Any] }
+                    self.flash((j?["error"] as? String) ?? "담지 못했어요")
                 case .fail(let c):
                     self.flash("담지 못했어요 (\(c))")
                 }
@@ -446,3 +445,4 @@ struct WebView: UIViewRepresentable {
         }
     }
 }
+

@@ -1,0 +1,44 @@
+name: iOS validation
+
+on:
+  pull_request:
+    branches: [main]
+    paths: ['mobile/ios/**', '.github/workflows/ios-check.yml']
+  push:
+    branches: [main]
+    paths: ['mobile/ios/**', '.github/workflows/ios-check.yml']
+
+permissions:
+  contents: read
+
+jobs:
+  ios-contracts:
+    runs-on: macos-15
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - name: Execute production response classification and retry contracts
+        run: |
+          swiftc mobile/ios/Shared/ShareResponse.swift mobile/ios/Tests/ShareResponseTests.swift -o "$RUNNER_TEMP/share-response-tests"
+          "$RUNNER_TEMP/share-response-tests"
+      - name: Generate the native app and share extension project
+        working-directory: mobile/ios
+        run: |
+          brew install xcodegen
+          xcodegen generate
+      - name: Compile both iPhone targets without signing or publishing
+        working-directory: mobile/ios
+        run: |
+          set -o pipefail
+          xcodebuild -project Gogabridj.xcodeproj -scheme Gogabridj \
+            -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' \
+            -derivedDataPath "$RUNNER_TEMP/gogabridj-build" \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO build \
+            2>&1 | tee "$RUNNER_TEMP/ios-build.log"
+      - name: Retain unsigned build diagnostics
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ios-build-${{ github.sha }}
+          path: ${{ runner.temp }}/ios-build.log
+          if-no-files-found: warn

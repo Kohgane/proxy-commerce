@@ -63,13 +63,6 @@ enum Outbox {
     static func add(_ i: ShareItem) { var a = all(); a.append(i); save(a) }
 }
 
-enum CollectResult {
-    case ok(Data?, URL?)
-    case offline
-    case auth
-    case fail(Int)
-}
-
 enum Collect {
     // POST /seller/collect/share — 서버가 타오바오 复制链接 글·쿠팡·사파리 주소를 해석한다
     static func post(_ i: ShareItem, done: @escaping (CollectResult) -> Void) {
@@ -90,11 +83,7 @@ enum Collect {
         req.httpBody = (f.percentEncodedQuery ?? "").replacingOccurrences(of: "+", with: "%2B").data(using: .utf8)
         URLSession.shared.dataTask(with: req) { data, resp, err in
             let code = (resp as? HTTPURLResponse)?.statusCode ?? 0
-            if err != nil || code == 0 { return done(.offline) }
-            if code == 401 || code == 403 || (resp?.url?.path.contains("/login") ?? false) { return done(.auth) }
-            if code >= 500 { return done(.offline) }          // 서버가 잠깐 아프면 보관했다가 다시
-            if code >= 400 { return done(.fail(code)) }
-            done(.ok(data, resp?.url))
+            done(ShareResponse.classify(data: data, status: code, url: resp?.url, networkError: err != nil))
         }.resume()
     }
     // 응답에서 그 상품 화면 경로를 뽑는다
@@ -108,3 +97,4 @@ enum Collect {
         return nil
     }
 }
+
