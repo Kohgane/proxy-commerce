@@ -25,6 +25,9 @@ struct ShareResponseTests {
         expect(result(#"{"ok":true,"item_id":"abc","dup":true}"#).acknowledged, "duplicate receipt")
         expect(result(#"{"ok":true,"pending":true,"job":"job-1"}"#).acknowledged, "persisted pending job")
         expect(result(#"{"ok":true,"item_id":"abc"}"#, 201).acknowledged, "created receipt")
+        expect(ShareResponse.acceptanceMessage(Data(#"{"ok":true,"pending":true,"job":"j"}"#.utf8)) == "받았어요 ✓", "queued is not collected")
+        expect(ShareResponse.acceptanceMessage(Data(#"{"ok":true,"item_id":"a","headline":"주소만 담았어요"}"#.utf8)) == "주소만 담았어요", "partial collection copy retained")
+        expect(ShareResponse.acceptanceMessage(Data(#"{"ok":true,"item_id":"a"}"#.utf8)) == "담았어요 ✓", "saved fallback")
 
         let rejected = #"{"ok":false,"error":"다시 공유해 주세요","headline":"담지 못했어요"}"#
         if case .rejected(let body, _) = result(rejected) {

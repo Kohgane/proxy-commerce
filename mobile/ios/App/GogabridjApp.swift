@@ -100,9 +100,9 @@ final class ShellModel: ObservableObject {
         web?.load(URLRequest(url: u))
     }
     func reload() { offline = false; if web?.url == nil { load(KG.startPath) } else { web?.reload() } }
-    func flash(_ t: String) {
+    func flash(_ t: String, success: Bool = true) {
         toast = t
-        UINotificationFeedbackGenerator().notificationOccurred(.success)
+        UINotificationFeedbackGenerator().notificationOccurred(success ? .success : .warning)
         DispatchQueue.main.asyncAfter(deadline: .now() + 2.6) { [weak self] in if self?.toast == t { self?.toast = nil } }
     }
     func onActive() { flushOutbox(); checkClipboard() }
@@ -155,17 +155,18 @@ final class ShellModel: ObservableObject {
                 guard let self = self else { return }
                 switch r {
                 case .ok(let d, let u):
-                    self.flash("담았어요 ✓")
+                    self.flash(ShareResponse.acceptanceMessage(d))
                     self.load(Collect.itemPath(d, u) ?? "/seller/collect")
                 case .offline:
-                    self.flash(Outbox.add(it) ? "담아 뒀어요, 연결되면 보낼게요" : "담지 못했어요 — 잠시 뒤 다시 공유해 주세요")
+                    let saved = Outbox.add(it)
+                    self.flash(saved ? "담아 뒀어요, 연결되면 보낼게요" : "담지 못했어요 — 잠시 뒤 다시 공유해 주세요", success: saved)
                 case .auth:
-                    self.flash("먼저 로그인해 주세요")
+                    self.flash("먼저 로그인해 주세요", success: false)
                 case .rejected(let d, _):
                     let j = d.flatMap { try? JSONSerialization.jsonObject(with: $0) as? [String: Any] }
-                    self.flash((j?["error"] as? String) ?? "담지 못했어요")
+                    self.flash((j?["error"] as? String) ?? "담지 못했어요", success: false)
                 case .fail(let c):
-                    self.flash("담지 못했어요 (\(c))")
+                    self.flash("담지 못했어요 (\(c))", success: false)
                 }
             }
         }

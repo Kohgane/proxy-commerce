@@ -15,6 +15,13 @@ enum CollectResult {
 }
 
 enum ShareResponse {
+    static func acceptanceMessage(_ data: Data?) -> String {
+        let json = data.flatMap { try? JSONSerialization.jsonObject(with: $0) as? [String: Any] }
+        if let headline = json?["headline"] as? String,
+           !headline.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { return headline }
+        return (json?["pending"] as? Bool) == true ? "받았어요 ✓" : "담았어요 ✓"
+    }
+
     private struct Receipt: Decodable {
         let ok: Bool
         let pending: Bool?
