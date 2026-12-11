@@ -35,7 +35,7 @@ jobs:
             -destination "platform=iOS Simulator,id=$sim_id" \
             -derivedDataPath "$RUNNER_TEMP/gogabridj-tests" \
             -resultBundlePath "$RUNNER_TEMP/outbox-tests.xcresult" \
-            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO test \
+            CODE_SIGNING_ALLOWED=YES CODE_SIGNING_REQUIRED=YES CODE_SIGN_IDENTITY=- test \
             2>&1 | tee "$RUNNER_TEMP/outbox-tests.log"
       - name: Compile both iPhone targets without signing or publishing
         working-directory: mobile/ios
