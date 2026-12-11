@@ -93,9 +93,11 @@ jobs:
             -resultBundlePath "$RUNNER_TEMP/visual-tests.xcresult" \
             CODE_SIGNING_ALLOWED=YES CODE_SIGNING_REQUIRED=YES CODE_SIGN_IDENTITY=- test \
             2>&1 | tee "$RUNNER_TEMP/visual-tests.log"
-          container=$(xcrun simctl get_app_container "$sim_id" org.kohgane.gogabridj.visual-host data)
           mkdir -p "$RUNNER_TEMP/visual-png"
-          cp "$container"/Documents/native-evidence/*.png "$RUNNER_TEMP/visual-png/"
+          # XCTest may run on a cloned device and shut it down after success.
+          # Export the retained attachments, not a guessed simulator container.
+          xcrun xcresulttool export attachments --path "$RUNNER_TEMP/visual-tests.xcresult" \
+            --output-path "$RUNNER_TEMP/visual-png"
           test "$(find "$RUNNER_TEMP/visual-png" -name '*.png' | wc -l | tr -d ' ')" = 4
       - name: Retain exact source and native screenshots
         if: always()
