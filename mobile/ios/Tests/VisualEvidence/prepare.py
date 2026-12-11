@@ -60,7 +60,11 @@ def main():
     )
     project = {
         "name": "NativeEvidence",
-        "options": {"deploymentTarget": {"iOS": "17.0"}},
+        # Xcode 16.4's iOS 18.5 simulator omits the older WebKit Swift overlay.
+        # Apple's documented workaround applies only to this disposable harness;
+        # the production project's iOS 17 target is still compiled separately.
+        # https://bugs.webkit.org/show_bug.cgi?id=293831
+        "options": {"deploymentTarget": {"iOS": "18.4"}},
         "settings": {"base": {"SWIFT_VERSION": "5.0", "TARGETED_DEVICE_FAMILY": "1"}},
         "targets": {
             "VisualHost": {
