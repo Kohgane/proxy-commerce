@@ -13,6 +13,37 @@ settings:
     CODE_SIGNING_REQUIRED: "NO"
     CODE_SIGN_IDENTITY: ""
 targets:
+  GogabridjTestHost:
+    type: application
+    platform: iOS
+    sources: [Tests/Host]
+    entitlements:
+      path: Tests/Host/TestHost.entitlements
+      properties:
+        application-identifier: org.kohgane.gogabridj.test-host
+        keychain-access-groups: [org.kohgane.gogabridj.test-host]
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: org.kohgane.gogabridj.test-host
+        GENERATE_INFOPLIST_FILE: YES
+        INFOPLIST_KEY_UILaunchScreen_Generation: YES
+  GogabridjOutboxTests:
+    type: bundle.unit-test
+    platform: iOS
+    sources:
+      - Shared
+      - Tests/ShareOutboxTests.swift
+      - Tests/OutboxXCTests.swift
+    scheme:
+      testTargets: [GogabridjOutboxTests]
+    dependencies:
+      - target: GogabridjTestHost
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: org.kohgane.gogabridj.outbox-tests
+        GENERATE_INFOPLIST_FILE: YES
+        TEST_HOST: $(BUILT_PRODUCTS_DIR)/GogabridjTestHost.app/GogabridjTestHost
+        BUNDLE_LOADER: $(TEST_HOST)
   Gogabridj:
     type: application
     platform: iOS

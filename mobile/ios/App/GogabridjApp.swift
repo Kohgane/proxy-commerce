@@ -100,35 +100,34 @@ final class ShellModel: ObservableObject {
         web?.load(URLRequest(url: u))
     }
     func reload() { offline = false; if web?.url == nil { load(KG.startPath) } else { web?.reload() } }
-    func flash(_ t: String) {
+    func flash(_ t: String, success: Bool = true) {
         toast = t
-        UINotificationFeedbackGenerator().notificationOccurred(.success)
+        UINotificationFeedbackGenerator().notificationOccurred(success ? .success : .warning)
         DispatchQueue.main.asyncAfter(deadline: .now() + 2.6) { [weak self] in if self?.toast == t { self?.toast = nil } }
     }
     func onActive() { flushOutbox(); checkClipboard() }
 
     // 공유 확장이 연결 못 해 보관해 둔 것 → 지금 다시 보낸다
     func flushOutbox() {
-        let items = Outbox.all()
-        guard !items.isEmpty, !flushing, Vault.loggedIn else { return }
+        guard let items = Outbox.all(), !items.isEmpty, !flushing, Vault.loggedIn else { return }
         flushing = true
-        var left: [ShareItem] = []; var sent = 0
+        var sent = 0
         let g = DispatchGroup(); let lock = NSLock()
         for it in items {
             g.enter()
-            Collect.post(it) { r in
+            Collect.post(it.item) { r in
                 lock.lock()
-                switch r {
-                case .ok: sent += 1
-                case .fail: break
-                default: left.append(it)
+                if r.acknowledged {
+                    // Failed local acknowledgement leaves the entry for a safe retry.
+                    Outbox.acknowledge(it)
+                    sent += 1
                 }
                 lock.unlock(); g.leave()
             }
         }
         g.notify(queue: .main) { [weak self] in
             guard let self = self else { return }
-            Outbox.save(left); self.flushing = false
+            self.flushing = false
             if sent > 0 { self.flash("보관해 둔 \(sent)개를 보냈어요 ✓"); self.load("/seller/collect") }
         }
     }
@@ -156,14 +155,18 @@ final class ShellModel: ObservableObject {
                 guard let self = self else { return }
                 switch r {
                 case .ok(let d, let u):
-                    self.flash("담았어요 ✓")
+                    self.flash(ShareResponse.acceptanceMessage(d))
                     self.load(Collect.itemPath(d, u) ?? "/seller/collect")
                 case .offline:
-                    Outbox.add(it); self.flash("담아 뒀어요, 연결되면 보낼게요")
+                    let saved = Outbox.add(it)
+                    self.flash(saved ? "담아 뒀어요, 연결되면 보낼게요" : "담지 못했어요 — 잠시 뒤 다시 공유해 주세요", success: saved)
                 case .auth:
-                    self.flash("먼저 로그인해 주세요")
+                    self.flash("먼저 로그인해 주세요", success: false)
+                case .rejected(let d, _):
+                    let j = d.flatMap { try? JSONSerialization.jsonObject(with: $0) as? [String: Any] }
+                    self.flash((j?["error"] as? String) ?? "담지 못했어요", success: false)
                 case .fail(let c):
-                    self.flash("담지 못했어요 (\(c))")
+                    self.flash("담지 못했어요 (\(c))", success: false)
                 }
             }
         }
