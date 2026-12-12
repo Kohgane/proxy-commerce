@@ -152,6 +152,7 @@ class CoupangTakeover:
         doc, state = self.read(listing)
         row = {**listing, **state, "observed_at": now, "buyer_price": None,
                "variant_coverage": "exact" if len(doc["product"]["items"]) == 1 or listing.get("source_variant_id") else "unverified"}
+        row.pop("detail_hold", None)
         try:
             coupon_absence(row, now=now)
             row["buyer_price"] = state["list_price"]

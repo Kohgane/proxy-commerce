@@ -45,6 +45,11 @@ class CoupangTests(unittest.TestCase):
         self.addCleanup(self.tmp.cleanup)
         self.journal = Journal(str(Path(self.tmp.name) / "journal.jsonl"))
 
+    def test_successful_detail_clears_inventory_hold(self):
+        row = self.driver.detail({**self.row, "detail_hold": "fresh_inventory_detail_required"}, now=NOW)
+        self.assertNotIn("detail_hold", row)
+        self.assertEqual(row["variant_coverage"], "exact")
+
     def test_price_apply_readback_and_rollback(self):
         self.assertEqual(self.plan["action"], "price")
         self.assertEqual(apply(self.plan, self.driver, self.journal, now=NOW, execute=True)["state"], "verified")
