@@ -30,6 +30,20 @@ def write_new(path, data):
         os.fsync(f.fileno())
 
 
+def make_driver(market, account):
+    if market == "coupang":
+        if account not in ("gogane", "woojoo"):
+            raise Hold("explicit_coupang_account_required")
+        from src.services.cp_sale_fix import _uploader
+        from src.services.percenty_takeover_coupang import CoupangTakeover
+        return CoupangTakeover(_uploader(account))
+    if market != "naver" or account not in ("gocosmos", "chezgoga"):
+        raise Hold("explicit_naver_account_required")
+    from src.uploaders.naver_uploader import NaverSmartStoreUploader
+    from src.services.percenty_takeover_naver import NaverTakeover
+    return NaverTakeover(NaverSmartStoreUploader(account=account))
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     sub = parser.add_subparsers(dest="command", required=True)
@@ -40,6 +54,11 @@ def main(argv=None):
     detail.add_argument("--account", choices=("gocosmos", "chezgoga"), required=True)
     detail.add_argument("--listings", required=True)
     detail.add_argument("--output", required=True)
+    cp_detail = sub.add_parser("coupang-detail")
+    cp_detail.add_argument("--account", choices=("gogane", "woojoo"), required=True)
+    cp_detail.add_argument("--listings", required=True)
+    cp_detail.add_argument("--output", required=True)
+    cp_detail.add_argument("--coupon-evidence")
     link = sub.add_parser("link")
     link.add_argument("--listings", required=True)
     link.add_argument("--percenty", required=True)
@@ -54,7 +73,8 @@ def main(argv=None):
     quotes.add_argument("--output", required=True)
     for name in ("apply", "rollback", "reconcile"):
         cmd = sub.add_parser(name)
-        cmd.add_argument("--account", choices=("gocosmos", "chezgoga"), required=True)
+        cmd.add_argument("--market", choices=("naver", "coupang"), default="naver")
+        cmd.add_argument("--account", choices=("gocosmos", "chezgoga", "gogane", "woojoo"), required=True)
         cmd.add_argument("--journal", required=True)
         cmd.add_argument("--plan" if name == "apply" else "--plan-id", required=True)
         if name != "reconcile":
@@ -95,10 +115,24 @@ def main(argv=None):
         from collections import Counter
         print(json.dumps(dict(Counter(p["action"] for p in plans))))
     else:
-        from src.uploaders.naver_uploader import NaverSmartStoreUploader
-        from src.services.percenty_takeover_naver import NaverTakeover
-        driver = NaverTakeover(NaverSmartStoreUploader(account=args.account))
-        if args.command == "naver-detail":
+        market = "coupang" if args.command == "coupang-detail" else getattr(args, "market", "naver")
+        driver = make_driver(market, args.account)
+        if args.command == "coupang-detail":
+            from src.services.percenty_takeover import listing_key
+            audits = read(args.coupon_evidence) if args.coupon_evidence else {}
+            rows = []
+            for row in read(args.listings):
+                candidate = {**row}
+                if listing_key(row) in audits:
+                    candidate["coupon_evidence"] = audits[listing_key(row)]
+                try:
+                    candidate = driver.detail(candidate, now=int(time.time()))
+                except Hold as exc:
+                    candidate.update(variant_coverage="unverified", detail_hold=str(exc))
+                rows.append(candidate)
+            write_new(args.output, rows)
+            print(json.dumps({"rows": len(rows), "held": sum(bool(r.get("detail_hold") or r.get("pricing_hold")) for r in rows)}))
+        elif args.command == "naver-detail":
             rows = []
             for row in read(args.listings):
                 try:

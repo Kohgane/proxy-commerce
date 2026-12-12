@@ -156,6 +156,9 @@ def plan_one(listing, mapping, quote, costs, *, now):
         elif quote.get("http_status") != 200 or quote.get("available") is not True:
             raise Hold("source_not_purchasable_or_unavailable")
         else:
+            if listing.get("market") == "coupang":
+                from src.services.percenty_takeover_coupang import coupon_absence
+                coupon_absence(listing, now=now)
             if listing.get("variant_coverage") != "exact":
                 raise Hold("market_options_not_fully_mapped")
             cost = landed_cost(quote, costs, now=now)

@@ -14,6 +14,9 @@ NOW = 200000
 def inputs(market="naver"):
     row = dict(market=market, account="gocosmos", listing_id="123", seller_code="a" * 24,
                list_price=10000, buyer_price=10000, status="SALE", observed_at=NOW, variant_coverage="exact")
+    if market == "coupang":
+        row.update(account="gogane", coupon_evidence={"account": "gogane", "vendor_item_id": "123",
+                   "observed_at": NOW, "seller_coupon_active": False, "evidence": "fixture-coupon-audit"})
     source = {"a" * 24: {"u": "https://shop.example/products/widget", "f": "direct"}}
     mapping = link_sources([row], source)["map"][listing_key(row)]
     quote = dict(url=mapping["url"], variant_id="", observed_at=NOW, http_status=200,

@@ -11,6 +11,9 @@
 - 150/200 USD 기준과 18% 충당액은 이 작업의 오너 가격 정책이다. 개별 상품의 법정 세금 확정값으로 표시하지 않는다. 적용 경로 근거, 과세 운임, 국내/국제 배송을 명시한다.
 - 원본 상품 페이지의 확인된 404만 판매중지 계획. JS 끝점 오류·리다이렉트·403·429·5xx·통신 실패는 판매중지 근거가 아니다.
 - 네이버는 기존 `NaverSmartStoreUploader(account=...)`의 계정별 키와 `market_relay`를 재사용한다. 전체 페이지 건수 대조, 전송 직전 재조회, 즉시할인 보존, 전송 후 재조회까지 수행한다.
+- 쿠팡은 기존 계정별 키·릴레이를 재사용한다. `sellerProductId`의 소유 업체, 정확한 `vendorItemId`, `externalVendorSku`, 옵션명·속성·승인 상태를 대조한다. 가격/판매중지는 옵션 하나에 한 번만 전송하고 재조회가 맞아야 성공이다. 동일 저널로 결과 확인·원복을 처리하며 재고는 바꾸지 않는다.
+- 쿠팡 재고 API의 판매가는 판매자 쿠폰 적용 후 구매자가가 아니다. 쿠폰 미적용을 확인한 계정·옵션별 1시간 이내 증거가 없으면 가격 계산을 보류한다. 활성 쿠폰 상품의 가격 조정은 아직 지원하지 않는다. 쿠폰 증거는 운영자가 확인한 입력이며 쿠폰 API 자동 재확인은 미구현이다.
+- 쿠팡 인수 호출의 `max_attempts=1`은 업로더뿐 아니라 릴레이/스로틀의 내부 재시도도 끈다. 타임아웃·429·5xx 뒤에는 재전송 없이 저널 재조회로 판정한다. 기존 호출의 재시도 기본값은 유지한다.
 - 전송 전 변경 전후 값을 디스크에 fsync. 타임아웃/중단은 결과 미확인으로 남기고 자동 재전송하지 않는다. 재조회로 판정하며, 다른 작업자가 바꾼 값은 되돌리지 않는다.
 - 결과 미확인·충돌은 계획 번호가 바뀌어도 같은 마켓/계정/상품의 다음 전송과 원복을 막는다. `reconcile`로 이전 결과를 확인한 뒤 새 계획을 만든다. 계정·상품이 다른 작업은 독립적으로 처리한다. 잘린 마지막 줄·필수 필드 누락 등 저널 손상도 전송 전에 보류한다.
 - 연결 충돌 때 기존 맵은 복구용으로 보존하지만 `held` 사유를 가격 계획까지 전달한다. 같은 상품의 목록 값이 서로 다르면 보류하고, 완전히 같은 중복 행은 계획 한 건으로 합친다.
@@ -29,12 +32,24 @@
 5. 검토한 계획 한 건을 별도 JSON으로 선택한다. `apply --account ... --plan ... --journal ...`은 미리보기. `--execute`에서만 전송한다. 계정당 같은 영속 저널을 사용한다.
 6. 결과 미확인은 `reconcile --account ... --plan-id ... --journal ...`. 원복은 `rollback --account ... --plan-id ... --journal ...` 미리보기 후 `--execute`.
 
+### 쿠팡 기존 옵션
+
+`coupang-detail --account gogane|woojoo --listings <정확한 대상 목록> --coupon-evidence <선택적 증거 파일> --output <새 파일>`로 현재 정보를 읽는다. 각 대상은 `market=coupang`, `account`, `listing_id=vendorItemId`, `seller_product_id=sellerProductId`, `seller_code=externalVendorSku`를 가져야 한다. 다중 옵션은 원본의 정확한 `source_variant_id`도 필요하다. 전체 상품 자동 탐색은 이 명령의 범위가 아니다.
+
+쿠폰 증거 파일은 `listing_key()`를 키로 하며 값은 `{account, vendor_item_id, observed_at, seller_coupon_active: false, evidence}`이다. `evidence`에는 실제 확인 출처를 기록한다. 쿠폰 유무를 모를 때 false를 채우지 않는다. 근거가 없으면 `buyer_price=null`과 `pricing_hold`가 출력된다.
+
+이후 `link`와 `plan`을 사용하고 `apply|reconcile|rollback --market coupang --account gogane|woojoo ...`로 실행한다. 기본 preview이며 `--execute`만 전송한다. 계정마다 같은 영속 저널을 사용한다. 사용자·다른 자동화가 가격·상태·옵션 식별자를 바꾼 경우 보류한다. 가격 또는 상태 한 필드만 바꾸며 변경 후 재조회가 다르면 미확인 상태로 남긴다.
+
+### ESM 양식 관측
+
+실제 로그인 계정의 `상품 조회/수정 > 판매가 설정 > 엑셀 일괄 수정 > 양식 다운로드`에서 기존 상품 가격 수정용 양식을 확보했다. `Sheet1`의 1~5행을 보존하고 6행부터 B열에 사이트 상품번호, C열에 판매가를 넣는다. 10원 단위, 최대 500개. 신규 일반배송 등록 양식(8행부터)과 다르다. 원본 파일·계정별 목록은 비공개 저장 파일로 보관한다. 이 PR은 업로드나 실제 반영을 수행하지 않았다.
+
 계획은 1시간, 원가·환율 증거는 24시간을 넘으면 재확인한다. 형식 및 필요한 필드는 `tests/test_percenty_takeover.py`의 격리 시험 자료로 확인한다. 시험 자료를 운영 가격으로 쓰지 않는다.
 
 ## 아직 완료하지 않은 범위
 
 - 운영 상품 목록과 퍼센티 원본의 실제 전체 대조·기존 운영 sourcing_map 반영. 새 인수맵 형식은 기존 레거시 sourcing_map 파일을 자동 대체하지 않는다.
-- 옵션별 원가가 필요한 네이버 상품 처리, ESM 현행 엑셀 양식 확보/수정/업로드/결과 재조회 또는 승인된 판매자 API.
+- 옵션별 원가가 필요한 네이버 상품 처리, 쿠팡 전체 목록 탐색·활성 쿠폰 처리/자동 재검증, ESM 목록 전체 내보내기/정확 연결/가격 양식 작성·업로드·결과 재조회 또는 승인된 판매자 API.
 - 타오바오·1688·테무·알리·아마존의 자동 현재가 수집. 정규화된 증거 입력은 지원하지만 이 PR은 해당 사이트의 실시간 수집 성공을 보장하지 않는다.
 - Shopify HTTP 조회의 운영 상품별 검증, 환율/운임 자동 공급.
 - 운영 마켓 전송·404 중지·실제 되돌리기 증거, 이후 신규 등록·재고 동기화와 스케줄 연결.
@@ -48,6 +63,7 @@
 - [네이버 상품 목록](https://apicenter.commerce.naver.com/docs/commerce-api/current/search-product)
 - [네이버 상품 수정](https://apicenter.commerce.naver.com/docs/commerce-api/current/update-channel-product-product)
 - [Shopify Ajax 상품](https://shopify.dev/docs/api/ajax/reference/product)
+- [쿠팡 옵션 재고/가격/상태](https://developers.coupang.com/ko/api/products/query-quantitypricestatus-by-product-items), [옵션 가격 변경](https://developers.coupang.com/ko/api/products/changing-price-of-each-item-of-a-product), [상품 조회](https://developers.coupang.com/en/api/products/querying-product).
 - [ESM 가격 API](https://etapi.gmarket.com/186): 마스터 상품번호의 가격 전용 GET/PUT. 승인된 계정 인증과 실제 응답 계약 확인 전 전송하지 않는다.
 - [ESM 가격 Excel](https://cs.esmplus.com/cs/content/212): 현재 계정에서 내려받은 양식의 첫 5행 보존, 사이트 상품번호 사용(마스터 번호 금지), 6행부터 최대 500개. 양식을 임의 생성하거나 업로드 결과만으로 실제 반영을 단정하지 않는다.
 
