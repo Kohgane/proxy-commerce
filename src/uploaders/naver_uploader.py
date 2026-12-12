@@ -1343,8 +1343,10 @@ class NaverSmartStoreUploader(BaseUploader):
             return f'{prefix}_CLIENT_ID/{prefix}_CLIENT_SECRET'
         return 'NAVER_COMMERCE_CLIENT_ID / NAVER_COMMERCE_CLIENT_SECRET'
 
-    def _api_request(self, method: str, path: str, data: dict = None) -> dict:
+    def _api_request(self, method: str, path: str, data: dict = None, *, max_attempts: int = 3) -> dict:
         """Naver Commerce API에 요청을 전송한다."""
+        if type(max_attempts) is not int or not 1 <= max_attempts <= 3:
+            raise ValueError('max_attempts must be between 1 and 3')
         if not self.client_id or not self.client_secret:
             return {'error': f'네이버 커머스 자격 미설정 — {self._cred_env_hint()}'}
         token = self._get_access_token()
@@ -1357,16 +1359,18 @@ class NaverSmartStoreUploader(BaseUploader):
         }
         stage = f'{method.upper()} {path}'
         last = ''
-        for attempt in range(3):
+        for attempt in range(max_attempts):
             try:
                 # 고정 IP 릴레이 경유 — 네이버 호출 IP 화이트리스트 대응(v8 / v87-S6-2 mkt.php).
                 resp = relay_request(method, url, json=data, headers=headers, timeout=30,
-                                     market="smartstore", key=str(self.client_id or ""))
+                                     market="smartstore", key=str(self.client_id or ""),
+                                     **({"retries": 0} if max_attempts == 1 else {}))
                 if resp.status_code == 429:
                     last = self._fail_detail(stage, attempt + 1, status=429,
                                              body=self._resp_body(resp))
                     logger.warning('네이버 재시도 — %s', last)
-                    time.sleep(5 * (attempt + 1))
+                    if attempt + 1 < max_attempts:
+                        time.sleep(5 * (attempt + 1))
                     continue
                 if resp.status_code == 401:
                     # 토큰 무효화 후 재시도
@@ -1374,7 +1378,7 @@ class NaverSmartStoreUploader(BaseUploader):
                                              body=self._resp_body(resp))
                     self._access_token = None
                     self._token_expires = 0
-                    if attempt < 2:
+                    if attempt + 1 < max_attempts:
                         token = self._get_access_token()
                         headers['Authorization'] = f'Bearer {token}'
                         continue
@@ -1406,6 +1410,6 @@ class NaverSmartStoreUploader(BaseUploader):
                                                         'status_code', None),
                                          body=self._resp_body(getattr(exc, 'response', None)))
                 logger.warning('네이버 요청 실패 — %s', last)
-                if attempt < 2:
+                if attempt + 1 < max_attempts:
                     time.sleep(3)
-        return {'error': f'네이버 요청 실패(최대 3회) — {last or "사유 미상"}'}
+        return {'error': f'네이버 요청 실패(최대 {max_attempts}회) — {last or "사유 미상"}'}

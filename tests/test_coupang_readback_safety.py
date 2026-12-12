@@ -48,12 +48,19 @@ def test_rollback_missing_readback_is_not_success():
 
 @pytest.mark.parametrize("via", ["direct", "relay"])
 @pytest.mark.parametrize("failure", ["timeout", "429", "503"])
-def test_one_attempt_reaches_both_transport_layers(monkeypatch, via, failure):
+@pytest.mark.parametrize("market", ["coupang", "naver"])
+def test_one_attempt_reaches_both_transport_layers(monkeypatch, via, failure, market):
     from src.uploaders.coupang_uploader import CoupangUploader
     from src import market_relay as MR, market_throttle as MT
-    up = object.__new__(CoupangUploader)
-    up.account, up.vendor_id, up.access_key, up.secret_key = None, "fixture", "fixture", "fixture"
-    monkeypatch.setattr(up, "_count_options", lambda *a: None)
+    if market == "coupang":
+        up = object.__new__(CoupangUploader)
+        up.account, up.vendor_id, up.access_key, up.secret_key = None, "fixture", "fixture", "fixture"
+        monkeypatch.setattr(up, "_count_options", lambda *a: None)
+    else:
+        from src.uploaders.naver_uploader import NaverSmartStoreUploader
+        up = object.__new__(NaverSmartStoreUploader)
+        up.account, up.client_id, up.client_secret = None, "fixture", "fixture"
+        monkeypatch.setattr(up, "_get_access_token", lambda: "fixture-token")
     monkeypatch.setattr(MR, "route_for", lambda *a: {"via": via})
     monkeypatch.setattr(MR, "assert_host_allowed", lambda *a: None)
     monkeypatch.setattr(MR, "relay_enabled", lambda *a: False)

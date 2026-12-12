@@ -346,7 +346,9 @@ class FakeUploader:
         self.doc = {"originProduct": {"salePrice": 10000, "statusType": "SALE", "name": "unchanged",
                     "detailAttribute": {"sellerCodeInfo": {"sellerManagementCode": "a" * 24}}}}
         self.calls = []
-    def _api_request(self, method, path, data=None):
+    def _api_request(self, method, path, data=None, *, max_attempts=3):
+        if max_attempts != 1:
+            raise AssertionError("takeover must disable implicit retries")
         self.calls.append(method)
         if method == "PUT":
             self.doc = copy.deepcopy(data)

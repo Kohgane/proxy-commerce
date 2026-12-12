@@ -22,7 +22,7 @@ class NaverTakeover:
         self.discount_of, self.buyer_of, self.list_for = discount_helpers
 
     def _call(self, method, path, data=None):
-        r = self.up._api_request(method, path, data=data)
+        r = self.up._api_request(method, path, data=data, max_attempts=1)
         if not isinstance(r, dict) or "error" in r or "code" in r:
             # Do not put vendor responses or credentials into the audit journal.
             raise Hold("naver_request_failed")
