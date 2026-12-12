@@ -14,6 +14,9 @@ from urllib.parse import urlsplit, urlunsplit
 
 FEES = {"coupang": "0.108", "naver": "0.06", "gmarket": "0.13", "auction": "0.13"}
 SOURCE_ALIASES = {"amz_us": "amazon", "amz_jp": "amazon", "direct": "direct",
+                  "amz_it": "amazon", "amz_de": "amazon", "amz_uk": "amazon",
+                  "amz_fr": "amazon", "amz_ca": "amazon", "amz_es": "amazon",
+                  "amz_mx": "amazon", "tb": "taobao",
                   "amazon": "amazon", "taobao": "taobao", "1688": "1688",
                   "temu": "temu", "aliexpress": "aliexpress", "ali": "aliexpress"}
 
@@ -44,6 +47,7 @@ def source_url(value):
         p = urlsplit(str(value))
         if p.scheme not in ("http", "https") or not p.hostname or p.username or p.password:
             raise ValueError
+        _ = p.port  # Validate malformed ports while still inside the Hold boundary.
         return urlunsplit((p.scheme, p.netloc.lower(), p.path, p.query, ""))
     except ValueError:
         raise Hold("invalid_source_url") from None
@@ -65,6 +69,7 @@ def link_sources(listings, percenty, existing=None):
     mapped = copy.deepcopy(existing or {})
     groups, held = {}, []
     for row in listings:
+        key = None
         try:
             key = listing_key(row)
             code = str(row.get("seller_code") or "").strip()
@@ -74,6 +79,8 @@ def link_sources(listings, percenty, existing=None):
             family = SOURCE_ALIASES.get(str(src.get("f") or ""))
             if not family:
                 raise Hold("source_family_unverified")
+            if not src.get("u"):
+                raise Hold("source_url_missing")
             entry = {"market": row["market"], "account": row["account"],
                      "listing_id": str(row["listing_id"]), "percenty_id": code,
                      "url": source_url(src.get("u")), "family": family,
@@ -81,7 +88,9 @@ def link_sources(listings, percenty, existing=None):
                      "source": "percenty_src_1123"}
             groups.setdefault(key, []).append(entry)
         except Hold as exc:
-            held.append({"listing_id": str(row.get("listing_id") or ""), "reason": str(exc)})
+            held.append({"key": key, "market": row.get("market"), "account": row.get("account"),
+                         "listing_id": str(row.get("listing_id") or ""),
+                         "percenty_id": str(row.get("seller_code") or ""), "reason": str(exc)})
     for key, entries in groups.items():
         entry = entries[0]
         if any(e != entry for e in entries) or (key in mapped and mapped[key] != entry):

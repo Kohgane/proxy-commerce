@@ -48,6 +48,10 @@ def main(argv=None):
     plan = sub.add_parser("plan")
     for field in ("listings", "mapping", "quotes", "costs", "output"):
         plan.add_argument("--" + field, required=True)
+    quotes = sub.add_parser("source-quotes")
+    quotes.add_argument("--mapping", required=True)
+    quotes.add_argument("--allow-host", action="append", required=True)
+    quotes.add_argument("--output", required=True)
     for name in ("apply", "rollback", "reconcile"):
         cmd = sub.add_parser(name)
         cmd.add_argument("--account", choices=("gocosmos", "chezgoga"), required=True)
@@ -58,12 +62,35 @@ def main(argv=None):
     args = parser.parse_args(argv)
     now = int(time.time())
     if args.command == "link":
-        result = link_sources(read(args.listings), read(args.percenty), read(args.existing) if args.existing else None)
+        existing = read(args.existing) if args.existing else {}
+        existing = existing.get("map", existing)
+        result = link_sources(read(args.listings), read(args.percenty), existing)
         write_new(args.output, result)
         print(json.dumps({"added": result["added"], "held": len(result["held"])}))
+    elif args.command == "source-quotes":
+        from src.services.percenty_takeover_sources import PublicSourceSession, observe_shopify
+        mapping = read(args.mapping)
+        mapping = mapping.get("map", mapping)
+        session = PublicSourceSession(args.allow_host)
+        result, held, cache = {}, {}, {}
+        for key, entry in mapping.items():
+            identity = (entry.get("family"), entry.get("url"), entry.get("source_variant_id"))
+            if identity not in cache:
+                try:
+                    cache[identity] = (observe_shopify(entry, session), None)
+                except Hold as exc:
+                    cache[identity] = (None, str(exc))
+            quote, reason = cache[identity]
+            if reason:
+                held[key] = reason
+            else:
+                result[key] = quote
+        write_new(args.output, {"quotes": result, "held": held})
+        print(json.dumps({"quoted": len(result), "held": len(held)}))
     elif args.command == "plan":
         mapping, quotes, costs = read(args.mapping), read(args.quotes), read(args.costs)
         mapping = mapping.get("map", mapping)
+        quotes = quotes.get("quotes", quotes)
         plans = []
         for row in read(args.listings):
             key = listing_key(row)
