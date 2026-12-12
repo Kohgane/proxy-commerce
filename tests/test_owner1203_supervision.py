@@ -314,7 +314,7 @@ def test_cp_go_skips_when_price_already_raised_and_verifies_after():
     r = CP._go_one(up, {"vid": "11", "fit": 120000, "sale": 100000})
     assert r["ok"] and r["before"] == 100000 and r["after"] == 120000
     assert ("PUT", "/v2/providers/seller_api/apis/api/v1/marketplace/vendor-items/11/prices/120000?forceSalePriceUpdate=true") in up.calls
-    assert CP._revert_one(up, {"vid": "11", "before": 100000})["ok"] and up.now == 100000
+    assert CP._revert_one(up, {"vid": "11", "before": 100000, "after": 120000})["ok"] and up.now == 100000
 
 
 def test_cp_run_first_fail_stops_and_done_rows_revertable(state, no_bg):
