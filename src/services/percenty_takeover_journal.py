@@ -10,7 +10,37 @@ import json
 import os
 from contextlib import contextmanager
 
-from src.services.percenty_takeover import Hold, validate_plan
+from src.services.percenty_takeover import Hold, listing_key, validate_plan
+
+UNCERTAIN_STATES = {"prepared", "unknown", "rollback_prepared", "rollback_unknown", "conflict"}
+FINAL_STATES = {"verified", "not_applied", "rolled_back", "rollback_not_applied"}
+
+
+def latest_attempts(events):
+    latest = {}
+    for event in events:
+        try:
+            if (not isinstance(event, dict) or not event.get("plan_id")
+                    or event.get("state") not in UNCERTAIN_STATES | FINAL_STATES
+                    or not isinstance(event.get("before"), dict)
+                    or not isinstance(event.get("after"), dict)):
+                raise ValueError
+            listing_key(event["listing"])
+            previous = latest.get(event["plan_id"])
+            if previous and listing_key(previous["listing"]) != listing_key(event["listing"]):
+                raise ValueError
+            latest[event["plan_id"]] = event
+        except (ValueError, KeyError, TypeError, AttributeError):
+            raise Hold("journal_corrupt") from None
+    return latest
+
+
+def require_resolved_listing(events, listing, *, exclude_plan_id=None):
+    key = listing_key(listing)
+    for plan_id, event in latest_attempts(events).items():
+        if (plan_id != exclude_plan_id and listing_key(event["listing"]) == key
+                and event["state"] in UNCERTAIN_STATES):
+            raise Hold("listing_has_unresolved_attempt")
 
 
 class Journal:
@@ -29,11 +59,13 @@ class Journal:
                 os.close(parent)
             f.seek(0)
             try:
-                events = [json.loads(line) for line in f if line.strip()]
+                lines = list(f)
+                if lines and not lines[-1].endswith("\n"):
+                    raise ValueError
+                events = [json.loads(line) for line in lines if line.strip()]
             except (ValueError, TypeError):
                 raise Hold("journal_corrupt") from None
-            if any(not isinstance(e, dict) for e in events):
-                raise Hold("journal_corrupt")
+            latest_attempts(events)
             def append(event):
                 f.write(json.dumps(event, ensure_ascii=False, sort_keys=True) + "\n")
                 f.flush()
@@ -51,6 +83,7 @@ def apply(plan, driver, journal, *, now, execute=False):
         prior = [e for e in events if e.get("plan_id") == plan["plan_id"]]
         if prior:
             raise Hold("plan_already_attempted_use_reconcile_or_rollback")
+        require_resolved_listing(events, plan["listing"])
         # Revalidate under the journal lock; do not reuse a pre-lock vendor read.
         before, after = driver.prepare(plan)
         entry = {"plan_id": plan["plan_id"], "at": now, "listing": plan["listing"],
@@ -87,6 +120,7 @@ def rollback(plan_id, driver, journal, *, now, execute=False):
         if not rows or rows[-1]["state"] != "verified":
             raise Hold("no_verified_change_to_rollback")
         last = rows[-1]
+        require_resolved_listing(events, last["listing"], exclude_plan_id=plan_id)
         _, current = driver.read(last["listing"])
         if current != last["after"]:
             raise Hold("changed_after_apply_no_rollback")

@@ -25,6 +25,49 @@ def inputs(market="naver"):
 
 
 class CoreTests(unittest.TestCase):
+    def test_planning_preserves_mapping_conflict_hold(self):
+        from src.services.percenty_takeover import plan_batch
+        row, mapping, quote, costs = inputs()
+        key = listing_key(row)
+        linked = link_sources([row], {row["seller_code"]: {
+            "u": "https://different.example/product", "f": "direct"}}, {key: mapping})
+        self.assertEqual(linked["map"][key], mapping)
+        plans = plan_batch([row], linked, {key: quote}, {key: costs}, now=NOW)
+        self.assertEqual(plans, [{"key": key, "action": "hold", "reason": "source_mapping_conflict"}])
+
+    def test_valid_and_unlinked_duplicate_cannot_use_preserved_map(self):
+        from src.services.percenty_takeover import plan_batch
+        row, mapping, quote, costs = inputs()
+        key = listing_key(row)
+        linked = link_sources([row, {**row, "seller_code": "missing"}],
+                              {row["seller_code"]: {"u": mapping["url"], "f": "direct"}})
+        self.assertIn(key, linked["map"])
+        plans = plan_batch([row], linked, {key: quote}, {key: costs}, now=NOW)
+        self.assertEqual(plans[0]["reason"], "percenty_id_not_found")
+
+    def test_conflicting_inventory_rows_never_emit_price_plan(self):
+        from src.services.percenty_takeover import plan_batch
+        row, mapping, quote, costs = inputs()
+        key = listing_key(row)
+        plans = plan_batch([row, {**row, "buyer_price": 11000}],
+                           {key: mapping}, {key: quote}, {key: costs}, now=NOW)
+        self.assertEqual(plans, [{"key": key, "action": "hold", "reason": "listing_snapshot_conflict"}])
+
+    def test_identical_inventory_duplicates_emit_one_action(self):
+        from src.services.percenty_takeover import plan_batch
+        row, mapping, quote, costs = inputs()
+        key = listing_key(row)
+        plans = plan_batch([row, copy.deepcopy(row)], {"map": {key: mapping}, "held": []},
+                           {key: quote}, {key: costs}, now=NOW)
+        self.assertEqual(len(plans), 1)
+        self.assertEqual(plans[0]["action"], "price")
+
+    def test_unidentifiable_mapping_hold_stops_batch(self):
+        from src.services.percenty_takeover import plan_batch
+        for held in ([{"key": None, "reason": "missing_market_account_listing"}], [None], "invalid"):
+            with self.subTest(held=held), self.assertRaises(Hold):
+                plan_batch([inputs()[0]], {"map": {}, "held": held}, {}, {}, now=NOW)
+
     def test_exact_id_and_account_isolation(self):
         row, _, _, _ = inputs()
         b = {**row, "account": "chezgoga"}
@@ -209,6 +252,83 @@ class JournalTests(unittest.TestCase):
     def test_journal_failure_prevents_market_write(self):
         self.path.write_text("broken json")
         with self.assertRaises(Hold):
+            apply(self.plan, self.driver, self.journal, now=NOW, execute=True)
+        self.assertEqual(self.driver.calls, 0)
+
+    def uncertain(self, state="unknown", plan=None):
+        plan = plan or self.plan
+        before, after = self.driver.prepare(plan)
+        with self.journal.locked() as (_, append):
+            append({"plan_id": plan["plan_id"], "at": NOW, "listing": plan["listing"],
+                    "before": before, "after": after, "state": state})
+
+    def test_new_plan_id_cannot_retry_unresolved_listing(self):
+        for state in ("prepared", "unknown", "rollback_prepared", "rollback_unknown", "conflict"):
+            with self.subTest(state=state):
+                self.path.write_text("")
+                self.uncertain(state)
+                newer = plan_one(*inputs(), now=NOW + 1)
+                self.assertNotEqual(newer["plan_id"], self.plan["plan_id"])
+                with self.assertRaisesRegex(Hold, "listing_has_unresolved_attempt"):
+                    apply(newer, self.driver, self.journal, now=NOW + 1, execute=True)
+                self.assertEqual(self.driver.calls, 0)
+
+    def test_reconcile_not_applied_allows_fresh_plan(self):
+        self.uncertain()
+        self.assertEqual(reconcile(self.plan["plan_id"], self.driver, self.journal, now=NOW)["state"], "not_applied")
+        newer = plan_one(*inputs(), now=NOW + 1)
+        self.assertEqual(apply(newer, self.driver, self.journal, now=NOW + 1, execute=True)["state"], "verified")
+        self.assertEqual(self.driver.calls, 1)
+
+    def test_unresolved_other_account_does_not_block(self):
+        self.uncertain()
+        row, mapping, quote, costs = inputs()
+        row["account"] = mapping["account"] = "chezgoga"
+        other = plan_one(row, mapping, quote, costs, now=NOW)
+        self.assertEqual(apply(other, self.driver, self.journal, now=NOW, execute=True)["state"], "verified")
+
+    def test_unresolved_other_listing_does_not_block(self):
+        self.uncertain()
+        row, mapping, quote, costs = inputs()
+        row["listing_id"] = mapping["listing_id"] = "456"
+        other = plan_one(row, mapping, quote, costs, now=NOW)
+        self.assertEqual(apply(other, self.driver, self.journal, now=NOW, execute=True)["state"], "verified")
+
+    def test_rollback_blocked_by_another_unresolved_plan(self):
+        apply(self.plan, self.driver, self.journal, now=NOW, execute=True)
+        newer = plan_one(*inputs(), now=NOW + 1)
+        self.uncertain(plan=newer)
+        with self.assertRaisesRegex(Hold, "listing_has_unresolved_attempt"):
+            rollback(self.plan["plan_id"], self.driver, self.journal, now=NOW, execute=True)
+        self.assertEqual(self.driver.calls, 1)
+
+    def test_reconcile_handles_legacy_multiple_uncertain_attempts(self):
+        self.uncertain()
+        newer = plan_one(*inputs(), now=NOW + 1)
+        self.uncertain(plan=newer)
+        for plan in (self.plan, newer):
+            self.assertEqual(reconcile(plan["plan_id"], self.driver, self.journal, now=NOW)["state"], "not_applied")
+        self.assertEqual(self.driver.calls, 0)
+
+    def test_valid_json_with_missing_journal_fields_blocks_send(self):
+        self.path.write_text('{"state":"unknown"}\n')
+        with self.assertRaisesRegex(Hold, "journal_corrupt"):
+            apply(self.plan, self.driver, self.journal, now=NOW, execute=True)
+        self.assertEqual(self.driver.calls, 0)
+
+    def test_torn_last_line_blocks_send(self):
+        self.uncertain()
+        self.path.write_text(self.path.read_text().rstrip("\n"))
+        with self.assertRaisesRegex(Hold, "journal_corrupt"):
+            apply(self.plan, self.driver, self.journal, now=NOW, execute=True)
+        self.assertEqual(self.driver.calls, 0)
+
+    def test_same_plan_cannot_change_listing_identity_in_journal(self):
+        self.uncertain()
+        changed = copy.deepcopy(self.plan)
+        changed["listing"]["listing_id"] = "456"
+        self.uncertain(plan=changed)
+        with self.assertRaisesRegex(Hold, "journal_corrupt"):
             apply(self.plan, self.driver, self.journal, now=NOW, execute=True)
         self.assertEqual(self.driver.calls, 0)
 

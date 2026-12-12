@@ -10,7 +10,7 @@ import time
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from src.services.percenty_takeover import Hold, link_sources, listing_key, plan_one
+from src.services.percenty_takeover import Hold, link_sources, plan_batch
 from src.services.percenty_takeover_journal import Journal, apply, reconcile, rollback
 
 
@@ -89,15 +89,8 @@ def main(argv=None):
         print(json.dumps({"quoted": len(result), "held": len(held)}))
     elif args.command == "plan":
         mapping, quotes, costs = read(args.mapping), read(args.quotes), read(args.costs)
-        mapping = mapping.get("map", mapping)
         quotes = quotes.get("quotes", quotes)
-        plans = []
-        for row in read(args.listings):
-            key = listing_key(row)
-            if key not in mapping:
-                plans.append({"key": key, "action": "hold", "reason": "mapping_missing"})
-            else:
-                plans.append(plan_one(row, mapping[key], quotes.get(key, {}), costs.get(key, {}), now=now))
+        plans = plan_batch(read(args.listings), mapping, quotes, costs, now=now)
         write_new(args.output, plans)
         from collections import Counter
         print(json.dumps(dict(Counter(p["action"] for p in plans))))

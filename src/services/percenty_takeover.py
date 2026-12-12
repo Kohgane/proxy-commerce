@@ -188,3 +188,36 @@ def validate_plan(plan, *, now):
     if checked.get("target_buyer_price") != plan.get("target_buyer_price"):
         raise Hold("plan_target_changed")
     return checked
+
+
+def plan_batch(listings, mapping_result, quotes, costs, *, now):
+    """Keep link-stage holds attached to their preserved mappings during planning.
+
+    Existing map entries survive conflicts for recovery; they are not permission
+    to write. Consume the whole link result, including its held rows.
+    """
+    mapping = mapping_result.get("map", mapping_result)
+    held = mapping_result.get("held", []) if "map" in mapping_result else []
+    if not isinstance(mapping, dict) or not isinstance(held, list):
+        raise Hold("invalid_mapping_result")
+    blocked = {}
+    for row in held:
+        if not isinstance(row, dict) or not row.get("key"):
+            raise Hold("mapping_hold_identity_missing")
+        blocked[row["key"]] = row.get("reason") or "source_mapping_held"
+    # One listing cannot receive competing plans from different inventory rows.
+    first = {}
+    for row in listings:
+        key = listing_key(row)
+        if key in first and first[key] != row:
+            blocked[key] = "listing_snapshot_conflict"
+        first[key] = row
+    plans = []
+    for key, row in first.items():
+        if key in blocked or key not in mapping:
+            plans.append({"key": key, "action": "hold",
+                          "reason": blocked.get(key, "mapping_missing")})
+        else:
+            plans.append(plan_one(row, mapping[key], quotes.get(key, {}),
+                                  costs.get(key, {}), now=now))
+    return plans
