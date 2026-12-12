@@ -19,6 +19,17 @@ def read(path):
         return json.load(f)
 
 
+def read_listings(path):
+    data = read(path)
+    if isinstance(data, dict):
+        if data.get("pagination_complete") is not True or data.get("details_complete") is not True or data.get("held"):
+            raise Hold("inventory_snapshot_incomplete")
+        data = data.get("listings")
+    if not isinstance(data, list):
+        raise Hold("listing_array_required")
+    return data
+
+
 def write_new(path, data):
     # Refuse overwrites, including operational sourcing maps and other sessions' work.
     import os
@@ -54,6 +65,9 @@ def main(argv=None):
     detail.add_argument("--account", choices=("gocosmos", "chezgoga"), required=True)
     detail.add_argument("--listings", required=True)
     detail.add_argument("--output", required=True)
+    cp_inventory = sub.add_parser("coupang-inventory")
+    cp_inventory.add_argument("--account", choices=("gogane", "woojoo"), required=True)
+    cp_inventory.add_argument("--output", required=True)
     cp_detail = sub.add_parser("coupang-detail")
     cp_detail.add_argument("--account", choices=("gogane", "woojoo"), required=True)
     cp_detail.add_argument("--listings", required=True)
@@ -84,7 +98,7 @@ def main(argv=None):
     if args.command == "link":
         existing = read(args.existing) if args.existing else {}
         existing = existing.get("map", existing)
-        result = link_sources(read(args.listings), read(args.percenty), existing)
+        result = link_sources(read_listings(args.listings), read(args.percenty), existing)
         write_new(args.output, result)
         print(json.dumps({"added": result["added"], "held": len(result["held"])}))
     elif args.command == "source-quotes":
@@ -110,18 +124,22 @@ def main(argv=None):
     elif args.command == "plan":
         mapping, quotes, costs = read(args.mapping), read(args.quotes), read(args.costs)
         quotes = quotes.get("quotes", quotes)
-        plans = plan_batch(read(args.listings), mapping, quotes, costs, now=now)
+        plans = plan_batch(read_listings(args.listings), mapping, quotes, costs, now=now)
         write_new(args.output, plans)
         from collections import Counter
         print(json.dumps(dict(Counter(p["action"] for p in plans))))
     else:
-        market = "coupang" if args.command == "coupang-detail" else getattr(args, "market", "naver")
+        market = "coupang" if args.command in ("coupang-detail", "coupang-inventory") else getattr(args, "market", "naver")
         driver = make_driver(market, args.account)
-        if args.command == "coupang-detail":
+        if args.command == "coupang-inventory":
+            snapshot = driver.listings(now=now)
+            write_new(args.output, snapshot)
+            print(json.dumps({k: v for k, v in snapshot.items() if k not in ("listings", "held")}))
+        elif args.command == "coupang-detail":
             from src.services.percenty_takeover import listing_key
             audits = read(args.coupon_evidence) if args.coupon_evidence else {}
             rows = []
-            for row in read(args.listings):
+            for row in read_listings(args.listings):
                 candidate = {**row}
                 if listing_key(row) in audits:
                     candidate["coupon_evidence"] = audits[listing_key(row)]
@@ -134,7 +152,7 @@ def main(argv=None):
             print(json.dumps({"rows": len(rows), "held": sum(bool(r.get("detail_hold") or r.get("pricing_hold")) for r in rows)}))
         elif args.command == "naver-detail":
             rows = []
-            for row in read(args.listings):
+            for row in read_listings(args.listings):
                 try:
                     _, state = driver.read(row)
                     rows.append({**row, **state, "observed_at": int(time.time()), "variant_coverage": "exact"})

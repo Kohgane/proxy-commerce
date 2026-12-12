@@ -69,3 +69,9 @@
 
 ### 운영 줄 결과
 없음. 이 문서는 코드 검증 범위이며 운영 반영 보고가 아니다.
+
+## 쿠팡 목록 탐색 추가
+
+`coupang-inventory --account gogane|woojoo --output <새 파일>`은 공식 페이징 API를 끝까지 조회한 뒤 상품 상세의 옵션 ID와 판매자 관리코드를 연결한다. 반환 파일에는 listings와 held를 함께 보존한다. 페이지 오류·순환·중복 상품/옵션은 전체 실행 실패, 개별 상세 오류나 미발급 옵션은 held로 기록한다. held가 남은 스냅샷을 link/detail/plan에 넣으면 거부한다. 목록 완주는 거래 시점 일관성을 보장하지 않으며 가격 계산 전 새 상세 조회와 쿠폰 증거가 여전히 필요하다. 자동 원본 옵션 추정이나 가격/재고 전송은 하지 않는다.
+
+계약 출처: https://developers.coupang.com/ko/api/products/product-list-paging-query (공식 이전 문서의 응답 nextToken 빈 문자열 종료 계약도 대조). 운영 계정 전체 조회 실증은 아직 미완료.

@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import copy
 import time
+from urllib.parse import urlencode
 
 from src.services.percenty_takeover import Hold, fingerprint, fresh
 
@@ -38,6 +39,79 @@ class CoupangTakeover:
                 or result.get("code") != "SUCCESS"):
             raise Hold("coupang_request_failed")
         return result
+
+    def listings(self, *, now, max_pages=1000):
+        """Enumerate pages, then resolve exact options; never infer source variants.
+
+        Page failures abort the snapshot. Detail failures are explicit held parents.
+        Pagination completion is not a transactionally consistent market snapshot.
+        """
+        if type(max_pages) is not int or not 1 <= max_pages <= 10000:
+            raise Hold("coupang_page_limit_invalid")
+        products, tokens, token = {}, set(), None
+        for _ in range(max_pages):
+            query = {"vendorId": self.up.vendor_id, "maxPerPage": 100}
+            if token is not None:
+                query["nextToken"] = token
+            page = self._call("GET", PRODUCT.format("").rstrip("/") + "?" + urlencode(query))
+            rows, next_token = page.get("data"), page.get("nextToken")
+            if not isinstance(rows, list) or not isinstance(next_token, str):
+                raise Hold("coupang_pagination_incomplete")
+            for row in rows:
+                if not isinstance(row, dict) or row.get("vendorId") != self.up.vendor_id:
+                    raise Hold("coupang_product_owner_mismatch")
+                sid = str(row.get("sellerProductId") or "")
+                if not sid.isascii() or not sid.isdigit() or int(sid) <= 0:
+                    raise Hold("coupang_product_id_invalid")
+                if sid in products:
+                    raise Hold("coupang_pagination_duplicate_product")
+                products[sid] = row
+            if next_token == "":
+                break
+            if not rows or next_token in tokens:
+                raise Hold("coupang_pagination_cycle")
+            tokens.add(next_token)
+            token = next_token
+        else:
+            raise Hold("coupang_page_limit_reached")
+        listings, held, seen = [], [], set()
+        for sid in products:
+            try:
+                doc = self._call("GET", PRODUCT.format(sid)).get("data")
+                if (not isinstance(doc, dict) or str(doc.get("sellerProductId")) != sid
+                        or doc.get("vendorId") != self.up.vendor_id):
+                    raise Hold("coupang_product_owner_mismatch")
+                items = doc.get("items")
+                if not isinstance(items, list) or not items:
+                    raise Hold("coupang_options_incomplete")
+                pending = []
+                for item in items:
+                    if not isinstance(item, dict):
+                        raise Hold("coupang_options_incomplete")
+                    vid = str(item.get("vendorItemId") or "")
+                    sku = item.get("externalVendorSku")
+                    if not vid.isascii() or not vid.isdigit() or int(vid) <= 0:
+                        raise Hold("coupang_option_id_missing")
+                    if not isinstance(sku, str) or not sku.strip():
+                        raise Hold("coupang_seller_code_missing")
+                    pending.append({"market": "coupang", "account": self.up.account,
+                        "listing_id": vid, "seller_product_id": sid, "seller_code": sku,
+                        "observed_at": now, "variant_coverage": "unverified",
+                        "detail_hold": "fresh_inventory_detail_required"})
+                ids = [r["listing_id"] for r in pending]
+                if len(set(ids)) != len(ids) or seen.intersection(ids):
+                    raise Hold("coupang_option_identity_conflict")
+                seen.update(ids)
+                listings.extend(pending)
+            except Hold as exc:
+                # Duplicate identities cannot leave an earlier actionable row behind.
+                if str(exc) == "coupang_option_identity_conflict":
+                    raise
+                held.append({"market": "coupang", "account": self.up.account,
+                             "seller_product_id": sid, "reason": str(exc)})
+        return {"listings": listings, "held": held, "products": len(products),
+                "pagination_complete": True, "details_complete": not held,
+                "observed_at": now}
 
     def read(self, listing):
         if listing.get("market") != "coupang" or listing.get("account") != self.up.account:
