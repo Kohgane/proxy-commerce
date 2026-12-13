@@ -27,10 +27,15 @@ def coupon_absence(listing, *, now):
 
 
 class CoupangTakeover:
-    def __init__(self, uploader, *, clock=time.time):
+    def __init__(self, uploader, *, clock=time.time, price_holds=None):
         if uploader.account not in ("gogane", "woojoo") or not uploader.vendor_id:
             raise Hold("explicit_coupang_account_required")
         self.up, self.clock = uploader, clock
+        self.price_holds = price_holds
+
+    def _operator_guard(self, listing):
+        from src.services.percenty_takeover_holds import require_allowed
+        return require_allowed(listing, now=self.clock(), path=self.price_holds)
 
     def _call(self, method, path):
         # A timeout can follow a successful write. The uploader must not retry it.
@@ -163,6 +168,7 @@ class CoupangTakeover:
 
     def prepare(self, plan):
         listing = plan["listing"]
+        self._operator_guard(listing)
         doc, before = self.read(listing)
         for field in ("list_price", "status", "seller_code", "seller_product_id", "identity_hash"):
             if before[field] != listing.get(field):
@@ -186,6 +192,7 @@ class CoupangTakeover:
         return before, after
 
     def change(self, listing, expected, desired):
+        self._operator_guard(listing)
         _, current = self.read(listing)
         if current != expected:
             raise Hold("coupang_changed_before_send")
@@ -200,6 +207,8 @@ class CoupangTakeover:
             path += "/sales/" + ("resume" if desired["status"] == "SALE" else "stop")
         else:
             raise Hold("coupang_single_field_change_required")
+        # A hold can be added while the marketplace read is in flight.
+        self._operator_guard(listing)
         self._call("PUT", path)
         _, actual = self.read(listing)
         if actual != desired:
