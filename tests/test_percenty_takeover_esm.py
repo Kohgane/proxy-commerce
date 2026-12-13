@@ -5,7 +5,7 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 from openpyxl import Workbook, load_workbook
-from test_percenty_takeover import inputs, NOW
+from tests.test_percenty_takeover import inputs, NOW
 from src.services.percenty_takeover import Hold, plan_one
 from src.services.percenty_takeover_esm import price_rows, export_prices
 
