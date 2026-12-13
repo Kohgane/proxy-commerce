@@ -295,7 +295,9 @@ class RequestLogger:
         entry["request_headers"] = _mask_headers(dict(request.headers))
 
         # 요청 본문 (선택적)
-        if self._log_body and request.content_length and request.content_length > 0:
+        if request.path == "/cron/operator-price-holds":
+            entry["request_body"] = "<private operator policy omitted>"
+        elif self._log_body and request.content_length and request.content_length > 0:
             try:
                 body_raw = request.get_data(as_text=True)
                 body_preview = body_raw[: self._max_body_length]

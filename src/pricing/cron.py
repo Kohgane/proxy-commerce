@@ -16,6 +16,41 @@ logger = logging.getLogger(__name__)
 cron_bp = Blueprint("pricing_cron", __name__, url_prefix="/cron")
 
 
+@cron_bp.post("/operator-price-holds")
+def operator_price_holds():
+    """Only the pinned vault GitHub workflow may replace the shared hold policy."""
+    import json
+    import time
+    from src.services import percenty_hold_sync as sync
+    from src.services.percenty_takeover import Hold
+    from src.services.percenty_takeover_holds import _unique_object
+    if not sync.enabled():
+        return jsonify(ok=False, error="operator_holds_sync_disabled"), 503
+    if request.content_length is not None and request.content_length > sync.MAX_BODY:
+        return jsonify(ok=False, error="operator_holds_payload_too_large"), 413
+    auth = request.headers.get("Authorization", "")
+    try:
+        claims = sync.verify_token(auth[7:] if auth.startswith("Bearer ") else "")
+    except Hold:
+        return jsonify(ok=False, error="operator_holds_sender_invalid"), 401
+    if request.mimetype != "application/json":
+        return jsonify(ok=False, error="operator_holds_json_required"), 415
+    raw = request.stream.read(sync.MAX_BODY + 1)
+    if len(raw) > sync.MAX_BODY:
+        return jsonify(ok=False, error="operator_holds_payload_too_large"), 413
+    try:
+        data = json.loads(raw, object_pairs_hook=_unique_object)
+        incoming = sync.envelope(data, claims, now=time.time())
+        changed = sync.save(incoming)
+        return jsonify(ok=True, updated=changed, receipt=sync.receipt(data))
+    except Hold as exc:
+        code = str(exc)
+        status = 503 if "store_" in code else 409 if "delivery_" in code else 400
+        return jsonify(ok=False, error=code), status
+    except (ValueError, TypeError, KeyError):
+        return jsonify(ok=False, error="operator_holds_payload_invalid"), 400
+
+
 @cron_bp.post("/reprice")
 def reprice():
     """자동 재가격 실행.
