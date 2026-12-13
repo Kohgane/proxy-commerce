@@ -76,6 +76,16 @@
 
 계약 출처: https://developers.coupang.com/ko/api/products/product-list-paging-query (공식 이전 문서의 응답 nextToken 빈 문자열 종료 계약도 대조). 운영 계정 전체 조회 실증은 아직 미완료.
 
+## 쿠팡 적용 즉시할인 쿠폰 전수 조회
+
+`coupang-coupons --account gogane|woojoo --output <새 파일>`은 적용 중인 즉시할인 쿠폰과 각 쿠폰의 적용 옵션을 GET으로만 조회한다. 쿠폰 목록은 1페이지부터, 옵션 목록은 0페이지부터 조회하며 모든 페이지의 수량·총건수·정체성·상태를 검증한다. 누락·중복·페이지 수 변경·API 오류는 실패 처리하고 완성 파일을 만들지 않는다. 마지막에 쿠폰 목록을 다시 대조한다. 출력 파일은 0600 권한이며 기존 파일을 덮어쓰지 않는다.
+
+이 조회는 `APPLIED` 즉시할인 쿠폰만 포함한다. 다운로드 쿠폰·대기 쿠폰·다른 판촉까지 부재를 증명하지 않으며, `seller_coupon_absence_proven`은 항상 false다. 가격 변경용 `coupon_evidence`로 사용할 수 없다. 조회 도중 옵션이 바뀔 수 있어 원자적 스냅샷도 보장하지 않는다. 할인 적용 상품을 확인하기 위한 운영 자료이며 자동 가격 전송을 추가하지 않는다.
+
+계약 출처: 쿠팡 OpenAPI 「즉시할인쿠폰 목록 조회(status)」 및 「즉시할인쿠폰 아이템 조회(status)」. 전자는 `/v2/providers/fms/apis/api/v2/vendors/{vendorId}/coupons`, 후자는 `/v2/providers/fms/apis/api/v1/vendors/{vendorId}/coupons/{couponId}/items`다.
+
+쿠팡 호출 기본값은 과거 7/s에서 1/s로 낮췄다. [2026-03-17 공식 정책](https://developers.coupang.com/ko/notices/optimization-and-adjustment-of-open-api-rate-limiteffective-march-17th2026?market=KR)은 일부 API의 10/s→5/s 조정을 안내한다. 기존 MARKET_RPS_COUPANG 오버라이드는 유지되므로 운영 실제 설정을 따로 확인한다. 프로세스별 제한이어서 다른 서버의 동시 호출까지 합산하지 않으며 429 무발생을 보장하지 않는다. 이번 조회 명령은 429에서 재전송 없이 중단하며, 부분 결과를 완전한 파일로 저장하지 않는다.
+
 ## ESM 가격 파일 준비
 
 `scripts/esm_price_export.py --template <공식 기존가격양식.xlsx> --plans <선별한 가격계획 배열.json> --audits <사이트 확인증거.json> --output <새파일.xlsx>`는 파일만 작성한다. 업로드·운영 반영 기능은 아니다.

@@ -2,12 +2,13 @@
 
 오너 스펙:
 - 모든 마켓 API 호출은 직접 호출 금지 → 이 스로틀을 타게 한다(페이싱).
-- 마켓별 초당 한도(안전마진): 네이버=앱ID당 2/s→**1.5**, 쿠팡=vendorId당 10/s→**7**. 마켓별 설정값.
+- 기본 호출 속도: 네이버 1.5/s, 쿠팡 1/s. 쿠팡의 과거 10/s 가정은 폐기.
 - 429/5xx → 지수 백오프(1s→2s→4s) 재시도 **최대 3회**. 최종 실패는 실패로 응답(가짜 성공 금지).
 - 응답 헤더의 잔여량(GNCP-GW-RateLimit-Remaining 등) 로깅.
 
 키(market, key)별 토큰버킷으로 프로세스 내 페이싱을 직렬화한다. key는 vendorId/앱ID/셀러 등
-자격 단위(없으면 마켓 전역). 벌크(일괄 등록·수집)는 전부 이 스로틀을 타 429를 원천 방지한다.
+자격 단위(없으면 마켓 전역). 다른 프로세스/서버의 호출은 합산하지 않으므로
+429 방지를 보장하지 않는다. 환경변수 오버라이드는 운영자가 전체 호출량을 고려해야 한다.
 """
 from __future__ import annotations
 
@@ -22,7 +23,9 @@ logger = logging.getLogger(__name__)
 # 마켓별 초당 허용(안전마진 적용). env MARKET_RPS_<MARKET>로 오버라이드.
 _MARKET_RPS = {
     "naver": 1.5, "smartstore": 1.5,
-    "coupang": 7.0,
+    # Official 2026-03-17 notice reduces some APIs from 10/s to 5/s.
+    # Leave headroom for other processes; this limiter is process-local.
+    "coupang": 1.0,
     "elevenst": 3.0, "woocommerce": 5.0, "shopify": 4.0,
 }
 _RETRYABLE = {429, 500, 502, 503, 504}

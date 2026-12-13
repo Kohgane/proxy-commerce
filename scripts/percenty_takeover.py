@@ -83,6 +83,9 @@ def main(argv=None):
     cp_inventory = sub.add_parser("coupang-inventory")
     cp_inventory.add_argument("--account", choices=("gogane", "woojoo"), required=True)
     cp_inventory.add_argument("--output", required=True)
+    cp_coupons = sub.add_parser("coupang-coupons", help="Read applied instant coupons; never proves coupon absence")
+    cp_coupons.add_argument("--account", choices=("gogane", "woojoo"), required=True)
+    cp_coupons.add_argument("--output", required=True)
     cp_detail = sub.add_parser("coupang-detail")
     cp_detail.add_argument("--account", choices=("gogane", "woojoo"), required=True)
     cp_detail.add_argument("--listings", required=True)
@@ -118,6 +121,12 @@ def main(argv=None):
         write_new(args.output, result)
         print(json.dumps({"source_blob_sha": result["source_blob_sha"],
                           "counts": {a: len(ids) for a, ids in result["accounts"].items()}}))
+    elif args.command == "coupang-coupons":
+        from src.services.cp_sale_fix import _uploader
+        from src.services.percenty_takeover_coupons import CoupangCouponInventory
+        result = CoupangCouponInventory(_uploader(args.account)).snapshot()
+        write_new(args.output, result)
+        print(json.dumps({k: v for k, v in result.items() if k not in ("coupons", "items")}))
     elif args.command == "link":
         existing = read(args.existing) if args.existing else {}
         existing = existing.get("map", existing)
