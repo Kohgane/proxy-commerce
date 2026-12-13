@@ -9,10 +9,17 @@ import pytest
 
 @pytest.fixture(autouse=True)
 def _fresh(monkeypatch):
+    import time
+    from types import SimpleNamespace
     from src.db import image_translate_queue_pg as q
     from src.utils import restart_log as rl
     monkeypatch.setenv("WORKERS_ENABLED", "1")
     monkeypatch.delenv("HEALTH_TICK_REQUIRED", raising=False)
+    # A fresh CI machine may have <25 minutes of monotonic uptime. Subtracting
+    # a 25-minute tick age from that clock creates an impossible negative tick,
+    # which correctly means "never ticked" in production. Use a stable positive
+    # clock for these simulated process ages without patching global time.
+    monkeypatch.setattr(rl, "time", SimpleNamespace(monotonic=lambda: 1_000_000.0, time=time.time))
     q.reset_for_tests()
     saved = (dict(rl._LAST_REQ), dict(rl._BOOT_AT), dict(rl._LAST_TICK))
     yield
@@ -27,7 +34,7 @@ def _booted(monkeypatch, *, ago_min=0.0, tick_ago_min=None):
     from src.utils import restart_log as rl
     from src.utils import rss
     monkeypatch.setattr(rss, "under_gunicorn", lambda: True)
-    now = time.monotonic()
+    now = rl.time.monotonic()
     rl._BOOT_AT.update(at=now - ago_min * 60, noted=True)
     rl._LAST_TICK["at"] = 0.0 if tick_ago_min is None else now - tick_ago_min * 60
     rl._LAST_REQ["n"] = 0
@@ -120,6 +127,17 @@ def test_web_only_service_detects_stopped_cron_after_first_tick(monkeypatch):
     assert response.get_json()["process"]["tick_expected"] is True
     rl.note_tick()
     assert app.test_client().get("/health").status_code == 200
+
+
+def test_stopped_tick_fixture_does_not_depend_on_host_uptime(monkeypatch):
+    import time
+    from src.utils import restart_log as rl
+    monkeypatch.setattr(time, "monotonic", lambda: 30.0)
+    monkeypatch.setenv("WORKERS_ENABLED", "0")
+    monkeypatch.setenv("HEALTH_TICK_REQUIRED", "0")
+    _booted(monkeypatch, ago_min=150, tick_ago_min=25)
+    assert rl._LAST_TICK["at"] > 0
+    assert rl.health_snapshot()["stale"] is True
 
 
 def test_role_lookup_failure_keeps_stale_detection(monkeypatch):
