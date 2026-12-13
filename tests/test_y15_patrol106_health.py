@@ -11,6 +11,8 @@ import pytest
 def _fresh(monkeypatch):
     from src.db import image_translate_queue_pg as q
     from src.utils import restart_log as rl
+    monkeypatch.setenv("WORKERS_ENABLED", "1")
+    monkeypatch.delenv("HEALTH_TICK_REQUIRED", raising=False)
     q.reset_for_tests()
     saved = (dict(rl._LAST_REQ), dict(rl._BOOT_AT), dict(rl._LAST_TICK))
     yield
@@ -69,6 +71,65 @@ def test_health_never_503s_outside_gunicorn(monkeypatch):
     rl._BOOT_AT.update(at=time.monotonic() - 3600, noted=False)          # 개발 서버·테스트(note_boot 안 거침)
     rl._LAST_TICK["at"] = 0.0
     assert app.test_client().get("/health").status_code == 200
+
+
+@pytest.mark.parametrize("worker_flag", [None, "0", "false", "off"])
+def test_deployed_web_only_service_is_ready_without_a_tick(monkeypatch, worker_flag):
+    from src.order_webhook import app
+    from src.services import workers
+    monkeypatch.setattr(workers, "_deployed", lambda: True)
+    if worker_flag is None:
+        monkeypatch.delenv("WORKERS_ENABLED")
+    else:
+        monkeypatch.setenv("WORKERS_ENABLED", worker_flag)
+    _booted(monkeypatch, ago_min=150)
+    response = app.test_client().get("/health")
+    process = response.get_json()["process"]
+    assert response.status_code == 200
+    assert process["tick_expected"] is False
+    assert process["ticked_since_boot"] is False and process["last_tick_at"] is None
+    assert process["tick_gap_min"] >= 150
+
+
+@pytest.mark.parametrize("worker_flag", ["1", "true", "yes", "on", "typo"])
+def test_worker_or_unknown_role_still_fails_without_ticks(monkeypatch, worker_flag):
+    from src.order_webhook import app
+    monkeypatch.setenv("WORKERS_ENABLED", worker_flag)
+    _booted(monkeypatch, ago_min=25)
+    response = app.test_client().get("/health")
+    assert response.status_code == 503
+    assert response.get_json()["process"]["tick_expected"] is True
+
+
+def test_external_cron_receiver_requires_its_first_tick(monkeypatch):
+    from src.order_webhook import app
+    monkeypatch.setenv("WORKERS_ENABLED", "0")
+    monkeypatch.setenv("HEALTH_TICK_REQUIRED", "1")
+    _booted(monkeypatch, ago_min=25)
+    assert app.test_client().get("/health").status_code == 503
+
+
+def test_web_only_service_detects_stopped_cron_after_first_tick(monkeypatch):
+    from src.order_webhook import app
+    from src.utils import restart_log as rl
+    monkeypatch.setenv("WORKERS_ENABLED", "0")
+    monkeypatch.setenv("HEALTH_TICK_REQUIRED", "0")
+    _booted(monkeypatch, ago_min=150, tick_ago_min=25)
+    response = app.test_client().get("/health")
+    assert response.status_code == 503
+    assert response.get_json()["process"]["tick_expected"] is True
+    rl.note_tick()
+    assert app.test_client().get("/health").status_code == 200
+
+
+def test_role_lookup_failure_keeps_stale_detection(monkeypatch):
+    from src.order_webhook import app
+    from src.services import workers
+    def unavailable():
+        raise RuntimeError("unavailable")
+    monkeypatch.setattr(workers, "workers_enabled", unavailable)
+    _booted(monkeypatch, ago_min=25)
+    assert app.test_client().get("/health").status_code == 503
 
 
 def test_no_traffic_row_only_when_nothing_arrived(monkeypatch):
