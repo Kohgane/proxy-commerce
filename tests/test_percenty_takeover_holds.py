@@ -44,6 +44,7 @@ def test_account_and_parent_id_hold_not_vendor_item_id(flow):
 def test_bad_evidence_never_reads_or_sends(flow, monkeypatch, mode):
     path, save, up, driver, plan, journal = flow
     monkeypatch.delenv("PERCENTY_PRICE_HOLD_PATH", raising=False)
+    monkeypatch.delenv("PERCENTY_PRICE_HOLD_B64", raising=False)
     if mode == "missing": driver.price_holds = None
     elif mode == "unreadable": path.unlink()
     elif mode == "corrupt": path.write_text("{")
@@ -140,3 +141,34 @@ def test_snapshot_cli_preserves_blob_identity_and_refuses_overwrite(tmp_path, mo
     assert json.loads(capsys.readouterr().out)["counts"]["gogane"] == 1
     with pytest.raises(FileExistsError):
         cli.main(args)
+
+
+def test_render_environment_snapshot_and_explicit_file_precedence(flow, monkeypatch):
+    import base64, gzip
+    path, save, _, _, plan, _ = flow
+    data = save({"456": {"acc": "gogane"}})
+    monkeypatch.delenv("PERCENTY_PRICE_HOLD_PATH", raising=False)
+    monkeypatch.setenv("PERCENTY_PRICE_HOLD_B64", base64.b64encode(gzip.compress(json.dumps(data).encode())).decode())
+    with pytest.raises(Hold, match="operator_fixed_price_hold"):
+        require_allowed(plan["listing"], now=NOW)
+    save({})
+    assert require_allowed(plan["listing"], now=NOW, path=path)
+    path.unlink()
+    with pytest.raises(Hold, match="unreadable"):
+        require_allowed(plan["listing"], now=NOW, path=path)
+
+
+@pytest.mark.parametrize("mode", ["invalid_base64", "invalid_gzip", "truncated_gzip", "oversized"])
+def test_invalid_environment_snapshot_never_allows_send(flow, monkeypatch, mode):
+    import base64, gzip
+    from src.services.percenty_takeover_holds import MAX_SNAPSHOT_BYTES
+    _, _, _, _, plan, _ = flow
+    monkeypatch.delenv("PERCENTY_PRICE_HOLD_PATH", raising=False)
+    raw = gzip.compress(b"{}")
+    if mode == "invalid_gzip": raw = b"bad"
+    elif mode == "truncated_gzip": raw = raw[:8]
+    elif mode == "oversized": raw = gzip.compress(b" " * (MAX_SNAPSHOT_BYTES + 1))
+    value = "!invalid" if mode == "invalid_base64" else base64.b64encode(raw).decode()
+    monkeypatch.setenv("PERCENTY_PRICE_HOLD_B64", value)
+    with pytest.raises(Hold, match="unreadable"):
+        require_allowed(plan["listing"], now=NOW)

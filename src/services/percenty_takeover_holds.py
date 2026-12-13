@@ -5,15 +5,20 @@ This is a bounded snapshot, not a live synchronization or a scheduler lock.
 """
 from __future__ import annotations
 
+import base64
+import gzip
 import hashlib
+import io
 import json
 import os
 import re
+import zlib
 
 from src.services.percenty_takeover import Hold, fingerprint, fresh
 
 ACCOUNTS = {"gogane", "woojoo"}
 MAX_AGE = 86400
+MAX_SNAPSHOT_BYTES = 1024 * 1024
 SOURCE = "Kohgane/kohgane-vault:radar/price_hold.json"
 
 
@@ -80,12 +85,22 @@ def require_allowed(listing, *, now, path=None):
             or not re.fullmatch(r"[1-9][0-9]*", sid)):
         raise Hold("operator_holds_listing_identity_missing")
     path = path or os.getenv("PERCENTY_PRICE_HOLD_PATH")
-    if not path:
+    encoded = os.getenv("PERCENTY_PRICE_HOLD_B64") if not path else None
+    if not path and not encoded:
         raise Hold("operator_holds_snapshot_required")
     try:
-        with open(path, encoding="utf-8") as f:
-            data = json.load(f, object_pairs_hook=_unique_object)
-    except (OSError, ValueError, TypeError):
+        if path:
+            with open(path, "rb") as f:
+                raw = f.read(MAX_SNAPSHOT_BYTES + 1)
+        else:
+            if len(encoded) > MAX_SNAPSHOT_BYTES:
+                raise ValueError
+            with gzip.GzipFile(fileobj=io.BytesIO(base64.b64decode(encoded, validate=True))) as f:
+                raw = f.read(MAX_SNAPSHOT_BYTES + 1)
+        if len(raw) > MAX_SNAPSHOT_BYTES:
+            raise ValueError
+        data = json.loads(raw, object_pairs_hook=_unique_object)
+    except (OSError, ValueError, TypeError, EOFError, zlib.error):
         raise Hold("operator_holds_snapshot_unreadable") from None
     data = validate(data, now=now)
     if sid in data["accounts"][account]:
