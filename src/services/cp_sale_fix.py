@@ -136,7 +136,11 @@ def _now_price(up, vid: str) -> Optional[int]:
     if not isinstance(res, dict) or "error" in res or not isinstance(res.get("data"), dict):
         return None
     try:
-        return int(res["data"].get("salePrice"))
+        value = res["data"].get("salePrice")
+        if isinstance(value, bool):
+            return None
+        price = int(value)
+        return price if price > 0 and str(price) == str(value) else None
     except (TypeError, ValueError):
         return None
 
@@ -149,6 +153,8 @@ def _set_price(up, vid: str, price: int) -> Dict:
 
 def _go_one(up, t: Dict) -> Dict:
     now = _now_price(up, t["vid"])
+    if now is None:
+        return {"ok": False, "raw": "전송 전 현재 판매가 조회 실패 — 보내지 않음", "before": None}
     if now is not None and t.get("sale") and now != int(t["sale"]):     # 12-04 감독 3: 목록 만든 뒤 다른 손(값 지킴·사다리·오너)이 바꾼 줄
         return {"ok": True, "raw": f"다른 손이 바꿈 — 건너뜀(판매가 목록 {int(t['sale']):,} → 지금 {now:,})", "before": now, "skipped": True}
     if now is not None and now >= int(t["fit"]):
@@ -160,18 +166,26 @@ def _go_one(up, t: Dict) -> Dict:
     if after is not None and after != int(t["fit"]):                # 12-04 첫 회: 4건이 바로 다시 읽으면 옛 값 — 쿠팡 반영이 늦을 수 있어 한 번 더
         time.sleep(READBACK_WAIT)
         after = _now_price(up, t["vid"])
-    return {"ok": after == int(t["fit"]) if after is not None else True, "before": now if now is not None else t.get("sale"),
-            "after": after, "raw": "" if after in (None, int(t["fit"])) else f"보냈는데 다시 읽은 값이 {after:,}원"}
+    return {"ok": after == int(t["fit"]), "before": now,
+            "after": after, "raw": ("보낸 뒤 판매가 조회 실패 — 반영 결과 미확인" if after is None
+                                    else "" if after == int(t["fit"]) else f"보냈는데 다시 읽은 값이 {after:,}원")}
 
 
 def _revert_one(up, t: Dict) -> Dict:
     want = int(t.get("before") or t.get("sale"))
+    current = _now_price(up, t["vid"])
+    expected = t.get("after") if t.get("after") is not None else t.get("fit")
+    if current is None or expected is None:
+        return {"ok": False, "raw": "되돌리기 전 가격 대조 근거 없음 — 보내지 않음", "after": current}
+    if current != int(expected):
+        return {"ok": False, "raw": "다른 손이 가격을 바꿈 — 되돌리지 않음", "after": current}
     r = _set_price(up, t["vid"], want)
     if not r["ok"]:
         return {"ok": False, "raw": r["raw"]}
     after = _now_price(up, t["vid"])                               # 12-04 감독 3: 되돌리기도 보낸 뒤 다시 읽어 대조
-    if after is not None and after != want:
-        return {"ok": False, "raw": f"되돌림 대조 실패 — 다시 읽은 값 {after:,}원(기대 {want:,}원)", "after": after}
+    if after != want:
+        return {"ok": False, "raw": ("되돌림 뒤 가격 조회 실패 — 결과 미확인" if after is None
+                                       else f"되돌림 대조 실패 — 다시 읽은 값 {after:,}원(기대 {want:,}원)"), "after": after}
     return {"ok": True, "raw": "", "after": after}
 
 

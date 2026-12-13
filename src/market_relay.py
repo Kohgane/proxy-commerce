@@ -361,7 +361,7 @@ def route_text(market: str, url: str = "") -> str:
     return f"릴레이 경유({name} · {r['host'] or '호스트 미상'} → 나가는 IP {r['ip'] or '미확인'})"
 
 
-def relay_request(method, url, *, headers=None, json=None, data=None, params=None, timeout=30, market="", key=""):
+def relay_request(method, url, *, headers=None, json=None, data=None, params=None, timeout=30, market="", key="", retries=None):
     """릴레이 설정 시 고정 IP 경유, 아니면 직접 requests 호출(폴백).
 
     v45: 모든 마켓 호출은 market_throttle을 타 페이싱(마켓별 초당 한도) + 429/5xx 지수
@@ -370,6 +370,8 @@ def relay_request(method, url, *, headers=None, json=None, data=None, params=Non
     Returns: requests.Response 또는 RelayResponse(호환).
     """
     from src.market_throttle import throttled_request
+    if retries is not None and (type(retries) is not int or not 0 <= retries <= 3):
+        raise ValueError("retries must be between 0 and 3")
 
     # v87-S7: 릴레이는 URL 하나만 받으므로 params를 URL에 합쳐 보낸다(직결은 requests에 그대로 넘긴다).
     #   ※ 쿠팡 CEA 서명은 path+query 기준이므로, 서명한 쪽과 실제 URL이 어긋나지 않게 호출부가
@@ -398,6 +400,8 @@ def relay_request(method, url, *, headers=None, json=None, data=None, params=Non
                                 "(서버 직결 IP는 유동이라 커머스API 허용 IP에 넣을 수 없음)")
 
     _plan = relay_wait_plan()
+    if retries == 0:
+        _plan = {**_plan, "attempts": 1, "sentence": f"1회, {_plan['timeout_sec']}초 기다렸습니다"}
 
     def _send():
         # mkt.php 릴레이가 설정돼 있으면 경유(구 MARKET_RELAY_URL 경로보다 우선).
@@ -443,13 +447,13 @@ def relay_request(method, url, *, headers=None, json=None, data=None, params=Non
 
     _m = (market or "").strip().lower() or "generic"
     if not _via_relay:
-        return throttled_request(_send, market=_m, key=key or "")
+        return throttled_request(_send, market=_m, key=key or "", **({"retries": retries} if retries is not None else {}))
     # F35: 릴레이가 무응답이면 **몇 번 얼마나 기다렸는지**를 문장에 적는다. 예전엔
     #   「릴레이에 닿지 못했습니다」 한 줄이라, 셀러는 1초 만에 포기한 건지 2분을 기다린 건지
     #   알 수 없었다(오너 실측: 45초 0바이트가 조용히 반복됐다).
     try:
         return throttled_request(_send, market=_m, key=key or "",
-                                 retries=max(0, int(_plan["attempts"]) - 1))
+                                 retries=min(retries, max(0, int(_plan["attempts"]) - 1)) if retries is not None else max(0, int(_plan["attempts"]) - 1))
     except RelayTooLarge:
         raise                                 # Y13-F F2: 413은 기다린 횟수 문장이 아니라 그 자체가 사유(1회 · 대기 0)
     except RelayError as exc:
