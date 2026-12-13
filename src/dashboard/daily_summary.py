@@ -345,11 +345,22 @@ def format_morning_briefing(
     margin = rev.get('gross_margin_pct', rev.get('avg_margin', 0))
     low_stock = daily_summary.get('low_stock_count', 0)
 
-    lines.append(f"📊 어제({yesterday}) 운영 현황")
-    lines.append(f"• 총 주문: {total_orders}건")
-    lines.append(f"• 총 매출: ₩{total_revenue:,}")
-    lines.append(f"• 평균 마진: {margin:.1f}%")
-    lines.append(f"• 재고 부족: {low_stock}개 SKU")
+    if 'coupang_accounts' in daily_summary:
+        lines.append(f"📊 쿠팡 주문 현황 · {daily_summary['date']} (한국 시간)")
+        for account, label in [('gogane', '고가네'), ('woojoo', '우주대행')]:
+            data = daily_summary['coupang_accounts'].get(account, {})
+            if data.get('status') == 'ok':
+                lines.append(f"• {label}: {data['orders']}건 · 주문금액 ₩{data['order_amount_krw']:,}")
+            else:
+                lines.append(f"• {label}: 조회 실패 — 주문·금액 확인 불가")
+        lines.append("• 발주서 기준 · 반품완료건·배송비 제외 · 정산 매출과 다름")
+        lines.append("• 마진·재고: 별도 집계 미연결")
+    else:
+        lines.append(f"📊 어제({yesterday}) 운영 현황")
+        lines.append(f"• 총 주문: {total_orders}건")
+        lines.append(f"• 총 매출: ₩{total_revenue:,}")
+        lines.append(f"• 평균 마진: {margin:.1f}%")
+        lines.append(f"• 재고 부족: {low_stock}개 SKU")
     lines.append("")
 
     # 2. 환율 (화살표 포함)
@@ -373,8 +384,11 @@ def format_morning_briefing(
 
     # 3. 자동 가격 조정
     lines.append("💰 자동 가격 조정 (DRY RUN)")
-    lines.append(f"• 검토 SKU: {pricing_summary.get('checked', 0)}개")
-    lines.append(f"• 조정 필요: {pricing_summary.get('to_adjust', 0)}개")
+    if 'checked' in pricing_summary and 'to_adjust' in pricing_summary:
+        lines.append(f"• 검토 SKU: {pricing_summary['checked']}개")
+        lines.append(f"• 조정 필요: {pricing_summary['to_adjust']}개")
+    else:
+        lines.append("• 집계 미연결 — 검토·조정 건수 확인 불가")
     lines.append("")
 
     # 4. 급변/이상 알림

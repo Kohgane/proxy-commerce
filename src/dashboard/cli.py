@@ -55,11 +55,11 @@ def _print_json(data):
 
 def _action_morning_briefing(ns):
     """통합 모닝 브리핑 - 일일 요약 + 환율 + 가격 조정 → 텔레그램."""
-    from .daily_summary import DailySummaryGenerator, format_morning_briefing
+    from .daily_summary import format_morning_briefing
+    from .coupang_briefing import collect_briefing
 
-    # 1. 일일 요약 (기존 generate_summary 활용)
-    daily_gen = DailySummaryGenerator()
-    daily_summary = daily_gen.generate_summary(ns.date)
+    # 1. 쿠팡 두 계정, 한국 시간 전일. 시트 조회 실패를 0건으로 대체하지 않는다.
+    daily_summary = collect_briefing(ns.date)
 
     # 2. 환율 데이터 + 이력 (모듈 없으면 빈 dict로 폴백)
     fx_data = {}
@@ -104,7 +104,7 @@ def _action_morning_briefing(ns):
         logger.info("FXHistory not available, skipping FX history")
 
     # 3. 자동 가격 조정 요약 (모듈 없으면 빈 dict)
-    pricing_summary = {'checked': 0, 'to_adjust': 0}
+    pricing_summary = {}
     try:
         from ..analytics.pricing import AutoPricing
         pricing = AutoPricing(mode='DRY_RUN')
