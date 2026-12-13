@@ -55,6 +55,16 @@ def make_driver(market, account):
     return NaverTakeover(NaverSmartStoreUploader(account=account))
 
 
+def make_journal(market, account, path=None):
+    if path:
+        import os
+        if os.getenv("RENDER") or os.getenv("RENDER_SERVICE_ID"):
+            raise Hold("render_requires_postgres_journal")
+        return Journal(path)
+    from src.services.percenty_takeover_pg import PostgresJournal
+    return PostgresJournal(market, account)
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     sub = parser.add_subparsers(dest="command", required=True)
@@ -89,7 +99,7 @@ def main(argv=None):
         cmd = sub.add_parser(name)
         cmd.add_argument("--market", choices=("naver", "coupang"), default="naver")
         cmd.add_argument("--account", choices=("gocosmos", "chezgoga", "gogane", "woojoo"), required=True)
-        cmd.add_argument("--journal", required=True)
+        cmd.add_argument("--journal", help="Local durable file outside Render only; default: account PostgreSQL journal")
         cmd.add_argument("--plan" if name == "apply" else "--plan-id", required=True)
         if name != "reconcile":
             cmd.add_argument("--execute", action="store_true")
@@ -167,11 +177,11 @@ def main(argv=None):
             print(json.dumps({"rows": len(rows), "complete": True}))
         elif args.command == "apply":
             p = read(args.plan)  # One selected, reviewed plan; never implicit all rows.
-            print(json.dumps(apply(p, driver, Journal(args.journal), now=now, execute=args.execute)))
+            print(json.dumps(apply(p, driver, make_journal(market, args.account, args.journal), now=now, execute=args.execute)))
         elif args.command == "rollback":
-            print(json.dumps(rollback(args.plan_id, driver, Journal(args.journal), now=now, execute=args.execute)))
+            print(json.dumps(rollback(args.plan_id, driver, make_journal(market, args.account, args.journal), now=now, execute=args.execute)))
         else:
-            print(json.dumps(reconcile(args.plan_id, driver, Journal(args.journal), now=now)))
+            print(json.dumps(reconcile(args.plan_id, driver, make_journal(market, args.account, args.journal), now=now)))
     return 0
 
 

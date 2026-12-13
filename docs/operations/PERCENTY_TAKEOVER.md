@@ -29,8 +29,8 @@
 2. `link --listings <목록> --percenty <percenty_src_1123.json> --existing <기존 인수맵> --output <새 파일>`: `{map,held,added}` 출력. 기존 파일을 덮어쓰지 않는다. 기존 인수맵은 `map` 객체 또는 이전 명령의 전체 결과 파일을 입력한다. 원본 주소가 없는 행은 계정·상품·퍼센티 ID를 남겨 복구한다.
 3. 연결된 대상만 `naver-detail --account <스토어> --listings <대상> --output <새 파일>`로 상세 확인. 옵션이 있으면 현재 구현은 보류한다.
 4. Shopify 대상은 `source-quotes --mapping ... --allow-host <호스트> --output <새 파일>`로 읽는다. 호스트는 반복 지정 가능하다. 결과의 quotes와 held를 구분하며 미연결 소스를 성공으로 세지 않는다. 다른 소스의 최신 증거·변형·통화와 운임/환율 근거를 준비하고 `plan --listings ... --mapping ... --quotes ... --costs ... --output ...`. `--mapping`에는 `link`의 전체 결과(`map`과 `held`)를 그대로 준다. 보류 사유를 없애려고 `map`만 추출하지 않는다. quotes/costs는 `listing_key()`의 계정별 키로 연결한다.
-5. 검토한 계획 한 건을 별도 JSON으로 선택한다. `apply --account ... --plan ... --journal ...`은 미리보기. `--execute`에서만 전송한다. 계정당 같은 영속 저널을 사용한다.
-6. 결과 미확인은 `reconcile --account ... --plan-id ... --journal ...`. 원복은 `rollback --account ... --plan-id ... --journal ...` 미리보기 후 `--execute`.
+5. 검토한 계획 한 건을 별도 JSON으로 선택한다. `apply --account ... --plan ...`은 미리보기. `--execute`에서만 전송한다. 기본 저널은 계정별 PostgreSQL이며 계정당 같은 영속 저널을 사용한다.
+6. 결과 미확인은 `reconcile --account ... --plan-id ...`. 원복은 `rollback --account ... --plan-id ...` 미리보기 후 `--execute`. 로컬 파일 저널을 사용했다면 모든 후속 명령에 동일한 `--journal`을 유지한다.
 
 ### 쿠팡 기존 옵션
 
@@ -85,3 +85,13 @@
 `audits`는 plan key별 `{market, account, site_product_id, id_kind: "site_product_id", seller_code, sale_price, observed_at, seller_discount_active: false, evidence}`이다. 사이트에서 실제 확인한 증거만 넣는다. 마스터 번호를 사이트 번호로 추측하지 않는다. 활성 할인 상품의 역산은 미지원이다. 이 증거는 운영자 입력이며 ESM API 자동 검증은 아니다. 실제 업로드 직전 재조회와 업로드 후 반영 확인은 여전히 별도 필수다.
 
 로컬 검사: 관련 unittest 77개 통과. 보존한 실제 양식에 격리된 시험값을 넣어 첫 5행과 출력 열을 대조했고 시험 출력은 폐기했다. 실제 상품 파일 작성·업로드 실증은 아직 없다.
+
+## 재배포를 견디는 변경 기록
+
+운영 CLI는 기본적으로 기존 PostgreSQL `app_state`의 `percenty_takeover:journal:v1:<market>:<account>`에 기록한다. 세션 연결 `DATABASE_URL_DIRECT`가 필요하며 트랜잭션 풀러 6543 포트·미설정·DB 오류는 차단한다. 메모리나 임시 파일로 폴백하지 않는다. 새 테이블/DDL은 없다.
+
+계정별 전용 세션의 PostgreSQL advisory lock으로 여러 인스턴스의 인수 작업을 직렬화한다. 각 prepared/결과 이벤트는 별도로 커밋한 뒤 다음 단계로 진행한다. 프로세스 중단 뒤에도 prepared가 남아 같은 상품의 재전송을 막고, 다시 연결해 reconcile한다. 잠금 경합은 기다리거나 자동 재전송하지 않고 journal_busy로 종료한다. 계정이 다른 기록이나 손상된 기록은 사용하지 않는다.
+
+Render에서는 `--journal /tmp/...` 같은 로컬 파일 경로를 거부한다. Render 외부의 영속 호스트에서는 명시적 `--journal`을 계속 지원한다. 기존 파일 저널의 미확인 작업을 버리고 새 PG 저널로 바꾸면 안 된다. 먼저 기존 저널에서 결과를 해소하고 보존해야 한다. PG 저널은 별도 기존 가격 자동화의 전송 잠금까지 대체하지 않으므로 마켓 전송 직전 값 대조도 유지한다.
+
+실제 PG 계약은 CI pg-suite의 `test_percenty_takeover_pg_live.py`에서 격리 스키마로 검사한다. 두 세션의 경합, 외부 세션에서 prepared 커밋 관측, 중단 후 재접속·기록 보존을 확인한다. 시장 상품 전송은 테스트하지 않는다. 근거: https://www.postgresql.org/docs/current/explicit-locking.html#ADVISORY-LOCKS
