@@ -1,4 +1,5 @@
 import json
+import os
 from pathlib import Path
 import tempfile
 import unittest
@@ -38,6 +39,24 @@ def page(rows, current=1, total=None):
 
 
 class CouponInventoryTests(unittest.TestCase):
+    def test_default_pacing_spaces_same_vendor_requests(self):
+        import src.market_throttle as throttle
+        waits = []
+        with patch.dict(os.environ, dict(os.environ), clear=True), \
+                patch.object(throttle.time, "monotonic", return_value=0), \
+                patch.object(throttle.time, "sleep", side_effect=waits.append):
+            os.environ.pop("MARKET_RPS_COUPANG", None)
+            throttle.reset_stats()
+            try:
+                for _ in range(5):
+                    throttle.throttled_request(lambda: SimpleNamespace(status_code=200, headers={}),
+                                               market="coupang", key="vendor-one", retries=0)
+                throttle.pace("coupang", "vendor-two")
+                self.assertEqual(waits, [1, 2, 3, 4])
+                self.assertEqual(throttle.get_stats()["coupang:vendor-one"]["calls"], 5)
+            finally:
+                throttle.reset_stats()
+
     def test_pagination_uses_distinct_page_bases_and_counts_shared_items_once(self):
         coupons = page([coupon(1), coupon(2)])
         up = Up([coupons,

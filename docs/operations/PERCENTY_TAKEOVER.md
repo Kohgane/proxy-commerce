@@ -84,6 +84,8 @@
 
 계약 출처: 쿠팡 OpenAPI 「즉시할인쿠폰 목록 조회(status)」 및 「즉시할인쿠폰 아이템 조회(status)」. 전자는 `/v2/providers/fms/apis/api/v2/vendors/{vendorId}/coupons`, 후자는 `/v2/providers/fms/apis/api/v1/vendors/{vendorId}/coupons/{couponId}/items`다.
 
+쿠팡 호출 기본값은 과거 7/s에서 1/s로 낮췄다. [2026-03-17 공식 정책](https://developers.coupang.com/ko/notices/optimization-and-adjustment-of-open-api-rate-limiteffective-march-17th2026?market=KR)은 일부 API의 10/s→5/s 조정을 안내한다. 기존 MARKET_RPS_COUPANG 오버라이드는 유지되므로 운영 실제 설정을 따로 확인한다. 프로세스별 제한이어서 다른 서버의 동시 호출까지 합산하지 않으며 429 무발생을 보장하지 않는다. 이번 조회 명령은 429에서 재전송 없이 중단하며, 부분 결과를 완전한 파일로 저장하지 않는다.
+
 ## ESM 가격 파일 준비
 
 `scripts/esm_price_export.py --template <공식 기존가격양식.xlsx> --plans <선별한 가격계획 배열.json> --audits <사이트 확인증거.json> --output <새파일.xlsx>`는 파일만 작성한다. 업로드·운영 반영 기능은 아니다.
