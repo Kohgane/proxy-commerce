@@ -1,8 +1,6 @@
-name: Morning Briefing (통합)
+name: Morning Briefing (read-only credential check)
 
 on:
-  schedule:
-    - cron: "0 22 * * *"   # 매일 KST 07:00 (UTC 22:00 전날)
   workflow_dispatch:
     inputs:
       date:
@@ -16,6 +14,7 @@ permissions:
 jobs:
   briefing:
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
       - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
@@ -23,15 +22,8 @@ jobs:
           python-version: "3.11"
           cache: pip
       - run: pip install -r requirements.txt
-      - name: Generate morning briefing
+      - name: Verify both accounts without sending messages
         env:
-          GOOGLE_SERVICE_JSON_B64: ${{ secrets.GOOGLE_SERVICE_JSON_B64 }}
-          GOOGLE_SHEET_ID: ${{ secrets.GOOGLE_SHEET_ID }}
-          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
-          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
-          COUPANG_ACCESS_KEY: ${{ secrets.COUPANG_ACCESS_KEY }}
-          COUPANG_SECRET_KEY: ${{ secrets.COUPANG_SECRET_KEY }}
-          COUPANG_VENDOR_ID: ${{ secrets.COUPANG_VENDOR_ID }}
           COUPANG_GOGANE_ACCESS_KEY: ${{ secrets.COUPANG_GOGANE_ACCESS_KEY }}
           COUPANG_GOGANE_SECRET_KEY: ${{ secrets.COUPANG_GOGANE_SECRET_KEY }}
           COUPANG_GOGANE_VENDOR_ID: ${{ secrets.COUPANG_GOGANE_VENDOR_ID }}
@@ -41,18 +33,43 @@ jobs:
           MARKET_API_RELAY_URL: ${{ secrets.MARKET_API_RELAY_URL }}
           MARKET_API_RELAY_KEY: ${{ secrets.MARKET_API_RELAY_KEY }}
           REPORT_DATE: ${{ inputs.date }}
-          SHOPIFY_SHOP: ${{ secrets.SHOPIFY_SHOP }}
-          SHOPIFY_ACCESS_TOKEN: ${{ secrets.SHOPIFY_ACCESS_TOKEN }}
-          WOO_BASE_URL: ${{ secrets.WOO_BASE_URL }}
-          WOO_CK: ${{ secrets.WOO_CK }}
-          WOO_CS: ${{ secrets.WOO_CS }}
-          FX_USE_LIVE: "1"
-          DAILY_SUMMARY_ENABLED: "1"
-          TELEGRAM_ENABLED: "1"
+          TELEGRAM_ENABLED: "0"
         run: |
-          DATE_ARG="$REPORT_DATE"
-          if [ -n "$DATE_ARG" ]; then
-            python -m src.dashboard.cli --action morning-briefing --date "$DATE_ARG"
-          else
-            python -m src.dashboard.cli --action morning-briefing
-          fi
+          python - <<'PY'
+          import contextlib, json, logging, os
+          logging.disable(logging.CRITICAL)
+          required = ["COUPANG_GOGANE_ACCESS_KEY","COUPANG_GOGANE_SECRET_KEY","COUPANG_GOGANE_VENDOR_ID","COUPANG_WOOJOO_ACCESS_KEY","COUPANG_WOOJOO_SECRET_KEY","COUPANG_WOOJOO_VENDOR_ID","MARKET_API_RELAY_URL","MARKET_API_RELAY_KEY"]
+          missing = [key for key in required if not os.environ.get(key, "").strip()]
+          if missing:
+              print(json.dumps({"missing_secret_names": missing}))
+              raise SystemExit(1)
+          calls = {"gogane": 0, "woojoo": 0}
+          accounts = {}
+          try:
+              with open(os.devnull, "w") as sink, contextlib.redirect_stdout(sink), contextlib.redirect_stderr(sink):
+                  from src.dashboard.coupang_briefing import collect_briefing
+                  from src.services.cp_sale_fix import _uploader
+                  def readonly_uploader(account):
+                      up = _uploader(account)
+                      original = up._api_request
+                      def request(method, path, **kwargs):
+                          if method != "GET" or "/ordersheets?" not in path:
+                              raise RuntimeError("read_only_guard")
+                          calls[account] += 1
+                          return original(method, path, **kwargs)
+                      up._api_request = request
+                      return up
+                  result = collect_briefing(os.environ.get("REPORT_DATE") or None, uploader_factory=readonly_uploader)
+                  accounts = result["coupang_accounts"]
+          except Exception:
+              print("READ_ONLY_BRIEFING_FAILED")
+              raise SystemExit(1)
+          passed = set(accounts) == {"gogane", "woojoo"}
+          for account in ("gogane", "woojoo"):
+              entry = accounts.get(account, {})
+              ok = entry.get("status") == "ok" and calls[account] >= 6
+              passed = passed and ok
+              print(json.dumps({"account": account, "status": "ok" if ok else "unavailable", "read_requests": calls[account]}))
+          print("market_writes=0 telegram_sends=0 customer_data_logged=0")
+          raise SystemExit(0 if passed else 1)
+          PY
