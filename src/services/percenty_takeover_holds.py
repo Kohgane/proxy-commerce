@@ -84,6 +84,16 @@ def require_allowed(listing, *, now, path=None):
     if (listing.get("market") != "coupang" or account not in ACCOUNTS
             or not re.fullmatch(r"[1-9][0-9]*", sid)):
         raise Hold("operator_holds_listing_identity_missing")
+    from src.services import percenty_hold_sync
+    if os.getenv("PERCENTY_PRICE_HOLD_STORE", "") not in ("", "postgres"):
+        raise Hold("operator_holds_store_invalid")
+    if percenty_hold_sync.enabled():
+        # The shared live policy is authoritative; an explicit old file cannot
+        # override a hold that arrived on another process after preparation.
+        data = percenty_hold_sync.load(now=now)
+        if sid in data["accounts"][account]:
+            raise Hold("operator_fixed_price_hold")
+        return {"source_blob_sha": data["source_blob_sha"], "digest": data["digest"]}
     path = path or os.getenv("PERCENTY_PRICE_HOLD_PATH")
     encoded = os.getenv("PERCENTY_PRICE_HOLD_B64") if not path else None
     if not path and not encoded:

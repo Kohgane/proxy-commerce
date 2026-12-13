@@ -194,6 +194,7 @@ jobs:
           set -o pipefail
           python -m pytest -q -p no:cacheprovider \
             tests/test_percenty_takeover_pg_live.py \
+            tests/test_percenty_hold_sync_pg_live.py \
             tests/test_v45_migrate_reconcile.py \
             tests/test_v45_supabase_backup.py \
             tests/test_v45_supabase_stage1.py \
