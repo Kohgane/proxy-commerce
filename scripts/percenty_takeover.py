@@ -41,13 +41,13 @@ def write_new(path, data):
         os.fsync(f.fileno())
 
 
-def make_driver(market, account):
+def make_driver(market, account, *, price_holds=None):
     if market == "coupang":
         if account not in ("gogane", "woojoo"):
             raise Hold("explicit_coupang_account_required")
         from src.services.cp_sale_fix import _uploader
         from src.services.percenty_takeover_coupang import CoupangTakeover
-        return CoupangTakeover(_uploader(account))
+        return CoupangTakeover(_uploader(account), price_holds=price_holds)
     if market != "naver" or account not in ("gocosmos", "chezgoga"):
         raise Hold("explicit_naver_account_required")
     from src.uploaders.naver_uploader import NaverSmartStoreUploader
@@ -68,6 +68,11 @@ def make_journal(market, account, path=None):
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     sub = parser.add_subparsers(dest="command", required=True)
+    holds = sub.add_parser("price-hold-snapshot")
+    holds.add_argument("--source", required=True)
+    holds.add_argument("--observed-at", type=int, required=True,
+                       help="UTC epoch of the verified current vault retrieval, not a file-copy time")
+    holds.add_argument("--output", required=True)
     inventory = sub.add_parser("naver-inventory")
     inventory.add_argument("--account", choices=("gocosmos", "chezgoga"), required=True)
     inventory.add_argument("--output", required=True)
@@ -103,9 +108,17 @@ def main(argv=None):
         cmd.add_argument("--plan" if name == "apply" else "--plan-id", required=True)
         if name != "reconcile":
             cmd.add_argument("--execute", action="store_true")
+            cmd.add_argument("--price-holds", help="Fresh complete operator hold snapshot; required for Coupang")
     args = parser.parse_args(argv)
     now = int(time.time())
-    if args.command == "link":
+    if args.command == "price-hold-snapshot":
+        from src.services.percenty_takeover_holds import snapshot, validate
+        result = snapshot(Path(args.source).read_text(encoding="utf-8"), observed_at=args.observed_at)
+        validate(result, now=now)
+        write_new(args.output, result)
+        print(json.dumps({"source_blob_sha": result["source_blob_sha"],
+                          "counts": {a: len(ids) for a, ids in result["accounts"].items()}}))
+    elif args.command == "link":
         existing = read(args.existing) if args.existing else {}
         existing = existing.get("map", existing)
         result = link_sources(read_listings(args.listings), read(args.percenty), existing)
@@ -140,7 +153,7 @@ def main(argv=None):
         print(json.dumps(dict(Counter(p["action"] for p in plans))))
     else:
         market = "coupang" if args.command in ("coupang-detail", "coupang-inventory") else getattr(args, "market", "naver")
-        driver = make_driver(market, args.account)
+        driver = make_driver(market, args.account, price_holds=getattr(args, "price_holds", None))
         if args.command == "coupang-inventory":
             snapshot = driver.listings(now=now)
             write_new(args.output, snapshot)

@@ -1,4 +1,5 @@
 import copy
+import json
 import tempfile
 import unittest
 from pathlib import Path
@@ -44,6 +45,10 @@ class CoupangTests(unittest.TestCase):
         self.tmp = tempfile.TemporaryDirectory()
         self.addCleanup(self.tmp.cleanup)
         self.journal = Journal(str(Path(self.tmp.name) / "journal.jsonl"))
+        from src.services.percenty_takeover_holds import snapshot
+        holds = Path(self.tmp.name) / "holds.json"
+        holds.write_text(json.dumps(snapshot("{}", observed_at=NOW)), encoding="utf-8")
+        self.driver.price_holds = str(holds)
 
     def test_successful_detail_clears_inventory_hold(self):
         row = self.driver.detail({**self.row, "detail_hold": "fresh_inventory_detail_required"}, now=NOW)

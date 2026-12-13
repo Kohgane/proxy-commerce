@@ -136,11 +136,34 @@ def tick_stale_min() -> int:
         return 20
 
 
+def tick_expected() -> bool:
+    """Use the worker role unless an external-cron receiver is explicitly named.
+
+    A web-only deployed service has no automatic tick source. Unknown settings
+    and role lookup failures keep monitoring enabled instead of hiding a fault.
+    """
+    raw = os.getenv("HEALTH_TICK_REQUIRED")
+    if raw is not None and raw.strip():
+        return raw.strip().lower() not in ("0", "false", "no", "off")
+    raw = os.getenv("WORKERS_ENABLED")
+    if raw is not None and raw.strip() and raw.strip().lower() not in (
+            "0", "false", "no", "off", "1", "true", "yes", "on"):
+        return True
+    try:
+        from src.services.workers import workers_enabled
+        return bool(workers_enabled())
+    except Exception:
+        return True
+
+
 def health_snapshot(now_mono: Optional[float] = None) -> Dict[str, Any]:
     """`/health`에 싣는 값(DB 없음) — pid · 부팅 뒤 요청 수 · 마지막 틱(없으면 부팅 시각부터 잰 공백) · 503 여부.
     503(`stale`)은 gunicorn 워커로 뜬 프로세스만(개발 서버·테스트는 틱이 안 돈다 — 나이만 보인다)."""
     now_mono = time.monotonic() if now_mono is None else now_mono
     ticked = _LAST_TICK["at"] > 0
+    # Once this process has actually handled a cron tick, a stopped external
+    # caller must still be detected even when automatic workers are disabled.
+    expected = ticked or tick_expected()
     base = _LAST_TICK["at"] if ticked else _BOOT_AT["at"]
     gap_min = round((now_mono - base) / 60, 1)
     lim = tick_stale_min()
@@ -155,7 +178,8 @@ def health_snapshot(now_mono: Optional[float] = None) -> Dict[str, Any]:
     return {"pid": os.getpid(), "requests": int(_LAST_REQ.get("n") or 0),
             "up_min": round((now_mono - _BOOT_AT["at"]) / 60, 1),
             "last_tick_at": last_at, "tick_gap_min": gap_min, "ticked_since_boot": ticked,
-            "stale_after_min": lim, "stale": bool(lim and live and gap_min >= lim)}
+            "tick_expected": expected,
+            "stale_after_min": lim, "stale": bool(expected and lim and live and gap_min >= lim)}
 
 
 def _threads_line() -> List[str]:
