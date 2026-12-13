@@ -75,3 +75,13 @@
 `coupang-inventory --account gogane|woojoo --output <새 파일>`은 공식 페이징 API를 끝까지 조회한 뒤 상품 상세의 옵션 ID와 판매자 관리코드를 연결한다. 반환 파일에는 listings와 held를 함께 보존한다. 페이지 오류·순환·중복 상품/옵션은 전체 실행 실패, 개별 상세 오류나 미발급 옵션은 held로 기록한다. held가 남은 스냅샷을 link/detail/plan에 넣으면 거부한다. 목록 완주는 거래 시점 일관성을 보장하지 않으며 가격 계산 전 새 상세 조회와 쿠폰 증거가 여전히 필요하다. 자동 원본 옵션 추정이나 가격/재고 전송은 하지 않는다.
 
 계약 출처: https://developers.coupang.com/ko/api/products/product-list-paging-query (공식 이전 문서의 응답 nextToken 빈 문자열 종료 계약도 대조). 운영 계정 전체 조회 실증은 아직 미완료.
+
+## ESM 가격 파일 준비
+
+`scripts/esm_price_export.py --template <공식 기존가격양식.xlsx> --plans <선별한 가격계획 배열.json> --audits <사이트 확인증거.json> --output <새파일.xlsx>`는 파일만 작성한다. 업로드·운영 반영 기능은 아니다.
+
+실제 확보한 기존 수정 양식의 SHA256을 대조한다. 1~5행을 보존하고 B6부터 사이트 상품번호, C6부터 가격을 기록한다. 신규등록 양식·변경된 미확인 양식은 거부한다. 한 계정/한 사이트별 최대 500개, 기존 파일 덮어쓰기 금지. 계획 변조·시간 만료·중복·현재 가격 불일치·할인 미확인은 중단한다.
+
+`audits`는 plan key별 `{market, account, site_product_id, id_kind: "site_product_id", seller_code, sale_price, observed_at, seller_discount_active: false, evidence}`이다. 사이트에서 실제 확인한 증거만 넣는다. 마스터 번호를 사이트 번호로 추측하지 않는다. 활성 할인 상품의 역산은 미지원이다. 이 증거는 운영자 입력이며 ESM API 자동 검증은 아니다. 실제 업로드 직전 재조회와 업로드 후 반영 확인은 여전히 별도 필수다.
+
+로컬 검사: 관련 unittest 77개 통과. 보존한 실제 양식에 격리된 시험값을 넣어 첫 5행과 출력 열을 대조했고 시험 출력은 폐기했다. 실제 상품 파일 작성·업로드 실증은 아직 없다.
