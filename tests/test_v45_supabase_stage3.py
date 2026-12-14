@@ -84,3 +84,19 @@ def test_fallback_contract_source():
     assert "_order_backend()" in src and ".upsert_rows(" in src and ".all_row_dicts()" in src
     sch = Path("src/db/schema_stage3.sql").read_text(encoding="utf-8")
     assert "CREATE TABLE IF NOT EXISTS orders" in sch and "uq_orders_key" in sch
+
+
+def test_sync_preserves_operator_fields_and_owner(adapter):
+    a, pg = adapter
+    a.bulk_upsert([_order('KEEP', 'coupang', 'paid')])
+    with pg.tx() as cur:
+        cur.execute("UPDATE orders SET notes=%s, source_url=%s, pcc=%s, landed_cost_krw=%s, user_id=%s WHERE order_id=%s",
+                    ('[소싱완료] operator note', 'https://example.com/original', 'TEST-PCC', '7000', 'owner-test', 'KEEP'))
+    a.bulk_upsert([_order('KEEP', 'coupang', 'shipped', total='12000')])
+    pg.reset_state()
+    row = a.find_row('KEEP', 'coupang')
+    assert row['status'] == 'shipped' and row['total_krw'] == '12000'
+    assert row['notes'] == '[소싱완료] operator note'
+    assert row['source_url'] == 'https://example.com/original'
+    assert row['pcc'] == 'TEST-PCC' and row['landed_cost_krw'] == '7000'
+    assert row['user_id'] == 'owner-test'
