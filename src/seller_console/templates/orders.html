@@ -145,7 +145,7 @@
               <span class="pc-badge pc-badge-muted">{{ _mp_label.get(o.marketplace, o.marketplace) }}</span>
             </td>
             <td class="cardcell-title"><small class="font-monospace">{{ o.order_id }}</small></td>
-            <td data-label="주문일시"><small>{{ (o.placed_at or '')[:16] }}</small></td>
+            <td data-label="주문일시"><small>{{ o.placed_at|kst }}</small></td>
             <td data-label="상품">
               {% if o["items"] %}
                 <small>{{ o["items"][0]["title"][:20] }}{% if o["items"][0]["title"]|length > 20 %}…{% endif %}</small>
