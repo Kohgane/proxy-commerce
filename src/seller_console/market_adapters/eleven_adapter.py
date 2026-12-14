@@ -191,11 +191,11 @@ class ElevenAdapter(MarketAdapter):
 
         if not _api_active():
             logger.warning("11번가 API 키 미설정 — 빈 목록 반환")
-            return []
+            raise RuntimeError("11번가 주문 조회를 완료하지 못했습니다. 설정과 연결 상태를 확인하세요.") from None
 
         if _dry_run():
             logger.info("ADAPTER_DRY_RUN=1 — 11번가 fetch_orders_unified dry-run")
-            return []
+            raise RuntimeError("11번가 주문 조회를 완료하지 못했습니다. 설정과 연결 상태를 확인하세요.") from None
 
         since_dt = since or datetime.utcnow() - timedelta(days=7)
         since_str = since_dt.strftime("%Y%m%d")
@@ -216,7 +216,7 @@ class ElevenAdapter(MarketAdapter):
             raw_xml = resp.text
         except Exception as exc:
             logger.warning("11번가 fetch_orders_unified 실패: %s", exc)
-            return []
+            raise RuntimeError("11번가 주문 조회를 완료하지 못했습니다. 설정과 연결 상태를 확인하세요.") from None
 
         return self._parse_orders_xml(raw_xml)
 
@@ -290,9 +290,9 @@ class ElevenAdapter(MarketAdapter):
                     ))
                 except Exception as exc:
                     logger.warning("11번가 단건 주문 파싱 실패: %s", exc)
-                    continue
+                    raise RuntimeError("11번가 주문 응답이 잘못되어 저장하지 않았습니다.") from None
         except ElementTree.ParseError as exc:
-            logger.warning("11번가 주문 XML 파싱 실패: %s", exc)
+            raise RuntimeError("11번가 주문 XML 응답을 읽을 수 없습니다.") from None
         return results
 
     def fetch_orders(self) -> list:

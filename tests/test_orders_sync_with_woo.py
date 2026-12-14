@@ -117,13 +117,15 @@ class TestWooCommerceOrdersFetch:
         for k in ("WC_KEY", "WC_SECRET", "WC_URL", "WOO_CK", "WOO_CS", "WOO_BASE_URL"):
             monkeypatch.delenv(k, raising=False)
         from src.seller_console.market_adapters.woocommerce_adapter import WooCommerceAdapter
-        assert WooCommerceAdapter().fetch_orders_unified() == []
+        with pytest.raises(RuntimeError):
+            WooCommerceAdapter().fetch_orders_unified()
 
     def test_fetch_orders_dry_run(self, mock_wc_env, monkeypatch):
         """ADAPTER_DRY_RUN=1 시 빈 리스트."""
         monkeypatch.setenv("ADAPTER_DRY_RUN", "1")
         from src.seller_console.market_adapters.woocommerce_adapter import WooCommerceAdapter
-        assert WooCommerceAdapter().fetch_orders_unified() == []
+        with pytest.raises(RuntimeError):
+            WooCommerceAdapter().fetch_orders_unified()
 
     def test_order_status_mapping(self, mock_wc_env):
         """WooCommerce 주문 상태 매핑 확인."""

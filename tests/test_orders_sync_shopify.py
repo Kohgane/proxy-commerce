@@ -108,12 +108,14 @@ class TestShopifyOrdersFetch:
                   "SHOPIFY_AUTO_TOKEN", "SHOPIFY_ACCESS_TOKEN", "SHOPIFY_ADMIN_TOKEN"):
             monkeypatch.delenv(k, raising=False)
         from src.seller_console.market_adapters.shopify_adapter import ShopifyAdapter
-        assert ShopifyAdapter().fetch_orders_unified() == []
+        with pytest.raises(RuntimeError):
+            ShopifyAdapter().fetch_orders_unified()
 
     def test_fetch_orders_dry_run(self, configured, monkeypatch):
         monkeypatch.setenv("ADAPTER_DRY_RUN", "1")
         from src.seller_console.market_adapters.shopify_adapter import ShopifyAdapter
-        assert ShopifyAdapter().fetch_orders_unified() == []
+        with pytest.raises(RuntimeError):
+            ShopifyAdapter().fetch_orders_unified()
 
     def test_fetch_orders_graphql_error_returns_empty(self, configured):
         from src.seller_console.market_adapters.shopify_adapter import ShopifyAdapter
@@ -121,7 +123,8 @@ class TestShopifyOrdersFetch:
         with patch.object(adapter, "_market") as m:
             m.return_value.is_configured.return_value = True
             m.return_value.graphql.return_value = _resp(200, {"errors": [{"message": "access denied"}]})
-            assert adapter.fetch_orders_unified() == []
+            with pytest.raises(RuntimeError):
+                adapter.fetch_orders_unified()
 
     def test_status_mapping(self):
         from src.seller_console.market_adapters.shopify_adapter import ShopifyAdapter

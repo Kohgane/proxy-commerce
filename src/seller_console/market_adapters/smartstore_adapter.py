@@ -295,15 +295,15 @@ class SmartStoreAdapter(MarketAdapter):
 
         if not _api_active():
             logger.warning("스마트스토어 API 키 미설정 — 빈 목록 반환")
-            return []
+            raise RuntimeError("스마트스토어 주문 조회를 완료하지 못했습니다. 설정과 연결 상태를 확인하세요.") from None
 
         if _dry_run():
             logger.info("ADAPTER_DRY_RUN=1 — 스마트스토어 fetch_orders_unified dry-run")
-            return []
+            raise RuntimeError("스마트스토어 주문 조회를 완료하지 못했습니다. 설정과 연결 상태를 확인하세요.") from None
 
         token = _get_access_token()
         if not token:
-            return []
+            raise RuntimeError("스마트스토어 주문 조회를 완료하지 못했습니다. 설정과 연결 상태를 확인하세요.") from None
 
         since_str = (since or datetime.utcnow() - timedelta(days=7)).strftime("%Y-%m-%dT%H:%M:%S")
 
@@ -315,10 +315,13 @@ class SmartStoreAdapter(MarketAdapter):
                 timeout=10, market="smartstore",
             )
             resp.raise_for_status()
-            raw_orders = resp.json().get("data", {}).get("contents", [])
+            doc = resp.json()
+            raw_orders = doc["data"]["contents"]
+            if not isinstance(raw_orders, list):
+                raise ValueError("invalid_orders_response")
         except Exception as exc:
             logger.warning("스마트스토어 fetch_orders_unified 실패: %s", exc)
-            return []
+            raise RuntimeError("스마트스토어 주문 조회를 완료하지 못했습니다. 설정과 연결 상태를 확인하세요.") from None
 
         _status_map = {
             "PAYMENT_WAITING": OrderStatus.NEW,
@@ -367,7 +370,7 @@ class SmartStoreAdapter(MarketAdapter):
                 ))
             except Exception as exc:
                 logger.warning("스마트스토어 주문 정규화 실패: %s", exc)
-                continue
+                raise RuntimeError("스마트스토어 주문 응답이 잘못되어 저장하지 않았습니다.") from None
 
         return results
 
