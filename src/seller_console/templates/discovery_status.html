@@ -1,0 +1,36 @@
+{% extends "_base.html" %}
+{% block title %}상품 조회 진행 기록{% endblock %}
+{% block content %}
+<header class="ch-head mb-3 d-flex justify-content-between flex-wrap gap-2">
+  <h4 class="mb-0 fw-bold">상품 조회 진행 기록</h4>
+  <a class="btn btn-ghost btn-sm" href="{{ url_for('seller_console.discovery_status_home') }}">저장 기록 새로고침</a>
+</header>
+<p>쿠팡 계정별로 마지막 저장된 결과입니다. 작업 실행 여부와 자동 재개를 보장하지 않습니다.</p>
+<p class="small text-muted">확인 시각 {{ discovery.checked_at }} · 새로고침은 저장 기록만 읽습니다.</p>
+{% if not discovery.available %}
+<div class="alert alert-warning" role="alert">저장 기록을 읽지 못했습니다. 잠시 후 다시 확인해 주세요.</div>
+{% else %}
+<div class="row g-3">
+{% for row in discovery.rows %}
+<section class="col-12 col-lg-6" aria-label="{{ row.label }} 조회 기록">
+  <div class="op-card h-100">
+    <div class="op-card-head"><strong>{{ row.label }}</strong><span class="ms-auto">{{ row.state }}</span></div>
+    <div class="op-card-body">
+      <dl class="row mb-0">
+        {% for title, value in [('저장된 상품 목록', row.parent_count), ('옵션 조회한 상품', row.processed),
+                                ('확인한 옵션', row.options), ('식별 정보 보류 상품', row.held), ('아직 조회하지 않은 상품', row.remaining)] %}
+        <dt class="col-8">{{ title }}</dt><dd class="col-4 text-end">{{ '{:,}'.format(value) if value is not none else '미확인' }}</dd>
+        {% endfor %}
+      </dl>
+      {% if row.percent is not none %}<p class="mb-2">옵션 조회 진행률 {{ row.percent }}%</p>{% endif %}
+      <p class="small mb-1">마지막 저장 {{ row.saved_at or '기록 없음' }}</p>
+      {% if row.wait_until %}<p class="small mb-0">다음 요청 가능 시각 {{ row.wait_until }}</p>{% endif %}
+    </div>
+  </div>
+</section>
+{% endfor %}
+</div>
+{% endif %}
+<p class="small text-muted mt-3">옵션 식별 조회 완료는 가격·재고 검증 완료가 아닙니다. 보류 상품과 원가·운임·환율·쿠폰 근거는 별도로 확인해야 합니다.</p>
+<a class="btn btn-ghost btn-sm" href="{{ url_for('seller_console.diagnostics_home') }}">진단으로</a>
+{% endblock %}

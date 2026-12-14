@@ -83,3 +83,37 @@ def test_discovery_page_commit_survives_disconnect_and_lock_excludes_peer():
                     pytest.fail('owner mismatch must block')
         finally:
             admin.execute(sql.SQL("DROP SCHEMA {} CASCADE").format(sql.Identifier(schema)))
+
+
+@pytest.mark.skipif(not os.getenv('DATABASE_URL_DIRECT'), reason='PostgreSQL integration lane only')
+def test_discovery_progress_reads_only_checkpoint_aggregates():
+    import json
+    import psycopg
+    from psycopg import sql
+    from src.seller_console.discovery_status import SQL, PARENT, OPTION, snapshot
+    schema = 'progress_test_' + uuid.uuid4().hex
+    with psycopg.connect(os.environ['DATABASE_URL_DIRECT'], autocommit=True) as conn:
+        conn.execute(sql.SQL('CREATE SCHEMA {}').format(sql.Identifier(schema)))
+        try:
+            conn.execute(sql.SQL('SET search_path TO {}').format(sql.Identifier(schema)))
+            conn.execute('CREATE TABLE app_state (key text PRIMARY KEY, value jsonb)')
+            parent = {'status': 'complete', 'pages': [{'rows': [{'sellerProductId': 1, 'private': 'hidden'},
+                                                             {'sellerProductId': 2}]}, {'rows': []}]}
+            option = {'status': 'ready', 'cursor': 1, 'options': 2, 'held_products': 0,
+                      'updated_at': 1800000000, 'next_request_at': 1800000060, 'in_flight': False,
+                      'vendor_id': 'private-vendor'}
+            for key, value in [(PARENT + 'gogane', parent), (OPTION + 'gogane', option),
+                               (OPTION + 'gogane:product:1', {'private': 'not returned'})]:
+                conn.execute('INSERT INTO app_state VALUES (%s,%s::jsonb)', (key, json.dumps(value)))
+            keys = [PARENT + 'gogane', OPTION + 'gogane', PARENT + 'woojoo', OPTION + 'woojoo']
+            records = dict(conn.execute(SQL, (keys,)).fetchall())
+            assert len(records) == 2
+            assert records[PARENT + 'gogane']['products'] == 2
+            assert 'private' not in json.dumps(records)
+            result = snapshot(read=lambda: records, now=1800000010)
+            assert result['rows'][0]['remaining'] == 1
+            assert result['rows'][0]['percent'] == 50.0
+            assert result['rows'][1]['state'] == '저장 기록 없음'
+            assert conn.execute('SELECT count(*) FROM app_state').fetchone()[0] == 3
+        finally:
+            conn.execute(sql.SQL('DROP SCHEMA {} CASCADE').format(sql.Identifier(schema)))
