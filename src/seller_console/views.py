@@ -19070,3 +19070,8 @@ def coupang_shipping_lookup_route():
                   or "불러오지 못했습니다.")
         return jsonify({"ok": False, "error": reason, "user_message": True, **out}), 409
     return jsonify({"ok": True, **out})
+
+
+# Read-only saved discovery progress; authorization is enforced by the route.
+from .discovery_status import register as _register_discovery_status
+_register_discovery_status(bp)
