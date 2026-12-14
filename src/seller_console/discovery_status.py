@@ -27,7 +27,11 @@ def read_saved():
     keys = [prefix + account for account, _ in ACCOUNTS for prefix in (PARENT, OPTION)]
     with pg.query() as cur:
         cur.execute(SQL, (keys,))
-        return dict(cur.fetchall())
+        records = dict(cur.fetchall())
+        from src.services.discovery_runner import COMMAND, STATE
+        cur.execute('SELECT key,value FROM app_state WHERE key = ANY(%s)', ([COMMAND, STATE],))
+        records.update(dict(cur.fetchall()))
+        return records
 
 
 def _count(value):
@@ -48,6 +52,7 @@ def snapshot(*, read=None, now=None):
         saved = (read or read_saved)()
     except Exception:
         return {'available': False, 'rows': [], 'checked_at': _stamp(now)}
+    runner = runner_summary(saved, now)
     rows = []
     for account, label in ACCOUNTS:
         row = {'label': label, 'state': '저장 기록 없음', 'parent_count': None,
@@ -90,7 +95,30 @@ def snapshot(*, read=None, now=None):
                    'processed': None, 'options': None, 'held': None, 'remaining': None,
                    'saved_at': None, 'wait_until': None, 'percent': None}
         rows.append(row)
-    return {'available': True, 'rows': rows, 'checked_at': _stamp(now)}
+    return {'available': True, 'rows': rows, 'checked_at': _stamp(now), 'runner': runner}
+
+
+def runner_summary(saved, now):
+    from src.services import discovery_runner as runner
+    command, state = saved.get(runner.COMMAND), saved.get(runner.STATE)
+    if command is None and state is None:
+        return {'label': '자동 이어하기 미설정', 'heartbeat': None, 'until': None}
+    try:
+        runner.validate(command, state)
+        label = {'running': '조회 배치 실행 기록', 'waiting': '자동 이어하기 설정됨',
+                 'paused': '운영자 일시정지', 'paused_memory': '메모리 여유 후 재개 대기',
+                 'complete': '조회 작업 완료', 'blocked': '중단 사유 확인 필요',
+                 'budget_exhausted': '설정한 실행 한도 종료'}[state['status']]
+        if not command['enabled']:
+            label = '운영자 일시정지'
+        elif now >= command['expires_at'] and state['status'] != 'complete':
+            label = '설정한 실행 기간 종료'
+        elif state['status'] not in runner.TERMINAL and now - state['heartbeat_at'] > 600:
+            label = '최근 응답 없음 · 다음 정기 점검에서 재개 확인'
+        return {'label': label, 'heartbeat': _stamp(state['heartbeat_at']),
+                'until': _stamp(command['expires_at'])}
+    except (KeyError, TypeError, ValueError, OverflowError, OSError):
+        return {'label': '자동 이어하기 기록 확인 필요', 'heartbeat': None, 'until': None}
 
 
 def register(bp):

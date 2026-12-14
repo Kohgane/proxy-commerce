@@ -224,6 +224,11 @@ def resume(key: str, kind: str = "") -> Dict:
 
 def tick() -> Dict:
     """10분 틱·부팅 — 하트비트가 멈춘 「running」 줄을 깨운다. 끝난 줄은 목록에서 뺀다."""
+    try:
+        from src.services.discovery_runner import kick as discovery_kick
+        discovery_kick()
+    except Exception as exc:
+        logger.warning("[조회 이어하기] 깨우기 실패: %s", type(exc).__name__)
     idx = dict(_st().state_get(INDEX_KEY) or {})
     for key, kind in _LEGACY.items():                              # 예전 스레드가 「running」으로 남긴 기록 — 종류를 달아 받는다
         try:

@@ -140,7 +140,10 @@ def summary(state, total):
             'observed_at': state['updated_at'], 'next_request_at': state['next_request_at']}
 
 
-def discover(up, store, *, products=50, clock=time.time, sleep=time.sleep):
+def discover(up, store, *, products=50, clock=time.time, sleep=time.sleep, interval=None):
+    interval = INTERVAL if interval is None else interval
+    if type(interval) not in (int, float) or not 2.5 <= interval <= 60:
+        raise Hold('option_interval_invalid')
     if type(products) is not int or not 1 <= products <= 100:
         raise Hold('option_budget_invalid')
     if up.account != store.account or up.vendor_id != store.vendor:
@@ -192,7 +195,7 @@ def discover(up, store, *, products=50, clock=time.time, sleep=time.sleep):
             record['digest'] = fingerprint(record)
             candidate = copy.deepcopy(state)
             candidate.update(cursor=state['cursor'] + 1, options=state['options'] + len(options),
-                             held_products=state['held_products'] + bool(reason), next_request_at=now + INTERVAL)
+                             held_products=state['held_products'] + bool(reason), next_request_at=now + interval)
             if candidate['cursor'] == len(ids):
                 candidate['status'] = 'complete'
             save(candidate, record)

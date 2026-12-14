@@ -117,3 +117,51 @@ def test_discovery_progress_reads_only_checkpoint_aggregates():
             assert conn.execute('SELECT count(*) FROM app_state').fetchone()[0] == 3
         finally:
             conn.execute(sql.SQL('DROP SCHEMA {} CASCADE').format(sql.Identifier(schema)))
+
+
+@pytest.mark.skipif(not os.getenv('DATABASE_URL_DIRECT'), reason='PostgreSQL integration lane only')
+def test_runner_lock_budget_and_pause_survive_connections():
+    import psycopg
+    from psycopg import sql
+    from src.services import discovery_runner as r
+    schema = 'runner_test_' + uuid.uuid4().hex
+    url = os.environ['DATABASE_URL_DIRECT']
+    with psycopg.connect(url, autocommit=True) as admin:
+        admin.execute(sql.SQL('CREATE SCHEMA {}').format(sql.Identifier(schema)))
+        admin.execute(sql.SQL('CREATE TABLE {}.app_state (key text PRIMARY KEY, value jsonb, updated_at timestamptz)').format(sql.Identifier(schema)))
+        def connect():
+            c = psycopg.connect(url, autocommit=True)
+            c.execute(sql.SQL('SET search_path TO {}').format(sql.Identifier(schema)))
+            return c
+        store = r.Store(connect)
+        try:
+            r.begin(service_id='srv-test', seconds=3600, max_steps=3, store=store, now=1000)
+            with pytest.raises(Hold, match='runner_campaign_already_enabled'):
+                r.begin(service_id='srv-test', store=store, now=1000)
+            with store.locked() as owner:
+                with pytest.raises(Hold, match='runner_busy'):
+                    with r.Store(connect).locked(): pass
+                command,state = store.read(owner,r.COMMAND),store.read(owner,r.STATE)
+                calls=[]
+                def one(job):
+                    # The reservation must already be visible on another connection.
+                    with connect() as observer:
+                        assert store.read(observer,r.STATE)['steps']==1
+                    calls.append(job)
+                    r.set_enabled(False,store=store)
+                    return {'status':'complete'},200
+                r.run(lambda:store.read(owner,r.COMMAND),lambda s:store.write(owner,r.STATE,s),
+                      state,one,service_id='srv-test',clock=lambda:1000)
+            command,state=store.snapshot()
+            assert command['enabled'] is False and state['status']=='paused'
+            assert state['steps']==1 and state['done']==['parents:gogane']
+            assert calls==['parents:gogane']
+            # A new owner resumes without resetting the existing budget.
+            r.set_enabled(True,store=store)
+            with store.locked() as owner:
+                state=store.read(owner,r.STATE)
+                out=r.run(lambda:store.read(owner,r.COMMAND),lambda s:store.write(owner,r.STATE,s),
+                          state,lambda j:({'status':'complete'},200),service_id='srv-test',clock=lambda:1001)
+            assert out['status']=='complete' and out['steps']==3
+        finally:
+            admin.execute(sql.SQL('DROP SCHEMA {} CASCADE').format(sql.Identifier(schema)))
