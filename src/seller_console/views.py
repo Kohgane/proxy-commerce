@@ -9632,7 +9632,12 @@ def orders_sync():
 
     try:
         results = svc.sync_all()
-        return jsonify({"ok": True, "results": results})
+        completed = bool(results) and all(
+            isinstance(value, dict) and value.get("status") == "ok"
+            for value in results.values()
+        )
+        return jsonify({"ok": completed, "results": results,
+                        "error": "" if completed else "일부 또는 전체 마켓의 동기화가 완료되지 않았습니다."})
     except Exception as exc:
         _log_order_op("error", "orders_sync", reason="internal_error", exc=exc)
         return jsonify({"ok": False, "error": "동기화 중 오류가 발생했습니다."}), 500

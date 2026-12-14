@@ -223,7 +223,7 @@ def recent_rejections(limit: int = 5, marketplace: str = "coupang", owners=None)
 
 
 def sourcing_queue(seller_ids=None) -> dict:
-    """소싱 대기 큐 — 수집 이력 요약(기존 `summary`). 오늘/전체는 그 함수가 이미 준다."""
+    """소싱 대기 큐 — 수집 이력 요약(기존 `summary`). 오늘/최근 30일 합계는 그 함수가 준다."""
     try:
         from src.seller_console import collect_history_store as store
         s = store.summary(seller_ids=seller_ids) if seller_ids else store.summary()
