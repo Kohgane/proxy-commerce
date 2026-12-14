@@ -239,7 +239,7 @@ class CoupangAdapter(MarketAdapter):
     def fetch_orders_unified(self, since=None, until=None) -> list:
         """쿠팡 주문 조회 → UnifiedOrder 목록.
 
-        API 키 미설정 시 mock 3건 반환.
+        조회를 확인하지 못하면 실패를 반환하며 가짜 주문을 만들지 않는다.
         """
         from src.seller_console.orders.models import (
             OrderLineItem,
@@ -253,61 +253,9 @@ class CoupangAdapter(MarketAdapter):
         from datetime import datetime, timedelta
 
         if not _api_active():
-            logger.warning("쿠팡 API 키 미설정 — mock 주문 3건 반환")
-            now = datetime.utcnow()
-            return [
-                UnifiedOrder(
-                    order_id="CP-MOCK-001",
-                    marketplace="coupang",
-                    status=OrderStatus.PAID,
-                    placed_at=now - timedelta(hours=2),
-                    paid_at=now - timedelta(hours=1),
-                    buyer_name_masked=mask_name("홍길동"),
-                    buyer_phone_masked=mask_phone("010-1234-5678"),
-                    buyer_address_masked=mask_address("서울시 강남구 테헤란로 123 456호"),
-                    total_krw=Decimal("39000"),
-                    shipping_fee_krw=Decimal("3000"),
-                    items=[OrderLineItem(sku="SKU-A", title="테스트 상품 A", qty=1, unit_price_krw=Decimal("36000"))],
-                    notes="mock 데이터",
-                ),
-                UnifiedOrder(
-                    order_id="CP-MOCK-002",
-                    marketplace="coupang",
-                    status=OrderStatus.PREPARING,
-                    placed_at=now - timedelta(days=1),
-                    paid_at=now - timedelta(days=1),
-                    buyer_name_masked=mask_name("김철수"),
-                    buyer_phone_masked=mask_phone("010-9876-5432"),
-                    buyer_address_masked=mask_address("경기도 성남시 분당구 판교로 1 101호"),
-                    total_krw=Decimal("78000"),
-                    shipping_fee_krw=Decimal("0"),
-                    items=[
-                        OrderLineItem(sku="SKU-B", title="테스트 상품 B", qty=2, unit_price_krw=Decimal("39000")),
-                    ],
-                    notes="mock 데이터",
-                ),
-                UnifiedOrder(
-                    order_id="CP-MOCK-003",
-                    marketplace="coupang",
-                    status=OrderStatus.SHIPPED,
-                    placed_at=now - timedelta(days=3),
-                    paid_at=now - timedelta(days=3),
-                    buyer_name_masked=mask_name("이영희"),
-                    buyer_phone_masked=mask_phone("010-5555-7777"),
-                    buyer_address_masked=mask_address("부산시 해운대구 해운대로 99 202호"),
-                    total_krw=Decimal("55000"),
-                    shipping_fee_krw=Decimal("3000"),
-                    items=[OrderLineItem(sku="SKU-C", title="테스트 상품 C", qty=1, unit_price_krw=Decimal("52000"))],
-                    courier="CJ대한통운",
-                    tracking_no="123456789012",
-                    shipped_at=now - timedelta(days=2),
-                    notes="mock 데이터",
-                ),
-            ]
-
+            raise RuntimeError("쿠팡 주문 자격증명이 설정되지 않았습니다.")
         if _dry_run():
-            logger.info("ADAPTER_DRY_RUN=1 — 쿠팡 fetch_orders_unified dry-run")
-            return []
+            raise RuntimeError("시험 모드에서는 실제 주문을 동기화하지 않습니다.")
 
         # 실 API 연동: fetch_orders() 호출 후 정규화
         from datetime import datetime as _dt
@@ -328,6 +276,8 @@ class CoupangAdapter(MarketAdapter):
         for raw in raw_orders:
             try:
                 order_id = str(raw.get("orderId", raw.get("orderSheetId", "")))
+                if not order_id or not isinstance(raw, dict):
+                    raise ValueError("missing_order_identity")
                 status_raw = str(raw.get("orderStatus", "PAYMENTWAITING")).upper()
                 _status_map = {
                     "PAYMENTWAITING": OrderStatus.NEW,
@@ -371,8 +321,7 @@ class CoupangAdapter(MarketAdapter):
                     raw=raw,
                 ))
             except Exception as exc:
-                logger.warning("쿠팡 주문 정규화 실패: %s", exc)
-                continue
+                raise RuntimeError("쿠팡 주문 응답을 확인할 수 없습니다. 저장하지 않았습니다.") from None
 
         return results
 
@@ -438,11 +387,9 @@ class CoupangAdapter(MarketAdapter):
             주문 list
         """
         if not _api_active():
-            logger.warning("쿠팡 API 키 미설정 — 주문 조회 stub")
-            return []
-
+            raise RuntimeError("쿠팡 주문 자격증명이 설정되지 않았습니다.")
         if _dry_run():
-            return []
+            raise RuntimeError("시험 모드에서는 실제 주문을 동기화하지 않습니다.")
 
         vendor_id = os.getenv("COUPANG_VENDOR_ID", "")
         url_path = f"/v2/providers/openapi/apis/api/v4/vendors/{vendor_id}/ordersheets"
@@ -456,10 +403,14 @@ class CoupangAdapter(MarketAdapter):
                 timeout=10, market="coupang",
             )
             resp.raise_for_status()
-            return resp.json().get("data", [])
-        except Exception as exc:
-            logger.warning("쿠팡 fetch_orders 실패: %s", exc)
-            return []
+            result = resp.json()
+            if (not isinstance(result, dict) or str(result.get("code")) != "200"
+                    or not isinstance(result.get("data"), list)
+                    or result.get("nextToken") not in (None, "")):
+                raise ValueError("orders_response_incomplete")
+            return result["data"]
+        except Exception:
+            raise RuntimeError("쿠팡 주문 조회가 완료되지 않았습니다. 저장하지 않았습니다.") from None
 
     def health_check(self) -> dict:
         """쿠팡 API 상태 확인."""

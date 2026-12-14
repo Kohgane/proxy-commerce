@@ -17,52 +17,39 @@ from src.seller_console.orders.models import OrderStatus, UnifiedOrder
 # ---------------------------------------------------------------------------
 
 class TestCoupangOrdersUnified:
-    def test_stub_returns_3_mock_orders(self, monkeypatch):
-        """API 키 미설정 → mock 3건 반환."""
-        monkeypatch.delenv("COUPANG_VENDOR_ID", raising=False)
-        monkeypatch.delenv("COUPANG_ACCESS_KEY", raising=False)
-        monkeypatch.delenv("COUPANG_SECRET_KEY", raising=False)
-
+    @pytest.mark.parametrize("dry_run", [False, True])
+    def test_unavailable_never_returns_fake_orders(self, monkeypatch, dry_run):
         from src.seller_console.market_adapters.coupang_adapter import CoupangAdapter
-        orders = CoupangAdapter().fetch_orders_unified()
-        assert len(orders) == 3
-        assert all(isinstance(o, UnifiedOrder) for o in orders)
-        assert all(o.marketplace == "coupang" for o in orders)
+        for name in ("COUPANG_VENDOR_ID", "COUPANG_ACCESS_KEY", "COUPANG_SECRET_KEY"):
+            monkeypatch.setenv(name, "test" if dry_run else "")
+        monkeypatch.setenv("ADAPTER_DRY_RUN", "1" if dry_run else "0")
+        with patch("src.seller_console.market_adapters.coupang_adapter.relay_request") as request:
+            with pytest.raises(RuntimeError):
+                CoupangAdapter().fetch_orders_unified()
+            request.assert_not_called()
 
-    def test_stub_orders_have_realistic_statuses(self, monkeypatch):
-        """mock 주문 상태 확인."""
-        monkeypatch.delenv("COUPANG_VENDOR_ID", raising=False)
-        monkeypatch.delenv("COUPANG_ACCESS_KEY", raising=False)
-        monkeypatch.delenv("COUPANG_SECRET_KEY", raising=False)
-
+    @pytest.mark.parametrize("response", [None, {"code": 500, "data": []},
+        {"code": 200}, {"code": 200, "data": [], "nextToken": "more"}])
+    def test_incomplete_response_is_not_empty_success(self, monkeypatch, response):
         from src.seller_console.market_adapters.coupang_adapter import CoupangAdapter
-        orders = CoupangAdapter().fetch_orders_unified()
-        statuses = {o.status for o in orders}
-        assert statuses & {OrderStatus.PAID, OrderStatus.PREPARING, OrderStatus.SHIPPED}
+        for name in ("COUPANG_VENDOR_ID", "COUPANG_ACCESS_KEY", "COUPANG_SECRET_KEY"):
+            monkeypatch.setenv(name, "test")
+        monkeypatch.setenv("ADAPTER_DRY_RUN", "0")
+        with patch("src.seller_console.market_adapters.coupang_adapter.relay_request") as request:
+            request.return_value.json.return_value = response
+            with pytest.raises(RuntimeError, match="완료되지"):
+                CoupangAdapter().fetch_orders_unified()
+            assert request.call_count == 1
 
-    def test_stub_orders_have_masked_info(self, monkeypatch):
-        """mock 주문 개인정보 마스킹 확인."""
-        monkeypatch.delenv("COUPANG_VENDOR_ID", raising=False)
-        monkeypatch.delenv("COUPANG_ACCESS_KEY", raising=False)
-        monkeypatch.delenv("COUPANG_SECRET_KEY", raising=False)
-
+    def test_transport_failure_is_redacted(self, monkeypatch):
         from src.seller_console.market_adapters.coupang_adapter import CoupangAdapter
-        orders = CoupangAdapter().fetch_orders_unified()
-        for o in orders:
-            if o.buyer_name_masked:
-                assert "*" in o.buyer_name_masked
-
-    def test_dry_run_returns_empty(self, monkeypatch):
-        """ADAPTER_DRY_RUN=1 → 빈 목록 반환."""
-        monkeypatch.setenv("COUPANG_VENDOR_ID", "V001")
-        monkeypatch.setenv("COUPANG_ACCESS_KEY", "AK001")
-        monkeypatch.setenv("COUPANG_SECRET_KEY", "SK001")
-        monkeypatch.setenv("ADAPTER_DRY_RUN", "1")
-
-        from src.seller_console.market_adapters.coupang_adapter import CoupangAdapter
-        orders = CoupangAdapter().fetch_orders_unified()
-        assert orders == []
-        monkeypatch.delenv("ADAPTER_DRY_RUN", raising=False)
+        for name in ("COUPANG_VENDOR_ID", "COUPANG_ACCESS_KEY", "COUPANG_SECRET_KEY"):
+            monkeypatch.setenv(name, "test")
+        monkeypatch.setenv("ADAPTER_DRY_RUN", "0")
+        with patch("src.seller_console.market_adapters.coupang_adapter.relay_request", side_effect=RuntimeError("signed-secret")):
+            with pytest.raises(RuntimeError) as error:
+                CoupangAdapter().fetch_orders_unified()
+            assert "signed-secret" not in str(error.value)
 
     def test_update_tracking_dry_run(self, monkeypatch):
         """ADAPTER_DRY_RUN=1 → 전송 없이 ok (API 미호출).

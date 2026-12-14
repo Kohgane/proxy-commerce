@@ -43,9 +43,9 @@ class TestOrderSyncServiceSyncAll:
         results = svc.sync_all()
         assert isinstance(results, dict)
         assert "coupang" in results
-        # 쿠팡은 API 키 없으므로 mock 3건 반환 → ok
-        assert results["coupang"]["status"] == "ok"
-        assert results["coupang"]["fetched"] == 3
+        # 키가 없으면 가짜 주문을 저장하지 않고 실패를 표시한다.
+        assert results["coupang"]["status"] == "fail"
+        assert "fetched" not in results["coupang"]
 
     def test_sync_all_partial_failure(self, monkeypatch):
         """sync_all: 한 마켓 실패해도 다른 마켓은 계속."""
@@ -64,8 +64,7 @@ class TestOrderSyncServiceSyncAll:
         results = svc.sync_all()
         assert results["smartstore"]["status"] == "fail"
         assert "error" in results["smartstore"]
-        # 쿠팡은 여전히 동작
-        assert results["coupang"]["status"] == "ok"
+        assert results["coupang"]["status"] == "fail"
 
     def test_sync_one_unknown_marketplace(self, monkeypatch):
         """sync_one: 알 수 없는 마켓 → fail."""

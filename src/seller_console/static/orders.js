@@ -401,15 +401,17 @@ async function syncNow() {
       headers: { "Content-Type": "application/json" },
     });
     const data = await resp.json();
-    if (data.ok) {
-      const counts = Object.entries(data.results || {})
-        .map(([k, v]) => `${k}: ${v.fetched ?? "?"}건`)
-        .join(", ");
-      showToast(`동기화 완료 — ${counts || "0건"}`);
-      setTimeout(refreshOrders, 1500);
+    const results = Object.entries(data.results || {});
+    const completed = results.filter(([, value]) => value && value.status === "ok");
+    const failed = results.filter(([, value]) => !value || value.status !== "ok");
+    const counts = completed.map(([name, value]) => `${name}: ${value.fetched ?? "?"}건`).join(", ");
+    if (data.ok && results.length > 0 && failed.length === 0) {
+      showToast(`동기화 완료 — ${counts}`);
     } else {
-      showToast("동기화 실패: " + (data.error || "알 수 없는 오류"), "danger");
+      const details = failed.map(([name, value]) => `${name}: ${value?.error || "확인 실패"}`).join(", ");
+      showToast(`동기화 미완료 — ${details || data.error || "결과를 확인할 수 없습니다"}${counts ? ` / 완료: ${counts}` : ""}`, "danger");
     }
+    if (completed.length > 0) setTimeout(refreshOrders, 1500);
   } catch (e) {
     showToast("동기화 요청 실패: " + e.message, "danger");
   } finally {
