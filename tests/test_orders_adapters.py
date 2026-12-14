@@ -107,8 +107,8 @@ class TestSmartStoreOrdersUnified:
         monkeypatch.delenv("NAVER_COMMERCE_CLIENT_SECRET", raising=False)
 
         from src.seller_console.market_adapters.smartstore_adapter import SmartStoreAdapter
-        orders = SmartStoreAdapter().fetch_orders_unified()
-        assert orders == []
+        with pytest.raises(RuntimeError):
+            SmartStoreAdapter().fetch_orders_unified()
 
     def test_dry_run_returns_empty(self, monkeypatch):
         monkeypatch.setenv("NAVER_COMMERCE_CLIENT_ID", "NAVER_ID")
@@ -116,8 +116,8 @@ class TestSmartStoreOrdersUnified:
         monkeypatch.setenv("ADAPTER_DRY_RUN", "1")
 
         from src.seller_console.market_adapters.smartstore_adapter import SmartStoreAdapter
-        orders = SmartStoreAdapter().fetch_orders_unified()
-        assert orders == []
+        with pytest.raises(RuntimeError):
+            SmartStoreAdapter().fetch_orders_unified()
         monkeypatch.delenv("ADAPTER_DRY_RUN", raising=False)
 
     def test_backward_compat_fetch_orders(self, monkeypatch):
@@ -126,8 +126,8 @@ class TestSmartStoreOrdersUnified:
         monkeypatch.delenv("NAVER_COMMERCE_CLIENT_SECRET", raising=False)
 
         from src.seller_console.market_adapters.smartstore_adapter import SmartStoreAdapter
-        result = SmartStoreAdapter().fetch_orders()
-        assert isinstance(result, list)
+        with pytest.raises(RuntimeError):
+            SmartStoreAdapter().fetch_orders()
 
     def test_update_tracking_dry_run(self, monkeypatch):
         monkeypatch.setenv("NAVER_COMMERCE_CLIENT_ID", "NAVER_ID")
@@ -170,24 +170,24 @@ class TestElevenOrdersUnified:
         monkeypatch.delenv("ELEVENST_API_KEY", raising=False)
 
         from src.seller_console.market_adapters.eleven_adapter import ElevenAdapter
-        orders = ElevenAdapter().fetch_orders_unified()
-        assert orders == []
+        with pytest.raises(RuntimeError):
+            ElevenAdapter().fetch_orders_unified()
 
     def test_dry_run_returns_empty(self, monkeypatch):
         monkeypatch.setenv("ELEVENST_API_KEY", "ELEVEN_KEY")
         monkeypatch.setenv("ADAPTER_DRY_RUN", "1")
 
         from src.seller_console.market_adapters.eleven_adapter import ElevenAdapter
-        orders = ElevenAdapter().fetch_orders_unified()
-        assert orders == []
+        with pytest.raises(RuntimeError):
+            ElevenAdapter().fetch_orders_unified()
         monkeypatch.delenv("ADAPTER_DRY_RUN", raising=False)
 
     def test_backward_compat_fetch_orders(self, monkeypatch):
         monkeypatch.delenv("ELEVENST_API_KEY", raising=False)
 
         from src.seller_console.market_adapters.eleven_adapter import ElevenAdapter
-        result = ElevenAdapter().fetch_orders()
-        assert isinstance(result, list)
+        with pytest.raises(RuntimeError):
+            ElevenAdapter().fetch_orders()
 
     def test_parse_orders_xml(self):
         """XML 파싱 → UnifiedOrder 목록."""

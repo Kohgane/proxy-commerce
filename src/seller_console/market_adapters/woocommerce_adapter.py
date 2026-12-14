@@ -228,11 +228,11 @@ class WooCommerceAdapter(MarketAdapter):
         """
         if not _api_active():
             logger.warning("WooCommerce API 키 미설정 — fetch_orders stub")
-            return []
+            raise RuntimeError("WooCommerce 주문 조회를 완료하지 못했습니다. 설정과 연결 상태를 확인하세요.") from None
 
         if _dry_run():
             logger.info("ADAPTER_DRY_RUN=1 — WooCommerce fetch_orders dry-run")
-            return []
+            raise RuntimeError("WooCommerce 주문 조회를 완료하지 못했습니다. 설정과 연결 상태를 확인하세요.") from None
 
         try:
             import requests
@@ -242,6 +242,8 @@ class WooCommerceAdapter(MarketAdapter):
             if since:
                 params["after"] = since.isoformat()
             while True:
+                if page > 100:
+                    raise ValueError("order_page_budget_exhausted")
                 params["page"] = page
                 resp = requests.get(
                     f"{_api_url()}/orders",
@@ -252,6 +254,8 @@ class WooCommerceAdapter(MarketAdapter):
                 )
                 resp.raise_for_status()
                 batch = resp.json()
+                if not isinstance(batch, list):
+                    raise ValueError("invalid_orders_response")
                 if not batch:
                     break
                 for woo in batch:
@@ -262,7 +266,7 @@ class WooCommerceAdapter(MarketAdapter):
             return orders
         except Exception as exc:
             logger.warning("WooCommerce fetch_orders 실패: %s", exc)
-            return []
+            raise RuntimeError("WooCommerce 주문 조회를 완료하지 못했습니다. 설정과 연결 상태를 확인하세요.") from None
 
     def fetch_orders_unified(self, since=None, until=None) -> list:
         """OrderSyncService 호환 메서드 — fetch_orders() 위임."""
