@@ -1,7 +1,7 @@
 """src/seller_console/market_adapters/coupang_adapter.py — 쿠팡 윙 어댑터 (Phase 128).
 
 실 API 연동: 쿠팡 윙 OpenAPI HMAC-SHA256 서명.
-환경변수 미설정 시 stub 모드 자동 폴백.
+상품 기능은 stub 상태를 반환하며, 주문은 자격 누락 시 명시적으로 실패합니다.
 ADAPTER_DRY_RUN=1 시 실 API 호출 없이 dry-run 응답 반환.
 
 환경변수:
@@ -237,93 +237,13 @@ class CoupangAdapter(MarketAdapter):
         return None
 
     def fetch_orders_unified(self, since=None, until=None) -> list:
-        """쿠팡 주문 조회 → UnifiedOrder 목록.
-
-        조회를 확인하지 못하면 실패를 반환하며 가짜 주문을 만들지 않는다.
-        """
-        from src.seller_console.orders.models import (
-            OrderLineItem,
-            OrderStatus,
-            UnifiedOrder,
-            mask_address,
-            mask_name,
-            mask_phone,
-        )
-        from decimal import Decimal
-        from datetime import datetime, timedelta
-
-        if not _api_active():
-            raise RuntimeError("쿠팡 주문 자격증명이 설정되지 않았습니다.")
-        if _dry_run():
-            raise RuntimeError("시험 모드에서는 실제 주문을 동기화하지 않습니다.")
-
-        # 실 API 연동: fetch_orders() 호출 후 정규화
-        from datetime import datetime as _dt
-        since_str = since.strftime("%Y-%m-%dT%H:%M:%S") if since else "2024-01-01T00:00:00"
-        raw_orders = self.fetch_orders(created_at_from=since_str)
-
-        from src.seller_console.orders.models import (
-            OrderLineItem,
-            OrderStatus,
-            UnifiedOrder,
-            mask_address,
-            mask_name,
-            mask_phone,
-        )
-        from decimal import Decimal
-
-        results = []
-        for raw in raw_orders:
-            try:
-                order_id = str(raw.get("orderId", raw.get("orderSheetId", "")))
-                if not order_id or not isinstance(raw, dict):
-                    raise ValueError("missing_order_identity")
-                status_raw = str(raw.get("orderStatus", "PAYMENTWAITING")).upper()
-                _status_map = {
-                    "PAYMENTWAITING": OrderStatus.NEW,
-                    "PAYMENT_DONE": OrderStatus.PAID,
-                    "INSTRUCT": OrderStatus.PREPARING,
-                    "ACCEPT": OrderStatus.PREPARING,
-                    "IN_TRANSIT": OrderStatus.SHIPPED,
-                    "DELIVERED": OrderStatus.DELIVERED,
-                    "CANCEL_DONE": OrderStatus.CANCELED,
-                    "RETURN_DONE": OrderStatus.RETURNED,
-                }
-                status = _status_map.get(status_raw, OrderStatus.NEW)
-                placed_str = raw.get("orderedAt") or raw.get("orderDate") or ""
-                placed_at = None
-                if placed_str:
-                    try:
-                        placed_at = datetime.strptime(placed_str[:19], "%Y-%m-%dT%H:%M:%S")
-                    except Exception:
-                        placed_at = datetime.utcnow()
-                placed_at = placed_at or datetime.utcnow()
-
-                items = []
-                for item in raw.get("orderItems", raw.get("items", [])):
-                    items.append(OrderLineItem(
-                        sku=str(item.get("sellerProductItemCode", item.get("sku", ""))),
-                        title=str(item.get("productName", item.get("itemName", ""))),
-                        qty=int(item.get("shippingCount", item.get("qty", 1))),
-                        unit_price_krw=Decimal(str(item.get("unitPrice", item.get("salePrice", 0)))),
-                    ))
-
-                results.append(UnifiedOrder(
-                    order_id=order_id,
-                    marketplace="coupang",
-                    status=status,
-                    placed_at=placed_at,
-                    total_krw=Decimal(str(raw.get("totalPrice", 0))),
-                    shipping_fee_krw=Decimal(str(raw.get("deliveryPrice", 0))),
-                    items=items,
-                    courier=raw.get("deliveryCompanyCode"),
-                    tracking_no=raw.get("invoiceNumber"),
-                    raw=raw,
-                ))
-            except Exception as exc:
-                raise RuntimeError("쿠팡 주문 응답을 확인할 수 없습니다. 저장하지 않았습니다.") from None
-
-        return results
+        """Primary-account v5 orders; invalid rows abort before any local upsert."""
+        from src.seller_console.orders.coupang_reader import normalize
+        rows = self.fetch_orders(created_at_from=since, created_at_to=until)
+        try:
+            return [normalize(row) for row in rows]
+        except Exception:
+            raise RuntimeError("쿠팡 주문 응답을 확인할 수 없습니다. 저장하지 않았습니다.") from None
 
     def update_tracking(self, order_id: str, shipment_box_id: str = None, courier: str = "", tracking_no: str = "") -> dict:
         """쿠팡 운송장 등록 — `{ok, http_status, body, error}` (F45).
@@ -377,38 +297,24 @@ class CoupangAdapter(MarketAdapter):
             return {"ok": False, "http_status": None, "body": str(exc)[:300],
                     "error": f"쿠팡 호출 중 오류: {type(exc).__name__}"}
 
-    def fetch_orders(self, created_at_from: Optional[str] = None) -> list:
-        """쿠팡 주문 조회.
+    def _order_request(self, method, path, params=None, payload=None):
+        query = urlencode(params or {})
+        resp = relay_request(method, f"{_BASE_URL}{path}",
+            headers=_hmac_sign(method, path, query), params=params, json=payload,
+            timeout=20, market="coupang", key=os.getenv("COUPANG_VENDOR_ID", ""), retries=0)
+        resp.raise_for_status()
+        return resp.json()
 
-        Args:
-            created_at_from: 조회 시작 시각 (ISO8601)
-
-        Returns:
-            주문 list
-        """
+    def fetch_orders(self, created_at_from=None, created_at_to=None) -> list:
+        """Read all six v5 states and pages within a bounded, explicit time window."""
         if not _api_active():
             raise RuntimeError("쿠팡 주문 자격증명이 설정되지 않았습니다.")
         if _dry_run():
             raise RuntimeError("시험 모드에서는 실제 주문을 동기화하지 않습니다.")
-
-        vendor_id = os.getenv("COUPANG_VENDOR_ID", "")
-        url_path = f"/v2/providers/openapi/apis/api/v4/vendors/{vendor_id}/ordersheets"
+        from src.seller_console.orders.coupang_reader import fetch
         try:
-            import requests
-            params = {"createdAtFrom": created_at_from or "2024-01-01T00:00:00"} if created_at_from else {}
-            headers = _hmac_sign("GET", url_path, urlencode(params) if params else "")
-            resp = relay_request("GET", f"{_BASE_URL}{url_path}",
-                headers=headers,
-                params=params,
-                timeout=10, market="coupang",
-            )
-            resp.raise_for_status()
-            result = resp.json()
-            if (not isinstance(result, dict) or str(result.get("code")) != "200"
-                    or not isinstance(result.get("data"), list)
-                    or result.get("nextToken") not in (None, "")):
-                raise ValueError("orders_response_incomplete")
-            return result["data"]
+            return fetch(self._order_request, os.environ["COUPANG_VENDOR_ID"],
+                         since=created_at_from, until=created_at_to)
         except Exception:
             raise RuntimeError("쿠팡 주문 조회가 완료되지 않았습니다. 저장하지 않았습니다.") from None
 
