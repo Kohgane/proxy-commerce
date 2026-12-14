@@ -130,12 +130,9 @@ def _action_morning_briefing(ns):
     # 5. 텔레그램 발송
     import os
     if os.getenv('TELEGRAM_ENABLED', '1') == '1':
-        try:
-            from ..utils.telegram import send_tele
-            send_tele(message)
-            logger.info("Morning briefing sent via Telegram")
-        except Exception as exc:
-            logger.warning("Telegram send failed: %s", exc)
+        from ..utils.telegram_receipt import send_checked
+        receipt = send_checked(message)
+        print(json.dumps({'telegram_delivery': receipt}))
 
     print(message)
 
