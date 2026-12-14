@@ -281,98 +281,18 @@ class SmartStoreAdapter(MarketAdapter):
         return None
 
     def fetch_orders_unified(self, since=None, until=None) -> list:
-        """스마트스토어 주문 조회 → UnifiedOrder 목록."""
-        from src.seller_console.orders.models import (
-            OrderLineItem,
-            OrderStatus,
-            UnifiedOrder,
-            mask_address,
-            mask_name,
-            mask_phone,
-        )
-        from decimal import Decimal
-        from datetime import datetime, timedelta
-
-        if not _api_active():
-            logger.warning("스마트스토어 API 키 미설정 — 빈 목록 반환")
-            raise RuntimeError("스마트스토어 주문 조회를 완료하지 못했습니다. 설정과 연결 상태를 확인하세요.") from None
-
-        if _dry_run():
-            logger.info("ADAPTER_DRY_RUN=1 — 스마트스토어 fetch_orders_unified dry-run")
-            raise RuntimeError("스마트스토어 주문 조회를 완료하지 못했습니다. 설정과 연결 상태를 확인하세요.") from None
-
-        token = _get_access_token()
-        if not token:
-            raise RuntimeError("스마트스토어 주문 조회를 완료하지 못했습니다. 설정과 연결 상태를 확인하세요.") from None
-
-        since_str = (since or datetime.utcnow() - timedelta(days=7)).strftime("%Y-%m-%dT%H:%M:%S")
-
+        """Read all requested daily windows before allowing any order save."""
+        from src.seller_console.smartstore_orders import fetch
         try:
-            import requests
-            resp = relay_request("GET", f"{_NAVER_BASE_URL}/external/v1/pay-order/seller/orders",
-                headers={"Authorization": f"Bearer {token}"},
-                params={"lastChangedFrom": since_str, "lastChangedType": "PAYED"},
-                timeout=10, market="smartstore",
-            )
-            resp.raise_for_status()
-            doc = resp.json()
-            raw_orders = doc["data"]["contents"]
-            if not isinstance(raw_orders, list):
-                raise ValueError("invalid_orders_response")
+            if not _api_active() or _dry_run():
+                raise ValueError("orders_not_configured")
+            token = _get_access_token()
+            if not token:
+                raise ValueError("orders_token_unavailable")
+            return fetch(relay_request, _NAVER_BASE_URL, token, since, until)
         except Exception as exc:
-            logger.warning("스마트스토어 fetch_orders_unified 실패: %s", exc)
-            raise RuntimeError("스마트스토어 주문 조회를 완료하지 못했습니다. 설정과 연결 상태를 확인하세요.") from None
-
-        _status_map = {
-            "PAYMENT_WAITING": OrderStatus.NEW,
-            "PAYED": OrderStatus.PAID,
-            "DELIVERING": OrderStatus.SHIPPED,
-            "DELIVERED": OrderStatus.DELIVERED,
-            "CANCELED": OrderStatus.CANCELED,
-            "RETURNED": OrderStatus.RETURNED,
-            "EXCHANGED": OrderStatus.EXCHANGED,
-        }
-
-        results = []
-        for raw in raw_orders:
-            try:
-                order_id = str(raw.get("orderNo", ""))
-                status = _status_map.get(str(raw.get("paymentStatus", "PAYED")), OrderStatus.PAID)
-                placed_str = raw.get("orderDate") or raw.get("paymentDate") or ""
-                try:
-                    placed_at = datetime.strptime(placed_str[:19], "%Y-%m-%dT%H:%M:%S")
-                except Exception:
-                    placed_at = datetime.utcnow()
-
-                items = []
-                for prod in raw.get("productOrderList", []):
-                    items.append(OrderLineItem(
-                        sku=str(prod.get("productId", "")),
-                        title=str(prod.get("productName", "")),
-                        qty=int(prod.get("quantity", 1)),
-                        unit_price_krw=Decimal(str(prod.get("unitPrice", 0))),
-                    ))
-
-                orderer = raw.get("orderer", {})
-                delivery = raw.get("deliveryAddress", {})
-                results.append(UnifiedOrder(
-                    order_id=order_id,
-                    marketplace="smartstore",
-                    status=status,
-                    placed_at=placed_at,
-                    buyer_name_masked=mask_name(orderer.get("name", "")),
-                    buyer_phone_masked=mask_phone(orderer.get("tel", "")),
-                    buyer_address_masked=mask_address(delivery.get("addressDetail", "")),
-                    total_krw=Decimal(str(raw.get("totalPaymentAmount", 0))),
-                    shipping_fee_krw=Decimal(str(raw.get("deliveryFeeAmount", 0))),
-                    items=items,
-                    raw=raw,
-                ))
-            except Exception as exc:
-                logger.warning("스마트스토어 주문 정규화 실패: %s", exc)
-                raise RuntimeError("스마트스토어 주문 응답이 잘못되어 저장하지 않았습니다.") from None
-
-        return results
+            logger.warning("스마트스토어 주문 조회 실패: %s", type(exc).__name__)
+            raise RuntimeError("스마트스토어 주문 조회가 완료되지 않아 저장하지 않았습니다. 설정과 연결 상태를 확인하세요.") from None
 
     def fetch_orders(self) -> list:
         """스마트스토어 주문 조회 (하위 호환)."""
