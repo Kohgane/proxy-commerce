@@ -8,7 +8,7 @@
 <p>쿠팡 계정별로 마지막 저장된 결과입니다. 작업 실행 여부와 자동 재개를 보장하지 않습니다.</p>
 <p class="small text-muted">확인 시각 {{ discovery.checked_at }} · 새로고침은 저장 기록만 읽습니다.</p>
 {% if not discovery.available %}
-<div class="alert alert-warning" role="alert">저장 기록을 읽지 못했습니다. 잠시 후 다시 확인해 주세요.</div>
+<div class="op-card p-3 border-warning" role="alert">저장 기록을 읽지 못했습니다. 잠시 후 다시 확인해 주세요.</div>
 {% else %}
 <div class="row g-3">
 {% for row in discovery.rows %}
