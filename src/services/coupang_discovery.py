@@ -6,14 +6,31 @@ import hashlib
 import json
 import time
 from contextlib import contextmanager
-from urllib.parse import urlencode
+from urllib.parse import urlencode, urlsplit
 
 from src.services.percenty_takeover import Hold, fingerprint
 from src.services.percenty_takeover_coupang import PRODUCT
-from src.services.percenty_takeover_pg import connect_session
 
 COOLDOWN = 1800
 INTERVAL = 2.5
+
+
+def connect_runtime_session():
+    """Use the app's runtime database, not an unrelated migration database.
+
+    Requires a session-capable runtime URL. Never guess a pooler port or silently
+    use DATABASE_URL_DIRECT: those can identify entirely different databases.
+    """
+    from src.db import pg
+    url = pg.db_url()
+    try:
+        parsed = urlsplit(url)
+        if (parsed.scheme not in ('postgres', 'postgresql') or not parsed.hostname
+                or parsed.port == 6543 or '-pooler.' in parsed.hostname):
+            raise ValueError
+    except ValueError:
+        raise Hold('discovery_requires_runtime_session_database') from None
+    return pg._connect(url, autocommit=True)
 
 
 def validate(state, account, vendor):
@@ -61,7 +78,7 @@ class PostgresDiscovery:
         self.account, self.vendor = account, vendor
         self.key = f'percenty:discovery:v1:coupang:{account}'
         self.lock_id = int.from_bytes(hashlib.sha256(self.key.encode()).digest()[:8], 'big', signed=True)
-        self.connect = connect or connect_session
+        self.connect = connect or connect_runtime_session
 
     @contextmanager
     def locked(self):

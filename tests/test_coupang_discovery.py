@@ -4,8 +4,9 @@ import tempfile
 import unittest
 from contextlib import contextmanager
 from pathlib import Path
+from unittest.mock import patch
 
-from src.services.coupang_discovery import COOLDOWN, discover, validate
+from src.services.coupang_discovery import COOLDOWN, connect_runtime_session, discover, validate
 from src.services.percenty_takeover import Hold
 from tests.test_coupang_takeover_inventory import Up, page
 
@@ -142,3 +143,24 @@ class DiscoveryTests(unittest.TestCase):
             path.write_text(json.dumps(result))
             with self.assertRaisesRegex(Hold, 'inventory_snapshot_incomplete'):
                 read_listings(path)
+
+    def test_runtime_database_is_used_even_if_direct_points_elsewhere(self):
+        from src.db import pg
+        runtime = 'postgresql://app:password@runtime:5432/live'
+        with patch.dict('os.environ', {'DATABASE_URL': runtime,
+                        'DATABASE_URL_DIRECT': 'postgresql://old:password@migration:5432/other'}), \
+                patch.object(pg, '_connect') as connect:
+            connect_runtime_session()
+            connect.assert_called_once_with(runtime, autocommit=True)
+
+    def test_missing_or_transaction_runtime_url_never_uses_direct_fallback(self):
+        from src.db import pg
+        for runtime in ('', 'https://runtime/live', 'postgresql://runtime:6543/live',
+                        'postgresql://runtime:invalid/live', 'postgresql://db-pooler.example:5432/live'):
+            with self.subTest(runtime=runtime), patch.dict('os.environ', {
+                    'DATABASE_URL': runtime, 'SUPABASE_DB_URL': '',
+                    'DATABASE_URL_DIRECT': 'postgresql://old:password@migration:5432/other'}), \
+                    patch.object(pg, '_connect') as connect:
+                with self.assertRaisesRegex(Hold, 'requires_runtime_session'):
+                    connect_runtime_session()
+                connect.assert_not_called()
