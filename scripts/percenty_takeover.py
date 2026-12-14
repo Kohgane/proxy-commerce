@@ -83,6 +83,9 @@ def main(argv=None):
     cp_inventory = sub.add_parser("coupang-inventory")
     cp_inventory.add_argument("--account", choices=("gogane", "woojoo"), required=True)
     cp_inventory.add_argument("--output", required=True)
+    cp_discover = sub.add_parser("coupang-discover", help="Resume GET-only parent pages from PostgreSQL")
+    cp_discover.add_argument("--account", choices=("gogane", "woojoo"), required=True)
+    cp_discover.add_argument("--pages", type=int, default=10)
     cp_coupons = sub.add_parser("coupang-coupons", help="Read applied instant coupons; never proves coupon absence")
     cp_coupons.add_argument("--account", choices=("gogane", "woojoo"), required=True)
     cp_coupons.add_argument("--output", required=True)
@@ -121,6 +124,12 @@ def main(argv=None):
         write_new(args.output, result)
         print(json.dumps({"source_blob_sha": result["source_blob_sha"],
                           "counts": {a: len(ids) for a, ids in result["accounts"].items()}}))
+    elif args.command == "coupang-discover":
+        from src.services.cp_sale_fix import _uploader
+        from src.services.coupang_discovery import PostgresDiscovery, discover
+        up = _uploader(args.account)
+        result = discover(up, PostgresDiscovery(args.account, up.vendor_id), pages=args.pages)
+        print(json.dumps(result))
     elif args.command == "coupang-coupons":
         from src.services.cp_sale_fix import _uploader
         from src.services.percenty_takeover_coupons import CoupangCouponInventory
