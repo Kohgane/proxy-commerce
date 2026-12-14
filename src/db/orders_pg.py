@@ -9,6 +9,7 @@ from __future__ import annotations
 import logging
 
 from . import pg
+from src.seller_console.orders.models import LOCAL_ORDER_FIELDS
 
 logger = logging.getLogger(__name__)
 
@@ -38,7 +39,10 @@ def upsert_rows(rows: list) -> int:
     with pg.tx() as cur:
         for r in rows or []:
             vals = [str(r.get(c, "") if r.get(c) is not None else "") for c in _INSERT_COLS]
-            set_clause = ", ".join(f"{c}=EXCLUDED.{c}" for c in _COLS if c not in ("order_id", "marketplace"))
+            set_clause = ", ".join(
+                f"{c}=COALESCE(NULLIF(orders.{c}, ''), EXCLUDED.{c})" if c in LOCAL_ORDER_FIELDS
+                else f"{c}=EXCLUDED.{c}"
+                for c in _COLS if c not in ("order_id", "marketplace"))
             cur.execute(
                 f"""INSERT INTO orders ({', '.join(_INSERT_COLS)})
                     VALUES ({', '.join(['%s'] * len(_INSERT_COLS))})

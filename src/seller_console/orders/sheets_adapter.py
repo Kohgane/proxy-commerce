@@ -18,21 +18,23 @@ from datetime import datetime, date, timezone
 from decimal import Decimal, InvalidOperation
 from typing import Dict, List, Optional
 
-from .models import OrderLineItem, OrderStatus, UnifiedOrder
+from .models import LOCAL_ORDER_FIELDS, OrderLineItem, OrderStatus, UnifiedOrder
 
 logger = logging.getLogger(__name__)
 
 
 def _pg_orders():
-    """Postgres 백엔드 활성 시 orders_pg 반환(스키마 1회), 아니면 None(인메모리)."""
+    """Production/configured DB errors fail explicitly; memory is local-only."""
+    from src.db import pg as _pgmod
     try:
-        from src.db import pg as _pgmod
         if _pgmod.pg_enabled():
             _pgmod.init_schema()
             from src.db import orders_pg as _op
             return _op
-    except Exception as exc:
-        logger.warning("PG 주문 백엔드 확인 실패 — 인메모리 폴백: %s", exc)
+        if _pgmod.db_url() or _pgmod.is_deployed():
+            raise RuntimeError("orders_database_unavailable")
+    except Exception:
+        raise RuntimeError("주문 저장소에 연결할 수 없습니다. 임시 메모리에 저장하지 않았습니다.") from None
     return None
 
 
@@ -54,7 +56,9 @@ class _InMemoryOrders:
             ex = self._find(r.get("order_id"), r.get("marketplace"))
             if ex is not None:
                 owner = ex.get("user_id")
+                local = {k: ex[k] for k in LOCAL_ORDER_FIELDS if ex.get(k) not in (None, "")}
                 ex.update(r)
+                ex.update(local)
                 if owner:                       # Z7: 소유(user_id)는 처음 정해진 그대로 — PG와 같다
                     ex["user_id"] = owner
             else:

@@ -16,6 +16,13 @@ from typing import Literal, Optional
 Marketplace = Literal["coupang", "smartstore", "11st", "kohganemultishop"]
 
 
+# Market sync cannot erase operator-entered fulfillment and cost data.
+LOCAL_ORDER_FIELDS = frozenset({
+    "notes", "landed_cost_krw", "margin_krw", "margin_pct", "pcc", "country",
+    "source_url", "market_url", "detail_url",
+})
+
+
 class OrderStatus(str, Enum):
     NEW = "new"
     PAID = "paid"
