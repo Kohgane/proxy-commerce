@@ -1342,7 +1342,10 @@ def _body_line(res: Dict) -> Dict:
             "관부가세칸": da.get("customsTaxType") if "customsTaxType" in da else "(칸 없음)",
             "KC특례칸": da.get("certificationTargetExcludeContent") if "certificationTargetExcludeContent" in da else "(칸 없음)",
             "인증정보": [{"id": c.get("certificationInfoId"), "종류": c.get("certificationKindType")} for c in certs][:4],
-            "모델명": str(si.get("modelName") or "")[:40] or "(없음)", "브랜드": str(si.get("brandName") or "")[:30] or "(없음)"}
+            "모델명": str(si.get("modelName") or "")[:40] or "(없음)", "브랜드": str(si.get("brandName") or "")[:30] or "(없음)",
+            # 같은 상품이 두 줄로 올라가 있는지 가리는 값(우리가 등록 때 넣는 관리 코드 — 손님 정보 아님)
+            "관리코드": str(((da.get("sellerCodeInfo") or {}).get("sellerManagementCode")) or "")[:40] or "(없음)",
+            "등록일": str(ch.get("regDate") or op.get("regDate") or "")[:10], "수정": str(ch.get("modifiedDate") or op.get("modifiedDate") or "")[:19]}
 
 
 def _ssbody(arg: str) -> Dict:

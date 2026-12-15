@@ -112,7 +112,7 @@ class _BodyUp:
         no = path.rsplit("/", 1)[-1]
         if no == "404":
             return {"error": "HTTP 404"}
-        da = {"naverShoppingSearchInfo": {"modelName": "M-" + no, "brandName": "OutIn"}}
+        da = {"naverShoppingSearchInfo": {"modelName": "M-" + no, "brandName": "OutIn"}, "sellerCodeInfo": {"sellerManagementCode": "KG-" + no}}
         if no == "11":
             da.update(customsTaxType="NOT_APPLICABLE", certificationTargetExcludeContent={"kcCertifiedProductExclusionYn": "KC_EXEMPTION_OBJECT", "kcExemptionType": "OVERSEAS"})
         return {"originProduct": {"statusType": "SALE" if no != "12" else "SUSPENSION", "leafCategoryId": "50001", "name": "에스프레소 " + no, "salePrice": 100000,
@@ -137,7 +137,7 @@ def test_ssbody_reads_the_fields_reregistration_depends_on(monkeypatch):
     assert rows["11"]["status"] == "SALE" and rows["11"]["관부가세칸"] == "NOT_APPLICABLE" and rows["11"]["출고지"] == 777
     assert rows["11"]["KC특례칸"] == {"kcCertifiedProductExclusionYn": "KC_EXEMPTION_OBJECT", "kcExemptionType": "OVERSEAS"}
     assert rows["12"]["status"] == "SUSPENSION" and rows["12"]["관부가세칸"] == "(칸 없음)" and rows["12"]["KC특례칸"] == "(칸 없음)"
-    assert rows["12"]["모델명"] == "M-12" and "error" in rows["404"]
+    assert rows["12"]["모델명"] == "M-12" and rows["12"]["관리코드"] == "KG-12" and "error" in rows["404"]
     lv = {x["leaf"]: x for x in out["leaves"]}
     assert lv["50001"]["KC대상"] is True and lv["50001"]["exceptional"] == ["KC_CERTIFICATION"] and lv["50001"]["인증종류"] == ["KC 안전인증"]
     assert lv["50001"]["우리_판매중_수"] == 1 and lv["50001"]["우리_판매중"][0]["channel_no"] == "11"    # 판매중지 줄은 대조 대상이 아니다
