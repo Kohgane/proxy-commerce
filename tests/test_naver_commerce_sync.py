@@ -349,3 +349,31 @@ def test_source_search_uses_live_verified_minimal_conditions(monkeypatch, page, 
         return SyncResponse(payload={"contents": [{"originProductNo": 1}], "totalElements": 991})
     monkeypatch.setattr(mod.requests, "post", source)
     assert mod.get_naver_products("token", page=page, size=size)["totalElements"] == 991
+
+
+def test_rows_that_cannot_be_read_are_counted_and_an_all_skipped_run_is_a_failure(monkeypatch, capsys):
+    """★ 운영 원문(12-12~12-15 예약 4회): 「📦 총 1000개 가져옴 … ✅ 완료 · 기존: 0개 · 신규: 0개 · 실패: 0개」.
+
+    네이버 응답은 줄마다 `channelProducts` 아래에 이름이 있다 — 줄 맨 위에서 읽으면 전부 「이름 없음」으로 건너뛴다. 성공이 아니다."""
+    mod = _load_module(monkeypatch, DRY_RUN="true")
+    _main_no_network(monkeypatch, mod)
+    rows = [{"originProductNo": i, "channelProducts": [{"channelProductNo": 100 + i, "name": f"상품 {i}", "salePrice": 1000}]} for i in range(3)]
+    monkeypatch.setattr(mod.requests, "post", lambda *a, **kw: SyncResponse(payload={"contents": rows, "totalElements": 3}))
+    monkeypatch.setattr(mod.session, "get", lambda *a, **kw: SyncResponse(payload=[]))
+    with pytest.raises(SystemExit) as e:
+        mod.main()
+    out = capsys.readouterr().out
+    assert e.value.code == 1 and "건너뜀(이름·상품번호 없음): 3개 / 받은 3개" in out
+    assert "한 줄도 처리하지 못했습니다" in out and "channelProducts" in out and "신규(예정)" not in out
+
+
+def test_a_run_that_handles_some_rows_reports_the_skipped_ones_and_succeeds(monkeypatch, capsys):
+    mod = _load_module(monkeypatch, DRY_RUN="true")
+    _main_no_network(monkeypatch, mod)
+    rows = [{"channelProductNo": 123, "name": "Test perfume", "salePrice": 10000, "stockQuantity": 2, "wholeCategoryName": "화장품/미용>향수"},
+            {"originProductNo": 9, "channelProducts": [{"channelProductNo": 124, "name": "아래에 이름"}]}]
+    monkeypatch.setattr(mod.requests, "post", lambda *a, **kw: SyncResponse(payload={"contents": rows, "totalElements": 2}))
+    monkeypatch.setattr(mod.session, "get", lambda *a, **kw: SyncResponse(payload=[]))
+    mod.main()
+    out = capsys.readouterr().out
+    assert "건너뜀(이름·상품번호 없음): 1개 / 받은 2개" in out and "신규(예정): 1개" in out

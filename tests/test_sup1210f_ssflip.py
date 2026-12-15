@@ -95,3 +95,52 @@ def test_probe_sends_the_sync_jobs_condition_and_the_minimal_one(flip):
 def test_unknown_store_is_refused(flip):
     D, up, st = flip
     assert "error" in D.build("ssflip", "nostore") and up.calls == []
+
+
+# ── 감독 12-10 밤 ② 1·2 — `ssbody`: 다시 등록이 걸리는 칸을 줄마다 · 같은 리프의 우리 판매중 상품과 대조 ─────────────
+
+class _BodyUp:
+    def __init__(self):
+        self.calls = []
+
+    def _api_request(self, m, path, data=None):
+        self.calls.append((m, path))
+        assert m == "GET", (m, path)                                                     # 읽기만
+        if path.startswith("/v1/categories/"):
+            return {"exceptionalCategories": ["KC_CERTIFICATION"], "certificationInfos": [{"id": 1, "name": "KC 안전인증", "kindTypes": ["KC_CERTIFICATION"]}]} \
+                if path.endswith("/50001") else {"exceptionalCategories": []}
+        no = path.rsplit("/", 1)[-1]
+        if no == "404":
+            return {"error": "HTTP 404"}
+        da = {"naverShoppingSearchInfo": {"modelName": "M-" + no, "brandName": "OutIn"}, "sellerCodeInfo": {"sellerManagementCode": "KG-" + no}}
+        if no == "11":
+            da.update(customsTaxType="NOT_APPLICABLE", certificationTargetExcludeContent={"kcCertifiedProductExclusionYn": "KC_EXEMPTION_OBJECT", "kcExemptionType": "OVERSEAS"})
+        return {"originProduct": {"statusType": "SALE" if no != "12" else "SUSPENSION", "leafCategoryId": "50001", "name": "에스프레소 " + no, "salePrice": 100000,
+                                  "detailAttribute": da, "deliveryInfo": {"deliveryType": "DELIVERY", "claimDeliveryInfo": {"shippingAddressId": 777}}},
+                "smartstoreChannelProduct": {"channelProductDisplayStatusType": "ON"}}
+
+
+def test_ssbody_reads_the_fields_reregistration_depends_on(monkeypatch):
+    from src.db import image_translate_queue_pg as st
+    from src.services import diag_export as D, ss_address_audit as A
+    from src.uploaders import naver_categories as NC, naver_kc as KC
+    st.reset_for_tests()
+    KC._MEM.clear()
+    up = _BodyUp()
+    monkeypatch.setattr(A, "_up", lambda store: up)
+    monkeypatch.setattr(A, "census_rows", lambda store: {"ok": True, "rows": [
+        {"c": "11", "o": "o11", "n": "에스프레소 11", "s": "SALE", "g": "디지털/가전>주방가전>커피머신>에스프레소머신"},
+        {"c": "12", "o": "o12", "n": "에스프레소 12", "s": "SUSPENSION", "g": "디지털/가전>주방가전>커피머신>에스프레소머신"}]})
+    monkeypatch.setattr(NC, "name_of", lambda cid: "디지털/가전>주방가전>커피머신>에스프레소머신" if str(cid) == "50001" else "")
+    out = D.sanitize(D.build("ssbody", "gocosmos|11,12,404|50001,50002"))
+    rows = {r["channel_no"]: r for r in out["rows"]}
+    assert rows["11"]["status"] == "SALE" and rows["11"]["관부가세칸"] == "NOT_APPLICABLE" and rows["11"]["출고지"] == 777
+    assert rows["11"]["KC특례칸"] == {"kcCertifiedProductExclusionYn": "KC_EXEMPTION_OBJECT", "kcExemptionType": "OVERSEAS"}
+    assert rows["12"]["status"] == "SUSPENSION" and rows["12"]["관부가세칸"] == "(칸 없음)" and rows["12"]["KC특례칸"] == "(칸 없음)"
+    assert rows["12"]["모델명"] == "M-12" and rows["12"]["관리코드"] == "KG-12" and "error" in rows["404"]
+    lv = {x["leaf"]: x for x in out["leaves"]}
+    assert lv["50001"]["KC대상"] is True and lv["50001"]["exceptional"] == ["KC_CERTIFICATION"] and lv["50001"]["인증종류"] == ["KC 안전인증"]
+    assert lv["50001"]["우리_판매중_수"] == 1 and lv["50001"]["우리_판매중"][0]["channel_no"] == "11"    # 판매중지 줄은 대조 대상이 아니다
+    assert lv["50002"]["KC대상"] is False and lv["50002"]["우리_판매중"] == []
+    st.reset_for_tests()
+    KC._MEM.clear()
