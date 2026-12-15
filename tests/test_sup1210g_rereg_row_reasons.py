@@ -165,7 +165,7 @@ def test_a_row_reason_at_the_head_does_not_stop_the_run(st, monkeypatch):
     sent, rec = _run(RR, st, "gocosmos", {"c1": {"ok": False, "raw": KC_RAW}, "c3": {"ok": False, "raw": MODEL_RAW}}, n=6)
     assert sent == ["c1", "c2", "c3", "c4", "c5", "c6"] and rec["state"] == "done" and not rec.get("halt")
     by = {d["channel_no"]: d for d in rec["done"]}
-    assert by["c1"]["row_hold"] == "인증 정보 필요" and by["c3"]["row_hold"] == "필수 칸 누락" and "modelName" in by["c3"]["hold_line"]
+    assert by["c1"]["row_hold"] == "인증 정보 필요" and by["c3"]["row_hold"] == "필수 칸 누락" and by["c3"]["hold_line"].startswith("모델명 — 어린이인증")
     assert [d["ok"] for d in rec["done"]] == [False, True, False, True, True, True]
     assert rec["tally"].endswith("그중 줄 사유로 후보에서 뺌 2") and "성공 4 · 실패 2" in rec["tally"]
     assert set(RR.holds("gocosmos")) == {"c1", "c3"}
@@ -233,7 +233,7 @@ def test_a_row_refused_for_its_own_reason_leaves_the_candidates_with_that_reason
     RR._remember_hold("gocosmos", {"channel_no": "c2", "to_id": "50001", "name": "에델크로네 부품 2"}, RR.row_reason(KC_RAW), KC_RAW)
     p = RR.build_plan("gocosmos")
     by = {r["channel_no"]: r for r in p["rows"]}
-    assert by["c2"]["verdict"] == "인증 정보 필요" and "KC 인증대상" in by["c2"]["hold_why"]
+    assert by["c2"]["verdict"] == "인증 정보 필요" and by["c2"]["hold_why"] == "인증 정보 — KC 인증대상 인증 종류를 선택하셔야 합니다."
     assert p["candidates"] == 3 and p["by_verdict"] == {"다시 등록 후보": 3, "인증 정보 필요": 1}
 
 

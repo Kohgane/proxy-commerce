@@ -195,7 +195,7 @@ def build_plan(store: str, *, catfix: Optional[Dict] = None, sales: Optional[Dic
     for r in rows:
         h = hd.get(r["channel_no"])
         if h and r["verdict"] == "다시 등록 후보" and str(h.get("to_id") or "") == str(r.get("to_id") or ""):
-            r["verdict"], r["hold_why"] = str(h.get("label") or FIELD_NEEDED), f"{h.get('field') or ''} — {h.get('line') or ''}".strip(" —")[:200]
+            r["verdict"], r["hold_why"] = str(h.get("label") or FIELD_NEEDED), _hold_text(h)
     # 감독 12-10 밤 ② 4: 화면은 앞 20줄만 그린다 — 「다시 등록함」 줄이 앞을 채우면 후보 줄(「이 줄 빼기」가 붙는 줄)이 안 보였다.
     #   후보 → 사유로 뺀 줄 → 리프 못 정함 → 오너가 뺌 → 다시 등록함 순서(같은 판정 안의 순서는 그대로 — 보내는 순서가 바뀌지 않는다).
     rows.sort(key=lambda r: _VERDICT_ORDER.get(r["verdict"], 1))
@@ -236,6 +236,16 @@ def row_reason(raw) -> Dict:
     from src.services import smartstore_relist as SR
     label = CERT_NEEDED if (field == "productCertificationInfos" or SR.is_cert_reject(t)) else FIELD_NEEDED
     return {"label": label, "field": field, "code": f"{field}:{typ}"[:120], "line": (msg or typ)[:160]}
+
+
+_FIELD_KO = {"productCertificationInfos": "인증 정보", "modelName": "모델명", "customsTaxType": "관부가세 칸", "brandName": "브랜드",
+             "leafCategoryId": "카테고리", "channelProductDisplayStatusType": "전시 상태"}
+
+
+def _hold_text(why: Dict) -> str:
+    """화면·기록에 적는 한 줄 — 칸 이름은 사람 말로(모르는 칸은 네이버가 준 이름 그대로) + 네이버 문구."""
+    f = str((why or {}).get("field") or "")
+    return f"{_FIELD_KO.get(f, f)} — {(why or {}).get('line') or ''}".strip(" —")[:200]
 
 
 def _fail_code(raw) -> str:
@@ -536,7 +546,7 @@ def _step(key: str, rec: Dict, deadline: float, *, up=None) -> Dict:
         dn = cur["done"]
         why = {} if (r.get("ok") or r.get("skipped")) else row_reason(r.get("raw"))
         if why:                                                    # 그 줄 자체의 사유 — 사유를 적어 후보에서 빼고 다음 줄로(멈춤에 세지 않는다)
-            dn[-1].update(row_hold=why["label"], hold_line=f"{why.get('field') or ''} — {why.get('line') or ''}".strip(" —")[:200])
+            dn[-1].update(row_hold=why["label"], hold_line=_hold_text(why))
             _remember_hold(store, t, why, r.get("raw"))
         halt = ""
         common = [d for d in dn if not d.get("row_hold")]          # 권한·한도·서버 오류처럼 모든 줄이 같이 겪는 사유만 멈춤에 센다

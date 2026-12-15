@@ -26,7 +26,7 @@ logger = logging.getLogger(__name__)
 
 SNAP_PREFIX = "diag:snap:"
 NAMES = ("restarts", "sources", "relist", "reenrich", "stores", "item", "prevalidate", "jobs", "blacklist", "taobao", "ssaddr",
-         "sscat", "ssprod", "ssship", "ssmodel", "sscan", "relgap", "sscatfix", "ssrereg", "ssimgs", "ssopts", "sssale", "ssrep", "tbsearch", "sstoday", "envready", "ssaudit", "ssshipdry", "ssfail", "pagetime", "perflog", "ssflip")
+         "sscat", "ssprod", "ssship", "ssmodel", "sscan", "relgap", "sscatfix", "ssrereg", "ssimgs", "ssopts", "sssale", "ssrep", "tbsearch", "sstoday", "envready", "ssaudit", "ssshipdry", "ssfail", "pagetime", "perflog", "ssflip", "ssbody")
 MAX_BYTES = 400_000
 
 #: 이름째 지우는 칸(대소문자 무시 · 부분 일치) — 주문·배송·개인 연락처
@@ -1328,7 +1328,59 @@ def _ssflip(arg: str) -> Dict:
     return out
 
 
-_BUILDERS = {"ssflip": _ssflip, "pagetime": _pagetime, "perflog": _perflog, "restarts": _restarts, "sources": _sources, "relist": _relist, "reenrich": _reenrich, "stores": _stores,
+def _body_line(res: Dict) -> Dict:
+    """원상품 몸통에서 「다시 등록」이 걸리는 칸만 — 한글 칸 이름(개인정보 가림이 `customs`·`address` 가 든 칸 이름을 지운다). 값은 코드·숫자뿐."""
+    op = (res or {}).get("originProduct") or {}
+    ch = (res or {}).get("smartstoreChannelProduct") or {}
+    da = op.get("detailAttribute") or {}
+    di = op.get("deliveryInfo") or {}
+    si = da.get("naverShoppingSearchInfo") or {}
+    certs = [c for c in da.get("productCertificationInfos") or [] if isinstance(c, dict)]
+    return {"status": op.get("statusType"), "전시": ch.get("channelProductDisplayStatusType"), "leaf": str(op.get("leafCategoryId") or ""),
+            "name": str(op.get("name") or "")[:50], "판매가": op.get("salePrice"),
+            "출고지": (di.get("claimDeliveryInfo") or {}).get("shippingAddressId"), "배송방법": di.get("deliveryType"),
+            "관부가세칸": da.get("customsTaxType") if "customsTaxType" in da else "(칸 없음)",
+            "KC특례칸": da.get("certificationTargetExcludeContent") if "certificationTargetExcludeContent" in da else "(칸 없음)",
+            "인증정보": [{"id": c.get("certificationInfoId"), "종류": c.get("certificationKindType")} for c in certs][:4],
+            "모델명": str(si.get("modelName") or "")[:40] or "(없음)", "브랜드": str(si.get("brandName") or "")[:30] or "(없음)"}
+
+
+def _ssbody(arg: str) -> Dict:
+    """감독 12-10 밤 ② 1·2 (읽기만 — 네이버 GET) — 인자 `스토어|채널번호,채널번호…(최대 40)|리프번호,리프번호…(최대 6)`.
+
+    ① 채널 번호마다 지금 상태와 「다시 등록」이 걸리는 칸(출고지 · 관부가세 칸 · KC 특례 칸 · 인증 정보 종류 · 모델명).
+    ② 리프마다 네이버 카테고리 조회의 특례 표시(`exceptionalCategories`)와, 그 리프에 **이미 판매중인 우리 상품**(전수 집계에서 찾음 · 최대 3건)이
+       어떤 값으로 올라가 있는지 — 새 등록 몸통에 실을 값을 지어내지 않고 대조하려고."""
+    from src.seller_console import smartstore_routing as R
+    from src.services import ss_address_audit as A
+    from src.uploaders import naver_categories as NC, naver_kc as KC
+    parts = [x.strip() for x in str(arg or "").split("|")]
+    store = parts[0] or "gocosmos"
+    if store not in R.STORES:
+        return {"error": f"그런 스토어가 없어요: {store[:20]}"}
+    chans = [c for c in (parts[1].split(",") if len(parts) > 1 else []) if c.strip().isdigit()][:40]
+    leaves = [c for c in (parts[2].split(",") if len(parts) > 2 else []) if c.strip().isdigit()][:6]
+    up = A._up(store)
+    out: Dict[str, Any] = {"store": store, "read_at": _now(), "rows": [], "leaves": []}
+
+    def read(no: str) -> Dict:
+        res = up._api_request("GET", f"/v2/products/channel-products/{no}")
+        err = A._err(res)
+        return {"channel_no": no, "error": err[:160]} if err else {"channel_no": no, **_body_line(res)}
+    out["rows"] = [read(c) for c in chans]
+    cr = A.census_rows(store) if leaves else {}
+    for lid in leaves:
+        d = KC.detail(lid, up)
+        path = NC.name_of(lid) or ""
+        ours = [t for t in cr.get("rows") or [] if path and str(t.get("g") or "") == path and str(t.get("s")) == "SALE"]
+        out["leaves"].append({"leaf": lid, "path": path, "exceptional": (d or {}).get("exceptionalCategories") if d is not None else "(조회 못 함)",
+                              "인증종류": [str(c.get("name") or "")[:30] for c in (d or {}).get("certificationInfos") or []][:8],
+                              "KC대상": KC.kc_required(lid, up), "우리_판매중_수": len(ours),
+                              "우리_판매중": [read(str(t.get("c"))) for t in ours[:3]]})
+    return out
+
+
+_BUILDERS = {"ssbody": _ssbody, "ssflip": _ssflip, "pagetime": _pagetime, "perflog": _perflog, "restarts": _restarts, "sources": _sources, "relist": _relist, "reenrich": _reenrich, "stores": _stores,
              "item": _item, "prevalidate": _prevalidate, "jobs": _jobs, "blacklist": _blacklist_diag, "taobao": _taobao_diag,
              "ssaddr": _ssaddr, "sscat": _sscat, "ssprod": _ssprod, "ssship": _ssship, "ssshipdry": _ssshipdry, "ssfail": _ssfail, "ssmodel": _ssmodel, "sscan": _sscan, "relgap": _relgap, "sscatfix": _sscatfix, "ssrereg": _ssrereg, "ssimgs": _ssimgs, "ssopts": _ssopts,
              "sssale": _sssale, "ssrep": _ssrep, "tbsearch": _tbsearch, "sstoday": _sstoday, "envready": _envready, "ssaudit": _ssaudit}
