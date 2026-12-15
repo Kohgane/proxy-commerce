@@ -6,6 +6,8 @@
        「다시 등록해야 함」 = 대분류가 다른 줄 — 보내기 버튼 없음(삭제·재등록은 오너 결정 · 대기함).
   · 해외 출고지 줄은 수정 PUT도 권한 검사에 걸릴 수 있어 「권한 뒤」, 국내 출고지·권한 있는 스토어는 「지금 가능」.
   · 바꾸는 칸은 `leafCategoryId` 하나(`_modify_origin` — 조회한 몸통 그대로 위에 그 칸만). 되돌리기 = 원래 리프.
+    (감독 12-10 밤 ② 2b: 새 리프가 KC 인증 대상이고 등록본의 KC 특례 칸이 비어 있으면 해외구매대행 특례 칸 + 구매대행 고지를 같이 싣는다.
+     되돌리기는 리프만 되돌린다 — 특례 칸과 고지는 남는다. KC 대상이 아닌 리프에서도 네이버가 받는 값이다.)
   · 전송은 오너 탭(관리자 화면 두 번 누름). 목록 만들기는 읽기만.
 """
 from __future__ import annotations
@@ -232,7 +234,17 @@ def _fix_one(up, origin_no: str, to_id: str, expect: Optional[Dict] = None) -> D
             return None
         if str(op.get("leafCategoryId") or "") == str(to_id):
             return None
-        return {"leafCategoryId": str(to_id)}
+        change = {"leafCategoryId": str(to_id)}
+        # 감독 12-10 밤 ② 2b: 새 리프가 KC 인증 대상인데 등록본의 KC 특례 칸이 비어 있으면(옛 리프가 KC 대상이 아니던 줄) 리프만 바꿔 보내면
+        #   「KC 인증대상 인증 종류를 선택하셔야 합니다」로 거부된다(12-10 「다시 등록」 5건과 같은 거절). 「다시 등록」과 **같은 함수**로
+        #   해외구매대행 특례 칸과 구매대행 고지를 같이 싣는다. 이미 특례가 적힌 줄 · KC 대상이 아닌 리프 · 판정 못 한 리프는 리프만.
+        from src.services import ss_reregister as RR
+        da0 = op.get("detailAttribute") or {}
+        probe = {"leafCategoryId": str(to_id), "detailAttribute": da0, "detailContent": op.get("detailContent") or ""}
+        if RR._fill_kc_exemption(probe, up) and probe["detailAttribute"] is not da0:
+            change.update(detailAttribute=probe["detailAttribute"], detailContent=probe["detailContent"])
+            seen["kc"] = True
+        return change
     r = up._modify_origin(origin_no, mutate)
     before = str(((r.get("before") or {}).get("leafCategoryId")) or "")
     if seen.get("changed"):
@@ -246,8 +258,10 @@ def _fix_one(up, origin_no: str, to_id: str, expect: Optional[Dict] = None) -> D
     if r.get("unchanged"):
         return {"ok": True, "raw": "이미 그 카테고리", "before": before}
     from src.uploaders import naver_tags as NT
-    return NT.carry({"ok": bool(r.get("success")), "raw": "" if r.get("success") else str(r.get("error") or r.get("raw") or "")[:400],
-                     "before": before}, r)
+    out = {"ok": bool(r.get("success")), "raw": "" if r.get("success") else str(r.get("error") or r.get("raw") or "")[:400], "before": before}
+    if seen.get("kc"):
+        out["kc_exemption"] = True                                 # 이 줄은 KC 특례 칸을 같이 실어 보냈다(줄마다 기록)
+    return NT.carry(out, r)
 
 
 _RUNNER: Dict = {}
