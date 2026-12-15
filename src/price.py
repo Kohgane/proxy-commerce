@@ -351,6 +351,64 @@ def landed_cost_krw(buy_price, buy_currency, fx_rates=None, forwarder_fee=None,
     return (cost_krw + forwarder_fee_krw + shipping_fee) * (Decimal('1') + customs_rate)
 
 
+def card_fee_mult() -> Decimal:
+    """해외 카드 결제 수수료 배수 — 오너 정책 파일(볼트 pricing.py `CARD`)과 같은 1.02. `CARD_FEE_MULT` 로만 바꾼다."""
+    try:
+        return Decimal(os.getenv('CARD_FEE_MULT', '1.02'))
+    except Exception:                                              # noqa: BLE001
+        return Decimal('1.02')
+
+
+def loss_raise_margin_pct() -> float:
+    """손해인 줄을 올릴 때의 목표 마진(%) — 오너 12-11 「손해일 때만 27% 값으로」(감독 12-15 14:25 편지 2). `LOSS_RAISE_MARGIN_PCT`."""
+    try:
+        return float(os.getenv('LOSS_RAISE_MARGIN_PCT', '27'))
+    except (TypeError, ValueError):
+        return 27.0
+
+
+def policy_landed_cost_krw(buy_price, buy_currency, ship_krw, duty_krw=None, fx_rates=None):
+    """**오너 정책 식**의 도착원가(KRW) — 줄별로 잰 해외배송이 있을 때만 쓴다(감독 12-15 14:25 편지 1·2).
+
+        원가 × 환율 × 카드(1.02) × 관부가세 + 해외배송(줄별 실측)
+
+    - 관부가세: 화면이 보여 준 수입 비용 예치금(`duty_krw` — 아마존 미국 화면)이 있으면 그 값을 더한다. 없으면 카드 포함 원가가
+      달러 상품 200 USD · 그 밖 150 USD(목록통관·일반통관 기준)를 넘을 때 18%(`POLICY_DUTY_RATE`).
+    - 해외배송을 어림한 값(가게 한 값의 최댓값 · 기본 12,000원 · 20 USD 추정)은 여기에 넣지 않는다 — 못 잰 줄은 부르는 쪽이
+      「운임 미확인」으로 따로 세고 값을 올리지도 내리지도 않는다.
+    마진도 수수료도 국내 택배도 없다(`net_margin_pct` · `policy_sell_price` 가 뺀다 — `landed_cost_krw` 와 같은 자리).
+    """
+    if fx_rates is None:
+        # 판매가 식과 같은 환율(실시간 우선 · 못 받으면 서버 설정값 → 앱 고정값) — 고정값(USD 1,350 · EUR 1,470)만 쓰면 유로 원가가 8% 낮게 잡힌다
+        #   (12-15 실측: 정책 파일 환율 EUR 1,586 로는 손해인 알레시 2줄이 고정값 1,470 으로는 +0.9% 로 보였다)
+        fx_rates = sell_fx_rates()[0]
+    cur = str(buy_currency or '').upper()
+    base = _to_krw(Decimal(str(buy_price)), cur, fx_rates) * card_fee_mult()
+    ship = Decimal(str(ship_krw))
+    if ship < 0:
+        raise ValueError('해외배송은 0 이상이어야 합니다')
+    if duty_krw is not None:
+        duty = Decimal(str(duty_krw))
+    else:
+        limit = Decimal(os.getenv('POLICY_DUTY_USD_LIMIT', '200')) if cur == 'USD' else Decimal(os.getenv('POLICY_DUTY_OTHER_LIMIT', '150'))
+        over = (base / fx_rates['USDKRW']) > limit
+        duty = base * Decimal(os.getenv('POLICY_DUTY_RATE', '0.18')) if over else Decimal('0')
+    return base + duty + ship
+
+
+def policy_sell_price(landed_krw, market, margin_pct, domestic_shipping=None, commission=None):
+    """그 도착원가로 목표 마진이 남는 판매가(KRW) — `calc_sell_price` 와 같은 분모(1 − 수수료 − 마진) · 도착원가만 밖에서 받는다."""
+    if commission is None:
+        commission, why = commission_pct(market)
+        if commission is None:
+            raise PricingError(why)
+    denom = (Decimal('100') - Decimal(str(commission)) - Decimal(str(margin_pct))) / Decimal('100')
+    if denom <= 0:
+        raise PricingError(f"목표 마진율({margin_pct}%)과 판매수수료율({commission}%)의 합이 100% 이상입니다")
+    ship = domestic_shipping_krw(market) if domestic_shipping is None else Decimal(str(domestic_shipping))
+    return round((Decimal(str(landed_krw)) + ship) / denom, 2)
+
+
 def net_margin_pct(sell_price_krw, landed_krw, market, domestic_shipping=None,
                    commission=None):
     """그 판매가로 팔면 **실제로 남는 비율**(%). 수수료율을 모르면 `None`.
