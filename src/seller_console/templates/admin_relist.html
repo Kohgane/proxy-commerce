@@ -250,9 +250,9 @@
     {% if rg.orders_cover %}<p class="rl-sub" data-role="rl-rereg-cover">{{ rg.orders_cover.line }}</p>{% endif %}
     <div class="rl-lines" data-role="rl-rereg-verdict">{% for k, v in (rg.by_verdict or {}).items() %}<div><span class="rl-k">{{ k }}</span> <strong class="rl-v">{{ v }}건</strong></div>{% endfor %}</div>
     <table class="rl-t"><thead><tr><th>상품</th><th>판매·리뷰·찜</th></tr></thead><tbody>
-      {% for x in (rg.rows or [])[:20] %}<tr data-role="rl-rereg-row"><td>{{ x.name }}<div class="rl-sub">{{ x.channel_no }} · {{ x.now }} → {{ x.to_path or '리프 못 정함' }}{% if x.drop_why %} · <span class="rl-warn">{{ x.drop_why }}</span>{% endif %}</div>{% if x.verdict == '다시 등록 후보' %}{{ rd.menu('rereg', x.channel_no) }}{% endif %}</td>
+      {% for x in (rg.rows or [])[:20] %}<tr data-role="rl-rereg-row"><td>{{ x.name }}<div class="rl-sub">{{ x.channel_no }} · {{ x.now }} → {{ x.to_path or '리프 못 정함' }}{% if x.drop_why %} · <span class="rl-warn">{{ x.drop_why }}</span>{% endif %}{% if x.hold_why %} · <span class="rl-warn" data-role="rl-rereg-hold">{{ x.hold_why }}</span>{% endif %}</div>{% if x.verdict == '다시 등록 후보' %}{{ rd.menu('rereg', x.channel_no) }}{% endif %}</td>
         <td class="rl-lines"><div><span class="rl-k">판매</span> <span class="rl-v">{{ '미확인' if x.sold_unknown else x.sold_ss + x.sold_cp }}</span></div><div><span class="rl-k">리뷰</span> <span class="rl-v">{{ '못 읽음' if x.reviews is none else x.reviews }}</span></div><div><span class="rl-k">찜</span> <span class="rl-v">{{ '못 읽음' if x.wish is none else x.wish }}</span></div><div class="rl-sub">{{ x.verdict }}</div></td></tr>{% endfor %}
-    </tbody></table>{% if (rg.rows or [])|length > 20 %}<p class="rl-sub">앞 20건만 보여요.</p>{% endif %}
+    </tbody></table>{% if (rg.rows or [])|length > 20 %}<p class="rl-sub">앞 20건만 보여요 — 후보가 먼저, 다시 등록한 줄은 맨 뒤예요.</p>{% endif %}
     {% else %}<p class="rl-sub" data-role="rl-rereg-none">{{ rg.error or '아직 목록이 없어요 — 「다시 등록 목록 만들기」(읽기만)' }}</p>{% endif %}
     {{ rd.dropped('rereg', drops.rereg) }}
     <button type="button" class="btn btn-ghost rl-btn" data-role="rl-rereg-plan">다시 등록 목록 만들기(읽기만 · 전송 0)</button>
