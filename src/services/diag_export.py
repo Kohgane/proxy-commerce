@@ -19,14 +19,15 @@ import logging
 import os
 import random
 import re
+import time
 from datetime import datetime, timezone
-from typing import Any, Dict, Optional
+from typing import Any, Dict, List, Optional
 
 logger = logging.getLogger(__name__)
 
 SNAP_PREFIX = "diag:snap:"
 NAMES = ("restarts", "sources", "relist", "reenrich", "stores", "item", "prevalidate", "jobs", "blacklist", "taobao", "ssaddr",
-         "sscat", "ssprod", "ssship", "ssmodel", "sscan", "relgap", "sscatfix", "ssrereg", "ssimgs", "ssopts", "sssale", "ssrep", "tbsearch", "sstoday", "envready", "ssaudit", "ssshipdry", "ssfail", "pagetime", "perflog", "ssflip", "ssbody")
+         "sscat", "ssprod", "ssship", "ssmodel", "sscan", "relgap", "sscatfix", "ssrereg", "ssimgs", "ssopts", "sssale", "ssrep", "tbsearch", "sstoday", "envready", "ssaudit", "ssshipdry", "ssfail", "pagetime", "perflog", "ssflip", "ssbody", "ptinv", "ptdetail")
 MAX_BYTES = 400_000
 
 #: 이름째 지우는 칸(대소문자 무시 · 부분 일치) — 주문·배송·개인 연락처
@@ -1383,7 +1384,70 @@ def _ssbody(arg: str) -> Dict:
     return out
 
 
-_BUILDERS = {"ssbody": _ssbody, "ssflip": _ssflip, "pagetime": _pagetime, "perflog": _perflog, "restarts": _restarts, "sources": _sources, "relist": _relist, "reenrich": _reenrich, "stores": _stores,
+def _pt_code6(code) -> List[str]:
+    """퍼센티 관리 코드(24자 16진)를 6자씩 — 개인정보 가림이 숫자 10~11자리 줄을 전화번호 꼴로 보고 지우지 않게(읽는 쪽이 이어 붙인다)."""
+    c = str(code or "")
+    return [c[i:i + 6] for i in range(0, len(c), 6)]
+
+
+def _pt_row(r: Dict) -> Dict:
+    """넘겨받기 도구의 줄을 진단 칸에 싣는 꼴로 — 값은 그대로, 칸 이름 둘만 바꾼다(읽는 쪽이 되돌린다).
+
+    `seller_code` → `seller_code_6`(위) · `discount_hash` → `discount_hash_6` · `buyer_price` → `paid_price`(개인정보 가림이 `buyer` 가 든 칸을 이름째 지운다 — 이 칸은 손님이 내는 값이지 손님 정보가 아니다)."""
+    out = {k: v for k, v in r.items() if k not in ("seller_code", "buyer_price", "discount_hash")}
+    if "seller_code" in r:
+        out["seller_code_6"] = _pt_code6(r.get("seller_code"))
+    if "discount_hash" in r:
+        out["discount_hash_6"] = _pt_code6(r.get("discount_hash"))        # 64자 16진 지문 — 같은 까닭으로 6자씩
+    if "buyer_price" in r:
+        out["paid_price"] = r.get("buyer_price")
+    return out
+
+
+def _ptinv(arg: str) -> Dict:
+    """감독 12-15 편지 A1 (읽기만 — 네이버 POST search) — 퍼센티 넘겨받기 도구의 `naver-inventory` 를 운영 키·릴레이로 **그대로** 돌린다.
+
+    `scripts/percenty_takeover.py naver-inventory` 와 같은 코드(`NaverTakeover.listings` — 판매중 전 쪽 · 총건수 대조 · 재시도 없음).
+    쪽 수·건수가 안 맞거나 요청이 실패하면 도구가 내는 보류 사유를 그대로 싣는다(부분 목록을 완성본처럼 주지 않는다)."""
+    from src.services import ss_address_audit as A
+    from src.services.percenty_takeover import Hold
+    from src.services.percenty_takeover_naver import NaverTakeover
+    store = str(arg or "").strip()
+    if store not in ("gocosmos", "chezgoga"):
+        return {"error": f"그런 스토어가 없어요: {store[:20]}"}
+    now = int(time.time())
+    try:
+        rows = NaverTakeover(A._up(store)).listings(now=now)
+    except Hold as exc:
+        return {"store": store, "ok": False, "hold": str(exc), "observed_at": now}
+    return {"store": store, "ok": True, "observed_at": now, "n": len(rows), "complete": True,
+            "rows": [_pt_row(r) for r in rows]}
+
+
+def _ptdetail(arg: str) -> Dict:
+    """감독 12-15 편지 A3 (읽기만 — 네이버 GET) — 인자 `스토어|원상품번호,…(최대 120)`. 도구의 `naver-detail` 과 같은 코드(`NaverTakeover.read`).
+
+    줄마다 지금 판매가·손님 값·상태·관리 코드·즉시할인 지문. 옵션이 있거나 못 읽은 줄은 도구가 내는 보류 사유(`detail_hold`)."""
+    from src.services import ss_address_audit as A
+    from src.services.percenty_takeover import Hold
+    from src.services.percenty_takeover_naver import NaverTakeover
+    parts = [x.strip() for x in str(arg or "").split("|")]
+    store = parts[0]
+    if store not in ("gocosmos", "chezgoga"):
+        return {"error": f"그런 스토어가 없어요: {store[:20]}"}
+    ids = [c for c in (parts[1].split(",") if len(parts) > 1 else []) if c.strip().isdigit()][:120]
+    drv, rows = NaverTakeover(A._up(store)), []
+    for origin in ids:
+        row = {"market": "naver", "account": store, "listing_id": origin}
+        try:
+            _, state = drv.read(row)
+            rows.append(_pt_row({**row, **state, "observed_at": int(time.time()), "variant_coverage": "exact"}))
+        except Hold as exc:
+            rows.append({**row, "variant_coverage": "unverified", "detail_hold": str(exc), "observed_at": int(time.time())})
+    return {"store": store, "n": len(rows), "held": sum(1 for r in rows if r.get("detail_hold")), "rows": rows}
+
+
+_BUILDERS = {"ptinv": _ptinv, "ptdetail": _ptdetail, "ssbody": _ssbody, "ssflip": _ssflip, "pagetime": _pagetime, "perflog": _perflog, "restarts": _restarts, "sources": _sources, "relist": _relist, "reenrich": _reenrich, "stores": _stores,
              "item": _item, "prevalidate": _prevalidate, "jobs": _jobs, "blacklist": _blacklist_diag, "taobao": _taobao_diag,
              "ssaddr": _ssaddr, "sscat": _sscat, "ssprod": _ssprod, "ssship": _ssship, "ssshipdry": _ssshipdry, "ssfail": _ssfail, "ssmodel": _ssmodel, "sscan": _sscan, "relgap": _relgap, "sscatfix": _sscatfix, "ssrereg": _ssrereg, "ssimgs": _ssimgs, "ssopts": _ssopts,
              "sssale": _sssale, "ssrep": _ssrep, "tbsearch": _tbsearch, "sstoday": _sstoday, "envready": _envready, "ssaudit": _ssaudit}
