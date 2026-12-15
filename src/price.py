@@ -379,7 +379,9 @@ def policy_landed_cost_krw(buy_price, buy_currency, ship_krw, duty_krw=None, fx_
     마진도 수수료도 국내 택배도 없다(`net_margin_pct` · `policy_sell_price` 가 뺀다 — `landed_cost_krw` 와 같은 자리).
     """
     if fx_rates is None:
-        fx_rates = _build_fx_rates()
+        # 판매가 식과 같은 환율(실시간 우선 · 못 받으면 서버 설정값 → 앱 고정값) — 고정값(USD 1,350 · EUR 1,470)만 쓰면 유로 원가가 8% 낮게 잡힌다
+        #   (12-15 실측: 정책 파일 환율 EUR 1,586 로는 손해인 알레시 2줄이 고정값 1,470 으로는 +0.9% 로 보였다)
+        fx_rates = sell_fx_rates()[0]
     cur = str(buy_currency or '').upper()
     base = _to_krw(Decimal(str(buy_price)), cur, fx_rates) * card_fee_mult()
     ship = Decimal(str(ship_krw))

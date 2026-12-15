@@ -56,6 +56,13 @@ def test_the_loss_target_can_only_be_changed_by_its_own_setting(monkeypatch):
     assert P.loss_raise_margin_pct() == 27.0
 
 
+def test_without_given_rates_the_policy_formula_uses_the_same_rates_as_the_sell_price(monkeypatch):
+    """고정 기본값이 아니라 판매가 식의 환율(실시간 우선)을 쓴다 — 유로 원가가 낮게 잡히지 않게."""
+    live = {"USDKRW": Decimal("1365.24"), "EURKRW": Decimal("1586.12"), "JPYKRW": Decimal("8.85"), "CNYKRW": Decimal("190")}
+    monkeypatch.setattr(P, "sell_fx_rates", lambda: (live, {}))
+    assert P.policy_landed_cost_krw(75, "EUR", 64000) == Decimal("75") * Decimal("1586.12") * Decimal("1.02") + 64000
+
+
 # ── 장부: 운임 실측 조각 ──────────────────────────────────────────────────────
 
 def test_a_ledger_row_carries_measured_shipping_with_how_it_was_measured():
@@ -132,6 +139,7 @@ def test_margin_uses_the_policy_formula_when_the_ledger_has_measured_shipping(mo
     from src.services import smartstore_relist as SR
     monkeypatch.setenv("MARKET_COMMISSION_PCT_SMARTSTORE", "15")
     monkeypatch.setattr(P, "_build_fx_rates", lambda *a, **k: FX)
+    monkeypatch.setattr(P, "sell_fx_rates", lambda: (FX, {}))
     led = {"cost": 75.0, "currency": "EUR", "src": "소싱처 실측", "updated": "2026-12-15", "ship_krw": 64000, "ship_src": "아마존 직배송", "ship_at": "2026-12-15"}
     mg = SR._margin({"channel_no": "1", "sale_price": 213300}, None, False, led)
     landed = Decimal("75") * 1470 * Decimal("1.02") + 64000                                     # 112,455 + 64,000 · 150 USD 아래라 관부가세 0
