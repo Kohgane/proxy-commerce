@@ -27,7 +27,7 @@ logger = logging.getLogger(__name__)
 
 SNAP_PREFIX = "diag:snap:"
 NAMES = ("restarts", "sources", "relist", "reenrich", "stores", "item", "prevalidate", "jobs", "blacklist", "taobao", "ssaddr",
-         "sscat", "ssprod", "ssship", "ssmodel", "sscan", "relgap", "sscatfix", "ssrereg", "ssimgs", "ssopts", "sssale", "ssrep", "tbsearch", "sstoday", "envready", "ssaudit", "ssshipdry", "ssfail", "pagetime", "perflog", "ssflip", "ssbody", "ptinv", "ptdetail")
+         "sscat", "ssprod", "ssship", "ssmodel", "sscan", "relgap", "sscatfix", "ssrereg", "ssimgs", "ssopts", "sssale", "ssrep", "tbsearch", "sstoday", "envready", "ssaudit", "ssshipdry", "ssfail", "pagetime", "perflog", "ssflip", "ssbody", "ptinv", "ptdetail", "ssfee")
 MAX_BYTES = 400_000
 
 #: 이름째 지우는 칸(대소문자 무시 · 부분 일치) — 주문·배송·개인 연락처
@@ -1386,6 +1386,142 @@ def _ssbody(arg: str) -> Dict:
     return out
 
 
+def _ssfee(arg: str) -> Dict:
+    """감독 12-15 밤 ③ (읽기만) — 스마트스토어 수수료: 앱이 쓰는 값과 출처 · 최근 주문의 실제 정산 수수료 · 다른 수수료율이면 판정이 어떻게 달라지나.
+
+    인자 `스토어|대조할 수수료%(기본 6)|올린 날짜(기본 2026-12-10)|주문 읽을 날 수(기본 45 · 최대 120)`. **식은 그대로**(`src/price.py` 의 같은 함수에
+    수수료율만 바꿔 넣는다). 주문은 금액 칸만 읽는다(손님 칸은 읽지 않는다 — 상품주문번호도 싣지 않는다)."""
+    import os
+    import time as _t
+    from datetime import datetime as _dt, timedelta as _td, timezone as _tz
+    from decimal import Decimal as _D
+    from src import price as PR
+    from src.seller_console import smartstore_routing as R
+    from src.services import ss_orders as SO, ss_sale_margin as SM
+    parts = [x.strip() for x in str(arg or "").split("|")]
+    store = parts[0] or "gocosmos"
+    if store not in R.STORES:
+        return {"error": f"그런 스토어가 없어요: {store[:20]}"}
+    try:
+        alt = float(parts[1]) if len(parts) > 1 and parts[1] else 6.0
+        days = max(1, min(120, int(parts[3]))) if len(parts) > 3 and parts[3] else 45
+    except ValueError:
+        return {"error": "수수료율·날 수를 숫자로 읽지 못했어요"}
+    day = parts[2] if len(parts) > 2 and parts[2] else "2026-12-10"
+    now_pct, why = PR.commission_pct("smartstore")
+    env_name = "MARKET_COMMISSION_PCT_SMARTSTORE"
+    out: Dict[str, Any] = {"store": store, "read_at": _now(), "대조_수수료": alt,
+                           "앱이_쓰는_값": None if now_pct is None else float(now_pct),
+                           "출처": (f"운영 환경변수 {env_name}" if os.getenv(env_name) not in (None, "") else
+                                   "코드 실측 상수" if now_pct is not None else f"없음({why})"),
+                           "목표마진_27": float(PR.loss_raise_margin_pct())}
+    if now_pct is None:
+        return out
+    now_pct = float(now_pct)
+
+    def landed_of(x):
+        try:
+            if x.get("ship_krw") is not None:
+                return PR.policy_landed_cost_krw(x["cost"], x.get("currency") or "", x["ship_krw"])
+            return PR.landed_cost_krw(x["cost"], x.get("currency") or "")
+        except Exception:                                          # noqa: BLE001 — 통화·원가가 식에 안 맞는 줄은 세지 않는다
+            return None
+
+    def margin(price, landed, pct):
+        m = PR.net_margin_pct(_D(str(price or 0)), landed, "smartstore", commission=pct)
+        return None if m is None else float(round(m, 1))
+
+    # ① 지금 판정 — 같은 줄을 두 수수료율로
+    rows = [x for x in (SM.plan(store) or {}).get("rows") or [] if isinstance(x, dict) and not x.get("dup_of")]
+    diff = {"판매중_판정_줄": len(rows), "원가_있는_줄": 0}
+    for label, known in (("운임_잰_줄", True), ("운임_못_잰_줄(예전_식)", False)):
+        g = {"줄": 0, "손해_지금": 0, "손해_대조": 0, "지금만_손해": 0, "27값_합_지금": 0, "27값_합_대조": 0, "올릴_금액_합_지금": 0, "올릴_금액_합_대조": 0}
+        flips: List[Dict] = []
+        for x in rows:
+            if x.get("cost") in (None, "") or (x.get("ship_krw") is not None) != known or not x.get("sale_price"):
+                continue
+            ld = landed_of(x)
+            if ld is None:
+                continue
+            ma, mb = margin(x["sale_price"], ld, now_pct), margin(x["sale_price"], ld, alt)
+            if ma is None or mb is None:
+                continue
+            g["줄"] += 1
+            diff["원가_있는_줄"] += 1
+            for tag, m, pct in (("지금", ma, now_pct), ("대조", mb, alt)):
+                if m < 0:
+                    g["손해_" + tag] += 1
+                    try:
+                        p27 = int(PR.policy_sell_price(ld, "smartstore", PR.loss_raise_margin_pct(), commission=pct))
+                    except Exception:                              # noqa: BLE001
+                        continue
+                    g["27값_합_" + tag] += p27
+                    g["올릴_금액_합_" + tag] += max(0, p27 - int(float(x["sale_price"])))
+            if ma < 0 <= mb:
+                g["지금만_손해"] += 1
+                if len(flips) < 12:
+                    flips.append({"channel_no": x.get("channel_no"), "값": x.get("sale_price"), "마진_지금": ma, "마진_대조": mb,
+                                  "name": str(x.get("name") or "")[:30]})
+        g["지금만_손해_예"] = flips
+        diff[label] = g
+    out["판정_차이"] = diff
+
+    # ② 그날 「판매중 값 맞추기」로 올린 줄 — 올리기 전 값이 대조 수수료율로는 어땠나(그때 식 = 기본 운임 식)
+    done = [d for d in SM.done_rows(store) if str(d.get("at") or "")[:10] == day and str(d.get("mode") or "").startswith("price")
+            and not d.get("reverted")]
+    rz = {"날짜": day, "올린_줄": len(done), "원가_없어_못_센_줄": 0, "셈한_줄": 0, "그때_손해(지금_수수료)": 0, "대조로도_손해": 0,
+          "대조로는_손해_아님": 0, "대조로_마진_25_이상": 0}
+    for d in done:
+        try:
+            ld = PR.landed_cost_krw(d["cost"], d.get("currency") or "") if d.get("cost") not in (None, "") else None
+        except Exception:                                          # noqa: BLE001
+            ld = None
+        p0 = d.get("before_price") or d.get("sale_price")
+        if ld is None or not p0:
+            rz["원가_없어_못_센_줄"] += 1
+            continue
+        ma, mb = margin(p0, ld, now_pct), margin(p0, ld, alt)
+        if ma is None or mb is None:
+            rz["원가_없어_못_센_줄"] += 1
+            continue
+        rz["셈한_줄"] += 1
+        rz["그때_손해(지금_수수료)"] += 1 if ma < 0 else 0
+        rz["대조로도_손해"] += 1 if mb < 0 else 0
+        rz["대조로는_손해_아님"] += 1 if mb >= 0 else 0
+        rz["대조로_마진_25_이상"] += 1 if mb >= 25 else 0
+    out["그날_올린_줄"] = rz
+
+    # ③ 실제 정산 수수료 — 최근 결제 주문의 금액 칸만(네이버 상품주문 조회)
+    st = {"읽은_날": days, "주문": 0, "수수료_칸_있는_주문": 0, "결제_합": 0, "수수료_합": 0, "예": []}
+    try:
+        poller = SO._poller(store)
+        end = _dt.now(_tz(_td(hours=9)))
+        cur, deadline = end - _td(days=days), _t.time() + 40
+        while cur < end and _t.time() < deadline:
+            nxt = min(cur + _td(hours=24), end)
+            for row in SO._window(poller, cur, nxt) or []:
+                po = (row or {}).get("productOrder") or {}
+                amt = float(po.get("totalPaymentAmount") or 0)
+                fees = {k: float(po.get(k) or 0) for k in ("paymentCommission", "knowledgeShoppingSellingInterlockCommission",
+                                                           "saleCommission", "channelCommission") if po.get(k) not in (None, "")}
+                st["주문"] += 1
+                if amt > 0 and fees:
+                    st["수수료_칸_있는_주문"] += 1
+                    st["결제_합"] += amt
+                    st["수수료_합"] += sum(fees.values())
+                    if len(st["예"]) < 15:
+                        st["예"].append({"결제": int(amt), **{k: int(v) for k, v in fees.items()}, "정산예정": po.get("expectedSettlementAmount"),
+                                         "수수료_유형": po.get("commissionRatingType"), "유입": po.get("inflowPath"),
+                                         "율": round(100 * sum(fees.values()) / amt, 2), "상태": po.get("productOrderStatus")})
+            cur = nxt
+        st["읽은_데까지"] = cur.date().isoformat()
+        st["실제_수수료율"] = round(100 * st["수수료_합"] / st["결제_합"], 2) if st["결제_합"] else None
+    except Exception as exc:                                       # noqa: BLE001 — 조회 실패는 원문 그대로(0건으로 꾸미지 않는다)
+        st["error"] = f"{type(exc).__name__}: {str(exc)[:200]}"
+    out["정산"] = st
+    return out
+
+
 def _pt_code6(code) -> List[str]:
     """퍼센티 관리 코드(24자 16진)를 6자씩 — 개인정보 가림이 숫자 10~11자리 줄을 전화번호 꼴로 보고 지우지 않게(읽는 쪽이 이어 붙인다)."""
     c = str(code or "")
@@ -1449,7 +1585,7 @@ def _ptdetail(arg: str) -> Dict:
     return {"store": store, "n": len(rows), "held": sum(1 for r in rows if r.get("detail_hold")), "rows": rows}
 
 
-_BUILDERS = {"ptinv": _ptinv, "ptdetail": _ptdetail, "ssbody": _ssbody, "ssflip": _ssflip, "pagetime": _pagetime, "perflog": _perflog, "restarts": _restarts, "sources": _sources, "relist": _relist, "reenrich": _reenrich, "stores": _stores,
+_BUILDERS = {"ssfee": _ssfee, "ptinv": _ptinv, "ptdetail": _ptdetail, "ssbody": _ssbody, "ssflip": _ssflip, "pagetime": _pagetime, "perflog": _perflog, "restarts": _restarts, "sources": _sources, "relist": _relist, "reenrich": _reenrich, "stores": _stores,
              "item": _item, "prevalidate": _prevalidate, "jobs": _jobs, "blacklist": _blacklist_diag, "taobao": _taobao_diag,
              "ssaddr": _ssaddr, "sscat": _sscat, "ssprod": _ssprod, "ssship": _ssship, "ssshipdry": _ssshipdry, "ssfail": _ssfail, "ssmodel": _ssmodel, "sscan": _sscan, "relgap": _relgap, "sscatfix": _sscatfix, "ssrereg": _ssrereg, "ssimgs": _ssimgs, "ssopts": _ssopts,
              "sssale": _sssale, "ssrep": _ssrep, "tbsearch": _tbsearch, "sstoday": _sstoday, "envready": _envready, "ssaudit": _ssaudit}
