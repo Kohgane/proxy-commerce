@@ -406,10 +406,22 @@ def _margin(row: Dict, ours: Optional[Dict], sold: bool, ledger: Optional[Dict] 
         when = str((ledger or {}).get("updated") or "")[:10] if ledger and ledger.get("cost") and src != "수집 때" else ""
         out["cost_note"] = f"원가: {src}({when or '날짜 없음'}) · 현재가 미확인"
     try:
-        landed = landed_cost_krw(c, cur)
+        ship = (ledger or {}).get("ship_krw")
+        if ship is not None:
+            # 감독 12-15 14:25 편지 1·2: 줄별로 잰 해외배송이 있으면 오너 정책 식(카드 1.02 · 관부가세 150/200 USD 18% 또는 화면의 수입 예치금)
+            from src.price import loss_raise_margin_pct, policy_landed_cost_krw, policy_sell_price
+            landed = policy_landed_cost_krw(c, cur, ship, duty_krw=(ledger or {}).get("duty_krw"))
+            if (ledger or {}).get("duty_krw") is not None:
+                out["duty_krw"] = float(ledger["duty_krw"])
+            out.update(ship_krw=float(ship), ship_src=str((ledger or {}).get("ship_src") or "운임 실측"), ship_at=str((ledger or {}).get("ship_at") or ""))
+            out["loss_price"] = int(policy_sell_price(landed, "smartstore", loss_raise_margin_pct()))
+        else:
+            landed = landed_cost_krw(c, cur)
+            out["ship_unknown"] = True                              # 해외배송을 줄별로 못 잰 줄 — 마진은 예전 식(기본 운임) 값이라 판매중 값 맞추기에서 뺀다
         m = net_margin_pct(Decimal(str(row.get("sale_price") or 0)), landed, "smartstore")
         out["margin"] = None if m is None else float(round(m, 1))
-        out["policy_price"] = int(calc_sell_price(c, cur, "smartstore", float(target_margin_pct(ex))))
+        out["policy_price"] = (int(policy_sell_price(landed, "smartstore", float(target_margin_pct(ex)))) if ship is not None
+                               else int(calc_sell_price(c, cur, "smartstore", float(target_margin_pct(ex)))))
     except Exception as exc:                                       # noqa: BLE001 — 계산 못 하면 원가 미확인과 같게(지어내지 않음)
         logger.warning("[셰고가 재개] 마진 계산 실패 %s: %s", row.get("channel_no"), exc)
         out["cost"] = None
@@ -654,6 +666,9 @@ def _judge_row(r: Dict, o: Optional[Dict], s: Dict, knife, brands, theme, L: Opt
             "url_by_name": bool((L or {}).get("url_by_name")),              # 12-03 오후 감독 2: 실측 주소를 이름으로만 찾음(같은 상품 대조 전)
             "owner_ok": bool(r.get("owner_ok")),
             "floor": mg["floor"], "policy_price": pp,
+            # 감독 12-15 14:25 편지 1·2: 줄별 해외배송(있을 때) · 못 잰 줄 표시 · 손해일 때 올릴 값(27%)
+            "ship_krw": mg.get("ship_krw"), "ship_src": str(mg.get("ship_src") or ""), "ship_at": str(mg.get("ship_at") or ""),
+            "ship_unknown": bool(mg.get("ship_unknown")), "loss_price": mg.get("loss_price"),
             # 오너 12-01 감독 3: 마진 미달 줄 — 하한을 채우는 판매가(지금 손계산식 그대로 · 100원 올림) · 지금가 대비 인상 폭
             **_fit(mg, sp),
             "price_diff": (pp is not None and sp > 0 and abs(pp - sp) / sp >= 0.01),
@@ -669,7 +684,13 @@ def _fit(mg: Dict, sale: int) -> Dict:
         return {"fit_price": None, "fit_up": None, "fit_pct": None}
     try:
         from src.price import calc_sell_price
-        fp = int(calc_sell_price(mg["cost"], mg["currency"], "smartstore", float(mg["floor"])))
+        if mg.get("ship_krw") is not None:
+            # 줄별 운임이 있는 줄은 같은 정책 식으로 하한을 채우는 값(「값 올려 켜기」 후보용 — 판매중 줄은 ss_sale_margin 이 손해일 때만 27% 값으로 바꾼다)
+            from src.price import policy_landed_cost_krw, policy_sell_price
+            fp = int(policy_sell_price(policy_landed_cost_krw(mg["cost"], mg["currency"], mg["ship_krw"], duty_krw=mg.get("duty_krw")),
+                                       "smartstore", float(mg["floor"])))
+        else:
+            fp = int(calc_sell_price(mg["cost"], mg["currency"], "smartstore", float(mg["floor"])))
     except Exception:                                              # noqa: BLE001 — 못 내면 빈칸(지어내지 않음)
         return {"fit_price": None, "fit_up": None, "fit_pct": None}
     fp = -(-fp // 100) * 100

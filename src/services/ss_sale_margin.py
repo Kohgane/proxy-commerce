@@ -182,10 +182,11 @@ def build_plan(store: str, *, up=None, fetched: Optional[Dict] = None, disc_budg
         rows.append({k: j.get(k) for k in ("origin_no", "channel_no", "name", "sale_price", "stock", "seller_code", "reg", "cost", "currency",
                                             "cost_src", "cost_live", "cost_note", "margin", "floor", "fit_price", "fit_up", "fit_pct",
                                             "sold_ss", "sold_cp", "tier", "category", "price_ratio", "cost_via", "prev_currency",
-                                            "src_url", "src_title", "url_by_name")}
+                                            "src_url", "src_title", "url_by_name", "ship_krw", "ship_src", "ship_at")}
                     | {"odd": odd_reason(j), "check": " · ".join(_check(j)), "conflict": str((L or {}).get("conflict") or "")}
                     | {"src_state": src_state, "rereg": bool(rereg.get(r["channel_no"])),
                        "below": m is not None and fl is not None and m < fl, "neg": m is not None and m < 0})
+        apply_ship_rule(rows[-1], j)
         rows[-1]["list_price"] = r.get("list_price")
         # 감독 12-05 오후 3: 즉시할인 걸린 줄도 값 맞추기에 넣는다(12-05 오후 5에 뺐던 것 되돌림) — 마진·30% 검증은 손님 값(할인가),
         #   보낼 판매가는 보내기 직전 할인을 다시 읽어 정한다(`ss_price_relist._set_price` buyer_plan). 화면엔 한 줄만.
@@ -215,9 +216,35 @@ def build_plan(store: str, *, up=None, fetched: Optional[Dict] = None, disc_budg
            "limit": limit, "rows": rows, "disc_fill": disc_fill}
     out.update(summary(rows))
     _st().state_set(PLAN_KEY.format(store), out)
-    logger.info("[판매중 마진] %s — 판매중 %d · 하한 미만 %d · 역마진 %d · 미확인 %d · 품절 %d · 내려감 %d · 중복 %d", store, len(rows),
+    logger.info("[판매중 마진] %s — 판매중 %d · 손해(올릴 줄) %d · 역마진 %d · 미확인 %d · 품절 %d · 내려감 %d · 중복 %d", store, len(rows),
                 out["below"], out["neg"], out["unmeasured"], out["soldout"], out["gone"], out["dup"])
     return out
+
+
+def apply_ship_rule(x: Dict, j: Dict) -> Dict:
+    """감독 12-15 14:25 편지 1·2 — 판매중 줄의 값 맞추기 규칙(줄 `x` 를 그 자리에서 고친다).
+
+    - **해외배송을 줄별로 잰 줄**: 마진은 오너 정책 식 값. **손해(마진 0% 미만)일 때만** 올릴 줄(`below`)이고 맞출 값은 27% 값(`loss_price` · 100원 올림).
+      손해가 아닌 줄은 건드리지 않는다(12-02 오너: 27% 일괄 인상 뒤 주문 끊겨 되돌림).
+    - **못 잰 줄**(원가는 있음): 「운임 미확인」 — 마진은 예전 식(기본 운임) 값이라 판정 근거로 쓰지 않는다. 올리지도 내리지도 않는다
+      (`below`·`neg`·맞춘가를 비우고 `ship_unknown` 으로 따로 센다).
+    원가가 없는 줄은 그대로(원가 미확인)."""
+    if x.get("cost") is None or x.get("margin") is None:
+        return x
+    if j.get("ship_krw") is None:
+        x.update(ship_unknown=True, below=False, neg=False, fit_price=None, fit_up=None, fit_pct=None)
+        x["cost_note"] = " · ".join(t for t in (str(x.get("cost_note") or ""), "운임 미확인(줄별로 잰 해외배송 없음) — 값 맞추기에서 뺌") if t)
+        return x
+    sale = int(float(x.get("sale_price") or 0))
+    loss = float(x["margin"]) < 0
+    x["below"] = loss
+    x["ship_note"] = f"해외배송 {int(float(j['ship_krw'])):,}원({j.get('ship_src') or '운임 실측'}" + (f" · {j.get('ship_at')}" if j.get("ship_at") else "") + ")"
+    if loss and j.get("loss_price") and sale > 0:
+        fp = -(-int(j["loss_price"]) // 100) * 100
+        x.update(fit_price=fp, fit_up=fp - sale, fit_pct=round((fp - sale) / sale * 100, 1))
+    else:
+        x.update(fit_price=None, fit_up=None, fit_pct=None)
+    return x
 
 
 def _check(j: Dict) -> List[str]:
@@ -274,7 +301,10 @@ def summary(rows: List[Dict]) -> Dict:
             "odd": sum(1 for x in measured if x.get("below") and x.get("odd")),
             "soldout": sum(1 for x in rows if x.get("src_state") == "soldout"),
             "gone": sum(1 for x in rows if x.get("src_state") == "gone"),
-            "dup": sum(1 for x in rows if x.get("dup_of")), "rereg_old": sum(1 for x in rows if x.get("rereg"))}
+            "dup": sum(1 for x in rows if x.get("dup_of")), "rereg_old": sum(1 for x in rows if x.get("rereg")),
+            # 감독 12-15 14:25 편지 1: 해외배송을 줄별로 잰 줄 · 못 잰 줄(원가는 있는데 운임 미확인 — 올리지도 내리지도 않음)
+            "ship_known": sum(1 for x in rows if x.get("ship_krw") is not None),
+            "ship_unknown": sum(1 for x in rows if x.get("ship_unknown"))}
 
 
 def plan(store: str) -> Dict:
@@ -287,7 +317,7 @@ def done_rows(store: str) -> List[Dict]:
 
 _KEEP = ("origin_no", "channel_no", "name", "sale_price", "fit_price", "fit_up", "fit_pct", "margin", "floor", "cost", "currency",
          "cost_src", "stock", "src_state", "dup_of", "neg", "odd", "check", "url_by_name", "list_price", "disc", "conflict",
-         "disc_kind", "disc_value", "send_price", "disc_big", "reg_price")
+         "disc_kind", "disc_value", "send_price", "disc_big", "reg_price", "ship_krw", "ship_src")
 BIG_PCT = 30.0
 
 
