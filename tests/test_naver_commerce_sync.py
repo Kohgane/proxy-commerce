@@ -352,28 +352,89 @@ def test_source_search_uses_live_verified_minimal_conditions(monkeypatch, page, 
 
 
 def test_rows_that_cannot_be_read_are_counted_and_an_all_skipped_run_is_a_failure(monkeypatch, capsys):
-    """★ 운영 원문(12-12~12-15 예약 4회): 「📦 총 1000개 가져옴 … ✅ 완료 · 기존: 0개 · 신규: 0개 · 실패: 0개」.
-
-    네이버 응답은 줄마다 `channelProducts` 아래에 이름이 있다 — 줄 맨 위에서 읽으면 전부 「이름 없음」으로 건너뛴다. 성공이 아니다."""
+    """받은 줄에서 이름을 한 줄도 못 읽으면 성공이 아니다(응답 꼴이 또 바뀔 때의 가드 — 12-12~12-15 예약 4회가 「신규 0」으로 성공 처리됐던 것)."""
     mod = _load_module(monkeypatch, DRY_RUN="true")
     _main_no_network(monkeypatch, mod)
-    rows = [{"originProductNo": i, "channelProducts": [{"channelProductNo": 100 + i, "name": f"상품 {i}", "salePrice": 1000}]} for i in range(3)]
+    rows = [{"originProductNo": i, "somewhereElse": [{"channelProductNo": 100 + i, "name": f"상품 {i}", "salePrice": 1000}]} for i in range(3)]
     monkeypatch.setattr(mod.requests, "post", lambda *a, **kw: SyncResponse(payload={"contents": rows, "totalElements": 3}))
     monkeypatch.setattr(mod.session, "get", lambda *a, **kw: SyncResponse(payload=[]))
     with pytest.raises(SystemExit) as e:
         mod.main()
     out = capsys.readouterr().out
     assert e.value.code == 1 and "건너뜀(이름·상품번호 없음): 3개 / 받은 3개" in out
-    assert "한 줄도 처리하지 못했습니다" in out and "channelProducts" in out and "신규(예정)" not in out
+    assert "한 줄도 처리하지 못했습니다" in out and "somewhereElse" in out and "신규(예정)" not in out
 
 
 def test_a_run_that_handles_some_rows_reports_the_skipped_ones_and_succeeds(monkeypatch, capsys):
     mod = _load_module(monkeypatch, DRY_RUN="true")
     _main_no_network(monkeypatch, mod)
     rows = [{"channelProductNo": 123, "name": "Test perfume", "salePrice": 10000, "stockQuantity": 2, "wholeCategoryName": "화장품/미용>향수"},
-            {"originProductNo": 9, "channelProducts": [{"channelProductNo": 124, "name": "아래에 이름"}]}]
+            {"originProductNo": 9, "channelProducts": [{"channelProductNo": 124}]}]
     monkeypatch.setattr(mod.requests, "post", lambda *a, **kw: SyncResponse(payload={"contents": rows, "totalElements": 2}))
     monkeypatch.setattr(mod.session, "get", lambda *a, **kw: SyncResponse(payload=[]))
     mod.main()
     out = capsys.readouterr().out
     assert "건너뜀(이름·상품번호 없음): 1개 / 받은 2개" in out and "신규(예정): 1개" in out
+
+
+# ── 오너 12-15 「4는 고치고」 — 운영 응답 꼴(이름·값이 channelProducts 아래)을 읽는다 ─────────────────────────
+
+def _prod_row(origin, ch_no, name, price=50000, stock=3, cat="화장품/미용>향수", code="", img="https://shop-phinf.pstatic.net/a.jpg", **more):
+    return {"originProductNo": origin, "channelProducts": [{"channelProductNo": ch_no, "channelServiceType": "STOREFARM", "name": name, "salePrice": price,
+                                                           "stockQuantity": stock, "wholeCategoryName": cat, "sellerManagementCode": code,
+                                                           "representativeImage": {"url": img}, "statusType": "SALE", **more}]}
+
+
+@pytest.mark.parametrize("dry_run", ["true", "false"])
+def test_rows_in_the_shape_production_returns_are_read(monkeypatch, capsys, dry_run):
+    mod = _load_module(monkeypatch, DRY_RUN=dry_run)
+    _main_no_network(monkeypatch, mod)
+    rows = [_prod_row(1, 101, "향수 A", 30000, 2, code="SKU-A"), _prod_row(2, 102, "향수 B", 40000, 0)]
+    monkeypatch.setattr(mod.requests, "post", lambda *a, **kw: SyncResponse(payload={"contents": rows, "totalElements": 2}))
+    monkeypatch.setattr(mod.session, "get", lambda *a, **kw: SyncResponse(payload=[]))
+    writes = []
+    def post(url, json=None, timeout=None):
+        writes.append((url, json))
+        return SyncResponse(201, {"id": len(writes)})
+    monkeypatch.setattr(mod.session, "post", post)
+    mod.main()
+    out = capsys.readouterr().out
+    assert "건너뜀(이름·상품번호 없음): 0개 / 받은 2개" in out
+    if dry_run == "true":
+        assert writes == [] and "신규(예정): 2개" in out
+    else:
+        products = {body["sku"]: body for url, body in writes if url.endswith("/products")}
+        assert set(products) == {"KGN-SKU-A", "KGN-102"}                       # 관리 코드가 있으면 그것, 없으면 채널 번호
+        assert products["KGN-SKU-A"]["name"] == "향수 A" and products["KGN-SKU-A"]["stock_quantity"] == 2
+        assert products["KGN-SKU-A"]["images"] == [{"src": "https://shop-phinf.pstatic.net/a.jpg"}]
+        assert products["KGN-102"]["stock_status"] == "outofstock"
+
+
+def test_the_smartstore_channel_is_the_one_read_when_a_row_has_several(monkeypatch):
+    mod = _load_module(monkeypatch)
+    row = {"originProductNo": 7, "channelProducts": [{"channelProductNo": 900, "channelServiceType": "WINDOW", "name": "윈도 채널 이름"},
+                                                     {"channelProductNo": 901, "channelServiceType": "STOREFARM", "name": "스토어 이름", "salePrice": 1000}]}
+    flat = mod.flatten_row(row)
+    assert flat["channelProductNo"] == 901 and flat["name"] == "스토어 이름" and flat["originProductNo"] == 7
+
+
+def test_a_flat_row_and_a_row_without_channels_are_left_as_they_are(monkeypatch):
+    mod = _load_module(monkeypatch)
+    flat = {"channelProductNo": 1, "name": "맨 위 이름"}
+    assert mod.flatten_row(flat) == flat
+    assert mod.flatten_row({"originProductNo": 2, "channelProducts": []}) == {"originProductNo": 2, "channelProducts": []}
+    assert mod.flatten_row(None) == {}
+
+
+def test_a_product_already_in_the_shop_is_not_created_again(monkeypatch, capsys):
+    mod = _load_module(monkeypatch, DRY_RUN="false")
+    _main_no_network(monkeypatch, mod)
+    rows = [_prod_row(1, 101, "향수 A", code="SKU-A"), _prod_row(2, 102, "향수 B", code="SKU-B")]
+    monkeypatch.setattr(mod.requests, "post", lambda *a, **kw: SyncResponse(payload={"contents": rows, "totalElements": 2}))
+    monkeypatch.setattr(mod.session, "get", lambda *a, **kw: SyncResponse(payload=[]))
+    monkeypatch.setattr(mod, "preload_wc_skus", lambda: mod.sku_cache.add("KGN-SKU-A"))
+    writes = []
+    monkeypatch.setattr(mod.session, "post", lambda url, json=None, timeout=None: (writes.append((url, json)), SyncResponse(201, {"id": 1}))[1])
+    mod.main()
+    out = capsys.readouterr().out
+    assert [b["sku"] for u, b in writes if u.endswith("/products")] == ["KGN-SKU-B"] and "기존: 1개" in out

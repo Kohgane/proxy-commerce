@@ -354,6 +354,21 @@ def probe(token):
     return 0 if got[1] else 1
 
 
+def flatten_row(item):
+    """네이버 목록 응답의 한 줄 → 이 스크립트가 읽는 한 줄.
+
+    오너 12-15 「4는 고치고」: 응답은 줄마다 `{originProductNo, channelProducts: [...]}` 이고 이름·판매가·재고·카테고리·대표 사진·관리 코드는
+    **`channelProducts` 아래**에 있다(운영 probe 12-10 · 앱의 판매중 판정이 읽는 것과 같은 칸). 줄 맨 위에서 읽어 전부 건너뛰던 것을 고친다.
+    스마트스토어 채널(`STOREFARM`)이 있으면 그것, 없으면 첫 채널. 채널이 없는 옛 꼴(맨 위에 이름)은 그대로 둔다."""
+    if not isinstance(item, dict):
+        return {}
+    chans = [c for c in (item.get('channelProducts') or []) if isinstance(c, dict)]
+    if not chans:
+        return item
+    ch = next((c for c in chans if c.get('channelServiceType') == 'STOREFARM'), chans[0])
+    return {**item, **ch, 'originProductNo': item.get('originProductNo') or ch.get('originProductNo')}
+
+
 def get_naver_product_detail(token, channel_product_no):
     """상품 상세 조회"""
     url = f"{NAVER_API_BASE}/external/v2/products/channel-products/{channel_product_no}"
@@ -608,10 +623,11 @@ def main():
     new_items = []
 
     for i, item in enumerate(naver_products, 1):
-        # 네이버 응답에서 정보 추출
+        # 네이버 응답에서 정보 추출(이름·값은 channelProducts 아래 — flatten_row)
+        item = flatten_row(item)
         channel_no = item.get('channelProductNo') or item.get('originProductNo', '')
         seller_code = item.get('sellerManagementCode', '') or str(channel_no)
-        name = item.get('name', '').strip()
+        name = str(item.get('name') or '').strip()
         sale_price = item.get('salePrice', 0)
         stock = item.get('stockQuantity', 0)
         big = item.get('wholeCategoryName', '').split('>')[0].strip() if item.get('wholeCategoryName') else ''
@@ -689,10 +705,11 @@ def main():
     # 감독 12-10 밤 3 후속(12-15): 조회 조건을 고친 뒤(#1149) 상품은 991~1,000줄 읽히는데 「기존 0 · 신규 0 · 실패 0」으로 성공 처리됐다(12-12~12-15 예약 4회).
     #   네이버 응답은 줄마다 `channelProducts` 아래에 이름·값이 있는데 이 스크립트는 줄 맨 위에서 읽어 **전부 「이름 없음」으로 건너뛴** 것이다.
     #   건너뛴 수를 숨기지 않고, 받은 줄을 한 줄도 처리하지 못했으면 성공으로 끝내지 않는다(멀티샵에는 아무것도 쓰지 않은 상태).
+    #   12-15 저녁: 읽는 자리를 `channelProducts` 아래로 고쳤다(flatten_row). 아래 가드는 응답 꼴이 또 바뀔 때를 위해 남긴다.
     print(f"\n↷ 건너뜀(이름·상품번호 없음): {stats['skipped']}개 / 받은 {len(naver_products)}개 · 매핑실패: {stats['unmapped']}개")
     if naver_products and stats['skipped'] == len(naver_products):
         first = naver_products[0] if isinstance(naver_products[0], dict) else {}
-        print(f"❌ 받은 {len(naver_products)}줄을 한 줄도 처리하지 못했습니다 — 줄 맨 위에 이름이 없습니다(줄 칸: {sorted(first.keys())[:8]}). "
+        print(f"❌ 받은 {len(naver_products)}줄을 한 줄도 처리하지 못했습니다 — 줄에서 이름을 못 읽었습니다(줄 칸: {sorted(first.keys())[:8]}). "
               "응답 꼴을 맞추기 전에는 동기화가 아무 일도 하지 않습니다.")
         sys.exit(1)
     print("\n" + "=" * 60)
