@@ -44,7 +44,7 @@ def diag(monkeypatch):
             {"channel_no": "B5", "mode": "price", "at": "2026-12-11T06:00:00+00:00", "sale_price": 100000, "cost": 75, "currency": "USD"},      # 다른 날
             {"channel_no": "B6", "mode": "soldout", "at": "2026-12-10T07:00:00+00:00", "sale_price": 100000, "cost": 75, "currency": "USD"}]
     orders = [{"productOrder": {"totalPaymentAmount": 100000, "paymentCommission": 3630, "knowledgeShoppingSellingInterlockCommission": 2000,
-                                "expectedSettlementAmount": 94370, "productOrderStatus": "PURCHASE_DECIDED", "productOrderId": "2026121012345678",
+                                "expectedSettlementAmount": 94370, "productOrderStatus": "PURCHASE_DECIDED", "productOrderId": "2026121012345678", "productId": "13503623993",
                                 "shippingAddress": {"name": "손님"}}, "order": {"ordererName": "손님", "paymentDate": "2026-12-09T10:00:00+09:00"}},
               {"productOrder": {"totalPaymentAmount": 50000, "productOrderStatus": "PAYED", "productOrderId": "2026121100000001"}},
               {"productOrder": {"totalPaymentAmount": 200000, "paymentCommission": 7260, "expectedSettlementAmount": 192740,
@@ -89,6 +89,7 @@ def test_settlement_reads_every_kind_of_change_not_only_paid(diag):
     assert s["변경_내역"] == 2 and s["최종_변경_구분"] == {"PURCHASE_DECIDED": 1, "PAYED": 1} and s["PAYED_로만_물으면"] == 1
     assert s["주문"] == 2 and s["수수료_칸_있는_주문"] == 1 and s["실제_수수료율"] == 5.63 and s["정산예정_기준_율"] == 5.63
     assert s["예"][0]["결제"] == 100000 and s["예"][0]["율"] == 5.63 and s["예"][0]["결제일"] == "2026-12-09"
+    assert s["채널별_주문"] == {"13503623993": {"n": 1, "결제일": ["2026-12-09"], "상태": ["PURCHASE_DECIDED"]}}   # 어느 상품에 주문이 있었나
     flat = str(s)
     assert "손님" not in flat and "2026121012345678" not in flat      # 손님 칸·상품주문번호는 싣지 않는다
 

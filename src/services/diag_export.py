@@ -1499,7 +1499,7 @@ def _ssfee(arg: str) -> Dict:
     from urllib.parse import urlencode as _ue
     from src.order_alerts import naver_order_poller as NP
     st = {"읽은_날": days, "변경_내역": 0, "최종_변경_구분": {}, "주문_상태": {}, "주문": 0, "수수료_칸_있는_주문": 0, "결제_합": 0, "수수료_합": 0,
-          "정산예정_합": 0, "예": []}
+          "정산예정_합": 0, "예": [], "채널별_주문": {}}
     want_ids = [x for x in (parts[4].split(",") if len(parts) > 4 else []) if x.strip().isdigit()][:20]
 
     def _rows(node, acc):
@@ -1519,6 +1519,13 @@ def _ssfee(arg: str) -> Dict:
         fees = {k: float(po.get(k) or 0) for k in ("paymentCommission", "knowledgeShoppingSellingInterlockCommission",
                                                    "saleCommission", "channelCommission") if po.get(k) not in (None, "")}
         st["주문"] += 1
+        ch = str(po.get("productId") or "")
+        if ch and len(st["채널별_주문"]) < 300:
+            # 어느 상품(채널 번호)에 주문이 있었나 — 되돌릴 후보의 「그 뒤 주문 유무」(감독 12-16 낮 1). 채널 번호·결제일·상태뿐(손님 칸 없음)
+            c = st["채널별_주문"].setdefault(ch, {"n": 0, "결제일": [], "상태": []})
+            c["n"] += 1
+            c["결제일"].append(str(((row or {}).get("order") or {}).get("paymentDate") or "")[:10])
+            c["상태"].append(str(po.get("productOrderStatus") or ""))
         if amt > 0 and fees:
             st["수수료_칸_있는_주문"] += 1
             st["결제_합"] += amt
