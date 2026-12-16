@@ -47,7 +47,7 @@ def enabled() -> bool:
         return False
     # Y8: Anthropic 우선 · OpenAI 폴백 — 둘 중 하나라도 있으면 켠다
     from src.ai import llm as _llm
-    return bool(_api_key()) or _llm.openai_ready()
+    return bool(_api_key()) or _llm.openai_ready() or _llm.free_ready()
 
 
 def _api_key() -> str:
@@ -142,6 +142,60 @@ def signature(reasons: List[dict], fields: Dict[str, Any]) -> str:
     return hashlib.sha256(blob.encode("utf-8")).hexdigest()[:20]
 
 
+# ── 규칙 먼저(오너 브리프 2026-12-16 21:14 · 5) ─────────────────────────────────────────────────
+
+#: 규칙으로 고칠 수 있는 글자 사유 — 사전(`reject_dict`)의 `ad_claim` · `foreign_name` 줄. 지난 반려 사유(자유 문장)는 규칙으로 못 고친다.
+_RULE_KINDS = ("ad_claim", "foreign_name")
+_HAN_KANA_RUN = re.compile(r"[\u3040-\u30ff\u3400-\u4dbf\u4e00-\u9fff\uff66-\uff9f]+")
+
+
+def rule_first() -> bool:
+    return str(os.getenv("REJECT_AUTOFIX_RULE_FIRST", "1")).strip().lower() not in ("0", "false", "off", "no")
+
+
+def _rule_clean(text: str, strip_foreign: bool) -> str:
+    from src.collectors.ko_polish import ban_hits
+    t = str(text or "")
+    for _ in range(6):                                            # 조각을 빼면 새 조각이 맞물려 보일 수 있다 — 몇 번 더 본다
+        hits = ban_hits(t)
+        if not hits:
+            break
+        for h in sorted(hits, key=len, reverse=True):
+            t = t.replace(h, " ")
+    if strip_foreign:
+        t = _HAN_KANA_RUN.sub(" ", t)
+    return re.sub(r"\s+", " ", t).strip(" -·,/|")
+
+
+def rule_fix(fields: Dict[str, Any], reasons: List[dict]) -> Optional[dict]:
+    """모델 없이 고친 값(모델 답과 같은 꼴) — 규칙으로 풀 사유가 아니거나, 빼고 나면 이름이 망가지면 None.
+
+    하는 일은 **빼기뿐**이다: 표시광고 조각(`ko_polish.ban_hits`) · 남은 한자·가나. 새 낱말을 넣지 않는다.
+    뺀 뒤 이름이 원래의 절반 아래거나 6자 미만이면 규칙으로는 고치지 않는다(번역이 필요한 이름 — 다음 길로).
+    """
+    kinds = {str(r.get("kind") or "") for r in reasons or []}
+    if not kinds or not kinds <= set(_RULE_KINDS):
+        return None
+    foreign = "foreign_name" in kinds
+
+    def name(old: str) -> Optional[str]:
+        if not old:
+            return old
+        new = _rule_clean(old, foreign)
+        if new != old and (len(new) < 6 or len(new) * 2 < len(old)):
+            return None
+        return new
+    title, cname = name(fields.get("title") or ""), name(fields.get("coupang_name") or "")
+    if title is None or cname is None:
+        return None
+    opts = []
+    for o in fields.get("options") or []:
+        vals = [(_rule_clean(v, False) or v) if v else v for v in o["values_ko"]]
+        opts.append({"name": o["name"], "values_ko": vals})
+    return {"fixable": True, "title": title, "coupang_name": cname, "options": opts,
+            "why": "규칙: 표시광고 조각" + ("·남은 한자·가나" if foreign else "") + "를 뺐어요(모델 안 씀)"}
+
+
 # ── Claude 호출 ────────────────────────────────────────────────────────────────
 
 _SYSTEM = (
@@ -179,8 +233,21 @@ def _call(fields: Dict[str, Any], reasons: List[dict], timeout: float) -> Tuple[
     `AI_MONTHLY_BUDGET_USD`에 묶고 `[AI] provider= model= tokens= usd=` 한 줄을 남긴다(`src.ai.llm`).
     """
     from src.ai import llm as _llm
+    free_err = ""
+    if _llm.free_ready():
+        # 무료 모델 먼저(오너 브리프 12-16 · 5) — 상품명·옵션·사유만 보낸다. 손님 정보로 보이는 값이 있으면 `llm` 이 보내지 않는다.
+        user = _user_prompt(fields, reasons)
+        r = _llm.complete(user + "\n\n답은 JSON 객체 하나만 — 키: " + ", ".join(_SCHEMA["required"]),
+                          system=_SYSTEM.replace(f"답은 반드시 {_TOOL} 도구로만 한다.", "답은 JSON 객체 하나만."),
+                          max_tokens=1500, purpose="reject_autofix", timeout=timeout, json_mode=True, providers=["free"])
+        j = _llm.parse_json(r.get("text") or "") if r.get("text") else None
+        if j:
+            return j, {"provider": "free", "model": r.get("model") or "", "prompt_head": user[:600],
+                       "response_head": str(r.get("text") or "")[:600], "error": "",
+                       "tokens": {"in": r.get("tokens_in"), "out": r.get("tokens_out")}}
+        free_err = "무료 모델: " + str(r.get("error") or "JSON 답 아님") + " · "
     got, ai_call = (_call_anthropic(fields, reasons, timeout) if _api_key()
-                    else (None, {"provider": "anthropic", "model": model(), "error": "ANTHROPIC_API_KEY 없음"}))
+                    else (None, {"provider": "anthropic", "model": model(), "error": free_err + "ANTHROPIC_API_KEY 없음"}))
     if got is None and _llm.openai_ready():
         user = _user_prompt(fields, reasons)
         r = _llm.complete(user + "\n\n답은 JSON 객체 하나만 — 키: " + ", ".join(_SCHEMA["required"]),
@@ -352,10 +419,19 @@ def run(product_data: Dict[str, Any], reasons: List[dict], *, timeout: float = 2
            "status": "", "error": "", "why": ""}
     if not reasons:
         return {**rec, "status": "skipped", "error": "고칠 글자 사유 없음"}
-    if not enabled():
-        return {**rec, "status": "skipped", "error": "ANTHROPIC_API_KEY 없음 — 자동 수정 안 함"}
     if previous and previous.get("sig") == sig and previous.get("status") in ("done", "nochange", "failed"):
         return {**previous, "status": "cached"}
+    if rule_first():
+        # ① 표에 있는 글자 사유는 규칙으로(모델·상한 안 씀) — 고친 값은 모델 답과 똑같이 우리 판정을 다시 넘어야 쓴다
+        rgot = rule_fix(fields, reasons)
+        if rgot is not None:
+            rch, rprob = _changes(fields, rgot)
+            if rch and not rprob:
+                logger.info("[반려 자동 수정] 규칙으로 칸 %d개 고침 사유=%s", len(rch), ",".join(sorted({r['kind'] for r in reasons})))
+                return {**rec, "model": "rule", "by": "rule", "why": rgot["why"], "changes": rch, "status": "done"}
+    if not enabled():
+        # ③ 규칙으로 못 풀고 물을 모델도 없다 — 사람 확인(`human`)
+        return {**rec, "status": "skipped", "error": "ANTHROPIC_API_KEY 없음 — 자동 수정 안 함", "human": True}
     cap = int(os.getenv("REJECT_AUTOFIX_DAILY_CAP", "200") or 200)
     try:
         from src.db import image_translate_queue_pg as st
@@ -367,17 +443,18 @@ def run(product_data: Dict[str, Any], reasons: List[dict], *, timeout: float = 2
     got, ai_call = _call(fields, reasons, timeout)
     rec["ai_call"] = ai_call
     if got is None:
-        return {**rec, "status": "failed", "error": ai_call.get("error") or "응답 없음"}
+        return {**rec, "status": "failed", "error": ai_call.get("error") or "응답 없음", "human": True}
     rec["why"] = str(got.get("why") or "")[:300]
     if got.get("fixable") is False:
-        return {**rec, "status": "nochange", "error": "글자로 풀 사유가 아니라고 판단 — " + rec["why"]}
+        return {**rec, "status": "nochange", "error": "글자로 풀 사유가 아니라고 판단 — " + rec["why"], "human": True}
     changes, problems = _changes(fields, got)
     if problems:
-        return {**rec, "status": "failed", "error": "고친 값이 우리 판정을 못 넘었어요 — " + " · ".join(problems[:3])}
+        return {**rec, "status": "failed", "error": "고친 값이 우리 판정을 못 넘었어요 — " + " · ".join(problems[:3]), "human": True}
     if not changes:
-        return {**rec, "status": "nochange", "error": "바꾼 칸이 없어요 — " + rec["why"]}
+        return {**rec, "status": "nochange", "error": "바꾼 칸이 없어요 — " + rec["why"], "human": True}
     rec["changes"] = changes
     rec["status"] = "done"
+    rec["by"] = str((ai_call or {}).get("provider") or "model")
     logger.info("[반려 자동 수정] 칸 %d개 고침 model=%s 사유=%s", len(changes), rec["model"],
                 ",".join(sorted({r['kind'] for r in reasons})))
     return rec
@@ -413,3 +490,39 @@ def apply(product_data: Dict[str, Any], rec: Optional[dict]) -> Dict[str, Any]:
     if applied:
         pd["reject_autofix"] = rec
     return pd
+
+
+# ── 사람 확인 카드(오너 브리프 2026-12-16 21:14 · 5) ─────────────────────────────────────────────
+
+def human_card(rec: Optional[dict], *, item_id: str = "", title: str = "", send=None) -> dict:
+    """규칙·모델로 못 푼 사유를 **한 통만** 알린다(같은 재료 `sig` 로는 다시 안 보낸다). 손님 정보는 싣지 않는다(상품명·사유·사전 판정뿐).
+
+    `{sent, why}` — 보낼 일이 아니면(`human` 표시 없음 · 이미 보냄 · 보낼 곳 없음) sent False 와 사유.
+    """
+    if not isinstance(rec, dict) or not rec.get("human") or not rec.get("sig"):
+        return {"sent": False, "why": "사람 확인이 필요한 기록이 아니에요"}
+    from src.services import reject_dict as RD
+    key = "reject_autofix:human:" + str(rec["sig"])
+    try:
+        from src.db import image_translate_queue_pg as st
+        if (st.state_get(key) or {}).get("at"):
+            return {"sent": False, "why": "이미 보낸 카드예요"}
+    except Exception:                                             # noqa: BLE001 — 못 읽으면 보낸다(한 통이 조용한 누락보다 낫다)
+        st = None
+    lines = [f"사람 확인 — 자동으로 못 고친 등록 사유{(' · ' + str(title)[:40]) if title else ''}"]
+    for r in (rec.get("reasons") or [])[:4]:
+        p = RD.plan(str(r.get("market") or ""), str(r.get("line") or ""))
+        lines.append(f"· [{r.get('market')}] {str(r.get('line') or '')[:120]} → {p['kind_ko']}: {p['how_ko']}")
+    if rec.get("error"):
+        lines.append("못 고친 까닭: " + str(rec["error"])[:160])
+    if item_id:
+        lines.append(f"/seller/collect/preview/{item_id}")
+    if send is None:
+        from src.notifications.telegram import send_telegram as send
+    ok = bool(send("\n".join(lines), "warning"))
+    if ok and st is not None:
+        try:
+            st.state_set(key, {"at": datetime.now(timezone.utc).isoformat(timespec="seconds"), "item": str(item_id)[:40]})
+        except Exception:                                         # noqa: BLE001
+            pass
+    return {"sent": ok, "why": "" if ok else "보낼 곳이 없거나 보내지 못했어요(텔레그램 미설정)"}

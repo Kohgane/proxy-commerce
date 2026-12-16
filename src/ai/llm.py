@@ -67,6 +67,26 @@ def any_ready() -> bool:
     return anthropic_ready() or openai_ready()
 
 
+def free_ready() -> bool:
+    """무료 모델(OpenAI 호환 주소) — 주소·키·모델 이름 셋이 다 있어야 켠다(오너 브리프 2026-12-16 · 5).
+    `FREE_LLM_BASE_URL`(예: 무료 등급이 있는 OpenAI 호환 `/v1` 주소) · `FREE_LLM_API_KEY` · `FREE_LLM_MODEL`."""
+    return bool(_env("FREE_LLM_BASE_URL") and _env("FREE_LLM_API_KEY") and _env("FREE_LLM_MODEL"))
+
+
+_PII_RES = (
+    ("전화번호", re.compile(r"(?<!\d)(?:\+?82[-\s]?)?0?1[016789][-\s.]?\d{3,4}[-\s.]?\d{4}(?!\d)")),
+    ("이메일", re.compile(r"[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}")),
+    ("통관부호", re.compile(r"(?<![A-Za-z0-9])P\d{12}(?!\d)")),
+    ("주소", re.compile(r"[가-힣]{2,}(?:시|도)\s+[가-힣]{1,}(?:시|군|구)\s+[가-힣0-9]{1,}(?:로|길|동|읍|면)\s*\d")),
+)
+
+
+def pii_hits(text: str) -> List[str]:
+    """손님 정보로 보이는 값의 **종류**(값은 돌려주지 않는다) — 무료 모델에 보내기 전 관문."""
+    s = str(text or "")
+    return [name for name, rx in _PII_RES if rx.search(s)]
+
+
 def _price(model: str) -> tuple:
     m = str(model or "")
     if m in PRICE_PER_MTOK:
@@ -173,7 +193,8 @@ def _call_anthropic(model: str, system: str, prompt: str, max_tokens: int, timeo
 
 
 def _call_openai(model: str, system: str, prompt: str, max_tokens: int, timeout: float, json_mode: bool,
-                 images: Optional[List[str]] = None) -> dict:
+                 images: Optional[List[str]] = None, *, base_url: str = "https://api.openai.com/v1",
+                 api_key: Optional[str] = None) -> dict:
     import requests as _req
     from src.seller_console.ai.translator import _post_with_429_retry
     content: Any = prompt
@@ -183,8 +204,8 @@ def _call_openai(model: str, system: str, prompt: str, max_tokens: int, timeout:
     payload: Dict[str, Any] = {"model": model, "messages": msgs, "temperature": 0.2, "max_tokens": int(max_tokens)}
     if json_mode:
         payload["response_format"] = {"type": "json_object"}
-    resp = _post_with_429_retry(_req, "https://api.openai.com/v1/chat/completions",
-                                headers={"Authorization": f"Bearer {_env('OPENAI_API_KEY')}",
+    resp = _post_with_429_retry(_req, base_url.rstrip("/") + "/chat/completions",
+                                headers={"Authorization": f"Bearer {api_key or _env('OPENAI_API_KEY')}",
                                          "Content-Type": "application/json"},
                                 json=payload, timeout=timeout)
     j = resp.json()
@@ -213,6 +234,33 @@ def complete(prompt: str, *, system: str = "", size: str = "large", max_tokens: 
             continue
         if prov == "openai" and not openai_ready():
             continue
+        if prov == "free":
+            # 무료 모델: 켜져 있을 때만 · 손님 정보로 보이는 값이 있으면 보내지 않는다 · 사진은 싣지 않는다 · 돈은 0으로 적는다
+            if not free_ready():
+                continue
+            hits = pii_hits(system + "\n" + prompt)
+            if hits or images:
+                why = ("손님 정보로 보이는 값(" + "·".join(hits) + ")이 있어 무료 모델에 보내지 않았어요") if hits else "사진은 무료 모델에 보내지 않아요"
+                attempts.append({"provider": "free", "model": _env("FREE_LLM_MODEL"), "ok": False, "error": why, "status": None})
+                _log("free", _env("FREE_LLM_MODEL"), 0, 0, Decimal(0), purpose, ok=False, why=why)
+                continue
+            fmodel = _env("FREE_LLM_MODEL")
+            try:
+                r = _call_openai(fmodel, system, prompt, max_tokens, timeout, json_mode,
+                                 base_url=_env("FREE_LLM_BASE_URL"), api_key=_env("FREE_LLM_API_KEY"))
+                _log("free", fmodel, r["tokens_in"], r["tokens_out"], Decimal(0), purpose)
+                if not r["text"]:
+                    raise ValueError("빈 응답")
+                attempts.append({"provider": "free", "model": fmodel, "ok": True})
+                return {**r, "provider": "free", "model": fmodel, "usd": 0.0, "attempts": attempts, "retried_empty": False}
+            except Exception as exc:                                  # noqa: BLE001 — 다음 공급자로
+                if first_exc is None:
+                    first_exc = exc
+                why = f"{type(exc).__name__}: {str(exc)[:200]}"
+                attempts.append({"provider": "free", "model": fmodel, "ok": False, "error": why,
+                                 "status": getattr(exc, "status_code", None)})
+                _log("free", fmodel, 0, 0, Decimal(0), purpose, ok=False, why=why)
+                continue
         model = model_for(size) if prov == "anthropic" else (os.getenv("OPENAI_MODEL") or "gpt-4o-mini").strip()
         est = cost_usd(model, (len(system) + len(prompt)) // 2 + 1, max_tokens)
         try:

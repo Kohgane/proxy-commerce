@@ -52,6 +52,7 @@ def _good_fix(fields, reasons, timeout):
 def _key(monkeypatch):
     monkeypatch.setenv("ANTHROPIC_API_KEY", "sk-ant-test")
     monkeypatch.delenv("REJECT_AUTOFIX_ENABLED", raising=False)
+    monkeypatch.setenv("REJECT_AUTOFIX_RULE_FIRST", "0")      # 이 파일은 모델 길을 잰다(규칙 먼저 길은 test_owner1216_reject_dict)
 
 
 # ── 1. 사유 모으기 ─────────────────────────────────────────────────────────────────────

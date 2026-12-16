@@ -914,7 +914,12 @@ def _envready(arg: str) -> Dict:
     import os
     names = ("COUPANG_ACCESS_KEY", "COUPANG_SECRET_KEY", "COUPANG_VENDOR_ID", "COUPANG_GOGANE_ACCESS_KEY", "COUPANG_GOGANE_SECRET_KEY",
              "COUPANG_WOOJOO_ACCESS_KEY", "COUPANG_WOOJOO_SECRET_KEY", "APPLE_CLIENT_ID", "APPLE_TEAM_ID", "APPLE_KEY_ID", "APPLE_PRIVATE_KEY",
-             "APPLE_CLIENT_SECRET", "APNS_KEY_ID", "APNS_KEY_P8", "APNS_TEAM_ID", "APNS_TOPIC", "IOS_APP_ID", "WEBAUTHN_RP_ID", "WEBAUTHN_ORIGIN")
+             "APPLE_CLIENT_SECRET", "APNS_KEY_ID", "APNS_KEY_P8", "APNS_TEAM_ID", "APNS_TOPIC", "IOS_APP_ID", "WEBAUTHN_RP_ID", "WEBAUTHN_ORIGIN",
+             # 오너 브리프 12-16 21:14 · 1: 모델·번역 키 칸이 있는가(이름만 · 값 0)
+             "ANTHROPIC_API_KEY", "OPENAI_API_KEY", "DEEPL_API_KEY", "NCP_PAPAGO_CLIENT_ID", "NCP_PAPAGO_CLIENT_SECRET",
+             "AZURE_TRANSLATOR_KEY", "TENCENT_SECRET_ID", "TENCENT_SECRET_KEY", "CLOUDINARY_API_KEY", "FREE_LLM_API_KEY",
+             "FREE_LLM_BASE_URL", "FREE_LLM_MODEL", "AI_MONTHLY_BUDGET_USD", "TRANSLATE_CHAIN_ORDER", "REJECT_AUTOFIX_MODEL",
+             "CRON_SECRET", "SECRET_KEY", "MARKET_CRED_ENC_KEY")
     out: Dict[str, Any] = {"env": {n: bool(str(os.getenv(n, "") or "").strip()) for n in names}, "coupang": {}}
     try:
         from src.pipeline.coupang_replicate import _cred_detail
