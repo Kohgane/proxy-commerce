@@ -1389,7 +1389,7 @@ def _ssbody(arg: str) -> Dict:
 def _ssfee(arg: str) -> Dict:
     """감독 12-15 밤 ③ (읽기만) — 스마트스토어 수수료: 앱이 쓰는 값과 출처 · 최근 주문의 실제 정산 수수료 · 다른 수수료율이면 판정이 어떻게 달라지나.
 
-    인자 `스토어|대조할 수수료%(기본 6)|올린 날짜(기본 2026-12-10)|주문 읽을 날 수(기본 45 · 최대 120)`. **식은 그대로**(`src/price.py` 의 같은 함수에
+    인자 `스토어|대조할 수수료%(기본 6)|올린 날짜(기본 2026-12-10)|주문 읽을 날 수(기본 45 · 최대 120)|직접 읽을 주문번호(쉼표 · 최대 20)`. **식은 그대로**(`src/price.py` 의 같은 함수에
     수수료율만 바꿔 넣는다). 주문은 금액 칸만 읽는다(손님 칸은 읽지 않는다 — 상품주문번호도 싣지 않는다)."""
     import os
     import time as _t
@@ -1491,31 +1491,97 @@ def _ssfee(arg: str) -> Dict:
         rz["대조로_마진_25_이상"] += 1 if mb >= 25 else 0
     out["그날_올린_줄"] = rz
 
-    # ③ 실제 정산 수수료 — 최근 결제 주문의 금액 칸만(네이버 상품주문 조회)
-    st = {"읽은_날": days, "주문": 0, "수수료_칸_있는_주문": 0, "결제_합": 0, "수수료_합": 0, "예": []}
+    # ③ 실제 정산 수수료 — 주문의 금액 칸만(네이버 상품주문 조회)
+    #   감독 12-16 낮 3: 12-15 판은 「결제완료로 바뀐 주문」(lastChangedType=PAYED)만 물어 45일 0건이 나왔다. 네이버 문서의 그 칸은 **최종** 변경 구분이라,
+    #   결제 뒤 발송·구매확정으로 넘어간 주문은 PAYED 로는 안 잡힌다(12-09 주문이 있었는데도 0건). 여기서는 구분 없이 변경 내역을 읽고(구분별로 센다),
+    #   주문번호를 직접 주면(다섯째 인자) 그 주문도 읽는다. 손님 칸·주문번호는 싣지 않는다.
+    from collections import Counter as _C
+    from urllib.parse import urlencode as _ue
+    from src.order_alerts import naver_order_poller as NP
+    st = {"읽은_날": days, "변경_내역": 0, "최종_변경_구분": {}, "주문_상태": {}, "주문": 0, "수수료_칸_있는_주문": 0, "결제_합": 0, "수수료_합": 0,
+          "정산예정_합": 0, "예": [], "채널별_주문": {}}
+    want_ids = [x for x in (parts[4].split(",") if len(parts) > 4 else []) if x.strip().isdigit()][:20]
+
+    def _rows(node, acc):
+        if isinstance(node, dict):
+            if "productOrderId" in node and ("lastChangedType" in node or "productOrderStatus" in node):
+                acc.append(node)
+            for v in node.values():
+                _rows(v, acc)
+        elif isinstance(node, list):
+            for v in node:
+                _rows(v, acc)
+        return acc
+
+    def _take(row):
+        po = (row or {}).get("productOrder") or {}
+        amt = float(po.get("totalPaymentAmount") or 0)
+        fees = {k: float(po.get(k) or 0) for k in ("paymentCommission", "knowledgeShoppingSellingInterlockCommission",
+                                                   "saleCommission", "channelCommission") if po.get(k) not in (None, "")}
+        st["주문"] += 1
+        ch = str(po.get("productId") or "")
+        if ch and len(st["채널별_주문"]) < 300:
+            # 어느 상품(채널 번호)에 주문이 있었나 — 되돌릴 후보의 「그 뒤 주문 유무」(감독 12-16 낮 1). 채널 번호·결제일·상태뿐(손님 칸 없음)
+            c = st["채널별_주문"].setdefault(ch, {"n": 0, "결제일": [], "상태": []})
+            c["n"] += 1
+            c["결제일"].append(str(((row or {}).get("order") or {}).get("paymentDate") or "")[:10])
+            c["상태"].append(str(po.get("productOrderStatus") or ""))
+        if amt > 0 and fees:
+            st["수수료_칸_있는_주문"] += 1
+            st["결제_합"] += amt
+            st["수수료_합"] += sum(fees.values())
+            st["정산예정_합"] += float(po.get("expectedSettlementAmount") or 0)
+            if len(st["예"]) < 20:
+                st["예"].append({"결제": int(amt), **{k: int(v) for k, v in fees.items()}, "정산예정": po.get("expectedSettlementAmount"),
+                                 "배송비": po.get("deliveryFeeAmount"), "수수료_유형": po.get("commissionRatingType"), "유입": po.get("inflowPath"),
+                                 "율": round(100 * sum(fees.values()) / amt, 2), "상태": po.get("productOrderStatus"),
+                                 "결제일": str(((row or {}).get("order") or {}).get("paymentDate") or "")[:10]})
     try:
         poller = SO._poller(store)
         end = _dt.now(_tz(_td(hours=9)))
-        cur, deadline = end - _td(days=days), _t.time() + 40
+        cur, deadline = end - _td(days=days), _t.time() + 60
+        ids: List[str] = []
+        kinds, states = _C(), _C()
         while cur < end and _t.time() < deadline:
             nxt = min(cur + _td(hours=24), end)
-            for row in SO._window(poller, cur, nxt) or []:
-                po = (row or {}).get("productOrder") or {}
-                amt = float(po.get("totalPaymentAmount") or 0)
-                fees = {k: float(po.get(k) or 0) for k in ("paymentCommission", "knowledgeShoppingSellingInterlockCommission",
-                                                           "saleCommission", "channelCommission") if po.get(k) not in (None, "")}
-                st["주문"] += 1
-                if amt > 0 and fees:
-                    st["수수료_칸_있는_주문"] += 1
-                    st["결제_합"] += amt
-                    st["수수료_합"] += sum(fees.values())
-                    if len(st["예"]) < 15:
-                        st["예"].append({"결제": int(amt), **{k: int(v) for k, v in fees.items()}, "정산예정": po.get("expectedSettlementAmount"),
-                                         "수수료_유형": po.get("commissionRatingType"), "유입": po.get("inflowPath"),
-                                         "율": round(100 * sum(fees.values()) / amt, 2), "상태": po.get("productOrderStatus")})
+            more = None
+            for _ in range(10):
+                q = {"lastChangedFrom": NP._ts(cur), "lastChangedTo": NP._ts(nxt)}
+                if more:
+                    q["moreSequence"] = more
+                res = poller._api("GET", f"{NP._CHANGED_PATH}?{_ue(q)}")
+                for r in _rows(res, []):
+                    st["변경_내역"] += 1
+                    kinds[str(r.get("lastChangedType"))] += 1
+                    states[str(r.get("productOrderStatus"))] += 1
+                    if str(r["productOrderId"]) not in ids:
+                        ids.append(str(r["productOrderId"]))
+                nx = next(iter(NP._walk(res, "moreSequence")), None)
+                if not nx or nx == more:
+                    break
+                more = nx
             cur = nxt
         st["읽은_데까지"] = cur.date().isoformat()
+        st["최종_변경_구분"], st["주문_상태"] = dict(kinds), dict(states)
+        st["PAYED_로만_물으면"] = kinds.get("PAYED", 0)
+        for row in (poller.product_orders(ids[:300]) if ids else []):
+            _take(row)
+        if want_ids:
+            got = poller.product_orders(want_ids)
+            direct = {"물은_번호_수": len(want_ids), "상품주문번호로_읽힌_수": len(got), "주문번호로_찾은_상품주문_수": 0}
+            if not got:
+                for oid in want_ids:                               # 상품주문번호가 아니라 주문번호일 수 있다 — 주문의 상품주문 목록(문서: 상품 주문 목록 조회)
+                    r2 = poller._api("GET", f"/v1/pay-order/seller/orders/{oid}/product-order-ids")
+                    pids = [str(x) for x in (r2.get("data") or []) if str(x).isdigit()] if isinstance(r2.get("data"), list) else []
+                    direct["주문번호로_찾은_상품주문_수"] += len(pids)
+                    got += poller.product_orders(pids) if pids else []
+            for row in got:
+                if str(((row or {}).get("productOrder") or {}).get("productOrderId") or "") not in ids:
+                    _take(row)
+            direct["읽힌_주문_상태"] = [str(((r or {}).get("productOrder") or {}).get("productOrderStatus")) for r in got][:10]
+            st["직접_조회"] = direct
         st["실제_수수료율"] = round(100 * st["수수료_합"] / st["결제_합"], 2) if st["결제_합"] else None
+        st["정산예정_기준_율"] = round(100 * (1 - st["정산예정_합"] / st["결제_합"]), 2) if st["결제_합"] and st["정산예정_합"] else None
     except Exception as exc:                                       # noqa: BLE001 — 조회 실패는 원문 그대로(0건으로 꾸미지 않는다)
         st["error"] = f"{type(exc).__name__}: {str(exc)[:200]}"
     out["정산"] = st
