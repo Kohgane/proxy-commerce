@@ -161,3 +161,21 @@ def test_go_needs_owner_login_and_first_click_goes_to_the_shop(client):
     assert html.count('po-copy"') >= 5 and "끝자리 0603" in html
     gone = client.get("/seller/po/gone")
     assert gone.status_code == 410 and "이미 썼거나" in gone.get_data(as_text=True)
+
+
+def test_forwarder_recipient_is_kept_apart_from_the_shop_address_and_never_in_the_shop_link(store):
+    """배대지 경유: 가게 결제 폼에는 창고 주소(ship)만 — 받는 분(consignee)은 신청서 칸으로만 나가고 가게 주소엔 안 실린다."""
+    from src.services import po_link as PL
+    pay = dict(PAYLOAD, route="fwd",
+               ship={"first_name": "Gil", "last_name": "Hong", "address1": "1 Warehouse Rd", "city": "Portland", "zip": "97230", "country": "US"},
+               consignee={"name": "홍길동", "phone": "010-1234-5678", "zip": "03154", "address1": "서울 종로구 세종대로 1", "junk": "x"})
+    out = PL.put(pay)
+    got = PL.open_link(out["token"], who="u1")
+    assert got["ok"] and "Warehouse" in got["redirect"]
+    for v in ("홍길동", "03154", "010-1234-5678"):
+        assert v not in __import__("urllib.parse", fromlist=["unquote"]).unquote(got["redirect"])
+    p = PL.open_link(out["token"], who="u1")["payload"]
+    assert p["consignee"] == {"name": "홍길동", "phone": "010-1234-5678", "zip": "03154", "address1": "서울 종로구 세종대로 1"}
+    labels = {r["ac"]: r["value"] for r in PL.fields(p)}
+    assert labels["consignee-name"] == "홍길동" and labels["consignee-zip"] == "03154" and labels["postal-code"] == "97230"
+    assert "홍길동" not in json.dumps(store, ensure_ascii=False)

@@ -29,6 +29,8 @@ VIEW_MIN = 30
 MAX_ITEMS = 10
 
 #: 배송지 칸 — 받는 이름 그대로가 아니라 **결제 폼의 표준 칸 이름**(autocomplete 토큰과 같은 뜻)으로만 받는다.
+# 배대지 신청서(몰테일 등)에 적는 받는 분 — 가게 결제 폼의 배송지(ship)와 따로다(배대지 경유면 ship = 배대지 창고 주소)
+CONSIGNEE_FIELDS = ("name", "phone", "zip", "address1", "address2")
 SHIP_FIELDS = ("first_name", "last_name", "company", "address1", "address2", "city", "province", "zip", "country", "phone")
 _HOST = re.compile(r"^[a-z0-9](?:[a-z0-9.-]{0,251}[a-z0-9])?$")
 
@@ -75,7 +77,10 @@ def _clean(payload: Dict) -> Dict:
     if eng not in SE.ENGINES:
         eng = SE.detect_engine(str(payload.get("src_url") or f"https://{dom}/"), str(payload.get("html") or ""))["engine"]
     chk = payload.get("check") or {}
+    cons = {k: str((payload.get("consignee") or {}).get(k) or "").strip()[:200] for k in CONSIGNEE_FIELDS}
+    cons = {k: v for k, v in cons.items() if v}
     return {
+        "consignee": cons,
         "dom": dom, "engine": eng, "items": items, "ship": ship,
         "email": str(payload.get("email") or "").strip()[:200],
         "ref": str(payload.get("ref") or "").strip()[:60],                      # 주문번호 꼬리표(KG-…) — 손님 정보 아님
@@ -198,4 +203,8 @@ def fields(p: Dict) -> List[Dict]:
             ("도시", "address-level2", s.get("city")), ("주/도", "address-level1", s.get("province")),
             ("우편번호", "postal-code", s.get("zip")), ("나라", "country", s.get("country")), ("전화", "tel", s.get("phone")),
             ("통관부호(주문자 명의)", "pccc", p.get("pccc")), ("통관부호 명의", "pccc-name", p.get("pccc_name"))]
+    c = p.get("consignee") or {}
+    rows += [("신청서 · 받는 분", "consignee-name", c.get("name")), ("신청서 · 연락처", "consignee-tel", c.get("phone")),
+             ("신청서 · 우편번호", "consignee-zip", c.get("zip")), ("신청서 · 주소", "consignee-address1", c.get("address1")),
+             ("신청서 · 상세주소", "consignee-address2", c.get("address2"))]
     return [{"label": a, "ac": b, "value": str(c)} for a, b, c in rows if c]

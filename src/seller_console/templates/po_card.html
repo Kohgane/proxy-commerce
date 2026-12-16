@@ -52,7 +52,7 @@
   </div>
 </div>
 
-<script type="application/json" id="kgp-po-card">{{ {"dom": p.dom, "engine": p.engine, "items": p["items"], "email": p.email, "ship": p.ship, "ref": p.ref, "pccc": p.pccc, "pccc_name": p.pccc_name, "check": p.check, "fields": rows} | tojson }}</script>
+<script type="application/json" id="kgp-po-card">{{ {"dom": p.dom, "engine": p.engine, "items": p["items"], "email": p.email, "ship": p.ship, "ref": p.ref, "pccc": p.pccc, "pccc_name": p.pccc_name, "consignee": p.get("consignee") or {}, "route": p.get("route") or "direct", "check": p.check, "fields": rows} | tojson }}</script>
 <script>
 (function () {
   function say(msg, ok) { if (window.pcToast) { window.pcToast(msg, ok ? "success" : "warning"); } }
