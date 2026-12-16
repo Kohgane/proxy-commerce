@@ -8,7 +8,9 @@ import pytest
 
 from tests import _pw
 
-EXT = Path(__file__).resolve().parents[1] / "extensions" / "chrome-collector"
+ROOT = Path(__file__).resolve().parents[1] / "extensions"
+EXT = ROOT / "chrome-collector"
+MOD = ROOT / "pending" / "kgp-pocard.js"                       # 감독 확인 전 — 내려받는 확장 밖에 둔다
 pytestmark = pytest.mark.skipif(not _pw.chromium_hits() and os.getenv("KGP_REQUIRE_BROWSER") != "1",
                                 reason="chromium 없음(로컬) — CI 브라우저 잡에서 돈다")
 
@@ -85,7 +87,7 @@ def _open(browser, url, html, seed):
     page.route("**/*", lambda r: r.fulfill(status=200, content_type="text/html; charset=utf-8", body=html))
     page.add_init_script(STUB % json.dumps(json.dumps(seed)))
     page.goto(url)
-    page.add_script_tag(content=(EXT / "kgp-pocard.js").read_text(encoding="utf-8"))
+    page.add_script_tag(content=MOD.read_text(encoding="utf-8"))
     return ctx, page
 
 
@@ -201,8 +203,8 @@ def test_host_match_is_about_the_shop_not_a_shared_suffix(browser):
         ctx.close()
 
 
-def test_not_loaded_by_the_extension_until_supervisor_confirms():
-    """배포는 감독 확인 뒤 — 파일은 들어가 있어도 확장이 싣지 않는다(manifest 에 없음)."""
+def test_not_shipped_in_the_extension_until_supervisor_confirms():
+    """배포는 감독 확인 뒤 — 내려받는 확장 폴더에도, manifest 에도 없다(확장 꾸러미는 그대로)."""
     man = json.loads((EXT / "manifest.json").read_text(encoding="utf-8"))
     loaded = [j for cs in man["content_scripts"] for j in cs["js"]]
-    assert "kgp-pocard.js" not in loaded and (EXT / "kgp-pocard.js").exists()
+    assert "kgp-pocard.js" not in loaded and not (EXT / "kgp-pocard.js").exists() and MOD.exists()
