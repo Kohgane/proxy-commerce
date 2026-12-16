@@ -252,6 +252,7 @@ def _remember_app_shell(response):
     return remember_app(request, response)
 
 _AUTO_BLUEPRINT_CANDIDATE_MODULES = (
+    "src.api.po_link_routes",
     "src.cs.inbox_routes",
     "src.cs.messaging_routes",
     "src.cs.autoreply_routes",
@@ -2097,6 +2098,11 @@ def deep_health():
             data["link_probe"] = _lp()
         except Exception as _lexc:                               # noqa: BLE001
             data["link_probe"] = {"measured": False, "error": type(_lexc).__name__}
+        try:                                                     # 오너 브리프 12-16 6: 키 만료 임박(이름·날짜만 — 값은 안 읽는다)
+            from .services import key_expiry as _ke
+            data["keys"] = _ke.status()
+        except Exception as _kexc:                               # noqa: BLE001
+            data["keys"] = {"level": "unknown", "error": type(_kexc).__name__}
         return jsonify(data), code
     except Exception as exc:                                     # noqa: BLE001 — 틱 기록이 헬스체크를 깨지 않는다
         logger.warning("Deep health: 틱 기록 첨부 실패: %s", exc)

@@ -6827,6 +6827,12 @@ def _pv_auto_fix(job_id: str, product_data: dict, data: dict, results, deadline_
     logger.info("[반려 자동 수정] item=%s status=%s 칸=%d 오류=%s", iid[:8], rec.get("status"),
                 len(rec.get("changes") or []), str(rec.get("error") or "")[:200])
     if rec.get("status") != "done" or rec.get("undone"):
+        if rec.get("human"):                                         # 오너 브리프 12-16 · 5: 규칙·모델로 못 풀면 「사람 확인」 한 통(같은 재료로는 한 번만)
+            try:
+                _hc = _raf.human_card(rec, item_id=iid, title=str(product_data.get("title_ko") or product_data.get("title") or ""))
+                logger.info("[반려 자동 수정] 사람 확인 카드 item=%s sent=%s %s", iid[:8], _hc.get("sent"), _hc.get("why"))
+            except Exception as exc:                                 # noqa: BLE001 — 알림 실패가 사전검증을 깨지 않는다
+                logger.warning("[반려 자동 수정] 사람 확인 카드 실패 item=%s: %s", iid[:8], exc)
         return _pv_autofix_public(rec), product_data, []
     fixed = _raf.apply(product_data, rec)
     if _raf.current_fields(fixed) == _raf.current_fields(product_data):
@@ -19075,3 +19081,6 @@ def coupang_shipping_lookup_route():
 # Read-only saved discovery progress; authorization is enforced by the route.
 from .discovery_status import register as _register_discovery_status
 _register_discovery_status(bp)
+
+# 결제 카드 화면(/seller/po/<토큰>) — 오너 브리프 2026-12-16 21:14 · 3(짧은 결제 주소의 칸별 값 화면)
+from . import po_link_views as _po_link_views  # noqa: E402,F401

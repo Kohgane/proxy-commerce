@@ -116,7 +116,7 @@ def run(pd: dict, ex: dict) -> Dict[str, Any]:
     from src.ai import llm
     if not enabled():
         return {"status": "skip", "lines": [], "why": "AI 검수가 꺼져 있어요(AI_REVIEW=0)"}
-    if not llm.anthropic_ready():
+    if not llm.claude_or_free_ready():
         return {"status": "skip", "lines": [], "why": "AI 키가 없어 검수를 건너뛰었어요"}
     r = llm.complete(_prompt(_text(pd, ex)), system=_SYSTEM, size="small", max_tokens=600, purpose="ai_review",
                      timeout=20.0, json_mode=True, providers=["anthropic"])

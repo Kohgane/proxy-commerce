@@ -1,0 +1,87 @@
+{% extends "_base.html" %}
+{% block title %}결제 카드{% endblock %}
+
+{% block content %}
+<div class="console-kpi-label">발주</div>
+<h4 class="mb-2">결제 카드</h4>
+<hr class="pc-hairline">
+
+{% if gone %}
+<div class="op-empty">
+  <strong>이 주소는 이미 썼거나 시간이 지났어요.</strong>
+  <span>결제 주소는 한 번만 열립니다. 주문 카드에서 새 주소를 받아 주세요.</span>
+</div>
+{% else %}
+<div class="op-strip mb-3">
+  <span>이 화면은 <strong>{{ minutes_left }}분</strong> 뒤에 닫힙니다. 결제 버튼은 직접 누르세요 — 여기서는 누르지 않습니다.</span>
+</div>
+
+<div class="op-card mb-3">
+  <div class="op-card-head">결제 전에 맞춰 볼 것</div>
+  <div class="op-card-body">
+    <div class="row g-3">
+      <div class="col-12 col-md-6"><div class="op-kpi-k">상품</div><div>{{ p.check.name or "—" }}</div></div>
+      <div class="col-6 col-md-3"><div class="op-kpi-k">옵션</div><div>{{ p.check.option or "—" }}</div></div>
+      <div class="col-6 col-md-3"><div class="op-kpi-k">수량</div><div>{{ p.check.qty }}</div></div>
+      <div class="col-6 col-md-3"><div class="op-kpi-k">합계</div><div>{{ p.check.total or "—" }} {{ p.check.currency }}</div></div>
+      <div class="col-6 col-md-3"><div class="op-kpi-k">결제 카드</div><div>끝자리 {{ p.check.card_last4 }} 인지 확인</div></div>
+      <div class="col-12 col-md-6"><div class="op-kpi-k">가게 · 경로</div><div>{{ p.dom }} · {{ "배대지 경유" if p.route == "fwd" else "한국 직배송" }}{% if p.ref %} · {{ p.ref }}{% endif %}</div></div>
+    </div>
+  </div>
+  <div class="op-card-foot op-actions">
+    {% if direct %}<a class="btn btn-cta" href="{{ direct }}" rel="noreferrer noopener">결제창 열기</a>{% endif %}
+    {% if p.variant_url %}<a class="btn btn-ghost" href="{{ p.variant_url }}" rel="noreferrer noopener">상품 화면 열기</a>{% endif %}
+    <button type="button" class="btn btn-ghost" id="poFill">확장으로 채우기</button>
+  </div>
+</div>
+
+<div class="op-card">
+  <div class="op-card-head">칸별 값 — 칸마다 따로 복사</div>
+  <div class="op-card-body">
+    {% for r in rows %}
+    <div class="d-flex align-items-center justify-content-between gap-2 py-2 po-row">
+      <div class="flex-grow-1 po-cell">
+        <div class="op-kpi-k">{{ r.label }}</div>
+        <div class="text-break po-val" data-ac="{{ r.ac }}">{{ r.value }}</div>
+      </div>
+      <button type="button" class="btn btn-ghost po-copy" aria-label="{{ r.label }} 복사">복사</button>
+    </div>
+    {% else %}
+    <div class="text-muted">채울 값이 없어요.</div>
+    {% endfor %}
+  </div>
+</div>
+
+<script type="application/json" id="kgp-po-card">{{ {"dom": p.dom, "engine": p.engine, "items": p["items"], "email": p.email, "ship": p.ship, "ref": p.ref, "pccc": p.pccc, "pccc_name": p.pccc_name, "consignee": p.get("consignee") or {}, "route": p.get("route") or "direct", "check": p.check, "fields": rows} | tojson }}</script>
+<script>
+(function () {
+  function say(msg, ok) { if (window.pcToast) { window.pcToast(msg, ok ? "success" : "warning"); } }
+  function copyText(t) {
+    if (navigator.clipboard && navigator.clipboard.writeText) { return navigator.clipboard.writeText(t); }
+    return new Promise(function (res, rej) {
+      var ta = document.createElement("textarea"); ta.value = t; document.body.appendChild(ta); ta.select();
+      try { document.execCommand("copy") ? res() : rej(); } catch (e) { rej(e); } finally { ta.remove(); }
+    });
+  }
+  document.querySelectorAll(".po-copy").forEach(function (b) {
+    b.addEventListener("click", function () {
+      var v = b.closest(".po-row").querySelector(".po-val").textContent;
+      copyText(v).then(function () { b.textContent = "복사됨"; setTimeout(function () { b.textContent = "복사"; }, 1500); },
+                       function () { say("복사하지 못했어요 — 값을 길게 눌러 복사해 주세요", false); });
+    });
+  });
+  var fill = document.getElementById("poFill");
+  if (fill) {
+    fill.addEventListener("click", function () {
+      var got = false;
+      window.addEventListener("kgp-po-card-ack", function () { got = true; }, { once: true });
+      window.dispatchEvent(new CustomEvent("kgp-po-card", { detail: document.getElementById("kgp-po-card").textContent }));
+      setTimeout(function () {
+        say(got ? "확장에 넘겼어요 — 가게 결제 화면에서 「채우기」를 누르세요" : "고가수집기 확장이 응답하지 않아요 — 아래 칸별 값을 복사해 주세요", got);
+      }, 600);
+    });
+  }
+})();
+</script>
+{% endif %}
+{% endblock %}

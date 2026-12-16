@@ -756,7 +756,7 @@ class AITranslator:
         for n in names:
             if n == "openai" and not env_present("OPENAI_API_KEY"):
                 continue
-            if n == "anthropic" and not _llm.anthropic_ready():
+            if n == "anthropic" and not _llm.claude_or_free_ready():
                 continue
             if n == "deepl" and not env_present("DEEPL_API_KEY"):
                 continue
@@ -1105,7 +1105,7 @@ class AITranslator:
         # Y8(오너 2026-10-13): Anthropic 우선 — 실패하면 아래 OpenAI(예전 경로 그대로)로. 둘 다 실패해야 기본 문장.
         anth_line, anth_code = "", ""
         from src.ai import llm as _llm
-        if _llm.anthropic_ready() and not _dry_run():
+        if _llm.claude_or_free_ready() and not _dry_run():
             prompt = self.draft_prompt(title, category, specs, brand, options=options, description=description)
             ai_call.update(called=True, model=_llm.model_for("large"), prompt=prompt)
             r = _llm.complete(prompt, size="large", max_tokens=1500, purpose="detail_draft",

@@ -41,6 +41,7 @@ def _row():
 def _key(monkeypatch):
     monkeypatch.setenv("ANTHROPIC_API_KEY", "sk-ant-test")
     monkeypatch.delenv("REJECT_AUTOFIX_ENABLED", raising=False)
+    monkeypatch.setenv("REJECT_AUTOFIX_RULE_FIRST", "0")     # 이 파일은 모델 답을 거르는 가드를 본다(12-16부터 규칙이 먼저라 꺼 둔다)
 
 
 def _run(monkeypatch, pd, answer):
