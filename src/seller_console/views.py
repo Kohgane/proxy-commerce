@@ -19075,3 +19075,6 @@ def coupang_shipping_lookup_route():
 # Read-only saved discovery progress; authorization is enforced by the route.
 from .discovery_status import register as _register_discovery_status
 _register_discovery_status(bp)
+
+# 결제 카드 화면(/seller/po/<토큰>) — 오너 브리프 2026-12-16 21:14 · 3(짧은 결제 주소의 칸별 값 화면)
+from . import po_link_views as _po_link_views  # noqa: E402,F401
