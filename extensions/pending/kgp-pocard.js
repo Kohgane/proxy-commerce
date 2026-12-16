@@ -297,12 +297,10 @@
       cb(rec);
     });
   }
-  function appOrigin(cb) {
-    var c = root.chrome;
-    if (!c || !c.storage) { cb(DEFAULT_APP); return; }
-    var done = function (o) { try { cb(new URL((o && o.serverUrl) || DEFAULT_APP).origin); } catch (e) { cb(DEFAULT_APP); } };
-    if (c.storage.sync) { c.storage.sync.get(["serverUrl"], function (o) { if (o && o.serverUrl) { done(o); } else { c.storage.local.get(["serverUrl"], done); } }); }
-    else { c.storage.local.get(["serverUrl"], done); }
+  function appOrigin(cb) {                                  // 서버 주소는 이 기기 저장소에서만 읽는다(동기화 저장소는 배경·옵션 화면만 쓴다)
+    var st = store();
+    if (!st) { cb(DEFAULT_APP); return; }
+    st.get(["serverUrl"], function (o) { try { cb(new URL((o && o.serverUrl) || DEFAULT_APP).origin); } catch (e) { cb(DEFAULT_APP); } });
   }
 
   function receive(win) {
