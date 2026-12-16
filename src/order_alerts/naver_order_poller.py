@@ -119,15 +119,23 @@ class NaverOrderPoller:
             raise NaverOrderError(str(res['error'])[:300])
         return res
 
-    def changed_product_order_ids(self, since: datetime, until: datetime) -> List[str]:
-        """`since~until`(24시간 이하 창으로 쪼갬) 결제완료로 바뀐 상품주문번호."""
+    def changed_product_order_ids(self, since: datetime, until: datetime, *,
+                                  changed_type: Optional[str] = 'PAYED') -> List[str]:
+        """`since~until`(24시간 이하 창으로 쪼갬) 상태가 바뀐 상품주문번호.
+
+        `lastChangedType` 은 「그 주문의 **마지막** 변경이 무엇인가」다(12-16 실측: PAYED 로만 물으면 발송·취소로
+        넘어간 주문이 빠져 45일 0건 · 구분 없이 물으면 1건·3건). 새 주문 알림은 방금 결제된 줄만 보면 되니 PAYED 그대로,
+        지난 주문을 채우는 길은 `changed_type=None`(구분 없이)으로 부른다.
+        """
         ids: List[str] = []
         cur = since
         while cur < until:
             end = min(cur + timedelta(hours=24), until)
             more = None
             for _ in range(_MAX_PAGES):
-                q = {'lastChangedFrom': _ts(cur), 'lastChangedTo': _ts(end), 'lastChangedType': 'PAYED'}
+                q = {'lastChangedFrom': _ts(cur), 'lastChangedTo': _ts(end)}
+                if changed_type:
+                    q['lastChangedType'] = changed_type
                 if more:
                     q['moreSequence'] = more
                 res = self._api('GET', f'{_CHANGED_PATH}?{urlencode(q)}')

@@ -4,7 +4,7 @@
 띄우는 곳이 없고(크론·서비스 0), 운영 주문 알림은 블루호스트 `order_notify_all_v1.py`(15분 크론)가 텔레그램으로만 보낸다 — 앱 표엔 안 넣는다.
 
 여기서 하는 것:
-  · 채우기(`start_backfill`): 커머스 API `last-changed-statuses`(결제완료 · 24시간 창) → `product-orders/query`로 05-17부터 지금까지.
+  · 채우기(`start_backfill`): 커머스 API `last-changed-statuses`(변경 구분 없이 · 24시간 창) → `product-orders/query`로 05-17부터 지금까지.
     긴 작업(`durable_job` — 10분 틱·재시작에도 커서부터 잇는다 · 창 하나 = 한 걸음).
   · 받기(`load`): 새 주문은 기존 주문 알림 길에 얹은 줄이 오라클 큐(`ops:oneshot:queue` · op `ss_orders_load`)로 넘긴다(새 폴링 없음).
   · **싣는 칸 = 상품주문번호 · 채널 상품번호 · 수량 · 결제 금액 · 결제일 · 주문 상태뿐.** 손님 이름·연락처·주소는 응답에 있어도 읽지 않는다.
@@ -133,7 +133,8 @@ def _poller(store: str):
 
 
 def _window(poller, since: datetime, until: datetime) -> List[Dict]:
-    ids = poller.changed_product_order_ids(since, until)
+    # 12-16: 구분 없이 읽는다 — PAYED 로만 물으면 이미 발송·취소로 넘어간 주문이 빠져 기록이 비었다(팔린 줄 수 0).
+    ids = poller.changed_product_order_ids(since, until, changed_type=None)
     return poller.product_orders(ids) if ids else []
 
 
