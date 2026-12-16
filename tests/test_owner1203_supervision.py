@@ -135,7 +135,7 @@ def test_orders_backfill_walks_24h_windows_and_sets_cover(state, no_bg, monkeypa
     calls = []
 
     class P:
-        def changed_product_order_ids(self, a, b):
+        def changed_product_order_ids(self, a, b, **kw):
             calls.append((a, b))
             assert (b - a) <= timedelta(hours=24)
             return ["P%d" % len(calls)] if len(calls) == 2 else []
@@ -156,7 +156,7 @@ def test_orders_backfill_stops_with_raw_on_failure(state, no_bg):
     from src.services import durable_job as DJ
 
     class P:
-        def changed_product_order_ids(self, a, b):
+        def changed_product_order_ids(self, a, b, **kw):
             raise RuntimeError("403 GW.IP_NOT_ALLOWED")
     assert SO.start_backfill("gocosmos")["ok"]
     key = SO.RUN_KEY.format("gocosmos")
