@@ -6,15 +6,20 @@ import pytest
 
 
 class _Poller:
-    def __init__(self, rows):
-        self.rows, self.asked = rows, 0
+    """네이버 흉내 — 변경 내역(구분 없이)·상품주문 상세·주문의 상품주문 목록."""
+    def __init__(self, rows, changed=None, by_order=None):
+        self.rows, self.changed, self.by_order, self.paths, self.asked = rows, changed, by_order or {}, [], []
 
-    def changed_product_order_ids(self, since, until):
-        self.asked += 1
-        return ["x"] if self.asked == 1 else []
+    def _api(self, method, path, data=None):
+        self.paths.append(path)
+        if "/orders/" in path:
+            return {"data": self.by_order.get(path.split("/orders/")[1].split("/")[0], [])}
+        first = sum(1 for p in self.paths if "last-changed-statuses" in p) == 1
+        return {"data": {"lastChangeStatuses": (self.changed if first else [])}}
 
     def product_orders(self, ids):
-        return self.rows
+        self.asked.append(list(ids))
+        return [r for r in self.rows if str(r["productOrder"].get("productOrderId")) in set(ids)]
 
 
 @pytest.fixture
@@ -39,12 +44,17 @@ def diag(monkeypatch):
             {"channel_no": "B5", "mode": "price", "at": "2026-12-11T06:00:00+00:00", "sale_price": 100000, "cost": 75, "currency": "USD"},      # 다른 날
             {"channel_no": "B6", "mode": "soldout", "at": "2026-12-10T07:00:00+00:00", "sale_price": 100000, "cost": 75, "currency": "USD"}]
     orders = [{"productOrder": {"totalPaymentAmount": 100000, "paymentCommission": 3630, "knowledgeShoppingSellingInterlockCommission": 2000,
-                                "expectedSettlementAmount": 94370, "productOrderStatus": "PAYED", "productOrderId": "2026121012345678",
-                                "shippingAddress": {"name": "손님"}}, "order": {"ordererName": "손님"}},
-              {"productOrder": {"totalPaymentAmount": 50000, "productOrderStatus": "PAYED"}}]
+                                "expectedSettlementAmount": 94370, "productOrderStatus": "PURCHASE_DECIDED", "productOrderId": "2026121012345678",
+                                "shippingAddress": {"name": "손님"}}, "order": {"ordererName": "손님", "paymentDate": "2026-12-09T10:00:00+09:00"}},
+              {"productOrder": {"totalPaymentAmount": 50000, "productOrderStatus": "PAYED", "productOrderId": "2026121100000001"}},
+              {"productOrder": {"totalPaymentAmount": 200000, "paymentCommission": 7260, "expectedSettlementAmount": 192740,
+                                "productOrderStatus": "DELIVERED", "productOrderId": "2026120999999999"}}]
+    changed = [{"productOrderId": "2026121012345678", "lastChangedType": "PURCHASE_DECIDED", "productOrderStatus": "PURCHASE_DECIDED"},
+               {"productOrderId": "2026121100000001", "lastChangedType": "PAYED", "productOrderStatus": "PAYED"}]
+    poller = _Poller(orders, changed, {"2026120982721141": ["2026120999999999"]})
     monkeypatch.setattr(SM, "plan", lambda store: plan)
     monkeypatch.setattr(SM, "done_rows", lambda store: done)
-    monkeypatch.setattr(SO, "_poller", lambda store: _Poller(orders))
+    monkeypatch.setattr(SO, "_poller", lambda store: poller)
     return lambda arg="gocosmos|6|2026-12-10|2": D.build("ssfee", arg)
 
 
@@ -73,12 +83,23 @@ def test_rows_raised_that_day_are_recounted_at_the_other_rate(diag):
     assert z["그때_손해(지금_수수료)"] == 2 and z["대조로도_손해"] == 1 and z["대조로는_손해_아님"] == 2 and z["대조로_마진_25_이상"] == 1
 
 
-def test_settlement_reads_amount_cells_only(diag):
+def test_settlement_reads_every_kind_of_change_not_only_paid(diag):
+    """12-15 판은 「결제완료로 바뀐 주문」만 물어 0건이었다 — 최종 변경 구분이 발송·구매확정으로 넘어간 주문도 읽는다."""
     s = diag()["정산"]
-    assert s["주문"] == 2 and s["수수료_칸_있는_주문"] == 1 and s["실제_수수료율"] == 5.63
-    assert s["예"][0]["결제"] == 100000 and s["예"][0]["율"] == 5.63
+    assert s["변경_내역"] == 2 and s["최종_변경_구분"] == {"PURCHASE_DECIDED": 1, "PAYED": 1} and s["PAYED_로만_물으면"] == 1
+    assert s["주문"] == 2 and s["수수료_칸_있는_주문"] == 1 and s["실제_수수료율"] == 5.63 and s["정산예정_기준_율"] == 5.63
+    assert s["예"][0]["결제"] == 100000 and s["예"][0]["율"] == 5.63 and s["예"][0]["결제일"] == "2026-12-09"
     flat = str(s)
     assert "손님" not in flat and "2026121012345678" not in flat      # 손님 칸·상품주문번호는 싣지 않는다
+
+
+def test_an_order_number_given_directly_is_read_through_its_product_orders(diag):
+    s = diag("gocosmos|6|2026-12-10|2|2026120982721141")["정산"]
+    d = s["직접_조회"]
+    assert d["물은_번호_수"] == 1 and d["상품주문번호로_읽힌_수"] == 0 and d["주문번호로_찾은_상품주문_수"] == 1
+    assert d["읽힌_주문_상태"] == ["DELIVERED"]
+    assert s["수수료_칸_있는_주문"] == 2 and s["결제_합"] == 300000 and s["실제_수수료율"] == 4.3
+    assert "2026120982721141" not in str(s) and "2026120999999999" not in str(s)
 
 
 def test_an_unknown_store_or_a_bad_number_is_refused(diag):
