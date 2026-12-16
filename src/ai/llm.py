@@ -64,7 +64,17 @@ def openai_ready() -> bool:
 
 
 def any_ready() -> bool:
-    return anthropic_ready() or openai_ready()
+    return anthropic_ready() or openai_ready() or free_ready()
+
+
+def claude_or_free_ready() -> bool:
+    """Claude 전용이던 기능의 문 — Claude 키가 없어도 무료 모델이 켜져 있으면 연다(오너 브리프 2026-12-16)."""
+    return anthropic_ready() or free_ready()
+
+
+def free_first() -> bool:
+    """무료 모델이 켜져 있으면 모든 `complete` 호출이 그쪽에 먼저 묻는다. `FREE_LLM_FIRST=0` 이면 지정한 곳만."""
+    return free_ready() and os.getenv("FREE_LLM_FIRST", "1") != "0"
 
 
 def free_ready() -> bool:
@@ -216,8 +226,8 @@ def _call_openai(model: str, system: str, prompt: str, max_tokens: int, timeout:
 
 def complete(prompt: str, *, system: str = "", size: str = "large", max_tokens: int = 2000, purpose: str = "",
              timeout: float = 30.0, json_mode: bool = False, providers: Optional[List[str]] = None,
-             images: Optional[List[str]] = None) -> dict:
-    """한 번 부른다 — Anthropic → OpenAI 순. 실패해도 예외 없이 `{"text": "", "error", "attempts"}`.
+             images: Optional[List[str]] = None, free: Optional[bool] = None) -> dict:
+    """한 번 부른다 — (무료 모델이 켜져 있으면 먼저) Anthropic → OpenAI 순. 실패해도 예외 없이 `{"text": "", "error", "attempts"}`.
 
     Y11-O: 같은 공급자가 **빈 응답**(글자 0)을 주면 그 공급자에 한 번 더 묻는다(`retried_empty`) — 그래도 비면 다음 공급자.
 
@@ -228,7 +238,9 @@ def complete(prompt: str, *, system: str = "", size: str = "large", max_tokens: 
     first_exc: Optional[BaseException] = None
     if os.getenv("ADAPTER_DRY_RUN", "0") == "1":
         return {"text": "", "error": "dry-run", "attempts": [], "provider": "", "model": ""}
-    order = providers or ["anthropic", "openai"]
+    order = list(providers or ["anthropic", "openai"])
+    if (free_first() if free is None else free) and "free" not in order and not images:
+        order.insert(0, "free")                                       # 사진이 실린 요청은 무료 모델에 안 보낸다
     for prov in order:
         if prov == "anthropic" and not anthropic_ready():
             continue
@@ -295,7 +307,7 @@ def complete(prompt: str, *, system: str = "", size: str = "large", max_tokens: 
                              "status": getattr(exc, "status_code", None)})
             _log(prov, model, 0, 0, Decimal(0), purpose, ok=False, why=why)
     if not attempts:
-        return {"text": "", "error": "AI 키 없음(Anthropic·OpenAI 둘 다 미설정)", "attempts": [], "provider": "", "model": "",
+        return {"text": "", "error": "AI 키 없음(Anthropic·OpenAI·무료 모델 모두 미설정)", "attempts": [], "provider": "", "model": "",
                 "no_key": True}
     return {"text": "", "error": attempts[-1].get("error") or "AI 호출 실패", "attempts": attempts, "provider": "",
             "model": "", "first_exc": first_exc}

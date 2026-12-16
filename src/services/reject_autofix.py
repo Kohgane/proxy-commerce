@@ -252,7 +252,8 @@ def _call(fields: Dict[str, Any], reasons: List[dict], timeout: float) -> Tuple[
         user = _user_prompt(fields, reasons)
         r = _llm.complete(user + "\n\n답은 JSON 객체 하나만 — 키: " + ", ".join(_SCHEMA["required"]),
                           system=_SYSTEM.replace(f"답은 반드시 {_TOOL} 도구로만 한다.", "답은 JSON 객체 하나만."),
-                          max_tokens=1500, purpose="reject_autofix", timeout=timeout, json_mode=True, providers=["openai"])
+                          max_tokens=1500, purpose="reject_autofix", timeout=timeout, json_mode=True, providers=["openai"],
+                          free=False)                              # 무료 모델에는 위에서 이미 물었다
         j = _llm.parse_json(r.get("text") or "") if r.get("text") else None
         fb = {"provider": "openai", "model": r.get("model") or "", "prompt_head": user[:600],
               "response_head": str(r.get("text") or "")[:600], "error": "" if j else str(r.get("error") or "JSON 답 아님"),

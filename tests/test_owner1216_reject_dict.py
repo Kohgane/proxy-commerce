@@ -111,6 +111,32 @@ def test_free_model_is_asked_first_and_never_gets_customer_values(monkeypatch):
     assert llm.pii_hits("원목 서랍장 3칸 120x40cm") == []
 
 
+def test_free_model_goes_first_everywhere_once_it_is_on(monkeypatch):
+    """무료 모델이 켜지면 공용 호출이 전부 먼저 그쪽에 묻는다(사진 실린 요청·끈 경우 제외). 안 켜져 있으면 예전 그대로."""
+    from src.ai import llm
+    calls = []
+
+    def fake(model, system, prompt, max_tokens, timeout, json_mode, images=None, *, base_url="", api_key=None):
+        calls.append(base_url or "openai")
+        return {"text": "ok", "tokens_in": 1, "tokens_out": 1}
+    monkeypatch.setattr(llm, "_call_openai", fake)
+    monkeypatch.setattr(llm, "_call_anthropic", lambda *a, **k: calls.append("anthropic") or {"text": "ok", "tokens_in": 1, "tokens_out": 1})
+    monkeypatch.setattr(llm, "_guard", lambda: type("G", (), {"can_spend": lambda s, **k: True, "record": lambda s, **k: None, "summary": lambda s: ""})())
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "sk-ant-x")
+    assert not llm.free_first() and llm.claude_or_free_ready()
+    assert llm.complete("제목 번역", providers=["anthropic"])["provider"] == "anthropic"
+    for k, v in (("FREE_LLM_BASE_URL", "https://free.example/v1"), ("FREE_LLM_API_KEY", "k"), ("FREE_LLM_MODEL", "m")):
+        monkeypatch.setenv(k, v)
+    r = llm.complete("제목 번역", providers=["anthropic"])
+    assert r["provider"] == "free" and r["usd"] == 0.0 and calls[-1] == "https://free.example/v1"
+    assert llm.complete("사진 글자", providers=["anthropic"], images=["https://x/a.jpg"])["provider"] == "anthropic"
+    assert llm.complete("제목 번역", providers=["anthropic"], free=False)["provider"] == "anthropic"
+    monkeypatch.setenv("FREE_LLM_FIRST", "0")
+    assert llm.complete("제목 번역", providers=["anthropic"])["provider"] == "anthropic"
+    monkeypatch.delenv("ANTHROPIC_API_KEY")
+    assert llm.claude_or_free_ready() and llm.any_ready()               # Claude 키가 없어도 문은 열린다
+
+
 def test_human_card_goes_out_once_without_customer_fields(_env):
     sent = []
     rec = {"human": True, "sig": "abc123", "status": "failed", "error": "무료 모델: 실패",
