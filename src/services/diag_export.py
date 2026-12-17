@@ -23,6 +23,8 @@ import time
 from datetime import datetime, timezone
 from typing import Any, Dict, List, Optional
 
+from src.services.sale_margin_guard import domestic_krw
+
 logger = logging.getLogger(__name__)
 
 SNAP_PREFIX = "diag:snap:"
@@ -202,6 +204,8 @@ def fit_hist(fits) -> Dict:
     """오너 12-01 감독 3 — 마진 미달 줄 전부의 인상 폭 띠(현재가 확인/미확인 따로) · 「마진만 걸린 줄」(값만 맞추면 켤 수 있음) 따로."""
     out = {"live": {}, "unmeasured": {}, "only_margin": {"live": {}, "unmeasured": {}}}
     for x in fits:
+        if domestic_krw(x):
+            continue
         pct = float(x.get("fit_pct") or 0)
         band = next(lbl for top, lbl in FIT_BANDS if pct <= top)
         side = "live" if x.get("cost_live") else "unmeasured"
@@ -265,7 +269,7 @@ def _relist(arg: str) -> Dict:
     # 오너 12-01 감독 3: 마진 미달 → 값 맞추면 켤 수 있는 줄(현재가 확인된 줄 먼저 · 인상 폭 작은 순)
     fitf = ("channel_no", "name", "sale_price", "fit_price", "fit_up", "fit_pct", "margin", "floor", "cost", "currency", "cost_live",
             "cost_src", "exclude")
-    fits = sorted([x for x in rows if x.get("fit_price")], key=lambda x: (not x.get("cost_live"), x.get("fit_pct") or 0))
+    fits = sorted([x for x in rows if x.get("fit_price") and not domestic_krw(x)], key=lambda x: (not x.get("cost_live"), x.get("fit_pct") or 0))
     fit_rows = [{f: x.get(f) for f in fitf} for x in fits[:80]]
     return {"store": store, "plan": {k: v for k, v in p.items() if k != "rows"}, "samples": samples,
             "margin_inputs": mi, "on20": on20, "fit_rows": fit_rows, "fit_hist": fit_hist(fits),
@@ -1425,6 +1429,8 @@ def _ssfee(arg: str) -> Dict:
     now_pct = float(now_pct)
 
     def landed_of(x):
+        if domestic_krw(x):
+            return None
         try:
             if x.get("ship_krw") is not None:
                 return PR.policy_landed_cost_krw(x["cost"], x.get("currency") or "", x["ship_krw"])
@@ -1477,6 +1483,9 @@ def _ssfee(arg: str) -> Dict:
     rz = {"날짜": day, "올린_줄": len(done), "원가_없어_못_센_줄": 0, "셈한_줄": 0, "그때_손해(지금_수수료)": 0, "대조로도_손해": 0,
           "대조로는_손해_아님": 0, "대조로_마진_25_이상": 0}
     for d in done:
+        if domestic_krw(d):
+            rz["원화_원가_보류"] = rz.get("원화_원가_보류", 0) + 1
+            continue
         try:
             ld = PR.landed_cost_krw(d["cost"], d.get("currency") or "") if d.get("cost") not in (None, "") else None
         except Exception:                                          # noqa: BLE001

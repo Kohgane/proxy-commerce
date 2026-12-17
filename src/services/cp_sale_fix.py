@@ -15,6 +15,8 @@ import time
 from datetime import datetime, timezone
 from typing import Dict, List, Optional
 
+from src.services.sale_margin_guard import DOMESTIC_HOLD, domestic_krw
+
 logger = logging.getLogger(__name__)
 
 ACCOUNTS = ("gogane", "woojoo")
@@ -40,7 +42,7 @@ def _st():
 
 
 def _clean(r: Dict) -> Optional[Dict]:
-    if not isinstance(r, dict) or not str(r.get("vid") or "").isdigit():
+    if not isinstance(r, dict) or domestic_krw(r) or not str(r.get("vid") or "").isdigit():
         return None
     try:
         sale, fit = int(r.get("sale") or 0), int(r.get("fit") or 0)
@@ -97,7 +99,8 @@ def targets(acc: str, *, p: Optional[Dict] = None, band: str = "") -> List[Dict]
     sent = {d.get("vid") for d in done_rows(acc) if not d.get("reverted")}
     from src.services import row_drop as RD                       # 12-04 오후 감독 2: 오너가 이 목록에서 뺀 줄(화면·자동 둘 다 안 고름)
     dropped = RD.ids(RD.scope("cp", acc))
-    c = [x for x in p.get("rows") or [] if isinstance(x, dict) and x.get("vid") not in sent and str(x.get("vid")) not in dropped]
+    c = [x for x in p.get("rows") or [] if isinstance(x, dict) and not domestic_krw(x)
+         and x.get("vid") not in sent and str(x.get("vid")) not in dropped]
     if band:
         c = [x for x in c if band_of(x) == band]
     if not c:
@@ -152,6 +155,8 @@ def _set_price(up, vid: str, price: int) -> Dict:
 
 
 def _go_one(up, t: Dict) -> Dict:
+    if domestic_krw(t):
+        return {"ok": True, "skipped": True, "raw": DOMESTIC_HOLD}
     now = _now_price(up, t["vid"])
     if now is None:
         return {"ok": False, "raw": "전송 전 현재 판매가 조회 실패 — 보내지 않음", "before": None}
@@ -205,7 +210,7 @@ def start(acc: str, confirm, by: str, *, by_uid: str = "", revert: bool = False,
     if revert:
         tg = [d for d in done_rows(acc) if not d.get("reverted") and not d.get("skipped")]
     else:
-        tg = list(only) if only is not None else targets(acc, band=band)
+        tg = [x for x in only if not domestic_krw(x)] if only is not None else targets(acc, band=band)
     if not tg:
         return {"ok": False, "error": "되돌릴 줄이 없어요." if revert else "보낼 줄이 없어요."}
     if confirm is not None and int(confirm) != len(tg):

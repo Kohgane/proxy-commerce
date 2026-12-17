@@ -28,6 +28,8 @@ from datetime import datetime, timezone
 from decimal import Decimal
 from typing import Any, Callable, Dict, List, Optional
 
+from src.services.sale_margin_guard import DOMESTIC_HOLD, domestic_krw
+
 logger = logging.getLogger(__name__)
 
 RUN_STORES = ("chezgoga", "gocosmos")      # 오너 11-26: 셰고가만 → 11-30 감독 2: 고코스모스도 같은 규칙으로(전송은 오너 탭)
@@ -45,6 +47,7 @@ BRAND_EXCEPT = ("snow peak", "snowpeak", "스노우피크", "스노우 피크")
 VIEWS_NOTE = "조회수는 네이버 커머스 API로 읽을 수 없어요 — ② 단계(조회 많은데 안 팔린 것)는 건너뛰었어요"
 
 REASON_KO = {
+    "domestic_krw": DOMESTIC_HOLD,
     "margin_low": "마진 하한 미만", "cost_unknown": "원가 미확인", "knife": "도검(허가 필요)", "lens": "도수 안경렌즈",
     "brand": "금지 브랜드", "brand_golf": "브랜드 차단(골프)", "brand_apparel": "브랜드 차단(고가 의류)", "ours_reject": "반려·소명·상표로 내림(우리 기록)", "src_soldout": "소싱처 품절·단종",
     "no_source": "원본 주소 없음", "photos_small": "사진 전부 500px 미만", "no_room": "빈자리 없음(대기)",
@@ -93,9 +96,42 @@ def _state_set(key, val):
 def plan(store: str) -> Dict:
     p = dict(_state_get(_PLAN_KEY.format(store)) or {})
     if p.get("rows"):
+        _hold_krw_rows(p)
         _apply_resumed(p, _state_get(_RUN_KEY.format(store)) or {})       # 감독 12-08 후속 4 — 방금 켠 줄은 「켤 것」이 아니다(읽을 때도 같은 규칙)
         _apply_cert(p, cert_needed(store))                                  # 감독 12-08 밤 14a — 인증 정보가 없어 네이버가 거부한 줄
     return p
+
+
+def _hold_krw_rows(p: Dict) -> None:
+    """옛 목록의 해외식 마진·맞춘가가 진단, CSV, 다시 등록으로 넘어가지 않게 읽을 때도 보류한다(오너 확인 줄은 켤 목록에 그대로)."""
+    if any(domestic_krw(x) and (x.get("margin") is not None or x.get("fit_price")
+                                or "margin_low" in (x.get("exclude") or [])
+                                or (x.get("action") == "on" and not x.get("owner_ok"))) for x in p.get("rows") or []):
+        p["rows"] = [_hold_old_krw(x) if domestic_krw(x) else x for x in p["rows"]]
+        p["fit"] = _fit_counts(p["rows"])
+        recount(p)
+
+
+def _hold_old_krw(x: Dict) -> Dict:
+    reasons = list(x.get("exclude") or [])
+    details = list(x.get("exclude_detail") or [])
+    if "margin_low" in reasons:
+        i = reasons.index("margin_low")
+        reasons[i] = "domestic_krw"
+        if i < len(details):
+            details[i] = ""
+    elif not x.get("owner_ok") and "domestic_krw" not in reasons:
+        reasons.append("domestic_krw")
+        details.append("")
+    action = x.get("action") if x.get("owner_ok") else ("skip" if x.get("action") == "on" else x.get("action"))
+    return dict(x, action=action, margin=None, policy_price=None, loss_price=None, fit_price=None, fit_up=None, fit_pct=None,
+                price_diff=False, ship_unknown=False, cost_note=DOMESTIC_HOLD, exclude=reasons, exclude_detail=details)
+
+
+def _fit_counts(rows: List[Dict]) -> Dict:
+    fits = [x for x in rows if x.get("fit_price") and not domestic_krw(x)]
+    live = sum(1 for x in fits if x.get("cost_live"))
+    return {"n": len(fits), "live": live, "unmeasured": len(fits) - live}
 
 
 CERT_KEY = "smartstore_relist:cert_needed:{}"
@@ -158,11 +194,6 @@ def _apply_cert(p: Dict, cert: Dict[str, Dict]) -> int:
         n += 1
     if n:
         recount(p)
-        rows = p.get("rows") or []
-        if p.get("on_now") is not None:
-            p["on_now"] = sum(1 for x in rows if x.get("action") == "on" and not needs_authority(x))
-        if p.get("on_after_auth") is not None:
-            p["on_after_auth"] = sum(1 for x in rows if x.get("action") == "on" and needs_authority(x))
     return n
 
 
@@ -227,11 +258,6 @@ def _apply_resumed(p: Dict, rec: Dict) -> int:
             n += 1
     if n:
         recount(p)
-        rows = p.get("rows") or []
-        if p.get("on_now") is not None:
-            p["on_now"] = sum(1 for x in rows if x.get("action") == "on" and not needs_authority(x))
-        if p.get("on_after_auth") is not None:
-            p["on_after_auth"] = sum(1 for x in rows if x.get("action") == "on" and needs_authority(x))
         if p.get("room") is not None:
             p["room"] = max(0, int(p["room"]) - n)                         # 켠 만큼 빈자리가 줄었다
     return n
@@ -405,6 +431,13 @@ def _margin(row: Dict, ours: Optional[Dict], sold: bool, ledger: Optional[Dict] 
     if not live:
         when = str((ledger or {}).get("updated") or "")[:10] if ledger and ledger.get("cost") and src != "수집 때" else ""
         out["cost_note"] = f"원가: {src}({when or '날짜 없음'}) · 현재가 미확인"
+    if domestic_krw(out):
+        out["cost_note"] = " · ".join(filter(None, (out.get("cost_note"), DOMESTIC_HOLD)))
+        # 배송비 원자료는 보존하되 해외 직구 식(실측·기본 운임 모두)은 적용하지 않는다.
+        for key in ("ship_krw", "ship_src", "ship_at"):
+            if (ledger or {}).get(key) is not None:
+                out[key] = ledger[key]
+        return out
     try:
         ship = (ledger or {}).get("ship_krw")
         if ship is not None:
@@ -640,6 +673,8 @@ def _judge_row(r: Dict, o: Optional[Dict], s: Dict, knife, brands, theme, L: Opt
     if mg["cost"] is None:
         if o:
             why.append(("cost_unknown", ""))
+    elif domestic_krw(mg):
+        why.append(("domestic_krw", ""))
     elif mg["margin"] is None or mg["margin"] < mg["floor"]:
         why.append(("margin_low", f"{mg['margin']}% < {mg['floor']:g}%"))
     if mg["cost"] is not None and not mg.get("cost_live"):
@@ -680,7 +715,7 @@ def _judge_row(r: Dict, o: Optional[Dict], s: Dict, knife, brands, theme, L: Opt
 def _fit(mg: Dict, sale: int) -> Dict:
     """마진 하한(`floor`)을 채우는 판매가 — `calc_sell_price`(등록 판매가와 같은 식: 관부가세·배송·수수료 포함) → 100원 올림.
     원가가 없거나 마진이 이미 하한 이상이면 빈칸."""
-    if mg.get("cost") is None or mg.get("margin") is None or mg["margin"] >= mg["floor"] or sale <= 0:
+    if domestic_krw(mg) or mg.get("cost") is None or mg.get("margin") is None or mg["margin"] >= mg["floor"] or sale <= 0:
         return {"fit_price": None, "fit_up": None, "fit_pct": None}
     try:
         from src.price import calc_sell_price
@@ -932,9 +967,7 @@ def _advance(store: str, rec: Dict, deadline: float, *, up, size_of, now_count=N
            "tiers": {str(t): sum(1 for x in rows if x["action"] == "on" and x["tier"] == t) for t in (1, 3, 4)},
            "price_diff": sum(1 for x in rows if x["action"] == "on" and x["price_diff"]),
            # 오너 12-01 감독 3: 마진 미달 중 값 맞추면 켤 수 있는 줄(현재가 확인된 것만 — 옛 원가 줄은 실측 들어오면 다시)
-           "fit": {"n": sum(1 for x in rows if x.get("fit_price")),
-                   "live": sum(1 for x in rows if x.get("fit_price") and x.get("cost_live")),
-                   "unmeasured": sum(1 for x in rows if x.get("fit_price") and not x.get("cost_live"))},
+           "fit": _fit_counts(rows),
            "on_unmeasured": sum(1 for x in rows if x["action"] == "on" and not x.get("cost_live")),   # 11-28 감독 2: 현재가 미확인으로 켜는 줄
            # 오너 11-30 감독 1: 잠금은 줄 단위 — 지금 켤 수 있음(국내 출고지 · 맞추기 없음) / 권한 뒤
            "on_now": sum(1 for x in rows if x["action"] == "on" and not needs_authority(x)),
@@ -1036,6 +1069,11 @@ def recount(p: Dict) -> Dict:
              tiers={str(t): sum(1 for x in on if x.get("tier") == t) for t in (1, 3, 4)},
              price_diff=sum(1 for x in on if x.get("price_diff")), owner_ok=sum(1 for x in on if x.get("owner_ok")),
              ledger_hit=sum(1 for x in rows if not x.get("item_id") and x.get("cost") is not None))
+    # 권한이 잠긴 스토어의 버튼 건수(`on_now`) 등 — 목록에 있는 칸만 같이 맞춘다(안 맞추면 「건수가 바뀌었어요」가 새로 고쳐도 되풀이된다)
+    for key, ok in (("on_now", lambda x: not needs_authority(x)), ("on_after_auth", needs_authority),
+                    ("on_switch", lambda x: x.get("switch_to")), ("on_unmeasured", lambda x: not x.get("cost_live"))):
+        if p.get(key) is not None:
+            p[key] = sum(1 for x in on if ok(x))
     return p
 
 
@@ -1157,7 +1195,7 @@ def owner_drop(store: str, channel_nos, why: str, by: str = "") -> Dict:
     for x in p.get("rows") or []:
         if str(x.get("channel_no")) in want:
             x.setdefault("drop_prev", {"action": x.get("action"), "exclude": list(x.get("exclude") or []),
-                                       "exclude_detail": list(x.get("exclude_detail") or [])})
+                                       "exclude_detail": list(x.get("exclude_detail") or []), "owner_ok": bool(x.get("owner_ok"))})
             x["action"] = "skip"
     apply_drops(store, p.get("rows") or [])
     recount(p)
@@ -1178,10 +1216,14 @@ def owner_undrop(store: str, channel_nos) -> Dict:
             continue
         prev = x.pop("drop_prev", None)
         if prev:
-            x.update(action=prev.get("action") or "skip", exclude=prev.get("exclude") or [], exclude_detail=prev.get("exclude_detail") or [])
+            # 오너 확인도 되살린다 — 안 그러면 오너가 켠 원화 원가 줄이 되돌린 뒤 다시 보류된다. 이 칸이 없던 옛 기록은 `owner_prev`로 안다.
+            ok = prev.get("owner_ok", prev.get("action") == "on" and "owner_prev" in x)
+            x.update(action=prev.get("action") or "skip", exclude=prev.get("exclude") or [], exclude_detail=prev.get("exclude_detail") or [],
+                     owner_ok=bool(ok))
         else:
             keep = [(k, d) for k, d in zip(x.get("exclude") or [], x.get("exclude_detail") or []) if k != "owner_drop"]
             x.update(exclude=[k for k, _ in keep], exclude_detail=[d for _, d in keep])
+    _hold_krw_rows(p)
     recount(p)
     _state_set(_PLAN_KEY.format(store), p)
     return {"ok": True, "back": out["back"], "on": p["on"], "skip": p["skip"]}

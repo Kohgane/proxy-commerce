@@ -23,6 +23,8 @@ from collections import Counter
 from datetime import datetime, timezone
 from typing import Dict, List, Optional
 
+from src.services.sale_margin_guard import domestic_krw
+
 logger = logging.getLogger(__name__)
 
 PLAN_KEY = "ss_rereg:plan:{}"
@@ -135,6 +137,21 @@ def resolve_pet_leaf(q: str) -> tuple:
     return (str(hits[0]["id"]), str(hits[0]["name"])) if len(hits) == 1 else ("", "")
 
 
+def _fit_or_hold(t: Dict, cur: Dict[str, str]) -> Dict:
+    """맞춘가는 **원가 통화가 외화로 확인될 때만** 쓴다 — 원화(국내 가게)이거나 통화를 모르면 비워서 옛 상품 값 그대로 등록한다.
+    `cur` = 지금 판매 재개 목록의 `{채널 번호: 원가 통화}` · 거기 없으면 목록을 만들 때 적어 둔 `fit_cur`."""
+    if not t.get("fit_price"):
+        return t
+    known = [c for c in (cur.get(str(t.get("channel_no"))), t.get("fit_cur")) if str(c or "").strip()]
+    if known and not any(domestic_krw({"currency": c}) for c in known):
+        return dict(t, fit_cur=known[0])
+    return dict(t, fit_price=None)
+
+
+def _currencies(relist: Dict) -> Dict[str, str]:
+    return {str(x.get("channel_no")): str(x.get("currency") or "") for x in relist.get("rows") or []}
+
+
 def build_plan(store: str, *, catfix: Optional[Dict] = None, sales: Optional[Dict] = None) -> Dict:
     """읽기만 — 고칠 목록(`ss_category_fix`)의 「다시 등록」·「못 정함」 줄에서 세 묶음만. 저장하고 돌려준다."""
     from src.services import ss_category_fix as CF
@@ -149,7 +166,8 @@ def build_plan(store: str, *, catfix: Optional[Dict] = None, sales: Optional[Dic
     done = replaced(store)
     try:                                                           # 맞춘가 — 판매 재개 목록 줄에 있으면(마진 미달 줄) 새 등록 가격으로
         from src.services import smartstore_relist as SR
-        fits = {str(x.get("channel_no")): x.get("fit_price") for x in SR.plan(store).get("rows") or [] if x.get("fit_price")}
+        fits = {str(x.get("channel_no")): {"fit_price": x["fit_price"], "fit_cur": x.get("currency")} for x in SR.plan(store).get("rows") or []
+                if x.get("fit_price") and not domestic_krw(x)}
     except Exception:                                              # noqa: BLE001
         fits = {}
     rows, seen, removed = [], set(), []
@@ -184,7 +202,7 @@ def build_plan(store: str, *, catfix: Optional[Dict] = None, sales: Optional[Dic
         verdict = "다시 등록 후보" if to_id else "리프 못 정함"
         rows.append({"channel_no": c, "origin_no": r.get("origin_no"), "name": r.get("name"), "status": r.get("status"),
                      "group": g, "now": r.get("now"), "to_id": to_id, "to_path": to_path, "to_why": to_why[:200],
-                     "fit_price": fits.get(c), "sold_ss": int(s.get("ss") or 0), "sold_cp": int(s.get("cp") or 0), "reviews": rev, "wish": wish,
+                     "fit_price": (fits.get(c) or {}).get("fit_price"), "fit_cur": (fits.get(c) or {}).get("fit_cur"), "sold_ss": int(s.get("ss") or 0), "sold_cp": int(s.get("cp") or 0), "reviews": rev, "wish": wish,
                      "verdict": verdict if c not in done else "다시 등록함", "replaced_by": (done.get(c) or {}).get("new_channel_no")})
     from src.services import row_drop as RD                       # 12-04 오후 감독 2: 오너가 이 목록에서 뺀 줄(다음 목록에도 빠진 채)
     dr = RD.rows(RD.scope("rereg", store))
@@ -453,7 +471,8 @@ def _go_one(up, t: Dict, want6: Dict) -> Dict:
     g = LG.check(up, t["origin_no"], {"statusType": t.get("status"), "leafCategoryId": t.get("now")})
     if g.get("changed"):
         return LG.skip_row(g["changed"])
-    r = clone_register(up, t["origin_no"], t["to_id"], price=t.get("fit_price"), want6=want6)
+    price = None if domestic_krw(t) else t.get("fit_price")
+    r = clone_register(up, t["origin_no"], t["to_id"], price=price, want6=want6)
     if not r.get("ok"):
         return r
     if t.get("status") == "SALE":
@@ -493,9 +512,12 @@ def start(store: str, confirm: int, by: str, *, by_uid: str = "", runner=None) -
             return False
         return str((hd.get(c) or {}).get("to_id") or "-") != str(r.get("to_id") or "")
 
-    targets = [{k: r.get(k) for k in ("origin_no", "channel_no", "name", "status", "to_id", "to_path", "group", "fit_price")}
+    targets = [{k: r.get(k) for k in ("origin_no", "channel_no", "name", "status", "to_id", "to_path", "group", "fit_price", "fit_cur")}
                for r in p.get("rows") or [] if _sendable(r)]
-    room = SR.plan(store).get("room")
+    relist = SR.plan(store)
+    room = relist.get("room")
+    cur = _currencies(relist)
+    targets = [_fit_or_hold(t, cur) for t in targets]
     sale_n = sum(1 for t in targets if t.get("status") == "SALE")
     if isinstance(room, int) and len(targets) - sale_n > room:
         targets = [t for t in targets if t.get("status") == "SALE"] + [t for t in targets if t.get("status") != "SALE"][:max(0, room)]
@@ -520,6 +542,7 @@ def _step(key: str, rec: Dict, deadline: float, *, up=None) -> Dict:
             up = NaverSmartStoreUploader(account=store)
         runner = lambda t: _go_one(up, t, rec.get("want6") or {})                     # noqa: E731
     targets = rec.get("targets") or []
+    fit_cur = _currencies(SR.plan(store))
     while time.time() < deadline:
         cur = _st().state_get(key) or rec
         if cur.get("stop"):
@@ -533,7 +556,7 @@ def _step(key: str, rec: Dict, deadline: float, *, up=None) -> Dict:
         if len(done) >= len(targets):
             cur["state"] = "done"
             return _finish(cur)
-        t = targets[len(done)]
+        t = _fit_or_hold(targets[len(done)], fit_cur)              # 배포 전에 만든 실행 목록에는 통화가 없다
         try:
             r = runner(t) or {}
         except Exception as exc:                                   # noqa: BLE001
