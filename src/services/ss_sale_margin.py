@@ -202,7 +202,8 @@ def build_plan(store: str, *, up=None, fetched: Optional[Dict] = None, disc_budg
             rows[-1]["reg_price"] = _reg_price(ours.get(r["channel_no"]), r["channel_no"])
         if rows[-1]["conflict"]:
             # 감독 12-05 밤 3: 이름과 대표 사진이 서로 다른 상품 — 가려질 때까지 값은 건드리지 않는다(재고 0 후보 「상품 확인 필요」)
-            rows[-1]["odd"] = " · ".join(x for x in ("상품 확인 필요 — " + rows[-1]["conflict"], rows[-1]["odd"]) if x)
+            if not domestic_krw(rows[-1]):                           # 원화 원가 줄은 `apply_ship_rule`이 이미 붙였다
+                rows[-1]["odd"] = " · ".join(x for x in ("상품 확인 필요 — " + rows[-1]["conflict"], rows[-1]["odd"]) if x)
     dup = _dups(rows)
     for x in rows:
         x["dup_of"] = dup.get(str(x["channel_no"]), "")

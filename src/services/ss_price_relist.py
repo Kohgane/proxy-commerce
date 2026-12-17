@@ -111,7 +111,7 @@ def candidates(store: str, *, plan: Optional[Dict] = None) -> Dict:
     done_o = {d.get("origin_no") for d in done_rows(store) if not d.get("reverted")}
     from src.services import row_drop as RD                       # 12-04 오후 감독 2: 오너가 이 목록에서 뺀 줄
     dropped = RD.ids(RD.scope("price", store))
-    c, odd = [], []
+    c, odd, domestic = [], [], []
     # 감독 12-05 오후 3: 즉시할인 걸린 줄도 넣는다 — 맞춘가 = 손님 값, 판매가는 보내기 직전 할인을 다시 읽어 정함(`_set_price` buyer_plan)
     for x in rows:
         if x.get("origin_no") in done_o or str(x.get("channel_no")) in dropped:
@@ -119,7 +119,7 @@ def candidates(store: str, *, plan: Optional[Dict] = None) -> Dict:
         if domestic_krw(x):
             ex = list(x.get("exclude") or [])
             if ex in (["margin_low"], ["domestic_krw"]) and not x.get("owner_ok"):
-                odd.append(domestic_held_row(x))
+                domestic.append(domestic_held_row(x))
             continue
         if not (x.get("cost_live") and list(x.get("exclude") or []) == ["margin_low"]
                 and x.get("fit_price") and x.get("fit_pct") is not None):
@@ -133,6 +133,7 @@ def candidates(store: str, *, plan: Optional[Dict] = None) -> Dict:
                         "why": " · ".join(why)})
         else:
             c.append(x)
+    odd += domestic                                                # 화면은 앞 20건만 — 국내 원가 보류가 외화 보류 사유를 밀어내지 않게 뒤로
     c.sort(key=lambda x: (0 if (int(x.get("sold_ss") or 0) + int(x.get("sold_cp") or 0)) > 0 else 1,
                           0 if x.get("tier") == 3 else 1, float(x["fit_pct"]), str(x.get("channel_no"))))
     room, room_at = p.get("room"), p.get("at")

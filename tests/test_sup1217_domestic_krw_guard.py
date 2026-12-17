@@ -58,6 +58,9 @@ def test_build_plan_domestic_never_uses_import_formula(monkeypatch, ship, live):
     assert "원화" in SM.held([row])[0]["why"]
     assert not any(SM.targets("gocosmos", mode, p=p) for mode in ("price", "price_big", "suspect"))
     assert PR.candidates("gocosmos", plan={"rows": [j]})["total"] == 0
+    led["conflict"] = "사진 불일치"
+    row, = SM.build_plan("gocosmos", fetched={"ok": True, "rows": [raw]})["rows"]
+    assert row["conflict"] and row["odd"].count("사진 불일치") == 1 and "원화 원가" in row["odd"]
 
 
 @pytest.mark.parametrize("pct", [12, 30, 48])
@@ -184,3 +187,88 @@ def test_non_price_rules_and_ui_dedupe_and_held_order(state, flask_client, monke
     assert sp["rows"][1]["action"] == "on"
     html = flask_client.get("/seller/admin/smartstore-relist?store=gocosmos", headers={"Accept": "text/html"}).get_data(as_text=True)
     assert "확인 필요 — 원화 원가(국내 가게) — 확인 필요" not in html
+
+
+def _relist(*rows, **kw):
+    return dict({"ok": True, "at": "A", "room": 5, "limit": 1000, "now_count": 1, "rows": list(rows)}, **kw)
+
+
+def _on(no, **kw):
+    return old_row(**dict(dict(origin_no="o" + no, channel_no=no, action="on", exclude=[], exclude_detail=[], ship="domestic", margin=30, fit_price=None,
+                               owner_ok=False), **kw))
+
+
+def test_locked_store_button_count_matches_after_old_krw_row_is_held(state, monkeypatch):
+    from src.services import durable_job
+    begin = Mock(return_value={"started": True})
+    monkeypatch.setattr(durable_job, "begin", begin)
+    monkeypatch.setattr(SR, "authority", lambda store: {"locked": True, "line": "권한 잠김"})
+    state[SR._PLAN_KEY.format("chezgoga")] = _relist(_on("1"), _on("2", currency="USD"), _on("3", currency="USD", cost_live=False),
+                                                     on=3, on_now=3, on_after_auth=0, on_switch=0, on_unmeasured=1)
+    p = SR.plan("chezgoga")
+    assert (p["on"], p["on_now"], p["on_after_auth"], p["on_unmeasured"]) == (2, 2, 0, 1)
+    assert SR.start("chezgoga", p["on_now"], "test").get("ok")
+
+
+@pytest.mark.parametrize("legacy", [False, True])
+def test_owner_approved_krw_row_survives_drop_and_undo(state, legacy):
+    key = SR._PLAN_KEY.format("gocosmos")
+    state[key] = _relist(old_row(action="skip", exclude=["domestic_krw"], exclude_detail=[""], margin=None, fit_price=None))
+    assert SR.owner_pick("gocosmos", ["1"])["moved"] == 1
+    assert SR.owner_drop("gocosmos", ["1"], "plain")["ok"]
+    if legacy:
+        state[key]["rows"][0]["drop_prev"].pop("owner_ok")
+    assert SR.owner_undrop("gocosmos", ["1"])["on"] == 1
+    x = SR.plan("gocosmos")["rows"][0]
+    assert x["action"] == "on" and x["owner_ok"] is True
+
+
+def test_undo_of_auto_selected_krw_row_reports_it_as_held(state):
+    state[SR._PLAN_KEY.format("gocosmos")] = _relist(
+        _on("1", action="skip", exclude=["owner_drop"], exclude_detail=["x"], margin=None,
+            drop_prev={"action": "on", "exclude": [], "exclude_detail": []}))
+    assert SR.owner_undrop("gocosmos", ["1"])["on"] == 0
+    assert SR.plan("gocosmos")["rows"][0]["exclude"] == ["domestic_krw"]
+
+
+@pytest.mark.parametrize("relist_rows, fit_cur, want", [
+    ([], None, None),                                              # 목록에 그 줄이 없음(반쪽 목록)
+    ([{"channel_no": "1", "currency": ""}], None, None),           # 원가가 빠져 통화를 모름
+    ([{"channel_no": "1", "currency": "KRW"}], "USD", None),       # 둘 중 하나라도 원화면 보류
+    ([], "KRW", None),
+    ([{"channel_no": "1", "currency": "USD"}], None, 148000),
+    ([], "USD", 148000),                                           # 새 목록은 통화를 같이 적어 둔다
+])
+def test_reregister_uses_raised_price_only_when_cost_is_known_foreign(state, monkeypatch, relist_rows, fit_cur, want):
+    from src.services import durable_job, ss_reregister as RR
+    monkeypatch.setattr(SR, "plan", lambda store: {"rows": relist_rows})
+    monkeypatch.setattr(SR, "authority", lambda store: {})
+    monkeypatch.setattr(durable_job, "status", lambda key: {})
+    begin = Mock()
+    monkeypatch.setattr(durable_job, "begin", begin)
+    t = {"origin_no": "o1", "channel_no": "1", "name": "상품", "to_id": "2", "status": "SUSPENSION", "fit_price": 148000, "fit_cur": fit_cur}
+    monkeypatch.setattr(RR, "plan", lambda store: {"rows": [dict(t, verdict="다시 등록 후보")]})
+    assert RR.start("gocosmos", 1, "test")["ok"]
+    assert begin.call_args.args[2]["targets"][0]["fit_price"] == want
+    seen = []
+    monkeypatch.setitem(RR._RUNNER, "gocosmos", lambda x: seen.append(x) or {"ok": True})
+    key = RR.RUN_KEY.format("gocosmos")
+    rec = {"store": "gocosmos", "state": "running", "want6": {}, "done": [], "targets": [t]}
+    state[key] = dict(rec)
+    RR._step(key, rec, 9e18)
+    assert seen[0]["fit_price"] == want
+
+
+def test_reregister_plan_records_cost_currency(state, monkeypatch):
+    from src.services import ss_reregister as RR
+    usd = old_row(currency="USD", now="보드게임", to_id="2", to_path="디지털/가전>카메라", status="SUSPENSION")
+    monkeypatch.setattr(SR, "plan", lambda store: {"rows": [usd]})
+    r = RR.build_plan("gocosmos", catfix={"ok": True, "redo": [usd]}, sales={})["rows"][0]
+    assert (r["fit_price"], r["fit_cur"]) == (148000, "USD")
+
+
+def test_price_relist_lists_foreign_holds_before_domestic(state):
+    rows = [old_row(origin_no=f"k{i}", channel_no=str(i)) for i in range(25)]
+    usd = old_row(origin_no="u", channel_no="99", currency="USD", prev_currency="EUR", fit_pct=50)
+    odd = PR.candidates("gocosmos", plan={"rows": rows + [usd]})["odd"]
+    assert odd[0]["channel_no"] == "99" and len(odd) == 26
