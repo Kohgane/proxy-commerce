@@ -113,7 +113,7 @@ def draft_url(product_data: Dict[str, Any]) -> str:
 
 #: 등록 페이로드를 만드는 경로들 — **이 목록이 계약의 모집단**이다 (F40-b).
 #:   새 경로가 생기면 여기 이름을 올리고 `build_dispatch_payload`를 쓰게 한다.
-DISPATCH_PATHS = ("단건(서랍)", "일괄(수집 이력)", "재등록(멀티샵)")
+DISPATCH_PATHS = ("단건(서랍)·여러 개(수집한 상품)", "재등록(멀티샵)")
 
 
 def market_description(desc: str) -> str:

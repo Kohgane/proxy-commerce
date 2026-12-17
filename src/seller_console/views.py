@@ -3513,10 +3513,12 @@ def _upload_start_job(data: dict):
     from src.utils.instance import holder as _holder
     job_id = _uuid.uuid4().hex
     now = datetime.now(timezone.utc)
+    _bulk_ids = data.get("item_ids") if isinstance(data.get("item_ids"), list) else None
     _pv_store().state_set(_UP_JOB_KEY + job_id, {
         "state": "running", "owner": _seller_id(), "item_id": str(data.get("item_id") or "")[:64],
         "markets": [str(m) for m in (data.get("markets") or [])][:12], "started_at": now.isoformat(),
-        "started_ts": now.timestamp(), "holder": _holder()})
+        "started_ts": now.timestamp(), "holder": _holder(),
+        **({"bulk_total": len(_bulk_ids), "items": []} if _bulk_ids is not None else {})})
     body = {k: v for k, v in data.items() if k != "async"}
     # 요청 컨텍스트(세션 — 셀러·공유 판정)를 그대로 잡 스레드로(사전검증 잡과 같은 방식)
     _th.Thread(target=_cv.copy_context().run, args=(_upload_job, job_id, body), daemon=True,
@@ -3532,11 +3534,13 @@ def _upload_job(job_id: str, data: dict) -> None:
     # 순찰 80: 일회성 줄이 띄운 잡도 「화면 등록」처럼 잰다(`reg_job`) — 복사된 컨텍스트의 줄 표시를 잡 안에서만 지운다
     from src.services.oneshot_ops import _CURRENT_ROW as _oneshot_row_var
     _row_tok = _oneshot_row_var.set(None)
+    # 여러 개 등록(`item_ids`)은 **상품 하나마다** 차례를 기다린다 — 오래 걸리는 묶음이 낱개 등록을 막지 않게.
+    _bulk = isinstance(data.get("item_ids"), list)
     try:
-        with _UP_SEM:
+        with (__import__("contextlib").nullcontext() if _bulk else _UP_SEM):
             waited = round(_time.monotonic() - t0, 1)
             try:
-                body, code = _resp_parts(_collect_upload_run(data))
+                body, code = _resp_parts(_bulk_upload_run(data, job_id=job_id) if _bulk else _collect_upload_run(data))
             except Exception as exc:                             # noqa: BLE001 — 잡이 죽어도 「끝남 + 사유」는 남긴다
                 logger.warning("[등록 잡] %s 실패: %s", job_id[:8], exc)
                 body, code = {"ok": False, "error": f"업로드 중 오류: {exc}"}, 500
@@ -3555,6 +3559,11 @@ def _upload_job(job_id: str, data: dict) -> None:
 def push_upload_text(body: dict) -> tuple:
     """등록 잡 결과 → 알림 `(제목, 본문)`. 마켓이 확인한 결과만 말한다(성공 = `success: true`). 판정할 게 없으면 ("", "")."""
     body = body if isinstance(body, dict) else {}
+    if body.get("bulk") and body.get("total"):                    # 여러 개 등록 — 상품마다 울리지 않고 끝에 한 번
+        n, done = int(body["total"]), int(body.get("succeeded") or 0)
+        if done == n:
+            return f"상품 {n}개를 모두 등록했어요", "눌러서 목록 보기"
+        return (f"상품 {n}개 중 {done}개 등록했어요" if done else f"상품 {n}개를 등록하지 못했어요"), "상품별 이유는 수집한 상품 화면에 있어요"
     results = list(((body.get("result") or {}).get("results")) or [])
     ok = [r for r in results if r.get("success")]
     bad = [r for r in results if not r.get("success")]
@@ -3594,8 +3603,110 @@ def collect_upload_job(job_id: str):
     cur = _pv_store().state_get(_UP_JOB_KEY + str(job_id)[:64]) or {}
     if not cur or str(cur.get("owner") or "") != _seller_id():
         return jsonify({"ok": False, "error": "등록 작업을 찾지 못했어요 — 마켓 상태를 먼저 확인해 주세요."}), 404
-    return jsonify({"ok": True, "state": cur.get("state"), "http_status": cur.get("http_status"), "body": cur.get("body"),
-                    "error": cur.get("error") or "", "sec": cur.get("sec")})
+    out = {"ok": True, "state": cur.get("state"), "http_status": cur.get("http_status"), "body": cur.get("body"),
+           "error": cur.get("error") or "", "sec": cur.get("sec")}
+    if "bulk_total" in cur:                                       # 여러 개 등록 — 끝난 상품부터 보여 준다
+        out.update(total=cur["bulk_total"], items=cur.get("items") or [], current=cur.get("current") or {})
+    return jsonify(out)
+
+
+#: 한 번에 등록하는 상품 수 — 한 상품 25~30초(순찰 77 실측). 넘으면 조용히 자르지 않고 나눠 달라고 말한다.
+BULK_UPLOAD_MAX = 100
+
+
+def _bulk_market_line(market: str, state: str, message: str, **more) -> dict:
+    from .upload_dispatcher import MARKET_LABELS
+    return {"market": market, "market_label": MARKET_LABELS.get(market, market), "state": state, "message": message, **more}
+
+
+def _bulk_upload_one(item_id: str, markets: list, margin) -> dict:
+    """여러 개 등록의 한 상품 — **낱개 등록과 같은 몸통**(`_collect_upload_run`)을 지나 같은 검사·같은 기록을 남긴다.
+
+    이미 등록된 마켓·옛 등록본이 있는 마켓은 빼고 올린다(`confirm_duplicate`를 대신 눌러 주지 않는다).
+    `state`: done 다 올라감 · partial 일부만 · waiting 나중에 보냄 · skipped 올릴 마켓 없음 · failed 못 올림.
+    """
+    item = _get_owned_item(item_id)
+    if not item:
+        return {"id": item_id, "title": "", "ok": False, "state": "failed", "lines": [],
+                "error": "수집한 상품을 찾지 못했어요. 지운 상품인지 확인해 주세요."}
+    try:
+        extra = json.loads(item.get("extra_json") or "{}") or {}
+    except (TypeError, ValueError):
+        extra = {}
+    row = {"id": item_id, "title": str(extra.get("title_ko") or item.get("title") or "(제목 없음)"), "lines": []}
+    rest = []
+    for m in markets:
+        dup = _already_registered(item, [m])
+        if _relist_only(item, [m]):
+            row["lines"].append(_bulk_market_line(m, "skipped", "예전에 올린 상품이 있어 새로 올리지 않았어요"))
+        elif dup:
+            no = str(dup[0].get("shown_no") or "")
+            row["lines"].append(_bulk_market_line(m, "skipped", "이미 등록돼 있어 건너뛰었어요" + (f" (상품번호 {no})" if no else "")))
+        else:
+            rest.append(m)
+    if not rest:
+        return {**row, "ok": False, "state": "skipped", "error": "고른 마켓에는 이미 등록돼 있어요"}
+    # 마진: 상품에 따로 저장한 값이 먼저, 없으면 이번에 고른 값(편집창과 같은 순서)
+    saved = extra.get("target_margin_pct")
+    price = extra.get("price") or item.get("price")
+    body, _code = _resp_parts(_collect_upload_run({
+        "item_id": item_id, "product": {"item_id": item_id, **({"price": price} if price else {})}, "markets": rest,
+        "target_margin_pct": saved if saved not in (None, "") else margin}))
+    if not body.get("ok"):
+        return {**row, "ok": False, "state": "failed", "error": str(body.get("error") or "등록하지 못했어요"),
+                "reason": next((k for k in ("needs_dup_confirm", "risk", "unreachable", "needs_confirm", "enrich_required",
+                                            "relist_only") if body.get(k)), "")}
+    rd = body.get("result") or {}
+    for r in rd.get("results") or []:
+        st = "done" if r.get("success") else ("waiting" if r.get("queued") else "failed")
+        row["lines"].append(_bulk_market_line(
+            str(r.get("market") or ""), st, str(r.get("message") or ""), hint=r.get("hint") or "",
+            details=[str(d) for d in (r.get("details") or [])][:8], action_url=r.get("action_url") or "",
+            action_label=r.get("action_label") or "", external_url=r.get("external_url") or ""))
+    ok, bad, wait = (int(rd.get(k) or 0) for k in ("succeeded", "failed", "queued"))
+    state = ("partial" if bad or wait else "done") if ok else ("waiting" if wait and not bad else "failed")
+    return {**row, "ok": state == "done", "state": state, "result": rd}
+
+
+def _bulk_upload_run(data: dict, job_id: str = ""):
+    """여러 개 등록 몸통 — 동기 호출과 등록 잡 공용. 잡이면 상품 하나가 끝날 때마다 결과를 적어 화면이 바로 보여 준다."""
+    ids = list(dict.fromkeys(str(i) for i in (data.get("item_ids") or []) if str(i).strip()))
+    markets = list(dict.fromkeys(str(m).strip() for m in (data.get("markets") or []) if str(m).strip()))
+    results: list = []
+
+    def _note(current: dict) -> None:
+        if not job_id:
+            return
+        st = _pv_store()
+        cur = st.state_get(_UP_JOB_KEY + job_id) or {}
+        # `started_ts`도 같이 민다 — 재시작 회수가 「10분 넘게 도는 남의 잡」을 끊긴 것으로 보는데, 묶음은 10분을 넘긴다.
+        cur.update(state="running", items=[{k: v for k, v in r.items() if k != "result"} for r in results],
+                   current=current, started_ts=datetime.now(timezone.utc).timestamp())
+        st.state_set(_UP_JOB_KEY + job_id, cur)
+
+    for n, item_id in enumerate(ids, 1):
+        _note({"n": n, "id": item_id})
+        with (_UP_SEM if job_id else __import__("contextlib").nullcontext()):
+            if job_id:
+                from src.utils import stall_guard as _sg
+                _sg.begin(f"upload_job:{job_id[:8]}:{n}", limit=120)
+            try:
+                results.append(_bulk_upload_one(item_id, markets, data.get("target_margin_pct")))
+            except Exception as exc:                              # noqa: BLE001 — 한 상품이 죽어도 나머지는 올린다
+                logger.warning("[여러 개 등록] %s 실패: %s", item_id, exc)
+                results.append({"id": item_id, "title": "", "ok": False, "state": "failed", "lines": [],
+                                "error": f"등록 중 문제가 생겼어요: {exc}"})
+    _note({})
+    try:                                                          # 건너뛴 마켓이 빠진 채 기억되지 않게 고른 그대로 다시 적는다
+        from . import market_pick as _mp
+        _mp.save_last(_mp.scope(_seller_id(), _shared_markets()), markets)
+    except Exception as exc:                                      # noqa: BLE001
+        logger.warning("[마켓 선택] 지난 선택 기억 실패: %s", exc)
+    n_of = lambda s: sum(1 for r in results if r["state"] == s)   # noqa: E731
+    if job_id:
+        results = [{k: v for k, v in r.items() if k != "result"} for r in results]
+    return jsonify({"ok": True, "bulk": True, "total": len(ids), "succeeded": n_of("done"), "partial": n_of("partial"),
+                    "waiting": n_of("waiting"), "skipped": n_of("skipped"), "failed": n_of("failed"), "results": results})
 
 
 def _collect_upload_run(data: dict):
@@ -8164,74 +8275,35 @@ def collect_bulk():
 
 @bp.post("/collect/bulk-upload")
 def collect_bulk_upload():
-    """수집 이력의 여러 상품을 선택해 여러 마켓에 일괄 등록 (④ 일괄 업로드).
+    """수집한 상품 여러 개를 여러 마켓에 한꺼번에 등록.
 
-    Request: {"item_ids": [...], "markets": [...], "target_margin_pct"?: float}
-    Response: {"ok": true, "total": N, "succeeded": M, "results": [{id, title, ok, result}]}
+    Request: {"item_ids": [...], "markets": [...], "target_margin_pct"?: float, "async"?: true}
+    Response: {"ok": true, "total": N, "succeeded": M, "partial", "skipped", "failed", "results": [{id, title, ok, state, lines, error?}]}
+    화면은 `async: true` — 즉시 202 + 잡 id, 진행은 낱개 등록과 같은 `GET /collect/upload/job/<id>`(`items`에 끝난 상품부터).
+    상품 하나하나는 낱개 등록과 **같은 몸통**을 지난다(`_bulk_upload_one`) — 여기서 마켓으로 직접 보내지 않는다.
     """
     if not _check_auth():
         return jsonify({"ok": False, "error": "로그인이 필요합니다."}), 401
 
     data = request.get_json(force=True, silent=True) or {}
     item_ids = data.get("item_ids") if isinstance(data.get("item_ids"), list) else []
-    item_ids = [str(i) for i in item_ids if str(i).strip()][:50]
+    item_ids = list(dict.fromkeys(str(i) for i in item_ids if str(i).strip()))
     markets = data.get("markets") if isinstance(data.get("markets"), list) else []
     markets = [str(m).strip() for m in markets if str(m).strip()]
     if not item_ids:
         return jsonify({"ok": False, "error": "등록할 상품을 선택하세요."}), 400
     if not markets:
         return jsonify({"ok": False, "error": "등록할 마켓을 선택하세요."}), 400
-
-    target_margin_pct = data.get("target_margin_pct")
-
-    dispatcher = _get_upload_dispatcher()
-    if dispatcher is None:
+    if len(item_ids) > BULK_UPLOAD_MAX:
+        return jsonify({"ok": False, "error": f"한 번에 {BULK_UPLOAD_MAX}개까지 등록할 수 있어요. 나눠서 골라 주세요."}), 400
+    forbidden = _account_codes_forbidden(markets)
+    if forbidden:
+        return forbidden
+    if _get_upload_dispatcher() is None:
         return jsonify({"ok": False, "error": "업로드 디스패처 준비 중입니다."}), 503
 
-    import json as _json
-    from . import collect_history_store
-    from . import market_credentials as mc
-
-    results = []
-    succeeded = 0
-    try:
-        with mc.seller_market_env(_seller_id(), markets):
-            for item_id in item_ids:
-                item = collect_history_store.get(item_id, seller_id=_seller_id())
-                if not item:
-                    results.append({"id": item_id, "ok": False, "error": "수집 항목을 찾을 수 없습니다."})
-                    continue
-                try:
-                    product = _json.loads(item.get("extra_json") or "{}")
-                except (TypeError, ValueError):
-                    product = {}
-                if not product:
-                    product = {"title": item.get("title"), "url": item.get("url"),
-                               "price": item.get("price"), "currency": item.get("currency")}
-                # F40-b: 단건·일괄·재등록이 **같은 빌더**를 쓴다. 행의 `url` 컬럼
-                #   (= 「원본 보기」가 여는 그 주소)이 정본이다.
-                from .upload_dispatcher import build_dispatch_payload as _build_payload
-                product = _build_payload(product, item)
-                if target_margin_pct is not None:
-                    try:
-                        product["target_margin_pct"] = float(target_margin_pct)
-                    except (TypeError, ValueError):
-                        pass
-                dispatch_result = dispatcher.dispatch(product, markets)
-                ok = dispatch_result.succeeded > 0
-                if ok:
-                    succeeded += 1
-                results.append({
-                    "id": item_id,
-                    "title": item.get("title") or product.get("title") or "(제목 없음)",
-                    "ok": ok,
-                    "result": dispatch_result.to_dict(),
-                })
-    except Exception as exc:
-        logger.warning("일괄 업로드 오류: %s", exc)
-        return jsonify({"ok": False, "error": "일괄 업로드 중 오류가 발생했습니다."}), 500
-
-    return jsonify({"ok": True, "total": len(item_ids), "succeeded": succeeded, "results": results})
+    body = {"item_ids": item_ids, "markets": markets, "target_margin_pct": data.get("target_margin_pct")}
+    return _upload_start_job(body) if data.get("async") else _bulk_upload_run(body)
 
 
 @bp.post("/collect/bulk-delete")
