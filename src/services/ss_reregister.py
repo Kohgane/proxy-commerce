@@ -23,6 +23,8 @@ from collections import Counter
 from datetime import datetime, timezone
 from typing import Dict, List, Optional
 
+from src.services.sale_margin_guard import domestic_krw
+
 logger = logging.getLogger(__name__)
 
 PLAN_KEY = "ss_rereg:plan:{}"
@@ -149,7 +151,8 @@ def build_plan(store: str, *, catfix: Optional[Dict] = None, sales: Optional[Dic
     done = replaced(store)
     try:                                                           # 맞춘가 — 판매 재개 목록 줄에 있으면(마진 미달 줄) 새 등록 가격으로
         from src.services import smartstore_relist as SR
-        fits = {str(x.get("channel_no")): x.get("fit_price") for x in SR.plan(store).get("rows") or [] if x.get("fit_price")}
+        fits = {str(x.get("channel_no")): x.get("fit_price") for x in SR.plan(store).get("rows") or []
+                if x.get("fit_price") and not domestic_krw(x)}
     except Exception:                                              # noqa: BLE001
         fits = {}
     rows, seen, removed = [], set(), []
@@ -453,7 +456,8 @@ def _go_one(up, t: Dict, want6: Dict) -> Dict:
     g = LG.check(up, t["origin_no"], {"statusType": t.get("status"), "leafCategoryId": t.get("now")})
     if g.get("changed"):
         return LG.skip_row(g["changed"])
-    r = clone_register(up, t["origin_no"], t["to_id"], price=t.get("fit_price"), want6=want6)
+    price = None if domestic_krw(t) else t.get("fit_price")
+    r = clone_register(up, t["origin_no"], t["to_id"], price=price, want6=want6)
     if not r.get("ok"):
         return r
     if t.get("status") == "SALE":
@@ -495,7 +499,13 @@ def start(store: str, confirm: int, by: str, *, by_uid: str = "", runner=None) -
 
     targets = [{k: r.get(k) for k in ("origin_no", "channel_no", "name", "status", "to_id", "to_path", "group", "fit_price")}
                for r in p.get("rows") or [] if _sendable(r)]
-    room = SR.plan(store).get("room")
+    relist = SR.plan(store)
+    room = relist.get("room")
+    # 이미 만들어 둔 다시 등록 목록에는 원가 통화가 없어 채널 번호로 대조한다.
+    domestic = {str(x.get("channel_no")) for x in relist.get("rows") or [] if domestic_krw(x)}
+    for t in targets:
+        if str(t.get("channel_no")) in domestic:
+            t["fit_price"] = None
     sale_n = sum(1 for t in targets if t.get("status") == "SALE")
     if isinstance(room, int) and len(targets) - sale_n > room:
         targets = [t for t in targets if t.get("status") == "SALE"] + [t for t in targets if t.get("status") != "SALE"][:max(0, room)]
@@ -520,6 +530,7 @@ def _step(key: str, rec: Dict, deadline: float, *, up=None) -> Dict:
             up = NaverSmartStoreUploader(account=store)
         runner = lambda t: _go_one(up, t, rec.get("want6") or {})                     # noqa: E731
     targets = rec.get("targets") or []
+    domestic = {str(x.get("channel_no")) for x in (SR.plan(store).get("rows") or []) if domestic_krw(x)}
     while time.time() < deadline:
         cur = _st().state_get(key) or rec
         if cur.get("stop"):
@@ -534,6 +545,8 @@ def _step(key: str, rec: Dict, deadline: float, *, up=None) -> Dict:
             cur["state"] = "done"
             return _finish(cur)
         t = targets[len(done)]
+        if domestic_krw(t) or str(t.get("channel_no")) in domestic:
+            t = dict(t, fit_price=None)
         try:
             r = runner(t) or {}
         except Exception as exc:                                   # noqa: BLE001
