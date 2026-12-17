@@ -1,93 +1,59 @@
 {% extends "_base.html" %}
-{% block title %}Discovery 키워드 관리{% endblock %}
+{% block title %}찾을 키워드{% endblock %}
 {% block content %}
-<div class="container-fluid py-4">
-  <div class="d-flex justify-content-between align-items-center mb-4">
+<div class="ad-page ad-narrow" data-role="discovery-keywords">
+  <header class="ad-head">
     <div>
-      <h1 class="h3 mb-0"><i class="bi bi-tag"></i> Discovery 키워드 관리</h1>
-      <small class="text-muted">Sheets `discovery_keywords` 워크시트와 동기화됩니다.</small>
+      <h1 class="pc-h2">찾을 키워드</h1>
+      <p class="ad-sub">이 말로 해외 쇼핑몰을 찾아요. 영어로 적으면 더 잘 찾아요.</p>
     </div>
-    <a href="/seller/discovery" class="btn btn-ghost">← Discovery 후보 목록</a>
-  </div>
+    <div class="ad-actions"><a href="/seller/discovery" class="btn btn-ghost">찾은 쇼핑몰</a></div>
+  </header>
 
-  <div class="row g-4">
-    <div class="col-md-5">
-      <div class="op-card">
-        <div class="op-card-head"><strong><i class="bi bi-plus-circle"></i> 키워드 추가</strong></div>
-        <div class="op-card-body">
-          <div class="input-group">
-            <input type="text" class="form-control" id="newKeyword"
-                   placeholder="예: yoga wear brand">
-            <button class="btn btn-primary" id="addBtn">추가</button>
-          </div>
-          <div class="mt-2 text-muted small">
-            예: yoga wear brand, PORTER bag, outdoor gear, streetwear
-          </div>
-        </div>
-      </div>
-    </div>
+  <form class="ad-add" id="kwForm">
+    <input type="text" class="form-control" id="newKeyword" placeholder="예: yoga wear brand" aria-label="새 키워드" required maxlength="80">
+    <button class="btn btn-cta" id="addBtn">추가</button>
+  </form>
 
-    <div class="col-md-7">
-      <div class="op-card">
-        <div class="op-card-head">
-          <strong>현재 키워드 목록 ({{ keywords|length }}개)</strong>
-          <small class="text-muted ms-2">Sheets 키워드 우선, env 폴백</small>
-        </div>
-        <div class="op-card-body p-0">
-          {% if keywords %}
-          <ul class="list-group list-group-flush" id="keywordList">
-            {% for kw in keywords %}
-            <li class="list-group-item d-flex justify-content-between align-items-center">
-              <span>{{ kw }}</span>
-              <button class="btn btn-sm btn-ghost remove-btn"
-                      data-keyword="{{ kw }}">삭제</button>
-            </li>
-            {% endfor %}
-          </ul>
-          {% else %}
-          <div class="p-3 text-muted">등록된 키워드가 없습니다. 키워드를 추가하세요.</div>
-          {% endif %}
-        </div>
-      </div>
-    </div>
-  </div>
+  <h2 class="ad-h3">지금 쓰는 키워드 {{ keywords|length }}개</h2>
+  {% if is_default and keywords %}<p class="ad-sub" data-role="kw-default">아직 직접 넣은 키워드가 없어서 기본 키워드로 찾아요. 하나라도 추가하면 추가한 것만 써요.</p>{% endif %}
+  {% if keywords %}
+  <ul class="ad-list" id="keywordList">
+    {% for kw in keywords %}
+    <li><span>{{ kw }}</span>{% if not is_default %}<button type="button" class="btn btn-sm btn-ghost remove-btn" data-keyword="{{ kw }}">삭제</button>{% endif %}</li>
+    {% endfor %}
+  </ul>
+  {% else %}
+  <div class="ad-empty"><strong>키워드가 없어요.</strong><span>위 칸에 찾고 싶은 말을 적고 추가해 주세요.</span></div>
+  {% endif %}
 </div>
 
 <script>
-document.getElementById('addBtn').addEventListener('click', async () => {
-  const keyword = document.getElementById('newKeyword').value.trim();
-  if (!keyword) return;
-  try {
-    const resp = await fetch('/seller/discovery/keywords/add', {
-      method: 'POST',
-      headers: {'Content-Type': 'application/json'},
-      body: JSON.stringify({keyword})
-    });
-    const data = await resp.json();
-    if (data.ok) location.reload();
-    else pcToast('추가 실패: ' + (data.error || '알 수 없는 오류'), 'error');
-  } catch(e) {
-    pcToast('오류: ' + e.message, 'error');
+(function () {
+  function post(url, body) {
+    return fetch(url, {method: 'POST', credentials: 'same-origin', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(body)})
+      .then(function (r) { return r.json().catch(function () { return {}; }).then(function (d) { return {ok: r.ok && d.ok === true, data: d}; }); })
+      .catch(function () { return {ok: false, data: {error: '연결이 끊겼어요. 인터넷을 확인하고 다시 눌러 주세요.'}}; });
   }
-});
-
-document.querySelectorAll('.remove-btn').forEach(btn => {
-  btn.addEventListener('click', async () => {
-    const keyword = btn.dataset.keyword;
-    if (!(await pcConfirm(`"${keyword}" 키워드를 삭제하시겠습니까?`, {title: '키워드 삭제', confirmLabel: '삭제'}))) return;
-    try {
-      const resp = await fetch('/seller/discovery/keywords/remove', {
-        method: 'POST',
-        headers: {'Content-Type': 'application/json'},
-        body: JSON.stringify({keyword})
-      });
-      const data = await resp.json();
-      if (data.ok) location.reload();
-      else pcToast('삭제 실패: ' + (data.error || '알 수 없는 오류'), 'error');
-    } catch(e) {
-      pcToast('오류: ' + e.message, 'error');
-    }
+  document.getElementById('kwForm').addEventListener('submit', function (e) {
+    e.preventDefault();
+    var kw = document.getElementById('newKeyword').value.trim(), btn = document.getElementById('addBtn');
+    if (!kw) return;
+    btn.disabled = true;
+    post('/seller/discovery/keywords/add', {keyword: kw}).then(function (r) {
+      btn.disabled = false;
+      if (r.ok) location.reload(); else pcToast(r.data.error || '추가하지 못했어요.', 'error');
+    });
   });
-});
+  document.querySelectorAll('.remove-btn').forEach(function (btn) { btn.addEventListener('click', async function () {
+    var kw = btn.dataset.keyword;
+    if (!(await pcConfirm('「' + kw + '」 키워드를 지울까요?', {title: '키워드 삭제', confirmLabel: '삭제'}))) return;
+    btn.disabled = true;
+    post('/seller/discovery/keywords/remove', {keyword: kw}).then(function (r) {
+      btn.disabled = false;
+      if (r.ok) location.reload(); else pcToast(r.data.error || '지우지 못했어요.', 'error');
+    });
+  }); });
+})();
 </script>
 {% endblock %}

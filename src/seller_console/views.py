@@ -12734,24 +12734,53 @@ def extension_download():
 
 @bp.get("/discovery")
 def discovery():
-    """Discovery 후보 목록 페이지 (Phase 135)."""
+    """소싱처 발굴 후보 목록 (Phase 135)."""
     if not _check_auth():
         return redirect(url_for("seller_console.index"))
 
+    status = request.args.get("status", "pending")
+    if status not in ("pending", "approved", "rejected"):
+        status = ""                                              # 「전체」 — 예전엔 빈 값이 pending으로 떨어져 전체 탭이 대기 중만 보였다
+    counts = {"pending": 0, "approved": 0, "rejected": 0}
+    ready, failed, rows = False, False, []
     try:
         from src.discovery.scout import DiscoveryScout
         scout = DiscoveryScout()
-        candidates = scout.get_candidates(status=request.args.get("status") or "pending")
+        rows = scout.get_candidates(status=None)
+        ready, failed = bool(scout.storage_ready), bool(scout.load_failed)
     except Exception as exc:
         logger.warning("Discovery 후보 조회 실패: %s", exc)
-        candidates = []
+        failed = True
+    for r in rows:
+        r["status"] = r.get("status") if r.get("status") in counts else "pending"
+        counts[r["status"]] += 1
 
     return render_template(
         "discovery.html",
         page="discovery",
-        candidates=candidates,
-        status_filter=request.args.get("status", "pending"),
+        candidates=[r for r in rows if not status or r["status"] == status],
+        status_filter=status, counts=counts, total=len(rows),
+        storage_ready=ready, load_failed=failed,
     )
+
+
+@bp.post("/discovery/run")
+def discovery_run():
+    """「지금 찾아보기」 — 로그인한 콘솔에서만(예전엔 아무나 부를 수 있는 /cron/discovery 를 화면이 직접 불렀다)."""
+    if not _check_auth():
+        return jsonify({"ok": False, "error": "로그인이 필요해요."}), 401
+    try:
+        from src.discovery.scout import DiscoveryScout
+        scout = DiscoveryScout()
+        if not scout.storage_ready:
+            return jsonify({"ok": False, "error": "찾은 곳을 저장할 시트가 연결되지 않았어요. 연결한 뒤 다시 눌러 주세요."}), 409
+        found = scout.run_once()
+        if getattr(scout, "search_failed", False):
+            return jsonify({"ok": False, "error": "검색 사이트가 응답하지 않아 찾지 못했어요. 잠시 뒤 다시 눌러 주세요."}), 502
+        return jsonify({"ok": True, "discovered": len(found)})
+    except Exception as exc:
+        logger.warning("소싱처 발굴 실행 실패: %s", exc)
+        return jsonify({"ok": False, "error": "찾는 중 오류가 났어요. 잠시 뒤 다시 눌러 주세요."}), 500
 
 
 @bp.post("/discovery/approve")
@@ -12761,15 +12790,17 @@ def discovery_approve():
     Request body: {"domain": "example.com"}
     Response: {"ok": true}
     """
+    if not _check_auth():
+        return jsonify({"ok": False, "error": "로그인이 필요해요."}), 401
     data = request.get_json(force=True, silent=True) or {}
     domain = (data.get("domain") or "").strip().lower()
     if not domain:
-        return jsonify({"ok": False, "error": "domain이 필요합니다."}), 400
+        return jsonify({"ok": False, "error": "어느 소싱처인지 알 수 없어요."}), 400
 
     try:
         from src.discovery.scout import DiscoveryScout
         ok = DiscoveryScout().approve(domain)
-        return jsonify({"ok": ok})
+        return jsonify({"ok": True}) if ok else (jsonify({"ok": False, "error": "승인을 저장하지 못했어요. 새로고침한 뒤 다시 눌러 주세요."}), 409)
     except Exception as exc:
         logger.warning("Discovery 승인 실패: %s", exc)
         return jsonify({"ok": False, "error": "승인 중 오류가 발생했습니다."}), 500
@@ -12782,15 +12813,17 @@ def discovery_reject():
     Request body: {"domain": "example.com"}
     Response: {"ok": true}
     """
+    if not _check_auth():
+        return jsonify({"ok": False, "error": "로그인이 필요해요."}), 401
     data = request.get_json(force=True, silent=True) or {}
     domain = (data.get("domain") or "").strip().lower()
     if not domain:
-        return jsonify({"ok": False, "error": "domain이 필요합니다."}), 400
+        return jsonify({"ok": False, "error": "어느 소싱처인지 알 수 없어요."}), 400
 
     try:
         from src.discovery.scout import DiscoveryScout
         ok = DiscoveryScout().reject(domain)
-        return jsonify({"ok": ok})
+        return jsonify({"ok": True}) if ok else (jsonify({"ok": False, "error": "거부를 저장하지 못했어요. 새로고침한 뒤 다시 눌러 주세요."}), 409)
     except Exception as exc:
         logger.warning("Discovery 거부 실패: %s", exc)
         return jsonify({"ok": False, "error": "거부 중 오류가 발생했습니다."}), 500
@@ -12804,15 +12837,17 @@ def discovery_keywords():
 
     try:
         from src.discovery.scout import DiscoveryScout
-        keywords = DiscoveryScout().get_keywords()
+        from src.discovery.scout import _get_keywords_from_sheets
+        own = _get_keywords_from_sheets()
+        keywords = own or DiscoveryScout().get_keywords()
     except Exception as exc:
         logger.warning("키워드 목록 조회 실패: %s", exc)
-        keywords = []
+        keywords, own = [], []
 
     return render_template(
         "discovery_keywords.html",
         page="discovery",
-        keywords=keywords,
+        keywords=keywords, is_default=not own,
     )
 
 
@@ -12823,15 +12858,17 @@ def discovery_keywords_add():
     Request body: {"keyword": "yoga wear brand"}
     Response: {"ok": true}
     """
+    if not _check_auth():
+        return jsonify({"ok": False, "error": "로그인이 필요해요."}), 401
     data = request.get_json(force=True, silent=True) or {}
     keyword = (data.get("keyword") or "").strip()
     if not keyword:
-        return jsonify({"ok": False, "error": "keyword가 필요합니다."}), 400
+        return jsonify({"ok": False, "error": "키워드를 적어 주세요."}), 400
 
     try:
         from src.discovery.scout import DiscoveryScout
         ok = DiscoveryScout().add_keyword(keyword)
-        return jsonify({"ok": ok})
+        return jsonify({"ok": True}) if ok else (jsonify({"ok": False, "error": "키워드를 저장하지 못했어요. 저장할 시트 연결을 확인해 주세요."}), 409)
     except Exception as exc:
         logger.warning("키워드 추가 실패: %s", exc)
         return jsonify({"ok": False, "error": "키워드 추가 중 오류가 발생했습니다."}), 500
@@ -12844,15 +12881,17 @@ def discovery_keywords_remove():
     Request body: {"keyword": "yoga wear brand"}
     Response: {"ok": true}
     """
+    if not _check_auth():
+        return jsonify({"ok": False, "error": "로그인이 필요해요."}), 401
     data = request.get_json(force=True, silent=True) or {}
     keyword = (data.get("keyword") or "").strip()
     if not keyword:
-        return jsonify({"ok": False, "error": "keyword가 필요합니다."}), 400
+        return jsonify({"ok": False, "error": "어느 키워드인지 알 수 없어요."}), 400
 
     try:
         from src.discovery.scout import DiscoveryScout
         ok = DiscoveryScout().remove_keyword(keyword)
-        return jsonify({"ok": ok})
+        return jsonify({"ok": True}) if ok else (jsonify({"ok": False, "error": "키워드를 지우지 못했어요. 기본 키워드는 지울 수 없어요."}), 409)
     except Exception as exc:
         logger.warning("키워드 삭제 실패: %s", exc)
         return jsonify({"ok": False, "error": "키워드 삭제 중 오류가 발생했습니다."}), 500

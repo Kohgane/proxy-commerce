@@ -64,9 +64,9 @@ yoga wear brand | yoga | 2026-05-06T00:00:00Z
 
 ```bash
 # curl로 수동 트리거
-curl -X POST https://kohganepercentiii.com/cron/discovery
+curl -X POST -H "X-Cron-Secret: $CRON_SECRET" https://kohganepercentiii.com/cron/discovery
 
-# 또는 /seller/discovery 페이지에서 "Discovery 실행" 버튼
+# 또는 /seller/discovery 페이지에서 「지금 찾아보기」 버튼(로그인 필요)
 ```
 
 ---
@@ -74,7 +74,7 @@ curl -X POST https://kohganepercentiii.com/cron/discovery
 ## 자동 실행 (Render Cron Job)
 
 Render 대시보드에서 Cron Job 설정:
-- **명령**: `curl -X POST $RENDER_EXTERNAL_URL/cron/discovery`
+- **명령**: `curl -X POST -H "X-Cron-Secret: $CRON_SECRET" $RENDER_EXTERNAL_URL/cron/discovery`
 - **스케줄**: `0 6 * * *` (매일 오전 6시 KST)
 
 ---
