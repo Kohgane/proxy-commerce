@@ -23,6 +23,7 @@
 그 마켓에 등록된다. 짐작한 수수료로 가격을 매기면 **틀린 값으로 파는 것**이고,
 그건 빈칸보다 나쁘다.
 """
+import math
 import os
 from decimal import Decimal
 
@@ -579,3 +580,65 @@ def calc_landed_cost(buy_price, buy_currency, margin_pct, fx_rates=None,
         buy_price, buy_currency, market or reference_market(), margin_pct,
         fx_rates=fx_rates, forwarder_fee=forwarder_fee, shipping_fee=shipping_fee,
         customs_rate=customs_rate, customs_threshold_krw=customs_threshold_krw)
+
+
+def send_guard(sell_price_krw, market, *, buy_price=None, buy_currency="", landed_krw=None,
+               shipping_fee=None, min_margin_pct=0, fx_rates=None, commission=None) -> dict:
+    """마켓에 값을 보내기 **직전** 손해 관문 — 값 수정·등록·할인·규칙이 전부 여기를 지난다(오너 12-18 「손해보는건 절대 안돼」).
+
+    원가(`buy_price`+`buy_currency` 또는 이미 낸 `landed_krw`)로 실수령 마진(`net_margin_pct`)을 내고,
+    `min_margin_pct`(기본 0 = 손해만 막음) 미만이면 보낸다고 하지 않는다.
+    **모르면 막는다**: 원가·환율·수수료율 중 하나라도 없으면 `ok=False` — 손해인지 아닌지 말할 수 없는 값은 보내지 않는다.
+
+    반환 `{ok, code, reason, net_pct, net_krw, landed_krw, floor_krw}`.
+    code: ok | bad_price | cost_unknown | fee_unknown | loss | below_min.
+    `floor_krw` = `min_margin_pct`가 남는 가장 낮은 판매가(10원 올림).
+    """
+    out = {"ok": False, "code": "bad_price", "reason": "판매가가 0보다 커야 해요",
+           "net_pct": None, "net_krw": None, "landed_krw": None, "floor_krw": None}
+    try:
+        sell = Decimal(str(sell_price_krw))
+        if not sell.is_finite() or sell <= 0:
+            return out
+    except Exception:                                              # noqa: BLE001
+        return out
+    if landed_krw is None:
+        try:
+            buy = Decimal(str(buy_price))
+            if not buy.is_finite() or buy <= 0 or not str(buy_currency or "").strip():
+                raise ValueError("원가 없음")
+            landed_krw = landed_cost_krw(buy, str(buy_currency).strip().upper(),
+                                         fx_rates=fx_rates or sell_fx_rates()[0], shipping_fee=shipping_fee)
+        except Exception as exc:                                   # noqa: BLE001
+            why = str(exc) if "지원하지 않는 통화" in str(exc) else "매입가나 통화가 비어 있어요"
+            out.update(code="cost_unknown", reason=f"원가를 몰라 손해인지 확인할 수 없어요 — {why}")
+            return out
+    try:
+        landed = Decimal(str(landed_krw))
+        if not landed.is_finite() or landed <= 0:
+            raise ValueError
+    except Exception:                                              # noqa: BLE001
+        out.update(code="cost_unknown", reason="원가를 몰라 손해인지 확인할 수 없어요")
+        return out
+    out["landed_krw"] = float(landed)
+    if commission is None:
+        commission, why = commission_pct(market)
+        if commission is None:
+            out.update(code="fee_unknown", reason=f"판매수수료를 몰라 손해인지 확인할 수 없어요 — {why}")
+            return out
+    least = Decimal(str(min_margin_pct or 0))
+    net = net_margin_pct(sell, landed, market, commission=commission)
+    out["net_pct"] = float(round(net, 2))
+    out["net_krw"] = int(round(sell * net / Decimal("100")))
+    try:
+        out["floor_krw"] = math.ceil(policy_sell_price(landed, market, least, commission=commission) / 10) * 10
+    except PricingError:
+        out["floor_krw"] = None
+    tail = f" {out['floor_krw']:,}원부터 가능해요" if out["floor_krw"] else ""
+    if net < 0:
+        out.update(code="loss", reason=f"이 값으로 팔면 {-out['net_krw']:,}원 손해라 보내지 않았어요.{tail}")
+    elif net < least:
+        out.update(code="below_min", reason=f"남는 비율이 {out['net_pct']:g}%로 최소 {float(least):g}%보다 낮아요.{tail}")
+    else:
+        out.update(ok=True, code="ok", reason="")
+    return out

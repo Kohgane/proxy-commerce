@@ -2561,13 +2561,14 @@ class UploadDispatcher:
         **모든 마켓이 이 한 곳을 지난다.** 수수료율을 모르는 마켓은 등록하지 않는다 —
         짐작한 수수료로 매긴 값은 빈칸보다 나쁘다(틀린 값으로 실제로 팔린다).
 
-        셀러가 판매가를 직접 적었으면 그건 셀러의 결정이라 통과시킨다.
+        셀러가 판매가를 직접 적었으면 그 값이 이긴다 — **단, 원가를 아는데 손해인 값은 보내지 않는다**
+        (오너 12-18 「손해보는건 절대 안돼」).
         """
         from src.price import commission_pct
 
         try:
             if float(payload.get("sell_price_krw") or 0) > 0:
-                return None                       # 셀러가 정한 값이 이긴다
+                return UploadDispatcher._loss_hold(payload, market)
         except (TypeError, ValueError):
             pass
         rate, why = commission_pct(market)
@@ -2582,6 +2583,32 @@ class UploadDispatcher:
             hint=("실수령 마진 기준으로 값을 매기려면 그 마켓의 판매수수료율이 필요합니다. "
                   "실측값을 넣거나, 이 상품의 판매가를 직접 입력해 주세요."),
         )
+
+    @staticmethod
+    def _loss_hold(payload: Dict[str, Any], market: str):
+        """원가를 아는 외화 상품의 판매가가 손해면 `UploadResult`(보류), 아니면 `None`.
+
+        원화 원문가는 원가인지 판매가인지 이 자리에서 가를 수 없어 판정하지 않는다(`to_collected` 가 판매가로 쓴다).
+        수수료율을 모르는 마켓은 0%로 본다 — 수수료가 0이어도 손해인 값만 막으므로 없는 숫자를 지어내지 않는다.
+        """
+        from src.price import commission_pct, send_guard
+
+        currency = str(payload.get("currency") or "").strip().upper()
+        if not currency or currency == "KRW":
+            return None
+        cost = payload.get("price_original")
+        if cost is None:
+            cost = payload.get("price")
+        rate, _why = commission_pct(market)
+        guard = send_guard(payload.get("sell_price_krw"), market, buy_price=cost, buy_currency=currency,
+                           shipping_fee=UploadDispatcher._engine_shipping_fee(payload),
+                           commission=0 if rate is None else rate)
+        if guard["code"] != "loss":
+            return None
+        logger.warning("[등록] %s 손해 값 보류 — %s", market, guard["reason"])
+        return UploadResult(market=market, success=False, error_code="loss_price",
+                            message=guard["reason"],
+                            hint="판매가를 올리거나 매입가·배송비를 확인한 뒤 다시 등록해 주세요.")
 
     @staticmethod
     def _payload_for_market(product_data: Dict[str, Any], market: str) -> tuple[Dict[str, Any], bool]:
