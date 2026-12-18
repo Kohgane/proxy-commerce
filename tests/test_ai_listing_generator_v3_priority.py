@@ -1,7 +1,9 @@
 from __future__ import annotations
 
 
-def test_jsonld_fields_override_ai_inference():
+def test_jsonld_fields_override_ai_inference(monkeypatch):
+    monkeypatch.setenv("FX_USDKRW", "1375")
+    monkeypatch.setenv("FX_JPYKRW", "9")
     from src.ai_listing.generator import build_listing_content, generate_title
     from src.ai_listing.price_suggester import suggest_price
 

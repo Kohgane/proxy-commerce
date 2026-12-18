@@ -331,8 +331,9 @@ def _compute_fx_rates() -> Dict[str, Any]:
         from src.fx.provider import FXProvider  # type: ignore
         provider = FXProvider()
         rates = provider.get_rates()
-        if rates:
-            result = dict(mock_data)
+        # 일부 통화가 빠진 표에 예시 환율을 채워 실시간 값으로 표시하지 않는다.
+        if rates and rates.get("provider") and all(k in rates for k in ("USDKRW", "JPYKRW", "EURKRW", "CNYKRW")):
+            result = {}
             if "USDKRW" in rates:
                 result["USD"] = float(rates["USDKRW"])
             if "JPYKRW" in rates:
@@ -341,8 +342,8 @@ def _compute_fx_rates() -> Dict[str, Any]:
                 result["EUR"] = float(rates["EURKRW"])
             if "CNYKRW" in rates:
                 result["CNY"] = float(rates["CNYKRW"])
-            result["updated_at"] = rates.get("fetched_at", datetime.now(timezone.utc).isoformat())
-            result["source"] = rates.get("provider", "realtime")
+            result["updated_at"] = rates.get("fetched_at") or ""
+            result["source"] = rates["provider"]
             result["is_mock"] = False
             # F51-b 6(09-27 실측): FXProvider는 API가 다 실패하면 `env` 폴백(설정값·고정값)을 **fetched_at=지금**으로
             #   돌려준다. 그걸 실시간이라 부르면 화면이 「실시간 · 방금」이라 거짓말을 한다 → 고정값으로 표기.

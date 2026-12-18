@@ -35,7 +35,7 @@ def _seller_pricing_policy() -> dict | None:
 
 def listing_guard(analysis, market, *, competitors=(), actual=(), sell=None):
     """제안·전송 공통 검사. 판매자 정책의 부대비용과 등록 원가 중 더 보수적인 기준을 쓴다."""
-    from src.price import commission_pct, landed_cost_krw, sell_fx_rates, send_guard
+    from src.price import commission_pct, landed_cost_krw, registration_fx_rates, send_guard
     from src.pricing.calculator import calculate_listing_price
     from src.pricing.policy import merge_policy
 
@@ -47,15 +47,17 @@ def listing_guard(analysis, market, *, competitors=(), actual=(), sell=None):
     rate, _ = commission_pct(market)
     if rate is None or not rate.is_finite() or not 0 <= rate < 100:
         raise ValueError("판매 수수료를 먼저 확인해 주세요.")
+    rates = registration_fx_rates(currency)
     policy = merge_policy(_seller_pricing_policy())
     breakdown = calculate_listing_price(
         source_price=float(amount), source_currency=currency, market=market,
+        verified_rate_krw=float(rates[currency + "KRW"]),
         weight_kg=float(analysis.get("weight_kg") or policy["shipping"]["default_weight_kg"]),
         category=str(analysis.get("category") or analysis.get("product_type") or "의류"),
         competitor_prices_krw=competitors, actual_market_prices_krw=actual, policy=policy,
     )
     landed = max(Decimal(str(breakdown.total_landed)),
-                 landed_cost_krw(amount, currency, fx_rates=sell_fx_rates()[0]))
+                 landed_cost_krw(amount, currency, fx_rates=rates))
     fee = max(rate, Decimal(str(breakdown.market_fee_pct)) * 100)
     fee += Decimal(str(breakdown.payment_fee_pct)) * 100 + Decimal(str(breakdown.ad_budget_pct))
     least = max(Decimal("0"), Decimal(str(policy["margin"]["min_margin_guard_pct"])))

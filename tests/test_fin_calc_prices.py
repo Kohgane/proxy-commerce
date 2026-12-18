@@ -10,7 +10,7 @@ from src.ai_listing.price_suggester import listing_guard
 
 @pytest.fixture(autouse=True)
 def fixed_costs(monkeypatch):
-    monkeypatch.setattr(price, "sell_fx_rates", lambda: (price.DEFAULT_FX_RATES, {}))
+    monkeypatch.setattr(price, "sell_fx_rates", lambda: (price.DEFAULT_FX_RATES, {c: {"source": "env"} for c in ("USD", "JPY", "EUR", "CNY")}))
     monkeypatch.setattr("src.pricing.calculator._to_krw_rate", lambda c: float(price.DEFAULT_FX_RATES[c + "KRW"]))
     monkeypatch.delenv("MARKET_COMMISSION_PCT_SMARTSTORE", raising=False)
 

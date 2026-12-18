@@ -25,6 +25,8 @@ import pytest
 # ──────────────────────────────────────────────────────────────────────────────
 @pytest.fixture(autouse=True)
 def _market_commissions(monkeypatch):
+    monkeypatch.setenv("FX_USDKRW", "1350")
+    monkeypatch.setenv("FX_JPYKRW", "9")
     for mkt, pct in (("SHOPIFY", "2.9"), ("WOOCOMMERCE", "3.0"),
                      ("SMARTSTORE", "5.0"), ("ELEVENST", "12.0")):
         monkeypatch.setenv(f"MARKET_COMMISSION_PCT_{mkt}", pct)

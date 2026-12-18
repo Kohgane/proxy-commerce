@@ -100,6 +100,7 @@ def calculate_listing_price(
     *,
     source_price: float,
     source_currency: str,
+    verified_rate_krw: float | None = None,
     weight_kg: float,
     market: str,
     dims_cm: list | None = None,
@@ -135,7 +136,8 @@ def calculate_listing_price(
     min_margin_guard_pct = float(_mg["min_margin_guard_pct"])
     actual_discount = _env_float("PRICING_ACTUAL_DISCOUNT", 0.97)
 
-    cost_krw = float(source_price) * _to_krw_rate(source_currency)
+    rate = verified_rate_krw if verified_rate_krw is not None else _to_krw_rate(source_currency)
+    cost_krw = float(source_price) * rate
     # Z6 후속(오너 2026-10-08): 옛 kg당 요율(policy.shipping.intl_ship_per_kg_krw) 폐기 — 판매가 제안과 마진 판정이
     #   서로 다른 배송비를 쓰면 안 된다. 출발국: 명시 > 통화(USD=미국발 · 그 밖=중국발 배대지).
     from src.seller_console.shipping_ratio import ship_cost as _ship_cost

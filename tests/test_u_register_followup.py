@@ -50,7 +50,9 @@ META_FASHION = {"attributes": [{"attributeTypeName": "패션의류/잡화 색상
 
 
 @pytest.fixture(autouse=True)
-def _fresh():
+def _fresh(monkeypatch):
+    monkeypatch.setenv("FX_CNYKRW", "190")
+    monkeypatch.setenv("FX_JPYKRW", "9")
     kp.reset_cache()
     yield
     kp.reset_cache()

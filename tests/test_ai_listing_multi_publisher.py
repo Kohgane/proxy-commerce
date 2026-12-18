@@ -91,6 +91,8 @@ class TestPublishToMarkets:
                                          external_url="https://coupang.com/vp/products/CP-77")]
         fake_dispatcher = MagicMock()
         fake_dispatcher.return_value.dispatch.return_value = fake_result
+        monkeypatch.setenv("FX_USDKRW", "1350")
+        monkeypatch.setenv("FX_JPYKRW", "9")
         monkeypatch.setattr(
             "src.seller_console.upload_dispatcher.UploadDispatcher", fake_dispatcher
         )

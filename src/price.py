@@ -343,7 +343,7 @@ def landed_cost_krw(buy_price, buy_currency, fx_rates=None, forwarder_fee=None,
     customs_threshold_krw = Decimal(str(customs_threshold_krw))
 
     cost_krw = _to_krw(buy, buy_currency, fx_rates)
-    forwarder_fee_krw = _to_krw(forwarder_fee, 'JPY', fx_rates)
+    forwarder_fee_krw = _to_krw(forwarder_fee, 'JPY', fx_rates) if forwarder_fee else Decimal(0)
 
     if customs_rate is None:
         if cost_krw > customs_threshold_krw:
@@ -585,6 +585,41 @@ def calc_landed_cost(buy_price, buy_currency, margin_pct, fx_rates=None,
         customs_rate=customs_rate, customs_threshold_krw=customs_threshold_krw)
 
 
+def registration_fx_rates(currency, fx_rates=None):
+    """등록 원가에 쓰는 매입 통화와 배대지 엔화만 검증한다. 미리보기 기본값은 전송하지 않는다."""
+    currency = str(currency or "").strip().upper()
+    from .fx.extra import EXTRA, rates as extra_rates
+    if currency not in _FX_KEYS + EXTRA:
+        raise ValueError(f"지원하지 않는 통화: {currency}")
+    info = None
+    if fx_rates is None:
+        fx_rates, info = sell_fx_rates()
+        if not info:
+            raise ValueError("환율 출처를 확인할 수 없어요.")
+        if currency in EXTRA:
+            # 확장 통화는 12시간 갱신 주기를 넘긴 장애용 캐시로 등록하지 않는다.
+            current = extra_rates(fresh_only=True).get(currency)
+            if current is None or current != fx_rates.get(currency + "KRW"):
+                raise ValueError(f"{currency} 최신 환율을 확인할 수 없어요.")
+            info = {**info, currency: {"source": "live"}}
+    rates = {}
+    required = [currency]
+    if Decimal(os.getenv("FORWARDER_FEE_JPY", "300")) != 0 and currency != "JPY":
+        required.append("JPY")
+    for cur in required:
+        key = cur + "KRW"
+        if info is not None and info.get(cur, {}).get("source") not in ("live", "env"):
+            raise ValueError(f"{cur} 환율이 오래됐거나 확인되지 않았어요. 최신 환율을 확인해 주세요.")
+        try:
+            rate = Decimal(str(fx_rates.get(key)))
+        except (ArithmeticError, ValueError, TypeError):
+            raise ValueError(f"{cur} 환율을 확인할 수 없어요.") from None
+        if not rate.is_finite() or rate <= 0:
+            raise ValueError(f"{cur} 환율을 확인할 수 없어요.")
+        rates[key] = rate
+    return rates
+
+
 def send_guard(sell_price_krw, market, *, buy_price=None, buy_currency="", landed_krw=None,
                shipping_fee=None, min_margin_pct=0, fx_rates=None, commission=None) -> dict:
     """마켓에 값을 보내기 **직전** 손해 관문 — 값 수정·등록·할인·규칙이 전부 여기를 지난다(오너 12-18 「손해보는건 절대 안돼」).
@@ -610,8 +645,13 @@ def send_guard(sell_price_krw, market, *, buy_price=None, buy_currency="", lande
             buy = Decimal(str(buy_price))
             if not buy.is_finite() or buy <= 0 or not str(buy_currency or "").strip():
                 raise ValueError("원가 없음")
-            landed_krw = landed_cost_krw(buy, str(buy_currency).strip().upper(),
-                                         fx_rates=fx_rates or sell_fx_rates()[0], shipping_fee=shipping_fee)
+            currency = str(buy_currency).strip().upper()
+            try:
+                rates = registration_fx_rates(currency, fx_rates)
+            except ValueError as exc:
+                out.update(code="cost_unknown", reason=str(exc))
+                return out
+            landed_krw = landed_cost_krw(buy, currency, fx_rates=rates, shipping_fee=shipping_fee)
         except Exception as exc:                                   # noqa: BLE001
             why = str(exc) if "지원하지 않는 통화" in str(exc) else "매입가나 통화가 비어 있어요"
             out.update(code="cost_unknown", reason=f"원가를 몰라 손해인지 확인할 수 없어요 — {why}")

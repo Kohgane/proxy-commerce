@@ -176,6 +176,8 @@ def test_a_market_without_a_measured_commission_holds(dispatcher, monkeypatch):
 def test_the_price_gate_is_one_place_for_every_market(dispatcher, monkeypatch):
     """★★ 마켓별 업로더마다 따로 막으면 **한 곳을 빠뜨리고, 그 마켓이 원가로 나간다.**"""
     monkeypatch.delenv("MARKET_COMMISSION_PCT_ELEVENST", raising=False)
+    monkeypatch.setenv("FX_USDKRW", "1350")
+    monkeypatch.setenv("FX_JPYKRW", "9")
     for mkt in ("coupang", "smartstore", "elevenst", "woocommerce", "shopify"):
         res = dispatcher._price_gate({"price_original": 100.0, "currency": "USD", "sell_price_krw": 999999}, mkt)
         from src.price import commission_pct
