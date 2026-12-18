@@ -38,3 +38,14 @@ def test_catalog_pagination_keeps_search_and_market(monkeypatch):
         tail = client.get(url + "&fmt=rows&offset=20").get_data(as_text=True)
         assert tail.count("data-fs-key") == 5 and "A&amp;B 24" in tail
         assert "스마트스토어" not in tail and "A&amp;B 19" not in tail
+
+
+def test_shared_ledger_excludes_unrelated_sellers(monkeypatch):
+    monkeypatch.setattr(ledger, "enabled", lambda: False)
+    monkeypatch.setattr(ledger, "_MEM", {})
+    monkeypatch.setattr("src.seller_console.market_credentials.seller_shared_reason",
+                        lambda owner: "server" if owner in {"", "family"} else "")
+    for key, owner in enumerate(["", "family", "me", "outsider"], start=1):
+        ledger.record(str(key), title=owner or "서버", owner_seller_id=owner)
+    rows = ml._ledger_rows({"me"}, True, set())
+    assert {r["title"] for r in rows} == {"서버", "family", "me"}

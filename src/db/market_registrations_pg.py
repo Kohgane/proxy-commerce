@@ -285,7 +285,7 @@ def account_counts(*, marketplace: str = "coupang", owners=None) -> list:
 
 def list_rows(*, owners=None) -> list:
     """등록 대장 전체 줄(최근 등록 먼저) — 내 상품 · 마켓 현황 · 등록 이력이 수집 목록 밖 등록분을 보탤 때 쓴다."""
-    cols = ("marketplace", "account", "product_id", "vendor_sku", "title", "market_url", "status", "reject_comment", "checked_at", "created_at")
+    cols = ("marketplace", "account", "product_id", "vendor_sku", "title", "market_url", "status", "reject_comment", "checked_at", "created_at", "owner_seller_id")
     if not enabled():
         return [{c: r.get(c) for c in cols} for r in _MEM.values() if _mine(r, owners)]
     sql, args = [f"SELECT {', '.join(cols)} FROM market_registrations WHERE deleted_at IS NULL"], []

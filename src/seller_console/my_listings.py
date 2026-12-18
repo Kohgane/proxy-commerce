@@ -120,7 +120,17 @@ def _ledger_review(r: dict) -> dict:
 def _ledger_rows(seller_ids, shared: bool, seen: set) -> List[Dict]:
     from src.db import market_registrations_pg as ledger
     out = []
-    for r in ledger.list_rows(owners=None if shared else sorted(seller_ids or [])):
+    from .market_credentials import seller_shared_reason
+    owners = set(seller_ids or ())
+    allowed = {}
+    for r in ledger.list_rows(owners=None if shared else sorted(owners)):
+        # 공유 계정은 서버와 가족 등록분만 함께 본다. 공개 가입자 행은 제외한다.
+        owner = str(r.get("owner_seller_id") or "")
+        if owner not in owners:
+            if owner not in allowed:
+                allowed[owner] = shared and bool(seller_shared_reason(owner))
+            if not allowed[owner]:
+                continue
         if (r["marketplace"], str(r["product_id"])) in seen:
             continue
         m = f"{r['marketplace']}:{r['account']}" if r.get("account") else r["marketplace"]
