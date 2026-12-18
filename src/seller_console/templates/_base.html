@@ -62,7 +62,7 @@
 {% import "partials/m_shell.html" as ms %}
 {% set _m_drawer = request is defined and request.args.get('drawer') %}
 {% set _m_tab = ms.active_tab(_path, request.args if request is defined else {})|trim %}
-{% set _m_roots = {'collect': '/seller/m', 'items': '/seller/collect/history', 'orders': '/seller/orders', 'more': '/seller/m?tab=more'} %}
+{% set _m_roots = {'home': '/seller/dashboard', 'collect': '/seller/m', 'items': '/seller/collect/history', 'orders': '/seller/orders', 'more': '/seller/m?tab=more'} %}
 {% set _m_is_root = _path.rstrip('/') in ('/seller/collect/history', '/seller/orders', '/seller/m', '/seller', '/seller/dashboard') %}
 {% set _m_ptr = _path.startswith('/seller/collect/history') or _path.startswith('/seller/orders') %}
 <body class="console-body{% block body_class %}{% endblock %}"{% if _show_console_nav and not _m_drawer %} data-mshell="1"{% endif %}{% if _m_ptr and not _m_drawer %} data-ptr="1"{% endif %}>
@@ -75,26 +75,17 @@
 {% set _user_name = session.get('user_name') if session is defined else None %}
 {% set _user_role = session.get('user_role') if session is defined else None %}
 
-{# v36 PART A: 모바일 단일 헤더(압축) — 로고 + 검색 아이콘(확장) + 내 계정 아바타 + 햄버거.
-   공통 console-topbar(검색/수출형/언어/계정 나열)는 모바일에서 숨김(CSS) → 맨텍스트 나열 제거. #}
-{# 순찰 122b-U1(오너 10-26 「앱스럽게」): 모바일 = 앱 셸. 상단은 로고·검색·계정만(햄버거는 하단 「더보기」 탭이 대신),
-   하단 고정 탭 5개(홈·수집·상품·주문·더보기), 「더보기」는 사이드바 전체를 **바텀시트**로 연다(링크는 하나도 안 지운다). #}
-{# 오너 11-23 「앱이 실제 앱처럼」: 폰·앱 웹뷰는 셸 하나(partials/m_shell.html) — 상단 얇은 바(뒤로·제목) + 하단 탭 4(수집·목록·주문·더보기).
-   PC 탑바·사이드바는 폰에서 안 보인다. 검색은 상단 바 오른쪽 아이콘(펼치면 아래 검색칸). 드로어(?drawer=1) 안에선 셸을 안 그린다. #}
+{# 오너 11-23 「앱이 실제 앱처럼」: 폰·앱 웹뷰는 셸 하나(partials/m_shell.html) — 상단 얇은 바(뒤로·제목·찾기) + 하단 탭 5(홈·수집·상품·주문·더보기).
+   PC 탑바·사이드바는 폰에서 안 보인다. 전체 메뉴는 「더보기」(/seller/m?tab=more). 드로어(?drawer=1) 안에선 셸을 안 그린다. #}
 {% if not _m_drawer %}
-{{ ms.topbar(self.title(), back=(None if _m_is_root else _m_roots.get(_m_tab or 'collect')),
-             right='<button type="button" class="kgp-mtop-btn" aria-label="상품 검색" onclick="toggleMobileSearch()"><i class="bi bi-search" aria-hidden="true"></i></button>'|safe) }}
+{{ ms.topbar(self.title(), back=(None if _m_is_root else _m_roots.get(_m_tab or 'more')),
+             right=(ms.search_button() if _show_console_nav else None)) }}
 {% endif %}
-<div class="mobile-search d-md-none" id="mobileSearch" hidden>
-  <form action="/seller/catalog" method="get" role="search" class="px-3 pb-2">
-    <div class="input-group">
-      <span class="input-group-text"><i class="bi bi-search"></i></span>
-      <input name="search" type="search" class="form-control" placeholder="상품 검색 (상품명/SKU/상품ID)" aria-label="상품 검색" autocomplete="off">
-    </div>
-  </form>
-</div>
-<div class="sidebar-overlay d-md-none" id="sidebarOverlay" onclick="closeSidebar()"></div>
-
+{% if _show_console_nav and not _m_drawer %}
+<form class="mobile-search d-md-none px-3 pb-2" id="mobileSearch" action="/seller/catalog" method="get" role="search" hidden>
+  <input name="search" type="search" class="form-control" placeholder="상품명·상품번호 찾기" aria-label="상품 검색" autocomplete="off">
+</form>
+{% endif %}
 <div class="console-shell" data-testid="seller-console-shell">
   <nav class="sidebar console-sidebar d-flex flex-column p-3" id="sidebarDrawer" data-testid="seller-sidebar">
     {# v87-S6: 로고=사이트 정문(랜딩 "/") — 콘솔 홈이 아니다(오너 확정). 대시보드 셸과 동일 규칙. #}
@@ -109,143 +100,46 @@
     </a>
 
     <div class="flex-grow-1">
-    <!-- 핵심 메뉴(항상 노출) — 비기너 과부하 방지(v5). 나머지는 '고급 기능'으로 접음. -->
     {% if _show_console_nav %}
-    <ul class="nav flex-column gap-1">
-      <li><a class="console-nav-link {% if _path == '/seller/' or _path.startswith('/seller/dashboard') %}active{% endif %}" href="/seller/dashboard"><i class="bi bi-speedometer2"></i><span>{{ t('nav.home') }}</span></a></li>
-      {# 오너 12-03 추가: 판매 재개 화면을 못 찾아 스마트스토어센터를 뒤졌다 — 「오늘 누를 것」·쿠팡 값 맞추기를 홈 바로 아래(관리자만) #}
-      {% if is_admin %}
-      <li class="console-nav-group-title" data-role="nav-owner-today">오늘 누를 것</li>
-      <li><a class="console-nav-link {% if _path.startswith('/seller/admin/smartstore-relist') and request.args.get('store') == 'chezgoga' %}active{% endif %}" href="/seller/admin/smartstore-relist?store=chezgoga#rl-today" data-role="nav-today-chezgoga"><i class="bi bi-list-check"></i><span>스마트스토어 — 셰고가</span></a></li>
-      <li><a class="console-nav-link {% if _path.startswith('/seller/admin/smartstore-relist') and request.args.get('store') == 'gocosmos' %}active{% endif %}" href="/seller/admin/smartstore-relist?store=gocosmos#rl-today" data-role="nav-today-gocosmos"><i class="bi bi-list-check"></i><span>스마트스토어 — 고코스모스</span></a></li>
-      <li><a class="console-nav-link {% if _path.startswith('/seller/admin/coupang-sale') %}active{% endif %}" href="/seller/admin/coupang-sale" data-role="nav-coupang-sale"><i class="bi bi-tag"></i><span>쿠팡 값 맞추기</span></a></li>
-      {% endif %}
-      {# F26: 「고가수집기 다운로드」를 **홈 바로 아래 고정**. 어떤 화면에서도 한 클릭이다.
-         압축해제 로드 확장은 **폴더 내용이 안 바뀌면 새로고침해도 그대로**다 —
-         그래서 「새로고침하세요」만 적어 두면 사람은 갱신한 줄 알고 계속 옛 버전을 쓴다.
-         받는 길과 덮어쓰는 순서를 같은 자리에 둔다. #}
-      <li class="kgp-extdl" data-latest="{{ latest_ext_version or '' }}">
-        <a class="console-nav-link" href="/seller/extension/download" id="kgpExtDlLink">
-          <i class="bi bi-download"></i><span>고가수집기 다운로드</span>
-          <span class="pc-badge pc-badge-muted ms-auto" id="kgpExtDlBadge"></span>
-        </a>
-        <div class="kgp-extdl-help d-none" id="kgpExtDlHelp">
-          <ol class="mb-1">
-            <li>받은 zip <strong>압축 풀기</strong></li>
-            <li>기존 확장 폴더에 <strong>덮어쓰기</strong></li>
-            <li><code>chrome://extensions</code>에서 <strong>새로고침</strong></li>
-          </ol>
-          <button type="button" class="btn btn-ghost btn-sm" id="kgpExtDlCopy">
-            <i class="bi bi-clipboard"></i> chrome://extensions 복사
-          </button>
-          <div class="form-text">크롬이 이 주소는 클릭으로 못 열게 막습니다 — 복사해서 붙여넣으세요.</div>
-        </div>
-      </li>
-      <li><a class="console-nav-link {% if _path == '/seller/sourcing' or _path.startswith('/seller/sourcing/my-sources') or _path.startswith('/seller/sourcing/collect') or _path.startswith('/seller/sourcing/recommend') %}active{% endif %}" href="/seller/sourcing"><i class="bi bi-stars"></i><span>AI 소싱·등록</span></a></li>
-      <li><a class="console-nav-link {% if _path.startswith('/seller/manual-collect') or (_path.startswith('/seller/collect') and not _path.startswith('/seller/collect/history') and not _path.startswith('/seller/collect-history') and not _path.startswith('/seller/collect/link-diag')) %}active{% endif %}" href="/seller/manual-collect"><i class="bi bi-search"></i><span>{{ t('nav.collect') }}</span></a></li>
-      <li><a class="console-nav-link {% if _path.startswith('/seller/collect/history') or _path.startswith('/seller/collect-history') %}active{% endif %}" href="/seller/collect/history"><i class="bi bi-journal-text"></i><span>수집한 상품</span></a></li>
-      <li><a class="console-nav-link {% if _path == '/seller/orders' or (_path.startswith('/seller/orders') and not _path.startswith('/seller/orders/auto')) %}active{% endif %}" href="/seller/orders"><i class="bi bi-receipt"></i><span>{{ t('nav.orders') }}</span></a></li>
-      <li><a class="console-nav-link {% if (_path.startswith('/seller/markets') and not _path.startswith('/seller/markets/connect') and not _path.startswith('/seller/markets/guide')) or _path.startswith('/seller/market-status') %}active{% endif %}" href="/seller/markets"><i class="bi bi-shop"></i><span>{{ t('nav.markets') }}</span></a></li>
-      <li><a class="console-nav-link {% if _path.startswith('/seller/guide/business') %}active{% endif %}" href="/seller/guide/business"><i class="bi bi-question-circle"></i><span>{{ t('nav.help') }}</span></a></li>
-      {# Y12-A: 온보딩(5분 시작 가이드)은 지우지 않고 이 메뉴 한 곳으로 · 진단 패널·큐·호출 기록은 「진단」 한 곳으로 #}
-      <li><a class="console-nav-link {% if _path.startswith('/seller/start') %}active{% endif %}" href="/seller/start" data-role="nav-start-guide"><i class="bi bi-play-circle"></i><span>시작 가이드</span></a></li>
-      <li><a class="console-nav-link {% if _path.startswith('/seller/diagnostics') %}active{% endif %}" href="/seller/diagnostics" data-role="nav-diagnostics"><i class="bi bi-activity"></i><span>진단</span></a></li>
-    </ul>
-
-    <!-- 고급 기능(접이식, 기본 닫힘 — 현재 위치가 안에 있으면 JS가 자동으로 펼침) -->
-    {# 순찰 122b(오너 10-26): 관리자·유료·직접 켠 사람에게만 그린다(advanced_gate 한 곳 판정). 라우트는 살아 있다. #}
-    {% if advanced_visible is not defined or advanced_visible %}
-    <details class="adv-nav" id="advNav">
-      <summary class="console-nav-adv-summary"><i class="bi bi-sliders2"></i> {{ t('nav.advanced') }}</summary>
-    <ul class="nav flex-column gap-1 mt-1">
-      <li class="console-nav-group-title">AI 소싱·등록</li>
-      <li><a class="console-nav-link {% if _path.startswith('/seller/listing/ai-create') %}active{% endif %}" href="/seller/listing/ai-create"><i class="bi bi-robot"></i><span>AI 상품등록(자동 생성)</span></a></li>
-      <li><a class="console-nav-link {% if _path.startswith('/seller/keywords') %}active{% endif %}" href="/seller/keywords"><i class="bi bi-graph-up"></i><span>키워드 트렌드</span></a></li>
-      {% if viewer_shared is not defined or viewer_shared() %}{# 순찰 43: 등록 파이프 = 오너 도구(공유 사용자만) — 입구와 같은 판정이라 403뿐인 링크가 안 보인다 #}
-      <li><a class="console-nav-link {% if _path.startswith('/seller/sourcing/register-pipe') %}active{% endif %}" href="/seller/sourcing/register-pipe"><i class="bi bi-clipboard-check"></i><span>소싱 URL 검수</span></a></li>
-      {% endif %}
-      <li><a class="console-nav-link {% if _path.startswith('/seller/sourcing/reject-watch') %}active{% endif %}" href="/seller/sourcing/reject-watch"><i class="bi bi-clipboard-x"></i><span>반려 감시</span></a></li>
-      <li><a class="console-nav-link {% if _path.startswith('/seller/sourcing/my-sources') %}active{% endif %}" href="/seller/sourcing#registryDomainInput"><i class="bi bi-shop-window"></i><span>소싱처 등록(My Sources)</span></a></li>
-      <li><a class="console-nav-link {% if _path.startswith('/seller/guide/sources') %}active{% endif %}" href="/seller/guide/sources"><i class="bi bi-diagram-3"></i><span>기본 지원 소싱처</span></a></li>
-      <li><a class="console-nav-link {% if _path.startswith('/seller/sourcing/watches') %}active{% endif %}" href="/seller/sourcing/watches"><i class="bi bi-binoculars"></i><span>소싱 관심목록</span></a></li>
-      <li><a class="console-nav-link {% if _path.startswith('/seller/sourcing/candidates') %}active{% endif %}" href="/seller/sourcing/candidates"><i class="bi bi-inboxes"></i><span>수집 대기목록</span></a></li>
-      <li><a class="console-nav-link {% if _path.startswith('/seller/sourcing/monitor') %}active{% endif %}" href="/seller/sourcing/monitor"><i class="bi bi-broadcast"></i><span>소싱처 변동 알림</span></a></li>
-      {# C-F9-3: 링크 진단 — 응답 문구가 이 화면을 가리키므로 **닿는 길이 있어야** 한다(고아 문장 금지). #}
-      <li><a class="console-nav-link {% if _path.startswith('/seller/collect/link-diag') %}active{% endif %}" href="/seller/collect/link-diag"><i class="bi bi-activity"></i><span>링크 진단</span></a></li>
-
-      <li class="console-nav-group-title">내 상품</li>
-      <li><a class="console-nav-link {% if _path.startswith('/seller/catalog') %}active{% endif %}" href="/seller/catalog"><i class="bi bi-box-seam"></i><span>내 상품(카탈로그)</span></a></li>
-      <li><a class="console-nav-link {% if _path.startswith('/seller/listing/history') %}active{% endif %}" href="/seller/listing/history"><i class="bi bi-clock-history"></i><span>마켓 등록 이력</span></a></li>
-      <li><a class="console-nav-link {% if _path.startswith('/seller/listing/word-rules') %}active{% endif %}" href="/seller/listing/word-rules"><i class="bi bi-slash-circle"></i><span>금지어·단어 바꾸기</span></a></li>
-      <li><a class="console-nav-link {% if _path.startswith('/seller/media/queue') %}active{% endif %}" href="/seller/media/queue"><i class="bi bi-image"></i><span>이미지 처리 대기</span></a></li>
-
-      <li class="console-nav-group-title">가격</li>
-      <li><a class="console-nav-link {% if _path.startswith('/seller/pricing') or _path.startswith('/seller/margin') %}active{% endif %}" href="/seller/margin"><i class="bi bi-calculator"></i><span>마진 계산기</span></a></li>
-      <li><a class="console-nav-link {% if _path.startswith('/seller/pricing/rules') %}active{% endif %}" href="/seller/pricing/rules"><i class="bi bi-sliders"></i><span>가격 자동 규칙</span></a></li>
-      <li><a class="console-nav-link {% if _path.startswith('/seller/pricing/competitors') %}active{% endif %}" href="/seller/pricing/competitors"><i class="bi bi-people"></i><span>경쟁사 가격</span></a></li>
-      <li><a class="console-nav-link {% if _path.startswith('/seller/pricing/fx-impact') %}active{% endif %}" href="/seller/pricing/fx-impact"><i class="bi bi-currency-exchange"></i><span>환율 반영 보기</span></a></li>
-
-      <li class="console-nav-group-title">마켓</li>
-      <li><a class="console-nav-link {% if _path.startswith('/seller/markets/connect') %}active{% endif %}" href="/seller/markets/connect"><i class="bi bi-plug"></i><span>마켓 연동(API 키 입력)</span></a></li>
-      <li><a class="console-nav-link {% if _path.startswith('/seller/markets/guide') %}active{% endif %}" href="/seller/markets/guide"><i class="bi bi-journal-text"></i><span>API 키 발급 방법</span></a></li>
-
-      <li class="console-nav-group-title">주문·CS</li>
-      <li><a class="console-nav-link {% if _path.startswith('/seller/orders/auto') %}active{% endif %}" href="/seller/orders/auto"><i class="bi bi-box2-heart"></i><span>주문 자동 처리</span></a></li>
-      <li><a class="console-nav-link {% if _path.startswith('/seller/customs/pccc') %}active{% endif %}" href="/seller/customs/pccc"><i class="bi bi-shield-check"></i><span>통관고유부호(PCCC) 조회</span></a></li>
-      {# Z9: 오너 구매자 문의·오너 채널 — 공유 사용자(관리자·FAMILY_EMAILS)만 #}
-      {% if owner_pool_ok is not defined or owner_pool_ok %}
-      <li><a class="console-nav-link {% if _path.startswith('/seller/cs/messaging') %}active{% endif %}" href="/seller/cs/messaging"><i class="bi bi-chat-dots"></i><span>고객 메시지</span></a></li>
-      <li><a class="console-nav-link {% if _path.startswith('/seller/cs/autoreply') %}active{% endif %}" href="/seller/cs/autoreply"><i class="bi bi-magic"></i><span>자동 답변</span></a></li>
-      <li><a class="console-nav-link {% if _path.startswith('/seller/cs/inbox') %}active{% endif %}" href="/seller/cs/inbox"><i class="bi bi-inbox"></i><span>문의 통합함</span></a></li>
-      {% endif %}
-      <li><a class="console-nav-link {% if _path.startswith('/seller/notifications') %}active{% endif %}" href="/seller/notifications"><i class="bi bi-bell"></i><span>알림 설정</span></a></li>
-
-      <li class="console-nav-group-title">분석·정산</li>
-      <li><a class="console-nav-link {% if _path.startswith('/seller/analytics') %}active{% endif %}" href="/seller/analytics"><i class="bi bi-graph-up-arrow"></i><span>판매 분석</span></a></li>
-      <li><a class="console-nav-link {% if _path.startswith('/seller/settlement') %}active{% endif %}" href="/seller/settlement"><i class="bi bi-cash-coin"></i><span>장부·정산</span></a></li>
-      <li><a class="console-nav-link {% if _path.startswith('/seller/ads/campaigns') %}active{% endif %}" href="/seller/ads/campaigns"><i class="bi bi-megaphone"></i><span>광고 캠페인</span></a></li>
-      <li><a class="console-nav-link {% if _path.startswith('/seller/ads/keywords') %}active{% endif %}" href="/seller/ads/keywords"><i class="bi bi-bullseye"></i><span>광고 키워드</span></a></li>
-      <li><a class="console-nav-link {% if _path.startswith('/seller/marketing/campaigns') %}active{% endif %}" href="/seller/marketing/campaigns"><i class="bi bi-ticket-perforated"></i><span>할인 캠페인</span></a></li>
-      <li><a class="console-nav-link {% if _path.startswith('/seller/inventory/reorder') %}active{% endif %}" href="/seller/inventory/reorder"><i class="bi bi-arrow-repeat"></i><span>재고 자동주문</span></a></li>
-
-      <li class="console-nav-group-title">설정</li>
-      {# F30: 여기도 같은 판정기 하나로(`is_admin`) — 오너가 구글로 로그인하면 role이
-         seller라 관리자 항목이 사라지던 자리다. #}
-      {% if is_admin %}
-      <li><a class="console-nav-link {% if _path.startswith('/seller/api/status') or _path.startswith('/seller/api-status') %}active{% endif %}" href="/seller/api/status"><i class="bi bi-key"></i><span>API 연결 상태</span></a></li>
-      {% endif %}
-      <li><a class="console-nav-link {% if _path.startswith('/seller/me') %}active{% endif %}" href="/seller/me"><i class="bi bi-gear"></i><span>내 정보·설정</span></a></li>
-      <li><a class="console-nav-link {% if _path.startswith('/seller/me/notifications') %}active{% endif %}" href="/seller/me/notifications"><i class="bi bi-broadcast"></i><span>푸시 알림 설정</span></a></li>
-      <li><a class="console-nav-link {% if _path.startswith('/seller/api/tokens') or _path.startswith('/seller/me/tokens') %}active{% endif %}" href="/seller/api/tokens"><i class="bi bi-shield-lock"></i><span>API 토큰</span></a></li>
-      <li><a class="console-nav-link {% if _path.startswith('/seller/bookmarklet') %}active{% endif %}" href="/seller/bookmarklet"><i class="bi bi-bookmark"></i><span>북마클릿(고급)</span></a></li>
-      <li><a class="console-nav-link {% if _path.startswith('/seller/discovery') %}active{% endif %}" href="/seller/discovery"><i class="bi bi-compass"></i><span>트렌드 발굴</span></a></li>
-      {% if not is_app %}<li><a class="console-nav-link {% if _path.startswith('/seller/billing') %}active{% endif %}" href="/seller/billing"><i class="bi bi-credit-card"></i><span>요금제·충전</span></a></li>{% endif %}
-      {% if owner_pool_ok is not defined or owner_pool_ok %}
-      <li><a class="console-nav-link {% if _path.startswith('/seller/subscriptions') %}active{% endif %}" href="/seller/subscriptions"><i class="bi bi-arrow-repeat"></i><span>정기구독 관리</span></a></li>
-      {% endif %}
-      <li><a class="console-nav-link {% if _path.startswith('/seller/me/subscriptions') %}active{% endif %}" href="/seller/me/subscriptions"><i class="bi bi-person-check"></i><span>내 구독</span></a></li>
-      {% if owner_pool_ok is not defined or owner_pool_ok %}
-      <li><a class="console-nav-link {% if _path.startswith('/seller/wholesale/tiers') %}active{% endif %}" href="/seller/wholesale/tiers"><i class="bi bi-building"></i><span>도매 등급</span></a></li>
-      <li><a class="console-nav-link {% if _path.startswith('/seller/wholesale/applications') %}active{% endif %}" href="/seller/wholesale/applications"><i class="bi bi-ui-checks"></i><span>B2B 신청함</span></a></li>
-      {% endif %}
-      <li><a class="console-nav-link {% if _path.startswith('/seller/about') %}active{% endif %}" href="/seller/about"><i class="bi bi-info-circle"></i><span>고가브릿지란?(소개)</span></a></li>
-    </ul>
-    </details>
-    {% else %}
-    {# 순찰 122b: 고급을 숨겨도 **누구나 써야 하는** 네 가지는 남긴다 — 연동·요금제·설정·알림. 나머지는 「고급 기능 켜기」 뒤로. #}
-    <ul class="nav flex-column gap-1 mt-2" data-role="nav-basic-extras">
-      <li><a class="console-nav-link {% if _path.startswith('/seller/markets/connect') %}active{% endif %}" href="/seller/markets/connect"><i class="bi bi-plug"></i><span>마켓 연동(API 키 입력)</span></a></li>
-      {% if not is_app %}<li><a class="console-nav-link {% if _path.startswith('/seller/billing') %}active{% endif %}" href="/seller/billing"><i class="bi bi-credit-card"></i><span>요금제·충전</span></a></li>{% endif %}
-      <li><a class="console-nav-link {% if _path == '/seller/me' %}active{% endif %}" href="/seller/me"><i class="bi bi-gear"></i><span>내 정보·설정</span></a></li>
-      <li><a class="console-nav-link {% if _path.startswith('/seller/notifications') %}active{% endif %}" href="/seller/notifications"><i class="bi bi-bell"></i><span>알림 설정</span></a></li>
-      <li><a class="console-nav-link console-nav-adv-off" href="/seller/me#advancedCard" data-role="nav-advanced-off"><i class="bi bi-sliders2"></i><span>고급 기능 켜기</span></a></li>
-    </ul>
+    {# 메뉴는 업무별 묶음(자료 = nav.py 한 곳) — 현재 묶음은 서버가 열고, 사람이 펴 둔 묶음은 브라우저가 기억한다(아래 짧은 스크립트가 그리기 전에 편다). #}
+    {% if nav_tree is defined %}{% import "partials/_nav_tree.html" as nt %}{{ nt.sidebar(nav_tree()) }}{% endif %}
+    <script>
+    window.kgpNavRestore = function () {
+      try {
+        var open = JSON.parse(localStorage.getItem('kgp_nav_open') || '{}');
+        document.querySelectorAll('#sidebarDrawer .kgp-nav-group').forEach(function (d) { if (open[d.getAttribute('data-nav-group')]) d.open = true; });
+      } catch (e) {}
+    };
+    window.kgpNavRestore();
+    </script>
+    {# 순찰 122b: 고급을 숨긴 사람에겐 켜는 입구 하나만 #}
+    {% if advanced_visible is defined and not advanced_visible %}
+    <a class="console-nav-link console-nav-adv-off" href="/seller/me#advancedCard" data-role="nav-advanced-off"><i class="bi bi-sliders2"></i><span>고급 기능 켜기</span></a>
     {% endif %}
+    {# F26: 설치된 고가수집기가 **옛 버전일 때만** 나타난다(아래 스크립트가 견준다). 처음 설치는 「도움말 › 고가수집기 설치」.
+       폴더 내용이 안 바뀌면 새로고침해도 그대로라 — 받는 길과 덮어쓰는 순서를 같은 자리에 둔다. #}
+    <div class="kgp-extdl" data-latest="{{ latest_ext_version or '' }}" hidden>
+      <a class="console-nav-link" href="/seller/extension/download" id="kgpExtDlLink">
+        <i class="bi bi-download"></i><span>고가수집기 새 버전 받기</span>
+      </a>
+      <div class="kgp-extdl-ver"><span class="pc-badge pc-badge-off" id="kgpExtDlBadge"></span></div>
+      <div class="kgp-extdl-help d-none" id="kgpExtDlHelp">
+        <ol class="mb-1">
+          <li>받은 zip <strong>압축 풀기</strong></li>
+          <li>기존 확장 폴더에 <strong>덮어쓰기</strong></li>
+          <li><code>chrome://extensions</code>에서 <strong>새로고침</strong></li>
+        </ol>
+        <button type="button" class="btn btn-ghost btn-sm" id="kgpExtDlCopy">
+          <i class="bi bi-clipboard"></i> chrome://extensions 복사
+        </button>
+        <div class="form-text">크롬이 이 주소는 클릭으로 못 열게 막습니다 — 복사해서 붙여넣으세요.</div>
+      </div>
+    </div>
     {% else %}
     {# 비로그인: 공개 진입점만 안내 #}
     <ul class="nav flex-column gap-1">
       <li><a class="console-nav-link" href="/seller/about"><i class="bi bi-info-circle"></i><span>고가브릿지란?</span></a></li>
-      <li><a class="console-nav-link" href="/seller/start"><i class="bi bi-play-circle"></i><span>시작하기(For Beginners)</span></a></li>
+      <li><a class="console-nav-link" href="/seller/start"><i class="bi bi-play-circle"></i><span>시작 가이드</span></a></li>
       {% if not is_app %}<li><a class="console-nav-link" href="/seller/billing"><i class="bi bi-credit-card"></i><span>요금 안내</span></a></li>{% endif %}
       <li><a class="console-nav-link" href="/auth/login"><i class="bi bi-box-arrow-in-right"></i><span>로그인</span></a></li>
       <li><a class="console-nav-link" href="/auth/signup"><i class="bi bi-person-plus"></i><span>무료 시작</span></a></li>
@@ -275,13 +169,10 @@
     </a>
     {% endif %}
 
-    {# v36 PART A: 모바일 드로어에서도 언어 전환 가능(공통 topbar가 모바일에서 숨겨지므로) #}
-    {# 순찰 122b-U1: 바텀시트에선 작은 알약 2개(큰 청록 버튼이 메뉴보다 커 보였다) #}
-    <div class="kgp-sheet-lang d-md-none mb-2" role="group" aria-label="{{ t('lang.label') }}">
-      <a href="/i18n/set?lang=ko&next={{ request.full_path|urlencode }}" class="kgp-sheet-lang-pill {{ 'active' if current_lang == 'ko' else '' }}">한국어</a>
-      <a href="/i18n/set?lang=en&next={{ request.full_path|urlencode }}" class="kgp-sheet-lang-pill {{ 'active' if current_lang == 'en' else '' }}">EN</a>
-    </div>
-
+    <div class="kgp-sheet-lang d-flex gap-1 mb-2" role="group" aria-label="{{ t('lang.label') }}">
+              <a href="/i18n/set?lang=ko&next={{ request.full_path|urlencode }}" class="kgp-sheet-lang-pill {{ 'active' if current_lang == 'ko' else '' }}">한국어</a>
+              <a href="/i18n/set?lang=en&next={{ request.full_path|urlencode }}" class="kgp-sheet-lang-pill {{ 'active' if current_lang == 'en' else '' }}">EN</a>
+             </div>
     {# v36 PART B: PWA 설치 — 홈 화면에 앱처럼 추가(안드로이드: beforeinstallprompt, iOS: 공유→홈 화면에 추가 안내) #}
     <button type="button" id="pwaInstallBtn" class="btn btn-cta btn-sm w-100 mt-3 d-none kgp-web-only" onclick="pwaInstall()">
       <i class="bi bi-phone"></i> 홈 화면에 앱 설치
@@ -290,9 +181,7 @@
       <i class="bi bi-phone"></i> 앱처럼 쓰기: <strong>공유</strong> → <strong>홈 화면에 추가</strong>
     </div>
 
-    {# F21-A: **로그아웃이 모바일에 아예 없었다.** 유일한 출구가 `console-topbar` 드롭다운인데
-       그 탑바는 모바일에서 CSS로 숨는다(v36 PART A) — 폰에서는 나갈 길이 없었다.
-       사이드바(=햄버거 드로어)는 모바일에서 열리는 자리라 여기 둔다. 데스크톱도 같이 얻는다.
+    {# F21-A: 폰의 로그아웃은 「더보기 › 계정」(mobile_home.html)에 있다. PC는 여기와 상단 계정 메뉴.
        POST인 이유: 로그아웃은 부작용이 있는 동작이라 링크(GET)로 두면 프리페치가 눌러 버린다
        (이 파일 위쪽 speculationrules·프리페치가 로그아웃 경로를 일부러 제외하는 것과 같은 이유). #}
     {% if _user_id %}
@@ -328,23 +217,19 @@
 
   <div class="console-main">
     <header class="console-topbar">
-      <div class="d-flex align-items-center gap-2">
-        <a href="/" class="console-topbar-brand text-decoration-none"><strong>{{ _brand_name }}</strong>{% if lane %}<span class="console-topbar-lane console-brand-lane-{{ lane.accent or 'road' }}">{{ lane.name_ko or lane.title_ko }}</span>{% endif %}</a>
-      </div>
-
       <form class="console-search-wrap" action="/seller/catalog" method="get" role="search">
         <label for="consoleGlobalSearch" class="visually-hidden">상품 검색</label>
         <div class="input-group input-group-sm">
           <span class="input-group-text"><i class="bi bi-search"></i></span>
-          <input id="consoleGlobalSearch" name="search" type="search" class="form-control" placeholder="상품 검색 (상품명/SKU/상품ID)" aria-label="상품 검색">
+          <input id="consoleGlobalSearch" name="search" type="search" class="form-control" placeholder="상품명·상품번호 찾기" aria-label="상품 검색" autocomplete="off">
         </div>
       </form>
 
-      <div class="d-flex align-items-center gap-2">
+      <div class="console-topbar-right">
         {# v18 PART A: 운영 방식(수입형/수출형) 표시 + 전환(설정에서 언제든) #}
         {% if lane %}
-        <a href="/lane" class="btn btn-sm btn-ghost console-lane-switch" title="레인 바꾸기 (로드·오션·레일)" data-role="lane-switch">
-          {{ lane.name_ko or lane.title_ko }} ▾
+        <a href="/lane" class="btn btn-sm btn-ghost console-lane-switch" title="판매 방식 바꾸기" data-role="lane-switch">
+          <span class="console-lane-k">판매 방식</span> {{ lane.name_ko or lane.title_ko }} ▾
         </a>
         {% endif %}
         {% if _user_id %}
@@ -360,8 +245,8 @@
               <a href="/i18n/set?lang=en&next={{ request.full_path|urlencode }}" class="kgp-sheet-lang-pill {{ 'active' if current_lang == 'en' else '' }}">EN</a>
             </div></li>
             <li><hr class="dropdown-divider"></li>
-            <li><a class="dropdown-item" href="/seller/me"><i class="bi bi-person-circle"></i> 내 프로필</a></li>
-            <li><a class="dropdown-item" href="/seller/me/notifications"><i class="bi bi-gear"></i> 설정</a></li>
+            <li><a class="dropdown-item" href="/seller/me"><i class="bi bi-person-circle"></i> 내 정보</a></li>
+            <li><a class="dropdown-item" href="/seller/me/notifications"><i class="bi bi-bell"></i> 알림 설정</a></li>
             <li><a class="dropdown-item" href="/seller/me/tokens"><i class="bi bi-fingerprint"></i> 패스키</a></li>
             <li><hr class="dropdown-divider"></li>
             <li>
@@ -373,8 +258,7 @@
         </div>
         {% else %}
         <div class="d-flex flex-wrap justify-content-end gap-1">
-          <a href="/auth/login" class="btn btn-ghost btn-sm">OAuth 로그인</a>
-          <a href="/auth/magic-link" class="btn btn-ghost btn-sm">이메일 로그인</a>
+          <a href="/auth/login" class="btn btn-ghost btn-sm">로그인</a>
           {% if diagnostic_reveal_enabled %}
           <a href="/auth/diagnostic-token/issue?reveal_safe=1&format=html" rel="nofollow" class="btn btn-warning btn-sm"><i class="bi bi-life-preserver"></i> 비상 진입 (운영자)</a>
           {% endif %}
@@ -450,60 +334,29 @@
 <script src="/static/vendor/bootstrap-5.3.3/bootstrap.bundle.min.js"></script>
 <script src="{{ url_for('seller_console.static', filename='seller.js') }}"></script>
 <script>
-function toggleSidebar() {
-  var drawer = document.getElementById('sidebarDrawer');
-  if (!drawer) return;
-  if (drawer.classList.contains('show')) { closeSidebar(); } else { openSidebar(); }
-}
-
-// v36 PART A: 모바일 헤더 검색 아이콘 → 검색 입력 확장(토글).
 function toggleMobileSearch() {
   var box = document.getElementById('mobileSearch');
   if (!box) return;
   box.hidden = !box.hidden;
-  if (!box.hidden) { var i = box.querySelector('input'); if (i) i.focus(); }
+  document.querySelector('[data-role="m-search"]').setAttribute('aria-expanded', String(!box.hidden));
+  if (!box.hidden) box.querySelector('input').focus();
 }
-
-function openSidebar() {
-  var drawer = document.getElementById('sidebarDrawer');
-  var overlay = document.getElementById('sidebarOverlay');
-  if (!drawer) return;
-  drawer.classList.add('show');
-  if (overlay) overlay.style.display = 'block';
-  document.body.classList.add('kgp-drawer-open');   // 배경 스크롤 잠금
-}
-
-function closeSidebar() {
-  var drawer = document.getElementById('sidebarDrawer');
-  var overlay = document.getElementById('sidebarOverlay');
-  if (drawer) drawer.classList.remove('show');
-  if (overlay) overlay.style.display = 'none';
-  document.body.classList.remove('kgp-drawer-open');
-}
-
-// v14 P0: ESC + 왼쪽 스와이프로도 드로어 닫기(바깥 탭은 오버레이 onclick으로 처리).
-document.addEventListener('keydown', function (e) {
-  if (e.key === 'Escape') closeSidebar();
+// 메뉴 묶음을 접고 편 것을 기억한다(다음 화면·다음 방문에도 그대로). 현재 묶음은 기억과 무관하게 서버가 연다.
+document.addEventListener('click', function (e) {
+  var s = e.target.closest && e.target.closest('.kgp-nav-sum');
+  if (!s) return;
+  var d = s.parentNode;
+  setTimeout(function () {
+    try {
+      var open = JSON.parse(localStorage.getItem('kgp_nav_open') || '{}');
+      if (d.open) open[d.getAttribute('data-nav-group')] = 1; else delete open[d.getAttribute('data-nav-group')];
+      localStorage.setItem('kgp_nav_open', JSON.stringify(open));
+    } catch (err) {}
+  }, 0);
 });
-(function () {
-  var sx = 0, sy = 0;
-  document.addEventListener('touchstart', function (e) {
-    if (!e.touches || !e.touches[0]) return;
-    sx = e.touches[0].clientX; sy = e.touches[0].clientY;
-  }, { passive: true });
-  document.addEventListener('touchend', function (e) {
-    var drawer = document.getElementById('sidebarDrawer');
-    if (!drawer || !drawer.classList.contains('show')) return;
-    var t = (e.changedTouches && e.changedTouches[0]); if (!t) return;
-    var dx = t.clientX - sx, dy = t.clientY - sy;
-    if (dx < -45 && Math.abs(dx) > Math.abs(dy)) closeSidebar();   // 왼쪽 스와이프
-  }, { passive: true });
-})();
-
-// 고급 기능: 현재 페이지가 안에 있으면 자동으로 펼친다(현재 위치 보이게).
-(function () {
-  var adv = document.getElementById('advNav');
-  if (adv && adv.querySelector('.console-nav-link.active')) adv.open = true;
+(function () {   // 현재 항목이 사이드바 화면 밖이면 보이는 자리까지만 민다
+  var bar = document.getElementById('sidebarDrawer'), a = bar && bar.querySelector('.console-nav-link.active');
+  if (a && a.offsetTop + a.offsetHeight > bar.clientHeight) bar.scrollTop = a.offsetTop - bar.clientHeight / 2;
 })();
 
 // "?" 도움말 툴팁 초기화 — 개발자 문구를 본문에서 숨기고 클릭/hover 시에만(v5).
@@ -614,6 +467,21 @@ if ('serviceWorker' in navigator) {
     try { (window.__kgpTeardown || []).forEach(function (fn) { try { fn(); } catch (e) {} }); } catch (e) {}
     window.__kgpTeardown = [];
   }
+  // 본문만 바꾸면 메뉴 표시·폰 상단 제목·아래 탭이 **앞 화면 것 그대로** 남는다 — 새 문서의 껍데기 상태를 옮겨 온다.
+  function syncShell(doc) {
+    var pairs = ['[data-role="nav-tree"]', '.kgp-mtop', '.kgp-mtab'];
+    pairs.forEach(function (sel) {
+      var cur = document.querySelector(sel), nu = doc.querySelector(sel);
+      if (cur && nu) { cur.innerHTML = nu.innerHTML; }
+    });
+    var search = document.getElementById('mobileSearch');
+    if (search) search.hidden = true;
+    if (window.kgpNavRestore) window.kgpNavRestore();
+    document.body.className = doc.body.className;
+    if (doc.body.hasAttribute('data-ptr')) document.body.setAttribute('data-ptr', '1'); else document.body.removeAttribute('data-ptr');
+    var sk = document.querySelector('[data-role="m-skeleton"]'); if (sk) sk.hidden = true;
+    document.documentElement.classList.remove('kgp-navigating');
+  }
   function swap(url, html, push) {
     var doc = new DOMParser().parseFromString(html, 'text/html');
     var newMain = doc.querySelector(SWAP), curMain = document.querySelector(SWAP);
@@ -624,6 +492,7 @@ if ('serviceWorker' in navigator) {
     // 실제 DOM 교체(콘텐츠+페이지 스크립트+타이틀).
     function _apply() {
       curMain.innerHTML = newMain.innerHTML;
+      syncShell(doc);
       var curJs = document.querySelector(PAGEJS), newJs = doc.querySelector(PAGEJS);
       if (curJs) curJs.innerHTML = newJs ? newJs.innerHTML : '';
       if (doc.title) document.title = doc.title;
@@ -694,12 +563,10 @@ if ('serviceWorker' in navigator) {
   function paint() {
     if (!badge || !latest) return;
     var installed = (document.documentElement.getAttribute('data-kgp-ext') || '').trim();
-    if (!installed) { badge.textContent = latest; badge.title = '최신 ' + latest; return; }
-    var c = cmp(installed, latest);
-    badge.textContent = (c < 0) ? (installed + ' → ' + latest) : '최신';
-    badge.className = 'pc-badge ms-auto ' + (c < 0 ? 'pc-badge-off' : 'pc-badge-muted');
-    badge.title = c < 0 ? ('설치 ' + installed + ' · 최신 ' + latest) : ('설치 ' + installed);
-    if (c < 0 && help) help.classList.remove('d-none');   // 낮을 때만 3줄을 펼친다
+    if (!installed || cmp(installed, latest) >= 0) { li.hidden = true; return; }   // 미설치·최신이면 자리를 안 차지한다
+    badge.textContent = installed + ' → ' + latest;
+    li.hidden = false;
+    if (help) help.classList.remove('d-none');
   }
   var tries = 0;
   (function again() { paint(); if (++tries < 8) setTimeout(again, 500); })();

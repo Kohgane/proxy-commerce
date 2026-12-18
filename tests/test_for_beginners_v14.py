@@ -15,7 +15,9 @@ BASE = Path("src/seller_console/templates/_base.html").read_text(encoding="utf-8
 def test_for_beginners_fixed_button_with_toggle():
     # Y12-A(오너 2026-10-17 d): 떠 있는 버튼은 모든 페이지에서 뺐다 — 시작 가이드는 사이드바 「시작 가이드」 한 곳
     assert "fbBtn" not in BASE and "fbReopen" not in BASE and "kgp_fb_hidden" not in BASE
-    assert 'href="/seller/start" data-role="nav-start-guide"' in BASE
+    from tests.console_nav_helpers import sidebar_markup
+    base = sidebar_markup()
+    assert 'href="/seller/start" data-role="nav-start-guide"' in base
 
 
 @pytest.fixture

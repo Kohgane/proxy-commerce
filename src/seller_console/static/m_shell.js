@@ -23,7 +23,8 @@
     if (!a) return;
     var sameSite = false;
     try { sameSite = !!document.referrer && new URL(document.referrer).origin === location.origin; } catch (e) {}
-    if (sameSite && history.length > 1) { ev.preventDefault(); history.back(); }
+    if ((sameSite || (history.state && history.state.kgp)) && history.length > 1)   // 즉시 이동(주소만 바뀜)은 referrer 가 안 바뀐다
+      { ev.preventDefault(); history.back(); }
   });
 
   // ③ 탭 → 즉시 스켈레톤(같은 탭을 다시 누르면 맨 위로)
@@ -46,13 +47,13 @@
 
   // ④ 당겨서 새로고침 — 맨 위에서 70px 이상 끌었다 놓으면
   // 아이폰 앱은 네이티브 당겨서 새로고침(UIRefreshControl)이 있다 — 웹 것까지 켜면 두 번 돈다.
-  if (document.body && document.body.hasAttribute('data-ptr') && 'ontouchstart' in window &&
+  if (document.body && 'ontouchstart' in window &&
       !document.documentElement.classList.contains('kg-app')) {
     var startY = null, pulled = 0, ind = document.createElement('div');
     ind.className = 'kgp-ptr'; ind.setAttribute('aria-hidden', 'true'); ind.innerHTML = '<i class="bi bi-arrow-clockwise"></i>';
     document.body.appendChild(ind);
     document.addEventListener('touchstart', function (e) {
-      startY = (window.scrollY <= 0 && e.touches.length === 1) ? e.touches[0].clientY : null; pulled = 0;
+      startY = (document.body.hasAttribute('data-ptr') && window.scrollY <= 0 && e.touches.length === 1) ? e.touches[0].clientY : null; pulled = 0;
     }, { passive: true });
     document.addEventListener('touchmove', function (e) {
       if (startY === null) return;

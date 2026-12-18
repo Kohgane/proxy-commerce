@@ -38,9 +38,10 @@ def test_my_sources_json_api_kept_with_format_query(client):
 def test_sourcing_links_point_to_registry_form():
     manual_collect = (REPO / "src/seller_console/templates/manual_collect.html").read_text(encoding="utf-8")
     me = (REPO / "src/seller_console/templates/me.html").read_text(encoding="utf-8")
-    base = (REPO / "src/seller_console/templates/_base.html").read_text(encoding="utf-8")
     assert '/seller/sourcing#registryDomainInput' in manual_collect
     assert '/seller/sourcing#registryDomainInput' in me
+    from tests.console_nav_helpers import sidebar_markup
+    base = sidebar_markup()
     assert '/seller/sourcing#registryDomainInput' in base
 
 

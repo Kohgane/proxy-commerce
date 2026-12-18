@@ -1018,7 +1018,8 @@ def test_link_diag_has_two_doors_and_they_are_reachable():
         "토큰 경로가 무인증이다"
     views = Path("src/seller_console/views.py").read_text(encoding="utf-8")
     assert '"/collect/link-diag"' in views and "_check_auth()" in views
-    base = Path("src/seller_console/templates/_base.html").read_text(encoding="utf-8")
+    from tests.console_nav_helpers import sidebar_markup
+    base = sidebar_markup()
     assert "/seller/collect/link-diag" in base, "사이드바에서 닿을 수 없다"
 
 
@@ -2280,7 +2281,8 @@ def test_the_token_screen_is_named_by_its_real_nav_path():
     from pathlib import Path
 
     # ① 나브에 두 이름이 실제로 있다(우리가 쓰는 이름이 화면에 있는지 먼저 확인).
-    base = Path("src/seller_console/templates/_base.html").read_text(encoding="utf-8")
+    from tests.console_nav_helpers import sidebar_markup
+    base = sidebar_markup()
     assert "<span>API 토큰</span>" in base, "나브에 'API 토큰' 항목이 없다"
     assert "<span>내 정보·설정</span>" in base, "나브에 '내 정보·설정' 항목이 없다"
 
