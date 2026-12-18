@@ -532,7 +532,9 @@ class TestDashboardResilience:
 
     def test_dashboard_renders_empty_states_with_no_widgets(self, client):
         """위젯이 비어도 최근 활동/최근 상품 영역의 빈 상태가 정직하게 표시된다."""
-        with patch("src.seller_console.widgets.build_all_widgets", return_value=[]):
+        # 앞선 확장 테스트의 연결 신호는 위젯과 별개로 실행 중 영역을 표시한다.
+        with patch("src.services.ext_heartbeat.status", return_value={}), \
+             patch("src.seller_console.widgets.build_all_widgets", return_value=[]):
             resp = client.get("/seller/dashboard")
         assert resp.status_code == 200
         html = resp.get_data(as_text=True)
