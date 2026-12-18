@@ -18,9 +18,11 @@ def test_no_app_popup_windows():
 
 
 def test_inpage_three_step_flow():
-    for s in ("① 키 발급받기", "② 아래에 붙여넣기", "③ 인증하기"):   # v40-C 드로어 3단계
+    for s in ("① 키 발급 방법 확인", "② 발급받은 키 붙여넣기", "③ 인증하기"):   # v40-C 드로어 3단계
         assert s in HTML
-    assert "모두 이 화면에서 진행돼요" in HTML
+    assert "발급 페이지는 새 탭에서 열립니다." in HTML
+    assert 'href="{{ _g.official_url }}" target="_blank" rel="noopener noreferrer"' in HTML
+    assert "모두 이 화면에서 진행돼요" not in HTML
 
 
 @pytest.fixture

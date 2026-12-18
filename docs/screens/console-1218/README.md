@@ -42,3 +42,12 @@
 | 마켓 연결 | [이전](ci/before-pc-seller_markets_connect.png) | [변경](ci/pc-seller_markets_connect.png) | [이전](ci/before-m-seller_markets_connect.png) | [변경](ci/m-seller_markets_connect.png) |
 | 소싱 검수 | [이전](ci/before-pc-seller_sourcing_register_pipe.png) | [변경](ci/pc-seller_sourcing_register_pipe.png) | [이전](ci/before-m-seller_sourcing_register_pipe.png) | [변경](ci/m-seller_sourcing_register_pipe.png) |
 | 문의 | [이전](after/pc-seller_cs_inbox.png) | [변경](ci/pc-seller_cs_inbox.png) | [이전](after/m-seller_cs_inbox.png) | [변경](ci/m-seller_cs_inbox.png) |
+
+### 키 발급 안내
+
+연결 화면에서 API 키를 입력하고, 마켓의 발급 페이지는 새 탭에서 엽니다.
+
+| 화면 | 이전 | 변경 |
+|---|---|---|
+| PC | [이전](ci/pc-seller_markets_connect.png) | [변경](ci/keys-pc-seller_markets_connect.png) |
+| 휴대폰 | [이전](ci/m-seller_markets_connect.png) | [변경](ci/keys-m-seller_markets_connect.png) |

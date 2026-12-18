@@ -40,6 +40,9 @@ def client(monkeypatch):
     monkeypatch.setenv("SECRET_KEY", "test-secret")
     monkeypatch.setenv("SELLER_PASSWORD", "test")
     monkeypatch.setenv("FX_DISABLE_NETWORK", "1")
+    # 외부 조회 없이 매입 통화와 배대지 수수료의 환율을 명시한다.
+    monkeypatch.setenv("FX_USDKRW", "1350")
+    monkeypatch.setenv("FX_JPYKRW", "9")
     # Shopify 토큰이 있는 라이브 환경을 가정
     monkeypatch.setenv("SHOPIFY_SHOP", "demo-shop.myshopify.com")
     monkeypatch.setenv("SHOPIFY_AUTO_TOKEN", "atk_demo_token")
@@ -115,6 +118,18 @@ class TestUploadLiveSuccess:
 
 class TestUploadLiveFailure:
     """라이브 Shopify 업로드 실패 — 정직한 error_code/hint 노출."""
+
+    @pytest.mark.parametrize("missing", ["FX_USDKRW", "FX_JPYKRW"])
+    def test_unverified_rate_blocks_even_a_successful_adapter(self, client, monkeypatch, missing):
+        monkeypatch.delenv(missing, raising=False)
+        monkeypatch.setenv("FX_USE_LIVE", "0")
+        monkeypatch.setenv("FORWARDER_FEE_JPY", "300")
+        _patch_shopify_adapter(monkeypatch, validate_ok=True, upload_ok=True)
+        response = client.post("/seller/collect/upload",
+                               json={"product": _PRODUCT, "markets": ["shopify"]})
+        result = response.get_json()["result"]
+        assert result["succeeded"] == 0 and result["failed"] == 1
+        assert result["results"][0]["error_code"] == "cost_unknown"
 
     def test_api_failure_surfaces_error_code_and_hint(self, client, monkeypatch):
         _patch_shopify_adapter(monkeypatch, validate_ok=True, upload_ok=False, upload_msg="401 Unauthorized")
