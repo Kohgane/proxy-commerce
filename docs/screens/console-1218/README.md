@@ -20,3 +20,4 @@
 | /seller/cs/inbox | [900px](before/pc-seller_cs_inbox.png) | [900px](after/pc-seller_cs_inbox.png) | [1,450px](before/m-seller_cs_inbox.png) | [1,344px](after/m-seller_cs_inbox.png) |
 | /seller/discovery | [900px](before/pc-seller_discovery.png) | [900px](after/pc-seller_discovery.png) | [960px](before/m-seller_discovery.png) | [960px](after/m-seller_discovery.png) |
 | /seller/discovery/keywords | [900px](before/pc-seller_discovery_keywords.png) | [900px](after/pc-seller_discovery_keywords.png) | [1,148px](before/m-seller_discovery_keywords.png) | [960px](after/m-seller_discovery_keywords.png) |
+| /privacy | [3,353px](before/pc-privacy.png) | [3,353px](after/pc-privacy.png) | [7,152px](before/m-privacy.png) | [5,276px](after/m-privacy.png) |
