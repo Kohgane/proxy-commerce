@@ -95,17 +95,20 @@ def test_telegram_retry_and_same_number_other_chat():
         assert all(row.status == "auto_handled" for row in InboxStore().list_messages())
 
 
-def test_outage_is_not_an_empty_inbox():
+@pytest.mark.parametrize("page", ["inbox", "quality", "sla", "stats", "mobile"])
+def test_outage_is_not_an_empty_inbox(page):
     from src.order_webhook import app
 
     with (app.test_client() as client,
           patch("src.seller_console.views._check_auth", return_value=True),
           patch("src.seller_console.views._cs_role_allowed", return_value=True),
           patch.object(InboxStore, "list_messages", side_effect=InboxStorageError)):
-        res = client.get("/seller/cs/inbox?msg=abc")
+        res = client.get(f"/seller/cs/{page}?msg=abc")
         assert res.status_code == 503
         body = res.get_data(as_text=True)
         assert "다시 불러오기" in body and "24시간 신규" not in body
+        assert f'href="/seller/cs/{page}?msg=abc"' in body
+        assert 'action="/seller/cs/inbox/respond"' not in body
 
 
 def test_unreadable_local_record_cannot_be_overwritten(tmp_path):
