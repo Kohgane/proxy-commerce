@@ -289,21 +289,32 @@ def test_naver_required_holds_uses_sku_prices(monkeypatch):
 def test_smartstore_upload_split_only_after_confirm(monkeypatch):
     from src.channel_sync import smartstore_uploader as ss
     from src.uploaders import naver_options as no
-    skus = [{"spec": ["A"], "sku_id": "1", "sell_price_krw": 10000, "stock": 3},
-            {"spec": ["B"], "sku_id": "2", "sell_price_krw": 50000, "stock": 3}]
-    base = {"title": "의자", "options": [{"name": "색상", "values": ["A", "B"]}], "skus": skus}
+    from decimal import Decimal
+    monkeypatch.setenv("MARKET_COMMISSION_PCT_SMARTSTORE", "6")
+    monkeypatch.setattr("src.price.sell_fx_rates", lambda: (
+        {"USDKRW": Decimal(1350), "JPYKRW": Decimal(9)}, {"USD": {"source": "live"}, "JPY": {"source": "live"}}))
+    skus = [{"spec": ["A"], "sku_id": "1", "sell_price_krw": 50000, "stock": 3, "price": 5},
+            {"spec": ["B"], "sku_id": "2", "sell_price_krw": 250000, "stock": 3, "price": 100}]
+    base = {"title": "의자", "options": [{"name": "색상", "values": ["A", "B"]}], "skus": skus,
+            "currency": "USD", "sell_price_krw": 99000}
     op = no.plan(base)
     sent = []
+    prices = []
     monkeypatch.setattr(ss, "make_uploader", lambda: object())
-    monkeypatch.setattr("src.channel_sync.coupang_uploader.with_sku_prices", lambda pd, market="coupang": pd)
-    monkeypatch.setattr(ss, "run_upload", lambda up, pd, **kw: (sent.append(pd["title"]) or
-                                                                {"product_id": str(len(sent)), "channel_product_no": "9" + str(len(sent))}))
+
+    def record_upload(up, pd, **kw):
+        sent.append(pd["title"])
+        prices.append(pd["sell_price_krw"])
+        return {"product_id": str(len(sent)), "channel_product_no": "9" + str(len(sent))}
+
+    monkeypatch.setattr(ss, "run_upload", record_upload)
     out = ss.upload(base)                                                 # 확인 전 → 나누지 않고 한 번(업로더가 보류)
     assert sent == ["의자"] and "split_products" not in out
     sent.clear()
     out = ss.upload(dict(base, naver_split_ok={"sig": no.split_sig(op["split"])}))
     assert len(sent) == 2 and sent == ["의자", "의자 (구성 2)"]
     assert [x["channel_product_no"] for x in out["split_products"]] == ["91", "92"]
+    assert prices == [99000, 50000, 250000]
 
 
 # ── 2b. AI 축약 ───────────────────────────────────────────────────────────────────────────────

@@ -53,15 +53,24 @@ def upload(product_data: Dict[str, Any]) -> Dict[str, Any]:
     up = make_uploader()
     # Y7: SKU마다 그 SKU 원가로 **스마트스토어** 판매가를 낸다(쿠팡과 같은 식 하나, 수수료만 마켓별) —
     #   조합형 옵션의 조합별 추가금이 여기서 나온다. SKU가 없으면 입력 그대로(단일 등록 불변).
-    from .coupang_uploader import with_sku_prices
-    priced = with_sku_prices(product_data, market="smartstore")
+    from .coupang_uploader import checked_sku_prices, with_sku_prices
+    priced = checked_sku_prices(with_sku_prices(product_data, market="smartstore"), "smartstore")
     # Y11-P(오너 2026-10-15): 옵션 가격 폭이 커서 한 상품에 못 담고(판매가 ±50%), **오너가 나누기를 확인한** 묶음이면
     #   묶음마다 따로 등록한다(상품명 끝 「(꼬리)」). 확인 전·묶음이 바뀌었으면 나누지 않는다(업로더가 보류로 돌려준다).
     from src.uploaders import naver_options as _no
     op = _no.plan(priced)
     if op.get("mode") == "hold" and _no.split_approved(priced, op):
         return _upload_split(up, priced, op)
-    return run_upload(up, priced, required_envs=[], market_label=MARKET_LABEL)
+    return run_upload(up, _single_sku_price(priced), required_envs=[], market_label=MARKET_LABEL)
+
+
+def _single_sku_price(product):
+    # 네이버는 단일 조합(분할 묶음 포함)이면 추가금 없이 대표 판매가만 전송한다.
+    from src.uploaders.naver_options import single_option_price
+    price = single_option_price(product)
+    if price:
+        return {**product, "sell_price_krw": price}
+    return product
 
 
 def _upload_split(up, priced: Dict[str, Any], op: Dict[str, Any]) -> Dict[str, Any]:
@@ -73,7 +82,7 @@ def _upload_split(up, priced: Dict[str, Any], op: Dict[str, Any]) -> Dict[str, A
     for part in _no.split_products(priced, op):
         suffix = (part.get("naver_split_part") or {}).get("suffix") or ""
         try:
-            r = run_upload(up, part, required_envs=[], market_label=MARKET_LABEL)
+            r = run_upload(up, _single_sku_price(part), required_envs=[], market_label=MARKET_LABEL)
             made.append({**r, "suffix": suffix, "title": part.get("title")})
         except ChannelUploadError as exc:
             failed.append({"suffix": suffix, "error": str(exc), "exc": exc})

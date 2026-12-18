@@ -262,6 +262,18 @@ def _skus(product: Dict) -> List[Dict]:
             if isinstance(k, dict) and k.get("spec") and not non_option_sku(k)]
 
 
+def single_option_price(product: Dict) -> int:
+    """조합이 하나면 네이버가 옵션 추가금을 쓰지 않아 대표가로 보낸다."""
+    rows = _skus(product)
+    if len(rows) != 1 or not rows[0].get("sell_price_krw"):
+        return 0
+    row = rows[0]
+    if (row.get("_auto_sell_price_krw") == row["sell_price_krw"] and not product.get("naver_split_part")
+            and product.get("sell_price_krw")):
+        return int(float(product["sell_price_krw"]))
+    return int(float(row["sell_price_krw"]))
+
+
 def group_names(product: Dict, axes: int) -> List[str]:
     """조합형 그룹 이름 — 축 이름 한 함수(`option_ko.options_view` → `axis_ko`, 원문 열쇠). 사전검증·등록이 같이 쓴다."""
     from src.collectors import option_ko as K
