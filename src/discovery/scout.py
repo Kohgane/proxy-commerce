@@ -120,6 +120,10 @@ def _get_registered_domains() -> set:
     return registered
 
 
+#: 이번 실행에서 검색이 안 된 사유 — 「0곳 찾음」과 「검색을 못 함」을 화면이 구분해 말하려고 남긴다.
+_search_errors: list = []
+
+
 def _search_reddit(keyword: str) -> list:
     """Reddit JSON API에서 키워드 검색 → 외부 링크 추출."""
     if _DRY_RUN:
@@ -132,6 +136,7 @@ def _search_reddit(keyword: str) -> list:
             api_url = f"https://www.reddit.com/{sub}/search.json?q={keyword}&sort=top&t=month&limit=10"
             resp = requests.get(api_url, headers={"User-Agent": _USER_AGENT}, timeout=_TIMEOUT)
             if resp.status_code != 200:
+                _search_errors.append(f"{sub} HTTP {resp.status_code}")
                 continue
             data = resp.json()
             posts = data.get("data", {}).get("children", [])
@@ -149,7 +154,8 @@ def _search_reddit(keyword: str) -> list:
                         pass
             time.sleep(1)  # Reddit rate limit 준수
     except Exception as exc:
-        logger.debug("Reddit 검색 실패 (%s): %s", keyword, exc)
+        _search_errors.append(type(exc).__name__)
+        logger.warning("Reddit 검색 실패 (%s): %s", keyword, exc)
     return urls
 
 
@@ -238,6 +244,14 @@ def _update_candidate_status(domain: str, status: str) -> bool:
 class DiscoveryScout:
     """키워드 기반 트렌드 사이트 자동 발견 봇."""
 
+    #: 마지막 목록 읽기가 실패했나(빈 목록과 구분).
+    load_failed = False
+
+    @property
+    def storage_ready(self) -> bool:
+        """후보·키워드를 저장할 시트가 연결돼 있나 — 없으면 찾아도 남지 않는다."""
+        return bool(_SHEET_ID)
+
     def run_once(self) -> list:
         """한 번 실행하여 신규 도메인 후보 발견.
 
@@ -255,14 +269,19 @@ class DiscoveryScout:
 
         logger.info("Discovery 시작: 키워드 %d개", len(keywords))
 
+        _search_errors.clear()
         registered = _get_registered_domains()
         discovered = []
+        searched = 0
 
         for keyword in keywords:
             logger.info("키워드 탐색: %s", keyword)
 
             # Reddit 검색
+            failed_before = len(_search_errors)
             urls = _search_reddit(keyword)
+            if urls or len(_search_errors) == failed_before:
+                searched += 1
 
             for url in urls:
                 domain = _extract_domain(url)
@@ -280,14 +299,15 @@ class DiscoveryScout:
 
                 # 텔레그램 알림
                 msg = (
-                    f"🔍 신규 사이트 발견: {domain}\n"
+                    f"새 소싱처 후보: {domain}\n"
                     f"키워드: {keyword}\n"
-                    f"소스: reddit\n"
-                    f"등록: /seller/discovery"
+                    f"확인: /seller/discovery"
                 )
                 _notify_telegram(msg)
 
-        logger.info("Discovery 완료: %d개 신규 도메인", len(discovered))
+        #: 한 키워드도 검색하지 못했으면 「0곳 찾음」이 아니라 실패다.
+        self.search_failed = bool(keywords) and not searched
+        logger.info("Discovery 완료: %d개 신규 도메인 · 검색 실패 %d", len(discovered), len(_search_errors))
         return discovered
 
     def get_candidates(self, status: str = "pending") -> list:
@@ -307,6 +327,7 @@ class DiscoveryScout:
             return records
         except Exception as exc:
             logger.warning("후보 목록 조회 실패: %s", exc)
+            self.load_failed = True
             return []
 
     def approve(self, domain: str) -> bool:
@@ -314,7 +335,7 @@ class DiscoveryScout:
         success = _update_candidate_status(domain, "approved")
         if success:
             logger.info("도메인 승인: %s", domain)
-            _notify_telegram(f"✅ 도메인 승인됨: {domain} — 어댑터 개발 예정")
+            _notify_telegram(f"소싱처 승인: {domain}")
         return success
 
     def reject(self, domain: str) -> bool:
