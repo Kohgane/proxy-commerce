@@ -140,3 +140,25 @@ def test_sheet_write_failure_after_reply_blocks_second_click():
             assert response.status_code == 302
         deliver.assert_called_once()
         ws.update.assert_called_once()
+
+
+@pytest.mark.parametrize("media, expected", [
+    ({"photo": [{"file_id": "photo"}], "caption": "파손 확인"}, "[사진] 파손 확인"),
+    ({"sticker": {"file_id": "sticker"}}, "[스티커]"),
+])
+def test_telegram_attachments_stay_open_for_manual_review(media, expected):
+    from src.order_webhook import app
+
+    with (app.test_client() as client,
+          patch("src.cs_bot.inbound_telegram.send_telegram") as notify,
+          patch("src.cs_bot.inbound_telegram.should_auto_send") as auto,
+          patch("src.cs_bot.inbound_telegram._send_customer_reply") as send):
+        for _ in range(2):
+            res = client.post("/webhooks/telegram/cs", json={
+                "message": {"message_id": 5, "chat": {"id": 123}, **media}})
+            assert res.status_code == 200
+        notify.assert_called_once()
+        auto.assert_not_called()
+        send.assert_not_called()
+    row = InboxStore().get("tg_123_5")
+    assert row.body == expected and row.status == "open"
