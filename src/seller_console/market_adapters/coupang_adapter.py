@@ -38,14 +38,14 @@ def _dry_run() -> bool:
     return os.getenv("ADAPTER_DRY_RUN", "0") == "1"
 
 
-def _hmac_sign(method: str, url_path: str, query: str = "") -> dict:
+def _hmac_sign(method: str, url_path: str, query: str = "", *, credentials=None) -> dict:
     """쿠팡 HMAC-SHA256 서명 헤더 생성.
 
     Returns:
         Authorization 헤더를 포함한 dict
     """
-    access_key = os.getenv("COUPANG_ACCESS_KEY", "").strip()
-    secret_key = os.getenv("COUPANG_SECRET_KEY", "").strip()
+    access_key, secret_key = credentials or (
+        os.getenv("COUPANG_ACCESS_KEY", "").strip(), os.getenv("COUPANG_SECRET_KEY", "").strip())
 
     dt = datetime.now(tz=timezone.utc)
     # 쿠팡 윙 OpenAPI 규격: 2자리 연도 (%y) 사용 (예: 261023T143512Z)
@@ -92,6 +92,15 @@ class CoupangAdapter(MarketAdapter):
 
     marketplace = "coupang"
     requires_shipment_box = True
+    order_credentials = None
+
+    def _order_sign(self, method, path, query=""):
+        if self.order_credentials:
+            return _hmac_sign(method, path, query, credentials=self.order_credentials[:2])
+        return _hmac_sign(method, path, query)
+
+    def _order_vendor(self):
+        return self.order_credentials[2] if self.order_credentials else os.getenv("COUPANG_VENDOR_ID", "")
 
     def __init__(self) -> None:
         self.is_active = _api_active()
@@ -265,7 +274,7 @@ class CoupangAdapter(MarketAdapter):
             return {"ok": False, "error": "시험 모드라 전송하지 않았습니다."}
 
         # https://developers.coupang.com/en/api/shipments/uploading-waybills
-        vendor_id = os.getenv("COUPANG_VENDOR_ID", "")
+        vendor_id = self._order_vendor()
         url_path = f"/v2/providers/openapi/apis/api/v4/vendors/{vendor_id}/orders/invoices"
         from src.seller_console.orders.coupang_reader import identifier
         try:
@@ -277,7 +286,7 @@ class CoupangAdapter(MarketAdapter):
         except (TypeError, ValueError):
             return {"ok": False, "error": "묶음배송번호와 상품번호를 확인하세요. 주문을 다시 동기화하세요."}
         try:
-            headers = _hmac_sign("POST", url_path)
+            headers = self._order_sign("POST", url_path)
             payload = {"vendorId": vendor_id, "orderSheetInvoiceApplyDtos": [
                 {"shipmentBoxId": box_id, "orderId": oid, "vendorItemId": vid,
                  "deliveryCompanyCode": courier, "invoiceNumber": tracking_no,
@@ -297,8 +306,8 @@ class CoupangAdapter(MarketAdapter):
             # 실패 원문은 **로그에 전문, 화면에 300자**(F41 규율). 마스킹은 항상 거친다 —
             #   쿠팡이 우리 요청을 되울려 주면 거기에 자격증명이 섞일 수 있다.
             from src.utils.secret_mask import mask_text
-            raw = mask_text(resp.text or "", secrets=(os.getenv("COUPANG_SECRET_KEY", ""),
-                                                      os.getenv("COUPANG_ACCESS_KEY", "")))
+            raw = mask_text(resp.text or "", secrets=(self.order_credentials or
+                (os.getenv("COUPANG_SECRET_KEY", ""), os.getenv("COUPANG_ACCESS_KEY", ""))))
             logger.warning("쿠팡 운송장 등록 실패 HTTP %s: %s", resp.status_code, raw[:2000])
             return {
                 "ok": False,
@@ -314,21 +323,22 @@ class CoupangAdapter(MarketAdapter):
     def _order_request(self, method, path, params=None, payload=None):
         query = urlencode(params or {})
         resp = relay_request(method, f"{_BASE_URL}{path}",
-            headers=_hmac_sign(method, path, query), params=params, json=payload,
-            timeout=20, market="coupang", key=os.getenv("COUPANG_VENDOR_ID", ""), retries=0)
+            headers=self._order_sign(method, path, query), params=params, json=payload,
+            timeout=20, market="coupang", key=self._order_vendor(), retries=0)
         resp.raise_for_status()
         return resp.json()
 
     def fetch_orders(self, created_at_from=None, created_at_to=None) -> list:
         """Read all six v5 states and pages within a bounded, explicit time window."""
-        if not _api_active():
+        if not self.order_credentials and not _api_active():
             raise RuntimeError("쿠팡 주문 자격증명이 설정되지 않았습니다.")
         if _dry_run():
             raise RuntimeError("시험 모드에서는 실제 주문을 동기화하지 않습니다.")
         from src.seller_console.orders.coupang_reader import fetch
         try:
-            return fetch(self._order_request, os.environ["COUPANG_VENDOR_ID"],
-                         since=created_at_from, until=created_at_to)
+            self.split_ids = set()
+            return fetch(self._order_request, self._order_vendor(), since=created_at_from,
+                         until=created_at_to, split_ids=self.split_ids)
         except Exception:
             raise RuntimeError("쿠팡 주문 조회가 완료되지 않았습니다. 저장하지 않았습니다.") from None
 

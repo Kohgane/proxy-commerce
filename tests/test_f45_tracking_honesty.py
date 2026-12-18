@@ -47,6 +47,9 @@ class _Sheets:
     def __init__(self):
         self.calls = []
 
+    def find_row(self, order_id, marketplace, viewer=None):
+        return {"items_json": '[{"order_account":"test"}]', "status": "preparing"}
+
     def update_tracking(self, order_id, marketplace, courier, tracking_no):
         self.calls.append((order_id, marketplace, courier, tracking_no))
         return True
@@ -70,6 +73,8 @@ def svc(monkeypatch):
     s = S.OrderSyncService.__new__(S.OrderSyncService)   # __init__은 실 어댑터를 만든다
     s.sheets = _Sheets()
     s.adapters = {}
+    monkeypatch.setattr("src.seller_console.orders.accounts.linked",
+                        lambda market: [("test", "test", s.adapters[market])])
     return s
 
 
