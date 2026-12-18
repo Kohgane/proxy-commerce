@@ -69,8 +69,8 @@ def _market_tracking_result(raw) -> tuple:
     나머지는 아직 bool이다. **관용 수용**하되, 화면에 나가는 모양은 하나다.
     """
     if isinstance(raw, dict):
-        return bool(raw.get("ok")), raw
-    return bool(raw), {}
+        return raw.get("ok") is True and not raw.get("simulated"), raw
+    return raw is True, {}
 
 
 _FROM_REQUEST = object()
@@ -209,7 +209,11 @@ class OrderSyncService:
         dry_run = os.getenv("ADAPTER_DRY_RUN", "0") == "1"
         if dry_run:
             logger.info("ADAPTER_DRY_RUN=1 — update_tracking 차단됨 (%s, %s)", marketplace, order_id)
-            return {**result, "ok": True, "local_ok": True, "error": "ADAPTER_DRY_RUN=1 — 전송하지 않았습니다"}
+            return {**result, "error": "시험 모드라 전송하지 않았습니다"}
+        if not self.can_sync:
+            return {**result, "error": "마켓에 연결된 계정에서만 송장을 등록할 수 있어요."}
+        if marketplace in ("woocommerce", "kohganemultishop"):
+            return {**result, "market_supported": False, "error": "자체몰은 주문 메모만 지원합니다. 자체몰에서 운송장을 등록하세요."}
 
         # ★ 택배사 코드 관문 — **모든 경로가 여기를 지난다**(단일/일괄 둘 다).
         #   마켓별 업로더마다 따로 막으면 한 곳을 빠뜨리고, 그 마켓으로 한국어가 나간다.
@@ -219,27 +223,46 @@ class OrderSyncService:
             return {**result, "error": hold}
 
         adapter = self.adapters.get(marketplace)
+        if isinstance(getattr(adapter, "tracking_hold", None), str):
+            return {**result, "market_supported": False, "error": adapter.tracking_hold}
         if adapter is None or not hasattr(adapter, "update_tracking"):
             # 연동 자체가 없다 — 「거부당함」과 **다른 사실**이므로 다른 문장으로 말한다.
             result["market_supported"] = False
-            result["error"] = f"{marketplace}는 운송장 API 연동이 없습니다 — 우리 기록에만 남습니다"
+            result["error"] = f"{marketplace}는 운송장 연동이 없습니다. 판매자센터에서 등록하세요."
         else:
             try:
-                raw = adapter.update_tracking(order_id, courier=courier, tracking_no=tracking_no)
+                shipment = {}
+                if getattr(adapter, "requires_shipment_box", False) is True:
+                    import json
+                    row = self.sheets.find_row(order_id, marketplace, viewer=getattr(self, "viewer", None))
+                    if not row or row.get("status") != "preparing" or row.get("tracking_no"):
+                        return {**result, "error": "쿠팡에서 상품 준비 중인 미발송 주문만 가능합니다. 다시 동기화하세요."}
+                    opts = [it.get("options") or {} for it in json.loads(row.get("items_json") or "[]")]
+                    boxes = {opt.get("shipment_box_id") for opt in opts}
+                    if len(boxes) != 1 or not all(boxes) or any(
+                            opt.get("cancel_count") != 0 or opt.get("hold_count_for_cancel") != 0 for opt in opts):
+                        return {**result, "error": "묶음배송번호가 없거나 취소·분리배송 주문입니다. 윙에서 확인하세요."}
+                    shipment = {"shipment_box_id": boxes.pop(), "vendor_item_ids": [o.get("vendor_item_id") for o in opts]}
+                raw = adapter.update_tracking(order_id, courier=courier, tracking_no=tracking_no, **shipment)
                 ok, detail = _market_tracking_result(raw)
                 result["ok"] = ok
                 result["error_body"] = detail.get("body", "")
                 result["http_status"] = detail.get("http_status")
                 if not ok:
-                    result["error"] = detail.get("error") or "마켓이 운송장 등록을 거부했습니다"
+                    result["error"] = detail.get("error") or "마켓에서 운송장 등록을 확인하지 못했습니다."
             except Exception as exc:
                 logger.warning("마켓 API 운송장 등록 실패 [%s]: %s", marketplace, exc)
                 result["error"] = f"마켓 호출 중 오류: {type(exc).__name__}"
                 result["error_body"] = str(exc)[:300]
 
-        # 우리 기록은 마켓 성패와 **무관하게** 남긴다(추적·재시도의 근거).
-        #   단 이것이 `ok`를 만들지는 않는다 — 그게 이 트랙의 요지다.
-        result["local_ok"] = bool(self.sheets.update_tracking(order_id, marketplace, courier, tracking_no))
+        # update_tracking은 상태도 배송중으로 바꾼다. 승인 전에는 주문 원장을 바꾸지 않는다.
+        if result["ok"]:
+            try:
+                result["local_ok"] = bool(self.sheets.update_tracking(order_id, marketplace, courier, tracking_no))
+            except Exception:
+                logger.exception("마켓 송장 승인 후 주문 저장 실패")
+            if not result["local_ok"]:
+                result["error"] = "마켓에는 등록됐지만 주문 기록을 저장하지 못했습니다. 다시 전송하지 말고 동기화하세요."
 
         if not result["ok"]:
             logger.warning("운송장 마켓 미반영: %s/%s — %s (우리 기록=%s)",

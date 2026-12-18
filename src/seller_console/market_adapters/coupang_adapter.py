@@ -91,6 +91,7 @@ class CoupangAdapter(MarketAdapter):
     """
 
     marketplace = "coupang"
+    requires_shipment_box = True
 
     def __init__(self) -> None:
         self.is_active = _api_active()
@@ -245,7 +246,7 @@ class CoupangAdapter(MarketAdapter):
         except Exception:
             raise RuntimeError("쿠팡 주문 응답을 확인할 수 없습니다. 저장하지 않았습니다.") from None
 
-    def update_tracking(self, order_id: str, shipment_box_id: str = None, courier: str = "", tracking_no: str = "") -> dict:
+    def update_tracking(self, order_id: str, shipment_box_id: str = None, courier: str = "", tracking_no: str = "", *, vendor_item_ids=()) -> dict:
         """쿠팡 운송장 등록 — `{ok, http_status, body, error}` (F45).
 
         ## 왜 dict인가
@@ -254,32 +255,45 @@ class CoupangAdapter(MarketAdapter):
         「실패」 석 자도 아니고 **「성공」**이 떴다(호출부가 우리 DB 성공으로 덮었다).
         원문이 화면에 와야 무엇이 틀렸는지 사람이 안다 — **F41과 같은 규율**이다.
 
-        `body`는 **마스킹 후 300자**. ADAPTER_DRY_RUN=1이면 전송하지 않고 ok=True.
+        `body`는 **마스킹 후 300자**. 분리배송 및 식별자가 불완전한 주문은 보내지 않는다.
         """
         if not self.is_active:
             return {"ok": False, "http_status": None, "body": "",
                     "error": "쿠팡 자격증명이 설정되지 않았습니다"}
 
         if _dry_run():
-            logger.info("ADAPTER_DRY_RUN=1 — 쿠팡 update_tracking 차단: %s", order_id)
-            return {"ok": True, "http_status": None, "body": "", "error": ""}
+            return {"ok": False, "error": "시험 모드라 전송하지 않았습니다."}
 
+        # https://developers.coupang.com/en/api/shipments/uploading-waybills
         vendor_id = os.getenv("COUPANG_VENDOR_ID", "")
-        box_id = shipment_box_id or order_id
-        url_path = f"/v2/providers/openapi/apis/api/v4/vendors/{vendor_id}/ordersheets/{box_id}/invoices"
+        url_path = f"/v2/providers/openapi/apis/api/v4/vendors/{vendor_id}/orders/invoices"
+        from src.seller_console.orders.coupang_reader import identifier
         try:
-            import requests
-            import json
-            headers = _hmac_sign("PUT", url_path)
-            payload = {"courierCode": courier, "invoiceNumber": tracking_no}
-            resp = relay_request("PUT", f"{_BASE_URL}{url_path}",
-                headers=headers,
-                json=payload,
-                timeout=10, market="coupang",
-            )
-            if resp.status_code in (200, 201):
-                logger.info("쿠팡 운송장 등록 성공: %s", order_id)
-                return {"ok": True, "http_status": resp.status_code, "body": "", "error": ""}
+            oid = int(identifier(order_id))
+            box_id = int(identifier(shipment_box_id))
+            ids = [int(identifier(raw)) for raw in vendor_item_ids]
+            if not vendor_id or not ids or len(set(ids)) != len(ids):
+                raise ValueError()
+        except (TypeError, ValueError):
+            return {"ok": False, "error": "묶음배송번호와 상품번호를 확인하세요. 주문을 다시 동기화하세요."}
+        try:
+            headers = _hmac_sign("POST", url_path)
+            payload = {"vendorId": vendor_id, "orderSheetInvoiceApplyDtos": [
+                {"shipmentBoxId": box_id, "orderId": oid, "vendorItemId": vid,
+                 "deliveryCompanyCode": courier, "invoiceNumber": tracking_no,
+                 "splitShipping": False, "preSplitShipped": False, "estimatedShippingDate": ""}
+                for vid in ids]}
+            resp = relay_request("POST", f"{_BASE_URL}{url_path}", headers=headers, json=payload,
+                                 timeout=10, market="coupang", key=vendor_id, retries=0)
+            if resp.status_code == 200:
+                decoded = resp.json()
+                data = decoded.get("data") or {}
+                cases = data.get("responseList")
+                if (str(decoded.get("code")) == "200" and str(data.get("responseCode")) == "0"
+                        and isinstance(cases, list) and cases and all(
+                            str(c.get("shipmentBoxId")) == str(box_id) and c.get("succeed") is True
+                            and c.get("retryRequired") is not True for c in cases)):
+                    return {"ok": True, "http_status": 200, "body": "", "error": ""}
             # 실패 원문은 **로그에 전문, 화면에 300자**(F41 규율). 마스킹은 항상 거친다 —
             #   쿠팡이 우리 요청을 되울려 주면 거기에 자격증명이 섞일 수 있다.
             from src.utils.secret_mask import mask_text
@@ -290,11 +304,11 @@ class CoupangAdapter(MarketAdapter):
                 "ok": False,
                 "http_status": resp.status_code,
                 "body": raw[:300] if raw.strip() else "본문을 주지 않았습니다(빈 응답)",
-                "error": f"쿠팡이 운송장 등록을 거부했습니다 (HTTP {resp.status_code})",
+                "error": f"쿠팡 운송장 등록을 확인하지 못했습니다. 재전송 전 윙에서 확인하세요 (HTTP {resp.status_code})",
             }
         except Exception as exc:
-            logger.warning("쿠팡 update_tracking 오류: %s", exc)
-            return {"ok": False, "http_status": None, "body": str(exc)[:300],
+            logger.warning("쿠팡 update_tracking 오류: %s", type(exc).__name__)
+            return {"ok": False, "http_status": None, "body": "",
                     "error": f"쿠팡 호출 중 오류: {type(exc).__name__}"}
 
     def _order_request(self, method, path, params=None, payload=None):

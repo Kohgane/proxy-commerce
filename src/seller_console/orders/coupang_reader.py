@@ -124,7 +124,7 @@ def normalize(row):
         if not isinstance(sku, str):
             raise ValueError('invalid_order_sku')
         items.append(OrderLineItem(sku=sku, title=title, qty=qty, unit_price_krw=unit,
-            options={'vendor_item_id': vid, 'cancel_count': cancel, 'hold_count_for_cancel': hold,
+            options={'shipment_box_id': box, 'vendor_item_id': vid, 'cancel_count': cancel, 'hold_count_for_cancel': hold,
                      'discount_krw': str(discount)}))
         amount += line - discount
         canceled += cancel + hold

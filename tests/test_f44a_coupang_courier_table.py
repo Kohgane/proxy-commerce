@@ -276,7 +276,7 @@ def test_the_other_market_columns_are_empty_not_guessed():
     """★★ 네이버·11번가 코드표가 **아직 없다** — 빈칸이 정직한 값이다."""
     from src.seller_console.orders.courier_catalog import get_courier_catalog
     for r in get_courier_catalog(include_dynamic=False):
-        assert r["naver_code"] == "" and r["elevenst_code"] == ""
+        assert r["naver_code"] in {"", "CJGLS", "KGB", "HYUNDAI", "EPOST", "HANJIN"} and r["elevenst_code"] == ""
 
 
 # ---------------------------------------------------------------------------

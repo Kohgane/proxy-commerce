@@ -240,7 +240,7 @@
     <div class="op-card-foot">
       {% if orders %}
       <button id="bulkTrackingButton" type="button" class="btn btn-ghost btn-sm" onclick="openBulkTrackingModal()" disabled title="주문을 선택하면 사용할 수 있습니다.">{{ t('orders.bulk_tracking') }}</button>
-      <button id="bulkShipButton" type="button" class="btn btn-primary btn-sm" onclick="bulkUpdateSelectedStatus('shipped')" disabled title="배송중으로 변경 가능한 주문을 선택하면 사용할 수 있습니다.">{{ t('orders.bulk_ship') }}</button>
+      <button id="bulkShipButton" type="button" class="btn btn-ghost btn-sm" onclick="bulkUpdateSelectedStatus('shipped')" disabled title="배송중으로 변경 가능한 주문을 선택하면 사용할 수 있습니다.">배송중으로 기록(마켓 미반영)</button>
       <button id="bulkStatusButton" type="button" class="btn btn-ghost btn-sm" onclick="openBulkStatusModal()" disabled title="공통 상태 흐름이 있는 주문을 선택하면 사용할 수 있습니다.">{{ t('orders.bulk_status') }}</button>
       {% endif %}
       {% if ops_health.service_available %}
@@ -264,7 +264,7 @@
         <input type="hidden" id="tm-marketplace">
         <input type="hidden" id="tm-order-id">
         <div class="mb-3">
-          <label class="form-label" for="tm-courier">택배사</label>
+          <label class="form-label" for="tm-courier">택배사 · 쿠팡과 스마트스토어는 마켓 코드를 선택하거나 입력하세요</label>
           <div class="position-relative">
             <input
               type="text"
@@ -313,7 +313,7 @@
         <div class="small text-muted mb-3" id="bulkTrackingSelectionSummary">선택한 주문 정보를 확인하세요.</div>
         <div class="mb-3">
           <label class="form-label" for="btm-courier">택배사</label>
-          <input type="text" id="btm-courier" class="form-control" placeholder="선택 주문에 공통 적용할 택배사">
+          <input type="text" id="btm-courier" class="form-control" placeholder="마켓별 택배사 코드">
         </div>
         <div id="bulkTrackingRows" class="d-grid gap-2"></div>
         <div id="bulkTrackingModalFeedback" class="pc-inline-feedback d-none mt-3" role="alert"></div>
@@ -335,6 +335,7 @@
         <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="닫기"></button>
       </div>
       <div class="modal-body">
+        <p class="small">고가브릿지에만 저장합니다. 마켓에 발송·취소 요청을 보내지 않습니다. 동기화하면 마켓 상태로 바뀔 수 있습니다.</p>
         <input type="hidden" id="sm-marketplace">
         <input type="hidden" id="sm-order-id">
         <div class="mb-3">
@@ -365,6 +366,7 @@
         <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="닫기"></button>
       </div>
       <div class="modal-body">
+        <p class="small">고가브릿지에만 저장합니다. 마켓에 발송·취소 요청을 보내지 않습니다. 동기화하면 마켓 상태로 바뀔 수 있습니다.</p>
         <div class="small text-muted mb-3" id="bulkStatusSelectionSummary">같은 상태 흐름을 공유하는 주문만 함께 변경할 수 있습니다.</div>
         <div class="mb-3">
           <label class="form-label" for="bsm-next-status">다음 상태</label>

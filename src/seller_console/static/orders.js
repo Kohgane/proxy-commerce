@@ -92,7 +92,8 @@ function renderCourierSuggestions() {
       option.appendChild(nameEl);
       option.appendChild(why);
     } else {
-      option.textContent = courier.name;
+      const code = trackingCourierCode(courier);
+      option.textContent = code ? courier.name + " · " + code : courier.name;
       option.addEventListener("mousedown", (event) => event.preventDefault());
       option.addEventListener("click", () => selectCourierSuggestion(index));
     }
@@ -195,6 +196,13 @@ function updateBulkActionState() {
   syncOrdersSelectAllState();
 }
 
+function trackingCourierCode(row) {
+  const market = document.getElementById("tm-marketplace")?.value;
+  if (market === "coupang") return row.coupang_code;
+  if (market === "smartstore") return row.naver_code;
+  return "";
+}
+
 function selectCourierSuggestion(index) {
   const { input, trackingInput } = getCourierTypeaheadElements();
   const selected = typeaheadState.suggestions[index];
@@ -203,7 +211,7 @@ function selectCourierSuggestion(index) {
   //   마우스는 막히고 키보드는 통과한다 — 한 경로를 빠뜨리면 그리로 샌다.
   const cs = selected.coupang_status || {};
   if (cs.found === true && cs.selectable === false) return;
-  input.value = selected.name;
+  input.value = trackingCourierCode(selected) || selected.name;
   closeCourierSuggestions();
   trackingInput?.focus();
 }
@@ -513,9 +521,9 @@ async function saveTracking() {
       body: JSON.stringify({ courier, tracking_no: trackingNo }),
     });
     const data = await parseJsonSafe(resp, "운송장 등록");
-    if (!resp.ok || !data.ok) {
+    if (!resp.ok || data.ok !== true) {
       const retryHint = getRetryHint(resp.status);
-      const message = formatOperatorGuidance(data.error || "운송장 등록에 실패했습니다.", `입력값을 확인한 뒤 다시 시도하세요.${retryHint}`.trim());
+      const message = formatOperatorGuidance(data.error || "운송장 등록에 실패했습니다.", `재전송 전 마켓에서 등록 여부를 확인하세요.${retryHint}`.trim());
       setModalFeedback("trackingModalFeedback", "danger", message);
       setOrderRowFeedback(marketplace, orderId, "danger", message);
       showToast(message, "danger");
@@ -523,13 +531,19 @@ async function saveTracking() {
     }
     const modalEl = document.getElementById("trackingModal");
     bootstrap.Modal.getInstance(modalEl)?.hide();
+    if (data.ok && data.local_ok !== true) {
+      const warning = data.error || "마켓 등록 완료 · 주문 기록은 동기화하세요. 다시 전송하지 마세요.";
+      setOrderRowFeedback(marketplace, orderId, "warning", warning);
+      showToast(warning, "warning");
+      return;
+    }
     if (data.ok) {
       setOrderRowFeedback(marketplace, orderId, "success", `운송장 저장 완료 · ${courier} ${trackingNo}`);
       showToast("운송장이 등록되었습니다.");
       setTimeout(refreshOrders, 1000);
     }
   } catch (e) {
-    const message = formatOperatorGuidance(e.message, "네트워크 상태를 확인한 뒤 저장 버튼으로 다시 시도하세요.");
+    const message = formatOperatorGuidance(e.message, "재전송하기 전에 마켓에서 송장 등록 여부를 확인하세요.");
     setModalFeedback("trackingModalFeedback", "danger", message);
     setOrderRowFeedback(marketplace, orderId, "danger", message);
     showToast(message, "danger");
@@ -558,6 +572,10 @@ async function saveBulkTracking(confirmed = false) {
     return;
   }
 
+  if (new Set(inputs.map(input => input.dataset.marketplace)).size > 1) {
+    setModalFeedback("bulkTrackingModalFeedback", "warning", "택배사 코드가 다를 수 있어요. 마켓별로 나눠 선택하세요.");
+    return;
+  }
   const items = inputs.map((input) => ({
     order_id: input.dataset.orderId || "",
     marketplace: input.dataset.marketplace || "",
@@ -602,29 +620,35 @@ async function saveBulkTracking(confirmed = false) {
     });
     const data = await parseJsonSafe(resp, "일괄 운송장 등록");
     if (!resp.ok) {
-      const message = formatOperatorGuidance(data.error || "일괄 운송장 등록에 실패했습니다.", "잠시 후 다시 시도하거나 diagnostics에서 주문 라우트 상태를 확인하세요.");
+      const message = formatOperatorGuidance(data.error || "일괄 운송장 등록을 확인하지 못했습니다.", "재전송 전에 마켓에서 등록 여부를 확인하세요.");
       setModalFeedback("bulkTrackingModalFeedback", "danger", message);
       showToast(message, "danger");
       return;
     }
     const results = Array.isArray(data.results) ? data.results : [];
+    if (results.length !== items.length || results.some((r, i) =>
+      r.order_id !== items[i].order_id || r.marketplace !== items[i].marketplace)) {
+      setModalFeedback("bulkTrackingModalFeedback", "danger", "결과를 모두 받지 못했습니다. 마켓에서 주문별로 확인하세요.");
+      return;
+    }
     results.forEach((item) => {
-      if (item.ok) {
-        setOrderRowFeedback(item.marketplace, item.order_id, "success", "운송장 일괄 저장 완료");
+      if (item.ok === true) {
+        setOrderRowFeedback(item.marketplace, item.order_id, item.local_ok === true ? "success" : "warning",
+          item.local_ok === true ? "운송장 일괄 저장 완료" : "마켓 등록 완료 · 재전송하지 말고 동기화하세요.");
         return;
       }
       setOrderRowFeedback(
         item.marketplace,
         item.order_id,
         "danger",
-        formatOperatorGuidance(item.error || "운송장 저장 실패", "행별 입력값을 확인한 뒤 다시 시도하세요."),
+        formatOperatorGuidance(item.error || "운송장 저장 실패", "재전송 전 마켓에서 등록 여부를 확인하세요."),
       );
     });
-    const failedCount = Array.isArray(data.results) ? data.results.filter((item) => !item.ok).length : 0;
+    const failedCount = results.filter((item) => item.ok !== true || item.local_ok !== true).length;
     bootstrap.Modal.getInstance(document.getElementById("bulkTrackingModal"))?.hide();
     if (failedCount) {
       showToast(
-        formatOperatorGuidance(`${failedCount}건 저장에 실패했습니다.`, "행 단위 피드백을 확인하고 누락/오류를 수정한 뒤 다시 시도하세요."),
+        formatOperatorGuidance(`${failedCount}건 확인이 필요합니다.`, "재전송 전 주문별 결과와 마켓을 확인하세요."),
         "warning",
       );
     } else {
@@ -632,7 +656,7 @@ async function saveBulkTracking(confirmed = false) {
       setTimeout(refreshOrders, REFRESH_DELAY_MS);
     }
   } catch (error) {
-    const message = formatOperatorGuidance(error.message, "네트워크 상태를 확인한 뒤 다시 시도하세요.");
+    const message = formatOperatorGuidance(error.message, "재전송하기 전에 마켓에서 송장 등록 여부를 확인하세요.");
     setModalFeedback("bulkTrackingModalFeedback", "danger", message);
     showToast(message, "danger");
   } finally {
@@ -729,16 +753,16 @@ async function updateOrderStatus(marketplace, orderId, nextStatus, reason = "") 
       showToast(message, "danger");
       return false;
     }
-    const simulated = !!(data.adapter && data.adapter.simulated && !data.adapter.applied);
+    const simulated = !data.adapter?.applied || data.adapter?.simulated;
     setOrderRowFeedback(
       marketplace,
       orderId,
       simulated ? "warning" : "success",
-      simulated ? `상태 저장 완료 · ${nextStatus} (외부 연동 미설정으로 로컬 반영)` : `상태 저장 완료 · ${nextStatus}`,
+      simulated ? `상태 저장 완료 · ${nextStatus} (고가브릿지에만 저장 · 마켓 미반영)` : `상태 저장 완료 · ${nextStatus}`,
     );
     showToast(
       simulated
-        ? `상태 저장 완료(${nextStatus}) · 외부 연동 미설정으로 로컬 반영`
+        ? `상태 저장 완료(${nextStatus}) · 고가브릿지에만 저장 · 마켓 미반영`
         : `상태가 ${nextStatus}(으)로 변경되었습니다.`,
       simulated ? "warning" : "success",
     );
@@ -823,8 +847,8 @@ async function runBulkStatusChange(nextStatus, reason = "", confirmed = false) {
     openBulkActionConfirm({
       title: "선택 주문 일괄 상태 변경",
       summary: `대상 ${selectedOrders.length}건을 ${nextStatus}(으)로 변경합니다.`,
-      impact: "상태 변경은 마켓 운영 흐름과 CS 처리에 직접 반영됩니다. 대상 주문과 영향을 다시 확인하세요.",
-      confirmText: "상태 변경 실행",
+      impact: "고가브릿지에만 저장됩니다. 실제 발송·취소는 마켓에서 처리하세요. 동기화하면 마켓 상태로 바뀔 수 있습니다.",
+      confirmText: "내 기록에 저장",
       onConfirm: () => runBulkStatusChange(nextStatus, reason, true),
     });
     return false;
@@ -860,8 +884,8 @@ async function runBulkStatusChange(nextStatus, reason = "", confirmed = false) {
         setOrderRowFeedback(
           item.marketplace,
           item.order_id,
-          item.unchanged ? "warning" : "success",
-          item.unchanged ? `상태 유지 완료 · ${item.status || nextStatus}` : `상태 저장 완료 · ${item.status || nextStatus}`,
+          "warning",
+          item.unchanged ? "상태 유지" : "고가브릿지에만 저장 · 마켓에는 반영되지 않음",
         );
         return;
       }
@@ -877,7 +901,7 @@ async function runBulkStatusChange(nextStatus, reason = "", confirmed = false) {
         "warning",
       );
     } else {
-      showToast(`선택 주문 ${successCount}건을 ${nextStatus}(으)로 변경했습니다.`);
+      showToast(`선택 주문 ${successCount}건 처리 · 마켓 상태는 바뀌지 않았습니다.`, "warning");
       setTimeout(refreshOrders, REFRESH_DELAY_MS);
     }
     return true;

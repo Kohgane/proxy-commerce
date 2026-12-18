@@ -61,6 +61,11 @@ def _t17_code(name: str) -> str:
     return str(c) if c else ""
 
 
+# 네이버 커머스API 상품 주문 상세 내역 조회 deliveryCompanyCode
+_NAVER_CODES = {"CJ대한통운": "CJGLS", "한진택배": "HANJIN", "롯데택배": "HYUNDAI",
+                "우체국택배": "EPOST", "로젠택배": "KGB"}
+
+
 def _to_payload(entry: CourierCatalogEntry, source: str = "builtin") -> dict:
     terms = sorted(set(_iter_terms(entry)))
     # F44-a: **마켓별 컬럼**을 한 표에 둔다. 쿠팡 열이 먼저 붙었고(정본 코드표 확보),
@@ -77,7 +82,7 @@ def _to_payload(entry: CourierCatalogEntry, source: str = "builtin") -> dict:
         "coupang_code": coupang,
         # 「미지원」은 **빈칸과 다르다** — 빈칸은 「아직 안 붙였다」이고 이건 「그 마켓엔 없다」다.
         "coupang_status": _coupang_status(coupang),
-        "naver_code": "",          # 코드표 문서 대기 — 짐작해 채우지 않는다
+        "naver_code": _NAVER_CODES.get(entry.name, ""),
         "elevenst_code": "",       # 〃
         "aliases": list(entry.aliases),
         "search_terms": terms,

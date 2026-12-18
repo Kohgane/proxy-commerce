@@ -304,8 +304,10 @@ class SmartStoreAdapter(MarketAdapter):
             return False
 
         if _dry_run():
-            logger.info("ADAPTER_DRY_RUN=1 — 스마트스토어 update_tracking 차단: %s", order_id)
-            return True
+            return False
+        if not courier.isascii() or not courier.isalnum() or not tracking_no:
+            return False
+        from datetime import datetime, timezone, timedelta
 
         token = _get_access_token()
         if not token:
@@ -322,13 +324,16 @@ class SmartStoreAdapter(MarketAdapter):
                             "deliveryMethod": "DELIVERY",
                             "deliveryCompanyCode": courier,
                             "trackingNumber": tracking_no,
+                            "dispatchDate": datetime.now(timezone(timedelta(hours=9))).isoformat(timespec="milliseconds"),
                         }
                     ]
                 },
-                timeout=10, market="smartstore",
+                timeout=10, market="smartstore", retries=0,
             )
-            if resp.status_code in (200, 201):
-                return True
+            # https://apicenter.commerce.naver.com/docs/commerce-api/current/seller-dispatch-product-orders-pay-order-seller
+            if resp.status_code == 200:
+                data = resp.json().get("data") or {}
+                return data.get("successProductOrderIds") == [str(order_id)] and not data.get("failProductOrderInfos")
             logger.warning("스마트스토어 운송장 등록 실패 HTTP %s", resp.status_code)
             return False
         except Exception as exc:

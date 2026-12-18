@@ -299,35 +299,11 @@ class ElevenAdapter(MarketAdapter):
         """11번가 주문 조회 (하위 호환)."""
         return self.fetch_orders_unified()
 
+    tracking_hold = "11번가 배송 등록 결과를 확인할 수 없어 전송하지 않았습니다. 판매자센터에서 등록하세요."
+
     def update_tracking(self, order_id: str, courier: str = "", tracking_no: str = "") -> bool:
-        """11번가 운송장 등록."""
-        if not self.is_active:
-            return False
-
-        if _dry_run():
-            logger.info("ADAPTER_DRY_RUN=1 — 11번가 update_tracking 차단: %s", order_id)
-            return True
-
-        try:
-            import requests
-            resp = relay_request("POST", f"{_BASE_URL}/orderservices/invoice/sellerInvoice",
-                headers={**_auth_headers(), "Content-Type": "application/xml"},
-                data=(
-                    f"<InvoiceRequest>"
-                    f"<ordNo>{order_id}</ordNo>"
-                    f"<dlvrCmpyCd>{courier}</dlvrCmpyCd>"
-                    f"<invoiceNo>{tracking_no}</invoiceNo>"
-                    f"</InvoiceRequest>"
-                ).encode("utf-8"),
-                timeout=10,
-            )
-            if resp.status_code in (200, 201):
-                return True
-            logger.warning("11번가 운송장 등록 실패 HTTP %s", resp.status_code)
-            return False
-        except Exception as exc:
-            logger.warning("11번가 update_tracking 오류: %s", exc)
-            return False
+        """전송 규격과 주문별 승인 응답을 검증하기 전에는 보내지 않는다."""
+        return False
 
     def health_check(self) -> dict:
         """11번가 API 상태 확인."""
