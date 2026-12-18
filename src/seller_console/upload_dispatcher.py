@@ -2556,59 +2556,33 @@ class UploadDispatcher:
 
     @staticmethod
     def _price_gate(payload: Dict[str, Any], market: str):
-        """판매가를 못 정하면 `UploadResult`(보류), 정하면 `None`.
-
-        **모든 마켓이 이 한 곳을 지난다.** 수수료율을 모르는 마켓은 등록하지 않는다 —
-        짐작한 수수료로 매긴 값은 빈칸보다 나쁘다(틀린 값으로 실제로 팔린다).
-
-        셀러가 판매가를 직접 적었으면 그 값이 이긴다 — **단, 원가를 아는데 손해인 값은 보내지 않는다**
-        (오너 12-18 「손해보는건 절대 안돼」).
-        """
-        from src.price import commission_pct
-
-        try:
-            if float(payload.get("sell_price_krw") or 0) > 0:
-                return UploadDispatcher._loss_hold(payload, market)
-        except (TypeError, ValueError):
-            pass
-        rate, why = commission_pct(market)
-        if rate is not None:
-            return None
-        logger.warning("[등록] %s 판매가 보류 — %s", market, why)
-        return UploadResult(
-            market=market,
-            success=False,
-            error_code="commission_unknown",
-            message=f"판매수수료율을 몰라 등록하지 않았습니다 — {why}",
-            hint=("실수령 마진 기준으로 값을 매기려면 그 마켓의 판매수수료율이 필요합니다. "
-                  "실측값을 넣거나, 이 상품의 판매가를 직접 입력해 주세요."),
-        )
-
-    @staticmethod
-    def _loss_hold(payload: Dict[str, Any], market: str):
-        """원가를 아는 외화 상품의 판매가가 손해면 `UploadResult`(보류), 아니면 `None`.
-
-        원화 원문가는 원가인지 판매가인지 이 자리에서 가를 수 없어 판정하지 않는다(`to_collected` 가 판매가로 쓴다).
-        수수료율을 모르는 마켓은 0%로 본다 — 수수료가 0이어도 손해인 값만 막으므로 없는 숫자를 지어내지 않는다.
-        """
+        """전송할 원화 판매가를 업로더와 같은 우선순위로 읽고 실수령액을 검사한다."""
+        from src.channel_sync._channel_bridge import to_collected
         from src.price import commission_pct, send_guard
 
         currency = str(payload.get("currency") or "").strip().upper()
-        if not currency or currency == "KRW":
-            return None
         cost = payload.get("price_original")
         if cost is None:
             cost = payload.get("price")
-        rate, _why = commission_pct(market)
-        guard = send_guard(payload.get("sell_price_krw"), market, buy_price=cost, buy_currency=currency,
-                           shipping_fee=UploadDispatcher._engine_shipping_fee(payload),
-                           commission=0 if rate is None else rate)
-        if guard["code"] != "loss":
+        rate, _ = commission_pct(market)
+        if rate is None:
+            return UploadResult(market=market, success=False, error_code="commission_unknown",
+                                message="판매수수료율을 몰라 등록하지 않았습니다.",
+                                hint="마켓의 판매수수료율을 확인한 뒤 다시 등록해 주세요.")
+        # 원화 원문가는 판매가로도 쓰이므로 매입가로 간주할 수 없다.
+        if currency == "KRW" or not currency:
+            return UploadResult(market=market, success=False, error_code="cost_unknown",
+                                message="매입 원가와 판매가를 구분할 수 없어 등록을 보류했습니다.",
+                                hint="원가 통화와 실제 매입가를 확인해 주세요.")
+        guard = send_guard(to_collected(payload)["sell_price_krw"], market,
+                           buy_price=cost, buy_currency=currency, commission=rate,
+                           shipping_fee=UploadDispatcher._engine_shipping_fee(payload))
+        if guard["ok"]:
             return None
-        logger.warning("[등록] %s 손해 값 보류 — %s", market, guard["reason"])
-        return UploadResult(market=market, success=False, error_code="loss_price",
+        return UploadResult(market=market, success=False,
+                            error_code="loss_price" if guard["code"] == "loss" else guard["code"],
                             message=guard["reason"],
-                            hint="판매가를 올리거나 매입가·배송비를 확인한 뒤 다시 등록해 주세요.")
+                            hint="판매가와 매입가·배송비를 확인한 뒤 다시 등록해 주세요.")
 
     @staticmethod
     def _payload_for_market(product_data: Dict[str, Any], market: str) -> tuple[Dict[str, Any], bool]:

@@ -242,8 +242,8 @@ class TestMarginPayload:
 
         product = {
             "title": "Test Product",
-            "price": 29900,
-            "currency": "KRW",
+            "price": 10, "sell_price_krw": 99900,
+            "currency": "USD",
             "target_margin_pct": 25.0,
         }
         dispatcher = mod.UploadDispatcher()
@@ -308,7 +308,7 @@ class TestUploadFailureHandling:
         result = dispatcher.dispatch(
             # F42a: 가격 게이트가 검증보다 **먼저** 선다(원가 그대로 등록 금지).
             #   이 계약이 재는 것은 **검증/API 실패 코드**라, 가격은 풀리게 두고 그 경로까지 간다.
-            {"title": "", "title_en": "Umbrella", "price": 100, "currency": "KRW"}, ["shopify"])
+            {"title": "", "title_en": "Umbrella", "price": 10, "currency": "USD", "sell_price_krw": 99900}, ["shopify"])
         r = result.results[0]
         assert r.success is False
         assert r.error_code == "validation_failed"
@@ -332,7 +332,7 @@ class TestUploadFailureHandling:
         result = dispatcher.dispatch(
             # F42a: 가격 게이트가 검증보다 **먼저** 선다(원가 그대로 등록 금지).
             #   이 계약이 재는 것은 **검증/API 실패 코드**라, 가격은 풀리게 두고 그 경로까지 간다.
-            {"title": "T", "price": 100, "currency": "KRW"}, ["shopify"])
+            {"title": "T", "price": 10, "currency": "USD", "sell_price_krw": 99900}, ["shopify"])
         r = result.results[0]
         assert r.success is False
         assert r.error_code == "api_error"

@@ -177,15 +177,16 @@ def test_the_price_gate_is_one_place_for_every_market(dispatcher, monkeypatch):
     """★★ 마켓별 업로더마다 따로 막으면 **한 곳을 빠뜨리고, 그 마켓이 원가로 나간다.**"""
     monkeypatch.delenv("MARKET_COMMISSION_PCT_ELEVENST", raising=False)
     for mkt in ("coupang", "smartstore", "elevenst", "woocommerce", "shopify"):
-        res = dispatcher._price_gate({"price_original": 100.0, "currency": "USD"}, mkt)
+        res = dispatcher._price_gate({"price_original": 100.0, "currency": "USD", "sell_price_krw": 999999}, mkt)
         from src.price import commission_pct
         rate, _ = commission_pct(mkt)
         assert (res is None) is (rate is not None), (mkt, res)
 
 
-def test_a_price_the_seller_typed_still_wins(dispatcher):
-    """★ 셀러가 직접 적은 판매가는 셀러의 결정이다 — 수수료를 몰라도 막지 않는다."""
-    assert dispatcher._price_gate({"sell_price_krw": 39000}, "elevenst") is None
+def test_typed_price_still_requires_verified_fee(dispatcher, monkeypatch):
+    # 직접 입력도 손실 방지 검사 대상이다.
+    monkeypatch.delenv("MARKET_COMMISSION_PCT_ELEVENST", raising=False)
+    assert dispatcher._price_gate({"sell_price_krw": 39000}, "elevenst").error_code == "commission_unknown"
 
 
 def test_shopify_holds_instead_of_listing_the_cost(dispatcher, monkeypatch):

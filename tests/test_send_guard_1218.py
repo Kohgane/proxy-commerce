@@ -66,11 +66,16 @@ def test_registration_holds_a_typed_price_that_loses_money(monkeypatch):
     assert UploadDispatcher._price_gate(_pd(sell_price_krw=300000), "coupang") is None
 
 
-def test_registration_unknown_fee_still_stops_a_certain_loss(monkeypatch):
-    monkeypatch.setattr(UploadDispatcher, "_engine_shipping_fee", staticmethod(lambda pd: None))
-    assert UploadDispatcher._price_gate(_pd(sell_price_krw=100000), "smartstore").error_code == "loss_price"
-    assert UploadDispatcher._price_gate(_pd(sell_price_krw=300000), "smartstore") is None
+@pytest.mark.parametrize("sell", [100000, 300000])
+def test_registration_unknown_fee_blocks_manual_price(sell):
+    assert UploadDispatcher._price_gate(_pd(sell_price_krw=sell), "smartstore").error_code == "commission_unknown"
 
 
-def test_registration_does_not_judge_a_krw_source_price():
-    assert UploadDispatcher._price_gate({"price": 30000, "currency": "KRW", "sell_price_krw": 30000}, "coupang") is None
+@pytest.mark.parametrize("currency", ["KRW", "", "XXX"])
+def test_registration_unknown_cost_is_held(currency):
+    assert UploadDispatcher._price_gate(_pd(currency=currency, sell_price_krw=30000), "coupang").error_code == "cost_unknown"
+
+
+@pytest.mark.parametrize("key", ["recommended_price_krw", "recommended_price", "price_krw"])
+def test_registration_checks_fallback_prices(key):
+    assert UploadDispatcher._price_gate(_pd(**{key: 1000}), "coupang").error_code == "loss_price"
