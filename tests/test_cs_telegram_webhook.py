@@ -38,4 +38,4 @@ def test_telegram_webhook_saves_message(tmp_path, monkeypatch):
         with app.test_client() as client:
             resp = client.post("/webhooks/telegram/cs", json=payload)
             assert resp.status_code == 200
-    assert InboxStore(str(tmp_path / "cs_inbox.jsonl")).get("tg_10") is not None
+    assert InboxStore(str(tmp_path / "cs_inbox.jsonl")).get("tg_1001_10") is not None

@@ -159,6 +159,10 @@ def claim_message(message_id, *, sending=True):
             state_update(key, lambda old: {} if old.get("token") == token else old)
 
 
+class InboxStorageError(RuntimeError):
+    """문의 원장의 최신 상태를 읽거나 저장하지 못했다."""
+
+
 class InboxStore:
     """Sheets 우선, JSONL 폴백."""
 
@@ -169,14 +173,35 @@ class InboxStore:
         self._fallback_path = Path(path)
         self._fallback_path.parent.mkdir(parents=True, exist_ok=True)
 
-    def _open_ws(self):
-        try:
-            from src.utils.sheets import get_worksheet
+        self._worksheet = None
+        self._local = False
 
-            return get_worksheet(_WORKSHEET_NAME, headers=_HEADERS)
-        except Exception as exc:
-            logger.debug("cs_inbox Sheets 연결 실패: %s", exc)
+    def _open_ws(self):
+        if self._local or self._worksheet is not None:
+            return self._worksheet
+        sheet_id = os.getenv("GOOGLE_SHEET_ID")
+        if not sheet_id:
             return None
+        try:
+            from src.utils.sheets import get_or_create_worksheet, open_sheet_object
+            from gspread.exceptions import WorksheetNotFound
+
+            sheet = open_sheet_object(sheet_id)
+            try:
+                self._worksheet = get_or_create_worksheet(sheet, _WORKSHEET_NAME, headers=_HEADERS)
+            except WorksheetNotFound:
+                self._local = True
+                return None
+            return self._worksheet
+        except Exception as exc:
+            raise InboxStorageError("문의 시트 연결 실패") from exc
+
+    @staticmethod
+    def _records(ws):
+        try:
+            return ws.get_all_records(numericise_ignore=["all"])
+        except Exception as exc:
+            raise InboxStorageError("문의 시트 조회 실패") from exc
 
     def _read_fallback(self) -> list[CSMessage]:
         if not self._fallback_path.exists():
@@ -191,9 +216,9 @@ class InboxStore:
                     try:
                         items.append(CSMessage.from_dict(json.loads(raw)))
                     except Exception as exc:
-                        logger.warning("cs_inbox JSONL 파싱 실패: %s", exc)
-        except Exception as exc:
-            logger.warning("cs_inbox JSONL 읽기 실패: %s", exc)
+                        raise InboxStorageError("문의 파일 레코드 손상") from exc
+        except OSError as exc:
+            raise InboxStorageError("문의 파일 조회 실패") from exc
         return items
 
     def _write_fallback(self, entries: list[CSMessage]) -> None:
@@ -238,15 +263,17 @@ class InboxStore:
             data["responded_at"],
         ]
 
+    def message_ids(self) -> set[str]:
+        ws = self._open_ws()
+        if ws is not None:
+            return {str(r["message_id"]) for r in self._records(ws) if r.get("message_id")}
+        return {msg.message_id for msg in self._read_fallback()}
+
     def list_messages(self, status: str | None = None, channel: str | None = None, limit: int = 100) -> list[CSMessage]:
         ws = self._open_ws()
         rows: list[CSMessage]
         if ws is not None:
-            try:
-                rows = [self._row_to_message(r) for r in ws.get_all_records()]
-            except Exception as exc:
-                logger.warning("cs_inbox list Sheets 실패, 폴백 사용: %s", exc)
-                rows = self._read_fallback()
+            rows = [self._row_to_message(r) for r in self._records(ws)]
         else:
             rows = self._read_fallback()
 
@@ -259,7 +286,13 @@ class InboxStore:
         return rows[: max(1, int(limit or 100))]
 
     def get(self, message_id: str) -> CSMessage | None:
-        for msg in self.list_messages(limit=5000):
+        ws = self._open_ws()
+        if ws is not None:
+            for row in self._records(ws):
+                if row.get("message_id") == message_id:
+                    return self._row_to_message(row)
+            return None
+        for msg in self._read_fallback():
             if msg.message_id == message_id:
                 return msg
         return None
@@ -274,17 +307,17 @@ class InboxStore:
         ws = self._open_ws()
         if ws is not None:
             try:
-                rows = ws.get_all_records()
+                rows = self._records(ws)
                 for i, row in enumerate(rows):
                     if row.get("message_id") == msg.message_id:
                         row_num = i + 2
-                        for col, value in enumerate(self._message_to_row(msg), start=1):
-                            ws.update_cell(row_num, col, value)
+                        ws.update(range_name=f"A{row_num}:Q{row_num}",
+                                  values=[self._message_to_row(msg)], raw=True)
                         return msg
                 ws.append_row(self._message_to_row(msg))
                 return msg
             except Exception as exc:
-                logger.warning("cs_inbox upsert Sheets 실패, 폴백 사용: %s", exc)
+                raise InboxStorageError("문의 시트 저장 실패") from exc
 
         with self._LOCK:
             rows = self._read_fallback()
@@ -308,7 +341,7 @@ class InboxStore:
                 return False
             ws = self._open_ws()
             if ws is not None:
-                for index, record in enumerate(ws.get_all_records(), start=2):
+                for index, record in enumerate(self._records(ws), start=2):
                     if record.get("message_id") == message_id and record.get("status") == expected:
                         ws.update_cell(index, _HEADERS.index("status") + 1, status)
                         return True

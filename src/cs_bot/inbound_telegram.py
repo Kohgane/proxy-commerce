@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 import os
-import uuid
 from datetime import datetime, timezone
 
 from flask import Blueprint, jsonify, request
@@ -9,7 +8,7 @@ from flask import Blueprint, jsonify, request
 from src.cs_bot.classifier import classify, detect_language
 from src.cs_bot.auto_send_guard import should_auto_send
 from src.cs_bot.faq_store import FAQStore
-from src.cs_bot.inbox_store import CSMessage, InboxStore
+from src.cs_bot.inbox_store import CSMessage, InboxStore, claim_message, InboxStorageError
 from src.cs_bot.replier import suggest_reply_details
 from src.cs_bot.sla import compute_deadline
 from src.notifications.telegram import send_telegram
@@ -38,19 +37,30 @@ def telegram_inbound():
     category, priority = classify(text, language)
 
     store = InboxStore()
+    chat_id = str(chat.get("id") or from_user.get("id") or "")
+    number = message.get("message_id")
+    if not chat_id or not number or not text:
+        return jsonify(ok=True, skipped=True)
+    message_id = f"tg_{chat_id}_{number}"
+    try:
+        with claim_message(message_id, sending=False) as claim:
+            if not claim:
+                return jsonify(ok=False, error="busy"), 503
+            existing = store.get(message_id) or store.get(f"tg_{number}")
+            if existing and existing.customer_id == chat_id:
+                return jsonify(ok=True, message_id=existing.message_id, duplicate=True)
+            msg = CSMessage(
+                message_id=message_id, channel="telegram", direction="inbound",
+                customer_id=chat_id, customer_name=customer_name or "고객",
+                body=text, language=language, category=category, priority=priority, status="open",
+            )
+            return _handle_new(store, msg, claim)
+    except (InboxStorageError, OSError):
+        return jsonify(ok=False, error="inbox_storage"), 503
+
+
+def _handle_new(store, msg, claim):
     faq_store = FAQStore()
-    msg = CSMessage(
-        message_id=f"tg_{message.get('message_id') or uuid.uuid4().hex[:10]}",
-        channel="telegram",
-        direction="inbound",
-        customer_id=str(chat.get("id") or from_user.get("id") or ""),
-        customer_name=customer_name or "고객",
-        body=text,
-        language=language,
-        category=category,
-        priority=priority,
-        status="open",
-    )
     msg.sla_deadline = compute_deadline(msg.received_at, msg.category)
     suggested, confidence, matched_faq = suggest_reply_details(msg, faq_store)
     msg.suggested_reply = suggested
@@ -70,6 +80,7 @@ def telegram_inbound():
 
     can_send, reason = should_auto_send(stored, stored.suggested_reply, confidence)
     if can_send:
+        claim.mark_attempted()
         if _send_customer_reply(chat_id=stored.customer_id, text=stored.suggested_reply):
             stored.status = "auto_handled"
             stored.final_reply = stored.suggested_reply

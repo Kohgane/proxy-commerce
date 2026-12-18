@@ -11420,7 +11420,13 @@ def cs_inbox():
     query = (request.args.get("q") or "").strip().lower()
     selected_id = (request.args.get("msg") or "").strip()
 
-    messages = store.list_messages(status=status or None, channel=channel or None, limit=200)
+    from src.cs_bot.inbox_store import InboxStorageError
+    try:
+        messages = store.list_messages(status=status or None, channel=channel or None, limit=200)
+        selected = store.get(selected_id) if selected_id else None
+        stats = store.stats_24h()
+    except InboxStorageError:
+        return render_template("cs_inbox.html", page="cs_bot", unavailable=True), 503
     if query:
         messages = [
             m
@@ -11428,7 +11434,8 @@ def cs_inbox():
             if query in (m.body or "").lower() or query in (m.customer_name or "").lower() or query in (m.order_no or "").lower()
         ]
 
-    selected = store.get(selected_id) if selected_id else (messages[0] if messages else None)
+    if not selected_id:
+        selected = messages[0] if messages else None
     if selected and not selected.done and not selected.suggested_reply:
         suggested, _, matched_faq = suggest_reply_details(selected, faq_store)
         selected.suggested_reply = suggested
@@ -11437,7 +11444,6 @@ def cs_inbox():
     identity = _infer_customer_identity(selected) if selected else {}
     matched_channels = _find_cross_channel_messages(messages, identity)
 
-    stats = store.stats_24h()
     return render_template(
         "cs_inbox.html",
         page="cs_bot", channel_labels=CHANNEL_LABELS, status_labels=STATUS_LABELS,
@@ -11527,11 +11533,21 @@ def cs_inbox_respond():
     from src.cs_bot.inbox_store import claim_message
     if not message_id:
         return redirect(url_for("seller_console.cs_inbox"))
-    with claim_message(message_id, sending=False) as acquired:
-        if not acquired:
-            flash("이미 처리 중이거나 발송 기록을 확인해야 하는 문의예요. 해당 채널을 확인해 주세요.", "warning")
-            return redirect(url_for("seller_console.cs_inbox", msg=message_id))
-        return _respond_claimed(store, message_id, action, acquired)
+    from src.cs_bot.inbox_store import InboxStorageError
+    acquired = None
+    try:
+        with claim_message(message_id, sending=False) as acquired:
+            if not acquired:
+                flash("이미 처리 중이거나 발송 기록을 확인해야 하는 문의예요. 해당 채널을 확인해 주세요.", "warning")
+                return redirect(url_for("seller_console.cs_inbox", msg=message_id))
+            return _respond_claimed(store, message_id, action, acquired)
+    except (InboxStorageError, OSError):
+        logger.exception("문의 처리 기록 실패")
+        if acquired and acquired.attempted:
+            flash("발송 결과를 저장하지 못했습니다. 다시 보내지 말고 해당 채널에서 답변을 확인하세요.", "warning")
+        else:
+            flash("문의 저장소에 연결하지 못했습니다. 답변은 보내지 않았습니다.", "warning")
+        return redirect(url_for("seller_console.cs_inbox", msg=message_id))
 
 
 def _respond_claimed(store, message_id, action, claim):
