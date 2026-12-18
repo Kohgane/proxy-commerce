@@ -30,3 +30,23 @@ class InboundChannelAdapter(ABC):
     def complete_since(self, account: str) -> str:
         """이번에 「답변 안 된 문의」를 **빠짐없이** 본 구간의 시작 시각. 못 봤으면 빈 값."""
         return ""
+
+
+def inquiry_day(received_at: str, tz, days: int):
+    """마켓이 조회하는 기간 안에서만 원문의 현지 접수일을 쓴다."""
+    from datetime import datetime, timedelta
+    try:
+        value = datetime.fromisoformat(str(received_at).replace("Z", "+00:00"))
+    except ValueError:
+        return None
+    if not value.tzinfo:
+        return None
+    today = datetime.now(tz).date()
+    day = value.astimezone(tz).date()
+    return day if today - timedelta(days=days - 1) <= day <= today else None
+
+
+def matches_pending(rows, ref: str, original: str) -> bool:
+    """미답변 조회에서 번호와 원문이 모두 일치한 문의 한 건만 허용한다."""
+    matches = [row for row in rows if row.raw_id == ref]
+    return bool(original.strip() and len(matches) == 1 and matches[0].body.strip() == original.strip())

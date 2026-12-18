@@ -41,7 +41,7 @@ class PricingEngine:
 
         result = {
             "evaluated": 0, "changed": 0, "applied": 0, "proposed": 0, "skipped": 0,
-            "errors": [], "details": [], "dry_run": True,
+            "errors": [], "details": [], "missing_prices": [], "dry_run": True,
             "run_at": datetime.now(tz=timezone.utc).isoformat(),
         }
         try:
@@ -65,6 +65,7 @@ class PricingEngine:
             try:
                 current = self._parse_price(row.get("sell_price_krw"))
                 if current is None or not current.is_finite() or current <= 0:
+                    result["missing_prices"].append(sku)
                     result["skipped"] += 1
                     continue
                 result["evaluated"] += 1
