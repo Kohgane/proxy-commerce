@@ -156,7 +156,33 @@ def _review_market_inquiries(store, adapter, messages, started_at):
     return changed
 
 
-def poll_all_channels() -> dict:
+def market_poll_tick() -> dict:
+    """기존 전체 틱에서만 실행한다. 마켓 문의 수집은 이메일·AI·알림과 분리한다."""
+    import time
+    from src.services import workers
+    from src.db.image_translate_queue_pg import state_get, state_set
+
+    if os.getenv("CS_SCHEDULER_ENABLED") != "1":
+        return {"skipped": "disabled"}
+    key = "cs:market-poll"
+    if not workers.lease("cs-market-poll", ttl=900):
+        return {"skipped": "busy"}
+    try:
+        interval = max(1, int(os.getenv("CS_POLL_INTERVAL_MINUTES") or "5")) * 60
+        now = time.time()
+        if now - float(state_get(key).get("started", 0)) < interval:
+            return {"skipped": "interval"}
+        state_set(key, {"started": now})
+        result = poll_all_channels(market_only=True)
+        result["ok"] = not any("error" in item for item in result["by_channel"].values())
+        state_set(key, {"started": now, "finished": time.time(), "ok": result["ok"],
+                        "total_new": result["total_new"]})
+        return result
+    finally:
+        workers.release("cs-market-poll")
+
+
+def poll_all_channels(*, market_only=False) -> dict:
     """등록된 모든 어댑터 폴링 → 신규 메시지 → InboxStore 저장 + 분류 + AI 제안."""
     from .channels.email_imap import EmailImapAdapter
     from .channels.coupang_qa import CoupangQAAdapter
@@ -170,27 +196,30 @@ def poll_all_channels() -> dict:
     from .auto_send_guard import should_auto_send
     from .replier import suggest_reply_details
 
-    adapters = [EmailImapAdapter(), CoupangQAAdapter(), NaverQAAdapter(), NaverTalkAdapter(), ElevenQAAdapter()]
+    adapters = [CoupangQAAdapter(), NaverQAAdapter()]
+    if not market_only:
+        adapters = [EmailImapAdapter(), *adapters, NaverTalkAdapter(), ElevenQAAdapter()]
     store = InboxStore()
-    faq_store = FAQStore()
+    faq_store = None if market_only else FAQStore()
 
     total_new = 0
     results: dict = {}
 
     for adapter in adapters:
-        if not adapter.is_active():
-            results[adapter.name] = {"skipped": True}
-            continue
         try:
+            if not adapter.is_active():
+                results[adapter.name] = {"skipped": True}
+                continue
             started_at = datetime.now(timezone.utc)
             msgs = adapter.poll()
             new_count = 0
+            known = store.message_ids() if market_only and msgs else set()
             for m in msgs:
                 account = str(m.metadata.get("account") or "")
                 if not m.raw_id:
                     continue
                 mid = make_message_id(adapter.name, account, m.raw_id)
-                if store.get(mid):
+                if mid in known or (not market_only and store.get(mid)):
                     continue
                 language = detect_language(m.body)
                 category, priority = classify(m.body, language)
@@ -210,10 +239,12 @@ def poll_all_channels() -> dict:
                     sla_deadline=deadline,
                     received_at=m.received_at,
                 )
-                suggested, confidence, matched_faq = suggest_reply_details(cs_msg, faq_store)
-                cs_msg.suggested_reply = suggested
-                cs_msg.matched_faq_id = matched_faq.faq_id if matched_faq else ""
-                can_send, _ = should_auto_send(cs_msg, suggested, confidence)
+                can_send = False
+                if not market_only:
+                    suggested, confidence, matched_faq = suggest_reply_details(cs_msg, faq_store)
+                    cs_msg.suggested_reply = suggested
+                    cs_msg.matched_faq_id = matched_faq.faq_id if matched_faq else ""
+                    can_send, _ = should_auto_send(cs_msg, suggested, confidence)
                 from .inbox_store import claim_message
                 with claim_message(mid, sending=False) as acquired:
                     if not acquired or store.get(mid):
@@ -227,6 +258,7 @@ def poll_all_channels() -> dict:
                             cs_msg.final_reply = suggested
                             cs_msg.responded_at = datetime.now(timezone.utc).isoformat()
                             store.upsert(cs_msg)
+                    known.add(mid)
                     new_count += 1
             results[adapter.name] = {"new": new_count}
             reviewed = _review_market_inquiries(store, adapter, msgs, started_at)
@@ -240,7 +272,7 @@ def poll_all_channels() -> dict:
             results[adapter.name] = {"error": str(exc)}
 
     # Telegram 알림 (신규 메시지 있을 때)
-    if total_new > 0:
+    if total_new > 0 and not market_only:
         try:
             from src.notifications.telegram import send_telegram
             send_telegram(f"📩 CS 신규 메시지 {total_new}건 (다채널 폴링)", urgency="info")
