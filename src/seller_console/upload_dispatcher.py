@@ -1366,7 +1366,10 @@ def naver_required_holds(pd: Dict[str, Any]) -> List[Dict[str, str]]:
         out += naver_payload_holds(pd, iid)
     op = naver_option_plan(pd)
     from src.uploaders import naver_options as _no
-    _sp = [int(float(k.get("sell_price_krw") or 0)) for k in (pd.get("_naver_priced_skus") or [])]
+    try:
+        _sp = [int(float(k.get("sell_price_krw") or 0)) for k in (pd.get("_naver_priced_skus") or [])]
+    except (ValueError, TypeError, OverflowError):
+        _sp = []  # 잘못된 값은 등록과 같은 옵션별 검사에서 사유를 표시한다.
     if _sp and max(_sp) > NAVER_PRICE_MAX:
         # 문서 상한(판매가·옵션가 ≤ 999,999,990) — 기준가를 옮기거나 나눠도 그 옵션은 못 보낸다
         out.append({"short": "옵션가 범위", "fix": "price", "code": "naver_required_optionPrice",
@@ -1402,9 +1405,7 @@ def naver_option_plan(pd: Dict[str, Any]) -> Dict[str, Any]:
         from src.uploaders.naver_options import plan as _plan
         from src.channel_sync.coupang_uploader import with_sku_prices as _wsp
         with _rss.span("option_build", skus=len(pd.get("skus") or [])):
-            skus = [k for k in (pd.get("skus") or []) if isinstance(k, dict)]
-            # 등록 경로처럼 SKU별 판매가가 이미 실렸으면 그대로, 아니면 등록과 같은 식으로 낸다
-            priced = pd if skus and all(k.get("sell_price_krw") for k in skus) else _wsp(pd, market="smartstore")
+            priced = _wsp(pd, market="smartstore")
             pd["_naver_priced_skus"] = list(priced.get("skus") or [])
             op = _plan(priced)
     except Exception as exc:                                     # noqa: BLE001 — 계획 실패는 등록이 같은 함수로 다시 잰다
@@ -2126,6 +2127,10 @@ class UploadDispatcher:
         #   `screen_images`에서야 「이미지 0장 — 등록 불가」로 멈췄다 — 두 화면이 다른 말을 한다.
         #   이제 **재료 준비**를 한 번에 본다: 판매가>0 · 이미지 ≥1 · (국내 마켓) 옵션 값 한국어 해석 완료.
         #   못 채웠으면 「막힘」이 아니라 **보류**(보강·번역하면 풀린다)로 말하고 등록 버튼은 열리지 않는다.
+        if market == "smartstore":
+            # 이전 계정이나 편집 전의 계산 결과로 가격 검사를 통과시키지 않는다.
+            product_data.pop("_naver_option_plan", None)
+            product_data.pop("_naver_priced_skus", None)
         holds = self.readiness_holds(product_data, market)
         if holds:
             # Y7-B: 카테고리 보류만 있으면 그 사유코드(category_unset·category_not_leaf) · 「카테고리 지정 →」 링크
@@ -2146,6 +2151,28 @@ class UploadDispatcher:
                 action_label=next((h.get("action_label") for h in holds if h.get("action_url") == _url and h.get("action_label")), ""),
                 naver_split=next((list(h.get("split") or []) for h in holds if h.get("split")), []),
             )
+
+        if market in ("coupang", "smartstore") and product_data.get("skus"):
+            from src.channel_sync import coupang_uploader as bridge
+            from src.channel_sync._channel_bridge import ChannelUploadError
+            try:
+                if market == "coupang":
+                    priced = bridge.prepared_input(product_data)
+                elif "_naver_priced_skus" in product_data:
+                    priced = {**product_data, "skus": product_data["_naver_priced_skus"]}
+                else:
+                    priced = bridge.with_sku_prices(product_data, market=market)
+                bridge.checked_sku_prices(priced, market)
+            except ChannelUploadError as exc:
+                return PrevalidationResult(
+                    market=market, ok=False, hold=True, error_code="sku_price_hold",
+                    message=str(exc), details=[str(exc)], fixes=["price"],
+                    hint="옵션별 매입가·통화와 판매가를 확인해 주세요.")
+            except Exception as exc:
+                logger.warning("[사전검증] %s 옵션 확인 실패: %s", market, type(exc).__name__)
+                return PrevalidationResult(
+                    market=market, ok=False, hold=True, error_code="sku_check_unavailable",
+                    message="옵션 정보를 확인하지 못했습니다. 잠시 뒤 다시 검사해 주세요.")
 
         # 이미지 URL 접근성 (첫 번째 이미지만 HEAD 체크, 타임아웃 3초)
         images = product_data.get("images")

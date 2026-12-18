@@ -250,8 +250,24 @@ def test_prevalidate_passes_with_detail_image_only(monkeypatch):
     monkeypatch.setattr(_U, "_fetch_image", lambda self, url, on_skip=None: url)
     monkeypatch.setattr(_U, "_upload_parts", lambda self, parts: {"ok": True, "reason": "",
                                                                    "urls": ["https://shop-phinf.pstatic.net/d1.jpg"] * len(parts)})
-    pv = _pv(monkeypatch, _pleats(detail_images=["https://res.cloudinary.com/x/d1.jpg"]))
+    from tests._pv_helper import fixed_option_rates
+    fixed_option_rates(monkeypatch)
+    pd = _pleats(detail_images=["https://res.cloudinary.com/x/d1.jpg"])
+    for sku in pd["skus"]:
+        sku["price"] = 75
+    pv = _pv(monkeypatch, pd)
     assert pv.ok is True, pv
+
+
+def test_prevalidation_discards_stale_option_prices_after_edit(monkeypatch):
+    from tests._pv_helper import fixed_option_rates
+    fixed_option_rates(monkeypatch)
+    pd = _pleats(description="상세 설명", _naver_option_plan={"mode": "single"}, _naver_priced_skus=[])
+    for sku in pd["skus"]:
+        sku["price"] = 75
+    pd["skus"][1]["sell_price_krw"] = 29000
+    result = _pv(monkeypatch, pd)
+    assert result.hold and result.error_code == "sku_price_hold" and "옵션 2" in result.message
 
 
 def test_prevalidate_required_codes_for_image_and_price(monkeypatch):
