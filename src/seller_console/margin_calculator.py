@@ -5,10 +5,14 @@
 - 시나리오 비교 (쿠팡 vs 스마트스토어 vs 11번가 vs 코가네멀티샵 vs Shopify)
 - 환율 실시간 또는 수동
 - 목표 마진 역산 → 권장 판매가
+
+★ 식은 `src/price.py` 한 곳이다(오너 12-18). 여기는 입력을 그 함수에 넘기고 화면이 쓰는 모양으로 돌려줄 뿐이다.
+  예전엔 이 파일이 `÷ ((1−수수료)×(1−마진))` 로 따로 계산해, 같은 상품을 계산기와 등록 창이 다른 값으로 말했다.
 """
 from __future__ import annotations
 
 import logging
+import math
 import os
 from dataclasses import dataclass, field
 from decimal import ROUND_HALF_UP, Decimal
@@ -19,18 +23,6 @@ logger = logging.getLogger(__name__)
 Currency = Literal["KRW", "USD", "JPY", "EUR", "CNY"]
 Marketplace = Literal["coupang", "smartstore", "11st", "kohganemultishop", "shopify"]
 
-# ──────────────────────────────────────────────────────────
-# 기본 환율 폴백 (환경변수 → 하드코딩 기본값)
-# ──────────────────────────────────────────────────────────
-
-_DEFAULT_FX: Dict[str, Decimal] = {
-    "USD": Decimal(os.getenv("FX_USDKRW", "1370")),
-    "JPY": Decimal(os.getenv("FX_JPYKRW", "9.12")),
-    "EUR": Decimal(os.getenv("FX_EURKRW", "1485")),
-    "CNY": Decimal(os.getenv("FX_CNYKRW", "188")),
-    "KRW": Decimal("1"),
-}
-
 # 자체몰/Shopify 기본 수수료 (MARKET_PRICE_POLICY 미포함 마켓)
 _DEFAULT_COMMISSION: Dict[str, Decimal] = {
     "kohganemultishop": Decimal("3"),   # 자체몰 결제 수수료 수준
@@ -40,55 +32,21 @@ _DEFAULT_COMMISSION: Dict[str, Decimal] = {
 # 자체몰/Shopify 기본 PG 수수료율 (외부 결제 게이트웨이 사용 시 적용)
 _DEFAULT_PG_FEE: Decimal = Decimal("3.3")
 
-# ──────────────────────────────────────────────────────────
-# Graceful imports
-# ──────────────────────────────────────────────────────────
-
-try:
-    from src.price import calc_landed_cost as _calc_landed_cost  # type: ignore
-except ImportError:
-    _calc_landed_cost = None  # 폴백 사용
-
-try:
-    from src.fx.provider import FXProvider as _FXProvider  # type: ignore
-    _HAS_FX_PROVIDER = True
-except ImportError:
-    _FXProvider = None  # type: ignore
-    _HAS_FX_PROVIDER = False
-
-_FX_DISABLE_NETWORK = os.getenv("FX_DISABLE_NETWORK", "0") == "1"
-
 
 def _load_fx_rates() -> Dict[str, Decimal]:
-    """실시간 또는 환경변수 폴백 환율 조회.
+    """판매가 식과 같은 환율(`price.sell_fx_rates`) — `{USD: …, JPY: …, KRW: 1, "_info": 통화별 출처}`."""
+    from src.price import sell_fx_rates
+    pairs, info = sell_fx_rates()
+    out: Dict = {k[:-3]: Decimal(str(v)) for k, v in pairs.items() if k.endswith("KRW")}
+    out["KRW"] = Decimal("1")
+    out["_info"] = info
+    return out
 
-    FXProvider 사용 가능 + 네트워크 활성화 시 실시간.
-    그 외엔 환경변수 → 기본값.
-    """
-    if _HAS_FX_PROVIDER and not _FX_DISABLE_NETWORK:
-        try:
-            provider = _FXProvider()  # type: ignore[misc]
-            rates = provider.get_rates()
-            result = dict(_DEFAULT_FX)
-            for pair, val in rates.items():
-                if pair == "USDKRW":
-                    result["USD"] = Decimal(str(val))
-                elif pair == "JPYKRW":
-                    result["JPY"] = Decimal(str(val))
-                elif pair == "EURKRW":
-                    result["EUR"] = Decimal(str(val))
-                elif pair == "CNYKRW":
-                    result["CNY"] = Decimal(str(val))
-            result["_source"] = "realtime"
-            return result
-        except Exception as exc:
-            logger.warning("FXProvider 오류, 환경변수 폴백 사용: %s", exc)
 
-    result = dict(_DEFAULT_FX)
-    result["_source"] = "env" if any(
-        os.getenv(k) for k in ("FX_USDKRW", "FX_JPYKRW", "FX_EURKRW", "FX_CNYKRW")
-    ) else "default"
-    return result
+def default_target_margin() -> Decimal:
+    """등록 창과 같은 기본 목표 마진(%)."""
+    from src.price import target_margin_pct
+    return Decimal(str(target_margin_pct()))
 
 
 def default_commission_rate(marketplace: Marketplace) -> Decimal:
@@ -129,9 +87,9 @@ class CostInput:
     buy_price: Decimal
     buy_currency: Currency
     qty: int = 1
-    forwarder_fee: Decimal = Decimal("0")           # 배대지 수수료 (KRW)
-    international_shipping: Decimal = Decimal("0")  # 국제 배송비 (KRW)
-    domestic_shipping: Decimal = Decimal("0")       # 국내 배송비 (KRW)
+    forwarder_fee: Optional[Decimal] = Decimal("0")           # 배대지 수수료 (KRW)
+    international_shipping: Optional[Decimal] = Decimal("0")  # 국제 배송비 (KRW)
+    domestic_shipping: Optional[Decimal] = Decimal("0")       # 국내 배송비 (KRW)
     customs_rate: Decimal = Decimal("0.20")         # 관세율 (소수: 0.20 = 20%)
     customs_threshold_krw: Decimal = Decimal("150000")  # 면세 임계 (KRW)
     fx_override: Optional[Decimal] = None           # None = 실시간 환율
@@ -145,7 +103,8 @@ class MarketInput:
     commission_rate: Decimal                        # 마켓 수수료율 (%)
     pg_fee_rate: Decimal = Decimal("0")             # PG 수수료율 (%, 자체몰/Shopify 등)
     extra_fees: Decimal = Decimal("0")              # 기타 추가 수수료 (KRW)
-    target_margin_pct: Decimal = Decimal("22")      # 목표 마진율 (%)
+    target_margin_pct: Decimal = field(default_factory=default_target_margin)  # 목표 마진율 (%, 판매가 기준 실수령)
+    fee_known: bool = True                          # False = 수수료를 몰라 판매가를 낼 수 없음
 
 
 @dataclass
@@ -163,6 +122,9 @@ class MarginResult:
     breakeven_price: Decimal        # 손익분기점 판매가
     fx_used: Dict[str, str]         # {"source": "realtime", "USD": "1370"}
     warnings: List[str] = field(default_factory=list)
+    commission_pct: Optional[Decimal] = None        # 계산에 쓴 수수료 합계(%) — 모르면 None
+    fee_known: bool = True                          # False = 판매가·마진 칸을 쓰면 안 된다(0은 값이 아니라 빈칸)
+    target_margin_pct: Optional[Decimal] = None
 
 
 # ──────────────────────────────────────────────────────────
@@ -195,81 +157,64 @@ class MarginCalculator:
     ) -> MarginResult:
         """단일 마켓 마진 계산.
 
-        sell_price=None: 목표 마진 역산으로 권장 판매가 계산.
-        sell_price 지정: 해당 가격에서의 실 마진 계산.
+        sell_price=None: 목표 마진이 남는 권장 판매가(10원 올림)와 그때 남는 돈.
+        sell_price 지정: 그 가격으로 팔 때 남는 돈(권장 판매가도 함께).
         """
-        fx_rates = self._fetch_fx(cost.buy_currency, cost.fx_override)
-        fx_rate = fx_rates["rate"]
+        from src.price import PricingError, net_margin_pct, policy_sell_price
 
-        # 1. 매입가 KRW 환산
-        cost_in_krw = (cost.buy_price * Decimal(str(cost.qty)) * fx_rate).quantize(
-            Decimal("1"), rounding=ROUND_HALF_UP
-        )
+        parts = self._landed(cost)
+        from src.price import domestic_shipping_krw
+        own_ship = (domestic_shipping_krw(market.marketplace) if cost.domestic_shipping is None
+                    else cost.domestic_shipping) + market.extra_fees
+        total = self._won(parts["landed"] + own_ship)
+        fee = market.commission_rate + market.pg_fee_rate
+        warnings: List[str] = list(parts["warnings"])
+        given = self._won(sell_price) if sell_price is not None else None
+        zero = Decimal("0")
+        recommended = margin_krw = margin_pct = breakeven = zero
 
-        # 2. 관부가세 계산 (면세 임계 초과 시)
-        customs_in_krw = Decimal("0")
-        warnings: List[str] = []
-        if cost_in_krw > cost.customs_threshold_krw:
-            customs_in_krw = (cost_in_krw * cost.customs_rate).quantize(
-                Decimal("1"), rounding=ROUND_HALF_UP
-            )
+        if market.fee_known:
+            def price_for(margin):
+                raw = policy_sell_price(parts["landed"], market.marketplace, margin,
+                                        domestic_shipping=own_ship, commission=fee)
+                return Decimal(math.ceil(raw / 10) * 10)
+
+            try:
+                recommended = price_for(market.target_margin_pct)
+            except PricingError:
+                warnings.append(f"수수료({fee:g}%)와 목표 마진({market.target_margin_pct:g}%)을 더하면 100%가 넘어 판매가가 나오지 않아요")
+            try:
+                breakeven = price_for(zero)
+            except PricingError:
+                pass
+            shown = given if given is not None else recommended
+            pct = net_margin_pct(shown, parts["landed"], market.marketplace,
+                                 domestic_shipping=own_ship, commission=fee) if shown > 0 else None
+            if pct is not None:
+                margin_krw = self._won(shown * pct / Decimal("100"))
+                margin_pct = pct.quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+                if margin_krw < 0:
+                    warnings.append(f"이 값으로 팔면 {-margin_krw:,}원 손해예요")
+                elif margin_pct < Decimal("5"):
+                    warnings.append(f"남는 돈이 판매가의 {margin_pct:.1f}%뿐이에요")
         else:
-            if cost.customs_rate > Decimal("0"):
-                warnings.append(
-                    f"매입가(₩{cost_in_krw:,})가 면세 임계(₩{cost.customs_threshold_krw:,}) 이하 → 관세 면제"
-                )
-
-        # 3. 총 랜딩 코스트
-        total_landed_cost = (
-            cost_in_krw
-            + customs_in_krw
-            + cost.forwarder_fee
-            + cost.international_shipping
-            + cost.domestic_shipping
-            + market.extra_fees
-        ).quantize(Decimal("1"), rounding=ROUND_HALF_UP)
-
-        # 4. 수수료율 합계 (소수로 변환)
-        total_fee_rate = (market.commission_rate + market.pg_fee_rate) / Decimal("100")
-
-        if total_fee_rate >= Decimal("1"):
-            warnings.append("수수료 합계가 100% 이상입니다. 수수료율을 확인하세요.")
-            total_fee_rate = Decimal("0.99")
-
-        # 5. 판매가 및 마진 계산
-        if sell_price is not None:
-            # 직접 지정된 판매가로 실 마진 계산
-            given_price = sell_price.quantize(Decimal("1"), rounding=ROUND_HALF_UP)
-            recommended_price = self._reverse_price(total_landed_cost, total_fee_rate, market.target_margin_pct)
-            actual_margin_krw, actual_margin_pct = self._calc_margin(
-                given_price, total_landed_cost, total_fee_rate
-            )
-            breakeven_price = self._calc_breakeven(total_landed_cost, total_fee_rate)
-        else:
-            # 목표 마진 역산
-            recommended_price = self._reverse_price(total_landed_cost, total_fee_rate, market.target_margin_pct)
-            given_price = None
-            actual_margin_krw, actual_margin_pct = self._calc_margin(
-                recommended_price, total_landed_cost, total_fee_rate
-            )
-            breakeven_price = self._calc_breakeven(total_landed_cost, total_fee_rate)
-
-        # 낮은 마진 경고
-        if actual_margin_pct < Decimal("5"):
-            warnings.append(f"실 마진율({actual_margin_pct:.1f}%)이 5% 미만입니다.")
+            warnings.append("이 마켓 수수료를 아직 몰라 판매가를 낼 수 없어요")
 
         return MarginResult(
             marketplace=market.marketplace,
-            cost_in_krw=cost_in_krw,
-            customs_in_krw=customs_in_krw,
-            total_landed_cost=total_landed_cost,
-            recommended_price=recommended_price,
-            given_price=given_price,
-            actual_margin_krw=actual_margin_krw,
-            actual_margin_pct=actual_margin_pct,
-            breakeven_price=breakeven_price,
-            fx_used=fx_rates["info"],
+            cost_in_krw=self._won(parts["cost_krw"]),
+            customs_in_krw=self._won(parts["customs_krw"]),
+            total_landed_cost=total,
+            recommended_price=recommended,
+            given_price=given,
+            actual_margin_krw=margin_krw,
+            actual_margin_pct=margin_pct,
+            breakeven_price=breakeven,
+            fx_used=parts["fx_info"],
             warnings=warnings,
+            commission_pct=fee if market.fee_known else None,
+            fee_known=market.fee_known,
+            target_margin_pct=market.target_margin_pct,
         )
 
     def compare_marketplaces(
@@ -277,14 +222,26 @@ class MarginCalculator:
         cost: CostInput,
         marketplaces: List[Marketplace],
         sell_price: Optional[Decimal] = None,
+        target_margin_pct: Optional[Decimal] = None,
+        commissions: Optional[Dict[str, Decimal]] = None,
     ) -> List[MarginResult]:
-        """여러 마켓 동시 비교."""
+        """여러 마켓 동시 비교.
+
+        수수료는 판매가 식과 같은 `price.commission_pct`. 모르는 마켓은 지어내지 않고 `fee_known=False` 로 돌려준다.
+        `commissions[마켓]` 은 화면에서 직접 적어 본 수수료(계산해 보기용 — 저장·전송하지 않는다).
+        """
+        from src.price import commission_pct
+        target = default_target_margin() if target_margin_pct is None else Decimal(str(target_margin_pct))
         results = []
         for mp in marketplaces:
+            rate = (commissions or {}).get(mp)
+            if rate is None:
+                rate, _why = commission_pct(mp)
             market = MarketInput(
                 marketplace=mp,
-                commission_rate=default_commission_rate(mp),
-                pg_fee_rate=_DEFAULT_PG_FEE if mp in ("kohganemultishop", "shopify") else Decimal("0"),
+                commission_rate=Decimal("0") if rate is None else Decimal(str(rate)),
+                target_margin_pct=target,
+                fee_known=rate is not None,
             )
             results.append(self.calculate(cost, market, sell_price=sell_price))
         return results
@@ -295,34 +252,46 @@ class MarginCalculator:
         market: MarketInput,
     ) -> Decimal:
         """목표 마진을 만족하는 최저 판매가."""
-        fx_rates = self._fetch_fx(cost.buy_currency, cost.fx_override)
-        fx_rate = fx_rates["rate"]
-
-        cost_in_krw = (cost.buy_price * Decimal(str(cost.qty)) * fx_rate).quantize(
-            Decimal("1"), rounding=ROUND_HALF_UP
-        )
-        customs_in_krw = Decimal("0")
-        if cost_in_krw > cost.customs_threshold_krw:
-            customs_in_krw = (cost_in_krw * cost.customs_rate).quantize(
-                Decimal("1"), rounding=ROUND_HALF_UP
-            )
-
-        total_landed_cost = (
-            cost_in_krw
-            + customs_in_krw
-            + cost.forwarder_fee
-            + cost.international_shipping
-            + cost.domestic_shipping
-            + market.extra_fees
-        ).quantize(Decimal("1"), rounding=ROUND_HALF_UP)
-
-        total_fee_rate = (market.commission_rate + market.pg_fee_rate) / Decimal("100")
-        if total_fee_rate >= Decimal("1"):
-            total_fee_rate = Decimal("0.99")
-
-        return self._reverse_price(total_landed_cost, total_fee_rate, market.target_margin_pct)
+        return self.calculate(cost, market).recommended_price
 
     # ── 내부 헬퍼 ─────────────────────────────────────────
+
+    @staticmethod
+    def _calc_margin(sell_price: Decimal, total_landed_cost: Decimal, total_fee_rate: Decimal):
+        """(남는 돈 KRW, 판매가 대비 %) — 주문 순이익·등록 파이프가 부른다. 식은 `price.net_margin_pct`."""
+        from src.price import net_margin_pct
+        pct = net_margin_pct(sell_price, total_landed_cost, None, domestic_shipping=0,
+                             commission=total_fee_rate * Decimal("100"))
+        if pct is None:
+            return Decimal("0"), Decimal("0")
+        return (MarginCalculator._won(sell_price * pct / Decimal("100")),
+                pct.quantize(Decimal("0.01"), rounding=ROUND_HALF_UP))
+
+    @staticmethod
+    def _won(v) -> Decimal:
+        return Decimal(str(v)).quantize(Decimal("1"), rounding=ROUND_HALF_UP)
+
+    def _landed(self, cost: CostInput) -> Dict:
+        """도착원가 — `price.landed_cost_krw` 그대로. 배대지·국제배송은 이 화면에서 원화로 받는다."""
+        from src.price import landed_cost_krw
+        fx = self._fetch_fx(cost.buy_currency, cost.fx_override)
+        if not fx["rate"].is_finite() or fx["rate"] <= 0:
+            raise ValueError("환율을 확인해 주세요")
+        cost_krw = cost.buy_price * Decimal(str(cost.qty)) * fx["rate"]
+        forwarder = cost.forwarder_fee
+        if forwarder is None:
+            yen = fx["rate"] if cost.buy_currency == "JPY" else self._fetch_fx("JPY", None)["rate"]
+            forwarder = Decimal(os.getenv("FORWARDER_FEE_JPY", "300")) * yen
+        shipping = cost.international_shipping
+        ship = forwarder + (Decimal(os.getenv("SHIPPING_FEE_DEFAULT", "12000")) if shipping is None else shipping)
+        over = cost_krw > cost.customs_threshold_krw
+        landed = landed_cost_krw(cost_krw, "KRW", fx_rates={"JPYKRW": Decimal("1")}, forwarder_fee=0,
+                                 shipping_fee=ship, customs_rate=cost.customs_rate if over else 0)
+        warnings: List[str] = []
+        if not over and cost.customs_rate > 0:
+            warnings.append(f"매입가 {self._won(cost_krw):,}원은 면세 한도 {self._won(cost.customs_threshold_krw):,}원 이하라 관부가세를 넣지 않았어요")
+        return {"cost_krw": cost_krw, "landed": landed, "customs_krw": landed - cost_krw - ship,
+                "fx_info": fx["info"], "warnings": warnings}
 
     def _fetch_fx(
         self,
@@ -339,7 +308,7 @@ class MarginCalculator:
         if fx_override is not None:
             return {
                 "rate": fx_override,
-                "info": {"source": "manual", currency: str(fx_override)},
+                "info": {"source": "manual", "label": "직접 입력", currency: str(fx_override)},
             }
 
         if self._fx_provider is not None:
@@ -359,60 +328,17 @@ class MarginCalculator:
                 logger.warning("주입된 FXProvider 오류: %s", exc)
 
         fx_rates = _load_fx_rates()
-        rate = fx_rates.get(currency, Decimal("1"))
+        rate = fx_rates.get(currency)
+        if rate is None:
+            # 예전엔 1:1 로 쳤다 — 100파운드가 100원이 되는 임의 환산이라 멈춘다
+            raise ValueError(f"지원하지 않는 통화: {currency}")
+        info = (fx_rates.get("_info") or {}).get(currency) or {}
         return {
             "rate": rate,
             "info": {
-                "source": fx_rates.get("_source", "default"),
+                "source": info.get("source", "live"),
+                "label": info.get("label", ""),
+                "updated_kst": info.get("updated_kst", ""),
                 currency: str(rate),
             },
         }
-
-    @staticmethod
-    def _reverse_price(
-        total_landed_cost: Decimal,
-        total_fee_rate: Decimal,
-        target_margin_pct: Decimal,
-    ) -> Decimal:
-        """목표 마진율 기준 역산 판매가.
-
-        공식:
-          sell = landed_cost / ((1 - fee_rate) * (1 - margin_rate))
-        """
-        margin_rate = target_margin_pct / Decimal("100")
-        denom = (Decimal("1") - total_fee_rate) * (Decimal("1") - margin_rate)
-        if denom <= Decimal("0"):
-            denom = Decimal("0.01")
-        price = total_landed_cost / denom
-        # 10원 단위 올림
-        return (price / Decimal("10")).quantize(Decimal("1"), rounding=ROUND_HALF_UP) * Decimal("10")
-
-    @staticmethod
-    def _calc_margin(
-        sell_price: Decimal,
-        total_landed_cost: Decimal,
-        total_fee_rate: Decimal,
-    ):
-        """실 마진(KRW, %) 계산."""
-        if sell_price <= Decimal("0"):
-            return Decimal("0"), Decimal("0")
-        net_revenue = sell_price * (Decimal("1") - total_fee_rate)
-        margin_krw = (net_revenue - total_landed_cost).quantize(
-            Decimal("1"), rounding=ROUND_HALF_UP
-        )
-        margin_pct = (margin_krw / sell_price * Decimal("100")).quantize(
-            Decimal("0.01"), rounding=ROUND_HALF_UP
-        )
-        return margin_krw, margin_pct
-
-    @staticmethod
-    def _calc_breakeven(
-        total_landed_cost: Decimal,
-        total_fee_rate: Decimal,
-    ) -> Decimal:
-        """손익분기점 판매가 (마진 0일 때)."""
-        denom = Decimal("1") - total_fee_rate
-        if denom <= Decimal("0"):
-            denom = Decimal("0.01")
-        price = total_landed_cost / denom
-        return price.quantize(Decimal("1"), rounding=ROUND_HALF_UP)
