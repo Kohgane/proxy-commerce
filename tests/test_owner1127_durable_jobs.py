@@ -89,7 +89,9 @@ def test_photo_check_only_candidates_and_small_one_is_replaced(state, monkeypatc
     assert all("photos_small" not in x["exclude"] for x in p["rows"] if x["action"] == "on")
 
 
-def test_old_stuck_running_record_resumes_instead_of_refusing(state, monkeypatch):
+@pytest.mark.parametrize("has_price", [False, True], ids=["legacy-no-price", "verified-price"])
+def test_old_stuck_running_record_resumes_instead_of_refusing(state, monkeypatch, has_price):
+    from decimal import Decimal
     SR = _env(monkeypatch)
     _seed()
     up = FakeUp(_products(), {"SALE": 400})
@@ -97,11 +99,30 @@ def test_old_stuck_running_record_resumes_instead_of_refusing(state, monkeypatch
     import src.uploaders.naver_uploader as N
     monkeypatch.setattr(N, "NaverSmartStoreUploader", lambda account=None: up)
     targets = [x for x in p["rows"] if x["action"] == "on"]
+    # 다른 조건은 같게 두고, 실행 당시 판매가가 없는 기록만 보류되는지 검사한다.
+    for row in targets:
+        row.update(sale_price=250000, list_price=250000, cost=100, currency="USD", cost_live=True,
+                   ship_krw=12000, ship_unknown=False, duty_krw=None, floor=15)
+    monkeypatch.setattr(SR, "plan", lambda store: p)
+    monkeypatch.setattr("src.db.settings_pg.get_policy", lambda uid: {"policy": {}})
+    monkeypatch.setattr("src.price.sell_fx_rates", lambda: (
+        {"USDKRW": Decimal(1350), "JPYKRW": Decimal(9)}, {"USD": {"source": "live"}, "JPY": {"source": "live"}}))
+    request = up._api_request
+
+    def with_price(method, path, data=None):
+        result = request(method, path, data)
+        if method == "GET" and path.startswith("/v2/products/origin-products/"):
+            result["originProduct"].update(originProductNo=path.split("/")[-1], salePrice=250000)
+        return result
+
+    monkeypatch.setattr(up, "_api_request", with_price)
     # 예전 스레드 실행이 2건 하고 사라진 기록(kind·하트비트 없음)
-    state[SR._RUN_KEY.format("chezgoga")] = {"state": "running", "store": "chezgoga", "total": len(targets),
-                                             "targets": [{"origin_no": x["origin_no"], "channel_no": x["channel_no"], "name": x["name"]} for x in targets],
-                                             "done": [{"channel_no": targets[0]["channel_no"], "name": "", "ok": True, "raw": ""},
-                                                      {"channel_no": targets[1]["channel_no"], "name": "", "ok": True, "raw": ""}]}
+    fields = ("origin_no", "channel_no", "name") + (("sale_price",) if has_price else ())
+    state[SR._RUN_KEY.format("chezgoga")] = {
+        "state": "running", "store": "chezgoga", "total": len(targets), "by_uid": "own",
+        "targets": [{key: x[key] for key in fields} for x in targets],
+        "done": [{"channel_no": x["channel_no"], "name": "", "ok": True, "raw": ""} for x in targets[:2]],
+    }
     from src.utils import bg_job
     monkeypatch.setattr(bg_job, "start", lambda name, fn: (fn(), (True, {}))[1])
     d = SR.start("chezgoga", p["on"], "o", by_uid="own")
@@ -109,8 +130,10 @@ def test_old_stuck_running_record_resumes_instead_of_refusing(state, monkeypatch
     r = SR.run_state("chezgoga")
     assert r["state"] == "finished" and len(r["done"]) == p["on"]
     puts = [c for c in up.calls if c[0] == "PUT"]
-    assert len(puts) == p["on"] - 2                                                       # 이미 한 2건은 다시 안 보냄
-    assert targets[0]["origin_no"] not in " ".join(c[1] for c in puts)
+    expected = [x["origin_no"] for x in targets[2:]] if has_price else []
+    assert [c[1].split("/")[-2] for c in puts] == expected
+    assert r["skip_count"] == (0 if has_price else len(targets) - 2)
+    assert r["ok_count"] == 2 + len(expected)
 
 
 def test_reenrich_batch_is_server_job_and_resumes(state, monkeypatch):
