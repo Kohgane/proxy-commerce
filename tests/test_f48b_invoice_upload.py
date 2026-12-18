@@ -182,7 +182,7 @@ def test_only_the_enumerated_files_touch_the_invoice_value():
         if p.suffix not in (".py", ".html", ".js") or "__pycache__" in p.parts:
             continue
         if _NAMES.search(p.read_text(encoding="utf-8", errors="ignore")):
-            found.add(str(p))
+            found.add(p.as_posix())
     assert found == READERS, sorted(found ^ READERS)
 
 

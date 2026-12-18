@@ -1,6 +1,6 @@
 """tests/test_v45_market_throttle.py — 마켓 API 스로틀 큐(아웃바운드 레이트리밋).
 
-- 마켓별 초당 한도(안전마진): 네이버 1.5/s, 쿠팡 7/s (env 오버라이드).
+- 마켓별 기본 호출 속도: 네이버 1.5/s, 쿠팡 1/s (env 오버라이드).
 - 429/5xx → 지수 백오프(1→2→4) 재시도 최대 3회. 최종 실패는 실패(가짜 성공 0).
 - rate-limit-remaining 헤더 로깅.
 - 벌크 30건: 매 첫 호출 429여도 재시도로 전건 성공, 429 카운트 관측.
@@ -37,7 +37,7 @@ def test_rps_defaults_and_override(monkeypatch):
     monkeypatch.delenv("MARKET_RPS_COUPANG", raising=False)
     assert mt.rps_for("naver") == 1.5          # 앱ID당 2/s → 안전 1.5
     assert mt.rps_for("smartstore") == 1.5
-    assert mt.rps_for("coupang") == 7.0        # vendorId당 10/s → 안전 7
+    assert mt.rps_for("coupang") == 1.0        # 공식 일부 API 5/s 기준보다 여유를 둔다
     monkeypatch.setenv("MARKET_RPS_COUPANG", "9")
     assert mt.rps_for("coupang") == 9.0
 

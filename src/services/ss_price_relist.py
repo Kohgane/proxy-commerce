@@ -20,6 +20,8 @@ import time
 from datetime import datetime, timezone
 from typing import Dict, List, Optional
 
+from src.services.sale_margin_guard import DOMESTIC_HOLD, domestic_held_row, domestic_krw
+
 logger = logging.getLogger(__name__)
 
 RUN_KEY = "ss_price_relist:run:{}"
@@ -67,11 +69,6 @@ def bundle_word(x: Dict) -> str:
     return m.group(0).strip()
 
 
-def domestic_krw(x: Dict) -> bool:
-    """원가가 원화(국내 가게)인 줄 — 마진식(배대지·국제배송 12,000원·관부가세)이 해외 직구 기준이라 국내 가게엔 안 맞는다."""
-    return str(x.get("currency") or "").upper() == "KRW"
-
-
 def odd_reasons(x: Dict) -> List[str]:
     """인상 30%↑ 줄이 값이 틀렸을 가능성 — 사유 목록(빈 목록 = 이상 없음). 판매중 값 맞추기(`ss_sale_margin`)도 같은 검증을 쓴다."""
     out = []
@@ -85,7 +82,7 @@ def odd_reasons(x: Dict) -> List[str]:
     if pc and c and pc != c:
         out.append(f"통화가 바뀜({pc} → {c})")
     if domestic_krw(x):
-        out.append("원화 원가(국내 가게) — 해외 배송·관부가세를 붙인 마진이라 틀림")
+        out.append(DOMESTIC_HOLD)
     if x.get("url_by_name"):
         # 12-03 오후 감독 2: 실측 주소를 이름으로만 찾은 줄 — 사진·용량·품번으로 같은 상품인지 대조하기 전엔 30%↑ 묶음에서 뺀다
         out.append("실측 주소를 이름으로 찾음 — 같은 상품 대조 전")
@@ -114,12 +111,19 @@ def candidates(store: str, *, plan: Optional[Dict] = None) -> Dict:
     done_o = {d.get("origin_no") for d in done_rows(store) if not d.get("reverted")}
     from src.services import row_drop as RD                       # 12-04 오후 감독 2: 오너가 이 목록에서 뺀 줄
     dropped = RD.ids(RD.scope("price", store))
-    base = [x for x in rows if x.get("cost_live") and list(x.get("exclude") or []) == ["margin_low"]
-            and x.get("fit_price") and x.get("fit_pct") is not None and x.get("origin_no") not in done_o
-            and str(x.get("channel_no")) not in dropped]
-    c, odd = [], []
+    c, odd, domestic = [], [], []
     # 감독 12-05 오후 3: 즉시할인 걸린 줄도 넣는다 — 맞춘가 = 손님 값, 판매가는 보내기 직전 할인을 다시 읽어 정함(`_set_price` buyer_plan)
-    for x in base:
+    for x in rows:
+        if x.get("origin_no") in done_o or str(x.get("channel_no")) in dropped:
+            continue
+        if domestic_krw(x):
+            ex = list(x.get("exclude") or [])
+            if ex in (["margin_low"], ["domestic_krw"]) and not x.get("owner_ok"):
+                domestic.append(domestic_held_row(x))
+            continue
+        if not (x.get("cost_live") and list(x.get("exclude") or []) == ["margin_low"]
+                and x.get("fit_price") and x.get("fit_pct") is not None):
+            continue
         if float(x["fit_pct"]) <= MAX_PCT:
             c.append(x)
             continue
@@ -129,6 +133,7 @@ def candidates(store: str, *, plan: Optional[Dict] = None) -> Dict:
                         "why": " · ".join(why)})
         else:
             c.append(x)
+    odd += domestic                                                # 화면은 앞 20건만 — 국내 원가 보류가 외화 보류 사유를 밀어내지 않게 뒤로
     c.sort(key=lambda x: (0 if (int(x.get("sold_ss") or 0) + int(x.get("sold_cp") or 0)) > 0 else 1,
                           0 if x.get("tier") == 3 else 1, float(x["fit_pct"]), str(x.get("channel_no"))))
     room, room_at = p.get("room"), p.get("at")
@@ -274,6 +279,8 @@ def _set_price(up, origin_no: str, price: int, *, up_only: bool = False, expect:
 def _go_one(up, t: Dict, want6: Dict) -> Dict:
     """값 올림 → 재개. 재개가 실패하면 값을 원래대로(판매중지 줄에 값만 오른 채로 두지 않음)."""
     from src.services import smartstore_relist as SR
+    if domestic_krw(t):  # 배포 전 만든 실행 목록도 보호
+        return {"ok": True, "skipped": True, "raw": DOMESTIC_HOLD}
     pr = _set_price(up, t["origin_no"], int(t["fit_price"]), up_only=True,
                     expect={"salePrice": t.get("list_price") or t.get("sale_price"), "statusType": "SUSPENSION"},
                     buyer_plan=_buyer_plan(t))

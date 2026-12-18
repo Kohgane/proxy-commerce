@@ -64,10 +64,10 @@ def fetch_live(get: Optional[Callable] = None) -> Dict[str, str]:
     return out
 
 
-def rates(*, now: Optional[float] = None, get: Optional[Callable] = None) -> Dict[str, Decimal]:
+def rates(*, now: Optional[float] = None, get: Optional[Callable] = None, fresh_only: bool = False) -> Dict[str, Decimal]:
     """지금 쓸 수 있는 넓힌 환율 — 없으면 빈 표(그 통화는 예전처럼 못 바꿈)."""
     t = now if now is not None else time.time()
-    if _MEM["rates"] and t - _MEM["at"] < TTL_SEC:
+    if _MEM["rates"] and 0 <= t - _MEM["at"] < TTL_SEC:
         return {c: Decimal(v) for c, v in _MEM["rates"].items()}
     saved = {}
     try:
@@ -75,7 +75,7 @@ def rates(*, now: Optional[float] = None, get: Optional[Callable] = None) -> Dic
     except Exception:                                              # noqa: BLE001
         saved = {}
     s_at = float(saved.get("ts") or 0)
-    if saved.get("rates") and t - s_at < TTL_SEC:
+    if saved.get("rates") and 0 <= t - s_at < TTL_SEC:
         _MEM.update(at=s_at, rates=dict(saved["rates"]))
         return {c: Decimal(v) for c, v in saved["rates"].items()}
     if not _disabled() and t - float(_MEM.get("fail_at") or 0) > RETRY_SEC:
@@ -90,7 +90,7 @@ def rates(*, now: Optional[float] = None, get: Optional[Callable] = None) -> Dic
             _MEM.update(at=t, rates=got)
             return {c: Decimal(v) for c, v in got.items()}
         _MEM["fail_at"] = t
-    if saved.get("rates") and t - s_at < MAX_AGE_SEC:              # 새로 못 받았으면 3일 안 표까지만
+    if not fresh_only and saved.get("rates") and 0 <= t - s_at < MAX_AGE_SEC:              # 새로 못 받았으면 3일 안 표까지만
         return {c: Decimal(v) for c, v in saved["rates"].items()}
     return {}
 

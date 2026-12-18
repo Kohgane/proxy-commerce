@@ -44,12 +44,16 @@ def test_whoami_logged_in(client):
     assert data["is_admin"] is True
 
 
-def test_seller_header_logged_out_shows_login_links(client):
+def test_seller_header_logged_out_shows_login_links(client, monkeypatch):
     resp = client.get("/seller/dashboard")
     assert resp.status_code == 200
     html = resp.get_data(as_text=True)
     assert "로그인" in html
-    assert "이메일 로그인" in html
+    header = html.split('<header class="console-topbar">', 1)[1].split("</header>", 1)[0]
+    assert 'href="/auth/login"' in header
+    monkeypatch.setattr("src.auth.views._provider_status", lambda provider: {"is_configured": provider == "google"})
+    login = client.get("/auth/login").get_data(as_text=True)
+    assert 'id="emailLoginForm"' in login and 'href="/auth/google/start' in login
 
 
 def test_seller_header_logged_in_shows_email_and_badge(client):

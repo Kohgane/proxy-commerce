@@ -170,10 +170,10 @@ class ShopifyAdapter(MarketAdapter):
         """
         if not self._orders_configured():
             logger.warning("Shopify 자격증명 미설정 — fetch_orders stub")
-            return []
+            raise RuntimeError("Shopify 주문 조회를 완료하지 못했습니다. 설정과 연결 상태를 확인하세요.") from None
         if _dry_run():
             logger.info("ADAPTER_DRY_RUN=1 — Shopify fetch_orders dry-run")
-            return []
+            raise RuntimeError("Shopify 주문 조회를 완료하지 못했습니다. 설정과 연결 상태를 확인하세요.") from None
 
         search = ""
         if since is not None:
@@ -204,30 +204,36 @@ class ShopifyAdapter(MarketAdapter):
         """
         orders: list = []
         after: Optional[str] = None
+        seen = set()
         try:
             for _ in range(20):  # 최대 1000건 안전 캡
                 resp = self._market().graphql(query, {"q": search or None, "after": after})
                 if not (200 <= resp.status_code < 300):
                     logger.warning("Shopify fetch_orders HTTP %s", resp.status_code)
-                    break
+                    raise ValueError("orders_http_error")
                 body = resp.json() if callable(getattr(resp, "json", None)) else {}
                 if body.get("errors"):
                     logger.warning("Shopify fetch_orders GraphQL 오류: %s", body["errors"])
-                    break
-                conn = ((body.get("data") or {}).get("orders") or {})
+                    raise ValueError("orders_graphql_error")
+                conn = body["data"]["orders"]
+                if not isinstance(conn.get("edges"), list):
+                    raise ValueError("invalid_orders_response")
                 for edge in conn.get("edges") or []:
                     node = edge.get("node") or {}
                     orders.append(self._shopify_order_to_unified(node))
-                page = conn.get("pageInfo") or {}
-                if not page.get("hasNextPage"):
-                    break
+                page = conn["pageInfo"]
+                if type(page.get("hasNextPage")) is not bool:
+                    raise ValueError("invalid_page_info")
+                if not page["hasNextPage"]:
+                    return orders
                 after = page.get("endCursor")
-                if not after:
-                    break
-            return orders
+                if not isinstance(after, str) or not after or after in seen:
+                    raise ValueError("invalid_order_cursor")
+                seen.add(after)
+            raise ValueError("order_page_budget_exhausted")
         except Exception as exc:
-            logger.warning("Shopify fetch_orders 실패: %s", exc)
-            return orders
+            logger.warning("Shopify fetch_orders 실패: %s", type(exc).__name__)
+            raise RuntimeError("Shopify 주문 조회가 완료되지 않아 저장하지 않았습니다.") from None
 
     def fetch_orders_unified(self, since=None, until=None) -> list:
         """OrderSyncService 호환 메서드 — fetch_orders() 위임."""

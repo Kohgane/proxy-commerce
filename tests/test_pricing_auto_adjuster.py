@@ -4,6 +4,9 @@ from decimal import Decimal
 
 
 class _Rule:
+    scope_type = "all"
+    triggers = []
+
     def __init__(self, action_kind: str, action_value: str, floor=None, ceil=None):
         self.rule_id = "r1"
         self.name = "rule"
@@ -17,6 +20,9 @@ class _Store:
     def __init__(self, rules):
         self._rules = rules
 
+    def broken(self):
+        return []
+
     def active_sorted(self):
         return self._rules
 
@@ -26,6 +32,7 @@ def test_auto_adjuster_match_lowest_dry_run(monkeypatch):
     from src.pricing.auto_adjuster import PricingAutoAdjuster
 
     adjuster = PricingAutoAdjuster()
+    monkeypatch.setattr(adjuster, "_get_fx_rates", lambda: {})
     monkeypatch.setattr(adjuster, "_get_catalog_rows", lambda: [{"sku": "SKU-1", "sell_price_krw": 10000, "buy_price": 6000, "buy_currency": "KRW"}])
 
     import src.pricing.rule as rule_mod
@@ -35,7 +42,8 @@ def test_auto_adjuster_match_lowest_dry_run(monkeypatch):
     monkeypatch.setattr(cm_mod.CompetitorMonitor, "get_lowest_price", lambda self, product_id: Decimal("9500"))
 
     res = adjuster.evaluate(dry_run=True)
-    assert res["changed"] == 1
+    assert res["changed"] == 0  # 미리보기는 실제 변경이 아니다.
+    assert res["details"][0]["new"] == 9215
     assert res["details"][0]["auto_applied"] is False
 
 
@@ -45,11 +53,13 @@ def test_auto_adjuster_auto_apply_guard(monkeypatch):
     from src.pricing.auto_adjuster import PricingAutoAdjuster
 
     adjuster = PricingAutoAdjuster()
+    monkeypatch.setattr(adjuster, "_get_fx_rates", lambda: {})
     monkeypatch.setattr(adjuster, "_get_catalog_rows", lambda: [{"sku": "SKU-2", "sell_price_krw": 10000, "buy_price": 6000, "buy_currency": "KRW"}])
 
     import src.pricing.rule as rule_mod
     monkeypatch.setattr(rule_mod, "PricingRuleStore", lambda: _Store([_Rule("add", "300")]))
 
     res = adjuster.evaluate(dry_run=False)
-    assert res["changed"] == 1
-    assert res["applied"] == 1
+    assert res["changed"] == 0  # 미리보기는 실제 변경이 아니다.
+    assert res["applied"] == 0
+    assert res["details"][0]["new"] == 10300

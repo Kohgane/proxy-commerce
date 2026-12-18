@@ -22,8 +22,8 @@ _HEADERS = [
 def _open_ws():
     """price_history 워크시트 열기 (없으면 생성)."""
     try:
-        from src.utils.sheets import open_sheet
-        ws = open_sheet(_WORKSHEET_NAME)
+        from src.utils.sheets import get_worksheet
+        ws = get_worksheet(_WORKSHEET_NAME)
         existing = ws.row_values(1)
         if not existing:
             ws.append_row(_HEADERS)
@@ -156,55 +156,5 @@ class PriceHistoryStore:
         if not item:
             return None
 
-        sku = str(item.get("sku", ""))
-        old_price = int(item.get("old_price_krw", 0))
-        current_price = int(item.get("new_price_krw", 0))
-
-        if not sku or not old_price:
-            return None
-
-        # 마켓별 가격 복원
-        try:
-            from src.pricing.engine import PricingEngine
-            engine = PricingEngine()
-            adapters = engine._get_market_adapters()
-            for name, adapter in adapters.items():
-                try:
-                    adapter.update_price(sku, old_price)
-                except Exception as exc:
-                    logger.warning("롤백 마켓 업데이트 실패 (%s, %s): %s", name, sku, exc)
-        except Exception as exc:
-            logger.warning("롤백 엔진 로드 실패: %s", exc)
-
-        # 롤백 이력 기록
-        new_id = self.append(
-            sku=sku,
-            old_price_krw=current_price,
-            new_price_krw=old_price,
-            rules_applied=["rollback"],
-            applied_by=applied_by,
-        )
-
-        # 원본 항목에 rolled_back 표시
-        self._mark_rolled_back(history_id)
-
-        return self.get_by_id(new_id)
-
-    def _mark_rolled_back(self, history_id: str):
-        """rolled_back 컬럼을 True로 표시."""
-        ws = _open_ws()
-        if ws is None:
-            for row in self._memory:
-                if row.get("id") == history_id:
-                    row["rolled_back"] = "True"
-            return
-        try:
-            rows = ws.get_all_records()
-            headers = ws.row_values(1)
-            rolled_back_col = headers.index("rolled_back") + 1 if "rolled_back" in headers else None
-            for i, row in enumerate(rows):
-                if str(row.get("id", "")) == history_id and rolled_back_col:
-                    ws.update_cell(i + 2, rolled_back_col, "True")
-                    break
-        except Exception as exc:
-            logger.warning("rolled_back 표시 실패: %s", exc)
+        # 이력에는 마켓·계정·실제 반영 증거가 없다. SKU만으로 모든 마켓에 되돌리지 않는다.
+        return {"ok": False, "error": "마켓과 판매 계정을 확인할 수 없어요. 마켓별 값 맞추기 화면에서 확인해 주세요."}

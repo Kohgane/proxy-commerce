@@ -89,6 +89,8 @@ def test_filter_submit_button_hierarchy_is_one():
     weights = {}
     for f in ("collect_history.html", "orders.html", "catalog.html"):
         t = (TPL / f).read_text(encoding="utf-8")
+        # 조회용 GET 폼만 비교한다. 주문 원가 저장 버튼은 별도의 쓰기 작업이다.
+        t = "\n".join(re.findall(r'<form\b[^>]*method="get"[^>]*>.*?</form>', t, re.S | re.I))
         hits = re.findall(r'<button[^>]*type="submit"[^>]*class="([^"]*)"', t)
         hits += re.findall(r'<button[^>]*class="([^"]*)"[^>]*type="submit"', t)
         weights[f] = {"채움" if "btn-primary" in h else "고스트" for h in hits}

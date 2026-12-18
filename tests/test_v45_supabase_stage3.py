@@ -36,6 +36,38 @@ def _order(oid, mp, status, total="10000", items=None):
                         items=items or [])
 
 
+def test_option_discovery_commits_cursor_with_record_and_restarts(adapter):
+    import copy
+    from src.services.coupang_discovery import PostgresDiscovery, discover as parents
+    from src.services.coupang_option_discovery import PostgresOptions, discover
+    from src.services.percenty_takeover import Hold
+    from tests.test_coupang_discovery import Clock
+    from tests.test_coupang_takeover_inventory import Up, page, detail
+    _, pg = adapter
+    clock = Clock()
+    parent_key = 'percenty:discovery:v1:coupang:gogane'
+    option_key = 'percenty:option-discovery:v1:coupang:gogane'
+    with pg.tx() as cur:
+        cur.execute('DELETE FROM app_state WHERE key=%s OR key=%s OR key LIKE %s',
+                    (parent_key, option_key, option_key + ':product:%'))
+    parents(Up([page([1,2])]), PostgresDiscovery('gogane','A1'), clock=clock, sleep=clock.sleep)
+    first = discover(Up([detail()]), PostgresOptions('gogane','A1'), products=1,
+                     clock=clock, sleep=clock.sleep)
+    assert first['processed'] == 1
+    pg.reset_state()
+    # A duplicate result insert must roll back the proposed cursor as well.
+    with pytest.raises(Hold):
+        with PostgresOptions('gogane','A1').locked() as (ids, source, state, seen, save):
+            bad = copy.deepcopy(state); bad.update(cursor=2, status='complete')
+            save(bad, {'seller_product_id':'1'})
+    second_up = Up([detail(2,22)])
+    final = discover(second_up, PostgresOptions('gogane','A1'), clock=clock, sleep=clock.sleep)
+    assert final['identity_scan_complete'] and final['options'] == 2
+    assert len(second_up.calls) == 1 and second_up.calls[0].endswith('/2')
+    with PostgresOptions('gogane','A1').locked() as (_, _, state, seen, _):
+        assert state['cursor'] == 2 and seen == {'11','22'}
+
+
 def test_upsert_dedup_and_persist(adapter):
     a, pg = adapter
     from src.seller_console.orders.models import OrderLineItem
@@ -84,3 +116,37 @@ def test_fallback_contract_source():
     assert "_order_backend()" in src and ".upsert_rows(" in src and ".all_row_dicts()" in src
     sch = Path("src/db/schema_stage3.sql").read_text(encoding="utf-8")
     assert "CREATE TABLE IF NOT EXISTS orders" in sch and "uq_orders_key" in sch
+
+
+def test_sync_preserves_operator_fields_and_owner(adapter):
+    a, pg = adapter
+    a.bulk_upsert([_order('KEEP', 'coupang', 'paid')])
+    with pg.tx() as cur:
+        cur.execute("UPDATE orders SET notes=%s, source_url=%s, pcc=%s, landed_cost_krw=%s, user_id=%s WHERE order_id=%s",
+                    ('[소싱완료] operator note', 'https://example.com/original', 'TEST-PCC', '7000', 'owner-test', 'KEEP'))
+    assert a.bulk_upsert([_order('KEEP', 'coupang', 'shipped', total='12000')]) == 0
+    pg.reset_state()
+    row = a.find_row('KEEP', 'coupang')
+    assert row['status'] == 'paid' and row['total_krw'] == '10000'
+    assert row['notes'] == '[소싱완료] operator note'
+    assert row['source_url'] == 'https://example.com/original'
+    assert row['pcc'] == 'TEST-PCC' and row['landed_cost_krw'] == '7000'
+    assert row['user_id'] == 'owner-test'
+
+
+def test_hold_blocks_stale_writes_until_verified_sync(adapter):
+    a, pg = adapter
+    order = _order("BOX", "coupang", "preparing")
+    assert a.bulk_upsert([order]) == 1
+    assert a.update_cost("BOX", "coupang", "7000", "", viewer=None)
+    assert a.mark_sync_hold(a.find_row("BOX", "coupang"), "split_hold")
+    assert not a.update_tracking("BOX", "coupang", "CJGLS", "123")
+    assert not a.update_status("BOX", "coupang", "paid")
+    assert a.bulk_upsert([order]) == 0
+    order.raw["_release_hold"] = "account_hold"
+    assert a.bulk_upsert([order]) == 0
+    order.raw["_release_hold"] = "split_hold"
+    assert a.bulk_upsert([order]) == 1
+    pg.reset_state()
+    row = a.find_row("BOX", "coupang")
+    assert row["status"] == "preparing" and row["landed_cost_krw"] == "7000"

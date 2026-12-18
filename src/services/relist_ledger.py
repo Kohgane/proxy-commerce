@@ -27,7 +27,7 @@ OWNER_SRC = "오너 입력"
 #: 출처 이름 — 볼트 장부 이름을 화면 말로(모르는 이름은 받은 그대로 40자)
 SRC_KO = {"sourcing_map": "볼트 소싱맵", "sourcing_map_name": "볼트 소싱맵(이름으로 찾음)", "cost_pin": "원가표",
           "catalog": "등록 체인 카탈로그", "coupang_mirror": "쿠팡 미러 장부", "vault_log": "볼트 작업 기록", "owner": OWNER_SRC,
-          "source_live": "소싱처 실측", "name_match": "이름 일치(확인 필요)",
+          "source_live": "소싱처 실측", "ship_live": "운임 실측", "name_match": "이름 일치(확인 필요)",
           # 오너 11-28 감독 3: 브랜드 공식몰에서 **품번이 정확히 하나로 맞은** 상품의 오늘 가격 — 이름 일치와 달리 그 상품이 맞다(실측과 같게 본다)
           "code_match": "품번 일치(공식몰)",
           # 오너 12-01 감독 4: 이름으로 찾은 공식몰 상품의 대표 사진이 우리 대표 사진과 지각 해시로 맞으면 — 그 상품이 맞다(원가 사용)
@@ -130,7 +130,20 @@ def clean_row(raw) -> Optional[Dict]:
             out["cp_sold"] = min(n, 100000)
     except (TypeError, ValueError):
         pass
-    if not any(k in out for k in ("cost", "url", "vault_reason", "cp_sold", "src_state", "title")):     # 번호만 있고 쓸 게 없는 줄
+    # 감독 12-15 14:25 편지 1: 줄별로 잰 해외배송(원) · 어떻게 쟀나 · 화면이 보여 준 수입 비용 예치금(원 — 아마존 미국 화면만). 어림값은 받지 않는다
+    #   (보내는 쪽이 「추정」 줄을 싣지 않는다 — 여기서는 꼴만 본다: 0 이상 · 상한).
+    try:
+        if raw.get("ship_krw") is not None and str(raw.get("ship_krw")).strip() != "":
+            sk = float(raw.get("ship_krw"))
+            if 0 <= sk <= 3_000_000 and str(raw.get("ship_src") or "").strip():
+                out["ship_krw"], out["ship_src"] = round(sk), str(raw.get("ship_src")).strip()[:40]
+                if raw.get("duty_krw") is not None and str(raw.get("duty_krw")).strip() != "":
+                    dk = float(raw.get("duty_krw"))
+                    if 0 <= dk <= 5_000_000:
+                        out["duty_krw"] = round(dk)
+    except (TypeError, ValueError):
+        pass
+    if not any(k in out for k in ("cost", "url", "vault_reason", "cp_sold", "src_state", "title", "ship_krw")):     # 번호만 있고 쓸 게 없는 줄
         return None
     return out
 
@@ -290,6 +303,15 @@ def find(idx: Dict[str, Dict], row: Dict) -> Optional[Dict]:
             if h.get("cost") and _base_src(h.get("src")) not in ("소싱처 실측", "품번 일치", "이름+사진 일치", OWNER_SRC, "이름 일치"):
                 best["prev"] = {"cost": h["cost"], "currency": h.get("currency", ""), "src": h.get("src", ""), "updated": h.get("updated", "")}
                 break
+    # 감독 12-15 14:25 편지 1: 줄별로 잰 해외배송 — 어느 장부 줄에 실려 왔든 가장 최근에 잰 값(날짜 같으면 「운임 실측」 조각)
+    ships = [h for h in hits if h.get("ship_krw") is not None]
+    if ships:
+        sh = max(ships, key=lambda h: (str(h.get("updated") or "")[:10], _base_src(h.get("src")) == "운임 실측"))
+        best["ship_krw"], best["ship_src"], best["ship_at"] = sh["ship_krw"], str(sh.get("ship_src") or ""), str(sh.get("updated") or "")[:10]
+        if sh.get("duty_krw") is not None:
+            best["duty_krw"] = sh["duty_krw"]
+        else:
+            best.pop("duty_krw", None)
     if doubt and not best.get("cost"):
         best["cost_doubt"] = f"원가 의심 — 판매가에서 거꾸로 계산한 원가({doubt[:50]}) · 판정에서 뺌"
     if conflict:

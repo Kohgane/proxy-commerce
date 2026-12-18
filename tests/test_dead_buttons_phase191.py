@@ -123,6 +123,13 @@ class TestPagesUsePcConfirm:
         # pcConfirm(은 허용, 단독 confirm( 호출은 금지.
         leftover = body.replace("pcConfirm(", "")
         assert "confirm(" not in leftover, f"{path}에 네이티브 confirm() 호출이 남아있습니다"
+        if path == "/seller/pricing/fx-impact":
+            assert "/reprice?dry_run=1" in body and "규칙 미리보기" in body
+            assert "dry_run=0" not in body
+            return
+        if path == "/seller/pricing/history":
+            assert "rollback" not in body and "되돌리기" not in body
+            return
         assert "pcConfirm(" in body, f"{path}가 pcConfirm으로 전환되어야 합니다"
 
     @pytest.mark.parametrize("path", CONFIRM_PAGES)

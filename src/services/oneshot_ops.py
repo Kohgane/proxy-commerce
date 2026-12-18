@@ -81,7 +81,7 @@ OPS = ("polish_page", "ocr_recheck", "attn_backfill", "review_status", "prevalid
        "naver_find", "naver_split_ok", "reject_route", "rep_clean", "diag_snapshot", "relist_ledger_load", "url_canon", "rereg_load", "rep_pick",
        "rep_load", "ss_orders_load", "ss_orders_backfill", "cp_sale_load", "daily_note", "sale_auto_run", "sale_auto_cap", "cp_auto_report",
        "sale_fix_revert_one", "cp_auto_run", "cp_auto_cap", "rep_photo_one", "review_seed", "review_check",
-       "review_limits", "review_screens", "review_share_sim",
+       "review_limits", "review_screens", "review_share_sim", "ss_one_fix", "key_expiry_set",
        "photo_check_load")      # 감독 12-05 밤: 처리 갈래(#1104)는 있었는데 이 목록에 빠져 「모르는 작업」으로 버려졌다 — 오후 3의 15줄은 들어간 적이 없다
 
 
@@ -157,6 +157,16 @@ def _run(row: dict) -> Dict:
         from src.services import ss_sale_margin as _sm
         return _sm.start(str(row.get("store") or ""), str(row.get("mode") or "price"), None, "CC 내림 사고 되돌리기(12-03)",
                          revert=True, only=[{"channel_no": str(row.get("channel_no") or "")}])
+    if op == "key_expiry_set":
+        # 오너 브리프 12-16 6: 키 만료일 한 줄(이름 + 날짜 — 키 값은 싣지 않는다) → 헬스체크 「키 만료 임박」
+        from src.services import key_expiry as _ke
+        return _ke.set_expiry(str(row.get("name") or ""), str(row.get("expires") or ""), why=str(row.get("why") or ""), by="ops")
+    if op == "ss_one_fix":
+        # 감독 12-15 밤 ②: 오너가 지목한 한 줄만 — 카테고리 리프 + 「미성년자 구매 가능」 칸(GET 백업 → PUT → GET 확인 · 마켓 전송)
+        from src.services import ss_one_fix as _of
+        _m = row.get("minor")
+        return _of.fix_one(str(row.get("store") or ""), str(row.get("channel_no") or ""), str(row.get("leaf") or ""),
+                           _m if isinstance(_m, bool) else None, str(row.get("origin_no") or ""), str(row.get("why") or ""))
     if op == "rep_photo_one":
         # 12-04 감독 5: 셰고가 대표 사진 바꾸기(원상품 PUT)가 권한 없이 되는지 — 목록 맨 앞 1건만(되돌리기 = 원래 사진)
         from src.services import ss_rep_photo as _rp

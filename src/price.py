@@ -23,6 +23,7 @@
 그 마켓에 등록된다. 짐작한 수수료로 가격을 매기면 **틀린 값으로 파는 것**이고,
 그건 빈칸보다 나쁘다.
 """
+import math
 import os
 from decimal import Decimal
 
@@ -292,7 +293,10 @@ def commission_pct(market):
     env = os.getenv(f"MARKET_COMMISSION_PCT_{key.upper()}")
     if env is not None and str(env).strip() != "":
         try:
-            return Decimal(str(env).strip()), ""
+            pct = Decimal(str(env).strip())
+            if not pct.is_finite() or not 0 <= pct < 100:
+                return None, "판매수수료율은 0% 이상 100% 미만이어야 합니다"
+            return pct, ""
         except Exception:
             return None, f"MARKET_COMMISSION_PCT_{key.upper()} 값을 숫자로 읽지 못했습니다: {env!r}"
     if key in MEASURED_COMMISSION_PCT:
@@ -339,7 +343,7 @@ def landed_cost_krw(buy_price, buy_currency, fx_rates=None, forwarder_fee=None,
     customs_threshold_krw = Decimal(str(customs_threshold_krw))
 
     cost_krw = _to_krw(buy, buy_currency, fx_rates)
-    forwarder_fee_krw = _to_krw(forwarder_fee, 'JPY', fx_rates)
+    forwarder_fee_krw = _to_krw(forwarder_fee, 'JPY', fx_rates) if forwarder_fee else Decimal(0)
 
     if customs_rate is None:
         if cost_krw > customs_threshold_krw:
@@ -349,6 +353,64 @@ def landed_cost_krw(buy_price, buy_currency, fx_rates=None, forwarder_fee=None,
     customs_rate = Decimal(str(customs_rate))
 
     return (cost_krw + forwarder_fee_krw + shipping_fee) * (Decimal('1') + customs_rate)
+
+
+def card_fee_mult() -> Decimal:
+    """해외 카드 결제 수수료 배수 — 오너 정책 파일(볼트 pricing.py `CARD`)과 같은 1.02. `CARD_FEE_MULT` 로만 바꾼다."""
+    try:
+        return Decimal(os.getenv('CARD_FEE_MULT', '1.02'))
+    except Exception:                                              # noqa: BLE001
+        return Decimal('1.02')
+
+
+def loss_raise_margin_pct() -> float:
+    """손해인 줄을 올릴 때의 목표 마진(%) — 오너 12-11 「손해일 때만 27% 값으로」(감독 12-15 14:25 편지 2). `LOSS_RAISE_MARGIN_PCT`."""
+    try:
+        return float(os.getenv('LOSS_RAISE_MARGIN_PCT', '27'))
+    except (TypeError, ValueError):
+        return 27.0
+
+
+def policy_landed_cost_krw(buy_price, buy_currency, ship_krw, duty_krw=None, fx_rates=None):
+    """**오너 정책 식**의 도착원가(KRW) — 줄별로 잰 해외배송이 있을 때만 쓴다(감독 12-15 14:25 편지 1·2).
+
+        원가 × 환율 × 카드(1.02) × 관부가세 + 해외배송(줄별 실측)
+
+    - 관부가세: 화면이 보여 준 수입 비용 예치금(`duty_krw` — 아마존 미국 화면)이 있으면 그 값을 더한다. 없으면 카드 포함 원가가
+      달러 상품 200 USD · 그 밖 150 USD(목록통관·일반통관 기준)를 넘을 때 18%(`POLICY_DUTY_RATE`).
+    - 해외배송을 어림한 값(가게 한 값의 최댓값 · 기본 12,000원 · 20 USD 추정)은 여기에 넣지 않는다 — 못 잰 줄은 부르는 쪽이
+      「운임 미확인」으로 따로 세고 값을 올리지도 내리지도 않는다.
+    마진도 수수료도 국내 택배도 없다(`net_margin_pct` · `policy_sell_price` 가 뺀다 — `landed_cost_krw` 와 같은 자리).
+    """
+    if fx_rates is None:
+        # 판매가 식과 같은 환율(실시간 우선 · 못 받으면 서버 설정값 → 앱 고정값) — 고정값(USD 1,350 · EUR 1,470)만 쓰면 유로 원가가 8% 낮게 잡힌다
+        #   (12-15 실측: 정책 파일 환율 EUR 1,586 로는 손해인 알레시 2줄이 고정값 1,470 으로는 +0.9% 로 보였다)
+        fx_rates = sell_fx_rates()[0]
+    cur = str(buy_currency or '').upper()
+    base = _to_krw(Decimal(str(buy_price)), cur, fx_rates) * card_fee_mult()
+    ship = Decimal(str(ship_krw))
+    if ship < 0:
+        raise ValueError('해외배송은 0 이상이어야 합니다')
+    if duty_krw is not None:
+        duty = Decimal(str(duty_krw))
+    else:
+        limit = Decimal(os.getenv('POLICY_DUTY_USD_LIMIT', '200')) if cur == 'USD' else Decimal(os.getenv('POLICY_DUTY_OTHER_LIMIT', '150'))
+        over = (base / fx_rates['USDKRW']) > limit
+        duty = base * Decimal(os.getenv('POLICY_DUTY_RATE', '0.18')) if over else Decimal('0')
+    return base + duty + ship
+
+
+def policy_sell_price(landed_krw, market, margin_pct, domestic_shipping=None, commission=None):
+    """그 도착원가로 목표 마진이 남는 판매가(KRW) — `calc_sell_price` 와 같은 분모(1 − 수수료 − 마진) · 도착원가만 밖에서 받는다."""
+    if commission is None:
+        commission, why = commission_pct(market)
+        if commission is None:
+            raise PricingError(why)
+    denom = (Decimal('100') - Decimal(str(commission)) - Decimal(str(margin_pct))) / Decimal('100')
+    if denom <= 0:
+        raise PricingError(f"목표 마진율({margin_pct}%)과 판매수수료율({commission}%)의 합이 100% 이상입니다")
+    ship = domestic_shipping_krw(market) if domestic_shipping is None else Decimal(str(domestic_shipping))
+    return round((Decimal(str(landed_krw)) + ship) / denom, 2)
 
 
 def net_margin_pct(sell_price_krw, landed_krw, market, domestic_shipping=None,
@@ -521,3 +583,112 @@ def calc_landed_cost(buy_price, buy_currency, margin_pct, fx_rates=None,
         buy_price, buy_currency, market or reference_market(), margin_pct,
         fx_rates=fx_rates, forwarder_fee=forwarder_fee, shipping_fee=shipping_fee,
         customs_rate=customs_rate, customs_threshold_krw=customs_threshold_krw)
+
+
+def registration_fx_rates(currency, fx_rates=None):
+    """등록 원가에 쓰는 매입 통화와 배대지 엔화만 검증한다. 미리보기 기본값은 전송하지 않는다."""
+    currency = str(currency or "").strip().upper()
+    from .fx.extra import EXTRA, rates as extra_rates
+    if currency not in _FX_KEYS + EXTRA:
+        raise ValueError(f"지원하지 않는 통화: {currency}")
+    info = None
+    if fx_rates is None:
+        fx_rates, info = sell_fx_rates()
+        if not info:
+            raise ValueError("환율 출처를 확인할 수 없어요.")
+        if currency in EXTRA:
+            # 확장 통화는 12시간 갱신 주기를 넘긴 장애용 캐시로 등록하지 않는다.
+            current = extra_rates(fresh_only=True).get(currency)
+            if current is None or current != fx_rates.get(currency + "KRW"):
+                raise ValueError(f"{currency} 최신 환율을 확인할 수 없어요.")
+            info = {**info, currency: {"source": "live"}}
+    rates = {}
+    required = [currency]
+    if Decimal(os.getenv("FORWARDER_FEE_JPY", "300")) != 0 and currency != "JPY":
+        required.append("JPY")
+    for cur in required:
+        key = cur + "KRW"
+        if info is not None and info.get(cur, {}).get("source") not in ("live", "env"):
+            raise ValueError(f"{cur} 환율이 오래됐거나 확인되지 않았어요. 최신 환율을 확인해 주세요.")
+        try:
+            rate = Decimal(str(fx_rates.get(key)))
+        except (ArithmeticError, ValueError, TypeError):
+            raise ValueError(f"{cur} 환율을 확인할 수 없어요.") from None
+        if not rate.is_finite() or rate <= 0:
+            raise ValueError(f"{cur} 환율을 확인할 수 없어요.")
+        rates[key] = rate
+    return rates
+
+
+def send_guard(sell_price_krw, market, *, buy_price=None, buy_currency="", landed_krw=None,
+               shipping_fee=None, min_margin_pct=0, fx_rates=None, commission=None) -> dict:
+    """마켓에 값을 보내기 **직전** 손해 관문 — 값 수정·등록·할인·규칙이 전부 여기를 지난다(오너 12-18 「손해보는건 절대 안돼」).
+
+    원가(`buy_price`+`buy_currency` 또는 이미 낸 `landed_krw`)로 실수령 마진(`net_margin_pct`)을 내고,
+    `min_margin_pct`(기본 0 = 손해만 막음) 미만이면 보낸다고 하지 않는다.
+    **모르면 막는다**: 원가·환율·수수료율 중 하나라도 없으면 `ok=False` — 손해인지 아닌지 말할 수 없는 값은 보내지 않는다.
+
+    반환 `{ok, code, reason, net_pct, net_krw, landed_krw, floor_krw}`.
+    code: ok | bad_price | cost_unknown | fee_unknown | loss | below_min.
+    `floor_krw` = `min_margin_pct`가 남는 가장 낮은 판매가(10원 올림).
+    """
+    out = {"ok": False, "code": "bad_price", "reason": "판매가가 0보다 커야 해요",
+           "net_pct": None, "net_krw": None, "landed_krw": None, "floor_krw": None}
+    try:
+        sell = Decimal(str(sell_price_krw))
+        if not sell.is_finite() or sell <= 0:
+            return out
+    except Exception:                                              # noqa: BLE001
+        return out
+    if landed_krw is None:
+        try:
+            buy = Decimal(str(buy_price))
+            if not buy.is_finite() or buy <= 0 or not str(buy_currency or "").strip():
+                raise ValueError("원가 없음")
+            currency = str(buy_currency).strip().upper()
+            try:
+                rates = registration_fx_rates(currency, fx_rates)
+            except ValueError as exc:
+                out.update(code="cost_unknown", reason=str(exc))
+                return out
+            landed_krw = landed_cost_krw(buy, currency, fx_rates=rates, shipping_fee=shipping_fee)
+        except Exception as exc:                                   # noqa: BLE001
+            why = str(exc) if "지원하지 않는 통화" in str(exc) else "매입가나 통화가 비어 있어요"
+            out.update(code="cost_unknown", reason=f"원가를 몰라 손해인지 확인할 수 없어요 — {why}")
+            return out
+    try:
+        landed = Decimal(str(landed_krw))
+        if not landed.is_finite() or landed <= 0:
+            raise ValueError
+    except Exception:                                              # noqa: BLE001
+        out.update(code="cost_unknown", reason="원가를 몰라 손해인지 확인할 수 없어요")
+        return out
+    out["landed_krw"] = float(landed)
+    if commission is None:
+        commission, why = commission_pct(market)
+        if commission is None:
+            out.update(code="fee_unknown", reason=f"판매수수료를 몰라 손해인지 확인할 수 없어요 — {why}")
+            return out
+    try:
+        commission = Decimal(str(commission))
+        if not commission.is_finite() or not 0 <= commission < 100:
+            raise ValueError
+    except (ArithmeticError, ValueError):
+        out.update(code="fee_unknown", reason="판매수수료율을 확인할 수 없어 보내지 않았어요")
+        return out
+    least = Decimal(str(min_margin_pct or 0))
+    net = net_margin_pct(sell, landed, market, commission=commission)
+    out["net_pct"] = float(round(net, 2))
+    out["net_krw"] = int(round(sell * net / Decimal("100")))
+    try:
+        out["floor_krw"] = math.ceil(policy_sell_price(landed, market, least, commission=commission) / 10) * 10
+    except PricingError:
+        out["floor_krw"] = None
+    tail = f" {out['floor_krw']:,}원부터 가능해요" if out["floor_krw"] else ""
+    if net < 0:
+        out.update(code="loss", reason=f"이 값으로 팔면 {-out['net_krw']:,}원 손해라 보내지 않았어요.{tail}")
+    elif net < least:
+        out.update(code="below_min", reason=f"남는 비율이 {out['net_pct']:g}%로 최소 {float(least):g}%보다 낮아요.{tail}")
+    else:
+        out.update(ok=True, code="ok", reason="")
+    return out

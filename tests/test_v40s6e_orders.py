@@ -50,7 +50,7 @@ def test_bulk_actions_live_in_the_card_footer():
     """일괄 액션은 카드 푸터다(6-c가 세운 자리) — 헤더에 흩어 놓지 않는다."""
     s = _t()
     foot = s.split('<div class="op-card-foot">')[1].split("</div>\n  </section>")[0]
-    for btn in ("bulkTrackingButton", "bulkShipButton", "bulkStatusButton", "export.csv"):
+    for btn in ("bulkTrackingButton", "bulkShipButton", "bulkStatusButton", "seller_console.orders_export_csv"):
         assert btn in foot, f"{btn}이 푸터에 없다"
 
 

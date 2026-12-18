@@ -176,7 +176,7 @@ def test_cp_go_one_skips_other_hand_and_revert_reads_back():
     r = CP._go_one(up, {"vid": "1", "sale": 1000, "fit": 1100})
     assert r["skipped"] and "다른 손" in r["raw"] and up.puts == []
     up = Up(1100)
-    r = CP._revert_one(up, {"vid": "1", "before": 1000})
+    r = CP._revert_one(up, {"vid": "1", "before": 1000, "after": 1100})
     assert r["ok"] and r["after"] == 1000
 
 

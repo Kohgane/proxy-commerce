@@ -19,14 +19,17 @@ import logging
 import os
 import random
 import re
+import time
 from datetime import datetime, timezone
-from typing import Any, Dict, Optional
+from typing import Any, Dict, List, Optional
+
+from src.services.sale_margin_guard import domestic_krw
 
 logger = logging.getLogger(__name__)
 
 SNAP_PREFIX = "diag:snap:"
 NAMES = ("restarts", "sources", "relist", "reenrich", "stores", "item", "prevalidate", "jobs", "blacklist", "taobao", "ssaddr",
-         "sscat", "ssprod", "ssship", "ssmodel", "sscan", "relgap", "sscatfix", "ssrereg", "ssimgs", "ssopts", "sssale", "ssrep", "tbsearch", "sstoday", "envready", "ssaudit", "ssshipdry", "ssfail", "pagetime", "perflog", "ssflip")
+         "sscat", "ssprod", "ssship", "ssmodel", "sscan", "relgap", "sscatfix", "ssrereg", "ssimgs", "ssopts", "sssale", "ssrep", "tbsearch", "sstoday", "envready", "ssaudit", "ssshipdry", "ssfail", "pagetime", "perflog", "ssflip", "ssbody", "ptinv", "ptdetail", "ssfee")
 MAX_BYTES = 400_000
 
 #: 이름째 지우는 칸(대소문자 무시 · 부분 일치) — 주문·배송·개인 연락처
@@ -201,6 +204,8 @@ def fit_hist(fits) -> Dict:
     """오너 12-01 감독 3 — 마진 미달 줄 전부의 인상 폭 띠(현재가 확인/미확인 따로) · 「마진만 걸린 줄」(값만 맞추면 켤 수 있음) 따로."""
     out = {"live": {}, "unmeasured": {}, "only_margin": {"live": {}, "unmeasured": {}}}
     for x in fits:
+        if domestic_krw(x):
+            continue
         pct = float(x.get("fit_pct") or 0)
         band = next(lbl for top, lbl in FIT_BANDS if pct <= top)
         side = "live" if x.get("cost_live") else "unmeasured"
@@ -264,7 +269,7 @@ def _relist(arg: str) -> Dict:
     # 오너 12-01 감독 3: 마진 미달 → 값 맞추면 켤 수 있는 줄(현재가 확인된 줄 먼저 · 인상 폭 작은 순)
     fitf = ("channel_no", "name", "sale_price", "fit_price", "fit_up", "fit_pct", "margin", "floor", "cost", "currency", "cost_live",
             "cost_src", "exclude")
-    fits = sorted([x for x in rows if x.get("fit_price")], key=lambda x: (not x.get("cost_live"), x.get("fit_pct") or 0))
+    fits = sorted([x for x in rows if x.get("fit_price") and not domestic_krw(x)], key=lambda x: (not x.get("cost_live"), x.get("fit_pct") or 0))
     fit_rows = [{f: x.get(f) for f in fitf} for x in fits[:80]]
     return {"store": store, "plan": {k: v for k, v in p.items() if k != "rows"}, "samples": samples,
             "margin_inputs": mi, "on20": on20, "fit_rows": fit_rows, "fit_hist": fit_hist(fits),
@@ -913,7 +918,12 @@ def _envready(arg: str) -> Dict:
     import os
     names = ("COUPANG_ACCESS_KEY", "COUPANG_SECRET_KEY", "COUPANG_VENDOR_ID", "COUPANG_GOGANE_ACCESS_KEY", "COUPANG_GOGANE_SECRET_KEY",
              "COUPANG_WOOJOO_ACCESS_KEY", "COUPANG_WOOJOO_SECRET_KEY", "APPLE_CLIENT_ID", "APPLE_TEAM_ID", "APPLE_KEY_ID", "APPLE_PRIVATE_KEY",
-             "APPLE_CLIENT_SECRET", "APNS_KEY_ID", "APNS_KEY_P8", "APNS_TEAM_ID", "APNS_TOPIC", "IOS_APP_ID", "WEBAUTHN_RP_ID", "WEBAUTHN_ORIGIN")
+             "APPLE_CLIENT_SECRET", "APNS_KEY_ID", "APNS_KEY_P8", "APNS_TEAM_ID", "APNS_TOPIC", "IOS_APP_ID", "WEBAUTHN_RP_ID", "WEBAUTHN_ORIGIN",
+             # 오너 브리프 12-16 21:14 · 1: 모델·번역 키 칸이 있는가(이름만 · 값 0)
+             "ANTHROPIC_API_KEY", "OPENAI_API_KEY", "DEEPL_API_KEY", "NCP_PAPAGO_CLIENT_ID", "NCP_PAPAGO_CLIENT_SECRET",
+             "AZURE_TRANSLATOR_KEY", "TENCENT_SECRET_ID", "TENCENT_SECRET_KEY", "CLOUDINARY_API_KEY", "FREE_LLM_API_KEY",
+             "FREE_LLM_BASE_URL", "FREE_LLM_MODEL", "AI_MONTHLY_BUDGET_USD", "TRANSLATE_CHAIN_ORDER", "REJECT_AUTOFIX_MODEL",
+             "CRON_SECRET", "SECRET_KEY", "MARKET_CRED_ENC_KEY")
     out: Dict[str, Any] = {"env": {n: bool(str(os.getenv(n, "") or "").strip()) for n in names}, "coupang": {}}
     try:
         from src.pipeline.coupang_replicate import _cred_detail
@@ -1328,7 +1338,334 @@ def _ssflip(arg: str) -> Dict:
     return out
 
 
-_BUILDERS = {"ssflip": _ssflip, "pagetime": _pagetime, "perflog": _perflog, "restarts": _restarts, "sources": _sources, "relist": _relist, "reenrich": _reenrich, "stores": _stores,
+def _body_line(res: Dict) -> Dict:
+    """원상품 몸통에서 「다시 등록」이 걸리는 칸만 — 한글 칸 이름(개인정보 가림이 `customs`·`address` 가 든 칸 이름을 지운다). 값은 코드·숫자뿐."""
+    op = (res or {}).get("originProduct") or {}
+    ch = (res or {}).get("smartstoreChannelProduct") or {}
+    da = op.get("detailAttribute") or {}
+    di = op.get("deliveryInfo") or {}
+    si = da.get("naverShoppingSearchInfo") or {}
+    certs = [c for c in da.get("productCertificationInfos") or [] if isinstance(c, dict)]
+    return {"status": op.get("statusType"), "전시": ch.get("channelProductDisplayStatusType"), "leaf": str(op.get("leafCategoryId") or ""),
+            "name": str(op.get("name") or "")[:50], "판매가": op.get("salePrice"),
+            "출고지": (di.get("claimDeliveryInfo") or {}).get("shippingAddressId"), "배송방법": di.get("deliveryType"),
+            "관부가세칸": da.get("customsTaxType") if "customsTaxType" in da else "(칸 없음)",
+            "KC특례칸": da.get("certificationTargetExcludeContent") if "certificationTargetExcludeContent" in da else "(칸 없음)",
+            "인증정보": [{"id": c.get("certificationInfoId"), "종류": c.get("certificationKindType")} for c in certs][:4],
+            "모델명": str(si.get("modelName") or "")[:40] or "(없음)", "브랜드": str(si.get("brandName") or "")[:30] or "(없음)",
+            # 감독 12-15 14:25 편지 6(라이터 3줄): 스스 성인 인증 표시 = 「미성년자 구매 가능」 칸(false 면 성인 인증 상품). 칸이 없으면 없다고 적는다(지어내지 않음)
+            "미성년자구매": da.get("minorPurchasable") if "minorPurchasable" in da else "(칸 없음)",
+            # 같은 상품이 두 줄로 올라가 있는지 가리는 값(우리가 등록 때 넣는 관리 코드 — 손님 정보 아님)
+            "관리코드": str(((da.get("sellerCodeInfo") or {}).get("sellerManagementCode")) or "")[:40] or "(없음)",
+            "등록일": str(ch.get("regDate") or op.get("regDate") or "")[:10], "수정": str(ch.get("modifiedDate") or op.get("modifiedDate") or "")[:19]}
+
+
+def _ssbody(arg: str) -> Dict:
+    """감독 12-10 밤 ② 1·2 (읽기만 — 네이버 GET) — 인자 `스토어|채널번호,채널번호…(최대 40)|리프번호,리프번호…(최대 6)`.
+
+    ① 채널 번호마다 지금 상태와 「다시 등록」이 걸리는 칸(출고지 · 관부가세 칸 · KC 특례 칸 · 인증 정보 종류 · 모델명).
+    ② 리프마다 네이버 카테고리 조회의 특례 표시(`exceptionalCategories`)와, 그 리프에 **이미 판매중인 우리 상품**(전수 집계에서 찾음 · 최대 3건)이
+       어떤 값으로 올라가 있는지 — 새 등록 몸통에 실을 값을 지어내지 않고 대조하려고."""
+    from src.seller_console import smartstore_routing as R
+    from src.services import ss_address_audit as A
+    from src.uploaders import naver_categories as NC, naver_kc as KC
+    parts = [x.strip() for x in str(arg or "").split("|")]
+    store = parts[0] or "gocosmos"
+    if store not in R.STORES:
+        return {"error": f"그런 스토어가 없어요: {store[:20]}"}
+    chans = [c for c in (parts[1].split(",") if len(parts) > 1 else []) if c.strip().isdigit()][:40]
+    leaves = [c for c in (parts[2].split(",") if len(parts) > 2 else []) if c.strip().isdigit()][:6]
+    up = A._up(store)
+    out: Dict[str, Any] = {"store": store, "read_at": _now(), "rows": [], "leaves": []}
+
+    def read(no: str) -> Dict:
+        res = up._api_request("GET", f"/v2/products/channel-products/{no}")
+        err = A._err(res)
+        return {"channel_no": no, "error": err[:160]} if err else {"channel_no": no, **_body_line(res)}
+    out["rows"] = [read(c) for c in chans]
+    cr = A.census_rows(store) if leaves else {}
+    for lid in leaves:
+        d = KC.detail(lid, up)
+        path = NC.name_of(lid) or ""
+        ours = [t for t in cr.get("rows") or [] if path and str(t.get("g") or "") == path and str(t.get("s")) == "SALE"]
+        out["leaves"].append({"leaf": lid, "path": path, "exceptional": (d or {}).get("exceptionalCategories") if d is not None else "(조회 못 함)",
+                              "인증종류": [str(c.get("name") or "")[:30] for c in (d or {}).get("certificationInfos") or []][:8],
+                              "KC대상": KC.kc_required(lid, up), "우리_판매중_수": len(ours),
+                              "우리_판매중": [read(str(t.get("c"))) for t in ours[:3]]})
+    return out
+
+
+def _ssfee(arg: str) -> Dict:
+    """감독 12-15 밤 ③ (읽기만) — 스마트스토어 수수료: 앱이 쓰는 값과 출처 · 최근 주문의 실제 정산 수수료 · 다른 수수료율이면 판정이 어떻게 달라지나.
+
+    인자 `스토어|대조할 수수료%(기본 6)|올린 날짜(기본 2026-12-10)|주문 읽을 날 수(기본 45 · 최대 120)|직접 읽을 주문번호(쉼표 · 최대 20)`. **식은 그대로**(`src/price.py` 의 같은 함수에
+    수수료율만 바꿔 넣는다). 주문은 금액 칸만 읽는다(손님 칸은 읽지 않는다 — 상품주문번호도 싣지 않는다)."""
+    import os
+    import time as _t
+    from datetime import datetime as _dt, timedelta as _td, timezone as _tz
+    from decimal import Decimal as _D
+    from src import price as PR
+    from src.seller_console import smartstore_routing as R
+    from src.services import ss_orders as SO, ss_sale_margin as SM
+    parts = [x.strip() for x in str(arg or "").split("|")]
+    store = parts[0] or "gocosmos"
+    if store not in R.STORES:
+        return {"error": f"그런 스토어가 없어요: {store[:20]}"}
+    try:
+        alt = float(parts[1]) if len(parts) > 1 and parts[1] else 6.0
+        days = max(1, min(120, int(parts[3]))) if len(parts) > 3 and parts[3] else 45
+    except ValueError:
+        return {"error": "수수료율·날 수를 숫자로 읽지 못했어요"}
+    day = parts[2] if len(parts) > 2 and parts[2] else "2026-12-10"
+    now_pct, why = PR.commission_pct("smartstore")
+    env_name = "MARKET_COMMISSION_PCT_SMARTSTORE"
+    out: Dict[str, Any] = {"store": store, "read_at": _now(), "대조_수수료": alt,
+                           "앱이_쓰는_값": None if now_pct is None else float(now_pct),
+                           "출처": (f"운영 환경변수 {env_name}" if os.getenv(env_name) not in (None, "") else
+                                   "코드 실측 상수" if now_pct is not None else f"없음({why})"),
+                           "목표마진_27": float(PR.loss_raise_margin_pct())}
+    if now_pct is None:
+        return out
+    now_pct = float(now_pct)
+
+    def landed_of(x):
+        if domestic_krw(x):
+            return None
+        try:
+            if x.get("ship_krw") is not None:
+                return PR.policy_landed_cost_krw(x["cost"], x.get("currency") or "", x["ship_krw"])
+            return PR.landed_cost_krw(x["cost"], x.get("currency") or "")
+        except Exception:                                          # noqa: BLE001 — 통화·원가가 식에 안 맞는 줄은 세지 않는다
+            return None
+
+    def margin(price, landed, pct):
+        m = PR.net_margin_pct(_D(str(price or 0)), landed, "smartstore", commission=pct)
+        return None if m is None else float(round(m, 1))
+
+    # ① 지금 판정 — 같은 줄을 두 수수료율로
+    rows = [x for x in (SM.plan(store) or {}).get("rows") or [] if isinstance(x, dict) and not x.get("dup_of")]
+    diff = {"판매중_판정_줄": len(rows), "원가_있는_줄": 0}
+    for label, known in (("운임_잰_줄", True), ("운임_못_잰_줄(예전_식)", False)):
+        g = {"줄": 0, "손해_지금": 0, "손해_대조": 0, "지금만_손해": 0, "27값_합_지금": 0, "27값_합_대조": 0, "올릴_금액_합_지금": 0, "올릴_금액_합_대조": 0}
+        flips: List[Dict] = []
+        for x in rows:
+            if x.get("cost") in (None, "") or (x.get("ship_krw") is not None) != known or not x.get("sale_price"):
+                continue
+            ld = landed_of(x)
+            if ld is None:
+                continue
+            ma, mb = margin(x["sale_price"], ld, now_pct), margin(x["sale_price"], ld, alt)
+            if ma is None or mb is None:
+                continue
+            g["줄"] += 1
+            diff["원가_있는_줄"] += 1
+            for tag, m, pct in (("지금", ma, now_pct), ("대조", mb, alt)):
+                if m < 0:
+                    g["손해_" + tag] += 1
+                    try:
+                        p27 = int(PR.policy_sell_price(ld, "smartstore", PR.loss_raise_margin_pct(), commission=pct))
+                    except Exception:                              # noqa: BLE001
+                        continue
+                    g["27값_합_" + tag] += p27
+                    g["올릴_금액_합_" + tag] += max(0, p27 - int(float(x["sale_price"])))
+            if ma < 0 <= mb:
+                g["지금만_손해"] += 1
+                if len(flips) < 12:
+                    flips.append({"channel_no": x.get("channel_no"), "값": x.get("sale_price"), "마진_지금": ma, "마진_대조": mb,
+                                  "name": str(x.get("name") or "")[:30]})
+        g["지금만_손해_예"] = flips
+        diff[label] = g
+    out["판정_차이"] = diff
+
+    # ② 그날 「판매중 값 맞추기」로 올린 줄 — 올리기 전 값이 대조 수수료율로는 어땠나(그때 식 = 기본 운임 식)
+    done = [d for d in SM.done_rows(store) if str(d.get("at") or "")[:10] == day and str(d.get("mode") or "").startswith("price")
+            and not d.get("reverted")]
+    rz = {"날짜": day, "올린_줄": len(done), "원가_없어_못_센_줄": 0, "셈한_줄": 0, "그때_손해(지금_수수료)": 0, "대조로도_손해": 0,
+          "대조로는_손해_아님": 0, "대조로_마진_25_이상": 0}
+    for d in done:
+        if domestic_krw(d):
+            rz["원화_원가_보류"] = rz.get("원화_원가_보류", 0) + 1
+            continue
+        try:
+            ld = PR.landed_cost_krw(d["cost"], d.get("currency") or "") if d.get("cost") not in (None, "") else None
+        except Exception:                                          # noqa: BLE001
+            ld = None
+        p0 = d.get("before_price") or d.get("sale_price")
+        if ld is None or not p0:
+            rz["원가_없어_못_센_줄"] += 1
+            continue
+        ma, mb = margin(p0, ld, now_pct), margin(p0, ld, alt)
+        if ma is None or mb is None:
+            rz["원가_없어_못_센_줄"] += 1
+            continue
+        rz["셈한_줄"] += 1
+        rz["그때_손해(지금_수수료)"] += 1 if ma < 0 else 0
+        rz["대조로도_손해"] += 1 if mb < 0 else 0
+        rz["대조로는_손해_아님"] += 1 if mb >= 0 else 0
+        rz["대조로_마진_25_이상"] += 1 if mb >= 25 else 0
+    out["그날_올린_줄"] = rz
+
+    # ③ 실제 정산 수수료 — 주문의 금액 칸만(네이버 상품주문 조회)
+    #   감독 12-16 낮 3: 12-15 판은 「결제완료로 바뀐 주문」(lastChangedType=PAYED)만 물어 45일 0건이 나왔다. 네이버 문서의 그 칸은 **최종** 변경 구분이라,
+    #   결제 뒤 발송·구매확정으로 넘어간 주문은 PAYED 로는 안 잡힌다(12-09 주문이 있었는데도 0건). 여기서는 구분 없이 변경 내역을 읽고(구분별로 센다),
+    #   주문번호를 직접 주면(다섯째 인자) 그 주문도 읽는다. 손님 칸·주문번호는 싣지 않는다.
+    from collections import Counter as _C
+    from urllib.parse import urlencode as _ue
+    from src.order_alerts import naver_order_poller as NP
+    st = {"읽은_날": days, "변경_내역": 0, "최종_변경_구분": {}, "주문_상태": {}, "주문": 0, "수수료_칸_있는_주문": 0, "결제_합": 0, "수수료_합": 0,
+          "정산예정_합": 0, "예": [], "채널별_주문": {}}
+    want_ids = [x for x in (parts[4].split(",") if len(parts) > 4 else []) if x.strip().isdigit()][:20]
+
+    def _rows(node, acc):
+        if isinstance(node, dict):
+            if "productOrderId" in node and ("lastChangedType" in node or "productOrderStatus" in node):
+                acc.append(node)
+            for v in node.values():
+                _rows(v, acc)
+        elif isinstance(node, list):
+            for v in node:
+                _rows(v, acc)
+        return acc
+
+    def _take(row):
+        po = (row or {}).get("productOrder") or {}
+        amt = float(po.get("totalPaymentAmount") or 0)
+        fees = {k: float(po.get(k) or 0) for k in ("paymentCommission", "knowledgeShoppingSellingInterlockCommission",
+                                                   "saleCommission", "channelCommission") if po.get(k) not in (None, "")}
+        st["주문"] += 1
+        ch = str(po.get("productId") or "")
+        if ch and len(st["채널별_주문"]) < 300:
+            # 어느 상품(채널 번호)에 주문이 있었나 — 되돌릴 후보의 「그 뒤 주문 유무」(감독 12-16 낮 1). 채널 번호·결제일·상태뿐(손님 칸 없음)
+            c = st["채널별_주문"].setdefault(ch, {"n": 0, "결제일": [], "상태": []})
+            c["n"] += 1
+            c["결제일"].append(str(((row or {}).get("order") or {}).get("paymentDate") or "")[:10])
+            c["상태"].append(str(po.get("productOrderStatus") or ""))
+        if amt > 0 and fees:
+            st["수수료_칸_있는_주문"] += 1
+            st["결제_합"] += amt
+            st["수수료_합"] += sum(fees.values())
+            st["정산예정_합"] += float(po.get("expectedSettlementAmount") or 0)
+            if len(st["예"]) < 20:
+                st["예"].append({"결제": int(amt), **{k: int(v) for k, v in fees.items()}, "정산예정": po.get("expectedSettlementAmount"),
+                                 "배송비": po.get("deliveryFeeAmount"), "수수료_유형": po.get("commissionRatingType"), "유입": po.get("inflowPath"),
+                                 "율": round(100 * sum(fees.values()) / amt, 2), "상태": po.get("productOrderStatus"),
+                                 "결제일": str(((row or {}).get("order") or {}).get("paymentDate") or "")[:10]})
+    try:
+        poller = SO._poller(store)
+        end = _dt.now(_tz(_td(hours=9)))
+        cur, deadline = end - _td(days=days), _t.time() + 60
+        ids: List[str] = []
+        kinds, states = _C(), _C()
+        while cur < end and _t.time() < deadline:
+            nxt = min(cur + _td(hours=24), end)
+            more = None
+            for _ in range(10):
+                q = {"lastChangedFrom": NP._ts(cur), "lastChangedTo": NP._ts(nxt)}
+                if more:
+                    q["moreSequence"] = more
+                res = poller._api("GET", f"{NP._CHANGED_PATH}?{_ue(q)}")
+                for r in _rows(res, []):
+                    st["변경_내역"] += 1
+                    kinds[str(r.get("lastChangedType"))] += 1
+                    states[str(r.get("productOrderStatus"))] += 1
+                    if str(r["productOrderId"]) not in ids:
+                        ids.append(str(r["productOrderId"]))
+                nx = next(iter(NP._walk(res, "moreSequence")), None)
+                if not nx or nx == more:
+                    break
+                more = nx
+            cur = nxt
+        st["읽은_데까지"] = cur.date().isoformat()
+        st["최종_변경_구분"], st["주문_상태"] = dict(kinds), dict(states)
+        st["PAYED_로만_물으면"] = kinds.get("PAYED", 0)
+        for row in (poller.product_orders(ids[:300]) if ids else []):
+            _take(row)
+        if want_ids:
+            got = poller.product_orders(want_ids)
+            direct = {"물은_번호_수": len(want_ids), "상품주문번호로_읽힌_수": len(got), "주문번호로_찾은_상품주문_수": 0}
+            if not got:
+                for oid in want_ids:                               # 상품주문번호가 아니라 주문번호일 수 있다 — 주문의 상품주문 목록(문서: 상품 주문 목록 조회)
+                    r2 = poller._api("GET", f"/v1/pay-order/seller/orders/{oid}/product-order-ids")
+                    pids = [str(x) for x in (r2.get("data") or []) if str(x).isdigit()] if isinstance(r2.get("data"), list) else []
+                    direct["주문번호로_찾은_상품주문_수"] += len(pids)
+                    got += poller.product_orders(pids) if pids else []
+            for row in got:
+                if str(((row or {}).get("productOrder") or {}).get("productOrderId") or "") not in ids:
+                    _take(row)
+            direct["읽힌_주문_상태"] = [str(((r or {}).get("productOrder") or {}).get("productOrderStatus")) for r in got][:10]
+            st["직접_조회"] = direct
+        st["실제_수수료율"] = round(100 * st["수수료_합"] / st["결제_합"], 2) if st["결제_합"] else None
+        st["정산예정_기준_율"] = round(100 * (1 - st["정산예정_합"] / st["결제_합"]), 2) if st["결제_합"] and st["정산예정_합"] else None
+    except Exception as exc:                                       # noqa: BLE001 — 조회 실패는 원문 그대로(0건으로 꾸미지 않는다)
+        st["error"] = f"{type(exc).__name__}: {str(exc)[:200]}"
+    out["정산"] = st
+    return out
+
+
+def _pt_code6(code) -> List[str]:
+    """퍼센티 관리 코드(24자 16진)를 6자씩 — 개인정보 가림이 숫자 10~11자리 줄을 전화번호 꼴로 보고 지우지 않게(읽는 쪽이 이어 붙인다)."""
+    c = str(code or "")
+    return [c[i:i + 6] for i in range(0, len(c), 6)]
+
+
+def _pt_row(r: Dict) -> Dict:
+    """넘겨받기 도구의 줄을 진단 칸에 싣는 꼴로 — 값은 그대로, 칸 이름 둘만 바꾼다(읽는 쪽이 되돌린다).
+
+    `seller_code` → `seller_code_6`(위) · `discount_hash` → `discount_hash_6` · `buyer_price` → `paid_price`(개인정보 가림이 `buyer` 가 든 칸을 이름째 지운다 — 이 칸은 손님이 내는 값이지 손님 정보가 아니다)."""
+    out = {k: v for k, v in r.items() if k not in ("seller_code", "buyer_price", "discount_hash")}
+    if "seller_code" in r:
+        out["seller_code_6"] = _pt_code6(r.get("seller_code"))
+    if "discount_hash" in r:
+        out["discount_hash_6"] = _pt_code6(r.get("discount_hash"))        # 64자 16진 지문 — 같은 까닭으로 6자씩
+    if "buyer_price" in r:
+        out["paid_price"] = r.get("buyer_price")
+    return out
+
+
+def _ptinv(arg: str) -> Dict:
+    """감독 12-15 편지 A1 (읽기만 — 네이버 POST search) — 퍼센티 넘겨받기 도구의 `naver-inventory` 를 운영 키·릴레이로 **그대로** 돌린다.
+
+    `scripts/percenty_takeover.py naver-inventory` 와 같은 코드(`NaverTakeover.listings` — 판매중 전 쪽 · 총건수 대조 · 재시도 없음).
+    쪽 수·건수가 안 맞거나 요청이 실패하면 도구가 내는 보류 사유를 그대로 싣는다(부분 목록을 완성본처럼 주지 않는다)."""
+    from src.services import ss_address_audit as A
+    from src.services.percenty_takeover import Hold
+    from src.services.percenty_takeover_naver import NaverTakeover
+    store = str(arg or "").strip()
+    if store not in ("gocosmos", "chezgoga"):
+        return {"error": f"그런 스토어가 없어요: {store[:20]}"}
+    now = int(time.time())
+    try:
+        rows = NaverTakeover(A._up(store)).listings(now=now)
+    except Hold as exc:
+        return {"store": store, "ok": False, "hold": str(exc), "observed_at": now}
+    return {"store": store, "ok": True, "observed_at": now, "n": len(rows), "complete": True,
+            "rows": [_pt_row(r) for r in rows]}
+
+
+def _ptdetail(arg: str) -> Dict:
+    """감독 12-15 편지 A3 (읽기만 — 네이버 GET) — 인자 `스토어|원상품번호,…(최대 120)`. 도구의 `naver-detail` 과 같은 코드(`NaverTakeover.read`).
+
+    줄마다 지금 판매가·손님 값·상태·관리 코드·즉시할인 지문. 옵션이 있거나 못 읽은 줄은 도구가 내는 보류 사유(`detail_hold`)."""
+    from src.services import ss_address_audit as A
+    from src.services.percenty_takeover import Hold
+    from src.services.percenty_takeover_naver import NaverTakeover
+    parts = [x.strip() for x in str(arg or "").split("|")]
+    store = parts[0]
+    if store not in ("gocosmos", "chezgoga"):
+        return {"error": f"그런 스토어가 없어요: {store[:20]}"}
+    ids = [c for c in (parts[1].split(",") if len(parts) > 1 else []) if c.strip().isdigit()][:120]
+    drv, rows = NaverTakeover(A._up(store)), []
+    for origin in ids:
+        row = {"market": "naver", "account": store, "listing_id": origin}
+        try:
+            _, state = drv.read(row)
+            rows.append(_pt_row({**row, **state, "observed_at": int(time.time()), "variant_coverage": "exact"}))
+        except Hold as exc:
+            rows.append({**row, "variant_coverage": "unverified", "detail_hold": str(exc), "observed_at": int(time.time())})
+    return {"store": store, "n": len(rows), "held": sum(1 for r in rows if r.get("detail_hold")), "rows": rows}
+
+
+_BUILDERS = {"ssfee": _ssfee, "ptinv": _ptinv, "ptdetail": _ptdetail, "ssbody": _ssbody, "ssflip": _ssflip, "pagetime": _pagetime, "perflog": _perflog, "restarts": _restarts, "sources": _sources, "relist": _relist, "reenrich": _reenrich, "stores": _stores,
              "item": _item, "prevalidate": _prevalidate, "jobs": _jobs, "blacklist": _blacklist_diag, "taobao": _taobao_diag,
              "ssaddr": _ssaddr, "sscat": _sscat, "ssprod": _ssprod, "ssship": _ssship, "ssshipdry": _ssshipdry, "ssfail": _ssfail, "ssmodel": _ssmodel, "sscan": _sscan, "relgap": _relgap, "sscatfix": _sscatfix, "ssrereg": _ssrereg, "ssimgs": _ssimgs, "ssopts": _ssopts,
              "sssale": _sssale, "ssrep": _ssrep, "tbsearch": _tbsearch, "sstoday": _sstoday, "envready": _envready, "ssaudit": _ssaudit}

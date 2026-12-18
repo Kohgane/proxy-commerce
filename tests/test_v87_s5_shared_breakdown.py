@@ -145,7 +145,8 @@ def test_dashboard_shell_logo_links_landing(client):
 def test_seller_shell_logo_links_landing():
     assert re.search(r'<a href="/"[^>]*class="[^"]*console-brand', SELLER_BASE), \
         "셀러 콘솔 사이드바 로고가 랜딩 링크가 아니다"
-    assert re.search(r'<a href="/"[^>]*class="[^"]*console-topbar-brand', SELLER_BASE), \
+    mobile = Path("src/seller_console/templates/partials/m_shell.html").read_text(encoding="utf-8")
+    assert re.search(r'<a href="/"[^>]*class="kgp-mtop-mark"[^>]*aria-label=', mobile), \
         "셀러 콘솔 탑바 로고가 랜딩 링크가 아니다"
     assert not re.search(r'<a href="/seller/"[^>]*class="[^"]*console-(topbar-)?brand', SELLER_BASE), \
         "셀러 셸 로고가 콘솔 홈으로 되돌아갔다"

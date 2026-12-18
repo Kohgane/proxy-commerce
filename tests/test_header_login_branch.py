@@ -27,6 +27,10 @@ def test_header_branch_logged_out_shows_guest_actions(client, path):
         # v35: 랜딩은 공통 topnav 대신 자체 헤더(통합 로그인 + 무료 시작 CTA)
         assert 'href="/auth/login"' in html and "로그인" in html
         assert "/seller/start" in html
+    elif path.startswith("/seller/"):
+        header = html.split('<header class="console-topbar">', 1)[1].split("</header>", 1)[0]
+        assert 'href="/auth/login"' in header and "로그인" in header
+        assert "/auth/logout" not in html
     else:
         assert "OAuth 로그인" in html
         assert "이메일 로그인" in html

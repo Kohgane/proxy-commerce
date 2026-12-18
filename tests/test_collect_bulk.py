@@ -113,7 +113,7 @@ def test_bulk_upload_dispatches_per_item(client):
     disp.dispatch.return_value = dr
     item = {"title": "샘플", "extra_json": '{"title":"샘플","sell_price_krw":19900}'}
     with patch("src.seller_console.views._get_upload_dispatcher", return_value=disp), \
-         patch("src.seller_console.collect_history_store.get", return_value=item):
+         patch("src.seller_console.collect_history_store.get", side_effect=lambda i, **k: dict(item, id=i)):
         resp = client.post("/seller/collect/bulk-upload", json={
             "item_ids": ["id1", "id2"], "markets": ["shopify", "coupang"], "target_margin_pct": 25})
     data = resp.get_json()
@@ -133,8 +133,8 @@ def test_bulk_upload_missing_item_isolated(client):
     dr.to_dict.return_value = {"succeeded": 1}
     disp.dispatch.return_value = dr
 
-    def _get(item_id, seller_id=None):
-        return None if item_id == "missing" else {"title": "ok", "extra_json": "{}"}
+    def _get(item_id, seller_id=None, seller_ids=None):   # 낱개 등록과 같은 조회(`_get_owned_item` — 계정 별칭까지)
+        return None if item_id == "missing" else {"id": item_id, "title": "ok", "extra_json": "{}"}
     with patch("src.seller_console.views._get_upload_dispatcher", return_value=disp), \
          patch("src.seller_console.collect_history_store.get", side_effect=_get):
         resp = client.post("/seller/collect/bulk-upload", json={

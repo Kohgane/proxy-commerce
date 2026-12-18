@@ -2,7 +2,8 @@
 {% block title %}마진 계산기{% endblock %}
 
 {% block content %}
-<h4 class="fw-bold mb-4"><i class="bi bi-cash-coin"></i> 마진 계산기</h4>
+<h1 class="h4 fw-bold">마진 계산기</h1>
+<p class="text-muted mb-4">마켓별 수수료를 반영해 목표 마진에 맞는 판매가를 비교합니다. 계산해도 실제 판매가는 바뀌지 않습니다.</p>
 
 <div class="row g-4">
   <!-- 입력 패널 (좌측) -->
@@ -13,10 +14,10 @@
 
         <!-- 매입가 + 통화 -->
         <div class="mb-3">
-          <label class="form-label fw-semibold">매입가</label>
+          <label class="form-label fw-semibold" for="buyPrice">매입가</label>
           <div class="input-group">
             <input type="number" id="buyPrice" class="form-control" value="100" step="0.01" min="0.01">
-            <select id="currency" class="form-select pc-select-narrow">
+            <select id="currency" aria-label="매입 통화" class="form-select pc-select-narrow">
               {% for c in default_currencies %}
               <option value="{{ c }}"{% if c == 'USD' %} selected{% endif %}>{{ c }}</option>
               {% endfor %}
@@ -26,44 +27,31 @@
 
         <!-- 수량 -->
         <div class="mb-3">
-          <label class="form-label">수량</label>
+          <label class="form-label" for="qty">수량</label>
           <input type="number" id="qty" class="form-control" value="1" min="1" step="1">
-        </div>
-
-        <div class="mb-3">
-          <label class="form-label">적용 대상 상품</label>
-          <div class="row g-2">
-            <div class="col-6">
-              <input type="text" id="productId" class="form-control" placeholder="상품 ID">
-            </div>
-            <div class="col-6">
-              <input type="text" id="sku" class="form-control" placeholder="SKU">
-            </div>
-          </div>
-          <div class="form-text">권장가 저장 시 상품 ID(또는 SKU)와 마켓이 일치해야 반영됩니다.</div>
         </div>
 
         <!-- 배대지 수수료 -->
         <div class="mb-3">
-          <label class="form-label">배대지 수수료 (KRW)</label>
+          <label class="form-label" for="forwarderFee">배대지 수수료 (KRW)</label>
           <input type="number" id="forwarderFee" class="form-control" value="0" min="0">
         </div>
 
         <!-- 국제 배송비 -->
         <div class="mb-3">
-          <label class="form-label">국제 배송비 (KRW)</label>
+          <label class="form-label" for="intlShipping">국제 배송비 (KRW)</label>
           <input type="number" id="intlShipping" class="form-control" value="0" min="0">
         </div>
 
         <!-- 국내 배송비 -->
         <div class="mb-3">
-          <label class="form-label">국내 배송비 (KRW)</label>
+          <label class="form-label" for="domShipping">국내 배송비 (KRW)</label>
           <input type="number" id="domShipping" class="form-control" value="3000" min="0">
         </div>
 
         <!-- 관세율 -->
         <div class="mb-3">
-          <label class="form-label">관세율 (%)</label>
+          <label class="form-label" for="customsRate">관세율 (%)</label>
           <input type="number" id="customsRate" class="form-control" value="20" step="0.1" min="0" max="100">
         </div>
 
@@ -74,7 +62,7 @@
             <div class="form-check form-check-inline">
               <input class="form-check-input" type="radio" name="fxMode" id="fxModeRealtime" value="realtime" checked
                      onchange="toggleFxManual()">
-              <label class="form-check-label" for="fxModeRealtime">실시간</label>
+              <label class="form-check-label" for="fxModeRealtime">자동</label>
             </div>
             <div class="form-check form-check-inline">
               <input class="form-check-input" type="radio" name="fxMode" id="fxModeManual" value="manual"
@@ -83,14 +71,14 @@
             </div>
           </div>
           <div id="fxManualGroup" class="mt-2 d-none">
-            <input type="number" id="fxOverride" class="form-control form-control-sm"
+            <input type="number" id="fxOverride" aria-label="직접 입력할 환율" class="form-control form-control-sm"
                    placeholder="예: 1370 (1 USD = ? KRW)" step="0.01" min="1">
           </div>
         </div>
 
         <!-- 목표 마진 슬라이더 -->
         <div class="mb-3">
-          <label class="form-label fw-semibold">
+          <label class="form-label fw-semibold" for="targetMargin">
             목표 마진율: <span id="targetMarginDisplay" class="text-primary fw-bold">{{ default_target_margin }}</span>%
           </label>
           <input type="range" class="form-range" id="targetMargin"
@@ -127,9 +115,9 @@
     </div>
 
     <!-- 마켓 카드 그리드 -->
-    <div id="marketCards" class="row g-3 mb-4">
+    <div id="marketCards" aria-live="polite" class="row g-3 mb-4">
       <div class="col-12 text-muted text-center py-5">
-        입력값을 넣고 "비교 계산"을 클릭하세요.
+        매입가와 배송비를 입력하고 비교 계산을 눌러 주세요.
       </div>
     </div>
 
@@ -158,6 +146,7 @@
 // ─────────────────────────────────────────
 // 상태
 // ─────────────────────────────────────────
+let revision = 0;
 let _debounceTimer = null;
 let _chartInstance = null;
 
@@ -179,7 +168,18 @@ const MARKETPLACE_LABELS = {
   });
 document.getElementById('currency').addEventListener('change', () => triggerCompare());
 
+function resetResults(message) {
+  revision++;
+  document.getElementById('marketCards').textContent = message;
+  for (const id of ['chartCard', 'landedCostCard']) document.getElementById(id).style.display = 'none';
+  document.getElementById('fxBadgeRow').classList.add('d-none');
+  const btn = document.getElementById('calcBtn');
+  btn.disabled = false;
+  btn.textContent = '비교 계산';
+}
+
 function triggerCompare() {
+  resetResults('다시 계산하고 있어요…');
   clearTimeout(_debounceTimer);
   _debounceTimer = setTimeout(runCompare, 300);
 }
@@ -193,16 +193,24 @@ function toggleFxManual() {
 // ─────────────────────────────────────────
 // 메인 비교 계산
 // ─────────────────────────────────────────
-function runCompare() {
+async function runCompare() {
+  clearTimeout(_debounceTimer);
+  resetResults('계산 중…');
+  const requestId = revision;
+  if (!document.getElementById('qty').value) return resetResults('수량을 입력해 주세요.');
+  for (const input of document.querySelectorAll('.op-card input[type=number]')) {
+    if (!input.disabled && input.offsetWidth && !input.checkValidity()) return resetResults('입력 범위와 소수점을 확인해 주세요.');
+  }
   const buyPrice = parseFloat(document.getElementById('buyPrice').value);
-  if (!buyPrice || buyPrice <= 0) return;
+  if (!buyPrice || buyPrice <= 0) return resetResults('매입가를 입력해 주세요.');
 
   const marketplaces = Array.from(document.querySelectorAll('.market-check:checked')).map(el => el.value);
-  if (marketplaces.length === 0) return;
+  if (marketplaces.length === 0) return resetResults('비교할 마켓을 선택해 주세요.');
 
   const isManual = document.getElementById('fxModeManual').checked;
   const fxOverride = isManual ? parseFloat(document.getElementById('fxOverride').value) || null : null;
 
+  if (isManual && !fxOverride && document.getElementById('currency').value !== 'KRW') return resetResults('적용할 환율을 입력해 주세요.');
   const payload = {
     buy_price: buyPrice,
     currency: document.getElementById('currency').value,
@@ -218,39 +226,35 @@ function runCompare() {
 
   const btn = document.getElementById('calcBtn');
   btn.disabled = true;
-  btn.textContent = '⏳ 계산 중...';
-
-  fetch('/seller/pricing/compare', {
-    method: 'POST',
-    headers: {'Content-Type': 'application/json'},
-    body: JSON.stringify(payload),
-  })
-  .then(r => r.json())
-  .then(data => {
-    btn.disabled = false;
-    btn.textContent = '비교 계산';
-    if (!data.ok) {
-      showError(data.error);
-      return;
-    }
+  btn.textContent = '계산 중…';
+  let data;
+  try {
+    const res = await fetch('/seller/pricing/compare', {
+      method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(payload),
+    });
+    data = await res.json();
+  } catch {
+    if (revision === requestId) resetResults('계산 결과를 받지 못했어요. 다시 시도해 주세요.');
+    return;
+  }
+  if (revision !== requestId) return;
+  btn.disabled = false;
+  btn.textContent = '비교 계산';
+  if (!data.ok || !data.results?.length) return resetResults(data.error || '계산할 수 있는 마켓이 없어요.');
+  try {
     renderResults(data.results, data.target_margin_pct);
-  })
-  .catch(err => {
-    btn.disabled = false;
-    btn.textContent = '비교 계산';
-    showError('서버 오류가 발생했습니다.');
-  });
+  } catch (error) {
+    console.error(error);
+    resetResults('계산 결과를 표시하지 못했어요.');
+  }
 }
 
-// ─────────────────────────────────────────
-// 결과 렌더링
-// ─────────────────────────────────────────
 function renderResults(results, targetMarginPct) {
   if (!results || results.length === 0) return;
 
   // FX 배지 표시
   const first = results[0];
-  if (first.fx_used) {
+  if (first.fx_used && first.fx_used.source !== 'n/a') {
     const fxInfo = first.fx_used;
     const src = fxInfo.source || 'default';
     const srcLabel = src === 'realtime' ? '실시간' : src === 'env' ? '설정값' : src === 'manual' ? '수동' : '기본값';
@@ -267,7 +271,7 @@ function renderResults(results, targetMarginPct) {
     <div class="row g-2 text-sm">
       <div class="col-6"><span class="text-muted small">매입가 (KRW)</span><br><strong>₩${lc.cost_in_krw.toLocaleString()}</strong></div>
       <div class="col-6"><span class="text-muted small">관부가세</span><br><strong>₩${lc.customs_in_krw.toLocaleString()}</strong></div>
-      <div class="col-6"><span class="text-muted small">총 랜딩 코스트</span><br><strong class="text-primary">₩${lc.total_landed_cost.toLocaleString()}</strong></div>
+      <div class="col-6"><span class="text-muted small">총 원가</span><br><strong class="text-primary">₩${lc.total_landed_cost.toLocaleString()}</strong></div>
     </div>
   `;
   document.getElementById('landedCostCard').style.removeProperty('display');
@@ -275,52 +279,56 @@ function renderResults(results, targetMarginPct) {
   // 마켓 카드 렌더링
   const container = document.getElementById('marketCards');
   container.innerHTML = '';
+  const pages = {% if is_admin %}{coupang: '/seller/admin/coupang-sale', smartstore: '/seller/admin/smartstore-relist'}{% else %}{}{% endif %};
   results.forEach(r => {
-    const marginTone = r.actual_margin_pct >= 20 ? 'on' : r.actual_margin_pct >= 10 ? 'off' : 'danger';
-    const label = MARKETPLACE_LABELS[r.marketplace] || r.marketplace;
     const card = document.createElement('div');
     card.className = 'col-sm-6';
-    card.innerHTML = `
-      <div class="op-card h-100">
-        <div class="op-card-body">
-          <div class="d-flex justify-content-between align-items-start mb-2">
-            <h6 class="fw-bold mb-0">${label}</h6>
-            <span class="pc-badge pc-badge-${marginTone}">${r.actual_margin_pct}%</span>
-          </div>
-          <div class="mb-1">
-            <span class="text-muted small">권장 판매가</span>
-            <div class="fs-5 fw-bold text-primary">₩${r.recommended_price.toLocaleString()}</div>
-          </div>
-          <div class="row g-1 text-center mb-2">
-            <div class="col-6">
-              <div class="text-muted" style="font-size:0.72rem;">실 마진</div>
-              <div class="fw-semibold text-${marginColor}">₩${r.actual_margin_krw.toLocaleString()}</div>
-            </div>
-            <div class="col-6">
-              <div class="text-muted" style="font-size:0.72rem;">손익분기</div>
-              <div class="fw-semibold">₩${r.breakeven_price.toLocaleString()}</div>
-            </div>
-          </div>
-          ${r.warnings && r.warnings.length > 0 ? `<div class="text-warning small mb-2"><i class="bi bi-exclamation-triangle"></i> ${r.warnings.join(' ')}</div>` : ''}
-          <button class="btn btn-ghost btn-sm w-100"
-            onclick="applyPrice('${r.marketplace}', ${r.recommended_price})">
-            이 가격으로 적용
-          </button>
-        </div>
-      </div>
-    `;
+    const body = document.createElement('div');
+    body.className = 'op-card h-100 p-3';
+    card.appendChild(body);
     container.appendChild(card);
+    function line(tag, classes, text) {
+      const el = document.createElement(tag);
+      el.className = classes;
+      el.textContent = text;
+      body.appendChild(el);
+      return el;
+    }
+    line('h2', 'h6 fw-bold', MARKETPLACE_LABELS[r.marketplace] || r.marketplace);
+    if (!r.fee_known || r.recommended_price == null) {
+      line('p', 'text-muted mb-0', '수수료 확인 전이라 권장가를 계산할 수 없어요.');
+      return;
+    }
+    if (!(r.recommended_price > 0)) {
+      line('p', 'text-muted mb-0', '수수료와 목표 마진율을 확인해 주세요. 현재 조건으로는 권장가를 낼 수 없어요.');
+      return;
+    }
+    const won = value => Number(value).toLocaleString('ko-KR') + '원';
+    line('div', 'text-muted', '목표 마진 ' + targetMarginPct + '% 기준 권장가');
+    line('div', 'fs-5 fw-bold mb-2', won(r.recommended_price));
+    line('div', Number(r.actual_margin_pct) < 0 ? 'text-danger' : 'fw-semibold',
+      '예상 이익 ' + won(r.actual_margin_krw) + ' (' + r.actual_margin_pct + '%)');
+    line('div', 'text-muted', '손익분기 ' + won(r.breakeven_price));
+    line('div', 'text-muted', '수수료 ' + r.commission_pct + '%');
+    for (const warning of r.warnings || []) line('div', 'mt-2', warning);
+    if (pages[r.marketplace]) line('a', 'btn btn-ghost mt-2', '상품별 현재가 확인').href = pages[r.marketplace];
   });
 
-  // 차트 렌더링
-  renderChart(results);
-  document.getElementById('chartCard').style.removeProperty('display');
+  const known = results.filter(r => r.fee_known && r.recommended_price > 0 && r.actual_margin_pct != null);
+  if (known.length > 1 && typeof Chart !== 'undefined') {
+    try {
+      document.getElementById('chartCard').style.removeProperty('display');
+      renderChart(known);
+    } catch {
+      document.getElementById('chartCard').style.display = 'none';
+    }
+  }
 }
 
 function renderChart(results) {
   const labels = results.map(r => MARKETPLACE_LABELS[r.marketplace] || r.marketplace);
   const marginData = results.map(r => parseFloat(r.actual_margin_pct));
-  const colors = marginData.map(v => v >= 20 ? '#198754' : v >= 10 ? '#ffc107' : '#dc3545');
+  const colors = getComputedStyle(document.getElementById('targetMarginDisplay')).color;
 
   if (_chartInstance) {
     _chartInstance.destroy();
@@ -350,42 +358,5 @@ function renderChart(results) {
   });
 }
 
-// ─────────────────────────────────────────
-// "이 가격으로 적용" — 실제 저장 + 정직한 연동 표기
-// ─────────────────────────────────────────
-async function applyPrice(marketplace, price) {
-  const label = MARKETPLACE_LABELS[marketplace] || marketplace;
-  const productId = (document.getElementById('productId')?.value || '').trim();
-  const sku = (document.getElementById('sku')?.value || '').trim();
-  if (!productId && !sku) {
-    pcToast('저장할 상품 ID 또는 SKU를 입력하세요.', 'warning');
-    return;
-  }
-  try {
-    const res = await fetch('/seller/pricing/apply', {
-      method: 'POST',
-      headers: {'Content-Type': 'application/json'},
-      body: JSON.stringify({
-        marketplace,
-        product_id: productId,
-        sku,
-        price,
-      }),
-    });
-    const data = await res.json();
-    if (!data.ok) {
-      pcToast(data.error || '가격 반영 실패', 'danger');
-      return;
-    }
-    pcToast(`${label} 권장 판매가 ₩${price.toLocaleString()} 저장 완료 · ${data.message || ''}`, 'success');
-  } catch (err) {
-    pcToast(`가격 반영 요청 실패: ${err.message}`, 'danger');
-  }
-}
-
-function showError(msg) {
-  document.getElementById('marketCards').innerHTML =
-    `<div class="col-12"><div class="pc-status pc-status-danger">${msg}</div></div>`;
-}
 </script>
 {% endblock %}

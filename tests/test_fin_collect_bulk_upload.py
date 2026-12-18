@@ -1,0 +1,132 @@
+"""collect-1·4 — 여러 개 등록은 낱개 등록과 같은 검사를 지나고 같은 기록을 남긴다(마켓 호출은 전부 가짜)."""
+import json
+import time
+
+import pytest
+
+from src.seller_console import collect_history_store as CH
+from src.seller_console import views as V
+from src.seller_console.upload_dispatcher import DispatchResult, UploadResult
+
+
+class FakeDispatcher:
+    """마켓에 보내는 자리 — `fail`에 든 마켓만 실패로 답한다."""
+
+    def __init__(self, fail=()):
+        self.calls, self.fail = [], set(fail)
+
+    def dispatch(self, product, markets):
+        self.calls.append((product, list(markets)))
+        rs = [UploadResult(market=m, success=m not in self.fail, message="마켓이 거부했어요" if m in self.fail else "등록됨",
+                           external_product_id=None if m in self.fail else f"no-{len(self.calls)}") for m in markets]
+        ok = sum(r.success for r in rs)
+        return DispatchResult(product_url="", results=rs, total=len(rs), succeeded=ok, failed=len(rs) - ok)
+
+
+@pytest.fixture
+def env(monkeypatch):
+    monkeypatch.setenv("SELLER_CONSOLE_AUTH", "0")
+    from src.db import image_translate_queue_pg as st
+    from src.order_webhook import app
+    monkeypatch.setattr(st, "_enabled", lambda: False)
+    monkeypatch.setattr(st, "_MEM_STATE", {})
+    monkeypatch.setattr(CH, "_pg_backend", lambda: None)
+    monkeypatch.setattr(CH, "_in_memory", [])
+    monkeypatch.setattr(V, "_shared_markets", lambda: True)
+    monkeypatch.setattr(V, "_outbound_images", lambda pd, iid: (pd, [], {"ok": True, "bad": []}))
+    fake = FakeDispatcher()
+    monkeypatch.setattr(V, "_get_upload_dispatcher", lambda: fake)
+    app.config["TESTING"] = True
+    with app.test_client() as c:
+        yield c, fake
+
+
+def _seed(title, **extra):
+    iid = CH.append(source="extension", url=f"https://shop.example/p/{title}", title=title, price="100", currency="CNY",
+                    seller_id="default", extra={"title_ko": title, **extra})
+    return iid[0] if isinstance(iid, tuple) else iid
+
+
+def _uploaded(iid):
+    return json.loads(CH.get(iid, seller_ids={"default"})["extra_json"]).get("uploaded") or []
+
+
+def test_bulk_success_is_recorded_like_a_single_registration(env):
+    c, fake = env
+    iid = _seed("컵")
+    d = c.post("/seller/collect/bulk-upload", json={"item_ids": [iid], "markets": ["coupang:woojoo"]}).get_json()
+    assert d["succeeded"] == 1 and d["results"][0]["state"] == "done"
+    assert [u["market"] for u in _uploaded(iid)] == ["coupang:woojoo"]
+
+
+def test_bulk_never_sends_a_market_that_already_has_the_product(env):
+    c, fake = env
+    iid = _seed("접시", uploaded=[{"market": "coupang:woojoo", "product_id": "777", "at": "2026-12-01T00:00:00+00:00"}])
+    d = c.post("/seller/collect/bulk-upload", json={"item_ids": [iid], "markets": ["coupang:woojoo"]}).get_json()
+    row = d["results"][0]
+    assert fake.calls == [] and d["succeeded"] == 0 and row["state"] == "skipped"
+    assert "이미 등록" in row["lines"][0]["message"] and "777" in row["lines"][0]["message"]
+    # 다른 마켓을 같이 고르면 남은 마켓만 보낸다
+    d = c.post("/seller/collect/bulk-upload",
+               json={"item_ids": [iid], "markets": ["coupang:woojoo", "smartstore:gocosmos"]}).get_json()
+    assert [m for _p, m in fake.calls] == [["smartstore:gocosmos"]]
+    assert {x["market"]: x["state"] for x in d["results"][0]["lines"]} == {
+        "coupang:woojoo": "skipped", "smartstore:gocosmos": "done"}
+
+
+def test_bulk_stops_on_the_risk_gate_and_keeps_going_with_the_next(env, monkeypatch):
+    from src.services import risk_gate
+    c, fake = env
+    risky, fine = _seed("전기주전자"), _seed("수건")
+    monkeypatch.setattr(V, "_risk_scan_for", lambda iid, ex, pd: {"iid": iid})
+    monkeypatch.setattr(risk_gate, "notice_kinds", lambda sc: [])
+    monkeypatch.setattr(risk_gate, "holds", lambda sc: [{"short": "전기용품 인증"}] if sc["iid"] == risky else [])
+    monkeypatch.setattr(risk_gate, "card", lambda sc: {"x": 1})
+    d = c.post("/seller/collect/bulk-upload", json={"item_ids": [risky, fine], "markets": ["coupang:woojoo"]}).get_json()
+    by = {r["id"]: r for r in d["results"]}
+    assert by[risky]["state"] == "failed" and by[risky]["reason"] == "risk" and "전기용품 인증" in by[risky]["error"]
+    assert by[fine]["state"] == "done" and len(fake.calls) == 1
+
+
+def test_one_market_failing_is_partial_not_success(env):
+    c, fake = env
+    fake.fail = {"smartstore:gocosmos"}
+    iid = _seed("의자")
+    d = c.post("/seller/collect/bulk-upload",
+               json={"item_ids": [iid], "markets": ["coupang:woojoo", "smartstore:gocosmos"]}).get_json()
+    row = d["results"][0]
+    assert d["succeeded"] == 0 and d["partial"] == 1 and row["ok"] is False and row["state"] == "partial"
+    bad = next(x for x in row["lines"] if x["state"] == "failed")
+    assert bad["message"] == "마켓이 거부했어요" and "고코스모스" in bad["market_label"]
+
+
+def test_saved_margin_wins_over_the_one_picked_in_the_window(env):
+    c, fake = env
+    a, b = _seed("가", target_margin_pct=31), _seed("나")
+    c.post("/seller/collect/bulk-upload", json={"item_ids": [a, b], "markets": ["coupang:woojoo"], "target_margin_pct": 25})
+    assert [p["target_margin_pct"] for p, _m in fake.calls] == [31.0, 25.0]
+
+
+def test_async_bulk_reports_each_finished_product(env):
+    c, fake = env
+    ids = [_seed("하나"), _seed("둘")]
+    r = c.post("/seller/collect/bulk-upload", json={"item_ids": ids, "markets": ["coupang:woojoo"], "async": True})
+    assert r.status_code == 202
+    for _ in range(200):
+        j = c.get(r.get_json()["poll"]).get_json()
+        if j["state"] == "done":
+            break
+        time.sleep(0.05)
+    assert j["state"] == "done" and j["total"] == 2 and [x["state"] for x in j["items"]] == ["done", "done"]
+    assert j["body"]["succeeded"] == 2 and "result" not in j["items"][0]
+    assert all(_uploaded(i) for i in ids)
+
+
+def test_too_many_is_refused_out_loud(env):
+    c, _ = env
+    r = c.post("/seller/collect/bulk-upload", json={"item_ids": [str(i) for i in range(V.BULK_UPLOAD_MAX + 1)], "markets": ["coupang"]})
+    assert r.status_code == 400 and "나눠서" in r.get_json()["error"]
+
+
+def test_one_push_at_the_end_says_how_many():
+    assert V.push_upload_text({"bulk": True, "total": 3, "succeeded": 2})[0] == "상품 3개 중 2개 등록했어요"

@@ -172,9 +172,27 @@ class TestPricingEngineDryRun:
             store_mock.active_sorted.return_value = [mock_rule]
             cls_mock.return_value = store_mock
 
+            store_mock.broken.return_value = []
             apply_mock = MagicMock()
-            with patch.object(engine, "_apply_to_markets", apply_mock):
+            with patch("requests.sessions.Session.request", apply_mock):
                 results = engine.evaluate(dry_run=True)
 
         apply_mock.assert_not_called()
         assert results["dry_run"] is True
+
+
+@pytest.mark.parametrize("amount", [None, "", 0, "-500", "NaN", "Infinity", "unknown"])
+def test_missing_price_lists_only_the_requested_sku(monkeypatch, amount):
+    from src.pricing.engine import PricingEngine
+    from src.pricing.rule import PricingRule, PricingRuleStore
+    engine = PricingEngine()
+    monkeypatch.setattr(PricingRuleStore, "active_sorted", lambda self: [PricingRule(name="margin")])
+    monkeypatch.setattr(PricingRuleStore, "broken", lambda self: [])
+    monkeypatch.setattr(engine, "_get_fx_rates", lambda: {})
+    monkeypatch.setattr(engine, "_get_catalog_rows", lambda: [
+        {"sku": "A", "sell_price_krw": amount}, {"sku": "outside", "sell_price_krw": 0}])
+    result = engine.evaluate(product_filter={"A"})
+    assert result["missing_prices"] == ["A"]
+    assert result["skipped"] == 1 and result["evaluated"] == 0
+    assert result["applied"] == result["proposed"] == 0
+    assert not result["details"] and not result["errors"]

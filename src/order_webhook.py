@@ -1,3 +1,4 @@
+import hmac
 import logging
 import os
 import sys
@@ -252,6 +253,7 @@ def _remember_app_shell(response):
     return remember_app(request, response)
 
 _AUTO_BLUEPRINT_CANDIDATE_MODULES = (
+    "src.api.po_link_routes",
     "src.cs.inbox_routes",
     "src.cs.messaging_routes",
     "src.cs.autoreply_routes",
@@ -2097,6 +2099,11 @@ def deep_health():
             data["link_probe"] = _lp()
         except Exception as _lexc:                               # noqa: BLE001
             data["link_probe"] = {"measured": False, "error": type(_lexc).__name__}
+        try:                                                     # 오너 브리프 12-16 6: 키 만료 임박(이름·날짜만 — 값은 안 읽는다)
+            from .services import key_expiry as _ke
+            data["keys"] = _ke.status()
+        except Exception as _kexc:                               # noqa: BLE001
+            data["keys"] = {"level": "unknown", "error": type(_kexc).__name__}
         return jsonify(data), code
     except Exception as exc:                                     # noqa: BLE001 — 틱 기록이 헬스체크를 깨지 않는다
         logger.warning("Deep health: 틱 기록 첨부 실패: %s", exc)
@@ -2511,11 +2518,15 @@ def cron_track_shipments():
 def cron_discovery():
     """Discovery 봇 수동/자동 실행 (Phase 135).
 
-    Render Cron Job 또는 /seller/discovery 페이지에서 수동 호출.
+    예약 작업 전용 — 헤더 `X-Cron-Secret` 이 `CRON_SECRET` 과 같아야 돈다(비밀값이 없으면 거부).
+    화면의 「지금 찾아보기」는 로그인 확인이 있는 `/seller/discovery/run` 을 쓴다.
     Response: {ok: true, discovered: N, domains: [...]}
     """
     if os.getenv("ADAPTER_DRY_RUN", "0") == "1":
         return jsonify({"ok": True, "status": "dry_run", "discovered": 0, "domains": []}), 200
+    _secret = os.getenv("CRON_SECRET") or ""
+    if not _secret or not hmac.compare_digest(request.headers.get("X-Cron-Secret", "").encode(), _secret.encode()):
+        return jsonify({"ok": False, "error": "unauthorized"}), 401
 
     try:
         from .discovery.scout import DiscoveryScout

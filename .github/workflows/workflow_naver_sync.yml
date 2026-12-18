@@ -46,7 +46,10 @@ jobs:
           WC_SECRET: ${{ secrets.WC_SECRET }}
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
           TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
-          DRY_RUN: ${{ github.event.inputs.dry_run || 'false' }}
+          # 예약 실행은 미리보기만(멀티샵에 쓰지 않음). 실제 게시는 사람이 「Run workflow」에서 dry_run=false 로 고를 때만 —
+          #   감독 12-10 밤 3 「멀티샵에 실제로 올리는 건 감독 확인 뒤」. 12-15 까지 예약은 dry_run=false 였고, 응답 꼴이 안 맞아 한 줄도
+          #   처리하지 못해 게시가 안 됐을 뿐이다(응답 꼴을 고치는 순간 매일 03:00 KST 에 약 1,000개가 게시될 상태였다).
+          DRY_RUN: ${{ github.event.inputs.dry_run || 'true' }}
           NAVER_SYNC_PROBE: ${{ github.event.inputs.probe || 'false' }}
         run: |
           python automation/api_sync/naver_commerce_sync.py

@@ -127,44 +127,149 @@ def _record_job_run(job_id: str, fn, app):
         }
 
 
-def poll_all_channels() -> dict:
+def _review_market_inquiries(store, adapter, messages, started_at):
+    """미답변 목록에서 사라진 것만 확인 요청한다. 누락을 발송 성공으로 보지 않는다."""
+    from .inbox_store import _parse_dt, make_message_id
+
+    if adapter.name not in {"coupang_qa", "naver_qa"}:
+        return 0
+    pending = {(m.metadata.get("account"), m.raw_id): m.body for m in messages if m.raw_id}
+    changed = 0
+    for row in store.list_messages(channel=adapter.name, limit=5000):
+        if (row.direction != "inbound" or row.status not in {"open", "in_progress", "market_check"}
+                or not row.account or not row.raw_id
+                or row.message_id != make_message_id(adapter.name, row.account, row.raw_id)):
+            continue
+        since = _parse_dt(adapter.complete_since(row.account))
+        received = _parse_dt(row.received_at)
+        if not since or not received or not since <= received < started_at:
+            continue
+        body = pending.get((row.account, row.raw_id))
+        if body is None or not body.strip() or body.strip() != row.body.strip():
+            target = "market_check"
+        elif row.status == "market_check":
+            target = "in_progress" if row.final_reply else "open"
+        else:
+            continue
+        if target != row.status and store.set_market_check(row.message_id, row.status, target):
+            changed += 1
+    return changed
+
+
+_MARKET_KEY = "cs:market-poll"
+_MARKETS = {"coupang_qa": "쿠팡", "naver_qa": "스마트스토어"}
+
+
+def market_poll_status() -> dict:
+    """마지막 자동 조회 기록만 표시한다. 화면을 열어도 마켓에 요청하지 않는다."""
+    import time
+    from datetime import timedelta
+    from src.db.image_translate_queue_pg import state_get
+
+    if os.getenv("CS_SCHEDULER_ENABLED") != "1":
+        return {"label": "자동 수집 꺼짐"}
+    try:
+        record = state_get(_MARKET_KEY)
+        if not record:
+            return {"label": "첫 수집 기록 대기"}
+        now = time.time()
+        started = float(record["started"])
+        finished = float(record.get("finished") or 0)
+        if not 0 < started <= now or (finished and not started <= finished <= now):
+            raise ValueError("invalid market poll timestamp")
+        if not finished:
+            return {"label": "수집 결과 대기" if now - started < 900 else "수집 완료 기록 없음"}
+        stamp = datetime.fromtimestamp(finished, timezone(timedelta(hours=9))).strftime("%m.%d %H:%M")
+        labels = {"ok": "조회 완료", "skipped": "연결 확인", "error": "조회 오류"}
+        channels = record.get("channels", {})
+        details = [{"label": f"{name} {labels.get(channels.get(key), '결과 미확인')}",
+                    "state": channels.get(key)} for key, name in _MARKETS.items()]
+        return {"label": f"마지막 자동 수집 {stamp} KST", "details": details}
+    except Exception:
+        logger.warning("마켓 문의 수집 상태 조회 실패", exc_info=True)
+        return {"label": "수집 기록 확인 불가"}
+
+
+def market_poll_tick() -> dict:
+    """기존 전체 틱에서만 실행한다. 마켓 문의 수집은 이메일·AI·알림과 분리한다."""
+    import time
+    from src.services import workers
+    from src.db.image_translate_queue_pg import state_get, state_set
+
+    if os.getenv("CS_SCHEDULER_ENABLED") != "1":
+        return {"skipped": "disabled"}
+    key = _MARKET_KEY
+    if not workers.lease("cs-market-poll", ttl=900):
+        return {"skipped": "busy"}
+    try:
+        interval = max(1, int(os.getenv("CS_POLL_INTERVAL_MINUTES") or "5")) * 60
+        now = time.time()
+        if now - float(state_get(key).get("started", 0)) < interval:
+            return {"skipped": "interval"}
+        state_set(key, {"started": now})
+        result = poll_all_channels(market_only=True)
+        channels = {}
+        for name in _MARKETS:
+            item = result["by_channel"].get(name, {})
+            if "error" in item:
+                channels[name] = "error"
+            elif item.get("skipped"):
+                channels[name] = "skipped"
+            else:
+                channels[name] = "ok" if "new" in item else "error"
+        result["ok"] = "ok" in channels.values() and "error" not in channels.values()
+        logger.info("cs-market-poll coupang=%s naver=%s", channels["coupang_qa"], channels["naver_qa"])
+        state_set(key, {"started": now, "finished": time.time(), "ok": result["ok"],
+                        "channels": channels, "total_new": result["total_new"]})
+        return result
+    finally:
+        workers.release("cs-market-poll")
+
+
+def poll_all_channels(*, market_only=False) -> dict:
     """등록된 모든 어댑터 폴링 → 신규 메시지 → InboxStore 저장 + 분류 + AI 제안."""
     from .channels.email_imap import EmailImapAdapter
     from .channels.coupang_qa import CoupangQAAdapter
     from .channels.naver_talk import NaverTalkAdapter
     from .channels.eleven_qa import ElevenQAAdapter
-    from .inbox_store import CSMessage, InboxStore
+    from .inbox_store import CSMessage, InboxStore, make_message_id
+    from .channels import deliver, NaverQAAdapter
     from .classifier import classify, detect_language
     from .sla import compute_deadline
     from .faq_store import FAQStore
     from .auto_send_guard import should_auto_send
     from .replier import suggest_reply_details
 
-    adapters = [EmailImapAdapter(), CoupangQAAdapter(), NaverTalkAdapter(), ElevenQAAdapter()]
+    adapters = [CoupangQAAdapter(), NaverQAAdapter()]
+    if not market_only:
+        adapters = [EmailImapAdapter(), *adapters, NaverTalkAdapter(), ElevenQAAdapter()]
     store = InboxStore()
-    faq_store = FAQStore()
+    faq_store = None if market_only else FAQStore()
 
     total_new = 0
     results: dict = {}
 
     for adapter in adapters:
-        if not adapter.is_active():
-            results[adapter.name] = {"skipped": True}
-            continue
         try:
+            if not adapter.is_active():
+                results[adapter.name] = {"skipped": True}
+                continue
+            started_at = datetime.now(timezone.utc)
             msgs = adapter.poll()
             new_count = 0
+            known = store.message_ids() if market_only and msgs else set()
             for m in msgs:
-                # 중복 확인 (raw_id + channel)
-                existing = _find_by_raw_id(store, adapter.name, m.raw_id)
-                if existing:
+                account = str(m.metadata.get("account") or "")
+                if not m.raw_id:
+                    continue
+                mid = make_message_id(adapter.name, account, m.raw_id)
+                if mid in known or (not market_only and store.get(mid)):
                     continue
                 language = detect_language(m.body)
                 category, priority = classify(m.body, language)
                 deadline = compute_deadline(m.received_at, category)
-                import uuid
                 cs_msg = CSMessage(
-                    message_id=f"msg_{uuid.uuid4().hex[:12]}",
+                    message_id=mid, raw_id=m.raw_id, account=account,
                     channel=adapter.name,
                     direction="inbound",
                     customer_id=m.customer_id,
@@ -178,24 +283,40 @@ def poll_all_channels() -> dict:
                     sla_deadline=deadline,
                     received_at=m.received_at,
                 )
-                suggested, confidence, matched_faq = suggest_reply_details(cs_msg, faq_store)
-                cs_msg.suggested_reply = suggested
-                cs_msg.matched_faq_id = matched_faq.faq_id if matched_faq else ""
-                can_send, _ = should_auto_send(cs_msg, suggested, confidence)
-                if can_send and adapter.send_reply(cs_msg.customer_id, suggested, ref=m.raw_id):
-                    cs_msg.status = "auto_handled"
-                    cs_msg.final_reply = suggested
-                    cs_msg.responded_at = cs_msg.received_at
-                store.upsert(cs_msg)
-                new_count += 1
+                can_send = False
+                if not market_only:
+                    suggested, confidence, matched_faq = suggest_reply_details(cs_msg, faq_store)
+                    cs_msg.suggested_reply = suggested
+                    cs_msg.matched_faq_id = matched_faq.faq_id if matched_faq else ""
+                    can_send, _ = should_auto_send(cs_msg, suggested, confidence)
+                from .inbox_store import claim_message
+                with claim_message(mid, sending=False) as acquired:
+                    if not acquired or store.get(mid):
+                        continue
+                    # 발송 전에 저장해 같은 문의의 재수집으로 인한 중복 전송을 막는다.
+                    store.upsert(cs_msg)
+                    if can_send and adapter.name == "email_imap":
+                        acquired.mark_attempted()
+                        if deliver(cs_msg, suggested)[0]:
+                            cs_msg.status = "auto_handled"
+                            cs_msg.final_reply = suggested
+                            cs_msg.responded_at = datetime.now(timezone.utc).isoformat()
+                            store.upsert(cs_msg)
+                    known.add(mid)
+                    new_count += 1
             results[adapter.name] = {"new": new_count}
+            reviewed = _review_market_inquiries(store, adapter, msgs, started_at)
+            if reviewed:
+                results[adapter.name]["review_updated"] = reviewed
+            if adapter.last_error:
+                results[adapter.name]["error"] = adapter.last_error
             total_new += new_count
         except Exception as exc:
             logger.warning("채널 %s 폴링 오류: %s", adapter.name, exc)
             results[adapter.name] = {"error": str(exc)}
 
     # Telegram 알림 (신규 메시지 있을 때)
-    if total_new > 0:
+    if total_new > 0 and not market_only:
         try:
             from src.notifications.telegram import send_telegram
             send_telegram(f"📩 CS 신규 메시지 {total_new}건 (다채널 폴링)", urgency="info")
@@ -203,20 +324,6 @@ def poll_all_channels() -> dict:
             logger.debug("CS 신규 메시지 텔레그램 알림 실패: %s", exc)
 
     return {"total_new": total_new, "by_channel": results}
-
-
-def _find_by_raw_id(store, channel: str, raw_id: str):
-    """raw_id + channel 조합으로 기존 메시지 찾기."""
-    try:
-        rows = store.list_messages(channel=channel, limit=1000)
-        for row in rows:
-            if row.body and raw_id and raw_id in (row.body[:20] if len(row.body) > 20 else row.body):
-                return row
-            # metadata 기반 비교는 현재 CSMessage에 없으므로 message_id prefix로 체크
-        # 더 안전한 방법: raw_id를 body나 order_no에 저장하지 않으므로 중복 없는 것으로 간주
-        return None
-    except Exception:
-        return None
 
 
 def _poll_all_channels_with_app(app) -> None:

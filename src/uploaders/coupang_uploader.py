@@ -2080,7 +2080,7 @@ class CoupangUploader(BaseUploader):
         kind = 'post' if m == 'POST' else (getattr(self, 'count_kind', '') or 'put')
         oq.count(str(self.vendor_id or ''), len(items), kind)
 
-    def _api_request(self, method: str, path: str, data: dict = None) -> dict:
+    def _api_request(self, method: str, path: str, data: dict = None, *, max_attempts: int = 3) -> dict:
         """Coupang Wing API에 요청을 전송한다.
 
         Authorization: CEA algorithm=HmacSHA256, access-key={key}, signed-date={date}, signature={sig}
@@ -2090,6 +2090,8 @@ class CoupangUploader(BaseUploader):
         429=재시도 · 4xx=즉시 반환(되풀이해도 같은 답 — 원문 버리고 3회 삼키던 것이 로그 고고학의 근원)
         · 5xx=원문 실어 반환. 조립 헬퍼는 `BaseUploader` 단일 소스(재구현 금지).
         """
+        if type(max_attempts) is not int or not 1 <= max_attempts <= 3:
+            raise ValueError('max_attempts must be between 1 and 3')
         if not self.access_key or not self.secret_key:
             # Z1: 계정 키를 서명 전에 막았으면(두 이름 다른 값·섞인 쌍·깨진 값) 그 사유를 그대로.
             why = ''
@@ -2128,13 +2130,14 @@ class CoupangUploader(BaseUploader):
             headers['Content-Length'] = '0'
         stage = f'{method.upper()} {path}'
         last = ''
-        for attempt in range(3):
+        for attempt in range(max_attempts):
             try:
                 # 고정 IP 릴레이 경유 — 쿠팡 호출 IP 화이트리스트 대응(v8 / v87-S6-2 mkt.php).
                 # 미설정이면 직접 호출(폴백). 서명은 위에서 이미 끝났고 릴레이는 포워딩만.
                 _kw = ({'data': body} if isinstance(body, (bytes, bytearray)) else {'json': body})
                 resp = relay_request(method, url, headers=headers, timeout=30,
-                                     market="coupang", key=str(self.vendor_id or ""), **_kw)
+                                     market="coupang", key=str(self.vendor_id or ""),
+                                     **({"retries": 0} if max_attempts == 1 else {}), **_kw)
                 self.last_sign['status'] = resp.status_code
                 if resp.status_code < 500 and resp.status_code not in (401, 429):
                     try:
@@ -2145,7 +2148,8 @@ class CoupangUploader(BaseUploader):
                     last = self._fail_detail(stage, attempt + 1, status=429,
                                              body=self._resp_body(resp))
                     logger.warning('쿠팡 재시도 — %s', last)
-                    time.sleep(5 * (attempt + 1))
+                    if attempt + 1 < max_attempts:
+                        time.sleep(5 * (attempt + 1))
                     continue
                 if resp.status_code == 401:
                     last = self._fail_detail(stage, attempt + 1, status=401,
@@ -2180,9 +2184,9 @@ class CoupangUploader(BaseUploader):
                                                         'status_code', None),
                                          body=self._resp_body(getattr(exc, 'response', None)))
                 logger.warning('쿠팡 요청 실패 — %s', last)
-                if attempt < 2:
+                if attempt + 1 < max_attempts:
                     time.sleep(3)
-        return {'error': f'쿠팡 요청 실패(최대 3회) — {last or "사유 미상"}'}
+        return {'error': f'쿠팡 요청 실패(최대 {max_attempts}회) — {last or "사유 미상"}'}
 
 
 def _sent_images_of(payload: dict) -> dict:

@@ -135,7 +135,7 @@ def test_orders_backfill_walks_24h_windows_and_sets_cover(state, no_bg, monkeypa
     calls = []
 
     class P:
-        def changed_product_order_ids(self, a, b):
+        def changed_product_order_ids(self, a, b, **kw):
             calls.append((a, b))
             assert (b - a) <= timedelta(hours=24)
             return ["P%d" % len(calls)] if len(calls) == 2 else []
@@ -156,7 +156,7 @@ def test_orders_backfill_stops_with_raw_on_failure(state, no_bg):
     from src.services import durable_job as DJ
 
     class P:
-        def changed_product_order_ids(self, a, b):
+        def changed_product_order_ids(self, a, b, **kw):
             raise RuntimeError("403 GW.IP_NOT_ALLOWED")
     assert SO.start_backfill("gocosmos")["ok"]
     key = SO.RUN_KEY.format("gocosmos")
@@ -314,7 +314,7 @@ def test_cp_go_skips_when_price_already_raised_and_verifies_after():
     r = CP._go_one(up, {"vid": "11", "fit": 120000, "sale": 100000})
     assert r["ok"] and r["before"] == 100000 and r["after"] == 120000
     assert ("PUT", "/v2/providers/seller_api/apis/api/v1/marketplace/vendor-items/11/prices/120000?forceSalePriceUpdate=true") in up.calls
-    assert CP._revert_one(up, {"vid": "11", "before": 100000})["ok"] and up.now == 100000
+    assert CP._revert_one(up, {"vid": "11", "before": 100000, "after": 120000})["ok"] and up.now == 100000
 
 
 def test_cp_run_first_fail_stops_and_done_rows_revertable(state, no_bg):

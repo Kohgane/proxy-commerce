@@ -37,6 +37,7 @@ class PublishJob:
     product_url: Optional[str] = None        # 마켓 실제 상품 페이지 URL
     error_message: Optional[str] = None
     published_at: Optional[str] = None
+    retryable: bool = True
 
 
 @dataclass
@@ -108,7 +109,14 @@ def _build_dispatch_product(job: PublishJob) -> Dict[str, Any]:
         or analysis.get("processed_image_urls")
         or []
     )
-    price_krw = md.get("suggested_price_krw") or analysis.get("suggested_price_krw") or 0
+    from .price_suggester import listing_guard
+
+    raw = md.get("price_krw", md.get("suggested_price_krw"))
+    if not str(raw).isascii() or not str(raw).isdigit() or int(raw) <= 0:
+        raise ValueError("판매가를 원 단위로 입력해 주세요.")
+    price_krw = int(raw)
+    listing_guard(analysis, job.market, sell=price_krw)
+    source = analysis["source_price"]
     title = md.get("title") or analysis.get("title_translated") or analysis.get("title") or ""
     return {
         "sku": pd.get("listing_id") or job.ai_listing_id or "",
@@ -116,7 +124,8 @@ def _build_dispatch_product(job: PublishJob) -> Dict[str, Any]:
         "title_ko": title,
         "sell_price_krw": price_krw,
         "price_krw": price_krw,
-        "currency": "KRW",
+        "currency": str(source["currency"]).strip().upper(),
+        "price_original": source["amount"],
         "category_code": md.get("category_code") or analysis.get("category_code") or "",
         "description": md.get("description") or analysis.get("description") or "",
         "description_html": md.get("description") or analysis.get("description") or "",
@@ -143,7 +152,13 @@ def _publish_to_market(job: PublishJob) -> PublishJob:
     try:
         from src.seller_console.upload_dispatcher import UploadDispatcher
 
-        product_data = _build_dispatch_product(job)
+        try:
+            product_data = _build_dispatch_product(job)
+        except Exception as exc:
+            job.status = "failed"
+            job.retryable = False
+            job.error_message = str(exc) if type(exc) is ValueError else "원가와 판매가를 확인해 주세요."
+            return job
         result = UploadDispatcher().dispatch(product_data, [mapped])
         r = result.results[0] if result.results else None
         if r is None:
@@ -214,7 +229,7 @@ def publish_to_markets(
                 completed.append(original_job)
 
     # 실패한 잡을 큐에 재시도 요청
-    failed_markets = [j.market for j in completed if j.status == "failed"]
+    failed_markets = [j.market for j in completed if j.status == "failed" and j.retryable]
     # Z6: 격리된(공개 가입자) 등록은 재시도 큐에 넣지 않는다 — 큐는 요청 밖에서 돌아 오너 자격으로 재등록될 수 있다.
     from src.seller_console.market_credentials import isolation_active
     if failed_markets and not isolation_active():

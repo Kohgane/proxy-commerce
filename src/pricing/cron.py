@@ -16,6 +16,41 @@ logger = logging.getLogger(__name__)
 cron_bp = Blueprint("pricing_cron", __name__, url_prefix="/cron")
 
 
+@cron_bp.post("/operator-price-holds")
+def operator_price_holds():
+    """Only the pinned vault GitHub workflow may replace the shared hold policy."""
+    import json
+    import time
+    from src.services import percenty_hold_sync as sync
+    from src.services.percenty_takeover import Hold
+    from src.services.percenty_takeover_holds import _unique_object
+    if not sync.enabled():
+        return jsonify(ok=False, error="operator_holds_sync_disabled"), 503
+    if request.content_length is not None and request.content_length > sync.MAX_BODY:
+        return jsonify(ok=False, error="operator_holds_payload_too_large"), 413
+    auth = request.headers.get("Authorization", "")
+    try:
+        claims = sync.verify_token(auth[7:] if auth.startswith("Bearer ") else "")
+    except Hold:
+        return jsonify(ok=False, error="operator_holds_sender_invalid"), 401
+    if request.mimetype != "application/json":
+        return jsonify(ok=False, error="operator_holds_json_required"), 415
+    raw = request.stream.read(sync.MAX_BODY + 1)
+    if len(raw) > sync.MAX_BODY:
+        return jsonify(ok=False, error="operator_holds_payload_too_large"), 413
+    try:
+        data = json.loads(raw, object_pairs_hook=_unique_object)
+        incoming = sync.envelope(data, claims, now=time.time())
+        changed = sync.save(incoming)
+        return jsonify(ok=True, updated=changed, receipt=sync.receipt(data))
+    except Hold as exc:
+        code = str(exc)
+        status = 503 if "store_" in code else 409 if "delivery_" in code else 400
+        return jsonify(ok=False, error=code), status
+    except (ValueError, TypeError, KeyError):
+        return jsonify(ok=False, error="operator_holds_payload_invalid"), 400
+
+
 @cron_bp.post("/reprice")
 def reprice():
     """자동 재가격 실행.
@@ -42,14 +77,14 @@ def reprice():
 
     # Z8(오너 2026-10-08 워커 교착): 엔진은 요청 밖(백그라운드, 동시 1개) — 요청은 즉시 202 / 진행 중이면 409.
     def _work():
-        from src.pricing.engine import PricingEngine
+        from src.pricing.engine import PricingEngine, preview_result
         try:
             results = PricingEngine().evaluate(dry_run=dry_run)
         except Exception as exc:
             logger.error("재가격 엔진 오류: %s", exc)
             return {"ok": False, "error": f"재가격 실행 중 오류: {type(exc).__name__}: {str(exc)[:200]}"}
         _send_summary_notification(results)              # 요약 알림 발송
-        return {"ok": True, "results": results}
+        return preview_result(results)
 
     from src.utils import bg_job
     started, state = bg_job.start("reprice", _work)
@@ -220,6 +255,13 @@ def _run_full_tick(app, limit: int, pilot_chunk: int, tick_budget: float) -> dic
                     result["taobao_auto_kick"] = bool(_started)
             except Exception as exc:               # noqa: BLE001 — 보강 줄 깨우기 실패가 번역 틱을 막지 않는다
                 logger.warning("타오바오 자동 보강 줄 깨우기 실패(틱은 계속): %s", exc)
+            if os.getenv("CS_SCHEDULER_ENABLED") == "1":
+                try:
+                    from src.cs_bot.scheduler import market_poll_tick
+                    from src.utils import bg_job as _bg
+                    result["cs_market_kick"] = _bg.start("cs-market-poll", market_poll_tick)[0]
+                except Exception as exc:
+                    logger.warning("마켓 문의 수집 시작 실패: %s", exc)
             # 오너 11-25 15:56 ③: 쿠팡 승인 결과 지켜보기(읽기만 · 줄이 있을 때만 · 최대 10건) — 반려면 그 상품 카드로 푸시 1번
             try:
                 from src.services import coupang_review_watch as _crw
@@ -738,18 +780,21 @@ def _send_summary_notification(results: dict):
             rule_counter[rule_name] = rule_counter.get(rule_name, 0) + 1
     rule_summary = ", ".join(f"{k}({v})" for k, v in sorted(rule_counter.items(), key=lambda x: -x[1]))
 
-    mode_label = "🔵 시뮬레이션" if dry_run else "🟢 실제 적용"
+    action = "가격 미리보기" if dry_run else "자동 재가격"
+    title = f"{action} 오류 {len(errors)}건" if errors else f"{action} 완료"
+    outcome = (f"제안 {results.get('proposed', 0)}건 · 보류 {results.get('skipped', 0)}건 · 마켓 반영 없음"
+               if dry_run else f"변경 {changed}건")
     msg = (
-        f"🔁 자동 재가격 완료 {mode_label}\n"
+        f"{title}\n"
         f"- 평가: {evaluated} SKU\n"
-        f"- 변경: {changed} SKU ({avg_delta:+.1f}% 평균)\n"
+        f"- {outcome} ({avg_delta:+.1f}% 평균)\n"
         f"- 큰 변동 (±10% 이상): {len(big_changes)}건\n"
     )
     if rule_summary:
-        msg += f"- 적용 룰: {rule_summary}\n"
+        msg += f"- 평가 규칙: {rule_summary}\n"
     if errors:
         msg += f"- 오류: {len(errors)}건\n"
-    msg += "- 상세: /seller/pricing/history"
+    msg += "- 규칙 확인: /seller/pricing/rules" if dry_run else "- 상세: /seller/pricing/history"
 
     try:
         from src.notifications.telegram import send_telegram
@@ -758,12 +803,13 @@ def _send_summary_notification(results: dict):
         logger.warning("재가격 알림 전송 실패: %s", exc)
 
     # Resend 이메일 요약
+    from html import escape
     try:
         from src.notifications.email_resend import send_email
         send_email(
             to=os.getenv("ADMIN_EMAIL", ""),
-            subject=f"[proxy-commerce] 자동 재가격 완료 — {changed}건 변경",
-            html=f"<pre>{msg}</pre>",
+            subject=f"[proxy-commerce] {title} — {outcome}",
+            html=f"<pre>{escape(msg)}</pre>",
         )
     except Exception as exc:
         logger.debug("재가격 이메일 발송 실패 (무시): %s", exc)

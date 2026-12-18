@@ -120,6 +120,17 @@ class TestOrdersViews:
         assert "results" in data
         assert "coupang" in data["results"]
 
+    @pytest.mark.parametrize("results", [{}, {"coupang": {"status": "fail", "error": "조회 실패"}},
+        {"coupang": {"status": "fail"}, "smartstore": {"status": "ok", "fetched": 2}},
+        {"coupang": {"fetched": 0}}])
+    def test_post_orders_sync_incomplete(self, client, mock_sync_service, results):
+        mock_sync_service.sync_all.return_value = results
+        with patch("src.seller_console.views._get_order_sync_service", return_value=mock_sync_service):
+            resp = client.post("/seller/orders/sync")
+        assert resp.status_code == 200
+        assert resp.get_json()["ok"] is False
+        assert resp.get_json()["results"] == results
+
     def test_post_orders_sync_service_unavailable(self, client):
         """OrderSyncService 로드 실패 → 503."""
         with patch("src.seller_console.views._get_order_sync_service", return_value=None):
@@ -399,19 +410,9 @@ class TestOrdersViews:
         assert resp.status_code == 200
         assert "text/csv" in resp.content_type
         rows = resp.get_data(as_text=True).splitlines()
-        header = rows[0].split(",")
-        for field in [
-            "order_id",
-            "marketplace",
-            "status",
-            "placed_at",
-            "buyer_name_masked",
-            "total_krw",
-            "items_count",
-            "courier",
-            "tracking_no",
-            "notes",
-        ]:
+        assert rows[0].startswith("\ufeff")
+        header = rows[0].lstrip("\ufeff").split(",")
+        for field in ["주문번호", "마켓", "상태", "주문일시(한국)", "구매자", "결제액", "상품 종류", "택배사", "운송장번호", "메모"]:
             assert field in header
         assert "CP-001,coupang,paid" in rows[1]
 

@@ -191,11 +191,11 @@ class ElevenAdapter(MarketAdapter):
 
         if not _api_active():
             logger.warning("11번가 API 키 미설정 — 빈 목록 반환")
-            return []
+            raise RuntimeError("11번가 주문 조회를 완료하지 못했습니다. 설정과 연결 상태를 확인하세요.") from None
 
         if _dry_run():
             logger.info("ADAPTER_DRY_RUN=1 — 11번가 fetch_orders_unified dry-run")
-            return []
+            raise RuntimeError("11번가 주문 조회를 완료하지 못했습니다. 설정과 연결 상태를 확인하세요.") from None
 
         since_dt = since or datetime.utcnow() - timedelta(days=7)
         since_str = since_dt.strftime("%Y%m%d")
@@ -216,7 +216,7 @@ class ElevenAdapter(MarketAdapter):
             raw_xml = resp.text
         except Exception as exc:
             logger.warning("11번가 fetch_orders_unified 실패: %s", exc)
-            return []
+            raise RuntimeError("11번가 주문 조회를 완료하지 못했습니다. 설정과 연결 상태를 확인하세요.") from None
 
         return self._parse_orders_xml(raw_xml)
 
@@ -290,44 +290,20 @@ class ElevenAdapter(MarketAdapter):
                     ))
                 except Exception as exc:
                     logger.warning("11번가 단건 주문 파싱 실패: %s", exc)
-                    continue
+                    raise RuntimeError("11번가 주문 응답이 잘못되어 저장하지 않았습니다.") from None
         except ElementTree.ParseError as exc:
-            logger.warning("11번가 주문 XML 파싱 실패: %s", exc)
+            raise RuntimeError("11번가 주문 XML 응답을 읽을 수 없습니다.") from None
         return results
 
     def fetch_orders(self) -> list:
         """11번가 주문 조회 (하위 호환)."""
         return self.fetch_orders_unified()
 
+    tracking_hold = "11번가 배송 등록 결과를 확인할 수 없어 전송하지 않았습니다. 판매자센터에서 등록하세요."
+
     def update_tracking(self, order_id: str, courier: str = "", tracking_no: str = "") -> bool:
-        """11번가 운송장 등록."""
-        if not self.is_active:
-            return False
-
-        if _dry_run():
-            logger.info("ADAPTER_DRY_RUN=1 — 11번가 update_tracking 차단: %s", order_id)
-            return True
-
-        try:
-            import requests
-            resp = relay_request("POST", f"{_BASE_URL}/orderservices/invoice/sellerInvoice",
-                headers={**_auth_headers(), "Content-Type": "application/xml"},
-                data=(
-                    f"<InvoiceRequest>"
-                    f"<ordNo>{order_id}</ordNo>"
-                    f"<dlvrCmpyCd>{courier}</dlvrCmpyCd>"
-                    f"<invoiceNo>{tracking_no}</invoiceNo>"
-                    f"</InvoiceRequest>"
-                ).encode("utf-8"),
-                timeout=10,
-            )
-            if resp.status_code in (200, 201):
-                return True
-            logger.warning("11번가 운송장 등록 실패 HTTP %s", resp.status_code)
-            return False
-        except Exception as exc:
-            logger.warning("11번가 update_tracking 오류: %s", exc)
-            return False
+        """전송 규격과 주문별 승인 응답을 검증하기 전에는 보내지 않는다."""
+        return False
 
     def health_check(self) -> dict:
         """11번가 API 상태 확인."""

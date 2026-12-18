@@ -450,9 +450,9 @@ function showResults(imageUrl, analysis, generated, markets, confidenceBadges, d
         </div>
         <div class="mb-2">
           <label class="fw-semibold small">제안 가격 (원)</label>
-          <input type="number" class="form-control form-control-sm" id="price_${market}" value="${mdata.suggested_price_krw||''}">
+          <input type="number" class="form-control form-control-sm" id="price_${market}" min="${mdata.minimum_margin_price_krw || 1}" required value="${mdata.suggested_price_krw||''}">
           <div class="form-text">원본가: ${escapeHtml(sourcePriceText)} · 환산가: ₩${(mdata.source_price_krw||0).toLocaleString()} · 환율: ${escapeHtml(mdata.fx_rate || '-')} KRW/${escapeHtml((mdata.source_price||{}).currency || '')}</div>
-          <div class="form-text">마진 가드 후 제안가: ₩${(mdata.margin_guard_price_krw||mdata.suggested_price_krw||0).toLocaleString()}</div>
+          <div class="form-text">${mdata.minimum_margin_price_krw ? '최소 마진을 지키는 판매가 ' + mdata.minimum_margin_price_krw.toLocaleString() + '원부터' : escapeHtml(mdata.price_warning || '판매가 확인이 필요해요.')}</div>
           <div class="mt-2 d-flex gap-2">
             <button type="button" class="btn btn-success btn-sm" onclick="applySuggestedPrice('${market}')">자동 적용</button>
             <button type="button" class="btn btn-outline-secondary btn-sm" onclick="togglePricingAdjust('${market}')">수동 조정 ▼</button>
@@ -505,7 +505,7 @@ function applySuggestedPrice(market) {
   const tab = document.getElementById('tab_' + market);
   if (!tab) return;
   const suggestion = (_generated.markets || {})[market] || {};
-  input.value = suggestion.suggested_price_krw || input.value;
+  input.value = suggestion.margin_guard_price_krw || input.value;
 }
 
 function togglePricingAdjust(market) {
@@ -514,8 +514,20 @@ function togglePricingAdjust(market) {
   el.style.display = el.style.display === 'none' ? '' : 'none';
 }
 
+function priceReady(market) {
+  const input = document.getElementById('price_' + market);
+  const floor = ((_generated.markets || {})[market] || {}).minimum_margin_price_krw;
+  if (!floor || !input || !input.checkValidity()) {
+    alert(floor ? '판매가를 ' + floor.toLocaleString() + '원 이상 입력해 주세요.' : '매입가와 판매 수수료를 확인해 주세요.');
+    return false;
+  }
+  return true;
+}
+
 async function publishToMarkets() {
   if (!_listingId) { alert('먼저 AI 분석을 실행하세요.'); return; }
+  const selected = Array.from(document.querySelectorAll('input[name=markets]:checked'));
+  if (!selected.length || !selected.every(el => priceReady(el.value))) return;
   const btn = document.getElementById('publishBtn');
   btn.disabled = true;
   btn.textContent = '⏳ 등록 중...';
@@ -529,7 +541,7 @@ async function publishToMarkets() {
     marketData[m] = {
       title: (document.getElementById('title_' + m)||{}).value || '',
       description: (document.getElementById('desc_' + m)||{}).value || '',
-      price_krw: parseInt((document.getElementById('price_' + m)||{}).value || '0'),
+      price_krw: Number(document.getElementById('price_' + m).value),
     };
   });
 
@@ -558,7 +570,7 @@ function showPublishResults(data) {
     const link = r.product_url ? ` · <a href="${r.product_url}" target="_blank" rel="noopener noreferrer">마켓 페이지 열기 →</a>` : '';
     return `<li class='list-group-item d-flex justify-content-between align-items-center'>
       <span>${icon} <strong>${r.market}</strong> ${r.external_product_id ? '— ID: ' + r.external_product_id : ''}${link}</span>
-      <span>${r.error_message ? '<span class=text-danger small>' + r.error_message + '</span>' : ''} ${retry}</span>
+      <span>${r.error_message ? '<span class=text-danger small>' + escapeHtml(r.error_message) + '</span>' : ''} ${retry}</span>
     </li>`;
   }).join('');
   el.innerHTML = `<div class='card mb-4'><div class='card-header fw-bold'>📊 등록 결과</div>
@@ -566,6 +578,7 @@ function showPublishResults(data) {
 }
 
 async function retryMarket(market) {
+  if (!priceReady(market)) return;
   if (!_listingId) { alert('먼저 AI 분석을 실행하세요.'); return; }
 
   const languageEl = document.getElementById('language');
@@ -573,7 +586,7 @@ async function retryMarket(market) {
   const titleEl = document.getElementById('title_' + market);
   const descEl = document.getElementById('desc_' + market);
   const priceEl = document.getElementById('price_' + market);
-  const parsedPrice = parseInt((priceEl || {}).value || '0', 10);
+  const parsedPrice = Number(priceEl.value);
   const safePrice = !Number.isNaN(parsedPrice) && parsedPrice > 0 ? parsedPrice : 0;
   const marketData = {
     [market]: {

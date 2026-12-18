@@ -21,7 +21,7 @@ self.addEventListener('install', event => {
 self.addEventListener('activate', event => {
   event.waitUntil(
     caches.keys().then(keys =>
-      Promise.all(keys.filter(k => k !== CACHE_NAME).map(k => caches.delete(k)))
+      Promise.all(keys.filter(k => k.startsWith('gogabridj-v') && k !== CACHE_NAME).map(k => caches.delete(k)))
     )
   );
   self.clients.claim();
@@ -71,6 +71,10 @@ self.addEventListener('push', event => {
 
 self.addEventListener('notificationclick', event => {
   event.notification.close();
-  const url = (event.notification.data && event.notification.data.url) || '/seller/dashboard';
+  let url = '/seller/dashboard';
+  try {
+    const target = new URL(event.notification.data?.url || url, self.location.origin);
+    if (target.origin === self.location.origin && target.pathname.startsWith('/seller/')) url = target.href;
+  } catch { /* 잘못된 링크는 홈으로 */ }
   event.waitUntil(clients.openWindow(url));
 });

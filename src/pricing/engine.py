@@ -8,9 +8,17 @@ import logging
 import os
 from datetime import datetime, timezone
 from decimal import Decimal, ROUND_HALF_UP
-from typing import Any, Dict, List, Optional
+from typing import List, Optional
 
 logger = logging.getLogger(__name__)
+
+
+def preview_result(results: dict) -> dict:
+    """일부 계산이 실패해도 정상 계산된 상품과 오류 목록을 함께 돌려준다."""
+    errors = results.get("errors") or []
+    if errors:
+        return {"ok": False, "error": f"가격 미리보기 오류 {len(errors)}건 · {errors[0]}", "results": results}
+    return {"ok": True, "results": results}
 
 
 class PricingEngine:
@@ -19,7 +27,7 @@ class PricingEngine:
     1) 활성 룰을 우선순위 순으로 정렬
     2) SKU별로 매칭 룰 적용 (누적)
     3) floor/ceiling 가드 적용
-    4) dry_run=False 시 마켓별 실제 가격 업데이트
+    4) 판매 계정·상품 연결이 확인되지 않는 장부에서는 미리보기만 제공
     """
 
     def __init__(self):
@@ -27,147 +35,104 @@ class PricingEngine:
 
     # ── 공개 API ────────────────────────────────────────────────────────────
 
-    def evaluate(self, dry_run: Optional[bool] = None) -> dict:
-        """모든 활성 룰을 평가하여 가격 조정.
+    def evaluate(self, dry_run: Optional[bool] = None, product_filter: Optional[set] = None) -> dict:
+        """수동·환율·예약 실행 공통 미리보기. 장부의 SKU만으로 마켓 계정을 특정할 수 없다."""
+        from src.pricing.rule import PricingRuleStore
 
-        Args:
-            dry_run: None이면 PRICING_DRY_RUN 환경변수 우선 (기본 True).
-
-        Returns:
-            {"evaluated": N, "changed": N, "skipped": N, "errors": [], "details": [...]}
-        """
-        effective_dry_run = dry_run if dry_run is not None else self._env_dry_run()
-
-        results: dict = {
-            "evaluated": 0,
-            "changed": 0,
-            "skipped": 0,
-            "errors": [],
-            "details": [],
-            "dry_run": effective_dry_run,
+        result = {
+            "evaluated": 0, "changed": 0, "applied": 0, "proposed": 0, "skipped": 0,
+            "errors": [], "details": [], "missing_prices": [], "dry_run": True,
             "run_at": datetime.now(tz=timezone.utc).isoformat(),
         }
-
         try:
-            from src.pricing.rule import PricingRuleStore
-            rule_store = PricingRuleStore()
-            active_rules = rule_store.active_sorted()
-        except Exception as exc:
-            logger.warning("룰 로드 실패: %s", exc)
-            results["errors"].append(f"룰 로드 실패: {exc}")
-            return results
+            store = PricingRuleStore()
+            rules = store.active_sorted()
+            if store.broken():
+                result["errors"].append("읽을 수 없는 규칙을 제외했어요. 조건을 확인해 주세요.")
+            if not rules or (product_filter is not None and not product_filter):
+                return result
+            rows = self._get_catalog_rows()
+            fx_rates = self._get_fx_rates()
+        except Exception:
+            logger.exception("가격 규칙 또는 상품 조회 실패")
+            result["errors"].append("규칙이나 상품을 불러오지 못했어요.")
+            return result
 
-        if not active_rules:
-            logger.info("활성 룰 없음 — 평가 스킵")
-            return results
-
-        catalog_rows = self._get_catalog_rows()
-        fx_rates = self._get_fx_rates()
-
-        for sku_row in catalog_rows:
+        for row in rows:
+            sku = str(row.get("sku") or "").strip()
+            if not sku or (product_filter is not None and sku not in product_filter):
+                continue
             try:
-                sku = str(sku_row.get("sku", "")).strip()
-                if not sku:
+                current = self._parse_price(row.get("sell_price_krw"))
+                if current is None or not current.is_finite() or current <= 0:
+                    result["missing_prices"].append(sku)
+                    result["skipped"] += 1
                     continue
-
-                current_price = self._parse_price(sku_row.get("sell_price_krw"))
-                if current_price is None or current_price <= 0:
-                    results["skipped"] += 1
+                result["evaluated"] += 1
+                candidate = current
+                names = []
+                minimum = Decimal(0)
+                for rule in rules:
+                    if not self._scope_matches(rule, row) or not self._triggers_pass(rule, row, fx_rates):
+                        continue
+                    if rule.action_kind == "notify_only":
+                        continue
+                    if rule.action_kind in ("set_margin", "landed_cost_margin"):
+                        minimum = max(minimum, rule.action_value)
+                    candidate = self._apply_action(rule, row, candidate, fx_rates)
+                    candidate = self._clamp(candidate, rule.action_floor_krw, rule.action_ceiling_krw)
+                    names.append(rule.name)
+                if candidate == current:
                     continue
+                guard = self._guard(row, candidate, minimum, fx_rates)
+                result["details"].append({
+                    "sku": sku, "old": int(current), "new": int(candidate), "rules": names,
+                    "delta_pct": round(float((candidate - current) / current * 100), 2),
+                    "guard_allowed": guard["ok"], "guard_reason": guard["reason"],
+                    "net_pct": guard["net_pct"], "auto_applied": False,
+                })
+                if guard["ok"]:
+                    result["proposed"] += 1
+                else:
+                    result["skipped"] += 1
+            except Exception:
+                logger.exception("가격 평가 실패: %s", sku)
+                result["errors"].append(f"{sku} 계산에 필요한 값을 확인해 주세요.")
+        return result
 
-                new_price = current_price
-                applied_rules: List[str] = []
-                last_rule = None
+    @staticmethod
+    def _guard(row, price, minimum, rates):
+        from src.price import send_guard
 
-                for rule in active_rules:
-                    if not self._scope_matches(rule, sku_row):
-                        continue
-                    if not self._triggers_pass(rule, sku_row, fx_rates):
-                        continue
-
-                    new_price = self._apply_action(rule, sku_row, new_price, fx_rates)
-                    applied_rules.append(rule.name)
-                    last_rule = rule
-
-                results["evaluated"] += 1
-
-                if new_price != current_price:
-                    # floor/ceiling 가드 적용 (마지막으로 매칭된 룰의 가드 사용)
-                    if last_rule:
-                        new_price = self._clamp(
-                            new_price,
-                            last_rule.action_floor_krw,
-                            last_rule.action_ceiling_krw,
-                        )
-
-                    delta_pct = float(
-                        (new_price - current_price) / current_price * 100
-                    )
-                    detail = {
-                        "sku": sku,
-                        "old": int(current_price),
-                        "new": int(new_price),
-                        "delta_pct": round(delta_pct, 2),
-                        "rules": applied_rules,
-                    }
-                    results["details"].append(detail)
-                    results["changed"] += 1
-
-                    if not effective_dry_run:
-                        self._apply_to_markets(sku, int(new_price), sku_row)
-                        self._append_history(
-                            sku,
-                            int(current_price),
-                            int(new_price),
-                            applied_rules,
-                        )
-                        if last_rule:
-                            self._notify_if_threshold(
-                                sku,
-                                current_price,
-                                new_price,
-                                last_rule.notify_threshold_pct,
-                            )
-
-            except Exception as exc:
-                logger.warning("SKU 평가 오류 (%s): %s", sku_row.get("sku"), exc)
-                results["errors"].append(f"SKU {sku_row.get('sku')}: {exc}")
-
-        # 룰별 통계 업데이트
-        if not effective_dry_run:
-            self._update_rule_stats(active_rules, results)
-
-        return results
-
-    # ── 내부 헬퍼 ──────────────────────────────────────────────────────────
+        currency = str(row.get("buy_currency") or "").strip().upper()
+        landed = row.get("landed_krw") or None
+        if not landed and (currency == "KRW" or not rates.get(currency + "KRW")):
+            return {"ok": False, "reason": "도착원가나 환율 확인 필요", "net_pct": None, "floor_krw": None}
+        guard = send_guard(int(price), row.get("market"), buy_price=row.get("buy_price"),
+                           buy_currency=currency, landed_krw=landed, fx_rates=rates,
+                           min_margin_pct=minimum)
+        if guard["code"] == "fee_unknown":
+            guard["reason"] = "마켓과 수수료 확인 필요"
+        return guard
 
     def _env_dry_run(self) -> bool:
-        return os.getenv("PRICING_DRY_RUN", "1") == "1"
+        return os.getenv("PRICING_DRY_RUN", "1") != "0"
 
     def _get_catalog_rows(self) -> List[dict]:
         """Sheets catalog 워크시트에서 active 상품 조회."""
         try:
-            from src.utils.sheets import open_sheet
-            ws = open_sheet("catalog")
+            from src.utils.sheets import get_worksheet
+            ws = get_worksheet("catalog")
             rows = ws.get_all_records()
             return [r for r in rows if str(r.get("status", "")).strip().lower() == "active"]
         except Exception as exc:
-            logger.warning("카탈로그 로드 실패: %s", exc)
-            return []
+            raise RuntimeError("상품을 읽지 못했어요") from exc
 
     def _get_fx_rates(self) -> dict:
-        """현재 환율 조회."""
-        try:
-            from src.utils.exchange_rate import get_exchange_rates
-            return get_exchange_rates()
-        except Exception:
-            pass
-        try:
-            from src.fx.updater import FXUpdater
-            return FXUpdater().get_current_rates()
-        except Exception as exc:
-            logger.warning("환율 조회 실패: %s", exc)
-            return {"USDKRW": Decimal("1350"), "JPYKRW": Decimal("9.2"), "EURKRW": Decimal("1500")}
+        from src.price import sell_fx_rates
+        rates, info = sell_fx_rates()
+        return {cur + "KRW": rates[cur + "KRW"] for cur, meta in info.items()
+                if meta["source"] in ("live", "env")}
 
     def _parse_price(self, val) -> Optional[Decimal]:
         if val is None or val == "":
@@ -179,7 +144,6 @@ class PricingEngine:
 
     def _scope_matches(self, rule, sku_row: dict) -> bool:
         """룰 적용 범위가 이 SKU에 해당하는지 확인."""
-        from src.pricing.rule import PricingRule
         scope = rule.scope_type
         if scope == "all":
             return True
@@ -192,7 +156,7 @@ class PricingEngine:
         elif scope == "sku_list":
             sku_list = [s.strip() for s in rule.scope_value.split(",")]
             return sku_row.get("sku", "") in sku_list
-        return True
+        return False
 
     def _triggers_pass(self, rule, sku_row: dict, fx_rates: dict) -> bool:
         """룰의 모든 트리거 조건이 충족되는지 확인 (AND 결합)."""
@@ -306,15 +270,18 @@ class PricingEngine:
         action = rule.action_kind
         val = rule.action_value
 
-        if action == "set_margin":
-            # 마진율 N%로 재산정
-            cost_krw = self._calc_cost_krw(sku_row, fx_rates)
-            if cost_krw and cost_krw > 0:
-                margin_rate = val / 100
-                if margin_rate >= 1:
-                    return current_price
-                new_price = cost_krw / (1 - margin_rate)
-                return new_price.quantize(Decimal("1"), rounding=ROUND_HALF_UP)
+        if action == "match_lowest":
+            from src.pricing.competitor_monitor import CompetitorMonitor
+            lowest = CompetitorMonitor().get_lowest_price(str(sku_row.get("sku") or ""))
+            if lowest and lowest > 0:
+                return (lowest * (1 + val / 100)).quantize(Decimal("1"), rounding=ROUND_HALF_UP)
+            return current_price
+
+        if action in ("set_margin", "landed_cost_margin"):
+            guard = self._guard(sku_row, current_price, val, fx_rates)
+            if guard["floor_krw"] is None:
+                raise ValueError(guard["reason"] or "목표 마진 확인 필요")
+            return Decimal(guard["floor_krw"])
 
         elif action == "multiply":
             return (current_price * val).quantize(Decimal("1"), rounding=ROUND_HALF_UP)
@@ -327,15 +294,6 @@ class PricingEngine:
             if competitor_price:
                 new_price = competitor_price + val
                 return max(new_price, Decimal("1")).quantize(Decimal("1"), rounding=ROUND_HALF_UP)
-
-        elif action == "landed_cost_margin":
-            cost_krw = self._calc_cost_krw(sku_row, fx_rates)
-            if cost_krw and cost_krw > 0:
-                margin_rate = val / 100
-                if margin_rate >= 1:
-                    return current_price
-                new_price = cost_krw * (1 + margin_rate)
-                return new_price.quantize(Decimal("1"), rounding=ROUND_HALF_UP)
 
         elif action == "competitor_minus_pct":
             competitor_price = self._get_competitor_min_price(sku_row.get("sku", ""))
@@ -357,21 +315,6 @@ class PricingEngine:
             price = Decimal(str(ceiling_krw))
         return price
 
-    def _calc_cost_krw(self, sku_row: dict, fx_rates: dict) -> Optional[Decimal]:
-        """SKU의 원가 KRW 환산."""
-        try:
-            buy_price = Decimal(str(sku_row.get("buy_price", 0)))
-            currency = str(sku_row.get("buy_currency", "KRW")).upper()
-            if currency == "KRW":
-                return buy_price
-            rate_key = f"{currency}KRW"
-            rate = fx_rates.get(rate_key)
-            if rate:
-                return (buy_price * Decimal(str(rate))).quantize(Decimal("1"), rounding=ROUND_HALF_UP)
-        except Exception:
-            pass
-        return None
-
     def _get_base_fx_rate(self, currency: str) -> Optional[Decimal]:
         """7일 전 기준 환율 (FX 히스토리에서 조회)."""
         try:
@@ -387,8 +330,8 @@ class PricingEngine:
     def _get_competitor_min_price(self, sku: str) -> Optional[Decimal]:
         """경쟁사 최저가 조회 (competitor_prices 시트)."""
         try:
-            from src.utils.sheets import open_sheet
-            ws = open_sheet("competitor_prices")
+            from src.utils.sheets import get_worksheet
+            ws = get_worksheet("competitor_prices")
             rows = ws.get_all_records()
             prices = []
             for row in rows:
@@ -401,91 +344,3 @@ class PricingEngine:
         except Exception:
             pass
         return None
-
-    def _apply_to_markets(self, sku: str, new_price_krw: int, sku_row: dict):
-        """4개 마켓 어댑터에 가격 업데이트."""
-        adapters = self._get_market_adapters()
-        for name, adapter in adapters.items():
-            try:
-                result = adapter.update_price(sku, new_price_krw)
-                if result.get("updated"):
-                    logger.info("마켓 가격 업데이트 성공: %s %s → %d원", name, sku, new_price_krw)
-                else:
-                    logger.debug("마켓 가격 업데이트 스킵: %s %s — %s", name, sku, result.get("reason"))
-            except Exception as exc:
-                logger.warning("마켓 가격 업데이트 오류 (%s, %s): %s", name, sku, exc)
-
-    def _get_market_adapters(self) -> dict:
-        """4개 마켓 어댑터 인스턴스 반환."""
-        adapters = {}
-        try:
-            from src.seller_console.market_adapters.coupang_adapter import CoupangAdapter
-            adapters["coupang"] = CoupangAdapter()
-        except Exception:
-            pass
-        try:
-            from src.seller_console.market_adapters.smartstore_adapter import SmartStoreAdapter
-            adapters["smartstore"] = SmartStoreAdapter()
-        except Exception:
-            pass
-        try:
-            from src.seller_console.market_adapters.eleven_adapter import ElevenAdapter
-            adapters["11st"] = ElevenAdapter()
-        except Exception:
-            pass
-        try:
-            from src.seller_console.market_adapters.woocommerce_adapter import WooCommerceAdapter
-            adapters["woocommerce"] = WooCommerceAdapter()
-        except Exception:
-            pass
-        return adapters
-
-    def _append_history(self, sku: str, old_price: int, new_price: int, rules: List[str]):
-        """가격 변경 이력 기록."""
-        try:
-            from src.pricing.history_store import PriceHistoryStore
-            PriceHistoryStore().append(sku, old_price, new_price, rules)
-        except Exception as exc:
-            logger.warning("가격 이력 기록 실패: %s", exc)
-
-    def _notify_if_threshold(
-        self,
-        sku: str,
-        old_price: Decimal,
-        new_price: Decimal,
-        threshold_pct: Decimal,
-    ):
-        """변동폭이 임계값 이상이면 텔레그램 알림."""
-        if old_price == 0:
-            return
-        change_pct = abs((new_price - old_price) / old_price * 100)
-        if change_pct >= threshold_pct:
-            try:
-                from src.notifications.telegram import send_telegram
-                direction = "인상" if new_price > old_price else "인하"
-                msg = (
-                    f"⚠️ 가격 {direction} 알림\n"
-                    f"SKU: {sku}\n"
-                    f"변동: {int(old_price):,}원 → {int(new_price):,}원 "
-                    f"({'+' if new_price > old_price else ''}{float(change_pct):.1f}%)"
-                )
-                send_telegram(msg, urgency="warning")
-            except Exception as exc:
-                logger.warning("임계값 알림 전송 실패: %s", exc)
-
-    def _update_rule_stats(self, rules, results: dict):
-        """룰 실행 통계 업데이트."""
-        try:
-            from src.pricing.rule import PricingRuleStore
-            store = PricingRuleStore()
-            run_at = results.get("run_at", "")
-            for rule in rules:
-                # 해당 룰로 변경된 SKU 수 집계
-                changed = sum(
-                    1 for d in results.get("details", [])
-                    if rule.name in d.get("rules", [])
-                )
-                if changed:
-                    store.update_stats(rule.rule_id, run_at, changed)
-        except Exception as exc:
-            logger.warning("룰 통계 업데이트 실패: %s", exc)

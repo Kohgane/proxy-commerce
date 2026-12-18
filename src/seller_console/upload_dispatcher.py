@@ -113,7 +113,7 @@ def draft_url(product_data: Dict[str, Any]) -> str:
 
 #: 등록 페이로드를 만드는 경로들 — **이 목록이 계약의 모집단**이다 (F40-b).
 #:   새 경로가 생기면 여기 이름을 올리고 `build_dispatch_payload`를 쓰게 한다.
-DISPATCH_PATHS = ("단건(서랍)", "일괄(수집 이력)", "재등록(멀티샵)")
+DISPATCH_PATHS = ("단건(서랍)·여러 개(수집한 상품)", "재등록(멀티샵)")
 
 
 def market_description(desc: str) -> str:
@@ -2556,32 +2556,33 @@ class UploadDispatcher:
 
     @staticmethod
     def _price_gate(payload: Dict[str, Any], market: str):
-        """판매가를 못 정하면 `UploadResult`(보류), 정하면 `None`.
+        """전송할 원화 판매가를 업로더와 같은 우선순위로 읽고 실수령액을 검사한다."""
+        from src.channel_sync._channel_bridge import to_collected
+        from src.price import commission_pct, send_guard
 
-        **모든 마켓이 이 한 곳을 지난다.** 수수료율을 모르는 마켓은 등록하지 않는다 —
-        짐작한 수수료로 매긴 값은 빈칸보다 나쁘다(틀린 값으로 실제로 팔린다).
-
-        셀러가 판매가를 직접 적었으면 그건 셀러의 결정이라 통과시킨다.
-        """
-        from src.price import commission_pct
-
-        try:
-            if float(payload.get("sell_price_krw") or 0) > 0:
-                return None                       # 셀러가 정한 값이 이긴다
-        except (TypeError, ValueError):
-            pass
-        rate, why = commission_pct(market)
-        if rate is not None:
+        currency = str(payload.get("currency") or "").strip().upper()
+        cost = payload.get("price_original")
+        if cost is None:
+            cost = payload.get("price")
+        rate, _ = commission_pct(market)
+        if rate is None:
+            return UploadResult(market=market, success=False, error_code="commission_unknown",
+                                message="판매수수료율을 몰라 등록하지 않았습니다.",
+                                hint="마켓의 판매수수료율을 확인한 뒤 다시 등록해 주세요.")
+        # 원화 원문가는 판매가로도 쓰이므로 매입가로 간주할 수 없다.
+        if currency == "KRW" or not currency:
+            return UploadResult(market=market, success=False, error_code="cost_unknown",
+                                message="매입 원가와 판매가를 구분할 수 없어 등록을 보류했습니다.",
+                                hint="원가 통화와 실제 매입가를 확인해 주세요.")
+        guard = send_guard(to_collected(payload)["sell_price_krw"], market,
+                           buy_price=cost, buy_currency=currency, commission=rate,
+                           shipping_fee=UploadDispatcher._engine_shipping_fee(payload))
+        if guard["ok"]:
             return None
-        logger.warning("[등록] %s 판매가 보류 — %s", market, why)
-        return UploadResult(
-            market=market,
-            success=False,
-            error_code="commission_unknown",
-            message=f"판매수수료율을 몰라 등록하지 않았습니다 — {why}",
-            hint=("실수령 마진 기준으로 값을 매기려면 그 마켓의 판매수수료율이 필요합니다. "
-                  "실측값을 넣거나, 이 상품의 판매가를 직접 입력해 주세요."),
-        )
+        return UploadResult(market=market, success=False,
+                            error_code="loss_price" if guard["code"] == "loss" else guard["code"],
+                            message=guard["reason"],
+                            hint="판매가와 매입가·배송비를 확인한 뒤 다시 등록해 주세요.")
 
     @staticmethod
     def _payload_for_market(product_data: Dict[str, Any], market: str) -> tuple[Dict[str, Any], bool]:

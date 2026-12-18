@@ -9,6 +9,7 @@ from __future__ import annotations
 import logging
 
 from . import pg
+from src.seller_console.orders.models import LOCAL_ORDER_FIELDS, SYNC_HOLDS
 
 logger = logging.getLogger(__name__)
 
@@ -38,14 +39,19 @@ def upsert_rows(rows: list) -> int:
     with pg.tx() as cur:
         for r in rows or []:
             vals = [str(r.get(c, "") if r.get(c) is not None else "") for c in _INSERT_COLS]
-            set_clause = ", ".join(f"{c}=EXCLUDED.{c}" for c in _COLS if c not in ("order_id", "marketplace"))
+            set_clause = ", ".join(
+                f"{c}=COALESCE(NULLIF(orders.{c}, ''), EXCLUDED.{c})" if c in LOCAL_ORDER_FIELDS
+                else f"{c}=EXCLUDED.{c}"
+                for c in _COLS if c not in ("order_id", "marketplace"))
             cur.execute(
                 f"""INSERT INTO orders ({', '.join(_INSERT_COLS)})
                     VALUES ({', '.join(['%s'] * len(_INSERT_COLS))})
                     ON CONFLICT (order_id, marketplace) WHERE deleted_at IS NULL
-                    DO UPDATE SET {set_clause}""",
-                vals)
-            n += 1
+                    DO UPDATE SET {set_clause}
+                    WHERE (orders.status <> ALL(%s) OR orders.status = %s)
+                      AND COALESCE(orders.user_id, '') = COALESCE(EXCLUDED.user_id, '')""",
+                vals + [list(SYNC_HOLDS), r.get("_release_hold")])
+            n += cur.rowcount
     return n
 
 
@@ -56,11 +62,21 @@ def all_row_dicts() -> list:
         return [dict(zip(_INSERT_COLS, row)) for row in cur.fetchall()]
 
 
+def mark_sync_hold(row: dict, status: str) -> bool:
+    with pg.tx() as cur:
+        cur.execute("UPDATE orders SET status=%s WHERE order_id=%s AND marketplace=%s "
+                    "AND COALESCE(user_id, '')='' AND deleted_at IS NULL "
+                    "AND items_json IS NOT DISTINCT FROM %s RETURNING id",
+                    (status, row["order_id"], row["marketplace"], row.get("items_json")))
+        return cur.fetchone() is not None
+
+
 def update_tracking(order_id: str, marketplace: str, courier: str, tracking_no: str, shipped_status: str) -> bool:
     with pg.tx() as cur:
         cur.execute(
-            "UPDATE orders SET courier=%s, tracking_no=%s, status=%s WHERE order_id=%s AND marketplace=%s AND deleted_at IS NULL RETURNING id",
-            (courier, tracking_no, shipped_status, order_id, marketplace))
+            "UPDATE orders SET courier=%s, tracking_no=%s, status=%s WHERE order_id=%s AND marketplace=%s AND deleted_at IS NULL "
+            "AND status <> ALL(%s) RETURNING id",
+            (courier, tracking_no, shipped_status, order_id, marketplace, list(SYNC_HOLDS)))
         return cur.fetchone() is not None
 
 
@@ -74,6 +90,16 @@ def update_status(order_id: str, marketplace: str, status: str, note: str, last_
         notes = str(r[0] or "")
         if note:
             notes = (f"{notes} | {note}" if notes.strip() else note)[-2000:]
-        cur.execute("UPDATE orders SET status=%s, notes=%s, last_synced_at=%s WHERE order_id=%s AND marketplace=%s AND deleted_at IS NULL RETURNING id",
-                    (status, notes, last_synced_at, order_id, marketplace))
+        cur.execute("UPDATE orders SET status=%s, notes=%s, last_synced_at=%s WHERE order_id=%s AND marketplace=%s AND deleted_at IS NULL "
+                    "AND status <> ALL(%s) RETURNING id",
+                    (status, notes, last_synced_at, order_id, marketplace, list(SYNC_HOLDS)))
+        return cur.fetchone() is not None
+
+
+def update_cost(order_id: str, marketplace: str, landed_cost_krw: str, source_url: str, owner: str) -> bool:
+    """주인이 직접 적은 주문 원가. upsert 는 이미 있는 값을 지키므로(LOCAL_ORDER_FIELDS) 고칠 때는 여기로 온다."""
+    with pg.tx() as cur:
+        cur.execute("UPDATE orders SET landed_cost_krw=%s, source_url=%s WHERE order_id=%s AND marketplace=%s "
+                    "AND COALESCE(user_id, '')=%s AND deleted_at IS NULL RETURNING id",
+                    (landed_cost_krw, source_url, order_id, marketplace, owner))
         return cur.fetchone() is not None

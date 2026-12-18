@@ -79,11 +79,11 @@ def _dry_run() -> bool:
 def _get_access_token() -> Optional[str]:
     """OAuth 2.0 client_credentials로 액세스 토큰 발급/갱신."""
     now = time.time()
-    cached = _token_cache.get("smartstore")
+    client_id, client_secret = _naver_creds()
+    cache_key = ("smartstore", client_id)
+    cached = _token_cache.get(cache_key)
     if cached and cached.get("expires_at", 0) > now + 60:
         return cached["access_token"]
-
-    client_id, client_secret = _naver_creds()
 
     # 네이버 커머스 API는 client_secret 평문이 아니라 bcrypt 전자서명을 요구한다.
     timestamp = str(int(now * 1000))
@@ -117,7 +117,7 @@ def _get_access_token() -> Optional[str]:
         token_data = resp.json()
         access_token = token_data.get("access_token")
         expires_in = int(token_data.get("expires_in", 3600))
-        _token_cache["smartstore"] = {
+        _token_cache[cache_key] = {
             "access_token": access_token,
             "expires_at": now + expires_in,
         }
@@ -150,6 +150,12 @@ class SmartStoreAdapter(MarketAdapter):
     """스마트스토어 네이버 커머스 API 어댑터 (Phase 128)."""
 
     marketplace = "smartstore"
+    order_store = None
+
+    def _order_token(self):
+        if self.order_store:
+            return self.order_store._get_access_token()
+        return _get_access_token()
 
     def __init__(self) -> None:
         self.is_active = _api_active()
@@ -281,95 +287,18 @@ class SmartStoreAdapter(MarketAdapter):
         return None
 
     def fetch_orders_unified(self, since=None, until=None) -> list:
-        """스마트스토어 주문 조회 → UnifiedOrder 목록."""
-        from src.seller_console.orders.models import (
-            OrderLineItem,
-            OrderStatus,
-            UnifiedOrder,
-            mask_address,
-            mask_name,
-            mask_phone,
-        )
-        from decimal import Decimal
-        from datetime import datetime, timedelta
-
-        if not _api_active():
-            logger.warning("스마트스토어 API 키 미설정 — 빈 목록 반환")
-            return []
-
-        if _dry_run():
-            logger.info("ADAPTER_DRY_RUN=1 — 스마트스토어 fetch_orders_unified dry-run")
-            return []
-
-        token = _get_access_token()
-        if not token:
-            return []
-
-        since_str = (since or datetime.utcnow() - timedelta(days=7)).strftime("%Y-%m-%dT%H:%M:%S")
-
+        """Read all requested daily windows before allowing any order save."""
+        from src.seller_console.smartstore_orders import fetch
         try:
-            import requests
-            resp = relay_request("GET", f"{_NAVER_BASE_URL}/external/v1/pay-order/seller/orders",
-                headers={"Authorization": f"Bearer {token}"},
-                params={"lastChangedFrom": since_str, "lastChangedType": "PAYED"},
-                timeout=10, market="smartstore",
-            )
-            resp.raise_for_status()
-            raw_orders = resp.json().get("data", {}).get("contents", [])
+            if (not self.order_store and not _api_active()) or _dry_run():
+                raise ValueError("orders_not_configured")
+            token = self._order_token()
+            if not token:
+                raise ValueError("orders_token_unavailable")
+            return fetch(relay_request, _NAVER_BASE_URL, token, since, until)
         except Exception as exc:
-            logger.warning("스마트스토어 fetch_orders_unified 실패: %s", exc)
-            return []
-
-        _status_map = {
-            "PAYMENT_WAITING": OrderStatus.NEW,
-            "PAYED": OrderStatus.PAID,
-            "DELIVERING": OrderStatus.SHIPPED,
-            "DELIVERED": OrderStatus.DELIVERED,
-            "CANCELED": OrderStatus.CANCELED,
-            "RETURNED": OrderStatus.RETURNED,
-            "EXCHANGED": OrderStatus.EXCHANGED,
-        }
-
-        results = []
-        for raw in raw_orders:
-            try:
-                order_id = str(raw.get("orderNo", ""))
-                status = _status_map.get(str(raw.get("paymentStatus", "PAYED")), OrderStatus.PAID)
-                placed_str = raw.get("orderDate") or raw.get("paymentDate") or ""
-                try:
-                    placed_at = datetime.strptime(placed_str[:19], "%Y-%m-%dT%H:%M:%S")
-                except Exception:
-                    placed_at = datetime.utcnow()
-
-                items = []
-                for prod in raw.get("productOrderList", []):
-                    items.append(OrderLineItem(
-                        sku=str(prod.get("productId", "")),
-                        title=str(prod.get("productName", "")),
-                        qty=int(prod.get("quantity", 1)),
-                        unit_price_krw=Decimal(str(prod.get("unitPrice", 0))),
-                    ))
-
-                orderer = raw.get("orderer", {})
-                delivery = raw.get("deliveryAddress", {})
-                results.append(UnifiedOrder(
-                    order_id=order_id,
-                    marketplace="smartstore",
-                    status=status,
-                    placed_at=placed_at,
-                    buyer_name_masked=mask_name(orderer.get("name", "")),
-                    buyer_phone_masked=mask_phone(orderer.get("tel", "")),
-                    buyer_address_masked=mask_address(delivery.get("addressDetail", "")),
-                    total_krw=Decimal(str(raw.get("totalPaymentAmount", 0))),
-                    shipping_fee_krw=Decimal(str(raw.get("deliveryFeeAmount", 0))),
-                    items=items,
-                    raw=raw,
-                ))
-            except Exception as exc:
-                logger.warning("스마트스토어 주문 정규화 실패: %s", exc)
-                continue
-
-        return results
+            logger.warning("스마트스토어 주문 조회 실패: %s", type(exc).__name__)
+            raise RuntimeError("스마트스토어 주문 조회가 완료되지 않아 저장하지 않았습니다. 설정과 연결 상태를 확인하세요.") from None
 
     def fetch_orders(self) -> list:
         """스마트스토어 주문 조회 (하위 호환)."""
@@ -381,10 +310,12 @@ class SmartStoreAdapter(MarketAdapter):
             return False
 
         if _dry_run():
-            logger.info("ADAPTER_DRY_RUN=1 — 스마트스토어 update_tracking 차단: %s", order_id)
-            return True
+            return False
+        if not courier.isascii() or not courier.isalnum() or not tracking_no:
+            return False
+        from datetime import datetime, timezone, timedelta
 
-        token = _get_access_token()
+        token = self._order_token()
         if not token:
             return False
 
@@ -399,13 +330,16 @@ class SmartStoreAdapter(MarketAdapter):
                             "deliveryMethod": "DELIVERY",
                             "deliveryCompanyCode": courier,
                             "trackingNumber": tracking_no,
+                            "dispatchDate": datetime.now(timezone(timedelta(hours=9))).isoformat(timespec="milliseconds"),
                         }
                     ]
                 },
-                timeout=10, market="smartstore",
+                timeout=10, market="smartstore", retries=0,
             )
-            if resp.status_code in (200, 201):
-                return True
+            # https://apicenter.commerce.naver.com/docs/commerce-api/current/seller-dispatch-product-orders-pay-order-seller
+            if resp.status_code == 200:
+                data = resp.json().get("data") or {}
+                return data.get("successProductOrderIds") == [str(order_id)] and not data.get("failProductOrderInfos")
             logger.warning("스마트스토어 운송장 등록 실패 HTTP %s", resp.status_code)
             return False
         except Exception as exc:

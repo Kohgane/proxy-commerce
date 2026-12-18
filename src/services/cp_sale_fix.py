@@ -15,6 +15,8 @@ import time
 from datetime import datetime, timezone
 from typing import Dict, List, Optional
 
+from src.services.sale_margin_guard import DOMESTIC_HOLD, domestic_krw
+
 logger = logging.getLogger(__name__)
 
 ACCOUNTS = ("gogane", "woojoo")
@@ -40,7 +42,7 @@ def _st():
 
 
 def _clean(r: Dict) -> Optional[Dict]:
-    if not isinstance(r, dict) or not str(r.get("vid") or "").isdigit():
+    if not isinstance(r, dict) or domestic_krw(r) or not str(r.get("vid") or "").isdigit():
         return None
     try:
         sale, fit = int(r.get("sale") or 0), int(r.get("fit") or 0)
@@ -97,7 +99,8 @@ def targets(acc: str, *, p: Optional[Dict] = None, band: str = "") -> List[Dict]
     sent = {d.get("vid") for d in done_rows(acc) if not d.get("reverted")}
     from src.services import row_drop as RD                       # 12-04 오후 감독 2: 오너가 이 목록에서 뺀 줄(화면·자동 둘 다 안 고름)
     dropped = RD.ids(RD.scope("cp", acc))
-    c = [x for x in p.get("rows") or [] if isinstance(x, dict) and x.get("vid") not in sent and str(x.get("vid")) not in dropped]
+    c = [x for x in p.get("rows") or [] if isinstance(x, dict) and not domestic_krw(x)
+         and x.get("vid") not in sent and str(x.get("vid")) not in dropped]
     if band:
         c = [x for x in c if band_of(x) == band]
     if not c:
@@ -136,7 +139,11 @@ def _now_price(up, vid: str) -> Optional[int]:
     if not isinstance(res, dict) or "error" in res or not isinstance(res.get("data"), dict):
         return None
     try:
-        return int(res["data"].get("salePrice"))
+        value = res["data"].get("salePrice")
+        if isinstance(value, bool):
+            return None
+        price = int(value)
+        return price if price > 0 and str(price) == str(value) else None
     except (TypeError, ValueError):
         return None
 
@@ -148,7 +155,11 @@ def _set_price(up, vid: str, price: int) -> Dict:
 
 
 def _go_one(up, t: Dict) -> Dict:
+    if domestic_krw(t):
+        return {"ok": True, "skipped": True, "raw": DOMESTIC_HOLD}
     now = _now_price(up, t["vid"])
+    if now is None:
+        return {"ok": False, "raw": "전송 전 현재 판매가 조회 실패 — 보내지 않음", "before": None}
     if now is not None and t.get("sale") and now != int(t["sale"]):     # 12-04 감독 3: 목록 만든 뒤 다른 손(값 지킴·사다리·오너)이 바꾼 줄
         return {"ok": True, "raw": f"다른 손이 바꿈 — 건너뜀(판매가 목록 {int(t['sale']):,} → 지금 {now:,})", "before": now, "skipped": True}
     if now is not None and now >= int(t["fit"]):
@@ -160,18 +171,26 @@ def _go_one(up, t: Dict) -> Dict:
     if after is not None and after != int(t["fit"]):                # 12-04 첫 회: 4건이 바로 다시 읽으면 옛 값 — 쿠팡 반영이 늦을 수 있어 한 번 더
         time.sleep(READBACK_WAIT)
         after = _now_price(up, t["vid"])
-    return {"ok": after == int(t["fit"]) if after is not None else True, "before": now if now is not None else t.get("sale"),
-            "after": after, "raw": "" if after in (None, int(t["fit"])) else f"보냈는데 다시 읽은 값이 {after:,}원"}
+    return {"ok": after == int(t["fit"]), "before": now,
+            "after": after, "raw": ("보낸 뒤 판매가 조회 실패 — 반영 결과 미확인" if after is None
+                                    else "" if after == int(t["fit"]) else f"보냈는데 다시 읽은 값이 {after:,}원")}
 
 
 def _revert_one(up, t: Dict) -> Dict:
     want = int(t.get("before") or t.get("sale"))
+    current = _now_price(up, t["vid"])
+    expected = t.get("after") if t.get("after") is not None else t.get("fit")
+    if current is None or expected is None:
+        return {"ok": False, "raw": "되돌리기 전 가격 대조 근거 없음 — 보내지 않음", "after": current}
+    if current != int(expected):
+        return {"ok": False, "raw": "다른 손이 가격을 바꿈 — 되돌리지 않음", "after": current}
     r = _set_price(up, t["vid"], want)
     if not r["ok"]:
         return {"ok": False, "raw": r["raw"]}
     after = _now_price(up, t["vid"])                               # 12-04 감독 3: 되돌리기도 보낸 뒤 다시 읽어 대조
-    if after is not None and after != want:
-        return {"ok": False, "raw": f"되돌림 대조 실패 — 다시 읽은 값 {after:,}원(기대 {want:,}원)", "after": after}
+    if after != want:
+        return {"ok": False, "raw": ("되돌림 뒤 가격 조회 실패 — 결과 미확인" if after is None
+                                       else f"되돌림 대조 실패 — 다시 읽은 값 {after:,}원(기대 {want:,}원)"), "after": after}
     return {"ok": True, "raw": "", "after": after}
 
 
@@ -191,7 +210,7 @@ def start(acc: str, confirm, by: str, *, by_uid: str = "", revert: bool = False,
     if revert:
         tg = [d for d in done_rows(acc) if not d.get("reverted") and not d.get("skipped")]
     else:
-        tg = list(only) if only is not None else targets(acc, band=band)
+        tg = [x for x in only if not domestic_krw(x)] if only is not None else targets(acc, band=band)
     if not tg:
         return {"ok": False, "error": "되돌릴 줄이 없어요." if revert else "보낼 줄이 없어요."}
     if confirm is not None and int(confirm) != len(tg):

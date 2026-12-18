@@ -37,6 +37,7 @@
   <section class="op-card">
     <div class="op-card-head">
       <strong>상품 목록 · 찾기</strong>
+      {% if sheet_count %}<span class="small text-muted">옛 기록 {{ sheet_count }}건 포함</span>{% endif %}
       {# 항목4: 모바일서 필터가 첫 화면을 다 먹지 않게 접이식. 기본 접힘(collapse), '필터'로 펼침. #}
       <button class="btn btn-ghost btn-sm d-flex align-items-center gap-1 kgp-filter-toggle ms-auto" type="button"
               data-bs-toggle="collapse" data-bs-target="#catalogFilters" aria-expanded="false" aria-controls="catalogFilters">
@@ -47,11 +48,11 @@
       <form method="get" id="catalogFilters" class="op-filter collapse">
         <div class="op-f">
           <label class="form-label small mb-1" for="ctMarket">마켓</label>
-          <select name="marketplace" id="ctMarket" class="form-select form-select-sm">
+          <select name="store" id="ctMarket" class="form-select form-select-sm">
             <option value="">전체</option>
-            {% for mp in marketplace_options %}
-            <option value="{{ mp.market }}" {% if filters.marketplace == mp.market %}selected{% endif %}>
-              {{ mp.label }}{% if not mp.is_ready %} (준비 중){% endif %}
+            {% for mp in store_options %}
+            <option value="{{ mp.code }}" {% if filters.store == mp.code %}selected{% endif %}>
+              {{ mp.name }}
             </option>
             {% endfor %}
           </select>
@@ -69,8 +70,8 @@
           <label class="form-label small mb-1" for="ctState">상태</label>
           <select name="state" id="ctState" class="form-select form-select-sm">
             <option value="">전체</option>
-            {% for st in ['active', 'out_of_stock', 'error', 'price_anomaly', 'suspended'] %}
-            <option value="{{ st }}" {% if filters.state == st %}selected{% endif %}>{{ _state_labels.get(st, st) }}</option>
+            {% for tab in tabs if tab.code %}
+            <option value="{{ tab.code }}" {% if filters.state == tab.code %}selected{% endif %}>{{ tab.name }} ({{ tab.n }})</option>
             {% endfor %}
           </select>
         </div>
@@ -82,6 +83,7 @@
         <div class="op-f">
           <label class="form-label small mb-1" for="ctSort">정렬</label>
           <select name="sort" id="ctSort" class="form-select form-select-sm">
+            <option value="recent" {% if filters.sort == "recent" %}selected{% endif %}>최근 등록순</option>
             <option value="last_synced_desc" {% if filters.sort == 'last_synced_desc' %}selected{% endif %}>최근 동기화순</option>
             <option value="last_synced_asc" {% if filters.sort == 'last_synced_asc' %}selected{% endif %}>오래된 동기화순</option>
             <option value="price_desc" {% if filters.sort == 'price_desc' %}selected{% endif %}>가격 높은순</option>
@@ -109,7 +111,7 @@
     <div class="op-card-body p-0" data-fs-root>
       {# 이동할 게 없으면 이동 안내도 없다 — 0건 화면에서 레일 설명은 소음이다. #}
       {% if total %}
-      <div class="ct-railnote">오른쪽 <strong>인덱스 레일</strong>(ㄱ~ㅎ·A~Z·#)을 누르거나 긁어 빠르게 이동하세요.{% if not fastscroll %} (다른 정렬 중엔 눌렀을 때 이름순으로 전환됩니다.){% endif %}</div>
+      <div class="ct-railnote"{% if total <= filters.per_page %} hidden{% endif %}>오른쪽 <strong>인덱스 레일</strong>(ㄱ~ㅎ·A~Z·#)을 누르거나 긁어 빠르게 이동하세요.{% if not fastscroll %} (다른 정렬 중엔 눌렀을 때 이름순으로 전환됩니다.){% endif %}</div>
       {% endif %}
       {# 0건이면 표를 감춘다 — 값이 없는 열 제목만 남기는 건 정보가 아니라 자리 낭비다.
          지우지 않고 감추는 이유: 무한스크롤·나이아 레일이 `#catalogRows`를 잡는다(훅 보존). #}
@@ -119,7 +121,7 @@
             <tr>
               <th class="ct-col-mk">마켓</th>
               <th>상품명</th>
-              <th>SKU</th>
+              <th>상품번호</th>
               <th class="text-end">가격</th>
               <th>상태</th>
               <th>마지막 동기화</th>
@@ -187,7 +189,7 @@ async function syncItem(button, productId, marketplace) {
     });
     const data = await res.json();
     if (data.ok) {
-      showCatalogToast(`동기화 완료: ${marketplace}/${productId}`, 'success');
+      showCatalogToast(data.message || '상태를 확인했어요.', 'success');
       setTimeout(() => window.location.reload(), 800);
       return;
     }
@@ -201,13 +203,11 @@ async function syncItem(button, productId, marketplace) {
   }
 }
 </script>
-{% set _fs_base = '?marketplace=' ~ filters.marketplace ~ '&country=' ~ filters.country ~ '&state=' ~ filters.state ~ '&search=' ~ filters.search ~ '&sort=' ~ filters.sort ~ '&per_page=' ~ filters.per_page %}
-{% set _fs_switch = '?marketplace=' ~ filters.marketplace ~ '&country=' ~ filters.country ~ '&state=' ~ filters.state ~ '&search=' ~ filters.search ~ '&sort=title_asc&per_page=' ~ filters.per_page %}
 <script src="/seller/static/kgp-fastscroll.js"></script>
 <script>
   (function () {
     // 속도: 첫 50건 렌더 후 무한스크롤/나이아 점프로 fmt=rows를 이어붙인다(페이지 이동 없음).
-    var BASE = "/seller/catalog{{ _fs_base }}";
+    var BASE = {{ rows_url|tojson }};
     var tbody = document.getElementById('catalogRows');
     var meta = document.getElementById('fsInfiniteScroll');
     var total = parseInt(meta && meta.dataset.total || '0', 10) || 0;
@@ -224,6 +224,7 @@ async function syncItem(button, productId, marketplace) {
       loading = true; if (spin) spin.classList.remove('d-none');
       try {
         var r = await fetch(BASE + '&fmt=rows&offset=' + offset, { headers: { 'X-Requested-With': 'fetch' } });
+        if (!r.ok || r.redirected) throw new Error();
         var html = await r.text();
         if (replace) { tbody.innerHTML = html; loaded = 0; }
         else { tbody.insertAdjacentHTML('beforeend', html); }
@@ -232,7 +233,7 @@ async function syncItem(button, productId, marketplace) {
         var n = tmp.querySelectorAll('tr').length;
         loaded = replace ? (offset + n) : (loaded + n);
         return n;
-      } catch (e) { return 0; }
+      } catch (e) { showCatalogToast("다음 상품을 읽지 못했어요. 새로고침해 주세요.", "warning"); return 0; }
       finally { loading = false; if (spin) spin.classList.add('d-none'); setDone(); }
     }
 
@@ -249,9 +250,9 @@ async function syncItem(button, productId, marketplace) {
 
     // 나이아 레일: 이름순이면 서버 버킷으로 점프(lazy-fetch), 다른 정렬이면 이름순 전환.
     var root = document.querySelector('[data-fs-root]');
-    if (root && window.KGPFastScroll) window.KGPFastScroll.init(root, {
+    if (total > perPage && root && window.KGPFastScroll) window.KGPFastScroll.init(root, {
       enabled: {{ 'true' if fastscroll else 'false' }},
-      switchUrl: "{{ _fs_switch }}",
+      switchUrl: {{ switch_url|tojson }},
       buckets: {{ fs_buckets|tojson if fs_buckets is defined else '{}' }},
       onJump: function (offset) {
         fetchRows(offset, true).then(function () {
@@ -267,8 +268,8 @@ async function syncItem(button, productId, marketplace) {
   (function () {
     var meta = document.getElementById('fsInfiniteScroll');
     if (!meta) return;
-    var baseline = parseInt(meta.getAttribute('data-total'), 10) || 0;
-    var mk = '{{ filters.marketplace }}';
+    var baseline = {{ registered_total|tojson }};
+    var mk = {{ filters.store|tojson }};
     function banner(n) {
       var b = document.getElementById('kgpCatNewBanner');
       if (!b) {

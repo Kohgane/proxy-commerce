@@ -21,7 +21,8 @@ def test_coupang_qa_active_with_keys(monkeypatch):
     monkeypatch.setenv("COUPANG_SECRET_KEY", "test_secret")
     from src.cs_bot.channels.coupang_qa import CoupangQAAdapter
     adapter = CoupangQAAdapter()
-    assert adapter.is_active()
+    with patch("src.pipeline.coupang_replicate.ready_accounts", return_value=["gogane"]):
+        assert adapter.is_active()
 
 
 def test_coupang_qa_poll_no_vendor_id(monkeypatch):
@@ -38,7 +39,7 @@ def test_coupang_qa_poll_api_error(monkeypatch):
     monkeypatch.setenv("COUPANG_ACCESS_KEY", "test_access")
     monkeypatch.setenv("COUPANG_SECRET_KEY", "test_secret")
     monkeypatch.setenv("COUPANG_VENDOR_ID", "A00123456")
-    with patch("requests.get", side_effect=Exception("network error")):
+    with patch("src.cs_bot.channels.coupang_qa._call", side_effect=Exception("network error")):
         from src.cs_bot.channels.coupang_qa import CoupangQAAdapter
         adapter = CoupangQAAdapter()
         result = adapter.poll()
@@ -50,15 +51,18 @@ def test_coupang_qa_poll_parses_response(monkeypatch):
     monkeypatch.setenv("COUPANG_SECRET_KEY", "test_secret")
     monkeypatch.setenv("COUPANG_VENDOR_ID", "A00123456")
     mock_resp = MagicMock()
-    mock_resp.ok = True
+    mock_resp.status_code = 200
     mock_resp.json.return_value = {
         "data": {
             "content": [
-                {"questionId": "Q001", "writerMemberId": "buyer1", "questionContent": "배송 언제오나요?", "createdAt": "2024-01-01T00:00:00", "productId": "P001"}
+                {"inquiryId": "Q001", "writerMemberId": "buyer1", "content": "배송 언제오나요?", "inquiryAt": "2024-01-01T00:00:00", "productId": "P001"}
             ]
         }
     }
-    with patch("requests.get", return_value=mock_resp):
+    empty = MagicMock(status_code=200)
+    empty.json.return_value = {"data": {"content": []}}
+    with patch("src.cs_bot.channels.coupang_qa._call", side_effect=[mock_resp, empty]), \
+         patch("src.pipeline.coupang_replicate.ready_accounts", return_value=["gogane"]):
         from src.cs_bot.channels.coupang_qa import CoupangQAAdapter
         adapter = CoupangQAAdapter()
         msgs = adapter.poll()

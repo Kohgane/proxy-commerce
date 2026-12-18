@@ -43,9 +43,9 @@ class TestOrderSyncServiceSyncAll:
         results = svc.sync_all()
         assert isinstance(results, dict)
         assert "coupang" in results
-        # 쿠팡은 API 키 없으므로 mock 3건 반환 → ok
-        assert results["coupang"]["status"] == "ok"
-        assert results["coupang"]["fetched"] == 3
+        # 키가 없으면 가짜 주문을 저장하지 않고 실패를 표시한다.
+        assert results["coupang"]["status"] == "fail"
+        assert "fetched" not in results["coupang"]
 
     def test_sync_all_partial_failure(self, monkeypatch):
         """sync_all: 한 마켓 실패해도 다른 마켓은 계속."""
@@ -64,8 +64,7 @@ class TestOrderSyncServiceSyncAll:
         results = svc.sync_all()
         assert results["smartstore"]["status"] == "fail"
         assert "error" in results["smartstore"]
-        # 쿠팡은 여전히 동작
-        assert results["coupang"]["status"] == "ok"
+        assert results["coupang"]["status"] == "fail"
 
     def test_sync_one_unknown_marketplace(self, monkeypatch):
         """sync_one: 알 수 없는 마켓 → fail."""
@@ -143,10 +142,7 @@ class TestOrderSyncServiceKpiSummary:
 
 class TestOrderSyncServiceUpdateTracking:
     def test_update_tracking_dry_run(self, monkeypatch):
-        """ADAPTER_DRY_RUN=1 → 전송 없이 ok (API/Sheets 미호출).
-
-        ※ F45: 반환이 bool → dict이다. 막은 것을 「성공」이라 부르되 **왜인지** 적는다.
-        """
+        """시험 모드에서는 마켓 전송과 대장 저장 모두 성공 처리하지 않는다."""
         monkeypatch.setenv("ADAPTER_DRY_RUN", "1")
 
         from src.seller_console.orders.sync_service import OrderSyncService
@@ -154,19 +150,14 @@ class TestOrderSyncServiceUpdateTracking:
         svc.sheets.update_tracking = MagicMock(return_value=True)
 
         result = svc.update_tracking("ORDER-001", "coupang", "CJ", "123456")
-        assert result["ok"] is True
+        assert result["ok"] is False
         assert "전송하지 않았습니다" in result["error"]
         # dry-run 이므로 Sheets 호출 안 함
         svc.sheets.update_tracking.assert_not_called()
         monkeypatch.delenv("ADAPTER_DRY_RUN", raising=False)
 
     def test_update_tracking_sheets_only(self, monkeypatch):
-        """★★★ API 키 없음 → 대장만 갱신되고, **그건 성공이 아니다** (F45).
-
-        이 테스트는 예전에 `assert result is True`였다 — **쿠팡에 아무것도 안 갔는데
-        성공이라고 못박고 있었다.** 계약이 거짓을 지키고 있었던 셈이다.
-        지금은 두 사실이 다른 칸으로 나온다: 마켓 미반영(ok=False) · 우리 기록됨(local_ok=True).
-        """
+        """승인되지 않은 송장을 대장에 쓰면 배송중으로 바뀌므로 저장하지 않는다."""
         monkeypatch.delenv("ADAPTER_DRY_RUN", raising=False)
         monkeypatch.delenv("COUPANG_VENDOR_ID", raising=False)
 
@@ -176,6 +167,6 @@ class TestOrderSyncServiceUpdateTracking:
 
         result = svc.update_tracking("ORDER-001", "coupang", "CJGLS", "1234567890")
         assert result["ok"] is False
-        assert result["local_ok"] is True
+        assert result["local_ok"] is False
         assert result["error"]
-        svc.sheets.update_tracking.assert_called_once_with("ORDER-001", "coupang", "CJGLS", "1234567890")
+        svc.sheets.update_tracking.assert_not_called()

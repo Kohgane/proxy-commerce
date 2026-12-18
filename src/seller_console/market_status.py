@@ -7,7 +7,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 from decimal import Decimal
-from datetime import datetime
+from datetime import datetime, timezone
 from typing import Any, Dict, List, Literal, Optional
 
 # 지원 마켓
@@ -196,7 +196,7 @@ class AllMarketStatus:
 
     summaries: List[MarketStatusSummary]
     items: List[MarketStatusItem] = field(default_factory=list)
-    fetched_at: datetime = field(default_factory=datetime.utcnow)
+    fetched_at: datetime = field(default_factory=lambda: datetime.now(timezone.utc))
     source: str = "mock"  # "sheets" / "live" / "mock"
 
     def is_mock(self) -> bool:

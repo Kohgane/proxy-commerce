@@ -436,7 +436,7 @@ def polish_boxes(boxes: List[Dict], ctx: Dict, cache: Optional[Dict] = None) -> 
             r["tmt"] = hit["tmt"]
         cached += 1
     todo = [r for r in rows if not r.get("cached")]
-    ready = llm.anthropic_ready()
+    ready = llm.claude_or_free_ready()
     if todo and not ready:
         ai_why = "AI 다듬기 못 씀(Claude 미연결) — 용어집만 적용"
     for i in range(0, len(todo) if ready else 0, BATCH):

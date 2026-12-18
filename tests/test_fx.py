@@ -31,11 +31,32 @@ class TestFXProviderFrankfurter:
         return m
 
     @patch('src.fx.provider.requests.get')
+    def test_cny_failure_never_labels_default_as_live(self, mock_get, monkeypatch):
+        from src import price
+        from src.seller_console import data_aggregator as agg
+        monkeypatch.delenv("EXCHANGERATE_API_KEY", raising=False)
+        monkeypatch.delenv("FX_CNYKRW", raising=False)
+        monkeypatch.setenv("FX_USE_LIVE", "1")
+        monkeypatch.setattr(agg, "_FX_DISABLE_NETWORK", False)
+        monkeypatch.setattr("src.fx.extra.pairs", lambda: {})
+        mock_get.side_effect = [
+            self._make_resp("USD", "KRW", 1350),
+            self._make_resp("JPY", "KRW", 9),
+            self._make_resp("EUR", "KRW", 1450),
+            TimeoutError(),
+        ]
+        monkeypatch.setattr(agg, "get_fx_rates", agg._compute_fx_rates)
+        result = price.send_guard(999999, "coupang", buy_price=1000, buy_currency="CNY")
+        assert mock_get.call_count == 4
+        assert not result["ok"] and "CNY" in result["reason"]
+
+    @patch('src.fx.provider.requests.get')
     def test_get_rates_success(self, mock_get):
         mock_get.side_effect = [
             self._make_resp('USD', 'KRW', 1345.5),
             self._make_resp('JPY', 'KRW', 8.95),
             self._make_resp('EUR', 'KRW', 1462.3),
+            self._make_resp('USD', 'CNY', 7.1),
         ]
         from src.fx.provider import FXProvider
         p = FXProvider(primary_provider='frankfurter')
@@ -68,6 +89,7 @@ class TestFXProviderFrankfurter:
             self._make_resp('USD', 'KRW', 1340.0),
             self._make_resp('JPY', 'KRW', 9.1),
             self._make_resp('EUR', 'KRW', 1460.0),
+            self._make_resp('USD', 'CNY', 7.1),
         ]
         from src.fx.provider import FXProvider
         p = FXProvider(primary_provider='frankfurter')

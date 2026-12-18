@@ -1,7 +1,10 @@
-"""Phase 138 — 다채널 인바운드 어댑터."""
+"""Phase 138 — 다채널 인바운드 어댑터. 문의 채널의 이름·답변 길·마켓 화면 주소는 여기 한 곳."""
+from __future__ import annotations
+
 from .base import InboundMessage, InboundChannelAdapter
 from .email_imap import EmailImapAdapter
 from .coupang_qa import CoupangQAAdapter
+from .naver_qa import NaverQAAdapter
 from .naver_talk import NaverTalkAdapter
 from .eleven_qa import ElevenQAAdapter
 
@@ -10,6 +13,78 @@ __all__ = [
     "InboundChannelAdapter",
     "EmailImapAdapter",
     "CoupangQAAdapter",
+    "NaverQAAdapter",
     "NaverTalkAdapter",
     "ElevenQAAdapter",
+    "CHANNEL_LABELS",
+    "channel_label",
+    "account_label",
+    "market_screen",
+    "deliver",
 ]
+
+ADAPTERS = {c.name: c for c in (CoupangQAAdapter, NaverQAAdapter, EmailImapAdapter, NaverTalkAdapter, ElevenQAAdapter)}
+
+CHANNEL_LABELS = {
+    "coupang_qa": "쿠팡",
+    "naver_qa": "스마트스토어",
+    "eleven_qa": "11번가",
+    "naver_talk": "네이버 톡톡",
+    "email_imap": "이메일",
+    "email": "이메일",
+    "telegram": "텔레그램",
+    "kakao": "카카오톡",
+}
+
+
+def channel_label(channel: str) -> str:
+    return CHANNEL_LABELS.get(channel or "", "기타")
+
+
+def account_label(channel: str, account: str) -> str:
+    if not account:
+        return ""
+    if channel == "coupang_qa":
+        from src.pipeline.coupang_replicate import COUPANG_ACCOUNTS
+        return str((COUPANG_ACCOUNTS.get(account) or {}).get("label") or "")
+    if channel == "naver_qa":
+        from src.seller_console.smartstore_routing import store_label
+        return store_label(account)
+    return ""
+
+
+def market_screen(channel: str) -> dict:
+    """마켓에서 직접 답할 때 여는 화면 `{url, label, hint}` — 없으면 빈 dict."""
+    from src.seller_console.listing_status import ELEVENST_SELLER_HOME, NAVER_SELLER_HOME
+    return {
+        "coupang_qa": {"url": "https://wing.coupang.com/", "label": "쿠팡 윙에서 답변", "hint": "윙의 고객 문의 메뉴에서 답할 수 있어요"},
+        "naver_qa": {"url": NAVER_SELLER_HOME, "label": "판매자센터에서 답변", "hint": "판매자센터의 문의 메뉴에서 답할 수 있어요"},
+        "eleven_qa": {"url": ELEVENST_SELLER_HOME, "label": "셀러오피스에서 답변", "hint": "셀러오피스의 문의 메뉴에서 답할 수 있어요"},
+        "naver_talk": {"url": "https://partner.talk.naver.com/", "label": "톡톡 파트너센터에서 답변", "hint": "톡톡은 여기서 바로 보낼 수 없어요"},
+    }.get(channel or "", {})
+
+
+def deliver(msg, text: str, *, on_attempt=None) -> tuple[bool, str]:
+    """문의가 **들어온 그 길로** 답변을 보낸다 → `(실제로 나갔나, 못 나간 사유)`. 사람이 누른 발송과 자동 발송이 같은 길."""
+    text = (text or "").strip()
+    if not text:
+        return False, "보낼 답변이 비어 있어요"
+    from src.messaging.channels.base import _dry_run
+    if _dry_run():
+        return False, "시험 모드라 전송하지 않았어요"
+    if msg.channel == "telegram":
+        from src.cs_bot.inbound_telegram import _send_customer_reply
+        ok = _send_customer_reply(msg.customer_id, text)
+        return ok, "" if ok else "텔레그램이 받지 않았어요. 연결 상태를 확인해 주세요"
+    cls = ADAPTERS.get(msg.channel)
+    if cls is None:
+        return False, "이 문의는 여기서 바로 보낼 길이 없어요"
+    adapter = cls()
+    verification = {}
+    if msg.channel in {"coupang_qa", "naver_qa"}:
+        from ..inbox_store import make_message_id
+        if not msg.raw_id or not msg.account or msg.message_id != make_message_id(msg.channel, msg.account, msg.raw_id):
+            return False, "문의 번호와 계정을 확인하지 못해 전송을 보류했어요."
+        verification = {"original": msg.body, "received_at": msg.received_at, "on_attempt": on_attempt}
+    ok = bool(adapter.send_reply(msg.customer_id, text, ref=msg.raw_id, account=msg.account, **verification))
+    return ok, "" if ok else (adapter.last_error or "상대 쪽에서 받지 않았어요")

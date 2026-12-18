@@ -1,309 +1,99 @@
-# 운영 런북 (Operations Runbook)
+# 운영 런북 — 앱(Render) 쪽 (2026-12-16 다시 씀)
 
-## 일일 운영 체크리스트
+이 문서는 **앱(이 저장소 · Render 웹 서비스)** 이 멈췄을 때 사람이 혼자 다시 켜는 순서다.
+서버(오라클·구글·블루호스트·깃허브 정기 일) 쪽은 볼트 `인프라/RUNBOOK 서버.md` 하나로 본다 — 여기서 되풀이하지 않는다.
+키·비밀값은 **이름만** 적는다. 값은 Render 환경변수·각 서버 `.env` 에만 있다.
 
-### 매일 아침 (09:00 KST)
+## 1. 무엇이 어디서 도나
 
-- [ ] `/health` 엔드포인트 응답 확인
-- [ ] Telegram 봇 `/status` 커맨드로 전일 주문 현황 확인
-- [ ] 재고 부족 알림 확인 (Telegram 메시지)
-- [ ] 환율 변동 알림 확인 (±3% 초과 시 텔레그램 알림 발송)
-- [ ] Google Sheets `orders` 워크시트에서 미처리 주문 확인
+| 곳 | 하는 일 | 멈추면 |
+|---|---|---|
+| **Render 웹 서비스**(싱가포르 · 도메인 `kohganepercentiii.com` 이 붙은 쪽) | 화면 전부 · 확장/공유 수집 API · 마켓 전송 · 주기 일(틱) · 줄 작업 | 화면이 안 열린다 · 주기 일이 전부 선다 |
+| Render 버지니아 서비스(`proxy-commerce`) | 같은 코드 · 같은 DB. **주기 일은 안 돈다**(`WORKERS_ENABLED` 가 싱가포르에만 1) | 영향 거의 없음 |
+| **Supabase Postgres** | 유일한 저장소(수집 이력 · 토큰 · 마켓 연동 · 주문 · `app_state` 열쇠-값) | 앱이 부팅을 거부한다(`APP_ENV=production` 이면 조용히 넘어가지 않는다) |
+| 클라우드플레어 | 도메인 앞단 · 정적 파일 캐시 | 도메인이 안 열림(Render 주소로는 열림) |
+| 마켓 릴레이(블루호스트 고정 IP) | 쿠팡·네이버 호출을 허용 IP 로 내보냄 | 쿠팡·스마트스토어 전송·조회가 403 |
+| 오라클 작업 서버 | 앱에 줄 작업을 넣고(`ops:oneshot:queue`) 진단을 읽는다 · 정기 일 | 앱은 돈다. 줄에 새 일이 안 들어온다 |
+| 깃허브 액션 | CI 5개(머지 문) · 정기 워크플로 | 머지가 막힌다 |
 
-```bash
-# CLI로 빠른 현황 확인
-python -m src.cli health
-python -m src.cli orders --status paid
-python -m src.cli inventory --low-stock
-python -m src.cli fx --rates
-```
+앱은 gunicorn **일꾼 1개 · 스레드 8**(`gunicorn.conf.py`). 일꾼 수를 늘리는 건 env 변경이라 오너 확인 뒤.
 
-### 매주 월요일
+## 2. 살아 있는지 보는 법
 
-- [ ] 주간 리포트 자동 발송 확인 (GitHub Actions `scheduled_export.yml`)
-- [ ] 감사 로그 검토: `python -m src.cli audit --since 7d`
-- [ ] 캐시 히트율 확인: `python -m src.cli cache --stats`
-- [ ] 환율 이력 검토: Google Sheets `fx_history` 워크시트
+| 주소 | 무엇을 보나 |
+|---|---|
+| `GET /health` | 프로세스가 떠 있나(Render 가 이걸로 재시작을 정한다) |
+| `GET /health/ready` | DB 까지 닿나 |
+| `GET /health/deep` | 아래 표의 칸들 |
 
----
+`/health/deep` 에서 볼 칸:
 
-## 장애 대응 절차
+| 칸 | 뜻 | 이상하면 |
+|---|---|---|
+| `ticks.last_tick_age_min` · `ticks.stale` | 주기 일이 마지막으로 돈 지 몇 분 | `stale: true` 면 3번 「주기 일이 멈췄다」 |
+| `ticks.leases[].queued` | 그 일이 처리할 대기 수. 0 이면 「돌 게 없음」, 0 보다 큰데 오래됐으면 「멈춤」 | 3번 |
+| `instance` | 지금 답한 인스턴스 · 뜬 지 얼마 | 방금 재시작됐는지 |
+| `keys` | **키 만료 임박**(쿠팡 두 계정). `level`: `ok` · `soon`(14일 안) · `urgent`(3일 안) · `expired` · `unknown`(만료일 모름) | 5번 「키가 곧 끝난다」 |
+| `link_probe` | 렌더 IP 에서 짧은 링크가 읽히나 | 수집 실패가 늘면 같이 본다 |
+| 메일 | 마지막 발송 성공 시각 | 6번 |
 
-### 1. 서비스 다운 (Health Check 실패)
+오라클의 하루 한 통(`ops_digest`)이 이 값을 읽어 텔레그램으로 보낸다 — 따로 세지 않는다.
 
-**증상**: `/health` → 502/503 응답
+## 3. 멈췄을 때
 
-**대응**:
-```bash
-# 1. 컨테이너 상태 확인
-docker ps
-docker logs proxy-commerce-web --tail 100
+| 증상 | 먼저 볼 것 | 할 일 |
+|---|---|---|
+| 화면이 502·무한 로딩 | Render 대시보드 → 싱가포르 서비스 → Logs 맨 끝 | 부팅 로그에 `DB 연결: Supabase OK` 가 없으면 DB(4번). 있으면 Manual Deploy → 「Clear build cache & deploy」 말고 그냥 **Restart** |
+| 배포했는데 옛 화면 | `/health/deep` 의 `instance` · Render Events | Render 는 main 머지로 자동 배포된다. Events 에 실패가 있으면 그 로그의 첫 오류 줄. 직전 배포로 되돌리려면 Events → 그 배포 → Rollback |
+| 주기 일이 멈췄다(`ticks.stale`) | Logs 에서 `[CRON]` 줄 · `worker_lease:` | 싱가포르 서비스 Restart. 리스는 120초면 저절로 풀린다(지울 필요 없음). 다시 서면 `WORKERS_ENABLED` 가 싱가포르에 1 인지(env · 오너 확인) |
+| 줄 작업이 안 빠진다 | 오라클 `diagro.py ask` 결과 · `ops:oneshot:queue` 길이 | 틱이 돌면 10분마다 빠진다. 「모르는 작업」으로 버려졌으면 작업 이름이 `oneshot_ops.OPS` 에 있는지 — 없으면 배포가 안 된 것 |
+| 로그인하면 바로 튕긴다 | `SECRET_KEY` 가 env 에 있나 | 없으면 재시작마다 세션이 끊긴다 — env 에 넣는다(오너) |
+| 쿠팡·스마트스토어가 전부 403 | 릴레이(블루호스트)가 사는지 · 마켓 허용 IP | 릴레이 주소·토큰 env(`MARKET_RELAY_URL` · `MARKET_RELAY_TOKEN`) · 네이버 허용 IP 는 앱당 3개까지 |
+| 스마트스토어만 401 | 토큰 발급 실패(`client_secret_sign`) | 네이버 커머스API 센터에서 앱 상태 · 시크릿 재발급 여부 |
+| 수집이 「받았어요」 뒤 목록에 안 뜬다 | 공유 수집 기록(오라클 `sched.txt` 의 `## sharelog`) | 틱이 돌고 있는지(위) → 그 줄의 오류 원문 |
 
-# 2. 프로세스 재시작
-docker-compose restart web
+재시작해도 **줄에 넣은 일·수집 이력은 사라지지 않는다**(전부 DB). 사라지는 건 메모리 캐시뿐이다.
 
-# 3. 로그 분석
-docker logs proxy-commerce-web --since 5m | grep ERROR
-```
+## 4. DB(Supabase)
 
-**에스컬레이션**: 5분 내 복구 안 될 시 → Render 대시보드에서 수동 재배포
+- 앱은 `DATABASE_URL`(풀러 6543), 스키마 변경·이관은 `DATABASE_URL_DIRECT`(5432).
+- 스키마는 부팅 때 `init_schema` 가 맞춘다(문장별 · 멱등). 따로 돌릴 이관 명령은 없다.
+- Supabase 가 멈췄으면(프로젝트 일시정지 · 한도) 대시보드에서 Resume. 앱은 그 뒤 Restart 한 번.
+- 하루 한 번 구글 시트 백업(`POST /cron/supabase-backup` · `X-Cron-Secret`) — 읽기 전용 덤프다. 되살릴 때만 쓴다.
 
----
+## 5. 키가 곧 끝난다
 
-### 2. Shopify 웹훅 수신 실패
+| 키 | 끝나는 때 | 바꾸는 곳 | 바꾼 뒤 |
+|---|---|---|---|
+| 쿠팡 고가네 | `/health/deep` → `keys` (지금 2027-05-26) | 쿠팡 윙 → 판매자정보 → 추가판매정보 → OPEN API 키 | Render env(`COUPANG_ACCESS_KEY` · `COUPANG_SECRET_KEY`) + 오라클·블루호스트 `.env` — 세 곳 다 |
+| 쿠팡 우주대행 | `unknown` 이면 만료일을 모르는 것 — 윙에서 날짜를 읽어 줄 작업 `key_expiry_set` 으로 넣는다 | 같음 | 같음 |
+| 네이버 커머스 | 만료 없음(시크릿을 다시 만들면 옛 것은 즉시 죽는다) | 커머스API 센터 | 앱 「마켓 연동」 화면 또는 env |
+| 메일(Resend) | 만료 없음 · 401 이면 키가 지워진 것 | Resend 대시보드 | `RESEND_API_KEY` |
+| 무료 모델 | 곳마다 다름 | 그 곳 콘솔 | `FREE_LLM_BASE_URL` · `FREE_LLM_API_KEY` · `FREE_LLM_MODEL` |
 
-**증상**: Shopify → 401 응답, 주문 미수신
+만료일을 넣는 법(값은 싣지 않는다 — 날짜만): 오라클 줄 작업 `key_expiry_set` · 인자 `{"key": "coupang:woojoo", "expires": "2027-06-30"}`.
+쿠팡 키를 바꾸면 **세 곳이 같아야** 한다. 한 곳만 바꾸면 그곳만 401 이 난다(11-27 전례).
 
-**점검**:
-```bash
-# HMAC 시크릿 확인
-python -c "import os; print('OK' if os.getenv('SHOPIFY_CLIENT_SECRET') else 'MISSING')"
+## 6. 메일
 
-# 최근 감사 로그 확인
-python -m src.cli audit --event webhook_rejected --since 1h
-```
+- 발송 기록은 DB 에 한 줄씩(받는 곳은 가려서) 남는다. `/health/deep` 에 마지막 성공 시각.
+- 「비밀번호 찾기」 메일이 안 온다 → 그 기록의 HTTP 코드. 401·403 이면 키 · 도메인 인증(Resend).
 
-**해결**:
-1. Shopify Admin → Settings → Notifications → Webhooks에서 시크릿 재확인
-2. `.env`의 `SHOPIFY_CLIENT_SECRET` 업데이트
-3. 설정 재로드: `POST /api/config/reload` (API Key 인증)
+## 7. 모델(AI) 없이 도는 것
 
----
+- 지금 어떤 기능이 어느 키를 쓰는지: `docs/audits/model_calls_1216.md`.
+- 반려 사유는 표(`src/services/reject_dict.py`)에 있으면 규칙으로 고친다. 없을 때만 무료 모델, 그래도 안 되면 텔레그램 「사람 확인」 카드 한 통(같은 사유는 한 번만).
+- Claude·OpenAI 키가 전부 없어도 수집 → 편집 → 등록 → 주문은 돈다. 서는 것은 그 문서의 「아직 필요」 줄뿐이다.
 
-### 3. Google Sheets 연결 오류
+## 8. 주문 결제 링크(`/go/…`)
 
-**증상**: `gspread.exceptions.SpreadsheetNotFound` 또는 인증 오류
+- 서버(주문 카드)가 `POST /api/po-link`(`X-Cron-Secret`)로 결제 값을 맡기면 짧은 주소를 준다. 손님 값은 DB 에 암호화해 48시간만 둔다.
+- 오너가 로그인한 채 처음 누르면 가게 결제창으로 넘어간다. 다시 누르면 칸별 값 화면(칸마다 복사 · 확장으로 채우기). 30분이 지나거나 다른 로그인이면 「이미 쓴 주소」.
+- 안 열리면: 로그인이 관리자 계정인지 → 48시간이 지났는지 → `MARKET_CRED_ENC_KEY` 가 env 에 있는지(없으면 맡기기가 거부된다).
 
-**점검**:
-```bash
-python -c "
-import base64, os
-data = os.getenv('GOOGLE_SERVICE_JSON_B64', '')
-print('B64 길이:', len(data))
-print('디코드 OK' if data else 'MISSING')
-"
-```
+## 9. 하지 말 것
 
-**해결**:
-1. Google Cloud Console에서 서비스 계정 키 재발급
-2. Base64 인코딩 후 `GOOGLE_SERVICE_JSON_B64` 업데이트:
-   ```bash
-   base64 -w 0 service-account.json
-   ```
-3. 공유 권한 확인: Sheets 파일에 서비스 계정 이메일 편집자 권한 부여
-
----
-
-### 4. 환율 이상 (FX 오류)
-
-**증상**: 환율이 갑자기 0 또는 비정상 값
-
-**점검**:
-```bash
-python -m src.cli fx --rates
-python -m src.cli fx --history --since 24h
-```
-
-**해결**:
-1. `FX_USE_LIVE=0` → 수동 환율로 전환
-2. `.env`에서 수동 값 설정: `FX_USDKRW=1380`, `FX_JPYKRW=9.2`, `FX_EURKRW=1500`
-3. Frankfurter API 상태 확인: `curl https://api.frankfurter.app/latest?from=USD`
-4. 복구 후 `FX_USE_LIVE=1` 재활성화
-
----
-
-### 5. Rate Limit 오류 급증
-
-**증상**: 다수의 429 응답
-
-**점검**:
-```bash
-# 최근 rate limit 이벤트
-python -m src.cli audit --event api_rate_limited --since 1h
-```
-
-**해결**:
-1. 공격성 트래픽 확인 후 IP 차단 (Render/Cloudflare 설정)
-2. 임시로 제한 완화: `RATE_LIMIT_WEBHOOK=120 per minute`
-3. `RATE_LIMIT_ENABLED=0`으로 완전 비활성화 (비상시)
-
----
-
-## 롤백 절차
-
-### Render 자동 배포 롤백
-
-```bash
-# 1. Render 대시보드에서 이전 배포 버전 선택 → "Rollback to this deploy"
-# 또는
-# 2. GitHub에서 이전 커밋으로 revert PR 생성 후 머지
-git revert <commit-hash>
-git push origin main
-```
-
-### 환경변수 롤백
-
-```bash
-# 1. .env 파일에서 이전 값으로 복원
-# 2. 설정 재로드 (서버 재시작 불필요 - 핫리로드)
-curl -X POST https://your-app.onrender.com/api/config/reload \
-  -H "X-API-Key: $DASHBOARD_API_KEY"
-```
-
-### 데이터 롤백
-
-```bash
-# Google Sheets 버전 이력에서 복원
-# Sheets → 파일 → 버전 이력 → 이전 버전으로 복원
-```
-
----
-
-## 환경변수 변경 가이드
-
-### 1. 운영 중 설정 변경 (핫리로드)
-
-`CONFIG_HOT_RELOAD_ENABLED=1` 환경에서 `config.yml` 파일을 수정하면 자동 감지됩니다.
-
-수동 강제 재로드:
-```bash
-curl -X POST https://your-app.onrender.com/api/config/reload \
-  -H "X-API-Key: $DASHBOARD_API_KEY"
-```
-
-현재 설정 상태 확인:
-```bash
-curl https://your-app.onrender.com/api/config/status \
-  -H "X-API-Key: $DASHBOARD_API_KEY"
-```
-
-설정 검증:
-```bash
-curl https://your-app.onrender.com/api/config/validate \
-  -H "X-API-Key: $DASHBOARD_API_KEY"
-```
-
-### 2. 필수 환경변수 목록
-
-```bash
-GOOGLE_SERVICE_JSON_B64=<base64 서비스 계정 JSON>
-GOOGLE_SHEET_ID=<Sheets 파일 ID>
-SHOPIFY_SHOP=your-store.myshopify.com
-SHOPIFY_ACCESS_TOKEN=shpat_xxxxx
-SHOPIFY_CLIENT_SECRET=shpss_xxxxx
-TELEGRAM_BOT_TOKEN=123456:ABC-token
-TELEGRAM_CHAT_ID=-100123456789
-```
-
-### 3. Render 환경변수 업데이트
-
-Render 대시보드 → 서비스 → Environment → Edit Variables
-
-**주의**: `GOOGLE_SERVICE_JSON_B64`는 줄바꿈 없이 단일 라인으로 입력
-
----
-
-## 벤더 플러그인 추가 가이드
-
-### 신규 벤더 플러그인 추가 (예: ACME 벤더)
-
-1. `src/plugins/vendors/acme_plugin.py` 생성:
-
-```python
-from ..base import VendorPlugin
-
-class AcmePlugin(VendorPlugin):
-    vendor_key = "acme"
-    display_name = "ACME Vendor"
-
-    def check_stock(self, url: str) -> dict:
-        ...
-
-    def get_price(self, url: str) -> float:
-        ...
-```
-
-2. `src/plugins/vendors/__init__.py`에 추가:
-```python
-from .acme_plugin import AcmePlugin
-```
-
-3. `config.example.yml`의 `plugins.vendors`에 추가:
-```yaml
-acme:
-  enabled: true
-```
-
-4. `.env`에 추가:
-```
-ACME_API_KEY=your-key
-```
-
-5. SKU 접두어 매핑 추가 (`src/orders/router.py`):
-```python
-VENDOR_SKU_PREFIX = {
-    'ACM': 'acme',
-    ...
-}
-```
-
----
-
-## 데이터 마이그레이션 실행 가이드
-
-### 마이그레이션 상태 확인
-
-```bash
-python -m src.cli migration --status
-```
-
-### 마이그레이션 실행
-
-```bash
-# Dry-run (실제 변경 없음)
-python -m src.cli migration --run --dry-run
-
-# 실제 실행
-python -m src.cli migration --run
-
-# 특정 버전으로
-python -m src.cli migration --run --target v002
-```
-
-### 롤백
-
-```bash
-python -m src.cli migration --rollback --target v001
-```
-
-### 백업 확인
-
-```bash
-# 마이그레이션 전 자동 백업 위치
-python -m src.cli migration --list-backups
-```
-
----
-
-## 정기 작업 스케줄
-
-| 작업 | 스케줄 | GitHub Actions 워크플로 |
-|------|--------|------------------------|
-| 일일 CSV 내보내기 | 매일 00:00 UTC | `scheduled_export.yml` |
-| 주간 리포트 | 매주 월요일 00:00 UTC | `scheduled_export.yml` |
-| 환율 업데이트 | 매 시간 | `FX_USE_LIVE=1` 자동 |
-| 재고 동기화 | 실시간 (카탈로그 실행 시) | 수동 실행 |
-
----
-
-## 모니터링 대시보드 접근
-
-```
-GET https://your-app.onrender.com/api/dashboard/summary
-X-API-Key: $DASHBOARD_API_KEY
-```
-
-주요 알림 채널:
-- **Telegram**: 주문 수신, 재고 부족, 환율 변동, 에러
-- **Slack**: 주문 수신, 장애 알림 (SLACK_WEBHOOK_URL 설정 시)
-- **Discord**: 에러/장애 알림 (DISCORD_WEBHOOK_URL 설정 시)
+- env 를 고쳐서 「일단 되게」 하지 않는다 — env 변경은 오너 확인 뒤. 바꿨으면 볼트 `00_계정상태.md` 에 한 줄.
+- 심사 중에는 로그인·공유 수집·목록 화면에 닿는 배포를 감독 확인 없이 내지 않는다.
+- 운영 DB 를 손으로 고치지 않는다. 고칠 일은 줄 작업(`ops:oneshot:queue`)으로 넣고 결과 줄을 읽는다.
+- 마켓 전송(등록·판매중지·가격)은 화면 버튼으로, 사람이 누른다.
