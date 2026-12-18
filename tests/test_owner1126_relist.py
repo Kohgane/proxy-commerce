@@ -169,6 +169,7 @@ def test_price_policy_is_display_only(state, monkeypatch):
 
 
 def test_run_only_chezgoga_confirm_chunks_stop_and_raw_failures(state, monkeypatch):
+    monkeypatch.setattr("src.services.ss_relist_guard.check_sale", lambda *a, **k: None)  # 출고지·작업 순서만 검사
     SR = _env(monkeypatch)
     _seed()
     up = FakeUp(_products(), {"SALE": 400, "SUSPENSION": 15}, fail={"o9002"})

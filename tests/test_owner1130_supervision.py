@@ -111,6 +111,7 @@ def test_stale_plan_refused(state):
 
 
 def test_gocosmos_runs_and_switches_domestic_rows_before_resuming(state, monkeypatch):
+    monkeypatch.setattr("src.services.ss_relist_guard.check_sale", lambda *a, **k: None)  # 출고지·작업 순서만 검사
     SR = _plan(state, "gocosmos", [_on("1", "overseas"), _on("2", "domestic", "999")])
     assert "gocosmos" in SR.RUN_STORES
 

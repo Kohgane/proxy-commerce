@@ -41,7 +41,8 @@ class _Up:
 
 
 @pytest.fixture()
-def st():
+def st(monkeypatch):
+    monkeypatch.setattr("src.services.ss_relist_guard.check_sale", lambda *a, **k: None)  # KC·통관·거부 사유만 검사
     from src.db import image_translate_queue_pg as S
     from src.uploaders import naver_kc as KC
     S.reset_for_tests()

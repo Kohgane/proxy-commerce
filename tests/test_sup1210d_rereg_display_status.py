@@ -16,7 +16,9 @@ class _Up:
 def _send(ch):
     from src.services import ss_reregister as RR
     up = _Up(ch)
-    r = RR.clone_register(up, "1", "50000000")
+    from unittest.mock import patch
+    with patch("src.services.ss_relist_guard.check_sale", return_value=None):  # 전시 상태 조립만 검사
+        r = RR.clone_register(up, "1", "50000000")
     return r, up.sent[0][2]
 
 

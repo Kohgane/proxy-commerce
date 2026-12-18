@@ -703,7 +703,7 @@ def _judge_row(r: Dict, o: Optional[Dict], s: Dict, knife, brands, theme, L: Opt
             "floor": mg["floor"], "policy_price": pp,
             # 감독 12-15 14:25 편지 1·2: 줄별 해외배송(있을 때) · 못 잰 줄 표시 · 손해일 때 올릴 값(27%)
             "ship_krw": mg.get("ship_krw"), "ship_src": str(mg.get("ship_src") or ""), "ship_at": str(mg.get("ship_at") or ""),
-            "ship_unknown": bool(mg.get("ship_unknown")), "loss_price": mg.get("loss_price"),
+            "duty_krw": mg.get("duty_krw"), "ship_unknown": bool(mg.get("ship_unknown")), "loss_price": mg.get("loss_price"),
             # 오너 12-01 감독 3: 마진 미달 줄 — 하한을 채우는 판매가(지금 손계산식 그대로 · 100원 올림) · 지금가 대비 인상 폭
             **_fit(mg, sp),
             "price_diff": (pp is not None and sp > 0 and abs(pp - sp) / sp >= 0.01),
@@ -1377,7 +1377,7 @@ def start(store: str, confirm: int, by: str, *, runner=None, by_uid: str = "", p
         logger.warning("[셰고가 재개] 지난 인증 거부 줄 적기 실패(계속): %s", type(exc).__name__)
     rec = {"store": store, "total": len(targets), "by": str(by or "")[:200], "plan_at": p.get("at"),
            "targets": [{"origin_no": x["origin_no"], "channel_no": x["channel_no"], "name": x["name"][:60],
-                        "switch_to": x.get("switch_to") or ""} for x in targets],
+                        "sale_price": x.get("sale_price"), "switch_to": x.get("switch_to") or ""} for x in targets],
            "done": [], "stop": False, "probe": bool(probe)}
     r = DJ.begin(key, "relist_run", rec, by_uid=by_uid)
     if not r["started"]:
@@ -1433,6 +1433,16 @@ def _resume_one(up, origin_no: str, switch_to: str = "", want: Optional[Dict] = 
     return NT.carry({"ok": True, "raw": "", **({"status_only": True} if sw.get("unchanged") else {})}, sw)
 
 
+def _checked_resume(up, t, rec):
+    from src.services.ss_relist_guard import check_sale
+
+    res = up._api_request("GET", f"/v2/products/origin-products/{t['origin_no']}")
+    hold = check_sale(res, dict(t, status="SUSPENSION"), rec)
+    if hold:
+        return hold
+    return _resume_one(up, t["origin_no"], t.get("switch_to") or "", rec.get("want6"))
+
+
 def _run_step(key: str, rec: Dict, deadline: float, *, runner=None, up=None) -> Dict:
     """판매 재개 한 걸음 — 끝낸 건 건너뛰고(재시작 뒤 이어서) 한 건씩 · 한 건마다 저장 · 멈춤 확인."""
     store = str(rec.get("store") or "")
@@ -1462,10 +1472,7 @@ def _run_step(key: str, rec: Dict, deadline: float, *, runner=None, up=None) -> 
             if custom:
                 r = custom(t["origin_no"]) or {}
             else:
-                from src.services import live_guard as LG       # 12-04 감독 3: 목록 만든 뒤 다른 손이 켜거나 값을 바꾼 줄은 안 건드림
-                g = LG.check(up, t["origin_no"], {"statusType": "SUSPENSION", "salePrice": t.get("sale_price")})
-                r = LG.skip_row(g["changed"]) if g.get("changed") else \
-                    (_resume_one(up, t["origin_no"], t.get("switch_to") or "", cur.get("want6")) or {})
+                r = _checked_resume(up, t, cur)
         except Exception as exc:                                   # noqa: BLE001 — 한 건 실패가 나머지를 막지 않는다
             r = {"ok": False, "raw": f"{type(exc).__name__}: {str(exc)[:200]}"}
         cur = run_state(store)                                     # 보내는 사이 눌린 「멈춤」을 덮지 않게 다시 읽고 덧붙인다
@@ -1482,7 +1489,7 @@ def _run_step(key: str, rec: Dict, deadline: float, *, runner=None, up=None) -> 
         # 오너 11-29 감독 2: 헛두드림 막기 — ① 첫 1건이 실패하면 멈춘다 ② 같은 사유 실패가 연속 5건이면 멈춘다(남은 건 안 보냄)
         dn = cur["done"]
         halt = ""
-        if len(dn) == FIRST_PROBE and not dn[-1]["ok"] and len(targets) > FIRST_PROBE:
+        if not dn[-1]["ok"] and sum(not d.get("skipped") for d in dn) == FIRST_PROBE and len(dn) < len(targets):
             halt = "first_fail"
         elif len(dn) >= SAME_REASON_STOP and all(not d.get("ok") for d in dn[-SAME_REASON_STOP:]) \
                 and len({d.get("code") or reason_code(d.get("raw")) for d in dn[-SAME_REASON_STOP:]}) == 1 and len(dn) < len(targets):
@@ -1549,7 +1556,7 @@ def _finish(store: str, rec: Dict, up) -> Dict:
                    "body": (f"{rec.get('halt_why')} — {rec.get('halt_line')}" if rec.get("halt") else
                             ("1건 시험 성공 — 잠금이 풀렸어요. 목록을 지금 판정으로 다시 만드는 중이에요(끝나면 다시 알려요)."
                              if rec.get("probe") and oks else
-                             f"실패 {len(rec.get('done') or []) - rec['ok_count']}건은 네이버 원문으로 남겼어요.")),
+                             f"건너뜀 {rec['skip_count']}건 · 실패 {len(rec.get('done') or []) - rec['ok_count'] - rec['skip_count']}건. 실행 기록에서 사유를 확인하세요.")),
                    "path": f"/seller/admin/smartstore-relist?store={store}"}
     _state_set(_RUN_KEY.format(store), rec)
     try:                                                           # 감독 12-08 밤 14a: 인증 정보가 없어 거부된 줄은 다음부터 후보에서 뺀다
