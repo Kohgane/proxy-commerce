@@ -116,7 +116,9 @@ def test_prevalidation_matches_upload_hold(channel, monkeypatch, bad):
     if bad is None:
         def unavailable(*args, **kwargs):
             raise RuntimeError("private error")
-        monkeypatch.setattr(cp, "checked_sku_prices", unavailable)
+        # 전체 테스트 중 채널 모듈이 다시 로드돼도 사전검증이 실제로 참조하는 객체에 주입한다.
+        from src.channel_sync import coupang_uploader as bridge
+        monkeypatch.setattr(bridge, "checked_sku_prices", unavailable)
         result = ud.UploadDispatcher()._prevalidate_market(pd, market)
         assert result.hold and not result.ok and result.error_code == "sku_check_unavailable"
         assert "private error" not in result.message and not sent

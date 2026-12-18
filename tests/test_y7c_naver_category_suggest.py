@@ -77,7 +77,7 @@ def _pleats(**over):
           "description_ko": "가볍고 시원한 플리츠 상의와 스커트 세트입니다.",
           "description": "가볍고 시원한 플리츠 상의와 스커트 세트입니다.",       # Y7-F: 업로더 직행 대역 — 네이버 상세 본문 필수
           "options": [{"name": "颜色分类", "values": src}, {"name": "尺码", "values": ["均码"]}],
-          "skus": [{"sku_id": str(i), "spec": [v, "均码"], "stock": 5, "sell_price_krw": 52000} for i, v in enumerate(src)]}
+          "skus": [{"sku_id": str(i), "spec": [v, "均码"], "stock": 5, "price": 75, "sell_price_krw": 52000} for i, v in enumerate(src)]}
     pd.update(over)
     return pd
 
@@ -95,6 +95,8 @@ def _upload(pd, monkeypatch):
 
 
 def _prevalidate(monkeypatch, pd):
+    from tests._pv_helper import fixed_option_rates
+    fixed_option_rates(monkeypatch)
     from src.seller_console import upload_dispatcher as UD
     from src.seller_console import smartstore_routing as SR
     monkeypatch.setattr(UD, "smartstore_approved", lambda store="": True)
@@ -114,11 +116,7 @@ def test_pleats_auto_leaf_from_coupang_prediction(monkeypatch):
     사전검증이 통과하고 카드 재료가 「카테고리 자동」을 싣고, 등록이 **같은 리프**를 보낸다(쿠팡엔 한 번만 묻는다)."""
     assert SS.match_category("플리츠 미니멀 여성 여름 세트") == ""                 # 사전 미적중(#862 이후 보류였던 상품)
     fake = _coupang(monkeypatch, "여성 투피스")
-    from tests._pv_helper import fixed_option_rates
-    fixed_option_rates(monkeypatch)
     pd = _pleats()
-    for sku in pd["skus"]:
-        sku["price"] = 75
     pv = _prevalidate(monkeypatch, pd)
     assert pv.ok, pv
     assert pv.category["id"] == LEAF and pv.category["source"] == "coupang"
