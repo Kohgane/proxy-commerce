@@ -1,0 +1,36 @@
+{#- 콘솔 메뉴 한 벌(자료 = src/seller_console/nav.py) — PC 사이드바와 폰 「더보기」가 같은 표를 다른 모양으로 그린다. -#}
+
+{% macro sidebar(tree) -%}
+<div class="kgp-nav" data-role="nav-tree">
+  {% for g in tree %}
+  {% if g['items']|length == 1 and g['items'][0].label == g.label %}
+  {% set it = g['items'][0] %}
+  <a class="console-nav-link kgp-nav-top{% if it.active %} active{% endif %}" href="{{ it.href }}"{% if it.active %} aria-current="page"{% endif %}><i class="bi {{ g.icon }}" aria-hidden="true"></i><span>{{ g.label }}</span></a>
+  {% else %}
+  <details class="kgp-nav-group"{% if g.key == 'extra' %} id="advNav"{% endif %} data-nav-group="{{ g.key }}"{% if g.open %} open data-current="1"{% endif %}>
+    <summary class="kgp-nav-sum console-nav-link"><i class="bi {{ g.icon }}" aria-hidden="true"></i><span>{{ g.label }}</span><i class="bi bi-chevron-down kgp-nav-chev" aria-hidden="true"></i></summary>
+    <ul class="kgp-nav-items">
+      {% for it in g['items'] %}
+      <li><a class="console-nav-link{% if it.active %} active{% endif %}" href="{{ it.href }}"{% if it.role %} data-role="nav-{{ it.role }}"{% endif %}{% if it.active %} aria-current="page"{% endif %}><span>{{ it.label }}</span></a></li>
+      {% endfor %}
+    </ul>
+  </details>
+  {% endif %}
+  {% endfor %}
+</div>
+{%- endmacro %}
+
+{% macro phone(tree) -%}
+<div class="kgp-mnav" data-role="m-nav-tree">
+  {% for g in tree if g.key != "home" %}
+  <details class="kgp-mnav-group"{% if g.open or g.key == "today" %} open{% endif %}>
+    <summary class="kgp-mnav-title"><i class="bi {{ g.icon }}" aria-hidden="true"></i>{{ g.label }}<i class="bi bi-chevron-down ms-auto" aria-hidden="true"></i></summary>
+    <div class="kgp-mnav-items">
+      {% for it in g['items'] %}
+      <a class="kgp-mnav-item"{% if it.active %} aria-current="page"{% endif %} href="{{ it.href }}"{% if it.role %} data-role="m-{{ it.role }}"{% endif %}><i class="bi {{ it.icon }}" aria-hidden="true"></i><span>{{ it.label }}</span></a>
+      {% endfor %}
+    </div>
+  </details>
+  {% endfor %}
+</div>
+{%- endmacro %}

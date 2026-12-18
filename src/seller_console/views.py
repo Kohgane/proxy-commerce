@@ -169,12 +169,22 @@ def inject_seller_template_flags():
         _adv_route = _is_adv_path(request.path)
     except Exception:
         _adv_route = False
+    owner_ok = not _owner_pool_denied()
+
+    def nav_tree():
+        from .nav import tree
+        from src.utils.app_shell import is_app_request
+        return tree(request.path, request.query_string.decode("utf-8", errors="replace"),
+                    is_admin=_is_admin, owner_ok=owner_ok, shared=_adv and _viewer_shared(),
+                    advanced=_adv, is_app=is_app_request(request), lang=_lang)
+
     return {
         "advanced_visible": _adv,       # 순찰 122b: 사이드바 고급 접이식·숨김 URL 배너가 이 값 하나만 본다
         "advanced_route": _adv_route,
         "is_admin": _is_admin,          # F30: 화면은 이 값 하나만 본다(판정기 셋 금지)
         # Z9: 오너 풀 화면(CS·메시징·B2B·정기구독) 링크 — 막힌 사람에게 403뿐인 죽은 버튼을 보이지 않는다
-        "owner_pool_ok": not _owner_pool_denied(),
+        "owner_pool_ok": owner_ok,
+        "nav_tree": nav_tree,
         # 순찰 43: 오너 도구(등록 파이프) 링크 — 그 화면 입구와 **같은 판정**(정체성 규칙). 부를 때만 잰다(요청 격리가 이미 데운 60초 캐시)
         "viewer_shared": _viewer_shared,
         # 오너 12-04 저녁: WooCommerce 이름 — 오너 자사몰 이름(코가네멀티샵)은 공유 사용자에게만(부를 때만 잰다)

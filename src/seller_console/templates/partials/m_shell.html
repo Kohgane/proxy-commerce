@@ -1,13 +1,15 @@
 {#- 오너 11-23 「앱이 실제 앱처럼」 — 폰(<768px)·앱 웹뷰의 뼈대는 이것 하나.
-    상단 얇은 바(뒤로·제목) + 하단 탭바(수집·목록·주문·더보기). _base(콘솔)·_base_app(M5·공유 결과 등)·/seller/m 이 같이 쓴다.
+    상단 얇은 바(뒤로·제목) + 하단 탭바(홈·수집·상품·주문·더보기). _base(콘솔)·_base_app(M5·공유 결과 등)·/seller/m 이 같이 쓴다.
     PC(≥768px)에선 안 보인다(CSS) — 앱 웹뷰(html.kgp-app)에선 폭과 무관하게 이 셸이 뼈대다. -#}
 
 {% macro active_tab(path, args) -%}
 {%- set _tab = (args.get('tab') if args else '') or '' -%}
-{%- if path.startswith('/seller/m/item') or path.startswith('/seller/collect/history') or path.startswith('/seller/collect/preview') or path.startswith('/seller/catalog') -%}items
+{%- if path in ('/seller', '/seller/') or path.startswith('/seller/dashboard') -%}home
+{%- elif path.startswith('/seller/m/item') or path.startswith('/seller/collect/history') or path.startswith('/seller/collect/preview') or path.startswith('/seller/catalog') -%}items
 {%- elif path.startswith('/seller/orders') or (path in ('/seller/m', '/seller/m/') and _tab == 'orders') -%}orders
 {%- elif path in ('/seller/m', '/seller/m/') and _tab == 'more' -%}more
 {%- elif path in ('/seller/m', '/seller/m/') or path == '/seller/collect' or path.startswith('/seller/collect/quick') or path.startswith('/seller/collect/share') or path.startswith('/seller/manual-collect') -%}collect
+{%- else -%}more
 {%- endif -%}
 {%- endmacro %}
 
@@ -24,10 +26,15 @@
 </header>
 {%- endmacro %}
 
+{% macro search_button() -%}
+<button type="button" class="kgp-mtop-btn" data-role="m-search" aria-label="상품 검색" aria-controls="mobileSearch" aria-expanded="false" onclick="toggleMobileSearch()"><i class="bi bi-search" aria-hidden="true"></i></button>
+{%- endmacro %}
+
 {% macro tabbar(active) -%}
 <nav class="kgp-mtab" data-role="m-tabbar" aria-label="주요 메뉴">
-  {% for key, href, icon, icon_on, label in [('collect', '/seller/m', 'bi-plus-circle', 'bi-plus-circle-fill', '수집'),
-                                                ('items', '/seller/collect/history', 'bi-grid', 'bi-grid-fill', '목록'),
+  {% for key, href, icon, icon_on, label in [('home', '/seller/dashboard', 'bi-house', 'bi-house-fill', '홈'),
+                                                ('collect', '/seller/m', 'bi-plus-circle', 'bi-plus-circle-fill', '수집'),
+                                                ('items', '/seller/collect/history', 'bi-grid', 'bi-grid-fill', '상품'),
                                                 ('orders', '/seller/orders', 'bi-receipt', 'bi-receipt-cutoff', '주문'),
                                                 ('more', '/seller/m?tab=more', 'bi-three-dots', 'bi-three-dots', '더보기')] %}
   {% set on = active == key %}
