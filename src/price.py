@@ -487,10 +487,24 @@ def margin_ratios(sell_krw, cost_krw, landed_krw, market, domestic_shipping=None
     return out
 
 
+def _registration_quote(market, commission, margin):
+    from src.pricing.policy import registration_policy, registration_terms
+
+    policy = registration_policy()
+    total, minimum = registration_terms(policy, market, commission)
+    card = Decimal(str(policy["fees"]["card_pct"]))
+    ads = Decimal(str(policy["margin"]["ad_budget_pct"]))
+    return total, max(Decimal(str(margin)), minimum), card, ads
+
+
+def _ceil_ten(cost, available_pct):
+    return math.ceil(cost * 10 / available_pct) * 10
+
+
 def calc_sell_price(buy_price, buy_currency, market, margin_pct, fx_rates=None,
                     forwarder_fee=None, shipping_fee=None, customs_rate=None,
                     customs_threshold_krw=None, domestic_shipping=None,
-                    commission=None):
+                    commission=None, *, registration=False):
     """**실수령 마진 기준** 판매가(KRW). 오너 결정 2026-09-20 · 볼트 정책.
 
         판매가 = (랜딩코스트 + 국내배송비) ÷ (1 − 마켓수수료율 − 목표마진율)
@@ -511,6 +525,8 @@ def calc_sell_price(buy_price, buy_currency, market, margin_pct, fx_rates=None,
             raise PricingError(why)
     commission = Decimal(str(commission))
     margin = Decimal(str(margin_pct))
+    if registration:
+        commission, margin, _, _ = _registration_quote(market, commission, margin)
     denom = (Decimal('100') - commission - margin) / Decimal('100')
     if denom <= 0:
         raise PricingError(
@@ -518,10 +534,13 @@ def calc_sell_price(buy_price, buy_currency, market, margin_pct, fx_rates=None,
             "이 목표로는 판매가가 나오지 않습니다")
     ship = (domestic_shipping_krw(market) if domestic_shipping is None
             else Decimal(str(domestic_shipping)))
+    if registration:
+        ship = _checked_cost(ship, "국내 배송비")
+        return Decimal(_ceil_ten(landed + ship, denom * 100))
     return round((landed + ship) / denom, 2)
 
 
-def sell_price_parts(buy_price, buy_currency, market, margin_pct, fx_rates=None, shipping_fee=None) -> dict:
+def sell_price_parts(buy_price, buy_currency, market, margin_pct, fx_rates=None, shipping_fee=None, *, registration=False) -> dict:
     """Y7-J(오너 2026-10-10) — `calc_sell_price`와 **같은 입력·같은 식**의 구성 한 줄(판매가가 어디서 왔나).
 
     반환 `{cost_krw, fx, forwarder_krw, shipping_krw, shipping_src, customs_pct, landed_krw, domestic_krw,
@@ -551,17 +570,32 @@ def sell_price_parts(buy_price, buy_currency, market, margin_pct, fx_rates=None,
     if comm is None:
         out["line"] = head + " — 이 마켓 수수료율이 등록돼 있지 않아 판매가를 낼 수 없어요"
         return out
+    deductions = f"수수료 {float(comm):g}%"
+    if registration:
+        try:
+            landed = landed_cost_krw(buy, cur, fx_rates=fx_rates, shipping_fee=ship)
+            dom = _checked_cost(dom, "국내 배송비")
+            comm, margin_pct, card, ads = _registration_quote(market, comm, margin_pct)
+        except ValueError as exc:
+            out["line"] = head + " — " + str(exc)
+            return out
+        market_fee = comm - card - ads
+        out.update(commission_pct=float(market_fee), total_fee_pct=float(comm), card_pct=float(card),
+                   ad_budget_pct=float(ads), margin_pct=float(margin_pct))
+        deductions = f"판매 수수료 {market_fee:g}% − 결제 수수료 {card:g}% − 광고비 {ads:g}%"
     denom = (Decimal('100') - comm - Decimal(str(margin_pct))) / Decimal('100')
     if denom <= 0:
-        out["line"] = head + f" ÷ (1 − 수수료 {float(comm):g}% − 마진 {float(margin_pct):g}%) — 합이 100% 이상이라 판매가가 없어요"
+        out["line"] = head + f" ÷ (1 − {deductions} − 마진 {float(margin_pct):g}%) — 합이 100% 이상이라 판매가가 없어요"
         return out
     sell = (landed + dom) / denom
     out["sell_krw"] = float(round(sell, 2))
-    final = int(-(-float(sell) // 10) * 10)
+    final = _ceil_ten(landed + dom, denom * 100)
+    if registration:
+        out["sell_krw"] = final
     # M8-8 축소(오너 2026-10-10): 줄은 식과 결과까지만 — 마진 정의 설명·판매가 대비·원가 대비 숫자는 싣지 않는다.
     #   세 비율은 값으로만 남긴다(`ratios` — 로그·진단용, 화면엔 안 씀). 정의는 `MARGIN_TERMS`.
     out["ratios"] = margin_ratios(final, cost, landed, market, domestic_shipping=dom, commission=comm)
-    out["line"] = (head + f" = {float(landed + dom):,.0f}원 ÷ (1 − 수수료 {float(comm):g}% − 마진 {float(margin_pct):g}%)"
+    out["line"] = (head + f" = {float(landed + dom):,.0f}원 ÷ (1 − {deductions} − 마진 {float(margin_pct):g}%)"
                    f" = {float(sell):,.0f}원 → 10원 올림 {final:,}원")
     return out
 
@@ -701,7 +735,7 @@ def send_guard(sell_price_krw, market, *, buy_price=None, buy_currency="", lande
     # 0.01원으로 먼저 반올림하면 경계에서 다시 거부되는 가격을 안내할 수 있다.
     available = Decimal("100") - commission - least
     if available > 0:
-        out["floor_krw"] = math.ceil((landed + ship) * 10 / available) * 10
+        out["floor_krw"] = _ceil_ten(landed + ship, available)
     tail = f" {out['floor_krw']:,}원부터 가능해요" if out["floor_krw"] else ""
     if net < 0:
         loss = f"{-out['net_krw']:,}원" if out["net_krw"] else "1원 미만의"

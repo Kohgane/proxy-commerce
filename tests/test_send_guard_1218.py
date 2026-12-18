@@ -237,3 +237,36 @@ def test_registration_percentage_has_no_binary_rounding_at_floor(monkeypatch):
     assert fee == price.Decimal("19.1")
     guard = price.send_guard(10000, "coupang", landed_krw=3590, commission=fee, min_margin_pct=15)
     assert guard["ok"] and guard["floor_krw"] == 10000
+
+
+@pytest.mark.parametrize("target,expected", [(5, 231720), (25, 273170)])
+def test_registration_quote_matches_preview_options_and_gate(target, expected):
+    from src.seller_console.upload_dispatcher import price_parts_for
+
+    pd = {"price_original": 100, "currency": "USD", "target_margin_pct": target}
+    single = UploadDispatcher._ensure_sell_price_krw(pd, "coupang")
+    combo, why = UploadDispatcher._landed_krw(pd, "coupang")
+    parts = price_parts_for(pd, "coupang:shop")
+    assert not why
+    assert single["sell_price_krw"] == combo == parts["sell_krw"] == expected
+    assert parts["total_fee_pct"] == 19.1 and parts["margin_pct"] == max(target, 15)
+    assert "결제 수수료" in parts["line"] and "광고비" in parts["line"]
+    assert UploadDispatcher._price_gate(single, "coupang") is None
+    manual = dict(pd, sell_price_krw=175000)
+    assert UploadDispatcher._ensure_sell_price_krw(manual, "coupang") == manual
+    assert UploadDispatcher._price_gate(manual, "coupang").error_code == "loss_price"
+
+
+def test_registration_quote_no_policy_no_suggestion(monkeypatch):
+    from src.pricing import policy
+    from src.seller_console.upload_dispatcher import price_parts_for
+
+    def broken():
+        raise ValueError("정책 조회 실패")
+
+    monkeypatch.setattr(policy, "registration_policy", broken)
+    pd = {"price_original": 100, "currency": "USD"}
+    assert "sell_price_krw" not in UploadDispatcher._ensure_sell_price_krw(pd, "coupang")
+    assert UploadDispatcher._landed_krw(pd, "coupang")[0] == 0
+    parts = price_parts_for(pd, "coupang")
+    assert parts["sell_krw"] is None and "정책 조회 실패" in parts["line"]

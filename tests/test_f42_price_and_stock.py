@@ -101,7 +101,8 @@ def test_the_target_margin_is_what_actually_remains(dispatcher):
     krw, why = dispatcher.sell_price_in(pd, "KRW", market="coupang")
     assert krw, why
     landed = landed_cost_krw(100.0, "USD", fx_rates=dict(FX))
-    got = float(net_margin_pct(krw, landed, "coupang"))
+    # 판매 10.8% + 결제 3.3% + 광고 5%를 모두 뺀 뒤 남는 마진이다.
+    got = float(net_margin_pct(krw, landed, "coupang", commission=19.1))
     assert abs(got - 22.0) < 0.05, got
 
 
