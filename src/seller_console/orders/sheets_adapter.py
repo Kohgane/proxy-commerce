@@ -281,6 +281,7 @@ class OrderSheetsAdapter:
         items_json = json.dumps(
             [
                 {
+                    **({"order_account": order.raw["order_account"]} if (order.raw or {}).get("order_account") else {}),
                     "sku": it.sku,
                     "title": it.title,
                     "qty": it.qty,

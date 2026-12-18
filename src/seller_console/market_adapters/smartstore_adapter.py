@@ -79,11 +79,11 @@ def _dry_run() -> bool:
 def _get_access_token() -> Optional[str]:
     """OAuth 2.0 client_credentials로 액세스 토큰 발급/갱신."""
     now = time.time()
-    cached = _token_cache.get("smartstore")
+    client_id, client_secret = _naver_creds()
+    cache_key = ("smartstore", client_id)
+    cached = _token_cache.get(cache_key)
     if cached and cached.get("expires_at", 0) > now + 60:
         return cached["access_token"]
-
-    client_id, client_secret = _naver_creds()
 
     # 네이버 커머스 API는 client_secret 평문이 아니라 bcrypt 전자서명을 요구한다.
     timestamp = str(int(now * 1000))
@@ -117,7 +117,7 @@ def _get_access_token() -> Optional[str]:
         token_data = resp.json()
         access_token = token_data.get("access_token")
         expires_in = int(token_data.get("expires_in", 3600))
-        _token_cache["smartstore"] = {
+        _token_cache[cache_key] = {
             "access_token": access_token,
             "expires_at": now + expires_in,
         }
@@ -150,6 +150,12 @@ class SmartStoreAdapter(MarketAdapter):
     """스마트스토어 네이버 커머스 API 어댑터 (Phase 128)."""
 
     marketplace = "smartstore"
+    order_store = None
+
+    def _order_token(self):
+        if self.order_store:
+            return self.order_store._get_access_token()
+        return _get_access_token()
 
     def __init__(self) -> None:
         self.is_active = _api_active()
@@ -284,9 +290,9 @@ class SmartStoreAdapter(MarketAdapter):
         """Read all requested daily windows before allowing any order save."""
         from src.seller_console.smartstore_orders import fetch
         try:
-            if not _api_active() or _dry_run():
+            if (not self.order_store and not _api_active()) or _dry_run():
                 raise ValueError("orders_not_configured")
-            token = _get_access_token()
+            token = self._order_token()
             if not token:
                 raise ValueError("orders_token_unavailable")
             return fetch(relay_request, _NAVER_BASE_URL, token, since, until)
@@ -309,7 +315,7 @@ class SmartStoreAdapter(MarketAdapter):
             return False
         from datetime import datetime, timezone, timedelta
 
-        token = _get_access_token()
+        token = self._order_token()
         if not token:
             return False
 

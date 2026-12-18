@@ -297,7 +297,7 @@ def test_role_or_admin_email_alone_is_not_shared(orders_mem, env, uid, email, ro
 
 
 def test_shared_user_tracking_requires_synced_shipment_box(orders_mem, env, market_calls):
-    """우리 기록에 아직 없는 주문의 송장(동기화 전 일괄 등록)은 공유 사용자에게 종전 그대로 마켓까지 간다."""
+    """동기화하지 않은 주문은 공유 사용자도 전송할 수 없다."""
     c = _client("mom-1", "mom@example.com")
     c.post("/seller/orders/coupang/NOT-SYNCED-1/tracking", json={"courier": "CJGLS", "tracking_no": "123456789012"})
     assert not market_calls  # 묶음배송번호 없는 주문번호를 대신 전송하지 않는다

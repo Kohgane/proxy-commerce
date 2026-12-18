@@ -17,10 +17,12 @@ def service(monkeypatch):
     monkeypatch.setattr(sheets, "_order_backend", lambda: db)
     monkeypatch.setattr(cp, "_hmac_sign", lambda *args: {})
     db.upsert_rows([{"marketplace": "coupang", "order_id": "111", "status": "preparing",
-                     "items_json": json.dumps([{"options": {"shipment_box_id": "222", "vendor_item_id": "333",
+                     "items_json": json.dumps([{"order_account": "test", "options": {"shipment_box_id": "222", "vendor_item_id": "333",
                                                             "cancel_count": 0, "hold_count_for_cancel": 0}}])}])
     svc = OrderSyncService(viewer=None)
     svc.adapters["coupang"].is_active = True
+    monkeypatch.setattr("src.seller_console.orders.accounts.linked",
+                        lambda market: [("test", "test", svc.adapters[market])])
     return svc, db
 
 

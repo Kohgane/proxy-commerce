@@ -134,37 +134,76 @@ class OrderSyncService:
             since = datetime.utcnow() - timedelta(days=7)
 
         results = {}
-        for name, adapter in self.adapters.items():
-            try:
-                orders = adapter.fetch_orders_unified(since=since)
-                upserted = self.sheets.bulk_upsert(orders)
-                results[name] = {"fetched": len(orders), "upserted": upserted, "status": "ok"}
-                logger.info("동기화 완료 [%s]: %d건", name, len(orders))
-            except Exception as exc:
-                logger.warning("동기화 실패 [%s]: %s", name, exc)
-                results[name] = {"error": str(exc), "status": "fail"}
-
+        for name in self.adapters:
+            result = self.sync_one(name, since=since)
+            if result.get("accounts"):
+                results.update({f"{name} · {label}": info for label, info in result["accounts"].items()})
+            else:
+                results[name] = result
         return results
 
     def sync_one(self, marketplace: str, since: datetime = None) -> dict:
-        """특정 마켓 주문 동기화."""
+        """한 마켓의 주문을 계정별로 읽고, 서로 다른 계정의 같은 주문번호는 덮어쓰지 않는다."""
         if not self.can_sync:
             return {"status": "fail", "error": SYNC_NOT_SHARED}
         if since is None:
             since = datetime.utcnow() - timedelta(days=7)
-
         adapter = self.adapters.get(marketplace)
         if adapter is None:
             return {"status": "fail", "error": f"알 수 없는 마켓: {marketplace}"}
-
+        from .accounts import LABELS, linked, saved_account
         try:
-            orders = adapter.fetch_orders_unified(since=since)
-            upserted = self.sheets.bulk_upsert(orders)
-            logger.info("단일 마켓 동기화 완료 [%s]: %d건", marketplace, len(orders))
-            return {"fetched": len(orders), "upserted": upserted, "status": "ok"}
+            accounts = list(linked(marketplace))
+            if not accounts:
+                # 기존 공용 자격은 읽기 전용이다. 계정이 확인되지 않으면 배송을 보내지 않는다.
+                orders = adapter.fetch_orders_unified(since=since)
+                if marketplace in ("smartstore", "coupang"):
+                    return {"status": "fail", "error": "주문 계정이 확인되지 않아 저장하지 않았습니다."}
+                return {"fetched": len(orders), "upserted": self.sheets.bulk_upsert(orders), "status": "ok"}
+            if len({key for _, key, _ in accounts}) != len(accounts):
+                return {"status": "fail", "error": "두 스토어의 연결 계정이 같습니다. 계정 설정을 확인하세요."}
+
+            existing = {r["order_id"]: r for r in self.sheets._visible_rows() if r.get("marketplace") == marketplace}
+            details = {label: {"status": "fail", "error": "연결 계정을 확인할 수 없습니다."}
+                       for label in LABELS.get(marketplace, ()) if label not in {a[0] for a in accounts}}
+            batches, seen, conflicts = {}, set(), set()
+            for label, key, source in accounts:
+                try:
+                    orders = source.fetch_orders_unified(since=since)
+                    ids = {order.order_id for order in orders}
+                    split = set(getattr(source, "split_ids", ()))
+                    conflicts.update((ids | split) & seen)
+                    seen.update(ids | split)
+                    batches[label] = key, orders, split
+                except Exception:
+                    logger.warning("주문 조회 실패 [%s]", label)
+                    details[label] = {"status": "fail", "error": "주문 조회 실패. 연결과 권한을 확인하세요."}
+            for label, (key, orders, split) in batches.items():
+                valid = []
+                for order in orders:
+                    previous = existing.get(order.order_id)
+                    if order.order_id in conflicts or (previous and (
+                            previous.get("user_id") or saved_account(previous) not in (None, key))):
+                        continue
+                    order.raw["order_account"] = key
+                    valid.append(order)
+                try:
+                    saved = self.sheets.bulk_upsert(valid) if valid else 0
+                except Exception:
+                    details[label] = {"status": "fail", "error": "주문 저장을 확인하지 못했습니다."}
+                    continue
+                skipped = len(orders) - saved + len(split)
+                details[label] = {"status": "ok", "fetched": len(orders), "upserted": saved}
+                if skipped:
+                    details[label].update(status="partial", error=f"{saved}건 저장, 분리배송·번호 충돌 등 {skipped}건 보류. 마켓에서 확인하세요.")
+            ok = all(item["status"] == "ok" for item in details.values())
+            return {"accounts": details, "status": "ok" if ok else "fail",
+                    "error": "" if ok else "일부 주문을 저장하지 못했습니다.",
+                    "fetched": sum(item.get("fetched", 0) for item in details.values()),
+                    "upserted": sum(item.get("upserted", 0) for item in details.values())}
         except Exception as exc:
-            logger.warning("단일 마켓 동기화 실패 [%s]: %s", marketplace, exc)
-            return {"error": str(exc), "status": "fail"}
+            logger.warning("주문 동기화 실패 [%s]: %s", marketplace, type(exc).__name__)
+            return {"error": "주문 동기화에 실패했습니다. 연결 상태를 확인하세요.", "status": "fail"}
 
     def update_tracking(
         self,
@@ -223,6 +262,20 @@ class OrderSyncService:
             return {**result, "error": hold}
 
         adapter = self.adapters.get(marketplace)
+        row = None
+        if marketplace in ("coupang", "smartstore"):
+            from .accounts import linked, saved_account
+            row = self.sheets.find_row(order_id, marketplace, viewer=getattr(self, "viewer", None))
+            key = saved_account(row) if row and not row.get("user_id") else None
+            try:
+                matches = [a for _, tag, a in linked(marketplace) if tag == key] if key else []
+            except Exception:
+                matches = []
+            if len(matches) != 1 or not isinstance(key, str) or not key:
+                return {**result, "error": "주문 계정을 확인할 수 없습니다. 주문을 다시 동기화하세요."}
+            adapter = matches[0]
+            if marketplace == "smartstore" and (row.get("status") not in ("paid", "preparing") or row.get("tracking_no")):
+                return {**result, "error": "결제 완료 또는 상품 준비 중인 미발송 주문만 가능합니다."}
         if isinstance(getattr(adapter, "tracking_hold", None), str):
             return {**result, "market_supported": False, "error": adapter.tracking_hold}
         if adapter is None or not hasattr(adapter, "update_tracking"):
@@ -234,7 +287,6 @@ class OrderSyncService:
                 shipment = {}
                 if getattr(adapter, "requires_shipment_box", False) is True:
                     import json
-                    row = self.sheets.find_row(order_id, marketplace, viewer=getattr(self, "viewer", None))
                     if not row or row.get("status") != "preparing" or row.get("tracking_no"):
                         return {**result, "error": "쿠팡에서 상품 준비 중인 미발송 주문만 가능합니다. 다시 동기화하세요."}
                     opts = [it.get("options") or {} for it in json.loads(row.get("items_json") or "[]")]

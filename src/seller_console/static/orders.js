@@ -412,14 +412,16 @@ async function syncNow() {
     const results = Object.entries(data.results || {});
     const completed = results.filter(([, value]) => value && value.status === "ok");
     const failed = results.filter(([, value]) => !value || value.status !== "ok");
-    const counts = completed.map(([name, value]) => `${name}: ${value.fetched ?? "?"}건`).join(", ");
+    const marketName = name => name.replace(/^coupang/, "쿠팡").replace(/^smartstore/, "스마트스토어")
+      .replace(/^11st/, "11번가").replace(/^woocommerce/, "자체몰").replace(/^shopify/, "쇼피파이");
+    const counts = completed.map(([name, value]) => `${marketName(name)}: ${value.fetched ?? "?"}건`).join(", ");
     if (data.ok && results.length > 0 && failed.length === 0) {
       showToast(`동기화 완료 — ${counts}`);
     } else {
-      const details = failed.map(([name, value]) => `${name}: ${value?.error || "확인 실패"}`).join(", ");
+      const details = failed.map(([name, value]) => `${marketName(name)}: ${value?.error || "확인 실패"}`).join(", ");
       showToast(`동기화 미완료 — ${details || data.error || "결과를 확인할 수 없습니다"}${counts ? ` / 완료: ${counts}` : ""}`, "danger");
     }
-    if (completed.length > 0) setTimeout(refreshOrders, 1500);
+    if (data.ok && completed.length > 0) setTimeout(refreshOrders, 3500);
   } catch (e) {
     showToast("동기화 요청 실패: " + e.message, "danger");
   } finally {
