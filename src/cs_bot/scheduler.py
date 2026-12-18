@@ -184,14 +184,18 @@ def poll_all_channels() -> dict:
                 cs_msg.suggested_reply = suggested
                 cs_msg.matched_faq_id = matched_faq.faq_id if matched_faq else ""
                 can_send, _ = should_auto_send(cs_msg, suggested, confidence)
-                # 발송 전에 저장해 같은 문의의 재수집으로 인한 중복 전송을 막는다.
-                store.upsert(cs_msg)
-                if can_send and adapter.name == "email_imap" and deliver(cs_msg, suggested)[0]:
-                    cs_msg.status = "auto_handled"
-                    cs_msg.final_reply = suggested
-                    cs_msg.responded_at = datetime.now(timezone.utc).isoformat()
+                from .inbox_store import claim_message
+                with claim_message(mid) as acquired:
+                    if not acquired or store.get(mid):
+                        continue
+                    # 발송 전에 저장해 같은 문의의 재수집으로 인한 중복 전송을 막는다.
                     store.upsert(cs_msg)
-                new_count += 1
+                    if can_send and adapter.name == "email_imap" and deliver(cs_msg, suggested)[0]:
+                        cs_msg.status = "auto_handled"
+                        cs_msg.final_reply = suggested
+                        cs_msg.responded_at = datetime.now(timezone.utc).isoformat()
+                        store.upsert(cs_msg)
+                    new_count += 1
             results[adapter.name] = {"new": new_count}
             if adapter.last_error:
                 results[adapter.name]["error"] = adapter.last_error

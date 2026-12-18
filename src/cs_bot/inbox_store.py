@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from contextlib import contextmanager
 import hashlib
 import json
 import logging
@@ -126,6 +127,21 @@ class CSMessage:
             product_name=str(payload.get("product_name") or ""),
             send_error=str(payload.get("send_error") or ""),
         )
+
+
+@contextmanager
+def claim_message(message_id):
+    """수집·수동 처리 간 한 건만 선점. 전송 뒤 저장 실패 시 중복 발송을 막도록 선점을 유지한다."""
+    from src.db.image_translate_queue_pg import state_update
+
+    key = "cs:delivery:" + hashlib.sha256(message_id.encode()).hexdigest()
+    token = uuid.uuid4().hex
+    claim = state_update(key, lambda old: old or {"token": token, "at": _now_iso()})
+    if claim.get("token") != token:
+        yield False
+        return
+    yield True
+    state_update(key, lambda old: {} if old.get("token") == token else old)
 
 
 class InboxStore:

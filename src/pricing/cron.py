@@ -84,7 +84,7 @@ def reprice():
             logger.error("재가격 엔진 오류: %s", exc)
             return {"ok": False, "error": f"재가격 실행 중 오류: {type(exc).__name__}: {str(exc)[:200]}"}
         _send_summary_notification(results)              # 요약 알림 발송
-        return {"ok": True, "results": results}
+        return {"ok": not bool(results.get("errors")), "results": results}
 
     from src.utils import bg_job
     started, state = bg_job.start("reprice", _work)

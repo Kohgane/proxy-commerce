@@ -14,10 +14,10 @@
 
         <!-- 매입가 + 통화 -->
         <div class="mb-3">
-          <label class="form-label fw-semibold">매입가</label>
+          <label class="form-label fw-semibold" for="buyPrice">매입가</label>
           <div class="input-group">
             <input type="number" id="buyPrice" class="form-control" value="100" step="0.01" min="0.01">
-            <select id="currency" class="form-select pc-select-narrow">
+            <select id="currency" aria-label="매입 통화" class="form-select pc-select-narrow">
               {% for c in default_currencies %}
               <option value="{{ c }}"{% if c == 'USD' %} selected{% endif %}>{{ c }}</option>
               {% endfor %}
@@ -27,31 +27,31 @@
 
         <!-- 수량 -->
         <div class="mb-3">
-          <label class="form-label">수량</label>
+          <label class="form-label" for="qty">수량</label>
           <input type="number" id="qty" class="form-control" value="1" min="1" step="1">
         </div>
 
         <!-- 배대지 수수료 -->
         <div class="mb-3">
-          <label class="form-label">배대지 수수료 (KRW)</label>
+          <label class="form-label" for="forwarderFee">배대지 수수료 (KRW)</label>
           <input type="number" id="forwarderFee" class="form-control" value="0" min="0">
         </div>
 
         <!-- 국제 배송비 -->
         <div class="mb-3">
-          <label class="form-label">국제 배송비 (KRW)</label>
+          <label class="form-label" for="intlShipping">국제 배송비 (KRW)</label>
           <input type="number" id="intlShipping" class="form-control" value="0" min="0">
         </div>
 
         <!-- 국내 배송비 -->
         <div class="mb-3">
-          <label class="form-label">국내 배송비 (KRW)</label>
+          <label class="form-label" for="domShipping">국내 배송비 (KRW)</label>
           <input type="number" id="domShipping" class="form-control" value="3000" min="0">
         </div>
 
         <!-- 관세율 -->
         <div class="mb-3">
-          <label class="form-label">관세율 (%)</label>
+          <label class="form-label" for="customsRate">관세율 (%)</label>
           <input type="number" id="customsRate" class="form-control" value="20" step="0.1" min="0" max="100">
         </div>
 
@@ -62,7 +62,7 @@
             <div class="form-check form-check-inline">
               <input class="form-check-input" type="radio" name="fxMode" id="fxModeRealtime" value="realtime" checked
                      onchange="toggleFxManual()">
-              <label class="form-check-label" for="fxModeRealtime">실시간</label>
+              <label class="form-check-label" for="fxModeRealtime">자동</label>
             </div>
             <div class="form-check form-check-inline">
               <input class="form-check-input" type="radio" name="fxMode" id="fxModeManual" value="manual"
@@ -71,14 +71,14 @@
             </div>
           </div>
           <div id="fxManualGroup" class="mt-2 d-none">
-            <input type="number" id="fxOverride" class="form-control form-control-sm"
+            <input type="number" id="fxOverride" aria-label="직접 입력할 환율" class="form-control form-control-sm"
                    placeholder="예: 1370 (1 USD = ? KRW)" step="0.01" min="1">
           </div>
         </div>
 
         <!-- 목표 마진 슬라이더 -->
         <div class="mb-3">
-          <label class="form-label fw-semibold">
+          <label class="form-label fw-semibold" for="targetMargin">
             목표 마진율: <span id="targetMarginDisplay" class="text-primary fw-bold">{{ default_target_margin }}</span>%
           </label>
           <input type="range" class="form-range" id="targetMargin"
@@ -197,6 +197,7 @@ async function runCompare() {
   clearTimeout(_debounceTimer);
   resetResults('계산 중…');
   const requestId = revision;
+  if (!document.getElementById('qty').value) return resetResults('수량을 입력해 주세요.');
   for (const input of document.querySelectorAll('.op-card input[type=number]')) {
     if (!input.disabled && input.offsetWidth && !input.checkValidity()) return resetResults('입력 범위와 소수점을 확인해 주세요.');
   }
@@ -209,7 +210,7 @@ async function runCompare() {
   const isManual = document.getElementById('fxModeManual').checked;
   const fxOverride = isManual ? parseFloat(document.getElementById('fxOverride').value) || null : null;
 
-  if (isManual && !fxOverride) return resetResults('적용할 환율을 입력해 주세요.');
+  if (isManual && !fxOverride && document.getElementById('currency').value !== 'KRW') return resetResults('적용할 환율을 입력해 주세요.');
   const payload = {
     buy_price: buyPrice,
     currency: document.getElementById('currency').value,
@@ -253,7 +254,7 @@ function renderResults(results, targetMarginPct) {
 
   // FX 배지 표시
   const first = results[0];
-  if (first.fx_used) {
+  if (first.fx_used && first.fx_used.source !== 'n/a') {
     const fxInfo = first.fx_used;
     const src = fxInfo.source || 'default';
     const srcLabel = src === 'realtime' ? '실시간' : src === 'env' ? '설정값' : src === 'manual' ? '수동' : '기본값';
@@ -298,6 +299,10 @@ function renderResults(results, targetMarginPct) {
       line('p', 'text-muted mb-0', '수수료 확인 전이라 권장가를 계산할 수 없어요.');
       return;
     }
+    if (!(r.recommended_price > 0)) {
+      line('p', 'text-muted mb-0', '수수료와 목표 마진율을 확인해 주세요. 현재 조건으로는 권장가를 낼 수 없어요.');
+      return;
+    }
     const won = value => Number(value).toLocaleString('ko-KR') + '원';
     line('div', 'text-muted', '목표 마진 ' + targetMarginPct + '% 기준 권장가');
     line('div', 'fs-5 fw-bold mb-2', won(r.recommended_price));
@@ -309,8 +314,8 @@ function renderResults(results, targetMarginPct) {
     if (pages[r.marketplace]) line('a', 'btn btn-ghost mt-2', '상품별 현재가 확인').href = pages[r.marketplace];
   });
 
-  const known = results.filter(r => r.fee_known && r.actual_margin_pct != null);
-  if (known.length && typeof Chart !== 'undefined') {
+  const known = results.filter(r => r.fee_known && r.recommended_price > 0 && r.actual_margin_pct != null);
+  if (known.length > 1 && typeof Chart !== 'undefined') {
     try {
       document.getElementById('chartCard').style.removeProperty('display');
       renderChart(known);
@@ -323,7 +328,7 @@ function renderResults(results, targetMarginPct) {
 function renderChart(results) {
   const labels = results.map(r => MARKETPLACE_LABELS[r.marketplace] || r.marketplace);
   const marginData = results.map(r => parseFloat(r.actual_margin_pct));
-  const colors = marginData.map(v => v >= 20 ? '#198754' : v >= 10 ? '#ffc107' : '#dc3545');
+  const colors = getComputedStyle(document.getElementById('targetMarginDisplay')).color;
 
   if (_chartInstance) {
     _chartInstance.destroy();

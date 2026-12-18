@@ -45,7 +45,9 @@ class EmailImapAdapter(InboundChannelAdapter):
             else:
                 _, data = conn.search(None, "UNSEEN")
             ids = data[0].split() if data and data[0] else []
-            for uid in ids[:50]:  # max 50 per poll
+            if len(ids) > 50:
+                self.last_error = "읽지 않은 메일이 많아 최근 50건만 조회했어요. 이전 문의는 메일함에서 확인해 주세요."
+            for uid in ids[-50:]:
                 try:
                     _, msg_data = conn.fetch(uid, "(BODY.PEEK[])")
                     if not msg_data or not msg_data[0]:

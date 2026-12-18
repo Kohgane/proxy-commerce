@@ -79,3 +79,10 @@ def test_registration_unknown_cost_is_held(currency):
 @pytest.mark.parametrize("key", ["recommended_price_krw", "recommended_price", "price_krw"])
 def test_registration_checks_fallback_prices(key):
     assert UploadDispatcher._price_gate(_pd(**{key: 1000}), "coupang").error_code == "loss_price"
+
+
+@pytest.mark.parametrize("rate", ["nan", "-5", "100", "inf"])
+def test_invalid_fee_cannot_reduce_safe_price(rate, monkeypatch):
+    monkeypatch.setenv("MARKET_COMMISSION_PCT_COUPANG", rate)
+    assert price.commission_pct("coupang")[0] is None
+    assert price.send_guard(100000, "coupang", landed_krw=5000, commission=rate)["code"] == "fee_unknown"

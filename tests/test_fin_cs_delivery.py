@@ -35,3 +35,26 @@ def test_market_inquiry_key_includes_account():
     assert first != make_message_id("coupang_qa", "two", "17")
     row = CSMessage.from_dict({"message_id": first, "channel": "coupang_qa"})
     assert (row.raw_id, row.account) == ("17", "one")
+
+
+def test_same_message_cannot_be_sent_from_two_tabs():
+    from src.cs_bot.inbox_store import claim_message
+    with claim_message("concurrent") as first:
+        assert first
+        with claim_message("concurrent") as second:
+            assert not second
+    with claim_message("concurrent") as next_attempt:
+        assert next_attempt
+
+
+def test_unread_backlog_does_not_hide_new_mail():
+    from src.cs_bot.channels.email_imap import EmailImapAdapter
+    with patch("imaplib.IMAP4_SSL") as imap, patch.object(EmailImapAdapter, "is_active", return_value=True):
+        conn = imap.return_value
+        conn.search.return_value = ("OK", [b" ".join(str(i).encode() for i in range(1, 52))])
+        conn.fetch.return_value = ("OK", [])
+        adapter = EmailImapAdapter()
+        adapter.poll()
+        assert conn.fetch.call_count == 50
+        conn.fetch.assert_called_with(b"51", "(BODY.PEEK[])")
+        assert "50" in adapter.last_error

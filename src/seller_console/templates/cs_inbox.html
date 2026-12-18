@@ -5,22 +5,22 @@
 {% for message in get_flashed_messages(category_filter=['warning']) %}
 <div class="alert alert-warning" role="alert">{{ message }}</div>
 {% endfor %}
-<div class="d-flex justify-content-between align-items-center mb-3">
+<div class="d-flex flex-wrap gap-2 justify-content-between align-items-center mb-3">
   <h4 class="mb-0"><i class="bi bi-envelope"></i> 고객 문의</h4>
-  <div class="d-flex gap-2">
-    <a class="btn btn-ghost btn-sm" href="/seller/cs/faq">FAQ 관리</a>
-    <a class="btn btn-ghost btn-sm" href="/seller/cs/sla">SLA 현황</a>
-    <a class="btn btn-ghost btn-sm" href="/seller/cs/quality">품질 루프</a>
+  <div class="d-flex flex-wrap gap-2">
+    <a class="btn btn-ghost btn-sm" href="/seller/cs/faq">자주 묻는 질문</a>
+    <a class="btn btn-ghost btn-sm" href="/seller/cs/sla">답변 기한</a>
+    <a class="btn btn-ghost btn-sm" href="/seller/cs/quality">답변 품질</a>
   </div>
 </div>
 
 <div class="op-card mb-3">
   <div class="op-card-body">
     <div class="row g-3">
-      <div class="col-md-3"><div class="text-muted small">24h 신규</div><div class="fs-5 fw-bold">{{ stats.new_24h }}</div></div>
-      <div class="col-md-3"><div class="text-muted small">미응답</div><div class="fs-5 fw-bold">{{ stats.unanswered }} <span class="pc-badge pc-badge-danger">긴급 {{ stats.urgent_unanswered }}</span></div></div>
-      <div class="col-md-3"><div class="text-muted small">평균 응답</div><div class="fs-5 fw-bold">{{ stats.avg_response_minutes }}분</div></div>
-      <div class="col-md-3"><div class="text-muted small">응답률</div><div class="fs-5 fw-bold">{{ stats.response_rate }}%</div></div>
+      <div class="col-6 col-md-3"><div class="text-muted small">24시간 신규</div><div class="fs-5 fw-bold">{{ stats.new_24h }}</div></div>
+      <div class="col-6 col-md-3"><div class="text-muted small">미응답</div><div class="fs-5 fw-bold">{{ stats.unanswered }} <span class="pc-badge pc-badge-danger">긴급 {{ stats.urgent_unanswered }}</span></div></div>
+      <div class="col-6 col-md-3"><div class="text-muted small">평균 응답</div><div class="fs-5 fw-bold">{{ (stats.avg_response_minutes|string ~ '분') if stats.responded else '—' }}</div></div>
+      <div class="col-6 col-md-3"><div class="text-muted small">응답률</div><div class="fs-5 fw-bold">{{ (stats.response_rate|string ~ '%') if stats.new_24h else '—' }}</div></div>
     </div>
   </div>
 </div>
@@ -30,7 +30,7 @@
     <div class="op-card mb-3">
       <div class="op-card-body">
         <form method="get" class="row g-2">
-          <div class="col-4">
+          <div class="col-6">
             <select name="status" class="form-select form-select-sm">
               <option value="" {% if not filters.status %}selected{% endif %}>전체 상태</option>
               {% for s in status_labels %}
@@ -38,7 +38,7 @@
               {% endfor %}
             </select>
           </div>
-          <div class="col-4">
+          <div class="col-6">
             <select name="channel" class="form-select form-select-sm">
               <option value="" {% if not filters.channel %}selected{% endif %}>전체 채널</option>
               {% for c in channel_labels %}
@@ -46,8 +46,8 @@
               {% endfor %}
             </select>
           </div>
-          <div class="col-4"><input name="q" class="form-control form-control-sm" placeholder="검색" value="{{ filters.q }}"></div>
-          <div class="col-12"><button class="btn btn-sm btn-ghost">필터 적용</button></div>
+          <div class="col-6"><input name="q" class="form-control form-control-sm" placeholder="검색" value="{{ filters.q }}"></div>
+          <div class="col-6"><button class="btn btn-sm btn-ghost">필터 적용</button></div>
         </form>
       </div>
     </div>
@@ -58,7 +58,7 @@
          href="/seller/cs/inbox?msg={{ msg.message_id }}&status={{ filters.status }}&channel={{ filters.channel }}&q={{ filters.q }}">
         <div class="d-flex justify-content-between">
           <small>{{ msg.customer_name }}</small>
-          <span class="pc-badge {% if msg.priority >= 2 %}pc-badge-danger{% elif msg.priority == 1 %}pc-badge-off{% else %}pc-badge-muted{% endif %}">P{{ msg.priority }}</span>
+          <span class="pc-badge {% if msg.priority >= 2 %}pc-badge-danger{% elif msg.priority == 1 %}pc-badge-off{% else %}pc-badge-muted{% endif %}">{{ '긴급' if msg.priority >= 2 else '우선' if msg.priority == 1 else '일반' }}</span>
         </div>
         <div class="small">{{ msg.body[:70] }}</div>
         <div class="small text-muted">{{ channel_labels.get(msg.channel, '기타') }} · {{ msg.status_label }}</div>
@@ -73,12 +73,11 @@
     {% if selected %}
     <div class="op-card">
       <div class="op-card-body">
-        <div class="d-flex justify-content-between mb-2">
+        <div class="d-flex flex-wrap gap-2 justify-content-between mb-2">
           <h5 class="mb-0">{{ selected.customer_name }}</h5>
           <div class="d-flex gap-1">
             <span class="pc-badge pc-badge-muted">{{ channel_labels.get(selected.channel, '기타') }} · {{ selected.status_label }}</span>
-            <span class="pc-badge pc-badge-muted">{{ selected.language }}</span>
-            <span class="pc-badge pc-badge-muted">{{ selected.category or "general" }}</span>
+
           </div>
         </div>
 
@@ -87,18 +86,13 @@
           <div>{{ selected.body }}</div>
         </div>
 
-        <div class="small text-muted mb-2">
-          고객 식별: 이름 {{ identity.name or '-' }} · 이메일 {{ identity.email or '-' }} · 전화 {{ identity.phone or '-' }}
-          {% if matched_channels %}
-          · 교차 채널 {{ matched_channels|join(', ') }}
-          {% endif %}
-        </div>
+
 
         <form method="post" action="/seller/cs/inbox/respond">
           <input type="hidden" name="message_id" value="{{ selected.message_id }}">
           <label class="form-label small">답변 내용</label>
           <textarea name="final_reply" class="form-control" rows="6" {% if selected.done %}readonly{% endif %}>{{ selected.final_reply or selected.suggested_reply }}</textarea>
-          <div class="small text-muted mt-2">주문번호: {{ selected.order_no or '-' }} · SLA: {{ selected.sla_deadline or '-' }}</div>
+          <div class="small text-muted mt-2">주문번호: {{ selected.order_no or '-' }} · 답변 기한: {{ selected.sla_deadline or '-' }}</div>
           {% if not selected.done %}
           <div class="d-flex flex-wrap gap-2 mt-3">
             {% if selected.channel in ['telegram','email_imap'] or (selected.channel in ['coupang_qa','naver_qa'] and selected.raw_id and selected.account) %}

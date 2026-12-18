@@ -11564,11 +11564,10 @@ def cs_inbox():
         ]
 
     selected = store.get(selected_id) if selected_id else (messages[0] if messages else None)
-    if selected and not selected.suggested_reply:
+    if selected and not selected.done and not selected.suggested_reply:
         suggested, _, matched_faq = suggest_reply_details(selected, faq_store)
         selected.suggested_reply = suggested
         selected.matched_faq_id = matched_faq.faq_id if matched_faq else ""
-        store.upsert(selected)
 
     identity = _infer_customer_identity(selected) if selected else {}
     matched_channels = _find_cross_channel_messages(messages, identity)
@@ -11656,13 +11655,25 @@ def cs_inbox_respond():
         abort(403)
     from src.cs_bot.inbox_store import InboxStore
     from flask import flash
-    from src.cs_bot.channels import deliver
-    from src.cs_bot.quality_logger import log_reply_quality
-
     message_id = (request.form.get("message_id") or "").strip()
     action = (request.form.get("action") or "").strip()
     store = InboxStore()
-    row = store.get(message_id) if message_id else None
+    from src.cs_bot.inbox_store import claim_message
+    if not message_id:
+        return redirect(url_for("seller_console.cs_inbox"))
+    with claim_message(message_id) as acquired:
+        if not acquired:
+            flash("이미 처리 중이거나 발송 기록을 확인해야 하는 문의예요. 해당 채널을 확인해 주세요.", "warning")
+            return redirect(url_for("seller_console.cs_inbox", msg=message_id))
+        return _respond_claimed(store, message_id, action)
+
+
+def _respond_claimed(store, message_id, action):
+    from flask import flash
+    from src.cs_bot.channels import deliver
+    from src.cs_bot.quality_logger import log_reply_quality
+
+    row = store.get(message_id)
     if not row:
         flash("문의를 찾지 못했어요.", "warning")
         return redirect(url_for("seller_console.cs_inbox"))
@@ -11693,7 +11704,10 @@ def cs_inbox_respond():
     store.upsert(row)
     if row.status == "sent":
         accepted = bool(row.suggested_reply and _text_similarity(reply, row.suggested_reply) >= 0.95)
-        log_reply_quality(row, row.suggested_reply, reply, accepted)
+        try:
+            log_reply_quality(row, row.suggested_reply, reply, accepted)
+        except Exception:
+            logger.warning("답변 품질 기록 실패", exc_info=True)
     return redirect(back)
 
 

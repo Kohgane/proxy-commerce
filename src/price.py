@@ -293,7 +293,10 @@ def commission_pct(market):
     env = os.getenv(f"MARKET_COMMISSION_PCT_{key.upper()}")
     if env is not None and str(env).strip() != "":
         try:
-            return Decimal(str(env).strip()), ""
+            pct = Decimal(str(env).strip())
+            if not pct.is_finite() or not 0 <= pct < 100:
+                return None, "판매수수료율은 0% 이상 100% 미만이어야 합니다"
+            return pct, ""
         except Exception:
             return None, f"MARKET_COMMISSION_PCT_{key.upper()} 값을 숫자로 읽지 못했습니다: {env!r}"
     if key in MEASURED_COMMISSION_PCT:
@@ -626,6 +629,13 @@ def send_guard(sell_price_krw, market, *, buy_price=None, buy_currency="", lande
         if commission is None:
             out.update(code="fee_unknown", reason=f"판매수수료를 몰라 손해인지 확인할 수 없어요 — {why}")
             return out
+    try:
+        commission = Decimal(str(commission))
+        if not commission.is_finite() or not 0 <= commission < 100:
+            raise ValueError
+    except (ArithmeticError, ValueError):
+        out.update(code="fee_unknown", reason="판매수수료율을 확인할 수 없어 보내지 않았어요")
+        return out
     least = Decimal(str(min_margin_pct or 0))
     net = net_margin_pct(sell, landed, market, commission=commission)
     out["net_pct"] = float(round(net, 2))
