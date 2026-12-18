@@ -283,6 +283,20 @@ def account_counts(*, marketplace: str = "coupang", owners=None) -> list:
              "checked_at": r[4].isoformat() if hasattr(r[4], "isoformat") else (r[4] or None)} for r in rows]
 
 
+def list_rows(*, owners=None) -> list:
+    """등록 대장 전체 줄(최근 등록 먼저) — 내 상품 · 마켓 현황 · 등록 이력이 수집 목록 밖 등록분을 보탤 때 쓴다."""
+    cols = ("marketplace", "account", "product_id", "vendor_sku", "title", "market_url", "status", "reject_comment", "checked_at", "created_at")
+    if not enabled():
+        return [{c: r.get(c) for c in cols} for r in _MEM.values() if _mine(r, owners)]
+    sql, args = [f"SELECT {', '.join(cols)} FROM market_registrations WHERE deleted_at IS NULL"], []
+    _owner_sql(owners, sql, args)
+    sql.append("ORDER BY created_at DESC")
+    with pg.query() as cur:
+        cur.execute(" ".join(sql), tuple(args))
+        rows = cur.fetchall()
+    return [dict(zip(cols, (x if x is not None else "" for x in r))) for r in rows]
+
+
 def counts(*, marketplace: str = "coupang", owners=None) -> dict:
     """상태별 건수(대시보드·정직 표기용). 조회 실패는 예외로 올린다(가짜 0 금지)."""
     if not enabled():

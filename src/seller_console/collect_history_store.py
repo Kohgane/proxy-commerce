@@ -593,6 +593,26 @@ def dashboard_rows(*, seller_ids: Optional[set] = None) -> list:
     return out
 
 
+def registered_rows(*, seller_ids: Optional[set] = None) -> list:
+    """마켓 등록(또는 등록 실패) 기록이 있는 상품만 — `[{id, title, image_url, extra}]`. `extra`는 등록 목록이 쓰는 작은 칸만."""
+    _b = _pg_backend()
+    if _b:
+        return _b.registered_rows(seller_ids=seller_ids)
+    out = []
+    for row in _in_memory:
+        if seller_ids is not None and str(row.get("seller_id", "") or "") not in seller_ids:
+            continue
+        try:
+            ex = json.loads(row.get("extra_json") or "{}") or {}
+        except Exception:
+            continue
+        if isinstance(ex.get("discarded"), dict) or not (ex.get("uploaded") or ex.get("upload_fails")):
+            continue
+        out.append({"id": row.get("id"), "title": row.get("title") or "", "image_url": row.get("image_url") or "",
+                    "extra": {k: ex.get(k) for k in ("title_ko", "uploaded", "upload_fails", "images_stored", "images")}})
+    return out
+
+
 def count_created_since(since, seller_ids) -> int:
     """Y15 한도: `since`(UTC datetime) 뒤에 새로 만든 행 수 — PG는 지운 행도 센다. 인메모리(개발·테스트)는 지우면 줄이 없어진다."""
     ids = {str(x) for x in (seller_ids or ()) if x}

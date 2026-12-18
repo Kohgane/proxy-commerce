@@ -412,6 +412,37 @@ def dashboard_rows(*, seller_ids=None) -> list:
              "attn_n": int(r[4] or 0), "extra": r[5] if isinstance(r[5], dict) else {}} for r in rows]
 
 
+def registered_rows(*, seller_ids=None) -> list:
+    """마켓 등록·등록 실패 기록이 있는 상품만(내 상품 · 마켓 현황 · 등록 이력). 사진은 첫 장만, `review.live`(보낸 사진 목록)는 뺀다.
+    10초 기억 — 쓰기가 있으면(`_LIST_GEN`) 바로 다시 읽는다."""
+    key = "registered:" + repr(sorted(seller_ids) if seller_ids is not None else None)
+    hit, now, gen = _LIST_CACHE.get(key), time.monotonic(), _LIST_GEN[0]
+    if hit and hit[0] == gen and now - hit[1] < min(10, _list_cache_sec()):       # 상태 확인 직후 다른 일꾼이 옛 값을 오래 보이지 않게 짧게
+        return hit[2]
+    sc, params = _scope(None, seller_ids)
+
+    def _arr(k):
+        return f"(CASE WHEN jsonb_typeof(extra_json->'{k}')='array' THEN extra_json->'{k}' ELSE '[]'::jsonb END)"
+    sql = ("SELECT id::text, title, image_url, jsonb_build_object("
+           "'title_ko', extra_json->'title_ko', 'upload_fails', extra_json->'upload_fails', "
+           f"'images_stored', jsonb_build_array({_arr('images_stored')}->0), 'images', jsonb_build_array({_arr('images')}->0), "
+           "'uploaded', (SELECT COALESCE(jsonb_agg(jsonb_build_object("
+           "'market', u->'market', 'market_label', u->'market_label', 'product_id', u->'product_id', "
+           "'channel_product_no', u->'channel_product_no', 'account', u->'account', 'at', u->'at', 'external_url', u->'external_url', "
+           "'price', jsonb_build_object('sell_krw', u->'price'->'sell_krw'), 'sent', jsonb_build_object('sale_price', u->'sent'->'sale_price'), "
+           "'review', CASE WHEN jsonb_typeof(u->'review')='object' THEN (u->'review') - 'live'::text ELSE '{}'::jsonb END)), '[]'::jsonb) "
+           f"FROM jsonb_array_elements({_arr('uploaded')}) u WHERE jsonb_typeof(u)='object')) "
+           f"FROM collect_history WHERE deleted_at IS NULL AND NOT (extra_json ? 'discarded') AND {sc} "
+           f"AND (jsonb_array_length({_arr('uploaded')}) > 0 OR jsonb_array_length({_arr('upload_fails')}) > 0)")
+    with pg.query() as cur:
+        cur.execute(sql, params)
+        rows = cur.fetchall()
+    out = [{"id": r[0], "title": r[1] or "", "image_url": r[2] or "", "extra": r[3] if isinstance(r[3], dict) else {}} for r in rows]
+    if gen == _LIST_GEN[0]:
+        _LIST_CACHE[key] = (gen, now, out)
+    return out
+
+
 def _iso(v) -> str:
     if not v:
         return ""

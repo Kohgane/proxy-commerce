@@ -3973,6 +3973,11 @@ def _persist_upload_status(item_id, result_dict) -> None:
     if not item_id:
         return
     try:
+        from .my_listings import note_failures                   # 마켓이 거절한 시도도 등록 이력에 남긴다(성공 기록과 별개)
+        note_failures(item_id, (result_dict or {}).get("results"), _seller_identities())
+    except Exception as exc:                                     # noqa: BLE001 — 실패 기록이 성공 저장을 막지 않는다
+        logger.warning("[등록 이력] 실패 기록 저장 못 함 item=%s: %s", item_id, exc)
+    try:
         item = _get_owned_item(str(item_id))
         if not item:
             return
@@ -8185,7 +8190,7 @@ def collect_save():
         item = MarketStatusItem(
             marketplace=payload.get("marketplace", "collected"),
             product_id=payload.get("sku") or payload.get("asin") or f"col_{int(datetime.now().timestamp())}",
-            state="active",
+            state="suspended",                                  # 수집만 한 상품 — 마켓에서 팔리는 중이 아니다
             sku=payload.get("sku") or payload.get("asin"),
             title=payload.get("title"),
             description=payload.get("description"),
@@ -9327,217 +9332,123 @@ def _fs_build_buckets(sorted_pairs):
     return out
 
 
+def _my_listings(*, sheet: bool = True) -> list:
+    """내 상품·마켓 현황·등록 이력의 등록 목록. 옛 시트는 오너 서버 자료라 로그인한 공개 가입자에게는 안 보인다."""
+    from . import my_listings as ML
+    shared = _shared_markets()
+    return ML.load(_seller_identities(), shared=shared, sheet=sheet and (shared or _seller_id() == "default"))
+
+
+def _query_url(path: str, params: dict, **over) -> str:
+    """주소 뒤 조건 — 값이 있는 것만 인코딩해서 붙인다(템플릿에서 문자열을 이어 붙이지 않는다)."""
+    from urllib.parse import urlencode
+    q = {k: v for k, v in {**params, **over}.items() if v not in ("", None)}
+    return path + ("?" + urlencode(q) if q else "")
+
+
 @bp.get("/catalog")
 def catalog():
-    """상품 카탈로그 페이지 (Phase 128) — Sheets catalog 워크시트 뷰."""
+    """내 상품 — 마켓에 올린 상품 한 개 = 한 줄(스토어마다 상태 칩). 원천은 실제 등록 기록(`my_listings`)."""
     if not _check_auth():
         return redirect(url_for("seller_console.index"))
+    from . import my_listings as ML
 
-    page_num = max(1, request.args.get("page", 1, type=int))
     per_page = request.args.get("per_page", 50, type=int)
     if per_page not in (20, 50, 100):
         per_page = 50
-    marketplace_filter = (request.args.get("marketplace") or "").strip()
-    country_filter = (request.args.get("country") or "").strip().upper()
-    state_filter = (request.args.get("state") or "").strip()
-    search = (request.args.get("search") or "").strip().lower()
-    sort = (request.args.get("sort") or "last_synced_desc").strip()
-    # 속도: 무한스크롤·나이아 점프 공통 창(window) — offset부터 per_page개만 렌더.
-    fmt = (request.args.get("fmt") or "").strip()
+    store = (request.args.get("store") or request.args.get("marketplace") or "").strip()
+    state = ML.norm_state(request.args.get("state"))
+    search = (request.args.get("search") or "").strip()
+    sort = (request.args.get("sort") or "recent").strip()
     offset = max(0, request.args.get("offset", 0, type=int))
+    shared = _shared_markets()
 
-    import time as _time
-    _t0 = _time.monotonic()
-    all_items = []
-    total = 0
-    source = "mock"
-    error_msg = None
-
+    rows, error_msg = [], ""
     try:
-        from .market_status_sheets import MarketStatusSheetsAdapter
-        from datetime import datetime
         from src.utils.perf import perf_block
-        adapter = MarketStatusSheetsAdapter()
         with perf_block("db"):
-            result = adapter.fetch_all()
-        all_items = result.items
-        source = result.source
-        max_price_for_none = 10**15
-        if marketplace_filter:
-            all_items = [i for i in all_items if (i.marketplace or "") == marketplace_filter]
-        if country_filter:
-            all_items = [i for i in all_items if _marketplace_meta(i.marketplace).get("country") == country_filter]
-        if state_filter:
-            all_items = [i for i in all_items if (i.state or "") == state_filter]
-        if search:
-            all_items = [
-                i
-                for i in all_items
-                if search in ((i.title or "").lower())
-                or search in ((i.sku or "").lower())
-                or search in ((i.product_id or "").lower())
-            ]
-
-        if sort == "last_synced_asc":
-            all_items = sorted(all_items, key=lambda i: i.last_synced_at or datetime.min)
-        elif sort == "price_desc":
-            all_items = sorted(all_items, key=lambda i: i.price_krw or -1, reverse=True)
-        elif sort == "price_asc":
-            all_items = sorted(all_items, key=lambda i: i.price_krw if i.price_krw is not None else max_price_for_none)
-        elif sort == "title_asc":
-            all_items = sorted(all_items, key=lambda i: (i.title or "").lower())
-        else:
-            sort = "last_synced_desc"
-            all_items = sorted(all_items, key=lambda i: i.last_synced_at or datetime.min, reverse=True)
-
-        total = len(all_items)
+            rows = _my_listings()
     except Exception as exc:
-        logger.warning("카탈로그 데이터 로드 실패: %s", exc)
-        error_msg = str(exc)
+        logger.warning("내 상품 읽기 실패: %s", exc)
+        error_msg = "등록 기록을 읽지 못했어요. 잠시 뒤 새로고침해 주세요."
 
-    # 첫 화면·무한스크롤·나이아 점프 공통: offset부터 per_page개만(전체 5000 로드 폐기).
-    items = all_items[offset:offset + per_page]
+    country = (request.args.get("country") or "").strip().upper()
+    scoped = ML.pick(rows, store=store, q=search)
+    if country:
+        scoped = [r for r in scoped if r["country"] == country]
+    products = ML.products(ML.pick(scoped, state=state))
+    if sort in ("last_synced_asc", "last_synced_desc"):
+        products.sort(key=lambda p: p["checked_at"], reverse=sort == "last_synced_desc")
+    elif sort == "price_desc":
+        products.sort(key=lambda p: p["price_max"], reverse=True)
+    elif sort == "price_asc":
+        products.sort(key=lambda p: p["price_min"] or 10**15)
+    elif sort == "title_asc":
+        products.sort(key=lambda p: p["title"].lower())
+    elif sort == "checked_asc":
+        products.sort(key=lambda p: p["checked_at"])
+    else:
+        sort = "recent"
+
+    total = len(products)
+    items = products[offset:offset + per_page]
     has_more = (offset + len(items)) < total
-    total_pages = max(1, (total + per_page - 1) // per_page)
-    marketplace_options = [
-        {"market": m, **_marketplace_meta(m)}
-        for m in [
-            "coupang",
-            "smartstore",
-            "11st",
-            "kohganemultishop",
-            "amazon",
-            "ebay",
-            "shopify",
-            "shopee",
-        ]
-    ]
-    country_options = sorted({str(o["country"]).upper() for o in marketplace_options if o.get("country")})
-    view_items = []
-    for item in items:
-        meta = _marketplace_meta(item.marketplace)
-        localized_title, is_fallback = _select_localized_field(item, str(meta.get("locale") or "ko-KR"), "title")
-        market_price, price_note = _market_price_display(item, str(meta.get("currency") or "KRW"))
-        view_items.append(
-            {
-                "marketplace": item.marketplace,
-                "marketplace_label": _marketplace_label(item.marketplace),
-                "country": meta.get("country"),
-                "region": meta.get("region"),
-                "currency": meta.get("currency"),
-                "locale": meta.get("locale"),
-                "is_ready": bool(meta.get("is_ready", True)),
-                "product_id": item.product_id,
-                "sku": item.sku,
-                "title": localized_title,
-                "is_localization_fallback": is_fallback,
-                "state": item.state,
-                "price_display": market_price,
-                "price_note": price_note,
-                "last_synced_at": item.last_synced_at,
-            }
-        )
+    if (request.args.get("fmt") or "").strip() == "rows":         # 무한스크롤·색인 점프는 줄만
+        return render_template("catalog_rows.html", items=items, offset=offset, has_more=has_more)
 
-    logger.info("[catalog] sort=%s total=%s offset=%s rendered=%s elapsed_ms=%.1f",
-                sort, total, offset, len(view_items), (_time.monotonic() - _t0) * 1000)
-    from src.utils.perf import perf_block as _pb
-
-    # 무한스크롤·나이아 점프 요청 → 행 파셜만(경량).
-    if fmt == "rows":
-        with _pb("render"):
-            return render_template("catalog_rows.html", items=view_items, offset=offset, has_more=has_more)
-
-    # 전체 페이지: 이름순이면 나이아 버킷 인덱스(전체 렌더 없이 실데이터 샘플 + offset)를 넘긴다.
-    fs_buckets = {}
-    if sort == "title_asc":
-        fs_buckets = _fs_build_buckets([((i.title or ""), "") for i in all_items])
-
-    with _pb("render"):
-      return render_template(
-        "catalog.html",
-        items=view_items,
-        page="catalog",
-        current_page=page_num,
-        total_pages=total_pages,
-        total=total,
-        has_more=has_more,
-        fs_buckets=fs_buckets,
-        source=source,
-        error_msg=error_msg,
-        filters={
-            "marketplace": marketplace_filter,
-            "country": country_filter,
-            "state": state_filter,
-            "search": search,
-            "sort": sort,
-            "per_page": per_page,
-        },
-        marketplace_options=marketplace_options,
-        country_options=country_options,
-        fastscroll=(sort == "title_asc"),   # 이름순일 때만 인덱스 레일
+    filters = {"country": country, "store": store, "state": state, "search": search, "sort": sort, "per_page": per_page}
+    tabs = ML.tabs(scoped)
+    for t in tabs:
+        t["n"] = len(ML.products(ML.pick(scoped, state=t["code"])))
+        t["url"] = _query_url("/seller/catalog", filters, state=t["code"])
+    return render_template(
+        "catalog.html", page="catalog", items=items, total=total, has_more=has_more, error_msg=error_msg,
+        filters=filters, tabs=tabs, country_options=sorted({r["country"] for r in rows if r.get("country")}),
+        store_options=[{"code": x["store"], "name": x["name"]} for x in ML.stores(rows, shared=shared, seller_id=_seller_id())],
+        registered_total=len({r["group"] for r in rows if r["origin"] != "sheet"}),
+        last_checked=ML.last_checked(rows), sheet_count=sum(1 for r in rows if r["origin"] == "sheet"),
+        rows_url=_query_url("/seller/catalog", filters),
+        switch_url=_query_url("/seller/catalog", filters, sort="title_asc"),
+        fs_buckets=_fs_build_buckets([(p["title"], p["thumb"]) for p in products]) if sort == "title_asc" else {},
+        fastscroll=(sort == "title_asc"),
     )
 
 
 @bp.get("/catalog/count")
 def catalog_count():
-    """v57 STEP2: 카탈로그 총건수(경량 폴링용). 마켓 동기화로 상품이 늘면 화면이 열려 있는 동안
-    visibilitychange/15초 폴링으로 이 값을 재조회해, 실제 늘었을 때만 '새로고침' 배너를 띄운다
-    (카탈로그는 수집이 아니라 마켓 동기화 결과 → '수집됨' 토스트 대신 정직한 갱신 안내).
-    """
+    """등록된 상품 수(경량 폴링) — 화면이 열려 있는 동안 새로 등록된 상품이 생기면 「새로고침」 배너를 띄운다.
+    옛 시트는 세지 않는다(15초마다 시트를 읽지 않는다)."""
     if not _check_auth():
         return jsonify({"ok": False, "error": "auth"}), 401
-    mk = (request.args.get("marketplace") or "").strip()
-    total = 0
     try:
-        from .market_status_sheets import MarketStatusSheetsAdapter
-        items = MarketStatusSheetsAdapter().fetch_all().items
-        if mk:
-            items = [i for i in items if (i.marketplace or "") == mk]
-        total = len(items)
+        return jsonify({"ok": True, "total": len({r["group"] for r in _my_listings(sheet=False)})})
     except Exception as exc:
         logger.warning("[catalog-count] 조회 실패: %s", exc)
         return jsonify({"ok": False, "error": "server"}), 200
-    return jsonify({"ok": True, "total": total})
 
 
 @bp.post("/catalog/<marketplace>/<product_id>/sync")
 def catalog_sync_item(marketplace: str, product_id: str):
-    """카탈로그 단일 상품 동기화(정직 모드 포함)."""
+    """등록 한 건의 지금 상태를 **마켓에 물어** 저장한다. 못 물어보면 이유를 말하고 예전 값·확인 시각은 그대로 둔다."""
     if not _check_auth():
         return jsonify({"ok": False, "error": "로그인이 필요합니다."}), 401
-
+    from . import my_listings as ML
     try:
-        from datetime import datetime
-
-        from .market_status_sheets import MarketStatusSheetsAdapter
-
-        adapter = MarketStatusSheetsAdapter()
-        result = adapter.fetch_all()
-        if result.source == "mock":
-            return jsonify(
-                {
-                    "ok": False,
-                    "error": "실연동 설정이 없어 동기화를 실행할 수 없습니다. /seller/markets에서 연동 상태를 확인하세요.",
-                }
-            ), 503
-
-        found = None
-        for item in result.items:
-            if (item.marketplace or "") == marketplace and str(item.product_id) == str(product_id):
-                found = item
-                break
-
-        if found is None:
-            return jsonify({"ok": False, "error": "상품을 찾을 수 없습니다."}), 404
-
-        found.last_synced_at = datetime.now()
-        if not adapter.upsert_item(found):
-            return jsonify({"ok": False, "error": "동기화 저장에 실패했습니다."}), 503
-
-        return jsonify({"ok": True, "marketplace": marketplace, "product_id": product_id})
+        hit = [r for r in _my_listings(sheet=False) if r["product_id"] == str(product_id)
+               and marketplace in (r["market"], r["store"], r["base"])]
+        if not hit:
+            return jsonify({"ok": False, "error": "등록 기록에서 이 상품을 찾지 못했어요."}), 404
+        if len(hit) > 1:
+            return jsonify({"ok": False, "error": "같은 등록번호가 여러 건이에요. 스토어를 확인해 주세요."}), 409
+        if not hit[0]["can_check"]:
+            return jsonify({"ok": False, "error": f"{hit[0]['store_name']}은(는) 상태 조회를 아직 연결하지 않았어요."}), 400
+        res = ML.check_rows(hit[:1], _seller_identities(), shared=_shared_markets())[0]
+        if not res["ok"]:
+            return jsonify({**res, "error": "확인하지 못했어요 — " + res["reason"]})
+        return jsonify(res)
     except Exception as exc:
         logger.warning("catalog_sync_item 오류 (%s/%s): %s", marketplace, product_id, exc)
-        return jsonify({"ok": False, "error": "동기화 중 오류가 발생했습니다."}), 500
+        return jsonify({"ok": False, "error": "확인하지 못했어요 — 잠시 뒤 다시 눌러 주세요."}), 500
 
 
 def _get_order_sync_service():
@@ -10572,137 +10483,68 @@ def market_status():
 
 @bp.get("/markets")
 def markets_overview():
-    """마켓 현황 상세 페이지 (Phase 127)."""
+    """마켓 현황 — 스토어별 판매중·승인대기·반려·품절 건수 + 등록 목록(한 건 = 한 줄). 원천은 실제 등록 기록."""
     if not _check_auth():
         return redirect(url_for("seller_console.index"))
+    from . import my_listings as ML
 
+    store = (request.args.get("store") or "").strip()
+    state = ML.norm_state(request.args.get("state"))
+    search = (request.args.get("search") or "").strip()
+    page_num = max(1, request.args.get("page", 1, type=int))
+    shared = _shared_markets()
+    rows, error_msg = [], ""
     try:
-        from .market_status_service import MarketStatusService
-        svc = MarketStatusService()
-        result = svc.get_all()
-        market_data = result.to_legacy_dict()
-        for market in market_data.get("markets", []):
-            meta = _marketplace_meta(market.get("marketplace", ""))
-            market["country"] = meta.get("country")
-            market["currency"] = meta.get("currency")
-            market["locale"] = meta.get("locale")
-            market["region"] = meta.get("region")
-            market["is_ready"] = bool(meta.get("is_ready", True))
-        # items도 템플릿에 전달
-        items = []
-        for item in result.items:
-            meta = _marketplace_meta(item.marketplace)
-            price_display, price_note = _market_price_display(item, str(meta.get("currency") or "KRW"))
-            items.append(
-                {
-                    "marketplace": item.marketplace,
-                    "marketplace_label": _marketplace_label(item.marketplace),
-                    "country": meta.get("country"),
-                    "currency": meta.get("currency"),
-                    "region": meta.get("region"),
-                    "locale": meta.get("locale"),
-                    "is_ready": bool(meta.get("is_ready", True)),
-                    "product_id": item.product_id,
-                    "sku": item.sku or "",
-                    "title": item.title or "",
-                    "state": item.state,
-                    "price_display": price_display,
-                    "price_note": price_note,
-                    "last_synced_at": item.last_synced_at.isoformat() if item.last_synced_at else "",
-                    "error_message": item.error_message or "",
-                }
-            )
-        marketplace_filters = [
-            {
-                "marketplace": market_code,
-                **_marketplace_meta(market_code),
-            }
-            for market_code in ["coupang", "smartstore", "11st", "kohganemultishop", "amazon", "ebay", "shopify", "shopee"]
-        ]
-        country_filters = sorted({str(m["country"]).upper() for m in marketplace_filters if m.get("country")})
-        summary_by_market = {
-            str(m.get("marketplace") or ""): m
-            for m in market_data.get("markets", [])
-            if isinstance(m, dict)
-        }
+        rows = _my_listings()
     except Exception as exc:
-        logger.warning("마켓 현황 데이터 로드 실패: %s", exc)
-        from .data_aggregator import get_market_product_status
-        market_data = get_market_product_status()
-        items = []
-        marketplace_filters = []
-        country_filters = []
-        summary_by_market = {}
+        logger.warning("마켓 현황 읽기 실패: %s", exc)
+        error_msg = "등록 기록을 읽지 못했어요. 잠시 뒤 새로고침해 주세요."
 
-    market_hub_cards = []
-    try:
-        from .market_integration_diagnostics import MARKET_GUIDES, market_status_badge
-    except Exception:
-        MARKET_GUIDES = {}
-        market_status_badge = lambda status: {"label": status, "class_name": "bg-secondary"}  # type: ignore[assignment]
-    for market_code in ["shopify", "coupang", "smartstore", "11st", "amazon", "ebay", "shopee", "woocommerce"]:
-        meta = _marketplace_meta(market_code)
-        summary = summary_by_market.get(market_code, {})
-        configured = _market_configured_for_seller(market_code)
-        status_label = "연결됨" if configured else "미연동"
-        status_style = "success" if configured else "secondary"
-        note = ""
-        if market_code == "woocommerce":
-            note = "kohganemultishop.org (WordPress/WooCommerce) — 별도 트랙, 연동 예정/별도 설정"
-            status_style = "warning"
-            status_label = "별도 트랙"
-        elif market_code in {"amazon", "ebay", "shopee"}:
-            note = "글로벌 확장 스텁 — 연동 예정"
-        elif not configured:
-            note = _market_required_env_hint(market_code)
-
-        diagnostic_meta = MARKET_GUIDES.get(market_code, {})
-        pending_badge = market_status_badge("api_error") if diagnostic_meta else {"label": "", "class_name": "bg-secondary"}
-        market_hub_cards.append(
-            {
-                "marketplace": market_code,
-                "label": meta.get("label"),
-                "currency": meta.get("currency"),
-                "country": meta.get("country"),
-                "status_label": status_label,
-                "status_style": status_style,
-                "total": int(summary.get("total") or 0),
-                "active": int(summary.get("active") or 0),
-                "last_synced_at": market_data.get("fetched_at") or "",
-                "note": note,
-                "integration_supported": bool(diagnostic_meta),
-                "docs_path": diagnostic_meta.get("docs_path", ""),
-                "required_env": diagnostic_meta.get("required_env", []),
-                "required_scopes": diagnostic_meta.get("required_scopes", []),
-                "check_locations": diagnostic_meta.get("check_locations", []),
-                "pending_badge_label": pending_badge.get("label", ""),
-                "pending_badge_class": pending_badge.get("class_name", "bg-secondary"),
-            }
-        )
-
+    country = (request.args.get("country") or "").strip().upper()
+    scoped = ML.pick(rows, store=store, q=search)
+    if country:
+        scoped = [r for r in scoped if r["country"] == country]
+    picked = ML.pick(scoped, state=state)
+    pages = max(1, -(-len(picked) // 50))
+    page_num = min(page_num, pages)
+    filters = {"country": country, "store": store, "state": state, "search": search}
+    tabs = ML.tabs(scoped)
+    for t in tabs:
+        t["url"] = _query_url("/seller/markets", filters, state=t["code"]) + "#list"
+    stores = ML.stores(rows, shared=shared, seller_id=_seller_id())
+    for x in stores:
+        x["urls"] = {k: _query_url("/seller/markets", {"store": x["store"], "state": k}) + "#list" for k in ("", *ML.BUCKET_NAMES)}
+    from .market_integration_diagnostics import MARKET_GUIDES
+    hubs = []
+    for code in ("coupang", "smartstore", "11st", "woocommerce", "shopify", "amazon", "ebay", "shopee"):
+        meta = _marketplace_meta(code)
+        matching = [x for x in stores if x["base"] == {"11st": "elevenst"}.get(code, code)]
+        hubs.append(dict(marketplace=code, label=meta["label"], country=meta["country"],
+                         currency=meta["currency"], integration_supported=code in MARKET_GUIDES,
+                         status_label="준비 중", last_synced_at=ML.last_checked([r for r in rows if r["base"] == code]),
+                         total=sum(x["total"] for x in matching), active=sum(x["n"]["sale"] for x in matching)))
     return render_template(
-        "markets.html",
-        market_data=market_data,
-        items=items,
-        marketplace_filters=marketplace_filters,
-        country_filters=country_filters,
-        market_hub_cards=market_hub_cards,
-        page="market_status",
+        "markets.html", market_hub_cards=hubs, country_filters=sorted({x["country"] for x in hubs if x["country"]}), page="market_status", stores=stores, items=picked[(page_num - 1) * 50:page_num * 50],
+        tabs=tabs, filters=filters, total=len(picked), error_msg=error_msg, last_checked=ML.last_checked(rows),
+        sheet_count=sum(1 for r in rows if r["origin"] == "sheet"), page_num=page_num, pages=pages,
+        prev_url=_query_url("/seller/markets", filters, page=page_num - 1) + "#list" if page_num > 1 else "",
+        next_url=_query_url("/seller/markets", filters, page=page_num + 1) + "#list" if page_num < pages else "",
     )
 
 
 @bp.get("/markets/status")
 def markets_status():
-    """JSON: 모든 마켓 상태 (Phase 127)."""
+    """JSON: 스토어별 건수 — 마켓 현황 화면과 같은 자료."""
+    if not _check_auth():
+        return jsonify({"ok": False, "error": "로그인이 필요합니다."}), 401
+    from . import my_listings as ML
     try:
-        from .market_status_service import MarketStatusService
-        svc = MarketStatusService()
-        result = svc.get_all()
-        return jsonify({
-            "summaries": [s.to_dict() for s in result.summaries],
-            "fetched_at": result.fetched_at.isoformat(),
-            "source": result.source,
-        })
+        rows = _my_listings(sheet=False)
+        summaries = [{"marketplace": x["store"], "label": x["name"], "active": x["n"]["sale"], "out_of_stock": x["n"]["soldout"],
+                      "error": x["n"]["rejected"], "pending": x["n"]["wait"], "suspended": x["n"]["stopped"],
+                      "unchecked": x["n"]["unchecked"], "total": x["total"], "last_synced_at": x["checked_at"] or None}
+                     for x in ML.stores(rows, shared=_shared_markets(), seller_id=_seller_id())]
+        return jsonify({"summaries": summaries, "fetched_at": datetime.now(timezone.utc).isoformat(), "source": "registrations"})
     except Exception as exc:
         logger.warning("markets_status API 오류: %s", exc)
         return jsonify({"error": "마켓 상태 조회 중 오류가 발생했습니다."}), 500
@@ -10710,25 +10552,35 @@ def markets_status():
 
 @bp.post("/markets/sync")
 def markets_sync():
-    """라이브 동기화 트리거 (Phase 127 — stub, Phase 130에서 실 API 활성화).
+    """등록된 상품의 지금 상태를 마켓에 묻는다 — 오래 확인 안 한 것부터 몇 건씩(화면이 남은 건수가 0이 될 때까지 이어 부른다).
 
-    Request body: {"marketplace": "coupang" | "all"}
-    Response: {"coupang": 0, ...}
-    """
+    요청: `{marketplace: 스토어 코드|"all", since: 시작 시각(ISO), skip: [실패한 줄 키]}`
+    응답: `{ok, checked, changed, failed: [{title, store_name, reason}], remaining, results: {스토어: 확인 수}}`
+    하나도 확인하지 못했고 실패가 있으면 `ok`는 거짓이다."""
+    if not _check_auth():
+        return jsonify({"ok": False, "error": "로그인이 필요합니다."}), 401
+    from . import my_listings as ML
     data = request.get_json(force=True, silent=True) or {}
-    marketplace = str(data.get("marketplace", "all")).strip()
-
+    store = str(data.get("marketplace") or "all").strip()
+    since = str(data.get("since") or datetime.now(timezone.utc).isoformat())
+    skip = {str(k) for k in data.get("skip") or []}
     try:
-        from .market_status_service import MarketStatusService
-        svc = MarketStatusService()
-        if marketplace == "all":
-            results = {m: svc.sync_marketplace(m) for m in svc.live_adapters}
-        else:
-            results = {marketplace: svc.sync_marketplace(marketplace)}
-        return jsonify({"ok": True, "results": results})
+        todo = [r for r in ML.pick(_my_listings(sheet=False), store="" if store == "all" else store)
+                if r["can_check"] and r["key"] not in skip and (r["checked_at"] or "") < since]
+        todo.sort(key=lambda r: r["checked_at"] or "")
+        batch = todo[:ML.CHECK_BATCH]
+        res = ML.check_rows(batch, _seller_identities(), shared=_shared_markets())
+        results: dict = {} if store == "all" else {store: 0}
+        for r, x in zip(batch, res):
+            k = r["store"] if store == "all" else store
+            results[k] = results.get(k, 0) + (1 if x["ok"] else 0)
+        bad = [x for x in res if not x["ok"]]
+        done = len(res) - len(bad)
+        return jsonify({"ok": bool(done or not bad), "since": since, "checked": done, "changed": sum(1 for x in res if x.get("changed")),
+                        "failed": bad, "remaining": len(todo) - len(batch), "results": results, "rows": res})
     except Exception as exc:
         logger.warning("markets_sync API 오류: %s", exc)
-        return jsonify({"error": "동기화 중 오류가 발생했습니다."}), 500
+        return jsonify({"ok": False, "error": "마켓 상태를 확인하지 못했어요. 잠시 뒤 다시 눌러 주세요."}), 500
 
 
 @bp.post("/markets/shopify/check-connection")
@@ -15876,52 +15728,43 @@ def sourcing_candidate_publish(candidate_id: str):
 
 @bp.get("/listing/history")
 def listing_history():
-    """등록 이력 페이지 (Phase 144)."""
+    """등록 이력 — 언제·어디에·무엇을 올렸고 결과가 어떤지(등록 기록 + 실패한 시도)."""
     guard = _sourcing_require_admin()
     if guard is not None:
         return guard
+    from . import my_listings as ML
 
+    store = (request.args.get("store") or "").strip()
+    state = ML.norm_state(request.args.get("state"))
+    search = (request.args.get("search") or "").strip()
+    days = request.args.get("days", 30, type=int)
+    days = days if days in (0, 7, 30, 90) else 30
+    page_num = max(1, request.args.get("page", 1, type=int))
+    shared = _shared_markets()
+    rows, error_msg = [], ""
     try:
-        from src.listing.auto_publish import listing_stats
-        stats = listing_stats()
-    except Exception:
-        stats = {}
+        rows = _my_listings(sheet=False) + ML.failures(_seller_identities(), shared=shared)
+        rows.sort(key=lambda r: r["at"], reverse=True)
+    except Exception as exc:
+        logger.warning("등록 이력 읽기 실패: %s", exc)
+        error_msg = "등록 기록을 읽지 못했어요. 잠시 뒤 새로고침해 주세요."
 
-    from markupsafe import Markup
-
-    listings_24h = stats.get("listings_24h", 0)
-    image_success_pct = stats.get("image_success_pct", 0)
-
-    body = Markup(
-        "<h4 class='mb-3'>📤 등록 이력 (Phase 144)</h4>"
-        "<div class='row mb-4'>"
-        "  <div class='col-md-3'>"
-        "    <div class='card text-center'>"
-        "      <div class='card-body'>"
-        f"       <h2 class='fw-bold text-primary'>{listings_24h}</h2>"
-        "        <div class='text-muted small'>24h 등록</div>"
-        "      </div>"
-        "    </div>"
-        "  </div>"
-        "  <div class='col-md-3'>"
-        "    <div class='card text-center'>"
-        "      <div class='card-body'>"
-        f"       <h2 class='fw-bold text-success'>{image_success_pct}%</h2>"
-        "        <div class='text-muted small'>이미지 처리 성공률</div>"
-        "      </div>"
-        "    </div>"
-        "  </div>"
-        "</div>"
-        "<div class='alert alert-info'>"
-        "  📋 자동 등록된 상품 목록입니다. 쿠팡/스마트스토어/11번가 채널별 결과를 확인하세요."
-        "</div>"
-        "<div class='d-flex gap-2 mt-3'>"
-        "  <a href='/seller/sourcing/candidates' class='btn btn-outline-primary btn-sm'>📥 후보 큐</a>"
-        "  <a href='/seller/sourcing/watches' class='btn btn-outline-secondary btn-sm'>🔎 Watch 관리</a>"
-        "  <a href='/seller/media/queue' class='btn btn-outline-success btn-sm'>🖼️ 이미지 큐</a>"
-        "</div>"
+    scoped = ML.pick(rows, store=store, q=search, days=days)
+    picked = ML.pick(scoped, state=state)
+    pages = max(1, -(-len(picked) // 50))
+    page_num = min(page_num, pages)
+    filters = {"store": store, "state": state, "search": search, "days": days}
+    tabs = ML.tabs(scoped) + [{"code": "failed", "name": "등록 실패", "n": sum(1 for r in scoped if r["bucket"] == "failed")}]
+    for t in tabs:
+        t["url"] = _query_url("/seller/listing/history", filters, state=t["code"])
+    names = {r["store"]: r["store_name"] for r in rows}
+    return render_template(
+        "listing_history.html", page="listing_history", items=picked[(page_num - 1) * 50:page_num * 50], tabs=tabs,
+        filters=filters, store_options=[{"code": k, "name": v} for k, v in sorted(names.items(), key=lambda x: x[1])],
+        total=len(picked), any_rows=bool(rows), error_msg=error_msg, page_num=page_num, pages=pages,
+        prev_url=_query_url("/seller/listing/history", filters, page=page_num - 1) if page_num > 1 else "",
+        next_url=_query_url("/seller/listing/history", filters, page=page_num + 1) if page_num < pages else "",
     )
-    return _render_seller_page("📤 등록 이력", body, page="listing_history")
 
 
 # ---------------------------------------------------------------------------

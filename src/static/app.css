@@ -3044,3 +3044,20 @@ a.hb-tile:hover { border-color: var(--teal); }
   .od-page .od-tools > .btn { min-height:2.75rem; }
   .od-page .od-tools > .btn:first-child { flex:1; }
 }
+
+/* fin:markets */
+@media (max-width: 767.98px) {
+  .mk-page .table-cards.pc-swiss-table > tbody > tr > td.mk-list-status,
+  .ct-page .table-cards.pc-swiss-table > tbody > tr > td.cardcell-title,
+  .ct-page .table-cards.pc-swiss-table > tbody > tr > td.cardcell-img {
+    grid-column: 1 / -1;
+    flex-basis: 100%;
+    max-height: none;
+    height: auto;
+    overflow-wrap: anywhere;
+    flex-wrap: wrap;
+  }
+  .mk-page .mk-list-status .small { flex-basis: 100%; }
+  .mk-page .btn, .ct-page .btn, .mk-page .mk-count { min-height: 44px; }
+  .ct-page [data-fs-root]:has(.ct-railnote:not([hidden])) { padding-right: 30px; }
+}
