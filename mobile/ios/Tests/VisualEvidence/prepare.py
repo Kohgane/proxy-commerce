@@ -26,9 +26,12 @@ def main():
     out = args.output.resolve()
     out.mkdir(parents=True, exist_ok=True)
     group = "org.kohgane.gogabridj.visual-host.shared"
-    # Only this reviewed pre-fix revision is expected to demonstrate the defect.
-    # Future PR bases must satisfy the corrected contracts as well.
-    legacy = args.phase == "before" and revision == "0eaf06da2afb44b8692b14ef2425923b1896642d"
+    # Server-only commits can move the base without changing the reviewed
+    # pre-fix iOS tree (0eaf06da:mobile/ios). Never relax the head checks.
+    ios_tree = subprocess.check_output(
+        ["git", "rev-parse", "--verify", revision + ":mobile/ios"], cwd=root, text=True
+    ).strip()
+    legacy = args.phase == "before" and ios_tree == "1b03ebba4c4492b137cc4272857b8bf928807187"
     for path in paths:
         if not path.endswith(".swift") or not any(
             path.startswith("mobile/ios/" + part + "/") for part in ("Shared", "App", "Share")
