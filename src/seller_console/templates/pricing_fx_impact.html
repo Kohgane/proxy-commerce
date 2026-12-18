@@ -55,11 +55,15 @@
 {% block extra_js %}
 <script>
 async function bulkReprice() {
-  const res = await fetch('/seller/pricing/fx-impact/reprice?dry_run=1', {method: 'POST'});
-  const d = await res.json();
-  if (!d.ok) return pcToast(d.error || '실패', 'error');
-  if (d.results.errors.length) return pcToast(d.results.errors[0], 'error');
-  pcToast(`마진 기준 충족 ${d.results.proposed}건 · 보류 ${d.results.skipped}건 · 판매가는 바뀌지 않았어요.`, 'info');
+  try {
+    const res = await fetch('/seller/pricing/fx-impact/reprice?dry_run=1', {method: 'POST'});
+    const d = await res.json();
+    if (!res.ok || !d?.results) return pcToast(d?.error || '가격 미리보기 결과를 확인할 수 없어요.', 'error');
+    const summary = `마진 기준 충족 ${d.results.proposed}건 · 보류 ${d.results.skipped}건 · 판매가는 바뀌지 않았어요.`;
+    pcToast(d.ok ? summary : `${d.error} · ${summary}`, d.ok ? 'info' : 'error');
+  } catch {
+    pcToast('가격 미리보기를 불러오지 못했어요. 연결을 확인하고 다시 시도해 주세요.', 'error');
+  }
 }
 </script>
 {% endblock %}

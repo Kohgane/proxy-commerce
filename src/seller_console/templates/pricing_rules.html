@@ -322,9 +322,22 @@ document.getElementById('btnSimulate').addEventListener('click', async () => {
   const body = document.getElementById('simulateResultBody');
   el.classList.remove('d-none');
   body.innerHTML = '<div class="spinner-border spinner-border-sm me-2"></div> 평가 중...';
-  const r = await fetch('/seller/pricing/simulate', {method:'POST'});
-  const d = await r.json();
-  if (!d.ok) { body.textContent = d.error; return; }
+  const button = document.getElementById('btnSimulate');
+  button.disabled = true;
+  let d;
+  try {
+    const r = await fetch('/seller/pricing/simulate', {method:'POST'});
+    d = await r.json();
+    if (!r.ok || !d?.results) {
+      body.textContent = d?.error || '가격 미리보기 결과를 확인할 수 없어요.';
+      return;
+    }
+  } catch {
+    body.textContent = '가격 미리보기를 불러오지 못했어요. 연결을 확인하고 다시 시도해 주세요.';
+    return;
+  } finally {
+    button.disabled = false;
+  }
   const res = d.results;
   const esc = value => {
     const span = document.createElement('span');

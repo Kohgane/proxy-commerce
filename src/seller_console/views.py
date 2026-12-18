@@ -14099,8 +14099,8 @@ def pricing_simulate():
     if not _check_auth():
         return jsonify(ok=False, error="로그인이 필요해요."), 401
     try:
-        from src.pricing.engine import PricingEngine
-        return jsonify(ok=True, results=PricingEngine().evaluate(dry_run=True))
+        from src.pricing.engine import PricingEngine, preview_result
+        return jsonify(preview_result(PricingEngine().evaluate(dry_run=True)))
     except Exception:
         logger.exception("규칙 미리보기 실패")
         return jsonify(ok=False, error="규칙을 계산하지 못했어요."), 500
@@ -14218,9 +14218,9 @@ def pricing_fx_impact_reprice():
     impacted = analyzer.impacted_products()
     sku_filter = {str(x.get("sku") or "") for x in impacted if x.get("sku")}
     try:
-        from src.pricing.engine import PricingEngine
+        from src.pricing.engine import PricingEngine, preview_result
         results = PricingEngine().evaluate(dry_run=True, product_filter=sku_filter)
-        return jsonify({"ok": True, "results": results, "impacted": impacted})
+        return jsonify(**preview_result(results), impacted=impacted)
     except Exception as exc:
         logger.warning("FX 일괄 재가격 오류: %s", exc)
         return jsonify({"ok": False, "error": "일괄 재가격 실행 중 오류가 발생했습니다."}), 500

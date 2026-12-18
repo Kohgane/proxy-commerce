@@ -89,3 +89,45 @@ class TestRepriceCronRoute:
 
         assert resp.status_code == 202
         assert st["state"] == "failed" and st["result"]["ok"] is False and "DB error" in st["result"]["error"]
+
+
+def _partial_result():
+    return {"evaluated": 2, "changed": 0, "proposed": 1, "skipped": 0, "dry_run": True,
+            "details": [{"sku": "A", "rules": ["<rule>"], "delta_pct": 2}],
+            "errors": ["B 계산 실패"]}
+
+
+def test_reprice_partial_failure_retains_results_and_reports_preview(monkeypatch):
+    from src.utils import bg_job
+    monkeypatch.delenv("CRON_SECRET", raising=False)
+    client = _make_app().test_client()
+    with patch("src.pricing.engine.PricingEngine.evaluate", return_value=_partial_result()), \
+         patch("src.notifications.telegram.send_telegram") as telegram, \
+         patch("src.notifications.email_resend.send_email") as email:
+        assert client.post("/cron/reprice").status_code == 202
+        job = bg_job.join("reprice")
+    assert job["state"] == "failed"
+    assert job["result"]["ok"] is False and "B 계산 실패" in job["result"]["error"]
+    assert job["result"]["results"]["proposed"] == 1
+    for message in (telegram.call_args.args[0], email.call_args.kwargs["subject"]):
+        assert "미리보기 오류" in message and "마켓 반영 없음" in message and "완료" not in message
+    assert "&lt;rule&gt;" in email.call_args.kwargs["html"]
+
+
+@pytest.mark.parametrize("path", ["simulate", "run-now", "fx-impact/reprice"])
+def test_partial_preview_never_claims_success(monkeypatch, path):
+    from src.order_webhook import app
+    from src.seller_console import views
+    monkeypatch.setattr(views, "_check_auth", lambda: True)
+    analyzer = MagicMock()
+    analyzer.impacted_products.return_value = [{"sku": "A"}, {"sku": "B"}]
+    monkeypatch.setattr(views, "_get_fx_impact_analyzer", lambda: analyzer)
+    with patch("src.pricing.engine.PricingEngine.evaluate", return_value=_partial_result()) as evaluate:
+        response = app.test_client().post("/seller/pricing/" + path, json={"dry_run": True})
+    assert evaluate.call_args.kwargs["dry_run"] is True
+    data = response.get_json()
+    assert data["ok"] is False and "B 계산 실패" in data["error"]
+    assert data["results"]["details"][0]["sku"] == "A"
+    if path == "fx-impact/reprice":
+        assert evaluate.call_args.kwargs["product_filter"] == {"A", "B"}
+        assert len(data["impacted"]) == 2

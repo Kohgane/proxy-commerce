@@ -13,6 +13,14 @@ from typing import List, Optional
 logger = logging.getLogger(__name__)
 
 
+def preview_result(results: dict) -> dict:
+    """일부 계산이 실패해도 정상 계산된 상품과 오류 목록을 함께 돌려준다."""
+    errors = results.get("errors") or []
+    if errors:
+        return {"ok": False, "error": f"가격 미리보기 오류 {len(errors)}건 · {errors[0]}", "results": results}
+    return {"ok": True, "results": results}
+
+
 class PricingEngine:
     """가격 정책 룰 평가 엔진.
 
