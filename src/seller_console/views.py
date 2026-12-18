@@ -11417,6 +11417,7 @@ def cs_inbox():
     from src.cs_bot.faq_store import FAQStore
     from src.cs_bot.channels import CHANNEL_LABELS, market_screen, account_label
     from src.cs_bot.inbox_store import STATUS_LABELS
+    from src.cs_bot.scheduler import market_poll_status
     from src.cs_bot.inbox_store import InboxStore
     from src.cs_bot.replier import suggest_reply_details
 
@@ -11450,6 +11451,7 @@ def cs_inbox():
     return render_template(
         "cs_inbox.html",
         page="cs_bot", channel_labels=CHANNEL_LABELS, status_labels=STATUS_LABELS,
+        market_poll=market_poll_status(),
         market_link=market_screen(selected.channel) if selected else {},
         account_label=account_label,
         messages=messages,

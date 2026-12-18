@@ -156,6 +156,40 @@ def _review_market_inquiries(store, adapter, messages, started_at):
     return changed
 
 
+_MARKET_KEY = "cs:market-poll"
+_MARKETS = {"coupang_qa": "쿠팡", "naver_qa": "스마트스토어"}
+
+
+def market_poll_status() -> dict:
+    """마지막 자동 조회 기록만 표시한다. 화면을 열어도 마켓에 요청하지 않는다."""
+    import time
+    from datetime import timedelta
+    from src.db.image_translate_queue_pg import state_get
+
+    if os.getenv("CS_SCHEDULER_ENABLED") != "1":
+        return {"label": "자동 수집 꺼짐"}
+    try:
+        record = state_get(_MARKET_KEY)
+        if not record:
+            return {"label": "첫 수집 기록 대기"}
+        now = time.time()
+        started = float(record["started"])
+        finished = float(record.get("finished") or 0)
+        if not 0 < started <= now or (finished and not started <= finished <= now):
+            raise ValueError("invalid market poll timestamp")
+        if not finished:
+            return {"label": "수집 결과 대기" if now - started < 900 else "수집 완료 기록 없음"}
+        stamp = datetime.fromtimestamp(finished, timezone(timedelta(hours=9))).strftime("%m.%d %H:%M")
+        labels = {"ok": "조회 완료", "skipped": "연결 확인", "error": "조회 오류"}
+        channels = record.get("channels", {})
+        details = [{"label": f"{name} {labels.get(channels.get(key), '결과 미확인')}",
+                    "state": channels.get(key)} for key, name in _MARKETS.items()]
+        return {"label": f"마지막 자동 수집 {stamp} KST", "details": details}
+    except Exception:
+        logger.warning("마켓 문의 수집 상태 조회 실패", exc_info=True)
+        return {"label": "수집 기록 확인 불가"}
+
+
 def market_poll_tick() -> dict:
     """기존 전체 틱에서만 실행한다. 마켓 문의 수집은 이메일·AI·알림과 분리한다."""
     import time
@@ -164,7 +198,7 @@ def market_poll_tick() -> dict:
 
     if os.getenv("CS_SCHEDULER_ENABLED") != "1":
         return {"skipped": "disabled"}
-    key = "cs:market-poll"
+    key = _MARKET_KEY
     if not workers.lease("cs-market-poll", ttl=900):
         return {"skipped": "busy"}
     try:
@@ -174,9 +208,19 @@ def market_poll_tick() -> dict:
             return {"skipped": "interval"}
         state_set(key, {"started": now})
         result = poll_all_channels(market_only=True)
-        result["ok"] = not any("error" in item for item in result["by_channel"].values())
+        channels = {}
+        for name in _MARKETS:
+            item = result["by_channel"].get(name, {})
+            if "error" in item:
+                channels[name] = "error"
+            elif item.get("skipped"):
+                channels[name] = "skipped"
+            else:
+                channels[name] = "ok" if "new" in item else "error"
+        result["ok"] = "ok" in channels.values() and "error" not in channels.values()
+        logger.info("cs-market-poll coupang=%s naver=%s", channels["coupang_qa"], channels["naver_qa"])
         state_set(key, {"started": now, "finished": time.time(), "ok": result["ok"],
-                        "total_new": result["total_new"]})
+                        "channels": channels, "total_new": result["total_new"]})
         return result
     finally:
         workers.release("cs-market-poll")

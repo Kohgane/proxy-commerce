@@ -165,3 +165,44 @@ def test_telegram_attachments_stay_open_for_manual_review(media, expected):
         send.assert_not_called()
     row = InboxStore().get("tg_123_5")
     assert row.body == expected and row.status == "open"
+
+
+@pytest.mark.parametrize("left,right,ok", [
+    ("ok", "ok", True), ("ok", "skipped", True), ("skipped", "skipped", False),
+    ("error", "ok", False), ("error", "skipped", False),
+])
+def test_tick_stores_only_public_channel_states(left, right, ok):
+    data = {"ok": {"new": 0}, "error": {"error": "sensitive"}, "skipped": {"skipped": True}}
+    result = {"by_channel": {"coupang_qa": data[left], "naver_qa": data[right]}, "total_new": 0}
+    with (patch("src.services.workers.lease", return_value=True),
+          patch("src.services.workers.release"),
+          patch("src.db.image_translate_queue_pg.state_get", return_value={}) as read,
+          patch("src.db.image_translate_queue_pg.state_set") as write,
+          patch.object(scheduler, "poll_all_channels", return_value=result)):
+        assert scheduler.market_poll_tick()["ok"] is ok
+        record = write.call_args.args[1]
+        assert record["channels"] == {"coupang_qa": left, "naver_qa": right}
+        assert "sensitive" not in str(record)
+        read.return_value = record
+        display = scheduler.market_poll_status()
+        assert "KST" in display["label"] and "sensitive" not in str(display)
+        assert [d["state"] for d in display["details"]] == [left, right]
+
+
+def test_poll_status_no_false_success(monkeypatch):
+    import time
+    now = time.time()
+    with patch("src.db.image_translate_queue_pg.state_get") as read:
+        monkeypatch.delenv("CS_SCHEDULER_ENABLED")
+        assert "꺼짐" in scheduler.market_poll_status()["label"]
+        read.assert_not_called()
+        monkeypatch.setenv("CS_SCHEDULER_ENABLED", "1")
+        for value, label in [({}, "첫 수집"), ({"started": now}, "결과 대기"),
+                             ({"started": now-1000}, "완료 기록 없음"),
+                             ({"started": now+1000}, "확인 불가")]:
+            read.return_value = value
+            assert label in scheduler.market_poll_status()["label"]
+        read.return_value = {"started": now-60, "finished": now, "ok": True}
+        assert all("미확인" in d["label"] for d in scheduler.market_poll_status()["details"])
+        read.side_effect = OSError()
+        assert "확인 불가" in scheduler.market_poll_status()["label"]
