@@ -6,11 +6,13 @@ from types import SimpleNamespace
 from src.pricing.engine import PricingEngine
 
 
-def test_engine_supports_landed_cost_margin_action():
+def test_engine_supports_landed_cost_margin_action(monkeypatch):
+    monkeypatch.setenv("MARKET_COMMISSION_PCT_COUPANG", "10.8")
     engine = PricingEngine()
     rule = SimpleNamespace(action_kind="landed_cost_margin", action_value=Decimal("30"))
-    price = engine._apply_action(rule, {"buy_price": 100, "buy_currency": "USD"}, Decimal("1000"), {"USDKRW": 1000})
-    assert price > 0
+    price = engine._apply_action(rule, {"market": "coupang", "landed_krw": 100000}, Decimal("1000"), {"USDKRW": 1000})
+    from src.price import send_guard
+    assert send_guard(price, "coupang", landed_krw=100000, min_margin_pct=30)["ok"]
 
 
 def test_engine_supports_competitor_minus_pct_action(monkeypatch):

@@ -24,6 +24,7 @@ class TestDiscountCampaignEngine:
             "days_of_stock": stock / velocity if velocity > 0 else 9999,
             "sell_price_krw": sell_price,
             "buy_price_krw": buy_price,
+            "landed_krw": buy_price,
             "margin_pct": margin_pct,
         }
 
@@ -64,8 +65,8 @@ class TestDiscountCampaignEngine:
         for c in campaigns:
             assert c["margin_pct_after"] >= 10.0, f"margin_pct_after={c['margin_pct_after']} < 10%"
 
-    def test_approve_campaign_passes_margin_guard(self, monkeypatch):
-        """마진 가드 통과 캠페인은 승인 가능."""
+    def test_approve_without_market_confirmation(self, monkeypatch):
+        """마진 가드를 통과해도 마켓 반영 확인 없이 승인하지 않는다."""
         monkeypatch.setenv("DISCOUNT_CAMPAIGN_ENABLED", "1")
         monkeypatch.setenv("DISCOUNT_CAMPAIGN_MARGIN_FLOOR_PCT", "10")
         import importlib
@@ -84,11 +85,10 @@ class TestDiscountCampaignEngine:
             margin_pct_after=25.0,
             current_stock=100,
         )
-        with patch.object(engine, "_get_recommendations", return_value=[good_campaign]), \
-             patch.object(engine, "_apply_to_market"):
+        with patch.object(engine, "_get_recommendations", return_value=[good_campaign]):
             result = engine.approve_campaign("SKU-001", "coupang")
-
-        assert result["ok"] is True
+        assert result["ok"] is False
+        assert good_campaign.status == "recommended"
 
     def test_approve_campaign_fails_margin_guard(self, monkeypatch):
         """마진 가드 미통과 캠페인은 거부."""
