@@ -816,7 +816,8 @@ def test_every_entry_point_reaches_a_guarded_core(label, path, marker):
         f"{label}가 어떤 수집 코어도 안 쓴다(제 나름의 경로를 가졌을 수 있다)"
 
 
-def test_preview_route_accepts_share_text(monkeypatch):
+@pytest.mark.parametrize("translate", [False, True])
+def test_preview_route_accepts_share_text(monkeypatch, translate):
     """★ 미리보기 칸 이름이 「상품 링크 또는 공유 텍스트」인데 **라우트가 공유 텍스트를 안 받았다.**
 
     실측(오너 라이브 2026-09-12): 공유 글을 붙이자 「상품 정보를 읽지 못했어요」 노랑 배너.
@@ -825,14 +826,19 @@ def test_preview_route_accepts_share_text(monkeypatch):
     from src.order_webhook import app
     monkeypatch.setattr("src.seller_console.collect_history_store.append",
                         lambda **kw: ("p1", True))
+    translated = "네이비 남성용 니트 가디건"
+    def translate_title(payload):
+        assert "藏青色" in payload["title"]
+        return {"title_ko": translated}
+    monkeypatch.setattr("src.api.extension_api._translate_payload", translate_title)
     with app.test_client() as c:
         with c.session_transaction() as s:
             s["user_id"] = "default"
-        r = c.post("/seller/collect/preview", json={"url": FIX_SWEATER})
+        r = c.post("/seller/collect/preview", json={"url": FIX_SWEATER, "translate": translate})
     d = r.get_json()
     assert r.status_code == 200 and d.get("ok") is True, f"미리보기가 실패로 떨어졌다: {d}"
     assert d.get("kind") == "share_draft"
-    assert "藏青色" in (d.get("draft") or {}).get("title", ""), "제목이 안 담겼다"
+    assert (translated if translate else "藏青色") in d["draft"]["title"]
 
 
 def test_empty_input_names_the_clipboard_setting():

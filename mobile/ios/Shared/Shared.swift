@@ -16,15 +16,20 @@ enum KG {
 
 enum Vault {
     private static let service = "org.kohgane.gogabridj.session"
-    static func set(_ key: String, _ value: String?) {
+    @discardableResult static func set(_ key: String, _ value: String?) -> Bool {
         let base: [String: Any] = [kSecClass as String: kSecClassGenericPassword, kSecAttrService as String: service,
                                    kSecAttrAccount as String: key, kSecAttrAccessGroup as String: KG.group]
-        SecItemDelete(base as CFDictionary)
-        guard let v = value, !v.isEmpty, let d = v.data(using: .utf8) else { return }
+        guard let v = value, !v.isEmpty, let d = v.data(using: .utf8) else {
+            let status = SecItemDelete(base as CFDictionary)
+            return status == errSecSuccess || status == errSecItemNotFound
+        }
+        let status = SecItemUpdate(base as CFDictionary, [kSecValueData as String: d] as CFDictionary)
+        if status == errSecSuccess { return true }
+        guard status == errSecItemNotFound else { return false }
         var add = base
         add[kSecValueData as String] = d
         add[kSecAttrAccessible as String] = kSecAttrAccessibleAfterFirstUnlock
-        SecItemAdd(add as CFDictionary, nil)
+        return SecItemAdd(add as CFDictionary, nil) == errSecSuccess
     }
     static func get(_ key: String) -> String? {
         let q: [String: Any] = [kSecClass as String: kSecClassGenericPassword, kSecAttrService as String: service,
@@ -49,27 +54,6 @@ struct ShareItem: Codable {
     var page: [String: String]? = nil      // 감독 12-05 밤 2: 사파리 화면에서 읽은 값(값·통화·제목·사진·JSON-LD) — 없으면 nil(옛 보관함 글도 그대로 읽힌다)
 }
 
-enum Outbox {
-    static func all() -> [ShareItem] {
-        guard let s = Vault.get("outbox"), let d = s.data(using: .utf8),
-              let a = try? JSONDecoder().decode([ShareItem].self, from: d) else { return [] }
-        return a
-    }
-    static func save(_ a: [ShareItem]) {
-        if a.isEmpty { Vault.set("outbox", nil); return }
-        guard let d = try? JSONEncoder().encode(Array(a.suffix(50))) else { return }
-        Vault.set("outbox", String(data: d, encoding: .utf8))
-    }
-    static func add(_ i: ShareItem) { var a = all(); a.append(i); save(a) }
-}
-
-enum CollectResult {
-    case ok(Data?, URL?)
-    case offline
-    case auth
-    case fail(Int)
-}
-
 enum Collect {
     // POST /seller/collect/share — 서버가 타오바오 复制链接 글·쿠팡·사파리 주소를 해석한다
     static func post(_ i: ShareItem, done: @escaping (CollectResult) -> Void) {
@@ -90,11 +74,7 @@ enum Collect {
         req.httpBody = (f.percentEncodedQuery ?? "").replacingOccurrences(of: "+", with: "%2B").data(using: .utf8)
         URLSession.shared.dataTask(with: req) { data, resp, err in
             let code = (resp as? HTTPURLResponse)?.statusCode ?? 0
-            if err != nil || code == 0 { return done(.offline) }
-            if code == 401 || code == 403 || (resp?.url?.path.contains("/login") ?? false) { return done(.auth) }
-            if code >= 500 { return done(.offline) }          // 서버가 잠깐 아프면 보관했다가 다시
-            if code >= 400 { return done(.fail(code)) }
-            done(.ok(data, resp?.url))
+            done(ShareResponse.classify(data: data, status: code, url: resp?.url, networkError: err != nil))
         }.resume()
     }
     // 응답에서 그 상품 화면 경로를 뽑는다

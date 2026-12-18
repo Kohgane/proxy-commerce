@@ -114,17 +114,19 @@ final class ShareViewController: UIViewController {
             case .offline:
                 // 중국 셀룰러 등으로 끊기면 폰에 보관 → 앱을 열 때 자동으로 다시 보낸다
                 var keep = item; keep.page?["jsonld"] = nil      // 보관함(키체인)엔 긴 JSON-LD 를 두지 않는다 — 값·통화·제목·사진만
-                Outbox.add(keep)
+                guard Outbox.add(keep) else {
+                    return self.show("담지 못했어요", sub: "잠시 뒤 다시 공유해 주세요.", ok: false)
+                }
                 self.show("담아 뒀어요", sub: "연결되면 보낼게요 — 고가브릿지 앱을 열면 자동으로 보냅니다.", ok: false)
                 self.autoClose(1.6)
             case .auth:
                 self.show("앱에서 먼저 로그인해 주세요", sub: "고가브릿지 앱을 한 번 열어 로그인하면 끝입니다.", ok: false)
             case .fail(let code):
                 self.show("담지 못했어요 (\(code))", sub: "잠시 뒤 다시 공유해 주세요.", ok: false)
-            case .ok(let data, let final):
+            case .ok(let data, let final), .rejected(let data, let final):
                 // 오너 11-25 15:56 ④: 문구는 **서버가 담긴 그대로** 만든다(headline·sub) — 「수집 목록에 들어갔어요」를
                 //   기본값으로 깔지 않는다(실패·빈 초안에도 그 말이 남았다). 주소만 담겼으면 다음 행동 버튼 하나.
-                var name = "담았어요 ✓", sub = "", img: String?, icon: String?, next: String?
+                var name = ShareResponse.acceptanceMessage(data), sub = "", img: String?, icon: String?, next: String?
                 var good = true
                 if let p = Collect.itemPath(data, final) { self.openPath = p }
                 if let d = data, let j = try? JSONSerialization.jsonObject(with: d) as? [String: Any] {
