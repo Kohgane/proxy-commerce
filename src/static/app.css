@@ -3080,3 +3080,10 @@ a.hb-tile:hover { border-color: var(--teal); }
   min-height: 2.75rem; background: var(--pc-color-surface); color: var(--pc-color-text);
   border-radius: var(--pc-radius-md); text-decoration: none; word-break: keep-all; overflow-wrap: anywhere; }
 .kgp-mnav-item i { color: var(--teal); }
+
+.cs-thread-list .list-group-item.active {
+  color: var(--text-strong);
+  background: var(--surface-warm);
+  border-color: var(--border);
+  box-shadow: inset var(--space-1) 0 var(--teal);
+}

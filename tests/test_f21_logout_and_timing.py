@@ -211,7 +211,7 @@ def test_identity_bootstrap_is_not_on_the_request_path():
 def test_telegram_rate_counters_stay_out_of_console_requests():
     """★ ③의 답: F18 상한 카운터는 **텔레그램 웹훅 전용**이다."""
     from pathlib import Path
-    hits = sorted(str(p) for p in Path("src").rglob("*.py")
+    hits = sorted(p.as_posix() for p in Path("src").rglob("*.py")
                   if "__pycache__" not in str(p)
                   and any(k in p.read_text(encoding="utf-8", errors="replace")
                           for k in ("_rate_block", "_link_locked")))

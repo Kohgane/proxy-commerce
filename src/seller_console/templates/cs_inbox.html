@@ -31,7 +31,7 @@
       <div class="op-card-body">
         <form method="get" class="row g-2">
           <div class="col-6">
-            <select name="status" class="form-select form-select-sm">
+            <select aria-label="문의 상태" name="status" class="form-select form-select-sm">
               <option value="" {% if not filters.status %}selected{% endif %}>전체 상태</option>
               {% for s in status_labels %}
               <option value="{{ s }}" {% if filters.status == s %}selected{% endif %}>{{ status_labels[s] }}</option>
@@ -39,7 +39,7 @@
             </select>
           </div>
           <div class="col-6">
-            <select name="channel" class="form-select form-select-sm">
+            <select aria-label="문의 채널" name="channel" class="form-select form-select-sm">
               <option value="" {% if not filters.channel %}selected{% endif %}>전체 채널</option>
               {% for c in channel_labels %}
               <option value="{{ c }}" {% if filters.channel == c %}selected{% endif %}>{{ channel_labels[c] }}</option>
@@ -52,7 +52,7 @@
       </div>
     </div>
 
-    <div class="list-group shadow-sm">
+    <div class="list-group shadow-sm cs-thread-list">
       {% for msg in messages %}
       <a class="list-group-item list-group-item-action {% if selected and selected.message_id == msg.message_id %}active{% endif %}"
          href="/seller/cs/inbox?msg={{ msg.message_id }}&status={{ filters.status }}&channel={{ filters.channel }}&q={{ filters.q }}">
@@ -90,8 +90,8 @@
 
         <form method="post" action="/seller/cs/inbox/respond">
           <input type="hidden" name="message_id" value="{{ selected.message_id }}">
-          <label class="form-label small">답변 내용</label>
-          <textarea name="final_reply" class="form-control" rows="6" {% if selected.done %}readonly{% endif %}>{{ selected.final_reply or selected.suggested_reply }}</textarea>
+          <label class="form-label small" for="cs-reply">답변 내용</label>
+          <textarea id="cs-reply" name="final_reply" class="form-control" rows="6" {% if selected.done %}readonly{% endif %}>{{ selected.final_reply or selected.suggested_reply }}</textarea>
           <div class="small text-muted mt-2">주문번호: {{ selected.order_no or '-' }} · 답변 기한: {{ selected.sla_deadline or '-' }}</div>
           {% if not selected.done %}
           <div class="d-flex flex-wrap gap-2 mt-3">
