@@ -13,18 +13,11 @@
         <h4 class="fw-bold mb-0">{{ t('markets.title') }}</h4>
       </div>
       <div class="d-flex gap-2 align-items-center flex-wrap">
-        {% if not market_data.is_mock %}
-        <span class="pc-badge pc-badge-on">실 데이터 ({{ market_data.source }})</span>
-        {% endif %}
-        {% if market_data.fetched_at %}
-        <span class="mk-tile-sub" id="syncTime" data-fetched="{{ market_data.fetched_at }}">
-          마지막 동기화: <span id="syncAgo">방금 전</span>
-        </span>
-        {% endif %}
+        <span class="mk-tile-sub" id="syncTime">마지막 확인 <span id="syncAgo">{{ last_checked or '기록 없음' }}</span></span>
         <button class="btn btn-ghost btn-sm" id="syncAllBtn" onclick="syncAllMarkets()">
           <i class="bi bi-arrow-clockwise"></i> 지금 동기화
         </button>
-        <button class="btn btn-ghost btn-sm" id="marketDiagnosticsBtn" onclick="refreshAllMarketDiagnostics()">
+        <button class="btn btn-ghost btn-sm" id="marketDiagnosticsBtn" onclick="document.getElementById('market-diag').open = true; refreshAllMarketDiagnostics()">
           <i class="bi bi-plug"></i> 실연동 재진단
         </button>
         <button class="btn btn-ghost btn-sm" onclick="location.reload()">{{ t('markets.refresh') }}</button>
@@ -33,6 +26,8 @@
     <hr class="pc-hairline mt-0 mb-0">
   </div>
 
+  {% if error_msg %}<div class="pc-status pc-status-warning" role="alert">{{ error_msg }}</div>{% endif %}
+  <details class="mb-3" id="market-diag"><summary>마켓 연동 상태 · 연결 확인과 재시도</summary>
   <!-- 연동 상태 — 이 화면의 본론. 마켓마다 타일 하나, 신호는 우상단 점 하나. -->
   <section class="op-card">
     <div class="op-card-head">
@@ -46,31 +41,22 @@
         <div class="mk-tile pc-market-card" data-market-card="{{ hub.marketplace }}" data-market-state="pending">
           <div class="mk-tile-nm">{{ hub.label }}</div>
           {% if hub.integration_supported %}
-          <span class="pc-market-badge pc-market-badge-pending" data-market-badge="{{ hub.marketplace }}">검사 중</span>
+          <span class="pc-market-badge pc-market-badge-pending" data-market-badge="{{ hub.marketplace }}">확인 전</span>
           {% else %}
           <span class="pc-badge pc-badge-muted">{{ hub.status_label }}</span>
           {% endif %}
-          <div class="mk-tile-sub">{{ hub.country }}/{{ hub.currency }}{% if not market_data.is_mock %} · 활성 {{ hub.active }} / 전체 {{ hub.total }}{% endif %}</div>
+          <div class="mk-tile-sub">{{ hub.country }}/{{ hub.currency }}{% if not error_msg %} · 활성 {{ hub.active }} / 전체 {{ hub.total }}{% endif %}</div>
           {% if hub.note %}
           <div class="mk-tile-sub">{{ hub.note }}</div>
           {% endif %}
           <div class="mk-tile-sub">마지막 동기화: {{ hub.last_synced_at or '—' }}</div>
           {% if hub.integration_supported %}
-          <div class="mk-tile-sum" data-market-summary="{{ hub.marketplace }}">실연동 검사를 불러오는 중…</div>
-          <div class="mk-tile-sub pc-market-guide" data-market-hint="{{ hub.marketplace }}">원인: 초기 실연동 진단을 실행 중입니다. · 조치: 완료 후 가이드 문구를 확인하세요.</div>
-          <div class="mk-tile-sub" data-market-disabled-reason="{{ hub.marketplace }}">다음 액션: 초기 실연동 진단 실행 중…</div>
+          <div class="mk-tile-sum" data-market-summary="{{ hub.marketplace }}">연결 확인을 눌러 주세요.</div>
+          <div class="mk-tile-sub pc-market-guide" data-market-hint="{{ hub.marketplace }}">원인: 확인 전</div>
+          <div class="mk-tile-sub" data-market-disabled-reason="{{ hub.marketplace }}">연결 후 권한을 확인하세요.</div>
           <div class="mk-tile-sub" data-market-checked-at="{{ hub.marketplace }}">마지막 점검: 대기 중</div>
           <ul class="mk-tile-steps" data-market-steps="{{ hub.marketplace }}"></ul>
           {# 참고값은 접는다 — 평소엔 상태 신호를 가리고, 막혔을 때만 편다. #}
-          <details class="mk-ref">
-            <summary>연동 참고값</summary>
-            <div>
-              필수 권한: {{ hub.required_scopes|join(', ') }}<br>
-              필수 env: {{ hub.required_env|join(', ') }}<br>
-              확인 위치: {{ hub.check_locations|join(' · ') }}<br>
-              가이드: <code>{{ hub.docs_path }}</code>
-            </div>
-          </details>
           <div class="mk-tile-acts">
             <button class="btn btn-ghost btn-sm" type="button" data-market-action="connection" data-market="{{ hub.marketplace }}" onclick="runMarketDiagnostic('{{ hub.marketplace }}', 'connection')">{{ t('markets.check_connection') }}</button>
             <button class="btn btn-ghost btn-sm" type="button" data-market-action="scope" data-market="{{ hub.marketplace }}" onclick="runMarketDiagnostic('{{ hub.marketplace }}', 'scope')">권한 확인</button>
@@ -89,38 +75,38 @@
     </div>
   </section>
 
+  </details>
   <!-- 마켓별 상품 등록·동기화 현황 -->
   <section class="op-card">
     <div class="op-card-head">
-      <strong>마켓별 상품 등록·동기화 현황</strong>
-      <span class="mk-tile-sub">어떤 마켓에 내 상품이 몇 개 올라가 있고 상태가 어떤지 보여줘요.</span>
+      <strong>스토어별 등록 현황</strong>
+      <span class="mk-tile-sub">숫자를 누르면 목록을 볼 수 있어요.</span>
     </div>
     <div class="op-card-body">
-      {% if market_data.is_mock %}
+      {% if error_msg %}
+      <div class="op-off">등록 건수 확인 전</div>
+      {% elif not stores %}
       {# 미연동은 0을 찍지 않는다 — 0건과 '아직 없음'은 다른 사실이다(6-a 규율). #}
       <div class="op-off">
         아직 등록된 상품이 없어요.<br>상품을 마켓에 업로드하면 여기에 마켓별 등록·동기화 현황이 표시돼요.
       </div>
       {% else %}
       <div class="mk-grid">
-        {% for m in market_data.markets %}
-        <div class="mk-tile" data-market-state="{{ 'connected' if m.is_ready else 'pending' }}">
-          <div class="mk-tile-nm">{{ m.label }}</div>
-          <div class="mk-tile-sub">{{ m.country }}/{{ m.currency }} · {{ m.region }}</div>
-          {% if not m.is_ready %}
-          <span class="pc-badge pc-badge-muted">준비 중/미연동</span>
-          {% endif %}
+        {% for m in stores %}
+        <div class="mk-tile" data-market-state="{{ 'connected' if m.connected else 'pending' }}">
+          <div class="mk-tile-nm">{{ m.name }}</div>
+          <div class="mk-tile-sub">최근 확인 {{ m.checked_kst or '기록 없음' }}</div>
           <div class="mk-counts">
-            <div class="mk-count"><div class="mk-count-v">{{ m.active }}</div><div class="mk-count-k">활성</div></div>
-            <div class="mk-count"><div class="mk-count-v">{{ m.out_of_stock }}</div><div class="mk-count-k">품절</div></div>
-            <div class="mk-count"><div class="mk-count-v{{ ' is-alert' if m.error else '' }}">{{ m.error }}</div><div class="mk-count-k">오류</div></div>
-            <div class="mk-count"><div class="mk-count-v">{{ m.total }}</div><div class="mk-count-k">합계</div></div>
+            {% for key, name in [('sale','판매중'), ('wait','승인대기'), ('rejected','반려'), ('','전체')] %}
+            <a href="{{ m.urls[key] }}" class="mk-count">
+              <div class="mk-count-v{{ ' is-alert' if key == 'rejected' and m.n[key] else '' }}">{{ m.n[key] if key else m.total }}</div>
+              <div class="mk-count-k">{{ name }}</div>
+            </a>
+            {% endfor %}
           </div>
-          {% if m.source != "mock" %}
+          {% if m.can_check %}
           <div class="mk-tile-acts">
-            <button class="btn btn-ghost btn-sm w-100" onclick="syncMarket('{{ m.marketplace }}')">
-              <i class="bi bi-arrow-clockwise"></i> 동기화
-            </button>
+            <button class="btn btn-ghost btn-sm w-100" data-store="{{ m.store }}" onclick="syncMarket(this.dataset.store)">상태 확인</button>
           </div>
           {% endif %}
         </div>
@@ -133,32 +119,23 @@
   <!-- 등록 상품 목록(필터는 카드 헤더, 표는 바디) -->
   <section class="op-card">
     <div class="op-card-head">
-      <div class="mk-filter w-100">
-        <span class="console-kpi-label">필터</span>
-        <select class="form-select form-select-sm" id="filterMarket" onchange="filterTable()">
+      <form method="get" class="mk-filter w-100" id="list">
+        <select class="form-select form-select-sm" id="filterMarket" name="store" aria-label="마켓">
           <option value="">전체 마켓</option>
-          {% for market in marketplace_filters %}
-          <option value="{{ market.marketplace }}">{{ market.label }}{% if not market.is_ready %} (준비 중){% endif %}</option>
-          {% endfor %}
+          {% for m in stores %}<option value="{{ m.store }}" {{ 'selected' if filters.store==m.store }}>{{ m.name }}</option>{% endfor %}
         </select>
-        <select class="form-select form-select-sm" id="filterCountry" onchange="filterTable()">
+        <select class="form-select form-select-sm" id="filterCountry" name="country" aria-label="국가">
           <option value="">전체 국가</option>
-          {% for country in country_filters %}
-          <option value="{{ country }}">{{ country }}</option>
-          {% endfor %}
+          {% for country in country_filters %}<option value="{{ country }}" {{ 'selected' if filters.country==country }}>{{ country }}</option>{% endfor %}
         </select>
-        <select class="form-select form-select-sm" id="filterStatus" onchange="filterTable()">
-          <option value="">전체 상태</option>
-          <option value="active">활성</option>
-          <option value="out_of_stock">품절</option>
-          <option value="error">오류</option>
-          <option value="price_anomaly">가격 이상</option>
-          <option value="suspended">정지</option>
+        <select class="form-select form-select-sm" id="filterStatus" name="state" aria-label="상태">
+          {% for tab in tabs %}<option value="{{ tab.code }}" {{ 'selected' if filters.state==tab.code }}>{{ tab.name }} ({{ tab.n }})</option>{% endfor %}
         </select>
-        <input type="text" class="form-control form-control-sm" id="filterSearch"
-               placeholder="상품명/SKU 검색..." oninput="filterTable()">
-        <span class="mk-filter-count" id="rowCount"></span>
-      </div>
+        <input type="search" class="form-control form-control-sm" id="filterSearch" name="search"
+               placeholder="상품명·상품번호" value="{{ filters.search }}">
+        <button class="btn btn-ghost btn-sm">검색</button>
+        <span class="mk-filter-count" id="rowCount">{{ total }}건{% if sheet_count %} · 옛 기록은 집계 제외{% endif %}</span>
+      </form>
     </div>
     <div class="op-card-body p-0">
       <div class="table-responsive">
@@ -176,7 +153,7 @@
             </tr>
           </thead>
           <tbody id="productTableBody">
-            {% if items and not market_data.is_mock %}
+            {% if items %}
               {% for item in items %}
               <tr data-market="{{ item.marketplace }}" data-status="{{ item.state }}" data-country="{{ item.country }}">
                 <td class="cardcell-img">
@@ -188,20 +165,12 @@
                 <td data-label="상품 ID"><code class="small">{{ item.product_id }}</code></td>
                 <td class="cardcell-title">{{ item.title or '—' }}</td>
                 <td data-label="SKU"><code class="small">{{ item.sku or '—' }}</code></td>
-                <td class="text-center" data-label="상태">
-                  {% if item.state == "active" %}
-                  <span class="pc-badge pc-badge-on"><i class="bi bi-check-circle"></i> 활성</span>
-                  {% elif item.state == "out_of_stock" %}
-                  <span class="pc-badge pc-badge-off"><i class="bi bi-exclamation-triangle"></i> 품절</span>
-                  {% elif item.state == "error" %}
-                  <span class="pc-badge pc-badge-danger" title="{{ item.error_message }}"><i class="bi bi-x-circle"></i> 오류</span>
-                  {% elif item.state == "price_anomaly" %}
-                  <span class="pc-badge pc-badge-off"><i class="bi bi-cash-coin"></i> 가격 이상</span>
-                  {% elif item.state == "suspended" %}
-                  <span class="pc-badge pc-badge-muted"><i class="bi bi-slash-circle"></i> 정지</span>
-                  {% else %}
-                  <span class="pc-badge pc-badge-muted">{{ item.state }}</span>
-                  {% endif %}
+                <td class="text-center mk-list-status" data-label="상태">
+                  {% if item.sheet_state == 'price_anomaly' %}<span class="pc-badge pc-badge-off">옛 기록 · 가격 이상</span>
+                  {% elif item.tone == 'on' %}<span class="pc-badge pc-badge-on">{{ item.word }}</span>
+                  {% elif item.tone == 'danger' %}<span class="pc-badge pc-badge-danger">{{ item.word }}</span>
+                  {% else %}<span class="pc-badge pc-badge-{{ item.tone }}">{{ item.word }}</span>{% endif %}
+                  {% if item.reason %}<div class="small">{{ item.reason }}</div>{% endif %}
                 </td>
                 <td class="text-end" data-label="가격">
                   {{ item.price_display }}
@@ -214,17 +183,7 @@
               </tr>
               {% endfor %}
             {% else %}
-              <!-- 빈 상태: 일반 유저에게 Mock·개발 표기 비노출(친절 안내만) -->
-              <tr>
-                <td colspan="8">
-                  <div class="op-empty py-4">
-                    아직 등록된 상품이 없어요 — 상품을 업로드하면 여기 현황이 표시돼요.
-                    {% if session.get('user_role') == 'admin' %}
-                    <br>관리자: <code>catalog</code> 시트 컬럼 — product_id / sku / title / marketplace / state / price / currency / price_krw / last_synced_at / error_message
-                    {% endif %}
-                  </div>
-                </td>
-              </tr>
+              <tr><td colspan="8" class="text-center">{{ error_msg or '조건에 맞는 등록 기록이 없어요.' }}</td></tr>
             {% endif %}
           </tbody>
         </table>
@@ -236,9 +195,11 @@
     </div>
   </section>
 
-  {% if items and items|length > 50 %}
-  <nav class="d-flex justify-content-center">
-    <ul class="pagination pagination-sm" id="pagination"></ul>
+  {% if pages > 1 %}
+  <nav class="d-flex gap-3 justify-content-center align-items-center" aria-label="등록 목록">
+    {% if prev_url %}<a class="btn btn-ghost" href="{{ prev_url }}">이전</a>{% endif %}
+    {{ page_num }} / {{ pages }}
+    {% if next_url %}<a class="btn btn-ghost" href="{{ next_url }}">다음</a>{% endif %}
   </nav>
   {% endif %}
 </div>
@@ -247,32 +208,38 @@
 {% block extra_js %}
 <script>
 // 마켓 동기화 트리거
-function syncMarket(marketplace) {
+async function syncMarket(marketplace) {
   const btn = document.getElementById('syncAllBtn');
+  if (btn.disabled) return;
   btn.disabled = true;
-  btn.textContent = '동기화 중...';
-
-  fetch('/seller/markets/sync', {
-    method: 'POST',
-    headers: {'Content-Type': 'application/json'},
-    body: JSON.stringify({marketplace: marketplace})
-  })
-  .then(r => r.json())
-  .then(data => {
-    if (!data.ok) {
-      showToast(data.error || '동기화 실패', 'error');
-      return;
+  let checked = 0, since = '', failed = [], skip = [];
+  try {
+    while (true) {
+      btn.textContent = checked + '건 확인 중…';
+      const response = await fetch('/seller/markets/sync', {
+        method: 'POST', headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({marketplace, since, skip})
+      });
+      const data = await response.json();
+      if (!response.ok || data.error) throw new Error(data.error || '조회 오류');
+      checked += data.checked;
+      since = data.since;
+      failed.push(...data.failed);
+      skip.push(...data.rows.map(row => row.key));
+      if (!data.remaining || !data.rows.length) break;
     }
-    const results = data.results || {};
-    const total = Object.values(results).reduce((a, b) => a + (Number(b) || 0), 0);
-    showToast(`동기화 완료: ${total}개 항목 갱신`);
-    setTimeout(() => location.reload(), 1500);
-  })
-  .catch(err => showToast('동기화 실패: ' + err.message, 'error'))
-  .finally(() => {
+    if (failed.length) {
+      showToast(checked + '건 확인, ' + failed.length + '건 실패 · ' + failed[0].reason, 'error');
+    } else {
+      showToast(checked ? checked + '건 확인했어요.' : '확인할 등록 기록이 없어요.');
+      if (checked) setTimeout(() => location.reload(), 1000);
+    }
+  } catch (err) {
+    showToast('상태를 확인하지 못했어요. ' + err.message, 'error');
+  } finally {
     btn.disabled = false;
     btn.textContent = '지금 동기화';
-  });
+  }
 }
 
 function syncAllMarkets() {
@@ -445,54 +412,5 @@ function showToast(message, type='success') {
   console.log(message);   // pcToast 미로드 시에도 조용히 삼키지 않는다
 }
 
-// 테이블 필터링
-function filterTable() {
-  const market = document.getElementById('filterMarket').value.toLowerCase();
-  const country = document.getElementById('filterCountry').value.toLowerCase();
-  const status = document.getElementById('filterStatus').value.toLowerCase();
-  const search = document.getElementById('filterSearch').value.toLowerCase();
-  const rows = document.querySelectorAll('#productTableBody tr');
-  let visible = 0;
-
-  rows.forEach(row => {
-    const rowMarket = (row.dataset.market || '').toLowerCase();
-    const rowCountry = (row.dataset.country || '').toLowerCase();
-    const rowStatus = (row.dataset.status || '').toLowerCase();
-    const rowText = row.textContent.toLowerCase();
-
-    const marketOk = !market || rowMarket.includes(market);
-    const countryOk = !country || rowCountry === country;
-    const statusOk = !status || rowStatus === status;
-    const searchOk = !search || rowText.includes(search);
-    const show = marketOk && countryOk && statusOk && searchOk;
-
-    row.style.display = show ? '' : 'none';
-    if (show) visible++;
-  });
-
-  const countEl = document.getElementById('rowCount');
-  if (countEl) countEl.textContent = `${visible}개 표시`;
-}
-
-// 마지막 동기화 경과 시간 표시
-function updateSyncAgo() {
-  const el = document.getElementById('syncTime');
-  if (!el) return;
-  const fetchedAt = el.dataset.fetched;
-  if (!fetchedAt) return;
-  const diff = Math.floor((Date.now() - new Date(fetchedAt).getTime()) / 1000);
-  let ago;
-  if (diff < 60) ago = `${diff}초 전`;
-  else if (diff < 3600) ago = `${Math.floor(diff/60)}분 전`;
-  else ago = `${Math.floor(diff/3600)}시간 전`;
-  const agoEl = document.getElementById('syncAgo');
-  if (agoEl) agoEl.textContent = ago;
-}
-
-// 초기화
-filterTable();
-updateSyncAgo();
-setInterval(updateSyncAgo, 10000);
-refreshAllMarketDiagnostics();
 </script>
 {% endblock %}

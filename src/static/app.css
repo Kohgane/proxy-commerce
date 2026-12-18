@@ -2977,3 +2977,20 @@ a.hb-tile:hover { border-color: var(--teal); }
 
 /* 오너 12-03 추가: 푸시·요약 링크 #rl-today 가 위 고정 바에 가리지 않게 */
 #rl-today { scroll-margin-top: calc(var(--topbar-h) + var(--space-2)); }
+
+/* fin:markets */
+@media (max-width: 767.98px) {
+  .mk-page .table-cards.pc-swiss-table > tbody > tr > td.mk-list-status,
+  .ct-page .table-cards.pc-swiss-table > tbody > tr > td.cardcell-title,
+  .ct-page .table-cards.pc-swiss-table > tbody > tr > td.cardcell-img {
+    grid-column: 1 / -1;
+    flex-basis: 100%;
+    max-height: none;
+    height: auto;
+    overflow-wrap: anywhere;
+    flex-wrap: wrap;
+  }
+  .mk-page .mk-list-status .small { flex-basis: 100%; }
+  .mk-page .btn, .ct-page .btn, .mk-page .mk-count { min-height: 44px; }
+  .ct-page [data-fs-root]:has(.ct-railnote:not([hidden])) { padding-right: 30px; }
+}

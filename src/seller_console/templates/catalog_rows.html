@@ -1,60 +1,42 @@
 {# 카탈로그 행 파셜 — 첫 로드·무한스크롤(fmt=rows)·나이아 점프가 공유. 행 마크업 단일 소스. #}
 {% for item in items %}
+{% set first = item.listings[0] %}
 <tr data-fs-key="{{ item.title or '#' }}">
   <td class="cardcell-img">
-    <span class="pc-badge pc-badge-muted">{{ item.marketplace_label }}</span>
-    {% if not item.is_ready %}
-    <span class="pc-badge pc-badge-off ms-1">준비 중</span>
-    {% endif %}
-    <div class="small text-muted">{{ item.country }}/{{ item.currency }}</div>
+    {% for row in item.listings %}<div>{{ row.store_name }}</div>{% endfor %}
+    {% if first.country %}<div class="small text-muted">{{ first.country }}/{{ first.currency }}</div>{% endif %}
   </td>
   <td class="fw-semibold cardcell-title">
     {{ item.title or '(제목 없음)' }}
-    {% if item.is_localization_fallback %}
+    {% if first.is_localization_fallback %}
     <div class="small text-muted">미현지화(원문 표시)</div>
     {% endif %}
   </td>
-  <td data-label="SKU"><code class="ct-sku">{{ item.sku or '-' }}</code></td>
+  <td data-label="SKU">{% for row in item.listings %}<div class="ct-sku">{{ row.sku or row.product_no or '—' }}</div>{% endfor %}</td>
   <td class="text-end" data-label="가격">
-    {{ item.price_display }}
-    {% if item.price_note %}
-    <div class="small text-muted">{{ item.price_note }}</div>
-    {% endif %}
+    {% for row in item.listings %}<div>{{ row.price_display }}</div>{% endfor %}
   </td>
   <td data-label="상태">
-    {% if item.state == 'active' %}
-      <span class="pc-badge pc-badge-on">활성</span>
-    {% elif item.state == 'out_of_stock' %}
-      <span class="pc-badge pc-badge-off">품절</span>
-    {% elif item.state == 'error' %}
-      <span class="pc-badge pc-badge-danger">오류</span>
-    {% elif item.state == 'price_anomaly' %}
-      <span class="pc-badge pc-badge-off">가격 이상</span>
-    {% elif item.state == 'suspended' %}
-      <span class="pc-badge pc-badge-muted">정지</span>
-    {% else %}
-      <span class="pc-badge pc-badge-muted">{{ item.state }}</span>
-    {% endif %}
+    {% for row in item.listings %}
+    <div>
+      {% if row.sheet_state == 'price_anomaly' %}<span class="pc-badge pc-badge-off">옛 기록 · 가격 이상</span>
+      {% elif row.tone == 'on' %}<span class="pc-badge pc-badge-on">{{ row.word }}</span>
+      {% elif row.tone == 'danger' %}<span class="pc-badge pc-badge-danger">{{ row.word }}</span>
+      {% elif row.tone == 'off' %}<span class="pc-badge pc-badge-off">{{ row.word }}</span>
+      {% else %}<span class="pc-badge pc-badge-muted">{{ row.word }}</span>{% endif %}
+    </div>
+    {% endfor %}
   </td>
-  <td class="text-muted small" data-label="마지막 동기화">
-    {% if item.last_synced_at %}
-      {{ item.last_synced_at.strftime('%m/%d %H:%M') if item.last_synced_at else '-' }}
-    {% else %}
-      -
-    {% endif %}
-  </td>
+  <td class="text-muted small" data-label="마지막 동기화">{{ item.checked_kst or '확인 전' }}</td>
   <td class="cardcell-actions text-end">
-    {% if item.is_ready %}
-    <button class="btn btn-ghost btn-sm"
-            aria-label="상품 동기화"
-            onclick="syncItem(this, '{{ item.product_id }}', '{{ item.marketplace }}')">
-      <i class="bi bi-arrow-clockwise"></i> 동기화
+    {% for row in item.listings if row.can_check %}
+    <button class="btn btn-ghost btn-sm" data-pid="{{ row.product_id }}" data-store="{{ row.market }}"
+            onclick="syncItem(this, this.dataset.pid, this.dataset.store)">
+      {% if item.listings|length > 1 %}{{ row.store_name }} {% endif %}상태 확인
     </button>
     {% else %}
-    <button class="btn btn-ghost btn-sm" disabled aria-disabled="true">
-      연동 필요
-    </button>
-    {% endif %}
+    <button class="btn btn-ghost btn-sm" disabled aria-disabled="true">연동 필요</button>
+    {% endfor %}
   </td>
 </tr>
 {% endfor %}

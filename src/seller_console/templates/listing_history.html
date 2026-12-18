@@ -1,0 +1,52 @@
+{% extends "_base.html" %}
+{% block title %}마켓 등록 이력{% endblock %}
+{% block content %}
+<div class="ct-page">
+  <div class="ch-head"><div class="console-kpi-label">내 상품</div><h4 class="fw-bold">마켓 등록 이력</h4></div>
+  <section class="op-card">
+    <div class="op-card-head">
+      <form class="op-filter" method="get">
+        <select class="form-select form-select-sm" name="days" aria-label="조회 기간">
+          {% for n in [7,30,90,0] %}<option value="{{ n }}" {{ 'selected' if filters.days==n }}>{{ ('최근 ' ~ n ~ '일') if n else '전체 기간' }}</option>{% endfor %}
+        </select>
+        <select class="form-select form-select-sm" name="store" aria-label="스토어">
+          <option value="">전체 스토어</option>
+          {% for m in store_options %}<option value="{{ m.code }}" {{ 'selected' if m.code==filters.store }}>{{ m.name }}</option>{% endfor %}
+        </select>
+        <input class="form-control form-control-sm" type="search" name="search" value="{{ filters.search }}" placeholder="상품명·상품번호">
+        <input type="hidden" name="state" value="{{ filters.state }}">
+        <button class="btn btn-primary btn-sm">검색</button>
+      </form>
+    </div>
+    <div class="op-card-body">
+      {% if error_msg %}<p role="alert">{{ error_msg }}</p>{% else %}
+      <nav class="d-flex gap-1 flex-wrap mb-3" aria-label="상태">
+        {% for tab in tabs %}<a class="btn btn-ghost btn-sm {{ 'active' if filters.state==tab.code }}" href="{{ tab.url }}">{{ tab.name }} {{ tab.n }}</a>{% endfor %}
+      </nav>
+      {% if items %}
+      <table class="table table-cards pc-swiss-table">
+        <thead><tr><th>등록 시각</th><th>스토어</th><th>상품명</th><th>상품번호</th><th>현재 상태</th></tr></thead>
+        <tbody>{% for item in items %}
+          <tr>
+            <td data-label="등록 시각">{{ item.at_kst or '기록 없음' }}</td>
+            <td data-label="스토어">{{ item.store_name }}</td>
+            <td class="cardcell-title">{{ item.title }}</td>
+            <td data-label="상품번호">{{ item.product_no or '—' }}</td>
+            <td data-label="현재 상태"><span class="pc-badge pc-badge-{{ item.tone }}">{{ item.word }}</span>
+              {% if item.reason %}<div class="small">{{ item.reason }}</div>{% endif %}
+            </td>
+          </tr>
+        {% endfor %}</tbody>
+      </table>
+      {% else %}<p>조건에 맞는 등록 기록이 없어요.</p>{% endif %}
+      {% endif %}
+    </div>
+    <div class="op-card-foot">
+      {% if prev_url %}<a class="btn btn-ghost" href="{{ prev_url }}">이전</a>{% endif %}
+      {% if pages > 1 %}{{ page_num }} / {{ pages }}{% endif %}
+      {% if next_url %}<a class="btn btn-ghost" href="{{ next_url }}">다음</a>{% endif %}
+      <a class="btn btn-ghost ms-auto" href="/seller/collect/history">수집한 상품</a>
+    </div>
+  </section>
+</div>
+{% endblock %}
