@@ -98,13 +98,11 @@ def test_history_page_has_increment_polling(client):
 
 def test_catalog_count_endpoint(client):
     """카탈로그 count → {ok, total}(마켓 동기화 갱신 감지용)."""
-    class _FakeItem:
-        marketplace = "coupang"
-    class _FakeResult:
-        items = [_FakeItem(), _FakeItem(), _FakeItem()]
-    with patch("src.seller_console.market_status_sheets.MarketStatusSheetsAdapter") as M:
-        M.return_value.fetch_all.return_value = _FakeResult()
+    # 같은 상품이 두 마켓에 올라가도 내 상품 한 건. 옛 시트 숫자를 세던 동작은 폐기했다.
+    rows = [{"group": key} for key in ("item:a", "item:b", "item:a", "ledger:c")]
+    with patch("src.seller_console.views._my_listings", return_value=rows) as listings:
         j = client.get("/seller/catalog/count").get_json()
+    listings.assert_called_once_with(sheet=False)
     assert j["ok"] is True and j["total"] == 3
 
 

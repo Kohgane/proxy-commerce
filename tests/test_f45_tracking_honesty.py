@@ -47,6 +47,9 @@ class _Sheets:
     def __init__(self):
         self.calls = []
 
+    def find_row(self, order_id, marketplace, viewer=None):
+        return {"items_json": '[{"order_account":"test"}]', "status": "preparing"}
+
     def update_tracking(self, order_id, marketplace, courier, tracking_no):
         self.calls.append((order_id, marketplace, courier, tracking_no))
         return True
@@ -70,6 +73,8 @@ def svc(monkeypatch):
     s = S.OrderSyncService.__new__(S.OrderSyncService)   # __init__은 실 어댑터를 만든다
     s.sheets = _Sheets()
     s.adapters = {}
+    monkeypatch.setattr("src.seller_console.orders.accounts.linked",
+                        lambda market: [("test", "test", s.adapters[market])])
     return s
 
 
@@ -87,7 +92,7 @@ def test_a_market_rejection_is_a_failure_on_screen(svc):
     res = svc.update_tracking("ORD-1", "coupang", "CJGLS", "1234567890")
 
     assert res["ok"] is False                      # 마켓이 정본
-    assert res["local_ok"] is True                 # 우리 기록은 남았다 — 다른 칸에
+    assert res["local_ok"] is False                # 거절된 건은 배송중으로 기록하지 않는다
     assert res["http_status"] == 400
     assert "courierCode is invalid" in res["error_body"]
     assert res["error"]
@@ -208,7 +213,7 @@ def test_a_market_without_a_tracking_api_says_that_exact_thing(svc):
     res = svc.update_tracking("O", "11st", "CJGLS", "1")      # 어댑터 미등록
     assert res["ok"] is False
     assert res["market_supported"] is False
-    assert res["local_ok"] is True
+    assert res["local_ok"] is False
     assert "연동이 없습니다" in res["error"]
 
 
@@ -221,8 +226,8 @@ def test_the_local_record_never_manufactures_success(svc):
     """
     svc.adapters["coupang"] = _Adapter({"ok": False, "body": "no", "error": "거부"})
     res = svc.update_tracking("O", "coupang", "CJGLS", "1234567890")
-    assert res["local_ok"] is True and res["ok"] is False
-    assert svc.sheets.calls, "대장에는 남아야 한다(추적·재시도 근거)"
+    assert res["local_ok"] is False and res["ok"] is False
+    assert not svc.sheets.calls, "거절된 송장을 배송중으로 저장하면 안 된다"
 
 
 def test_the_route_sends_both_facts_separately():
@@ -236,10 +241,10 @@ def test_the_route_sends_both_facts_separately():
 
 
 def test_dry_run_says_it_did_not_send(svc, monkeypatch):
-    """★ 막은 것을 「성공」이라 부르되, **왜 성공인지** 적어 둔다."""
+    """★ 시험 모드에서 마켓·우리 기록 모두 미반영이다."""
     monkeypatch.setenv("ADAPTER_DRY_RUN", "1")
     res = svc.update_tracking("O", "coupang", "CJGLS", "1234567890")
-    assert res["ok"] is True
+    assert res["ok"] is False
     assert "전송하지 않았습니다" in res["error"]
 
 
@@ -288,7 +293,8 @@ def test_the_coupang_adapter_returns_the_body_on_4xx(monkeypatch):
     monkeypatch.setattr(C, "_hmac_sign", lambda *a, **k: {})
     monkeypatch.setattr(C, "relay_request", lambda *a, **k: resp)
 
-    out = adapter.update_tracking("ORD", courier="CJGLS", tracking_no="1")
+    monkeypatch.setenv("COUPANG_VENDOR_ID", "A0001")
+    out = adapter.update_tracking("123", shipment_box_id="456", vendor_item_ids=["789"], courier="CJGLS", tracking_no="1234567890")
     assert out["ok"] is False
     assert out["http_status"] == 400
     assert "invalid courierCode" in out["body"]
@@ -300,7 +306,8 @@ def test_an_empty_body_says_it_was_empty(monkeypatch):
     monkeypatch.setattr(C, "_dry_run", lambda: False)
     monkeypatch.setattr(C, "_hmac_sign", lambda *a, **k: {})
     monkeypatch.setattr(C, "relay_request", lambda *a, **k: resp)
-    out = adapter.update_tracking("ORD", courier="CJGLS", tracking_no="1")
+    monkeypatch.setenv("COUPANG_VENDOR_ID", "A0001")
+    out = adapter.update_tracking("123", shipment_box_id="456", vendor_item_ids=["789"], courier="CJGLS", tracking_no="1234567890")
     assert "빈 응답" in out["body"]
 
 
@@ -326,7 +333,9 @@ def test_smartstore_tracking_can_actually_reach_the_relay(monkeypatch):
 
     def _relay(method, url, **kw):
         seen["url"] = url
-        return MagicMock(status_code=200)
+        resp = MagicMock(status_code=200)
+        resp.json.return_value = {"data": {"successProductOrderIds": ["O"]}}
+        return resp
 
     monkeypatch.setattr(SS, "_get_access_token", lambda: "token")
     monkeypatch.setattr(SS, "relay_request", _relay)
@@ -342,5 +351,6 @@ def test_the_body_is_masked(monkeypatch):
     monkeypatch.setattr(C, "_dry_run", lambda: False)
     monkeypatch.setattr(C, "_hmac_sign", lambda *a, **k: {})
     monkeypatch.setattr(C, "relay_request", lambda *a, **k: resp)
-    out = adapter.update_tracking("ORD", courier="CJGLS", tracking_no="1")
+    monkeypatch.setenv("COUPANG_VENDOR_ID", "A0001")
+    out = adapter.update_tracking("123", shipment_box_id="456", vendor_item_ids=["789"], courier="CJGLS", tracking_no="1234567890")
     assert "SUPERSECRETVALUE1" not in out["body"]

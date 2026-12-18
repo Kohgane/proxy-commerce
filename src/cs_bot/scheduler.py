@@ -133,14 +133,15 @@ def poll_all_channels() -> dict:
     from .channels.coupang_qa import CoupangQAAdapter
     from .channels.naver_talk import NaverTalkAdapter
     from .channels.eleven_qa import ElevenQAAdapter
-    from .inbox_store import CSMessage, InboxStore
+    from .inbox_store import CSMessage, InboxStore, make_message_id
+    from .channels import deliver, NaverQAAdapter
     from .classifier import classify, detect_language
     from .sla import compute_deadline
     from .faq_store import FAQStore
     from .auto_send_guard import should_auto_send
     from .replier import suggest_reply_details
 
-    adapters = [EmailImapAdapter(), CoupangQAAdapter(), NaverTalkAdapter(), ElevenQAAdapter()]
+    adapters = [EmailImapAdapter(), CoupangQAAdapter(), NaverQAAdapter(), NaverTalkAdapter(), ElevenQAAdapter()]
     store = InboxStore()
     faq_store = FAQStore()
 
@@ -155,16 +156,17 @@ def poll_all_channels() -> dict:
             msgs = adapter.poll()
             new_count = 0
             for m in msgs:
-                # 중복 확인 (raw_id + channel)
-                existing = _find_by_raw_id(store, adapter.name, m.raw_id)
-                if existing:
+                account = str(m.metadata.get("account") or "")
+                if not m.raw_id:
+                    continue
+                mid = make_message_id(adapter.name, account, m.raw_id)
+                if store.get(mid):
                     continue
                 language = detect_language(m.body)
                 category, priority = classify(m.body, language)
                 deadline = compute_deadline(m.received_at, category)
-                import uuid
                 cs_msg = CSMessage(
-                    message_id=f"msg_{uuid.uuid4().hex[:12]}",
+                    message_id=mid, raw_id=m.raw_id, account=account,
                     channel=adapter.name,
                     direction="inbound",
                     customer_id=m.customer_id,
@@ -182,13 +184,21 @@ def poll_all_channels() -> dict:
                 cs_msg.suggested_reply = suggested
                 cs_msg.matched_faq_id = matched_faq.faq_id if matched_faq else ""
                 can_send, _ = should_auto_send(cs_msg, suggested, confidence)
-                if can_send and adapter.send_reply(cs_msg.customer_id, suggested, ref=m.raw_id):
-                    cs_msg.status = "auto_handled"
-                    cs_msg.final_reply = suggested
-                    cs_msg.responded_at = cs_msg.received_at
-                store.upsert(cs_msg)
-                new_count += 1
+                from .inbox_store import claim_message
+                with claim_message(mid) as acquired:
+                    if not acquired or store.get(mid):
+                        continue
+                    # 발송 전에 저장해 같은 문의의 재수집으로 인한 중복 전송을 막는다.
+                    store.upsert(cs_msg)
+                    if can_send and adapter.name == "email_imap" and deliver(cs_msg, suggested)[0]:
+                        cs_msg.status = "auto_handled"
+                        cs_msg.final_reply = suggested
+                        cs_msg.responded_at = datetime.now(timezone.utc).isoformat()
+                        store.upsert(cs_msg)
+                    new_count += 1
             results[adapter.name] = {"new": new_count}
+            if adapter.last_error:
+                results[adapter.name]["error"] = adapter.last_error
             total_new += new_count
         except Exception as exc:
             logger.warning("채널 %s 폴링 오류: %s", adapter.name, exc)
@@ -203,20 +213,6 @@ def poll_all_channels() -> dict:
             logger.debug("CS 신규 메시지 텔레그램 알림 실패: %s", exc)
 
     return {"total_new": total_new, "by_channel": results}
-
-
-def _find_by_raw_id(store, channel: str, raw_id: str):
-    """raw_id + channel 조합으로 기존 메시지 찾기."""
-    try:
-        rows = store.list_messages(channel=channel, limit=1000)
-        for row in rows:
-            if row.body and raw_id and raw_id in (row.body[:20] if len(row.body) > 20 else row.body):
-                return row
-            # metadata 기반 비교는 현재 CSMessage에 없으므로 message_id prefix로 체크
-        # 더 안전한 방법: raw_id를 body나 order_no에 저장하지 않으므로 중복 없는 것으로 간주
-        return None
-    except Exception:
-        return None
 
 
 def _poll_all_channels_with_app(app) -> None:

@@ -81,7 +81,7 @@ def test_every_coupang_code_is_searchable_from_the_catalog():
 # ★ 실브라우저 — 회색 · 안 눌림 · 키보드로도 안 골라짐
 # ---------------------------------------------------------------------------
 
-@pytest.fixture(scope="module")
+@pytest.fixture
 def page():
     pw = pytest.importorskip("playwright.sync_api")
     catalog = [
@@ -95,28 +95,13 @@ def page():
         browser = p.chromium.launch(**_chrome_opts())
         pg = browser.new_page()
         pg.set_content(
+            '<input id="tm-marketplace" value="coupang">'
             '<input id="tm-courier"><div id="tm-courier-listbox"></div>'
-            '<input id="tm-tracking-no">')
-        # 화면이 실제로 쓰는 렌더 함수만 떼어 실행한다(우리가 다시 쓴 것이 아니다).
-        src = JS.read_text(encoding="utf-8")
-        start = src.index("function renderCourierSuggestions")
-        end = src.index("function closeCourierSuggestions")
-        pg.evaluate(
-            "([body, rows]) => {"
-            "  window.typeaheadState = {activeIndex: -1, suggestions: rows};"
-            "  window.getCourierTypeaheadElements = () => ({"
-            "    input: document.getElementById('tm-courier'),"
-            "    listbox: document.getElementById('tm-courier-listbox'),"
-            "    trackingInput: document.getElementById('tm-tracking-no')});"
-            "  window.selectCourierSuggestion = (i) => {"
-            "    const s = window.typeaheadState.suggestions[i];"
-            "    const cs = (s && s.coupang_status) || {};"
-            "    if (cs.found === true && cs.selectable === false) return;"
-            "    document.getElementById('tm-courier').value = s.name;"
-            "  };"
-            "  eval(body);"
-            "  renderCourierSuggestions();"
-            "}", [src[start:end], catalog])
+            '<input id="tm-tracking-no">'
+            f'<script type="application/json" id="tm-courier-catalog">{json.dumps(catalog)}</script>')
+        # 렌더·마켓 코드 변환·클릭·키보드 처리까지 실제 주문 스크립트를 사용한다.
+        pg.add_script_tag(path=str(JS))
+        pg.evaluate("rows => { typeaheadState.suggestions = rows; renderCourierSuggestions(); }", catalog)
         yield pg
         browser.close()
 
@@ -148,8 +133,10 @@ def test_clicking_the_retired_option_selects_nothing(page):
 
 def test_the_live_option_still_works(page):
     """★ 막으면서 **멀쩡한 것까지 막지 않았는지** — 회귀는 이쪽으로 온다."""
-    page.evaluate("() => window.selectCourierSuggestion(0)")
-    assert page.locator("#tm-courier").input_value() == "CJ대한통운"
+    option = page.locator("#tm-courier-option-0")
+    assert "CJ대한통운" in option.inner_text()
+    option.click()
+    assert page.locator("#tm-courier").input_value() == "CJGLS"
 
 
 def test_the_keyboard_path_is_blocked_too(page):
@@ -157,6 +144,12 @@ def test_the_keyboard_path_is_blocked_too(page):
 
     Enter는 `selectCourierSuggestion(activeIndex)`를 직접 부른다 — 같은 문을 지나야 한다.
     """
-    page.evaluate("() => { document.getElementById('tm-courier').value = ''; }")
-    page.evaluate("() => window.selectCourierSuggestion(1)")     # 폐업 행
-    assert page.locator("#tm-courier").input_value() == ""
+    courier = page.locator("#tm-courier")
+    courier.press("ArrowDown")
+    courier.press("ArrowDown")
+    assert courier.get_attribute("aria-activedescendant") == "tm-courier-option-1"
+    courier.press("Enter")
+    assert courier.input_value() == ""
+    courier.press("ArrowUp")
+    courier.press("Enter")
+    assert courier.input_value() == "CJGLS"

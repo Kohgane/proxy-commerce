@@ -89,10 +89,11 @@ def test_hub_renders_unified_ai_and_honest_data(client):
 
 # ---- 내비 라벨 가독성(리네임) ----
 def test_nav_intuitive_labels():
-    html = Path("src/seller_console/templates/_base.html").read_text(encoding="utf-8")
-    for label in ["AI 소싱·등록", "소싱 관심목록", "수집 대기목록", "이미지 처리 대기",
-                  "금지어·단어 바꾸기", "가격 자동 규칙", "환율 반영 보기",
-                  "마켓 연동(API 키 입력)", "통관고유부호(PCCC) 조회", "문의 통합함"]:
+    from tests.console_nav_helpers import sidebar_markup
+    html = sidebar_markup()
+    for label in ["AI 소싱·등록", "관심 상품", "수집 대기", "이미지 처리 대기",
+                  "금지어·단어 바꾸기", "가격 규칙", "환율 영향",
+                  "마켓 연결", "통관번호 확인", "고객 문의"]:
         assert label in html, f"직관 라벨 누락: {label}"
     # 모호한 옛 라벨 제거
     for old in ["소싱 watches", "후보 큐", "CS 통합 인박스", "마켓 연결(키 설정)"]:

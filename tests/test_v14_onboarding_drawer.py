@@ -9,20 +9,18 @@ import pytest
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 
-BASE = Path("src/seller_console/templates/_base.html").read_text(encoding="utf-8")
-CSS = Path("src/seller_console/static/seller.css").read_text(encoding="utf-8")
 WIZ = Path("src/seller_console/templates/onboarding_wizard.html").read_text(encoding="utf-8")
 
 
-def test_drawer_overlay_closes_outside_tap():
-    # 오버레이가 실제로 화면을 덮도록 base 규칙(position:fixed) + onclick 닫기
-    assert "sidebar-overlay" in BASE
-    assert 'onclick="closeSidebar()"' in BASE
-    assert "position: fixed" in CSS and ".sidebar-overlay" in CSS
-    # 스크롤 잠금 + ESC + 스와이프 닫기
-    assert "kgp-drawer-open" in BASE and "kgp-drawer-open" in CSS
-    assert "Escape" in BASE
-    assert "touchend" in BASE and "closeSidebar()" in BASE
+def test_mobile_menu_navigates_without_a_blocking_drawer(client):
+    # 휴대폰은 드로어를 열지 않고 더보기 페이지로 이동한다.
+    css = Path("src/static/m_shell.css").read_text(encoding="utf-8")
+    assert "body[data-mshell] #sidebarDrawer { display: none" in css
+    html = client.get("/seller/dashboard").get_data(as_text=True)
+    assert 'href="/seller/m?tab=more" data-tab="more"' in html
+    assert "sidebar-overlay" not in html and "kgp-drawer-open" not in html
+    more = client.get("/seller/m?tab=more").get_data(as_text=True)
+    assert 'data-role="m-nav-tree"' in more and 'href="/seller/dashboard" data-tab="home"' in more
 
 
 def test_onboarding_no_new_tab_inplace():

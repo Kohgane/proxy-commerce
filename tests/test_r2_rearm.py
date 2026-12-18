@@ -211,6 +211,14 @@ def test_2061_has_no_query_behind_it():
     line = [x for x in src.splitlines() if "2,061" in x]
     assert line and line[0].lstrip().startswith("#"), "2,061이 주석 밖에 있다"
     assert "오너 실측" in line[0]
-    hits = [p for p in Path("src").rglob("*.py")
-            if re.search(r"\bbrand_fix\b", p.read_text(encoding="utf-8"))]
+    # 내 상품은 기존 대장 행의 상태 표시만 한다. 쿼리나 추가 사용처는 허용하지 않는다.
+    from src.seller_console.my_listings import _ledger_review
+    assert _ledger_review({"status": "brand_fix"})["state"] == "rejected"
+    hits = []
+    for path in Path("src").rglob("*.py"):
+        text = path.read_text(encoding="utf-8")
+        if path == Path("src/seller_console/my_listings.py"):
+            text = text.replace('"brand_fix": "rejected"', "", 1)
+        if re.search(r"\bbrand_fix\b", text):
+            hits.append(path)
     assert hits == [Path("src/pipeline/reject_watch.py")], f"brand_fix 사용처가 늘었다: {hits}"

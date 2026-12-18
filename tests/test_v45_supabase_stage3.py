@@ -124,11 +124,29 @@ def test_sync_preserves_operator_fields_and_owner(adapter):
     with pg.tx() as cur:
         cur.execute("UPDATE orders SET notes=%s, source_url=%s, pcc=%s, landed_cost_krw=%s, user_id=%s WHERE order_id=%s",
                     ('[소싱완료] operator note', 'https://example.com/original', 'TEST-PCC', '7000', 'owner-test', 'KEEP'))
-    a.bulk_upsert([_order('KEEP', 'coupang', 'shipped', total='12000')])
+    assert a.bulk_upsert([_order('KEEP', 'coupang', 'shipped', total='12000')]) == 0
     pg.reset_state()
     row = a.find_row('KEEP', 'coupang')
-    assert row['status'] == 'shipped' and row['total_krw'] == '12000'
+    assert row['status'] == 'paid' and row['total_krw'] == '10000'
     assert row['notes'] == '[소싱완료] operator note'
     assert row['source_url'] == 'https://example.com/original'
     assert row['pcc'] == 'TEST-PCC' and row['landed_cost_krw'] == '7000'
     assert row['user_id'] == 'owner-test'
+
+
+def test_hold_blocks_stale_writes_until_verified_sync(adapter):
+    a, pg = adapter
+    order = _order("BOX", "coupang", "preparing")
+    assert a.bulk_upsert([order]) == 1
+    assert a.update_cost("BOX", "coupang", "7000", "", viewer=None)
+    assert a.mark_sync_hold(a.find_row("BOX", "coupang"), "split_hold")
+    assert not a.update_tracking("BOX", "coupang", "CJGLS", "123")
+    assert not a.update_status("BOX", "coupang", "paid")
+    assert a.bulk_upsert([order]) == 0
+    order.raw["_release_hold"] = "account_hold"
+    assert a.bulk_upsert([order]) == 0
+    order.raw["_release_hold"] = "split_hold"
+    assert a.bulk_upsert([order]) == 1
+    pg.reset_state()
+    row = a.find_row("BOX", "coupang")
+    assert row["status"] == "preparing" and row["landed_cost_krw"] == "7000"

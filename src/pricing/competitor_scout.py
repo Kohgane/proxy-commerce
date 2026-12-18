@@ -25,8 +25,8 @@ def _api_active() -> bool:
 
 def _open_ws():
     try:
-        from src.utils.sheets import open_sheet
-        ws = open_sheet(_WORKSHEET_NAME)
+        from src.utils.sheets import get_worksheet
+        ws = get_worksheet(_WORKSHEET_NAME)
         existing = ws.row_values(1)
         if not existing:
             ws.append_row(_HEADERS)
@@ -132,8 +132,8 @@ class CompetitorScout:
             return {"status": "disabled", "reason": "NAVER API 미설정"}
 
         try:
-            from src.utils.sheets import open_sheet
-            ws = open_sheet("catalog")
+            from src.utils.sheets import get_worksheet
+            ws = get_worksheet("catalog")
             rows = ws.get_all_records()
             active = [r for r in rows if str(r.get("status", "")).strip().lower() == "active"]
         except Exception as exc:

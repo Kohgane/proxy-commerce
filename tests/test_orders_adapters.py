@@ -52,7 +52,7 @@ class TestCoupangOrdersUnified:
             assert "signed-secret" not in str(error.value)
 
     def test_update_tracking_dry_run(self, monkeypatch):
-        """ADAPTER_DRY_RUN=1 → 전송 없이 ok (API 미호출).
+        """ADAPTER_DRY_RUN=1 → 전송 없이 미반영 (API 미호출).
 
         ※ F45: 반환이 bool → dict(`{ok, http_status, body, error}`)이다. 실패 사유(응답 원문)를
           로그로만 흘리지 않기 위해서다.
@@ -64,7 +64,7 @@ class TestCoupangOrdersUnified:
 
         from src.seller_console.market_adapters.coupang_adapter import CoupangAdapter
         result = CoupangAdapter().update_tracking("ORDER-001", courier="CJ", tracking_no="123456")
-        assert result["ok"] is True
+        assert result["ok"] is False
         monkeypatch.delenv("ADAPTER_DRY_RUN", raising=False)
 
     def test_update_tracking_no_api_keys(self, monkeypatch):
@@ -89,11 +89,17 @@ class TestCoupangOrdersUnified:
         monkeypatch.setenv("COUPANG_ACCESS_KEY", "AK001")
         monkeypatch.setenv("COUPANG_SECRET_KEY", "SK001")
         mock_put.return_value = MagicMock(status_code=200, text="ok")
+        mock_put.return_value.json.return_value = {"code": "200", "data": {"responseCode": 0,
+            "responseList": [{"shipmentBoxId": 456, "succeed": True}]}}
 
         from src.seller_console.market_adapters.coupang_adapter import CoupangAdapter
         adapter = CoupangAdapter()
         assert adapter.is_active is True
-        assert adapter.update_tracking("ORDER-001", courier="CJ", tracking_no="123456")["ok"] is True
+        assert adapter.update_tracking("123", shipment_box_id="456", vendor_item_ids=["789"],
+                                       courier="CJGLS", tracking_no="1234567890")["ok"] is True
+        assert mock_put.call_args.args[0] == "POST"
+        assert mock_put.call_args.args[1].endswith("/vendors/V001/orders/invoices")
+        assert mock_put.call_args.kwargs["json"]["orderSheetInvoiceApplyDtos"][0]["shipmentBoxId"] == 456
 
 
 # ---------------------------------------------------------------------------
@@ -136,7 +142,7 @@ class TestSmartStoreOrdersUnified:
 
         from src.seller_console.market_adapters.smartstore_adapter import SmartStoreAdapter
         result = SmartStoreAdapter().update_tracking("ORDER-001", courier="CJ", tracking_no="123456")
-        assert result is True
+        assert result is False
         monkeypatch.delenv("ADAPTER_DRY_RUN", raising=False)
 
     def test_update_tracking_no_keys(self, monkeypatch):
@@ -158,7 +164,9 @@ class TestSmartStoreOrdersUnified:
         adapter = SmartStoreAdapter()
         assert adapter.is_active is True
         with patch("src.seller_console.market_adapters.smartstore_adapter._get_access_token", return_value="token"):
+            mock_post.return_value.json.return_value = {"data": {"successProductOrderIds": ["ORDER-001"]}}
             assert adapter.update_tracking("ORDER-001", courier="CJ", tracking_no="123456") is True
+            assert mock_post.call_args.kwargs["json"]["dispatchProductOrders"][0]["dispatchDate"].endswith("+09:00")
 
 
 # ---------------------------------------------------------------------------
@@ -220,7 +228,7 @@ class TestElevenOrdersUnified:
 
         from src.seller_console.market_adapters.eleven_adapter import ElevenAdapter
         result = ElevenAdapter().update_tracking("ORDER-001", courier="04", tracking_no="123456")
-        assert result is True
+        assert result is False
         monkeypatch.delenv("ADAPTER_DRY_RUN", raising=False)
 
     def test_update_tracking_no_key(self, monkeypatch):
@@ -239,7 +247,9 @@ class TestElevenOrdersUnified:
         from src.seller_console.market_adapters.eleven_adapter import ElevenAdapter
         adapter = ElevenAdapter()
         assert adapter.is_active is True
-        assert adapter.update_tracking("ORDER-001", courier="04", tracking_no="123456") is True
+        # 11번가 응답 규격 검증 전에는 전송을 보류한다.
+        assert adapter.update_tracking("ORDER-001", courier="04", tracking_no="123456") is False
+        mock_post.assert_not_called()
 
 
 # ---------------------------------------------------------------------------

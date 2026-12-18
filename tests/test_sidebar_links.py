@@ -23,12 +23,8 @@ SIDEBAR_LINKS = [
 
 @pytest.fixture(scope="module")
 def sidebar_html():
-    """_base.html 내용."""
-    import os
-    base = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-    path = os.path.join(base, "src", "seller_console", "templates", "_base.html")
-    with open(path, encoding="utf-8") as f:
-        return f.read()
+    from tests.console_nav_helpers import sidebar_markup
+    return sidebar_markup()
 
 
 @pytest.fixture(scope="module")

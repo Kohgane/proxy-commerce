@@ -40,8 +40,9 @@ from src.seller_console.upload_dispatcher import (DISPATCH_PATHS, build_dispatch
 
 #: 페이로드를 만드는 **모든** 라우트/함수. 새 경로가 생기면 여기 올린다.
 PAYLOAD_BUILDERS = (
-    views._collect_upload_run,         # 단건(서랍) — 순찰 77: 몸통(동기·잡 공용)
-    views.collect_bulk_upload,         # 일괄(수집 이력)
+    # 단건(서랍) — 순찰 77: 몸통(동기·잡 공용). 여러 개 등록도 이 몸통을 지난다(collect-1 — 예전엔 일괄이 따로 만들고
+    #   바로 보내서 중복·위험 검사와 등록 기록이 통째로 빠졌다. 빌더를 부르는 자리가 하나 줄어든 게 맞다).
+    views._collect_upload_run,
     views._woocommerce_dispatch,       # 재등록(멀티샵)
 )
 
@@ -108,7 +109,7 @@ def test_an_empty_row_url_changes_nothing(row):
 
 @pytest.mark.parametrize("fn", PAYLOAD_BUILDERS, ids=lambda f: f.__name__)
 def test_every_dispatch_path_goes_through_the_builder(fn):
-    """★★★ **오너 지시의 판정 지점** — 세 경로가 각각 빌더를 **부른다**.
+    """★★★ **오너 지시의 판정 지점** — 경로마다 빌더를 **부른다**.
 
     ※ 소스 문자열이 아니라 **호출 구조**로 잰다 — 주석에 이름이 있어도 통과하지 않는다.
     """

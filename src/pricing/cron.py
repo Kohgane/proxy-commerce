@@ -77,14 +77,14 @@ def reprice():
 
     # Z8(오너 2026-10-08 워커 교착): 엔진은 요청 밖(백그라운드, 동시 1개) — 요청은 즉시 202 / 진행 중이면 409.
     def _work():
-        from src.pricing.engine import PricingEngine
+        from src.pricing.engine import PricingEngine, preview_result
         try:
             results = PricingEngine().evaluate(dry_run=dry_run)
         except Exception as exc:
             logger.error("재가격 엔진 오류: %s", exc)
             return {"ok": False, "error": f"재가격 실행 중 오류: {type(exc).__name__}: {str(exc)[:200]}"}
         _send_summary_notification(results)              # 요약 알림 발송
-        return {"ok": True, "results": results}
+        return preview_result(results)
 
     from src.utils import bg_job
     started, state = bg_job.start("reprice", _work)
@@ -773,18 +773,21 @@ def _send_summary_notification(results: dict):
             rule_counter[rule_name] = rule_counter.get(rule_name, 0) + 1
     rule_summary = ", ".join(f"{k}({v})" for k, v in sorted(rule_counter.items(), key=lambda x: -x[1]))
 
-    mode_label = "🔵 시뮬레이션" if dry_run else "🟢 실제 적용"
+    action = "가격 미리보기" if dry_run else "자동 재가격"
+    title = f"{action} 오류 {len(errors)}건" if errors else f"{action} 완료"
+    outcome = (f"제안 {results.get('proposed', 0)}건 · 보류 {results.get('skipped', 0)}건 · 마켓 반영 없음"
+               if dry_run else f"변경 {changed}건")
     msg = (
-        f"🔁 자동 재가격 완료 {mode_label}\n"
+        f"{title}\n"
         f"- 평가: {evaluated} SKU\n"
-        f"- 변경: {changed} SKU ({avg_delta:+.1f}% 평균)\n"
+        f"- {outcome} ({avg_delta:+.1f}% 평균)\n"
         f"- 큰 변동 (±10% 이상): {len(big_changes)}건\n"
     )
     if rule_summary:
-        msg += f"- 적용 룰: {rule_summary}\n"
+        msg += f"- 평가 규칙: {rule_summary}\n"
     if errors:
         msg += f"- 오류: {len(errors)}건\n"
-    msg += "- 상세: /seller/pricing/history"
+    msg += "- 규칙 확인: /seller/pricing/rules" if dry_run else "- 상세: /seller/pricing/history"
 
     try:
         from src.notifications.telegram import send_telegram
@@ -793,12 +796,13 @@ def _send_summary_notification(results: dict):
         logger.warning("재가격 알림 전송 실패: %s", exc)
 
     # Resend 이메일 요약
+    from html import escape
     try:
         from src.notifications.email_resend import send_email
         send_email(
             to=os.getenv("ADMIN_EMAIL", ""),
-            subject=f"[proxy-commerce] 자동 재가격 완료 — {changed}건 변경",
-            html=f"<pre>{msg}</pre>",
+            subject=f"[proxy-commerce] {title} — {outcome}",
+            html=f"<pre>{escape(msg)}</pre>",
         )
     except Exception as exc:
         logger.debug("재가격 이메일 발송 실패 (무시): %s", exc)

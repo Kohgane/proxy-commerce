@@ -102,18 +102,16 @@
 {% else %}
 <section class="m-pane" id="pane-more" data-pane="more" data-title="더보기"{% if _pane != 'more' %} hidden{% endif %}>
   <button id="installBtn" class="btn btn-cta w-100 mb-2 d-none kgp-web-only" onclick="installApp()"><i class="bi bi-phone"></i> 고가브릿지 앱 설치</button>
-  <div class="vstack gap-2">
-    {% if is_admin %}{# 오너 12-03 추가: 폰 앱 셸 더보기에도 「오늘 누를 것」 · 쿠팡 값 맞추기(관리자만) #}
-    <a href="/seller/admin/smartstore-relist?store=chezgoga#rl-today" class="m-card p-3 text-decoration-none text-dark" data-role="m-today-chezgoga"><i class="bi bi-list-check"></i> 스마트스토어 — 오늘 누를 것(셰고가)</a>
-    <a href="/seller/admin/smartstore-relist?store=gocosmos#rl-today" class="m-card p-3 text-decoration-none text-dark" data-role="m-today-gocosmos"><i class="bi bi-list-check"></i> 스마트스토어 — 오늘 누를 것(고코스모스)</a>
-    <a href="/seller/admin/coupang-sale" class="m-card p-3 text-decoration-none text-dark" data-role="m-coupang-sale"><i class="bi bi-tag"></i> 쿠팡 값 맞추기</a>
-    {% endif %}
-    <a href="/seller/markets/connect" class="m-card p-3 text-decoration-none text-dark"><i class="bi bi-shop"></i> 마켓 연동</a>
-    <a href="/seller/me" class="m-card p-3 text-decoration-none text-dark"><i class="bi bi-person-circle"></i> 내 작업공간·설정</a>
-    <a href="/seller/guide/iphone" class="m-card p-3 text-decoration-none text-dark kgp-web-only" data-role="phone-guide-link"><i class="bi bi-phone"></i> 아이폰에서 수집하기</a>
-    <a href="/seller/start" class="m-card p-3 text-decoration-none text-dark"><i class="bi bi-stars"></i> 시작 가이드</a>
-    <a href="/seller/dashboard" class="m-card p-3 text-decoration-none text-dark kgp-web-only"><i class="bi bi-display"></i> 데스크톱 전체 콘솔</a>
-    <a href="/seller/about" class="m-card p-3 text-decoration-none text-dark"><i class="bi bi-info-circle"></i> 고가브릿지란?</a>
+  {% if nav_tree is defined and _show_console_nav %}
+  {% import "partials/_nav_tree.html" as nt %}
+  {{ nt.phone(nav_tree()) }}
+  {% if not advanced_visible %}<a class="kgp-mnav-item" href="/seller/me#advancedCard">고급 기능 켜기</a>{% endif %}
+  {% endif %}
+  <a href="/seller/dashboard" class="m-card d-block p-3 mt-3 text-decoration-none text-dark kgp-web-only"><i class="bi bi-display"></i> 데스크톱 전체 콘솔</a>
+  <a href="/seller/guide/iphone" class="m-card d-block mt-3 p-3 text-decoration-none text-dark kgp-web-only" data-role="phone-guide-link"><i class="bi bi-phone"></i> 아이폰에서 수집하기</a>
+  <div class="kgp-sheet-lang d-flex gap-2 my-3" role="group" aria-label="{{ t('lang.label') }}">
+    <a href="/i18n/set?lang=ko&next={{ request.full_path|urlencode }}" class="btn btn-ghost kgp-sheet-lang-pill {{ 'active' if current_lang == 'ko' else '' }}">한국어</a>
+    <a href="/i18n/set?lang=en&next={{ request.full_path|urlencode }}" class="btn btn-ghost kgp-sheet-lang-pill {{ 'active' if current_lang == 'en' else '' }}">EN</a>
   </div>
   {% if session.get('user_id') %}
   {# 오너 11-26 감독 3a·3c: 더보기 › 계정 — 로그아웃 · 계정 삭제 · 약관·개인정보·문의(앱 안에서 연다) #}

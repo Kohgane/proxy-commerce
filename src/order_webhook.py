@@ -1,3 +1,4 @@
+import hmac
 import logging
 import os
 import sys
@@ -2517,11 +2518,15 @@ def cron_track_shipments():
 def cron_discovery():
     """Discovery 봇 수동/자동 실행 (Phase 135).
 
-    Render Cron Job 또는 /seller/discovery 페이지에서 수동 호출.
+    예약 작업 전용 — 헤더 `X-Cron-Secret` 이 `CRON_SECRET` 과 같아야 돈다(비밀값이 없으면 거부).
+    화면의 「지금 찾아보기」는 로그인 확인이 있는 `/seller/discovery/run` 을 쓴다.
     Response: {ok: true, discovered: N, domains: [...]}
     """
     if os.getenv("ADAPTER_DRY_RUN", "0") == "1":
         return jsonify({"ok": True, "status": "dry_run", "discovered": 0, "domains": []}), 200
+    _secret = os.getenv("CRON_SECRET") or ""
+    if not _secret or not hmac.compare_digest(request.headers.get("X-Cron-Secret", "").encode(), _secret.encode()):
+        return jsonify({"ok": False, "error": "unauthorized"}), 401
 
     try:
         from .discovery.scout import DiscoveryScout

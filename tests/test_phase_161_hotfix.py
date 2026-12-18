@@ -2,7 +2,7 @@
 
 1. _build_sourcing_recommendations: keyword_context 인자 유/무 모두에서 정상 동작
 2. sourcing_hub 뷰: keyword 쿼리 파라미터 유/무 모두에서 200 반환
-3. 사이드바: "리서치/소싱" 그룹 제목이 한 번만 나타남
+3. 사이드바: "리서치/소싱" 메뉴 이름이 한 번만 나타남
 """
 from __future__ import annotations
 
@@ -40,10 +40,8 @@ def client(app):
 
 @pytest.fixture(scope="module")
 def sidebar_html():
-    base = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-    path = os.path.join(base, "src", "seller_console", "templates", "_base.html")
-    with open(path, encoding="utf-8") as f:
-        return f.read()
+    from tests.console_nav_helpers import sidebar_markup
+    return sidebar_markup()
 
 
 # ---------------------------------------------------------------------------
@@ -163,10 +161,10 @@ class TestSourcingHubView:
 
 class TestSidebarNoDuplicate:
     def test_research_sourcing_group_appears_once(self, sidebar_html):
-        """v12: 'AI 소싱·등록' 그룹 제목이 사이드바에 정확히 한 번만 나타난다."""
-        count = sidebar_html.count("console-nav-group-title\">AI 소싱·등록")
+        """v12: 'AI 소싱·등록' 메뉴 이름이 사이드바에 정확히 한 번만 나타난다."""
+        count = sidebar_html.count("<span>AI 소싱·등록</span>")
         assert count == 1, (
-            f"'AI 소싱·등록' 그룹 제목이 {count}번 나타남 — 중복 제거 필요"
+            f"'AI 소싱·등록' 메뉴 이름이 {count}번 나타남 — 중복 제거 필요"
         )
 
     def test_keyword_trend_menu_appears_once(self, sidebar_html):

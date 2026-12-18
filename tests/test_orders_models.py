@@ -29,7 +29,7 @@ class TestOrderStatus:
         assert OrderStatus.PAID.value == "paid"
 
     def test_all_statuses_exist(self):
-        expected = {"new", "paid", "preparing", "shipped", "delivered", "canceled", "returned", "exchanged", "refund_requested"}
+        expected = {"split_hold", "account_hold", "new", "paid", "preparing", "shipped", "delivered", "canceled", "returned", "exchanged", "refund_requested"}
         assert {s.value for s in OrderStatus} == expected
 
 

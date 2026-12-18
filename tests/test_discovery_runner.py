@@ -173,7 +173,7 @@ def test_progress_page_distinguishes_stale_running_and_paused(env):
 
 
 def test_live_standalone_worker_prevents_new_driver(monkeypatch,tmp_path):
-    import fcntl
+    fcntl = pytest.importorskip("fcntl", reason="POSIX 파일 잠금은 Linux CI에서 검증")
     lock=tmp_path/'worker.lock'
     monkeypatch.setattr(r,'LEGACY_LOCK',str(lock))
     store=MagicMock();monkeypatch.setattr(r,'Store',lambda:store)

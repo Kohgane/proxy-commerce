@@ -1,6 +1,6 @@
 """tests/test_v88_net_profit.py — 콘솔 벤치마크 Q1 #1 순이익 자동계산.
 
-계약: ÷0.618 엔진 재사용(이중 정의 0)·미입력 정직(가짜 수치 0)·complete만 집계.
+계약: 판매가 엔진 재사용(이중 정의 0)·미입력 정직(가짜 수치 0)·complete만 집계.
 FX 네트워크 없이(FX_DISABLE_NETWORK) 결정성.
 """
 from __future__ import annotations
@@ -13,8 +13,7 @@ import pytest
 os.environ.setdefault("FX_DISABLE_NETWORK", "1")
 
 from src.seller_console import net_profit as NP
-from src.seller_console.margin_calculator import (CostInput, MarketInput, MarginCalculator,
-                                                  default_commission_rate)
+from src.seller_console.margin_calculator import MarginCalculator, default_commission_rate
 
 
 def _order(**kw):
@@ -25,18 +24,15 @@ def _order(**kw):
 
 
 def test_net_profit_reuses_margin_engine_no_double_definition():
-    # 카탈로그 원가(USD 10) → 엔진이 환율·랜딩·수수료 산출. order_net_profit이 엔진과 동일 결과여야(이중정의 0).
-    lookup = lambda sku: {"buy_price": "10", "buy_currency": "USD"} if sku == "SKU1" else None
-    r = NP.order_net_profit(_order(total_krw="50000"), lookup_fn=lookup)
-    # 엔진 직접 호출 기대치.
-    calc = MarginCalculator()
-    res = calc.calculate(CostInput(buy_price=Decimal("10"), buy_currency="USD", qty=1),
-                         MarketInput(marketplace="coupang", commission_rate=default_commission_rate("coupang")),
-                         sell_price=Decimal("50000"))
-    assert r["complete"] is True
-    assert r["net_krw"] == int(res.actual_margin_krw)          # 동일 공식(÷0.618 엔진)
-    assert r["margin_pct"] == float(res.actual_margin_pct)
-    assert r["landed_cost_krw"] == int(res.total_landed_cost)
+    # 판매가와 같은 원가식이어야 한다. 구 엔진은 배대지 비용과 해외배송을 빼먹었다.
+    from src import price
+    fx = price.sell_fx_rates()[0]
+    sale = price.calc_sell_price(10, "USD", "coupang", 25, fx_rates=fx)
+    lookup = lambda sku: {"buy_price": "10", "buy_currency": "USD"}
+    r = NP.order_net_profit(_order(total_krw=sale), lookup_fn=lookup, fx_rates=fx)
+    assert r["complete"] and r["margin_pct"] == 25
+    assert r["net_krw"] == round(sale / 4)
+    assert r["landed_cost_krw"] == round(price.landed_cost_krw(10, "USD", fx_rates=fx))
 
 
 def test_missing_cost_is_honest_not_fake_zero():
@@ -54,10 +50,11 @@ def test_missing_sale_price_honest():
 def test_order_landed_cost_direct_path():
     # 주문에 landed_cost_krw 확정 → 그걸로 순이익(카탈로그 조회 불필요).
     r = NP.order_net_profit(_order(landed_cost_krw="30000", items=[]), lookup_fn=lambda sku: None)
-    assert r["complete"] is True and r["cost_source"] == "order"
+    assert r["complete"] is True and r["cost_source"] == "직접 입력"
     # net = 50000*(1-0.108?) ... 쿠팡 수수료율 단일소스 사용. 엔진 _calc_margin과 동일.
     fee = (default_commission_rate("coupang")) / Decimal("100")
-    exp_net, exp_pct = MarginCalculator._calc_margin(Decimal("50000"), Decimal("30000"), fee)
+    from src.price import domestic_shipping_krw
+    exp_net, exp_pct = MarginCalculator._calc_margin(Decimal("50000"), Decimal("30000") + domestic_shipping_krw("coupang"), fee)
     assert r["net_krw"] == int(exp_net) and r["margin_pct"] == float(exp_pct)
 
 

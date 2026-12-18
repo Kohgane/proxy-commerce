@@ -90,7 +90,7 @@ class FXProvider:
     def _fetch_frankfurter(self) -> dict:
         """frankfurter.app API 호출 (ECB 기준, 완전 무료).
 
-        CNY는 frankfurter에서 지원하지 않으므로 별도 소스 또는 환경변수 폴백.
+        위안화 교차환율이 없으면 다음 공급자가 전체 환율표를 제공한다.
         """
         from datetime import datetime, timezone
 
@@ -119,7 +119,7 @@ class FXProvider:
         """CNY/KRW 환율 조회.
 
         방법 1: frankfurter USD/CNY → USDKRW / USDCNY 교차환율
-        방법 2: 환경변수 FX_CNYKRW 폴백
+        실패 시 고정값을 실시간 표에 섞지 않고 상위 공급자 선택 단계로 돌려보낸다.
         """
         if usdkrw:
             try:
@@ -135,8 +135,7 @@ class FXProvider:
             except Exception as exc:
                 logger.warning("CNY cross rate calculation failed: %s", exc)
 
-        # 폴백: 환경변수
-        return Decimal(os.getenv('FX_CNYKRW', str(_DEFAULT_RATES['CNYKRW'])))
+        raise ValueError('frankfurter: USD/CNY cross rate unavailable')
 
     def _fetch_exchangerate_api(self) -> dict:
         """exchangerate-api.com 호출 (무료 1500회/월).

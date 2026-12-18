@@ -29,7 +29,8 @@ def _extract_links(html: str) -> list[str]:
 
 
 def _template_sidebar_links() -> list[str]:
-    return _extract_links(SIDEBAR_TEMPLATE.read_text(encoding="utf-8"))
+    from tests.console_nav_helpers import sidebar_markup
+    return _extract_links(SIDEBAR_TEMPLATE.read_text(encoding="utf-8") + sidebar_markup())
 
 
 @pytest.fixture(scope="module")

@@ -1,132 +1,89 @@
 {% extends "_base.html" %}
-{% block title %}Discovery 후보 관리{% endblock %}
+{% block title %}소싱처 발굴{% endblock %}
 {% block content %}
-<div class="container-fluid py-4">
-  <div class="d-flex justify-content-between align-items-center mb-4">
+{% set tabs = [('pending', '확인할 곳', counts.pending), ('approved', '승인', counts.approved), ('rejected', '거부', counts.rejected), ('', '전체', total)] %}
+{% set src_ko = {'reddit': '레딧 추천 글', 'manual_collect': '직접 수집한 상품'} %}
+<div class="ad-page" data-role="discovery">
+  <header class="ad-head">
     <div>
-      <h1 class="h3 mb-0"><i class="bi bi-search"></i> Discovery 후보 관리</h1>
-      <small class="text-muted">자동 발견된 쇼핑몰 후보를 검토합니다.</small>
+      <h1 class="pc-h2">소싱처 발굴</h1>
+      <p class="ad-sub">키워드로 찾은 해외 쇼핑몰이에요. 쓸 만한 곳만 승인하면 다음부터 다시 묻지 않아요.</p>
     </div>
-    <div class="d-flex gap-2">
-      <a href="/seller/discovery/keywords" class="btn btn-ghost"><i class="bi bi-tag"></i> 키워드 관리</a>
-      <button class="btn btn-primary" id="runScoutBtn">▶ Discovery 실행</button>
+    <div class="ad-actions">
+      <a href="/seller/discovery/keywords" class="btn btn-ghost">찾을 키워드</a>
+      <button type="button" class="btn btn-cta" id="runScoutBtn" {% if not storage_ready %}disabled{% endif %}>지금 찾아보기</button>
     </div>
-  </div>
+  </header>
+  <p class="ad-note" id="scoutMsg" role="status" aria-live="polite" hidden></p>
+  {% if not storage_ready %}
+  <p class="ad-note is-warn" data-role="disc-no-storage">찾은 곳을 저장할 시트가 아직 연결되지 않았어요. 연결하기 전에는 찾아보기를 쓸 수 없어요.{% if is_admin %} <a href="/seller/api-status">연결 상태 보기</a>{% endif %}</p>
+  {% elif load_failed %}
+  <p class="ad-note is-warn" data-role="disc-load-failed">저장해 둔 목록을 읽지 못했어요. 잠시 뒤 <a href="{{ request.full_path }}">다시 불러오기</a>를 눌러 주세요.</p>
+  {% endif %}
 
-  <!-- 필터 탭 -->
-  <ul class="nav nav-tabs mb-3">
-    <li class="nav-item">
-      <a class="nav-link {% if status_filter == 'pending' %}active{% endif %}" href="?status=pending">대기 중</a>
-    </li>
-    <li class="nav-item">
-      <a class="nav-link {% if status_filter == 'approved' %}active{% endif %}" href="?status=approved">승인됨</a>
-    </li>
-    <li class="nav-item">
-      <a class="nav-link {% if status_filter == 'rejected' %}active{% endif %}" href="?status=rejected">거부됨</a>
-    </li>
-    <li class="nav-item">
-      <a class="nav-link {% if not status_filter %}active{% endif %}" href="?status=">전체</a>
-    </li>
-  </ul>
+  <nav class="ad-tabs" aria-label="상태별 보기">
+    {% for k, lab, n in tabs %}<a href="?status={{ k }}" class="{{ 'on' if status_filter == k }}"{% if status_filter == k %} aria-current="page"{% endif %}>{{ lab }} <b>{{ n }}</b></a>{% endfor %}
+  </nav>
 
   {% if candidates %}
-  <div class="op-card">
-    <div class="op-card-body p-0">
-      <table class="table table-hover mb-0">
-        <thead class="table-light">
-          <tr>
-            <th>도메인</th>
-            <th>키워드</th>
-            <th>소스</th>
-            <th>발견일</th>
-            <th>상태</th>
-            <th>액션</th>
-          </tr>
-        </thead>
-        <tbody>
-          {% for c in candidates %}
-          <tr>
-            <td>
-              <a href="https://{{ c.domain }}" target="_blank" class="text-decoration-none">
-                {{ c.domain }}
-              </a>
-            </td>
-            <td><span class="pc-badge pc-badge-muted text-dark">{{ c.keyword }}</span></td>
-            <td>{{ c.source }}</td>
-            <td>{{ c.discovered_at[:10] if c.discovered_at else '-' }}</td>
-            <td>
-              {% if c.status == 'approved' %}
-              <span class="pc-badge pc-badge-on">승인됨</span>
-              {% elif c.status == 'rejected' %}
-              <span class="pc-badge pc-badge-danger">거부됨</span>
-              {% else %}
-              <span class="pc-badge pc-badge-off text-dark">대기 중</span>
-              {% endif %}
-            </td>
-            <td>
-              {% if c.status == 'pending' %}
-              <button class="btn btn-sm btn-success approve-btn"><i class="bi bi-check-lg"></i> 승인</button>
-              <button class="btn btn-sm btn-ghost reject-btn><i class="bi bi-x-lg"></i> 거부</button>
-              {% endif %}
-            </td>
-          </tr>
-          {% endfor %}
-        </tbody>
-      </table>
-    </div>
-  </div>
-  {% else %}
-  <div class="pc-status pc-status-info">
-    발견된 후보가 없습니다.
-    <strong>Discovery 실행</strong> 버튼을 클릭하거나 <a href="/seller/discovery/keywords">키워드를 추가</a>하세요.
+  <table class="table ad-table table-cards mb-0">
+    <thead><tr><th>쇼핑몰</th><th>찾은 키워드</th><th>찾은 곳</th><th>찾은 날</th><th>상태</th><th class="text-end">결정</th></tr></thead>
+    <tbody>
+      {% for c in candidates %}
+      <tr data-role="disc-row">
+        <td class="cardcell-title"><a href="https://{{ c.domain }}" target="_blank" rel="noopener noreferrer">{{ c.domain }}</a></td>
+        <td data-label="키워드">{{ '직접 수집' if c.keyword == 'manual_collect' else (c.keyword or '—') }}</td>
+        <td data-label="찾은 곳">{{ src_ko.get(c.source, c.source or '—') }}</td>
+        <td data-label="찾은 날">{{ (c.discovered_at|kst)[5:10] if c.discovered_at else '—' }}</td>
+        <td data-label="상태">{% if c.status == 'approved' %}<span class="pc-badge pc-badge-on">승인</span>{% elif c.status == 'rejected' %}<span class="pc-badge pc-badge-muted">거부</span>{% else %}<span class="pc-badge pc-badge-off">확인할 곳</span>{% endif %}</td>
+        <td class="cardcell-actions">
+          {% if c.status == 'pending' %}<div class="ad-pair">
+            <button type="button" class="btn btn-sm btn-ghost reject-btn" data-domain="{{ c.domain }}">거부</button>
+            <button type="button" class="btn btn-sm btn-outline-primary approve-btn" data-domain="{{ c.domain }}">승인</button>
+          </div>{% endif %}
+        </td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  {% elif storage_ready and not load_failed %}
+  <div class="ad-empty">
+    {% if total %}<strong>이 칸에는 아직 없어요.</strong><span>다른 상태를 눌러 보세요.</span>
+    {% else %}<strong>아직 찾은 곳이 없어요.</strong><span>「지금 찾아보기」를 누르거나 <a href="/seller/discovery/keywords">찾을 키워드</a>를 바꿔 보세요.</span>{% endif %}
   </div>
   {% endif %}
 </div>
 
 <script>
-document.getElementById('runScoutBtn').addEventListener('click', async () => {
-  const btn = document.getElementById('runScoutBtn');
-  btn.disabled = true;
-  btn.textContent = '실행 중...';
-  try {
-    const resp = await fetch('/cron/discovery', {method: 'POST'});
-    const data = await resp.json();
-    pcToast('Discovery 완료: ' + (data.discovered || 0) + '개 신규 도메인 발견', 'success');
-    setTimeout(() => location.reload(), 1200);
-  } catch(e) {
-    pcToast('오류: ' + e.message, 'error');
-  } finally {
-    btn.disabled = false;
-    btn.textContent = '▶ Discovery 실행';
+(function () {
+  function post(url, body) {
+    return fetch(url, {method: 'POST', credentials: 'same-origin', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(body || {})})
+      .then(function (r) { return r.json().catch(function () { return {}; }).then(function (d) { return {ok: r.ok && d.ok === true, data: d}; }); })
+      .catch(function () { return {ok: false, data: {error: '연결이 끊겼어요. 인터넷을 확인하고 다시 눌러 주세요.'}}; });
   }
-});
-
-document.querySelectorAll('.approve-btn').forEach(btn => {
-  btn.addEventListener('click', async () => {
-    const domain = btn.dataset.domain;
-    const resp = await fetch('/seller/discovery/approve', {
-      method: 'POST',
-      headers: {'Content-Type': 'application/json'},
-      body: JSON.stringify({domain})
+  var run = document.getElementById('runScoutBtn'), msg = document.getElementById('scoutMsg');
+  function say(t, bad) { msg.hidden = false; msg.textContent = t; msg.classList.toggle('is-warn', !!bad); }
+  run.addEventListener('click', function () {
+    run.disabled = true; run.textContent = '찾는 중…'; say('찾고 있어요. 1분쯤 걸려요.');
+    post('/seller/discovery/run').then(function (r) {
+      run.disabled = false; run.textContent = '지금 찾아보기';
+      if (!r.ok) { say(r.data.error || '찾지 못했어요. 잠시 뒤 다시 눌러 주세요.', true); return; }
+      if (!r.data.discovered) { say('검색은 끝났는데 새로 찾은 곳은 없어요.'); return; }
+      say('새 쇼핑몰 ' + r.data.discovered + '곳을 찾았어요.'); setTimeout(function () { location.href = '?status=pending'; }, 1200);
     });
-    const data = await resp.json();
-    if (data.ok) location.reload();
-    else pcToast('승인 실패: ' + (data.error || '알 수 없는 오류'), 'error');
   });
-});
-
-document.querySelectorAll('.reject-btn').forEach(btn => {
-  btn.addEventListener('click', async () => {
-    const domain = btn.dataset.domain;
-    const resp = await fetch('/seller/discovery/reject', {
-      method: 'POST',
-      headers: {'Content-Type': 'application/json'},
-      body: JSON.stringify({domain})
-    });
-    const data = await resp.json();
-    if (data.ok) location.reload();
-    else pcToast('거부 실패: ' + (data.error || '알 수 없는 오류'), 'error');
-  });
-});
+  function bind(sel, url, done) {
+    document.querySelectorAll(sel).forEach(function (b) { b.addEventListener('click', function () {
+      var pair = b.closest('.ad-pair').querySelectorAll('button');
+      pair.forEach(function (x) { x.disabled = true; });
+      post(url, {domain: b.dataset.domain}).then(function (r) {
+        if (!r.ok) { pair.forEach(function (x) { x.disabled = false; }); pcToast(r.data.error || '저장하지 못했어요.', 'error'); return; }
+        pcToast(b.dataset.domain + ' ' + done, 'success'); setTimeout(function () { location.reload(); }, 700);
+      });
+    }); });
+  }
+  bind('.approve-btn', '/seller/discovery/approve', '승인했어요');
+  bind('.reject-btn', '/seller/discovery/reject', '거부했어요');
+})();
 </script>
 {% endblock %}

@@ -1,6 +1,6 @@
 """순찰 122b-U1 → 오너 11-23 「앱이 실제 앱처럼」 개정 — 폰·앱 웹뷰 셸 하나(partials/m_shell.html).
 
-계약(개정): 하단 탭 4개(수집·목록·주문·더보기, 폰만) · 활성 탭 = 지금 화면 · 상단은 얇은 바(뒤로·제목·검색) · PC 탑바·사이드바는
+계약(개정): 하단 탭 5개(홈·수집·상품·주문·더보기, 폰만) · 활성 탭 = 지금 화면 · 상단은 얇은 바(뒤로·제목·검색) · PC 탑바·사이드바는
 폰에서 안 보인다(「더보기」는 사이드바 시트가 아니라 /seller/m?tab=more 화면) · 드로어(?drawer=1)엔 셸 없음 · 셸 CSS는 토큰만 ·
 390px 가로 스크롤 0(Playwright, 브라우저 있을 때만).
 """
@@ -12,7 +12,7 @@ import pytest
 
 from src.order_webhook import app
 
-TABS = (("/seller/m", "수집"), ("/seller/collect/history", "목록"), ("/seller/orders", "주문"), ("/seller/m?tab=more", "더보기"))
+TABS = (("/seller/dashboard", "홈"), ("/seller/m", "수집"), ("/seller/collect/history", "상품"), ("/seller/orders", "주문"), ("/seller/m?tab=more", "더보기"))
 
 
 def _html(path: str) -> str:
@@ -25,10 +25,10 @@ def _tabbar(html: str) -> str:
     return m.group(1)
 
 
-def test_tabbar_has_four_tabs_and_active_follows_page():
+def test_tabbar_has_five_tabs_and_active_follows_page():
     for path, label in TABS:
         bar = _tabbar(_html(path))
-        assert bar.count('class="kgp-mtab-item') == 4
+        assert bar.count('class="kgp-mtab-item') == 5
         for href, lab in TABS:
             assert f'href="{href}"' in bar and f"<span>{lab}</span>" in bar
         active = re.findall(r'class="kgp-mtab-item active" href="([^"]+)"', bar)
@@ -108,6 +108,6 @@ def test_mobile_shell_in_browser(path):
     }""")
     assert out["sw"] == out["cw"] == 390, out
     assert out["barDisplay"] == "flex" and out["barBottom"] == out["vh"], out
-    assert len(out["tabs"]) == 4 and min(out["tabs"]) >= 44, out
+    assert len(out["tabs"]) == 5 and min(out["tabs"]) >= 44, out
     assert out["topY"] == 0 and 44 <= out["topH"] <= 64, out
     assert out["pcTop"] is False and out["sidebar"] is False and out["oldBar"] is False, out

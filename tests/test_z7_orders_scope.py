@@ -296,11 +296,11 @@ def test_role_or_admin_email_alone_is_not_shared(orders_mem, env, uid, email, ro
     assert OWNER_ROW not in body
 
 
-def test_shared_user_tracking_for_unsynced_order_still_reaches_market(orders_mem, env, market_calls):
-    """우리 기록에 아직 없는 주문의 송장(동기화 전 일괄 등록)은 공유 사용자에게 종전 그대로 마켓까지 간다."""
+def test_shared_user_tracking_requires_synced_shipment_box(orders_mem, env, market_calls):
+    """동기화하지 않은 주문은 공유 사용자도 전송할 수 없다."""
     c = _client("mom-1", "mom@example.com")
     c.post("/seller/orders/coupang/NOT-SYNCED-1/tracking", json={"courier": "CJGLS", "tracking_no": "123456789012"})
-    assert ("tracking", "NOT-SYNCED-1") in market_calls
+    assert not market_calls  # 묶음배송번호 없는 주문번호를 대신 전송하지 않는다
 
 
 def test_shared_user_cannot_touch_other_sellers_row(orders_mem, env, market_calls):
@@ -332,10 +332,10 @@ def test_no_login_identity_is_server_itself(orders_mem):
 
 
 def test_owner_sync_does_not_steal_seller_row_ownership(orders_mem):
-    """오너 동기화가 같은 키 행을 덮어써도 `user_id`(소유)는 바뀌지 않는다."""
-    orders_mem.upsert_rows([dict(_row(STRANGER_ROW, ""), status="shipped")])
+    """오너 동기화는 같은 키를 쓰는 다른 판매자의 상태도 소유자도 바꾸지 않는다."""
+    assert orders_mem.upsert_rows([dict(_row(STRANGER_ROW, ""), status="shipped")]) == 0
     row = next(r for r in orders_mem.rows if r["order_id"] == STRANGER_ROW)
-    assert row["user_id"] == "stranger-1" and row["status"] == "shipped"
+    assert row["user_id"] == "stranger-1" and row["status"] == "paid"
 
 
 def test_pg_backend_reads_user_id_and_keeps_owner_on_upsert(monkeypatch):
@@ -346,6 +346,8 @@ def test_pg_backend_reads_user_id_and_keeps_owner_on_upsert(monkeypatch):
     sent = []
 
     class _Cur:
+        rowcount = 1
+
         def execute(self, sql, params=None):
             sent.append((sql, params))
 
@@ -367,4 +369,5 @@ def test_pg_backend_reads_user_id_and_keeps_owner_on_upsert(monkeypatch):
     sql, vals = sent[-1]
     insert_cols, update_set = sql.split("DO UPDATE SET")
     assert "user_id" in insert_cols and vals[0] == "stranger-1"            # 넣을 때만 주인을 쓴다
-    assert "user_id" not in update_set, "동기화 upsert가 소유자를 덮어쓴다"
+    assert "COALESCE(orders.user_id" in update_set
+    assert "user_id" not in update_set.split("WHERE")[0], "동기화 upsert가 소유자를 덮어쓴다"

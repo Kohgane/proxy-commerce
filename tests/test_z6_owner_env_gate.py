@@ -268,15 +268,21 @@ def test_ai_publish_requires_login_and_isolates_worker_threads(monkeypatch):
                 results = []
             return _Res()
     monkeypatch.setattr(UD, "UploadDispatcher", _D)
+    for market in ("SHOPIFY", "WOOCOMMERCE"):
+        monkeypatch.setenv("MARKET_COMMISSION_PCT_" + market, "3")
+    monkeypatch.setenv("FX_USDKRW", "1350")
+    monkeypatch.setenv("FX_JPYKRW", "9")
+    valid = {"analysis": {"title": "x", "source_price": {"amount": 5, "currency": "USD"}},
+             "market_data": {m: {"price_krw": 99000} for m in ("shopify", "woocommerce", "coupang")}}
     from src.order_webhook import app
     anon = app.test_client().post("/api/ai-listing/publish", json={"markets": ["shopify"]})
     assert anon.status_code in (401, 403)
     r = _client("stranger").post("/api/ai-listing/publish", json={"markets": ["shopify", "woocommerce", "coupang"],
-                                                                  "analysis": {"title": "x"}})
+                                                                  **valid})
     if r.status_code == 403:                                          # AI_LISTING_ENABLED=0 환경
         pytest.skip("AI listing disabled")
     assert r.status_code == 200, r.get_json()
     assert len(seen) == 3 and all(v is None for s in seen for v in s.values()), seen
     seen.clear()
-    r = _client("admin").post("/api/ai-listing/publish", json={"markets": ["shopify"], "analysis": {"title": "x"}})
+    r = _client("admin").post("/api/ai-listing/publish", json={"markets": ["shopify"], **valid})
     assert r.status_code == 200 and seen and seen[0]["SHOPIFY_SHOP"] == OWNER_SHOP

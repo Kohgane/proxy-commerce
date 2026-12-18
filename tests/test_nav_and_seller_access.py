@@ -56,14 +56,14 @@ def test_admin_gated_pages_accessible_in_tests(client):
 
 
 def test_nav_core_links_visible_and_advanced_collapsed(client):
-    """핵심 메뉴는 상단 노출, 나머지는 '고급 기능' 접이식 안에 있다(v5 간소화)."""
+    """수집 이력은 추가 도구보다 위, 도매 신청함은 닫힌 추가 도구 그룹 안에 있다."""
     html = client.get("/seller/dashboard").get_data(as_text=True)
-    # 핵심 메뉴(수집 이력)는 '고급 기능' 토글보다 위(상단부)
-    assert "고급 기능 더보기" in html
-    assert "/seller/collect/history" in html
-    assert html.index("/seller/collect/history") < html.index("고급 기능 더보기")
-    # 고급 기능 안의 링크(설정·마이페이지 등)는 토글보다 아래
-    assert html.index("고급 기능 더보기") < html.index("/seller/wholesale/applications")
+    before, extra = html.split('data-nav-group="extra"', 1)
+    assert 'href="/seller/collect/history"' in before
+    opening, contents = extra.split(">", 1)
+    assert "open" not in opening
+    group = contents.split("</details>", 1)[0]
+    assert "추가 도구" in group and 'href="/seller/wholesale/applications"' in group
 
 
 def test_nav_no_duplicate_collector_link(client):

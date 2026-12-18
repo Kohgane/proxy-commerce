@@ -30,6 +30,77 @@ _HEADERS = [
 ]
 
 
+SCOPES = ("all", "domain", "category", "sku_list")
+ACTIONS = ("set_margin", "landed_cost_margin", "multiply", "add", "match_competitor", "competitor_minus_pct", "notify_only")
+_OPS = ("<", "<=", ">", ">=", "==", "!=")
+_WEEKDAYS = ("mon", "tue", "wed", "thu", "fri", "sat", "sun")
+_NUMERIC = ("min_margin_pct", "fx_change_pct", "stock_qty", "days_since_listing")
+
+
+def check_triggers(raw) -> List[dict]:
+    """조건 목록을 확인해 돌려준다. 읽을 수 없거나 모르는 조건이면 `ValueError`(사람이 읽는 문장)."""
+    if isinstance(raw, str):
+        try:
+            raw = json.loads(raw) if raw.strip() else []
+        except ValueError:
+            raise ValueError("조건을 읽을 수 없어요. 다시 골라 주세요.") from None
+    if raw is None:
+        raw = []
+    if not isinstance(raw, list):
+        raise ValueError("조건을 읽을 수 없어요. 다시 골라 주세요.")
+    for t in raw:
+        kind = t.get("kind") if isinstance(t, dict) else None
+        if kind in _NUMERIC:
+            try:
+                ok = t.get("op", "<") in _OPS and Decimal(str(t.get("value"))).is_finite()
+            except Exception:                                      # noqa: BLE001
+                ok = False
+            if not ok:
+                raise ValueError("조건의 숫자가 비어 있거나 잘못됐어요.")
+            if kind == "fx_change_pct" and str(t.get("currency", "USD")) not in ("USD", "JPY", "EUR", "CNY"):
+                raise ValueError("조건의 통화를 골라 주세요.")
+        elif kind == "weekday":
+            days = t.get("in")
+            if not isinstance(days, list) or not days or any(str(d).lower() not in _WEEKDAYS for d in days):
+                raise ValueError("조건의 요일을 골라 주세요.")
+        elif kind == "competitor_min_lt_self":
+            try:
+                Decimal(str(t.get("margin_pct", "0")))
+            except Exception:                                      # noqa: BLE001
+                raise ValueError("조건의 숫자가 비어 있거나 잘못됐어요.") from None
+        elif kind == "season":
+            if str(t.get("value", "")).lower() not in ("spring", "summer", "fall", "winter"):
+                raise ValueError("조건의 계절을 골라 주세요.")
+        elif kind != "date_range":
+            raise ValueError("모르는 조건이 들어 있어요. 다시 골라 주세요.")
+    return raw
+
+
+def check_rule(rule: "PricingRule") -> str:
+    """저장하기 전 확인 → 문제 있으면 사람이 읽는 문장, 없으면 빈 문자열."""
+    v = rule.action_value
+    if not v.is_finite():
+        return "올바른 숫자를 적어 주세요."
+    if not str(rule.name or "").strip():
+        return "규칙 이름을 적어 주세요."
+    if rule.scope_type not in SCOPES:
+        return "어떤 상품에 쓸지 골라 주세요."
+    if rule.scope_type != "all" and not str(rule.scope_value or "").strip():
+        return "어떤 상품에 쓸지 적어 주세요."
+    if rule.action_kind not in ACTIONS:
+        return "무엇을 할지 골라 주세요."
+    if rule.action_kind in ("set_margin", "landed_cost_margin") and not 0 < v < 100:
+        return "마진은 0보다 크고 100보다 작게 적어 주세요."
+    if rule.action_kind == "multiply" and not Decimal("0.1") <= v <= 10:
+        return "값을 올리거나 내리는 비율이 너무 커요."
+    if rule.action_kind == "competitor_minus_pct" and not 0 <= v < 100:
+        return "경쟁 상품보다 낮출 비율은 0~99로 적어 주세요."
+    lo, hi = rule.action_floor_krw, rule.action_ceiling_krw
+    if lo and hi and lo > hi:
+        return "가장 낮은 값이 가장 높은 값보다 커요."
+    return ""
+
+
 @dataclass
 class PricingRule:
     """단일 가격 정책 룰.
@@ -81,7 +152,6 @@ class PricingRule:
 
     def to_dict(self) -> dict:
         """직렬화 (JSON/Sheets 저장용)."""
-        import json
         return {
             "rule_id": self.rule_id,
             "name": self.name,
@@ -102,9 +172,7 @@ class PricingRule:
 
     @classmethod
     def from_dict(cls, d: dict) -> "PricingRule":
-        """역직렬화."""
-        import json
-
+        """역직렬화. 조건(`triggers`)을 읽을 수 없으면 `ValueError`."""
         def _bool(v) -> bool:
             if isinstance(v, bool):
                 return v
@@ -118,12 +186,10 @@ class PricingRule:
             except (ValueError, TypeError):
                 return None
 
-        triggers_raw = d.get("triggers", [])
-        if isinstance(triggers_raw, str):
-            try:
-                triggers_raw = json.loads(triggers_raw)
-            except Exception:
-                triggers_raw = []
+        # 시트 열 이름은 `triggers_json` — 예전엔 `triggers`만 읽어 시트에서 되읽은 규칙이 조건을 잃고 「항상 적용」이 됐다.
+        triggers_raw = d["triggers"] if "triggers" in d else d.get("triggers_json", [])
+        # 조건을 못 읽으면 빈 조건(= 항상 적용)으로 바꾸지 않고 오류를 낸다 — 그 규칙은 목록에서 「고쳐야 해요」로 보인다.
+        triggers_raw = check_triggers(triggers_raw)
 
         return cls(
             rule_id=d.get("rule_id") or str(uuid.uuid4()),
@@ -198,6 +264,12 @@ class PricingRuleStore(PersistentStore[PricingRule]):
             str(d["last_changed_count"]),
         ]
 
+    def _item_to_row(self, item: dict) -> list:
+        try:
+            return self._rule_to_row(PricingRule.from_dict(item))
+        except Exception:                                          # noqa: BLE001 — 읽을 수 없는 줄은 원문 그대로 남긴다
+            return [str(item.get(h, "")) for h in _HEADERS]
+
     def _sheets_available(self) -> bool:
         return self._open_ws() is not None
 
@@ -211,7 +283,7 @@ class PricingRuleStore(PersistentStore[PricingRule]):
             return False
         ws.clear()
         ws.append_row(_HEADERS)
-        rows = [self._rule_to_row(PricingRule.from_dict(item)) for item in items]
+        rows = [self._item_to_row(item) for item in items]
         if rows:
             if hasattr(ws, "append_rows"):
                 ws.append_rows(rows)
@@ -221,17 +293,28 @@ class PricingRuleStore(PersistentStore[PricingRule]):
         return True
 
     # ── 공개 API ──────────────────────────────────────────────────────────
+    #   고쳐 쓰기는 **원문 줄** 단위로 한다 — 읽을 수 없는 줄이 하나 있어도 저장이 막히거나 그 줄이 사라지지 않게.
 
     def list_all(self) -> List[PricingRule]:
-        """모든 룰 조회 (우선순위 오름차순)."""
-        rows = self.read_all()
+        """모든 룰 조회 (우선순위 오름차순). 읽을 수 없는 줄은 빠진다(`broken`으로 따로 본다)."""
         rules = []
-        for row in rows:
+        for row in self.read_all():
             try:
                 rules.append(self._row_to_rule(row))
-            except Exception as exc:
+            except Exception as exc:                               # noqa: BLE001
                 logger.warning("룰 파싱 실패: %s — %s", row, exc)
         return sorted(rules, key=lambda r: r.priority)
+
+    def broken(self) -> List[dict]:
+        """읽을 수 없는 규칙 `{rule_id, name, why}` — 실행되지 않는다."""
+        out = []
+        for row in self.read_all():
+            try:
+                self._row_to_rule(row)
+            except Exception as exc:                               # noqa: BLE001
+                why = str(exc) if type(exc) is ValueError else "저장된 값이 깨져 있어요."
+                out.append({"rule_id": str(row.get("rule_id") or ""), "name": str(row.get("name") or ""), "why": why})
+        return out
 
     def active_sorted(self) -> List[PricingRule]:
         """활성 룰만, 우선순위 오름차순."""
@@ -247,40 +330,39 @@ class PricingRuleStore(PersistentStore[PricingRule]):
     def create(self, rule: PricingRule) -> PricingRule:
         """룰 생성."""
         with self._LOCK:
-            rules = [PricingRule.from_dict(item) for item in self.read_all()]
-            rules.append(rule)
-            self.write_all([r.to_dict() for r in rules])
+            self.write_all(self.read_all() + [rule.to_dict()])
         return rule
 
     def update(self, rule: PricingRule) -> bool:
         """룰 업데이트 (rule_id로 행 찾아 덮어쓰기)."""
         with self._LOCK:
-            rules = [PricingRule.from_dict(item) for item in self.read_all()]
-            for i, existing in enumerate(rules):
-                if existing.rule_id == rule.rule_id:
-                    rules[i] = rule
-                    self.write_all([r.to_dict() for r in rules])
+            rows = self.read_all()
+            for i, existing in enumerate(rows):
+                if str(existing.get("rule_id")) == rule.rule_id:
+                    rows[i] = rule.to_dict()
+                    self.write_all(rows)
                     return True
         return False
 
     def delete(self, rule_id: str) -> bool:
         """룰 삭제."""
         with self._LOCK:
-            rules = [PricingRule.from_dict(item) for item in self.read_all()]
-            filtered = [r for r in rules if r.rule_id != rule_id]
-            if len(filtered) == len(rules):
+            rows = self.read_all()
+            filtered = [r for r in rows if str(r.get("rule_id")) != rule_id]
+            if len(filtered) == len(rows):
                 return False
-            self.write_all([r.to_dict() for r in filtered])
+            self.write_all(filtered)
         return True
 
     def reorder(self, ordered_ids: List[str]) -> bool:
         """priority를 ordered_ids 순서대로 재설정."""
-        all_rules = {r.rule_id: r for r in self.list_all()}
-        for idx, rule_id in enumerate(ordered_ids):
-            rule = all_rules.get(rule_id)
-            if rule:
-                rule.priority = (idx + 1) * 10
-                self.update(rule)
+        with self._LOCK:
+            rows = self.read_all()
+            rank = {rule_id: (i + 1) * 10 for i, rule_id in enumerate(ordered_ids)}
+            for row in rows:
+                if str(row.get("rule_id")) in rank:
+                    row["priority"] = rank[str(row.get("rule_id"))]
+            self.write_all(rows)
         return True
 
     def toggle(self, rule_id: str) -> Optional[bool]:

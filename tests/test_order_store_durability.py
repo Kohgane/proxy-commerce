@@ -32,8 +32,11 @@ def test_local_dev_memory_and_operator_fields(monkeypatch):
     assert storage._order_backend() is memory
     memory.upsert_rows([{'order_id':'1','marketplace':'coupang','status':'paid',
         'notes':'[소싱완료]','source_url':'https://example.com/source','landed_cost_krw':'7000','user_id':'owner'}])
-    memory.upsert_rows([{'order_id':'1','marketplace':'coupang','status':'shipped',
-        'notes':'','landed_cost_krw':'','user_id':''}])
+    update = {'order_id':'1','marketplace':'coupang','status':'shipped',
+              'notes':'','landed_cost_krw':'','user_id':''}
+    assert memory.upsert_rows([update]) == 0
+    assert memory.all_row_dicts()[0]['status'] == 'paid'
+    assert memory.upsert_rows([{**update, 'user_id':'owner'}]) == 1
     row = memory.all_row_dicts()[0]
     assert row['status'] == 'shipped' and row['notes'] == '[소싱완료]'
     assert row['source_url'] == 'https://example.com/source'

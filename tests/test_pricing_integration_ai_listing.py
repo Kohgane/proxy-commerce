@@ -4,6 +4,8 @@ from src.ai_listing.price_suggester import suggest_price
 
 
 def test_ai_listing_price_suggester_includes_breakdown(monkeypatch):
+    monkeypatch.setenv("FX_USDKRW", "1350")
+    monkeypatch.setenv("FX_JPYKRW", "9")
     monkeypatch.setenv("PRICING_DEFAULT_WEIGHT_KG", "0.5")
     analysis = {
         "category": "의류",

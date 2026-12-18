@@ -91,11 +91,17 @@ class TestPublishToMarkets:
                                          external_url="https://coupang.com/vp/products/CP-77")]
         fake_dispatcher = MagicMock()
         fake_dispatcher.return_value.dispatch.return_value = fake_result
+        monkeypatch.setenv("FX_USDKRW", "1350")
+        monkeypatch.setenv("FX_JPYKRW", "9")
         monkeypatch.setattr(
             "src.seller_console.upload_dispatcher.UploadDispatcher", fake_dispatcher
         )
         result = mp.publish_to_markets(
-            ai_listing_id="test-004c", product_data=SAMPLE_PRODUCT, markets=["coupang"],
+            # 제안·전송 전 매입가 검증을 통과하는 예시로 실제 등록 성공 분기를 시험한다.
+            ai_listing_id="test-004c",
+            product_data=dict(SAMPLE_PRODUCT, analysis={"source_price": {"amount": 5, "currency": "USD"}},
+                              market_data={"coupang": {"price_krw": 100000}}),
+            markets=["coupang"],
         )
         job = result.jobs[0]
         assert job.status == "success"

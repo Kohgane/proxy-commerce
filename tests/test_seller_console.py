@@ -189,46 +189,40 @@ class TestSellerConsoleViews:
         resp = client.get("/seller/collect")
         assert resp.status_code == 200
 
-    def test_catalog_item_sync_returns_honest_503_in_mock_mode(self, client):
-        class _Result:
-            source = "mock"
-            items = []
-
-        with patch(
-            "src.seller_console.market_status_sheets.MarketStatusSheetsAdapter.fetch_all",
-            return_value=_Result(),
-        ):
+    def test_catalog_item_sync_requires_registration(self, client):
+        # 옛 시트가 있다고 마켓 조회에 성공한 것은 아니다. 등록 번호가 없으면 404.
+        with patch("src.seller_console.views._my_listings", return_value=[]), patch(
+            "src.seller_console.listing_status.query_many"
+        ) as query:
             resp = client.post("/seller/catalog/coupang/P001/sync")
-        assert resp.status_code == 503
-        data = resp.get_json()
-        assert data["ok"] is False
+        assert resp.status_code == 404
+        assert resp.get_json()["ok"] is False
+        query.assert_not_called()
 
-    def test_catalog_item_sync_updates_item(self, client):
-        from src.seller_console.market_status import MarketStatusItem
+    @pytest.mark.parametrize("failed", [True, False])
+    def test_catalog_item_sync_updates_item(self, client, failed):
+        from src.seller_console import collect_history_store as store, listing_status as ls
+        import json
 
-        class _Result:
-            source = "sheets"
-            items = [
-                MarketStatusItem(
-                    marketplace="coupang",
-                    product_id="P001",
-                    state="active",
-                    title="테스트 상품",
-                    sku="SKU-1",
-                )
-            ]
-
-        with patch(
-            "src.seller_console.market_status_sheets.MarketStatusSheetsAdapter.fetch_all",
-            return_value=_Result(),
-        ), patch(
-            "src.seller_console.market_status_sheets.MarketStatusSheetsAdapter.upsert_item",
-            return_value=True,
-        ):
+        extra = {"uploaded": [{"market": "coupang", "product_id": "P001", "review": {"checked_at": "old"}}]}
+        record = {"id": "1", "title": "테스트 상품", "extra": extra}
+        response = {"market": "coupang", "product_id": "P001", "state": "approved", "price": 15000,
+                    "checked_at": "2026-12-17T15:00:00+00:00", "stale": failed}
+        with patch.object(store, "registered_rows", return_value=[record]), patch(
+            "src.db.market_registrations_pg.list_rows", return_value=[]
+        ), patch.object(store, "get", return_value={"extra_json": json.dumps(extra)}), patch.object(
+            store, "update", return_value=True
+        ) as save, patch.object(ls, "query_many", return_value=[response]) as query:
             resp = client.post("/seller/catalog/coupang/P001/sync")
         assert resp.status_code == 200
-        data = resp.get_json()
-        assert data["ok"] is True
+        assert resp.get_json()["ok"] is (not failed)
+        assert query.call_args.args[0][0]["force_check"]
+        if failed:
+            save.assert_not_called()
+        else:
+            review = json.loads(save.call_args.kwargs["extra_json"])["uploaded"][0]["review"]
+            assert review["price"] == 15000
+            assert review["checked_at"] == response["checked_at"]
 
     def test_catalog_unready_market_shows_honest_disabled_action(self, client):
         from src.seller_console.market_status import MarketStatusItem
@@ -538,7 +532,9 @@ class TestDashboardResilience:
 
     def test_dashboard_renders_empty_states_with_no_widgets(self, client):
         """위젯이 비어도 최근 활동/최근 상품 영역의 빈 상태가 정직하게 표시된다."""
-        with patch("src.seller_console.widgets.build_all_widgets", return_value=[]):
+        # 앞선 확장 테스트의 연결 신호는 위젯과 별개로 실행 중 영역을 표시한다.
+        with patch("src.services.ext_heartbeat.status", return_value={}), \
+             patch("src.seller_console.widgets.build_all_widgets", return_value=[]):
             resp = client.get("/seller/dashboard")
         assert resp.status_code == 200
         html = resp.get_data(as_text=True)

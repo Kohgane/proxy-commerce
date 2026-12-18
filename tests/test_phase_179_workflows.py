@@ -16,41 +16,17 @@ def client():
         yield c
 
 
-def test_pricing_apply_updates_catalog_and_returns_simulation_notice(client):
-    from src.seller_console.market_status import AllMarketStatus, MarketStatusItem
-
-    item = MarketStatusItem(
-        marketplace="coupang",
-        product_id="P-001",
-        state="active",
-        sku="SKU-001",
-        title="테스트 상품",
-        price_krw=10000,
-        last_synced_at=datetime.now(timezone.utc),
-    )
-    fetched = AllMarketStatus(summaries=[], items=[item], source="sheets")
-
-    with patch("src.seller_console.market_status_sheets.MarketStatusSheetsAdapter.fetch_all", return_value=fetched), patch(
-        "src.seller_console.market_status_sheets.MarketStatusSheetsAdapter.upsert_item", return_value=True
-    ), patch(
-        "src.seller_console.market_adapters.coupang_adapter.CoupangAdapter.update_price",
-        return_value={"updated": False, "reason": "missing_credentials"},
-    ):
-        resp = client.post(
-            "/seller/pricing/apply",
-            json={
-                "marketplace": "coupang",
-                "product_id": "P-001",
-                "sku": "SKU-001",
-                "price": 15500,
-            },
-        )
-
-    assert resp.status_code == 200
-    data = resp.get_json()
-    assert data["ok"] is True
-    assert data["new_price"] == 15500
-    assert "로컬" in data["message"]
+@pytest.mark.parametrize("fields", [{}, {"product_id": "P-001", "sku": "SKU-001"}])
+def test_calculator_cannot_change_market_or_local_price(client, fields):
+    # 계산기에 입력한 원가로는 실제 판매 상품과 계정을 확인할 수 없다.
+    with patch("src.seller_console.market_status_sheets.MarketStatusSheetsAdapter.fetch_all") as fetch, \
+         patch("src.seller_console.market_adapters.coupang_adapter.CoupangAdapter.update_price") as send, \
+         patch("src.pricing.history_store.PriceHistoryStore.append") as history:
+        resp = client.post("/seller/pricing/apply", json={"marketplace": "coupang", "price": 1, **fields})
+    assert resp.status_code == 409 and resp.get_json()["ok"] is False
+    fetch.assert_not_called()
+    send.assert_not_called()
+    history.assert_not_called()
 
 
 def test_order_status_transition_endpoint_updates_status(client):

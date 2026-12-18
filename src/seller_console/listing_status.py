@@ -262,6 +262,7 @@ def _coupang(rec: dict) -> dict:
     st["manage_label"] = "Wing 상품 수정"
     st["wing_search_url"] = COUPANG_WING_SEARCH.format(sid=sid)
     st["live_line"] = live_line(st.get("live"))
+    st["price"] = int((st.get("live") or {}).get("sale_price") or 0)      # 지금 쿠팡에 올라간 판매가(옵션 중 가장 낮은 값)
     return st
 
 
@@ -280,6 +281,7 @@ def _naver(rec: dict) -> dict:
         return out
     raw = str(((res.get("originProduct") or {}).get("statusType")) or "").strip()
     out["live_name"] = str(((res.get("originProduct") or {}).get("name")) or "")   # Y11-S: 지금 네이버에 올라간 상품명
+    out["price"] = int((res.get("originProduct") or {}).get("salePrice") or 0)      # 지금 네이버에 올라간 판매가
     state, label = NAVER_STATES.get(raw, ("unknown", raw or "확인 못 함"))
     out.update(state=state, label=label, status_raw=raw)
     ch = ch or str(((res.get("smartstoreChannelProduct") or {}).get("channelProductNo")) or "").strip()
@@ -314,7 +316,7 @@ def query(rec: dict, *, now: Optional[float] = None) -> dict:
     now = time.time() if now is None else now
     key = (rec["market"], rec["product_id"], rec.get("channel_product_no") or "")
     with _LOCK:
-        hit = _CACHE.get(key)
+        hit = None if rec.get("force_check") else _CACHE.get(key)
         if hit and now - hit[0] < CACHE_SEC:
             return dict(hit[1], cached=True)
     m = rec["market"]
@@ -350,8 +352,9 @@ def query(rec: dict, *, now: Optional[float] = None) -> dict:
                checked_at=(str(rv.get("checked_at") or "") if stale else datetime.now(timezone.utc).isoformat()),
                registered_price=_price_line(rec), list_price_line=list_price_line(rec), name_fix_line=_name_fix_line(rec),
                tone=CHIP_TONE.get(str(row.get("state") or ""), "fail"))
-    with _LOCK:
-        _CACHE[key] = (now, row)
+    if not rec.get("force_check"):
+        with _LOCK:
+            _CACHE[key] = (now, row)
     return dict(row, cached=False)
 
 
@@ -505,6 +508,8 @@ def remember(extra: dict, row: dict) -> bool:
                 not row.get("product_id") or not u.get("product_id")
                 or str(u.get("product_id")) == str(row.get("product_id"))):   # Y7-K: 같은 마켓 2건이면 번호로 짝짓기
             u["review"] = {k: row.get(k) for k in ("state", "label", "comment", "link", "status_raw", "checked_at")}
+            if row.get("price"):
+                u["review"]["price"] = row["price"]
             if row.get("product_id") and not u.get("product_id"):
                 u["product_id"] = row["product_id"]
             if row.get("channel_product_no") and not u.get("channel_product_no"):

@@ -43,7 +43,7 @@ def classify_sla(messages: list[CSMessage], now: datetime | None = None) -> dict
     overdue: list[CSMessage] = []
 
     for msg in messages:
-        if msg.status in {"resolved", "auto_handled"}:
+        if msg.done:
             continue
         deadline = _parse_dt(msg.sla_deadline)
         if deadline is None:
