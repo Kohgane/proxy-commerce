@@ -51,7 +51,7 @@ def upload(product_data: Dict[str, Any]) -> Dict[str, Any]:
 
     return run_upload(
         up,
-        prepared_input(product_data),   # F48-c 선택 · F51 SKU별 판매가 — 사전검증과 같은 반영
+        checked_sku_prices(prepared_input(product_data), "coupang"),
         required_envs=required,
         market_label=MARKET_LABEL,
     )
@@ -79,6 +79,50 @@ def with_choices(product_data: Dict[str, Any]) -> Dict[str, Any]:
     return apply_choices(pd, pd.get("coupang_attributes"), pd.get("coupang_option_pick"))
 
 
+def _manual_price(sku):
+    value = sku.get("sell_price_krw")
+    return value not in (None, "") and value != sku.get("_auto_sell_price_krw")
+
+
+def checked_sku_prices(product, market):
+    """판매 가능한 각 옵션의 실제 매입가와 전송 예정 가격을 대조한다."""
+    from decimal import Decimal, InvalidOperation
+    from ._channel_bridge import ChannelUploadError
+    from src.seller_console.upload_dispatcher import UploadDispatcher
+    from src.uploaders.coupang_options import non_option_sku
+
+    rows = [k for k in product.get("skus") or [] if isinstance(k, dict) and not non_option_sku(k)
+            and (market != "coupang" or k.get("stock") != 0)]
+    unit = 100 if market == "coupang" else 10
+    single = 0
+    if market == "smartstore":
+        from src.uploaders.naver_options import single_option_price
+        try:
+            single = single_option_price(product)
+        except (ValueError, TypeError, OverflowError):
+            raise ChannelUploadError("단일 옵션의 판매가를 확인해 주세요.", held=True) from None
+    for i, sku in enumerate(rows, 1):
+        if not sku.get("spec") and not _manual_price(sku):
+            continue
+        label = f"옵션 {i}"
+        if sku.get("price_why"):
+            raise ChannelUploadError(f"{label} 등록 보류 — {sku['price_why']}", held=True)
+        if not sku.get("spec"):
+            raise ChannelUploadError(f"{label}의 옵션 값을 확인해 주세요.", held=True)
+        try:
+            value = Decimal(str(sku.get("sell_price_krw")))
+            if not value.is_finite() or not 0 < value < 2**53 or value % (unit if _manual_price(sku) else 1):
+                raise ValueError
+        except (InvalidOperation, ValueError):
+            raise ChannelUploadError(f"{label} 판매가를 양수 {unit}원 단위로 입력해 주세요.", held=True) from None
+        payload = {**product, "price_original": sku.get("price"), "price": sku.get("price"),
+                   "currency": sku.get("currency") or product.get("currency"), "sell_price_krw": single or int(value)}
+        hold = UploadDispatcher._price_gate(payload, market)
+        if hold:
+            raise ChannelUploadError(f"{label} 등록 보류 — {hold.message}", held=True)
+    return product
+
+
 def with_sku_prices(product_data: Dict[str, Any], market: str = "coupang") -> Dict[str, Any]:
     """F51 — SKU마다 **그 SKU 원가로** 쿠팡 판매가를 낸다(`sell_price_krw`). 식은 등록과 같은 하나
     (`UploadDispatcher._landed_krw` → `calc_sell_price`). 못 내면 판매가를 비우고 사유(`price_why`)만 남긴다 —
@@ -103,6 +147,12 @@ def with_sku_prices(product_data: Dict[str, Any], market: str = "coupang") -> Di
         if not isinstance(k, dict):
             continue
         k = dict(k)
+        k.pop("price_why", None)
+        if _manual_price(k):
+            k.pop("_auto_sell_price_krw", None)
+            out.append(k)
+            continue
+        k.pop("_auto_sell_price_krw", None)
         try:
             cost = float(k.get("price"))
         except (TypeError, ValueError):
@@ -112,7 +162,7 @@ def with_sku_prices(product_data: Dict[str, Any], market: str = "coupang") -> Di
             val, why = UploadDispatcher._landed_krw(
                 {**pd, "price_original": cost, "price": cost, "currency": cur}, market)   # Y7: 네이버는 네이버 수수료로
             if val > 0:
-                k["sell_price_krw"] = int(round(val))
+                k["sell_price_krw"] = k["_auto_sell_price_krw"] = int(round(val))
             else:
                 k.pop("sell_price_krw", None)
                 k["price_why"] = why

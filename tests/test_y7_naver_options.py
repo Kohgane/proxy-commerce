@@ -149,7 +149,14 @@ def test_smartstore_channel_prices_skus_with_smartstore_fees(monkeypatch):
     monkeypatch.setattr(SU, "run_upload", lambda up, pd, **k: seen.update({"pd": pd}) or {"product_id": "1"})
     monkeypatch.setenv("NAVER_COMMERCE_CLIENT_ID", "id")               # Y15 P0-3: 접미 없는 계정 = 커머스 이름
     monkeypatch.setenv("NAVER_COMMERCE_CLIENT_SECRET", "sec")
-    SU.upload(_pleats())
+    from decimal import Decimal
+    monkeypatch.setenv("MARKET_COMMISSION_PCT_SMARTSTORE", "6")
+    monkeypatch.setattr("src.price.sell_fx_rates", lambda: (
+        {"CNYKRW": Decimal(100), "JPYKRW": Decimal(9)}, {"CNY": {"source": "live"}, "JPY": {"source": "live"}}))
+    product = _pleats()
+    for sku in product["skus"]:
+        sku["_auto_sell_price_krw"] = sku["sell_price_krw"]  # 다른 마켓에서 자동으로 계산한 값
+    SU.upload(product)
     assert markets and set(markets) == {"smartstore"}
     assert all(k["sell_price_krw"] == 50000 for k in seen["pd"]["skus"])
 

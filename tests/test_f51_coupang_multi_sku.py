@@ -241,7 +241,9 @@ def wired(monkeypatch, ko):
     return posts
 
 
-def test_registration_sends_one_item_per_sku(wired):
+def test_registration_sends_one_item_per_sku(wired, monkeypatch):
+    # 250원/CNY를 적용하는 이 테스트에서는 100원 올림과 품목 구성을 독립적으로 검증한다.
+    monkeypatch.setattr("src.seller_console.upload_dispatcher.UploadDispatcher._price_gate", lambda *a: None)
     from src.channel_sync import coupang_uploader as bridge
     skus = _skus(price_fn=None)
     skus[0]["stock"] = 0
@@ -258,6 +260,19 @@ def test_registration_sends_one_item_per_sku(wired):
     assert {i["salePrice"] for i in items} == {7500, 8800}                # 29.9×250=7475→7500
     assert len({json.dumps(i["attributes"], ensure_ascii=False) for i in items}) == 9
     assert all(len(i["attributes"]) <= O.MAX_ATTRIBUTES for i in items)
+
+
+def test_manual_prices_reach_coupang_items_unchanged(wired, monkeypatch):
+    from decimal import Decimal
+    from src.channel_sync import coupang_uploader as bridge
+
+    monkeypatch.setattr("src.price.sell_fx_rates", lambda: (
+        {"CNYKRW": Decimal(185), "JPYKRW": Decimal(9)}, {"CNY": {"source": "live"}, "JPY": {"source": "live"}}))
+    skus = _skus(price_fn=lambda cost: 45000 if cost > 30 else 40000)
+    bridge.upload({**_product(skus), "sell_price_krw": 49000})
+    [payload] = wired
+    expected = {k["sku_id"]: k["sell_price_krw"] for k in skus if k["stock"] != 0}
+    assert {i["externalVendorSku"]: i["salePrice"] for i in payload["items"]} == expected
 
 
 def test_prevalidate_says_it_will_register_per_sku(wired):
