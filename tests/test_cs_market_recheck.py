@@ -114,6 +114,7 @@ def test_truncated_snapshot_cannot_mark_other_questions():
     with patch("src.cs_bot.channels.naver_qa._uploaders", return_value={"chezgoga": up}):
         adapter.poll()
     assert not adapter.complete_since("chezgoga")
+    assert "일부 문의" in adapter.last_error
 
 
 def test_market_confirmation_is_not_a_send_and_stale_tabs_cannot_send(tmp_path):

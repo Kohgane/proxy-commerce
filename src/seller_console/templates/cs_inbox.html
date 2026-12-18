@@ -33,6 +33,15 @@
       <div class="col-6 col-md-3"><div class="text-muted small">평균 응답</div><div class="fs-5 fw-bold">{{ (stats.avg_response_minutes|string ~ '분') if stats.responded else '—' }}</div></div>
       <div class="col-6 col-md-3"><div class="text-muted small">응답률</div><div class="fs-5 fw-bold">{{ (stats.response_rate|string ~ '%') if stats.new_24h else '—' }}</div></div>
     </div>
+    {% if market_poll %}
+    <div class="d-flex flex-wrap gap-2 align-items-center border-top mt-3 pt-3 small" role="status">
+      <strong>마켓 문의</strong>
+      <span class="text-muted">{{ market_poll.label }}</span>
+      {% for detail in market_poll.details %}
+      <span class="pc-badge {{ 'pc-badge-on' if detail.state == 'ok' else 'pc-badge-danger' if detail.state == 'error' else 'pc-badge-muted' }}">{{ detail.label }}</span>
+      {% endfor %}
+    </div>
+    {% endif %}
   </div>
 </div>
 

@@ -55,6 +55,8 @@ class NaverQAAdapter(InboundChannelAdapter):
         for st, up in _uploaders().items():
             try:
                 out.extend(self._fetch(st, up))
+                if not self.complete_since(st):
+                    errors.append("일부 문의만 조회했습니다. 판매자센터에서 나머지를 확인하세요.")
             except Exception as exc:                             # 한 스토어가 막혀도 다른 스토어는 본다
                 logger.warning("naver_qa %s 조회 실패: %s", st, exc)
                 errors.append(f"{store_label(st)}: {exc if isinstance(exc, RuntimeError) else '연결하지 못했어요'}")

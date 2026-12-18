@@ -79,6 +79,8 @@ class CoupangQAAdapter(InboundChannelAdapter):
         for acct in ready_accounts():
             try:
                 out.extend(self._fetch(acct))
+                if not self.complete_since(acct):
+                    errors.append("일부 문의만 조회했습니다. 판매자센터에서 나머지를 확인하세요.")
             except Exception as exc:                             # 한 계정이 막혀도 다른 계정은 본다
                 logger.warning("coupang_qa %s 조회 실패: %s", acct, exc)
                 errors.append(f"{_label(acct)}: {exc if isinstance(exc, RuntimeError) else '연결하지 못했어요'}")
