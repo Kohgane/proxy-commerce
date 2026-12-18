@@ -1,67 +1,19 @@
+"""11번가 문의 — 자동으로 가져오거나 답하는 길이 **아직 없다.**
+
+예전 코드의 주소는 공식 문서에서 확인되지 않았다. 확인되지 않은 주소로 부르지 않고, 없다고 말한다."""
 from __future__ import annotations
-import logging
-import os
-from datetime import datetime, timezone
 from .base import InboundChannelAdapter, InboundMessage
 
-logger = logging.getLogger(__name__)
 
 class ElevenQAAdapter(InboundChannelAdapter):
     name = "eleven_qa"
+    last_error = "11번가 문의: 여기서는 아직 가져오거나 답할 수 없어요. 셀러오피스에서 답변해 주세요"
 
     def is_active(self) -> bool:
-        return bool(os.getenv("ELEVEN_API_KEY") or os.getenv("ELEVEN_OPENAPIKEY"))
+        return False
 
     def poll(self, since: str | None = None) -> list[InboundMessage]:
-        if not self.is_active():
-            return []
-        try:
-            return self._fetch_qna(since)
-        except Exception as exc:
-            logger.warning("eleven_qa 폴링 실패: %s", exc)
-            return []
+        return []
 
-    def _fetch_qna(self, since: str | None) -> list[InboundMessage]:
-        import requests
-        api_key = os.getenv("ELEVEN_API_KEY") or os.getenv("ELEVEN_OPENAPIKEY", "")
-        url = "https://api.11st.co.kr/rest/productservice/qa/unAnswered"
-        params = {"key": api_key, "pageNum": 1, "pageSize": 50}
-        resp = requests.get(url, params=params, timeout=10)
-        if not resp.ok:
-            logger.warning("eleven_qa API 실패 %s", resp.status_code)
-            return []
-        data = resp.json()
-        items = data.get("ProductQnAList", {}).get("ProductQnA", [])
-        if isinstance(items, dict):
-            items = [items]
-        messages: list[InboundMessage] = []
-        for item in items:
-            messages.append(InboundMessage(
-                raw_id=str(item.get("qnaSeq", "")),
-                customer_id=str(item.get("memberId") or item.get("memberID") or "고객님"),
-                customer_name=str(item.get("memberNickname") or item.get("memberId") or "고객님"),
-                body=str(item.get("question", "")),
-                received_at=str(item.get("regDt") or datetime.now(timezone.utc).isoformat()),
-                metadata={"product_id": str(item.get("prdNo", "")), "qna_seq": str(item.get("qnaSeq", ""))},
-            ))
-        return messages
-
-    def send_reply(self, customer_id: str, message: str, *, ref: str = "") -> bool:
-        if not self.is_active():
-            return False
-        try:
-            import requests
-            api_key = os.getenv("ELEVEN_API_KEY") or os.getenv("ELEVEN_OPENAPIKEY", "")
-            if not ref:
-                return False
-            url = f"https://api.11st.co.kr/rest/productservice/qa/{ref}/answer"
-            resp = requests.post(
-                url,
-                params={"key": api_key},
-                json={"answer": message},
-                timeout=8,
-            )
-            return resp.ok
-        except Exception as exc:
-            logger.warning("eleven_qa 답변 발송 실패: %s", exc)
-            return False
+    def send_reply(self, customer_id: str, message: str, *, ref: str = "", account: str = "") -> bool:
+        return False

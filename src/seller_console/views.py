@@ -3468,6 +3468,14 @@ _RELEASE_AFTER = {"seller_console.collect_upload", "seller_console.collect_naver
 
 
 @bp.after_request
+def _seller_worker_scope(resp):
+    if request.endpoint == "seller_console.static" and request.view_args.get("filename") == "sw.js":
+        resp.headers["Service-Worker-Allowed"] = "/seller/"
+        resp.headers["Cache-Control"] = "no-cache"
+    return resp
+
+
+@bp.after_request
 def _release_after_heavy(resp):
     if request.endpoint in _RELEASE_AFTER:
         from src.utils import rss as _rss_rel
@@ -11493,6 +11501,8 @@ def cs_inbox():
     if not _cs_role_allowed():
         abort(403)
     from src.cs_bot.faq_store import FAQStore
+    from src.cs_bot.channels import CHANNEL_LABELS, market_screen
+    from src.cs_bot.inbox_store import STATUS_LABELS
     from src.cs_bot.inbox_store import InboxStore
     from src.cs_bot.replier import suggest_reply_details
 
@@ -11524,7 +11534,8 @@ def cs_inbox():
     stats = store.stats_24h()
     return render_template(
         "cs_inbox.html",
-        page="cs_bot",
+        page="cs_bot", channel_labels=CHANNEL_LABELS, status_labels=STATUS_LABELS,
+        market_link=market_screen(selected.channel) if selected else {},
         messages=messages,
         selected=selected,
         identity=identity,
@@ -11602,57 +11613,46 @@ def cs_inbox_respond():
     if not _cs_role_allowed():
         abort(403)
     from src.cs_bot.inbox_store import InboxStore
-    from src.cs_bot.multi_channel_send import Customer, send_to_channels
+    from flask import flash
+    from src.cs_bot.channels import deliver
     from src.cs_bot.quality_logger import log_reply_quality
-    from src.cs_bot.inbound_telegram import _send_customer_reply
 
     message_id = (request.form.get("message_id") or "").strip()
     action = (request.form.get("action") or "").strip()
-    final_reply = (request.form.get("final_reply") or "").strip()
-    multi_channels = request.form.getlist("channels")
-    if not message_id:
-        return redirect("/seller/cs/inbox")
     store = InboxStore()
-    row = store.get(message_id)
+    row = store.get(message_id) if message_id else None
     if not row:
-        return redirect("/seller/cs/inbox")
-
+        flash("문의를 찾지 못했어요.", "warning")
+        return redirect(url_for("seller_console.cs_inbox"))
+    back = url_for("seller_console.cs_inbox", msg=message_id)
+    if row.done:
+        flash("이미 처리한 문의라 다시 보내지 않았어요.", "warning")
+        return redirect(back)
+    if action not in {"hold", "resolve", "send"}:
+        flash("문의가 들어온 채널로만 답변할 수 있어요.", "warning")
+        return redirect(back)
+    reply = (request.form.get("final_reply") or "").strip()
     if action == "send":
-        reply = final_reply or row.suggested_reply
-        row.final_reply = reply
-        row.status = "resolved"
-        row.responded_at = datetime.now(timezone.utc).isoformat()
-        if row.channel == "telegram":
-            _send_customer_reply(row.customer_id, reply)
-    elif action == "hold":
-        row.status = "in_progress"
-        row.final_reply = final_reply or row.final_reply
-    elif action == "resolve":
-        row.status = "resolved"
-        row.final_reply = final_reply or row.final_reply
-        row.responded_at = datetime.now(timezone.utc).isoformat()
-    elif action == "multi_send":
-        reply = final_reply or row.suggested_reply
-        identity = _infer_customer_identity(row)
-        customer = Customer(
-            customer_id=row.customer_id,
-            customer_name=row.customer_name,
-            language=row.language or "ko",
-            email=identity.get("email", ""),
-            phone=identity.get("phone", ""),
-            telegram_chat_id=row.customer_id if row.channel == "telegram" else "",
-        )
-        result = send_to_channels(customer, reply, multi_channels)
-        if any(result.values()):
-            row.status = "resolved"
-            row.final_reply = reply
+        if not reply:
+            flash("답변을 입력해 주세요.", "warning")
+            return redirect(back)
+        try:
+            sent, reason = deliver(row, reply)
+        except Exception:
+            sent, reason = False, "발송 결과를 확인하지 못했어요. 다시 보내기 전에 해당 채널을 확인해 주세요."
+        row.status = "sent" if sent else "in_progress"
+        if sent:
             row.responded_at = datetime.now(timezone.utc).isoformat()
+        else:
+            flash(reason, "warning")
+    else:
+        row.status = "closed" if action == "resolve" else "in_progress"
+    row.final_reply = reply
     store.upsert(row)
-    if action in {"send", "resolve", "multi_send"}:
-        final_text = row.final_reply or final_reply or row.suggested_reply
-        accepted = bool(row.suggested_reply and _text_similarity(final_text, row.suggested_reply) >= 0.95)
-        log_reply_quality(row, row.suggested_reply, final_text, accepted)
-    return redirect(f"/seller/cs/inbox?msg={row.message_id}")
+    if row.status == "sent":
+        accepted = bool(row.suggested_reply and _text_similarity(reply, row.suggested_reply) >= 0.95)
+        log_reply_quality(row, row.suggested_reply, reply, accepted)
+    return redirect(back)
 
 
 @bp.route("/cs/quality", methods=["GET", "POST"])
@@ -11779,13 +11779,13 @@ def cs_stats():
         ch = row.channel or "unknown"
         by_channel.setdefault(ch, {"total": 0, "resolved": 0})
         by_channel[ch]["total"] += 1
-        if row.status in {"resolved", "auto_handled"}:
+        if row.done:
             by_channel[ch]["resolved"] += 1
         # 카테고리
         cat = row.category or "general"
         by_category.setdefault(cat, {"total": 0, "resolved": 0})
         by_category[cat]["total"] += 1
-        if row.status in {"resolved", "auto_handled"}:
+        if row.done:
             by_category[cat]["resolved"] += 1
         # 언어
         lang = row.language or "ko"

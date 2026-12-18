@@ -32,6 +32,7 @@ def test_cs_mobile_sw_200(tmp_path, monkeypatch):
     app.config["TESTING"] = True
     with app.test_client() as client:
         resp = client.get("/seller/static/sw.js")
+        assert resp.headers["Service-Worker-Allowed"] == "/seller/"
         assert resp.status_code == 200
 
 

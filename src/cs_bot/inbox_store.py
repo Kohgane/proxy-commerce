@@ -1,8 +1,10 @@
 from __future__ import annotations
 
+import hashlib
 import json
 import logging
 import os
+import re
 import threading
 import uuid
 from dataclasses import asdict, dataclass
@@ -33,6 +35,33 @@ _HEADERS = [
     "responded_at",
 ]
 
+# 문의 상태 — **실제로 나간 답변**과 「보내지 않고 닫은 것」을 섞지 않는다.
+#   resolved는 예전 기록이다: 그때는 보내지 않고도 이 값이 적혀서 「보냄」으로 세지 않는다.
+STATUS_LABELS = {
+    "open": "답변 대기",
+    "in_progress": "보류",
+    "sent": "답변 보냄",
+    "auto_handled": "자동 답변 보냄",
+    "closed": "보내지 않고 처리함",
+    "elsewhere": "마켓에서 처리됨",
+    "resolved": "처리함(예전 기록)",
+}
+SENT_STATUSES = frozenset({"sent", "auto_handled"})
+DONE_STATUSES = SENT_STATUSES | {"closed", "elsewhere", "resolved"}
+
+_STATE_PREFIX = "cs:msg:"
+_IMPORTED_KEY = "cs:imported"
+
+
+def make_message_id(channel: str, account: str, raw_id: str) -> str:
+    """채널·계정·문의 번호로 고정한 번호 — 같은 문의를 몇 번 가져와도 한 줄이다."""
+    rid = str(raw_id or "").strip()
+    if not rid:
+        return f"msg_{uuid.uuid4().hex[:12]}"
+    if not re.fullmatch(r"[A-Za-z0-9_-]{1,64}", rid):            # 메일 번호(<...@...>)처럼 주소에 못 쓰는 값
+        rid = hashlib.sha1(rid.encode("utf-8")).hexdigest()[:20]
+    return f"{channel}:{account}:{rid}"
+
 
 @dataclass
 class CSMessage:
@@ -53,12 +82,27 @@ class CSMessage:
     sla_deadline: str = ""
     received_at: str = ""
     responded_at: str = ""
+    raw_id: str = ""          # 마켓의 문의 번호 — 답변을 보낼 때 필요하다
+    account: str = ""         # 어느 계정으로 들어왔나(gogane·chezgoga …)
+    product_name: str = ""
+    send_error: str = ""      # 마지막 전송 실패 사유(성공하면 비운다)
+
+    @property
+    def status_label(self) -> str:
+        return STATUS_LABELS.get(self.status, "답변 대기")
+
+    @property
+    def done(self) -> bool:
+        return self.status in DONE_STATUSES
 
     def to_dict(self) -> dict:
         return asdict(self)
 
     @classmethod
     def from_dict(cls, payload: dict) -> "CSMessage":
+        # 시트에는 옛 칸만 있다 — 번호에 담긴 계정·문의 번호를 되살린다.
+        parts = str(payload.get("message_id") or "").split(":")
+        _acct, _raw = (parts[1], parts[2]) if len(parts) == 3 else ("", "")
         return cls(
             message_id=str(payload.get("message_id") or ""),
             channel=str(payload.get("channel") or "telegram"),
@@ -77,6 +121,10 @@ class CSMessage:
             sla_deadline=str(payload.get("sla_deadline") or ""),
             received_at=str(payload.get("received_at") or ""),
             responded_at=str(payload.get("responded_at") or ""),
+            raw_id=str(payload.get("raw_id") or _raw),
+            account=str(payload.get("account") or _acct),
+            product_name=str(payload.get("product_name") or ""),
+            send_error=str(payload.get("send_error") or ""),
         )
 
 
@@ -225,7 +273,7 @@ class InboxStore:
         if not msg:
             return False
         msg.final_reply = final_reply
-        msg.status = "resolved"
+        msg.status = "sent"
         msg.responded_at = _now_iso()
         return self.upsert(msg).message_id == message_id
 
@@ -236,24 +284,24 @@ class InboxStore:
         recent = [x for x in rows if _parse_dt(x.received_at) and _parse_dt(x.received_at) >= since]
 
         total = len(recent)
-        unresolved = [x for x in recent if not x.responded_at and x.status not in {"resolved", "auto_handled"}]
-        resolved = [x for x in recent if x.responded_at or x.status in {"resolved", "auto_handled"}]
+        waiting = [x for x in rows if not x.done]               # 하루가 지나도 답을 기다리는 문의는 계속 센다
+        sent = [x for x in recent if x.status in SENT_STATUSES]
 
         response_minutes: list[float] = []
-        for row in recent:
+        for row in sent:
             recv = _parse_dt(row.received_at)
             resp = _parse_dt(row.responded_at)
             if recv and resp and resp >= recv:
                 response_minutes.append((resp - recv).total_seconds() / 60)
 
         avg_minutes = sum(response_minutes) / len(response_minutes) if response_minutes else 0.0
-        response_rate = (len(resolved) / total * 100) if total else 0.0
+        response_rate = (len(sent) / total * 100) if total else 0.0
 
         return {
             "new_24h": total,
-            "unanswered": len(unresolved),
-            "urgent_unanswered": len([x for x in unresolved if x.priority >= 2]),
-            "responded": len(resolved),
+            "unanswered": len(waiting),
+            "urgent_unanswered": len([x for x in waiting if x.priority >= 2]),
+            "responded": len(sent),
             "response_rate": round(response_rate, 1),
             "avg_response_minutes": round(avg_minutes, 1),
         }

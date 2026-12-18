@@ -29,6 +29,7 @@ class EmailImapAdapter(InboundChannelAdapter):
         passwd = os.getenv("CS_EMAIL_IMAP_PASS", "")
         folder = os.getenv("CS_EMAIL_IMAP_FOLDER", "INBOX")
         messages: list[InboundMessage] = []
+        self.last_error = ""
         try:
             conn = imaplib.IMAP4_SSL(host, port)
             conn.login(user, passwd)
@@ -46,7 +47,7 @@ class EmailImapAdapter(InboundChannelAdapter):
             ids = data[0].split() if data and data[0] else []
             for uid in ids[:50]:  # max 50 per poll
                 try:
-                    _, msg_data = conn.fetch(uid, "(RFC822)")
+                    _, msg_data = conn.fetch(uid, "(BODY.PEEK[])")
                     if not msg_data or not msg_data[0]:
                         continue
                     raw = msg_data[0][1]
@@ -75,10 +76,13 @@ class EmailImapAdapter(InboundChannelAdapter):
             conn.logout()
         except Exception as exc:
             logger.warning("email_imap 폴링 실패: %s", exc)
+            self.last_error = "문의 메일함에 들어가지 못했어요"
         return messages
 
-    def send_reply(self, customer_id: str, message: str, *, ref: str = "") -> bool:
+    def send_reply(self, customer_id: str, message: str, *, ref: str = "", account: str = "") -> bool:
+        self.last_error = "메일이 나가지 않았어요. 메일 연결을 확인해 주세요"
         if not self.is_active():
+            self.last_error = "문의 메일함이 연결돼 있지 않아요"
             return False
         # Try Resend first
         resend_key = os.getenv("RESEND_API_KEY", "")
@@ -89,7 +93,7 @@ class EmailImapAdapter(InboundChannelAdapter):
                 resp = requests.post(
                     "https://api.resend.com/emails",
                     headers={"Authorization": f"Bearer {resend_key}", "Content-Type": "application/json"},
-                    json={"from": from_email, "to": [customer_id], "subject": "CS 답변", "text": message},
+                    json={"from": from_email, "to": [customer_id], "subject": "문의하신 내용에 답변드립니다", "text": message},
                     timeout=8,
                 )
                 try:                                             # 감독 12-08 밤 17: 발송 결과 한 줄(받는 곳 가림)
@@ -114,7 +118,7 @@ class EmailImapAdapter(InboundChannelAdapter):
             msg = MIMEText(message, "plain", "utf-8")
             msg["From"] = from_email
             msg["To"] = customer_id
-            msg["Subject"] = "CS 답변"
+            msg["Subject"] = "문의하신 내용에 답변드립니다"
             with smtplib.SMTP(smtp_host, smtp_port, timeout=10) as server:
                 server.starttls()
                 server.login(smtp_user, smtp_pass)
