@@ -206,7 +206,7 @@
     {% for m in market_statuses %}
     {% set _g = (guide_map or {}).get(m.market) %}
     <form class="market-connect-form mc-drawer-form" data-market="{{ m.market }}" autocomplete="off" style="display:none;">
-      <div class="small text-muted mb-2">① 키 발급받기 · ② 아래에 붙여넣기 · ③ 인증하기. <em>모두 이 화면에서 진행돼요.</em></div>
+      <div class="small text-muted mb-2">① 키 발급 방법 확인 · ② 발급받은 키 붙여넣기 · ③ 인증하기. <em>발급 페이지는 새 탭에서 열립니다.</em></div>
       {% if _g and _g.official_url %}
       <a href="{{ _g.official_url }}" target="_blank" rel="noopener noreferrer" class="btn btn-ghost btn-sm w-100 mb-3">
         <i class="bi bi-box-arrow-up-right"></i> {{ _g.official_label or '발급 페이지 열기' }}</a>

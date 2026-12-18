@@ -49,7 +49,8 @@ def test_fab_on_off_toggle():
 def test_my_sources_in_sidebar(client):
     html = client.get("/seller/dashboard").get_data(as_text=True)
     assert "/seller/sourcing#registryDomainInput" in html
-    assert "소싱처 등록(My Sources)" in html
+    link = html.split('href="/seller/sourcing#registryDomainInput"', 1)[1].split("</a>", 1)[0]
+    assert "<span>소싱처 등록</span>" in link
     assert client.get("/seller/sourcing/my-sources").status_code in (301, 302)
 
 

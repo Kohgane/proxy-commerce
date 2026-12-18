@@ -3022,7 +3022,7 @@ a.hb-tile:hover { border-color: var(--teal); }
 
 /* fin:ordersui */
 .od-page .od-tools { display:flex; align-items:center; gap:.25rem; white-space:nowrap; }
-.od-page .od-menu { background:var(--paper); color:var(--ink); padding:1rem; border:1px solid var(--line); border-radius:var(--r); box-shadow:var(--shadow); }
+.od-page .od-menu { background:var(--paper); color:var(--ink); padding:1rem; border:1px solid var(--line); border-radius:var(--radius-lg); box-shadow:var(--shadow); }
 .od-page .od-menu:popover-open { display:grid; text-align:center; gap:.25rem; }
 .od-page .od-menu .btn { min-height:2.75rem; }
 .od-ledger .console-kpi-card { padding:var(--space-4); height:100%; }

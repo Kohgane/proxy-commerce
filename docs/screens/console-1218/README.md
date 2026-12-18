@@ -30,3 +30,15 @@
 |---|---|---|---|---|
 | 주문 | [기본](after/pc-seller_orders.png) | [보류](holds/pc-seller_orders.png) | [기본](after/m-seller_orders.png) | [보류](holds/m-seller_orders.png) |
 | 정산 | [기본](after/pc-seller_settlement.png) | [보류](holds/pc-seller_settlement.png) | [기본](after/m-seller_settlement.png) | [보류](holds/m-seller_settlement.png) |
+
+## CI 수정 후 재확인
+
+예시 데이터로 화면 5곳을 PC와 휴대폰에서 다시 확인했습니다. 열 곳 모두 HTTP 200으로 열렸고 가로 넘침과 자바스크립트 오류는 없었습니다. 주문 화면에는 보류 상태 예시가 포함됩니다.
+
+| 화면 | PC 이전 | PC 변경 | 휴대폰 이전 | 휴대폰 변경 |
+|---|---|---|---|---|
+| 대시보드 | [이전](after/pc-seller_dashboard.png) | [변경](ci/pc-seller_dashboard.png) | [이전](after/m-seller_dashboard.png) | [변경](ci/m-seller_dashboard.png) |
+| 주문 | [이전](after/pc-seller_orders.png) | [변경](ci/pc-seller_orders.png) | [이전](after/m-seller_orders.png) | [변경](ci/m-seller_orders.png) |
+| 마켓 연결 | [이전](ci/before-pc-seller_markets_connect.png) | [변경](ci/pc-seller_markets_connect.png) | [이전](ci/before-m-seller_markets_connect.png) | [변경](ci/m-seller_markets_connect.png) |
+| 소싱 검수 | [이전](ci/before-pc-seller_sourcing_register_pipe.png) | [변경](ci/pc-seller_sourcing_register_pipe.png) | [이전](ci/before-m-seller_sourcing_register_pipe.png) | [변경](ci/m-seller_sourcing_register_pipe.png) |
+| 문의 | [이전](after/pc-seller_cs_inbox.png) | [변경](ci/pc-seller_cs_inbox.png) | [이전](after/m-seller_cs_inbox.png) | [변경](ci/m-seller_cs_inbox.png) |

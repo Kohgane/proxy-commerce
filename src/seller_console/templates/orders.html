@@ -161,7 +161,7 @@
             <td class="cardcell-title">
               <span class="pc-badge pc-badge-muted">{{ _mp_label.get(o.marketplace, o.marketplace) }}</span>
               <small class="font-monospace">{{ o.order_id }}</small>
-              <small class="d-block text-muted">{{ o.placed_at|kst }}</small>
+              <small class="d-block text-muted"><span class="visually-hidden">주문일시 </span>{{ o.placed_at|kst }}</small>
             </td>
             <td data-label="상품">
               {% if o["items"] %}
@@ -171,7 +171,7 @@
             </td>
             {% if o.sync_hold %}
             <td class="text-end" data-label="금액">—</td>
-            <td data-label="상태"><span class="pc-badge pc-badge-warning">{{ o.sync_hold }}</span></td>
+            <td data-label="상태"><span class="pc-badge pc-badge-caution">{{ o.sync_hold }}</span></td>
             <td data-label="운송장">전송 보류</td>
             <td class="cardcell-actions"><small>마켓에서 확인 후 다시 동기화하세요.</small></td>
             {% else %}

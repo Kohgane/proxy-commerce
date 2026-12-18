@@ -122,7 +122,7 @@
       <a class="console-nav-link" href="/seller/extension/download" id="kgpExtDlLink">
         <i class="bi bi-download"></i><span>고가수집기 새 버전 받기</span>
       </a>
-      <div class="kgp-extdl-ver"><span class="pc-badge pc-badge-off" id="kgpExtDlBadge"></span></div>
+      <div><span class="pc-badge pc-badge-off" id="kgpExtDlBadge"></span></div>
       <div class="kgp-extdl-help d-none" id="kgpExtDlHelp">
         <ol class="mb-1">
           <li>받은 zip <strong>압축 풀기</strong></li>
@@ -229,7 +229,7 @@
         {# v18 PART A: 운영 방식(수입형/수출형) 표시 + 전환(설정에서 언제든) #}
         {% if lane %}
         <a href="/lane" class="btn btn-sm btn-ghost console-lane-switch" title="판매 방식 바꾸기" data-role="lane-switch">
-          <span class="console-lane-k">판매 방식</span> {{ lane.name_ko or lane.title_ko }} ▾
+          판매 방식 {{ lane.name_ko or lane.title_ko }} ▾
         </a>
         {% endif %}
         {% if _user_id %}
@@ -245,7 +245,7 @@
               <a href="/i18n/set?lang=en&next={{ request.full_path|urlencode }}" class="kgp-sheet-lang-pill {{ 'active' if current_lang == 'en' else '' }}">EN</a>
             </div></li>
             <li><hr class="dropdown-divider"></li>
-            <li><a class="dropdown-item" href="/seller/me"><i class="bi bi-person-circle"></i> 내 정보</a></li>
+            <li><a class="dropdown-item" href="/seller/me"><i class="bi bi-person-circle"></i> 내 프로필</a></li>
             <li><a class="dropdown-item" href="/seller/me/notifications"><i class="bi bi-bell"></i> 알림 설정</a></li>
             <li><a class="dropdown-item" href="/seller/me/tokens"><i class="bi bi-fingerprint"></i> 패스키</a></li>
             <li><hr class="dropdown-divider"></li>

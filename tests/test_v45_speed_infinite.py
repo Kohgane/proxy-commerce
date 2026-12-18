@@ -6,6 +6,7 @@
 from __future__ import annotations
 
 import os
+import re
 from pathlib import Path
 
 import pytest
@@ -29,8 +30,21 @@ def test_no_full_5000_load():
     assert "all_items[:_FASTSCROLL_MAX]" not in VIEWS
     assert "items[:_FASTSCROLL_MAX]" not in VIEWS
     # 공통 창(offset~per_page)
-    assert "all_items[offset:offset + per_page]" in VIEWS
     assert "all_rows[offset:offset + per_page]" in VIEWS
+
+
+def test_catalog_pages_after_grouping_by_product(client, monkeypatch):
+    from src.seller_console import views
+    rows = [dict(group=i, item_id=i, title=f"item{i:03}", thumb="", at="", price=0,
+                 checked_at="", can_check=False, origin="ledger", store_name=store)
+            for i in reversed(range(65)) for store in ("store-A", "store-B")]
+    monkeypatch.setattr(views, "_my_listings", lambda: rows)
+    for offset, size, end in ((0, 50, 50), (50, 50, 65), (20, 20, 40), (65, 20, 65)):
+        response = client.get(f"/seller/catalog?sort=title_asc&fmt=rows&offset={offset}&per_page={size}")
+        assert response.status_code == 200
+        body = response.get_data(as_text=True)
+        assert re.findall(r'data-fs-key="([^"]+)"', body) == [f"item{i:03}" for i in range(offset, end)]
+        assert body.count("store-A") == body.count("store-B") == end - offset
 
 
 def test_bucket_helper():
