@@ -1215,7 +1215,7 @@ def price_parts_for(pd: Dict[str, Any], market: str) -> Dict[str, Any]:
             return {"line": "원가를 읽지 못해 판매가 구성을 낼 수 없어요"}
     cost, cur = min(costs)
     rates, info = sell_fx_rates()
-    parts = sell_price_parts(cost, cur, str(market).split(":")[0], target_margin_pct(pd), fx_rates=rates,
+    parts = sell_price_parts(cost, cur, str(market).split(":")[0], target_margin_pct(pd), fx_rates=rates, registration=True,
                              shipping_fee=UploadDispatcher._engine_shipping_fee({**pd, "price_original": cost, "currency": cur}))
     fx = info.get(cur) or {}
     parts["fx_label"] = str(fx.get("label") or "")
@@ -1228,7 +1228,8 @@ def price_snapshot(pd: Dict[str, Any], market: str) -> Dict[str, Any]:
     """M8-8 — 등록 기록에 남길 판매가 재료 한 벌(작게)."""
     p = price_parts_for(pd, market)
     from datetime import datetime as _dt, timezone as _tz
-    return {k: p.get(k) for k in ("sell_krw", "margin_pct", "commission_pct", "fx", "fx_label", "fx_updated_at",
+    return {k: p.get(k) for k in ("sell_krw", "margin_pct", "commission_pct", "card_pct", "ad_budget_pct",
+                                  "total_fee_pct", "fx", "fx_label", "fx_updated_at",
                                   "cost_krw", "landed_krw", "domestic_krw", "shipping_krw", "line")} | {
         "at": _dt.now(_tz.utc).isoformat()}
 
@@ -2373,7 +2374,7 @@ class UploadDispatcher:
             # F51-b 6: 드로어 미리보기와 **같은 환율**(실시간 우선) — 무엇을 썼는지는 `sell_fx_rates` info.
             val = calc_sell_price(buy_price=cost, buy_currency=cur,
                                   market=market or reference_market(),
-                                  margin_pct=margin, fx_rates=sell_fx_rates()[0],
+                                  margin_pct=margin, fx_rates=sell_fx_rates()[0], registration=True,
                                   shipping_fee=UploadDispatcher._engine_shipping_fee(product_data))
             return float(val), ""
         except Exception as exc:
@@ -2496,6 +2497,7 @@ class UploadDispatcher:
                     buy_currency=currency,
                     market=market or reference_market(),
                     margin_pct=margin_pct,
+                    registration=True,
                     fx_rates=fx_rates,
                     shipping_fee=UploadDispatcher._engine_shipping_fee(pd),
                 )
