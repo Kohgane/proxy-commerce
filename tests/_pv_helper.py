@@ -27,3 +27,12 @@ def prevalidate(client, body: dict, timeout: float = 90.0) -> dict:
             j["job_id"] = d["job_id"]
             return j
         time.sleep(0.4)                                           # 분당 150회 — 테스트 앱 한도(200) 아래
+
+
+def fixed_option_rates(monkeypatch):
+    """옵션 사전검증에서 실제 마켓 대신 검증 가능한 고정 환율·수수료 사용."""
+    from decimal import Decimal
+    monkeypatch.setenv("MARKET_COMMISSION_PCT_SMARTSTORE", "6")
+    monkeypatch.setattr("src.price.sell_fx_rates", lambda: (
+        {"CNYKRW": Decimal(185), "JPYKRW": Decimal(9), "USDKRW": Decimal(1350)},
+        {cur: {"source": "live"} for cur in ("CNY", "JPY", "USD")}))

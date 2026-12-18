@@ -275,7 +275,11 @@ def test_manual_prices_reach_coupang_items_unchanged(wired, monkeypatch):
     assert {i["externalVendorSku"]: i["salePrice"] for i in payload["items"]} == expected
 
 
-def test_prevalidate_says_it_will_register_per_sku(wired):
+def test_prevalidate_says_it_will_register_per_sku(wired, monkeypatch):
+    from tests._pv_helper import fixed_option_rates
+    fixed_option_rates(monkeypatch)
+    monkeypatch.setattr("src.seller_console.upload_dispatcher.UploadDispatcher._landed_krw",
+                        staticmethod(lambda pd, m="": (50000, "")))
     from src.order_webhook import app
     c = app.test_client()
     with c.session_transaction() as s:

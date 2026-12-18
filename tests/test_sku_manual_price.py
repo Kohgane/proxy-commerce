@@ -95,3 +95,38 @@ def test_smartstore_auto_single_checks_representative_price(channel):
     with pytest.raises(ChannelUploadError):
         mod.upload(pd)
     assert len(sent) == 1
+
+
+@pytest.mark.parametrize("bad", [{"price": None}, {"sell_price_krw": 175000},
+                                 {"sell_price_krw": 240001}, {"sell_price_krw": "NaN"}, None])
+def test_prevalidation_matches_upload_hold(channel, monkeypatch, bad):
+    from src.seller_console import upload_dispatcher as ud
+    mod, sent = channel
+    market = "coupang" if mod is cp else "smartstore"
+    monkeypatch.setattr(ud, "smartstore_approved", lambda: True)
+    monkeypatch.setattr("src.seller_console.market_cred_view.current_naver_account", lambda: "")
+    monkeypatch.setattr("src.seller_console.smartstore_routing.price_hold", lambda pd: "")
+    monkeypatch.setenv("NAVER_COMMERCE_CLIENT_ID", "test")
+    monkeypatch.setenv("NAVER_COMMERCE_CLIENT_SECRET", "test")
+    monkeypatch.setattr("src.seller_console.market_cred_view.coupang_api_state", lambda: {"missing": []})
+    monkeypatch.setattr("src.seller_console.market_cred_view.coupang_shipping_state",
+                        lambda account: {"missing": [], "source": ""})
+    monkeypatch.setattr(ud.UploadDispatcher, "readiness_holds", staticmethod(lambda pd, m: []))
+    pd = dict(product(), title="의자", _naver_option_plan={}, _naver_priced_skus=[])
+    if bad is None:
+        def unavailable(*args, **kwargs):
+            raise RuntimeError("private error")
+        # 전체 테스트 중 채널 모듈이 다시 로드돼도 사전검증이 실제로 참조하는 객체에 주입한다.
+        from src.channel_sync import coupang_uploader as bridge
+        monkeypatch.setattr(bridge, "checked_sku_prices", unavailable)
+        result = ud.UploadDispatcher()._prevalidate_market(pd, market)
+        assert result.hold and not result.ok and result.error_code == "sku_check_unavailable"
+        assert "private error" not in result.message and not sent
+        return
+    pd["skus"][0].update(bad)
+    result = ud.UploadDispatcher()._prevalidate_market(pd, market)
+    assert result.hold and not result.ok and result.error_code == "sku_price_hold"
+    assert result.fixes == ["price"] and not sent
+    with pytest.raises(ChannelUploadError) as exc:
+        mod.upload(pd)
+    assert result.message == str(exc.value) and not sent

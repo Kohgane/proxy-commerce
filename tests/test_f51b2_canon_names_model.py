@@ -80,7 +80,11 @@ def wired_real(monkeypatch):
     monkeypatch.setattr("urllib.request.urlopen", lambda *a, **k: __import__("contextlib").nullcontext())
 
 
-def test_prevalidate_has_no_untranslated_or_required_option_reason(wired_real):
+def test_prevalidate_has_no_untranslated_or_required_option_reason(wired_real, monkeypatch):
+    from tests._pv_helper import fixed_option_rates
+    fixed_option_rates(monkeypatch)
+    monkeypatch.setattr("src.seller_console.upload_dispatcher.UploadDispatcher._landed_krw",
+                        staticmethod(lambda pd, m="": (50000, "")))
     from src.order_webhook import app
     c = app.test_client()
     with c.session_transaction() as s:
