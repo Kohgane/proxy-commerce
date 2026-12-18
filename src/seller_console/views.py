@@ -9843,8 +9843,9 @@ def order_toggle_sourced(marketplace: str, order_id: str):
             notes = (_SOURCED_MARK + " " + notes).strip(); sourced = True
         from .orders.sheets_adapter import _order_backend
         from datetime import datetime, timezone
-        _order_backend().update_status(order_id, marketplace, cur_status, notes,
-                                       datetime.now(timezone.utc).isoformat())
+        if not _order_backend().update_status(order_id, marketplace, cur_status, notes,
+                                              datetime.now(timezone.utc).isoformat()):
+            return jsonify({"ok": False, "error": "주문 상태를 다시 확인하세요."}), 409
         return jsonify({"ok": True, "sourced": sourced})
     except Exception as exc:
         _log_order_op("error", "sourced_toggle", marketplace=marketplace, order_id=order_id, reason="internal_error", exc=exc)
@@ -10042,16 +10043,18 @@ def orders_export_csv():
     writer.writerow(["주문번호", "마켓", "상태", "주문일시(한국)", "구매자", "결제액", "상품 종류", "택배사", "운송장번호", "메모"])
     from .orders.sheets_adapter import _parse_dt, _KST
     from .orders.monthly import safe_cell
+    from .orders.models import SYNC_HOLDS
     for o in orders_list:
+        hold = SYNC_HOLDS.get(o.status)
         writer.writerow([safe_cell(x) for x in (
             o.order_id, o.marketplace,
-            o.status.value if hasattr(o.status, "value") else o.status,
+            hold or (o.status.value if hasattr(o.status, "value") else o.status),
             (_parse_dt(str(o.placed_at)) + _KST).isoformat() if o.placed_at else "",
             o.buyer_name_masked or "",
-            str(o.total_krw),
+            "" if hold else str(o.total_krw),
             len(o.items),
-            o.courier or "",
-            o.tracking_no or "",
+            "" if hold else o.courier or "",
+            "" if hold else o.tracking_no or "",
             o.notes or "",
         )])
 

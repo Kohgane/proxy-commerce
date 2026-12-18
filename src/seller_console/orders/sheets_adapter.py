@@ -18,7 +18,7 @@ from datetime import datetime, timedelta, timezone
 from decimal import Decimal, InvalidOperation
 from typing import Dict, List, Optional
 
-from .models import LOCAL_ORDER_FIELDS, OrderLineItem, OrderStatus, UnifiedOrder
+from .models import LOCAL_ORDER_FIELDS, SYNC_HOLDS, OrderLineItem, OrderStatus, UnifiedOrder
 
 logger = logging.getLogger(__name__)
 
@@ -55,9 +55,13 @@ class _InMemoryOrders:
         for r in rows or []:
             ex = self._find(r.get("order_id"), r.get("marketplace"))
             if ex is not None:
+                if (ex.get("user_id") or "") != (r.get("user_id") or ""):
+                    continue
+                if ex.get("status") in SYNC_HOLDS and ex["status"] != r.get("_release_hold"):
+                    continue
                 owner = ex.get("user_id")
                 local = {k: ex[k] for k in LOCAL_ORDER_FIELDS if ex.get(k) not in (None, "")}
-                ex.update(r)
+                ex.update({k: v for k, v in r.items() if k != "_release_hold"})
                 ex.update(local)
                 if owner:                       # Z7: 소유(user_id)는 처음 정해진 그대로 — PG와 같다
                     ex["user_id"] = owner
@@ -66,19 +70,26 @@ class _InMemoryOrders:
             n += 1
         return n
 
+    def mark_sync_hold(self, row, status):
+        current = self._find(row["order_id"], row["marketplace"])
+        if not current or current.get("user_id") or current.get("items_json") != row.get("items_json"):
+            return False
+        current["status"] = status
+        return True
+
     def all_row_dicts(self) -> list:
         return [dict(r) for r in self.rows]
 
     def update_tracking(self, order_id, marketplace, courier, tracking_no, shipped_status) -> bool:
         r = self._find(order_id, marketplace)
-        if r is None:
+        if r is None or r.get("status") in SYNC_HOLDS:
             return False
         r.update({"courier": courier, "tracking_no": tracking_no, "status": shipped_status})
         return True
 
     def update_status(self, order_id, marketplace, status, note, last_synced_at) -> bool:
         r = self._find(order_id, marketplace)
-        if r is None:
+        if r is None or r.get("status") in SYNC_HOLDS:
             return False
         r["status"] = status
         if note:
@@ -201,6 +212,9 @@ class OrderSheetsAdapter:
         """(order_id, marketplace) 복합 키로 upsert. 처리된 행 수 반환."""
         _b = _order_backend()
         rows = [dict(zip(ORDERS_HEADERS, self._order_to_row(o))) for o in (orders or [])]
+        for row, order in zip(rows, orders or []):
+            if (order.raw or {}).get("_release_hold"):
+                row["_release_hold"] = order.raw["_release_hold"]
         return _b.upsert_rows(rows)
 
     @staticmethod
@@ -210,6 +224,9 @@ class OrderSheetsAdapter:
         if viewer is None:
             return rows
         return [r for r in rows if viewer.can_see(r.get("user_id"))]
+
+    def mark_sync_hold(self, row, status):
+        return _order_backend().mark_sync_hold(row, status)
 
     def find_row(self, order_id: str, marketplace: str, viewer=None) -> Optional[dict]:
         """(order_id, marketplace) 행 — 범위 밖이면 없는 것과 같다(None)."""
@@ -313,6 +330,8 @@ class OrderSheetsAdapter:
             if not row.get("order_id"):
                 continue
             status = str(row.get("status", "")).strip()
+            if status in SYNC_HOLDS:
+                continue
             placed = _parse_dt(str(row.get("placed_at", "")))
             if placed and day_from <= placed < day_from + timedelta(days=1) and status in (OrderStatus.NEW.value, OrderStatus.PAID.value):
                 today_new += 1

@@ -69,6 +69,9 @@
           <tr>
             <td><span class="pc-badge pc-badge-muted">{{ _mp.get(r.marketplace, r.marketplace or '-') }}</span></td>
             <td><small class="font-monospace">{{ r.order_id }}</small></td>
+            {% if "주문 확인" in r.missing %}
+            <td colspan="6" data-label="집계 보류"><a href="{{ url_for('seller_console.orders', marketplace=r.marketplace, search=r.order_id) }}">{{ r.reason }}</a> · 매출과 순이익 집계 보류</td>
+            {% else %}
             <td class="text-end" data-label="판매가">{% if r.sale_krw is not none %}{{ "{:,}".format(r.sale_krw) }}{% else %}<span class="pc-badge pc-badge-off">미입력</span>{% endif %}</td>
             <td class="text-end" data-label="도착원가">{% if r.landed_cost_krw is not none %}{% if r.goods_krw is not none %}<details><summary>{{ "{:,}".format(r.landed_cost_krw) }}</summary>
             상품원가 {{ "{:,}".format(r.goods_krw) }}<br>해외배송 {{ "{:,}".format(r.ship_krw) }}<br>관부가세 {{ "{:,}".format(r.duty_krw) }}</details>
@@ -83,6 +86,7 @@
               {% if r.complete %}<span class="pc-badge {{ 'pc-badge-on' if r.margin_pct >= 0 else 'pc-badge-danger' }}">{{ r.margin_pct }}%</span>
               {% else %}<span class="text-muted">-</span>{% endif %}
             </td>
+            {% endif %}
           </tr>
           {% else %}
           <tr><td colspan="8" class="text-center text-muted py-4">이 기간에 집계할 주문이 없어요. 마켓을 연동하면 순이익이 자동으로 계산됩니다.</td></tr>

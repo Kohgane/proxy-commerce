@@ -21,3 +21,12 @@
 | /seller/discovery | [900px](before/pc-seller_discovery.png) | [900px](after/pc-seller_discovery.png) | [960px](before/m-seller_discovery.png) | [960px](after/m-seller_discovery.png) |
 | /seller/discovery/keywords | [900px](before/pc-seller_discovery_keywords.png) | [900px](after/pc-seller_discovery_keywords.png) | [1,148px](before/m-seller_discovery_keywords.png) | [960px](after/m-seller_discovery_keywords.png) |
 | /privacy | [3,353px](before/pc-privacy.png) | [3,353px](after/pc-privacy.png) | [7,152px](before/m-privacy.png) | [5,276px](after/m-privacy.png) |
+
+## 주문 재동기화 후 보류
+
+단일 주문이 분리배송으로 바뀌거나 다른 계정과 주문번호가 겹친 예시입니다. 주문 목록에서는 송장 입력과 일괄 선택을 막고, 정산에서는 매출과 순이익을 합산하지 않습니다.
+
+| 화면 | PC 기본 | PC 보류 | 휴대폰 기본 | 휴대폰 보류 |
+|---|---|---|---|---|
+| 주문 | [기본](after/pc-seller_orders.png) | [보류](holds/pc-seller_orders.png) | [기본](after/m-seller_orders.png) | [보류](holds/m-seller_orders.png) |
+| 정산 | [기본](after/pc-seller_settlement.png) | [보류](holds/pc-seller_settlement.png) | [기본](after/m-seller_settlement.png) | [보류](holds/m-seller_settlement.png) |

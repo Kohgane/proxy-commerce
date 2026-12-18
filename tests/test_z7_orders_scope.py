@@ -332,10 +332,10 @@ def test_no_login_identity_is_server_itself(orders_mem):
 
 
 def test_owner_sync_does_not_steal_seller_row_ownership(orders_mem):
-    """오너 동기화가 같은 키 행을 덮어써도 `user_id`(소유)는 바뀌지 않는다."""
-    orders_mem.upsert_rows([dict(_row(STRANGER_ROW, ""), status="shipped")])
+    """오너 동기화는 같은 키를 쓰는 다른 판매자의 상태도 소유자도 바꾸지 않는다."""
+    assert orders_mem.upsert_rows([dict(_row(STRANGER_ROW, ""), status="shipped")]) == 0
     row = next(r for r in orders_mem.rows if r["order_id"] == STRANGER_ROW)
-    assert row["user_id"] == "stranger-1" and row["status"] == "shipped"
+    assert row["user_id"] == "stranger-1" and row["status"] == "paid"
 
 
 def test_pg_backend_reads_user_id_and_keeps_owner_on_upsert(monkeypatch):
@@ -346,6 +346,8 @@ def test_pg_backend_reads_user_id_and_keeps_owner_on_upsert(monkeypatch):
     sent = []
 
     class _Cur:
+        rowcount = 1
+
         def execute(self, sql, params=None):
             sent.append((sql, params))
 
@@ -367,4 +369,5 @@ def test_pg_backend_reads_user_id_and_keeps_owner_on_upsert(monkeypatch):
     sql, vals = sent[-1]
     insert_cols, update_set = sql.split("DO UPDATE SET")
     assert "user_id" in insert_cols and vals[0] == "stranger-1"            # 넣을 때만 주인을 쓴다
-    assert "user_id" not in update_set, "동기화 upsert가 소유자를 덮어쓴다"
+    assert "COALESCE(orders.user_id" in update_set
+    assert "user_id" not in update_set.split("WHERE")[0], "동기화 upsert가 소유자를 덮어쓴다"

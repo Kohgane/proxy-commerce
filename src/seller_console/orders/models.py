@@ -24,6 +24,8 @@ LOCAL_ORDER_FIELDS = frozenset({
 
 
 class OrderStatus(str, Enum):
+    SPLIT_HOLD = "split_hold"
+    ACCOUNT_HOLD = "account_hold"
     NEW = "new"
     PAID = "paid"
     PREPARING = "preparing"
@@ -33,6 +35,12 @@ class OrderStatus(str, Enum):
     RETURNED = "returned"
     EXCHANGED = "exchanged"
     REFUND_REQUESTED = "refund_requested"
+
+
+SYNC_HOLDS = {
+    OrderStatus.SPLIT_HOLD.value: "분리배송 확인 필요",
+    OrderStatus.ACCOUNT_HOLD.value: "주문 계정 확인 필요",
+}
 
 
 @dataclass
@@ -71,7 +79,9 @@ class UnifiedOrder:
 
     def to_dict(self) -> dict:
         """직렬화 (JSON 호환)."""
+        hold = SYNC_HOLDS.get(self.status)
         return {
+            "sync_hold": hold,
             "order_id": self.order_id,
             "marketplace": self.marketplace,
             "status": self.status.value if isinstance(self.status, OrderStatus) else self.status,
@@ -80,8 +90,8 @@ class UnifiedOrder:
             "buyer_name_masked": self.buyer_name_masked,
             "buyer_phone_masked": self.buyer_phone_masked,
             "buyer_address_masked": self.buyer_address_masked,
-            "total_krw": str(self.total_krw),
-            "shipping_fee_krw": str(self.shipping_fee_krw),
+            "total_krw": None if hold else str(self.total_krw),
+            "shipping_fee_krw": None if hold else str(self.shipping_fee_krw),
             "items": [
                 {
                     "sku": it.sku,
@@ -92,12 +102,12 @@ class UnifiedOrder:
                 }
                 for it in self.items
             ],
-            "courier": self.courier,
-            "tracking_no": self.tracking_no,
-            "shipped_at": self.shipped_at.isoformat() if self.shipped_at else None,
+            "courier": None if hold else self.courier,
+            "tracking_no": None if hold else self.tracking_no,
+            "shipped_at": None if hold else self.shipped_at.isoformat() if self.shipped_at else None,
             "landed_cost_krw": str(self.landed_cost_krw) if self.landed_cost_krw is not None else None,
-            "margin_krw": str(self.margin_krw) if self.margin_krw is not None else None,
-            "margin_pct": str(self.margin_pct) if self.margin_pct is not None else None,
+            "margin_krw": None if hold else str(self.margin_krw) if self.margin_krw is not None else None,
+            "margin_pct": None if hold else str(self.margin_pct) if self.margin_pct is not None else None,
             "last_synced_at": self.last_synced_at.isoformat() if self.last_synced_at else None,
             "notes": self.notes,
         }

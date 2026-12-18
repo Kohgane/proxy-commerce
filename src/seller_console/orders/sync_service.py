@@ -151,6 +151,7 @@ class OrderSyncService:
         adapter = self.adapters.get(marketplace)
         if adapter is None:
             return {"status": "fail", "error": f"알 수 없는 마켓: {marketplace}"}
+        from .models import SYNC_HOLDS, OrderStatus
         from .accounts import LABELS, linked, saved_account
         try:
             accounts = list(linked(marketplace))
@@ -178,13 +179,37 @@ class OrderSyncService:
                 except Exception:
                     logger.warning("주문 조회 실패 [%s]", label)
                     details[label] = {"status": "fail", "error": "주문 조회 실패. 연결과 권한을 확인하세요."}
+            # 지난 동기화에서 단일 주문이었더라도 이번에 모호해지면 기존 행부터 잠근다.
+            all_read = not details
+            holds = {oid: OrderStatus.SPLIT_HOLD.value for _, _, split in batches.values() for oid in split}
+            for key, orders, _ in batches.values():
+                for order in orders:
+                    if saved_account(existing.get(order.order_id, {})) not in (None, key):
+                        conflicts.add(order.order_id)
+            holds.update(dict.fromkeys(conflicts, OrderStatus.ACCOUNT_HOLD.value))
+            hold_failed = False
+            for oid, status in holds.items():
+                row = existing.get(oid)
+                if not row or row.get("user_id"):
+                    continue
+                try:
+                    if not self.sheets.mark_sync_hold(row, status):
+                        hold_failed = True
+                except Exception:
+                    hold_failed = True
+            if hold_failed:
+                return {"status": "fail", "error": "주문 보류 저장 실패. 다시 동기화하세요."}
+
             for label, (key, orders, split) in batches.items():
                 valid = []
                 for order in orders:
                     previous = existing.get(order.order_id)
-                    if order.order_id in conflicts or (previous and (
-                            previous.get("user_id") or saved_account(previous) not in (None, key))):
+                    if order.order_id in holds or (previous and (
+                            previous.get("user_id") or (not all_read and previous.get("status") in SYNC_HOLDS))):
                         continue
+                    order.raw.pop("_release_hold", None)
+                    if previous and previous.get("status") in SYNC_HOLDS:
+                        order.raw["_release_hold"] = previous["status"]
                     order.raw["order_account"] = key
                     valid.append(order)
                 try:
@@ -266,6 +291,9 @@ class OrderSyncService:
         if marketplace in ("coupang", "smartstore"):
             from .accounts import linked, saved_account
             row = self.sheets.find_row(order_id, marketplace, viewer=getattr(self, "viewer", None))
+            from .models import SYNC_HOLDS
+            if row and row.get("status") in SYNC_HOLDS:
+                return {**result, "error": SYNC_HOLDS[row["status"]] + ". 마켓에서 확인하세요."}
             key = saved_account(row) if row and not row.get("user_id") else None
             try:
                 matches = [a for _, tag, a in linked(marketplace) if tag == key] if key else []
@@ -295,6 +323,11 @@ class OrderSyncService:
                             opt.get("cancel_count") != 0 or opt.get("hold_count_for_cancel") != 0 for opt in opts):
                         return {**result, "error": "묶음배송번호가 없거나 취소·분리배송 주문입니다. 윙에서 확인하세요."}
                     shipment = {"shipment_box_id": boxes.pop(), "vendor_item_ids": [o.get("vendor_item_id") for o in opts]}
+                if row:
+                    latest = self.sheets.find_row(order_id, marketplace, viewer=getattr(self, "viewer", None))
+                    if not latest or any(latest.get(k) != row.get(k) for k in (
+                            "status", "user_id", "items_json", "tracking_no")):
+                        return {**result, "error": "주문이 변경되어 전송을 중단했습니다. 다시 확인하세요."}
                 raw = adapter.update_tracking(order_id, courier=courier, tracking_no=tracking_no, **shipment)
                 ok, detail = _market_tracking_result(raw)
                 result["ok"] = ok
@@ -336,6 +369,10 @@ class OrderSyncService:
         if not self.owns(order_id, marketplace):
             return {"ok": False, "not_found": True, "error": _NOT_YOURS}
 
+        from .models import SYNC_HOLDS
+        row = self.sheets.find_row(order_id, marketplace)
+        if row and row.get("status") in SYNC_HOLDS:
+            return {"ok": False, "error": SYNC_HOLDS[row["status"]]}
         adapter = self.adapters.get(marketplace)
         adapter_result = {"applied": False, "simulated": True}
 

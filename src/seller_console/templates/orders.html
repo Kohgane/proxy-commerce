@@ -85,14 +85,14 @@
         <div class="od-f">
           <label class="form-label small mb-0" for="ordersStatus">{{ t('orders.status') }}</label>
           {# v33 3-5: 주문 상태값 한글화(EN 화면은 영문 유지) #}
-          {% set _status_ko = {"new":"신규접수","paid":"결제완료","preparing":"상품준비중","shipped":"배송중","delivered":"배송완료","canceled":"취소","returned":"반품","exchanged":"교환","refund_requested":"환불요청"} %}
+          {% set _status_ko = {"split_hold":"분리배송 확인 필요","account_hold":"주문 계정 확인 필요","new":"신규접수","paid":"결제완료","preparing":"상품준비중","shipped":"배송중","delivered":"배송완료","canceled":"취소","returned":"반품","exchanged":"교환","refund_requested":"환불요청"} %}
           {% set _en_orders = (current_lang == 'en') %}
           <select name="status" id="ordersStatus" class="form-select form-select-sm">
             <option value="">전체</option>
             {% for combo, label in [('new,paid','신규·결제완료'), ('paid,preparing','발송대기'), ('returned,exchanged,refund_requested','반품·교환·환불')] %}
             {% if filters.get('status') == combo %}<option value="{{ combo }}" selected>{{ label }}</option>{% endif %}
             {% endfor %}
-            {% for s in ["new","paid","preparing","shipped","delivered","canceled","returned","exchanged","refund_requested"] %}
+            {% for s in ["split_hold","account_hold","new","paid","preparing","shipped","delivered","canceled","returned","exchanged","refund_requested"] %}
             <option value="{{ s }}" {% if filters.get('status') == s %}selected{% endif %}>{{ s if _en_orders else _status_ko.get(s, s) }}</option>
             {% endfor %}
           </select>
@@ -119,8 +119,8 @@
 
 <!-- 주문 목록 — 일괄 액션은 카드 푸터(6-c 문법) -->
   <section class="op-card pc-action-table">
-    <div class="op-card-head">
-      <strong>주문 목록</strong>
+    <div class="op-card-head flex-wrap">
+      <strong class="text-nowrap">주문 목록</strong>
       {% if total %}<span class="small">전체 {{ total }}건 중 {{ offset + 1 }}–{{ offset + orders|length }}건</span>{% endif %}
       {% if orders %}
       <span id="bulkSelectionCount" class="pc-badge pc-badge-muted">0건 선택</span>
@@ -150,7 +150,7 @@
             <td class="text-center cardcell-check">
               <input
                 type="checkbox"
-                class="order-row-chk"
+                {% if o.sync_hold %}disabled{% else %}class="order-row-chk"{% endif %}
                 value="{{ o.order_id }}"
                 data-order-id="{{ o.order_id }}"
                 data-marketplace="{{ o.marketplace }}"
@@ -169,6 +169,12 @@
                 {% if o["items"]|length > 1 %}<span class="pc-badge pc-badge-muted">+{{ o["items"]|length - 1 }}</span>{% endif %}
               {% endif %}
             </td>
+            {% if o.sync_hold %}
+            <td class="text-end" data-label="금액">—</td>
+            <td data-label="상태"><span class="pc-badge pc-badge-warning">{{ o.sync_hold }}</span></td>
+            <td data-label="운송장">전송 보류</td>
+            <td class="cardcell-actions"><small>마켓에서 확인 후 다시 동기화하세요.</small></td>
+            {% else %}
             <td class="text-end" data-label="금액"><small>{{ "{:,}".format(o.total_krw|int) }}원</small></td>
             <td data-label="상태">
               {# v87-W2-impl: 부트스트랩 무순서 색 → 계층색+비색 단서(단계 도트·아이콘). 그레이스케일·색약 생존. #}
@@ -208,6 +214,7 @@
               </div>
               <div class="pc-inline-feedback d-none" data-order-feedback="{{ o.marketplace }}::{{ o.order_id }}" role="status" aria-live="polite"></div>
             </td>
+            {% endif %}
           </tr>
           {% endfor %}
         </tbody>

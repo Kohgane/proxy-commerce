@@ -172,6 +172,10 @@ def order_net_profit(order: dict, *, lookup_fn=None, find=None, fx_rates=None) -
            "fee_krw": _i(fee), "domestic_krw": _i(domestic), "shipping_fee_krw": _i(_dec(order.get("shipping_fee_krw")) or Decimal(0)),
            "cost_source": cost.get("source"), "landed_cost_krw": _i(cost.get("landed_cost_krw")),
            "goods_krw": _i(cost.get("goods_krw")), "ship_krw": _i(cost.get("ship_krw")), "duty_krw": _i(cost.get("duty_krw"))}
+    from .orders.models import SYNC_HOLDS
+    if row["status"] in SYNC_HOLDS:
+        return {**row, "complete": False, "sale_krw": None, "fee_krw": None, "net_krw": None,
+                "margin_pct": None, "missing": ["주문 확인"], "reason": SYNC_HOLDS[row["status"]]}
     missing, reason = [], ""
     if not cost.get("found"):
         missing.append("원가")
