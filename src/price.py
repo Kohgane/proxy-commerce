@@ -316,6 +316,16 @@ def domestic_shipping_krw(market=None) -> Decimal:
     return Decimal(os.getenv("DOMESTIC_SHIPPING_FEE_KRW", "3000"))
 
 
+def _checked_cost(value, label):
+    try:
+        amount = Decimal(str(value))
+        if amount.is_finite() and amount >= 0:
+            return amount
+    except (ValueError, ArithmeticError):
+        pass
+    raise PricingError(f"{label} 값이 올바르지 않아 원가를 확인할 수 없어요.")
+
+
 def landed_cost_krw(buy_price, buy_currency, fx_rates=None, forwarder_fee=None,
                     shipping_fee=None, customs_rate=None, customs_threshold_krw=None):
     """**우리가 치르는 돈**(KRW) — 마진도 마켓수수료도 없다.
@@ -332,15 +342,15 @@ def landed_cost_krw(buy_price, buy_currency, fx_rates=None, forwarder_fee=None,
 
     if forwarder_fee is None:
         forwarder_fee = Decimal(os.getenv('FORWARDER_FEE_JPY', '300'))
-    forwarder_fee = Decimal(str(forwarder_fee))
+    forwarder_fee = _checked_cost(forwarder_fee, "배대지 수수료")
 
     if shipping_fee is None:
         shipping_fee = Decimal(os.getenv('SHIPPING_FEE_DEFAULT', '12000'))
-    shipping_fee = Decimal(str(shipping_fee))
+    shipping_fee = _checked_cost(shipping_fee, "국제 배송비")
 
     if customs_threshold_krw is None:
         customs_threshold_krw = Decimal(os.getenv('CUSTOMS_THRESHOLD_KRW', '150000'))
-    customs_threshold_krw = Decimal(str(customs_threshold_krw))
+    customs_threshold_krw = _checked_cost(customs_threshold_krw, "관부가세 기준")
 
     cost_krw = _to_krw(buy, buy_currency, fx_rates)
     forwarder_fee_krw = _to_krw(forwarder_fee, 'JPY', fx_rates) if forwarder_fee else Decimal(0)
@@ -350,7 +360,7 @@ def landed_cost_krw(buy_price, buy_currency, fx_rates=None, forwarder_fee=None,
             customs_rate = Decimal(os.getenv('CUSTOMS_RATE_DEFAULT', '0.20'))
         else:
             customs_rate = Decimal('0')
-    customs_rate = Decimal(str(customs_rate))
+    customs_rate = _checked_cost(customs_rate, "관부가세율")
 
     return (cost_krw + forwarder_fee_krw + shipping_fee) * (Decimal('1') + customs_rate)
 
@@ -652,6 +662,9 @@ def send_guard(sell_price_krw, market, *, buy_price=None, buy_currency="", lande
                 out.update(code="cost_unknown", reason=str(exc))
                 return out
             landed_krw = landed_cost_krw(buy, currency, fx_rates=rates, shipping_fee=shipping_fee)
+        except PricingError as exc:
+            out.update(code="cost_unknown", reason=str(exc))
+            return out
         except Exception as exc:                                   # noqa: BLE001
             why = str(exc) if "지원하지 않는 통화" in str(exc) else "매입가나 통화가 비어 있어요"
             out.update(code="cost_unknown", reason=f"원가를 몰라 손해인지 확인할 수 없어요 — {why}")
@@ -676,17 +689,23 @@ def send_guard(sell_price_krw, market, *, buy_price=None, buy_currency="", lande
     except (ArithmeticError, ValueError):
         out.update(code="fee_unknown", reason="판매수수료율을 확인할 수 없어 보내지 않았어요")
         return out
-    least = Decimal(str(min_margin_pct or 0))
-    net = net_margin_pct(sell, landed, market, commission=commission)
+    try:
+        ship = _checked_cost(domestic_shipping_krw(market), "국내 배송비")
+        least = _checked_cost(min_margin_pct, "최소 마진율")
+    except (ValueError, ArithmeticError) as exc:
+        out.update(code="cost_unknown", reason=str(exc) if isinstance(exc, PricingError) else "국내 배송비를 확인해 주세요.")
+        return out
+    net = net_margin_pct(sell, landed, market, domestic_shipping=ship, commission=commission)
     out["net_pct"] = float(round(net, 2))
     out["net_krw"] = int(round(sell * net / Decimal("100")))
-    try:
-        out["floor_krw"] = math.ceil(policy_sell_price(landed, market, least, commission=commission) / 10) * 10
-    except PricingError:
-        out["floor_krw"] = None
+    # 0.01원으로 먼저 반올림하면 경계에서 다시 거부되는 가격을 안내할 수 있다.
+    available = Decimal("100") - commission - least
+    if available > 0:
+        out["floor_krw"] = math.ceil((landed + ship) * 10 / available) * 10
     tail = f" {out['floor_krw']:,}원부터 가능해요" if out["floor_krw"] else ""
     if net < 0:
-        out.update(code="loss", reason=f"이 값으로 팔면 {-out['net_krw']:,}원 손해라 보내지 않았어요.{tail}")
+        loss = f"{-out['net_krw']:,}원" if out["net_krw"] else "1원 미만의"
+        out.update(code="loss", reason=f"이 값으로 팔면 {loss} 손해라 보내지 않았어요.{tail}")
     elif net < least:
         out.update(code="below_min", reason=f"남는 비율이 {out['net_pct']:g}%로 최소 {float(least):g}%보다 낮아요.{tail}")
     else:

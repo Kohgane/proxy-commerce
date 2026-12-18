@@ -10,34 +10,18 @@ import math
 from decimal import Decimal
 from typing import Any, Dict, Optional
 
+from src.pricing.policy import seller_pricing_policy as _seller_pricing_policy
+
 logger = logging.getLogger(__name__)
 
 _PRICE_MODE = os.getenv("AI_LISTING_PRICE_MODE", "auto")  # auto | manual
-
-def _seller_pricing_policy() -> dict | None:
-    """v87-S3: 등록가 계산이 코드 상수가 아니라 **셀러가 저장한 가격 정책**을 읽게 한다.
-
-    정책을 저장한 적이 없으면 None → calculator가 디폴트 정책(=현행 상수)을 쓴다. 즉 이관 전과 동일.
-    저장소·세션이 없는 경로(배치·테스트)에서도 터지지 않게 실패는 조용히 None으로 떨어뜨린다.
-    """
-    try:
-        from flask import session
-
-        from src.db import settings_pg
-
-        uid = str(session.get("user_id") or "")
-        if not uid:
-            return None
-        return settings_pg.get_policy(uid).get("policy") or None
-    except Exception:
-        return None
 
 
 def listing_guard(analysis, market, *, competitors=(), actual=(), sell=None):
     """제안·전송 공통 검사. 판매자 정책의 부대비용과 등록 원가 중 더 보수적인 기준을 쓴다."""
     from src.price import commission_pct, landed_cost_krw, registration_fx_rates, send_guard
     from src.pricing.calculator import calculate_listing_price
-    from src.pricing.policy import merge_policy
+    from src.pricing.policy import market_fee_pct, merge_policy, registration_terms
 
     source = analysis.get("source_price") or {}
     currency = str(source.get("currency") or "").strip().upper()
@@ -49,6 +33,8 @@ def listing_guard(analysis, market, *, competitors=(), actual=(), sell=None):
         raise ValueError("판매 수수료를 먼저 확인해 주세요.")
     rates = registration_fx_rates(currency)
     policy = merge_policy(_seller_pricing_policy())
+    # 계산기가 마켓 별칭에 기본 수수료를 쓰더라도 종전보다 낮은 기준으로 검사하지 않는다.
+    fee, least = registration_terms(policy, market, max(rate, Decimal(str(market_fee_pct(policy, market)))))
     breakdown = calculate_listing_price(
         source_price=float(amount), source_currency=currency, market=market,
         verified_rate_krw=float(rates[currency + "KRW"]),
@@ -58,9 +44,6 @@ def listing_guard(analysis, market, *, competitors=(), actual=(), sell=None):
     )
     landed = max(Decimal(str(breakdown.total_landed)),
                  landed_cost_krw(amount, currency, fx_rates=rates))
-    fee = max(rate, Decimal(str(breakdown.market_fee_pct)) * 100)
-    fee += Decimal(str(breakdown.payment_fee_pct)) * 100 + Decimal(str(breakdown.ad_budget_pct))
-    least = max(Decimal("0"), Decimal(str(policy["margin"]["min_margin_guard_pct"])))
     guard = send_guard(breakdown.suggested_price if sell is None else sell, market,
                        landed_krw=landed, min_margin_pct=least, commission=fee)
     if sell is not None and not guard["ok"]:
