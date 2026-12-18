@@ -959,3 +959,33 @@ function kgpToggleSourced(btn, marketplace, orderId) {
   }).catch(function () { try { (window.pcToast || function (m) { alert(m); })('네트워크 오류', 'error'); } catch (e) {} })
     .then(function () { btn.disabled = false; });
 }
+
+function editOrderCost(button) {
+  const dialog = document.getElementById("order-cost-dialog");
+  const form = dialog.querySelector("form");
+  const error = form.querySelector("[role=alert]");
+  button.closest("[popover]").hidePopover();
+  dialog.querySelector("#order-cost-id").textContent = button.closest("tr").querySelector(".order-row-chk").value;
+  form.elements.url.value = button.dataset.source;
+  form.elements.cost.value = button.dataset.cost;
+  error.textContent = "";
+  form.onsubmit = async function (event) {
+    event.preventDefault();
+    const submit = form.querySelector("[type=submit]");
+    submit.disabled = true;
+    try {
+      const response = await fetch(button.dataset.endpoint, {
+        method:"POST", headers:{"Content-Type":"application/json"},
+        body:JSON.stringify({url:form.elements.url.value, cost:form.elements.cost.value})
+      });
+      const data = await response.json();
+      if (response.ok && data.ok) location.reload();
+      else error.textContent = data.error || "저장하지 못했습니다.";
+    } catch (_) {
+      error.textContent = "저장 여부를 확인하지 못했습니다. 새로고침해 확인하세요.";
+    } finally {
+      submit.disabled = false;
+    }
+  };
+  dialog.showModal();
+}

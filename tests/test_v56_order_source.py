@@ -48,7 +48,7 @@ def test_source_info_unlinked_and_sourced_flag():
 
 def test_orders_template_buttons():
     assert "소싱처에서 주문" in ORDERS_TPL and "원본 미연결" in ORDERS_TPL and "수동 연결" in ORDERS_TPL
-    assert "주문 정보 복사" in ORDERS_TPL and "소싱 주문 완료" in ORDERS_TPL
+    assert "상품·옵션·수량 복사" in ORDERS_TPL and "소싱 주문 완료" in ORDERS_TPL
     assert "kgpCopyOrder" in ORDERS_TPL and "kgpToggleSourced" in ORDERS_TPL
     assert "cardcell-actions" in ORDERS_TPL         # 모바일 카드에서도 동일 버튼(v36 .table-cards)
 

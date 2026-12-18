@@ -40,7 +40,7 @@ def test_settlement_net_profit_kpis_and_missing_honesty(client):
     html = resp.get_data(as_text=True)
     assert resp.status_code == 200
     # 순이익 KPI 라벨(주문 상태 카운트 아님).
-    assert "실 순이익 합계" in html and "평균 마진율" in html and "원가 미연결" in html
+    assert "예상 순이익 합계" in html and "평균 마진율" in html and "정보 미입력" in html
     # 원가 미연결 주문 → 순이익 '미입력'(가짜 0 금지).
     assert "미입력" in html
 

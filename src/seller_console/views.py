@@ -9504,27 +9504,17 @@ def _log_order_op(level: str, action: str, marketplace: str = "-", order_id: str
 _SOURCED_MARK = "[소싱완료]"
 
 
-def _order_source_info(order: dict) -> dict:
+def _order_source_info(order: dict, find=None) -> dict:
     """v56 STEP2: 주문 → 카탈로그(sku) → 수집 원본(src_url) 역참조 + 소싱처 주문서용 복사 텍스트.
 
     끊긴 경우(수동 등록·sku 미매칭)는 source_url="" (템플릿이 '원본 미연결'+수동 연결 UI 표기).
     """
     items = order.get("items") or []
-    source_url, prod_title = "", ""
-    try:
-        from src.orders.catalog_lookup import CatalogLookup
-        cl = CatalogLookup(for_view=True)        # 감독 12-09 아침: 주문마다 시트를 읽지 않는다(화면용 기억)
-        for it in items:
-            sku = str((it or {}).get("sku") or "").strip()
-            if not sku:
-                continue
-            row = cl.lookup_by_sku(sku)
-            if row and str(row.get("src_url") or "").strip():
-                source_url = str(row["src_url"]).strip()
-                prod_title = str(row.get("title_ko") or row.get("title_en") or "").strip()
-                break
-    except Exception as exc:
-        logger.debug("주문 소싱처 역참조 실패: %s", exc)
+    from .net_profit import _default_find
+    find = find or _default_find()
+    matches = [find(order.get("marketplace"), it) for it in items]
+    first = next((row for row in matches if row.get("url")), {})
+    source_url, prod_title = first.get("url", ""), first.get("title", "")
     # 소싱처 주문서에 붙여넣을 정보(옵션·수량·수취인 메모) — 마스킹된 수취인만(개인정보 보호).
     lines = []
     for it in items:
@@ -9555,25 +9545,38 @@ def _order_source_info(order: dict) -> dict:
     }
 
 
+def _order_filters():
+    return {key: value for key, value in {
+        "marketplace": request.args.getlist("marketplace"),
+        "status": request.args.get("status"),
+        "search": request.args.get("search"),
+        "date_from": request.args.get("date_from"),
+        "date_to": request.args.get("date_to"),
+    }.items() if value}
+
+
+def _filtered_orders(svc, filters):
+    # 어댑터가 범위 내 전체를 한 번 읽고 정렬하므로 여기서 다시 페이지별로 읽지 않는다.
+    import sys
+    rows = svc.list_orders(filters=filters, limit=sys.maxsize, offset=0)
+    if getattr(svc, "list_failed", False) is True:
+        raise RuntimeError("주문 조회 실패")
+    return rows
+
+
 @bp.get("/orders")
 def orders():
     """주문 관리 페이지 (Phase 129 — 실연동)."""
     if not _check_auth():
         return redirect(url_for("seller_console.index"))
 
-    filters = {
-        "marketplace": request.args.getlist("marketplace") or None,
-        "status": request.args.get("status") or None,
-        "search": request.args.get("search") or None,
-        "date_from": request.args.get("date_from") or None,
-        "date_to": request.args.get("date_to") or None,
-    }
-    # None 값 제거
-    filters = {k: v for k, v in filters.items() if v}
-
+    filters = _order_filters()
     limit = request.args.get("limit", 50, type=int)
-    offset = request.args.get("offset", 0, type=int)
-
+    if limit not in (50, 100, 200):
+        limit = 50
+    offset = max(request.args.get("offset", 0, type=int), 0)
+    total = 0
+    from .orders.sheets_adapter import kst_today
     svc = _get_order_sync_service()
     order_list = []
     kpi = {"today_new": 0, "pending_ship": 0, "shipped": 0, "returned_exchanged": 0, "source": "none"}
@@ -9588,19 +9591,32 @@ def orders():
         ],
     }
     if svc:
-        order_list = svc.list_orders(filters=filters, limit=limit, offset=offset)
+        try:
+            matches = _filtered_orders(svc, filters)
+        except Exception:
+            return Response("주문을 불러오지 못했습니다. 잠시 후 다시 시도하세요.", status=503)
+        total = len(matches)
+        offset = min(offset, max(0, (total - 1) // limit * limit))
+        order_list = matches[offset:offset + limit]
         kpi = svc.kpi_summary()
 
     # Z7: 동기화는 오너 서버 마켓 자격으로 끌어온다 — 공유 사용자만. 남에겐 누르면 403뿐인 버튼을 두지 않는다.
     can_sync = bool(svc) and bool(getattr(svc, "can_sync", True))
     from .orders.courier_catalog import get_courier_catalog
     order_dicts = [o.to_dict() for o in order_list]
-    for _od in order_dicts:                       # v56 STEP2: 주문마다 소싱처 링크·복사텍스트·소싱완료 부착
-        _od["source_info"] = _order_source_info(_od)
+    from .net_profit import _default_find
+    find = _default_find() if order_dicts else None
+    for _od, obj in zip(order_dicts, order_list):                       # v56 STEP2: 주문마다 소싱처 링크·복사텍스트·소싱완료 부착
+        _od["source_info"] = _order_source_info(_od, find)
+        raw = getattr(obj, "raw", None)
+        url = str(raw.get("source_url") or "") if isinstance(raw, dict) else ""
+        _od["manual_url"] = url if url.startswith(("https://", "http://")) else ""
+        if _od["manual_url"]:
+            _od["source_info"].update(source_url=url, linked=True)
     return render_template(
         "orders.html",
         page="orders",
-        orders=order_dicts,
+        orders=order_dicts, total=total, today=kst_today(),
         kpi=kpi,
         filters=filters,
         limit=limit,
@@ -9772,6 +9788,34 @@ def order_tracking(marketplace: str, order_id: str):
     except Exception as exc:
         _log_order_op("error", "tracking_update", marketplace=marketplace, order_id=order_id, reason="internal_error", exc=exc)
         return jsonify({"ok": False, "error": "운송장 등록 중 오류가 발생했습니다."}), 500
+
+
+@bp.post("/orders/<marketplace>/<order_id>/cost")
+def order_cost(marketplace, order_id):
+    """현재 주문 전체의 도착원가와 구매 주소를 저장한다. 마켓에 전송하지 않는다."""
+    from urllib.parse import urlsplit
+    if not _check_auth():
+        return jsonify(ok=False, error="로그인이 필요합니다."), 401
+    data = request.get_json(silent=True)
+    if not isinstance(data, dict):
+        return jsonify(ok=False, error="입력값을 확인하세요."), 400
+    cost = str(data.get("cost") or "").strip()
+    url = str(data.get("url") or "").strip()
+    try:
+        parts = urlsplit(url)
+        valid = url.startswith(("https://", "http://")) and parts.hostname and not parts.username
+    except ValueError:
+        valid = False
+    if url and (not valid or len(url) > 2048):
+        return jsonify(ok=False, error="구매 주소를 확인하세요."), 400
+    if cost and (not cost.isascii() or not cost.isdigit() or len(cost) > 12 or int(cost) <= 0):
+        return jsonify(ok=False, error="원가는 1원 이상 정수로 입력하세요."), 400
+    svc = _get_order_sync_service()
+    if svc is None:
+        return jsonify(ok=False, error="주문을 불러올 수 없습니다."), 503
+    if not svc.sheets.update_cost(order_id, marketplace, cost, url, viewer=svc.viewer):
+        return jsonify(ok=False, error="주문을 찾지 못했습니다."), 404
+    return jsonify(ok=True)
 
 
 @bp.post("/orders/<marketplace>/<order_id>/sourced")
@@ -9983,7 +10027,7 @@ def orders_export_csv():
         )
 
     try:
-        orders_list = svc.list_orders(limit=1000)
+        orders_list = _filtered_orders(svc, _order_filters())
     except Exception as exc:
         _log_order_op("error", "orders_export_csv", reason="internal_error", exc=exc)
         return Response(
@@ -9994,26 +10038,24 @@ def orders_export_csv():
 
     output = io.StringIO()
     writer = csv.writer(output)
-    writer.writerow([
-        "order_id", "marketplace", "status", "placed_at",
-        "buyer_name_masked", "total_krw", "items_count",
-        "courier", "tracking_no", "notes",
-    ])
+    writer.writerow(["주문번호", "마켓", "상태", "주문일시(한국)", "구매자", "결제액", "상품 종류", "택배사", "운송장번호", "메모"])
+    from .orders.sheets_adapter import _parse_dt, _KST
+    from .orders.monthly import safe_cell
     for o in orders_list:
-        writer.writerow([
+        writer.writerow([safe_cell(x) for x in (
             o.order_id, o.marketplace,
             o.status.value if hasattr(o.status, "value") else o.status,
-            o.placed_at.isoformat() if o.placed_at else "",
+            (_parse_dt(str(o.placed_at)) + _KST).isoformat() if o.placed_at else "",
             o.buyer_name_masked or "",
             str(o.total_krw),
             len(o.items),
             o.courier or "",
             o.tracking_no or "",
             o.notes or "",
-        ])
+        )])
 
     return Response(
-        output.getvalue(),
+        "\ufeff" + output.getvalue(),
         mimetype="text/csv",
         headers={"Content-Disposition": "attachment; filename=orders.csv"},
     )
@@ -16753,62 +16795,41 @@ def returns_partial_refund(request_id: str):
         return jsonify({"ok": False, "error": "부분 환불 처리 중 오류가 발생했습니다."}), 500
 
 
-@bp.get("/settlement")
-def settlement_report():
-    """월별 정산 화면 — 주문별 순이익 자동계산(콘솔 벤치마크 Q1 #1).
-
-    판매가·원가·수수료·배송비·환율 반영 실마진. 원가 미연결 주문은 '미입력' 정직(합계 제외).
-    마진 공식은 기존 ÷0.618 엔진(MarginCalculator) 재사용 — 이중 정의 없음.
-    """
+def _monthly_settlement(fmt):
     if not _check_auth():
         return redirect(url_for("auth.login", next=request.url))
-
-    month = (request.args.get("month") or datetime.now(timezone.utc).strftime("%Y-%m")).strip()
-
-    # 실 주문 → 순이익 자동계산(미연동/미입력은 정직하게 0·미입력, 가짜 수치 금지).
+    from .orders.monthly import month_range, export
     from .net_profit import net_profit_summary
-    orders = []
     try:
-        from .orders.sync_service import OrderSyncService
-        order_list = OrderSyncService().list_orders(limit=200, offset=0) or []
-        orders = [o.to_dict() for o in order_list]
-    except Exception as exc:
-        logger.debug("장부 주문 조회 실패: %s", exc)
-    summary = net_profit_summary(orders)
-
+        month, filters = month_range(request.args.get("month"))
+    except (ValueError, OverflowError):
+        return Response("정산 월을 연도와 월로 입력하세요.", status=400)
+    try:
+        orders = _filtered_orders(_get_order_sync_service(), filters)
+        summary = net_profit_summary([o.to_dict() for o in orders])
+    except Exception:
+        logger.exception("장부 주문 조회 실패")
+        return Response("장부를 불러오지 못했습니다. 잠시 후 다시 시도하세요.", status=503)
+    if fmt:
+        data, mime = export(summary, fmt)
+        return Response(data, mimetype=mime, headers={
+            "Content-Disposition": f"attachment; filename=settlement-{month}.{fmt}"})
     return render_template("settlement.html", page="settlement", month=month, summary=summary)
+
+
+@bp.get("/settlement")
+def settlement_report():
+    return _monthly_settlement(None)
 
 
 @bp.get("/settlement/export.csv")
 def settlement_export_csv():
-    """정산 CSV 내보내기."""
-    if not _check_auth():
-        return redirect(url_for("auth.login", next=request.url))
-    from src.settlement.reporter import SettlementReporter
-
-    month = (request.args.get("month") or datetime.now(timezone.utc).strftime("%Y-%m")).strip()
-    csv_text = SettlementReporter().export_csv(month, rows=[])
-    return Response(
-        csv_text,
-        mimetype="text/csv; charset=utf-8",
-        headers={"Content-Disposition": f"attachment; filename=settlement-{month}.csv"},
-    )
+    return _monthly_settlement("csv")
 
 
 @bp.get("/settlement/export.xlsx")
 def settlement_export_xlsx():
-    """정산 Excel 내보내기(XML Spreadsheet)."""
-    if not _check_auth():
-        return redirect(url_for("auth.login", next=request.url))
-    from src.settlement.reporter import SettlementReporter
-
-    month = (request.args.get("month") or datetime.now(timezone.utc).strftime("%Y-%m")).strip()
-    xml_text = SettlementReporter().export_excel_xml(month, rows=[])
-    return Response(
-        xml_text,
-        mimetype="application/vnd.ms-excel",
-        headers={"Content-Disposition": f"attachment; filename=settlement-{month}.xls"},
-    )
+    return _monthly_settlement("xlsx")
 
 
 # ---------------------------------------------------------------------------
