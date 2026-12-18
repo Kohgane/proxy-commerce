@@ -41,6 +41,7 @@ _HEADERS = [
 STATUS_LABELS = {
     "open": "답변 대기",
     "in_progress": "보류",
+    "market_check": "마켓 확인 필요",
     "sent": "답변 보냄",
     "auto_handled": "자동 답변 보냄",
     "closed": "보내지 않고 처리함",
@@ -129,8 +130,16 @@ class CSMessage:
         )
 
 
+@dataclass
+class DeliveryClaim:
+    attempted: bool
+
+    def mark_attempted(self):
+        self.attempted = True
+
+
 @contextmanager
-def claim_message(message_id):
+def claim_message(message_id, *, sending=True):
     """수집·수동 처리 간 한 건만 선점. 전송 뒤 저장 실패 시 중복 발송을 막도록 선점을 유지한다."""
     from src.db.image_translate_queue_pg import state_update
 
@@ -140,8 +149,14 @@ def claim_message(message_id):
     if claim.get("token") != token:
         yield False
         return
-    yield True
-    state_update(key, lambda old: {} if old.get("token") == token else old)
+    delivery = DeliveryClaim(attempted=sending)
+    completed = False
+    try:
+        yield delivery
+        completed = True
+    finally:
+        if completed or not delivery.attempted:
+            state_update(key, lambda old: {} if old.get("token") == token else old)
 
 
 class InboxStore:
@@ -283,6 +298,29 @@ class InboxStore:
                 rows.append(msg)
             self._write_fallback(rows)
         return msg
+
+    def set_market_check(self, message_id: str, expected: str, status: str) -> bool:
+        """수집 중에는 상태 한 칸만 바꾼다. 이미 처리한 답변과 작성 중인 초안은 유지한다."""
+        if expected not in {"open", "in_progress", "market_check"} or status not in {"market_check", "open", "in_progress"}:
+            return False
+        with claim_message(message_id, sending=False) as acquired:
+            if not acquired:
+                return False
+            ws = self._open_ws()
+            if ws is not None:
+                for index, record in enumerate(ws.get_all_records(), start=2):
+                    if record.get("message_id") == message_id and record.get("status") == expected:
+                        ws.update_cell(index, _HEADERS.index("status") + 1, status)
+                        return True
+                return False
+            with self._LOCK:
+                rows = self._read_fallback()
+                for row in rows:
+                    if row.message_id == message_id and row.status == expected:
+                        row.status = status
+                        self._write_fallback(rows)
+                        return True
+        return False
 
     def mark_responded(self, message_id: str, final_reply: str) -> bool:
         msg = self.get(message_id)

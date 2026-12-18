@@ -25,11 +25,11 @@
   <div class="op-card mb-3 rule-card {% if not rule.enabled %}opacity-50{% endif %}"
        data-rule-id="{{ rule.rule_id }}" draggable="true">
     <div class="op-card-body">
-      <div class="d-flex align-items-center gap-3">
+      <div class="d-flex flex-wrap align-items-center gap-3">
         <span class="text-muted" style="cursor:grab;">⠿</span>
         <div class="flex-grow-1">
-          <div class="d-flex align-items-center gap-2 mb-1">
-            <span class="fw-bold">{{ rule.name }}</span>
+          <div class="d-flex flex-wrap align-items-center gap-2 mb-1">
+            <span class="fw-bold text-break">{{ rule.name }}</span>
             <span class="pc-badge pc-badge-muted">우선순위 {{ rule.priority }}</span>
             <span class="pc-badge pc-badge-muted">{{ {'all':'전체', 'category':'분류', 'domain':'사이트', 'sku_list':'특정 상품'}.get(rule.scope_type, '확인 필요') }}</span>
             <span class="pc-badge pc-badge-muted">{{ {'set_margin': '목표 마진율 (%)', 'multiply': '현재 가격에 곱하기', 'add': '현재 가격에 더하기 (원)', 'match_competitor': '경쟁사 최저가에 더하기 (원)', 'landed_cost_margin': '도착원가 기준 목표 마진율 (%)', 'competitor_minus_pct': '경쟁사 최저가에서 빼기 (%)', 'notify_only': '가격 유지'}.get(rule.action_kind, '확인 필요') }}</span>
@@ -63,7 +63,7 @@
 {% else %}
 <div class="op-card">
   <div class="op-card-body">
-    <div class="op-empty">아직 가격 정책 룰이 없어요. 오른쪽 위 <strong>+&nbsp;새 규칙</strong> 버튼으로 첫 룰을 만들어 보세요.</div>
+    <div class="op-empty"><span>등록된 가격 규칙이 없습니다. <strong>+&nbsp;새 규칙</strong>을 눌러 추가하세요.</span></div>
   </div>
 </div>
 {% endif %}
@@ -344,11 +344,19 @@ document.getElementById('btnSimulate').addEventListener('click', async () => {
     span.textContent = value;
     return span.innerHTML;
   };
-  let html = `<div class="row g-3 mb-3">
+  let html = `<div class="row row-cols-2 row-cols-md-4 g-3 mb-3">
     <div class="col-md-3"><div class="text-muted small">평가 SKU</div><div class="fs-4 fw-bold">${res.evaluated}</div></div>
     <div class="col-md-3"><div class="text-muted small">마진 기준 충족</div><div class="fs-4 fw-bold text-warning">${res.proposed}</div></div>
+    <div class="col-md-3"><div class="text-muted small">보류</div><div class="fs-4 fw-bold">${res.skipped}</div></div>
     <div class="col-md-3"><div class="text-muted small">오류</div><div class="fs-4 fw-bold text-danger">${(res.errors||[]).length}</div></div>
   </div>`;
+  if (res.missing_prices?.length) {
+    const codes = res.missing_prices.map(sku => `<li class="text-break">${esc(sku)}</li>`).join('');
+    html += `<details class="mb-3" ${res.missing_prices.length <= 10 ? 'open' : ''}>
+      <summary>현재 판매가 확인 필요 · ${res.missing_prices.length}건</summary>
+      <p class="small text-muted mt-2 mb-1">현재 판매가를 확인할 수 없거나 0원 이하인 상품입니다. 마켓에서 판매가를 확인하세요.</p>
+      <ul class="small mb-0">${codes}</ul></details>`;
+  }
   for (const error of res.errors) html += `<p class="text-danger">${esc(error)}</p>`;
   if (res.details && res.details.length) {
     html += '<div class="table-responsive"><table class="table table-sm"><thead><tr><th>상품 코드</th><th>현재가</th><th>계산가</th><th>변동</th><th>규칙</th><th>예상 마진</th><th>판정</th></tr></thead><tbody>';

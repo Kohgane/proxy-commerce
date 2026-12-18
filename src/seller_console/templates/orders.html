@@ -173,7 +173,12 @@
             <td class="text-end" data-label="금액">—</td>
             <td data-label="상태"><span class="pc-badge pc-badge-caution">{{ o.sync_hold }}</span></td>
             <td data-label="운송장">전송 보류</td>
-            <td class="cardcell-actions"><small>마켓에서 확인 후 다시 동기화하세요.</small></td>
+            <td class="cardcell-actions"><small>
+              {% if o.status == 'split_hold' %}마켓에서 박스별로 배송을 처리하세요.
+              {% else %}연결된 스토어의 주문번호와 판매 계정을 확인하세요.{% endif %}
+              {% if can_sync is not defined or can_sync %}모든 계정을 동기화해 단일 주문으로 확인되면 보류가 풀립니다.
+              {% else %}담당자에게 전체 계정 동기화를 요청하세요.{% endif %}
+            </small></td>
             {% else %}
             <td class="text-end" data-label="금액"><small>{{ "{:,}".format(o.total_krw|int) }}원</small></td>
             <td data-label="상태">

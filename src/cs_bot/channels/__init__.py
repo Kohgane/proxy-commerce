@@ -64,7 +64,7 @@ def market_screen(channel: str) -> dict:
     }.get(channel or "", {})
 
 
-def deliver(msg, text: str) -> tuple[bool, str]:
+def deliver(msg, text: str, *, on_attempt=None) -> tuple[bool, str]:
     """문의가 **들어온 그 길로** 답변을 보낸다 → `(실제로 나갔나, 못 나간 사유)`. 사람이 누른 발송과 자동 발송이 같은 길."""
     text = (text or "").strip()
     if not text:
@@ -80,5 +80,11 @@ def deliver(msg, text: str) -> tuple[bool, str]:
     if cls is None:
         return False, "이 문의는 여기서 바로 보낼 길이 없어요"
     adapter = cls()
-    ok = bool(adapter.send_reply(msg.customer_id, text, ref=msg.raw_id, account=msg.account))
+    verification = {}
+    if msg.channel in {"coupang_qa", "naver_qa"}:
+        from ..inbox_store import make_message_id
+        if not msg.raw_id or not msg.account or msg.message_id != make_message_id(msg.channel, msg.account, msg.raw_id):
+            return False, "문의 번호와 계정을 확인하지 못해 전송을 보류했어요."
+        verification = {"original": msg.body, "received_at": msg.received_at, "on_attempt": on_attempt}
+    ok = bool(adapter.send_reply(msg.customer_id, text, ref=msg.raw_id, account=msg.account, **verification))
     return ok, "" if ok else (adapter.last_error or "상대 쪽에서 받지 않았어요")

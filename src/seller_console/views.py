@@ -11408,7 +11408,7 @@ def cs_inbox():
     if not _cs_role_allowed():
         abort(403)
     from src.cs_bot.faq_store import FAQStore
-    from src.cs_bot.channels import CHANNEL_LABELS, market_screen
+    from src.cs_bot.channels import CHANNEL_LABELS, market_screen, account_label
     from src.cs_bot.inbox_store import STATUS_LABELS
     from src.cs_bot.inbox_store import InboxStore
     from src.cs_bot.replier import suggest_reply_details
@@ -11442,6 +11442,7 @@ def cs_inbox():
         "cs_inbox.html",
         page="cs_bot", channel_labels=CHANNEL_LABELS, status_labels=STATUS_LABELS,
         market_link=market_screen(selected.channel) if selected else {},
+        account_label=account_label,
         messages=messages,
         selected=selected,
         identity=identity,
@@ -11526,14 +11527,14 @@ def cs_inbox_respond():
     from src.cs_bot.inbox_store import claim_message
     if not message_id:
         return redirect(url_for("seller_console.cs_inbox"))
-    with claim_message(message_id) as acquired:
+    with claim_message(message_id, sending=False) as acquired:
         if not acquired:
             flash("이미 처리 중이거나 발송 기록을 확인해야 하는 문의예요. 해당 채널을 확인해 주세요.", "warning")
             return redirect(url_for("seller_console.cs_inbox", msg=message_id))
-        return _respond_claimed(store, message_id, action)
+        return _respond_claimed(store, message_id, action, acquired)
 
 
-def _respond_claimed(store, message_id, action):
+def _respond_claimed(store, message_id, action, claim):
     from flask import flash
     from src.cs_bot.channels import deliver
     from src.cs_bot.quality_logger import log_reply_quality
@@ -11546,6 +11547,31 @@ def _respond_claimed(store, message_id, action):
     if row.done:
         flash("이미 처리한 문의라 다시 보내지 않았어요.", "warning")
         return redirect(back)
+    market = row.channel in {"coupang_qa", "naver_qa"}
+    if action == "send" and row.status == "market_check":
+        flash("마켓에서 답변 여부를 확인해 주세요. 중복 발송을 막기 위해 보내지 않았어요.", "warning")
+        return redirect(back)
+    if action == "recheck" and market and row.status == "market_check":
+        from src.cs_bot.channels import ADAPTERS
+        from src.cs_bot.inbox_store import make_message_id
+        confirmed = False
+        if row.account and row.raw_id and message_id == make_message_id(row.channel, row.account, row.raw_id):
+            try:
+                confirmed = ADAPTERS[row.channel]().is_pending(row.account, row.raw_id, row.body, row.received_at)
+            except Exception:
+                logger.warning("마켓 문의 재조회 실패", exc_info=True)
+        row.final_reply = request.form.get("final_reply", row.final_reply).strip()
+        if confirmed:
+            row.status = "in_progress" if row.final_reply else "open"
+            flash("미답변 문의를 확인했습니다. 답변 내용을 검토한 뒤 보내세요.", "success")
+        else:
+            flash("같은 미답변 문의를 확인하지 못했습니다. 판매자센터에서 확인하세요.", "warning")
+        store.upsert(row)
+        return redirect(back)
+    if action == "elsewhere" and market:
+        row.status = "elsewhere"
+        store.upsert(row)
+        return redirect(back)
     if action not in {"hold", "resolve", "send"}:
         flash("문의가 들어온 채널로만 답변할 수 있어요.", "warning")
         return redirect(back)
@@ -11555,16 +11581,23 @@ def _respond_claimed(store, message_id, action):
             flash("답변을 입력해 주세요.", "warning")
             return redirect(back)
         try:
-            sent, reason = deliver(row, reply)
+            if market:
+                sent, reason = deliver(row, reply, on_attempt=claim.mark_attempted)
+            else:
+                claim.mark_attempted()
+                sent, reason = deliver(row, reply)
         except Exception:
             sent, reason = False, "발송 결과를 확인하지 못했어요. 다시 보내기 전에 해당 채널을 확인해 주세요."
-        row.status = "sent" if sent else "in_progress"
+        row.status = "sent" if sent else ("market_check" if market else "in_progress")
         if sent:
             row.responded_at = datetime.now(timezone.utc).isoformat()
         else:
             flash(reason, "warning")
     else:
-        row.status = "closed" if action == "resolve" else "in_progress"
+        if action == "resolve":
+            row.status = "closed"
+        elif row.status != "market_check":
+            row.status = "in_progress"
     row.final_reply = reply
     store.upsert(row)
     if row.status == "sent":

@@ -8,7 +8,7 @@ from __future__ import annotations
 import logging
 from datetime import datetime, timedelta, timezone
 from urllib.parse import urlencode
-from .base import InboundChannelAdapter, InboundMessage
+from .base import InboundChannelAdapter, InboundMessage, inquiry_day, matches_pending
 
 logger = logging.getLogger(__name__)
 _KST = timezone(timedelta(hours=9))
@@ -85,15 +85,15 @@ class CoupangQAAdapter(InboundChannelAdapter):
         self.last_error = " · ".join(errors)
         return out
 
-    def _fetch(self, acct: str) -> list[InboundMessage]:
+    def _fetch(self, acct: str, *, day=None) -> list[InboundMessage]:
         from src.pipeline.coupang_replicate import _account_creds
         vendor = _account_creds(acct)[2]
         if not vendor:
             raise RuntimeError("업체코드가 없어요. 마켓 연동에서 넣어 주세요")
         out, today, complete = [], datetime.now(_KST).date(), True
-        for w in range(_WINDOWS):
-            end = today - timedelta(days=7 * w)
-            start = end - timedelta(days=6)
+        for w in range(1 if day else _WINDOWS):
+            end = day or today - timedelta(days=7 * w)
+            start = day or end - timedelta(days=6)
             page = 1
             while True:
                 resp = _call(acct, "GET", _LIST.format(v=vendor), {
@@ -101,28 +101,51 @@ class CoupangQAAdapter(InboundChannelAdapter):
                     "inquiryEndAt": end.isoformat(), "pageNum": page, "pageSize": 50})
                 if int(getattr(resp, "status_code", 0) or 0) != 200:
                     raise RuntimeError(_why(resp))
-                data = (resp.json() or {}).get("data")
-                if not isinstance(data, dict):
+                payload = resp.json() or {}
+                data = payload.get("data")
+                if (str(payload.get("code", "200")) not in {"200", "SUCCESS"}
+                        or not isinstance(data, dict) or not isinstance(data.get("content"), list)):
                     raise RuntimeError("쿠팡 응답을 읽지 못했어요")
-                for it in data.get("content") or []:
+                for it in data["content"]:
+                    if not it.get("inquiryId"):
+                        complete = False
+                        continue
+                    if it.get("answered") or it.get("answerContent") or it.get("answeredType", "NOANSWER") != "NOANSWER":
+                        continue
                     orders = [str(o) for o in (it.get("orderIds") or []) if o]
                     out.append(InboundMessage(
                         raw_id=str(it.get("inquiryId") or ""), customer_id="", customer_name="쿠팡 고객",
                         body=str(it.get("content") or ""), received_at=_kst_iso(it.get("inquiryAt")),
                         metadata={"account": acct, "order_no": orders[0] if orders else "",
                                   "product_id": str(it.get("sellerProductId") or "")}))
-                total = int((data.get("pagination") or {}).get("totalPages") or 1)
+                pages = (data.get("pagination") or {}).get("totalPages")
+                if pages is None and len(data["content"]) >= 50:
+                    complete = False
+                total = int(pages or 1)
                 if page >= total:
                     break
                 if page >= _MAX_PAGES:
                     complete = False
                     break
                 page += 1
+        if day:
+            return out if complete else []
         if complete:
             self._complete[acct] = datetime.combine(start, datetime.min.time(), _KST).isoformat()
         return [m for m in out if m.raw_id]
 
-    def send_reply(self, customer_id: str, message: str, *, ref: str = "", account: str = "") -> bool:
+    def is_pending(self, account, ref, original, received_at) -> bool:
+        from src.pipeline.coupang_replicate import ready_accounts
+        if account not in ready_accounts():
+            return False
+        day = inquiry_day(received_at, _KST, 7 * _WINDOWS)
+        try:
+            return day is not None and matches_pending(self._fetch(account, day=day), ref, original)
+        except Exception:
+            return False
+
+    def send_reply(self, customer_id: str, message: str, *, ref: str = "", account: str = "",
+                   original: str = "", received_at: str = "", on_attempt=None) -> bool:
         from src.pipeline.coupang_replicate import ready_accounts, _account_creds
         self.last_error = ""
         if not ref:
@@ -138,7 +161,12 @@ class CoupangQAAdapter(InboundChannelAdapter):
         if not (vendor and wing_id):
             self.last_error = "윙 로그인 아이디가 없어 쿠팡이 답변을 받지 않아요. 마켓 연동에서 넣어 주세요"
             return False
+        if not self.is_pending(account, ref, original, received_at):
+            self.last_error = "쿠팡에서 같은 미답변 문의를 확인하지 못해 보내지 않았어요. 윙에서 확인해 주세요."
+            return False
         try:
+            if on_attempt:
+                on_attempt()
             resp = _call(account, "POST", _REPLY.format(v=vendor, q=ref),
                          body={"content": message, "vendorId": vendor, "replyBy": wing_id})
             if int(getattr(resp, "status_code", 0) or 0) != 200:

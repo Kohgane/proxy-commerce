@@ -7,7 +7,7 @@ from __future__ import annotations
 import logging
 from datetime import datetime, timedelta, timezone
 from urllib.parse import urlencode
-from .base import InboundChannelAdapter, InboundMessage
+from .base import InboundChannelAdapter, InboundMessage, inquiry_day, matches_pending
 
 logger = logging.getLogger(__name__)
 _KST = timezone(timedelta(hours=9))
@@ -61,9 +61,12 @@ class NaverQAAdapter(InboundChannelAdapter):
         self.last_error = " · ".join(errors)
         return out
 
-    def _fetch(self, st: str, up) -> list[InboundMessage]:
+    def _fetch(self, st: str, up, *, day=None) -> list[InboundMessage]:
         now = datetime.now(_KST)
         start = now - timedelta(days=_DAYS)
+        if day:
+            start = datetime.combine(day, datetime.min.time(), _KST)
+            now = min(now, start + timedelta(days=1, milliseconds=-1))
         stamp = lambda d: d.isoformat(timespec="milliseconds")   # noqa: E731
         out, page, complete = [], 1, True
         while True:
@@ -74,7 +77,10 @@ class NaverQAAdapter(InboundChannelAdapter):
             if not isinstance(res.get("contents"), list):
                 raise RuntimeError("스마트스토어 응답을 읽지 못했어요")
             for it in res["contents"]:
-                if it.get("answered"):
+                if not it.get("questionId"):
+                    complete = False
+                    continue
+                if it.get("answered") or it.get("commentContent"):
                     continue
                 who = str(it.get("maskedWriterId") or "")
                 out.append(InboundMessage(
@@ -82,17 +88,32 @@ class NaverQAAdapter(InboundChannelAdapter):
                     body=str(it.get("question") or ""), received_at=str(it.get("createDate") or ""),
                     metadata={"account": st, "product_id": str(it.get("productId") or ""),
                               "product_name": str(it.get("productName") or "")}))
+            if res.get("totalPages") is None and len(res["contents"]) >= 100:
+                complete = False
             if page >= int(res.get("totalPages") or 1):
                 break
             if page >= _MAX_PAGES:
                 complete = False
                 break
             page += 1
+        if day:
+            return out if complete else []
         if complete:
             self._complete[st] = start.isoformat()
         return [m for m in out if m.raw_id]
 
-    def send_reply(self, customer_id: str, message: str, *, ref: str = "", account: str = "") -> bool:
+    def is_pending(self, account, ref, original, received_at, up=None) -> bool:
+        up = up or _uploaders().get(account)
+        if up is None:
+            return False
+        day = inquiry_day(received_at, _KST, _DAYS)
+        try:
+            return day is not None and matches_pending(self._fetch(account, up, day=day), ref, original)
+        except Exception:
+            return False
+
+    def send_reply(self, customer_id: str, message: str, *, ref: str = "", account: str = "",
+                   original: str = "", received_at: str = "", on_attempt=None) -> bool:
         self.last_error = ""
         if not ref:
             self.last_error = "문의 번호를 몰라 보낼 수 없어요"
@@ -101,7 +122,12 @@ class NaverQAAdapter(InboundChannelAdapter):
         if up is None:
             self.last_error = "이 문의가 들어온 스토어가 연결돼 있지 않아요"
             return False
+        if not self.is_pending(account, ref, original, received_at, up=up):
+            self.last_error = "스마트스토어에서 같은 미답변 문의를 확인하지 못해 보내지 않았어요. 판매자센터에서 확인해 주세요."
+            return False
         try:
+            if on_attempt:
+                on_attempt()
             res = up._api_request("PUT", f"/v1/contents/qnas/{ref}", {"commentContent": message}, max_attempts=1)
         except Exception as exc:                                 # noqa: BLE001
             logger.warning("naver_qa 답변 발송 실패: %s", exc)

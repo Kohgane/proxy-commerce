@@ -127,6 +127,35 @@ def _record_job_run(job_id: str, fn, app):
         }
 
 
+def _review_market_inquiries(store, adapter, messages, started_at):
+    """미답변 목록에서 사라진 것만 확인 요청한다. 누락을 발송 성공으로 보지 않는다."""
+    from .inbox_store import _parse_dt, make_message_id
+
+    if adapter.name not in {"coupang_qa", "naver_qa"}:
+        return 0
+    pending = {(m.metadata.get("account"), m.raw_id): m.body for m in messages if m.raw_id}
+    changed = 0
+    for row in store.list_messages(channel=adapter.name, limit=5000):
+        if (row.direction != "inbound" or row.status not in {"open", "in_progress", "market_check"}
+                or not row.account or not row.raw_id
+                or row.message_id != make_message_id(adapter.name, row.account, row.raw_id)):
+            continue
+        since = _parse_dt(adapter.complete_since(row.account))
+        received = _parse_dt(row.received_at)
+        if not since or not received or not since <= received < started_at:
+            continue
+        body = pending.get((row.account, row.raw_id))
+        if body is None or not body.strip() or body.strip() != row.body.strip():
+            target = "market_check"
+        elif row.status == "market_check":
+            target = "in_progress" if row.final_reply else "open"
+        else:
+            continue
+        if target != row.status and store.set_market_check(row.message_id, row.status, target):
+            changed += 1
+    return changed
+
+
 def poll_all_channels() -> dict:
     """등록된 모든 어댑터 폴링 → 신규 메시지 → InboxStore 저장 + 분류 + AI 제안."""
     from .channels.email_imap import EmailImapAdapter
@@ -153,6 +182,7 @@ def poll_all_channels() -> dict:
             results[adapter.name] = {"skipped": True}
             continue
         try:
+            started_at = datetime.now(timezone.utc)
             msgs = adapter.poll()
             new_count = 0
             for m in msgs:
@@ -185,18 +215,23 @@ def poll_all_channels() -> dict:
                 cs_msg.matched_faq_id = matched_faq.faq_id if matched_faq else ""
                 can_send, _ = should_auto_send(cs_msg, suggested, confidence)
                 from .inbox_store import claim_message
-                with claim_message(mid) as acquired:
+                with claim_message(mid, sending=False) as acquired:
                     if not acquired or store.get(mid):
                         continue
                     # 발송 전에 저장해 같은 문의의 재수집으로 인한 중복 전송을 막는다.
                     store.upsert(cs_msg)
-                    if can_send and adapter.name == "email_imap" and deliver(cs_msg, suggested)[0]:
-                        cs_msg.status = "auto_handled"
-                        cs_msg.final_reply = suggested
-                        cs_msg.responded_at = datetime.now(timezone.utc).isoformat()
-                        store.upsert(cs_msg)
+                    if can_send and adapter.name == "email_imap":
+                        acquired.mark_attempted()
+                        if deliver(cs_msg, suggested)[0]:
+                            cs_msg.status = "auto_handled"
+                            cs_msg.final_reply = suggested
+                            cs_msg.responded_at = datetime.now(timezone.utc).isoformat()
+                            store.upsert(cs_msg)
                     new_count += 1
             results[adapter.name] = {"new": new_count}
+            reviewed = _review_market_inquiries(store, adapter, msgs, started_at)
+            if reviewed:
+                results[adapter.name]["review_updated"] = reviewed
             if adapter.last_error:
                 results[adapter.name]["error"] = adapter.last_error
             total_new += new_count
