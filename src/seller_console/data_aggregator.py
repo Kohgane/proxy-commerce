@@ -386,10 +386,10 @@ def calculate_margin(
     customs_rate: float = 0.0,
     market_fee_rate: float = 0.0,
     pg_fee_rate: float = 0.0,
-    target_margin_pct: float = 30.0,
+    target_margin_pct: Optional[float] = None,
     fx_rates: Optional[Dict[str, float]] = None,
 ) -> Dict[str, Any]:
-    """마진 계산.
+    """마진 계산 — 식은 `src/price.py` 한 곳(도착원가 · 판매가 · 남는 비율)을 그대로 부른다.
 
     Args:
         buy_price: 매입가 (원래 통화)
@@ -398,7 +398,7 @@ def calculate_margin(
         customs_rate: 관세율 (%)
         market_fee_rate: 마켓 수수료율 (%)
         pg_fee_rate: PG 수수료율 (%)
-        target_margin_pct: 목표 마진율 (%)
+        target_margin_pct: 목표 마진율 (%). 안 주면 등록 창과 같은 기본값
         fx_rates: 환율 딕셔너리 (None이면 get_fx_rates() 사용)
 
     Returns:
@@ -407,29 +407,26 @@ def calculate_margin(
     if fx_rates is None:
         fx_rates = get_fx_rates()
 
-    rate = fx_rates.get(currency, 1.0)
+    from decimal import Decimal
+    from src.price import landed_cost_krw, net_margin_pct, policy_sell_price
+    from src.price import target_margin_pct as _default_margin
+
+    target_margin_pct = _default_margin() if target_margin_pct is None else target_margin_pct
+    rate = 1.0 if currency == "KRW" else fx_rates.get(currency)
+    if not rate:
+        raise ValueError(f"지원하지 않는 통화: {currency}")   # 1:1 로 치면 외화 원가가 원화로 둔갑한다
     buy_price_krw = buy_price * rate
-
-    # 원가 계산
-    customs_amount = buy_price_krw * (customs_rate / 100)
-    cost_krw = buy_price_krw + customs_amount + shipping_fee
-
-    # 목표 마진 기준 판매가 계산
-    # cost = sell * (1 - market_fee - pg_fee) * (1 - margin)
-    # sell = cost / ((1 - market_fee_rate/100 - pg_fee_rate/100) * (1 - target_margin_pct/100))
-    denominator = (1 - market_fee_rate / 100 - pg_fee_rate / 100) * (1 - target_margin_pct / 100)
-    if denominator <= 0:
-        denominator = 0.01  # 0 나누기 방지
-
-    sell_price_krw = cost_krw / denominator
-
-    # 실제 마진 계산
-    actual_revenue = sell_price_krw * (1 - market_fee_rate / 100 - pg_fee_rate / 100)
-    actual_margin_krw = actual_revenue - cost_krw
-    actual_margin_pct = (actual_margin_krw / sell_price_krw * 100) if sell_price_krw > 0 else 0
-
-    # 손익분기점
-    breakeven_krw = cost_krw / (1 - market_fee_rate / 100 - pg_fee_rate / 100)
+    landed = landed_cost_krw(buy_price_krw, "KRW", fx_rates={"JPYKRW": Decimal("1")}, forwarder_fee=0,
+                             shipping_fee=shipping_fee, customs_rate=customs_rate / 100)
+    cost_krw = float(landed)
+    customs_amount = cost_krw - buy_price_krw - shipping_fee
+    fee = Decimal(str(market_fee_rate)) + Decimal(str(pg_fee_rate))
+    sell = policy_sell_price(landed, None, target_margin_pct, domestic_shipping=0, commission=fee)
+    sell_price_krw = float(sell)
+    net = net_margin_pct(sell, landed, None, domestic_shipping=0, commission=fee)
+    actual_margin_pct = float(net or 0)
+    actual_margin_krw = sell_price_krw * actual_margin_pct / 100
+    breakeven_krw = float(policy_sell_price(landed, None, 0, domestic_shipping=0, commission=fee))
 
     return {
         "buy_price": buy_price,

@@ -10372,124 +10372,68 @@ def pricing_calc():
     Request body: 계산 파라미터
     Response: {"ok": true, "result": {...}}
     """
-    data = request.get_json(force=True, silent=True) or {}
-
-    try:
-        buy_price = Decimal(str(data.get("buy_price", 0)))
-        currency = str(data.get("currency", "USD")).upper()
-        qty = int(data.get("qty", 1))
-        forwarder_fee = Decimal(str(data.get("forwarder_fee", 0)))
-        international_shipping = Decimal(str(data.get("international_shipping", 0)))
-        domestic_shipping = Decimal(str(data.get("domestic_shipping", 0)))
-        # 하위 호환: shipping_fee → domestic_shipping 으로 매핑
-        if "shipping_fee" in data and not data.get("domestic_shipping"):
-            domestic_shipping = Decimal(str(data["shipping_fee"]))
-        customs_rate_pct = Decimal(str(data.get("customs_rate", 20)))
-        customs_rate = customs_rate_pct / Decimal("100")
-        marketplace = str(data.get("marketplace", "coupang"))
-        # 하위 호환: market_fee_rate 직접 지정 허용
-        if "market_fee_rate" in data:
-            commission_rate = Decimal(str(data["market_fee_rate"]))
-        else:
-            from .margin_calculator import default_commission_rate
-            commission_rate = default_commission_rate(marketplace)
-        pg_fee_rate = Decimal(str(data.get("pg_fee_rate", 0)))
-        target_margin_pct = Decimal(str(data.get("target_margin_pct", 22)))
-        sell_price_raw = data.get("sell_price")
-        sell_price = Decimal(str(sell_price_raw)) if sell_price_raw else None
-        fx_override_raw = data.get("fx_override") or data.get("fx_rate")
-        fx_override = Decimal(str(fx_override_raw)) if fx_override_raw else None
-    except (TypeError, ValueError, InvalidOperation):
-        return jsonify({"ok": False, "error": "입력값 형식이 올바르지 않습니다."}), 400
-
-    if buy_price <= Decimal("0"):
-        return jsonify({"ok": False, "error": "매입가를 입력하세요."}), 400
-
-    try:
-        from .margin_calculator import CostInput, MarginCalculator, MarketInput
-        cost = CostInput(
-            buy_price=buy_price,
-            buy_currency=currency,
-            qty=qty,
-            forwarder_fee=forwarder_fee,
-            international_shipping=international_shipping,
-            domestic_shipping=domestic_shipping,
-            customs_rate=customs_rate,
-            fx_override=fx_override,
-        )
-        market = MarketInput(
-            marketplace=marketplace,
-            commission_rate=commission_rate,
-            pg_fee_rate=pg_fee_rate,
-            target_margin_pct=target_margin_pct,
-        )
-        calc = MarginCalculator()
-        result = calc.calculate(cost, market, sell_price=sell_price)
-        return jsonify({"ok": True, "result": _result_to_dict(result)})
-    except Exception as exc:
-        logger.warning("마진 계산 오류: %s", exc)
-        return jsonify({"ok": False, "error": "계산 중 오류가 발생했습니다."}), 500
+    return _pricing_response(compare=False)
 
 
 @bp.post("/pricing/compare")
 def pricing_compare():
-    """여러 마켓 동시 비교 (JSON).
+    """여러 마켓 동시 비교 (JSON)."""
+    return _pricing_response(compare=True)
 
-    Request body: 계산 파라미터 + marketplaces 목록
-    Response: {"ok": true, "results": [...]}
-    """
+
+def _pricing_response(*, compare):
+    """단일·비교·공개 계산이 같은 비용과 목표 마진을 사용한다."""
+    import os
+    from src.price import PricingError, commission_pct
+    from .margin_calculator import CostInput, MarginCalculator, MarketInput, default_target_margin
     data = request.get_json(force=True, silent=True) or {}
-
-    try:
-        buy_price = Decimal(str(data.get("buy_price", 0)))
-        currency = str(data.get("currency", "USD")).upper()
-        qty = int(data.get("qty", 1))
-        forwarder_fee = Decimal(str(data.get("forwarder_fee", 0)))
-        international_shipping = Decimal(str(data.get("international_shipping", 0)))
-        domestic_shipping = Decimal(str(data.get("domestic_shipping", 0)))
-        if "shipping_fee" in data and not data.get("domestic_shipping"):
-            domestic_shipping = Decimal(str(data["shipping_fee"]))
-        customs_rate_pct = Decimal(str(data.get("customs_rate", 20)))
-        customs_rate = customs_rate_pct / Decimal("100")
-        target_margin_pct = Decimal(str(data.get("target_margin_pct", 22)))
-        marketplaces = data.get("marketplaces") or ["coupang", "smartstore", "11st", "kohganemultishop"]
-        sell_price_raw = data.get("sell_price")
-        sell_price = Decimal(str(sell_price_raw)) if sell_price_raw else None
-        fx_override_raw = data.get("fx_override") or data.get("fx_rate")
-        fx_override = Decimal(str(fx_override_raw)) if fx_override_raw else None
-    except (TypeError, ValueError, InvalidOperation):
+    if not isinstance(data, dict):
         return jsonify({"ok": False, "error": "입력값 형식이 올바르지 않습니다."}), 400
 
-    if buy_price <= Decimal("0"):
-        return jsonify({"ok": False, "error": "매입가를 입력하세요."}), 400
+    def number(key, default):
+        value = Decimal(str(data.get(key, default)))
+        if not value.is_finite() or value < 0:
+            raise ValueError
+        return value
 
     try:
-        from .margin_calculator import CostInput, MarginCalculator
+        qty = number("qty", 1)
+        buy = number("buy_price", 0)
+        if not buy or not qty or qty != int(qty):
+            raise ValueError
+        target = number("target_margin_pct", default_target_margin())
+        if target >= 100:
+            raise ValueError
+        fx = data.get("fx_override") or data.get("fx_rate")
         cost = CostInput(
-            buy_price=buy_price,
-            buy_currency=currency,
-            qty=qty,
-            forwarder_fee=forwarder_fee,
-            international_shipping=international_shipping,
-            domestic_shipping=domestic_shipping,
-            customs_rate=customs_rate,
-            fx_override=fx_override,
+            buy_price=buy, buy_currency=str(data.get("currency", "USD")).upper(), qty=int(qty),
+            forwarder_fee=number("forwarder_fee", None) if "forwarder_fee" in data else None,
+            international_shipping=number("international_shipping", None) if "international_shipping" in data else None,
+            domestic_shipping=number("domestic_shipping", data.get("shipping_fee"))
+            if "domestic_shipping" in data or "shipping_fee" in data else None,
+            customs_rate=number("customs_rate", Decimal(os.getenv("CUSTOMS_RATE_DEFAULT", "0.20")) * 100) / 100,
+            customs_threshold_krw=number("customs_threshold_krw", os.getenv("CUSTOMS_THRESHOLD_KRW", "150000")),
+            fx_override=Decimal(str(fx)) if fx is not None else None,
         )
-        cost.customs_threshold_krw = Decimal(str(data.get("customs_threshold_krw", 150000)))
+        sell = number("sell_price", None) if data.get("sell_price") not in (None, "") else None
+        if sell == 0:
+            raise ValueError
         calc = MarginCalculator()
-        results = calc.compare_marketplaces(
-            cost,
-            marketplaces=marketplaces,
-            sell_price=sell_price,
-        )
-        return jsonify({
-            "ok": True,
-            "results": [_result_to_dict(r) for r in results],
-            "target_margin_pct": str(target_margin_pct),
-        })
-    except Exception as exc:
-        logger.warning("마진 비교 계산 오류: %s", exc)
-        return jsonify({"ok": False, "error": "계산 중 오류가 발생했습니다."}), 500
+        if compare:
+            markets = data.get("marketplaces") or ["coupang", "smartstore", "11st", "kohganemultishop"]
+            if not isinstance(markets, list) or not all(isinstance(m, str) for m in markets):
+                raise ValueError
+            results = calc.compare_marketplaces(cost, markets, sell_price=sell, target_margin_pct=target)
+            return jsonify({"ok": True, "results": [_result_to_dict(r) for r in results],
+                            "target_margin_pct": str(target)})
+        mp = str(data.get("marketplace", "coupang"))
+        rate = number("market_fee_rate", 0) if "market_fee_rate" in data else commission_pct(mp)[0]
+        market = MarketInput(marketplace=mp, commission_rate=rate or Decimal("0"),
+                             fee_known=rate is not None, pg_fee_rate=number("pg_fee_rate", 0),
+                             target_margin_pct=target)
+        return jsonify({"ok": True, "result": _result_to_dict(calc.calculate(cost, market, sell_price=sell))})
+    except (TypeError, ValueError, ArithmeticError, PricingError):
+        return jsonify({"ok": False, "error": "매입가·통화·환율과 비용 입력값을 확인해 주세요."}), 400
 
 
 @bp.post("/pricing/apply")
@@ -12134,6 +12078,9 @@ def _result_to_dict(result) -> Dict[str, Any]:
         "cost_in_krw": int(result.cost_in_krw),
         "customs_in_krw": int(result.customs_in_krw),
         "total_landed_cost": int(result.total_landed_cost),
+        "fee_known": result.fee_known,
+        "commission_pct": float(result.commission_pct) if result.fee_known else None,
+        "target_margin_pct": float(result.target_margin_pct),
         "recommended_price": int(result.recommended_price),
         "given_price": int(result.given_price) if result.given_price is not None else None,
         "actual_margin_krw": int(result.actual_margin_krw),
@@ -12165,54 +12112,7 @@ def _register_api_routes(app):
         Request body: 계산 파라미터 (pricing/calc 와 동일)
         Response: {"ok": true, "result": {...}}
         """
-        # 인증 stub — Phase 24/129에서 실제 토큰 검증으로 교체
-        data = request.get_json(force=True, silent=True) or {}
-        try:
-            buy_price = Decimal(str(data.get("buy_price", 0)))
-            currency = str(data.get("currency", "USD")).upper()
-            marketplace = str(data.get("marketplace", "coupang"))
-            customs_rate_pct = Decimal(str(data.get("customs_rate", 20)))
-            customs_rate = customs_rate_pct / Decimal("100")
-            domestic_shipping = Decimal(str(data.get("domestic_shipping") or data.get("shipping_fee", 0)))
-            international_shipping = Decimal(str(data.get("international_shipping", 0)))
-            forwarder_fee = Decimal(str(data.get("forwarder_fee", 0)))
-            if "market_fee_rate" in data:
-                commission_rate = Decimal(str(data["market_fee_rate"]))
-            else:
-                from .margin_calculator import default_commission_rate
-                commission_rate = default_commission_rate(marketplace)
-            pg_fee_rate = Decimal(str(data.get("pg_fee_rate", 0)))
-            target_margin_pct = Decimal(str(data.get("target_margin_pct", 22)))
-            sell_price_raw = data.get("sell_price")
-            sell_price = Decimal(str(sell_price_raw)) if sell_price_raw else None
-        except (TypeError, ValueError, InvalidOperation):
-            return jsonify({"ok": False, "error": "입력값 형식이 올바르지 않습니다."}), 400
-
-        if buy_price <= Decimal("0"):
-            return jsonify({"ok": False, "error": "매입가를 입력하세요."}), 400
-
-        try:
-            from .margin_calculator import CostInput, MarginCalculator, MarketInput
-            cost = CostInput(
-                buy_price=buy_price,
-                buy_currency=currency,
-                forwarder_fee=forwarder_fee,
-                international_shipping=international_shipping,
-                domestic_shipping=domestic_shipping,
-                customs_rate=customs_rate,
-            )
-            market = MarketInput(
-                marketplace=marketplace,
-                commission_rate=commission_rate,
-                pg_fee_rate=pg_fee_rate,
-                target_margin_pct=target_margin_pct,
-            )
-            calc = MarginCalculator()
-            result = calc.calculate(cost, market, sell_price=sell_price)
-            return jsonify({"ok": True, "result": _result_to_dict(result)})
-        except Exception as exc:
-            logger.warning("공개 API 마진 계산 오류: %s", exc)
-            return jsonify({"ok": False, "error": "계산 중 오류가 발생했습니다."}), 500
+        return _pricing_response(compare=False)
 
 
 # ---------------------------------------------------------------------------
