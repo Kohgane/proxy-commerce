@@ -81,3 +81,12 @@ def update_status(order_id: str, marketplace: str, status: str, note: str, last_
         cur.execute("UPDATE orders SET status=%s, notes=%s, last_synced_at=%s WHERE order_id=%s AND marketplace=%s AND deleted_at IS NULL RETURNING id",
                     (status, notes, last_synced_at, order_id, marketplace))
         return cur.fetchone() is not None
+
+
+def update_cost(order_id: str, marketplace: str, landed_cost_krw: str, source_url: str, owner: str) -> bool:
+    """주인이 직접 적은 주문 원가. upsert 는 이미 있는 값을 지키므로(LOCAL_ORDER_FIELDS) 고칠 때는 여기로 온다."""
+    with pg.tx() as cur:
+        cur.execute("UPDATE orders SET landed_cost_krw=%s, source_url=%s WHERE order_id=%s AND marketplace=%s "
+                    "AND COALESCE(user_id, '')=%s AND deleted_at IS NULL RETURNING id",
+                    (landed_cost_krw, source_url, order_id, marketplace, owner))
+        return cur.fetchone() is not None

@@ -295,12 +295,14 @@ class OrderSyncService:
 
     def list_orders(self, filters: dict = None, limit: int = 50, offset: int = 0):
         """Sheets에서 통합 주문 조회."""
+        self.list_failed = False
         try:
             viewer = getattr(self, "viewer", None)
             if viewer is None:
                 return self.sheets.query(filters=filters or {}, limit=limit, offset=offset)
             return self.sheets.query(filters=filters or {}, limit=limit, offset=offset, viewer=viewer)
         except Exception as exc:
+            self.list_failed = True
             logger.warning("list_orders 실패: %s", exc)
             return []
 

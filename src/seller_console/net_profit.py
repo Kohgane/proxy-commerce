@@ -1,18 +1,21 @@
-"""src/seller_console/net_profit.py — 주문별 순이익 자동계산 (콘솔 벤치마크 Q1 #1).
+"""src/seller_console/net_profit.py — 주문별 순이익. 원가식은 `src/price.py` 하나만 쓴다.
 
-오너 지시(2026-08-21): 판매가·원가·수수료(채널별)·배송비·환율 반영 **실마진**.
-  - 가짜 수치 금지 — 데이터 없는 필드는 **"미입력"** 정직 표기(원가 미연결 주문은 순이익 None).
-  - 마진 공식은 기존 **÷0.618 체계**(`MarginCalculator._calc_margin` = 판매가·(1-수수료) - 랜딩코스트)와
-    **정합 유지 · 이중 정의 금지** → 이 모듈은 새 공식을 만들지 않고 `MarginCalculator`를 그대로 호출한다.
-  - 채널 수수료율도 단일 소스(`default_commission_rate`) 재사용(percenty MARKET_PRICE_POLICY + 자체몰 기본).
+    순이익 = 손님이 낸 돈 − 판매수수료 − Σ(상품별 도착원가 × 수량) − 국내배송비(주문당 한 번)
 
-읽기 전용 read-model: 주문 dict + (SKU→카탈로그 원가) 조인으로 원가를 자동 해석(있으면), 없으면 미입력.
-전부 주입 가능(lookup_fn/calc)해 오프라인 계약 검증(FX·시트·네트워크 없이).
+- 도착원가 = `price.landed_cost_krw`(줄별로 잰 해외배송이 있으면 `price.policy_landed_cost_krw`). 판매가를 정할 때와
+  같은 식이라 25% 남게 올린 상품은 여기서도 25%로 나온다.
+- 상품 하나라도 원가를 모르면 순이익은 **미입력**(일부만 더해 이익을 부풀리지 않는다).
+- 손님이 낸 배송비(`shipping_fee_krw`)는 비용이 아니다 — 빼지 않는다.
+- 취소·반품·환불요청 주문은 합계에서 빼고 따로 센다.
+- 주인이 직접 적은 원가(`landed_cost_krw`, 주문 전체 · 상품값+해외배송+관세)가 있으면 그 값이 먼저다.
 """
 from __future__ import annotations
 
 from decimal import Decimal, InvalidOperation
 from typing import Optional
+
+#: 합계에서 빼는 상태(돈이 돌아갔거나 돌아갈 주문)
+EXCLUDED_STATUSES = frozenset({"canceled", "returned", "refund_requested"})
 
 
 def _dec(v) -> Optional[Decimal]:
@@ -23,11 +26,11 @@ def _dec(v) -> Optional[Decimal]:
         d = Decimal(str(v))
     except (InvalidOperation, ValueError, TypeError):
         return None
-    return d
+    return d if d.is_finite() else None
 
 
 def _default_lookup_fn():
-    """기본 원가 해석기: 카탈로그 SKU 역참조(있으면). import 실패/미연동은 None 반환(정직)."""
+    """예전 상품 시트에서 SKU로 찾기. 연결이 없으면 None(정직)."""
     try:
         from src.orders.catalog_lookup import CatalogLookup
         cl = CatalogLookup(for_view=True)        # 화면의 순이익 표시용 — 시트는 기억한 값(주문 처리 길은 원본)
@@ -42,98 +45,178 @@ def _default_lookup_fn():
     return _lk
 
 
-def resolve_order_cost(order: dict, *, lookup_fn=None) -> dict:
-    """주문 원가(매입가·통화·수량) 해석. 우선순위: ① 주문에 기록된 landed_cost_krw → ② SKU→카탈로그 매입가.
+def _default_find():
+    from .orders.product_match import ProductMatcher
+    return ProductMatcher(sheet_fn=_default_lookup_fn()).find
 
-    반환: {found, source, landed_cost_krw?, buy_price?, buy_currency?, qty, sku, reason?}.
-    못 찾으면 found=False + 사유(원가 미연결 = "미입력"). **가짜 원가 0 금지.**
+
+def _sku_find(lookup_fn):
+    """`lookup_fn(sku)`(시험·외부 주입) → `find(market, item)` 모양."""
+    def _find(_market, item):
+        row = lookup_fn(str((item or {}).get("sku") or "").strip()) or {}
+        return {"buy_price": row.get("buy_price"), "buy_currency": row.get("buy_currency"),
+                "ship_krw": row.get("ship_krw"), "duty_krw": row.get("duty_krw"), "source": "상품 시트"}
+    return _find
+
+
+def _qty(item) -> int:
+    try:
+        return max(1, int((item or {}).get("qty") or 1))
+    except (TypeError, ValueError):
+        return 1
+
+
+def _fee(marketplace: str) -> tuple:
+    """`(수수료 %, 추정인가)` — 실측·입력한 수수료가 있으면 그 값, 없으면 마켓 기본 가정값(추정으로 표시)."""
+    from src.price import _market_key, commission_pct
+    rate, _why = commission_pct(marketplace)
+    if rate is not None and rate.is_finite() and 0 <= rate < 100:
+        return Decimal(str(rate)), False
+    from .margin_calculator import _DEFAULT_PG_FEE, default_commission_rate
+    key = {"woocommerce": "kohganemultishop", "elevenst": "11st"}.get(_market_key(marketplace), _market_key(marketplace))
+    pg = _DEFAULT_PG_FEE if key in ("kohganemultishop", "shopify") else Decimal("0")       # 자체몰은 결제 수수료가 따로 붙는다
+    return default_commission_rate(key) + pg, True
+
+
+def _item_cost(found: dict, fx_rates) -> dict:
+    """상품 하나의 도착원가 `{goods, ship, duty, landed}`(원). 못 내면 `{why}`."""
+    buy = _dec(found.get("buy_price"))
+    cur = str(found.get("buy_currency") or "").strip().upper()
+    if buy is None or buy <= 0 or not cur:
+        return {"why": "원가 없음"}
+    if cur == "KRW":
+        # 국내 가게 상품에 해외배송·관세를 얹으면 멀쩡한 주문이 손해로 보인다(판매중 판정도 같은 이유로 보류한다)
+        return {"why": "국내 가게 상품이라 실제 든 돈을 적어야 해요"}
+    from src import price
+    ship = _dec(found.get("ship_krw"))
+    try:
+        goods = price._to_krw(buy, cur, fx_rates)
+        if ship is not None and ship >= 0:
+            landed = price.policy_landed_cost_krw(buy, cur, ship, found.get("duty_krw"), fx_rates=fx_rates)
+            goods = goods * price.card_fee_mult()
+            duty = landed - goods - ship
+        else:
+            landed = price.landed_cost_krw(buy, cur, fx_rates=fx_rates)
+            base = price.landed_cost_krw(buy, cur, fx_rates=fx_rates, customs_rate=0)
+            ship, duty = base - goods, landed - base
+    except ValueError:
+        return {"why": f"{cur} 환율 없음"}
+    return {"goods": goods, "ship": ship, "duty": duty, "landed": landed}
+
+
+def resolve_order_cost(order: dict, *, lookup_fn=None, find=None, fx_rates=None) -> dict:
+    """주문 전체 도착원가. `{found, source, landed_cost_krw, goods_krw, ship_krw, duty_krw, reason}`.
+
+    직접 적은 원가가 먼저, 없으면 **모든 상품**의 원가 × 수량을 더한다. 하나라도 모르면 found=False.
     """
     landed = _dec(order.get("landed_cost_krw"))
     if landed is not None and landed > 0:
-        return {"found": True, "source": "order", "landed_cost_krw": landed, "qty": 1, "sku": ""}
+        return {"found": True, "source": "직접 입력", "landed_cost_krw": landed}
     items = order.get("items") or []
-    lookup_fn = lookup_fn or _default_lookup_fn()
+    if any(not it or not str(it.get("qty", 1)).isdigit() or int(it.get("qty", 1)) <= 0 for it in items):
+        return {"found": False, "source": None, "reason": "주문 수량을 확인하세요"}
+    if not items:
+        return {"found": False, "source": None, "reason": "주문에 상품 정보가 없어요"}
+    find = find or (_sku_find(lookup_fn) if lookup_fn else _default_find())
+    if fx_rates is None:
+        from src.price import sell_fx_rates
+        fx_rates = sell_fx_rates()[0]
+    total = {"goods": Decimal(0), "ship": Decimal(0), "duty": Decimal(0), "landed": Decimal(0)}
+    sources, whys = [], []
     for it in items:
-        sku = str((it or {}).get("sku") or "").strip()
-        if not sku:
+        f = find(str(order.get("marketplace") or ""), it) or {}
+        c = _item_cost(f, fx_rates)
+        if "why" in c:
+            whys.append(c["why"])
             continue
-        row = lookup_fn(sku) or None
-        if not row:
-            continue
-        bp = _dec(row.get("buy_price"))
-        cur = str(row.get("buy_currency") or "").strip().upper()
-        if bp is not None and bp > 0 and cur:
-            qty = 1
-            try:
-                qty = max(1, int((it or {}).get("qty") or 1))
-            except (TypeError, ValueError):
-                qty = 1
-            return {"found": True, "source": "catalog", "buy_price": bp, "buy_currency": cur,
-                    "qty": qty, "sku": sku}
-    return {"found": False, "source": None, "qty": 1, "sku": "",
-            "reason": "원가 미연결(수집 원본 SKU 미매칭 또는 매입가 미상)"}
+        for k in total:
+            total[k] += c[k] * _qty(it)
+        if f.get("source") and f["source"] not in sources:
+            sources.append(f["source"])
+    if whys:
+        return {"found": False, "source": None, "reason": whys[0] if len(items) == 1
+                else f"상품 {len(items)}개 중 {len(whys)}개 — {whys[0]}"}
+    return {"found": True, "source": " · ".join(sources) or None, "landed_cost_krw": total["landed"],
+            "goods_krw": total["goods"], "ship_krw": total["ship"], "duty_krw": total["duty"]}
 
 
-def order_net_profit(order: dict, *, calc=None, lookup_fn=None, target_margin_pct: Decimal = Decimal("22")) -> dict:
-    """단일 주문 순이익 = 판매가·(1-수수료) - 랜딩코스트(원가+관부가세+배송+환율). **엔진 재사용, 새 공식 0.**
+def _partly_canceled(order: dict) -> bool:
+    """일부 취소된 주문 — 저장된 금액은 주문 때 금액(취소분을 안 뺀 값)이라 순이익을 낼 수 없다."""
+    for it in order.get("items") or []:
+        opts = (it or {}).get("options")
+        if isinstance(opts, dict) and any((_dec(opts.get(k)) or 0) > 0 for k in ("cancel_count", "hold_count_for_cancel")):
+            return True
+    return False
 
-    complete=False면 순이익 None + missing[](미입력 필드) — 정직. 판매가/원가 미상은 집계 제외 대상.
-    """
-    from .margin_calculator import (CostInput, MarketInput, MarginCalculator,
-                                     default_commission_rate, _DEFAULT_PG_FEE)
+
+def order_net_profit(order: dict, *, lookup_fn=None, find=None, fx_rates=None) -> dict:
+    """주문 하나의 순이익. 판매가나 원가를 모르면 complete=False · net_krw=None · missing[](가짜 0 금지)."""
+    from src.price import domestic_shipping_krw
     mp = str(order.get("marketplace") or "").strip()
     sale = _dec(order.get("total_krw"))
-    fee_rate = default_commission_rate(mp)                       # 단일 소스(채널 수수료)
-    pg = _DEFAULT_PG_FEE if mp in ("kohganemultishop", "shopify") else Decimal("0")
-    shipping = _dec(order.get("shipping_fee_krw")) or Decimal("0")
-    cost = resolve_order_cost(order, lookup_fn=lookup_fn)
+    fee_pct, fee_estimated = _fee(mp)
+    cost = resolve_order_cost(order, lookup_fn=lookup_fn, find=find, fx_rates=fx_rates)
+    ok_sale = sale is not None and sale > 0
+    fee = sale * fee_pct / Decimal(100) if ok_sale else None
+    domestic = domestic_shipping_krw(mp)
 
-    missing = []
-    if sale is None or sale <= 0:
-        missing.append("판매가")
+    def _i(v):
+        return None if v is None else int(round(v))
+    items = order.get("items") or []
+    row = {"order_id": order.get("order_id"), "marketplace": mp,
+           "placed_at": order.get("placed_at"), "status": str(order.get("status") or ""),
+           "title": next((str(it.get("title")) for it in items if it and it.get("title")), ""),
+           "item_count": len(items), "qty": sum(_qty(it) for it in items),
+           "excluded": str(order.get("status") or "") in EXCLUDED_STATUSES,
+           "sale_krw": _i(sale), "fee_rate_pct": float(fee_pct), "fee_estimated": fee_estimated,
+           "fee_krw": _i(fee), "domestic_krw": _i(domestic), "shipping_fee_krw": _i(_dec(order.get("shipping_fee_krw")) or Decimal(0)),
+           "cost_source": cost.get("source"), "landed_cost_krw": _i(cost.get("landed_cost_krw")),
+           "goods_krw": _i(cost.get("goods_krw")), "ship_krw": _i(cost.get("ship_krw")), "duty_krw": _i(cost.get("duty_krw"))}
+    missing, reason = [], ""
     if not cost.get("found"):
         missing.append("원가")
-    base = {"order_id": order.get("order_id"), "marketplace": mp,
-            "sale_krw": (int(sale) if sale is not None else None),
-            "fee_rate_pct": float(fee_rate + pg),
-            "shipping_fee_krw": int(shipping),
-            "cost_source": cost.get("source")}
+        reason = cost.get("reason") or "원가 없음"
+    if not ok_sale:
+        missing.append("판매가")
+        reason = "판매가를 몰라요"
+    elif _partly_canceled(order):
+        missing.append("판매가")
+        reason = "일부 취소된 주문이라 실제 받은 금액을 몰라요"
+    if row["excluded"]:
+        missing.append("취소·반품")
+        reason = "취소·반품·환불 요청으로 집계 제외"
     if missing:
-        return {**base, "complete": False, "net_krw": None, "margin_pct": None,
-                "landed_cost_krw": None, "missing": missing,
-                "reason": cost.get("reason") if "원가" in missing else "판매가 미상"}
-
-    calc = calc or MarginCalculator()
-    if cost["source"] == "order":                               # 이미 원화 랜딩코스트 확정
-        landed = cost["landed_cost_krw"] + shipping
-        net_krw, margin_pct = MarginCalculator._calc_margin(sale, landed, (fee_rate + pg) / Decimal("100"))
-        fx_source = "order-landed"
-    else:                                                        # 매입가+통화 → 엔진이 환율·관부가세·랜딩 산출
-        ci = CostInput(buy_price=cost["buy_price"], buy_currency=cost["buy_currency"], qty=cost["qty"],
-                       domestic_shipping=shipping)
-        mi = MarketInput(marketplace=mp, commission_rate=fee_rate, pg_fee_rate=pg,
-                         target_margin_pct=target_margin_pct)
-        res = calc.calculate(ci, mi, sell_price=sale)
-        net_krw, margin_pct, landed = res.actual_margin_krw, res.actual_margin_pct, res.total_landed_cost
-        fx_source = (res.fx_used or {}).get("source", "default")
-    return {**base, "complete": True, "net_krw": int(net_krw), "margin_pct": float(margin_pct),
-            "landed_cost_krw": int(landed), "fx_source": fx_source, "missing": []}
+        return {**row, "complete": False, "net_krw": None, "margin_pct": None, "missing": missing, "reason": reason}
+    net = sale - fee - cost["landed_cost_krw"] - domestic
+    return {**row, "complete": True, "net_krw": _i(net), "margin_pct": float(round(net / sale * 100, 1)), "missing": [], "reason": ""}
 
 
-def net_profit_summary(orders, *, calc=None, lookup_fn=None) -> dict:
-    """주문 목록 → 순이익 요약. 집계는 **complete 주문만**(미입력은 별도 카운트·행 표기, 가짜 합산 0)."""
-    calc = calc or None
-    rows = [order_net_profit(o, calc=calc, lookup_fn=lookup_fn) for o in (orders or [])]
-    complete = [r for r in rows if r["complete"]]
-    total_sales = sum(r["sale_krw"] for r in complete) if complete else 0
-    total_net = sum(r["net_krw"] for r in complete) if complete else 0
-    avg_margin = (round(sum(r["margin_pct"] for r in complete) / len(complete), 2) if complete else None)
+def net_profit_summary(orders, *, lookup_fn=None, find=None) -> dict:
+    """주문 목록 → 순이익 요약. 합계는 **원가를 아는 · 취소되지 않은** 주문만. 나머지는 따로 센다."""
+    orders = list(orders or [])
+    fx_rates = None
+    if any(o.get("items") and (_dec(o.get("landed_cost_krw")) or 0) <= 0 for o in orders):
+        from src.price import sell_fx_rates
+        fx_rates = sell_fx_rates()[0]
+        find = find or (_sku_find(lookup_fn) if lookup_fn else _default_find())
+    rows = [order_net_profit(o, find=find, fx_rates=fx_rates) for o in orders]
+    live = [r for r in rows if not r["excluded"]]
+    gone = [r for r in rows if r["excluded"]]
+    complete = [r for r in live if r["complete"]]
+    total_sales = sum(r["sale_krw"] for r in complete)
+    total_net = sum(r["net_krw"] for r in complete)
     return {
         "rows": rows,
-        "order_count": len(rows),
+        "order_count": len(live),
         "complete_count": len(complete),
-        "incomplete_count": len(rows) - len(complete),
-        "total_sales_krw": total_sales,
+        "incomplete_count": len(live) - len(complete),
+        "excluded_count": len(gone),
+        "excluded_krw": sum(r["sale_krw"] or 0 for r in gone),
+        "loss_count": sum(1 for r in complete if r["net_krw"] < 0),
+        "estimated_fee_count": sum(1 for r in complete if r["fee_estimated"]),
+        "order_sales_krw": sum(r["sale_krw"] or 0 for r in live),       # 원가를 모르는 주문까지 — 이 달에 판 돈 전부
+        "total_sales_krw": total_sales,                                  # 순이익을 낸 주문의 매출
         "total_net_krw": total_net,
-        "avg_margin_pct": avg_margin,          # complete 없으면 None(미입력 — 가짜 0 아님)
+        # 합계 순이익 ÷ 합계 매출(비율끼리 평균 내면 싼 주문이 크게 잡힌다). 낼 주문이 없으면 None.
+        "avg_margin_pct": round(total_net / total_sales * 100, 1) if total_sales else None,
     }

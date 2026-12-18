@@ -3019,3 +3019,28 @@ a.hb-tile:hover { border-color: var(--teal); }
   .ad-table.table-cards td:empty, .ad-table.table-cards td.cardcell-actions:not(:has(*)) { display: none; }
   .ad-pair .btn { flex: 1 1 0; }
 }
+
+/* fin:ordersui */
+.od-page .od-tools { display:flex; align-items:center; gap:.25rem; white-space:nowrap; }
+.od-page .od-menu { background:var(--paper); color:var(--ink); padding:1rem; border:1px solid var(--line); border-radius:var(--r); box-shadow:var(--shadow); }
+.od-page .od-menu:popover-open { display:grid; text-align:center; gap:.25rem; }
+.od-page .od-menu .btn { min-height:2.75rem; }
+.od-ledger .console-kpi-card { padding:var(--space-4); height:100%; }
+.od-ledger .console-stat-value { font-size:clamp(1rem, 2vw, 1.75rem); overflow-wrap:anywhere; }
+.od-page .od-stats { grid-template-columns:repeat(auto-fit, minmax(min(8rem, 44%), 1fr)); }
+@media (min-width: 48rem) {
+  .od-page .pc-action-table .cardcell-actions { width:1%; white-space:nowrap; }
+  .od-page .pc-action-table td[data-label="상품"] { max-width:14rem; white-space:normal; }
+}
+@media (max-width: 47.99rem) {
+  .od-page .od-tools { width:100%; }
+  .od-money thead { display:none; }
+  .od-money tbody, .od-money { display:block; }
+  .od-money tr { display:grid; grid-template-columns:repeat(2, minmax(0, 1fr)); padding:var(--space-3); border-bottom:1px solid var(--line); }
+  .od-money tr td { white-space:normal; overflow-wrap:anywhere; padding:var(--space-2); }
+  .od-money tr td:nth-child(2) { text-align:right; }
+  .od-money tr td[data-label]::before { content:attr(data-label); display:block; color:var(--ink-soft); font-size:.8125rem; }
+  .od-money tr td[colspan] { grid-column:1/-1; }
+  .od-page .od-tools > .btn { min-height:2.75rem; }
+  .od-page .od-tools > .btn:first-child { flex:1; }
+}
