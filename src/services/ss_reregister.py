@@ -379,12 +379,16 @@ def plan(store: str) -> Dict:
     return dict(_st().state_get(PLAN_KEY.format(store)) or {})
 
 
-def clone_register(up, origin_no: str, to_leaf: str, *, price: Optional[int] = None, want6: Optional[Dict] = None) -> Dict:
+def clone_register(up, origin_no: str, to_leaf: str, *, target=None, job=None, price: Optional[int] = None, want6: Optional[Dict] = None) -> Dict:
     """옛 원상품 몸통 그대로 + 카테고리·가격·해외 출고지 6칸만 바꿔 새로 등록. `{ok, new_origin_no, new_channel_no, raw}`."""
     from src.services import ss_ship_switch as SW
     cur = up._api_request("GET", f"/v2/products/origin-products/{origin_no}")
     if not isinstance(cur, dict) or "error" in cur or not isinstance(cur.get("originProduct"), dict):
         return {"ok": False, "raw": f"옛 상품 조회 실패 — {(cur or {}).get('error') if isinstance(cur, dict) else cur}"[:400]}
+    from src.services.ss_relist_guard import check_sale
+    hold = check_sale(cur, {**(target or {}), "origin_no": origin_no}, job or {}, replacement=price)
+    if hold:
+        return hold
     op = dict(cur["originProduct"])
     for k in ("originProductNo", "statusType", "saleStartDate", "saleEndDate"):
         op.pop(k, None)
@@ -466,14 +470,16 @@ def confirm_new(up, new_channel_no: str) -> Dict:
     return {"ok": True, "raw": "", "status": st}
 
 
-def _go_one(up, t: Dict, want6: Dict) -> Dict:
+def _go_one(up, t: Dict, want6: Dict, job=None) -> Dict:
     from src.services import live_guard as LG                      # 12-04 감독 3: 옛 줄을 목록 만든 뒤 다른 손이 바꿨으면 새로 안 만듦
     g = LG.check(up, t["origin_no"], {"statusType": t.get("status"), "leafCategoryId": t.get("now")})
+    if g.get("error"):
+        return {"ok": False, "raw": "옛 상품 조회 실패"}
     if g.get("changed"):
         return LG.skip_row(g["changed"])
     price = None if domestic_krw(t) else t.get("fit_price")
-    r = clone_register(up, t["origin_no"], t["to_id"], price=price, want6=want6)
-    if not r.get("ok"):
+    r = clone_register(up, t["origin_no"], t["to_id"], price=price, want6=want6, target=t, job=job)
+    if not r.get("ok") or r.get("skipped"):
         return r
     if t.get("status") == "SALE":
         # 12-02 오후 감독 3: 새 줄이 판매중으로 읽혀야만 옛 줄 판매중지(자리: 새 줄 +1 · 옛 줄 −1) — 못 읽으면 옛 줄 그대로(두 줄 판매중 표시)
@@ -512,9 +518,17 @@ def start(store: str, confirm: int, by: str, *, by_uid: str = "", runner=None) -
             return False
         return str((hd.get(c) or {}).get("to_id") or "-") != str(r.get("to_id") or "")
 
-    targets = [{k: r.get(k) for k in ("origin_no", "channel_no", "name", "status", "to_id", "to_path", "group", "fit_price", "fit_cur")}
+    targets = [{k: r.get(k) for k in ("origin_no", "channel_no", "name", "status", "now", "to_id", "to_path", "group", "fit_price", "fit_cur")}
                for r in p.get("rows") or [] if _sendable(r)]
     relist = SR.plan(store)
+    prices = {str(x.get("channel_no")): x.get("sale_price") for x in relist.get("rows") or []}
+    active_prices = {}
+    if any(t.get("status") == "SALE" for t in targets):
+        from src.services import ss_sale_margin
+        active_prices = {str(x.get("channel_no")): x.get("sale_price") for x in ss_sale_margin.plan(store).get("rows") or []}
+    for t in targets:
+        source = active_prices if t.get("status") == "SALE" else prices
+        t["sale_price"] = source.get(str(t["channel_no"]))
     room = relist.get("room")
     cur = _currencies(relist)
     targets = [_fit_or_hold(t, cur) for t in targets]
@@ -540,7 +554,7 @@ def _step(key: str, rec: Dict, deadline: float, *, up=None) -> Dict:
         if up is None:
             from src.uploaders.naver_uploader import NaverSmartStoreUploader
             up = NaverSmartStoreUploader(account=store)
-        runner = lambda t: _go_one(up, t, rec.get("want6") or {})                     # noqa: E731
+        runner = lambda t: _go_one(up, t, rec.get("want6") or {}, job=rec)                     # noqa: E731
     targets = rec.get("targets") or []
     fit_cur = _currencies(SR.plan(store))
     while time.time() < deadline:
@@ -573,7 +587,7 @@ def _step(key: str, rec: Dict, deadline: float, *, up=None) -> Dict:
             _remember_hold(store, t, why, r.get("raw"))
         halt = ""
         common = [d for d in dn if not d.get("row_hold")]          # 권한·한도·서버 오류처럼 모든 줄이 같이 겪는 사유만 멈춤에 센다
-        if not why and len(dn) == SR.FIRST_PROBE and not dn[-1]["ok"] and len(targets) > SR.FIRST_PROBE:
+        if not why and not dn[-1]["ok"] and sum(not d.get("skipped") for d in dn) == SR.FIRST_PROBE and len(dn) < len(targets):
             halt = "first_fail"
         elif not why and len(common) >= SR.SAME_REASON_STOP and all(not d["ok"] for d in common[-SR.SAME_REASON_STOP:]) \
                 and len({d.get("code") for d in common[-SR.SAME_REASON_STOP:]}) == 1 and len(dn) < len(targets):

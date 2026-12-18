@@ -200,7 +200,8 @@ def test_price_30pct_band_odd_check_and_order():
 
 # ── 3. 다시 등록 — 판매중 옛 줄은 새 줄 확인 뒤에만 ─────────────────────────────
 
-def test_rereg_sale_row_waits_for_new_row_confirmation():
+def test_rereg_sale_row_waits_for_new_row_confirmation(monkeypatch):
+    monkeypatch.setattr("src.services.ss_relist_guard.check_sale", lambda *a, **k: None)  # 복제 본문·확인 순서만 검사
     from src.services import ss_reregister as RR
     calls = []
 

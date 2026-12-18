@@ -184,7 +184,7 @@ def build_plan(store: str, *, up=None, fetched: Optional[Dict] = None, disc_budg
         rows.append({k: j.get(k) for k in ("origin_no", "channel_no", "name", "sale_price", "stock", "seller_code", "reg", "cost", "currency",
                                             "cost_src", "cost_live", "cost_note", "margin", "floor", "fit_price", "fit_up", "fit_pct",
                                             "sold_ss", "sold_cp", "tier", "category", "price_ratio", "cost_via", "prev_currency",
-                                            "src_url", "src_title", "url_by_name", "ship_krw", "ship_src", "ship_at")}
+                                            "src_url", "src_title", "url_by_name", "ship_krw", "ship_src", "ship_at", "duty_krw", "ship_unknown")}
                     | {"odd": odd_reason(j), "check": " · ".join(_check(j)), "conflict": str((L or {}).get("conflict") or "")}
                     | {"src_state": src_state, "rereg": bool(rereg.get(r["channel_no"])),
                        "below": m is not None and fl is not None and m < fl, "neg": m is not None and m < 0})

@@ -208,7 +208,8 @@ def test_rereg_plan_only_sure_groups_zero_records_and_leaf(state, monkeypatch):
     assert p["candidates"] == 4
 
 
-def test_rereg_clone_keeps_body_changes_category_price_ship_and_old_sale_row_suspended():
+def test_rereg_clone_keeps_body_changes_category_price_ship_and_old_sale_row_suspended(monkeypatch):
+    monkeypatch.setattr("src.services.ss_relist_guard.check_sale", lambda *a, **k: None)  # 복제 본문·확인 순서만 검사
     from src.services import ss_reregister as RR
     calls = []
 
