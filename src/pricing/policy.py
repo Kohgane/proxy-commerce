@@ -16,6 +16,7 @@ import copy
 import math
 import os
 from typing import Any
+from decimal import Decimal
 
 # ── 소싱국별 기본 해외배송비(원). 오너 지정 범위 11,000~15,000 안에서 거리·요율 순.
 _DEFAULT_INTL_SHIP_KRW = {"US": 15000, "JP": 11000, "CN": 11000, "EU": 15000}
@@ -48,6 +49,11 @@ def _env_float(name: str, default: float) -> float:
         return float(default)
 
 
+def _env_percent(name: str, default: float) -> float:
+    # 비율을 퍼센트로 바꿀 때 3.3%가 3.3000000000000003%가 되면 하한에서 오판한다.
+    return float(Decimal(str(_env_float(name, default))) * 100)
+
+
 def default_policy() -> dict:
     """현행 동작과 동일한 시드 디폴트. 저장된 정책이 없을 때 이 값이 쓰인다."""
     return {
@@ -69,8 +75,8 @@ def default_policy() -> dict:
             "initial_ship_fee_krw": 0.0,    # 쿠팡 초도배송비
         },
         "fees": {
-            "card_pct": _env_float("PRICING_PAYMENT_FEE", 0.033) * 100.0,
-            "market_pct": {k: _env_float(env, d) * 100.0 for k, (env, d) in _MARKET_FEE_ENV.items()},
+            "card_pct": _env_percent("PRICING_PAYMENT_FEE", 0.033),
+            "market_pct": {k: _env_percent(env, d) for k, (env, d) in _MARKET_FEE_ENV.items()},
         },
         "display": {
             "discount_pct": 0.0,            # 마켓 표기 할인율
@@ -104,6 +110,46 @@ def merge_policy(stored: dict | None) -> dict:
         return dst
 
     return _deep(base, copy.deepcopy(stored))
+
+
+def seller_pricing_policy() -> dict | None:
+    """등록 시 로그인한 판매자의 정책을 사용한다. 저장소 장애와 미설정을 구분한다."""
+    from flask import has_request_context, session
+    from src.db import settings_pg
+
+    uid = str(session.get("user_id") or "") if has_request_context() else ""
+    if not uid:
+        return None
+    try:
+        stored = settings_pg.get_policy(uid)["policy"]
+        if not isinstance(stored, dict):
+            raise ValueError("invalid policy")
+        return stored or None
+    except Exception as exc:
+        raise ValueError("저장된 가격 정책을 읽지 못해 등록을 보류했습니다.") from exc
+
+
+def registration_policy() -> dict:
+    return merge_policy(seller_pricing_policy())
+
+
+def registration_terms(policy, market, commission):
+    """일반·AI 등록에서 판매가에 적용할 총 공제율과 최소 실수령 마진율(%)."""
+    try:
+        key = {"elevenst": "11st", "naver": "smartstore"}.get(market, market)
+        fees = policy["fees"]
+        margin = policy["margin"]
+        market_rate, configured, card, ad, least = values = [
+            Decimal(str(v)) for v in (commission, fees["market_pct"].get(key, commission),
+                                      fees["card_pct"], margin["ad_budget_pct"], margin["min_margin_guard_pct"])
+        ]
+        if all(v.is_finite() and 0 <= v < 100 for v in values):
+            total = max(market_rate, configured) + card + ad
+            if total + least < 100:
+                return total, least
+    except (ValueError, KeyError, ArithmeticError, TypeError, AttributeError):
+        pass
+    raise ValueError("판매·결제 수수료, 광고비와 최소 마진율을 확인해 주세요.")
 
 
 def market_fee_pct(policy: dict, market: str) -> float:

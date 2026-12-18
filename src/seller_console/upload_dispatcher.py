@@ -2574,7 +2574,13 @@ class UploadDispatcher:
             return UploadResult(market=market, success=False, error_code="cost_unknown",
                                 message="매입 원가와 판매가를 구분할 수 없어 등록을 보류했습니다.",
                                 hint="원가 통화와 실제 매입가를 확인해 주세요.")
-        guard = send_guard(to_collected(payload)["sell_price_krw"], market,
+        from src.pricing.policy import registration_policy, registration_terms
+        try:
+            rate, least = registration_terms(registration_policy(), market, rate)
+        except ValueError as exc:
+            return UploadResult(market=market, success=False, error_code="policy_unknown",
+                                message=str(exc), hint="가격 정책을 확인한 뒤 다시 등록해 주세요.")
+        guard = send_guard(to_collected(payload)["sell_price_krw"], market, min_margin_pct=least,
                            buy_price=cost, buy_currency=currency, commission=rate,
                            shipping_fee=UploadDispatcher._engine_shipping_fee(payload))
         if guard["ok"]:
@@ -2582,7 +2588,7 @@ class UploadDispatcher:
         return UploadResult(market=market, success=False,
                             error_code="loss_price" if guard["code"] == "loss" else guard["code"],
                             message=guard["reason"],
-                            hint="판매가와 매입가·배송비를 확인한 뒤 다시 등록해 주세요.")
+                            hint="매입가·배송비와 가격 정책의 결제 수수료·광고비·최소 마진을 확인해 주세요.")
 
     @staticmethod
     def _payload_for_market(product_data: Dict[str, Any], market: str) -> tuple[Dict[str, Any], bool]:

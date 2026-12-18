@@ -146,3 +146,94 @@ def test_partial_api_table_never_promotes_sample_rate(monkeypatch):
     })
     result = agg._compute_fx_rates()
     assert result["source"] in {"env", "default"}
+
+
+@pytest.mark.parametrize("field", ["DOMESTIC_SHIPPING_FEE_KRW", "FORWARDER_FEE_JPY", "SHIPPING_FEE_DEFAULT",
+                                   "CUSTOMS_RATE_DEFAULT", "CUSTOMS_THRESHOLD_KRW"])
+@pytest.mark.parametrize("invalid", ["-1", "nan", "inf"])
+def test_bad_cost_component_never_reduces_registration_cost(monkeypatch, field, invalid):
+    monkeypatch.setenv(field, invalid)
+    result = price.send_guard(999999, "coupang", buy_price=150, buy_currency="USD")
+    assert not result["ok"] and result["code"] == "cost_unknown"
+
+
+def test_negative_shipping_cannot_turn_loss_into_profit():
+    result = price.send_guard(110000, "coupang", buy_price=100, buy_currency="USD", shipping_fee=-50000)
+    assert not result["ok"] and "배송비" in result["reason"]
+
+
+def test_floor_does_not_round_down_before_ten_won_ceiling():
+    params = dict(landed_krw="7000.001", commission=0)
+    denied = price.send_guard(10000, "coupang", **params)
+    assert not denied["ok"] and denied["floor_krw"] == 10010
+    assert "0원 손해" not in denied["reason"]
+    assert price.send_guard(10010, "coupang", **params)["ok"]
+
+
+@pytest.mark.parametrize("sell,code", [(175000, "loss_price"), (200000, "below_min"), (240000, None)])
+def test_registration_deducts_payment_ads_and_minimum(monkeypatch, sell, code):
+    monkeypatch.setattr(UploadDispatcher, "_engine_shipping_fee", staticmethod(lambda pd: None))
+    monkeypatch.setenv("PRICING_PAYMENT_FEE", "0.033")
+    monkeypatch.setenv("PRICING_DEFAULT_AD_BUDGET_PCT", "5")
+    monkeypatch.setenv("PRICING_MIN_MARGIN_GUARD_PCT", "15")
+    monkeypatch.setenv("PRICING_FEE_COUPANG", "0.108")
+    hold = UploadDispatcher._price_gate(_pd(sell_price_krw=sell), "coupang")
+    assert (hold.error_code if hold else None) == code
+    if code == "loss_price":
+        assert "11,125원" in hold.message
+
+
+def test_seller_policy_load_error_blocks_both_registrations(monkeypatch):
+    from flask import Flask, session
+    from src.ai_listing.price_suggester import listing_guard
+    from src.db import settings_pg
+
+    def broken(uid):
+        raise RuntimeError("db unavailable")
+
+    app = Flask(__name__)
+    app.secret_key = "test"
+    with app.test_request_context():
+        session["user_id"] = "seller"
+        monkeypatch.setattr(settings_pg, "get_policy", broken)
+        hold = UploadDispatcher._price_gate(_pd(sell_price_krw=999999), "coupang")
+        assert hold.error_code == "policy_unknown"
+        with pytest.raises(ValueError, match="정책"):
+            listing_guard({"source_price": {"amount": 100, "currency": "USD"}}, "coupang", sell=999999)
+
+
+@pytest.mark.parametrize("invalid", [-1, "NaN", "inf", 100])
+def test_registration_policy_rejects_invalid_component(invalid):
+    from src.pricing.policy import merge_policy, registration_terms
+    for section, key in [("fees", "card_pct"), ("margin", "ad_budget_pct"), ("margin", "min_margin_guard_pct")]:
+        with pytest.raises(ValueError):
+            registration_terms(merge_policy({section: {key: invalid}}), "coupang", 10.8)
+
+
+def test_saved_seller_policy_is_used_without_trusting_payload(monkeypatch):
+    from flask import Flask, session
+    from src.db import settings_pg
+    from src.ai_listing.price_suggester import listing_guard
+
+    app = Flask(__name__)
+    app.secret_key = "test"
+    monkeypatch.setattr(UploadDispatcher, "_engine_shipping_fee", staticmethod(lambda pd: None))
+    monkeypatch.setattr(settings_pg, "get_policy", lambda uid: {
+        "policy": {"margin": {"min_margin_guard_pct": 50 if uid == "owner" else 0}}})
+    with app.test_request_context():
+        session["user_id"] = "owner"
+        hold = UploadDispatcher._price_gate(_pd(seller_id="other", sell_price_krw=240000), "coupang")
+        assert hold.error_code == "below_min" and "50%" in hold.message
+        with pytest.raises(ValueError, match="50%"):
+            listing_guard({"source_price": {"amount": 100, "currency": "USD"}}, "coupang", sell=240000)
+
+
+def test_registration_percentage_has_no_binary_rounding_at_floor(monkeypatch):
+    from src.pricing.policy import default_policy, registration_terms
+    monkeypatch.setenv("PRICING_PAYMENT_FEE", "0.033")
+    monkeypatch.setenv("PRICING_DEFAULT_AD_BUDGET_PCT", "5")
+    monkeypatch.setenv("PRICING_FEE_COUPANG", "0.108")
+    fee, _ = registration_terms(default_policy(), "coupang", 10.8)
+    assert fee == price.Decimal("19.1")
+    guard = price.send_guard(10000, "coupang", landed_krw=3590, commission=fee, min_margin_pct=15)
+    assert guard["ok"] and guard["floor_krw"] == 10000
