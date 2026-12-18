@@ -9,7 +9,7 @@
   </div>
   <div class="op-actions">
     <button class="btn btn-ghost btn-sm" onclick="location.reload()">새로고침</button>
-    <button class="btn btn-gold btn-sm" onclick="bulkReprice()"><i class="bi bi-lightning-charge"></i> 일괄 재가격</button>
+    <button class="btn btn-gold btn-sm" onclick="bulkReprice()"><i class="bi bi-lightning-charge"></i> 규칙 미리보기</button>
   </div>
 </div>
 
@@ -55,11 +55,11 @@
 {% block extra_js %}
 <script>
 async function bulkReprice() {
-  if (!(await pcConfirm('영향 상품 기준으로 재가격을 실행할까요?', {title: '재가격 실행', confirmLabel: '실행', danger: false}))) return;
   const res = await fetch('/seller/pricing/fx-impact/reprice?dry_run=1', {method: 'POST'});
   const d = await res.json();
   if (!d.ok) return pcToast(d.error || '실패', 'error');
-  pcToast(`재가격 시뮬레이션 완료: 변경 ${d.results.changed}건`, 'success');
+  if (d.results.errors.length) return pcToast(d.results.errors[0], 'error');
+  pcToast(`마진 기준 충족 ${d.results.proposed}건 · 보류 ${d.results.skipped}건 · 판매가는 바뀌지 않았어요.`, 'info');
 }
 </script>
 {% endblock %}

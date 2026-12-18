@@ -108,10 +108,8 @@ class DiscountCampaignEngine:
                 "error": f"마진 가드 실패: 할인 후 마진 {campaign.margin_pct_after:.1f}% < 최저 {_MARGIN_FLOOR_PCT}%",
             }
 
-        campaign.status = "active"
-        self._apply_to_market(campaign)
-        logger.info("캠페인 승인: %s %s %.0f%% 할인", sku, market, campaign.discount_pct)
-        return {"ok": True, "campaign": campaign.to_dict()}
+        # 추천에는 마켓별 판매 계정·상품 번호가 없다. SKU만으로 값을 덮어쓰지 않는다.
+        return {"ok": False, "error": "할인 계산만 가능해요. 마켓별 값 맞추기 화면에서 확인해 주세요."}
 
     def _get_overstocked_skus(self) -> list[dict]:
         """재고 과잉 SKU 목록."""
@@ -133,7 +131,7 @@ class DiscountCampaignEngine:
                         "days_of_stock": round(days_left, 1),
                         "sell_price_krw": int(row.get("sell_price_krw") or 0),
                         "margin_pct": float(row.get("margin_pct") or 0),
-                        "buy_price_krw": int(row.get("buy_price_krw") or row.get("cost_krw") or 0),
+                        "landed_krw": row.get("landed_krw"),
                     })
         except Exception as exc:
             logger.debug("재고 과잉 SKU 조회 실패: %s", exc)
@@ -145,8 +143,9 @@ class DiscountCampaignEngine:
         campaigns = []
         for item in overstocked:
             sell_price = item.get("sell_price_krw", 0)
-            buy_price = item.get("buy_price_krw", 0)
-            current_margin = item.get("margin_pct", 0.0)
+            landed = item.get("landed_krw")
+            if not landed:
+                continue
 
             if sell_price <= 0:
                 continue
@@ -162,58 +161,26 @@ class DiscountCampaignEngine:
             )
 
             discounted_price = int(sell_price * (1 - suggested_pct / 100))
-            if buy_price > 0:
-                margin_after = round((discounted_price - buy_price) / discounted_price * 100, 1)
-            else:
-                # 현재 마진에서 할인율의 절반만큼 차감 (근사, buy_price 미확인 시)
-                margin_after = round(current_margin - suggested_pct * 0.5, 1)
-
-            if margin_after < _MARGIN_FLOOR_PCT:
-                # 마진 가드 통과하도록 할인율 조정
-                if buy_price > 0:
-                    max_discount_price = int(buy_price / (1 - _MARGIN_FLOOR_PCT / 100))
-                    if max_discount_price >= sell_price:
-                        continue  # 할인 불가
-                    adjusted_pct = round((sell_price - max_discount_price) / sell_price * 100, 1)
-                    if adjusted_pct < 3:
-                        continue  # 의미 없는 할인
-                    suggested_pct = adjusted_pct
-                    discounted_price = int(sell_price * (1 - suggested_pct / 100))
-                    margin_after = _MARGIN_FLOOR_PCT
-
-            # 쿠팡 / 스마트스토어 캠페인 생성
+            from src.price import send_guard
             for market in ("coupang", "smartstore"):
+                price = discounted_price
+                guard = send_guard(price, market, landed_krw=landed, min_margin_pct=_MARGIN_FLOOR_PCT)
+                if not guard["ok"] and guard["floor_krw"]:
+                    price = guard["floor_krw"]
+                    guard = send_guard(price, market, landed_krw=landed, min_margin_pct=_MARGIN_FLOOR_PCT)
+                if not guard["ok"] or price > sell_price * 0.97:
+                    continue
                 campaigns.append(DiscountCampaign(
                     sku=item["sku"],
                     title=item.get("title", item["sku"]),
                     market=market,
                     original_price_krw=sell_price,
-                    discount_pct=suggested_pct,
-                    discounted_price_krw=discounted_price,
-                    margin_pct_after=margin_after,
+                    discount_pct=round((sell_price - price) / sell_price * 100, 1),
+                    discounted_price_krw=price,
+                    margin_pct_after=guard["net_pct"],
                     current_stock=item.get("stock", 0),
                     campaign_type="coupon" if market == "coupang" else "immediate",
                     reason=f"재고 {days_of_stock:.0f}일 분량 ({_OVERSTOCK_DAYS_THRESHOLD}일 초과)",
                 ))
 
         return campaigns
-
-    def _apply_to_market(self, campaign: DiscountCampaign) -> None:
-        """마켓에 할인가 적용 (어댑터 연동)."""
-        try:
-            module_map = {
-                "coupang": "src.seller_console.market_adapters.coupang_adapter",
-                "smartstore": "src.seller_console.market_adapters.smartstore_adapter",
-            }
-            cls_map = {
-                "coupang": "CoupangAdapter",
-                "smartstore": "SmartStoreAdapter",
-            }
-            import importlib
-            mod = importlib.import_module(module_map[campaign.market])
-            adapter = getattr(mod, cls_map[campaign.market])()
-            if hasattr(adapter, "update_price"):
-                adapter.update_price(campaign.sku, campaign.discounted_price_krw)
-                logger.info("마켓 가격 업데이트: %s %s → ₩%d", campaign.sku, campaign.market, campaign.discounted_price_krw)
-        except Exception as exc:
-            logger.warning("마켓 가격 적용 실패 (%s %s): %s", campaign.sku, campaign.market, exc)

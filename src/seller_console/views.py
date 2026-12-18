@@ -14047,7 +14047,7 @@ def pricing_rules():
         except Exception as exc:
             logger.warning("룰 목록 로드 실패: %s", exc)
 
-    dry_run_active = os.getenv("PRICING_DRY_RUN", "1") == "1"
+    dry_run_active = True
 
     return render_template(
         "pricing_rules.html",
@@ -14080,8 +14080,15 @@ def pricing_rules_create():
     try:
         from src.pricing.rule import PricingRule
         rule = PricingRule.from_dict(data)
+        from src.pricing.rule import check_rule
+        why = check_rule(rule)
+        if why:
+            return jsonify(ok=False, error=why), 400
+        rule.dry_run = True
         rule = store.create(rule)
         return jsonify({"ok": True, "rule": rule.to_dict()}), 201
+    except (ValueError, ArithmeticError, TypeError):
+        return jsonify(ok=False, error="조건과 숫자를 확인해 주세요."), 400
     except Exception as exc:
         logger.warning("룰 생성 실패: %s", exc)
         return jsonify({"ok": False, "error": "룰 생성 중 오류가 발생했습니다."}), 500
@@ -14103,8 +14110,15 @@ def pricing_rules_edit(rule_id: str):
         from src.pricing.rule import PricingRule
         data["rule_id"] = rule_id
         updated_rule = PricingRule.from_dict({**rule.to_dict(), **data})
+        from src.pricing.rule import check_rule
+        why = check_rule(updated_rule)
+        if why:
+            return jsonify(ok=False, error=why), 400
+        updated_rule.dry_run = True
         ok = store.update(updated_rule)
         return jsonify({"ok": ok, "rule": updated_rule.to_dict()})
+    except (ValueError, ArithmeticError, TypeError):
+        return jsonify(ok=False, error="조건과 숫자를 확인해 주세요."), 400
     except Exception as exc:
         logger.warning("룰 수정 실패: %s", exc)
         return jsonify({"ok": False, "error": "룰 수정 중 오류가 발생했습니다."}), 500
@@ -14161,48 +14175,22 @@ def pricing_rules_reorder():
 
 @bp.post("/pricing/simulate")
 def pricing_simulate():
-    """가격 시뮬레이션 (dry_run=True) — 영향 SKU 미리보기 (Phase 136).
-
-    Response: {"ok": true, "results": {...}}
-    """
+    if not _check_auth():
+        return jsonify(ok=False, error="로그인이 필요해요."), 401
     try:
-        from src.pricing.auto_adjuster import PricingAutoAdjuster
-        results = PricingAutoAdjuster().evaluate(dry_run=True)
-        return jsonify({"ok": True, "results": results})
-    except Exception as exc:
-        logger.warning("자동 조정 시뮬레이션 오류(엔진 폴백): %s", exc)
-        try:
-            from src.pricing.engine import PricingEngine
-            results = PricingEngine().evaluate(dry_run=True)
-            return jsonify({"ok": True, "results": results})
-        except Exception as fallback_exc:
-            logger.warning("가격 시뮬레이션 폴백 오류: %s", fallback_exc)
-            return jsonify({"ok": False, "error": "시뮬레이션 중 오류가 발생했습니다."}), 500
+        from src.pricing.engine import PricingEngine
+        return jsonify(ok=True, results=PricingEngine().evaluate(dry_run=True))
+    except Exception:
+        logger.exception("규칙 미리보기 실패")
+        return jsonify(ok=False, error="규칙을 계산하지 못했어요."), 500
 
 
 @bp.post("/pricing/run-now")
 def pricing_run_now():
-    """가격 즉시 실행 (Phase 136).
-
-    Request body: {"dry_run": true|false}
-    Response: {"ok": true, "results": {...}}
-    """
-    data = request.get_json(force=True, silent=True) or {}
-    dry_run = data.get("dry_run", True)
-
-    try:
-        from src.pricing.auto_adjuster import PricingAutoAdjuster
-        results = PricingAutoAdjuster().evaluate(dry_run=bool(dry_run))
-        return jsonify({"ok": True, "results": results})
-    except Exception as exc:
-        logger.warning("자동 가격 실행 오류(엔진 폴백): %s", exc)
-        try:
-            from src.pricing.engine import PricingEngine
-            results = PricingEngine().evaluate(dry_run=bool(dry_run))
-            return jsonify({"ok": True, "results": results})
-        except Exception as fallback_exc:
-            logger.warning("가격 즉시 실행 폴백 오류: %s", fallback_exc)
-            return jsonify({"ok": False, "error": "실행 중 오류가 발생했습니다."}), 500
+    data = request.get_json(silent=True) or {}
+    if data.get("dry_run", True) is not True:
+        return jsonify(ok=False, error="여기서는 미리보기만 가능해요. 마켓별 값 맞추기를 이용해 주세요."), 409
+    return pricing_simulate()
 
 
 @bp.get("/pricing/competitors")
@@ -14299,15 +14287,18 @@ def pricing_fx_impact():
 
 @bp.post("/pricing/fx-impact/reprice")
 def pricing_fx_impact_reprice():
+    if not _check_auth():
+        return jsonify(ok=False, error="로그인이 필요해요."), 401
+    if request.args.get("dry_run", "1") != "1":
+        return jsonify(ok=False, error="환율 영향은 미리보기만 가능해요."), 409
     analyzer = _get_fx_impact_analyzer()
     if analyzer is None:
         return jsonify({"ok": False, "error": "FX 영향 분석 모듈 준비 중입니다."}), 503
     impacted = analyzer.impacted_products()
     sku_filter = {str(x.get("sku") or "") for x in impacted if x.get("sku")}
     try:
-        from src.pricing.auto_adjuster import PricingAutoAdjuster
-        dry_run = request.args.get("dry_run", "1") != "0"
-        results = PricingAutoAdjuster().evaluate(dry_run=dry_run, product_filter=sku_filter)
+        from src.pricing.engine import PricingEngine
+        results = PricingEngine().evaluate(dry_run=True, product_filter=sku_filter)
         return jsonify({"ok": True, "results": results, "impacted": impacted})
     except Exception as exc:
         logger.warning("FX 일괄 재가격 오류: %s", exc)
@@ -14346,6 +14337,8 @@ def pricing_history():
 
 @bp.post("/pricing/history/<history_id>/rollback")
 def pricing_history_rollback(history_id: str):
+    if not _check_auth():
+        return jsonify(ok=False, error="로그인이 필요해요."), 401
     """가격 롤백 (Phase 136) — 이전 가격으로 복원.
 
     Response: {"ok": true, "new_history": {...}}
@@ -14359,7 +14352,7 @@ def pricing_history_rollback(history_id: str):
         new_item = store.rollback(history_id, applied_by=applied_by)
         if not new_item:
             return jsonify({"ok": False, "error": "이력을 찾을 수 없습니다."}), 404
-        return jsonify({"ok": True, "new_history": new_item})
+        return jsonify(new_item), 409
     except Exception as exc:
         logger.warning("가격 롤백 오류: %s", exc)
         return jsonify({"ok": False, "error": "롤백 중 오류가 발생했습니다."}), 500
@@ -14468,66 +14461,53 @@ def marketing_campaigns():
         from src.marketing.discount_campaign import DiscountCampaignEngine
         engine = DiscountCampaignEngine()
         recommendations = engine.get_recommendations()
-        active = engine.get_active_campaigns()
         enabled = os.getenv("DISCOUNT_CAMPAIGN_ENABLED", "0") == "1"
         max_pct = int(os.getenv("DISCOUNT_CAMPAIGN_MAX_PCT", "20"))
         margin_floor = int(os.getenv("DISCOUNT_CAMPAIGN_MARGIN_FLOOR_PCT", "10"))
     except Exception as exc:
         logger.warning("discount_campaign 로드 실패: %s", exc)
-        recommendations = []
-        active = []
-        enabled = False
-        max_pct = 20
-        margin_floor = 10
+        return _render_seller_page("할인 캠페인", "추천을 불러오지 못했어요.", page="marketing_campaigns")
 
     def _campaign_rows(items: list) -> str:
+        from markupsafe import escape
+        markets = {"coupang": "쿠팡", "smartstore": "스마트스토어"}
         rows = ""
         for c in items:
             margin_class = "text-success" if c.get("margin_pct_after", 0) >= margin_floor else "text-danger"
             rows += (
                 f"<tr>"
-                f"<td><code>{c['sku']}</code></td>"
-                f"<td>{c['title']}</td>"
-                f"<td>{c['market']}</td>"
+                f"<td><code>{escape(c['sku'])}</code></td>"
+                f"<td>{escape(c['title'])}</td>"
+                f"<td>{escape(markets.get(c['market'], '확인 전'))}</td>"
                 f"<td class='text-end'>₩{c['original_price_krw']:,}</td>"
                 f"<td class='text-center text-primary fw-bold'>{c['discount_pct']:.0f}%</td>"
                 f"<td class='text-end fw-bold'>₩{c['discounted_price_krw']:,}</td>"
                 f"<td class='text-center {margin_class}'>{c['margin_pct_after']:.1f}%</td>"
-                f"<td><span class='badge bg-{'warning text-dark' if c['status'] == 'recommended' else 'success'}'>{c['status']}</span></td>"
+                "<td>미리보기</td>"
                 "</tr>"
             )
         return rows
 
     from markupsafe import Markup
-    status_badge = '<span class="badge bg-success">ON</span>' if enabled else '<span class="badge bg-secondary">OFF</span>'
     body = Markup(
-        f"<h4 class='mb-3'>🎟️ 할인 캠페인 자동화 (Phase 142)</h4>"
-        f"<div class='mb-3 d-flex gap-2 align-items-center'>"
-        f"  활성화: {status_badge}"
+        "<h4 class='mb-3'>할인가 미리보기</h4>"
+        "<p>판매가는 바뀌지 않아요. 할인 후 배송비와 수수료를 뺀 마진을 확인하세요.</p>"
+        "<div class='mb-3 d-flex gap-2 align-items-center'>"
         f"  최대할인: {max_pct}%"
         f"  마진하한: {margin_floor}%"
         f"</div>"
         + (
-            "<div class='alert alert-warning'>할인 캠페인이 비활성화되어 있습니다. <code>DISCOUNT_CAMPAIGN_ENABLED=1</code>로 설정하세요.</div>"
+            "<div class='alert alert-warning'>할인 추천이 꺼져 있어요.</div>"
             if not enabled else ""
         )
         + f"<h5 class='mt-3'>추천 캠페인 ({len(recommendations)}건)</h5>"
         + (
-            "<div class='alert alert-info'>추천 캠페인 없음 — 재고 과잉 SKU가 없습니다.</div>"
+            "<div class='alert alert-info'>추천할 수 있는 상품이 없어요. 재고와 도착원가, 마켓별 수수료를 확인해 주세요.</div>"
             if not recommendations else
             f"<div class='table-responsive'><table class='table table-hover table-sm'>"
-            f"<thead><tr><th>SKU</th><th>상품명</th><th>마켓</th><th class='text-end'>원가</th><th>할인율</th><th class='text-end'>할인가</th><th>할인후마진</th><th>상태</th></tr></thead>"
+            f"<thead><tr><th>SKU</th><th>상품명</th><th>마켓</th><th class='text-end'>기존 판매가</th><th>할인율</th><th class='text-end'>할인가</th><th>할인후마진</th><th>상태</th></tr></thead>"
             f"<tbody>{_campaign_rows(recommendations)}</tbody></table></div>"
         )
-        + f"<h5 class='mt-4'>활성 캠페인 ({len(active)}건)</h5>"
-        + (
-            "<div class='alert alert-info'>활성 캠페인 없음</div>"
-            if not active else
-            f"<div class='table-responsive'><table class='table table-hover table-sm'>"
-            f"<thead><tr><th>SKU</th><th>상품명</th><th>마켓</th><th class='text-end'>원가</th><th>할인율</th><th class='text-end'>할인가</th><th>할인후마진</th><th>상태</th></tr></thead>"
-            f"<tbody>{_campaign_rows(active)}</tbody></table></div>"
-        )
-        + "<div class='mt-3'><a href='/admin/diagnostics' class='btn btn-outline-secondary btn-sm'>← 진단 대시보드</a></div>"
     )
 
     return _render_seller_page("할인 캠페인", body, page="marketing_campaigns")

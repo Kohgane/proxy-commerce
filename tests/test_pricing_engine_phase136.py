@@ -172,8 +172,9 @@ class TestPricingEngineDryRun:
             store_mock.active_sorted.return_value = [mock_rule]
             cls_mock.return_value = store_mock
 
+            store_mock.broken.return_value = []
             apply_mock = MagicMock()
-            with patch.object(engine, "_apply_to_markets", apply_mock):
+            with patch("requests.sessions.Session.request", apply_mock):
                 results = engine.evaluate(dry_run=True)
 
         apply_mock.assert_not_called()
