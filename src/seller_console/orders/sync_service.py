@@ -467,6 +467,7 @@ def record_sync(results):
     try:
         statuses = [value.get("status") for value in results.values()]
         if not any(s in ("ok", "partial") for s in statuses):
+            state.state_update(_SYNC_KEY, lambda previous: {**previous, "failed": True})
             return
         state.state_set(_SYNC_KEY, {"at": datetime.now(timezone.utc).isoformat(),
                                     "partial": any(s != "ok" for s in statuses)})
@@ -480,10 +481,11 @@ def last_sync_label():
     try:
         info = state.state_get(_SYNC_KEY)
         if not info.get("at"):
-            return "기록 없음"
+            return "최근 동기화 실패" if info.get("failed") else "기록 없음"
         elapsed = datetime.now(timezone.utc) - datetime.fromisoformat(info["at"])
         minutes = max(0, int(elapsed.total_seconds() // 60))
-        return f"{minutes}분 전" + (" · 일부만 완료" if info.get("partial") else "")
+        label = f"{minutes}분 전" + (" · 일부만 완료" if info.get("partial") else "")
+        return label + (" · 최근 동기화 실패" if info.get("failed") else "")
     except Exception:
         return "시각 확인 불가"
 

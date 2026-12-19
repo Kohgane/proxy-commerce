@@ -189,10 +189,15 @@ def test_mobile_sheet_posts_to_selected_order_and_warns_on_local_failure(console
 
 def test_sync_time_only_records_successful_reads(monkeypatch):
     from src.db import image_translate_queue_pg as state
+    previous = {"at": datetime.now(timezone.utc).isoformat(), "partial": False}
+    original_time = previous["at"]
+    monkeypatch.setattr(state, "state_update", lambda key, fn: previous.update(fn(previous)))
+    monkeypatch.setattr(state, "state_get", lambda key: previous)
     save = MagicMock()
     monkeypatch.setattr(state, "state_set", save)
     sync_service.record_sync({"coupang": {"status": "fail"}})
     save.assert_not_called()
+    assert previous["at"] == original_time and sync_service.last_sync_label() == "0분 전 · 최근 동기화 실패"
     sync_service.record_sync({"coupang": {"status": "ok", "fetched": 0}, "smartstore": {"status": "fail"}})
     record = save.call_args.args[1]
     assert set(record) == {"at", "partial"} and record["partial"]
