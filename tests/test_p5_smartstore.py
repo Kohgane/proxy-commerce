@@ -761,7 +761,7 @@ def test_product_register_relay_error_is_distinguishable(monkeypatch):
                             RelayError("릴레이 오류: 릴레이가 HTTP 504")))
     err = up._api_request("POST", "/v2/products", data={})["error"]
     assert "error_type=RelayError" in err and "504" in err
-    assert "최대 3회" in err          # 네트워크 계열은 3회 소진 후 사유
+    assert "attempt=1" in err and "등록 결과 확인 필요" in err
 
 
 def test_product_register_timeout_says_so(monkeypatch):
@@ -777,8 +777,9 @@ def test_product_register_timeout_says_so(monkeypatch):
     assert "error_type=ReadTimeout" in err
 
 
-def test_each_retry_logged_once(monkeypatch, caplog):
-    """재시도 3회가 **각각** 1줄 — 같은 오류 3연속인지 다른 오류인지 구분(오너 지시 2항)."""
+@pytest.mark.parametrize("method, attempts", [("GET", 3), ("POST", 1)])
+def test_each_retry_logged_once(monkeypatch, caplog, method, attempts):
+    """조회는 세 번, 상품 생성은 한 번만 시도하고 매번 한 줄을 남긴다."""
     import requests as _rq
     up = SS(account="chezgoga")
     up.client_id, up.client_secret = "cid", "sec"
@@ -787,10 +788,12 @@ def test_each_retry_logged_once(monkeypatch, caplog):
     monkeypatch.setattr("src.uploaders.naver_uploader.relay_request",
                         lambda *a, **k: (_ for _ in ()).throw(_rq.exceptions.ConnectionError("boom")))
     with caplog.at_level("WARNING"):
-        up._api_request("POST", "/v2/products", data={})
-    lines = [r.getMessage() for r in caplog.records if "stage=POST /v2/products" in r.getMessage()]
-    assert len(lines) == 3
-    assert [f"attempt={i}" in lines[i - 1] for i in (1, 2, 3)] == [True, True, True]
+        result = up._api_request(method, "/v2/products", data={})
+    lines = [r.getMessage() for r in caplog.records if f"stage={method} /v2/products" in r.getMessage()]
+    assert len(lines) == attempts
+    assert all(f"attempt={i}" in line for i, line in enumerate(lines, 1))
+    if method == "POST":
+        assert result["reason_code"] == "registration_unknown"
 
 
 def test_image_upload_failure_also_tagged(monkeypatch):

@@ -4,8 +4,9 @@ UNKNOWN = "registration_unknown"
 MESSAGE = "등록 결과 확인 필요 — 마켓 판매자센터에서 상품이 생성됐는지 먼저 확인해 주세요."
 
 
-def unknown():
-    return {"success": False, "reason_code": UNKNOWN, "error": MESSAGE}
+def unknown(detail=""):
+    """전송 계층의 진단은 내부에서만 쓰고 등록 응답에는 안내 문구만 보낸다."""
+    return {"success": False, "reason_code": UNKNOWN, "error": f"{MESSAGE} {detail}" if detail else MESSAGE}
 
 
 def valid_id(value):

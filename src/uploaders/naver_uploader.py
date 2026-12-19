@@ -434,7 +434,8 @@ class NaverSmartStoreUploader(BaseUploader):
                          'alt': int(opt['base_alt'])}
                 _nopt.record_probe(probe, sku=str(product.get('sku') or ''))
             if result.get('reason_code') == UNKNOWN:
-                return result
+                from src.uploaders.create_result import unknown
+                return unknown()
             if 'error' in result:
                 # Y7-B: 400 + `invalidInputs` — 다시 해도 같은 답이다. 「잠시 뒤 다시 시도」 대신 필드별 조치로.
                 from src.uploaders import naver_invalid as _ni
@@ -1373,7 +1374,10 @@ class NaverSmartStoreUploader(BaseUploader):
                                      market="smartstore", key=str(self.client_id or ""),
                                      **({"retries": 0} if max_attempts == 1 else {}))
                 if creating and (resp.status_code >= 500 or resp.status_code == 408 or 300 <= resp.status_code < 400):
-                    return create_result.unknown()
+                    last = self._fail_detail(stage, attempt + 1, status=resp.status_code,
+                                             body=self._resp_body(resp))
+                    logger.warning("상품 등록 결과 미확인 — %s", last)
+                    return create_result.unknown(last)
                 if resp.status_code == 429:
                     last = self._fail_detail(stage, attempt + 1, status=429,
                                              body=self._resp_body(resp))
@@ -1419,14 +1423,14 @@ class NaverSmartStoreUploader(BaseUploader):
                     return resp.json()
                 return {}
             except requests.exceptions.RequestException as exc:
-                if creating:
-                    return create_result.unknown()
                 # RelayError도 여기로 온다(RequestException 상속) — error_type이 둘을 가른다.
                 last = self._fail_detail(stage, attempt + 1, exc=exc,
                                          status=getattr(getattr(exc, 'response', None),
                                                         'status_code', None),
                                          body=self._resp_body(getattr(exc, 'response', None)))
                 logger.warning('네이버 요청 실패 — %s', last)
+                if creating:
+                    return create_result.unknown(last)
                 if attempt + 1 < max_attempts:
                     time.sleep(3)
         return {'error': f'네이버 요청 실패(최대 {max_attempts}회) — {last or "사유 미상"}'}

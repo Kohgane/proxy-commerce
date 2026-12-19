@@ -2156,7 +2156,10 @@ class CoupangUploader(BaseUploader):
                     except Exception as exc:                     # noqa: BLE001 — 세는 일은 전송을 막지 않는다
                         logger.warning('쿠팡 옵션 수 기록 실패: %s', exc)
                 if creating and (resp.status_code >= 500 or resp.status_code == 408 or 300 <= resp.status_code < 400):
-                    return create_result.unknown()
+                    last = self._fail_detail(stage, attempt + 1, status=resp.status_code,
+                                             body=self._resp_body(resp))
+                    logger.warning("상품 등록 결과 미확인 — %s", last)
+                    return create_result.unknown(last)
                 if resp.status_code == 429:
                     last = self._fail_detail(stage, attempt + 1, status=429,
                                              body=self._resp_body(resp))
@@ -2192,21 +2195,21 @@ class CoupangUploader(BaseUploader):
                     return result if isinstance(result, dict) else create_result.unknown()
                 return resp.json()
             except RelayError as exc:
-                if creating:
-                    return create_result.unknown()
                 # v87-S6-2: 릴레이 계층 실패는 재시도해도 같다(설정·릴레이 다운) → 즉시 정직 반환.
                 #   '쿠팡이 거부함'과 '우리 릴레이가 죽음'을 마켓 카드에서 구분하기 위함(error_type).
                 last = self._fail_detail(stage, attempt + 1, exc=exc)
                 logger.error('쿠팡 릴레이 실패 — %s', last)
+                if creating:
+                    return create_result.unknown(last)
                 return {'error': f'쿠팡 릴레이 실패 — {last}'}
             except requests.exceptions.RequestException as exc:
-                if creating:
-                    return create_result.unknown()
                 last = self._fail_detail(stage, attempt + 1, exc=exc,
                                          status=getattr(getattr(exc, 'response', None),
                                                         'status_code', None),
                                          body=self._resp_body(getattr(exc, 'response', None)))
                 logger.warning('쿠팡 요청 실패 — %s', last)
+                if creating:
+                    return create_result.unknown(last)
                 if attempt + 1 < max_attempts:
                     time.sleep(3)
         return {'error': f'쿠팡 요청 실패(최대 {max_attempts}회) — {last or "사유 미상"}'}
