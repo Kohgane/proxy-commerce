@@ -2352,7 +2352,8 @@ class UploadDispatcher:
         #   수수료 낮은 마켓엔 비싸게, 높은 마켓엔 손해로 나간다.
         enriched = self._ensure_sell_price_krw(product_data, market)
         res = self._upload_to_market(enriched, market)
-        if res.success:
+        # 분할 전 상품의 계산값은 개별 묶음의 원가나 판매가를 나타내지 않는다.
+        if res.success and not res.split_products:
             # M8-8: 이 등록에 쓴 판매가 재료(마진·환율·수수료·판매가 줄)를 기록 — 같은 상품·스토어 숫자가 다르면 무엇이 달랐는지 남는다
             try:
                 res.price = price_snapshot(enriched, market)
@@ -2829,7 +2830,7 @@ class UploadDispatcher:
                 external_url=ext_url,
                 channel_product_no=ch_no,
                 details=details,
-                split_products=[{k: x.get(k) for k in ("product_id", "channel_product_no", "url", "suffix")} for x in split],
+                split_products=[{k: x.get(k) for k in ("product_id", "channel_product_no", "url", "suffix", "sent")} for x in split],
                 sent=dict((upload_resp or {}).get("sent") or {}) if isinstance(upload_resp, dict) else {},   # Y11-S: 실제 판매가·상품명
             )
         except ImportError:
