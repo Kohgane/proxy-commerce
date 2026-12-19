@@ -13322,27 +13322,6 @@ def collect_history():
         with perf_block("render"):
             return render_template("collect_history_rows.html", items=items)
 
-    from .upload_dispatcher import MARKET_LABELS, SUPPORTED_MARKETS
-    from .upload_dispatcher import smartstore_approved as _ss_ok
-    upload_markets = [
-        {"code": m, "label": MARKET_LABELS.get(m, m), "pending": m == "smartstore" and not _ss_ok()}
-        for m in SUPPORTED_MARKETS
-    ]
-    # 편집기와 같은 판매자별 계정·가족 묶음 규칙을 사용한다.
-    from . import market_credentials as mc
-    try:
-        connected = mc.connected_markets(_seller_id(), SUPPORTED_MARKETS)
-    except Exception as exc:
-        logger.warning("일괄 등록 마켓 확인 실패: %s", type(exc).__name__)
-        connected = {}
-    for market in upload_markets:
-        market["connected"] = bool(connected.get(market["code"]))
-    upload_markets, _ = _market_rows(upload_markets)
-    for market in upload_markets:
-        if market.get("pending") or not market.get("connected"):
-            market["pending"] = True
-            market["pending_note"] = ("승인 상태를 확인해 주세요" if market.get("connected")
-                                      else "마켓 연동을 확인해 주세요")
     from .category_classifier import CATEGORY_OPTIONS
     # 번역 무료 사용량(v3 P1-4) — UI에 '무료 N/한도 남음' 표시
     try:
@@ -13402,13 +13381,41 @@ def collect_history():
         cleanup_count=(total_filtered if hygiene_f == "cleanup" else None),
         pagination={"page": page, "per_page": per_page, "total": total_filtered,
                     "total_pages": total_pages},
-        upload_markets=upload_markets,
         category_options=CATEGORY_OPTIONS,
         translation_free=translation_free,
         groups=groups,
         fastscroll=fastscroll,
         expected_ext_version=_chrome_extension_version(),   # v72b STEP4: 신선도 배너(설치 버전 대조)
     )
+
+
+@bp.get("/collect/history/upload-markets")
+def collect_history_upload_markets():
+    """일괄 등록 창에서만 계정을 조회한다. 목록 첫 화면의 쿼리 예산은 3회다."""
+    if not _check_auth():
+        return jsonify(ok=False), 401
+    from .upload_dispatcher import MARKET_LABELS, SUPPORTED_MARKETS
+    from .upload_dispatcher import smartstore_approved as _ss_ok
+    upload_markets = [
+        {"code": m, "label": MARKET_LABELS.get(m, m), "pending": m == "smartstore" and not _ss_ok()}
+        for m in SUPPORTED_MARKETS
+    ]
+    # 편집기와 같은 판매자별 계정·가족 묶음 규칙을 사용한다.
+    from . import market_credentials as mc
+    try:
+        connected = mc.connected_markets(_seller_id(), SUPPORTED_MARKETS)
+    except Exception as exc:
+        logger.warning("일괄 등록 마켓 확인 실패: %s", type(exc).__name__)
+        return jsonify(ok=False), 503
+    for market in upload_markets:
+        market["connected"] = bool(connected.get(market["code"]))
+    upload_markets, _ = _market_rows(upload_markets)
+    for market in upload_markets:
+        if market.get("pending") or not market.get("connected"):
+            market["pending"] = True
+            market["pending_note"] = ("승인 상태를 확인해 주세요" if market.get("connected")
+                                      else "마켓 연동을 확인해 주세요")
+    return jsonify(ok=True, html=render_template("collect_upload_markets.html", upload_markets=upload_markets))
 
 
 @bp.get("/collect-history")

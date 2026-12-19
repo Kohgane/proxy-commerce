@@ -67,7 +67,10 @@ def test_feedback_lives_right_under_the_button():
 
 def _chromium():
     hits = glob.glob("/opt/pw-browsers/chromium-*/chrome-linux*/chrome")
-    return hits[0] if hits else ""
+    if not hits:
+        if root := os.getenv("PLAYWRIGHT_BROWSERS_PATH"):
+            hits = list(Path(root).glob("chromium_headless_shell-*/chrome-headless-shell-win64/chrome-headless-shell.exe"))
+    return str(hits[0]) if hits else ""
 
 
 @pytest.mark.skipif(not _chromium(), reason="chromium 없음")
@@ -115,5 +118,5 @@ def test_clicking_preview_always_shows_a_sentence(monkeypatch, scenario, expect)
                            " return r.top >= 0 && r.bottom <= innerHeight; }")
         b.close()
     assert expect in text, text
-    assert btn == "미리보기"                                                    # 스피너가 멈췄다
+    assert btn == "저장하고 미리보기"                                                    # 스피너가 멈췄다
     assert seen is True                                                         # 문장이 **화면 안에** 있다

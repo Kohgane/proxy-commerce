@@ -138,7 +138,17 @@ def test_bulk_account_choices_and_manual_registration(client, monkeypatch):
         {"code": "coupang:one", "label": "첫 계정", "connected": True},
         {"code": "coupang:two", "label": "둘째 계정", "connected": False},
     ], {}))
-    html = client.get(BASE).text
+    from unittest.mock import Mock
+    from src.seller_console import market_credentials
+    lookup = Mock(return_value={})
+    monkeypatch.setattr(market_credentials, "connected_markets", lookup)
+    page = client.get(BASE).text
+    lookup.assert_not_called()
+    assert 'id="bulkMarketOptions"' in page and "첫 계정" not in page
+    html = client.get(BASE + "/upload-markets").json["html"]
+    lookup.assert_called_once()
+    lookup.side_effect = RuntimeError("unavailable")
+    assert client.get(BASE + "/upload-markets").status_code == 503
     assert 'value="coupang:one"' in html and 'value="coupang:two"' not in html
     assert "둘째 계정" in html and "마켓 연동을 확인해 주세요" in html
     assert "default_margin_pct" in HISTORY and 'value="22"' not in HISTORY
