@@ -104,6 +104,16 @@
   align-items: center;
   justify-self: end;
 }
+.console-search-wrap, .mobile-search:not([hidden]) {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+}
+.console-order-search {
+  display: inline-flex; align-items: center; flex-shrink: 0;
+  min-height: var(--touch-min); color: var(--teal-strong); font-size: var(--small);
+}
+.console-search-wrap > .input-group, .mobile-search > .form-control { min-width: 0; }
 .console-search-wrap {
   max-width: 32rem;
   width: 100%;
@@ -573,8 +583,7 @@ details[open] > .console-nav-adv-summary::after { transform: rotate(180deg); }
   .console-content .op-card, .console-content .card { border: 0; border-radius: var(--radius-lg); box-shadow: 0 1px 0 var(--border); }
   .console-content h1, .console-content .pc-display-2 { font-size: 1.45rem !important; }
   .console-content .console-kpi-value, .console-content .console-stat-value { font-size: 1.7rem !important; }
-  .console-content .btn { min-height: 44px; }
-  .console-content .btn-sm { min-height: 40px; }
+  .console-body .btn, .console-body .form-control, .console-body .form-select { min-height: var(--touch-min); }
   /* 표→카드: 썸네일 크게, 제목 2줄, 메타는 작은 회색 — 라벨 접두 대신 값만(앱 리스트처럼) */
   table.table-cards > tbody > tr { border: 0; border-radius: var(--radius-lg); box-shadow: 0 1px 0 var(--border); padding: .8rem .9rem; }
   table.table-cards td.cardcell-img img { width: 72px !important; height: 72px !important; object-fit: cover; border-radius: 12px; }

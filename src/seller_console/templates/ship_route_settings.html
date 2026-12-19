@@ -1,5 +1,5 @@
-{% extends "_base_app.html" %}
-{% block title %}발주 경로 기본값 — 고가브릿지{% endblock %}
+{% extends "_base.html" %}
+{% block title %}발주 경로 기본값{% endblock %}
 {% block content %}
 {# Z5 후속(오너 2026-10-04): 중국발 배송비 판정의 요율을 고르는 기본값. 상품에서 따로 고르면 그게 이긴다. #}
 <div class="ship-route mx-auto" data-role="ship-route-settings">
@@ -10,11 +10,11 @@
     <label class="sr-opt"><input type="radio" name="route" value="" {{ 'checked' if not current }}> 정하지 않음</label>
     {% for k, label in routes.items() %}
     <label class="sr-opt" data-route="{{ k }}"><input type="radio" name="route" value="{{ k }}" {{ 'checked' if current == k }}> {{ label }}
-      <span class="small text-muted">— 요율 <code>{{ envs[k] }}</code> {{ '설정됨' if set_envs[k] else '미설정' }}</span></label>
+      <span class="small text-muted">— 별도 요율 {{ '설정됨' if set_envs[k] else '미설정' }}</span></label>
     {% endfor %}
     <button class="btn btn-primary sr-save" type="submit">저장</button>
   </form>
   {% if msg %}<p class="mt-2" data-role="ship-route-msg">{{ msg }}</p>{% endif %}
-  <p class="small text-muted mt-3">경로별 요율이 없으면 <code>SHIPPING_RATE_KRW_PER_KG_CN</code>({{ '설정됨' if cn_generic else '미설정' }})을 씁니다. 부피 계수는 <code>SHIPPING_VOL_DIVISOR_CN_DIRECT</code>·<code>…_FORWARDER</code>(없으면 6000).</p>
+  <p class="small text-muted mt-3">배송 방식과 부피무게 계산 기준은 <a href="/seller/settings/shipping">배송 설정</a>에서 확인하세요.</p>
 </div>
 {% endblock %}

@@ -5,6 +5,7 @@
 """
 from __future__ import annotations
 
+from datetime import date, datetime, timedelta
 import os
 import re
 import sys
@@ -34,8 +35,8 @@ def test_changelog_source_newest_first_and_3lines():
     for e in cl:
         assert e.get("version") and e.get("title") and e.get("date")
         assert 1 <= len(e.get("lines") or []) <= 3, ("배치당 최대 3줄", e)
-    b = banner_summary()
-    assert b["version"] == "v81" and 1 <= len(b["points"]) <= 2
+    b = banner_summary(today=date.fromisoformat(cl[0]["date"]))
+    assert b["version"] == "v81" and b["title"] == cl[0]["title"]
     assert latest()["version"] == "v81"
 
 
@@ -62,13 +63,31 @@ def test_changelog_page_renders_all_batches(client):
     # (이모지 검사는 changelog.html 템플릿 단위로 — 전체 페이지는 base chrome의 텍스트 화살표 등 포함)
 
 
-def test_console_banner_present_and_links_changelog(client):
+def test_recent_banner_window(monkeypatch):
+    from src.seller_console import changelog as cl
+    published = date.fromisoformat(cl.latest()["date"])
+    assert not cl.banner_summary(published - timedelta(days=1))
+    assert cl.banner_summary(published + timedelta(days=13))
+    assert not cl.banner_summary(published + timedelta(days=14))
+    monkeypatch.setitem(cl.latest(), "date", "invalid")
+    assert not cl.banner_summary()
+
+
+def test_console_banner_present_and_links_changelog(client, monkeypatch):
+    from src.seller_console import changelog as cl
+    today = datetime.now(cl.KST).date()
+    monkeypatch.setitem(cl.latest(), "date", (today - timedelta(days=14)).isoformat())
+    assert 'id="kgpUpdateBanner"' not in client.get("/seller/orders").get_data(as_text=True)
+    title = "수집 화면에서 상품명과 옵션을 함께 확인하고 등록하기 전에 가격도 검토할 수 있어요"
+    monkeypatch.setitem(cl.latest(), "date", today.isoformat())
+    monkeypatch.setitem(cl.latest(), "title", title)
+    assert 'id="kgpUpdateBanner"' not in client.get("/seller/changelog").get_data(as_text=True)
     # Y12-A: 대시보드·상품목록은 조용한 화면(배너 숨김) — 다른 콘솔 화면에 그대로
     assert 'id="kgpUpdateBanner"' not in client.get("/seller/dashboard").get_data(as_text=True)
     r = client.get("/seller/orders")
     assert r.status_code == 200
     h = r.get_data(as_text=True)
-    assert 'id="kgpUpdateBanner"' in h
+    assert 'id="kgpUpdateBanner"' in h and title in h
     assert "이번 업데이트" in h and "/seller/changelog" in h
     assert "kgp_cl_seen" in h            # 최신 버전 1회만(localStorage dismiss)
     assert "kgpDismissUpdateBanner" in h

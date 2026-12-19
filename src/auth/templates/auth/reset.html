@@ -18,6 +18,14 @@
         {% endfor %}
       {% endwith %}
 
+      {% if not token|trim %}
+      <p>링크가 만료됐어요. 가입한 이메일로 재설정 링크를 다시 요청해 주세요.</p>
+      <form method="post" action="/auth/forgot">
+        <label class="form-label small" for="reset-email">가입한 이메일</label>
+        <input id="reset-email" type="email" name="email" autocomplete="email" class="form-control mb-3" required>
+        <button type="submit" class="btn btn-primary w-100">재설정 링크 다시 요청</button>
+      </form>
+      {% else %}
       <form method="post" action="/auth/reset">
         <input type="hidden" name="token" value="{{ token }}">
         <div class="mb-3">
@@ -30,6 +38,7 @@
         </div>
         <button type="submit" class="btn btn-primary w-100">{{ '비밀번호 만들기' if making else '비밀번호 변경' }}</button>
       </form>
+      {% endif %}
       <div class="auth-foot text-center mt-3 small">
         <a href="/auth/login" class="text-decoration-none">← 로그인으로 돌아가기</a>
       </div>

@@ -3,8 +3,8 @@
 {% block content %}
 <div class="container py-4" style="max-width: 880px;">
   <h1 class="h3 mb-1"><i class="bi bi-credit-card"></i> 요금제 · 충전</h1>
-  <p class="text-muted">쉽고 간편하게. 지금 플랜: <strong>{{ plans[account.plan].label }}</strong>
-    {% if account.token_balance %}· 토큰 <strong>{{ account.token_balance }}</strong>{% endif %}</p>
+  <p class="text-muted">현재 요금제 <strong>{{ plans[account.plan].label }}</strong>
+    {% if account.token_balance %}· 남은 충전량 <strong>{{ account.token_balance }}</strong>{% endif %}</p>
 
   {# Y15: 이번 달 쓴 양 — 실제로 센 값만(못 세면 「—」). 공유 사용자는 한도 없음. #}
   {% if usage and usage.rows %}
@@ -41,8 +41,7 @@
     <strong>테스트 결제 모드</strong> — 토스페이먼츠 테스트 키로 열려 있어요. 결제창은 뜨지만 실제로 돈이 나가지 않고, 승인돼도 요금제는 바뀌지 않아요.</div>
   {% endif %}
   {% if not pay_ready %}
-  <div class="pc-status pc-status-info border small"><i class="bi bi-shield-lock"></i> 결제 연동(토스페이먼츠)이 아직 켜지지 않았어요. Free는 바로 쓰실 수 있고,
-    유료 플랜은 준비가 끝나는 즉시 결제창이 열립니다.</div>
+  <div class="pc-status pc-status-info border small"><i class="bi bi-shield-lock"></i> 유료 플랜은 결제 준비 중이에요. 무료 플랜은 바로 쓸 수 있어요.</div>
   {% endif %}
 
   <div class="row g-3 mt-1">
@@ -50,7 +49,7 @@
     <div class="col-md-4">
       <div class="op-card h-100 {{ 'border-primary' if account.plan == code else '' }}">
         <div class="op-card-body d-flex flex-column text-center">
-          {% if account.plan == code %}<span class="badge pc-badge pc-badge-muted mb-2 align-self-center">현재 플랜</span>{% endif %}
+          {% if account.plan == code %}<span class="pc-badge pc-badge-muted mb-2 align-self-center">현재 플랜</span>{% endif %}
           <h4 class="fw-bold">{{ p.label }}</h4>
           <div class="display-6 fw-bold mb-1">{% if p.price_krw %}₩{{ '{:,}'.format(p.price_krw) }}{% else %}무료{% endif %}</div>
           {% if p.price_krw %}<div class="small text-muted mb-2">/월</div>{% endif %}
@@ -59,12 +58,10 @@
           <button class="btn btn-ghost" disabled>이용 중</button>
           {% elif code == 'free' %}
           <button class="btn btn-ghost" onclick="selectPlan('free')">무료로 전환</button>
+          {% elif pay_ready %}
+          <button class="btn btn-cta" onclick="selectPlan('{{ code }}')">{{ p.label }} 시작하기</button>
           {% else %}
-          {% if pay_ready %}
-          <button class="btn btn-cta" onclick="selectPlan('{{ code }}', true)">{{ p.label }} 시작하기</button>
-          {% else %}
-          <button class="btn btn-ghost" onclick="selectPlan('{{ code }}', false)">{{ p.label }} 준비 중</button>
-          {% endif %}
+          <button class="btn btn-ghost" disabled>{{ p.label }} 준비 중</button>
           {% endif %}
         </div>
       </div>
@@ -101,12 +98,10 @@
 <script>
 const TOSS_CLIENT_KEY = {{ toss_client_key|tojson }};
 
-async function selectPlan(plan, payReady=true) {
-  if (plan !== 'free' && !payReady) {
-    pcToast('결제 준비 중입니다 — 곧 열립니다.', 'warning');
-    return;
-  }
-  if (plan !== 'free' && !confirm(plan.toUpperCase() + ' 플랜을 시작할까요?')) return;
+async function selectPlan(plan) {
+  if (plan !== 'free' && !TOSS_CLIENT_KEY) return;
+  const message = plan === 'free' ? '무료 플랜으로 전환할까요?' : plan.toUpperCase() + ' 플랜 결제를 시작할까요?';
+  if (!(await pcConfirm(message, { title: '요금제 변경', confirmLabel: plan === 'free' ? '무료로 전환' : '결제창 열기' }))) return;
   try {
     const resp = await fetch('/seller/billing/select', {
       method: 'POST', headers: {'Content-Type': 'application/json'},
@@ -133,7 +128,7 @@ function openTossCheckout(payload) {
     return;
   }
   if (typeof TossPayments === 'undefined') {
-    pcToast('결제창을 불러오지 못했어요 — 토스페이먼츠 스크립트(TossPayments)가 로드되지 않았어요(차단·네트워크). 새로고침 후 다시 눌러 주세요.', 'error');
+    pcToast('결제창을 불러오지 못했어요. 인터넷 연결을 확인하고 새로고침해 주세요.', 'error');
     return;
   }
   const toss = TossPayments(clientKey);
@@ -149,5 +144,5 @@ function openTossCheckout(payload) {
   });
 }
 </script>
-<script src="https://js.tosspayments.com/v1/payment"></script>
+{% if pay_ready %}<script src="https://js.tosspayments.com/v1/payment"></script>{% endif %}
 {% endblock %}

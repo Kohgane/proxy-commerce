@@ -7,7 +7,10 @@
 """
 from __future__ import annotations
 
+from datetime import date, datetime, timedelta, timezone
 from typing import Dict, List
+
+KST = timezone(timedelta(hours=9))
 
 # 최신이 맨 앞(prepend). 3줄 요약 = 사용자 눈높이(무엇이 좋아졌나).
 CHANGELOG: List[Dict] = [
@@ -74,16 +77,14 @@ def latest() -> Dict:
     return CHANGELOG[0] if CHANGELOG else {}
 
 
-def banner_summary() -> Dict:
-    """콘솔 배너용 요약 — {version, title, items:[≤2 짧은 항목]}."""
+def banner_summary(today: date | None = None) -> Dict:
+    """게시일을 포함한 한국 날짜 14일 동안만 제목 전체를 보여 준다."""
     top = latest()
-    if not top:
+    try:
+        published = date.fromisoformat(top.get("date", ""))
+    except (ValueError, TypeError):
         return {}
-    lines = list(top.get("lines") or [])
-    # 배너는 앞 두 줄의 '핵심 명사구'만 짧게(전문은 페이지에서).
-    points = []
-    for ln in lines[:2]:
-        head = ln.split(".")[0].split(",")[0].strip()
-        points.append(head[:34])
-    # 'items' 키는 Jinja에서 dict.items()와 충돌 → 'points'로.
-    return {"version": top.get("version", ""), "title": top.get("title", ""), "points": points}
+    age = ((today or datetime.now(KST).date()) - published).days
+    if not 0 <= age < 14:
+        return {}
+    return {"version": top.get("version", ""), "title": top.get("title", "")}

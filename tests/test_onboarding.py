@@ -6,16 +6,13 @@ import sys
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 
 
-def test_onboarding_page_available_and_has_steps():
+def test_onboarding_redirects_to_login_without_diagnostic_access():
     from src.order_webhook import app
 
-    app.config["TESTING"] = True
     with app.test_client() as client:
         resp = client.get("/onboarding")
-    assert resp.status_code == 200
-    html = resp.get_data(as_text=True)
-    assert "처음 오셨나요?" in html
-    assert "OAuth 로그인" in html
-    assert "이메일 로그인" in html
-    assert "비상 진입" in html
-
+        assert resp.status_code == 302 and resp.location == "/auth/login"
+        html = client.get(resp.location).get_data(as_text=True)
+    assert "로그인" in html
+    assert "비상 진입" not in html and "/admin/diagnostics" not in html
+    assert "/auth/diagnostic-token/issue" not in html
