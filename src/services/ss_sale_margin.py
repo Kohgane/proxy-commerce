@@ -724,6 +724,31 @@ def auto_run(store: str) -> Dict:
     return {**out, "n": len(tg), "cap": cap}
 
 
+def big_run(store: str, *, cap: int = 20, by: str = "오너 「올려」(12-19)") -> Dict:
+    """손해로 팔리는 줄 중 **인상 30%↑ 검증을 통과한** 줄만 맞춘가로 올린다(`targets(price_big)` ∩ 마진 0 미만).
+    손 탭과 같은 길(1건 먼저 → 다시 읽어 대조 → 이어서 · 같은 사유 5건 멈춤 · 되돌리기 값 보관 · 2시간 지켜보기).
+    도는 중이거나 권한 잠금이면 안 하고, 오늘(KST) 이미 올린 줄은 뺀다. 검증 못 통과한 줄·원화 국내 가게 줄은 건드리지 않는다."""
+    from src.seller_console import smartstore_routing as R
+    if store not in R.STORES:
+        return {"ok": False, "why": "그런 스토어가 없어요"}
+    if run_state(store).get("state") == "running":
+        return {"ok": False, "why": "판매중 고치기가 도는 중"}
+    if authority(store).get("locked"):
+        return {"ok": False, "why": "권한 뒤(값 수정이 권한에 걸림)"}
+    today = _kst_day()
+    up_today = {d.get("channel_no") for d in done_rows(store) if d.get("mode") in ("price", "price_big") and not d.get("reverted")
+                and _kst_of(str(d.get("at") or "")) == today}
+    tg = [x for x in targets(store, "price_big") if x.get("neg") and float(x.get("margin") or 0) < 0
+          and not x.get("check") and not x.get("odd") and not x.get("url_by_name")
+          and x.get("channel_no") not in up_today]
+    if cap and int(cap) > 0:
+        tg = tg[:int(cap)]
+    if not tg:
+        return {"ok": False, "why": "올릴 줄 없음"}
+    out = start(store, "price_big", len(tg), by, by_uid=_owner_uid(), only=tg)
+    return {**out, "n": len(tg)}
+
+
 AUTO_FRESH_SEC = 30 * 3600
 
 
