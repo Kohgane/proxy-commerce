@@ -364,89 +364,15 @@ def get_candidate_queue() -> CandidateQueue:
     return _candidate_queue
 
 
-# 샘플 상품 데이터 (stub — 실제 운영 시 Rakuten/Amazon API 연동)
-_STUB_PRODUCTS: Dict[str, List[Dict[str, Any]]] = {
-    "rakuten": [
-        {"name": "ユニクロ ウルトラライトダウン", "price": 5990, "currency": "JPY", "url": "https://item.rakuten.co.jp/dummy/1", "is_new": True, "is_discounted": False, "category": "패션", "images": ["https://example.com/img1.jpg"]},
-        {"name": "キヤノン EOS R50 ミラーレス", "price": 89000, "currency": "JPY", "url": "https://item.rakuten.co.jp/dummy/2", "is_new": False, "is_discounted": True, "discount_pct": 15.0, "category": "전자기기", "images": []},
-        {"name": "資生堂 エッセンス 50ml", "price": 3200, "currency": "JPY", "url": "https://item.rakuten.co.jp/dummy/3", "is_new": True, "is_discounted": False, "category": "뷰티", "images": []},
-    ],
-    "amazon_jp": [
-        {"name": "Anker PowerCore 10000", "price": 3299, "currency": "JPY", "url": "https://www.amazon.co.jp/dp/dummy1", "is_new": True, "is_discounted": False, "category": "전자기기", "images": []},
-        {"name": "TORRAS iPhone ケース", "price": 1580, "currency": "JPY", "url": "https://www.amazon.co.jp/dp/dummy2", "is_new": False, "is_discounted": True, "discount_pct": 20.0, "category": "전자기기", "images": []},
-    ],
-    "yahoo_shopping": [
-        {"name": "ムーミン 保温マグカップ", "price": 2800, "currency": "JPY", "url": "https://store.shopping.yahoo.co.jp/dummy/1", "is_new": True, "is_discounted": False, "category": "주방용품", "images": []},
-    ],
-}
-
-
 def discover_candidates(watch_id: str) -> List[Candidate]:
-    """등록된 watch 기준 신규·할인 상품 발견.
-
-    실제 운영 시 Rakuten Product API / Amazon PA-API / Yahoo Shopping API 연동.
-    현재는 stub 데이터 반환.
-    """
+    """실제 검색 공급자가 연결되기 전에는 후보나 확인 기록을 만들지 않는다."""
     watch = _watch_store.get(watch_id)
     if watch is None:
         raise ValueError(f"watch_id를 찾을 수 없습니다: {watch_id}")
     if not watch.active:
         raise ValueError(f"비활성 watch입니다: {watch_id}")
 
-    platform = watch.platform
-    stub_items = _STUB_PRODUCTS.get(platform, _STUB_PRODUCTS["rakuten"])
-
-    # 키워드 필터 (대소문자 무시)
-    keyword_lower = watch.keyword.lower()
-    filtered = [
-        item for item in stub_items
-        if keyword_lower in item["name"].lower() or not keyword_lower
-    ] or stub_items  # 키워드 미매칭 시 전체 반환 (stub)
-
-    # 가격 필터
-    if watch.max_price > 0:
-        filtered = [i for i in filtered if i["price"] <= watch.max_price]
-    if watch.min_price > 0:
-        filtered = [i for i in filtered if i["price"] >= watch.min_price]
-
-    candidates: List[Candidate] = []
-    fx = _FX_RATES.get(watch.currency, _FX_RATES["JPY"])
-
-    for item in filtered:
-        source_price = item["price"]
-        source_krw = source_price * fx
-        selling_price = source_krw * 2.5  # 마크업 2.5x (stub)
-
-        platform_fee_rate = _PLATFORM_FEE_RATES.get(platform, _PLATFORM_FEE_RATES["default"])
-        total_cost = source_krw * (1 + platform_fee_rate) + _SHIPPING_COST_KRW + selling_price * _AD_COST_RATE
-        margin = (selling_price - total_cost) / selling_price * 100 if selling_price > 0 else 0.0
-
-        cid = str(uuid.uuid4())[:12]
-        c = Candidate(
-            candidate_id=cid,
-            watch_id=watch_id,
-            platform=platform,
-            product_name=item["name"],
-            product_url=item["url"],
-            source_price=source_price,
-            currency=item.get("currency", watch.currency),
-            source_price_krw=round(source_krw, 0),
-            estimated_selling_price_krw=round(selling_price, 0),
-            estimated_margin_pct=round(margin, 1),
-            image_urls=item.get("images", []),
-            category=item.get("category", watch.category),
-            is_new=item.get("is_new", True),
-            is_discounted=item.get("is_discounted", False),
-            discount_pct=item.get("discount_pct", 0.0),
-        )
-        candidates.append(c)
-
-    _watch_store.mark_checked(watch_id)
-    logger.info(
-        "discover_candidates: watch=%s platform=%s keyword=%s → %d건",
-        watch_id, platform, watch.keyword, len(candidates),
-    )
-    return candidates
+    return []
 
 
 def simulate_margin(candidate: Candidate) -> MarginSim:
@@ -513,6 +439,7 @@ def run_watch_cycle(watch_id: str) -> Dict[str, Any]:
             skipped.append(cid)
     return {
         "watch_id": watch_id,
+        "connected": False,
         "discovered": len(candidates),
         "queued": len(queued),
         "skipped_low_margin": len(skipped),

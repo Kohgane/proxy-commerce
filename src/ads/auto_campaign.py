@@ -132,46 +132,8 @@ def _get_store() -> tuple[Dict[str, CampaignRec], Dict[str, Dict[str, Any]]]:
 
 
 def recommend_campaigns(roas_target: float = _TARGET_ROAS) -> List[CampaignRec]:
-    """매출/마진 잠재력 + 검색량 기반 캠페인 추천.
-
-    실제 운영에서는 sourcing/listing 데이터와 검색량 API를 연동.
-    현재는 mock 데이터 기반 추천 반환.
-    """
-    recs_store, _ = _get_store()
-
-    # mock SKU 목록 (실제 운영: src.listing.auto_publish에서 조회)
-    mock_skus = [
-        {"sku": "SKU-001", "name": "유니클로 플리스 자켓 L", "margin_pct": 28.0, "monthly_search": 12000},
-        {"sku": "SKU-002", "name": "나이키 에어포스 240", "margin_pct": 22.0, "monthly_search": 35000},
-        {"sku": "SKU-003", "name": "무인양품 에코백 M", "margin_pct": 35.0, "monthly_search": 8500},
-        {"sku": "SKU-004", "name": "아디다스 트레이닝 팬츠", "margin_pct": 19.0, "monthly_search": 27000},
-    ]
-
-    results: List[CampaignRec] = []
-    for item in mock_skus:
-        # 마진 + 검색량으로 잠재 ROAS 추정
-        # search_factor: 검색량을 _SEARCH_SCALE 기준으로 정규화, 최대 _SEARCH_FACTOR_CAP
-        # estimated_roas: 마진율을 _MARGIN_TO_ROAS_DIVISOR로 스케일하여 검색량 가중치 적용
-        search_factor = min(item["monthly_search"] / _SEARCH_SCALE, _SEARCH_FACTOR_CAP)
-        estimated_roas = (item["margin_pct"] / _MARGIN_TO_ROAS_DIVISOR) * search_factor
-        if estimated_roas < roas_target * 0.5:
-            continue  # 기대 ROAS 너무 낮으면 제외
-
-        for channel in ["coupang", "naver"]:
-            rec = CampaignRec(
-                sku=item["sku"],
-                product_name=item["name"],
-                channel=channel,
-                keywords=[item["name"].split()[0], item["name"]],
-                estimated_roas=round(estimated_roas, 2),
-                estimated_revenue_krw=round(item["monthly_search"] * 1.2),
-                daily_budget_krw=min(_DAILY_BUDGET_KRW // _CAMPAIGNS_PER_BUDGET, _MAX_CAMPAIGN_BUDGET_KRW),
-                status="pending",
-            )
-            recs_store[rec.rec_id] = rec
-            results.append(rec)
-
-    return results
+    """실제 상품과 광고 실적이 연결되기 전에는 추천하지 않는다."""
+    return []
 
 
 def create_campaign(rec: CampaignRec, channel: str) -> str:

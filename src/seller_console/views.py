@@ -15519,6 +15519,7 @@ async function runWatch(wid) {
     if(!confirm('이 Watch를 지금 실행하시겠습니까?')) return;
     const r = await fetch('/seller/sourcing/watches/' + wid + '/run', {method:'POST'});
     const d = await r.json();
+    if(!d.ok) { _watchToast(d.error || '후보를 불러오지 못했어요.', 'danger'); return; }
     _watchToast('발견: ' + d.discovered + '건 / 큐 적재: ' + d.queued + '건', 'success');
     setTimeout(() => location.reload(), 1500);
 }
@@ -15597,6 +15598,8 @@ def sourcing_watches_run(watch_id: str):
     try:
         from src.sourcing.pipeline import run_watch_cycle
         result = run_watch_cycle(watch_id)
+        if not result["connected"]:
+            return jsonify(ok=False, error="상품 검색은 아직 연결 전이에요."), 503
         return jsonify({"ok": True, **result})
     except ValueError as exc:
         logger.debug("sourcing_watches_run ValueError: %s", exc)
@@ -15674,7 +15677,7 @@ def sourcing_candidates():
         "<h4 class='mb-3'>📋 소싱 후보 큐 (Phase 143)</h4>"
     ) + stat_html + filter_tabs + Markup(
         (
-            "<div class='alert alert-info'>해당 상태의 후보가 없습니다.</div>"
+            "<div class='alert alert-info'>상품 검색은 아직 연결 전이에요. 등록할 상품을 직접 수집해 주세요.</div>"
             if not candidates else
             "<div class='table-responsive'>"
             "<table class='table table-hover table-sm'>"
@@ -15727,7 +15730,7 @@ async function publishCandidate(cid) {
     if(!confirm('이 후보를 자동 등록하시겠습니까?')) return;
     const r = await fetch('/seller/sourcing/candidates/' + cid + '/publish', {method:'POST'});
     const d = await r.json();
-    if(d.ok) { _candidateToast('등록 완료: ' + (d.product_id || cid), 'success'); setTimeout(() => location.reload(), 1200); }
+    if(d.ok) { _candidateToast('등록 성공 ' + d.success_count + '곳, 실패 ' + d.fail_count + '곳', 'success'); setTimeout(() => location.reload(), 1200); }
     else { _candidateToast('등록 실패: ' + (d.error || '알 수 없음'), 'danger'); }
 }
 async function bulkApprove() {
@@ -15831,8 +15834,12 @@ def sourcing_candidate_publish(candidate_id: str):
     try:
         from src.listing.auto_publish import auto_publish
         result = auto_publish(c)
+        if not result.get("auto_publish_enabled") or result.get("dry_run"):
+            return jsonify({**result, "ok": False, "error": "자동 등록은 아직 연결 전이에요."}), 409
+        if not result.get("success_count"):
+            return jsonify({**result, "ok": False, "error": "등록된 마켓이 없어요. 등록 조건을 확인해 주세요."}), 422
         queue.mark_listed(candidate_id)
-        return jsonify({"ok": True, **result})
+        return jsonify({**result, "ok": True})
     except Exception as exc:
         logger.warning("sourcing_candidate_publish 오류: %s", exc)
         return jsonify({"ok": False, "error": "등록 중 오류가 발생했습니다"}), 500
@@ -15972,114 +15979,12 @@ def ads_campaigns():
     if guard is not None:
         return guard
 
-    from src.ads.auto_campaign import ads_stats, _active_campaigns, _campaign_recs
-    from markupsafe import Markup
-
-    stats = ads_stats()
-    recs = list(_campaign_recs.values())
-    active = list(_active_campaigns.values())
-
-    def _rec_rows(items):
-        if not items:
-            return "<tr><td colspan='7' class='text-center text-muted'>추천 캠페인 없음</td></tr>"
-        rows = ""
-        for r in items:
-            status_badge = {
-                "pending": "<span class='badge bg-warning text-dark'>대기</span>",
-                "approved": "<span class='badge bg-info'>승인</span>",
-                "launched": "<span class='badge bg-success'>활성</span>",
-                "paused": "<span class='badge bg-secondary'>일시정지</span>",
-            }.get(r.status, r.status)
-            rows += (
-                f"<tr>"
-                f"<td>{r.rec_id}</td>"
-                f"<td>{r.product_name}</td>"
-                f"<td>{r.channel}</td>"
-                f"<td>{', '.join(r.keywords[:2])}</td>"
-                f"<td>{r.estimated_roas:.2f}</td>"
-                f"<td>{r.daily_budget_krw:,}원</td>"
-                f"<td>{status_badge}</td>"
-                "</tr>"
-            )
-        return rows
-
-    def _active_rows(items):
-        if not items:
-            return "<tr><td colspan='5' class='text-center text-muted'>활성 캠페인 없음</td></tr>"
-        rows = ""
-        for c in items:
-            status_badge = (
-                "<span class='badge bg-success'>활성</span>" if c.get("status") == "active"
-                else "<span class='badge bg-secondary'>일시정지</span>"
-            )
-            rows += (
-                f"<tr>"
-                f"<td><code>{c['campaign_id']}</code></td>"
-                f"<td>{c.get('product_name', '')}</td>"
-                f"<td>{c.get('channel', '')}</td>"
-                f"<td>{c.get('daily_budget_krw', 0):,}원</td>"
-                f"<td>{status_badge}</td>"
-                "</tr>"
-            )
-        return rows
-
-    enabled_badge = (
-        "<span class='badge bg-success'>ON</span>" if stats["enabled"]
-        else "<span class='badge bg-secondary'>OFF</span>"
+    return _render_seller_page(
+        "광고 캠페인",
+        "<h4>광고 캠페인</h4><div class='op-empty'>광고 추천은 아직 연결 전이에요. "
+        "광고 실적은 각 마켓에서 확인해 주세요.</div>",
+        page="ads_campaigns",
     )
-    auto_launch_badge = (
-        "<span class='badge bg-danger'>자동 launch</span>" if stats["auto_launch"]
-        else "<span class='badge bg-secondary'>수동 승인</span>"
-    )
-
-    body = Markup(
-        f"<h4 class='mb-3'>📣 광고 자동 운영 (Phase 144)</h4>"
-        "<div class='row mb-4'>"
-        "  <div class='col-md-2'><div class='card text-center'><div class='card-body'>"
-        f"    <h3 class='fw-bold text-primary'>{stats['active_campaigns']}</h3>"
-        "    <div class='text-muted small'>활성 캠페인</div></div></div></div>"
-        "  <div class='col-md-2'><div class='card text-center'><div class='card-body'>"
-        f"    <h3 class='fw-bold text-success'>{stats['roas_24h']:.2f}</h3>"
-        "    <div class='text-muted small'>24h ROAS</div></div></div></div>"
-        "  <div class='col-md-2'><div class='card text-center'><div class='card-body'>"
-        f"    <h3 class='fw-bold text-warning'>{stats['pending_recs']}</h3>"
-        "    <div class='text-muted small'>추천 대기</div></div></div></div>"
-        "  <div class='col-md-3'><div class='card text-center'><div class='card-body'>"
-        f"    <h3 class='fw-bold'>{stats['cost_krw_24h']:,}원</h3>"
-        "    <div class='text-muted small'>24h 광고비</div></div></div></div>"
-        "  <div class='col-md-3'><div class='card text-center'><div class='card-body'>"
-        f"    <h3 class='fw-bold'>{stats['revenue_krw_24h']:,}원</h3>"
-        "    <div class='text-muted small'>24h 매출</div></div></div></div>"
-        "</div>"
-        "<div class='row mb-3'>"
-        "  <div class='col-md-12'>"
-        "    <div class='alert alert-light border mb-3'>"
-        f"      자동 운영: {enabled_badge} &nbsp; launch 모드: {auto_launch_badge} &nbsp; "
-        f"      일일 예산: <strong>{stats['daily_budget_krw']:,}원</strong> &nbsp; "
-        f"      목표 ROAS: <strong>{stats['target_roas']}</strong>"
-        "    </div>"
-        "  </div>"
-        "</div>"
-        f"<h5 class='mb-2'>추천 캠페인</h5>"
-        "<div class='table-responsive mb-4'>"
-        "<table class='table table-sm table-hover'>"
-        "<thead><tr><th>ID</th><th>상품</th><th>채널</th><th>키워드</th><th>예상 ROAS</th><th>일일 예산</th><th>상태</th></tr></thead>"
-        f"<tbody>{_rec_rows(recs)}</tbody></table></div>"
-        "<div class='mb-3'>"
-        "  <button class='btn btn-primary btn-sm' onclick=\"fetch('/seller/ads/recommend', {method:'POST'}).then(r=>r.json()).then(d=>location.reload())\">"
-        "    🔄 추천 갱신</button>"
-        "</div>"
-        f"<h5 class='mb-2'>활성 캠페인</h5>"
-        "<div class='table-responsive'>"
-        "<table class='table table-sm table-hover'>"
-        "<thead><tr><th>캠페인 ID</th><th>상품</th><th>채널</th><th>일일 예산</th><th>상태</th></tr></thead>"
-        f"<tbody>{_active_rows(active)}</tbody></table></div>"
-        "<div class='mt-3 d-flex gap-2'>"
-        "  <a href='/seller/sourcing/watches' class='btn btn-outline-secondary btn-sm'>🔎 소싱 Watch</a>"
-        "  <a href='/seller/sourcing/candidates' class='btn btn-outline-secondary btn-sm'>📥 후보 큐</a>"
-        "</div>"
-    )
-    return _render_seller_page("📣 광고 캠페인", body, page="ads_campaigns")
 
 
 @bp.post("/ads/recommend")
@@ -16089,9 +15994,7 @@ def ads_recommend():
     if guard is not None:
         return guard
 
-    from src.ads.auto_campaign import recommend_campaigns
-    recs = recommend_campaigns()
-    return jsonify({"ok": True, "count": len(recs), "recs": [r.to_dict() for r in recs]})
+    return jsonify(ok=False, error="광고 추천은 아직 연결 전이에요.", recs=[]), 503
 
 
 @bp.get("/ads/keywords")

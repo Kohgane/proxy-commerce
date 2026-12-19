@@ -36,12 +36,11 @@ class TestRecommendCampaigns:
         recs = recommend_campaigns(roas_target=1.0)
         assert all(r.status == "pending" for r in recs)
 
-    def test_recommend_covers_channels(self):
-        from src.ads.auto_campaign import recommend_campaigns
-        recs = recommend_campaigns(roas_target=1.0)
-        channels = {r.channel for r in recs}
-        assert "coupang" in channels
-        assert "naver" in channels
+    def test_recommend_without_source_never_seeds_skus(self):
+        from src.ads.auto_campaign import recommend_campaigns, _campaign_recs
+        assert recommend_campaigns(roas_target=0) == []
+        assert _campaign_recs == {}
+
 
     def test_recommend_has_keywords(self):
         from src.ads.auto_campaign import recommend_campaigns
