@@ -5860,6 +5860,23 @@ def _customs_hold(store: str) -> dict:
         return {"hold": False}
 
 
+@bp.app_template_filter("cp_profit")
+def _cp_profit(row):
+    """손익분기 판매가에는 배송 등 고정 비용이 이미 포함된다. 표시용 추정치만 계산."""
+    from decimal import Decimal, InvalidOperation
+    from src.price import commission_pct
+    fee, _ = commission_pct("coupang")
+    try:
+        base = Decimal(str(row.get("be")))
+        if base.is_finite() and base > 0 and fee is not None and 0 <= fee < 100:
+            def amount(key):
+                return round((Decimal(str(row[key])) - base) * (1 - fee / 100))
+            return f"{amount('sale'):,}원 → {amount('fit'):,}원"
+    except (InvalidOperation, ValueError, OverflowError, KeyError):
+        pass
+    return "계산 자료 부족"
+
+
 @bp.route("/admin/coupang-sale", methods=["GET", "POST"])
 def admin_coupang_sale():
     """오너 12-03 감독 4 — 쿠팡 두 계정 판매중 값 맞추기(스마트스토어와 같은 틀 · 1건 먼저 · 5건 멈춤 · 되돌리기 · 오너 탭 두 번). 관리자만.
