@@ -427,6 +427,8 @@ if ('serviceWorker' in navigator) {
 
   function eligible(a) {
     if (!a) return null;
+    // 결제창은 문서별로 다른 보안 정책을 쓴다. 진입과 이탈 모두 새 문서로 연다.
+    if (a.pathname === '/seller/billing' || location.pathname === '/seller/billing') return null;
     var href = a.getAttribute('href') || '';
     if (a.target === '_blank' || a.hasAttribute('download') || a.hasAttribute('data-no-swap') || a.hasAttribute('data-method')) return null;
     if (href === '' || href.charAt(0) === '#' || href.indexOf('javascript:') === 0 || href.indexOf('mailto:') === 0 || href.indexOf('tel:') === 0) return null;

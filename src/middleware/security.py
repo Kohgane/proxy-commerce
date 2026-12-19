@@ -44,6 +44,15 @@ _CSP_HTML_PAGES = (
     "frame-ancestors 'none'"
 )
 
+# 결제창은 별도 문서로 열어 토스 권한이 다른 콘솔 화면에 남지 않게 한다.
+_CSP_BILLING = _CSP_HTML_PAGES.replace(
+    "script-src 'self' 'unsafe-inline';",
+    "script-src 'self' 'unsafe-inline' https://js.tosspayments.com;",
+).replace(
+    "connect-src 'self';",
+    "connect-src 'self' https://*.tosspayments.com; frame-src 'self' https://*.tosspayments.com;",
+)
+
 # v39 C: 편집 드로어(iframe)용 — 같은 출처(self) 프레이밍만 허용(외부 프레이밍은 여전히 차단=클릭재킹 방어 유지).
 _CSP_HTML_SELFFRAME = _CSP_HTML_PAGES.replace("frame-ancestors 'none'", "frame-ancestors 'self'")
 # 자기 출처 iframe 임베드를 허용할 경로(우리 편집 페이지를 우리 목록 위 드로어로 띄움).
@@ -110,6 +119,9 @@ class SecurityMiddleware:
             csp = _CSP_HTML_PAGES
         elif path.startswith(_API_PREFIXES):
             csp = _CSP_API
+        elif (path == "/seller/billing" and response.mimetype == "text/html"
+              and response.status_code == 200 and os.getenv("TOSS_CLIENT_KEY") and os.getenv("TOSS_SECRET_KEY")):
+            csp = _CSP_BILLING
         elif self_frame:
             csp = _CSP_HTML_SELFFRAME
         else:
