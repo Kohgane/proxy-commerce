@@ -464,6 +464,12 @@ def _reset_inmemory_stores():
         try:
             import src.seller_console.collect_history_store as ch
             ch._in_memory[:] = []
+            # 테스트별 수집 상품 ID가 같아도 이전 테스트의 전송 선점을 상속하지 않는다.
+            from src.db import image_translate_queue_pg as state
+            with state._LOCK:
+                for key in list(state._MEM_STATE):
+                    if key.startswith("registration:attempt:"):
+                        state._MEM_STATE.pop(key, None)
         except Exception:
             pass
         try:

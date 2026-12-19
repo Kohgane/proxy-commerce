@@ -47,6 +47,16 @@ def _send(up, monkeypatch, pd):
     return res, sent.get("d")
 
 
+@pytest.mark.parametrize("reply", [None, {}, {"originProductNo": 0}, {"originProductNo": True}, {"originProductNo": "null"}])
+def test_no_product_number_is_unconfirmed(up, monkeypatch, reply):
+    from src.channel_sync._channel_bridge import to_collected
+    calls = []
+    monkeypatch.setattr(up, "_api_request", lambda *a, **k: calls.append(a) or reply)
+    result = up.upload_product(up.prepare_product(to_collected(_pleats())))
+    assert not result["success"] and result["reason_code"] == "registration_unknown"
+    assert [a for a in calls if a[0] == "POST"] == [("POST", "/v2/products")]
+
+
 def test_pleats_8_combinations_payload_snapshot(up, monkeypatch):
     res, d = _send(up, monkeypatch, _pleats())
     assert res["success"] is True

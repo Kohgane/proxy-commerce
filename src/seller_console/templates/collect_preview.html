@@ -2756,7 +2756,7 @@ function renderPrevalidateResults(results, pending, state, queueNote, autoFix, a
 // Y7-K(오너 2026-10-10): 이미 등록된 마켓은 서버가 확인 없이 다시 올리지 않는다(409 needs_dup_confirm) —
 //   「다시 등록」·「실패 마켓 재시도」·처음 등록 모두 같은 입구. 확인하면 그 한 번만 `confirm_duplicate`.
 let _confirmDup = false;
-async function runUpload(confirmWarn) {
+async function runUpload(confirmWarn, registrationChecks) {
   if (_validatedMarkets.length === 0) return;
   const targetMarginPct = parseInt(document.getElementById('uploadMarginPct').value) || parseInt(document.getElementById('uploadMarginPct').dataset.default) || 25;
 
@@ -2769,6 +2769,7 @@ async function runUpload(confirmWarn) {
       target_margin_pct: targetMarginPct,
       item_id: _ITEM_ID,                 // v44-1: 성공 마켓을 항목에 영속(목록 '등록됨' 뱃지)
       confirm_warn: !!confirmWarn,       // D2-3: 금칙어 확인을 이미 받았나
+      registration_checks: registrationChecks || {},
       confirm_duplicate: _confirmDup,    // Y7-K: 이미 등록된 마켓 다시 올리기를 확인했나
     };
     // 순찰 77: 등록 = 잡(202 + 폴링, seller.js `kgpUploadJob`) — 끝나면 예전과 같은 응답. seller.js가 없는 문맥은 예전 동기 호출
@@ -2781,7 +2782,7 @@ async function runUpload(confirmWarn) {
       if (await pcConfirm((data.error || '이미 등록된 마켓이 있어요.') + ' 그래도 하나 더 등록할까요?',
                           {title: '중복 등록', confirmLabel: '중복 등록'})) {
         _confirmDup = true;
-        return runUpload(confirmWarn);
+        return runUpload(confirmWarn, data.registration_checks);
       }
       _markRegistered((data.registered || []).map(r => r.market));   // 취소 — 그 마켓은 체크 해제(M7 가드)
       goToStep('stepSelect');

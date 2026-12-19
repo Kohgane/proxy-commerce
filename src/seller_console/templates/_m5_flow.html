@@ -1390,7 +1390,9 @@
       if (sendCancel[m]) { rs.push({market: m, market_label: mkLabel(m), success: false, cancelled: true}); rows(); return step(); }
       cur = m; rows();
       if (window.kgpJobLine) window.kgpJobLine.show('등록 중 — ' + mkLabel(m) + ' (' + (targets.length - left.length) + '/' + targets.length + ')');
-      var upBody = {product: product, markets: [m], item_id: itemId, confirm_warn: !!confirmWarn, confirm_duplicate: !!confirmDup};
+      // 확인은 방금 경고를 띄운 마켓 한 곳에만 적용한다.
+      if (m !== targets[0]) confirmDup = false;
+      var upBody = {registration_checks: confirmDup || {}, product: product, markets: [m], item_id: itemId, confirm_warn: !!confirmWarn, confirm_duplicate: !!confirmDup};
       // 순찰 77: 등록 = 잡(202 + 폴링 — seller.js `kgpUploadJob`, 끝나면 예전과 같은 응답). 없으면 예전 동기 호출
       (window.kgpUploadJob ? window.kgpUploadJob(upBody) : post('/seller/collect/upload', upBody)).then(function (d) {
         cur = null;
@@ -1400,9 +1402,9 @@
           rows();
           doneEl.insertAdjacentHTML('beforeend', '<div class="m5-res is-bad" data-role="' + (d.needs_dup_confirm ? 'm5-dup-confirm' : 'm5-warn-confirm') + '">' + esc(d.error) + '</div>' +
             '<button type="button" class="btn btn-ghost m5-btn" data-role="' + (d.needs_dup_confirm ? 'm5-dup-yes' : 'm5-confirm') + '">' +
-            (d.needs_dup_confirm ? '중복 등록 — 하나 더 올리기' : '확인했어요 — 그대로 등록') + '</button>');
+            (d.registration_checks ? '미등록 확인 후 다시 등록' : d.needs_dup_confirm ? '중복 등록 — 하나 더 올리기' : '확인했어요 — 그대로 등록') + '</button>');
           doneEl.querySelector(d.needs_dup_confirm ? '[data-role=m5-dup-yes]' : '[data-role=m5-confirm]').addEventListener('click', function () {
-            register(d.needs_confirm ? true : confirmWarn, d.needs_dup_confirm ? true : confirmDup, rest); });
+            register(d.needs_confirm ? true : confirmWarn, d.needs_dup_confirm ? (d.registration_checks || {}) : confirmDup, rest); });
           checkBtn.disabled = false; goBtn.disabled = false; return;
         }
         if (!d.ok) {

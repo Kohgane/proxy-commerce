@@ -406,8 +406,9 @@ class NaverSmartStoreUploader(BaseUploader):
                 return {'success': False, 'held': True, 'sku': product.get('sku', ''),
                         'reason_code': _ch['code'], 'error': _ch['line'],
                         'action_url': _ncat.picker_url(str(product.get('item_id') or ''))}
+            from src.uploaders.create_result import naver_result, UNKNOWN
             path = '/v2/products'
-            result = self._api_request('POST', path, data=payload)
+            result = naver_result(self._api_request('POST', path, data=payload))
             probe = None
             if opt.get('base_alt') and 'error' in result and result.get('http_status') == 400:
                 # Y11P-1(오너 승인 2026-10-15): 최소 허용값(calc)을 네이버가 옵션가로 거부하면 **같은 흐름에서** 옵션 판매가로 다시.
@@ -421,7 +422,7 @@ class NaverSmartStoreUploader(BaseUploader):
                     if opt2.get('mode') == 'combo':
                         product = {**product, '_option_plan': opt2}
                         payload = self._build_product_payload(product)
-                        result = self._api_request('POST', path, data=payload)
+                        result = naver_result(self._api_request('POST', path, data=payload))
                         probe['retried'] = True
                         probe['second_ok'] = 'error' not in result
                         if not probe['second_ok']:
@@ -432,6 +433,9 @@ class NaverSmartStoreUploader(BaseUploader):
                 probe = {'first': int(opt['sale_price']), 'first_how': opt.get('base_how'), 'first_ok': True,
                          'alt': int(opt['base_alt'])}
                 _nopt.record_probe(probe, sku=str(product.get('sku') or ''))
+            if result.get('reason_code') == UNKNOWN:
+                from src.uploaders.create_result import unknown
+                return unknown()
             if 'error' in result:
                 # Y7-B: 400 + `invalidInputs` — 다시 해도 같은 답이다. 「잠시 뒤 다시 시도」 대신 필드별 조치로.
                 from src.uploaders import naver_invalid as _ni
@@ -1357,6 +1361,10 @@ class NaverSmartStoreUploader(BaseUploader):
             'Authorization': f'Bearer {token}',
             'Content-Type': 'application/json;charset=UTF-8',
         }
+        from src.uploaders import create_result
+        creating = method.upper() == "POST" and path.rstrip("/").endswith("/v2/products")
+        if creating:
+            max_attempts = 1  # 릴레이에도 retries=0 전달
         stage = f'{method.upper()} {path}'
         last = ''
         for attempt in range(max_attempts):
@@ -1365,6 +1373,11 @@ class NaverSmartStoreUploader(BaseUploader):
                 resp = relay_request(method, url, json=data, headers=headers, timeout=30,
                                      market="smartstore", key=str(self.client_id or ""),
                                      **({"retries": 0} if max_attempts == 1 else {}))
+                if creating and (resp.status_code >= 500 or resp.status_code == 408 or 300 <= resp.status_code < 400):
+                    last = self._fail_detail(stage, attempt + 1, status=resp.status_code,
+                                             body=self._resp_body(resp))
+                    logger.warning("상품 등록 결과 미확인 — %s", last)
+                    return create_result.unknown(last)
                 if resp.status_code == 429:
                     last = self._fail_detail(stage, attempt + 1, status=429,
                                              body=self._resp_body(resp))
@@ -1400,6 +1413,12 @@ class NaverSmartStoreUploader(BaseUploader):
                     return {'error': f'네이버 거부 — {last}', 'http_status': resp.status_code,
                             'body': self._resp_body(resp, limit=20000)}
                 resp.raise_for_status()
+                if creating:
+                    try:
+                        result = resp.json()
+                    except ValueError:
+                        return create_result.unknown()
+                    return create_result.naver_result(result)
                 if resp.content:
                     return resp.json()
                 return {}
@@ -1410,6 +1429,8 @@ class NaverSmartStoreUploader(BaseUploader):
                                                         'status_code', None),
                                          body=self._resp_body(getattr(exc, 'response', None)))
                 logger.warning('네이버 요청 실패 — %s', last)
+                if creating:
+                    return create_result.unknown(last)
                 if attempt + 1 < max_attempts:
                     time.sleep(3)
         return {'error': f'네이버 요청 실패(최대 {max_attempts}회) — {last or "사유 미상"}'}

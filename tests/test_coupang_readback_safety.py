@@ -49,7 +49,8 @@ def test_rollback_missing_readback_is_not_success():
 @pytest.mark.parametrize("via", ["direct", "relay"])
 @pytest.mark.parametrize("failure", ["timeout", "429", "503"])
 @pytest.mark.parametrize("market", ["coupang", "naver"])
-def test_one_attempt_reaches_both_transport_layers(monkeypatch, via, failure, market):
+@pytest.mark.parametrize("create", [False, True])
+def test_one_attempt_reaches_both_transport_layers(monkeypatch, via, failure, market, create):
     from src.uploaders.coupang_uploader import CoupangUploader
     from src import market_relay as MR, market_throttle as MT
     if market == "coupang":
@@ -74,7 +75,15 @@ def test_one_attempt_reaches_both_transport_layers(monkeypatch, via, failure, ma
     monkeypatch.setattr(MR.requests, "request", send)
     sleep = Mock(side_effect=AssertionError("no retry/backoff allowed"))
     monkeypatch.setattr(MT.time, "sleep", sleep)
-    result = up._api_request("PUT", "/fixture", max_attempts=1)
+    if create:
+        path = "/v2/products" if market == "naver" else "/v2/providers/seller_api/apis/api/v1/marketplace/seller-products"
+        result = up._api_request("POST", path, data={})
+        if via == "direct":
+            assert send.call_args.kwargs["allow_redirects"] is False
+        if failure != "429":
+            assert result["reason_code"] == "registration_unknown"
+    else:
+        result = up._api_request("PUT", "/fixture", max_attempts=1)
     assert "error" in result
     assert send.call_count == 1
     sleep.assert_not_called()

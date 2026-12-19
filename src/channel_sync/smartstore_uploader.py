@@ -87,8 +87,12 @@ def _upload_split(up, priced: Dict[str, Any], op: Dict[str, Any]) -> Dict[str, A
         except ChannelUploadError as exc:
             failed.append({"suffix": suffix, "error": str(exc), "exc": exc})
     if not made:
+        for failure in failed:
+            if getattr(failure["exc"], "reason_code", "") == "registration_unknown":
+                raise failure["exc"]
         raise failed[0]["exc"] if failed else ChannelUploadError(f"{MARKET_LABEL} 분할 등록: 나눌 묶음이 없어요")
     out = dict(made[0])
     out["split_products"] = [{k: v for k, v in m.items()} for m in made]
-    out["split_failed"] = [{"suffix": f["suffix"], "error": f["error"]} for f in failed]
+    out["split_failed"] = [{"suffix": f["suffix"], "error": f["error"],
+                            "reason_code": getattr(f["exc"], "reason_code", "")} for f in failed]
     return out

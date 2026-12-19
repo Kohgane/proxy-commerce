@@ -61,6 +61,56 @@ def disp(monkeypatch):
 
 # ── 1. 중복 등록 가드 · 기록 ─────────────────────────────────────────────────────────────────────
 
+def test_unknown_registration_blocks_repeat_until_confirmed(disp):
+    from src.seller_console import registration_attempt as attempts
+    iid = _item("unknown-reg", [])
+    c = _client("unknown-reg")
+    markets = ["smartstore:chezgoga"]
+    body = {"product": {"title": "플리츠", "price": 168, "currency": "CNY", "images": ["https://img.alicdn.com/a.jpg"]},
+            "markets": markets, "item_id": iid}
+    claim, _ = attempts.begin(iid, markets, False)
+    assert c.post("/seller/collect/upload", json={**body, "confirm_duplicate": True}).status_code == 409
+    attempts.finish(claim, [{"market": markets[0], "error_code": "registration_unknown"}])
+    r = c.post("/seller/collect/upload", json=body)
+    assert r.status_code == 409 and r.get_json()["needs_dup_confirm"] and not disp
+    checks = r.get_json()["registration_checks"]
+    confirmed = {**body, "confirm_duplicate": True}
+    assert c.post("/seller/collect/upload", json=confirmed).status_code == 409
+    wrong = {"coupang:other": checks[markets[0]]}
+    assert c.post("/seller/collect/upload", json={**confirmed, "registration_checks": wrong}).status_code == 409
+    assert not disp
+    assert c.post("/seller/collect/upload", json={**confirmed, "registration_checks": checks}).get_json()["ok"]
+    assert disp == [markets]
+    claim, _ = attempts.begin(iid, markets, None)
+    attempts.finish(claim, [{"market": markets[0], "error_code": "registration_unknown"}])
+    assert c.post("/seller/collect/upload", json={**confirmed, "registration_checks": checks}).status_code == 409
+    assert disp == [markets]
+
+
+def test_mobile_confirmation_stops_at_the_next_market():
+    from pathlib import Path
+    import shutil
+    import subprocess
+    if not shutil.which("node"):
+        pytest.skip("node required")
+    page = Path("src/seller_console/templates/_m5_flow.html").read_text(encoding="utf8")
+    js = page[page.index("  function sendSeq("):page.index("  // ①c: 대기 중", page.index("  function sendSeq("))]
+    script = js + """
+    const product = {}, itemId = "item", esc = String, mkLabel = String, resultRowHtml = String;
+    const checkBtn = {}, goBtn = {}, doneEl = {insertAdjacentHTML(){}, querySelector(){return {addEventListener(){}}}};
+    const calls = [], window = {kgpUploadJob: async body => {
+        calls.push(body);
+        return calls.length === 1 ? {ok:true} : {needs_dup_confirm:true};
+    }};
+    sendSeq(["coupang:a", "smartstore:b"], false, {"coupang:a":"proof"});
+    setImmediate(() => console.log(JSON.stringify(calls)));
+    """
+    calls = json.loads(subprocess.check_output(["node", "-"], input=script.encode()))
+    first, second = calls
+    assert first["confirm_duplicate"] and first["registration_checks"] == {"coupang:a": "proof"}
+    assert not second["confirm_duplicate"] and second["registration_checks"] == {}
+
+
 def test_1_registered_market_needs_confirmation_on_the_server(disp):
     iid = _item("y7k-a", [OLD])
     c = _client("y7k-a")

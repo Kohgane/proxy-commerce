@@ -407,9 +407,14 @@ class CoupangUploader(BaseUploader):
                 outbound_code=chk['outbound_code'], documents=chk['documents'],
                 search_extra=chk['search_extra'], items_plan=chk.get('items_plan') or None)
             path = '/v2/providers/seller_api/apis/api/v1/marketplace/seller-products'
+            from src.uploaders import create_result
             result = self._api_request('POST', path, data=payload)
+            if not isinstance(result, dict) or result.get('reason_code') == create_result.UNKNOWN:
+                return create_result.unknown()
             result, payload, img_check = self._detail_image_guard('POST', path, payload, result,
                                                                   where=f"등록 {product.get('sku', '')}")
+            if not isinstance(result, dict) or result.get('reason_code') == create_result.UNKNOWN:
+                return create_result.unknown()
             if 'error' in result:
                 # 실패 = 무조건 전송 블록 원문을 남긴다(다음 세션이 로그 고고학을 반복하지 않게).
                 self._log_attr_block(product.get('sku', ''), payload,
@@ -427,7 +432,7 @@ class CoupangUploader(BaseUploader):
             else:
                 product_id = ''
             code = str(result.get('code') or '').upper()
-            if not product_id and code and code not in ('SUCCESS', '200', 'OK'):
+            if code and code not in ('SUCCESS', '200', 'OK'):
                 # data null + 비성공 코드 = 등록 거부 → 가짜 성공 금지(정직)
                 msg = result.get('message') or f'코드 {code}'
                 self._log_attr_block(product.get('sku', ''), payload, outcome='fail',
@@ -435,6 +440,8 @@ class CoupangUploader(BaseUploader):
                 from src.uploaders.coupang_options import error_lines
                 return self._quota_tag({'success': False, 'error': f'쿠팡 등록 거부: {msg}', 'sku': product.get('sku', ''),
                                         'error_lines': error_lines(result)}, msg)
+            if not create_result.valid_id(product_id):
+                return create_result.unknown()
             # 성공분도 남긴다 — 다음 실패의 **대조 정본**(통과한 attributes가 어떤 모양이었나).
             self._log_attr_block(product.get('sku', ''), payload, outcome='ok',
                                  detail=f'sellerProductId={product_id}')
@@ -2128,6 +2135,10 @@ class CoupangUploader(BaseUploader):
             #   서명하므로 바디를 바꿔도 서명은 불변 — `_generate_hmac_signature` 참조).
             body = b''
             headers['Content-Length'] = '0'
+        from src.uploaders import create_result
+        creating = method.upper() == "POST" and path.rstrip("/").endswith("/seller-products")
+        if creating:
+            max_attempts = 1  # 릴레이에도 retries=0 전달
         stage = f'{method.upper()} {path}'
         last = ''
         for attempt in range(max_attempts):
@@ -2144,6 +2155,11 @@ class CoupangUploader(BaseUploader):
                         self._count_options(method, path, data, resp.status_code, self._resp_body(resp, limit=4000))
                     except Exception as exc:                     # noqa: BLE001 — 세는 일은 전송을 막지 않는다
                         logger.warning('쿠팡 옵션 수 기록 실패: %s', exc)
+                if creating and (resp.status_code >= 500 or resp.status_code == 408 or 300 <= resp.status_code < 400):
+                    last = self._fail_detail(stage, attempt + 1, status=resp.status_code,
+                                             body=self._resp_body(resp))
+                    logger.warning("상품 등록 결과 미확인 — %s", last)
+                    return create_result.unknown(last)
                 if resp.status_code == 429:
                     last = self._fail_detail(stage, attempt + 1, status=429,
                                              body=self._resp_body(resp))
@@ -2171,12 +2187,20 @@ class CoupangUploader(BaseUploader):
                     return {'error': f'쿠팡 거부 — {last}',
                             'error_body': self._resp_body(resp, limit=8000)}
                 resp.raise_for_status()
+                if creating:
+                    try:
+                        result = resp.json()
+                    except ValueError:
+                        return create_result.unknown()
+                    return result if isinstance(result, dict) else create_result.unknown()
                 return resp.json()
             except RelayError as exc:
                 # v87-S6-2: 릴레이 계층 실패는 재시도해도 같다(설정·릴레이 다운) → 즉시 정직 반환.
                 #   '쿠팡이 거부함'과 '우리 릴레이가 죽음'을 마켓 카드에서 구분하기 위함(error_type).
                 last = self._fail_detail(stage, attempt + 1, exc=exc)
                 logger.error('쿠팡 릴레이 실패 — %s', last)
+                if creating:
+                    return create_result.unknown(last)
                 return {'error': f'쿠팡 릴레이 실패 — {last}'}
             except requests.exceptions.RequestException as exc:
                 last = self._fail_detail(stage, attempt + 1, exc=exc,
@@ -2184,6 +2208,8 @@ class CoupangUploader(BaseUploader):
                                                         'status_code', None),
                                          body=self._resp_body(getattr(exc, 'response', None)))
                 logger.warning('쿠팡 요청 실패 — %s', last)
+                if creating:
+                    return create_result.unknown(last)
                 if attempt + 1 < max_attempts:
                     time.sleep(3)
         return {'error': f'쿠팡 요청 실패(최대 {max_attempts}회) — {last or "사유 미상"}'}
