@@ -37,11 +37,21 @@ class TestAIListingPageRoute:
             f"/seller/listing/ai-create → {resp.status_code} (200 예상)"
         )
 
-    def test_ai_create_page_contains_phase_marker(self, client):
+    def test_ai_create_shows_connected_stores_and_checks_before_publish(self, client, monkeypatch):
+        from src.seller_console import market_credentials as mc
+        monkeypatch.setattr(mc, "connected_markets", lambda sid, codes: {"elevenst": sid == "seller"})
+        with client.session_transaction() as sess:
+            sess["user_id"] = "seller"
         resp = client.get("/seller/listing/ai-create")
         assert resp.status_code == 200
         data = resp.data.decode("utf-8")
-        assert "Phase " in data or "ai-listing" in data.lower()
+        assert 'id="market_11st"' in data and '>11번가</label>' in data
+        assert 'id="market_coupang"' not in data and 'id="market_amazon"' not in data
+        assert 'id="imageFiles"' not in data and 'HEAD 200' not in data
+        assert "샘플 분석이에요" in data and "if (!genResp.ok || !_generated.ok" in data
+        assert "category_code: document.getElementById" in data and "tags: document.getElementById" in data
+        assert data.index("await pcConfirm(summary") < data.index("fetch('/api/ai-listing/publish'")
+        assert "await publishToMarkets([market])" in data
 
     def test_ai_create_page_has_upload_ui(self, client):
         resp = client.get("/seller/listing/ai-create")
@@ -141,3 +151,23 @@ class TestAIListingRouteRegistration:
     def test_ai_listing_api_publish_registered(self, app):
         routes = {rule.rule for rule in app.url_map.iter_rules()}
         assert "/api/ai-listing/publish" in routes
+
+@pytest.mark.parametrize(("analysis", "reason"), [
+    ({"images": ["", None]}, "사진"),
+    ({"_mock": True, "scraped_images": ["https://example.org/item.jpg"]}, "샘플 분석"),
+])
+def test_unpublishable_analysis_stops_before_dispatch(client, monkeypatch, analysis, reason):
+    from src.ai_listing import multi_publisher as mp
+    monkeypatch.setattr(mp, "publish_to_markets", lambda **kw: pytest.fail("전송 금지"))
+    with client.session_transaction() as sess:
+        sess["user_id"] = "seller"
+    response = client.post("/api/ai-listing/publish", json={"analysis": analysis, "markets": ["coupang"]})
+    assert response.status_code == 400 and reason in response.json["error"]
+
+
+def test_image_address_survives_analysis_without_page(client, monkeypatch):
+    from src.ai_listing import analyzer
+    monkeypatch.setattr(analyzer, "analyze_image", lambda **kw: {})
+    photo = "https://example.org/item.jpg"
+    response = client.post("/api/ai-listing/analyze", json={"image_url": photo})
+    assert response.json["analysis"]["images"] == [photo]

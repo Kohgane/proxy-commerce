@@ -215,11 +215,11 @@ def analyze_image(
             logger.warning("url_scraper 호출 실패 (이미지 분석만 진행): %s", exc)
             scrape_data = None
 
-        # 이미지 URL이 없으면 스크래핑 결과에서 첫 번째 이미지 사용
-        if not image_url and not image_bytes and scrape_data:
-            images = scrape_data.get("images", [])
-            if images:
-                image_url = images[0]
+    # 라우트가 먼저 수집한 경우에도 같은 사진을 분석한다.
+    if not image_url and not image_bytes and scrape_data:
+        images = scrape_data.get("images") or []
+        if images:
+            image_url = images[0]
 
     # mock 모드
     if _VISION_PROVIDER == "mock" or (
