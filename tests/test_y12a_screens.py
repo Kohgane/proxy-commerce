@@ -371,7 +371,7 @@ def test_attention_rejections_never_hidden_and_stale_check_is_marked():
     now = datetime(2026, 10, 17, 14, 0, tzinfo=timezone.utc)
     assert check_note("2026-10-17T05:10:00+00:00", now) == "마지막 조회 10-17 14:10"
     assert check_note((now - timedelta(days=3)).isoformat(), now) == "마지막 조회 10-14 23:00 · 조회 낡음"
-    assert check_note("", now) == "조회 기록 없음 · 조회 낡음"
+    assert check_note("", now) == "아직 확인 안 함"
     old = (datetime.now(timezone.utc) - timedelta(days=3)).isoformat()
     ex = {"uploaded": [{"market": "coupang:gogane", "market_label": "쿠팡 — 고가네", "product_id": "1",
                         "review": {"state": "rejected", "status_raw": "승인반려", "checked_at": old}}]}

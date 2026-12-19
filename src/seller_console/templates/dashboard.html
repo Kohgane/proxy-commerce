@@ -23,7 +23,7 @@
       <li><a href="/seller/admin/smartstore-relist?store={{ o.store }}#rl-today" data-role="hb-today-{{ o.store }}" data-store="{{ o.store }}"{% if o.pending or o.stale %} data-wait="1"{% endif %}>
         <span class="hb-today-name">스마트스토어 — {{ o.label }}</span>
         {% if o.error %}<span class="hb-meta">{{ o.error }}</span>{% elif o.pending %}<span class="hb-today-n" data-role="hb-today-n"><span class="hb-meta">세는 중</span></span>
-        <span class="hb-meta" data-role="hb-today-meta">처음 세는 중이에요 — 잠시 뒤 숫자가 나와요</span>{% else %}<span class="hb-today-n" data-role="hb-today-n"><b>{{ o.todo_n }}</b>단계{% if o.todo_n %} · 지금 {{ o.now_n }}{% endif %}</span>
+        <span class="hb-meta" data-role="hb-today-meta">처음 세는 중이에요 — 잠시 뒤 숫자가 나와요</span>{% else %}<span class="hb-today-n" data-role="hb-today-n"><b>{{ o.todo_n }}</b>단계{% if o.todo_n %} 중 {{ o.now_n }}단계 바로 가능{% endif %}</span>
         <span class="hb-meta" data-role="hb-today-meta">{% if o.first %}첫 단계 {{ o.first }} · {% endif %}{{ o.age }} 기준{% if o.stale %} · 다시 세는 중{% endif %}</span>{% endif %}</a></li>{% endfor %}
       <li><a href="/seller/admin/coupang-sale" data-role="hb-today-coupang"><span class="hb-today-name">쿠팡 값 맞추기</span><span class="hb-meta">두 계정 · 묶음별</span></a></li>
     </ul>
@@ -39,7 +39,7 @@
       if (!a || c.pending) return;
       var n = a.querySelector('[data-role="hb-today-n"]'), m = a.querySelector('[data-role="hb-today-meta"]');
       if (n) { n.textContent = ''; var b = document.createElement('b'); b.textContent = c.todo_n; n.appendChild(b);
-               n.appendChild(document.createTextNode('단계' + (c.todo_n ? ' · 지금 ' + c.now_n : ''))); }
+               n.appendChild(document.createTextNode('단계' + (c.todo_n ? ' 중 ' + c.now_n + '단계 바로 가능' : ''))); }
       if (m) m.textContent = (c.first ? '첫 단계 ' + c.first + ' · ' : '') + c.age + ' 기준' + (c.stale ? ' · 다시 세는 중' : '');
       if (!c.stale) a.removeAttribute('data-wait');
     }

@@ -40,10 +40,10 @@ STALE_CHECK_HOURS = 24
 
 
 def check_note(checked_at, now: Optional[datetime] = None) -> str:
-    """「마지막 조회 10-17 14:10」(+ 24시간 넘으면 「· 조회 낡음」). 조회 기록이 없으면 「조회 기록 없음 · 조회 낡음」."""
+    """「마지막 조회 10-17 14:10」(+ 24시간 넘으면 「· 조회 낡음」). 조회 기록이 없으면 「아직 확인 안 함」."""
     d = _ts(checked_at)
     if not d:
-        return "조회 기록 없음 · 조회 낡음"
+        return "아직 확인 안 함"
     now = now or datetime.now(timezone.utc)
     old = (now - d) > timedelta(hours=STALE_CHECK_HOURS)
     return f"마지막 조회 {kst(d.isoformat())}" + (" · 조회 낡음" if old else "")
