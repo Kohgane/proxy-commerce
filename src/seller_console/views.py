@@ -14912,6 +14912,12 @@ def sourcing_register_pipe_register():
 
     # 검수표와 **같은 조립**을 쓴다 — 환율이 한쪽에만 붙으면 원가 환산이 실패해 판매가 0이
     #   전송된다(카나리 8차 근원). 그래서 배선을 두 벌 두지 않고 헬퍼 하나로 모았다.
+    retry_checks = None
+    if request.form.get("confirm_duplicate") == "1":
+        retry_checks = request.form.get("registration_checks", type=json.loads)
+        if (not isinstance(retry_checks, dict) or len(retry_checks) != 1
+                or len(raw_urls) != 1 or batch_ok or market not in ("coupang", "smartstore")):
+            return jsonify(ok=False, error="확인한 상품 한 건만 다시 등록해 주세요."), 400
     review = build_review_for_urls(raw_urls)
     passes = review.get("review_pass") or []
     if not passes:
@@ -14920,6 +14926,7 @@ def sourcing_register_pipe_register():
 
     result = register_source_rows(
         passes, dispatch_fn=lambda pd, acct: adapter.register(pd, acct),
+        market=market, registration_checks=retry_checks,
         enrich_fn=lambda r: (_collect_real_draft(r.get("url")) or {}),
         account=account, n=n, batch_ok=batch_ok,
         # 대장·중복 방지는 **마켓별로** 판정한다(같은 상품을 쿠팡·스스에 각각 등록하는 건 정상).
