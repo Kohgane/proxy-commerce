@@ -479,3 +479,18 @@ class TestPipelineStats:
         store.add(platform="rakuten", keyword="test2")
         stats = pipeline_stats()
         assert stats["active_watches"] == 2
+
+
+def test_unconnected_sourcing_and_campaign_pages(fresh_pipeline, monkeypatch):
+    from src.order_webhook import app
+    from src.seller_console import views
+    monkeypatch.setattr(views, "_sourcing_require_admin", lambda: None)
+    watch = fresh_pipeline[0].add(platform="rakuten", keyword="가방")
+    with app.test_client() as client:
+        for path in ("sourcing/watches", "sourcing/candidates", "ads/campaigns"):
+            html = client.get("/seller/" + path).get_data(as_text=True)
+            assert "아직 연결 전이에요" in html and "SKU-001" not in html
+            assert "평균 마진" not in html and "추천 갱신" not in html
+        for path in (f"sourcing/watches/{watch.watch_id}/run", "ads/recommend"):
+            response = client.post("/seller/" + path)
+            assert response.status_code == 503 and not response.json["ok"]

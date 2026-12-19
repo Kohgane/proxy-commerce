@@ -33,15 +33,6 @@ _TARGET_ROAS = float(os.getenv("ADS_TARGET_ROAS", "3.0"))
 _BID_ADJUST_MAX_PCT = float(os.getenv("ADS_BID_ADJUST_MAX_PCT", "20"))
 _PROVIDER = os.getenv("KEYWORD_OPT_PROVIDER", "mock")
 
-# ROAS 추정 공식 상수
-_SEARCH_SCALE = 10000.0          # 검색량 정규화 기준 (10,000회 = 1.0)
-_SEARCH_FACTOR_CAP = 5.0         # 검색량 가중치 최대값
-_MARGIN_TO_ROAS_DIVISOR = 10.0   # 마진율(%) → ROAS 스케일 변환 계수
-
-# 예산 분배 상수
-_CAMPAIGNS_PER_BUDGET = 4        # 일일 예산을 몇 개 캠페인으로 분할
-_MAX_CAMPAIGN_BUDGET_KRW = 10000 # 캠페인당 최대 일일 예산 (원)
-
 # ---------------------------------------------------------------------------
 # 도메인 모델
 # ---------------------------------------------------------------------------

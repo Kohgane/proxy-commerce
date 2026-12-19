@@ -200,6 +200,7 @@ class TestAutoPublish:
     def test_partial_failure_allowed(self, monkeypatch):
         """부분 실패 시 다른 채널 결과 포함."""
         monkeypatch.setenv("LISTING_AUTO_PUBLISH", "1")
+        monkeypatch.setenv("ADAPTER_DRY_RUN", "0")
         import importlib
         import src.listing.auto_publish as m
         importlib.reload(m)
@@ -367,3 +368,13 @@ def test_publish_only_marks_confirmed_results(monkeypatch, enabled, dry_run, suc
     assert response.status_code == expected
     assert response.json["ok"] is (expected == 200)
     assert queue.mark_listed.call_count == int(expected == 200)
+
+
+def test_adapter_dry_run_prevents_publish_even_when_enabled(monkeypatch):
+    import src.listing.auto_publish as m
+    monkeypatch.setattr(m, "_AUTO_PUBLISH_ENABLED", True)
+    monkeypatch.setenv("ADAPTER_DRY_RUN", "1")
+    monkeypatch.setattr(m, "_upload_to_channel", lambda listing: pytest.fail("실제 등록 시도"))
+    summary = m.auto_publish(_make_candidate(), channels=["coupang"])
+    assert summary["dry_run"] and summary["success_count"] == 0
+    assert summary["channels"]["coupang"]["uploaded_at"] is None

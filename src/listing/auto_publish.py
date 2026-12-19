@@ -171,7 +171,7 @@ class ChannelUploadResult:
             "listing_id": self.listing_id,
             "channel_listing_id": self.channel_listing_id,
             "error": self.error,
-            "uploaded_at": self.uploaded_at,
+            "uploaded_at": self.uploaded_at if self.success else None,
         }
 
 
@@ -277,8 +277,9 @@ def _upload_to_channel(listing: ChannelListing) -> ChannelUploadResult:
     try:
         bridge = importlib.import_module(f"src.channel_sync.{bridge_name}")
         result = bridge.upload(_listing_to_product_data(listing))
-        product_id = (result or {}).get("product_id")
-        if not product_id or result.get("dry_run") or result.get("success") is False:
+        product_id = str((result or {}).get("product_id") or "").strip()
+        if (not product_id or product_id.startswith("dry-run-") or result.get("dry_run")
+                or result.get("success") is False):
             return ChannelUploadResult(channel=channel, success=False, error="마켓 등록을 확인하지 못했어요.")
         logger.info("auto_publish 실 업로드 성공: channel=%s product=%s id=%s",
                     channel, listing.product_id, product_id)
@@ -330,6 +331,10 @@ def _prepare_product_from_candidate(candidate: Any) -> Product:
     )
 
 
+def auto_publish_enabled() -> bool:
+    return _AUTO_PUBLISH_ENABLED and os.getenv("ADAPTER_DRY_RUN") != "1"
+
+
 def auto_publish(candidate: Any, channels: Optional[List[str]] = None) -> Dict[str, Any]:
     """채널별 업로드 결과. 부분 실패 허용.
 
@@ -349,14 +354,12 @@ def auto_publish(candidate: Any, channels: Optional[List[str]] = None) -> Dict[s
     if channels is None:
         channels = _DEFAULT_CHANNELS
 
-    enabled = _AUTO_PUBLISH_ENABLED
-    if not enabled:
-        logger.info("auto_publish: LISTING_AUTO_PUBLISH=0 — 드라이런 모드")
+    enabled = auto_publish_enabled()
 
     product = _prepare_product_from_candidate(candidate) if enabled else None
     channel_results: Dict[str, Any] = {}
 
-    for ch in channels:
+    for ch in dict.fromkeys(channels):
         if enabled:
             from src.price import send_guard
             listing = adapt_for_channel(product, ch)
@@ -408,7 +411,7 @@ def listing_stats() -> Dict[str, Any]:
     return {
         "total_listings": total,
         "listings_24h": len(last_24h),
-        "auto_publish_enabled": _AUTO_PUBLISH_ENABLED,
+        "auto_publish_enabled": auto_publish_enabled(),
         "default_channels": _DEFAULT_CHANNELS,
         "image_success_pct": round(image_ok / total * 100, 0) if total > 0 else 0,
     }

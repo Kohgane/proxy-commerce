@@ -15274,7 +15274,7 @@ def _sourcing_require_admin():
 
 @bp.get("/sourcing/watches")
 def sourcing_watches():
-    """소싱 Watch 목록 + 등록 페이지 (Phase 143)."""
+    """소싱 검색 조건 목록 + 등록 페이지 (Phase 143)."""
     guard = _sourcing_require_admin()
     if guard is not None:
         return guard
@@ -15282,6 +15282,7 @@ def sourcing_watches():
     from src.sourcing.pipeline import get_watch_store
     store = get_watch_store()
     watches = store.list_all()
+    from markupsafe import escape
 
     def _watch_rows(items):
         rows = ""
@@ -15291,20 +15292,19 @@ def sourcing_watches():
                 if w.active else
                 '<span class="badge bg-secondary">비활성</span>'
             )
-            last_checked = (w.last_checked_at or "-")[:19]
+            last_checked = _kst_filter(w.last_checked_at) or "—"
             rows += (
                 f"<tr>"
                 f"<td><code>{w.watch_id}</code></td>"
-                f"<td>{w.platform}</td>"
-                f"<td>{w.keyword}</td>"
-                f"<td>{w.category or '-'}</td>"
-                f"<td>{w.currency}</td>"
+                f"<td>{escape(w.platform)}</td>"
+                f"<td>{escape(w.keyword)}</td>"
+                f"<td>{escape(w.category or '-')}</td>"
+                f"<td>{escape(w.currency)}</td>"
                 f"<td>{int(w.min_price) if w.min_price else '-'} ~ {int(w.max_price) if w.max_price else '∞'}</td>"
                 f"<td>{active_badge}</td>"
                 f"<td>{last_checked}</td>"
                 f"<td>"
-                f"  <button class='btn btn-sm btn-outline-primary me-1' onclick=\"runWatch('{w.watch_id}')\">▶ 실행</button>"
-                f"  <button class='btn btn-sm btn-outline-danger' onclick=\"deleteWatch('{w.watch_id}')\">🗑</button>"
+                f"  <button class='btn btn-sm btn-outline-danger' onclick=\"deleteWatch('{w.watch_id}')\">삭제</button>"
                 f"</td>"
                 "</tr>"
             )
@@ -15312,11 +15312,12 @@ def sourcing_watches():
 
     from markupsafe import Markup
     body = Markup(
-        "<h4 class='mb-3'>🔎 소싱 Watch 관리 (Phase 143)</h4>"
+        "<h4 class='mb-3'>소싱 검색 조건</h4>"
+        "<p class='op-strip'>상품 검색은 아직 연결 전이에요. 지금은 검색 조건만 저장할 수 있어요.</p>"
         "<div class='row mb-4'>"
         "  <div class='col-md-6'>"
         "    <div class='card'>"
-        "      <div class='card-header fw-bold'>Watch 등록</div>"
+        "      <div class='card-header fw-bold'>검색 조건 저장</div>"
         "      <div class='card-body'>"
         "        <form id='watchForm'>"
         "          <div class='mb-2'>"
@@ -15345,22 +15346,22 @@ def sourcing_watches():
         "              <input type='number' class='form-control form-control-sm' name='max_price' value='0' min='0'>"
         "            </div>"
         "          </div>"
-        "          <button type='submit' class='btn btn-primary btn-sm'>Watch 등록</button>"
+        "          <button type='submit' class='btn btn-primary btn-sm'>검색 조건 저장</button>"
         "        </form>"
         "      </div>"
         "    </div>"
         "  </div>"
         "</div>"
-        f"<h5>등록된 Watch ({len(watches)}개)</h5>"
+        f"<h5>저장한 검색 조건 ({len(watches)}개)</h5>"
         + (
-            "<div class='alert alert-info'>등록된 Watch가 없습니다.</div>"
+            "<div class='alert alert-info'>저장한 검색 조건가 없습니다.</div>"
             if not watches else
             "<div class='table-responsive'>"
             "<table class='table table-hover table-sm'>"
             "<thead><tr><th>ID</th><th>플랫폼</th><th>키워드</th><th>카테고리</th><th>통화</th><th>가격 범위</th><th>상태</th><th>마지막 체크</th><th>액션</th></tr></thead>"
             f"<tbody>{_watch_rows(watches)}</tbody></table></div>"
         )
-        + "<div class='mt-3'><a href='/seller/sourcing/candidates' class='btn btn-outline-success btn-sm'>📋 후보 큐 보기</a></div>"
+        + "<div class='mt-3'><a href='/seller/sourcing/candidates' class='btn btn-outline-success btn-sm'>후보 목록 보기</a></div>"
         + """
 <script>
 function _watchToast(msg, type) {
@@ -15381,17 +15382,9 @@ document.getElementById('watchForm').addEventListener('submit', async function(e
     body.max_price = parseFloat(body.max_price) || 0;
     const r = await fetch('/seller/sourcing/watches', {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify(body)});
     const d = await r.json();
-    if(d.ok) { _watchToast('Watch 등록 완료: ' + d.watch_id, 'success'); setTimeout(() => location.reload(), 1200); }
+    if(d.ok) { _watchToast('검색 조건 저장 완료: ' + d.watch_id, 'success'); setTimeout(() => location.reload(), 1200); }
     else { _watchToast('오류: ' + (d.error || '알 수 없음'), 'danger'); }
 });
-async function runWatch(wid) {
-    if(!confirm('이 Watch를 지금 실행하시겠습니까?')) return;
-    const r = await fetch('/seller/sourcing/watches/' + wid + '/run', {method:'POST'});
-    const d = await r.json();
-    if(!d.ok) { _watchToast(d.error || '후보를 불러오지 못했어요.', 'danger'); return; }
-    _watchToast('발견: ' + d.discovered + '건 / 큐 적재: ' + d.queued + '건', 'success');
-    setTimeout(() => location.reload(), 1500);
-}
 async function deleteWatch(wid) {
     if(!confirm('Watch를 삭제하시겠습니까?')) return;
     const r = await fetch('/seller/sourcing/watches/' + wid, {method:'DELETE'});
@@ -15414,7 +15407,7 @@ async function deleteWatch(wid) {
 
 @bp.post("/sourcing/watches")
 def sourcing_watches_add():
-    """Watch 등록 API (Phase 143)."""
+    """검색 조건 저장 API (Phase 143)."""
     guard = _sourcing_require_admin()
     if guard is not None:
         return guard
@@ -15423,7 +15416,7 @@ def sourcing_watches_add():
     platform = (data.get("platform") or "").strip()
     keyword = (data.get("keyword") or "").strip()
     if not platform or not keyword:
-        return jsonify({"ok": False, "error": "platform과 keyword는 필수입니다"}), 400
+        return jsonify({"ok": False, "error": "플랫폼과 키워드를 입력해 주세요."}), 400
 
     try:
         from src.sourcing.pipeline import get_watch_store
@@ -15472,7 +15465,7 @@ def sourcing_watches_run(watch_id: str):
         return jsonify({"ok": True, **result})
     except ValueError as exc:
         logger.debug("sourcing_watches_run ValueError: %s", exc)
-        return jsonify({"ok": False, "error": "watch_id를 찾을 수 없거나 비활성 상태입니다"}), 404
+        return jsonify({"ok": False, "error": "사용할 수 있는 검색 조건을 찾지 못했어요."}), 404
     except Exception as exc:
         logger.warning("sourcing_watches_run 오류: %s", exc)
         return jsonify({"ok": False, "error": "실행 중 오류가 발생했습니다"}), 500
@@ -15490,6 +15483,9 @@ def sourcing_candidates():
     status_filter = request.args.get("status", "pending")
     candidates = queue.list_all(status=status_filter)
     stats = queue.stats()
+    from markupsafe import escape
+    from src.listing.auto_publish import auto_publish_enabled
+    can_publish = auto_publish_enabled()
 
     def _candidate_rows(items):
         rows = ""
@@ -15502,20 +15498,21 @@ def sourcing_candidates():
             rows += (
                 f"<tr>"
                 f"<td><small><code>{c.candidate_id}</code></small></td>"
-                f"<td>{c.platform}</td>"
-                f"<td>{c.product_name[:30]} {new_badge}{disc_badge}</td>"
-                f"<td class='text-end'>¥{c.source_price:,.0f}</td>"
+                f"<td>{escape(c.platform)}</td>"
+                f"<td>{escape(c.product_name[:30])} {new_badge}{disc_badge}</td>"
+                f"<td class='text-end'>{escape(c.currency)} {c.source_price:,.0f}</td>"
                 f"<td class='text-end'>₩{c.estimated_selling_price_krw:,.0f}</td>"
                 f"<td class='text-center {margin_class} fw-bold'>{c.estimated_margin_pct:.1f}%</td>"
                 f"<td><span class='badge bg-{status_color}'>{c.status}</span></td>"
-                f"<td class='small'>{c.discovered_at[:16]}</td>"
+                f"<td class='small'>{escape(_kst_filter(c.discovered_at))}</td>"
                 f"<td>"
                 + (
-                    f"<button class='btn btn-sm btn-success me-1' onclick=\"approveCandidate('{c.candidate_id}')\">✅ 승인</button>"
-                    f"<button class='btn btn-sm btn-outline-danger' onclick=\"rejectCandidate('{c.candidate_id}')\">❌ 거절</button>"
+                    f"<button class='btn btn-sm btn-success me-1' onclick=\"approveCandidate('{c.candidate_id}')\">승인</button>"
+                    f"<button class='btn btn-sm btn-outline-danger' onclick=\"rejectCandidate('{c.candidate_id}')\">거절</button>"
                     if c.status == "pending" else
-                    f"<button class='btn btn-sm btn-outline-primary' onclick=\"publishCandidate('{c.candidate_id}')\">📤 등록</button>"
-                    if c.status == "approved" else ""
+                    f"<button class='btn btn-sm btn-outline-primary' onclick=\"publishCandidate('{c.candidate_id}')\">등록</button>"
+                    if c.status == "approved" and can_publish else
+                    "자동 등록은 아직 연결 전이에요." if c.status == "approved" else ""
                 )
                 + "</td>"
                 "</tr>"
@@ -15543,8 +15540,8 @@ def sourcing_candidates():
     )
 
     body = Markup(
-        "<h4 class='mb-3'>📋 소싱 후보 큐 (Phase 143)</h4>"
-    ) + stat_html + filter_tabs + Markup(
+        "<h4 class='mb-3'>소싱 후보</h4>"
+    ) + (stat_html if stats.get("total") else "") + filter_tabs + Markup(
         (
             "<div class='alert alert-info'>상품 검색은 아직 연결 전이에요. 등록할 상품을 직접 수집해 주세요.</div>"
             if not candidates else
@@ -15554,9 +15551,9 @@ def sourcing_candidates():
             f"<tbody>{_candidate_rows(candidates)}</tbody></table></div>"
         )
         + "<div class='mt-3 d-flex gap-2'>"
-        + "<a href='/seller/sourcing/watches' class='btn btn-outline-secondary btn-sm'>← Watch 목록</a>"
+        + "<a href='/seller/sourcing/watches' class='btn btn-outline-secondary btn-sm'>← 검색 조건 목록</a>"
         + (
-            f"<button class='btn btn-success btn-sm' onclick=\"bulkApprove()\">✅ 전체 승인 ({stats['pending']}건)</button>"
+            f"<button class='btn btn-success btn-sm' onclick=\"bulkApprove()\">전체 승인 ({stats['pending']}건)</button>"
             if stats["pending"] > 0 else ""
         )
         + "</div>"
@@ -15606,6 +15603,7 @@ async function bulkApprove() {
     if(!confirm('모든 대기 후보를 승인하시겠습니까?')) return;
     const r = await fetch('/seller/sourcing/candidates/bulk-approve', {method:'POST'});
     const d = await r.json();
+    if(!d.ok) { _candidateToast(d.error || '승인하지 못했어요.', 'danger'); return; }
     _candidateToast('승인 완료: ' + d.approved_count + '건', 'success');
     setTimeout(() => location.reload(), 1200);
 }
