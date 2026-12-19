@@ -38,6 +38,7 @@ class PublishJob:
     error_message: Optional[str] = None
     published_at: Optional[str] = None
     retryable: bool = True
+    registration_checks: Optional[dict] = None
 
 
 @dataclass
@@ -70,6 +71,7 @@ class PublishResult:
                     "market": j.market,
                     "status": j.status,
                     "retryable": j.retryable,
+                    **({"registration_checks": j.registration_checks} if j.registration_checks else {}),
                     "external_product_id": j.external_product_id,
                     "product_url": j.product_url,
                     "error_message": j.error_message,
@@ -174,11 +176,35 @@ def _publish_to_market(job: PublishJob) -> PublishJob:
             job.retryable = False
             job.error_message = str(exc) if type(exc) is ValueError else "원가와 판매가를 확인해 주세요."
             return job
-        result = UploadDispatcher().dispatch(product_data, [mapped])
-        r = result.results[0] if result.results else None
+        from src.seller_console import registration_attempt as attempts
+        seller = job.product_data.get("_seller_id", "")
+        key = f"ai:{len(seller)}:{seller}:{job.ai_listing_id}"
+        checks = job.product_data.get("_registration_checks")
+        claim, blocked = attempts.begin(key, [mapped], checks, confirmed_only=checks is not None)
+        if blocked:
+            job.status = "failed"
+            job.retryable = False
+            job.error_message = blocked["error"]
+            job.registration_checks = blocked.get("registration_checks")
+            return job
+        if claim:
+            job.retryable = False  # An exception after dispatch can mean the listing exists.
+        try:
+            result = UploadDispatcher().dispatch(product_data, [mapped])
+            r = result.results[0] if result.results else None
+        except Exception:
+            if not claim:
+                raise
+            r = None
+        if claim:
+            code = getattr(r, "error_code", None) if r is not None else attempts.UNKNOWN
+            attempts.finish(claim, [{"market": mapped, "error_code": code}])
+            job.retryable = code != attempts.UNKNOWN
+            if code == attempts.UNKNOWN:
+                job.registration_checks = {mapped: claim[1]}
         if r is None:
             job.status = "failed"
-            job.error_message = "업로드 결과가 비어 있습니다."
+            job.error_message = attempts.MESSAGE if claim else "업로드 결과가 비어 있습니다."
         elif r.success:
             job.status = "success"
             job.external_product_id = r.external_product_id
@@ -270,7 +296,7 @@ def _enqueue_retry(
             payload={
                 "ai_listing_id": ai_listing_id,
                 "markets": markets,
-                "product_data": product_data,
+                "product_data": {k: v for k, v in product_data.items() if k != "_registration_checks"},
             },
             idempotency_key=f"ai_listing_retry_{ai_listing_id}_{'_'.join(sorted(markets))}",
         )

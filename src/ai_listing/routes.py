@@ -330,9 +330,21 @@ def api_publish():
         return jsonify({"ok": False, "error": "로그인이 필요합니다."}), 401
 
     data = request.get_json(force=True) or {}
-    listing_id = str(data.get("listing_id") or uuid.uuid4())
+    listing_id = str(data.get("listing_id") or "").strip()
+    if not listing_id:
+        # Older clients may omit the draft ID. Retrying the same analysis must reuse its key.
+        import hashlib
+        import json
+        identity = json.dumps(data.get("analysis") or {}, sort_keys=True)
+        listing_id = hashlib.sha256(identity.encode()).hexdigest()[:32]
     markets = data.get("markets") or _DEFAULT_MARKETS
     market_data = data.get("market_data") or {}
+    retry_checks = None
+    if data.get("confirm_duplicate") is True:
+        retry_checks = data.get("registration_checks")
+        if (not isinstance(markets, list) or len(markets) != 1 or markets[0] not in ("coupang", "smartstore")
+                or not isinstance(retry_checks, dict) or list(retry_checks) != markets):
+            return jsonify(ok=False, error="확인한 마켓 한 곳만 다시 등록해 주세요."), 400
     analysis = data.get("analysis") or {}
     language = str(data.get("language") or _DEFAULT_LANG)
 
@@ -346,6 +358,8 @@ def api_publish():
             return jsonify({"ok": False, "error": str(exc)}), 400
         product_data = {
             "listing_id": listing_id,
+            "_seller_id": seller_id,
+            "_registration_checks": retry_checks,
             "analysis": analysis,
             "language": language,
             "market_data": market_data,

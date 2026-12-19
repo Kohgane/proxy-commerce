@@ -565,7 +565,7 @@ def _res_field(res, key, *alts):
 def register_source_rows(rows, *, dispatch_fn, enrich_fn=None, account: str = "gogane",
                          n: int = 1, batch_ok: bool = False, approved: Optional[bool] = None,
                          sleep_fn=None, sleep_sec: float = 0.6, record_fn=None,
-                         lookup_fn=None) -> dict:
+                         lookup_fn=None, market="coupang", registration_checks=None) -> dict:
     """P1 검수 통과분 → **쿠팡 실등록**. 승인 게이트 + **카나리(기본 1건)** + 롤백 금지 + 행별 사유.
 
     - **비가역 방어:** approved 아니면 등록 0(정직 차단). batch_ok=False면 첫 1건만(카나리), 전량은
@@ -645,12 +645,30 @@ def register_source_rows(rows, *, dispatch_fn, enrich_fn=None, account: str = "g
         # **중복 등록 방지(오너 지시):** 이미 등록된 상품이면 신규 POST를 하지 않는다.
         #   반려 수리는 신규 등록이 아니라 **기존 sid PUT 수정 + PUT approvals**가 정석이다.
         #   여기서 막고 재제출 경로를 사유로 안내한다(같은 상품 두 건이 마켓에 뜨는 것을 방지).
+        from src.seller_console import registration_attempt as attempts
+        target = f"{market}:{account.strip().lower()}"
+        checks = registration_checks.get(sku) if isinstance(registration_checks, dict) else None
+        claim, blocked = attempts.begin(f"pipe:{sku}", [target], checks, confirmed_only=registration_checks is not None)
+        if blocked:
+            results.append({"url": _src, "title": r.get("title_ko"), "account": account,
+                            "registered": False, "reason": blocked["error"], "product_id": blocked.get("product_id"),
+                            "duplicate": bool(blocked.get("product_id")), "image_count": len(images),
+                            "registration_checks": {sku: blocked["registration_checks"]} if blocked.get("registration_checks") else None})
+            continue
         if lookup_fn:
             try:
                 known = lookup_fn(sku, account)
             except Exception:
-                known = None                        # 조회 실패는 등록을 막지 않는다(가용성 우선·정직)
+                if claim:
+                    attempts.finish(claim, [{"market": target}])
+                    results.append({"url": _src, "account": account, "registered": False,
+                                    "reason": "등록 대장 조회 실패 — 중복 확인 후 다시 시도해 주세요.",
+                                    "image_count": len(images), "product_id": None})
+                    continue
+                known = None
             if known and known.get("product_id"):
+                if claim:
+                    attempts.finish(claim, [{"market": target}])
                 st = str(known.get("status") or "")
                 how = ("반려건입니다 — 재제출(기존 상품 수정 + 승인요청)로 처리하세요."
                        if st == "rejected" else "이미 등록된 상품입니다.")
@@ -669,11 +687,24 @@ def register_source_rows(rows, *, dispatch_fn, enrich_fn=None, account: str = "g
         try:
             res = dispatch_fn(product_data, account)
         except Exception as exc:                         # 롤백 금지 — 실패분만 기록하고 계속
+            if claim:
+                attempts.finish(claim, [{"market": target, "error_code": attempts.UNKNOWN}])
+                results.append({"url": _src, "title": r.get("title_ko"), "registered": False,
+                                "reason": attempts.MESSAGE, "image_count": len(images), "product_id": None,
+                                "registration_checks": {sku: {target: claim[1]}}})
+                continue
             results.append({"url": r.get("url"), "title": r.get("title_ko"), "registered": False,
                             "reason": f"dispatch 예외: {exc}", "image_count": len(images), "product_id": None})
             continue
         ok = bool(_res_field(res, "success"))
         pid = (_res_field(res, "product_id") if ok else None)
+        if claim:
+            code = _res_field(res, "reason_code") or _res_field(res, "error_code")
+            if _res_field(res, "success") is None or (ok and not pid):
+                code = attempts.UNKNOWN
+            if code == attempts.UNKNOWN:
+                ok, pid = False, None
+                res = {"error": attempts.MESSAGE}
         if ok and pid and record_fn:
             # 등록 대장 적재(P4 반려감시 소스) — 실패해도 등록 결과는 유지(롤백 금지·조용한 실패 금지).
             try:
@@ -686,10 +717,16 @@ def register_source_rows(rows, *, dispatch_fn, enrich_fn=None, account: str = "g
                                 "market_url": _res_field(res, "url", "external_url"),
                                 "reason": None,
                                 "registry_error": f"등록 대장 적재 실패(반려감시 누락 가능): {exc}"})
+                if claim:
+                    attempts.finish(claim, [{"market": target, "error_code": attempts.UNKNOWN, "product_id": pid}])
                 continue
+        if claim:
+            attempts.finish(claim, [{"market": target, "error_code": code}])
         results.append({
             "url": r.get("url"), "title": r.get("title_ko"), "account": account,
             "registered": ok, "image_count": len(images),
+            **({"registration_checks": {sku: {target: claim[1]}}, "url": _src}
+               if claim and code == attempts.UNKNOWN else {}),
             "product_id": (str(pid) if ok and pid else None),
             "market_url": (_res_field(res, "url", "external_url") if ok else None),
             "reason": None if ok else (_res_field(res, "error", "message") or "쿠팡 등록 실패"),

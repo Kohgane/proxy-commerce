@@ -127,14 +127,15 @@ def test_other_account_registration_does_not_block():
     assert len(calls) == 1 and out["registered"] == 1
 
 
-def test_lookup_failure_does_not_block_registration():
-    """조회 장애로 파이프가 멈추면 안 된다 — 가용성 우선(정직: 중복 위험은 대장 유니크가 최종 방어)."""
+def test_lookup_failure_holds_registration():
+    """마켓 생성 뒤 대장에 기록하므로 조회 장애 때는 생성 전 보류한다."""
     def _boom(sku, acct):
         raise RuntimeError("PG 연결 실패")
     calls = []
     out = _run(lambda pd, a: calls.append(pd) or {"success": True, "product_id": "NEW1"},
                lookup_fn=_boom)
-    assert len(calls) == 1 and out["registered"] == 1
+    assert calls == [] and out["registered"] == 0 and out["failed"] == 1
+    assert "등록 대장 조회 실패" in out["results"][0]["reason"]
 
 
 def test_no_lookup_fn_keeps_old_behavior():
