@@ -42,10 +42,7 @@ def test_pricing_console_fx_label_not_dev_term():
     assert "설정값" in seg
 
 
-def test_markets_connect_enc_key_stays_tooltip_gated():
-    # MARKET_CRED_ENC_KEY는 제거가 아니라 '?' 툴팁(data-bs-title) 안에만 존재(고급 안내).
-    assert "MARKET_CRED_ENC_KEY" in CONNECT_TXT
-    i = CONNECT_TXT.find("MARKET_CRED_ENC_KEY")
-    # 그 등장 위치가 data-bs-title(툴팁) 속성 안이어야 한다(본문 노출 아님).
-    before = CONNECT_TXT[max(0, i - 400):i]
-    assert "data-bs-title" in before, "MARKET_CRED_ENC_KEY가 본문에 노출(툴팁 밖)"
+def test_markets_connect_hides_server_key_even_in_tooltips():
+    assert "MARKET_CRED_ENC_KEY" not in CONNECT_TXT
+    assert "서버에 저장된 키 사용 중" in CONNECT_TXT
+    assert "f.display or f.env" not in CONNECT_TXT and "{{ a.key_env }}" not in CONNECT_TXT

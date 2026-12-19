@@ -83,6 +83,12 @@ def clear_all_analysis_cache() -> int:
     return count
 
 
+def sample_only() -> bool:
+    return _VISION_PROVIDER == "mock" or (
+        not os.getenv("OPENAI_API_KEY") and not os.getenv("ANTHROPIC_API_KEY")
+    )
+
+
 def _mock_analysis() -> Dict[str, Any]:
     """Vision API 미설정 시 반환하는 mock 분석 결과."""
     return {
@@ -215,16 +221,14 @@ def analyze_image(
             logger.warning("url_scraper 호출 실패 (이미지 분석만 진행): %s", exc)
             scrape_data = None
 
-        # 이미지 URL이 없으면 스크래핑 결과에서 첫 번째 이미지 사용
-        if not image_url and not image_bytes and scrape_data:
-            images = scrape_data.get("images", [])
-            if images:
-                image_url = images[0]
+    # 라우트가 먼저 수집한 경우에도 같은 사진을 분석한다.
+    if not image_url and not image_bytes and scrape_data:
+        images = scrape_data.get("images") or []
+        if images:
+            image_url = images[0]
 
     # mock 모드
-    if _VISION_PROVIDER == "mock" or (
-        not os.getenv("OPENAI_API_KEY") and not os.getenv("ANTHROPIC_API_KEY")
-    ):
+    if sample_only():
         result = _mock_analysis()
         # 스크래핑 데이터로 mock 결과 보강
         if scrape_data:

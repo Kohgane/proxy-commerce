@@ -1,5 +1,5 @@
 {% extends "_base.html" %}
-{% block title %}등록 파이프 · 반려감시{% endblock %}
+{% block title %}쿠팡 반려 감시{% endblock %}
 
 {% block content %}
 {# 디자인 v3 Stage 6-h — 뷰포트 고정 재구성(오너 H1~H5).
@@ -11,22 +11,72 @@
   <div class="ch-head">
     <div class="d-flex justify-content-between align-items-start gap-3 flex-wrap">
       <div>
-        <div class="console-kpi-label mb-1">등록 파이프 · P4</div>
+        <div class="console-kpi-label mb-1">쿠팡 상품 관리</div>
         <h4 class="mb-0 fw-bold">반려 감시</h4>
       </div>
     </div>
     <hr class="pc-hairline mt-0 mb-0">
   </div>
 
-  <!-- 좌: 수단 — 계정·번호·실행 -->
+  {% set store_name = ('우주대행' if account == 'woojoo' else '고가네') if vendor_shown else '내 쿠팡' %}
   <div class="rw-col">
+    {# 감시 대상 — 크론이 **지금 물고 있는** 대장 건(읽기 전용). 여기가 비어 있으면 크론도 할 일이 없다.
+       대장 조회는 쿠팡 API를 부르지 않는다(자격 무관) — 자격이 없어도 이 표는 뜬다. #}
+    <section class="op-card rw-card-watch rw-resizable">
+      <div class="op-card-head">
+        <span class="rp-step-eyebrow">감시 대상</span>
+        <span class="op-tile-sub ms-auto">
+          {% if watch.connected %}{{ watch.rows|length }}건 · {{ store_name }} · 2시간마다 자동 점검
+          {% else %}상태 확인 불가{% endif %}
+        </span>
+      </div>
+      <div class="op-card-body p-0">
+        {% if not watch.connected %}
+        <div class="op-off p-4">미연결 — {{ watch.note }}<br>
+          <span class="op-tile-sub">잠시 후 페이지를 새로고침해 주세요.</span></div>
+        {% elif watch.rows %}
+        <ul class="list-unstyled mb-0">
+          {% for w in watch.rows %}
+          <li class="pc-inset">
+            <strong>{{ w.title or '(제목 없음)' }}</strong>
+            <div class="small">{{ store_name }} · 쿠팡 등록상품번호 {{ w.sid }}</div>
+            <div class="op-actions">
+              <button type="button" class="btn btn-ghost btn-sm" data-rw-check="{{ w.sid }}">사유 다시 확인</button>
+              <button type="button" class="btn btn-ghost btn-sm" data-rw-rearm="{{ w.sid }}">다시 지켜보기</button>
+              {# N3: 승인 **전** 상품은 구매자 URL(vp/products)에 아무것도 없다 — 심사 전이라 노출이 없다.
+                 그때는 WING 상품조회로 보낸다. URL 형식은 발명하지 않고 **오너 스크린샷 실측**을 그대로 승계:
+                 `vendor-inventory/list?searchKeywords={sid}`.
+                 오늘 이 표에 승인분은 안 들어온다(승인은 졸업해서 큐를 떠난다) — 그래도 상태로 가르는 이유는,
+                 큐 구성이 바뀌어도 링크가 틀리지 않게 하기 위해서다. #}
+                {% if w.status in ('approved', 'selling') and w.market_url %}
+                <a href="{{ w.market_url }}" target="_blank" rel="noopener noreferrer"
+                   class="btn btn-ghost btn-sm">쿠팡에서 보기 <i class="bi bi-box-arrow-up-right"></i></a>
+                {% else %}
+                <a href="https://wing.coupang.com/vendor-inventory/list?searchKeywords={{ w.sid }}"
+                   target="_blank" rel="noopener noreferrer" class="btn btn-ghost btn-sm"
+                   title="심사 전이라 구매자 화면에는 아직 없어요. WING 상품조회에서 이 번호로 찾습니다.">
+                  WING에서 찾기 <i class="bi bi-box-arrow-up-right"></i></a>
+                {% endif %}
+            </div>
+          </li>
+          {% endfor %}
+        </ul>
+        {% else %}
+        <div class="op-empty p-4">감시 대상이 없어요 — 등록 대장에 미확정 건이 없습니다.</div>
+        {% endif %}
+      </div>
+    </section>
+
+    <div class="rw-result" id="rearmResult" role="status" hidden></div>
+    <details class="rw-note"{% if sids_text %} open{% endif %}>
+      <summary>번호로 찾기 · {{ store_name }}</summary>
     {# 입력칸이 둘이었다(조회용·다시지켜보기용). 같은 번호를 두 번 치게 만드는 구조라 **하나로 합쳤다.**
        의미가 갈리는 지점은 '비웠을 때'다: 조회는 비우면 감시 대상 전부, 다시 지켜보기는 전부에 걸지
        않는다(상태를 되돌리는 조작이라 대상이 명시돼야 한다). 그 분기는 버튼이 지고, 입력은 하나다. #}
     <form method="post" action="/seller/sourcing/reject-watch" class="op-card">
       <div class="op-card-head">
         <strong>조회 · 조치</strong>
-        <span class="op-tile-sub ms-auto">사유는 상태 문구가 아니라 <strong>이력 comment</strong>로 판정합니다.</span>
+        <span class="op-tile-sub ms-auto"><strong>쿠팡이 적은 사유</strong>를 확인합니다.</span>
       </div>
       <div class="op-card-body">
         <label class="form-label small mb-1" for="account">계정</label>
@@ -40,28 +90,28 @@
           {% endif %}
         </select>
 
-        <label class="form-label small mb-1" for="sids">상품 번호(sellerProductId, 한 줄에 하나)</label>
-        <textarea class="form-control" id="sids" name="sids" rows="5"
+        <label class="form-label small mb-1" for="sids">쿠팡 등록상품번호 (한 줄에 하나)</label>
+        <textarea class="form-control" id="sids" name="sids" rows="3"
           placeholder="123456789&#10;123456790">{{ sids_text }}</textarea>
         <div class="form-text">
           비워 두면 <strong>감시 대상 전부</strong>를 조회합니다.
           <strong>다시 지켜보기</strong>는 번호를 적었을 때만 실행돼요.
         </div>
-        <pre class="rw-result mt-2" id="rearmResult" hidden></pre>
       </div>
       <div class="op-card-foot">
         <button type="submit" class="btn btn-primary btn-sm"><i class="bi bi-search"></i> 반려 사유 조회·분류</button>
         <button type="button" class="btn btn-ghost btn-sm" id="rearmBtn"><i class="bi bi-arrow-repeat"></i> 다시 지켜보기</button>
       </div>
     </form>
+    </details>
 
     {# H3①: 상단 파랑 설명 배너 → 1줄 + 접힘. 진입할 때 한 번 읽으면 되는 교육 문구가
        화면 맨 위를 상시로 차지하고 있었다. 문장은 하나도 안 버렸다 — 자리만 옮겼다. #}
     <details class="rw-note">
-      <summary>반려 사유를 조회해 유형별로 분류하고 처방을 붙이는 화면이에요. <span class="rw-note-more">자세히</span></summary>
+      <summary>반려 사유와 조치 방법 안내 <span class="rw-note-more">자세히</span></summary>
       <div class="rw-note-body">
-        반려된 쿠팡 상품의 <strong>실제 사유(이력 comment)</strong>를 조회해 <strong>이미지 규격 · 상표권 · 옵션값</strong>
-        세 유형으로 자동 분류하고 처방을 붙입니다. 알림 요약까지가 이 화면의 몫이에요 —
+        반려된 쿠팡 상품의 <strong>반려 사유</strong>를 조회해 <strong>이미지 규격 · 상표권 · 옵션값</strong>
+        등으로 나눠 조치 방법을 알려드려요.
         <strong>재등록·삭제 실행은 오너 승인 뒤</strong>에만 진행합니다(되돌릴 수 없는 작업).
         <div class="mt-2">
           <strong>다시 지켜보기</strong>는 <strong>마켓에는 아무것도 보내지 않아요.</strong> 다음 자동 점검(최대 2시간 내)부터
@@ -69,9 +119,8 @@
           지금까지의 분류·사유 기록은 그대로 남습니다.
         </div>
         <div class="mt-2">
-          감시 대상은 <strong>2시간마다 자동 점검</strong>합니다. 왼쪽 조회는 <strong>쿠팡에 실제 사유를 물어보는</strong> 단계예요.
-          처방 실행(재등록/삭제/재승인)은 오너 승인 게이트(<span class="font-monospace">POST /admin/reject-watch/apply</span>)
-          뒤에서만 돕니다 — <strong>브랜드 수정요청·증빙 필요는 자동 조치하지 않습니다.</strong>
+          감시 대상은 <strong>2시간마다 자동 점검</strong>합니다. 사유 조회는 <strong>쿠팡에 실제 사유를 물어보는</strong> 단계예요.
+          재등록·삭제·재승인 요청은 승인 후에만 가능해요. <strong>브랜드 수정요청·증빙 필요는 자동 조치하지 않습니다.</strong>
         </div>
       </div>
     </details>
@@ -88,7 +137,7 @@
       <span class="op-kpi"><span class="op-kpi-k">{{ meta.ko }}</span><span class="op-kpi-v">{{ scan.by_kind.get(k) }}</span></span>
       {% endif %}{% endfor %}
       {% if scan.needs_manual %}
-      <span class="op-kpi is-warn"><span class="op-kpi-k">미분류(오너 확인)</span><span class="op-kpi-v">{{ scan.needs_manual }}</span></span>
+      <span class="op-kpi is-warn"><span class="op-kpi-k">미분류(직접 확인)</span><span class="op-kpi-v">{{ scan.needs_manual }}</span></span>
       {% endif %}
       {% if scan.by_state %}
       <span class="rw-states">
@@ -99,81 +148,34 @@
       </span>
       {% endif %}
       <span class="pc-badge {% if approved %}pc-badge-off{% else %}pc-badge-muted{% endif %} ms-auto"
-            title="{% if approved %}처방 실행 승인됨(REJECT_WATCH_APPROVED) — 재등록·삭제가 실제로 실행됩니다.{% else %}처방 실행 보류 — 재등록·삭제는 오너 승인(REJECT_WATCH_APPROVED) 뒤에만. 지금은 분류·알림만.{% endif %}">
+            title="{% if approved %}승인한 조치를 실행하면 실제 상품에 반영돼요.{% else %}재등록과 삭제는 관리자 승인이 필요해요.{% endif %}">
         <i class="bi bi-{% if approved %}unlock{% else %}lock{% endif %}"></i>
         {% if approved %}실행 승인됨{% else %}실행 보류{% endif %}
       </span>
     </div>
     {% elif scan is not none and scan.error %}
-    <div class="pc-status pc-status-warning small">{{ scan.error }}</div>
+    <div class="pc-status pc-status-warning small">{% if '자격 미설정' in scan.error %}쿠팡 키가 없어요. 마켓 연결에서 키를 입력해 주세요.{% elif 'sid' in scan.error %}감시 대상이 없어요. 쿠팡 등록상품번호를 입력해 주세요.{% else %}{{ scan.error }}{% endif %}</div>
     {% endif %}
-
-    {# 감시 대상 — 크론이 **지금 물고 있는** 대장 건(읽기 전용). 여기가 비어 있으면 크론도 할 일이 없다.
-       대장 조회는 쿠팡 API를 부르지 않는다(자격 무관) — 자격이 없어도 이 표는 뜬다. #}
-    <section class="op-card rw-card-watch rw-resizable">
-      <div class="op-card-head">
-        <span class="rp-step-eyebrow">감시 대상</span>
-        <span class="op-tile-sub ms-auto">
-          {% if watch.connected %}{{ watch.rows|length }}건 · 등록 대장 미확정({{ account }}) · 2시간마다 자동 점검
-          {% else %}상태 확인 불가{% endif %}
-        </span>
-      </div>
-      <div class="op-card-body p-0">
-        {% if not watch.connected %}
-        <div class="op-off p-4">미연결 — {{ watch.note }}<br>
-          <span class="op-tile-sub">0건과 구분하기 위해 숫자를 찍지 않습니다.</span></div>
-        {% elif watch.rows %}
-        <table class="table table-hover mb-0 ch-card-table">
-          <thead>
-            <tr><th class="ps-3">상품 번호</th><th>제목</th><th>계정</th><th class="text-end pe-3">마켓</th></tr>
-          </thead>
-          <tbody>
-            {% for w in watch.rows %}
-            <tr>
-              <td class="ps-3"><code>{{ w.sid }}</code></td>
-              <td class="ch-cell-title">{{ w.title or '(제목 없음)' }}</td>
-              <td><span class="badge ch-badge-src">{{ w.account or account }}</span></td>
-              {# N3: 승인 **전** 상품은 구매자 URL(vp/products)에 아무것도 없다 — 심사 전이라 노출이 없다.
-                 그때는 WING 상품조회로 보낸다. URL 형식은 발명하지 않고 **오너 스크린샷 실측**을 그대로 승계:
-                 `vendor-inventory/list?searchKeywords={sid}`.
-                 오늘 이 표에 승인분은 안 들어온다(승인은 졸업해서 큐를 떠난다) — 그래도 상태로 가르는 이유는,
-                 큐 구성이 바뀌어도 링크가 틀리지 않게 하기 위해서다. #}
-              <td class="text-end pe-3">
-                {% if w.status in ('approved', 'selling') and w.market_url %}
-                <a href="{{ w.market_url }}" target="_blank" rel="noopener noreferrer"
-                   class="btn btn-ghost btn-sm">쿠팡에서 보기 <i class="bi bi-box-arrow-up-right"></i></a>
-                {% else %}
-                <a href="https://wing.coupang.com/vendor-inventory/list?searchKeywords={{ w.sid }}"
-                   target="_blank" rel="noopener noreferrer" class="btn btn-ghost btn-sm"
-                   title="심사 전이라 구매자 화면에는 아직 없어요. WING 상품조회에서 이 번호로 찾습니다.">
-                  WING에서 찾기 <i class="bi bi-box-arrow-up-right"></i></a>
-                {% endif %}
-              </td>
-            </tr>
-            {% endfor %}
-          </tbody>
-        </table>
-        {% else %}
-        <div class="op-empty p-4">감시 대상이 없어요 — 등록 대장에 미확정 건이 없습니다.</div>
-        {% endif %}
-      </div>
-    </section>
 
     {% if scan is not none and not scan.error %}
     <!-- 분류표 -->
     <section class="op-card rw-card-table rw-resizable">
       <div class="op-card-head">
         <strong>반려 분류표</strong>
-        <span class="op-tile-sub">상태 확정 시 상태 우선 · 유형은 사유(comment) 기준 · 실행 없음</span>
+        <span class="op-tile-sub">쿠팡이 적은 사유를 기준으로 분류해요.</span>
       </div>
       <div class="op-card-body p-0">
         <div class="table-responsive">
           <table class="table table-hover mb-0 table-cards pc-swiss-table">
             <thead><tr>
-              <th>상품번호</th><th>반려 사유(comment)</th><th>분류</th><th>처방</th><th class="text-end pe-3">실행</th>
+              <th>상품번호</th><th>쿠팡이 적은 사유</th><th>분류</th><th>조치</th><th class="text-end pe-3">실행</th>
             </tr></thead>
             <tbody>
               {% for r in scan.rows %}
+              {% set action_label = {
+                'saved_pending': '같은 상품으로 승인 다시 요청',
+                'option_unit': '옵션에 단위를 추가한 뒤 다시 전송'
+              }.get(r.kind, r.prescription_ko) %}
               <tr>
                 <td data-label="상품번호"><span class="font-monospace small">{{ r.sid }}</span>
                   {% if r.title %}<div class="text-muted small text-truncate rw-title">{{ r.title }}</div>{% endif %}</td>
@@ -213,16 +215,16 @@
                       {% else %}미상{% endif %}</div>
                   {% endif %}
                 </td>
-                <td data-label="처방">
-                  {# 같은 유형(오너 지목 확장): 처방도 comment 기준이라 상태와 어긋난다.
+                <td data-label="조치">
+                  {# 같은 유형(오너 지목 확장): 조치도 comment 기준이라 상태와 어긋난다.
                      판매중인 상품에 "승인 재요청"을 권하고 있었다 — 실행하면 **살아 있는 상품에
-                     승인요청을 보낸다.** 끝난 일에는 처방이 없다. #}
+                     승인요청을 보낸다.** 끝난 일에는 조치가 없다. #}
                   {% if r.wing_state in ('approved', 'selling') %}
                   <span class="text-muted small">조치 없음 — 심사가 끝났어요</span>
-                  {% elif r.kind == 'unknown' %}<span class="text-muted small">오너 확인 필요</span>
-                  {% else %}<span class="fw-semibold small">{{ r.prescription_ko }}</span>{% endif %}
+                  {% elif r.kind == 'unknown' %}<span class="text-muted small">직접 확인 필요</span>
+                  {% else %}<span class="fw-semibold small">{{ action_label }}</span>{% endif %}
                 </td>
-                {# T1 — 처방 실행. **신규 실행 로직 0**: 이미 배선된 `/admin/reject-watch/apply`를 부른다.
+                {# T1 — 조치 실행. **신규 실행 로직 0**: 이미 배선된 `/admin/reject-watch/apply`를 부른다.
                    한 건씩만(카나리 원칙 — 전체 일괄 없음). 게이트가 잠겨 있으면 비활성 + 사유 표기. #}
                 <td data-label="실행" class="text-end pe-3">
                   {% if r.wing_state in ('approved', 'selling') %}
@@ -230,17 +232,14 @@
                   {% elif r.kind == 'unknown' %}
                     <span class="text-muted small">—</span>
                   {% elif not approved %}
-                    <button type="button" class="btn btn-ghost btn-sm" disabled
-                            title="REJECT_WATCH_APPROVED가 꺼져 있어 실행할 수 없습니다(비가역 방어)">
-                      <i class="bi bi-lock"></i> 게이트 잠김
-                    </button>
+                    <span class="text-muted small"><i class="bi bi-lock"></i> 관리자 승인 필요</span>
                   {% else %}
                     <button type="button" class="btn btn-primary btn-sm rw-apply"
                             data-sid="{{ r.sid }}" data-kind="{{ r.kind }}"
-                            data-kind-ko="{{ r.kind_ko }}" data-rx-ko="{{ r.prescription_ko }}"
+                            data-kind-ko="{{ r.kind_ko }}" data-rx-ko="{{ action_label }}"
                             data-apple-target="{{ r.apple_target or '' }}"
                             data-wing-state="{{ r.wing_state or '' }}">
-                      <i class="bi bi-play-fill"></i> 처방 실행
+                      <i class="bi bi-play-fill"></i> 조치 실행
                     </button>
                   {% endif %}
                 </td>
@@ -258,7 +257,7 @@
       </div>
       {# H3③: 하단 파랑 요약 배너 → 이 푸터 한 줄로 흡수. 요약과 표 사이에 카드 경계가 하나 줄었다. #}
       <div class="op-card-foot">
-        <span class="op-tile-sub">{{ scan.alert }} · 조치 대상 {{ scan.actionable }}건 · 분류·집계만 {{ scan.info_only }}건 — 처방 실행은 오너 승인 뒤에만.</span>
+        <span class="op-tile-sub">{{ scan.alert }} · 조치 대상 {{ scan.actionable }}건 · 분류·집계만 {{ scan.info_only }}건 — 조치 실행은 오너 승인 뒤에만.</span>
       </div>
     </section>
     {% endif %}
@@ -360,9 +359,9 @@ var RW_ACTION_KO = {
   buttons.forEach(function (btn) {
     btn.addEventListener('click', function () {
       var sid = btn.dataset.sid;
-      var msg = '상품번호 ' + sid + '\n처방: ' + btn.dataset.rxKo
+      var msg = '상품번호 ' + sid + '\n조치: ' + btn.dataset.rxKo
               + '\n\n되돌릴 수 없습니다. 실행할까요?';
-      pcConfirm(msg, { confirmLabel: '실행', title: '처방 실행 — 되돌릴 수 없음' }).then(function (ok) {
+      pcConfirm(msg, { confirmLabel: '실행', title: '조치 실행 — 되돌릴 수 없음' }).then(function (ok) {
         if (!ok) return;
         btn.disabled = true;
         var row = { sid: sid, kind: btn.dataset.kind, kind_ko: btn.dataset.kindKo,
@@ -377,10 +376,10 @@ var RW_ACTION_KO = {
             var d = null; try { d = JSON.parse(body); } catch (e) {}
             var res = d && d.results && d.results[0];
             if (r.ok && res && res.applied) {
-              show(sid, RW_ACTION_KO[res.action] || '처방을 실행했어요.', 'ok', body);
+              show(sid, RW_ACTION_KO[res.action] || '조치를 실행했어요.', 'ok', body);
             } else {
               // 실패도 사람 말 한 줄로 — 다만 원문은 접힘 안에 남긴다(부검 가치 보존).
-              var why = (res && res.reason) || (d && d.error) || '처방을 실행하지 못했어요.';
+              var why = (res && res.reason) || (d && d.error) || '조치를 실행하지 못했어요.';
               show(sid, '실행하지 못했어요 — ' + why, 'bad', body);
             }
           });
@@ -393,7 +392,7 @@ var RW_ACTION_KO = {
   });
 })();
 
-// 다시 지켜보기(내부: rearm) — 처방 실행과 **다른 라우트·다른 성격**이라 로직을 섞지 않는다(마켓 호출 0).
+// 다시 지켜보기(내부: rearm) — 조치 실행과 **다른 라우트·다른 성격**이라 로직을 섞지 않는다(마켓 호출 0).
 //   6-h: 입력칸을 조회와 **공유**한다(같은 번호를 두 번 치지 않게). 갈리는 건 '비었을 때'뿐이다 —
 //   조회는 비우면 전부, 이건 전부에 걸지 않는다(상태를 되돌리는 조작이라 대상이 명시돼야 한다).
 (function () {
@@ -401,6 +400,20 @@ var RW_ACTION_KO = {
   var box = document.getElementById('sids');
   var out = document.getElementById('rearmResult');
   if (!btn || !box || !out) return;
+  document.querySelectorAll('[data-rw-check]').forEach(function (button) {
+    button.addEventListener('click', function () {
+      if (!button.dataset.rwCheck) return;
+      document.getElementById('account').value = {{ account|tojson }};
+      box.value = button.dataset.rwCheck;
+      box.form.requestSubmit();
+    });
+  });
+  document.querySelectorAll('[data-rw-rearm]').forEach(function (button) {
+    button.addEventListener('click', function () {
+      if (btn.disabled || !button.dataset.rwRearm) return;
+      rearm([button.dataset.rwRearm]);
+    });
+  });
   btn.addEventListener('click', function () {
     var sids = box.value.split('\n').map(function (x) { return x.trim(); })
                         .filter(function (x) { return x; });
@@ -409,7 +422,10 @@ var RW_ACTION_KO = {
       box.focus();
       return;
     }
-    var msg = sids.length + '건을 다시 지켜봅니다.\n'
+    rearm(sids);
+  });
+  function rearm(sids) {
+    var msg = (sids.length === 1 ? '상품번호 ' + sids[0] : sids.length + '건') + '을 다시 지켜봅니다.\n'
             + '마켓에는 아무것도 보내지 않아요 — 자동 점검 목록에만 다시 올립니다.';
     pcConfirm(msg, { confirmLabel: '다시 지켜보기', title: '다시 지켜보기' }).then(function (ok) {
       if (!ok) return;
@@ -439,7 +455,7 @@ var RW_ACTION_KO = {
         rwRender(out, '요청을 보내지 못했어요 — 잠시 후 다시 시도해 주세요.', 'bad', String(err));
       }).then(function () { btn.disabled = false; });
     });
-  });
+  }
 })();
 </script>
 {% endblock %}

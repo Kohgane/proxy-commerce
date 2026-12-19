@@ -13,7 +13,7 @@
       <div>
         <div class="console-kpi-label mb-1">마켓 연동</div>
         <h4 class="fw-bold mb-0">마켓 API 키 발급 가이드</h4>
-        <p class="mk-tile-sub mb-0 mt-1">각 마켓에서 키를 받아 → 우리 사이트에 붙여넣기만 하면 연결됩니다.</p>
+        <p class="mk-tile-sub mb-0 mt-1">마켓에서 발급받은 키를 입력하고 연결을 확인한 뒤 저장하세요.</p>
       </div>
       <a href="/seller/markets/connect" class="btn btn-ghost btn-sm"><i class="bi bi-plug"></i> 키 입력 화면으로</a>
     </div>
@@ -40,9 +40,9 @@
         <rect class="gi-slot" x="394" y="60" width="142" height="20" rx="5"/>
         <text class="gi-tm" x="465" y="74" text-anchor="middle" font-size="10">여기에 붙여넣기</text>
         <rect class="gi-ok" x="394" y="92" width="142" height="22" rx="6"/>
-        <text class="gi-on" x="465" y="107" text-anchor="middle" font-size="11">연결 테스트 OK</text>
+        <text class="gi-on" x="465" y="107" text-anchor="middle" font-size="11">연결 확인</text>
       </svg>
-      <div class="mk-tile-sub mt-2">핵심: <strong>마켓에서 키 받기 → 우리 사이트 입력칸에 붙여넣기 → [연결 테스트]</strong> 3단계면 끝.</div>
+      <div class="mk-tile-sub mt-2">핵심: <strong>마켓에서 키 받기 → 우리 사이트 입력칸에 붙여넣기 → [연결 확인] 후 저장</strong> 3단계면 끝.</div>
     </div>
   </section>
 
@@ -54,7 +54,7 @@
   <section class="pc-status pc-status-warning small">
     <div class="fw-semibold mb-1"><i class="bi bi-shield-exclamation"></i> 한국 마켓은 ‘API 호출 허용 IP’ 등록이 필요할 수 있어요</div>
     <div>
-      키가 정확해도 <code>your ip ... is not allowed(403)</code> / <code>GW.IP_NOT_ALLOWED</code> 가 뜨면 허용 IP를 등록하세요.
+      접속이 허용되지 않는다는 안내가 뜨면 마켓에 IP 주소를 등록하세요.
     </div>
     <ul class="mb-0 mt-2">
       <li><strong>쿠팡 · 스마트스토어</strong>는 고정 IP 중계를 거칩니다 —
@@ -89,8 +89,7 @@
     <div class="op-card-body">
       {% if g.status == 'planned' %}
       <div class="pc-status pc-status-warning small mb-3">
-        글로벌 확장 마켓입니다. 키 발급 방법을 미리 안내하며, 어댑터 실연동은 순차 적용 예정입니다.
-        지금 키를 준비해두면 연동 시 바로 사용할 수 있어요.
+        아직 연결할 수 없는 마켓이에요. 키 발급 절차만 미리 살펴볼 수 있어요.
       </div>
       {% endif %}
 
@@ -108,8 +107,8 @@
       <ol class="mb-3">
         {% for s in g.steps %}
         <li class="mb-2">
-          <span class="fw-semibold">{{ s.t }}</span>
-          <div class="mk-tile-sub">{{ s.d }}</div>
+          <span class="fw-semibold">{{ s.t|replace('아래 입력칸에 붙여넣고 저장', '계정 설정에 붙여넣고 연결 확인 후 저장') }}</span>
+          <div class="mk-tile-sub">{{ s.d|replace('연결 테스트', '연결 확인')|replace('다른 상점 도메인을 넣으면 401.', '상점 도메인이 다르면 연결되지 않아요.') }}</div>
         </li>
         {% endfor %}
       </ol>
@@ -117,13 +116,12 @@
       <!-- 어디서 받은 값을 어느 칸에 -->
       <div class="table-responsive">
         <table class="table table-sm guide-fieldmap mb-2">
-          <thead><tr><th>입력칸</th><th>받은 값</th><th>입력칸 이름(env)</th></tr></thead>
+          <thead><tr><th>입력칸</th><th>받은 값</th></tr></thead>
           <tbody>
             {% for fld in g.fields %}
             <tr>
               <td class="fw-semibold">{{ fld.label }}</td>
               <td class="mk-tile-sub">{{ fld.where }}</td>
-              <td><code>{{ fld.env }}</code></td>
             </tr>
             {% endfor %}
           </tbody>
@@ -132,7 +130,9 @@
 
       {% if g.tips %}
       <div class="pc-status pc-status-info small mb-3">
-        {% for tip in g.tips %}<div><i class="bi bi-lightbulb"></i> {{ tip }}</div>{% endfor %}
+        {% for tip in g.tips %}<div><i class="bi bi-lightbulb"></i> {% if 'client_credentials' in tip %}Shopify 개발자 대시보드에서 만든 앱은 Client ID와 Client Secret을 입력하세요.
+          {% elif '401' in tip %}연결에 실패하면 토큰과 상점 주소를 확인하세요.
+          {% else %}{{ tip|replace('(GW.IP_NOT_ALLOWED)', '')|replace('ELEVENST_DISP_CTGR_NO', '기본 카테고리 번호') }}{% endif %}</div>{% endfor %}
       </div>
       {% endif %}
 
@@ -177,25 +177,26 @@
 
         <div class="table-responsive">
           <table class="table table-sm guide-fieldmap mb-2">
-            <thead><tr><th>입력칸</th><th>어디 값?</th><th>예시</th><th>입력칸 이름(env)</th></tr></thead>
+            <thead><tr><th>입력칸</th><th>어디 값?</th><th>예시</th></tr></thead>
             <tbody>
               {% for fld in g.shipping.fields %}
               <tr>
                 <td class="fw-semibold">{{ fld.label }}</td>
                 <td class="mk-tile-sub">{{ fld.where }}</td>
                 <td class="small"><code>{{ fld.ex }}</code></td>
-                <td><code>{{ fld.env }}</code></td>
               </tr>
               {% endfor %}
             </tbody>
           </table>
         </div>
         {% if g.shipping.optional_note %}
-        <div class="mk-tile-sub mb-2"><i class="bi bi-info-circle"></i> {{ g.shipping.optional_note }}</div>
+        <div class="mk-tile-sub mb-2"><i class="bi bi-info-circle"></i> 반품지 상세주소와 반품배송비는 선택 항목이에요. 반품배송비를 비워 두면 5,000원이 적용돼요.</div>
         {% endif %}
         {% if g.shipping.tips %}
         <div class="pc-status pc-status-info small mb-0">
-          {% for tip in g.shipping.tips %}<div><i class="bi bi-lightbulb"></i> {{ tip }}</div>{% endfor %}
+          {% for tip in g.shipping.tips %}<div><i class="bi bi-lightbulb"></i> {% if 'client_credentials' in tip %}Shopify 개발자 대시보드에서 만든 앱은 Client ID와 Client Secret을 입력하세요.
+          {% elif '401' in tip %}연결에 실패하면 토큰과 상점 주소를 확인하세요.
+          {% else %}{{ tip|replace('(GW.IP_NOT_ALLOWED)', '')|replace('ELEVENST_DISP_CTGR_NO', '기본 카테고리 번호') }}{% endif %}</div>{% endfor %}
         </div>
         {% endif %}
       </div>

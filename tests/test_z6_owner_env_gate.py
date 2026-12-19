@@ -272,7 +272,8 @@ def test_ai_publish_requires_login_and_isolates_worker_threads(monkeypatch):
         monkeypatch.setenv("MARKET_COMMISSION_PCT_" + market, "3")
     monkeypatch.setenv("FX_USDKRW", "1350")
     monkeypatch.setenv("FX_JPYKRW", "9")
-    valid = {"analysis": {"title": "x", "source_price": {"amount": 5, "currency": "USD"}},
+    valid = {"analysis": {"title": "x", "scraped_images": ["https://example.org/item.jpg"],
+                          "source_price": {"amount": 5, "currency": "USD"}},
              "market_data": {m: {"price_krw": 99000} for m in ("shopify", "woocommerce", "coupang")}}
     from src.order_webhook import app
     anon = app.test_client().post("/api/ai-listing/publish", json={"markets": ["shopify"]})
