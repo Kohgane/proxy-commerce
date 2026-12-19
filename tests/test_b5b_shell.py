@@ -77,3 +77,13 @@ def test_missing_page_has_safe_navigation(client, path):
     assert panel.count("<a ") == 2 and "홈으로" in panel and "도움말" in panel
     for name in ("관리자 패널", "API 문서", "시스템 상태", "OAuth 로그인", "비상 진입"):
         assert name not in html
+
+
+@pytest.mark.parametrize("path", ["/auth/reset", "/auth/reset?token=%20", "/mail/reset"])
+def test_reset_without_token_can_request_another_link(client, path):
+    html = client.get(path).get_data(as_text=True)
+    assert "링크가 만료됐어요" in html and 'action="/auth/forgot"' in html
+    assert 'name="email"' in html and 'name="password"' not in html
+    valid = client.get("/auth/reset?token=example").get_data(as_text=True)
+    assert 'action="/auth/reset"' in valid and 'name="password"' in valid
+    assert 'action="/auth/forgot"' not in valid

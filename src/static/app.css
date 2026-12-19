@@ -779,12 +779,11 @@ body::before {
 .kgp-ub-keystone{width:9px;height:9px;border-radius:50%;background:var(--orange);flex:0 0 auto;
   box-shadow:0 0 0 3px color-mix(in srgb, var(--orange) 22%, transparent);}
 .kgp-ub-label{font-weight:700;color:var(--gold-ink);letter-spacing:.01em;white-space:nowrap;}
-.kgp-ub-items{color:var(--ink-2);flex:1 1 auto;min-width:0;
-  overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+.kgp-ub-items{color:var(--ink-2);flex:1 1 auto;min-width:0;overflow-wrap:anywhere;}
 .kgp-ub-more{white-space:nowrap;font-weight:600;color:var(--teal);text-decoration:none;display:inline-flex;align-items:center;}
 .kgp-ub-more:hover{color:var(--teal-strong);text-decoration:underline;}
 .kgp-ub-x{border:0;background:transparent;color:var(--text-muted);cursor:pointer;
-  width:32px;height:32px;border-radius:8px;display:inline-flex;align-items:center;justify-content:center;flex:0 0 auto;}
+  width:var(--touch-min);height:var(--touch-min);border-radius:8px;display:inline-flex;align-items:center;justify-content:center;flex:0 0 auto;}
 .kgp-ub-x:hover{background:color-mix(in srgb, var(--ink) 7%, transparent);color:var(--ink);}
 @media (max-width:600px){ .kgp-ub-items{white-space:normal;} }
 

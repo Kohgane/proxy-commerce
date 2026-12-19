@@ -280,11 +280,11 @@
         <a href="/seller/me#advancedCard">설정에서 「고급 기능 켜기」</a>를 켜 주세요(Plus·Pro 플랜은 항상 열려 있어요).
       </div>
       {% endif %}
-      {% if changelog_banner and changelog_banner.points and not _quiet_chrome %}
+      {% if changelog_banner and changelog_banner.title and not _quiet_chrome and _path != '/seller/changelog' %}
       <div id="kgpUpdateBanner" class="kgp-update-banner" data-ver="{{ changelog_banner.version }}" hidden>
         <span class="kgp-ub-keystone" aria-hidden="true"></span>
         <span class="kgp-ub-label">이번 업데이트</span>
-        <span class="kgp-ub-items">{{ changelog_banner.points | join(' · ') }}</span>
+        <span class="kgp-ub-items">{{ changelog_banner.title }}</span>
         <a class="kgp-ub-more" href="/seller/changelog">자세히<i class="bi bi-arrow-right-short"></i></a>
         <button type="button" class="kgp-ub-x" aria-label="닫기" onclick="kgpDismissUpdateBanner()"><i class="bi bi-x-lg"></i></button>
       </div>
