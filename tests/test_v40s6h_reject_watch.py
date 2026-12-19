@@ -206,13 +206,13 @@ def test_caps_are_measured_not_guessed():
 
 # ── H3 배너 3장 다이어트: 자리만 바꾼다, 정보는 0 손실 ───────────────────────
 BANNER_SENTENCES = [
-    "반려된 쿠팡 상품의 <strong>실제 사유(이력 comment)</strong>",          # ① 상단 설명
+    "반려된 쿠팡 상품의 <strong>반려 사유</strong>",          # ① 상단 설명
     "재등록·삭제 실행은 오너 승인 뒤",
     "마켓에는 아무것도 보내지 않아요",
     "심사 결과를 다시 확인하고 싶은 상품",
     "2시간마다 자동 점검",                                                  # 감시 대상 푸터
     "쿠팡에 실제 사유를 물어보는",
-    "POST /admin/reject-watch/apply",                                       # ③ 하단 요약
+    "재등록·삭제·재승인 요청은 승인 후에만 가능해요",                                       # ③ 하단 요약
     "브랜드 수정요청·증빙 필요는 자동 조치하지 않습니다",
 ]
 
@@ -235,14 +235,14 @@ def test_gate_banner_became_one_badge():
     assert "bi-lock" in b and "bi-{% if approved %}unlock{% else %}lock{% endif %}" in b
     assert "실행 승인됨" in b and "실행 보류" in b
     # 왜 잠겼는지는 title이 들고 있다(정보 0 손실).
-    assert "REJECT_WATCH_APPROVED" in b
+    assert "REJECT_WATCH_APPROVED" not in b and "관리자 승인이 필요해요" in b
 
 
 def test_intro_banner_is_folded_not_deleted():
     """★ 상단 설명 배너 → 1줄 + 접힘. 요약 줄은 접혀 있어도 읽힌다."""
     b = _body(TPL)
     assert '<details class="rw-note">' in b and "<summary>" in b
-    assert "반려 사유를 조회해 유형별로 분류하고 처방을 붙이는 화면이에요" in b
+    assert "반려 사유와 조치 방법 안내" in b
 
 
 def test_summary_banner_moved_into_the_table_foot():
@@ -267,8 +267,9 @@ def test_hooks_survive(hook):
 def test_apply_button_still_gated():
     """게이트가 잠겨 있으면 실행 버튼은 비활성 + 사유 표기(비가역 방어는 디자인보다 위)."""
     b = _body(TPL)
-    assert "게이트 잠김" in b and "disabled" in b
-    assert "REJECT_WATCH_APPROVED가 꺼져 있어" in b
+    locked, enabled = b.split("{% elif not approved %}", 1)[1].split("{% else %}", 1)
+    assert "관리자 승인 필요" in locked and "<button" not in locked
+    assert "rw-apply" in enabled and "게이트 잠김" not in b
 
 
 def test_code_color_is_a_token_now():
