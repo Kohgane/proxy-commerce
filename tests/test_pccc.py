@@ -78,3 +78,15 @@ def test_pccc_page_and_nav(client):
     assert "통관고유부호" in html
     nav = client.get("/seller/dashboard").get_data(as_text=True)
     assert "/seller/customs/pccc" in nav
+
+
+def test_warning_ends_before_labelled_inputs(client):
+    from bs4 import BeautifulSoup
+
+    page = BeautifulSoup(client.get("/seller/customs/pccc").data, "html.parser")
+    warning = page.select_one(".pc-status-warning")
+    assert "개인정보" in warning.get_text()
+    assert not warning.select("input, button, table, form")
+    for selector, label in (("#pcName", "고객 이름"), ("#pcCode", "통관고유부호"),
+                            ("#pcPhone", "연락처"), ("#pcMemo", "메모"), ('input[name="q"]', "검색")):
+        assert label in page.select_one(selector)["aria-label"]
