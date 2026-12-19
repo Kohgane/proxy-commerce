@@ -238,7 +238,7 @@ def error_action(error_code: str, *, market: str = "") -> str:
     try:
         from src import market_relay as mr
         if mr.ip_gated(market or "elevenst"):
-            ip = mr.relay_outbound_ip()
+            ip = mr.relay_outbound_ip(market)
             return f"{base} 등록할 주소는 고정 중계 IP {ip}입니다." if ip else base
         return f"{base} 11번가는 중계를 거치지 않고 서버에서 바로 나가므로, 호스팅의 아웃바운드 IP를 전부 등록해야 합니다."
     except Exception:
