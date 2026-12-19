@@ -5731,6 +5731,31 @@ def _customs_hold(store: str) -> dict:
         return {"hold": False}
 
 
+@bp.app_template_filter("kst_in_text")
+def _kst_in_text(value):
+    """판매 재개 내역은 과거에 시각을 문장 안에 넣어 저장하기도 했다."""
+    import re
+    return re.sub(r"(\d{4}-\d{2}-\d{2} \d{2}:\d{2}) UTC", lambda m: _kst_filter(m[1]),
+                  str(value or ""))
+
+
+@bp.app_template_filter("cp_profit")
+def _cp_profit(row):
+    """손익분기 판매가에는 배송 등 고정 비용이 이미 포함된다. 표시용 추정치만 계산."""
+    from decimal import Decimal, InvalidOperation
+    from src.price import commission_pct
+    fee, _ = commission_pct("coupang")
+    try:
+        base = Decimal(str(row.get("be")))
+        if base.is_finite() and base > 0 and fee is not None and 0 <= fee < 100:
+            def amount(key):
+                return round((Decimal(str(row[key])) - base) * (1 - fee / 100))
+            return f"{amount('sale'):,}원 → {amount('fit'):,}원"
+    except (InvalidOperation, ValueError, OverflowError, KeyError):
+        pass
+    return "계산 자료 부족"
+
+
 @bp.route("/admin/coupang-sale", methods=["GET", "POST"])
 def admin_coupang_sale():
     """오너 12-03 감독 4 — 쿠팡 두 계정 판매중 값 맞추기(스마트스토어와 같은 틀 · 1건 먼저 · 5건 멈춤 · 되돌리기 · 오너 탭 두 번). 관리자만.
@@ -5961,6 +5986,10 @@ def collect_left_markets(item_id):
     return jsonify({"ok": True, "left": ms, "label": left_label(ms)})
 
 
+def _stop_target(record):
+    return [str(record.get(k) or "") for k in ("account", "product_id", "channel_product_no")]
+
+
 @bp.post("/collect/<item_id>/take-down")
 def collect_take_down(item_id):
     """오너 11-25 ①c 「이 마켓에서 내리기」 — 이미 나간 마켓을 판매중지(오너가 누르고 확인 한 번 뒤에만). `{market, confirm: true}`.
@@ -5978,6 +6007,8 @@ def collect_take_down(item_id):
     recs = [u for u in (ex.get("uploaded") or []) if isinstance(u, dict) and u.get("market") == market]
     if not recs:
         return jsonify({"ok": False, "error": "이 마켓에 등록한 기록이 없어요."}), 404
+    if "target" in body and body["target"] != _stop_target(recs[-1]):
+        return jsonify({"ok": False, "error": "등록 정보가 달라졌어요. 새로고침 후 다시 확인해 주세요."}), 409
     from src.services.market_takedown import take_down
     out = take_down(recs[-1])
     from . import collect_history_store as _chs
@@ -9473,9 +9504,35 @@ def _order_source_info(order: dict, find=None) -> dict:
     }
 
 
+_ORDER_STATUS_KO = {
+    "new": "신규접수", "paid": "결제완료", "preparing": "상품준비중", "shipped": "배송중",
+    "delivered": "배송완료", "canceled": "취소", "returned": "반품", "exchanged": "교환",
+    "refund_requested": "환불요청", "split_hold": "분리배송 확인 필요", "account_hold": "주문 계정 확인 필요",
+}
+
+
+def _order_transition_error(current_status, next_status):
+    current = _ORDER_STATUS_KO.get(current_status, "현재 상태")
+    target = _ORDER_STATUS_KO.get(next_status, "선택한 상태")
+    return f"‘{current}’에서 ‘{target}’ 상태로 바로 변경할 수 없습니다."
+
+
+def _order_labels(can_sync):
+    from .orders.accounts import LABELS
+    from .orders.sync_service import last_sync_label
+    woo = _woo_label()
+    return {"order_status_ko": _ORDER_STATUS_KO,
+            "order_market_ko": {"coupang": "쿠팡", "smartstore": "스마트스토어", "11st": "11번가",
+                                "elevenst": "11번가", "shopify": "쇼피파이", "kohganemultishop": woo,
+                                "woocommerce": woo, "woo": woo},
+            "store_names": [name for names in LABELS.values() for name in names] if can_sync else [],
+            "last_order_sync": last_sync_label() if can_sync else ""}
+
+
 def _order_filters():
     return {key: value for key, value in {
         "marketplace": request.args.getlist("marketplace"),
+        "store": request.args.get("store"),
         "status": request.args.get("status"),
         "search": request.args.get("search"),
         "date_from": request.args.get("date_from"),
@@ -9538,6 +9595,7 @@ def orders():
         _od["source_info"] = _order_source_info(_od, find)
         raw = getattr(obj, "raw", None)
         url = str(raw.get("source_url") or "") if isinstance(raw, dict) else ""
+        _od["store_name"] = raw.get("store_name") if isinstance(raw, dict) and can_sync else ""
         _od["manual_url"] = url if url.startswith(("https://", "http://")) else ""
         if _od["manual_url"]:
             _od["source_info"].update(source_url=url, linked=True)
@@ -9555,6 +9613,7 @@ def orders():
         # F44-p: 택배사 판별 프로브는 **관리자만** 본다(셀러 화면에 진단 도구를 띄우지 않는다).
         is_admin=_is_admin_user(),
         detect_targets=[n for n, _k in _detect_targets()],
+        **_order_labels(can_sync),
     )
 
 
@@ -9632,7 +9691,7 @@ def order_update_status(marketplace: str, order_id: str):
             return jsonify(
                 {
                     "ok": False,
-                    "error": f"허용되지 않은 상태 전이입니다: {current_status} → {next_status}",
+                    "error": _order_transition_error(current_status, next_status),
                     "allowed": sorted(allowed_next),
                 }
             ), 400
@@ -9758,25 +9817,43 @@ def order_toggle_sourced(marketplace: str, order_id: str):
     if svc is None:
         return jsonify({"ok": False, "error": "서비스 준비 중입니다."}), 503
     try:
-        order_list = svc.list_orders(filters={"marketplace": marketplace, "search": order_id}, limit=10, offset=0)
-        order = next((o for o in order_list if o.order_id == order_id), None)
-        if not order:
-            return jsonify({"ok": False, "error": "주문을 찾을 수 없습니다."}), 404
-        cur_status = order.status.value if hasattr(order.status, "value") else str(order.status)
-        notes = str(order.notes or "")
-        if _SOURCED_MARK in notes:
-            notes = notes.replace(_SOURCED_MARK, "").strip(); sourced = False
-        else:
-            notes = (_SOURCED_MARK + " " + notes).strip(); sourced = True
         from .orders.sheets_adapter import _order_backend
-        from datetime import datetime, timezone
-        if not _order_backend().update_status(order_id, marketplace, cur_status, notes,
-                                              datetime.now(timezone.utc).isoformat()):
-            return jsonify({"ok": False, "error": "주문 상태를 다시 확인하세요."}), 409
+        row = svc.sheets.find_row(order_id, marketplace, viewer=svc.viewer)
+        if not row:
+            return jsonify({"ok": False, "error": "주문을 찾을 수 없습니다."}), 404
+        original = str(row.get("notes") or "")
+        sourced = _SOURCED_MARK not in original
+        if sourced:
+            notes = _SOURCED_MARK + (" " + original if original else "")
+        else:
+            notes = original.replace(_SOURCED_MARK + " ", "").replace(_SOURCED_MARK, "")
+        if not _order_backend().set_notes(order_id, marketplace, notes, expected=original,
+                                          owner=row.get("user_id") or ""):
+            return jsonify({"ok": False, "error": "주문이 변경됐어요. 새로고침 후 다시 확인하세요."}), 409
         return jsonify({"ok": True, "sourced": sourced})
     except Exception as exc:
         _log_order_op("error", "sourced_toggle", marketplace=marketplace, order_id=order_id, reason="internal_error", exc=exc)
         return jsonify({"ok": False, "error": "소싱 완료 표시 중 오류가 발생했습니다."}), 500
+
+
+@bp.post("/orders/bulk/tracking/preview")
+def orders_tracking_preview():
+    if not _check_auth():
+        return jsonify(ok=False, error="로그인이 필요합니다."), 401
+    svc = _get_order_sync_service()
+    if not svc or not svc.can_sync:
+        return jsonify(ok=False, error="마켓에 연결된 계정에서 송장을 등록하세요."), 403
+    data = request.get_json(silent=True)
+    items = data.get("items") if isinstance(data, dict) else None
+    if not isinstance(items, list) or not 1 <= len(items) <= 200:
+        return jsonify(ok=False, error="주문을 1~200건 선택하세요."), 400
+    from .orders.tracking_preview import preview
+    try:
+        return jsonify(ok=True, items=preview(items, svc.sheets._visible_rows(svc.viewer)))
+    except ValueError as exc:
+        return jsonify(ok=False, error=str(exc)), 400
+    except Exception:
+        return jsonify(ok=False, error="주문을 확인하지 못했어요. 잠시 후 다시 시도하세요."), 503
 
 
 @bp.post("/orders/bulk/tracking")
@@ -9907,7 +9984,7 @@ def orders_bulk_status():
                         "order_id": order_id,
                         "marketplace": marketplace,
                         "ok": False,
-                        "error": f"허용되지 않은 상태 전이입니다: {current_status} → {next_status}",
+                        "error": _order_transition_error(current_status, next_status),
                         "allowed": sorted(allowed_next),
                     }
                 )
@@ -10923,6 +11000,7 @@ def _mobile_orders(kpi: dict) -> tuple:
         # 템플릿은 dict(.get)로 읽는다 — UnifiedOrder 그대로 넘기면 주문이 1건만 있어도 500이었다(Z7에서 발견).
         for o in (svc.list_orders(limit=10) or [])[:10]:
             d = o.to_dict()
+            d["store_name"] = (o.raw or {}).get("store_name") if can_sync and isinstance(getattr(o, "raw", None), dict) else ""
             d["product_name"] = next((it.get("title") for it in d.get("items") or [] if it.get("title")), "")
             orders.append(d)
     except Exception as exc:
@@ -10952,7 +11030,12 @@ def mobile_home():
     if pane == "orders":
         with _pb("m_orders"):
             kpi, orders, can_sync = _mobile_orders(kpi)
-    return render_template("mobile_home.html", recent=recent, kpi=kpi, orders=orders, can_sync=can_sync)
+    context = {}
+    if pane == "orders":
+        from .orders.courier_catalog import get_courier_catalog
+        context = _order_labels(can_sync)
+        context["courier_catalog"] = get_courier_catalog(include_dynamic=False) if can_sync and orders else []
+    return render_template("mobile_home.html", recent=recent, kpi=kpi, orders=orders, can_sync=can_sync, **context)
 
 
 @bp.get("/billing")
@@ -15174,7 +15257,23 @@ def sourcing_monitor():
     for it in items:
         extra = _parse_history_extra(it)
         mon = extra.get("monitor") or {}
+        # 기존 판매중지 경로와 같은 기준으로 마켓별 마지막 등록만 표시한다.
+        uploads = {u["market"]: u for u in extra.get("uploaded") or []
+                   if isinstance(u, dict) and isinstance(u.get("market"), str)}
+        targets = []
+        for market, record in uploads.items():
+            base, _, account = market.partition(":")
+            if base not in ("coupang", "smartstore"):
+                continue
+            number = (record.get("channel_product_no") if base == "smartstore" else None) or record.get("product_id")
+            if not str(number or "").strip().isdigit():
+                continue
+            store = {"gogane": "고가네", "woojoo": "우주대행", "chezgoga": "셰고가",
+                     "gocosmos": "고코스모스"}.get(account or record.get("account") or "", "")
+            label = "쿠팡" if base == "coupang" else "스마트스토어"
+            targets.append({"market": market, "label": f"{label} {store} · {number}", "target": _stop_target(record)})
         rows.append({
+            "targets": targets,
             "id": it.get("id"),
             "title": it.get("title") or extra.get("title_ko") or extra.get("title") or "(제목 없음)",
             "url": it.get("url") or "",
@@ -15215,7 +15314,7 @@ def sourcing_monitor_check():
             continue
         mon = _check_source_change(item)
         _persist_monitor_result(item_id, sid, item, mon)
-        results.append({"id": item_id, "ok": True, **mon})
+        results.append({"id": item_id, "ok": True, **mon, "checked_kst": _kst_filter(mon.get("checked_at"))})
     return jsonify({"ok": True, "results": results})
 
 

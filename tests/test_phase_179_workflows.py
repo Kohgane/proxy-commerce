@@ -80,4 +80,16 @@ def test_order_status_transition_rejects_invalid_path(client):
     assert resp.status_code == 400
     data = resp.get_json()
     assert data["ok"] is False
-    assert "허용되지 않은 상태 전이" in data["error"]
+    assert "신규접수" in data["error"] and "배송완료" in data["error"]
+    assert "변경할 수 없습니다" in data["error"]
+    assert set(data["allowed"]) == {"paid", "canceled"}
+
+    with patch("src.seller_console.views._get_order_sync_service", return_value=svc):
+        bulk = client.post("/seller/orders/bulk/status", json={
+            "items": [{"order_id": "CP-001", "marketplace": "coupang"}],
+            "next_status": "delivered",
+        }).get_json()
+    assert not bulk["ok"] and bulk["failed_count"] == 1 and bulk["success_count"] == 0
+    assert bulk["results"][0]["error"] == data["error"]
+    assert bulk["results"][0]["allowed"] == data["allowed"]
+    svc.update_status.assert_not_called()

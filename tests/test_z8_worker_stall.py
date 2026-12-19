@@ -359,7 +359,7 @@ def test_cron_returns_202_fast_and_409_while_running(monkeypatch):
     from src.pricing.cron import cron_bp
     from src.utils import bg_job
     bg_job.reset()
-    monkeypatch.delenv("CRON_SECRET", raising=False)
+    monkeypatch.setenv("CRON_SECRET", "test")
     app = Flask(__name__)
     app.register_blueprint(cron_bp)
     gate = threading.Event()
@@ -367,12 +367,12 @@ def test_cron_returns_202_fast_and_409_while_running(monkeypatch):
     monkeypatch.setattr("src.pricing.cron._send_summary_notification", lambda r: None)
     c = app.test_client()
     t0 = time.monotonic()
-    r1 = c.post("/cron/reprice")
+    r1 = c.post("/cron/reprice", headers={"X-Cron-Secret": "test"})
     assert r1.status_code == 202 and time.monotonic() - t0 < 1.0
-    r2 = c.post("/cron/reprice")
+    r2 = c.post("/cron/reprice", headers={"X-Cron-Secret": "test"})
     assert r2.status_code == 409 and r2.get_json()["error"] == "진행 중"
     gate.set()
     st = bg_job.join("reprice")
     assert st["state"] == "done" and st["elapsed_ms"] is not None
-    assert c.post("/cron/reprice").status_code == 202                 # 끝나면 다시 받는다
+    assert c.post("/cron/reprice", headers={"X-Cron-Secret": "test"}).status_code == 202                 # 끝나면 다시 받는다
     bg_job.join("reprice")

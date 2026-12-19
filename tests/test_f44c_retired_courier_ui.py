@@ -26,6 +26,8 @@ JS = ROOT / "src" / "seller_console" / "static" / "orders.js"
 
 def _chrome_opts():
     hits = glob.glob("/opt/pw-browsers/chromium-*/chrome-linux*/chrome")
+    if not hits and Path("C:/Program Files/Google/Chrome/Application/chrome.exe").exists():
+        return {"channel": "chrome"}
     return {"executable_path": hits[0]} if hits else {}
 
 

@@ -15,7 +15,14 @@ const TYPEAHEAD_DEBOUNCE_MS = 180;
 const BLUR_CLOSE_DELAY_MS = 120;
 const MODAL_FOCUS_DELAY_MS = 120;
 const TYPEAHEAD_LIMIT = 10;
-setInterval(refreshOrders, POLL_INTERVAL);
+if (document.querySelector(".od-page")) {
+  setInterval(() => {
+    if (!document.querySelector(".modal.show, dialog[open], .order-row-chk:checked")) refreshOrders();
+  }, POLL_INTERVAL);
+}
+const orderLabels = JSON.parse(document.getElementById("order-labels")?.textContent || "{}");
+const orderStatusName = value => orderLabels.status?.[value] || "상태 확인 필요";
+const orderMarketName = value => orderLabels.market?.[value] || "기타 마켓";
 const typeaheadState = {
   activeIndex: -1,
   suggestions: [],
@@ -68,7 +75,8 @@ function renderCourierSuggestions() {
     //   숨기면 「내 택배사가 왜 없지」가 되고, 그건 사유가 사라진 것이다.
     //   고를 수 있게 두면 등록이 마켓에서 거부된다 — 여기서 말해 주는 편이 빠르다.
     const cs = courier.coupang_status || {};
-    const retired = cs.found === true && cs.selectable === false;
+    const missingNaver = document.getElementById("tm-marketplace")?.value === "smartstore" && !courier.naver_code;
+    const retired = missingNaver || (cs.found === true && cs.selectable === false);
 
     const option = document.createElement("button");
     option.type = "button";
@@ -88,7 +96,7 @@ function renderCourierSuggestions() {
       nameEl.textContent = courier.name;
       const why = document.createElement("small");
       why.className = "d-block";
-      why.textContent = cs.reason || "합병/폐업 — 쿠팡 미지원";
+      why.textContent = missingNaver ? "스마트스토어 발송 코드 미확인" : cs.reason || "합병/폐업 — 쿠팡 미지원";
       option.appendChild(nameEl);
       option.appendChild(why);
     } else {
@@ -132,6 +140,7 @@ function getSelectedOrders() {
     orderId: checkbox.dataset.orderId || checkbox.value || "",
     marketplace: checkbox.dataset.marketplace || "",
     status: checkbox.dataset.status || "",
+    store: checkbox.dataset.store || "",
   }));
 }
 
@@ -175,7 +184,7 @@ function updateBulkActionState() {
     bulkShipButton.disabled = !allowedStatuses.includes("shipped");
     bulkShipButton.title = allowedStatuses.includes("shipped")
       ? ""
-      : "선택한 주문에 배송중(shipped)으로 가능한 공통 상태 전이가 없습니다.";
+      : "선택한 주문을 모두 배송중으로 변경할 수는 없어요.";
   }
   if (bulkStatusButton) {
     bulkStatusButton.disabled = allowedStatuses.length === 0;
@@ -189,7 +198,7 @@ function updateBulkActionState() {
     } else if (!allowedStatuses.length) {
       hintEl.textContent = "선택한 주문들의 현재 상태가 달라 공통으로 가능한 일괄 상태 변경이 없습니다.";
     } else {
-      hintEl.textContent = `공통 상태 변경 가능: ${allowedStatuses.join(", ")}`;
+      hintEl.textContent = `공통 상태 변경 가능: ${allowedStatuses.map(orderStatusName).join(", ")}`;
     }
   }
 
@@ -211,6 +220,7 @@ function selectCourierSuggestion(index) {
   //   마우스는 막히고 키보드는 통과한다 — 한 경로를 빠뜨리면 그리로 샌다.
   const cs = selected.coupang_status || {};
   if (cs.found === true && cs.selectable === false) return;
+  if (document.getElementById("tm-marketplace")?.value === "smartstore" && !selected.naver_code) return;
   input.value = trackingCourierCode(selected) || selected.name;
   closeCourierSuggestions();
   trackingInput?.focus();
@@ -461,7 +471,9 @@ function openBulkTrackingModal() {
   if (!rowsEl || !summaryEl || !courierInput) return;
 
   resetModalFeedback("bulkTrackingModalFeedback");
-  summaryEl.textContent = `${selectedOrders.length}건의 주문에 공통 택배사를 적용합니다. 운송장 번호는 주문별로 입력하세요.`;
+  summaryEl.textContent = selectedOrders.length + "건 선택 · 송장을 붙여넣거나 직접 입력한 뒤 전송 내용을 확인하세요.";
+  document.getElementById("btm-paste").value = "";
+  resetTrackingPreview();
   courierInput.value = "";
   rowsEl.replaceChildren();
   selectedOrders.forEach((order) => {
@@ -470,7 +482,7 @@ function openBulkTrackingModal() {
 
     const label = document.createElement("span");
     label.className = "input-group-text";
-    label.textContent = `${order.marketplace}/${order.orderId}`;
+    label.textContent = [orderMarketName(order.marketplace), order.store, order.orderId].filter(Boolean).join(" · ");
 
     const input = document.createElement("input");
     input.type = "text";
@@ -486,7 +498,7 @@ function openBulkTrackingModal() {
 
   const modal = new bootstrap.Modal(document.getElementById("bulkTrackingModal"));
   modal.show();
-  setTimeout(() => document.querySelector(".bulk-tracking-no")?.focus(), MODAL_FOCUS_DELAY_MS);
+  setTimeout(() => document.getElementById("btm-paste")?.focus(), MODAL_FOCUS_DELAY_MS);
 }
 
 /** 운송장 저장 */
@@ -556,63 +568,85 @@ async function saveTracking() {
   }
 }
 
-async function saveBulkTracking(confirmed = false) {
-  const courier = document.getElementById("btm-courier")?.value.trim() || "";
+function trackingItems(orders, pasted, common, inputs) {
+  const byId = new Map();
+  if (!orders.length) throw new Error("주문을 먼저 선택하세요.");
+  for (const order of orders) {
+    if (byId.has(order.orderId)) throw new Error("주문번호가 겹쳐요. 마켓별로 나눠 선택하세요.");
+    byId.set(order.orderId, order);
+  }
+  const lines = pasted.trim() ? pasted.split(/\r?\n/).filter(line => line.trim()).map(line =>
+    line.split(line.includes("\t") ? "\t" : ",").map(value => value.trim())
+  ) : inputs.map(input => [input.dataset.orderId, common, input.value.trim()]);
+  if (lines[0]?.[0] === "주문번호") lines.shift();
+  const items = lines.map((values, index) => {
+    const [order_id, courier, tracking_no] = values;
+    if (values.length !== 3 || !order_id || !courier || !tracking_no)
+      throw new Error((index + 1) + "행의 주문번호, 택배사, 운송장 번호를 확인하세요.");
+    const order = byId.get(order_id);
+    if (!order) throw new Error(order_id + " 주문이 선택되지 않았거나 중복됐어요.");
+    byId.delete(order_id);
+    return {order_id, marketplace: order.marketplace, courier, tracking_no};
+  });
+  if (byId.size) throw new Error("송장 누락 · " + [...byId.keys()].join(", "));
+  return items;
+}
+
+let trackingPreview = null;
+function resetTrackingPreview() {
+  trackingPreview = null;
+  document.getElementById("bulkTrackingPreview").replaceChildren();
+  document.getElementById("bulkTrackingSaveButton").textContent = "검증 및 미리보기";
   resetModalFeedback("bulkTrackingModalFeedback");
-  if (!courier) {
-    const message = formatOperatorGuidance("공통 택배사가 비어 있습니다.", "택배사를 입력한 뒤 다시 저장하세요.");
-    setModalFeedback("bulkTrackingModalFeedback", "warning", message);
-    showToast(message, "warning");
-    return;
-  }
+}
+document.getElementById("bulkTrackingModal")?.addEventListener("input", resetTrackingPreview);
 
-  const inputs = Array.from(document.querySelectorAll(".bulk-tracking-no"));
-  if (!inputs.length) {
-    const message = formatOperatorGuidance("선택된 주문이 없습니다.", "주문을 다시 선택한 뒤 재시도하세요.");
-    setModalFeedback("bulkTrackingModalFeedback", "warning", message);
-    showToast(message, "warning");
-    return;
-  }
-
-  if (new Set(inputs.map(input => input.dataset.marketplace)).size > 1) {
-    setModalFeedback("bulkTrackingModalFeedback", "warning", "택배사 코드가 다를 수 있어요. 마켓별로 나눠 선택하세요.");
-    return;
-  }
-  const items = inputs.map((input) => ({
-    order_id: input.dataset.orderId || "",
-    marketplace: input.dataset.marketplace || "",
-    courier,
-    tracking_no: input.value.trim(),
-  }));
-  const invalidRows = items.filter((item) => !item.order_id || !item.marketplace);
-  if (invalidRows.length) {
-    const message = formatOperatorGuidance("선택 주문 정보가 올바르지 않습니다.", "주문 목록을 새로고침한 뒤 다시 시도하세요.");
-    setModalFeedback("bulkTrackingModalFeedback", "danger", message);
-    showToast(message, "danger");
-    return;
-  }
-  const missing = items.filter((item) => !item.tracking_no);
-  if (missing.length) {
-    const message = formatOperatorGuidance(`운송장 번호가 비어 있는 주문이 ${missing.length}건 있습니다.`, "누락된 번호를 입력한 뒤 다시 저장하세요.");
-    setModalFeedback("bulkTrackingModalFeedback", "warning", message);
-    showToast(message, "warning");
-    return;
-  }
-  if (!confirmed) {
-    openBulkActionConfirm({
-      title: "선택 주문 일괄 운송장 등록",
-      summary: `대상 ${items.length}건에 공통 택배사와 운송장 번호를 저장합니다.`,
-      impact: "저장 후 각 주문의 배송 정보가 즉시 갱신됩니다. 잘못 입력하면 운영 혼선이 생길 수 있습니다.",
-      confirmText: "운송장 저장 실행",
-      onConfirm: () => saveBulkTracking(true),
-    });
-    return;
-  }
-
+async function saveBulkTracking() {
   const saveButton = document.getElementById("bulkTrackingSaveButton");
-  if (window.setButtonLoading) {
-    window.setButtonLoading(saveButton, true, "저장 중…");
+  if (saveButton.disabled) return;
+  const readItems = () => trackingItems(getSelectedOrders(), document.getElementById("btm-paste").value,
+    document.getElementById("btm-courier").value.trim(), [...document.querySelectorAll(".bulk-tracking-no")]);
+  let snapshot;
+  try {
+    snapshot = JSON.stringify({items: readItems()});
+  } catch (error) {
+    resetTrackingPreview();
+    setModalFeedback("bulkTrackingModalFeedback", "warning", error.message);
+    return;
   }
+  if (trackingPreview?.snapshot !== snapshot) {
+    resetTrackingPreview();
+    saveButton.disabled = true;
+    try {
+      const response = await fetch("/seller/orders/bulk/tracking/preview", {
+        method: "POST", headers: {"Content-Type": "application/json"}, body: snapshot
+      });
+      const data = await response.json();
+      if (JSON.stringify({items: readItems()}) !== snapshot) return;
+      if (!response.ok || data.ok !== true || !data.items?.length) {
+        setModalFeedback("bulkTrackingModalFeedback", "warning", data.error || "입력값을 확인하세요.");
+        return;
+      }
+      const preview = document.getElementById("bulkTrackingPreview");
+      for (const item of data.items) {
+        const line = document.createElement("div");
+        line.textContent = [orderMarketName(item.marketplace), item.store, item.order_id, item.courier,
+                            item.tracking_no].filter(Boolean).join(" · ");
+        preview.appendChild(line);
+      }
+      preview.scrollIntoView({block: "nearest"});
+      trackingPreview = {snapshot, items: data.items};
+      saveButton.textContent = "마켓에 송장 " + data.items.length + "건 전송";
+    } catch {
+      setModalFeedback("bulkTrackingModalFeedback", "warning", "미리보기를 불러오지 못했어요. 입력을 확인하고 다시 시도하세요.");
+    } finally {
+      saveButton.disabled = false;
+    }
+    return;
+  }
+  const items = trackingPreview.items;
+  resetTrackingPreview();
+  saveButton.disabled = true;
 
   try {
     const resp = await fetch("/seller/orders/bulk/tracking", {
@@ -662,14 +696,17 @@ async function saveBulkTracking(confirmed = false) {
     setModalFeedback("bulkTrackingModalFeedback", "danger", message);
     showToast(message, "danger");
   } finally {
-    if (window.setButtonLoading) {
-      window.setButtonLoading(saveButton, false);
-    }
+    saveButton.disabled = false;
   }
 }
 
 /** 토스트 알림 헬퍼 */
 function showToast(message, type = "success") {
+  const notice = document.getElementById("mobileOrderNotice");
+  if (notice) {
+    notice.textContent = message;
+    return;
+  }
   if (window.showGlobalToast) {
     window.showGlobalToast(message, type, { toastId: "toast", bodyId: "toast-msg" });
     return;
@@ -688,6 +725,7 @@ function getFilterState() {
   const params = new URLSearchParams(window.location.search);
   return {
     marketplace: params.getAll("marketplace"),
+    store: params.get("store") || "",
     status: params.get("status") || "",
     search: params.get("search") || "",
     date_from: params.get("date_from") || "",
@@ -698,6 +736,7 @@ function getFilterState() {
 function setFilterState(state) {
   const params = new URLSearchParams();
   (state.marketplace || []).forEach((mp) => params.append("marketplace", mp));
+  if (state.store) params.set("store", state.store);
   if (state.status) params.set("status", state.status);
   if (state.search) params.set("search", state.search);
   if (state.date_from) params.set("date_from", state.date_from);
@@ -718,7 +757,7 @@ function openStatusPrompt(marketplace, orderId, currentStatus) {
   const options = STATUS_TRANSITIONS[currentStatus] || [];
   if (!options.length) {
     showToast(
-      formatOperatorGuidance(`현재 상태(${currentStatus})에서는 가능한 다음 상태가 없습니다.`, "주문 상태를 다시 확인하고 다른 주문을 선택하세요."),
+      formatOperatorGuidance(`현재 상태(${orderStatusName(currentStatus)})에서는 가능한 다음 상태가 없습니다.`, "주문 상태를 다시 확인하고 다른 주문을 선택하세요."),
       "warning",
     );
     return;
@@ -731,9 +770,9 @@ function openStatusPrompt(marketplace, orderId, currentStatus) {
   document.getElementById("sm-order-id").value = orderId;
   resetModalFeedback("statusModalFeedback");
   resetOrderRowFeedback(marketplace, orderId);
-  statusSelect.innerHTML = options.map((status) => `<option value="${status}">${status}</option>`).join("");
+  statusSelect.innerHTML = options.map((status) => `<option value="${status}">${orderStatusName(status)}</option>`).join("");
   reasonInput.value = "";
-  helpEl.textContent = `현재 상태: ${currentStatus} · 가능 값: ${options.join(", ")}`;
+  helpEl.textContent = `현재 상태: ${orderStatusName(currentStatus)} · 가능 값: ${options.map(orderStatusName).join(", ")}`;
   const modal = new bootstrap.Modal(document.getElementById("statusModal"));
   modal.show();
   setTimeout(() => statusSelect.focus(), MODAL_FOCUS_DELAY_MS);
@@ -760,12 +799,12 @@ async function updateOrderStatus(marketplace, orderId, nextStatus, reason = "") 
       marketplace,
       orderId,
       simulated ? "warning" : "success",
-      simulated ? `상태 저장 완료 · ${nextStatus} (고가브릿지에만 저장 · 마켓 미반영)` : `상태 저장 완료 · ${nextStatus}`,
+      simulated ? `상태 저장 완료 · ${orderStatusName(nextStatus)} (고가브릿지에만 저장 · 마켓 미반영)` : `상태 저장 완료 · ${orderStatusName(nextStatus)}`,
     );
     showToast(
       simulated
-        ? `상태 저장 완료(${nextStatus}) · 고가브릿지에만 저장 · 마켓 미반영`
-        : `상태가 ${nextStatus}(으)로 변경되었습니다.`,
+        ? `상태 저장 완료(${orderStatusName(nextStatus)}) · 고가브릿지에만 저장 · 마켓 미반영`
+        : `상태가 ${orderStatusName(nextStatus)}(으)로 변경되었습니다.`,
       simulated ? "warning" : "success",
     );
     setTimeout(refreshOrders, REFRESH_DELAY_MS);
@@ -828,10 +867,10 @@ function openBulkStatusModal() {
   if (!select || !reason || !helpEl || !summaryEl) return;
 
   resetModalFeedback("bulkStatusModalFeedback");
-  select.innerHTML = allowedStatuses.map((status) => `<option value="${status}">${status}</option>`).join("");
+  select.innerHTML = allowedStatuses.map((status) => `<option value="${status}">${orderStatusName(status)}</option>`).join("");
   reason.value = "";
   summaryEl.textContent = `${selectedOrders.length}건 선택 · 공통으로 가능한 상태만 표시합니다.`;
-  helpEl.textContent = `가능 값: ${allowedStatuses.join(", ")}`;
+  helpEl.textContent = `가능 값: ${allowedStatuses.map(orderStatusName).join(", ")}`;
 
   const modal = new bootstrap.Modal(document.getElementById("bulkStatusModal"));
   modal.show();
@@ -848,7 +887,7 @@ async function runBulkStatusChange(nextStatus, reason = "", confirmed = false) {
   if (!confirmed) {
     openBulkActionConfirm({
       title: "선택 주문 일괄 상태 변경",
-      summary: `대상 ${selectedOrders.length}건을 ${nextStatus}(으)로 변경합니다.`,
+      summary: `대상 ${selectedOrders.length}건을 ${orderStatusName(nextStatus)}(으)로 변경합니다.`,
       impact: "고가브릿지에만 저장됩니다. 실제 발송·취소는 마켓에서 처리하세요. 동기화하면 마켓 상태로 바뀔 수 있습니다.",
       confirmText: "내 기록에 저장",
       onConfirm: () => runBulkStatusChange(nextStatus, reason, true),
@@ -873,7 +912,7 @@ async function runBulkStatusChange(nextStatus, reason = "", confirmed = false) {
     });
     const data = await parseJsonSafe(resp, "일괄 상태 변경");
     if (!resp.ok) {
-      const message = formatOperatorGuidance(data.error || "일괄 상태 변경에 실패했습니다.", "잠시 후 다시 시도하거나 diagnostics에서 주문 라우트 상태를 확인하세요.");
+      const message = formatOperatorGuidance(data.error || "일괄 상태 변경에 실패했습니다.", "주문 목록을 새로고침한 뒤 다시 시도하세요.");
       setModalFeedback("bulkStatusModalFeedback", "danger", message);
       showToast(message, "danger");
       return false;
@@ -892,7 +931,7 @@ async function runBulkStatusChange(nextStatus, reason = "", confirmed = false) {
         return;
       }
       const action = Array.isArray(item.allowed) && item.allowed.length
-        ? `허용 상태(${item.allowed.join(", ")}) 중 하나를 선택한 뒤 다시 시도하세요.`
+        ? `허용 상태(${item.allowed.map(orderStatusName).join(", ")}) 중 하나를 선택한 뒤 다시 시도하세요.`
         : "현재 주문 상태와 마켓 권한을 확인한 뒤 다시 시도하세요.";
       setOrderRowFeedback(item.marketplace, item.order_id, "danger", formatOperatorGuidance(item.error || "상태 변경 실패", action));
     });
@@ -1015,3 +1054,70 @@ function editOrderCost(button) {
   };
   dialog.showModal();
 }
+
+
+function initMobileTracking() {
+  const sheet = document.getElementById("mobileTracking");
+  if (!sheet) return;
+  const form = sheet.querySelector("form");
+  const choices = form.elements.courier;
+  const submit = form.querySelector("[type=submit]");
+  const notice = form.querySelector("[role=status]");
+  let current;
+  for (const button of document.querySelectorAll("[data-mobile-track]")) {
+    button.addEventListener("click", () => {
+      if (submit.disabled) return;
+      current = button;
+      form.reset();
+      sheet.querySelector("#mobileTrackingOrder").textContent = button.dataset.label;
+      notice.textContent = "";
+      choices.replaceChildren(new Option("택배사를 선택하세요", ""));
+      const market = button.dataset.mobileTrack;
+      COURIER_CATALOG.forEach(row => {
+        const code = market === "smartstore" ? row.naver_code :
+          market === "coupang" ? row.coupang_code : row.name;
+        const disabled = !code || (market === "coupang" && !row.coupang_status?.selectable);
+        const option = new Option(row.name + (disabled ? " · 발송 코드 미지원" : ""), code || "");
+        option.disabled = disabled;
+        choices.add(option);
+      });
+      sheet.showModal();
+    });
+  }
+  sheet.addEventListener("cancel", event => { if (submit.disabled) event.preventDefault(); });
+  form.addEventListener("submit", async event => {
+    event.preventDefault();
+    const tracking_no = form.elements.tracking_no.value.trim();
+    if (submit.disabled || !current || !tracking_no || !choices.value) return;
+    submit.disabled = true;
+    const close = form.querySelector("[type=button]");
+    close.disabled = true;
+    notice.textContent = "마켓에서 등록 결과를 확인하고 있어요.";
+    try {
+      const response = await fetch(current.dataset.endpoint, {
+        method: "POST", headers: {"Content-Type": "application/json"},
+        body: JSON.stringify({courier: choices.value, tracking_no})
+      });
+      const result = await response.json();
+      if (!response.ok || result.ok !== true) {
+        notice.textContent = result.error || "송장 등록을 확인하지 못했어요. 마켓에서 확인해 주세요.";
+        return;
+      }
+      current.disabled = true;
+      current.textContent = "마켓 송장 등록 완료";
+      sheet.close();
+      if (result.local_ok === true) {
+        showToast("송장을 등록했어요.");
+        setTimeout(refreshOrders, REFRESH_DELAY_MS);
+      } else {
+        showToast("마켓에 등록됐지만 주문 기록을 저장하지 못했어요. 다시 보내지 말고 동기화하세요.", "warning");
+      }
+    } catch {
+      notice.textContent = "응답을 받지 못했어요. 다시 보내기 전에 마켓에서 확인하세요.";
+    } finally {
+      submit.disabled = false;
+      close.disabled = false;
+    }
+  });
+}
+initMobileTracking();

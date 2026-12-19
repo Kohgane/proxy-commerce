@@ -124,7 +124,7 @@ def test_an_exception_is_a_failure_with_a_reason(svc):
 def test_a_bool_returning_adapter_still_works(svc):
     """★ 어댑터마다 반환이 다르다(쿠팡만 dict) — **관용 수용, 발신은 한 모양.**"""
     svc.adapters["smartstore"] = _Adapter(True)
-    assert svc.update_tracking("O", "smartstore", "한진택배", "1")["ok"] is True
+    assert svc.update_tracking("O", "smartstore", "HANJIN", "1")["ok"] is True
     svc.adapters["shopify"] = _Adapter(False)
     assert svc.update_tracking("O", "shopify", "x", "1")["ok"] is False
 
@@ -189,12 +189,14 @@ def test_the_value_is_not_quietly_rewritten(svc):
     assert adapter.calls[0][1] == "cjgls"
 
 
-def test_other_markets_are_not_gated_because_we_lack_their_tables(svc):
-    """★★ 쿠팡만 막는다 — **모르는 채로 막는 것도 발명**이다(F44 전까지)."""
+@pytest.mark.parametrize("courier", ["한진택배", "UNKNOWN", ""])
+def test_smartstore_requires_known_naver_code(svc, courier):
     adapter = _Adapter(True)
     svc.adapters["smartstore"] = adapter
-    assert svc.update_tracking("O", "smartstore", "한진택배", "1")["ok"] is True
-    assert adapter.calls, "쿠팡 아닌 마켓까지 막았다"
+    result = svc.update_tracking("O", "smartstore", courier, "1")
+    assert not result["ok"] and "택배사" in result["error"] and not adapter.calls
+    assert svc.update_tracking("O", "smartstore", "HANJIN", "1")["ok"] is True
+    assert len(adapter.calls) == 1
 
 
 def test_the_gate_is_one_function_for_every_path(svc):

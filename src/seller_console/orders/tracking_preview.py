@@ -1,0 +1,62 @@
+"""마켓 호출 없이 선택한 주문과 송장 자료를 대조한다."""
+import re
+
+from .accounts import LABELS, saved_account, store_labels
+from .courier_catalog import get_courier_catalog
+from .sync_service import courier_code_hold
+
+
+def _courier_codes(market):
+    field = "naver_code" if market == "smartstore" else "coupang_code"
+    codes = {}
+    for row in get_courier_catalog(include_dynamic=False):
+        code = row.get(field)
+        if code:
+            for name in (row["name"], code, *row.get("aliases", [])):
+                codes.setdefault(name.casefold(), set()).add(code)
+    return codes
+
+
+def preview(items, rows):
+    """한 건이라도 모호하면 전체 전송을 보류한다. 번호는 문자열로 유지한다."""
+    orders = {(row.get("marketplace"), row.get("order_id")): row for row in rows}
+    seen, numbers, result, stores, codes = set(), set(), [], {}, {}
+    for index, item in enumerate(items, 1):
+        if not isinstance(item, dict):
+            raise ValueError(f"{index}행의 주문 정보를 확인하세요.")
+        market, oid, courier, number = (str(item.get(k) or "").strip() for k in
+                                        ("marketplace", "order_id", "courier", "tracking_no"))
+        row = orders.get((market, oid))
+        if not row or not oid:
+            raise ValueError(f"{index}행 주문을 찾을 수 없어요. 다시 동기화하세요.")
+        if oid in seen:
+            raise ValueError(f"{oid} 주문번호가 중복됐어요. 마켓별로 나눠 선택하세요.")
+        seen.add(oid)
+        if market not in (*LABELS, "shopify"):
+            raise ValueError(f"{oid} 주문은 마켓 판매자센터에서 송장을 등록하세요.")
+        if row.get("tracking_no") or row.get("status") not in ("paid", "preparing"):
+            raise ValueError(f"{oid} 주문은 미발송 상태가 아니에요. 주문 상태를 확인하세요.")
+        if market == "coupang" and row.get("status") != "preparing":
+            raise ValueError(f"{oid} 주문은 쿠팡에서 상품 준비 중으로 변경한 뒤 동기화하세요.")
+        if not courier or not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9-]*", number):
+            raise ValueError(f"{oid} 택배사와 운송장 번호를 확인하세요. 엑셀의 번호 열은 텍스트로 복사하세요.")
+        store = ""
+        if market in LABELS:
+            if market not in stores:
+                stores[market] = store_labels(market)
+                codes[market] = _courier_codes(market)
+            key = saved_account(row)
+            store = stores[market].get(key) if isinstance(key, str) and not row.get("user_id") else ""
+            if not store:
+                raise ValueError(f"{oid} 가게를 확인하지 못했어요. 다시 동기화하세요.")
+            matches = codes[market].get(courier.casefold(), set())
+            if len(matches) == 1:
+                courier = next(iter(matches))
+            reason = courier_code_hold(market, courier, number)
+            if reason:
+                raise ValueError(f"{oid} · {reason}")
+        if (courier, number) in numbers:
+            raise ValueError(f"{oid} 운송장이 중복됐어요. 묶음배송은 마켓에서 확인하세요.")
+        numbers.add((courier, number))
+        result.append(dict(order_id=oid, marketplace=market, store=store, courier=courier, tracking_no=number))
+    return result

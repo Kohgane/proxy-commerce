@@ -47,7 +47,7 @@
     <tbody>
     {% for item in items %}
     <tr {% if item.rolled_back == 'True' %}class="table-secondary"{% endif %}>
-      <td class="small">{{ item.applied_at[:19] if item.applied_at else '-' }}</td>
+      <td class="small">{{ item.applied_at|kst if item.applied_at else '-' }}</td>
       <td><code>{{ item.sku }}</code></td>
       <td>{{ "{:,}".format(item.old_price_krw | int) }}원</td>
       <td class="fw-bold">{{ "{:,}".format(item.new_price_krw | int) }}원</td>

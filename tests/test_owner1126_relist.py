@@ -231,6 +231,8 @@ def test_admin_page_summary_csv_and_view_only_gocosmos(admin, state, monkeypatch
     _seed()
     SR.build("chezgoga", up=FakeUp(_products(), {"SALE": 400, "WAIT": 1, "OUTOFSTOCK": 2, "SUSPENSION": 15}), size_of=_size)
     h = admin.get("/seller/admin/smartstore-relist?store=chezgoga", headers={"Accept": "text/html"}).get_data(as_text=True)
+    assert h.count("btn-primary rl-btn") <= 1 and "price_confirm.js" in h
+    assert '<section class="rl-card" data-role="rl-actions"><details><summary>' in h
     assert "켤 " in h and "건 / 뺄 " in h and "빈자리 597칸" in h and 'data-role="rl-go"' in h and "한 번 더 누르면" in h
     assert "도검(허가 필요) 1" in h and "판매중지 15" in h and "표시만" in h and 'data-role="rl-csv"' in h
     r = admin.get("/seller/admin/smartstore-relist?store=chezgoga&csv=1")
