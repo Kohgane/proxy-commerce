@@ -88,3 +88,33 @@ def test_search_all_time(client):
     assert "오래된 가방" not in client.get(BASE).text
     html = client.get(BASE + "?days=7&q=가방").text
     assert "오래된 가방" in html and "1년" in html and "전체 기간" in html
+
+
+PREVIEW = (TPL / "collect_preview.html").read_text(encoding="utf-8")
+
+
+def test_edits_must_save_before_upload_and_notify_parent(client):
+    iid = seed("수정 전")
+    html = client.get("/seller/collect/preview/" + iid).text
+    upload = html.split("async function runUpload(", 1)[1].split("function _markRegistered", 1)[0]
+    guard = upload.index("previewDirty() && !(await saveEdits())")
+    assert guard < upload.index("return;", guard) < upload.index("kgpUploadJob")
+    assert "data.result?.succeeded > 0 || data.result?.queued > 0" in upload
+    assert "kgp: 'item-updated', id: _ITEM_ID" in upload
+    assert client.post(f"/seller/collect/preview/{iid}/save", json={"title": "수정 후"}).json["ok"]
+    assert "수정 후" in client.get(BASE + "?fmt=rows&ids=" + iid).text
+
+
+def test_dirty_drawer_guards_close_and_navigation():
+    assert "preview-dirty" in PREVIEW and "beforeunload" in PREVIEW
+    assert "e.source !== frame.contentWindow" in HISTORY
+    assert all(label in HISTORY for label in ("저장하고 닫기", "저장 안 함", "계속 편집"))
+    assert "!(await editor.saveEdits())) return" in HISTORY
+    assert "savedProduct = snapshot" in PREVIEW and "if (previewDirty())" in PREVIEW
+
+
+def test_desktop_edit_actions_and_adjacent_items():
+    assert "이전 상품" in HISTORY and "다음 상품" in HISTORY
+    assert "closeItemDrawer(link.dataset)" in HISTORY
+    css = Path("src/static/app.css").read_text(encoding="utf-8")
+    assert "position: sticky" in css.split(".kgp-editor-page .kgp-action-bar {")[1].split("}")[0]

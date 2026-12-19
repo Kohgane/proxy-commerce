@@ -2171,8 +2171,12 @@ async function kgpCpNameLoad(llm, regenerate) {
     const r = await fetch(`/seller/collect/preview/${_ITEM_ID}/coupang-name?` + q.toString());
     const d = await r.json();
     if (!r.ok || !d.ok) { kgpCpNameRender({ warnings: [d.error || '쿠팡 상품명을 만들지 못했어요'] }); return; }
-    if (!regenerate && _EXTRA.coupang_name) { kgpCpNameRender({ warnings: d.check_warnings, brand_pos: d.brand_pos }); return; }
-    kgpCpNameRender(d);
+    if (!regenerate && el.dataset.source === 'manual' && el.value !== _EXTRA.coupang_name) return;
+    const clean = !previewDirty();
+    if (!regenerate && _EXTRA.coupang_name) kgpCpNameRender({ warnings: d.check_warnings, brand_pos: d.brand_pos });
+    else kgpCpNameRender(d);
+    if (!regenerate && clean) savedProduct = JSON.stringify(buildProductData());
+    notifyPreviewDirty();
   } catch (e) { kgpCpNameRender({ warnings: ['연결이 끊겨 쿠팡 상품명을 만들지 못했어요'] }); }
 }
 document.addEventListener('DOMContentLoaded', () => {
@@ -2273,29 +2277,62 @@ document.getElementById('btnAddAllKw')?.addEventListener('click', () => {
 });
 renderKeywordChips(_kwSuggestions);
 
-// ── 저장 ──
+// 저장 직후에도 새로 입력한 값이 남을 수 있으므로 전송한 시점의 값과 비교한다.
+let savedProduct = null;
+let reportedDirty = false;
+function previewDirty() {
+  return savedProduct !== null && JSON.stringify(buildProductData()) !== savedProduct;
+}
+function notifyPreviewDirty() {
+  const dirty = previewDirty();
+  if (dirty === reportedDirty) return;
+  reportedDirty = dirty;
+  if (parent !== window) parent.postMessage({kgp: 'preview-dirty', id: _ITEM_ID, dirty}, location.origin);
+}
+function trackPreviewEdits() {
+  savedProduct = JSON.stringify(buildProductData());
+  let timer;
+  for (const event of ['input', 'change', 'click', 'drop']) {
+    document.addEventListener(event, () => {
+      clearTimeout(timer);
+      timer = setTimeout(notifyPreviewDirty, 80);
+    });
+  }
+  if (parent === window) window.addEventListener('beforeunload', event => {
+    if (!previewDirty()) return;
+    event.preventDefault();
+    event.returnValue = '';
+  });
+}
+
 async function saveEdits() {
   const btn = document.getElementById('btnSaveEdits');
+  if (btn.disabled) return false;
   const data = buildProductData();
-  if (!data.title) { pcToast('제목을 입력하세요.', 'warning'); return; }
-  btn.disabled = true; btn.textContent = '⏳ 저장 중...';
+  if (!data.title) { pcToast('제목을 입력하세요.', 'warning'); return false; }
+  const snapshot = JSON.stringify(data);
+  const original = btn.innerHTML;
+  btn.disabled = true; btn.textContent = '저장 중…';
   try {
     const resp = await fetch(`/seller/collect/preview/${_ITEM_ID}/save`, {
-      method: 'POST',
-      headers: {'Content-Type': 'application/json'},
-      body: JSON.stringify(data),
+      method: 'POST', headers: {'Content-Type': 'application/json'}, body: snapshot,
     });
     const out = await resp.json();
-    if (!out.ok) { pcToast(kgpFriendlyError(out), 'error'); }
-    else {
-      pcToast('변경사항을 저장했습니다.' + (out.notice ? ' · ' + out.notice : ''), 'success');   // Y11-D: 「빈 블록 n개 무시」
-      // v39 C: 편집 드로어(iframe)에서 저장 시 부모 목록에 알려 닫을 때 새로고침.
-      try { if (window.parent && window.parent !== window) window.parent.postMessage({ kgp: 'preview-saved' }, '*'); } catch (e) {}
+    if (!resp.ok || !out.ok) { pcToast(kgpFriendlyError(out), 'error'); return false; }
+    savedProduct = snapshot;
+    notifyPreviewDirty();
+    if (parent !== window) parent.postMessage({kgp: 'preview-saved', id: _ITEM_ID}, location.origin);
+    if (previewDirty()) {
+      pcToast('저장하는 동안 바꾼 내용이 있어요. 다시 저장해 주세요.', 'warning');
+      return false;
     }
+    pcToast('변경사항을 저장했습니다.' + (out.notice ? ' · ' + out.notice : ''), 'success');
+    return true;
   } catch (err) {
     pcToast(kgpFriendlyError(err), 'error');
+    return false;
   } finally {
-    btn.disabled = false; btn.textContent = '변경사항 저장';
+    btn.disabled = false; btn.innerHTML = original;
   }
 }
 
@@ -2400,7 +2437,7 @@ async function runPrevalidate() {
   }
   const btn = document.getElementById('btnPrevalidate');
   btn.disabled = true;
-  btn.textContent = '⏳ 검증 중...';
+  btn.textContent = '검증 중…';
   const pollNo = ++_pvPollNo;
   const done = () => { btn.disabled = false; btn.textContent = '사전검증 →'; };
 
@@ -2760,6 +2797,10 @@ async function runUpload(confirmWarn, registrationChecks) {
   if (_validatedMarkets.length === 0) return;
   const targetMarginPct = parseInt(document.getElementById('uploadMarginPct').value) || parseInt(document.getElementById('uploadMarginPct').dataset.default) || 25;
 
+  if (previewDirty() && !(await saveEdits())) {
+    goToStep('stepSelect');
+    return;
+  }
   goToStep('stepUploading');
 
   try {
@@ -2795,6 +2836,9 @@ async function runUpload(confirmWarn, registrationChecks) {
         return runUpload(true);
       }
       return;
+    }
+    if (data?.ok && (data.result?.succeeded > 0 || data.result?.queued > 0) && parent !== window) {
+      parent.postMessage({kgp: 'item-updated', id: _ITEM_ID, title: upBody.product.title}, location.origin);
     }
     renderUploadResults(data);
     goToStep('stepResult');
@@ -3028,7 +3072,7 @@ function _kgpSignalReady() {
 document.addEventListener('DOMContentLoaded', function () {
   try { initEditor(); }
   catch (e) { console.error('[편집기] 초기화 오류(정적 편집폼은 유지):', e); }
-  _kgpSignalReady();
+  try { trackPreviewEdits(); } finally { _kgpSignalReady(); }
 });
 // load 시점에도 한 번 더(초기화 전 스크립트 예외로 DOMContentLoaded 콜백이 통째로 날아간 경우 대비).
 window.addEventListener('load', _kgpSignalReady);

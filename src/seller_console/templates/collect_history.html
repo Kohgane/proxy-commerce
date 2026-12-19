@@ -563,6 +563,8 @@
   <div class="kgp-drawer-grip" aria-hidden="true"></div>
   <div class="kgp-drawer-head">
     <span class="kgp-drawer-title" id="kgpDrawerTitle">상품 편집</span>
+    <button type="button" class="btn btn-ghost btn-sm" id="chPrevious" onclick="moveItemDrawer(-1)" disabled>이전 상품</button>
+    <button type="button" class="btn btn-ghost btn-sm" id="chNext" onclick="moveItemDrawer(1)" disabled>다음 상품</button>
     <a id="kgpDrawerOrigin" href="javascript:void(0)" target="_blank" rel="noopener noreferrer" class="btn btn-ghost btn-sm"><span>원본 보기 </span><i class="bi bi-box-arrow-up-right"></i></a>
     <button type="button" class="kgp-drawer-x" onclick="closeItemDrawer()" aria-label="닫기"><i class="bi bi-x-lg"></i></button>
   </div>
@@ -582,10 +584,30 @@
     </div>
   </div>
 </aside>
+<dialog id="chUnsaved" aria-labelledby="chUnsavedTitle">
+  <form method="dialog">
+    <h5 id="chUnsavedTitle">저장하지 않은 변경사항이 있어요.</h5>
+    <div class="d-flex flex-wrap gap-2 mt-3">
+      <button class="btn btn-primary" value="save">저장하고 닫기</button>
+      <button class="btn btn-ghost" value="discard">저장 안 함</button>
+      <button class="btn btn-ghost" value="cancel" autofocus>계속 편집</button>
+    </div>
+  </form>
+</dialog>
 
 <script>
 // v39 C: 편집 드로어 — 목록 클릭을 라우트 이동/새 창에서 인페이지 오버레이로 교체.
-let _kgpDrawerDirty = false;   // iframe에서 저장 발생 시 닫을 때 목록 새로고침
+let _kgpDrawerDirty = false;
+let _drawerClosing = false;
+function adjacentItem(step) {
+  const rows = Array.from(document.querySelectorAll('#chRows tr[data-item-id]'));
+  const index = rows.findIndex(row => row.dataset.itemId === _kgpDrawerId);
+  return index < 0 ? null : rows[index + step]?.querySelector('.kgp-open-drawer');
+}
+function moveItemDrawer(step) {
+  const link = adjacentItem(step);
+  if (link) closeItemDrawer(link.dataset);
+}
 let _kgpDrawerId = '';         // 현재 드로어 항목(재시도용)
 let _kgpDrawerReady = false;   // iframe이 preview-ready 신호를 보냈는가
 let _kgpDrawerWatch = null;    // 백지 감시 타이머
@@ -605,6 +627,9 @@ function _kgpDrawerLoadFrame(id) {
 }
 function openItemDrawer(id, title, url) {
   _kgpDrawerId = id;
+  _kgpDrawerDirty = false;
+  document.getElementById('chPrevious').disabled = !adjacentItem(-1);
+  document.getElementById('chNext').disabled = !adjacentItem(1);
   document.getElementById('kgpDrawerTitle').textContent = title || '상품 편집';
   const orig = document.getElementById('kgpDrawerOrigin');
   if (url) { orig.href = url; orig.style.display = ''; } else { orig.style.display = 'none'; }
@@ -621,13 +646,40 @@ function showDrawerFail() {     // 렌더 신호가 제때 안 오면 백지 대
   const fail = document.getElementById('kgpDrawerFail');
   if (fail) fail.hidden = false;
 }
-function closeItemDrawer() {
+async function closeItemDrawer(next) {
+  if (!_kgpDrawerId || _drawerClosing) return;
+  const editor = document.getElementById('kgpDrawerFrame').contentWindow;
+  let unsaved = _kgpDrawerDirty;
+  try { if (editor.previewDirty) unsaved = editor.previewDirty(); }
+  catch (_) { /* 차단된 프레임은 마지막 수신 상태를 쓴다. */ }
+  if (unsaved) {
+    const dialog = document.getElementById('chUnsaved');
+    _drawerClosing = true;
+    try {
+      const choice = await new Promise(resolve => {
+        dialog.returnValue = 'cancel';
+        dialog.addEventListener('close', () => resolve(dialog.returnValue), {once: true});
+        dialog.showModal();
+      });
+      if (choice === 'save') {
+        if (!editor.saveEdits || !(await editor.saveEdits())) return;
+        refreshCollectRows([_kgpDrawerId]).catch(() => pcToast('목록을 새로고침해 주세요.', 'warning'));
+      } else if (choice !== 'discard') return;
+    } finally { _drawerClosing = false; }
+  }
+  _kgpDrawerDirty = false;
+  _kgpDrawerId = '';
+  if (next) { openItemDrawer(next.id, next.title, next.url); return; }
+  const rows = document.getElementById('chRows');
+  if (rows && !rows.rows.length) location.reload();
   document.getElementById('kgpDrawer').classList.remove('show');
   document.getElementById('kgpDrawerBackdrop').classList.remove('show');
   document.body.classList.remove('kgp-drawer-open');
   if (_kgpDrawerWatch) { clearTimeout(_kgpDrawerWatch); _kgpDrawerWatch = null; }
-  if (_kgpDrawerDirty) { _kgpDrawerDirty = false; window.location.reload(); }   // 저장 반영
-  setTimeout(() => { const fr = document.getElementById('kgpDrawerFrame'); if (fr) fr.src = 'about:blank'; }, 300);
+  setTimeout(() => {
+    const fr = document.getElementById('kgpDrawerFrame');
+    if (fr && !_kgpDrawerId) fr.src = 'about:blank';
+  }, 300);
 }
 // 위임 클릭: .kgp-open-drawer (썸네일/제목/편집 버튼)
 // v55 STEP4: 인스턴트 내비 스왑마다 재바인딩되어 중복(→클릭 이중발화) 되던 것을 kgpInitOnce로 1회만 바인딩
@@ -675,17 +727,13 @@ if (_chOnce('hover_warm')) (function () {
 // ESC로 닫기 + iframe 저장 알림 수신(저장 시 목록 새로고침 플래그)
 if (_chOnce('keydown')) document.addEventListener('keydown', function (e) { if (e.key === 'Escape') closeItemDrawer(); });
 if (_chOnce('message')) window.addEventListener('message', function (e) {
-  if (e.data && e.data.kgp === 'preview-saved') _kgpDrawerDirty = true;
-  // Y1: 재수집이 끝나면 드로어 헤더·그 행 제목을 **새 값으로**(닫을 때 목록도 다시 읽는다).
-  if (e.data && e.data.kgp === 'item-updated' && e.origin === location.origin) {
-    _kgpDrawerDirty = true;
-    if (e.data.title) {
-      document.getElementById('kgpDrawerTitle').textContent = e.data.title;
-      document.querySelectorAll('.kgp-open-drawer[data-id="' + CSS.escape(String(e.data.id || '')) + '"]').forEach(function (el) {
-        el.setAttribute('data-title', e.data.title);
-        if (el.tagName === 'A' && !el.querySelector('img')) el.textContent = e.data.title;
-      });
-    }
+  const frame = document.getElementById('kgpDrawerFrame');
+  if (!frame || e.origin !== location.origin || e.source !== frame.contentWindow || !e.data) return;
+  if (e.data.id && String(e.data.id) !== _kgpDrawerId) return;
+  if (e.data.kgp === 'preview-dirty') _kgpDrawerDirty = !!e.data.dirty;
+  if (e.data.kgp === 'preview-saved' || e.data.kgp === 'item-updated') {
+    if (e.data.title) document.getElementById('kgpDrawerTitle').textContent = e.data.title;
+    refreshCollectRows([_kgpDrawerId]).catch(() => pcToast('목록을 새로고침해 주세요.', 'warning'));
   }
   if (e.data && e.data.kgp === 'drawer-close') closeItemDrawer();   // v39 F: 수집 실패 빈 상태 '수집 이력으로'
   if (e.data && e.data.kgp === 'preview-ready') {                    // 렌더 성공 신호 → 백지 감시 해제
@@ -991,7 +1039,7 @@ async function refreshCollectRows(ids) {
     }
     adjustCollectCount(-removed);
   }
-  if (!body.rows.length) location.reload();
+  if (!body.rows.length && !_kgpDrawerId) location.reload();
 }
 
 function openBulkStatusModal() {
