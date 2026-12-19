@@ -12,7 +12,7 @@
   {% else %}
     동기화한 주문의 상태만 보여드려요. 반품·환불·교환 처리는 주문이 들어온 마켓에서 진행하세요.
   {% endif %}
-  <a href="/seller/orders">주문 관리로 이동</a>
+  <a class="btn btn-ghost" href="/seller/orders">주문 관리로 이동</a>
 </div>
 {% if orders is none %}
   <div class="pc-status pc-status-warning" role="alert">
@@ -35,7 +35,7 @@
         <tr>
           <td class="cardcell-title">
             <span class="pc-badge pc-badge-muted">{{ market_labels.get(order.marketplace, order.marketplace) }}</span>
-            <a href="{{ url_for('seller_console.orders', marketplace=order.marketplace, search=order.order_id) }}">{{ order.order_id }}</a>
+            <a class="btn btn-ghost" href="{{ url_for('seller_console.orders', marketplace=order.marketplace, search=order.order_id) }}">{{ order.order_id }}</a>
           </td>
           <td data-label="주문 시각">{{ order.placed_at|kst or "미확인" }}</td>
           <td data-label="상품">
