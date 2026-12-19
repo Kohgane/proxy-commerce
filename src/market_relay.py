@@ -140,6 +140,27 @@ def _api_relay_key() -> str:
     return (os.getenv("MARKET_API_RELAY_KEY") or os.getenv("MARKET_RELAY_TOKEN") or "").strip()
 
 
+_NAVER_HOST = "api.commerce.naver.com"
+
+
+def _naver_endpoint():
+    """공통 릴레이가 없는 서비스 전용. 공통 키와 전용 주소를 섞지 않는다."""
+    if api_relay_enabled():
+        return None
+    url = (os.getenv("NAVER_API_RELAY_URL") or "").strip()
+    key = (os.getenv("NAVER_API_RELAY_KEY") or "").strip()
+    if not url and not key:
+        return None
+    try:
+        parts = urlparse(url)
+        if (key and parts.scheme == "https" and parts.hostname and not parts.username
+                and not parts.password and not parts.fragment and parts.port in (None, 443)):
+            return url, key
+    except ValueError:
+        pass
+    raise RelayRequired("네이버 전용 릴레이의 HTTPS 주소와 인증 키를 확인해 주세요.")
+
+
 def ip_gated(market: str) -> bool:
     """이 마켓이 **IP 화이트리스트 게이트**라 릴레이를 타야 하는가.
 
@@ -152,23 +173,25 @@ def ip_gated(market: str) -> bool:
 _RELAY_IP_CACHE = {"ip": None}
 
 
-def relay_outbound_ip() -> str:
+def relay_outbound_ip(market: str = "") -> str:
     """릴레이가 마켓에 대고 나가는 **고정 IP**. 하드코딩하지 않고 릴레이 설정에서 파생한다.
 
     ★ 지뢰(오너 2026-09-02): 게이트 마켓 안내에 **Render 아웃바운드 IP를 적으면 안 된다.**
       Render는 공유 대역이고 값이 바뀐다 — 오너가 그 IP를 마켓 허용 목록에 등록하고 며칠 뒤
       다시 막히는 재발 경로다. 게이트 마켓의 실제 발신자는 릴레이 서버 하나뿐이다.
 
-    파생 순서: `MARKET_RELAY_IP`(명시) → 릴레이 URL 호스트가 IP 리터럴이면 그 값 → DNS 해석.
+    네이버 전용 경로는 전용 주소에서만 IP를 구한다. 공통 경로의 파생 순서: `MARKET_RELAY_IP`(명시) → 릴레이 URL 호스트가 IP 리터럴이면 그 값 → DNS 해석.
     셋 다 안 되면 **빈 문자열**을 돌려주고 화면이 "릴레이 IP 미확인"이라고 말한다(추측 금지).
     """
+    endpoint = _naver_endpoint() if market in _NAVER_MARKETS else None
     explicit = (os.getenv("MARKET_RELAY_IP") or "").strip()
-    if explicit:
+    if explicit and not endpoint:
         return explicit
-    if _RELAY_IP_CACHE["ip"] is not None:
-        return _RELAY_IP_CACHE["ip"]
+    cache_key = urlparse(endpoint[0]).hostname if endpoint else "ip"
+    if _RELAY_IP_CACHE.get(cache_key) is not None:
+        return _RELAY_IP_CACHE[cache_key]
     host = ""
-    for u in (api_relay_url(), (os.getenv("MARKET_RELAY_URL") or "").strip()):
+    for u in (endpoint[0] if endpoint else api_relay_url(), (os.getenv("MARKET_RELAY_URL") or "").strip()):
         if u:
             host = (urlparse(u).hostname or "").strip()
             if host:
@@ -185,7 +208,8 @@ def relay_outbound_ip() -> str:
                 ip = socket.gethostbyname(host)
             except Exception:
                 ip = ""
-    _RELAY_IP_CACHE["ip"] = ip
+    if ip:
+        _RELAY_IP_CACHE[cache_key] = ip
     return ip
 
 
@@ -239,9 +263,12 @@ def _api_relay_send(method, url, headers, json_body, data, timeout):
         "headers": hdrs,
         "body_b64": base64.b64encode(_body_bytes(json_body, data)).decode("ascii"),
     }
+    endpoint = _naver_endpoint() if urlparse(url).hostname == _NAVER_HOST else None
+    relay_url, relay_key = endpoint or (api_relay_url(), _api_relay_key())
     try:
         r = requests.post(
-            api_relay_url(),
+            relay_url,
+            **({"allow_redirects": False} if endpoint else {}),
             json=payload,
             # v87-S8: **릴레이 봉투 헤더에만** UA·Accept를 명시한다(마켓 원 요청 헤더는 payload 안에
             #   무가공 유지 — 서명 불변). requests 기본 UA(`python-requests/x.y.z`)는 Bluehost의
@@ -249,7 +276,7 @@ def _api_relay_send(method, url, headers, json_body, data, timeout):
             #   바꾸면 406이 사라지고 스크립트까지 도달). 이 프로젝트엔 같은 선례가 있다 —
             #   WooCommerce 406도 원인이 UA/Accept 누락이었다.
             headers={
-                "X-KGP-Relay-Key": _api_relay_key(),
+                "X-KGP-Relay-Key": relay_key,
                 "Content-Type": "application/json",
                 "User-Agent": _RELAY_USER_AGENT,
                 "Accept": "application/json",
@@ -257,6 +284,8 @@ def _api_relay_send(method, url, headers, json_body, data, timeout):
             timeout=timeout,
         )
     except requests.exceptions.RequestException as exc:
+        if endpoint:
+            raise RelayError("네이버 전용 릴레이 연결 실패") from None
         raise RelayError(f"릴레이 오류: 릴레이에 닿지 못했습니다 ({exc})") from exc
     if r.status_code == 413:
         raise RelayTooLarge(f"릴레이 오류: 릴레이가 HTTP 413(몸통 너무 큼 · 봉투 {len(payload['body_b64']):,}B)")
@@ -267,6 +296,8 @@ def _api_relay_send(method, url, headers, json_body, data, timeout):
     except ValueError as exc:
         raise RelayError("릴레이 오류: 릴레이 응답이 JSON이 아닙니다") from exc
     if out.get("error"):
+        if endpoint:
+            raise RelayError("네이버 전용 릴레이가 요청을 거절했습니다.")
         raise RelayError(f"릴레이 오류: {out.get('error')}")
     if "status" not in out:
         raise RelayError("릴레이 오류: 응답에 status가 없습니다")
@@ -334,30 +365,43 @@ def route_for(market: str, url: str = "") -> dict:
     """
     m = (market or "").strip().lower()
     via = "direct"
-    if api_relay_enabled() and (m in _IP_GATED_MARKETS
-                                or (urlparse(url).hostname or "").lower() in _API_RELAY_ALLOWED_HOSTS):
+    target = urlparse(url)
+    host_name = target.hostname
+    naver = m in _NAVER_MARKETS or host_name == _NAVER_HOST
+    endpoint = _naver_endpoint() if naver else None
+    if endpoint:
+        if url and (target.scheme != "https" or target.netloc.lower() != _NAVER_HOST):
+            raise RelayRequired("네이버 커머스 API 주소를 확인해 주세요.")
+        via = "relay"
+    elif api_relay_enabled() and (m in _IP_GATED_MARKETS
+                                or host_name in _API_RELAY_ALLOWED_HOSTS):
         via = "relay"
     elif relay_enabled(m):
         via = "legacy_relay"                  # _send의 구 경로와 같은 판정
     host = ""
     if via == "relay":
-        host = urlparse(api_relay_url()).hostname or ""
+        host = urlparse(endpoint[0] if endpoint else api_relay_url()).hostname or ""
     elif via == "legacy_relay":
         host = urlparse(os.getenv("MARKET_RELAY_URL", "")).hostname or ""
     ip = ""
     if via != "direct":
         try:
-            ip = relay_outbound_ip()
+            ip = relay_outbound_ip("smartstore" if endpoint else m)
         except Exception:
             ip = ""
     return {"via": via, "host": host, "ip": ip}
 
 
 def route_text(market: str, url: str = "") -> str:
-    r = route_for(market, url)
+    try:
+        r = route_for(market, url)
+    except RelayRequired as exc:
+        return str(exc)
     if r["via"] == "direct":
         return "직결(릴레이 미설정 — MARKET_API_RELAY_URL 없음)"
     name = "MARKET_API_RELAY_URL" if r["via"] == "relay" else "MARKET_RELAY_URL"
+    if r["via"] == "relay" and not api_relay_enabled():
+        name = "NAVER_API_RELAY_URL"
     return f"릴레이 경유({name} · {r['host'] or '호스트 미상'} → 나가는 IP {r['ip'] or '미확인'})"
 
 
@@ -396,7 +440,7 @@ def relay_request(method, url, *, headers=None, json=None, data=None, params=Non
         except Exception:
             _dep = False
         if _dep:
-            raise RelayRequired("네이버 호출은 릴레이 경유로 고정 — MARKET_API_RELAY_URL이 없어 보내지 않았습니다"
+            raise RelayRequired("네이버 호출은 릴레이 경유로 고정 — MARKET_API_RELAY_URL 또는 NAVER_API_RELAY_URL 설정이 없어 보내지 않았습니다"
                                 "(서버 직결 IP는 유동이라 커머스API 허용 IP에 넣을 수 없음)")
 
     _plan = relay_wait_plan()

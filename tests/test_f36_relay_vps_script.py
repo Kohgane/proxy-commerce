@@ -199,14 +199,21 @@ def test_it_points_the_app_by_env_not_by_code(src):
 
 def test_it_parses_as_bash():
     """★ 오너가 붙여 넣는 물건이다 — 문법이 깨져 있으면 그 자리에서 끝난다."""
-    r = subprocess.run(["bash", "-n", str(SCRIPT)], capture_output=True, text=True)
+    r = subprocess.run(["bash", "-n"], input=SCRIPT.read_bytes(), capture_output=True)
     assert r.returncode == 0, r.stderr
 
 
 def test_it_is_strict_and_executable(src):
     assert src.startswith("#!/usr/bin/env bash")
     assert "set -euo pipefail" in src
-    assert stat.S_IMODE(SCRIPT.stat().st_mode) & stat.S_IXUSR, "실행 비트가 없다"
+    import os
+    if os.name == "nt":  # NTFS stat에는 Git의 실행 비트가 없다.
+        entry = subprocess.check_output(
+            ["git", "ls-files", "--stage", "--", SCRIPT.name], cwd=SCRIPT.parent
+        )
+        assert entry.startswith(b"100755 "), "Git 실행 비트가 없다"
+    else:
+        assert stat.S_IMODE(SCRIPT.stat().st_mode) & stat.S_IXUSR, "실행 비트가 없다"
 
 
 def test_it_refuses_to_run_as_a_normal_user(src):

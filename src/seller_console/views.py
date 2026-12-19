@@ -10863,12 +10863,15 @@ def _allowlist_ips() -> dict:
     """
     from src import market_relay as mr
 
-    relay_ip = mr.relay_outbound_ip()
     render_ips = _server_outbound_ips()
     render_complete = bool((os.getenv("SERVER_OUTBOUND_IP") or "").strip())
     out = {}
     for market in ("coupang", "smartstore", "elevenst", "woocommerce", "shopify"):
         if mr.ip_gated(market):
+            try:
+                relay_ip = mr.relay_outbound_ip(market)
+            except mr.RelayRequired:
+                relay_ip = ""
             out[market] = {
                 "ips": [relay_ip] if relay_ip else [],
                 "source": "relay",
