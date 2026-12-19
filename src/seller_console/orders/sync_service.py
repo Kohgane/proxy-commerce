@@ -160,6 +160,20 @@ class OrderSyncService:
                 orders = adapter.fetch_orders_unified(since=since)
                 if marketplace in ("smartstore", "coupang"):
                     return {"status": "fail", "error": "주문 계정이 확인되지 않아 저장하지 않았습니다."}
+                if marketplace in ("shopify", "woocommerce"):
+                    from .models import UnifiedOrder
+                    from decimal import InvalidOperation
+                    valid = []
+                    for order in orders:
+                        try:
+                            valid.append(UnifiedOrder.from_store(marketplace, order))
+                        except (ValueError, KeyError, TypeError, AttributeError, InvalidOperation):
+                            continue
+                    saved = self.sheets.bulk_upsert(valid) if valid else 0
+                    if saved != len(orders):
+                        return {"fetched": len(orders), "upserted": saved, "status": "fail",
+                                "error": f"주문 {len(orders) - saved}건의 번호·원화 금액·저장 상태를 확인하세요."}
+                    return {"fetched": len(orders), "upserted": saved, "status": "ok"}
                 return {"fetched": len(orders), "upserted": self.sheets.bulk_upsert(orders), "status": "ok"}
             if len({key for _, key, _ in accounts}) != len(accounts):
                 return {"status": "fail", "error": "두 스토어의 연결 계정이 같습니다. 계정 설정을 확인하세요."}
@@ -304,6 +318,10 @@ class OrderSyncService:
             adapter = matches[0]
             if marketplace == "smartstore" and (row.get("status") not in ("paid", "preparing") or row.get("tracking_no")):
                 return {**result, "error": "결제 완료 또는 상품 준비 중인 미발송 주문만 가능합니다."}
+        if marketplace == "shopify":
+            row = self.sheets.find_row(order_id, marketplace, viewer=getattr(self, "viewer", None))
+            if row and (row.get("status") not in ("paid", "preparing") or row.get("tracking_no")):
+                return {**result, "error": "결제 완료 또는 상품 준비 중인 미발송 주문만 가능합니다."}
         if isinstance(getattr(adapter, "tracking_hold", None), str):
             return {**result, "market_supported": False, "error": adapter.tracking_hold}
         if adapter is None or not hasattr(adapter, "update_tracking"):
@@ -343,7 +361,8 @@ class OrderSyncService:
         # update_tracking은 상태도 배송중으로 바꾼다. 승인 전에는 주문 원장을 바꾸지 않는다.
         if result["ok"]:
             try:
-                result["local_ok"] = bool(self.sheets.update_tracking(order_id, marketplace, courier, tracking_no))
+                result["local_ok"] = bool(self.sheets.update_tracking(
+                    order_id, marketplace, courier, tracking_no, **({"expected": row} if row else {})))
             except Exception:
                 logger.exception("마켓 송장 승인 후 주문 저장 실패")
             if not result["local_ok"]:

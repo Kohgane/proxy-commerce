@@ -50,7 +50,7 @@ class _Sheets:
     def find_row(self, order_id, marketplace, viewer=None):
         return {"items_json": '[{"order_account":"test"}]', "status": "preparing"}
 
-    def update_tracking(self, order_id, marketplace, courier, tracking_no):
+    def update_tracking(self, order_id, marketplace, courier, tracking_no, *, expected=None):
         self.calls.append((order_id, marketplace, courier, tracking_no))
         return True
 

@@ -18,7 +18,7 @@ from datetime import datetime, timedelta, timezone
 from decimal import Decimal, InvalidOperation
 from typing import Dict, List, Optional
 
-from .models import LOCAL_ORDER_FIELDS, SYNC_HOLDS, OrderLineItem, OrderStatus, UnifiedOrder
+from .models import local_fields_for, SYNC_HOLDS, OrderLineItem, OrderStatus, UnifiedOrder
 
 logger = logging.getLogger(__name__)
 
@@ -42,6 +42,8 @@ class _InMemoryOrders:
     """PG 미설정(개발/테스트) 전용 인메모리 주문 저장소 — orders_pg와 동일 행-dict API."""
 
     def __init__(self):
+        from threading import RLock
+        self._lock = RLock()
         self.rows: list[dict] = []   # ORDERS_HEADERS 키 dict
 
     def _find(self, order_id, marketplace):
@@ -51,52 +53,60 @@ class _InMemoryOrders:
         return None
 
     def upsert_rows(self, rows: list) -> int:
-        n = 0
-        for r in rows or []:
-            ex = self._find(r.get("order_id"), r.get("marketplace"))
-            if ex is not None:
-                if (ex.get("user_id") or "") != (r.get("user_id") or ""):
-                    continue
-                if ex.get("status") in SYNC_HOLDS and ex["status"] != r.get("_release_hold"):
-                    continue
-                owner = ex.get("user_id")
-                local = {k: ex[k] for k in LOCAL_ORDER_FIELDS if ex.get(k) not in (None, "")}
-                ex.update({k: v for k, v in r.items() if k != "_release_hold"})
-                ex.update(local)
-                if owner:                       # Z7: 소유(user_id)는 처음 정해진 그대로 — PG와 같다
-                    ex["user_id"] = owner
-            else:
-                self.rows.append(dict(r))
-            n += 1
-        return n
+        with self._lock:
+            n = 0
+            for r in rows or []:
+                ex = self._find(r.get("order_id"), r.get("marketplace"))
+                if ex is not None:
+                    if (ex.get("user_id") or "") != (r.get("user_id") or ""):
+                        continue
+                    if ex.get("status") in SYNC_HOLDS and ex["status"] != r.get("_release_hold"):
+                        continue
+                    owner = ex.get("user_id")
+                    local = {k: ex[k] for k in local_fields_for(r.get("marketplace")) if ex.get(k) not in (None, "")}
+                    ex.update({k: v for k, v in r.items() if k != "_release_hold"})
+                    ex.update(local)
+                    if owner:                       # Z7: 소유(user_id)는 처음 정해진 그대로 — PG와 같다
+                        ex["user_id"] = owner
+                else:
+                    self.rows.append(dict(r))
+                n += 1
+            return n
 
     def mark_sync_hold(self, row, status):
-        current = self._find(row["order_id"], row["marketplace"])
-        if not current or current.get("user_id") or current.get("items_json") != row.get("items_json"):
-            return False
-        current["status"] = status
-        return True
+        with self._lock:
+            current = self._find(row["order_id"], row["marketplace"])
+            if not current or current.get("user_id") or current.get("items_json") != row.get("items_json"):
+                return False
+            current["status"] = status
+            return True
 
     def all_row_dicts(self) -> list:
-        return [dict(r) for r in self.rows]
+        with self._lock:
+            return [dict(r) for r in self.rows]
 
-    def update_tracking(self, order_id, marketplace, courier, tracking_no, shipped_status) -> bool:
-        r = self._find(order_id, marketplace)
-        if r is None or r.get("status") in SYNC_HOLDS:
-            return False
-        r.update({"courier": courier, "tracking_no": tracking_no, "status": shipped_status})
-        return True
+    def update_tracking(self, order_id, marketplace, courier, tracking_no, shipped_status, *, expected=None) -> bool:
+        with self._lock:
+            r = self._find(order_id, marketplace)
+            if r is None or r.get("status") in SYNC_HOLDS:
+                return False
+            if expected is not None and any(r.get(k) != expected.get(k) for k in (
+                    "status", "user_id", "items_json", "tracking_no")):
+                return False
+            r.update({"courier": courier, "tracking_no": tracking_no, "status": shipped_status})
+            return True
 
     def update_status(self, order_id, marketplace, status, note, last_synced_at) -> bool:
-        r = self._find(order_id, marketplace)
-        if r is None or r.get("status") in SYNC_HOLDS:
-            return False
-        r["status"] = status
-        if note:
-            prev = str(r.get("notes", "") or "")
-            r["notes"] = (f"{prev} | {note}" if prev.strip() else note)[-2000:]
-        r["last_synced_at"] = last_synced_at
-        return True
+        with self._lock:
+            r = self._find(order_id, marketplace)
+            if r is None or r.get("status") in SYNC_HOLDS:
+                return False
+            r["status"] = status
+            if note:
+                prev = str(r.get("notes", "") or "")
+                r["notes"] = (f"{prev} | {note}" if prev.strip() else note)[-2000:]
+            r["last_synced_at"] = last_synced_at
+            return True
 
     def update_cost(self, order_id, marketplace, landed_cost_krw, source_url, owner) -> bool:
         r = self._find(order_id, marketplace)
@@ -285,11 +295,12 @@ class OrderSheetsAdapter:
         marketplace: str,
         courier: str,
         tracking_no: str,
+        *, expected=None,
     ) -> bool:
         """운송장 번호 갱신. 성공 시 True."""
-        ok = _order_backend().update_tracking(order_id, marketplace, courier, tracking_no, OrderStatus.SHIPPED.value)
+        ok = _order_backend().update_tracking(order_id, marketplace, courier, tracking_no, OrderStatus.SHIPPED.value, expected=expected)
         if not ok:
-            logger.warning("update_tracking: 주문 찾을 수 없음 (%s, %s)", order_id, marketplace)
+            logger.warning("update_tracking: 주문 없음 또는 전송 중 주문 변경 (%s, %s)", order_id, marketplace)
         return ok
 
     def update_status(

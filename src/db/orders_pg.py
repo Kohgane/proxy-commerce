@@ -9,7 +9,7 @@ from __future__ import annotations
 import logging
 
 from . import pg
-from src.seller_console.orders.models import LOCAL_ORDER_FIELDS, SYNC_HOLDS
+from src.seller_console.orders.models import local_fields_for, SYNC_HOLDS
 
 logger = logging.getLogger(__name__)
 
@@ -39,8 +39,9 @@ def upsert_rows(rows: list) -> int:
     with pg.tx() as cur:
         for r in rows or []:
             vals = [str(r.get(c, "") if r.get(c) is not None else "") for c in _INSERT_COLS]
+            local = local_fields_for(r.get("marketplace"))
             set_clause = ", ".join(
-                f"{c}=COALESCE(NULLIF(orders.{c}, ''), EXCLUDED.{c})" if c in LOCAL_ORDER_FIELDS
+                f"{c}=COALESCE(NULLIF(orders.{c}, ''), EXCLUDED.{c})" if c in local
                 else f"{c}=EXCLUDED.{c}"
                 for c in _COLS if c not in ("order_id", "marketplace"))
             cur.execute(
@@ -71,12 +72,17 @@ def mark_sync_hold(row: dict, status: str) -> bool:
         return cur.fetchone() is not None
 
 
-def update_tracking(order_id: str, marketplace: str, courier: str, tracking_no: str, shipped_status: str) -> bool:
+def update_tracking(order_id: str, marketplace: str, courier: str, tracking_no: str, shipped_status: str, *, expected=None) -> bool:
+    guard = ""
+    args = [courier, tracking_no, shipped_status, order_id, marketplace, list(SYNC_HOLDS)]
+    if expected is not None:
+        guard = (" AND status IS NOT DISTINCT FROM %s AND user_id IS NOT DISTINCT FROM %s"
+                 " AND items_json IS NOT DISTINCT FROM %s AND tracking_no IS NOT DISTINCT FROM %s")
+        args.extend(expected.get(k) for k in ("status", "user_id", "items_json", "tracking_no"))
     with pg.tx() as cur:
         cur.execute(
             "UPDATE orders SET courier=%s, tracking_no=%s, status=%s WHERE order_id=%s AND marketplace=%s AND deleted_at IS NULL "
-            "AND status <> ALL(%s) RETURNING id",
-            (courier, tracking_no, shipped_status, order_id, marketplace, list(SYNC_HOLDS)))
+            "AND status <> ALL(%s)" + guard + " RETURNING id", args)
         return cur.fetchone() is not None
 
 
