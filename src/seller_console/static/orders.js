@@ -68,7 +68,8 @@ function renderCourierSuggestions() {
     //   숨기면 「내 택배사가 왜 없지」가 되고, 그건 사유가 사라진 것이다.
     //   고를 수 있게 두면 등록이 마켓에서 거부된다 — 여기서 말해 주는 편이 빠르다.
     const cs = courier.coupang_status || {};
-    const retired = cs.found === true && cs.selectable === false;
+    const missingNaver = document.getElementById("tm-marketplace")?.value === "smartstore" && !courier.naver_code;
+    const retired = missingNaver || (cs.found === true && cs.selectable === false);
 
     const option = document.createElement("button");
     option.type = "button";
@@ -88,7 +89,7 @@ function renderCourierSuggestions() {
       nameEl.textContent = courier.name;
       const why = document.createElement("small");
       why.className = "d-block";
-      why.textContent = cs.reason || "합병/폐업 — 쿠팡 미지원";
+      why.textContent = missingNaver ? "스마트스토어 발송 코드 미확인" : cs.reason || "합병/폐업 — 쿠팡 미지원";
       option.appendChild(nameEl);
       option.appendChild(why);
     } else {
@@ -211,6 +212,7 @@ function selectCourierSuggestion(index) {
   //   마우스는 막히고 키보드는 통과한다 — 한 경로를 빠뜨리면 그리로 샌다.
   const cs = selected.coupang_status || {};
   if (cs.found === true && cs.selectable === false) return;
+  if (document.getElementById("tm-marketplace")?.value === "smartstore" && !selected.naver_code) return;
   input.value = trackingCourierCode(selected) || selected.name;
   closeCourierSuggestions();
   trackingInput?.focus();

@@ -11,9 +11,7 @@ logger = logging.getLogger(__name__)
 # 택배사 **코드** 모양 — 영문/숫자로 시작하고 영문·숫자·`_`·`-`만. 한글·공백은 코드가 아니다.
 _COURIER_CODE_RE = re.compile(r"[A-Za-z0-9][A-Za-z0-9_-]*\Z")
 
-# 코드 관문을 거는 마켓. **쿠팡만이다** — 다른 마켓의 코드표를 아직 모르기 때문이고,
-#   모르는 채로 막으면 그건 또 다른 발명이다. 코드표가 오면(F44) 그때 늘린다.
-_CODE_GATED_MARKETS = {"coupang"}
+_CODE_GATED_MARKETS = {"coupang", "smartstore"}
 
 
 def courier_code_hold(marketplace: str, courier: str, tracking_no: str = "") -> str:
@@ -45,6 +43,11 @@ def courier_code_hold(marketplace: str, courier: str, tracking_no: str = "") -> 
         return ""
     if not val:
         return "택배사를 입력하세요"
+    if mkt == "smartstore":
+        from .courier_catalog import _NAVER_CODES
+        if val not in _NAVER_CODES.values():
+            return "스마트스토어 발송 코드가 확인되지 않은 택배사입니다. 목록에서 지원하는 택배사를 선택하세요."
+        return ""
     if not _COURIER_CODE_RE.match(val):
         return (f"쿠팡 코드표의 코드가 필요합니다 — 「{val}」은(는) 택배사 **이름**으로 보입니다. "
                 "쿠팡 Wing의 택배사 코드(영문/숫자)를 넣어 주세요.")

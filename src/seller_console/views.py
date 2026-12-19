@@ -9908,21 +9908,19 @@ def order_toggle_sourced(marketplace: str, order_id: str):
     if svc is None:
         return jsonify({"ok": False, "error": "서비스 준비 중입니다."}), 503
     try:
-        order_list = svc.list_orders(filters={"marketplace": marketplace, "search": order_id}, limit=10, offset=0)
-        order = next((o for o in order_list if o.order_id == order_id), None)
-        if not order:
-            return jsonify({"ok": False, "error": "주문을 찾을 수 없습니다."}), 404
-        cur_status = order.status.value if hasattr(order.status, "value") else str(order.status)
-        notes = str(order.notes or "")
-        if _SOURCED_MARK in notes:
-            notes = notes.replace(_SOURCED_MARK, "").strip(); sourced = False
-        else:
-            notes = (_SOURCED_MARK + " " + notes).strip(); sourced = True
         from .orders.sheets_adapter import _order_backend
-        from datetime import datetime, timezone
-        if not _order_backend().update_status(order_id, marketplace, cur_status, notes,
-                                              datetime.now(timezone.utc).isoformat()):
-            return jsonify({"ok": False, "error": "주문 상태를 다시 확인하세요."}), 409
+        row = svc.sheets.find_row(order_id, marketplace, viewer=svc.viewer)
+        if not row:
+            return jsonify({"ok": False, "error": "주문을 찾을 수 없습니다."}), 404
+        original = str(row.get("notes") or "")
+        sourced = _SOURCED_MARK not in original
+        if sourced:
+            notes = _SOURCED_MARK + (" " + original if original else "")
+        else:
+            notes = original.replace(_SOURCED_MARK + " ", "").replace(_SOURCED_MARK, "")
+        if not _order_backend().set_notes(order_id, marketplace, notes, expected=original,
+                                          owner=row.get("user_id") or ""):
+            return jsonify({"ok": False, "error": "주문이 변경됐어요. 새로고침 후 다시 확인하세요."}), 409
         return jsonify({"ok": True, "sourced": sourced})
     except Exception as exc:
         _log_order_op("error", "sourced_toggle", marketplace=marketplace, order_id=order_id, reason="internal_error", exc=exc)

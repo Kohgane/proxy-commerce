@@ -96,6 +96,15 @@ class _InMemoryOrders:
             r.update({"courier": courier, "tracking_no": tracking_no, "status": shipped_status})
             return True
 
+    def set_notes(self, order_id, marketplace, notes, *, expected, owner):
+        with self._lock:
+            row = self._find(order_id, marketplace)
+            if (not row or row.get("status") in SYNC_HOLDS or
+                    (row.get("notes") or "") != expected or (row.get("user_id") or "") != owner):
+                return False
+            row["notes"] = notes
+            return True
+
     def update_status(self, order_id, marketplace, status, note, last_synced_at) -> bool:
         with self._lock:
             r = self._find(order_id, marketplace)
