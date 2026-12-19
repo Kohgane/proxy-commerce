@@ -30,7 +30,7 @@ def test_order_source_kst_quantities_and_profit(engine, monkeypatch):
         order("2026-05-01T00:30:00+09:00", None, "split_hold"),
     ]
     def fetch(self, filters, limit, offset):
-        assert limit > 50 and offset == 0
+        assert limit > 50 and offset == 0 and filters == {"date_to": "2026-05-01"}
         return [SimpleNamespace(to_dict=lambda r=r: r) for r in rows]
     monkeypatch.setattr("src.seller_console.orders.sync_service.OrderSyncService.list_orders", fetch)
     data = engine.build_dashboard(force_refresh=True)
@@ -75,3 +75,12 @@ def test_sales_render_real_totals_only(engine, monkeypatch):
         html = client.get("/seller/analytics").get_data(as_text=True)
     assert "23,456원" in html and "예상 순이익" in html and "상품 A" in html
     assert "ROAS" not in html and "지연 0건" not in html and "환불 0%" not in html
+    assert 'data-label="예상 순이익"' in html and "table-cards" in html and "쿠팡" in html
+
+
+def test_bad_date_never_counts_as_today(engine, monkeypatch):
+    from src.seller_console.orders.sheets_adapter import OrderSheetsAdapter
+    monkeypatch.setattr(OrderSheetsAdapter, "_visible_rows", staticmethod(lambda viewer: [
+        dict(order_id="test", marketplace="coupang", placed_at="bad", total_krw="20000", status="paid")
+    ]))
+    assert engine._load_orders() == []

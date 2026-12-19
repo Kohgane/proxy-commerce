@@ -1344,7 +1344,8 @@ def analytics_dashboard():
     except Exception:
         logger.warning("매출 분석 조회 실패")
         return render_template("analytics.html", page="analytics", data={}, load_failed=True), 503
-    return render_template("analytics.html", page="analytics", data=data)
+    from .upload_dispatcher import MARKET_LABELS
+    return render_template("analytics.html", page="analytics", data=data, market_labels=MARKET_LABELS)
 
 
 @bp.get("/collect")
@@ -15533,7 +15534,7 @@ def sourcing_candidates():
     filter_tabs = Markup(
         "<div class='btn-group mb-3'>"
         + "".join(
-            f"<a href='/seller/sourcing/candidates?status={s}' class='btn btn-sm {'btn-primary' if status_filter == s else 'btn-outline-secondary'}'>{l}</a>"
+            f"<a href='/seller/sourcing/candidates?status={s}' class='btn {'btn-primary' if status_filter == s else 'btn-outline-secondary'}'>{l}</a>"
             for s, l in [("pending", "대기"), ("approved", "승인"), ("rejected", "거절"), ("listed", "등록")]
         )
         + "</div>"
@@ -15543,7 +15544,7 @@ def sourcing_candidates():
         "<h4 class='mb-3'>소싱 후보</h4>"
     ) + (stat_html if stats.get("total") else "") + filter_tabs + Markup(
         (
-            "<div class='alert alert-info'>상품 검색은 아직 연결 전이에요. 등록할 상품을 직접 수집해 주세요.</div>"
+            "<div class='op-strip'>상품 검색은 아직 연결 전이에요. 등록할 상품을 직접 수집해 주세요.</div>"
             if not candidates else
             "<div class='table-responsive'>"
             "<table class='table table-hover table-sm'>"
@@ -15551,7 +15552,7 @@ def sourcing_candidates():
             f"<tbody>{_candidate_rows(candidates)}</tbody></table></div>"
         )
         + "<div class='mt-3 d-flex gap-2'>"
-        + "<a href='/seller/sourcing/watches' class='btn btn-outline-secondary btn-sm'>← 검색 조건 목록</a>"
+        + "<a href='/seller/sourcing/watches' class='btn btn-outline-secondary'>검색 조건 목록</a>"
         + (
             f"<button class='btn btn-success btn-sm' onclick=\"bulkApprove()\">전체 승인 ({stats['pending']}건)</button>"
             if stats["pending"] > 0 else ""

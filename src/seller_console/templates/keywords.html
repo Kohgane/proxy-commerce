@@ -22,21 +22,23 @@
 </div>
 {% endif %}
 {% if rows %}
-<div class="op-card">
-  <div class="table-responsive">
-    <table class="table">
-      <thead><tr><th>키워드</th><th>네이버 쇼핑 검색 결과 수</th><th>네이버 검색광고 월 검색량</th><th>소싱</th></tr></thead>
-      <tbody>
-      {% for row in rows %}
-        <tr><th scope="row">{{ row.keyword }}</th>
-          <td>{% if row.product_count is not none %}{{ "{:,}".format(row.product_count) }}개{% elif shopping_connected %}불러오지 못했어요{% else %}아직 연결 안 됨{% endif %}</td>
-          <td>{% if row.search_volume is not none %}{{ "{:,}".format(row.search_volume) }}회{% elif ads_connected %}정확한 검색량을 확인할 수 없어요{% else %}아직 연결 안 됨{% endif %}</td>
-          <td><a class="btn btn-ghost" href="/seller/sourcing?keyword={{ row.keyword|urlencode }}">상품 찾기</a></td>
-        </tr>
-      {% endfor %}
-      </tbody>
-    </table>
+<section class="op-card">
+  {% for row in rows %}
+  <div class="op-card-body">
+    <a class="btn btn-ghost" href="/seller/sourcing?keyword={{ row.keyword|urlencode }}">{{ row.keyword }} 상품 찾기</a>
+    <dl class="row mb-0">
+      <div class="col-12 col-md-6">
+        <dt>네이버 쇼핑 검색 결과 수</dt>
+        <dd>{% if row.product_count is not none %}{{ "{:,}".format(row.product_count) }}개{% elif shopping_connected %}불러오지 못했어요{% else %}아직 연결 안 됨{% endif %}</dd>
+      </div>
+      <div class="col-12 col-md-6">
+        <dt>네이버 검색광고 월 검색량</dt>
+        <dd>{% if row.search_volume is not none %}{{ "{:,}".format(row.search_volume) }}회{% elif ads_connected %}정확한 검색량을 확인할 수 없어요{% else %}아직 연결 안 됨{% endif %}</dd>
+      </div>
+    </dl>
   </div>
-</div>
+  {% if not loop.last %}<hr class="pc-hairline">{% endif %}
+  {% endfor %}
+</section>
 {% endif %}
 {% endblock %}

@@ -2,10 +2,10 @@ from __future__ import annotations
 
 import json
 import os
+import sys
 import time
 from datetime import datetime, timezone, timedelta
 from decimal import Decimal
-import sys
 from pathlib import Path
 
 
@@ -38,7 +38,8 @@ class BIEngine:
         from src.seller_console.orders.sync_service import OrderSyncService
 
         service = OrderSyncService()
-        orders = service.list_orders(filters={}, limit=sys.maxsize, offset=0)
+        # 날짜 필터가 있어야 어댑터가 잘못된 시각을 오늘 주문으로 치환하기 전에 제외한다.
+        orders = service.list_orders(filters={"date_to": _now().date().isoformat()}, limit=sys.maxsize, offset=0)
         if getattr(service, "list_failed", False) is True or orders is None:
             raise RuntimeError("주문 조회 실패")
         return [o if isinstance(o, dict) else o.to_dict() for o in orders]

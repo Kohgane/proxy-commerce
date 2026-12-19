@@ -9,7 +9,7 @@
   <thead><tr><th>구분</th>{% for p in plans.values() %}<th>{{ p.label }}</th>{% endfor %}</tr></thead>
   <tbody>
     <tr><th>월 요금</th>{% for code, p in plans.items() %}<td data-role="{{ code }}-price">{{ '{:,}원'.format(p.price_krw) if p.price_krw else '무료' }}</td>{% endfor %}</tr>
-    {% for key, label, unit in [('collect', '월 수집', '건'), ('translate', '번역 (누적)', '회'), ('precheck', '월 사전검증', '회')] %}
+    {% for key, label, unit in [('collect', '월 수집', '건'), ('translate', '번역', '회'), ('precheck', '사전검증', '회')] %}
     <tr><th>{{ label }}</th>
       {% for code, p in plans.items() %}
       {% set n = p.limits[key] %}
@@ -21,5 +21,6 @@
   </tbody>
 </table>
 </div>
+<p class="meta">수집과 사전검증은 매월, 번역은 누적 사용량을 기준으로 해요.</p>
 <p style="display:flex;gap:10px;flex-wrap:wrap;margin-top:18px"><a class="pub-btn" href="/auth/signup">무료로 시작</a><a class="pub-btn ghost" href="/contact">문의</a></p>
 {% endblock %}

@@ -14,11 +14,11 @@
 <hr class="pc-hairline mt-0 mb-4">
 
 {% if bi_available is defined and not bi_available %}
-<div class="op-empty">
+<div class="op-empty"><div>
   <strong>아직 이 계정의 판매 데이터가 없습니다.</strong>
   <p>마켓 주문이 연결되기 전까지 각 마켓 판매자 센터에서 매출을 확인해 주세요.</p>
   <a href="/seller/orders" class="btn btn-ghost">주문 관리 보기</a>
-</div>
+</div></div>
 {% elif load_failed %}
 <div class="pc-status pc-status-danger" role="alert">주문을 불러오지 못했어요. 잠시 후 새로고침해 주세요.</div>
 {% else %}
@@ -40,7 +40,7 @@
   <h5 class="op-card-head">마켓별 매출 · 전체 주문 기간</h5>
   <div class="op-card-body">
     {% for channel, value in data.sales_summary.channel_share.items() %}
-    <p>{{ channel }} <strong>{{ "{:,}".format(value) }}원</strong></p>
+    <p>{{ market_labels.get(channel, channel) }} <strong>{{ "{:,}".format(value) }}원</strong></p>
     {% else %}<p class="op-empty">집계할 주문이 없어요. 주문 관리에서 마켓 주문을 확인해 주세요.</p>{% endfor %}
   </div>
 </section>
@@ -49,14 +49,14 @@
   <div class="op-card-body">
     <p>여러 상품을 함께 주문한 경우 수량만 합산하고 해당 상품의 매출과 순이익은 표시하지 않아요. 원가가 없으면 순이익을 비워 둬요.</p>
     <div class="table-responsive">
-      <table class="table">
+      <table class="table table-cards">
         <thead><tr><th>마켓</th><th>상품명</th><th>판매 수량</th><th>매출</th><th>예상 순이익</th></tr></thead>
         <tbody>
         {% for p in data.top_products %}
-        <tr><td>{{ p.channel }}</td><td>{{ p.title }}{% if p.sku and p.sku != p.title %} · {{ p.sku }}{% endif %}</td>
-          <td>{{ "{:,}".format(p.qty) }}</td>
-          <td>{{ "{:,}원".format(p.revenue) if p.revenue is not none else "—" }}</td>
-          <td>{{ "{:,}원".format(p.net_krw) if p.net_krw is not none else "—" }}{% if p.estimated %} (수수료 추정){% endif %}</td></tr>
+        <tr><td data-label="마켓">{{ market_labels.get(p.channel, p.channel) }}</td><td data-label="상품명" class="text-break">{{ p.title }}{% if p.sku and p.sku != p.title %} · {{ p.sku }}{% endif %}</td>
+          <td data-label="판매 수량">{{ "{:,}".format(p.qty) }}</td>
+          <td data-label="매출">{{ "{:,}원".format(p.revenue) if p.revenue is not none else "—" }}</td>
+          <td data-label="예상 순이익">{{ "{:,}원".format(p.net_krw) if p.net_krw is not none else "—" }}{% if p.estimated %} (수수료 추정){% endif %}</td></tr>
         {% else %}<tr><td colspan="5">집계할 상품이 없어요.</td></tr>{% endfor %}
         </tbody>
       </table>
