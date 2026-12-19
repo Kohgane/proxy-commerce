@@ -424,6 +424,24 @@ def plan(product: Dict, *, stock_default: int = 999, base_override: int = 0, bas
             "base_alt": pb.get("alt") or 0, "base_alt_how": pb.get("alt_how") or ""}
 
 
+def combo_price_lines(op: dict) -> list[str]:
+    """사전검증에 쓴 조합별 최종가. 기준가가 바뀌어도 옵션 추가금을 포함한 합계는 같다."""
+    if op.get("mode") != "combo":
+        return []
+    rows = op["option_info"]["optionCombinations"]
+    base = op["sale_price"]
+    prices = [base + row["price"] for row in rows]
+    if not prices:
+        return []
+    lines = [f"옵션 판매가 {len(rows)}개 · {min(prices):,}~{max(prices):,}원"]
+    for row, price in zip(rows[:5], prices):
+        name = " / ".join(row[f"optionName{i}"] for i in range(1, 4) if row.get(f"optionName{i}"))
+        lines.append(f"{name} · {price:,}원" + (" (품절)" if row["stockQuantity"] == 0 else ""))
+    if len(rows) > 5:
+        lines.append(f"외 {len(rows) - 5}개 옵션")
+    return lines
+
+
 def base_note(op: Dict) -> str:
     """판매가 기준을 옮겼으면 카드 한 줄(보류 아님) — 옵션마다 판매가(마진)는 그대로."""
     if (op or {}).get("mode") != "combo" or op.get("base_how") in ("", "min", None):

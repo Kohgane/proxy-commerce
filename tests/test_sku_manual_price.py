@@ -130,3 +130,16 @@ def test_prevalidation_matches_upload_hold(channel, monkeypatch, bad):
     with pytest.raises(ChannelUploadError) as exc:
         mod.upload(pd)
     assert result.message == str(exc.value) and not sent
+
+
+def test_preview_matches_final_option_prices_when_base_moves(monkeypatch):
+    pd = product()
+    pd["skus"][1]["sell_price_krw"] = 450000
+    monkeypatch.setattr(naver_options, "pick_base", lambda prices: {
+        "base": 300000, "how": "calc", "alt": 0, "alt_how": ""})
+    plan = naver_options.plan(pd)
+    combos = plan["option_info"]["optionCombinations"]
+    assert [row["price"] for row in combos] == [-60000, 150000]
+    assert naver_options.combo_price_lines(plan) == [
+        "옵션 판매가 2개 · 240,000~450,000원", "검정 · 240,000원", "흰색 · 450,000원"]
+    assert not naver_options.combo_price_lines({"mode": "hold"})
