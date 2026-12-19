@@ -2193,7 +2193,7 @@ function kgpCpFx(fx) {
   const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
   return '<div class="text-muted mt-1" data-role="cp-fx" style="font-size:.76rem">' + fx.map(f =>
     `환율 1 ${esc(f.currency)} = ${Number(f.rate).toLocaleString('ko-KR')}원 · ${esc(f.label)}` +
-    // Z9: 갱신 시각은 KST(서버가 바꿔 준다) — UTC 문자열을 그대로 자르면 9시간 묵은 것처럼 보였다
+    // Z9: 갱신 시각은 KST(서버가 바꿔 준다) — 원본 시각 문자열을 그대로 자르면 9시간 묵은 것처럼 보였다
     (f.updated_kst ? ` · ${esc(f.updated_kst)} 갱신(KST)` : (f.updated_at ? '' : ' · 갱신 없음(고정값)'))).join('<br>') + '</div>';
 }
 

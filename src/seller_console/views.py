@@ -15361,7 +15361,7 @@ def sourcing_monitor_check():
             continue
         mon = _check_source_change(item)
         _persist_monitor_result(item_id, sid, item, mon)
-        results.append({"id": item_id, "ok": True, **mon})
+        results.append({"id": item_id, "ok": True, **mon, "checked_kst": _kst_filter(mon.get("checked_at"))})
     return jsonify({"ok": True, "results": results})
 
 
@@ -15422,7 +15422,7 @@ def sourcing_watches():
                 if w.active else
                 '<span class="badge bg-secondary">비활성</span>'
             )
-            last_checked = (w.last_checked_at or "-")[:19]
+            last_checked = _kst_filter(w.last_checked_at) or "-"
             rows += (
                 f"<tr>"
                 f"<td><code>{w.watch_id}</code></td>"
@@ -15636,7 +15636,7 @@ def sourcing_candidates():
                 f"<td class='text-end'>₩{c.estimated_selling_price_krw:,.0f}</td>"
                 f"<td class='text-center {margin_class} fw-bold'>{c.estimated_margin_pct:.1f}%</td>"
                 f"<td><span class='badge bg-{status_color}'>{c.status}</span></td>"
-                f"<td class='small'>{c.discovered_at[:16]}</td>"
+                f"<td class='small'>{_kst_filter(c.discovered_at)}</td>"
                 f"<td>"
                 + (
                     f"<button class='btn btn-sm btn-success me-1' onclick=\"approveCandidate('{c.candidate_id}')\">✅ 승인</button>"

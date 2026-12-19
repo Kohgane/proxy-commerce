@@ -64,7 +64,7 @@
               {% if r.url %}<a href="{{ r.url }}" target="_blank" rel="noopener noreferrer">{{ r.domain or r.url }}</a>{% else %}-{% endif %}
             </td>
             <td class="small">{{ r.price }} {{ r.currency }}</td>
-            <td class="small text-muted mon-checked">{{ (r.monitor.checked_at or '')[:16]|replace('T',' ') or '미확인' }}</td>
+            <td class="small text-muted mon-checked">{{ r.monitor.checked_at|kst or '미확인' }}</td>
             <td class="mon-change">
               {% set ch = r.monitor.change %}
               {% if ch == 'out_of_stock' %}<span class="badge pc-badge pc-badge-danger">{{ r.monitor.summary }}</span>
@@ -113,7 +113,7 @@ async function checkItem(id, row) {
     const data = await resp.json();
     const mon = (data.results && data.results[0]) || {};
     renderChange(changeTd, mon);
-    if (checkedTd && mon.checked_at) checkedTd.textContent = mon.checked_at.slice(0,16).replace('T',' ');
+    if (checkedTd && mon.checked_kst) checkedTd.textContent = mon.checked_kst;
   } catch (e) {
     changeTd.innerHTML = `<span class="pc-badge pc-badge-muted">확인 실패</span>`;
   } finally {
