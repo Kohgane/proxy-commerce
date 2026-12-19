@@ -82,8 +82,10 @@
              right=(ms.search_button() if _show_console_nav else None)) }}
 {% endif %}
 {% if _show_console_nav and not _m_drawer %}
-<form class="mobile-search d-md-none px-3 pb-2" id="mobileSearch" action="/seller/catalog" method="get" role="search" hidden>
-  <input name="search" type="search" class="form-control" placeholder="상품명·상품번호 찾기" aria-label="상품 검색" autocomplete="off">
+<form class="mobile-search d-md-none px-3 pb-2" id="mobileSearch" action="/seller/collect/history" method="get" role="search" hidden>
+  <input name="q" type="search" class="form-control" placeholder="수집 상품 찾기" aria-label="수집 상품 검색" autocomplete="off">
+  <input type="hidden" name="days" value="3650">
+  <a class="console-order-search" href="/seller/orders">주문에서 찾기</a>
 </form>
 {% endif %}
 <div class="console-shell" data-testid="seller-console-shell">
@@ -217,12 +219,14 @@
 
   <div class="console-main">
     <header class="console-topbar">
-      <form class="console-search-wrap" action="/seller/catalog" method="get" role="search">
-        <label for="consoleGlobalSearch" class="visually-hidden">상품 검색</label>
+      <form class="console-search-wrap" action="/seller/collect/history" method="get" role="search">
+        <label for="consoleGlobalSearch" class="visually-hidden">수집 상품 검색</label>
         <div class="input-group input-group-sm">
           <span class="input-group-text"><i class="bi bi-search"></i></span>
-          <input id="consoleGlobalSearch" name="search" type="search" class="form-control" placeholder="상품명·상품번호 찾기" aria-label="상품 검색" autocomplete="off">
+          <input id="consoleGlobalSearch" name="q" type="search" class="form-control" placeholder="수집 상품 찾기" aria-label="수집 상품 검색" autocomplete="off">
         </div>
+        <input type="hidden" name="days" value="3650">
+        <a class="console-order-search" href="/seller/orders">주문에서 찾기</a>
       </form>
 
       <div class="console-topbar-right">
@@ -246,7 +250,7 @@
             </div></li>
             <li><hr class="dropdown-divider"></li>
             <li><a class="dropdown-item" href="/seller/me"><i class="bi bi-person-circle"></i> 내 프로필</a></li>
-            <li><a class="dropdown-item" href="/seller/me/notifications"><i class="bi bi-bell"></i> 알림 설정</a></li>
+            <li><a class="dropdown-item" href="/seller/me/notifications"><i class="bi bi-bell"></i> 기기 알림 설정</a></li>
             <li><a class="dropdown-item" href="/seller/me/tokens"><i class="bi bi-fingerprint"></i> 패스키</a></li>
             <li><hr class="dropdown-divider"></li>
             <li>

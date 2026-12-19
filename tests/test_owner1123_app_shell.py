@@ -63,7 +63,10 @@ def test_base_app_seller_pages_get_the_shell_landing_does_not(client):
     for path in ("/seller/guide/iphone", "/seller/m/item/none"):
         html = client.get(path).get_data(as_text=True)
         assert 'class="kgp-mtop"' in html and 'class="kgp-mtab"' in html, path
-        assert '<div class="kgp-pc-only">' in html, path                         # PC 내비는 폰에서 숨는 상자 안
+        if path == "/seller/guide/iphone":
+            assert 'data-testid="seller-sidebar"' in html and 'data-role="m-back"' in html
+        else:
+            assert '<div class="kgp-pc-only">' in html, path
     for path in ("/", "/lane"):
         html = client.get(path).get_data(as_text=True)
         assert 'class="kgp-mtab"' not in html, path

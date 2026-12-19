@@ -104,6 +104,16 @@
   align-items: center;
   justify-self: end;
 }
+.console-search-wrap, .mobile-search:not([hidden]) {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+}
+.console-order-search {
+  display: inline-flex; align-items: center; flex-shrink: 0;
+  min-height: var(--touch-min); color: var(--teal-strong); font-size: var(--small);
+}
+.console-search-wrap > .input-group, .mobile-search > .form-control { min-width: 0; }
 .console-search-wrap {
   max-width: 32rem;
   width: 100%;

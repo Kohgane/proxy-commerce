@@ -32,7 +32,7 @@ GROUPS = (
         _i("검색어 흐름", "Keyword trends", "/seller/keywords", "bi-graph-up", ("/seller/discovery",)),
         _i("소싱처 등록", "Add source", "/seller/sourcing#registryDomainInput", "bi-plus-circle", advanced=True),
         _i("등록 전 검수", "Review listings", "/seller/sourcing/register-pipe", "bi-clipboard-check", shared=True),
-        _i("상품 등록 도우미", "Listing assistant", "/seller/listing/ai-create", "bi-stars"),
+        _i("AI 상품 설명 작성", "AI listing editor", "/seller/listing/ai-create", "bi-stars"),
         _i("소싱처 발굴", "Discover sources", "/seller/discovery", "bi-compass"),)},
     {"key": "products", "ko": "상품 관리", "en": "Products", "icon": "bi-box-seam", "items": (
         _i("수집한 상품", "Collected products", "/seller/collect/history", "bi-grid", ("/seller/collect-history", "/seller/collect/preview", "/seller/m/item")),
@@ -57,17 +57,17 @@ GROUPS = (
         _i("장부·정산", "Settlement", "/seller/settlement", "bi-cash-coin"),
         _i("판매 분석", "Analytics", "/seller/analytics", "bi-bar-chart"),
         _i("할인가 미리보기", "Discount preview", "/seller/marketing/campaigns", "bi-tag"),)},
-    {"key": "settings", "ko": "마켓·설정", "en": "Markets & settings", "icon": "bi-gear", "items": (
+    {"key": "settings", "ko": "내 정보·설정", "en": "Account & settings", "icon": "bi-gear", "items": (
         _i("마켓 현황", "Market status", "/seller/markets", "bi-shop", ("/seller/market-status",)),
         _i("마켓 연결", "Connect markets", "/seller/markets/connect", "bi-plug", ("/seller/markets/guide",)),
         _i("기본 등록 마켓", "Default markets", "/seller/settings", "bi-check2-square"),
         _i("배송 설정", "Shipping defaults", "/seller/settings/shipping", "bi-truck"),
-        _i("알림", "Notifications", "/seller/notifications", "bi-bell", ("/seller/me/notifications",)),
+        _i("텔레그램·이메일 알림", "Telegram & email", "/seller/notifications", "bi-bell", ("/seller/me/notifications",)),
         _i("요금제", "Plans", "/seller/billing", "bi-credit-card", web=True),
-        _i("내 정보·설정", "My account", "/seller/me", "bi-person-circle", ("/seller/api/tokens", "/seller/billing", "/seller/subscriptions")),
+        _i("내 정보", "My account", "/seller/me", "bi-person-circle", ("/seller/api/tokens", "/seller/billing", "/seller/subscriptions")),
         _i("연결 상태", "API status", "/seller/api/status", "bi-key", admin=True),
         _i("API 토큰", "API tokens", "/seller/api/tokens", "bi-key", ("/seller/me/tokens",)),
-        _i("알림 설정", "Push settings", "/seller/me/notifications", "bi-bell"),)},
+        _i("기기 알림 설정", "Push settings", "/seller/me/notifications", "bi-bell"),)},
     {"key": "extra", "ko": "추가 도구", "en": "More tools", "icon": "bi-grid", "items": (
         _i("광고 캠페인", "Ads", "/seller/ads/campaigns", "bi-megaphone"),
         _i("광고 검색어", "Ad keywords", "/seller/ads/keywords", "bi-search"),

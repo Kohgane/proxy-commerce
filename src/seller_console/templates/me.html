@@ -9,7 +9,7 @@
     <h2 class="pc-display-2 mb-0" style="font-size:clamp(1.9rem,4vw,2.6rem);">내 작업공간</h2>
   </div>
   {% if user and user.role == 'admin' %}
-    <span class="badge px-3 py-2" style="background:var(--danger);color:#fff;"><i class="bi bi-star-fill"></i> 관리자</span>
+    <span class="badge px-3 py-2" style="background:var(--danger);color:var(--on-accent);"><i class="bi bi-star-fill"></i> 관리자</span>
   {% endif %}
 </div>
 <hr class="pc-hairline mt-2 mb-4">
@@ -34,7 +34,7 @@
              onerror="this.style.display='none';this.nextElementSibling.style.display='flex'">
       {% endif %}
       <div class="rounded-circle d-flex align-items-center justify-content-center fw-bold"
-           style="width:60px;height:60px;font-size:1.6rem;background:var(--teal);color:#fff;{% if user.avatar_url %}display:none;{% endif %}">
+           style="width:60px;height:60px;font-size:1.6rem;background:var(--teal);color:var(--on-accent);{% if user.avatar_url %}display:none;{% endif %}">
         {{ (user.name or user.email)[0].upper() }}
       </div>
       <div class="flex-grow-1">
@@ -87,15 +87,20 @@
     </a>
   </div>
   <div class="col-6 col-lg-3">
-    <a href="/seller/me/tokens" class="text-decoration-none">
+    {% if not is_app %}<a href="/seller/billing" class="text-decoration-none" data-role="balance-link">{% endif %}
       <div class="op-card border-0 shadow-sm console-kpi-card console-kpi-danger h-100">
         <div class="op-card-body">
-          <div class="console-kpi-label">보유 토큰</div>
+          <div class="console-kpi-label">남은 충전량</div>
           <div class="console-stat-value">{{ token_balance }}</div>
         </div>
       </div>
-    </a>
+    {% if not is_app %}</a>{% endif %}
   </div>
+</div>
+
+<div class="op-actions mb-4">
+  <a class="btn btn-ghost" href="/seller/settings">기본 등록 마켓</a>
+  <a class="btn btn-ghost" href="/seller/me/tokens">연결 키 관리</a>
 </div>
 
 <!-- 요금제(플랜) -->

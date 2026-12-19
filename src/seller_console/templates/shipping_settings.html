@@ -1,5 +1,5 @@
-{% extends "_base_app.html" %}
-{% block title %}배송 설정 — 고가브릿지{% endblock %}
+{% extends "_base.html" %}
+{% block title %}배송 설정{% endblock %}
 {% block content %}
 {# Z6(오너 2026-10-08): 배송비 엔진 설정 — 카드·사전검증·마진 계산기가 같은 값을 쓴다. #}
 {% set prov = tables.get(st.provider) %}
@@ -46,11 +46,4 @@
   </details>
   {% endif %}
 </div>
-<style>
-  .ship-set { max-width: 640px; padding: var(--space-4, 24px) 16px; }
-  .ss-row { display: grid; gap: 4px; }
-  .ss-row legend { font-size: 1rem; font-weight: 600; }
-  .ship-set input[type=checkbox], .ship-set input[type=radio] { width: 20px; height: 20px; vertical-align: middle; }
-  .ship-set label.d-block { min-height: 44px; display: flex !important; align-items: center; gap: 8px; }
-</style>
 {% endblock %}

@@ -32,8 +32,10 @@ def test_header_branch_logged_out_shows_guest_actions(client, path):
         assert 'href="/auth/login"' in header and "로그인" in header
         assert "/auth/logout" not in html
     else:
-        assert "OAuth 로그인" in html
-        assert "이메일 로그인" in html
+        assert 'href="/auth/login">로그인</a>' in html
+        assert "OAuth 로그인" not in html and "비상 진입" not in html
+        assert 'data-role="page-missing"' in html
+        assert 'href="/" class="btn btn-cta">홈으로</a>' in html
 
 
 @pytest.mark.parametrize("path", ["/", "/seller/dashboard", "/seller/about", "/seller/orders/auto", "/not-found-phase146"])
