@@ -49,12 +49,14 @@ def test_me_notifications_unsubscribe_route_registered(app):
     assert "seller_console.me_notifications_unsubscribe" in app.view_functions
 
 
-def test_me_notifications_in_sidebar_links(client):
-    """/seller/me/notifications 링크가 셀러 대시보드 사이드바에 포함되어야 한다."""
-    html = client.get("/seller/dashboard").get_data(as_text=True)
-    assert "/seller/me/notifications" in html, (
-        "사이드바에 /seller/me/notifications 링크가 없습니다"
-    )
+def test_one_notification_entry_in_shared_nav():
+    from src.seller_console.nav import tree
+    for path in ("/seller/notifications", "/seller/me/notifications"):
+        for is_app in (True, False):
+            links = [item for group in tree(path, is_app=is_app) for item in group["items"]
+                     if item["href"].endswith("/notifications")]
+            assert len(links) == 1
+            assert links[0]["active"] and links[0]["href"] == "/seller/notifications"
 
 
 def test_me_notifications_subscribe_returns_json(client):
@@ -72,3 +74,83 @@ def test_me_notifications_test_returns_json(client):
     """test API가 JSON을 반환해야 한다."""
     resp = client.post("/seller/me/notifications/test")
     assert resp.content_type.startswith("application/json")
+
+
+@pytest.mark.parametrize("path", ["/seller/notifications", "/seller/me/notifications"])
+@pytest.mark.parametrize("configured", [True, False])
+def test_notification_settings_only_show_available_controls(client, monkeypatch, path, configured):
+    from bs4 import BeautifulSoup
+    from src.notifications import web_push
+    from src.utils import env_catalog
+
+    monkeypatch.setattr(web_push, "vapid_configured", lambda: configured)
+    monkeypatch.setattr(web_push, "get_vapid_public_key", lambda: "AQID")
+    monkeypatch.setattr(env_catalog, "is_active", lambda name: configured)
+    response = client.get(path)
+    assert response.status_code == 200
+    html = response.get_data(as_text=True)
+    page = BeautifulSoup(html, "html.parser")
+    assert "새 주문 알림은 아직 연결 전이에요" in page.get_text()
+    assert "텔레그램 알림" in page.get_text()
+    assert bool(page.select_one("#btnTestTelegram")) == configured
+    assert bool(page.select_one("#subscribeBtn")) == configured
+    assert page.select_one("#unsubscribeBtn") is not None
+    assert "off.hidden = !sub" in html and "manager.getSubscription()" in html
+    if not configured:
+        assert "브라우저 알림 서비스가 아직 연결되지 않았어요" in page.get_text()
+    for token in ("cat_order", "cat_cs", "cat_shipping", "cat_ads", "categoryForm",
+                  "WEB_PUSH_VAPID", "VAPID", "Phase 147", "현재 구독자", "이메일 알림", "🔔"):
+        assert token not in html
+
+
+@pytest.fixture
+def push_store(monkeypatch, tmp_path):
+    from src.notifications import web_push
+    store = web_push.PushSubscriptionStore(str(tmp_path / "browser.jsonl"))
+    monkeypatch.setattr(web_push, "PushSubscriptionStore", lambda: store)
+    monkeypatch.setattr(web_push, "vapid_configured", lambda: True)
+    return store
+
+
+PUSH = "/seller/me/notifications/"
+SUB = {"endpoint": "https://example.test/device", "keys": {"p256dh": "test", "auth": "test"}}
+
+
+def test_subscription_tracks_device_and_owner(flask_client, push_store, monkeypatch):
+    from src.notifications import web_push
+    c = flask_client
+    with c.session_transaction() as session:
+        session["user_id"] = "seller-a"
+    device = {"endpoint": SUB["endpoint"]}
+    assert not c.post(PUSH + "status", json=device).get_json()["subscribed"]
+    assert c.post(PUSH + "subscribe", json={"subscription": SUB}).get_json()["ok"]
+    assert c.post(PUSH + "status", json=device).get_json()["subscribed"]
+    with c.session_transaction() as session:
+        session["user_id"] = "seller-b"
+    for action in ("status", "subscribe", "unsubscribe"):
+        assert c.post(PUSH + action, json=SUB).status_code == 409
+    assert len(push_store.list_for_user("seller-a")) == 1
+    with c.session_transaction() as session:
+        session["user_id"] = "seller-a"
+    monkeypatch.setattr(web_push, "vapid_configured", lambda: False)
+    assert c.post(PUSH + "unsubscribe", json=device).get_json()["ok"]
+    assert not push_store.list_all()
+    assert c.post(PUSH + "subscribe", json=SUB).status_code == 503
+    assert c.post(PUSH + "test").get_json()["ok"] is False
+
+
+def test_subscription_does_not_claim_failed_writes(flask_client, push_store, monkeypatch):
+    with monkeypatch.context() as m:
+        m.setattr(push_store, "_save_all", lambda items: None)
+        assert flask_client.post(PUSH + "subscribe", json=SUB).status_code == 503
+    assert flask_client.post(PUSH + "subscribe", json=SUB).get_json()["ok"]
+    monkeypatch.setattr(push_store, "_save_all", lambda items: None)
+    assert flask_client.post(PUSH + "unsubscribe", json=SUB).status_code == 503
+
+
+def test_push_settings_and_actions_require_login(flask_client, monkeypatch):
+    from src.seller_console import views
+    monkeypatch.setattr(views, "_AUTH_ENABLED", True)
+    assert flask_client.get(PUSH.rstrip("/")).status_code == 302
+    for action in ("status", "subscribe", "unsubscribe", "test"):
+        assert flask_client.post(PUSH + action, json=SUB).status_code == 401

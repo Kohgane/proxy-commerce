@@ -10180,27 +10180,27 @@ def notifications():
         return redirect(url_for("seller_console.index"))
 
     from src.utils.env_catalog import is_active as _is_active
-    telegram_active = _is_active("telegram")
-    resend_active = _is_active("resend")
+    from src.notifications.web_push import get_vapid_public_key, vapid_configured
+
     return render_template(
-        "notifications.html",
-        page="notifications",
-        telegram_active=telegram_active,
-        resend_active=resend_active,
+        "notifications.html", page="notifications", telegram_active=_is_active("telegram"),
+        push_key=get_vapid_public_key() if vapid_configured() else "",
     )
 
 
 @bp.post("/notifications/test")
 def notifications_test():
-    """텔레그램 테스트 메시지 전송 (Phase 130)."""
+    """텔레그램 테스트 메시지 전송."""
+    if not _check_auth():
+        return jsonify(ok=False, error="로그인이 필요합니다."), 401
     try:
         from src.notifications.telegram import send_telegram
-        ok = send_telegram("✅ 고가브릿지 알림 테스트 메시지입니다.", urgency="info")
+        ok = send_telegram("고가브릿지 알림 테스트 메시지입니다.", urgency="info")
         if ok:
             return jsonify({"ok": True, "message": "텔레그램 메시지 전송 성공"})
         return jsonify({"ok": False, "message": "텔레그램 알림이 아직 연결되지 않았어요."}), 200
-    except Exception as exc:
-        logger.warning("텔레그램 테스트 오류: %s", exc)
+    except Exception:
+        logger.warning("텔레그램 테스트 오류")
         return jsonify({"ok": False, "error": "메시지 전송 중 오류가 발생했습니다."}), 500
 
 
@@ -16111,162 +16111,82 @@ def inventory_omni_sync():
 
 @bp.get("/me/notifications")
 def me_notifications():
-    """푸시 알림 구독/해제 + 카테고리별 설정 (Phase 147)."""
-    from src.notifications.web_push import push_status, get_vapid_public_key
+    return notifications()
 
-    status = push_status()
-    vapid_pub = get_vapid_public_key()
-    vapid_badge = (
-        '<span class="badge bg-success">✅ 설정됨</span>'
-        if status["vapid_configured"]
-        else '<span class="badge bg-warning">⚠️ 미설정 (기능 제한)</span>'
-    )
 
-    body = (
-        "<h4 class='mb-3'>🔔 푸시 알림 설정 (Phase 147)</h4>"
-        "<div class='alert alert-light border mb-3'>"
-        f"VAPID 공개키: {vapid_badge}<br>"
-        f"현재 구독자: <strong>{status['subscriber_count']}</strong>명"
-        "</div>"
-    )
-
-    if status['vapid_configured']:
-        body += (
-            "<div class='card mb-3'>"
-            "<div class='card-header fw-bold'>📱 이 기기 푸시 구독</div>"
-            "<div class='card-body'>"
-            "<div id='pushStatus' class='mb-2 text-muted small'>푸시 구독 상태 확인 중...</div>"
-            "<button id='subscribeBtn' class='btn btn-primary me-2' style='min-height:44px' onclick='subscribePush()'>🔔 구독</button>"
-            "<button id='unsubscribeBtn' class='btn btn-outline-secondary' style='min-height:44px;display:none' onclick='unsubscribePush()'>🔕 구독 해제</button>"
-            "</div>"
-            "</div>"
-            "<div class='card mb-3'>"
-            "<div class='card-header fw-bold'>📋 알림 카테고리 ON/OFF</div>"
-            "<div class='card-body'>"
-            "<form id='categoryForm'>"
-            "<div class='form-check form-switch mb-2'><input class='form-check-input' type='checkbox' id='cat_order' name='order' checked><label class='form-check-label' for='cat_order'>🛒 신규 주문</label></div>"
-            "<div class='form-check form-switch mb-2'><input class='form-check-input' type='checkbox' id='cat_cs' name='cs' checked><label class='form-check-label' for='cat_cs'>🚨 긴급 CS</label></div>"
-            "<div class='form-check form-switch mb-2'><input class='form-check-input' type='checkbox' id='cat_shipping' name='shipping' checked><label class='form-check-label' for='cat_shipping'>⚠️ 배송 지연</label></div>"
-            "<div class='form-check form-switch mb-2'><input class='form-check-input' type='checkbox' id='cat_ads' name='ads' checked><label class='form-check-label' for='cat_ads'>📊 ROAS 급변</label></div>"
-            "</form>"
-            "</div>"
-            "</div>"
-            "<div class='card mb-3'>"
-            "<div class='card-header fw-bold'>🔬 테스트 전송</div>"
-            "<div class='card-body'>"
-            "<button class='btn btn-outline-primary btn-sm' style='min-height:44px'"
-            "  onclick=\"fetch('/seller/me/notifications/test', {method:'POST'}).then(r=>r.json()).then(d=>alert(d.message||d.error))\">"
-            "  📤 테스트 알림 전송"
-            "</button>"
-            "</div>"
-            "</div>"
-        )
-        body += (
-            f"<script>"
-            f"const VAPID_PUB_KEY = '{vapid_pub}';"
-            """
-function urlBase64ToUint8Array(base64String) {
-  const padding = '='.repeat((4 - base64String.length % 4) % 4);
-  const base64 = (base64String + padding).replace(/-/g, '+').replace(/_/g, '/');
-  return Uint8Array.from(atob(base64), c => c.charCodeAt(0));
-}
-async function subscribePush() {
-  if (!('serviceWorker' in navigator) || !('PushManager' in window)) {
-    alert('이 브라우저는 Web Push를 지원하지 않습니다.'); return;
-  }
-  const reg = await navigator.serviceWorker.ready;
-  const sub = await reg.pushManager.subscribe({
-    userVisibleOnly: true,
-    applicationServerKey: urlBase64ToUint8Array(VAPID_PUB_KEY)
-  });
-  const resp = await fetch('/seller/me/notifications/subscribe', {
-    method: 'POST',
-    headers: {'Content-Type': 'application/json'},
-    body: JSON.stringify({subscription: sub.toJSON()})
-  });
-  const data = await resp.json();
-  document.getElementById('pushStatus').textContent = data.ok ? '✅ 구독 완료' : '❌ 구독 실패: ' + data.error;
-}
-async function unsubscribePush() {
-  const reg = await navigator.serviceWorker.ready;
-  const sub = await reg.pushManager.getSubscription();
-  if (!sub) { alert('구독 중인 항목이 없습니다.'); return; }
-  await sub.unsubscribe();
-  await fetch('/seller/me/notifications/unsubscribe', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({endpoint: sub.endpoint})});
-  document.getElementById('pushStatus').textContent = '구독 해제됨';
-}
-navigator.serviceWorker && navigator.serviceWorker.ready.then(reg => {
-  reg.pushManager.getSubscription().then(sub => {
-    document.getElementById('pushStatus').textContent = sub ? '✅ 구독 중' : '구독 안 됨';
-  });
-});
-"""
-            f"</script>"
-        )
-    else:
-        body += (
-            "<div class='alert alert-warning'>"
-            "⚠️ VAPID 키가 설정되지 않았습니다. 환경변수 <code>WEB_PUSH_VAPID_PUBLIC</code>, <code>WEB_PUSH_VAPID_PRIVATE</code>를 설정하세요.<br>"
-            "<a href='/admin/diagnostics'>🛠️ /admin/diagnostics에서 생성 가이드 확인</a>"
-            "</div>"
-        )
-
-    return _render_seller_page("🔔 푸시 알림", body, page="push_notifications")
+@bp.post("/me/notifications/status")
+def me_notifications_status():
+    return _browser_subscription("status")
 
 
 @bp.post("/me/notifications/subscribe")
 def me_notifications_subscribe():
-    """Web Push 구독 등록 API (Phase 147)."""
-    from src.notifications.web_push import PushSubscription, PushSubscriptionStore
-
-    try:
-        data = request.get_json(force=True) or {}
-        sub_data = data.get("subscription", {})
-        keys = sub_data.get("keys", {})
-        user_id = session.get("user_id", "anonymous")
-        sub = PushSubscription(
-            user_id=user_id,
-            endpoint=sub_data.get("endpoint", ""),
-            p256dh=keys.get("p256dh", ""),
-            auth=keys.get("auth", ""),
-        )
-        if not sub.endpoint:
-            return jsonify({"ok": False, "error": "endpoint 필수"}), 400
-        PushSubscriptionStore().subscribe(sub)
-        return jsonify({"ok": True, "message": "구독 완료"})
-    except Exception as exc:
-        logger.warning("push subscribe 오류: %s", exc)
-        return jsonify({"ok": False, "error": "구독 처리 중 오류"}), 500
+    return _browser_subscription("subscribe")
 
 
 @bp.post("/me/notifications/unsubscribe")
 def me_notifications_unsubscribe():
-    """Web Push 구독 해제 API (Phase 147)."""
-    from src.notifications.web_push import PushSubscriptionStore
+    return _browser_subscription("unsubscribe")
 
-    try:
-        data = request.get_json(force=True) or {}
-        endpoint = data.get("endpoint", "")
-        if not endpoint:
-            return jsonify({"ok": False, "error": "endpoint 필수"}), 400
-        ok = PushSubscriptionStore().unsubscribe(endpoint)
-        return jsonify({"ok": ok})
-    except Exception as exc:
-        logger.warning("push unsubscribe 오류: %s", exc)
-        return jsonify({"ok": False, "error": "처리 중 오류"}), 500
+
+def _browser_subscription(action):
+    """이 브라우저의 구독만 확인·저장·해제한다. 저장 실패를 성공으로 표시하지 않는다."""
+    from src.notifications.web_push import PushSubscription, PushSubscriptionStore, vapid_configured
+
+    if not _check_auth():
+        return jsonify(ok=False, error="로그인이 필요합니다."), 401
+    data = request.get_json(silent=True)
+    sub = data.get("subscription", data) if isinstance(data, dict) else None
+    endpoint = sub.get("endpoint") if isinstance(sub, dict) else None
+    if not isinstance(endpoint, str) or not endpoint.startswith("https://"):
+        return jsonify(ok=False, error="이 브라우저의 구독 정보를 확인할 수 없어요."), 400
+
+    user_id = _seller_id()
+    store = PushSubscriptionStore()
+
+    def current():
+        return next((s for s in store.list_all() if s.endpoint == endpoint), None)
+
+    saved = current()
+    if saved and saved.user_id != user_id:
+        return jsonify(ok=False, error="다른 계정에 연결된 브라우저예요. 해당 계정에서 먼저 꺼 주세요."), 409
+    if action == "status":
+        return jsonify(ok=True, subscribed=saved is not None)
+    if action == "unsubscribe":
+        if saved:
+            store.unsubscribe(endpoint)
+        if current() is not None:
+            return jsonify(ok=False, error="구독 해제에 실패했어요. 잠시 후 다시 시도하세요."), 503
+        return jsonify(ok=True)
+
+    keys = sub.get("keys")
+    if not isinstance(keys, dict) or not all(isinstance(keys.get(k), str) and keys[k] for k in ("p256dh", "auth")):
+        return jsonify(ok=False, error="구독 정보가 부족해요. 브라우저에서 다시 켜 주세요."), 400
+    if not vapid_configured():
+        return jsonify(ok=False, error="브라우저 알림이 아직 연결되지 않았어요."), 503
+    store.subscribe(PushSubscription(user_id=user_id, endpoint=endpoint, p256dh=keys["p256dh"], auth=keys["auth"]))
+    saved = current()
+    if not saved or saved.user_id != user_id or saved.p256dh != keys["p256dh"] or saved.auth != keys["auth"]:
+        return jsonify(ok=False, error="구독을 저장하지 못했어요. 잠시 후 다시 시도하세요."), 503
+    return jsonify(ok=True)
 
 
 @bp.post("/me/notifications/test")
 def me_notifications_test():
-    """테스트 푸시 알림 전송 (Phase 147)."""
-    from src.notifications.web_push import PushSubscriptionStore, send_push
+    """전송할 수 없는 상태에서는 성공 응답을 보내지 않는다."""
+    from src.notifications.web_push import PushSubscriptionStore, send_push, vapid_configured
 
-    user_id = session.get("user_id", "anonymous")
-    subs = PushSubscriptionStore().list_for_user(user_id)
+    if not _check_auth():
+        return jsonify(ok=False, error="로그인이 필요합니다."), 401
+    if not vapid_configured():
+        return jsonify(ok=False, error="브라우저 알림이 아직 연결되지 않았어요."), 503
+    subs = PushSubscriptionStore().list_for_user(_seller_id())
     if not subs:
-        return jsonify({"ok": False, "error": "구독 중인 기기가 없습니다."})
-    results = [send_push(s, title="🔔 테스트 알림", body=f"{get_brand_name_ko()} 푸시 알림이 정상 작동 중입니다.") for s in subs]
-    return jsonify({"ok": any(results), "message": f"{sum(results)}/{len(results)} 기기에 전송 완료"})
+        return jsonify(ok=False, error="구독 중인 기기가 없습니다.")
+    sent = sum(send_push(s, title="테스트 알림", body="고가브릿지 테스트 알림입니다.") for s in subs)
+    if not sent:
+        return jsonify(ok=False, error="알림을 보내지 못했어요. 브라우저 설정을 확인하세요."), 503
+    return jsonify(ok=True, message=f"{len(subs)}대 중 {sent}대에 알림을 보냈어요.")
 
 
 # ---------------------------------------------------------------------------
