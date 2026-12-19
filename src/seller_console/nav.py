@@ -42,7 +42,8 @@ GROUPS = (
         _i("금지어·단어 바꾸기", "Word rules", "/seller/listing/word-rules", "bi-slash-circle"),
         _i("이미지 처리 대기", "Image queue", "/seller/media/queue", "bi-image"),)},
     {"key": "orders", "ko": "주문·배송", "en": "Orders", "icon": "bi-receipt", "items": (
-        _i("주문 관리", "Orders", "/seller/orders", "bi-receipt", ("/seller/shipping/tracking",)),
+        _i("주문 관리", "Orders", "/seller/orders", "bi-receipt"),
+        _i("배송 중 주문", "In transit", "/seller/shipping/tracking", "bi-truck"),
         _i("반품·환불", "Returns", "/seller/returns/inbox", "bi-arrow-counterclockwise", ("/seller/returns",)),
         _i("통관번호 확인", "Customs ID", "/seller/customs/pccc", "bi-shield-check"),
         _i("고객 문의", "Customer messages", "/seller/cs/inbox", "bi-chat-dots", ("/seller/cs",), owner=True),

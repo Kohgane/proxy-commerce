@@ -26,69 +26,42 @@ def client():
 # ─── 반품/환불 인박스 ─────────────────────────────────────────────────────────
 
 class TestReturnsInboxUI:
-    """반품/환불 인박스 페이지의 UI 요소 검증."""
+    """주문 상태는 읽기 전용이다. 빈 요청 객체로 승인·환불을 제안하지 않는다."""
 
-    def _mock_processor(self):
-        proc = MagicMock()
-        proc.list_requests.return_value = [
-            {"request_id": "RET-001", "order_id": "ORD-001", "reason": "defective", "status": "manual_review"},
-            {"request_id": "RET-002", "order_id": "ORD-002", "reason": "wrong_item", "status": "manual_review"},
-        ]
-        return proc
+    @pytest.mark.parametrize("path", ["returns/inbox", "shipping/tracking"])
+    def test_empty_order_list_has_next_step(self, client, path):
+        with patch("src.seller_console.views._get_order_sync_service") as load:
+            load.return_value.list_orders.return_value = []
+            response = client.get("/seller/" + path)
+        assert response.status_code == 200
+        html = response.get_data(as_text=True)
+        assert "주문이 없어요" in html and "주문 관리로 이동" in html
+        assert "bulkApproveBtn" not in html and "지연 의심" not in html
 
-    def test_returns_inbox_200(self, client):
-        """GET /seller/returns/inbox → 200."""
-        with patch("src.returns.auto_processor.ReturnsAutoProcessor", autospec=True) as MockProc:
-            MockProc.return_value = self._mock_processor()
-            resp = client.get("/seller/returns/inbox")
-        assert resp.status_code == 200
+    @pytest.mark.parametrize("path", ["returns/inbox", "shipping/tracking"])
+    @pytest.mark.parametrize("failure", ["missing", "exception", "list_failed"])
+    def test_failed_lookup_is_not_an_empty_inbox(self, client, path, failure):
+        with patch("src.seller_console.views._get_order_sync_service") as load:
+            if failure == "missing":
+                load.return_value = None
+            elif failure == "exception":
+                load.return_value.list_orders.side_effect = RuntimeError
+            else:
+                load.return_value.list_orders.return_value = []
+                load.return_value.list_failed = True
+            response = client.get("/seller/" + path)
+        assert response.status_code == 503
+        html = response.get_data(as_text=True)
+        assert "다시 시도하세요" in html and "주문이 없어요" not in html
 
-    def test_returns_inbox_has_bulk_approve_button(self, client):
-        """일괄 승인 버튼이 onclick='bulkApproveReturns()' 포함."""
-        with patch("src.returns.auto_processor.ReturnsAutoProcessor", autospec=True) as MockProc:
-            MockProc.return_value = self._mock_processor()
-            resp = client.get("/seller/returns/inbox")
-        body = resp.data.decode("utf-8")
-        assert "bulkApproveReturns" in body
-
-    def test_returns_inbox_has_bulk_reject_button(self, client):
-        """거부 버튼이 onclick='bulkRejectReturns()' 포함."""
-        with patch("src.returns.auto_processor.ReturnsAutoProcessor", autospec=True) as MockProc:
-            MockProc.return_value = self._mock_processor()
-            resp = client.get("/seller/returns/inbox")
-        body = resp.data.decode("utf-8")
-        assert "bulkRejectReturns" in body
-
-    def test_returns_inbox_partial_refund_modal_connected(self, client):
-        """부분 환불 버튼이 모달 액션으로 연결된다."""
-        with patch("src.returns.auto_processor.ReturnsAutoProcessor", autospec=True) as MockProc:
-            MockProc.return_value = self._mock_processor()
-            resp = client.get("/seller/returns/inbox")
-        body = resp.data.decode("utf-8")
-        assert "부분 환불" in body
-        assert "openPartialRefundModal" in body
-        assert "partialRefundModal" in body
-
-    def test_returns_inbox_has_checkboxes(self, client):
-        """테이블 행에 체크박스가 있어야 한다."""
-        with patch("src.returns.auto_processor.ReturnsAutoProcessor", autospec=True) as MockProc:
-            MockProc.return_value = self._mock_processor()
-            resp = client.get("/seller/returns/inbox")
-        body = resp.data.decode("utf-8")
-        assert "return-row-chk" in body
-        assert "chkAll" in body
-
-    def test_returns_inbox_empty_state_no_dead_buttons(self, client):
-        """요청이 없을 때 일괄 승인/거부 버튼이 disabled 상태다."""
-        empty_proc = MagicMock()
-        empty_proc.list_requests.return_value = []
-        with patch("src.returns.auto_processor.ReturnsAutoProcessor", autospec=True) as MockProc:
-            MockProc.return_value = empty_proc
-            resp = client.get("/seller/returns/inbox")
-        body = resp.data.decode("utf-8")
-        assert "반품 요청이 없습니다" in body
-        # 아무 요청도 없으면 bulk 버튼이 disabled 처리되어야 함
-        assert 'id=\'bulkApproveBtn\'' in body or 'id="bulkApproveBtn"' in body
+    @pytest.mark.parametrize("path", ["returns/inbox", "shipping/tracking"])
+    def test_login_required_before_lookup(self, client, path, monkeypatch):
+        from src.seller_console import views
+        monkeypatch.setattr(views, "_AUTH_ENABLED", True)
+        with patch.object(views, "_get_order_sync_service") as load:
+            response = client.get("/seller/" + path)
+        assert response.status_code == 302 and "/auth/login" in response.location
+        load.assert_not_called()
 
 
 # ─── 반품/환불 일괄 승인 라우트 ───────────────────────────────────────────────

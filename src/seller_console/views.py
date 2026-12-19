@@ -15915,213 +15915,38 @@ def orders_auto_process():
     return _unavailable_action("자동 발주는 아직 연결되지 않았어요. 주문을 확인하고 공급처에서 직접 주문하세요.")
 
 
+def _order_status_list(page, title, statuses):
+    """주문 관리와 같은 계정 범위에서 읽고, 조회 실패와 빈 목록을 구분한다."""
+    if not _check_auth():
+        return redirect(url_for("auth.login", next=request.path))
+
+    from .upload_dispatcher import MARKET_LABELS
+    svc = _get_order_sync_service()
+    page_size = 50
+    offset = max(0, request.args.get("offset", 0, type=int))
+    try:
+        rows = _filtered_orders(svc, {"status": ",".join(statuses)}) if svc else None
+    except Exception:
+        rows = None
+    total = len(rows) if rows is not None else 0
+    offset = min(offset // page_size, max(0, total - 1) // page_size) * page_size
+    return render_template(
+        "order_status_list.html", page=page, title=title, statuses=statuses,
+        orders=rows[offset:offset + page_size] if rows is not None else None,
+        market_labels=MARKET_LABELS, offset=offset, total=total, page_size=page_size,
+    ), 503 if rows is None else 200
+
+
 @bp.get("/shipping/tracking")
 def shipping_tracking():
-    """배송 모니터링 화면 (Phase 145)."""
-    from src.shipping.tracker import ShippingMonitor
-
-    monitor = ShippingMonitor()
-    status = monitor.summary()
-    body = (
-        "<h4 class='mb-3'>🚚 배송 모니터링</h4>"
-        "<div class='row mb-3'>"
-        f"<div class='col-md-4'><div class='card text-center'><div class='card-body'><h5>{status['tracking_count']}</h5><small>추적 중</small></div></div></div>"
-        f"<div class='col-md-4'><div class='card text-center'><div class='card-body'><h5 class='text-warning'>{status['delay_suspected']}</h5><small>지연 의심</small></div></div></div>"
-        f"<div class='col-md-4'><div class='card text-center'><div class='card-body'><h5 class='text-danger'>{status['lost_suspected']}</h5><small>분실 의심</small></div></div></div>"
-        "</div>"
-        "<div class='alert alert-secondary'>택배사 API 연동 공급자: "
-        f"<code>{status['provider']}</code></div>"
-    )
-    return _render_seller_page("🚚 배송 모니터링", body, page="shipping_tracking")
+    return _order_status_list("shipping_tracking", "배송 중 주문", {"shipped": "배송 중"})
 
 
 @bp.get("/returns/inbox")
 def returns_inbox():
-    """반품/환불 자동화 인박스 (Phase 146)."""
-    from html import escape
-    from src.returns.auto_processor import ReturnsAutoProcessor
-
-    reason = (request.args.get("reason") or "").strip()
-    status = (request.args.get("status") or "").strip()
-    processor = ReturnsAutoProcessor()
-    processor.collect_market_requests([])
-    processor.process()
-    rows = processor.list_requests(reason=reason, status=status)
-    body_rows = ""
-    for x in rows:
-        request_id = escape(str(x.get("request_id", "-")), quote=True)
-        order_id = escape(str(x.get("order_id", "-")), quote=True)
-        reason_text = escape(str(x.get("reason", "-")))
-        status_text = escape(str(x.get("status", "-")))
-        badge_class = "bg-success" if x.get("status") == "approved" else "bg-secondary"
-        body_rows += (
-            "<tr>"
-            f"<td><input type='checkbox' class='return-row-chk' value='{request_id}'></td>"
-            f"<td><code>{request_id}</code></td>"
-            f"<td>{order_id}</td>"
-            f"<td>{reason_text}</td>"
-            f"<td><span class='badge {badge_class}'>{status_text}</span></td>"
-            f"<td><button class='btn btn-outline-primary btn-sm py-0 js-partial-refund-btn' type='button' data-request-id='{request_id}' data-order-id='{order_id}'>부분 환불</button></td>"
-            "</tr>"
-        )
-    if not body_rows:
-        body_rows = "<tr><td colspan='6' class='text-center text-muted'>반품 요청이 없습니다.</td></tr>"
-
-    pending_count = sum(1 for x in rows if x.get("status") in ("requested", "manual_review"))
-    bulk_disabled = 'disabled title="처리할 요청이 없습니다"' if not pending_count else ""
-    body = (
-        "<h4 class='mb-3'>↩️ 반품/환불 인박스</h4>"
-        "<form class='row g-2 mb-3'>"
-        "<div class='col-auto'><input name='reason' class='form-control form-control-sm' placeholder='사유 필터(defective 등)' value='"
-        + reason
-        + "'></div>"
-        "<div class='col-auto'><input name='status' class='form-control form-control-sm' placeholder='상태 필터(approved 등)' value='"
-        + status
-        + "'></div>"
-        "<div class='col-auto'><button class='btn btn-sm btn-primary'>적용</button></div>"
-        "</form>"
-        "<div class='d-flex gap-2 mb-2 align-items-center'>"
-        f"<button class='btn btn-success btn-sm' type='button' id='bulkApproveBtn' onclick='bulkApproveReturns()' {bulk_disabled}>일괄 승인</button>"
-        f"<button class='btn btn-outline-danger btn-sm' type='button' id='bulkRejectBtn' onclick='bulkRejectReturns()' {bulk_disabled}>거부</button>"
-        "</div>"
-        "<table class='table table-sm table-hover'>"
-        "<thead><tr>"
-        "<th><input type='checkbox' id='chkAll' title='전체 선택' onchange='toggleAllReturns(this)'></th>"
-        "<th>요청 ID</th><th>주문</th><th>사유</th><th>상태</th><th>액션</th>"
-        "</tr></thead>"
-        f"<tbody>{body_rows}</tbody></table>"
-        "<div class='position-fixed bottom-0 end-0 p-3 pc-toast-stack' style='z-index:1100'>"
-        "<div id='returnsToast' class='toast' role='alert'>"
-        "<div class='toast-header'><strong class='me-auto'>알림</strong>"
-        "<button type='button' class='btn-close' data-bs-dismiss='toast'></button></div>"
-        "<div class='toast-body' id='returnsToastMsg'></div></div></div>"
-        "<div class='modal fade' id='partialRefundModal' tabindex='-1' aria-hidden='true'>"
-        "<div class='modal-dialog'><div class='modal-content'>"
-        "<div class='modal-header'><h5 class='modal-title'>부분 환불 처리</h5>"
-        "<button type='button' class='btn-close' data-bs-dismiss='modal'></button></div>"
-        "<div class='modal-body'>"
-        "<input type='hidden' id='partialRefundRequestId'>"
-        "<div class='small text-muted mb-3' id='partialRefundOrderLabel'></div>"
-        "<div class='mb-3'><label class='form-label' for='partialRefundAmount'>환불 금액 (원)</label>"
-        "<input type='number' min='1' step='1' class='form-control' id='partialRefundAmount' placeholder='예: 15000'></div>"
-        "<div><label class='form-label' for='partialRefundReason'>사유 (선택)</label>"
-        "<textarea class='form-control' id='partialRefundReason' rows='3' placeholder='부분 환불 사유를 입력하세요.'></textarea></div>"
-        "</div>"
-        "<div class='modal-footer'><button type='button' class='btn btn-secondary' data-bs-dismiss='modal'>취소</button>"
-        "<button type='button' class='btn btn-primary' id='partialRefundSaveBtn' onclick='submitPartialRefund()'>환불 처리</button></div>"
-        "</div></div></div>"
-        """<script>
-function _returnsToast(msg, type) {
-  var el = document.getElementById('returnsToast');
-  var body = document.getElementById('returnsToastMsg');
-  if (!el || !body) return;
-  body.textContent = msg;
-  var map = {success:'bg-success',danger:'bg-danger',warning:'bg-warning'};
-  el.className = 'toast text-white border-0 ' + (map[type] || 'bg-success');
-  new bootstrap.Toast(el, {delay: 3500}).show();
-}
-function toggleAllReturns(masterChk) {
-  document.querySelectorAll('.return-row-chk').forEach(c => { c.checked = masterChk.checked; });
-}
-function _getCheckedIds() {
-  return Array.from(document.querySelectorAll('.return-row-chk:checked')).map(c => c.value);
-}
-document.addEventListener('click', function(event) {
-  var btn = event.target.closest('.js-partial-refund-btn');
-  if (!btn) return;
-  openPartialRefundModal(btn.dataset.requestId || '', btn.dataset.orderId || '');
-});
-function openPartialRefundModal(requestId, orderId) {
-  document.getElementById('partialRefundRequestId').value = requestId;
-  document.getElementById('partialRefundOrderLabel').textContent = '주문 ' + orderId + ' / 요청 ' + requestId;
-  document.getElementById('partialRefundAmount').value = '';
-  document.getElementById('partialRefundReason').value = '';
-  var modal = new bootstrap.Modal(document.getElementById('partialRefundModal'));
-  modal.show();
-  setTimeout(() => document.getElementById('partialRefundAmount')?.focus(), 120);
-}
-async function submitPartialRefund() {
-  var requestId = document.getElementById('partialRefundRequestId').value;
-  var amount = document.getElementById('partialRefundAmount').value;
-  var reason = document.getElementById('partialRefundReason').value.trim();
-  if (!amount || Number(amount) <= 0) {
-    _returnsToast('환불 금액을 입력하세요.', 'warning');
-    return;
-  }
-  var btn = document.getElementById('partialRefundSaveBtn');
-  if (btn) btn.disabled = true;
-  try {
-    var r = await fetch('/seller/returns/' + encodeURIComponent(requestId) + '/partial-refund', {
-      method: 'POST',
-      headers: {'Content-Type': 'application/json'},
-      body: JSON.stringify({amount_krw: amount, reason: reason})
-    });
-    var d = await r.json();
-    if (r.ok && d.ok) {
-      bootstrap.Modal.getInstance(document.getElementById('partialRefundModal'))?.hide();
-      _returnsToast('부분 환불 완료: ' + (d.refund_amount || amount) + '원', 'success');
-      setTimeout(() => location.reload(), 1200);
-    } else {
-      _returnsToast('오류: ' + (d.error || '알 수 없음'), 'danger');
-    }
-  } catch(e) {
-    _returnsToast('요청 실패: ' + e.message, 'danger');
-  } finally {
-    if (btn) btn.disabled = false;
-  }
-}
-async function bulkApproveReturns() {
-  var ids = _getCheckedIds();
-  if (!ids.length) { _returnsToast('승인할 요청을 선택하세요.', 'warning'); return; }
-  var btn = document.getElementById('bulkApproveBtn');
-  if (btn) btn.disabled = true;
-  try {
-    var r = await fetch('/seller/returns/bulk-approve', {
-      method: 'POST',
-      headers: {'Content-Type': 'application/json'},
-      body: JSON.stringify({request_ids: ids})
-    });
-    var d = await r.json();
-    if (d.ok) {
-      _returnsToast('승인 완료: ' + d.approved_count + '건', 'success');
-      setTimeout(() => location.reload(), 1200);
-    } else {
-      _returnsToast('오류: ' + (d.error || '알 수 없음'), 'danger');
-    }
-  } catch(e) {
-    _returnsToast('요청 실패: ' + e.message, 'danger');
-  } finally {
-    if (btn) btn.disabled = false;
-  }
-}
-async function bulkRejectReturns() {
-  var ids = _getCheckedIds();
-  if (!ids.length) { _returnsToast('거부할 요청을 선택하세요.', 'warning'); return; }
-  if (!confirm(ids.length + '건을 거부하시겠습니까?')) return;
-  var btn = document.getElementById('bulkRejectBtn');
-  if (btn) btn.disabled = true;
-  try {
-    var r = await fetch('/seller/returns/bulk-reject', {
-      method: 'POST',
-      headers: {'Content-Type': 'application/json'},
-      body: JSON.stringify({request_ids: ids})
-    });
-    var d = await r.json();
-    if (d.ok) {
-      _returnsToast('거부 완료: ' + d.rejected_count + '건', 'success');
-      setTimeout(() => location.reload(), 1200);
-    } else {
-      _returnsToast('오류: ' + (d.error || '알 수 없음'), 'danger');
-    }
-  } catch(e) {
-    _returnsToast('요청 실패: ' + e.message, 'danger');
-  } finally {
-    if (btn) btn.disabled = false;
-  }
-}
-</script>"""
-    )
-    return _render_seller_page("↩️ 반품/환불 인박스", body, page="returns_inbox")
+    return _order_status_list("returns_inbox", "반품·환불·교환", {
+        "refund_requested": "환불 요청", "returned": "반품", "exchanged": "교환",
+    })
 
 
 @bp.post("/returns/bulk-approve")
