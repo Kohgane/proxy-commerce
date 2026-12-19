@@ -296,8 +296,7 @@ class WooCommerceAdapter(MarketAdapter):
         return {
             "order_id": str(woo.get("id", "")),
             "marketplace": "woocommerce",
-            "status": ("returned" if woo.get("refunds") and woo.get("status") not in ("cancelled", "failed")
-                       else self._map_order_status(woo.get("status", ""))),
+            "status": self._map_order_status(woo.get("status", "")),
             "placed_at": date_created,
             "paid_at": date_paid,
             "buyer_name_masked": _mask_name(full_name),

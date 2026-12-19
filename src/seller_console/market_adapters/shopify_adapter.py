@@ -190,6 +190,7 @@ class ShopifyAdapter(MarketAdapter):
                 id name createdAt processedAt cancelledAt
                 displayFinancialStatus displayFulfillmentStatus
                 totalPriceSet { shopMoney { amount currencyCode } }
+                netPaymentSet { shopMoney { amount currencyCode } }
                 totalShippingPriceSet { shopMoney { amount } }
                 customer { firstName lastName }
                 shippingAddress { phone city }
@@ -242,6 +243,11 @@ class ShopifyAdapter(MarketAdapter):
     def _shopify_order_to_unified(self, node: dict) -> dict:
         """Shopify GraphQL 주문 노드 → 통합 주문 dict 변환."""
         total = (((node.get("totalPriceSet") or {}).get("shopMoney")) or {})
+        if not node.get("cancelledAt") and node.get("displayFinancialStatus") == "PARTIALLY_REFUNDED":
+            # 환불 전 주문 합계로 대체하지 않는다.
+            total = (node.get("netPaymentSet") or {}).get("shopMoney") or {}
+            if total.get("amount") is None:
+                total = {}
         shipping = (((node.get("totalShippingPriceSet") or {}).get("shopMoney")) or {})
         customer = node.get("customer") or {}
         full_name = ((customer.get("firstName") or "") + (customer.get("lastName") or "")).strip()
@@ -285,11 +291,11 @@ class ShopifyAdapter(MarketAdapter):
             return "canceled"
         fin = (financial or "").upper()
         ful = (fulfillment or "").upper()
-        if fin in ("REFUNDED", "PARTIALLY_REFUNDED"):
+        if fin == "REFUNDED":
             return "returned"
         if ful == "FULFILLED":
             return "delivered"
-        if fin == "PAID":
+        if fin in ("PAID", "PARTIALLY_REFUNDED"):
             return "paid"
         return "new"
 
@@ -311,7 +317,18 @@ class ShopifyAdapter(MarketAdapter):
             fo_query = """
             query($id: ID!) {
               order(id: $id) {
-                fulfillmentOrders(first: 10) { edges { node { id status } } }
+                cancelledAt displayFinancialStatus
+                netPaymentSet { shopMoney { amount currencyCode } }
+                fulfillmentOrders(first: 10) {
+                  pageInfo { hasNextPage }
+                  edges { node {
+                    id status
+                    lineItems(first: 100) {
+                      pageInfo { hasNextPage }
+                      nodes { id remainingQuantity requiresShipping }
+                    }
+                  } }
+                }
               }
             }
             """
@@ -324,15 +341,36 @@ class ShopifyAdapter(MarketAdapter):
                 logger.warning("Shopify fulfillmentOrders 오류: %s", body["errors"])
                 return False
             order = ((body.get("data") or {}).get("order") or {})
-            fo_ids = []
-            for edge in ((order.get("fulfillmentOrders") or {}).get("edges") or []):
-                fnode = edge.get("node") or {}
-                status = str(fnode.get("status") or "").upper()
-                if fnode.get("id") and status not in ("CLOSED", "CANCELLED"):
-                    fo_ids.append(fnode["id"])
-            if not fo_ids:
-                logger.warning("Shopify 이행 가능한 fulfillmentOrder 없음: order=%s", order_id)
+            from decimal import Decimal
+            payment = (order.get("netPaymentSet") or {}).get("shopMoney") or {}
+            paid = Decimal(str(payment.get("amount")))
+            if (order.get("cancelledAt") or order.get("displayFinancialStatus") not in ("PAID", "PARTIALLY_REFUNDED")
+                    or payment.get("currencyCode") != "KRW" or not paid.is_finite() or paid <= 0):
                 return False
+            connection = order["fulfillmentOrders"]
+            if connection["pageInfo"]["hasNextPage"] is not False:
+                return False
+            groups = []
+            for edge in connection["edges"]:
+                fo = edge["node"]
+                if fo["status"] in ("CLOSED", "CANCELLED"):
+                    continue
+                lines = fo["lineItems"]
+                if fo["status"] != "OPEN" or not fo["id"] or lines["pageInfo"]["hasNextPage"] is not False:
+                    return False
+                remaining = []
+                for line in lines["nodes"]:
+                    qty = line["remainingQuantity"]
+                    if type(qty) is not int or qty < 0 or type(line["requiresShipping"]) is not bool:
+                        return False
+                    if qty and line["requiresShipping"]:
+                        if not line["id"]:
+                            return False
+                        remaining.append({"id": line["id"], "quantity": qty})
+                if remaining:
+                    groups.append({"fulfillmentOrderId": fo["id"], "fulfillmentOrderLineItems": remaining})
+            if len(groups) != 1:
+                return False  # 송장 한 장으로 여러 출고 묶음을 처리하지 않는다.
 
             mutation = """
             mutation($fulfillment: FulfillmentV2Input!) {
@@ -349,7 +387,7 @@ class ShopifyAdapter(MarketAdapter):
                 tracking_info["company"] = courier
             variables = {
                 "fulfillment": {
-                    "lineItemsByFulfillmentOrder": [{"fulfillmentOrderId": fid} for fid in fo_ids],
+                    "lineItemsByFulfillmentOrder": groups,
                     "trackingInfo": tracking_info,
                     "notifyCustomer": False,
                 }
@@ -367,7 +405,8 @@ class ShopifyAdapter(MarketAdapter):
             if user_errors:
                 logger.warning("Shopify 운송장 등록 userErrors: %s", user_errors)
                 return False
-            if result.get("fulfillment"):
+            fulfillment = result.get("fulfillment") or {}
+            if fulfillment.get("id") and fulfillment.get("status") == "SUCCESS":
                 logger.info("Shopify 운송장 등록 완료: order=%s, %s/%s", order_id, courier, tracking_no)
                 return True
             return False

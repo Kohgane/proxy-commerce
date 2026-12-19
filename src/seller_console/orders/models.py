@@ -105,13 +105,25 @@ class UnifiedOrder:
         currency = data.get("currency") or (data.get("raw") or {}).get("currency")
         if currency != "KRW":
             raise ValueError("원화 주문만 정산할 수 있습니다")
+        status = OrderStatus(data["status"])
+        total = amount(data["total_krw"])
+        if market == "woocommerce" and status not in (OrderStatus.CANCELED, OrderStatus.RETURNED):
+            refunds = (data.get("raw") or {}).get("refunds") or []
+            if refunds:
+                # Woo는 환불을 음수로 표시한다. 누적 원금에서 매번 다시 계산한다.
+                refunded = sum(abs(Decimal(str(r["total"]))) for r in refunds)
+                if not refunded.is_finite() or refunded > total:
+                    raise ValueError("환불 금액 확인 필요")
+                total -= refunded
+                if not total:
+                    status = OrderStatus.RETURNED
         return cls(
-            order_id=oid, marketplace=market, status=OrderStatus(data["status"]),
+            order_id=oid, marketplace=market, status=status,
             placed_at=timestamp(data["placed_at"]),
             paid_at=timestamp(data["paid_at"]) if data.get("paid_at") else None,
             buyer_name_masked=data.get("buyer_name_masked"), buyer_phone_masked=data.get("buyer_phone_masked"),
             buyer_address_masked=data.get("buyer_address_masked"),
-            total_krw=amount(data["total_krw"]), shipping_fee_krw=amount(data["shipping_fee_krw"]),
+            total_krw=total, shipping_fee_krw=amount(data["shipping_fee_krw"]),
             items=[OrderLineItem(it["sku"], it["title"], int(it["qty"]), amount(it["unit_price_krw"]))
                    for it in data["items"]],
         )

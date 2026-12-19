@@ -183,7 +183,7 @@ def test_sync_while_waiting_for_tracking_approval(pair, status):
 
 
 @pytest.mark.parametrize("market", ["woocommerce", "shopify"])
-@pytest.mark.parametrize("status", ["canceled", "returned"])
+@pytest.mark.parametrize("status", ["canceled", "returned", "partial"])
 def test_store_cancel_removes_existing_sales(pair, monkeypatch, market, status):
     from src.seller_console.net_profit import net_profit_summary
     svc, storage, *_ = pair
@@ -213,11 +213,24 @@ def test_store_cancel_removes_existing_sales(pair, monkeypatch, market, status):
     row["tracking_no"] = "existing"
     if market == "woocommerce":
         assert "modified_after" in request.call_args.kwargs["params"]
-        data["status"] = "cancelled" if status == "canceled" else "refunded"
+        if status == "partial":
+            data["refunds"] = [{"total": "-3000"}, {"total": "-2000"}]
+        else:
+            data["status"] = "cancelled" if status == "canceled" else "refunded"
     else:
         assert "updated_at:>=" in client.graphql.call_args.args[1]["q"]
-        data.update({"cancelledAt": created} if status == "canceled" else {"displayFinancialStatus": "REFUNDED"})
+        if status == "partial":
+            data.update(displayFinancialStatus="PARTIALLY_REFUNDED",
+                        netPaymentSet={"shopMoney": {"amount": "45000", "currencyCode": "KRW"}})
+        else:
+            data.update({"cancelledAt": created} if status == "canceled" else {"displayFinancialStatus": "REFUNDED"})
     assert svc.sync_one(market)["upserted"] == 1
+    if status == "partial":
+        assert svc.sync_one(market)["upserted"] == 1
+        assert row["status"] == "paid" and row["tracking_no"] == "existing"
+        summary = net_profit_summary([o.to_dict() for o in svc.list_orders()])
+        assert summary["excluded_count"] == 0 and summary["order_sales_krw"] == 45000
+        return
     assert row["status"] == status and len(storage.rows) == 1
     assert row["tracking_no"] == "existing"
     summary = net_profit_summary([o.to_dict() for o in svc.list_orders()])

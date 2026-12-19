@@ -140,11 +140,17 @@ class TestShopifyOrdersFetch:
 # 3. update_tracking
 # ---------------------------------------------------------------------------
 
-FO_PAGE = {
-    "data": {"order": {"fulfillmentOrders": {"edges": [
-        {"node": {"id": "gid://shopify/FulfillmentOrder/77", "status": "OPEN"}}
-    ]}}}
-}
+FO_PAGE = {"data": {"order": {
+    "cancelledAt": None, "displayFinancialStatus": "PAID",
+    "netPaymentSet": {"shopMoney": {"amount": "45000", "currencyCode": "KRW"}},
+    "fulfillmentOrders": {"pageInfo": {"hasNextPage": False}, "edges": [
+        {"node": {"id": "gid://shopify/FulfillmentOrder/77", "status": "OPEN",
+                  "lineItems": {"pageInfo": {"hasNextPage": False}, "nodes": [
+                      {"id": "keep", "remainingQuantity": 1, "requiresShipping": True},
+                      {"id": "removed", "remainingQuantity": 0, "requiresShipping": True},
+                  ]}}}
+    ]}
+}}}
 FULFILL_OK = {"data": {"fulfillmentCreateV2": {"fulfillment": {"id": "gid://shopify/Fulfillment/9", "status": "SUCCESS"}, "userErrors": []}}}
 FULFILL_ERR = {"data": {"fulfillmentCreateV2": {"fulfillment": None, "userErrors": [{"field": ["x"], "message": "bad"}]}}}
 
@@ -164,6 +170,51 @@ class TestShopifyUpdateTracking:
             m.return_value.is_configured.return_value = True
             m.return_value.graphql.side_effect = [_resp(200, FO_PAGE), _resp(200, FULFILL_OK)]
             assert adapter.update_tracking("450789469", "CJ대한통운", "12345678") is True
+
+    @pytest.mark.parametrize("financial", ["PARTIALLY_REFUNDED", "AUTHORIZED", "PENDING", "PARTIALLY_PAID", "REFUNDED"])
+    def test_only_paid_remaining_units_can_ship(self, configured, financial):
+        from copy import deepcopy
+        from src.seller_console.market_adapters.shopify_adapter import ShopifyAdapter
+        adapter = ShopifyAdapter()
+        page = deepcopy(FO_PAGE)
+        page["data"]["order"]["displayFinancialStatus"] = financial
+        with patch.object(adapter, "_market") as m:
+            request = m.return_value.graphql
+            request.side_effect = [_resp(200, page), _resp(200, FULFILL_OK)]
+            ok = adapter.update_tracking("42", "CJ", "123")
+            if financial != "PARTIALLY_REFUNDED":
+                assert not ok and request.call_count == 1
+                return
+            assert ok
+            groups = request.call_args.args[1]["fulfillment"]["lineItemsByFulfillmentOrder"]
+            assert groups[0]["fulfillmentOrderLineItems"] == [{"id": "keep", "quantity": 1}]
+
+    @pytest.mark.parametrize("case", ["zero", "canceled", "truncated", "held", "split", "no_units"])
+    def test_incomplete_or_ambiguous_fulfillment_does_not_mutate(self, configured, case):
+        from copy import deepcopy
+        from src.seller_console.market_adapters.shopify_adapter import ShopifyAdapter
+        adapter = ShopifyAdapter()
+        page = deepcopy(FO_PAGE)
+        order = page["data"]["order"]
+        edges = order["fulfillmentOrders"]["edges"]
+        group = edges[0]["node"]
+        if case == "zero":
+            order["netPaymentSet"]["shopMoney"]["amount"] = "0"
+        elif case == "canceled":
+            order["cancelledAt"] = "2026-12-01T00:00:00Z"
+        elif case == "truncated":
+            group["lineItems"]["pageInfo"]["hasNextPage"] = True
+        elif case == "held":
+            group["status"] = "ON_HOLD"
+        elif case == "split":
+            edges.append({"node": {**group, "id": "second"}})
+        else:
+            group["lineItems"]["nodes"][0]["remainingQuantity"] = 0
+        with patch.object(adapter, "_market") as m:
+            request = m.return_value.graphql
+            request.return_value = _resp(200, page)
+            assert not adapter.update_tracking("42", "CJ", "123")
+            assert request.call_count == 1
 
     def test_update_tracking_user_errors(self, configured):
         from src.seller_console.market_adapters.shopify_adapter import ShopifyAdapter
