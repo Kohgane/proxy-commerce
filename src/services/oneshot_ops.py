@@ -79,7 +79,7 @@ OPS = ("polish_page", "ocr_recheck", "attn_backfill", "review_status", "prevalid
        "retranslate", "owner_decision", "register", "relist_fix", "coupang_refresh", "naver_resend", "coupang_inspect",
        "thumb_probe", "coupang_relist", "register_report", "discard", "dims_fetch", "check_item", "option_retry", "undiscard",
        "naver_find", "naver_split_ok", "reject_route", "rep_clean", "diag_snapshot", "relist_ledger_load", "url_canon", "rereg_load", "rep_pick",
-       "rep_load", "ss_orders_load", "ss_orders_backfill", "cp_sale_load", "daily_note", "sale_auto_run", "sale_auto_cap", "cp_auto_report",
+       "rep_load", "ss_orders_load", "ss_orders_backfill", "cp_sale_load", "daily_note", "sale_auto_run", "sale_auto_cap", "sale_big_run", "cp_auto_report",
        "sale_fix_revert_one", "cp_auto_run", "cp_auto_cap", "rep_photo_one", "review_seed", "review_check",
        "review_limits", "review_screens", "review_share_sim", "ss_one_fix", "key_expiry_set",
        "photo_check_load")      # 감독 12-05 밤: 처리 갈래(#1104)는 있었는데 이 목록에 빠져 「모르는 작업」으로 버려졌다 — 오후 3의 15줄은 들어간 적이 없다
@@ -152,6 +152,10 @@ def _run(row: dict) -> Dict:
         from src.services import ss_sale_margin as _sm
         st_ = str(row.get("store") or "")
         return _sm.auto_run(st_) if op == "sale_auto_run" else _sm.set_auto_cap(st_, int(row.get("cap") or 0))
+    if op == "sale_big_run":
+        # 오너 12-19 「올려」 — 손해로 팔리는 줄 중 30%↑ 검증을 통과한 줄만 맞춘가로(손 탭과 같은 길 · 한 번에 cap건)
+        from src.services import ss_sale_margin as _sm
+        return _sm.big_run(str(row.get("store") or ""), cap=int(row.get("cap") or 20))
     if op == "sale_fix_revert_one":
         # 12-03 자동 첫 회 내림 사고 1건 — 그 줄만 원래 값으로(되돌리기 = 안전장치에 들어 있던 길 · 다른 49줄은 그대로)
         from src.services import ss_sale_margin as _sm
