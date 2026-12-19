@@ -2919,7 +2919,7 @@ function splitReceipt(r) {
   return `<div class="list-group-item">
     <div class="d-flex flex-wrap gap-2 align-items-center mb-2">
       <strong>${esc(r.market_label || r.market)}</strong>
-      <span class="badge ${failures.length ? 'text-bg-warning' : 'text-bg-success'}">${failures.length ? '일부 등록' : '등록 완료'}</span>
+      <span class="pc-badge ${failures.length ? 'pc-badge-caution' : 'pc-badge-on'}">${failures.length ? '일부 등록' : '등록 완료'}</span>
       <span class="small ms-auto">${r.split_products.length}개 등록${failures.length ? ' · ' + failures.length + '개 실패' : ''}</span>
     </div>
     ${rows}
@@ -2959,7 +2959,7 @@ function renderUploadResults(data) {
   (result.results || []).forEach(r => {
     const label = kgpEscapeForHtml(r.market_label || r.market);
     if (r.success && r.split_failures?.length) {
-      badges += `<span class="badge text-bg-warning">${label} 일부 등록</span>`;
+      badges += `<span class="pc-badge pc-badge-caution">${label} 일부 등록</span>`;
     } else if (r.success) {
       const link = (!r.split_products?.length && r.external_url && String(r.market || '').indexOf('coupang') !== 0) ? `<a href="${r.external_url}" target="_blank" rel="noopener noreferrer" class="ms-1" title="상품 페이지"><i class="bi bi-box-arrow-up-right"></i></a>` : '';
       badges += `<span class="badge" style="background:color-mix(in srgb,var(--success) 16%,transparent);color:var(--success)"><i class="bi bi-check-lg"></i> ${label} 등록됨${link}</span>`;

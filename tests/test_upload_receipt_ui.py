@@ -29,12 +29,13 @@ function show() {
   return el.innerHTML;
 }
 let h = show();
+assert.match(h, /pc-badge-caution/);
 assert.deepEqual(marked, ['smartstore:shop']);
 for (const text of ['일부 등록','240,000원','판매가 기록 없음','구성 3 등록 실패 — 옵션명 확인','채널 상품번호 200',part.url])
   assert.ok(h.includes(text), text);
 assert.doesNotMatch(h, /등록 성공|retry-failed|251,570|<img>|javascript:/);
 r.split_failures = [];
-assert.match(show(), /등록 완료/);
+assert.match(show(), /pc-badge-on[^>]*>등록 완료/);
 r.split_products = [];
 r.sent = {sale_price:300000,price_how:'option'};
 assert.match(show(), /옵션 기준가.*300,000원/);
