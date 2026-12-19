@@ -7,7 +7,7 @@
   {% set it = g['items'][0] %}
   <a class="console-nav-link kgp-nav-top{% if it.active %} active{% endif %}" href="{{ it.href }}"{% if it.active %} aria-current="page"{% endif %}><i class="bi {{ g.icon }}" aria-hidden="true"></i><span>{{ g.label }}</span></a>
   {% else %}
-  <details class="kgp-nav-group"{% if g.key == 'extra' %} id="advNav"{% endif %} data-nav-group="{{ g.key }}"{% if g.open %} open data-current="1"{% endif %}>
+  <details class="kgp-nav-group" data-nav-group="{{ g.key }}"{% if g.open %} open data-current="1"{% endif %}>
     <summary class="kgp-nav-sum console-nav-link"><i class="bi {{ g.icon }}" aria-hidden="true"></i><span>{{ g.label }}</span><i class="bi bi-chevron-down kgp-nav-chev" aria-hidden="true"></i></summary>
     <ul class="kgp-nav-items">
       {% for it in g['items'] %}
