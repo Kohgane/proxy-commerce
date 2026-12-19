@@ -1330,7 +1330,7 @@ async function runBulkUpload() {
         const ctype = resp.headers.get('content-type') || '';
         if (ctype.includes('application/json')) data = await resp.json();
       } catch (e) { /* 청크 실패는 아래서 실패로 집계(정직) */ }
-      if (data && data.ok && Array.isArray(data.results)) {
+      if (data && data.ok && Array.isArray(data.results) && data.results.length === chunk.length) {
         data.results.forEach(r => { results.push(r); if (r.ok) succeeded++; });
       } else {
         // 이 청크 전체 실패로 정직 집계(가짜 성공 0)
@@ -1341,18 +1341,37 @@ async function runBulkUpload() {
       bar.style.width = pct + '%';
       ptxt.textContent = `${done} / ${ids.length}`;
     }
-    // 최종 요약(성공+실패 합계 = 전체, 정직)
-    let html = `<div class="pc-status pc-status-info small py-2">전체 ${ids.length}개 · 성공 <strong>${succeeded}</strong> · 실패 ${ids.length - succeeded}</div><ul class="list-group">`;
+    const labels = {done: '완료', partial: '일부 등록', failed: '실패', waiting: '대기', skipped: '건너뜀'};
+    const counts = {done: 0, partial: 0, failed: 0, waiting: 0, skipped: 0};
+    const list = document.createElement('ul');
+    list.className = 'list-group';
     results.forEach(r => {
-      const cls = r.ok ? 'list-group-item-success' : 'list-group-item-warning';
-      const icon = r.ok ? '<i class="bi bi-check-circle text-success"></i>' : '<i class="bi bi-exclamation-triangle text-warning"></i>';
-      html += `<li class="list-group-item ${cls}"><span>${icon} ${(r.title || r.id)}</span></li>`;
+      const state = Object.hasOwn(labels, r.state) ? r.state : (r.ok ? 'done' : 'failed');
+      counts[state]++;
+      const li = document.createElement('li');
+      li.className = 'list-group-item text-break';
+      const badge = document.createElement('span');
+      const tone = {done: 'success', partial: 'warning', failed: 'danger'}[state] || 'secondary';
+      badge.className = 'badge me-2 text-bg-' + tone;
+      badge.textContent = labels[state];
+      li.append(badge, String(r.title || r.id));
+      if (state === 'partial' || state === 'failed') {
+        const note = document.createElement('div');
+        note.className = 'small text-muted mt-1';
+        note.textContent = r.error || (r.lines || []).filter(line => line.state !== 'done')
+          .map(line => line.message).filter(Boolean).join(' · ');
+        if (note.textContent) li.append(note);
+      }
+      list.append(li);
     });
-    html += '</ul>';
-    box.innerHTML = html;
+    const summary = document.createElement('div');
+    summary.className = 'pc-status pc-status-info small py-2';
+    summary.textContent = ['전체 ' + ids.length + '개', ...Object.keys(labels).filter(k => counts[k])
+      .map(k => labels[k] + ' ' + counts[k])].join(' · ');
+    box.replaceChildren(summary, list);
     box.classList.remove('d-none');
     prog.classList.add('d-none');
-    pcToast(`${succeeded}/${ids.length}개 마켓 등록 완료`, succeeded === ids.length ? 'success' : 'warning');
+    pcToast(summary.textContent, succeeded === ids.length ? 'success' : 'warning');
   } catch (err) {
     prog.classList.add('d-none');
     pcToast(kgpFriendlyError(err), 'error');

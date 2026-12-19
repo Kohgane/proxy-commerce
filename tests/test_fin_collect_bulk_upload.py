@@ -74,6 +74,7 @@ def test_split_partial_keeps_success_and_reports_missing_part(env, monkeypatch):
     assert row["state"] == row["lines"][0]["state"] == "partial" and not row["ok"]
     assert "1개 실패" in row["lines"][0]["message"]
     assert "일부 등록" in V.push_upload_text(d)[0]
+    assert "6개 실패" in V.push_upload_text(dict(d, total=10, succeeded=3, failed=6))[0]
     assert V.push_upload_text(row)[0] == "일부만 등록됐어요"
     assert [u["product_id"] for u in _uploaded(iid)] == ["123"]
     extra = json.loads(CH.get(iid, seller_ids={"default"})["extra_json"])

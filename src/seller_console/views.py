@@ -3587,8 +3587,10 @@ def push_upload_text(body: dict) -> tuple:
     if body.get("bulk") and body.get("total"):                    # 여러 개 등록 — 상품마다 울리지 않고 끝에 한 번
         n, done = int(body["total"]), int(body.get("succeeded") or 0)
         partial = int(body.get("partial") or 0)
-        if partial:
-            return f"상품 {n}개 중 {done}개 완료, {partial}개 일부 등록", "눌러서 상품별 결과 보기"
+        if partial or body.get("waiting") or body.get("skipped"):
+            counts = [("partial", "일부 등록"), ("failed", "실패"), ("waiting", "대기"), ("skipped", "건너뜀")]
+            detail = [f"{int(body[k])}개 {label}" for k, label in counts if body.get(k)]
+            return f"상품 {n}개 중 {done}개 완료, " + ", ".join(detail), "눌러서 상품별 결과 보기"
         if done == n:
             return f"상품 {n}개를 모두 등록했어요", "눌러서 목록 보기"
         return (f"상품 {n}개 중 {done}개 등록했어요" if done else f"상품 {n}개를 등록하지 못했어요"), "상품별 이유는 수집한 상품 화면에 있어요"
