@@ -1,7 +1,7 @@
 {% extends "_base.html" %}
 {% block title %}AI 상품등록{% endblock %}
 {% block content %}
-<div class="container-fluid px-0">
+<div class="container-fluid px-0 ai-listing-page">
   <div class="console-kpi-label">상품 관리</div>
   <h4>AI 상품등록</h4>
   <hr class="pc-hairline">
@@ -9,6 +9,8 @@
     <div class="op-strip op-strip-warn">지금은 AI 상품등록을 사용할 수 없어요.</div>
   {% elif not all_markets %}
     <div class="op-strip">등록할 스토어가 없어요. <a href="/seller/markets/connect">마켓 연결하기</a></div>
+  {% elif sample_only %}
+    <div class="op-strip op-strip-warn" role="alert">샘플 분석이에요. AI가 연결되지 않아 상품을 자동으로 작성하거나 등록할 수 없어요.</div>
   {% endif %}
   <div class="op-card mb-4">
     <div class="op-card-head">1. 상품 정보</div>
@@ -25,7 +27,6 @@
           <small class="text-muted">사진 주소가 없으면 상품 페이지에서 사진을 찾아요.</small>
         </div>
       </div>
-      <div id="analyzeWarning" class="op-strip op-strip-warn mt-3" role="alert" style="display:none"></div>
     </div>
   </div>
 
@@ -64,10 +65,11 @@
       </div>
       <div class="mt-3">
         <button id="analyzeBtn" class="btn btn-primary px-4"
-                onclick="runAnalysis()" {% if not enabled or not all_markets %}disabled{% endif %}>
+                onclick="runAnalysis()" {% if not enabled or not all_markets or sample_only %}disabled{% endif %}>
           AI 자동 생성
         </button>
         <small class="text-muted ms-3">일일 한도: {{ max_daily }}건</small>
+        <div id="analyzeWarning" class="op-strip op-strip-warn mt-3" role="alert" style="display:none"></div>
       </div>
     </div>
   </div>
@@ -95,7 +97,7 @@
       <div class="op-card-head">4. 선택 마켓에 등록</div>
       <div class="op-card-body">
         <div id="publishProgress"></div>
-        <button id="publishBtn" class="btn btn-success px-4"
+        <button id="publishBtn" class="btn btn-primary px-4"
                 onclick="publishToMarkets()">
           선택한 마켓에 등록
         </button>
@@ -111,6 +113,7 @@
 let _listingId = null;
 let _analysis = null;
 let _generated = null;
+const won = value => Number.isFinite(value) ? Math.round(value).toLocaleString('ko-KR') + '원' : '미확인';
 const marketLabels = {{ all_markets|tojson }};
 const selectedMarkets = () => Array.from(document.querySelectorAll('input[name=markets]:checked'), el => el.value);
 const DEFAULT_WEIGHT_KG = {{ default_weight_kg|tojson }};
@@ -120,6 +123,15 @@ const escapeHtml = (value) => String(value ?? '')
   .replace(/>/g, '&gt;')
   .replace(/"/g, '&quot;')
   .replace(/'/g, '&#39;');
+
+// 다른 상품의 주소에 이전 분석 결과가 남아 등록되는 일을 막는다.
+document.querySelectorAll('#imageUrl, #pageUrl, #language, #priceMode').forEach(el => {
+  el.addEventListener('input', () => {
+    _listingId = null;
+    document.getElementById('resultsSection').style.display = 'none';
+    document.getElementById('publishResults').style.display = 'none';
+  });
+});
 
 async function runAnalysis() {
   const btn = document.getElementById('analyzeBtn');
@@ -135,12 +147,17 @@ async function runAnalysis() {
   const language = document.getElementById('language').value;
   const priceMode = document.getElementById('priceMode').value;
   const hasExistingAnalysis = !!_analysis;
+  const inputs = document.querySelectorAll('#imageUrl, #pageUrl, #language, #priceMode, input[name=markets]');
+  inputs.forEach(input => input.disabled = true);
 
   document.getElementById('resultsSection').style.display = 'none';
   document.getElementById('publishResults').style.display = 'none';
   _listingId = null;
   try {
     if (!markets.length) throw new Error('등록할 스토어를 선택해 주세요.');
+    if ([imageUrl, pageUrl].some(url => url && !/^https?:[/][/]/i.test(url))) {
+      throw new Error('주소가 http 또는 https로 시작하는지 확인해 주세요.');
+    }
     if (!imageUrl && !pageUrl) throw new Error('이미지나 상품 페이지 주소를 입력해 주세요.');
     const analyzeUrl = hasExistingAnalysis ? '/api/ai-listing/analyze?force_refresh=1' : '/api/ai-listing/analyze';
     // 분석 API 호출
@@ -155,6 +172,9 @@ async function runAnalysis() {
       throw new Error('상품을 분석하지 못했어요. 주소를 확인하고 다시 시도해 주세요.');
     }
     if (analyzeData.analysis._mock) {
+      if (!analyzeData.photos?.length && !imageUrl) {
+        throw new Error('상품 사진을 찾지 못했어요. 이미지 주소를 입력해 주세요.');
+      }
       throw new Error('샘플 분석이에요. AI 연결 상태를 확인한 뒤 다시 분석해 주세요. 샘플은 등록할 수 없어요.');
     }
     _analysis = analyzeData.analysis;
@@ -171,7 +191,7 @@ async function runAnalysis() {
     if (!genResp.ok || !_generated.ok || !markets.every(m => _generated.markets?.[m])) {
       throw new Error('상품 정보를 만들지 못했어요. 다시 분석해 주세요.');
     }
-    const photo = _analysis.images?.[0] || _analysis.scraped_images?.[0] || '';
+    const photo = analyzeData.photos?.[0] || _analysis.images?.[0] || _analysis.scraped_images?.[0] || '';
     showResults(photo, _analysis, _generated, markets, analyzeData.confidence_badges || {});
     document.getElementById('publishBtn').disabled = !photo;
     document.getElementById('publishProgress').textContent = photo ? '' :
@@ -182,6 +202,7 @@ async function runAnalysis() {
     warning.style.display = '';
   } finally {
     btn.disabled = false;
+    inputs.forEach(input => input.disabled = false);
     btn.textContent = _analysis ? '다시 분석' : 'AI 자동 생성';
   }
 }
@@ -202,7 +223,7 @@ function showResults(imageUrl, analysis, generated, markets, confidenceBadges) {
   const sourceDescription = analysis.source_description || '-';
   const sourcePrice = analysis.source_price || {};
   const sourcePriceDisplay = sourcePrice.amount && sourcePrice.currency
-    ? `${sourcePrice.amount} ${sourcePrice.currency} → ₩${(analysis.source_price_krw || 0).toLocaleString()}`
+    ? `${sourcePrice.amount} ${sourcePrice.currency} → ${won(analysis.source_price_krw)}`
     : '-';
   card.innerHTML = [
     '<strong>원본 제목</strong>: ' + escapeHtml(sourceTitle) + badge('title'),
@@ -232,7 +253,7 @@ function showResults(imageUrl, analysis, generated, markets, confidenceBadges) {
     const marketRef = mdata.source_market_price_krw || null;
     const marketRefRegular = mdata.source_market_price_regular_krw || null;
     const pb = mdata.pricing_breakdown || null;
-    const competitorItems = mdata.competitor_items || [];
+    const competitorItems = (mdata.competitor_items || []).filter(item => /^https?:[/][/]/i.test(item.url));
     const actualMarketItems = mdata.actual_market_items || [];
     const competitorPrices = competitorItems.map(x => x.price_krw || 0).filter(Boolean);
     const competitorMin = competitorPrices.length ? Math.min(...competitorPrices) : null;
@@ -241,27 +262,27 @@ function showResults(imageUrl, analysis, generated, markets, confidenceBadges) {
     const actualPrices = actualMarketItems.map(x => x.price_krw || 0).filter(Boolean).sort((a, b) => a - b);
     const actualMedian = actualPrices.length ? actualPrices[Math.floor(actualPrices.length / 2)] : null;
     const pricingCard = pb ? `
-      <div class="border rounded p-3 bg-light mb-3">
+      <div class="pc-inset mb-3">
         <div class="fw-semibold mb-2">판매가 계산 내역</div>
-        <div class="small">매입원가(계산): ${escapeHtml(sourcePriceText)} = ₩${Math.round(pb.cost_krw || 0).toLocaleString()}</div>
-        <div class="small">+ 국제배송비: ₩${Math.round(pb.shipping_krw || 0).toLocaleString()}</div>
-        <div class="small">+ 관세: ₩${Math.round(pb.customs_krw || 0).toLocaleString()}</div>
-        <div class="small">+ 부가세: ₩${Math.round(pb.vat_krw || 0).toLocaleString()}</div>
-        <div class="small fw-semibold mt-1">총 매입비용: ₩${Math.round(pb.total_landed || 0).toLocaleString()}</div>
-        <div class="small">목표 마진 기반 계산가: ₩${Math.round(pb.calculated_price || 0).toLocaleString()}</div>
-        <div class="small">권장 판매가: <strong>₩${Math.round(pb.suggested_price || 0).toLocaleString()}</strong></div>
+        <div class="small">매입원가(계산): ${escapeHtml(sourcePriceText)} = ${won(pb.cost_krw)}</div>
+        <div class="small">+ 국제배송비: ${won(pb.shipping_krw)}</div>
+        <div class="small">+ 관세: ${won(pb.customs_krw)}</div>
+        <div class="small">+ 부가세: ${won(pb.vat_krw)}</div>
+        <div class="small fw-semibold mt-1">총 매입비용: ${won(pb.total_landed)}</div>
+        <div class="small">목표 마진 기반 계산가: ${won(pb.calculated_price)}</div>
+        <div class="small">권장 판매가: <strong>${won(pb.suggested_price)}</strong></div>
         ${marketRef ? `<div class="small text-muted">원본 판매가(참고): ₩${Math.round(marketRef).toLocaleString()}${marketRefRegular ? ` / 정가 ₩${Math.round(marketRefRegular).toLocaleString()}` : ''}</div>` : `<div class="small text-muted">원본 판매가(참고): 데이터 없음</div>`}
-        ${actualMarketItems.length ? `<div class="small mt-2"><strong>실측 동일 상품</strong> <span class="text-muted">[검증 데이터]</span><br>${actualMarketItems.map(i => `• ${escapeHtml(i.title || i.market || 'market')} — ₩${(i.price_krw || 0).toLocaleString()}`).join('<br>')}</div>` : `<div class="small mt-2 text-muted">실측 동일 상품: 데이터 없음 (미검증 수치 미사용)</div>`}
+        ${actualMarketItems.length ? `<div class="small mt-2"><strong>실측 동일 상품</strong> <span class="text-muted">[검증 데이터]</span><br>${actualMarketItems.map(i => `• ${escapeHtml(i.title || i.market || 'market')} — ${won(i.price_krw)}`).join('<br>')}</div>` : `<div class="small mt-2 text-muted">같은 상품의 판매가를 확인하지 못했어요.</div>`}
         ${actualMedian ? `<div class="small text-muted">실측 중앙값: ₩${Math.round(actualMedian).toLocaleString()}</div>` : ''}
-        ${pb.loss_warning ? `<div class="small text-danger fw-semibold mt-1">이 가격은 적자 가능성이 있습니다. 최소 마진 가격: ₩${Math.round(pb.minimum_margin_price || 0).toLocaleString()}</div>` : ''}
+        ${pb.loss_warning ? `<div class="small text-danger fw-semibold mt-1">이 가격은 적자 가능성이 있습니다. 최소 마진 가격: ${won(pb.minimum_margin_price)}</div>` : ''}
       </div>` : '';
     const competitorCard = competitorItems.length ? `
-      <div class="border rounded p-3 bg-light mb-3">
+      <div class="pc-inset mb-3">
         <div class="fw-semibold mb-2">경쟁사 분석 <span class="text-muted">[수집 데이터]</span></div>
         <div class="small">검색된 유사 상품: ${competitorItems.length}개</div>
-        <div class="small">최저가: ₩${(competitorMin || 0).toLocaleString()} / 평균가: ₩${(competitorAvg || 0).toLocaleString()} / 최고가: ₩${(competitorMax || 0).toLocaleString()}</div>
-        <details class="small mt-1"><summary>경쟁사 상품 보기</summary>${competitorItems.map(i => `<div>• <a target="_blank" href="${escapeHtml(i.url || '#')}">${escapeHtml(i.title || i.market || 'item')}</a> — ₩${(i.price_krw || 0).toLocaleString()}</div>`).join('')}</details>
-      </div>` : `<div class="border rounded p-3 bg-light mb-3"><div class="small text-muted">경쟁사 분석: 데이터 없음 (미검증 합성 데이터 미사용)</div></div>`;
+        <div class="small">최저가: ${won(competitorMin)} / 평균가: ${won(competitorAvg)} / 최고가: ${won(competitorMax)}</div>
+        <details class="small mt-1"><summary>경쟁사 상품 보기</summary>${competitorItems.map(i => `<div>• <a target="_blank" rel="noopener noreferrer" href="${escapeHtml(i.url)}">${escapeHtml(i.title || i.market || 'item')}</a> — ${won(i.price_krw)}</div>`).join('')}</details>
+      </div>` : `<div class="pc-inset mb-3"><div class="small text-muted">비교할 상품을 찾지 못했어요.</div></div>`;
     content.innerHTML += `
       <div class="tab-pane fade ${i===0?'show active':''}" id="tab_${market}">
         ${pricingCard}
@@ -280,10 +301,10 @@ function showResults(imageUrl, analysis, generated, markets, confidenceBadges) {
         <div class="mb-2">
           <label class="fw-semibold small" for="price_${market}">제안 가격 (원)</label>
           <input type="number" class="form-control form-control-sm" id="price_${market}" min="${mdata.minimum_margin_price_krw || 1}" required value="${mdata.suggested_price_krw||''}">
-          <div class="form-text">원본가: ${escapeHtml(sourcePriceText)} · 환산가: ₩${(mdata.source_price_krw||0).toLocaleString()} · 환율: ${escapeHtml(mdata.fx_rate || '-')} KRW/${escapeHtml((mdata.source_price||{}).currency || '')}</div>
+          <div class="form-text">원본가: ${escapeHtml(sourcePriceText)} · 환산가: ${won(mdata.source_price_krw)} · 환율: ${escapeHtml(mdata.fx_rate || '-')} KRW/${escapeHtml((mdata.source_price||{}).currency || '')}</div>
           <div class="form-text">${mdata.minimum_margin_price_krw ? '최소 마진을 지키는 판매가 ' + mdata.minimum_margin_price_krw.toLocaleString() + '원부터' : escapeHtml(mdata.price_warning || '판매가 확인이 필요해요.')}</div>
           <div class="mt-2 d-flex gap-2">
-            <button type="button" class="btn btn-success btn-sm" onclick="applySuggestedPrice('${market}')">자동 적용</button>
+            <button type="button" class="btn btn-ghost btn-sm" onclick="applySuggestedPrice('${market}')">자동 적용</button>
             <button type="button" class="btn btn-outline-secondary btn-sm" onclick="togglePricingAdjust('${market}')">계산 기준</button>
           </div>
           <div id="pricingAdjust_${market}" class="border rounded p-2 mt-2 small" style="display:none">
@@ -294,7 +315,7 @@ function showResults(imageUrl, analysis, generated, markets, confidenceBadges) {
         </div>
         <div class="mb-2">
           <label class="fw-semibold small">브랜드 / 소재</label>
-          <div class="form-control form-control-sm bg-light">${escapeHtml(mdata.brand || '-')} / ${escapeHtml(mdata.material || '-')}</div>
+          <div class="pc-inset small">${escapeHtml(mdata.brand || '-')} / ${escapeHtml(mdata.material || '-')}</div>
         </div>
         <div class="mb-2">
           <label class="fw-semibold small">옵션 자동 분리 (${mdata.variant_count || 0}개 변형 감지)</label>
@@ -316,8 +337,8 @@ function showResults(imageUrl, analysis, generated, markets, confidenceBadges) {
           <details class="small mt-1">
             <summary>원문/번역 보기</summary>
             <div class="text-muted mt-1">번역 상태: ${mdata.description_kr ? '한국어 설명 있음' : '한국어 설명 없음'}</div>
-            <div class="mt-2"><strong>원문</strong><div class="border rounded bg-light p-2">${escapeHtml(mdata.description_original || '-')}</div></div>
-            <div class="mt-2"><strong>한국어</strong><div class="border rounded bg-light p-2">${escapeHtml(mdata.description_kr || '-')}</div></div>
+            <div class="mt-2"><strong>원문</strong><div class="pc-inset">${escapeHtml(mdata.description_original || '-')}</div></div>
+            <div class="mt-2"><strong>한국어</strong><div class="pc-inset">${escapeHtml(mdata.description_kr || '-')}</div></div>
           </details>
         </div>
         <div class="mb-2">

@@ -83,6 +83,12 @@ def clear_all_analysis_cache() -> int:
     return count
 
 
+def sample_only() -> bool:
+    return _VISION_PROVIDER == "mock" or (
+        not os.getenv("OPENAI_API_KEY") and not os.getenv("ANTHROPIC_API_KEY")
+    )
+
+
 def _mock_analysis() -> Dict[str, Any]:
     """Vision API 미설정 시 반환하는 mock 분석 결과."""
     return {
@@ -222,9 +228,7 @@ def analyze_image(
             image_url = images[0]
 
     # mock 모드
-    if _VISION_PROVIDER == "mock" or (
-        not os.getenv("OPENAI_API_KEY") and not os.getenv("ANTHROPIC_API_KEY")
-    ):
+    if sample_only():
         result = _mock_analysis()
         # 스크래핑 데이터로 mock 결과 보강
         if scrape_data:

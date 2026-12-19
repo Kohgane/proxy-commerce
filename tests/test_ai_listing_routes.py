@@ -39,6 +39,7 @@ class TestAIListingPageRoute:
 
     def test_ai_create_shows_connected_stores_and_checks_before_publish(self, client, monkeypatch):
         from src.seller_console import market_credentials as mc
+        monkeypatch.setattr("src.ai_listing.analyzer.sample_only", lambda: True)
         monkeypatch.setattr(mc, "connected_markets", lambda sid, codes: {"elevenst": sid == "seller"})
         with client.session_transaction() as sess:
             sess["user_id"] = "seller"
@@ -49,6 +50,7 @@ class TestAIListingPageRoute:
         assert 'id="market_coupang"' not in data and 'id="market_amazon"' not in data
         assert 'id="imageFiles"' not in data and 'HEAD 200' not in data
         assert "샘플 분석이에요" in data and "if (!genResp.ok || !_generated.ok" in data
+        assert 'onclick="runAnalysis()" disabled' in data
         assert "category_code: document.getElementById" in data and "tags: document.getElementById" in data
         assert data.index("await pcConfirm(summary") < data.index("fetch('/api/ai-listing/publish'")
         assert "await publishToMarkets([market])" in data
@@ -170,4 +172,4 @@ def test_image_address_survives_analysis_without_page(client, monkeypatch):
     monkeypatch.setattr(analyzer, "analyze_image", lambda **kw: {})
     photo = "https://example.org/item.jpg"
     response = client.post("/api/ai-listing/analyze", json={"image_url": photo})
-    assert response.json["analysis"]["images"] == [photo]
+    assert response.json["photos"] == response.json["analysis"]["images"] == [photo]

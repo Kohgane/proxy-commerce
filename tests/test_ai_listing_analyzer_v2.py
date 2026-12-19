@@ -214,3 +214,18 @@ class TestV2Prompt:
 
         prompt = build_v2_analysis_prompt(language="jp", scrape_data=None)
         assert "スクレイピング" in prompt or "スクレイピング情報" in prompt
+
+def test_prescraped_photo_is_used_for_vision(monkeypatch):
+    from unittest.mock import Mock
+    from src.ai_listing import analyzer
+
+    photo = "https://example.org/shirt.jpg"
+    vision = Mock(return_value={"category": "패션"})
+    monkeypatch.setattr(analyzer, "sample_only", lambda: False)
+    monkeypatch.setattr(analyzer, "_VISION_PROVIDER", "openai")
+    monkeypatch.setattr(analyzer, "_call_openai_vision", vision)
+    monkeypatch.setattr("src.ai.budget.BudgetGuard", Mock())
+    result = analyzer.analyze_image(page_url="https://example.org/shirt", force_refresh=True,
+                                    scrape_data={"images": [photo], "_scraped": True})
+    assert vision.call_args.args[0] == photo
+    assert result["scraped_images"] == [photo]

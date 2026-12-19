@@ -134,6 +134,7 @@ def _record_analyze_event(analysis: Dict[str, Any], page_url: str, scraper_calle
 @bp.get("/ai-create")
 def ai_listing_create():
     """현재 셀러의 등록 가능한 스토어만 표시한다."""
+    from src.ai_listing.analyzer import sample_only
     from src.ai_listing.multi_publisher import _MARKET_CODE_MAP
     from src.seller_console import market_credentials as mc
 
@@ -146,6 +147,7 @@ def ai_listing_create():
     return render_template(
         "ai_listing_create.html",
         enabled=_ENABLED,
+        sample_only=sample_only(),
         max_daily=_MAX_DAILY_PER_USER,
         default_markets=_DEFAULT_MARKETS,
         all_markets=labels,
@@ -188,6 +190,7 @@ def api_analyze():
 
     try:
         from src.ai_listing.analyzer import analyze_image
+        from src.ai_listing.multi_publisher import listing_images
         from src.ai_listing.url_scraper import head_check_url, scrape_product_page
 
         if page_url and _URL_HEAD_CHECK_ENABLED:
@@ -246,6 +249,7 @@ def api_analyze():
             "ok": True,
             "listing_id": listing_id,
             "analysis": analysis,
+            "photos": listing_images(analysis),
             "confidence_badges": confidence_badges,
             "debug_panel": debug_panel,
         })
