@@ -3,6 +3,8 @@
 <head>
   {% set _brand_name = brand_name|default('gogabridj', true) %}
   <meta charset="utf-8">
+  {# 검색 등 문서 이동 시 외부 CSS가 도착하기 전에도 전환을 활성화한다. #}
+  <style>@view-transition { navigation: auto; }</style>
   <meta name="build" content="{{ build_sha|default('unknown', true) }}">{# v53 STEP0: 라이브 배포 커밋 판정(curl 한 줄) #}
   {# 한/영 단일 소스(오너): 언어는 명시적 토글로만 바뀐다(기본 ko). localStorage 'kgp_lang'을
      미러로 두고, 쿠키가 사라졌을 때만 1회 복원(무한루프 방지). 브라우저 로케일로 **자동 EN 전환 금지**. #}
