@@ -242,9 +242,11 @@ def test_m1_4_shortcut_guide_is_in_app_and_actionable(monkeypatch):
     from src.order_webhook import app
     html = app.test_client().get("/seller/extension").get_data(as_text=True)
     assert "단축어" in html
-    for needed in ("/api/v1/collect/one", "POST", "Authorization", "Bearer",
-                   "/seller/me/tokens", "review"):
-        assert needed in html, needed
+    assert 'href="/seller/guide/iphone"' in html
+    guide = app.test_client().get("/seller/guide/iphone")
+    assert guide.status_code == 200
+    assert 'href="/seller/guide/iphone/use"' in guide.get_data(as_text=True)
+    assert "/api/v1/collect/one" not in html and "Bearer" not in html
 
 
 def test_m1_4_guide_hides_developer_surface():

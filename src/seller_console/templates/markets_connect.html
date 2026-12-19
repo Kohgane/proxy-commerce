@@ -3,14 +3,14 @@
 
 {% block content %}
 {# v40-C: 2단(좌 마켓 리스트 + 우 상세) + 원클릭 설정 드로어. gogabridj-design 토큰(먹/한지/금/청록).
-   정직: 연동 상태는 실제 자격증명 유무로만, 자격증명 마스킹·서버 저장. 가짜 '연동완료' 0. 새 창 0(발급 링크만 새 탭). #}
+   정직: 연동 상태는 실제 자격증명 유무로만, 자격증명 마스킹·서버 저장. 가짜 '키 저장됨' 0. 새 창 0(발급 링크만 새 탭). #}
 <section class="mb-4">
   <div class="d-flex flex-wrap align-items-start justify-content-between gap-3 mb-3">
     <div>
       <div class="console-kpi-label">마켓 연동</div>
       {% if single_market and market_statuses %}
       <h1 class="h4 mb-1 mt-1">{{ market_statuses[0].label }} 연결</h1>
-      <p class="text-muted mb-0"><strong>{{ market_statuses[0].label }}</strong> API 키를 입력하고 ‘인증하기’로 확인하세요. <em>키 발급 페이지는 새 탭에서 열립니다.</em></p>
+      <p class="text-muted mb-0"><strong>{{ market_statuses[0].label }}</strong> API 키를 입력하고 ‘연결 확인’을 누르세요. <em>키 발급 페이지는 새 탭에서 열립니다.</em></p>
       {% else %}
       <h1 class="h4 mb-1 mt-1">마켓 연결</h1>
       <p class="text-muted mb-0">마켓을 고르고 <strong>‘계정 설정’</strong>에서 API 키를 입력하세요. <em>키 발급 페이지는 새 탭에서 열립니다.</em></p>
@@ -30,10 +30,7 @@
   <div class="pc-status pc-status-info small d-flex gap-2 align-items-start mb-3" role="note">
     <i class="bi bi-key"></i>
     <div>여기에 넣는 건 <strong>‘내 마켓 키’</strong>(쿠팡·네이버 등에서 발급받은 본인 API 키)예요.
-      서버 환경변수와는 다릅니다 — <strong>그건 운영자가 관리하고 여기엔 입력하지 않아도 됩니다.</strong>
-      입력한 키는 <strong>안전하게 암호화</strong>되어 보관돼요.
-      <span class="pc-help" tabindex="0" role="button" data-bs-toggle="tooltip" data-bs-html="true"
-            data-bs-title="입력 키는 <code>MARKET_CRED_ENC_KEY</code> 설정 시 암호화 저장. ‘인증하기’는 실제 마켓에 읽기/안전한 빈 쓰기만 시도하며 상품을 등록하지 않습니다.">?</span>
+      ‘연결 확인’을 눌러 키가 유효한지 확인한 뒤 저장하세요. 상품은 등록되지 않아요.
     </div>
   </div>
 
@@ -56,11 +53,10 @@
             data-bs-title="쿠팡 Wing 'API 호출 허용 IP' / 네이버 커머스 '호출 IP 등록'(최대 3개)에 이 주소를 추가하세요. 이 두 마켓은 고정 IP 중계를 거쳐 나가므로 주소가 바뀌지 않습니다.">?</span>
     </div>
     <div class="small text-muted">
-      <strong>11번가</strong>는 중계를 거치지 않고 서버에서 바로 나가요.
-      {% if direct.ips %}허용 목록에는 <span>{% for ip in direct.ips %}<code>{{ ip }}</code>{{ " · " if not loop.last }}{% endfor %}</span>를
+      <strong>11번가</strong>는 OpenAPI 이용 승인을 먼저 받아 주세요.
+      {% if direct.ips %}허용 목록에는 <span>{% for ip in direct.ips %}<code>{{ ip }}</code> <button type="button" class="btn btn-ghost btn-sm" onclick="copyServerIp(this)">복사</button>{{ " · " if not loop.last }}{% endfor %}</span>를
       <strong>전부</strong> 등록해야 합니다{% if not direct.complete %} — 위 주소는 지금 나간 것 하나뿐일 수 있어요{% endif %}.
       {% else %}허용 목록에 등록할 주소를 아직 확인하지 못했어요.{% endif %}
-      다만 11번가는 <strong>IP보다 OpenAPI 이용 승인이 먼저</strong>입니다 — 승인 전이면 키가 있어도 연결되지 않아요.
     </div>
   </div>
   {# server_ip / server_ips는 다른 화면·테스트가 참조하는 값이라 뷰에서 계속 넘긴다(여기선 미표시). #}
@@ -75,7 +71,7 @@
               data-market="{{ m.market }}" data-label="{{ m.label }}" data-connected="{{ '1' if m.connected else '0' }}">
         <span class="mc-dot {{ 'on' if m.connected else 'off' }}"></span>
         <span class="mc-nm">{{ m.label }}</span>
-        <span class="mc-st">{{ '연동완료' if m.connected else '미연동' }}</span>
+        <span class="mc-st">{{ '키 저장됨' if m.connected else '키 필요' }}</span>
       </button>
       {% endfor %}
     </div>
@@ -89,7 +85,7 @@
           <div class="d-flex align-items-center justify-content-between gap-2 mb-2 flex-wrap">
             <h2 class="h5 mb-0">{{ m.label }}</h2>
             <span class="mc-badge {{ 'on' if m.connected else 'off' }}" data-role="status-badge">
-              {% if m.connected %}<span class="mc-dot on"></span> 연동완료{% else %}<span class="mc-dot off"></span> 미연동{% endif %}
+              {% if m.connected %}<span class="mc-dot on"></span> 키 저장됨{% else %}<span class="mc-dot off"></span> 키 필요{% endif %}
             </span>
           </div>
 
@@ -109,14 +105,14 @@
             <div class="mc-acct" data-role="coupang-account-card" data-account="{{ a.account }}">
               <div class="d-flex align-items-center gap-2 flex-wrap mb-1">
                 <strong>{{ a.label }}</strong><span class="text-muted small">{{ a.vendor_id }}</span>
-                <span class="mc-badge {{ 'on' if a.ready else 'off' }} ms-auto"><span class="mc-dot {{ 'on' if a.ready else 'off' }}"></span> {{ '키 있음' if a.ready else '키 없음' }}</span>
+                <span class="mc-badge {{ 'on' if a.ready else 'off' }} ms-auto"><span class="mc-dot {{ 'on' if a.ready else 'off' }}"></span> {{ '키 있음' if a.ready else '키 필요' }}</span>
               </div>
-              <div class="small text-muted mb-2 mc-acct-break">API 키 — 서버 환경변수{% if a.key_env %} <code>{{ a.key_env }}</code>{% endif %} · {{ a.key_source }}</div>
-              {% if a.note %}<div class="small mb-2 mc-acct-warn"><i class="bi bi-exclamation-triangle"></i> {{ a.note }}</div>{% endif %}
+              <div class="small text-muted mb-2 mc-acct-break">{{ '서버에 저장된 키 사용 중' if a.ready else '이 계정의 키를 확인해 주세요.' }}</div>
+              {% if a.note %}<div class="small mb-2 mc-acct-warn"><i class="bi bi-exclamation-triangle"></i> 이 계정에 발급된 키와 업체코드가 서로 맞는지 확인해 주세요.</div>{% endif %}
               <div class="mc-kv mb-2">
                 {% for f in a.fields %}{% if f.env in ('COUPANG_VENDOR_USER_ID','COUPANG_OUTBOUND_SHIPPING_PLACE_CODE','COUPANG_OVERSEAS_OUTBOUND_SHIPPING_PLACE_CODE','COUPANG_RETURN_CENTER_CODE','COUPANG_RETURN_ADDRESS') %}
                 <div class="kv" data-env="{{ f.env }}"><div class="k">{{ f.label }}</div>
-                  <div class="v">{{ f.value or '미설정' }}{% if f.source %}<div class="small text-muted mc-acct-break">{{ f.source }}</div>{% endif %}</div></div>
+                  <div class="v">{{ f.value or '미설정' }}{% if f.source %}<div class="small text-muted mc-acct-break">{{ '직접 저장한 값' if f.source == '저장값' else '서버 기본값' }}</div>{% endif %}</div></div>
                 {% endif %}{% endfor %}
               </div>
               <button type="button" class="btn btn-ghost btn-sm w-100" data-action="acct-lookup" data-account="{{ a.account }}">
@@ -153,7 +149,7 @@
           <div class="mc-kv mb-3">
             {% for f in m.fields %}
               {% if f.has_value and not f.section and _shown|length < 4 %}
-              <div class="kv"><div class="k">{{ f.label }}</div><div class="v">{{ f.display or '설정됨' }}</div></div>
+              <div class="kv"><div class="k">{{ f.label }}</div><div class="v">{{ '서버에 저장된 키 사용 중' if f.from_global and f.secret else f.display or '설정됨' }}</div></div>
               {% set _ = _shown.append(1) %}
               {% endif %}
             {% endfor %}
@@ -206,7 +202,7 @@
     {% for m in market_statuses %}
     {% set _g = (guide_map or {}).get(m.market) %}
     <form class="market-connect-form mc-drawer-form" data-market="{{ m.market }}" autocomplete="off" style="display:none;">
-      <div class="small text-muted mb-2">① 키 발급 방법 확인 · ② 발급받은 키 붙여넣기 · ③ 인증하기. <em>발급 페이지는 새 탭에서 열립니다.</em></div>
+      <div class="small text-muted mb-2">① 키 발급 방법 확인 · ② 발급받은 키 붙여넣기 · ③ 연결 확인. <em>발급 페이지는 새 탭에서 열립니다.</em></div>
       {% if _g and _g.official_url %}
       <a href="{{ _g.official_url }}" target="_blank" rel="noopener noreferrer" class="btn btn-ghost btn-sm w-100 mb-3">
         <i class="bi bi-box-arrow-up-right"></i> {{ _g.official_label or '발급 페이지 열기' }}</a>
@@ -227,11 +223,20 @@
       </div>
       {% endif %}
       <div class="mb-2">
-        <label class="form-label small mb-1">{{ f.label }}{% if f.required %} <span class="text-danger">*</span>{% endif %}
-          {% if f.from_global %}<span class="pc-badge pc-badge-muted ms-1">서버 환경변수 사용 중</span>{% endif %}</label>
-        <input type="{{ 'password' if f.secret else 'text' }}" class="form-control form-control-sm" name="{{ f.env }}"
+        {% set field_id = 'mc-' ~ m.market ~ '-' ~ loop.index %}
+        {% set hint = {
+          'COUPANG_VENDOR_ID': '예: A01234567',
+          'COUPANG_VENDOR_USER_ID': '쿠팡 윙 로그인 아이디',
+          'COUPANG_ACCESS_KEY': '쿠팡 윙에서 복사한 Access Key',
+          'COUPANG_SECRET_KEY': '쿠팡 윙에서 복사한 Secret Key',
+          'SHOPIFY_SHOP': '예: myshop.myshopify.com',
+          'WC_URL': '예: https://shop.example.com'
+        }.get(f.env, f.label ~ ' 입력') %}
+        <label class="form-label small mb-1" for="{{ field_id }}">{{ f.label }}{% if f.required %} <span class="text-danger">*</span>{% endif %}
+          {% if f.from_global %}<span class="pc-badge pc-badge-muted ms-1">서버에 저장된 키 사용 중</span>{% endif %}</label>
+        <input type="{{ 'password' if f.secret else 'text' }}" class="form-control form-control-sm" id="{{ field_id }}" name="{{ f.env }}"
                data-secret="{{ '1' if f.secret else '0' }}"
-               placeholder="{{ '저장됨 (' ~ f.display ~ ')' if (f.has_value and f.secret) else (f.display or f.env) }}"
+               placeholder="{{ '저장됨 · 변경할 때만 입력' if f.has_value and f.secret else hint }}"
                value="{{ '' if f.secret else (f.display or f.suggest) }}">
         {% if f.suggest and not f.has_value %}
         {# F29: 아는 값은 미리 채워 두되 **채웠다고 말한다** — 말없이 채우면 사람은 자기가
@@ -240,7 +245,9 @@
           <i class="bi bi-magic"></i> 미리 채워 뒀어요 — 다르면 고쳐 주세요.
         </div>
         {% endif %}
-        {% if f.help %}<div class="form-text small text-muted mt-1">{{ f.help }}</div>{% endif %}
+        {% if f.help %}<div class="form-text small text-muted mt-1">{% if f.env == 'COUPANG_OUTBOUND_SHIPPING_PLACE_CODE' %}일반배송에 쓸 국내 출고지 코드를 입력하세요.
+          {% elif f.env == 'COUPANG_OVERSEAS_OUTBOUND_SHIPPING_PLACE_CODE' %}구매대행은 해외 주소로 등록한 출고지만 쓸 수 있어요.
+          {% else %}{{ f.help }}{% endif %}</div>{% endif %}
         {% if f.env == 'COUPANG_INVOICE_DOCUMENT_URL' %}
         {# F48-b — 주소를 복사해 오라고 하지 않는다. 여기서 올리면 서버가 Cloudinary에 올리고
            이 칸에 주소를 저장한다(키는 서버에만). 쿠팡 전용 칸 — 다른 마켓엔 이 칸이 없다. #}
@@ -258,7 +265,7 @@
       </div>
       {% endfor %}
       <div class="d-flex flex-wrap gap-2 mt-3">
-        <button type="button" class="btn btn-ghost btn-sm" data-action="test"><i class="bi bi-plug"></i> 인증하기</button>
+        <button type="button" class="btn btn-ghost btn-sm" data-action="test"><i class="bi bi-plug"></i> 연결 확인</button>
         <button type="submit" class="btn btn-primary btn-sm" data-action="save"><i class="bi bi-save"></i> 저장</button>
         {% if m.has_seller_credentials %}
         <button type="button" class="btn btn-ghost btn-sm ms-auto" data-action="disconnect">연결 해제</button>
@@ -289,14 +296,14 @@ document.querySelectorAll('[data-action="acct-lookup"]').forEach(function (btn) 
       const rets = (d.return_centers || {}).entries || [];
       const group = (title, name, rows, codeOf) => rows.length ? '<div class="mc-acct-pick mb-2"><div class="fw-semibold">' + title + '</div>' +
         rows.map((e, i) => '<label><input type="radio" name="' + name + '-' + acct + '" value="' + i + '"' + (rows.length === 1 ? ' checked' : '') + '> <span>' +
-          esc(e.label || '') + ' <code>' + esc(codeOf(e)) + '</code>' + (e.address_type ? ' · ' + esc(e.address_type) : '') + '</span></label>').join('') + '</div>' : '';
+          esc(e.label || '') + ' <code>' + esc(codeOf(e)) + '</code>' + '</span></label>').join('') + '</div>' : '';
       const ov = outs.filter((e) => (e.values || {}).COUPANG_OVERSEAS_OUTBOUND_SHIPPING_PLACE_CODE);
       const dom = outs.filter((e) => (e.values || {}).COUPANG_OUTBOUND_SHIPPING_PLACE_CODE);
       out.innerHTML = '<div data-role="acct-lookup-list">' +
-        group('구매대행 출고지 (해외 · OVERSEA)', 'ov', ov, (e) => e.values.COUPANG_OVERSEAS_OUTBOUND_SHIPPING_PLACE_CODE) +
+        group('구매대행 출고지 (해외)', 'ov', ov, (e) => e.values.COUPANG_OVERSEAS_OUTBOUND_SHIPPING_PLACE_CODE) +
         group('국내 출고지', 'dom', dom, (e) => e.values.COUPANG_OUTBOUND_SHIPPING_PLACE_CODE) +
         group('반품지', 'ret', rets, (e) => (e.values || {}).COUPANG_RETURN_CENTER_CODE || '') +
-        (!ov.length ? '<div class="small" style="color:var(--warn)">해외(OVERSEA) 출고지가 없어요 — 쿠팡 윙에서 해외 주소 출고지를 먼저 만들어 주세요.</div>' : '') +
+        (!ov.length ? '<div class="small" style="color:var(--warn)">해외 출고지가 없어요 — 쿠팡 윙에서 해외 주소 출고지를 먼저 만들어 주세요.</div>' : '') +
         '<button type="button" class="btn btn-primary btn-sm w-100 mt-1" data-action="acct-save">고른 값을 ' + esc(btn.textContent.match(/\(([^)]+)\)/)?.[1] || acct) + ' 계정에 저장</button></div>';
       out.querySelector('[data-action="acct-save"]').addEventListener('click', async function () {
         const pick = (name, rows) => { const el = out.querySelector('input[name="' + name + '-' + acct + '"]:checked'); return el ? rows[+el.value] : null; };
@@ -311,12 +318,13 @@ document.querySelectorAll('[data-action="acct-lookup"]').forEach(function (btn) 
     } catch (e) { btn.disabled = false; out.textContent = '네트워크 오류 — ' + (e && e.message || e); }
   });
 });
-function copyServerIp(btn) {
-  var ip = (document.getElementById('serverIp') || {}).textContent || '';
-  if (!ip) return;
-  navigator.clipboard.writeText(ip.trim()).then(function () {
-    if (typeof pcToast === 'function') pcToast('서버 IP를 복사했어요.', 'success');
-  });
+async function copyServerIp(btn) {
+  try {
+    await navigator.clipboard.writeText(btn.previousElementSibling.textContent.trim());
+    pcToast('IP 주소를 복사했어요.', 'success');
+  } catch {
+    pcToast('복사하지 못했어요. 옆의 주소를 직접 복사해 주세요.', 'warning');
+  }
 }
 function collectValues(form) {
   const values = {};
@@ -358,27 +366,25 @@ function renderTestResult(form, result) {
   box.classList.remove('d-none', 'text-success', 'text-danger', 'text-warning');
   box.innerHTML = '';
   if (result && result.status === 'connected') {
-    box.classList.add('text-success'); box.textContent = '인증 성공 — ' + (result.summary || ''); return;
+    box.classList.add('text-success'); box.textContent = '연결됨 · 이 키를 계속 사용하려면 저장하세요.'; return;
   }
   box.classList.add('text-warning');
-  const head = document.createElement('div'); head.className = 'd-flex align-items-center gap-1';
-  head.innerHTML = '<i class="bi bi-exclamation-triangle"></i> <span>' +
-    kgpEscapeForHtml(kgpFriendlyError((result && (result.hint || result.status)) || '인증 실패 — ID를 확인하세요')) + '</span>';
-  box.appendChild(head);
-  if (result && (result.summary || result.status)) {
-    const det = document.createElement('details'); det.className = 'small text-muted mt-1';
-    det.innerHTML = '<summary style="cursor:pointer">자세히(고급)</summary><div class="mt-1" style="word-break:break-all">' +
-      kgpEscapeForHtml('상태: ' + (result.status || '-') + (result.summary ? ' · 응답: ' + result.summary : '')) + '</div>';
-    box.appendChild(det);
-  }
+  const reasons = {
+    token_missing: '키 필요 · 필수 입력칸을 채워 주세요.',
+    token_expired: '키가 만료됐어요. 새 키를 발급받아 주세요.',
+    scope_insufficient: '상품 조회와 등록 권한을 확인해 주세요.'
+  };
+  box.textContent = reasons[result?.status] || '연결 확인에 실패했어요. 입력한 키와 허용 IP를 확인해 주세요.';
 }
 function updateBadge(market, connected) {
   document.querySelectorAll('.mc-market-col[data-market="' + market + '"] [data-role="status-badge"]').forEach(function (badge) {
     badge.className = 'mc-badge ' + (connected ? 'on' : 'off');
-    badge.innerHTML = connected ? '<span class="mc-dot on"></span> 연동완료' : '<span class="mc-dot off"></span> 미연동';
+    badge.innerHTML = connected ? '<span class="mc-dot on"></span> 키 저장됨' : '<span class="mc-dot off"></span> 키 필요';
   });
   const nav = document.querySelector('.mc-market-nav[data-market="' + market + '"]');
-  if (nav) { nav.dataset.connected = connected ? '1' : '0'; const d = nav.querySelector('.mc-dot'); if (d) d.className = 'mc-dot ' + (connected ? 'on' : 'off'); }
+  if (nav) {
+    nav.querySelector('.mc-st').textContent = connected ? '키 저장됨' : '키 필요';
+    nav.dataset.connected = connected ? '1' : '0'; const d = nav.querySelector('.mc-dot'); if (d) d.className = 'mc-dot ' + (connected ? 'on' : 'off'); }
 }
 
 // F29-4: 불러온 결과 렌더 — 블록마다 라디오 목록 + 「원문 보기」(우리가 못 고른 칸용).
@@ -401,11 +407,11 @@ function renderLookup(form, data) {
         ${kgpEscapeForHtml(label)} — 등록된 것이 없습니다.</div>`;
       return;
     }
-    // F48-a — 출고지는 **주소 유형으로 두 무리**로 나눈다. 구매대행(AGENT_BUY)은 해외 주소지만 받으므로
+    // F48-a — 출고지는 **주소 유형으로 두 무리**로 나눈다. 구매대행은 해외 주소지만 받으므로
     //   국내 출고지가 그 칸 후보로 뜨면 안 된다(이번 쿠팡 거부가 그 모양이었다).
     const groups = key === 'outbound_places'
-      ? [['COUPANG_OVERSEAS_OUTBOUND_SHIPPING_PLACE_CODE', '출고지 — 구매대행(해외 · AGENT_BUY)'],
-         ['COUPANG_OUTBOUND_SHIPPING_PLACE_CODE', '출고지 — 국내(일반배송 · SEQUENCIAL)'],
+      ? [['COUPANG_OVERSEAS_OUTBOUND_SHIPPING_PLACE_CODE', '출고지 — 구매대행(해외)'],
+         ['COUPANG_OUTBOUND_SHIPPING_PLACE_CODE', '출고지 — 일반배송(국내)'],
          ['', '출고지 — 주소 유형을 못 읽음(칸 자동 배정 안 함 · 직접 고르세요)']]
       : [[null, label]];
     groups.forEach(([slot, glabel]) => {
@@ -418,7 +424,6 @@ function renderLookup(form, data) {
       rows.forEach(([e, i]) => {
         const code = Object.values(e.values || {})[0] || e.code_unassigned || '';
         const name = kgpEscapeForHtml(e.label || code || `${i + 1}번째`);
-        const at = e.address_type ? ` <span class="pc-badge pc-badge-muted">${kgpEscapeForHtml(e.address_type)}</span>` : '';
         const raw = Object.keys(e.raw || {}).map(k =>
           `${kgpEscapeForHtml(k)}: ${kgpEscapeForHtml(String(e.raw[k]))}`).join(' · ');
         // 라디오 이름: 유형을 아는 무리는 **각자** 이름(해외·국내 하나씩 고를 수 있게),
@@ -428,7 +433,7 @@ function renderLookup(form, data) {
         html += `<label class="pc-inset d-flex gap-2 align-items-start mb-1">
           <input type="radio" class="form-check-input" name="${rname}" value="${i}"
                  data-lk-key="${key}" ${rows.length === 1 ? 'checked' : ''}>
-          <span class="small flex-grow-1"><strong>${name}</strong> ${kgpEscapeForHtml(code)}${at}
+          <span class="small flex-grow-1"><strong>${name}</strong> ${kgpEscapeForHtml(code)}
             ${slot === '' ? '<div class="text-warning">주소 유형을 못 읽어 어느 칸에도 자동으로 넣지 않았어요 — 아래에서 직접 고르세요.</div>' : ''}
             <details class="mt-1"><summary class="text-muted">원문 보기</summary>
               <div class="text-muted" style="word-break:break-all">${raw}</div></details></span>
@@ -455,7 +460,7 @@ function renderLookup(form, data) {
       const opts = rawKeys.map(([bk, i, k, v]) =>
         `<option value="${kgpEscapeForHtml(bk)}|${i}|${kgpEscapeForHtml(k)}">${kgpEscapeForHtml(k)} = ${kgpEscapeForHtml(String(v)).slice(0, 40)}</option>`).join('');
       html += `<label class="pc-inset d-block mb-1">
-        <span class="small text-muted d-block mb-1">${kgpEscapeForHtml(env)}</span>
+        <span class="small text-muted d-block mb-1">${kgpEscapeForHtml(form.elements.namedItem(env)?.labels?.[0]?.textContent.trim() || '배송 정보')}</span>
         <select class="form-select form-select-sm" data-lk-manual="${kgpEscapeForHtml(env)}">
           <option value="">— 고르지 않음 —</option>${opts}
         </select></label>`;
@@ -499,11 +504,11 @@ function renderLookup(form, data) {
   return html;
 }
 
-// 폼 동작(인증하기/저장/연결해제) — 드로어 안 폼에 바인딩
+// 폼 동작(연결 확인/저장/연결해제) — 드로어 안 폼에 바인딩
 document.querySelectorAll('.market-connect-form').forEach(form => {
   const market = form.dataset.market;
   form.querySelector('[data-action="test"]').addEventListener('click', async (e) => {
-    const btn = e.currentTarget; setButtonLoading(btn, true, '인증 중…');
+    const btn = e.currentTarget; setButtonLoading(btn, true, '연결 확인 중…');
     try {
       const {data} = await postJson(`/seller/markets/connect/${market}/test`, {values: collectValues(form)});
       if (!data.ok) { pcToast(kgpFriendlyError(data), 'error'); return; }
@@ -568,7 +573,7 @@ document.querySelectorAll('.market-connect-form').forEach(form => {
   });
   const dc = form.querySelector('[data-action="disconnect"]');
   if (dc) dc.addEventListener('click', async () => {
-    if (!(await pcConfirm('저장된 자격증명을 삭제할까요? (서버 환경변수는 영향 없음)', {title: '연결 해제', confirmLabel: '삭제'}))) return;
+    if (!(await pcConfirm('직접 저장한 키를 삭제할까요? 서버 기본값은 그대로 남아요.', {title: '연결 해제', confirmLabel: '삭제'}))) return;
     const {data} = await postJson(`/seller/markets/connect/${market}/disconnect`, {});
     if (!data.ok) { pcToast(kgpFriendlyError(data), 'error'); return; }
     updateBadge(market, false); pcToast(`${market} 연결을 해제했어요.`, 'success'); mcCloseDrawer();
@@ -583,14 +588,16 @@ function mcSelect(market) {
   mcNavs.forEach(n => n.classList.toggle('active', n.dataset.market === market));
 }
 mcNavs.forEach(n => n.addEventListener('click', () => mcSelect(n.dataset.market)));
-// 시작 = 첫 미연동(전부 연동이면 첫 마켓)
+// 시작 = 첫 키 필요(전부 연동이면 첫 마켓)
 (function () {
   const first = mcNavs.find(n => n.dataset.connected !== '1') || mcNavs[0];
   if (first) mcSelect(first.dataset.market);
 })();
 
 // 원클릭 설정 드로어
+let mcReturnFocus;
 function mcOpenDrawer(market) {
+  mcReturnFocus = document.activeElement;
   document.querySelectorAll('.mc-drawer-form').forEach(f => f.style.display = f.dataset.market === market ? '' : 'none');
   const nav = document.querySelector('.mc-market-nav[data-market="' + market + '"]');
   document.getElementById('mcDrawerTitle').textContent = (nav ? nav.dataset.label : market) + ' 계정 설정';
@@ -598,8 +605,12 @@ function mcOpenDrawer(market) {
   document.getElementById('mcDrawer').setAttribute('aria-hidden', 'false');
   document.getElementById('mcDrawerOverlay').classList.add('open');
   document.body.classList.add('kgp-drawer-open');
+  const form = document.querySelector('.mc-drawer-form[data-market="' + market + '"]');
+  form?.querySelector('input[name]:not([disabled])')?.focus();
 }
 function mcCloseDrawer() {
+  if (!document.getElementById('mcDrawer').classList.contains('open')) return;
+  mcReturnFocus?.focus();
   document.getElementById('mcDrawer').classList.remove('open');
   document.getElementById('mcDrawer').setAttribute('aria-hidden', 'true');
   document.getElementById('mcDrawerOverlay').classList.remove('open');

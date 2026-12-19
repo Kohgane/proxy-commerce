@@ -54,14 +54,15 @@ def test_gate_off_renders_no_executable_button():
     """★ 게이트가 잠겨 있으면 **누를 수 있는 버튼이 없다** — 비가역 방어."""
     html = _render(approved=False)
     assert _apply_buttons(html) == []
-    assert "게이트 잠김" in html
-    locked = re.search(r'<button[^>]*disabled[^>]*>\s*<i[^>]*></i>\s*게이트 잠김', html)
-    assert locked, "잠김 버튼이 disabled가 아니다"
+    assert "게이트 잠김" not in html
+    assert "관리자 승인 필요" in html
+    assert not re.search(r'<button[^>]*data-rx-ko=', html)
 
 
 def test_gate_on_renders_one_button_per_actionable_row():
     """게이트가 열리면 **행마다 한 개**. 미분류는 실행 대상이 아니다(오너 확인)."""
     html = _render(approved=True, rows=[_ROW, _UNKNOWN])
+    assert 'data-rx-ko="같은 상품으로 승인 다시 요청"' in html and 'PUT approvals' not in html
     assert len(_apply_buttons(html)) == 1               # 미분류 제외
     assert "게이트 잠김" not in html
 

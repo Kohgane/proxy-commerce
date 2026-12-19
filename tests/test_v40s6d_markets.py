@@ -125,8 +125,8 @@ def test_logic_untouched_hooks_survive():
     """
     mk = _t(MK)
     for hook in ("data-market-card", "data-market-badge", "data-market-summary",
-                 "data-market-hint", "data-market-checked-at", "data-market-steps",
-                 "data-market-disabled-reason", "data-market-action",
+                 "data-market-key", "data-market-checked-at", "data-market-steps",
+                 "data-market-action", "runMarketDiagnostic(",
                  'id="marketDiagnosticsSummary"', 'id="marketDiagnosticsDetail"',
                  'id="filterMarket"', 'id="filterStatus"', 'id="rowCount"',
                  'id="syncTime"', 'id="syncAgo"', 'id="productTableBody"'):
