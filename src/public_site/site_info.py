@@ -3,7 +3,7 @@
 고정값(오너 제공 2026-10-05): 상호 고가네 · 대표 고우진 · 사업자등록번호 217-21-25749.
 env(비면 그 칸을 **숨긴다** — 플레이스홀더·env 이름을 화면에 내지 않음):
   BIZ_MAILORDER_NO(통신판매업신고번호) · BIZ_ADDRESS · CONTACT_EMAIL(없으면 LEGAL_OWNER_EMAIL) · CONTACT_TELEGRAM_URL
-  LEGAL_EFFECTIVE_DATE(약관·개인정보 시행일, 기본 2026-10-06) · LEGAL_VERSION(기본 v1.0) · PLAN_FREE_MONTHLY_ITEMS(기본 100)
+  LEGAL_EFFECTIVE_DATE(약관·개인정보 시행일, 기본 2026-10-06) · LEGAL_VERSION(기본 v1.0)
 """
 from __future__ import annotations
 
@@ -29,11 +29,13 @@ def telegram_url() -> str:
     return u if u.startswith("https://t.me/") else ""
 
 
-def plan_free_items() -> int:
-    try:
-        return max(0, int(_env("PLAN_FREE_MONTHLY_ITEMS", "100")))
-    except ValueError:
-        return 100
+def plans() -> dict:
+    from src.seller_console.billing_store import PLANS
+    return PLANS
+
+
+def plan_free_items() -> int | None:
+    return plans()["free"]["limits"]["collect"]
 
 
 def info() -> Dict[str, str]:

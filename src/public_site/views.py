@@ -34,7 +34,7 @@ def landing_context() -> dict:
 
 @bp.get("/pricing")
 def pricing():
-    return render_template("public/pricing.html", free_items=site_info.plan_free_items(),
+    return render_template("public/pricing.html", plans=site_info.plans(),
                            live=MARKETS_LIVE, page="pricing")
 
 
