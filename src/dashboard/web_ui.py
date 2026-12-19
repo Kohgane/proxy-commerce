@@ -819,15 +819,26 @@ def _order_totals(orders):
     excluded = {Status.CANCELED, Status.RETURNED, Status.REFUND_REQUESTED,
                 "cancelled", "refunded", *SYNC_HOLDS}
     counts = {"total": len(orders), "pending": 0, "shipped": 0, "completed": 0}
-    revenue = 0
+    from decimal import Decimal, InvalidOperation
+    revenue = Decimal(0)
+    missing = 0
     for row in orders:
         status = row.get("status")
         counts["pending"] += status in pending
         counts["shipped"] += status == Status.SHIPPED
         counts["completed"] += status == Status.DELIVERED
         if status not in excluded:
-            revenue += float(row["sell_price_krw"])
-    return counts, round(revenue, 2)
+            try:
+                value = Decimal(str(row.get("sell_price_krw")))
+                if not value.is_finite() or value < 0:
+                    raise ValueError
+                revenue += value
+            except (InvalidOperation, ValueError):
+                missing += 1
+    if missing:
+        counts["missing_revenue"] = missing
+        return counts, None
+    return counts, float(round(revenue, 2))
 
 
 def _check_enabled():
@@ -895,7 +906,8 @@ def index():
            '<div class="kgp-kpi-label">총 매출 (KRW)</div>'
            '<div class="kgp-kpi-value">%s</div>'
            '<div class="kgp-kpi-sub">취소·반품·환불 요청·확인 보류 제외</div></div>'
-           % _esc("₩{:,.0f}".format(revenue)))
+           % _esc("₩{:,.0f}".format(revenue) if revenue is not None
+                  else f"금액 확인 필요 {counts['missing_revenue']}건"))
         + ('<div class="kgp-card kgp-kpi">'
            '<div class="kgp-kpi-label">수집 상품</div>'
            '<div class="kgp-kpi-value">%s</div>'

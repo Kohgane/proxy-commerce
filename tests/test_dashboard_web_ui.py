@@ -517,10 +517,15 @@ def test_real_order_status_and_fallback_fx(web_client, monkeypatch):
     assert "기본 환율" in h and " KST" in h
 
 
-def test_bad_revenue_is_not_zero(web_client, monkeypatch):
-    monkeypatch.setattr("src.dashboard.web_ui._load_orders", lambda: [dict(status="paid", sell_price_krw="")])
-    assert web_client.get("/dashboard/summary").status_code == 503
-    assert "불러오지 못했어요" in web_client.get("/dashboard/").get_data(as_text=True)
+@pytest.mark.parametrize("bad", ["", None, "NaN", "Infinity", "오류", "-100"])
+def test_bad_revenue_is_not_zero(web_client, monkeypatch, bad):
+    monkeypatch.setattr("src.dashboard.web_ui._load_orders", lambda: [
+        dict(status="paid", sell_price_krw=bad), dict(status="paid", sell_price_krw="12000")])
+    data = web_client.get("/dashboard/summary").get_json()
+    assert data["revenue_krw"] is None and data["orders"]["missing_revenue"] == 1
+    assert data["orders"]["total"] == 2
+    page = web_client.get("/dashboard/")
+    assert page.status_code == 200 and "금액 확인 필요 1건" in page.get_data(as_text=True)
 
 
 def test_delivered_order_tab_uses_kst(web_client, monkeypatch):
