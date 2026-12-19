@@ -1,6 +1,6 @@
 """tests/test_v40c_market_connect.py — v40-C: 퍼센티식 마켓연동 2단 + 원클릭 설정 드로어.
 
-좌 마켓 리스트 + 우 상세, 상태 뱃지(연동완료/미연동), '계정 설정' → 우측 드로어(페이지 이탈 0) → 인증하기 → 저장.
+좌 마켓 리스트 + 우 상세, 상태 뱃지(키 저장됨/키 필요), '계정 설정' → 우측 드로어(페이지 이탈 0) → 연결 확인 → 저장.
 정직: 연동 상태 실제 자격증명 유무로만, 자격증명 마스킹. 새 창 0(발급 링크만 새 탭).
 """
 from __future__ import annotations
@@ -32,10 +32,10 @@ def test_two_column_layout():
 
 
 def test_status_badge_component():
-    # 연동완료=청록 / 미연동=회색 뱃지(공통 컴포넌트)
+    # 키 저장됨=청록 / 키 필요=회색 뱃지(공통 컴포넌트)
     # 6-d: `.off`는 별도 클래스가 아니라 **기본값**이 됐다(회색). 붙이는 클래스가 하나면 실수도 하나 준다.
     assert ".mc-badge.on" in CSS and ".mc-badge {" in CSS
-    assert "연동완료" in HTML and "미연동" in HTML
+    assert "키 저장됨" in HTML and "키 필요" in HTML
     assert "data-role=\"status-badge\"" in HTML
 
 
@@ -44,7 +44,7 @@ def test_one_click_drawer_no_page_nav():
     assert "mc-open-drawer" in HTML and "mcOpenDrawer" in HTML
     assert "mc-drawer" in HTML and "mc-drawer-overlay" in HTML
     assert "window.open" not in HTML                  # 새 창 0
-    assert "인증하기" in HTML                          # 유효성 검사 버튼
+    assert "연결 확인" in HTML                          # 유효성 검사 버튼
     assert "/markets/connect/${market}/test" in HTML  # 인증 = 연결 테스트 엔드포인트
     assert "/markets/connect/${market}`" in HTML       # 저장 엔드포인트
 
@@ -70,5 +70,5 @@ def test_credentials_masked_and_real_status(client):
         s["user_id"] = "u1"
     html = client.get("/seller/markets/connect").get_data(as_text=True)
     assert html.count("mc-market-nav") >= 3          # 여러 마켓 리스트
-    # 실제 상태(미연동 기본) — 가짜 연동완료 0
-    assert "미연동" in html
+    # 실제 상태(키 필요 기본) — 가짜 키 저장됨 0
+    assert "키 필요" in html
