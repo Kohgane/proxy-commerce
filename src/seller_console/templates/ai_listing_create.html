@@ -305,7 +305,7 @@ function showResults(imageUrl, analysis, generated, markets, confidenceBadges) {
           <div class="form-text">${mdata.minimum_margin_price_krw ? '최소 마진을 지키는 판매가 ' + mdata.minimum_margin_price_krw.toLocaleString() + '원부터' : escapeHtml(mdata.price_warning || '판매가 확인이 필요해요.')}</div>
           <div class="mt-2 d-flex gap-2">
             <button type="button" class="btn btn-ghost btn-sm" onclick="applySuggestedPrice('${market}')">자동 적용</button>
-            <button type="button" class="btn btn-outline-secondary btn-sm" onclick="togglePricingAdjust('${market}')">계산 기준</button>
+            <button type="button" class="btn btn-ghost btn-sm" onclick="togglePricingAdjust('${market}')">계산 기준</button>
           </div>
           <div id="pricingAdjust_${market}" class="border rounded p-2 mt-2 small" style="display:none">
             <div>목표 마진: ${pb?.target_margin_pct ?? "미확인"}%</div>
@@ -426,7 +426,7 @@ function showPublishResults(results) {
   const rows = results.map(r => {
     if (!Object.hasOwn(marketLabels, r.market)) return '';
     const ok = r.status === 'success';
-    const retry = !ok && r.retryable ? `<button class="btn btn-outline-danger" onclick='retryMarket("${r.market}")'>재시도</button>` : '';
+    const retry = !ok && r.retryable ? `<button class="btn btn-ghost text-danger" onclick='retryMarket("${r.market}")'>재시도</button>` : '';
     const link = /^https?:[/][/]/i.test(r.product_url) ? ` · <a href="${escapeHtml(r.product_url)}" target="_blank" rel="noopener noreferrer">마켓 페이지 열기</a>` : '';
     return `<li><strong>${escapeHtml(marketLabels[r.market])}</strong> ${ok ? '등록됨' : '등록 실패'}
       ${escapeHtml(r.external_product_id || '')}${link} ${escapeHtml(r.error_message || '')} ${retry}</li>`;
