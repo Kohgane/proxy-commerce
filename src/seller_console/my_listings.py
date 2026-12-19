@@ -230,6 +230,9 @@ def failures(seller_ids, *, shared: bool) -> List[Dict]:
 def note_failures(item_id, results, seller_ids) -> None:
     """마켓이 거절한 등록 시도를 상품 기록에 남긴다(최근 10건) — 등록 이력의 「등록 실패」 재료."""
     bad = [r for r in results or [] if isinstance(r, dict) and r.get("market") and not r.get("success")]
+    for r in results or []:
+        if isinstance(r, dict) and r.get("success") and r.get("market"):
+            bad.extend({"market": r["market"], "message": label} for label in r.get("split_failures") or [])
     if not (item_id and bad):
         return
     now = datetime.now(timezone.utc).isoformat()
