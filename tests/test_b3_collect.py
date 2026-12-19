@@ -1,0 +1,90 @@
+"""판매자 상품 목록 · 편집기 회귀. 마켓과 외부 저장소에 연결하지 않는다."""
+import json
+import re
+from pathlib import Path
+from urllib.parse import urlsplit, parse_qs
+
+import pytest
+
+from src.seller_console import collect_history_store as store
+
+BASE = "/seller/collect/history"
+TPL = Path("src/seller_console/templates")
+HISTORY = (TPL / "collect_history.html").read_text(encoding="utf-8")
+
+
+@pytest.fixture
+def client(monkeypatch):
+    from src.order_webhook import app
+    monkeypatch.setattr(store, "_pg_backend", lambda: None)
+    monkeypatch.setattr(store, "_in_memory", [])
+    return app.test_client()
+
+
+def seed(name, seller="default"):
+    return store.append(source="manual", url="https://shop.test/" + name, title=name, seller_id=seller)
+
+
+def test_rows_keep_filters_and_escape_search(client):
+    seed("컵 & 받침")
+    archived = seed("컵 & 받침 보관")
+    store.update(archived, seller_id="default", status="archived")
+    args = dict(status="archived", q="컵 & 받침", sort="oldest", per_page="20", page="3", reg="none")
+    html = client.get(BASE, query_string=args).text
+    url = json.loads(re.search(r"var BASE = (.+?);", html)[1])
+    assert parse_qs(urlsplit(url).query) == {k: [v] for k, v in dict(args, fmt="rows").items() if k != "page"}
+    partial = client.get(url + "&offset=0").text
+    assert partial.count("data-item-id=") == 1 and archived in partial
+    assert "if (!n) { loaded = total; return 0; }" in html
+
+
+def test_rows_page_then_refresh_by_id_with_seller_scope(client):
+    ids = [seed("가방" + str(i)) for i in range(23)]
+    store.update(ids[-1], seller_id="default", status="archived")
+    other = seed("다른 판매자", "someone")
+    html = client.get(BASE + "?per_page=20").text
+    assert 'data-total="22"' in html and "보관한 상품 보기" in html and ids[-1] not in html
+    tail = client.get(BASE + "?fmt=rows&offset=20&per_page=20").text
+    assert tail.count("data-item-id=") == 2
+    store.update(ids[0], seller_id="default", title="수정한 이름")
+    result = client.get(BASE + "?fmt=rows&ids=" + ",".join([ids[0], ids[-1], other])).text
+    assert result.count("data-item-id=") == 1 and "수정한 이름" in result
+    assert HISTORY.count("await refreshCollectRows(ids)") >= 4
+
+
+def test_selection_after_loading_and_mobile_targets(client):
+    seed("컵")
+    html = client.get(BASE).text
+    assert "rows.addEventListener('change'" in html and "all.indeterminate" in html
+    assert html.index('id="excelExportBtn"') < html.index('id="chToolbar"')
+    assert html.count('class="ch-check"') == 2
+    assert "openItemDrawer(cur.id, cur.title" in html
+    css = Path("src/static/app.css").read_text(encoding="utf-8")
+    assert "position: fixed" in css.split(".ch-page .ch-toolbar:not([hidden]) {")[1].split("}")[0]
+    assert "min-height: 2.75rem" in css.split(".ch-page .ch-check,")[1].split("}")[0]
+
+
+def test_new_items_use_creation_cursor_not_first_displayed_item(client):
+    seed("가")
+    seed("나")
+    latest = store.latest_created(seller_ids={"default"})
+    html = client.get(BASE + "?sort=title").text
+    assert f'data-newest="{latest}"' in html and "var bannerOnly = true;" in html
+    assert "if (bannerOnly || editing()" in html and "지금 보기" in html
+    assert "var bannerOnly = false;" in client.get(BASE).text
+
+
+@pytest.mark.parametrize("key", ["attn", "rej", "left", "photo", "discarded", "hygiene"])
+def test_filtered_empty_and_hidden_fields(client, key):
+    value = "cleanup" if key == "hygiene" else "1"
+    html = client.get(BASE, query_string={key: value}).text
+    assert "조건에 맞는 상품이 없어요" in html and "필터 풀기" in html
+    assert html.count(f'type="hidden" name="{key}" value="{value}"') == 2
+
+
+def test_search_all_time(client):
+    seed("오래된 가방")
+    store._in_memory[0].update(collected_at="2020-01-01", last_action_at="2020-01-01")
+    assert "오래된 가방" not in client.get(BASE).text
+    html = client.get(BASE + "?days=7&q=가방").text
+    assert "오래된 가방" in html and "1년" in html and "전체 기간" in html

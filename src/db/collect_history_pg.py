@@ -257,7 +257,8 @@ def list_items(**kw) -> list:
 
 def _list_items_db(*, domain: str = "", source: str = "", days: int = 30,
                    seller_id=None, seller_ids=None, limit=None, offset=0, lean=False, order="created", attn_only=False,
-                   refetch_only=False, discarded=None, created_after=None, extra_eq=None, extra_keys=None) -> list:
+                   refetch_only=False, discarded=None, created_after=None, extra_eq=None, extra_keys=None,
+                   exclude_archived=False, item_ids=None) -> list:
     cutoff = datetime.now(timezone.utc) - timedelta(days=days)
     sc, params = _scope(seller_id, seller_ids)
     _cols = _SELECT_LEAN if lean else _SELECT      # 속도: 목록은 대형 컬럼 제외한 축약 projection
@@ -278,6 +279,11 @@ def _list_items_db(*, domain: str = "", source: str = "", days: int = 30,
         sql += " AND domain = %s"; args.append(domain)
     if source:
         sql += " AND source = %s"; args.append(source)
+    if exclude_archived:
+        sql += " AND status IS DISTINCT FROM 'archived'"
+    if item_ids is not None:
+        sql += " AND id::text = ANY(%s)"
+        args.append(sorted(item_ids))
     if created_after:                                          # 오너 긴급 11-12: 폴링은 커서 뒤 새 행만
         sql += " AND created_at > %s"; args.append(created_after)
     for _k, _v in (extra_eq or {}).items():                    # 오너 긴급 11-12: 그 상태인 행만(전부 끌어와 파이썬에서 거르지 않는다)
@@ -580,13 +586,14 @@ def summary(days: int = 30, seller_id=None, seller_ids=None) -> dict:
         "count(*) FILTER (WHERE source IN ('extension','chrome_extension')) AS ext, "
         "count(*) FILTER (WHERE source = 'bookmarklet') AS bm, "
         "count(*) FILTER (WHERE source = 'manual') AS manual, "
-        "count(*) FILTER (WHERE source IN ('bulk','bulk_collect')) AS bulk "
+        "count(*) FILTER (WHERE source IN ('bulk','bulk_collect')) AS bulk, MAX(created_at) "
         f"FROM collect_history WHERE deleted_at IS NULL AND created_at >= %s AND {sc}"
     )
     with pg.query() as cur:
         cur.execute(sql, [today_start, cutoff] + params)
         r = cur.fetchone() or (0, 0, 0, 0, 0, 0, 0)
-    return {"total": r[0] or 0, "today": r[1] or 0, "domains": r[2] or 0,
+    return {"total": r[0] or 0, "latest_created": r[7].astimezone(timezone.utc).isoformat() if len(r) > 7 and r[7] else "",
+            "today": r[1] or 0, "domains": r[2] or 0,
             "by_source": {"extension": r[3] or 0, "bookmarklet": r[4] or 0,
                           "manual": r[5] or 0, "bulk": r[6] or 0}}
 

@@ -6,7 +6,7 @@
 {% for it in items %}
 {% set _t = it.title_display or it.title or '(제목 없음)' %}
 <tr data-fs-key="{{ _t or '#' }}" data-item-id="{{ it.id }}" class="ch-row{% if it.attn %} is-attn{% endif %}">
-  <td class="ps-3 cardcell-check ch-c-chk"><input type="checkbox" class="row-chk" value="{{ it.id }}" data-title="{{ _t }}" aria-label="선택"></td>
+  <td class="ps-3 cardcell-check ch-c-chk"><label class="ch-check"><input type="checkbox" class="row-chk" value="{{ it.id }}" data-title="{{ _t }}" aria-label="선택"></label></td>
   <td class="cardcell-img ch-c-img">
     <a href="javascript:void(0)" class="kgp-open-drawer d-inline-flex" role="button" aria-label="{{ _t }} 열기"
        data-id="{{ it.id }}" data-url="{{ it.url }}" data-title="{{ _t }}">

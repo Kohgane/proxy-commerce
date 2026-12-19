@@ -21,15 +21,17 @@
   <div class="ch-topbar" data-role="ch-topbar">
     <form method="get" class="ch-search" role="search">
       <input type="search" name="q" value="{{ filters.q }}" class="form-control form-control-sm" placeholder="상품 검색" aria-label="상품 검색">
-      {% if filters.attn %}<input type="hidden" name="attn" value="1">{% endif %}
+      {% for key, val in (filter_args or {}).items() if key != 'q' %}
+      <input type="hidden" name="{{ key }}" value="{{ val }}">
+      {% endfor %}
     </form>
     <a class="mk-attn-toggle{% if filters.attn %} is-on{% endif %}" data-role="attn-filter"
-       href="{{ '/seller/collect/history' if filters.attn else '/seller/collect/history?attn=1' }}"{% if filters.attn %} aria-current="page"{% endif %}>손댈 것만</a>
+       href="{{ (toggle_urls or {}).get('attn', '?attn=1') }}"{% if filters.attn %} aria-current="page"{% endif %}>손댈 것만</a>
     {# 오너 11-25 15:56 ③: 쿠팡 등 실제 반려 · 반쪽 등록(남은 마켓)만 #}
     <a class="mk-attn-toggle{% if filters.rej %} is-on{% endif %}" data-role="rej-filter"
-       href="{{ '/seller/collect/history' if filters.rej else '/seller/collect/history?rej=1' }}"{% if filters.rej %} aria-current="page"{% endif %}>반려</a>
+       href="{{ (toggle_urls or {}).get('rej', '?rej=1') }}"{% if filters.rej %} aria-current="page"{% endif %}>반려</a>
     <a class="mk-attn-toggle{% if filters.left %} is-on{% endif %}" data-role="left-filter"
-       href="{{ '/seller/collect/history' if filters.left else '/seller/collect/history?left=1' }}"{% if filters.left %} aria-current="page"{% endif %}>남은 마켓</a>
+       href="{{ (toggle_urls or {}).get('left', '?left=1') }}"{% if filters.left %} aria-current="page"{% endif %}>남은 마켓</a>
   </div>
   {# 오너 11-26 저녁 ①: 흐린 사진으로 스스에 올라간 상품을 서버가 찾아 한 묶음으로(등록 기록 + 쓸 만한 사진 판정) #}
   <a class="ch-photo-fix{% if filters.photo %} is-on{% endif %}" data-role="photo-fix-bundle"
@@ -64,10 +66,10 @@
   <details class="op-card ch-filter-box" data-role="ch-filter-box"{% if filters.domain or filters.source or filters.status or filters.group or filters.reg or (filters.sort and filters.sort != 'action') %} open{% endif %}>
     <summary class="op-card-head">
       <span class="rp-step-eyebrow">필터</span>
-      <span class="op-tile-sub ms-auto">최근 {{ filters.days }}일 기준</span>
+      <span class="op-tile-sub ms-auto">{% if filters.days == 'all' %}전체 기간{% else %}최근 {{ filters.days }}일 기준{% endif %}</span>
     </summary>
     <div class="op-card-body">
-      <p class="small mb-2"><a href="/seller/collect/history?discarded=1&days=3650" data-role="discarded-link">버린 상품 보기</a></p>
+      <p class="small mb-2"><a href="/seller/collect/history?discarded=1&days=3650" data-role="discarded-link">버린 상품 보기</a> · <a href="?status=archived&amp;days=all">보관한 상품 보기</a></p>
       <nav class="mk-filter mk-filter-row mb-2" data-role="mk-filter" aria-label="등록 여부">
         {% for k, lab in (('', '전체'), ('none', '미등록만'), ('done', '등록됨만')) %}
         <a href="{{ (reg_urls or {}).get(k, '?reg=' ~ k) }}" class="{{ 'is-on' if (filters.reg or '') == k }}" data-reg="{{ k or 'all' }}"{% if (filters.reg or '') == k %} aria-current="page"{% endif %}>{{ lab }}</a>
@@ -92,13 +94,16 @@
             확장 <strong>{{ summary.by_source.extension }}</strong> ·
             북마클릿 <strong>{{ summary.by_source.bookmarklet }}</strong> ·
             수동 <strong>{{ summary.by_source.manual }}</strong> ·
-            벌크 <strong>{{ summary.by_source.bulk }}</strong>
+            일괄 수집 <strong>{{ summary.by_source.bulk }}</strong>
           </div>
         </div>
       </div>
       <hr class="ch-divider">
 
       <form method="get" id="chFilterForm">
+        {% for key, val in (filter_args or {}).items() if key in ('attn','rej','left','photo','reg','mk','mst','discarded','hygiene') or (key == 'group' and not groups) %}
+        <input type="hidden" name="{{ key }}" value="{{ val }}">
+        {% endfor %}
         <div class="row g-2 align-items-end">
         <div class="col-12 col-md">
           <label class="form-label small text-muted mb-1">검색</label>
@@ -120,13 +125,13 @@
             <option value="extension" {% if filters.source == "extension" %}selected{% endif %}>크롬 확장</option>
             <option value="bookmarklet" {% if filters.source == "bookmarklet" %}selected{% endif %}>북마클릿</option>
             <option value="manual" {% if filters.source == "manual" %}selected{% endif %}>수동</option>
-            <option value="bulk" {% if filters.source == "bulk" %}selected{% endif %}>벌크</option>
+            <option value="bulk" {% if filters.source == "bulk" %}selected{% endif %}>일괄 수집</option>
           </select>
         </div>
         <div class="col-6 col-md-2">
           <label class="form-label small text-muted mb-1">상태</label>
           <select name="status" class="form-select form-select-sm">
-            <option value="">전체 상태</option>
+            <option value="">보관 제외</option>
             <option value="ok" {% if filters.status == "ok" %}selected{% endif %}>활성</option>
             <option value="archived" {% if filters.status == "archived" %}selected{% endif %}>보관</option>
           </select>
@@ -159,6 +164,9 @@
             <option value="7" {% if filters.days == 7 %}selected{% endif %}>7일</option>
             <option value="30" {% if filters.days == 30 %}selected{% endif %}>30일</option>
             <option value="90" {% if filters.days == 90 %}selected{% endif %}>90일</option>
+            <option value="365" {% if filters.days == 365 %}selected{% endif %}>1년</option>
+            <option value="all" {% if filters.days == 'all' %}selected{% endif %}>전체 기간</option>
+            {% if filters.days not in (7,30,90,365,'all') %}<option value="{{ filters.days }}" selected>{{ filters.days }}일</option>{% endif %}
           </select>
         </div>
         <div class="col-6 col-md-1">
@@ -198,7 +206,7 @@
   {% if items %}
   <section class="op-card ch-card-table">
     <div class="op-card-head ch-list-head">
-      <input type="checkbox" id="chkAll" title="전체 선택" aria-label="전체 선택">
+      <label class="ch-check"><input type="checkbox" id="chkAll" title="불러온 상품 전체 선택" aria-label="불러온 상품 전체 선택"></label>
       <span class="ch-count">상품 {{ pagination.total }}</span>
       {% if not hygiene_mode %}
       <details class="ch-more ms-auto" data-role="ch-more-tools"><summary>더보기</summary>
@@ -206,6 +214,19 @@
            title="상품이 아닌 페이지(메일·챗·검색·문서)를 골라 보관해요 — 삭제 아님"><i class="bi bi-funnel"></i> 정리 후보</a>
         <a href="/seller/collect/image-audit" class="btn btn-ghost btn-sm" data-role="image-audit-link"
            title="타오바오·티몰·1688 상품의 이미지가 모자란 이유를 가르고, 상세 보강을 다시 돌려요"><i class="bi bi-images"></i> 이미지 점검</a>
+        {# v47 STEP5: 엑셀 일괄 수집 — 내보내기(선택 없으면 전체) / 업로드(검증→확인→적용). #}
+        <span class="mx-1 ch-vsep"></span>
+        <button type="button" class="btn btn-ghost btn-sm" id="excelExportBtn" onclick="excelExport()"
+                title="선택한 상품(없으면 전체)을 엑셀로 내보내요">
+          <i class="bi bi-file-earmark-excel"></i> 엑셀 내보내기
+        </button>
+        <button type="button" class="btn btn-ghost btn-sm" onclick="document.getElementById('excelFile').click()"
+                title="엑셀로 상품을 일괄 등록·수정해요(확인 후 적용)">
+          <i class="bi bi-upload"></i> 엑셀 업로드
+        </button>
+        <input type="file" id="excelFile" accept=".xlsx" style="display:none" onchange="excelValidate(this)">
+        <a class="small text-muted text-decoration-none" href="/seller/collect/export-template"
+           title="빈 템플릿(예시 1행) 받기"><i class="bi bi-download"></i> 템플릿</a>
       </details>
       {% endif %}
     </div>
@@ -214,13 +235,12 @@
         <table class="table table-hover mb-0 ch-table pc-swiss-table">
           {# 속도: 첫 50건만 렌더 + 무한스크롤(fmt=rows). 행은 collect_history_rows.html 단일소스. #}
           {# v57 STEP2: 실시간 증분 커서 — 초기 렌더 시점 최신 collected_at(신규 삽입 기준선). #}
-          <tbody data-fs-list id="chRows" data-newest="{{ items[0].collected_at if items else '' }}">
+          <tbody data-fs-list id="chRows" data-newest="{{ latest_created }}">
           {% include 'collect_history_rows.html' %}
           </tbody>
         </table>
       </div>
       {# 속도: 무한스크롤 — 바닥 근접 시 다음 50건을 이어붙인다(페이지 이동 없음). #}
-      {% set _qs = '&q=' ~ filters.q ~ '&domain=' ~ filters.domain ~ '&source=' ~ filters.source ~ '&status=' ~ filters.status ~ '&group=' ~ filters.group ~ '&sort=' ~ filters.sort ~ '&days=' ~ filters.days ~ '&per_page=' ~ filters.per_page ~ ('&attn=1' if filters.attn else '') %}
       <div id="fsInfiniteScroll"
            data-loaded="{{ items|length }}"
            data-total="{{ pagination.total }}"
@@ -275,19 +295,6 @@
           <i class="bi bi-trash"></i> 선택 삭제
         </button>
         {% endif %}
-        {# v47 STEP5: 엑셀 벌크 — 내보내기(선택 없으면 전체) / 업로드(검증→확인→적용). #}
-        <span class="mx-1 ch-vsep"></span>
-        <button type="button" class="btn btn-ghost btn-sm" id="excelExportBtn" onclick="excelExport()"
-                title="선택한 상품(없으면 전체)을 엑셀로 내보내요">
-          <i class="bi bi-file-earmark-excel"></i> 엑셀 내보내기
-        </button>
-        <button type="button" class="btn btn-ghost btn-sm" onclick="document.getElementById('excelFile').click()"
-                title="엑셀로 상품을 일괄 등록·수정해요(확인 후 적용)">
-          <i class="bi bi-upload"></i> 엑셀 업로드
-        </button>
-        <input type="file" id="excelFile" accept=".xlsx" style="display:none" onchange="excelValidate(this)">
-        <a class="small text-muted text-decoration-none" href="/seller/collect/export-template"
-           title="빈 템플릿(예시 1행) 받기"><i class="bi bi-download"></i> 템플릿</a>
       </div>
     </section>
   {% else %}
@@ -303,11 +310,11 @@
     </nav>
     {% endif %}
     <div class="op-card-body console-empty-state py-5">
-    {% if filters.q or filters.domain or filters.source or filters.status or filters.group or filters.reg or filters.mk %}
-    <div class="pc-empty-title">조건에 맞는 수집 항목이 없어요</div>
+    {% if filtered %}
+    <div class="pc-empty-title">조건에 맞는 상품이 없어요</div>
     <p class="pc-empty-sub">필터를 바꾸거나 초기화하면 전체 수집 이력을 다시 볼 수 있어요.</p>
     <div class="console-empty-state-actions">
-      <a href="/seller/collect/history" class="btn btn-gold btn-sm">필터 초기화</a>
+      <a href="/seller/collect/history" class="btn btn-gold btn-sm">필터 풀기</a>
     </div>
     {% else %}
     <div class="pc-empty-title">아직 수집한 상품이 없어요</div>
@@ -362,7 +369,7 @@
           <input type="number" id="bulkMargin" class="form-control form-control-sm" value="22" min="0" max="90" step="1">
           <div class="form-text">마켓 수수료·배송비를 <strong>빼고 나서</strong> 실제로 남는 비율이에요. 판매가는 여기에 맞춰 역산합니다.</div>
         </div>
-        <!-- v45: 벌크 등록 진행률(청크 단위 실제 진행) -->
+        <!-- v45: 일괄 수집 등록 진행률(청크 단위 실제 진행) -->
         <div id="bulkUploadProgress" class="mt-2 d-none">
           <div class="d-flex justify-content-between small mb-1">
             <span>등록 중…</span><span id="bulkProgressText">0 / 0</span>
@@ -711,9 +718,9 @@ document.getElementById('kgpDrawerFrame').addEventListener('load', function () {
 (function () {
   var body = document.getElementById('chRows');
   if (!body) return;                    // 빈 상태(테이블 없음)면 폴링 불필요
-  var days = parseInt('{{ filters.days|int }}', 10) || 30;
+  var days = {{ filters.poll_days|default(30)|int }};
   var cursor = (body.getAttribute('data-newest') || '').trim();   // 초기 렌더 최신 시각
-  var sort = '{{ filters.sort }}' || 'newest';
+  var bannerOnly = {{ 'true' if filtered or filters.sort != 'action' else 'false' }};
   var pendingCount = 0;                  // 편집 중 감지된 신규 누적(저장 후 반영)
   function editing() {                   // 드로어/모달 열려 있으면 편집 중 → 삽입 보류(배너만)
     if (document.body.classList.contains('kgp-drawer-open')) return true;
@@ -730,9 +737,7 @@ document.getElementById('kgpDrawerFrame').addEventListener('load', function () {
       if (host && anchor && anchor.nextSibling) host.insertBefore(b, anchor.nextSibling);
       else if (host) host.insertBefore(b, host.firstChild);
     }
-    b.innerHTML = '<span><i class="bi bi-arrow-down-circle"></i> 편집 중 새로 수집된 상품 ' + n +
-                  '건 대기 중 — 편집을 마치면 표시돼요.</span>' +
-                  '<button type="button" class="btn btn-sm btn-primary" onclick="window.location.reload()">지금 보기</button>';
+    b.innerHTML = '<span>새 상품 ' + n + '개</span><a class="btn btn-sm btn-ghost" href="/seller/collect/history?sort=newest">지금 보기</a>';
   }
   function insertRows(html, n) {
     // 서버가 렌더한 <tr>들을 파싱해 목록 맨 위에 삽입(기존 행 손대지 않음).
@@ -760,35 +765,30 @@ document.getElementById('kgpDrawerFrame').addEventListener('load', function () {
     if (j.server_max && j.server_max > cursor) cursor = j.server_max;   // 커서 전진
     var n = parseInt(j.count, 10) || 0;
     if (n <= 0 || !j.html) return;
-    if (editing()) { pendingCount += n; showBanner(pendingCount); return; }
+    if (bannerOnly || editing() || pendingCount) { pendingCount += n; showBanner(pendingCount); return; }
     var added = insertRows(j.html, n);
+    if (added) adjustCollectCount(added);
     if (added > 0 && typeof pcToast === 'function') {
       pcToast('새 상품 ' + added + '건 수집됨', 'success');
     }
   }
+  var polling = false;
   function poll() {
-    if (document.hidden || window._kgpDeleting) return;   // 활성 탭만
+    if (polling || document.hidden || window._kgpDeleting) return;   // 활성 탭만
+    polling = true;
     fetch('/seller/collect/history/since?days=' + days + '&after=' + encodeURIComponent(cursor),
           { headers: { 'Accept': 'application/json' }, credentials: 'same-origin' })
       .then(function (r) { return r.ok ? r.json() : null; })
       .then(function (j) { if (j && j.ok) apply(j); })
-      .catch(function () {});             // 네트워크 실패는 조용히(다음 주기 재시도)
+      .catch(function () {}).finally(function () { polling = false; }); // 네트워크 실패는 조용히(다음 주기 재시도)
   }
   var _pollTimer = setInterval(poll, 15000);              // 15초 폴링(브리프 지정)
   function _onVis() { if (!document.hidden) poll(); }      // 탭 복귀 시 즉시 재조회
-  function _onMsg(e) {                                     // 드로어 닫힘 → 대기분 반영 시도
-    if (e && e.data && e.data.kgp === 'drawer-close' && pendingCount && !editing()) {
-      var b = document.getElementById('kgpNewItemsBanner'); if (b) b.remove();
-      pendingCount = 0; poll();
-    }
-  }
   document.addEventListener('visibilitychange', _onVis);
-  window.addEventListener('message', _onMsg);
   // v55 STEP4: closure 의존 → 스왑 이탈 시 리스너/인터벌 정리(누적 방지).
   (window.__kgpTeardown = window.__kgpTeardown || []).push(function () {
     clearInterval(_pollTimer);
     document.removeEventListener('visibilitychange', _onVis);
-    window.removeEventListener('message', _onMsg);
   });
 })();
 
@@ -885,6 +885,12 @@ async function excelApply() {
 }
 function refreshSelCount() {
   const n = selectedItemIds().length;
+  const all = document.getElementById('chkAll');
+  if (all) {
+    const count = document.querySelectorAll('#chRows .row-chk').length;
+    all.checked = n > 0 && n === count;
+    all.indeterminate = n > 0 && n < count;
+  }
   const el = document.getElementById('selCount');
   if (el) el.textContent = n;
   const tb = document.getElementById('chToolbar');           // Y12-A: 골랐을 때만 일괄 버튼
@@ -946,10 +952,48 @@ function _chInitCheckboxes() {
       refreshSelCount();
     });
   }
-  document.querySelectorAll('.row-chk').forEach(c => { if (!c._kgpBound) { c._kgpBound = 1; c.addEventListener('change', refreshSelCount); } });
+  const rows = document.getElementById('chRows');
+  if (rows && !rows._kgpBound) {
+    rows._kgpBound = true;
+    rows.addEventListener('change', e => { if (e.target.matches('.row-chk')) refreshSelCount(); });
+    refreshSelCount();
+  }
 }
 if (document.readyState !== 'loading') _chInitCheckboxes();
 else document.addEventListener('DOMContentLoaded', _chInitCheckboxes);
+function adjustCollectCount(delta) {
+  const meta = document.getElementById('fsInfiniteScroll');
+  if (meta) meta.dispatchEvent(new CustomEvent('rows-changed', {detail: delta}));
+  refreshSelCount();
+}
+
+// 서버가 현재 필터로 다시 그린 행만 교체한다. 필터에서 빠진 행은 선택에서도 뺀다.
+async function refreshCollectRows(ids) {
+  const body = document.getElementById('chRows');
+  if (!body) return;
+  const url = new URL({{ rows_url|default('?fmt=rows')|tojson }}, location.href);
+  for (let i = 0; i < ids.length; i += 50) {
+    const chunk = ids.slice(i, i + 50).map(String);
+    url.searchParams.set('ids', chunk.join(','));
+    const response = await fetch(url, {cache: 'no-store'});
+    if (!response.ok || response.redirected) throw new Error('상품 목록을 다시 불러와 주세요.');
+    const tmp = document.createElement('tbody');
+    tmp.innerHTML = await response.text();
+    const fresh = new Map(Array.from(tmp.rows, row => [row.dataset.itemId, row]));
+    let removed = 0;
+    for (const id of chunk) {
+      const old = body.querySelector('tr[data-item-id="' + CSS.escape(id) + '"]');
+      if (!old) continue;
+      const row = fresh.get(id);
+      if (!row) { old.remove(); removed++; continue; }
+      row.querySelector('.row-chk').checked = old.querySelector('.row-chk').checked;
+      old.replaceWith(row);
+    }
+    adjustCollectCount(-removed);
+  }
+  if (!body.rows.length) location.reload();
+}
+
 function openBulkStatusModal() {
   const ids = selectedItemIds();
   if (!ids.length) { pcToast('상품을 먼저 선택하세요.', 'warning'); return; }
@@ -968,16 +1012,7 @@ async function runBulkStatus(status) {
     if (!ctype.includes('application/json')) { pcToast(kgpFriendlyError('HTTP ' + resp.status), 'error'); return; }
     const data = await resp.json();
     if (!data.ok) { pcToast(data.error || '상태 변경 실패', 'error'); return; }
-    // 상태 배지 갱신
-    const badge = status === 'archived'
-      ? '<span class="badge kgp-badge-quiet"><i class="bi bi-archive"></i> 보관</span>'
-      : '<span class="badge" style="background:color-mix(in srgb,var(--teal) 15%,transparent);color:var(--teal)"><i class="bi bi-check-lg"></i></span>';
-    ids.forEach(id => {
-      const chk = document.querySelector(`.row-chk[value="${id}"]`);
-      const tr = chk && chk.closest('tr');
-      const tds = tr && tr.querySelectorAll('td');
-      if (tds && tds.length >= 7) tds[6].innerHTML = badge;  // 상태 컬럼(7번째)
-    });
+    await refreshCollectRows(ids);
     bootstrap.Modal.getInstance(document.getElementById('bulkStatusModal'))?.hide();
     pcToast(`${data.updated}개 상품 상태를 변경했습니다.`, 'success');
   } catch (err) {
@@ -1035,15 +1070,7 @@ async function runBulkPrice() {
     if (!ctype.includes('application/json')) { pcToast(kgpFriendlyError('HTTP ' + resp.status), 'error'); return; }
     const data = await resp.json();
     if (!data.ok) { pcToast(data.error || '적용 실패', 'error'); return; }
-    // 변경된 가격을 행에 반영
-    (data.results || []).forEach(r => {
-      if (r.ok && r.price != null) {
-        const chk = document.querySelector(`.row-chk[value="${r.id}"]`);
-        const tr = chk && chk.closest('tr');
-        const priceEl = tr && tr.querySelector('td.small .fw-semibold');
-        if (priceEl) priceEl.textContent = r.price;
-      }
-    });
+    await refreshCollectRows(ids);
     bootstrap.Modal.getInstance(document.getElementById('bulkPriceModal'))?.hide();
     pcToast(`${data.updated}개 상품에 적용했습니다.`, 'success');
   } catch (err) {
@@ -1073,15 +1100,7 @@ async function runBulkClean() {
       } else { pcToast(data.error || '정제 실패', 'error'); }
       return;
     }
-    // 변경된 제목으로 행 갱신
-    (data.results || []).forEach(r => {
-      if (r.changed && r.title != null) {
-        const chk = document.querySelector(`.row-chk[value="${r.id}"]`);
-        const tr = chk && chk.closest('tr');
-        const a = tr && tr.querySelector('td a.fw-semibold');
-        if (a) { a.textContent = r.title; a.title = r.title; }
-      }
-    });
+    await refreshCollectRows(ids);
     pcToast(`${data.updated}개 상품명을 정제했습니다.`, 'success');
   } catch (err) {
     pcToast(kgpFriendlyError(err), 'error');
@@ -1104,29 +1123,7 @@ async function runBulkTranslate() {
     if (!ctype.includes('application/json')) { pcToast(kgpFriendlyError('HTTP ' + resp.status), 'error'); return; }
     const data = await resp.json();
     if (!data.ok) { pcToast(data.error || '번역 실패', 'error'); return; }
-    // 번역된 제목으로 행 갱신 + v87-W9 item5: 성공 시 '번역 실패'/'원문' 뱃지 즉시 소거(잔존 금지, 리로드 불필요).
-    (data.results || []).forEach(r => {
-      if (r.translated) {
-        const chk = document.querySelector(`.row-chk[value="${r.id}"]`);
-        const tr = chk && chk.closest('tr');
-        if (tr) {
-          if (r.title) { const a = tr.querySelector('td a.fw-semibold'); if (a) { a.textContent = r.title; a.title = r.title; } }
-          // 옛 번역실패·원문 뱃지 제거(성공/실패 공존 박멸). 제목만 성공·상세 실패면 '상세 원문' 표기.
-          tr.querySelectorAll('.kgp-tr-badge').forEach(b => b.remove());
-          if (r.desc_ok === false && r.title_ok) {
-            const cell = tr.querySelector('td a.fw-semibold') && tr.querySelector('td a.fw-semibold').parentElement;
-            if (cell) {
-              const s = document.createElement('span');
-              s.className = 'kgp-tr-badge badge mt-1';
-              s.style.cssText = 'background:color-mix(in srgb,var(--warn) 14%,transparent);color:var(--warn)';
-              s.title = '제목은 번역됨 · 상세는 원문';
-              s.innerHTML = '<i class="bi bi-translate"></i> 상세 원문';
-              cell.appendChild(s);
-            }
-          }
-        }
-      }
-    });
+    await refreshCollectRows(ids);
     // 무료 잔여 갱신
     if (typeof data.free_remaining === 'number') {
       const rem = document.getElementById('translRemain');
@@ -1266,6 +1263,7 @@ async function runBulkDelete() {
       const chk = document.querySelector(`.row-chk[value="${(window.CSS && CSS.escape) ? CSS.escape(id) : id}"]`);
       if (chk) { const tr = chk.closest('tr'); if (tr) tr.remove(); }
     });
+    adjustCollectCount(-goneIds.length);
     if (!data.ok) {
       // 부분 실패: 삭제된 것만 사라지고, 못 지운 건 남아 정직 안내(가짜 성공 0).
       pcToast(data.error || '일부 항목이 삭제되지 않았습니다.', 'error');
@@ -1380,13 +1378,11 @@ async function runBulkUpload() {
   }
 }
 </script>
-{% set _fs_base = '?q=' ~ filters.q ~ '&domain=' ~ filters.domain ~ '&source=' ~ filters.source ~ '&status=' ~ filters.status ~ '&group=' ~ filters.group ~ '&sort=' ~ filters.sort ~ '&days=' ~ filters.days ~ '&per_page=' ~ filters.per_page %}
-{% set _fs_switch = '?q=' ~ filters.q ~ '&domain=' ~ filters.domain ~ '&source=' ~ filters.source ~ '&status=' ~ filters.status ~ '&group=' ~ filters.group ~ '&sort=title&days=' ~ filters.days ~ '&per_page=' ~ filters.per_page %}
 <script src="/seller/static/kgp-fastscroll.js"></script>
 <script>
   (function () {
     // 속도: 첫 50건 후 무한스크롤/나이아 점프로 fmt=rows 이어붙임(페이지 이동 없음).
-    var BASE = "/seller/collect/history{{ _fs_base }}";
+    var BASE = {{ rows_url|default('?fmt=rows')|tojson }};
     var tbody = document.getElementById('chRows');
     var meta = document.getElementById('fsInfiniteScroll');
     var total = parseInt(meta && meta.dataset.total || '0', 10) || 0;
@@ -1396,19 +1392,35 @@ async function runBulkUpload() {
     var done = document.getElementById('fsAllLoaded');
     function setDone() { if (spin) spin.classList.add('d-none'); if (done && loaded >= total) done.classList.remove('d-none'); }
 
+    if (meta) meta.addEventListener('rows-changed', function (event) {
+      total = Math.max(0, total + event.detail);
+      loaded = Math.max(0, loaded + event.detail);
+      meta.dataset.total = total;
+      meta.dataset.loaded = loaded;
+      document.querySelector('.ch-list-head .ch-count').textContent = '상품 ' + total;
+      if (done) done.textContent = '전체 ' + total + '건 모두 표시했어요';
+      setDone();
+      if (loaded < total && meta.getBoundingClientRect().top < innerHeight) fetchRows(loaded, false);
+    });
+
     async function fetchRows(offset, replace) {
       if (loading) return 0;
       loading = true; if (spin) spin.classList.remove('d-none');
       try {
-        var r = await fetch(BASE + '&fmt=rows&offset=' + offset, { headers: { 'X-Requested-With': 'fetch' } });
-        var html = await r.text();
-        if (replace) { tbody.innerHTML = html; }
-        else { tbody.insertAdjacentHTML('beforeend', html); }
-        var tmp = document.createElement('tbody'); tmp.innerHTML = html;
-        var n = tmp.querySelectorAll('tr').length;
-        loaded = replace ? (offset + n) : (loaded + n);
+        var r = await fetch(BASE + '&offset=' + offset, { headers: { 'X-Requested-With': 'fetch' }, cache: 'no-store' });
+        if (!r.ok || r.redirected) throw new Error();
+        var tmp = document.createElement('tbody'); tmp.innerHTML = await r.text();
+        var n = tmp.rows.length;
+        if (!n) { loaded = total; return 0; }
+        if (replace) tbody.replaceChildren();
+        for (const row of Array.from(tmp.rows)) {
+          if (!tbody.querySelector('tr[data-item-id="' + CSS.escape(row.dataset.itemId) + '"]')) tbody.append(row);
+        }
+        loaded = offset + n;
+        meta.dataset.loaded = loaded;
+        refreshSelCount();
         return n;
-      } catch (e) { return 0; }
+      } catch (e) { pcToast('상품을 더 불러오지 못했어요. 새로고침해 주세요.', 'warning'); return 0; }
       finally { loading = false; if (spin) spin.classList.add('d-none'); setDone(); }
     }
 
@@ -1424,7 +1436,7 @@ async function runBulkUpload() {
     // Y12-A: 레일은 이름순(제목순)일 때만 — 기본(마지막 동작순)에서는 390px 한 줄 폭을 먹고 쓸 일이 없다.
     if (root && window.KGPFastScroll && {{ 'true' if fastscroll else 'false' }}) window.KGPFastScroll.init(root, {
       enabled: {{ 'true' if fastscroll else 'false' }},
-      switchUrl: "{{ _fs_switch }}",
+      switchUrl: {{ switch_url|default('?sort=title')|tojson }},
       buckets: {{ fs_buckets|tojson if fs_buckets is defined else '{}' }},
       onJump: function (offset) {
         fetchRows(offset, true).then(function () {
@@ -1515,7 +1527,14 @@ async function runBulkUpload() {
     sheet.querySelector('[data-role=ch-sheet-refetch]').hidden = !cur.kind;
     sheet.querySelector('[data-role=ch-sheet-refetch]').disabled = false;
     sheet.querySelector('[data-role=ch-sheet-nosrv]').hidden = !!cur.kind;
-    sheet.querySelector('[data-role=ch-sheet-open]').href = '/seller/m/item/' + encodeURIComponent(cur.id);
+    const link = sheet.querySelector('[data-role=ch-sheet-open]');
+    link.href = _chPhone() ? '/seller/m/item/' + encodeURIComponent(cur.id) : '/seller/collect/preview/' + encodeURIComponent(cur.id);
+    link.onclick = function (event) {
+      if (_chPhone()) return;
+      event.preventDefault();
+      openItemDrawer(cur.id, cur.title, '');
+      close();
+    };
     sheet.querySelector('[data-role=ch-sheet-state]').textContent = '';
     sheet.hidden = false;
   }
