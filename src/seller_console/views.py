@@ -9638,6 +9638,12 @@ _ORDER_STATUS_KO = {
 }
 
 
+def _order_transition_error(current_status, next_status):
+    current = _ORDER_STATUS_KO.get(current_status, "현재 상태")
+    target = _ORDER_STATUS_KO.get(next_status, "선택한 상태")
+    return f"‘{current}’에서 ‘{target}’ 상태로 바로 변경할 수 없습니다."
+
+
 def _order_labels(can_sync):
     from .orders.accounts import LABELS
     from .orders.sync_service import last_sync_label
@@ -9812,7 +9818,7 @@ def order_update_status(marketplace: str, order_id: str):
             return jsonify(
                 {
                     "ok": False,
-                    "error": f"{_ORDER_STATUS_KO.get(current_status, '현재 상태')}에서 {_ORDER_STATUS_KO.get(next_status, '선택한 상태')}(으)로 변경할 수 없습니다.",
+                    "error": _order_transition_error(current_status, next_status),
                     "allowed": sorted(allowed_next),
                 }
             ), 400
@@ -10105,7 +10111,7 @@ def orders_bulk_status():
                         "order_id": order_id,
                         "marketplace": marketplace,
                         "ok": False,
-                        "error": f"{_ORDER_STATUS_KO.get(current_status, '현재 상태')}에서 {_ORDER_STATUS_KO.get(next_status, '선택한 상태')}(으)로 변경할 수 없습니다.",
+                        "error": _order_transition_error(current_status, next_status),
                         "allowed": sorted(allowed_next),
                     }
                 )
