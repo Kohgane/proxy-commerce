@@ -9,7 +9,6 @@
   ADS_DAILY_BUDGET_KRW=20000           일일 예산 (원)
   ADS_TARGET_ROAS=3.0                  목표 ROAS
   ADS_BID_ADJUST_MAX_PCT=20            최대 입찰가 조정 비율 (%)
-  KEYWORD_OPT_PROVIDER=mock            mock | naver_searchad | coupang_ads
 """
 from __future__ import annotations
 
@@ -31,7 +30,6 @@ _AUTO_LAUNCH = os.getenv("ADS_AUTO_CAMPAIGN_AUTO_LAUNCH", "0") == "1"
 _DAILY_BUDGET_KRW = int(os.getenv("ADS_DAILY_BUDGET_KRW", "20000"))
 _TARGET_ROAS = float(os.getenv("ADS_TARGET_ROAS", "3.0"))
 _BID_ADJUST_MAX_PCT = float(os.getenv("ADS_BID_ADJUST_MAX_PCT", "20"))
-_PROVIDER = os.getenv("KEYWORD_OPT_PROVIDER", "mock")
 
 # ---------------------------------------------------------------------------
 # 도메인 모델
@@ -128,40 +126,11 @@ def recommend_campaigns(roas_target: float = _TARGET_ROAS) -> List[CampaignRec]:
 
 
 def create_campaign(rec: CampaignRec, channel: str) -> str:
-    """채널별 광고 API 호출 (또는 mock).
-
-    Returns:
-        campaign_id: 생성된 캠페인 ID
-    """
-    _, active = _get_store()
-
-    if not _ENABLED:
-        logger.info("ADS_AUTO_CAMPAIGN_ENABLED=0 — mock 캠페인 생성: %s/%s", channel, rec.sku)
-
-    if not _AUTO_LAUNCH:
-        logger.info("ADS_AUTO_CAMPAIGN_AUTO_LAUNCH=0 — 수동 승인 대기: %s", rec.rec_id)
-        rec.status = "pending"
-        return f"PENDING-{rec.rec_id}"
-
-    campaign_id = f"{channel.upper()}-{rec.sku}-{str(uuid.uuid4())[:6]}"
-
-    # 채널별 API mock
-    if _PROVIDER == "mock" or channel in ("coupang", "naver"):
-        logger.info("mock 캠페인 생성: channel=%s sku=%s id=%s", channel, rec.sku, campaign_id)
-        active[campaign_id] = {
-            "campaign_id": campaign_id,
-            "rec_id": rec.rec_id,
-            "channel": channel,
-            "sku": rec.sku,
-            "product_name": rec.product_name,
-            "keywords": rec.keywords,
-            "daily_budget_krw": rec.daily_budget_krw,
-            "status": "active",
-            "created_at": datetime.now(timezone.utc).isoformat(),
-        }
-        rec.status = "launched"
-
-    return campaign_id
+    """연동 전에는 대기 상태만 허용하고 마켓 캠페인 번호를 만들지 않는다."""
+    rec.status = "pending"
+    if _AUTO_LAUNCH:
+        raise RuntimeError("광고 캠페인 등록은 아직 연결 전이에요.")
+    return f"PENDING-{rec.rec_id}"
 
 
 def adjust_bids(campaign_id: str, performance: PerformanceData) -> Dict[str, Any]:
