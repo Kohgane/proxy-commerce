@@ -91,9 +91,27 @@ def test_smartstore_blocked_until_approved(monkeypatch):
     SR.reset_cache()
 
 
-def test_smartstore_pending_badge_in_template():
-    tpl = Path("src/seller_console/templates/collect_history.html").read_text(encoding="utf-8")
-    assert "m.pending" in tpl and "m.pending_note" in tpl and "disabled" in tpl
+@pytest.mark.parametrize("approved", [False, True])
+def test_smartstore_pending_badge_in_template(monkeypatch, approved):
+    """일괄 등록 창이 실제로 받아온 마켓 선택지에서 승인 전에는 선택할 수 없다."""
+    from bs4 import BeautifulSoup
+    from src.order_webhook import app
+    from src.seller_console import market_credentials, upload_dispatcher, views
+
+    monkeypatch.setattr(upload_dispatcher, "SUPPORTED_MARKETS", ["smartstore"])
+    monkeypatch.setattr(upload_dispatcher, "smartstore_approved", lambda: approved)
+    monkeypatch.setattr(market_credentials, "connected_markets", lambda *args: {"smartstore": True})
+    monkeypatch.setattr(views, "_market_rows", lambda rows: (rows, {}))
+    response = app.test_client().get("/seller/collect/history/upload-markets")
+    assert response.status_code == 200
+    page = BeautifulSoup(response.get_json()["html"], "html.parser")
+    checkbox = page.select_one('input[type="checkbox"]')
+    assert checkbox is not None and checkbox.has_attr("disabled") == (not approved)
+    note = page.select_one('[data-role="ss-pending-note"]')
+    if approved:
+        assert checkbox.get("value") == "smartstore" and note is None
+    else:
+        assert note and "승인 상태를 확인해 주세요" in note.get_text()
 
 
 # ── STEP4 11st 진단 ──

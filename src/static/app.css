@@ -3142,3 +3142,33 @@ a.hb-tile:hover { border-color: var(--teal); }
 
 [data-role="service-group"] > summary { cursor: pointer; min-height: var(--touch-min); }
 [data-role="service-group"][open] > summary i { transform: rotate(180deg); }
+
+/* 수집 목록 — 선택 작업은 현재 화면에, 폰에서는 탭바 위에 둔다. */
+.ch-page .ch-check, .ch-page .mk-attn-toggle, .ch-page .mk-filter a, .ch-page .ch-more > summary {
+  display: inline-flex; justify-content: center; align-items: center;
+  min-width: 2.75rem; min-height: 2.75rem; cursor: pointer;
+}
+.ch-page .ch-c-chk { width: 2.75rem; }
+.ch-page .ch-toolbar[hidden] { display: none; }
+.ch-page .ch-toolbar:not([hidden]) {
+  position: fixed; top: auto; z-index: 1025; inset-inline: var(--space-3);
+  bottom: calc(var(--kgp-tabbar-h, 0rem) + env(safe-area-inset-bottom) + var(--space-2));
+  width: fit-content; max-width: calc(100% - var(--space-5)); margin-inline: auto;
+  padding: var(--space-2) var(--space-3); background: var(--surface); box-shadow: var(--shadow);
+  border: 1px solid var(--border); border-radius: var(--radius-lg); flex-wrap: nowrap;
+  overflow-x: auto; white-space: nowrap;
+}
+.ch-page .ch-toolbar > * { flex: none; width: auto; }
+.ch-page:has(.ch-toolbar:not([hidden])) { padding-bottom: var(--space-9) !important; }
+
+#chUnsaved {
+  color: var(--ink); background: var(--surface); padding: var(--space-5);
+  border: 1px solid var(--border); border-radius: var(--radius-lg); box-shadow: var(--shadow);
+}
+#chUnsaved::backdrop { background: color-mix(in srgb, var(--ink) 45%, transparent); }
+.kgp-editor-page .op-card:has(> .kgp-action-bar) { overflow: visible; }
+.kgp-editor-page .kgp-action-bar {
+  position: sticky; bottom: 0; z-index: 6; background: var(--surface);
+  box-shadow: var(--nm-soft-sm); padding: var(--space-3); flex-wrap: wrap;
+}
+.kgp-editor-page .kgp-action-bar .btn, #chUnsaved .btn { min-height: 2.75rem; }

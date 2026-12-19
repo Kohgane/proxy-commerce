@@ -163,7 +163,7 @@ V2_TOKENS = {"card", "badge", "alert"} | {
 STANDALONE_PAGES = {"bookmarklet_testpage.html"}
 
 # 실측 상한. **내려갈 때만 고친다** — 올리는 커밋은 곧 잔재를 들여온 커밋이다.
-V2_RESIDUE_CEILING = 18   # 반려 감시 화면 정리 포함
+V2_RESIDUE_CEILING = 16   # 수집 목록·마켓 및 콘솔 화면 정리 반영
 
 
 def _v2_residue() -> dict:
