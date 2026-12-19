@@ -173,11 +173,11 @@ def test_stranger_settlement_counts_only_own(orders_mem, stranger, monkeypatch):
 
 
 def test_stranger_orders_auto_hides_owner_orders(orders_mem, stranger):
-    body = stranger.get("/seller/orders/auto").get_data(as_text=True)
-    assert OWNER_ROW not in body and OTHER_ROW not in body
-    res = stranger.post("/seller/orders/auto/process").get_json()
-    touched = {r.get("order_id") for r in res.get("results", [])}
-    assert OWNER_ROW not in touched and OTHER_ROW not in touched
+    body = stranger.get("/seller/orders/auto", follow_redirects=True).get_data(as_text=True)
+    assert STRANGER_ROW in body and OWNER_ROW not in body and OTHER_ROW not in body
+    res = stranger.post("/seller/orders/auto/process")
+    assert res.status_code == 410 and res.get_json()["ok"] is False
+    assert "results" not in res.get_json()
 
 
 def test_stranger_dashboard_order_kpi_widget(orders_mem, env):
@@ -371,3 +371,38 @@ def test_pg_backend_reads_user_id_and_keeps_owner_on_upsert(monkeypatch):
     assert "user_id" in insert_cols and vals[0] == "stranger-1"            # 넣을 때만 주인을 쓴다
     assert "COALESCE(orders.user_id" in update_set
     assert "user_id" not in update_set.split("WHERE")[0], "동기화 upsert가 소유자를 덮어쓴다"
+
+
+@pytest.mark.parametrize("path,status,label", [
+    ("returns/inbox", "refund_requested", "환불 요청"),
+    ("returns/inbox", "returned", "반품"),
+    ("returns/inbox", "exchanged", "교환"),
+    ("shipping/tracking", "shipped", "배송 중"),
+])
+def test_status_lists_use_scoped_orders_only(orders_mem, stranger, market_calls, path, status, label):
+    orders_mem.rows[:] = [
+        _row(OWNER_ROW, "", status), _row(OTHER_ROW, "other-9", status),
+        _row("UNRELATED", "stranger-1", "delivered"),
+        dict(_row(STRANGER_ROW, "stranger-1", status), courier="우체국", tracking_no="TRACK-01",
+             placed_at="2026-12-18T20:00:00"),
+    ]
+    response = stranger.get("/seller/" + path)
+    assert response.status_code == 200
+    html = response.get_data(as_text=True)
+    assert STRANGER_ROW in html and OWNER_ROW not in html and OTHER_ROW not in html
+    assert "UNRELATED" not in html and "2026-12-19 05:00 KST" in html
+    assert f'data-st="{status}"' in html and label in html
+    assert ('우체국 · TRACK-01' in html) == (status == "shipped")
+    for dead in ("bulkApproveReturns", "bulkRejectReturns", "partialRefundModal",
+                 "openPartialRefundModal", "return-row-chk", "chkAll", "택배사 API", "분실 의심"):
+        assert dead not in html
+    assert not market_calls
+
+
+def test_returns_pagination_keeps_all_matching_statuses(orders_mem, stranger):
+    orders_mem.rows[:] = [dict(_row(f"REF-{i:03}", "stranger-1", "returned"), placed_at="2026-12-01T00:00:00")
+                          for i in range(51)]
+    first = stranger.get("/seller/returns/inbox").get_data(as_text=True)
+    second = stranger.get("/seller/returns/inbox?offset=50").get_data(as_text=True)
+    assert "전체 51건" in first and '?offset=50' in first and "REF-050" not in first
+    assert "REF-050" in second and '?offset=0' in second and "REF-000" not in second

@@ -50,4 +50,4 @@ def test_collect_preview_clean_gallery_and_advanced_raw_urls():
 def test_markets_connect_clarifies_app_key_vs_env():
     html = Path("src/seller_console/templates/markets_connect.html").read_text(encoding="utf-8")
     assert "내 마켓 키" in html
-    assert "MARKET_CRED_ENC_KEY" in html       # env 인프라 키와 구분 설명
+    assert "MARKET_CRED_ENC_KEY" not in html and "연결 확인" in html

@@ -11,7 +11,7 @@
 <hr class="pc-hairline mt-0 mb-4">
 
 <div class="pc-status pc-status-info small mb-4">
-  주문 입고·오류·재고 소진 같은 중요한 순간을 텔레그램이나 이메일로 바로 받아보세요.
+  새 주문 알림은 아직 연결 전이에요. 주문 관리에서 새 주문을 확인하세요.
 </div>
 
 <!-- 텔레그램 상태 -->
@@ -20,60 +20,119 @@
     <div class="d-flex justify-content-between align-items-center mb-2">
       <h6 class="fw-semibold mb-0"><i class="bi bi-telegram"></i> 텔레그램 알림</h6>
       {% if telegram_active %}
-        <span class="pc-badge pc-badge-on"><i class="bi bi-check-lg"></i> 연결됨</span>
+        <span class="pc-badge pc-badge-on"><i class="bi bi-check-lg"></i> 설정됨</span>
       {% else %}
         <span class="pc-badge pc-badge-off"><i class="bi bi-dash-circle"></i> 미연결</span>
       {% endif %}
     </div>
-    <p class="text-muted small mb-3">
-      새 주문, 오류, 재고 소진 등의 알림을 텔레그램 메신저로 즉시 받습니다.
-    </p>
     {% if telegram_active %}
-    <button class="btn btn-ghost btn-sm" id="btnTestTelegram" onclick="testTelegram()">
-      <i class="bi bi-send"></i> 테스트 메시지 전송
-    </button>
-    <span id="telegramTestResult" class="ms-2 small text-muted"></span>
+      <button class="btn btn-ghost" id="btnTestTelegram" onclick="testTelegram()">
+        <i class="bi bi-send"></i> 테스트 메시지 전송
+      </button>
+      <span id="telegramTestResult" role="status"></span>
     {% else %}
-    <a href="https://core.telegram.org/bots#6-botfather" target="_blank" rel="noopener" class="btn btn-ghost btn-sm">
-      <i class="bi bi-box-arrow-up-right"></i> 텔레그램 봇 만들기 안내 →
-    </a>
-    <div class="form-text mt-1">봇을 만든 뒤 연결 정보를 등록하면 알림이 켜집니다.</div>
+      <p>텔레그램을 사용하려면 운영자에게 연결을 요청하세요.</p>
     {% endif %}
   </div>
 </div>
 
-<!-- 이메일(Resend) 상태 -->
-<div class="op-card border-0 shadow-sm mb-3">
+<div class="op-card">
+  <div class="op-card-head">이 브라우저의 푸시 알림</div>
   <div class="op-card-body">
-    <div class="d-flex justify-content-between align-items-center mb-2">
-      <h6 class="fw-semibold mb-0"><i class="bi bi-envelope"></i> 이메일 알림</h6>
-      {% if resend_active %}
-        <span class="pc-badge pc-badge-on"><i class="bi bi-check-lg"></i> 연결됨</span>
-      {% else %}
-        <span class="pc-badge pc-badge-off"><i class="bi bi-dash-circle"></i> 미연결</span>
-      {% endif %}
-    </div>
-    <p class="text-muted small mb-3">
-      주문 확인, 배송 시작 같은 소식을 이메일로 발송합니다.
-    </p>
-    {% if not resend_active %}
-    <a href="https://resend.com/api-keys" target="_blank" rel="noopener" class="btn btn-ghost btn-sm">
-      <i class="bi bi-box-arrow-up-right"></i> 이메일 발송 연결 안내 →
-    </a>
-    <div class="form-text mt-1">이메일 발송 서비스를 연결하면 알림이 켜집니다.</div>
+    {% if not push_key %}
+      <p>브라우저 알림 서비스가 아직 연결되지 않았어요. 연결 후 이 화면에서 켤 수 있어요.</p>
     {% endif %}
+    <p id="pushStatus" role="status">이 브라우저의 구독 상태를 확인하고 있어요.</p>
+    <div class="op-actions">
+      {% if push_key %}<button id="subscribeBtn" type="button" class="btn btn-primary" hidden>알림 켜기</button>{% endif %}
+      <button id="unsubscribeBtn" type="button" class="btn btn-ghost" hidden>알림 끄기</button>
+    </div>
   </div>
 </div>
 
-<div class="mt-3 p-3 rounded text-muted small" style="background:var(--hanji,#F5EFE3)">
-  <strong><i class="bi bi-info-circle"></i> 언제 알림이 오나요?</strong>
-  <ul class="mb-0 mt-1">
-    <li>새 주문이 들어왔을 때 — 마켓별 집계로 알려드려요</li>
-    <li>서비스 점검에서 문제가 감지됐을 때</li>
-    <li>상품 재고가 소진됐을 때</li>
-    <li>예상 마진이 손실로 바뀔 때</li>
-  </ul>
-</div>
+<script>
+(async function () {
+  const key = {{ push_key|tojson }};
+  const status = document.getElementById('pushStatus');
+  const on = document.getElementById('subscribeBtn');
+  const off = document.getElementById('unsubscribeBtn');
+  if (!('serviceWorker' in navigator) || !('PushManager' in window)) {
+    status.textContent = '이 브라우저에서는 알림을 사용할 수 없어요. 알림을 지원하는 브라우저에서 열어 주세요.';
+    return;
+  }
+
+  async function save(action, body) {
+    const response = await fetch('/seller/me/notifications/' + action, {
+      method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(body)
+    });
+    const result = await response.json();
+    if (!response.ok || !result.ok) {
+      const error = new Error();
+      error.notice = result.error;
+      throw error;
+    }
+    return result;
+  }
+
+  let manager, sub;
+  function show(connected) {
+    off.hidden = !sub;
+    if (on) {
+      on.hidden = connected;
+      on.textContent = sub ? '다시 연결' : '알림 켜기';
+    }
+    status.textContent = !sub ? '이 브라우저의 알림이 꺼져 있어요.'
+      : !key ? '이 브라우저에 구독이 남아 있어요.'
+      : !connected ? '브라우저 구독이 저장되지 않았어요. 다시 연결하거나 알림을 꺼 주세요.'
+      : '이 브라우저의 알림이 켜져 있어요.';
+  }
+
+  try {
+    const reg = await Promise.race([
+      navigator.serviceWorker.ready,
+      new Promise((_, reject) => setTimeout(reject, 10000))
+    ]);
+    manager = reg.pushManager;
+    sub = await manager.getSubscription();
+    show(sub && (await save('status', {endpoint: sub.endpoint})).subscribed);
+  } catch (error) {
+    status.textContent = error?.notice || '구독 상태를 확인하지 못했어요. 페이지를 새로고침해 주세요.';
+    if (!sub) return;
+    off.hidden = false;
+  }
+
+  async function change(enable) {
+    off.disabled = true;
+    if (on) on.disabled = true;
+    status.textContent = '알림 설정을 변경하고 있어요.';
+    try {
+      if (enable) {
+        if (!sub) {
+          const raw = key.replace(/-/g, '+').replace(/_/g, '/');
+          const applicationServerKey = Uint8Array.from(atob(raw), c => c.charCodeAt(0));
+          sub = await manager.subscribe({userVisibleOnly: true, applicationServerKey});
+        }
+        await save('subscribe', {subscription: sub.toJSON()});
+      } else {
+        await save('unsubscribe', {endpoint: sub.endpoint});
+        if (!await sub.unsubscribe() && await manager.getSubscription()) throw new Error();
+        sub = null;
+      }
+      show(enable);
+    } catch (error) {
+      show(false);
+      status.textContent = error.notice || (error.name === 'NotAllowedError'
+        ? '알림 권한이 차단됐어요. 브라우저 설정에서 알림을 허용한 뒤 다시 켜 주세요.'
+        : '설정을 변경하지 못했어요. 연결 상태를 확인하고 다시 시도하세요.');
+    } finally {
+      off.disabled = false;
+      if (on) on.disabled = false;
+    }
+  }
+  if (on) on.addEventListener('click', () => change(true));
+  off.addEventListener('click', () => change(false));
+})();
+</script>
 
 <script>
 function testTelegram() {

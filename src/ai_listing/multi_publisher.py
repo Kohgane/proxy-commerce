@@ -69,6 +69,7 @@ class PublishResult:
                 {
                     "market": j.market,
                     "status": j.status,
+                    "retryable": j.retryable,
                     "external_product_id": j.external_product_id,
                     "product_url": j.product_url,
                     "error_message": j.error_message,
@@ -93,6 +94,25 @@ _MARKET_CODE_MAP = {
 }
 
 
+def listing_images(analysis: Dict[str, Any]) -> List[str]:
+    for key in ("images", "image_urls", "processed_image_urls", "scraped_images"):
+        values = analysis.get(key)
+        if isinstance(values, list):
+            urls = [url.strip() for url in values if isinstance(url, str) and url.strip()]
+            if urls:
+                return urls
+    return []
+
+
+def validate_listing_images(analysis: Dict[str, Any]) -> List[str]:
+    if analysis.get("_mock"):
+        raise ValueError("샘플 분석은 등록할 수 없어요. AI 연결 후 다시 분석해 주세요.")
+    images = listing_images(analysis)
+    if not images:
+        raise ValueError("상품 사진이 없어요. 이미지 주소를 입력하고 다시 분석해 주세요.")
+    return images
+
+
 def _build_dispatch_product(job: PublishJob) -> Dict[str, Any]:
     """AI 분석/마켓별 데이터 → UploadDispatcher product_data 형식.
 
@@ -103,12 +123,6 @@ def _build_dispatch_product(job: PublishJob) -> Dict[str, Any]:
     analysis = pd.get("analysis") or {}
     md = (pd.get("market_data") or {}).get(job.market) or {}
 
-    images = (
-        analysis.get("images")
-        or analysis.get("image_urls")
-        or analysis.get("processed_image_urls")
-        or []
-    )
     from .price_suggester import listing_guard
 
     raw = md.get("price_krw", md.get("suggested_price_krw"))
@@ -116,6 +130,7 @@ def _build_dispatch_product(job: PublishJob) -> Dict[str, Any]:
         raise ValueError("판매가를 원 단위로 입력해 주세요.")
     price_krw = int(raw)
     listing_guard(analysis, job.market, sell=price_krw)
+    images = validate_listing_images(analysis)
     source = analysis["source_price"]
     title = md.get("title") or analysis.get("title_translated") or analysis.get("title") or ""
     return {
@@ -129,9 +144,9 @@ def _build_dispatch_product(job: PublishJob) -> Dict[str, Any]:
         "category_code": md.get("category_code") or analysis.get("category_code") or "",
         "description": md.get("description") or analysis.get("description") or "",
         "description_html": md.get("description") or analysis.get("description") or "",
-        "images": images if isinstance(images, list) else [],
+        "images": images,
         "options": analysis.get("options") or {},
-        "keywords": md.get("tags") or analysis.get("keywords") or [],
+        "keywords": md.get("tags", analysis.get("keywords") or []),
         "brand": analysis.get("brand") or "",
         "url": analysis.get("source_url") or analysis.get("url") or "",
     }
@@ -166,7 +181,7 @@ def _publish_to_market(job: PublishJob) -> PublishJob:
             job.error_message = "업로드 결과가 비어 있습니다."
         elif r.success:
             job.status = "success"
-            job.external_product_id = r.external_product_id or f"EXT-{job.job_id[:8]}"
+            job.external_product_id = r.external_product_id
             job.product_url = r.external_url
             job.published_at = datetime.now(timezone.utc).isoformat()
         elif r.queued:

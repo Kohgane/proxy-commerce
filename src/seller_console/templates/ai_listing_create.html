@@ -1,0 +1,442 @@
+{% extends "_base.html" %}
+{% block title %}AI 상품등록{% endblock %}
+{% block content %}
+<div class="container-fluid px-0 ai-listing-page">
+  <div class="console-kpi-label">상품 관리</div>
+  <h4>AI 상품등록</h4>
+  <hr class="pc-hairline">
+  {% if not enabled %}
+    <div class="op-strip op-strip-warn">지금은 AI 상품등록을 사용할 수 없어요.</div>
+  {% elif not all_markets %}
+    <div class="op-strip">등록할 스토어가 없어요. <a href="/seller/markets/connect">마켓 연결하기</a></div>
+  {% elif sample_only %}
+    <div class="op-strip op-strip-warn" role="alert">샘플 분석이에요. AI가 연결되지 않아 상품을 자동으로 작성하거나 등록할 수 없어요.</div>
+  {% endif %}
+  <div class="op-card mb-4">
+    <div class="op-card-head">1. 상품 정보</div>
+    <div class="op-card-body">
+      <div class="row g-3">
+        <div class="col-md-6">
+          <label class="form-label fw-semibold" for="imageUrl">이미지 주소</label>
+          <input type="url" id="imageUrl" class="form-control" placeholder="https://example.com/product.jpg">
+          <small class="text-muted">대표로 쓸 사진 한 장의 주소를 넣어 주세요.</small>
+        </div>
+        <div class="col-md-6">
+          <label class="form-label fw-semibold" for="pageUrl">상품 페이지 주소</label>
+          <input type="url" id="pageUrl" class="form-control" placeholder="https://example.com/products/item">
+          <small class="text-muted">사진 주소가 없으면 상품 페이지에서 사진을 찾아요.</small>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Step 2: 옵션 설정 -->
+  <div class="op-card mb-4">
+    <div class="op-card-head">2. 등록 옵션</div>
+    <div class="op-card-body">
+      <div class="row g-3">
+        <div class="col-md-4">
+          <label class="form-label fw-semibold">대상 마켓</label>
+          <div>
+            {% for market in all_markets %}
+            <div class="form-check form-check-inline">
+              <input class="form-check-input" type="checkbox" id="market_{{ market }}" name="markets"
+                     value="{{ market }}" {% if market in default_markets %}checked{% endif %}>
+              <label class="form-check-label" for="market_{{ market }}">{{ all_markets[market] }}</label>
+            </div>
+            {% endfor %}
+          </div>
+        </div>
+        <div class="col-md-4">
+          <label class="form-label fw-semibold" for="language">언어</label>
+          <select id="language" class="form-select">
+            <option value="kr" {% if default_lang == 'kr' %}selected{% endif %}>한국어</option>
+            <option value="jp" {% if default_lang == 'jp' %}selected{% endif %}>日本語</option>
+            <option value="both" {% if default_lang == 'both' %}selected{% endif %}>한국어 + 日本語</option>
+          </select>
+        </div>
+        <div class="col-md-4">
+          <label class="form-label fw-semibold" for="priceMode">가격 모드</label>
+          <select id="priceMode" class="form-select">
+            <option value="auto">자동 (가격 설정 적용)</option>
+            <option value="manual">수동 설정</option>
+          </select>
+        </div>
+      </div>
+      <div class="mt-3">
+        <button id="analyzeBtn" class="btn btn-primary px-4"
+                onclick="runAnalysis()" {% if not enabled or not all_markets or sample_only %}disabled{% endif %}>
+          AI 자동 생성
+        </button>
+        <small class="text-muted ms-3">일일 한도: {{ max_daily }}건</small>
+        <div id="analyzeWarning" class="op-strip op-strip-warn mt-3" role="alert" style="display:none"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Step 3: 결과 미리보기 (동적) -->
+  <div id="resultsSection" style="display:none">
+    <div class="op-card mb-4">
+      <div class="op-card-head">3. AI 분석 결과</div>
+      <div class="op-card-body">
+        <div class="row">
+          <div class="col-md-4">
+            <img id="previewImg" alt="대표 사진" class="img-fluid rounded mb-2" hidden>
+            <div id="analysisCard" class="pc-inset small"></div>
+          </div>
+          <div class="col-md-8">
+            <ul class="nav nav-tabs" id="marketTabs"></ul>
+            <div class="tab-content pt-3" id="marketTabContent"></div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Step 4: 등록 실행 -->
+    <div class="op-card mb-4">
+      <div class="op-card-head">4. 선택 마켓에 등록</div>
+      <div class="op-card-body">
+        <div id="publishProgress"></div>
+        <button id="publishBtn" class="btn btn-primary px-4"
+                onclick="publishToMarkets()">
+          선택한 마켓에 등록
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 등록 결과 카드 -->
+  <div id="publishResults" style="display:none"></div>
+</div>
+
+<script>
+let _listingId = null;
+let _analysis = null;
+let _generated = null;
+const won = value => Number.isFinite(value) ? Math.round(value).toLocaleString('ko-KR') + '원' : '미확인';
+const marketLabels = {{ all_markets|tojson }};
+const selectedMarkets = () => Array.from(document.querySelectorAll('input[name=markets]:checked'), el => el.value);
+const DEFAULT_WEIGHT_KG = {{ default_weight_kg|tojson }};
+const escapeHtml = (value) => String(value ?? '')
+  .replace(/&/g, '&amp;')
+  .replace(/</g, '&lt;')
+  .replace(/>/g, '&gt;')
+  .replace(/"/g, '&quot;')
+  .replace(/'/g, '&#39;');
+
+// 다른 상품의 주소에 이전 분석 결과가 남아 등록되는 일을 막는다.
+document.querySelectorAll('#imageUrl, #pageUrl, #language, #priceMode').forEach(el => {
+  el.addEventListener('input', () => {
+    _listingId = null;
+    document.getElementById('resultsSection').style.display = 'none';
+    document.getElementById('publishResults').style.display = 'none';
+  });
+});
+
+async function runAnalysis() {
+  const btn = document.getElementById('analyzeBtn');
+  const warning = document.getElementById('analyzeWarning');
+  warning.style.display = 'none';
+  warning.textContent = '';
+  btn.disabled = true;
+  btn.textContent = '분석 중...';
+
+  const imageUrl = document.getElementById('imageUrl').value.trim();
+  const pageUrl = document.getElementById('pageUrl').value.trim();
+  const markets = selectedMarkets();
+  const language = document.getElementById('language').value;
+  const priceMode = document.getElementById('priceMode').value;
+  const hasExistingAnalysis = !!_analysis;
+  const inputs = document.querySelectorAll('#imageUrl, #pageUrl, #language, #priceMode, input[name=markets]');
+  inputs.forEach(input => input.disabled = true);
+
+  document.getElementById('resultsSection').style.display = 'none';
+  document.getElementById('publishResults').style.display = 'none';
+  _listingId = null;
+  try {
+    if (!markets.length) throw new Error('등록할 스토어를 선택해 주세요.');
+    if ([imageUrl, pageUrl].some(url => url && !/^https?:[/][/]/i.test(url))) {
+      throw new Error('주소가 http 또는 https로 시작하는지 확인해 주세요.');
+    }
+    if (!imageUrl && !pageUrl) throw new Error('이미지나 상품 페이지 주소를 입력해 주세요.');
+    const analyzeUrl = hasExistingAnalysis ? '/api/ai-listing/analyze?force_refresh=1' : '/api/ai-listing/analyze';
+    // 분석 API 호출
+    const analyzeResp = await fetch(analyzeUrl, {
+      method: 'POST',
+      headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({image_url: imageUrl, page_url: pageUrl, language, markets, force_refresh: hasExistingAnalysis ? 1 : 0})
+    });
+    const analyzeData = await analyzeResp.json();
+    if (!analyzeResp.ok || !analyzeData.ok || !analyzeData.analysis) {
+      if (analyzeResp.status === 429) throw new Error('오늘 분석 한도를 다 썼어요. 내일 다시 시도해 주세요.');
+      throw new Error('상품을 분석하지 못했어요. 주소를 확인하고 다시 시도해 주세요.');
+    }
+    if (analyzeData.analysis._mock) {
+      if (!analyzeData.photos?.length && !imageUrl) {
+        throw new Error('상품 사진을 찾지 못했어요. 이미지 주소를 입력해 주세요.');
+      }
+      throw new Error('샘플 분석이에요. AI 연결 상태를 확인한 뒤 다시 분석해 주세요. 샘플은 등록할 수 없어요.');
+    }
+    _analysis = analyzeData.analysis;
+    _listingId = analyzeData.listing_id;
+
+    // 생성 API 호출
+    const genResp = await fetch('/api/ai-listing/generate', {
+      method: 'POST',
+      headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({listing_id: _listingId, analysis: _analysis, markets, language, price_mode: priceMode})
+    });
+    _generated = await genResp.json();
+
+    if (!genResp.ok || !_generated.ok || !markets.every(m => _generated.markets?.[m])) {
+      throw new Error('상품 정보를 만들지 못했어요. 다시 분석해 주세요.');
+    }
+    const photo = analyzeData.photos?.[0] || _analysis.images?.[0] || _analysis.scraped_images?.[0] || '';
+    showResults(photo, _analysis, _generated, markets, analyzeData.confidence_badges || {});
+    document.getElementById('publishBtn').disabled = !photo;
+    document.getElementById('publishProgress').textContent = photo ? '' :
+      '상품 사진이 없어요. 이미지 주소를 입력하고 다시 분석해 주세요.';
+  } catch (e) {
+    _listingId = null;
+    warning.textContent = /[가-힣]/.test(e.message) ? e.message : '분석에 실패했어요. 잠시 후 다시 시도해 주세요.';
+    warning.style.display = '';
+  } finally {
+    btn.disabled = false;
+    inputs.forEach(input => input.disabled = false);
+    btn.textContent = _analysis ? '다시 분석' : 'AI 자동 생성';
+  }
+}
+
+function showResults(imageUrl, analysis, generated, markets, confidenceBadges) {
+  document.getElementById('resultsSection').style.display = '';
+  const img = document.getElementById('previewImg');
+  img.hidden = !imageUrl;
+  if (imageUrl) img.src = imageUrl;
+
+  // 분석 결과 카드
+  const card = document.getElementById('analysisCard');
+  const badge = (k) => {
+    const labels = {jsonld: '상품 페이지', scraped: '상품 페이지', ai: 'AI 추정'};
+    return ` <span class="pc-badge pc-badge-muted">${labels[confidenceBadges[k]?.level] || '미확인'}</span>`;
+  };
+  const sourceTitle = (analysis.json_ld_normalized || {}).name || analysis._scraped_title || '-';
+  const sourceDescription = analysis.source_description || '-';
+  const sourcePrice = analysis.source_price || {};
+  const sourcePriceDisplay = sourcePrice.amount && sourcePrice.currency
+    ? `${sourcePrice.amount} ${sourcePrice.currency} → ${won(analysis.source_price_krw)}`
+    : '-';
+  card.innerHTML = [
+    '<strong>원본 제목</strong>: ' + escapeHtml(sourceTitle) + badge('title'),
+    '<strong>카테고리</strong>: ' + escapeHtml(analysis.category || '-') + badge('category'),
+    '<strong>브랜드</strong>: ' + escapeHtml(analysis.brand || '-') + badge('brand'),
+    '<strong>색상</strong>: ' + escapeHtml((analysis.colors || []).join(', ')),
+    '<strong>사이즈</strong>: ' + escapeHtml((analysis.size_options || []).join(', ')),
+    '<strong>키워드</strong>: ' + escapeHtml((analysis.keywords || []).join(', ')) + badge('keywords'),
+    '<strong>가격</strong>: ' + escapeHtml(sourcePriceDisplay) + badge('estimated_price_range'),
+    '<strong>설명</strong>: ' + escapeHtml(sourceDescription) + badge('description'),
+    '<strong>변형</strong>: ' + ((analysis.variants || []).length || 0) + '개' + badge('variants'),
+  ].map(s => '<div class="mb-1">' + s + '</div>').join('');
+  // 마켓별 탭
+  const tabs = document.getElementById('marketTabs');
+  const content = document.getElementById('marketTabContent');
+  tabs.innerHTML = '';
+  content.innerHTML = '';
+  markets.forEach((market, i) => {
+    const active = i === 0 ? 'active' : '';
+    tabs.innerHTML += `<li class="nav-item"><a class="nav-link ${active}" data-bs-toggle="tab" href="#tab_${market}">${escapeHtml(marketLabels[market])}</a></li>`;
+    const mdata = (generated.markets || {})[market] || {};
+    const variants = mdata.variants || [];
+    const variantRows = variants.map(v => `<tr><td>${escapeHtml(v.color || '-')}</td><td>${escapeHtml(v.size || '-')}</td><td>${escapeHtml(v.sku || '-')}</td><td>${escapeHtml(v.gtin || '-')}</td></tr>`).join('');
+    const sourcePriceText = mdata.source_price && mdata.source_price.amount
+      ? `${mdata.source_price.amount} ${mdata.source_price.currency}`
+      : '-';
+    const marketRef = mdata.source_market_price_krw || null;
+    const marketRefRegular = mdata.source_market_price_regular_krw || null;
+    const pb = mdata.pricing_breakdown || null;
+    const competitorItems = (mdata.competitor_items || []).filter(item => /^https?:[/][/]/i.test(item.url));
+    const actualMarketItems = mdata.actual_market_items || [];
+    const competitorPrices = competitorItems.map(x => x.price_krw || 0).filter(Boolean);
+    const competitorMin = competitorPrices.length ? Math.min(...competitorPrices) : null;
+    const competitorAvg = competitorPrices.length ? Math.round(competitorPrices.reduce((a, b) => a + b, 0) / competitorPrices.length) : null;
+    const competitorMax = competitorPrices.length ? Math.max(...competitorPrices) : null;
+    const actualPrices = actualMarketItems.map(x => x.price_krw || 0).filter(Boolean).sort((a, b) => a - b);
+    const actualMedian = actualPrices.length ? actualPrices[Math.floor(actualPrices.length / 2)] : null;
+    const pricingCard = pb ? `
+      <div class="pc-inset mb-3">
+        <div class="fw-semibold mb-2">판매가 계산 내역</div>
+        <div class="small">매입원가(계산): ${escapeHtml(sourcePriceText)} = ${won(pb.cost_krw)}</div>
+        <div class="small">+ 국제배송비: ${won(pb.shipping_krw)}</div>
+        <div class="small">+ 관세: ${won(pb.customs_krw)}</div>
+        <div class="small">+ 부가세: ${won(pb.vat_krw)}</div>
+        <div class="small fw-semibold mt-1">총 매입비용: ${won(pb.total_landed)}</div>
+        <div class="small">목표 마진 기반 계산가: ${won(pb.calculated_price)}</div>
+        <div class="small">권장 판매가: <strong>${won(pb.suggested_price)}</strong></div>
+        ${marketRef ? `<div class="small text-muted">원본 판매가(참고): ₩${Math.round(marketRef).toLocaleString()}${marketRefRegular ? ` / 정가 ₩${Math.round(marketRefRegular).toLocaleString()}` : ''}</div>` : `<div class="small text-muted">원본 판매가(참고): 데이터 없음</div>`}
+        ${actualMarketItems.length ? `<div class="small mt-2"><strong>실측 동일 상품</strong> <span class="text-muted">[검증 데이터]</span><br>${actualMarketItems.map(i => `• ${escapeHtml(i.title || i.market || 'market')} — ${won(i.price_krw)}`).join('<br>')}</div>` : `<div class="small mt-2 text-muted">같은 상품의 판매가를 확인하지 못했어요.</div>`}
+        ${actualMedian ? `<div class="small text-muted">실측 중앙값: ₩${Math.round(actualMedian).toLocaleString()}</div>` : ''}
+        ${pb.loss_warning ? `<div class="small text-danger fw-semibold mt-1">이 가격은 적자 가능성이 있습니다. 최소 마진 가격: ${won(pb.minimum_margin_price)}</div>` : ''}
+      </div>` : '';
+    const competitorCard = competitorItems.length ? `
+      <div class="pc-inset mb-3">
+        <div class="fw-semibold mb-2">경쟁사 분석 <span class="text-muted">[수집 데이터]</span></div>
+        <div class="small">검색된 유사 상품: ${competitorItems.length}개</div>
+        <div class="small">최저가: ${won(competitorMin)} / 평균가: ${won(competitorAvg)} / 최고가: ${won(competitorMax)}</div>
+        <details class="small mt-1"><summary>경쟁사 상품 보기</summary>${competitorItems.map(i => `<div>• <a target="_blank" rel="noopener noreferrer" href="${escapeHtml(i.url)}">${escapeHtml(i.title || i.market || 'item')}</a> — ${won(i.price_krw)}</div>`).join('')}</details>
+      </div>` : `<div class="pc-inset mb-3"><div class="small text-muted">비교할 상품을 찾지 못했어요.</div></div>`;
+    content.innerHTML += `
+      <div class="tab-pane fade ${i===0?'show active':''}" id="tab_${market}">
+        ${pricingCard}
+        ${competitorCard}
+        <div class="mb-2">
+          <label class="fw-semibold small" for="title_${market}">제목 (${(mdata.title||'').length}자)</label>
+          <input class="form-control form-control-sm" id="title_${market}" value="${escapeHtml(mdata.title||'')}">
+          <div class="form-text">원본 제목: ${escapeHtml((analysis.json_ld_normalized || {}).name || mdata.title || '-')}</div>
+        </div>
+        <div class="mb-2">
+          <label class="fw-semibold small">카테고리</label>
+          <input class="form-control form-control-sm mb-1" value="${escapeHtml(mdata.category_text||'')}" readonly>
+          <label class="fw-semibold small" for="category_${market}">카테고리 코드</label>
+          <input class="form-control form-control-sm" id="category_${market}" value="${escapeHtml(mdata.category_code||'')}">
+        </div>
+        <div class="mb-2">
+          <label class="fw-semibold small" for="price_${market}">제안 가격 (원)</label>
+          <input type="number" class="form-control form-control-sm" id="price_${market}" min="${mdata.minimum_margin_price_krw || 1}" required value="${mdata.suggested_price_krw||''}">
+          <div class="form-text">원본가: ${escapeHtml(sourcePriceText)} · 환산가: ${won(mdata.source_price_krw)} · 환율: ${escapeHtml(mdata.fx_rate || '-')} KRW/${escapeHtml((mdata.source_price||{}).currency || '')}</div>
+          <div class="form-text">${mdata.minimum_margin_price_krw ? '최소 마진을 지키는 판매가 ' + mdata.minimum_margin_price_krw.toLocaleString() + '원부터' : escapeHtml(mdata.price_warning || '판매가 확인이 필요해요.')}</div>
+          <div class="mt-2 d-flex gap-2">
+            <button type="button" class="btn btn-ghost btn-sm" onclick="applySuggestedPrice('${market}')">자동 적용</button>
+            <button type="button" class="btn btn-ghost btn-sm" onclick="togglePricingAdjust('${market}')">계산 기준</button>
+          </div>
+          <div id="pricingAdjust_${market}" class="border rounded p-2 mt-2 small" style="display:none">
+            <div>목표 마진: ${pb?.target_margin_pct ?? "미확인"}%</div>
+            <div>광고 예산: ${pb?.ad_budget_pct ?? "미확인"}%</div>
+            <div>상품 무게: ${escapeHtml((analysis.weight_kg || DEFAULT_WEIGHT_KG).toString())}kg</div>
+          </div>
+        </div>
+        <div class="mb-2">
+          <label class="fw-semibold small">브랜드 / 소재</label>
+          <div class="pc-inset small">${escapeHtml(mdata.brand || '-')} / ${escapeHtml(mdata.material || '-')}</div>
+        </div>
+        <div class="mb-2">
+          <label class="fw-semibold small">옵션 자동 분리 (${mdata.variant_count || 0}개 변형 감지)</label>
+          <div class="small mb-1">색상: ${(mdata.colors||[]).map(c => `<span class="pc-badge pc-badge-muted me-1">${escapeHtml(c)}</span>`).join('') || '-'}</div>
+          <div class="small mb-1">사이즈: ${(mdata.sizes||[]).map(s => `<span class="pc-badge pc-badge-muted me-1">${escapeHtml(s)}</span>`).join('') || '-'}</div>
+          <details class="small">
+            <summary>SKU / GTIN 보기</summary>
+            <div class="table-responsive mt-2">
+              <table class="table table-sm table-bordered">
+                <thead><tr><th>색상</th><th>사이즈</th><th>SKU</th><th>GTIN</th></tr></thead>
+                <tbody>${variantRows || '<tr><td colspan="4" class="text-muted">변형 없음</td></tr>'}</tbody>
+              </table>
+            </div>
+          </details>
+        </div>
+        <div class="mb-2">
+          <label class="fw-semibold small" for="desc_${market}">설명</label>
+          <textarea class="form-control form-control-sm" rows="3" id="desc_${market}">${escapeHtml(mdata.description||'')}</textarea>
+          <details class="small mt-1">
+            <summary>원문/번역 보기</summary>
+            <div class="text-muted mt-1">번역 상태: ${mdata.description_kr ? '한국어 설명 있음' : '한국어 설명 없음'}</div>
+            <div class="mt-2"><strong>원문</strong><div class="pc-inset">${escapeHtml(mdata.description_original || '-')}</div></div>
+            <div class="mt-2"><strong>한국어</strong><div class="pc-inset">${escapeHtml(mdata.description_kr || '-')}</div></div>
+          </details>
+        </div>
+        <div class="mb-2">
+          <label class="fw-semibold small" for="tags_${market}">태그</label>
+          <input class="form-control form-control-sm" id="tags_${market}" value="${escapeHtml((mdata.tags||[]).join(', '))}">
+        </div>
+      </div>`;
+  });
+}
+
+function applySuggestedPrice(market) {
+  const input = document.getElementById('price_' + market);
+  if (!input) return;
+  const tab = document.getElementById('tab_' + market);
+  if (!tab) return;
+  const suggestion = (_generated.markets || {})[market] || {};
+  input.value = suggestion.margin_guard_price_krw || input.value;
+}
+
+function togglePricingAdjust(market) {
+  const el = document.getElementById('pricingAdjust_' + market);
+  if (!el) return;
+  el.style.display = el.style.display === 'none' ? '' : 'none';
+}
+
+function priceReady(market) {
+  const input = document.getElementById('price_' + market);
+  const floor = ((_generated.markets || {})[market] || {}).minimum_margin_price_krw;
+  if (!floor || !input || !input.checkValidity()) {
+    pcToast(floor ? '판매가를 ' + floor.toLocaleString() + '원 이상 입력해 주세요.' : '매입가와 판매 수수료를 확인해 주세요.');
+    return false;
+  }
+  return true;
+}
+
+async function publishToMarkets(markets = selectedMarkets()) {
+  const btn = document.getElementById('publishBtn');
+  if (btn.disabled) return;
+  if (!_listingId) return pcToast('먼저 상품을 분석해 주세요.');
+  if (!markets.length) return pcToast('등록할 스토어를 선택해 주세요.');
+  if (!markets.every(m => _generated.markets[m])) return pcToast('스토어를 추가했어요. 다시 분석해 주세요.');
+  if (!markets.every(priceReady)) return;
+  const marketData = {};
+  const summary = [];
+  for (const m of markets) {
+    const title = document.getElementById('title_' + m).value.trim();
+    if (!title) return pcToast(marketLabels[m] + ' 상품 제목을 입력해 주세요.');
+    const price = Number(document.getElementById('price_' + m).value);
+    marketData[m] = {
+      title,
+      description: document.getElementById('desc_' + m).value,
+      price_krw: price,
+      category_code: document.getElementById('category_' + m).value.trim(),
+      tags: document.getElementById('tags_' + m).value.split(',').map(tag => tag.trim()).filter(Boolean),
+    };
+    summary.push(marketLabels[m] + ' · ' + title + ' · ' + price.toLocaleString('ko-KR') + '원');
+  }
+  const language = document.getElementById('language').value;
+  const body = JSON.stringify({listing_id: _listingId, markets, market_data: marketData, language, analysis: _analysis});
+  btn.disabled = true;
+  document.getElementById('analyzeBtn').disabled = true;
+  try {
+    if (!await pcConfirm(summary.join('\n'), {title: '이대로 상품을 등록할까요?', confirmLabel: '등록하기', danger: false})) return;
+    btn.textContent = '등록 중…';
+    const resp = await fetch('/api/ai-listing/publish', {
+      method: 'POST', headers: {'Content-Type': 'application/json'}, body
+    });
+    const data = await resp.json();
+    if (!resp.ok || !data.ok || !data.results?.markets?.length) {
+      return pcToast(resp.status === 401 ? '다시 로그인해 주세요.' : '등록 결과를 확인하지 못했어요. 마켓에서 먼저 확인해 주세요.', 'error');
+    }
+    showPublishResults(data.results.markets);
+  } catch {
+    pcToast('등록 결과를 받지 못했어요. 다시 등록하기 전에 마켓에서 확인해 주세요.', 'error');
+  } finally {
+    btn.disabled = false;
+    document.getElementById('analyzeBtn').disabled = false;
+    btn.textContent = '선택한 마켓에 등록';
+  }
+}
+
+function showPublishResults(results) {
+  const el = document.getElementById('publishResults');
+  el.style.display = '';
+  const rows = results.map(r => {
+    if (!Object.hasOwn(marketLabels, r.market)) return '';
+    const ok = r.status === 'success';
+    const retry = !ok && r.retryable ? `<button class="btn btn-ghost text-danger" onclick='retryMarket("${r.market}")'>재시도</button>` : '';
+    const link = /^https?:[/][/]/i.test(r.product_url) ? ` · <a href="${escapeHtml(r.product_url)}" target="_blank" rel="noopener noreferrer">마켓 페이지 열기</a>` : '';
+    return `<li><strong>${escapeHtml(marketLabels[r.market])}</strong> ${ok ? '등록됨' : '등록 실패'}
+      ${escapeHtml(r.external_product_id || '')}${link} ${escapeHtml(r.error_message || '')} ${retry}</li>`;
+  }).join('');
+  el.innerHTML = `<div class="op-card"><div class="op-card-head">등록 결과</div>
+    <div class="op-card-body"><ul>${rows}</ul></div></div>`;
+}
+
+async function retryMarket(market) {
+  await publishToMarkets([market]);
+}
+</script>
+{% endblock %}

@@ -85,5 +85,18 @@ def test_single_source_for_the_queue():
 
 def test_read_only_no_write_actions():
     """읽기 전용 — 이 표에서 처방을 실행하지 않는다(비가역 작업은 오너 승인 게이트 뒤)."""
-    block = TPL.split("감시 대상")[1].split("<!-- 입력 -->")[0]
+    block = TPL.split("rw-card-watch")[1].split("</section>")[0]
+    assert "rw-apply" not in block
     assert "<form" not in block and "method=\"post\"" not in block
+
+def test_queue_rows_use_only_the_clicked_number(client):
+    with patch("src.db.market_registrations_pg.watch_queue", return_value=ROWS):
+        html = client.get("/seller/sourcing/reject-watch").get_data(as_text=True)
+    assert html.index("rw-card-watch") < html.index('id="sids"')
+    for row in ROWS:
+        assert f'data-rw-check="{row["sid"]}"' in html
+        assert f'data-rw-rearm="{row["sid"]}"' in html
+    assert "rearm([button.dataset.rwRearm])" in html
+    assert "box.value = button.dataset.rwCheck;" in html and "box.form.requestSubmit()" in html
+    for term in ("이력 comment", "sellerProductId", "REJECT_WATCH_APPROVED", "POST /admin/reject-watch/apply"):
+        assert term not in html

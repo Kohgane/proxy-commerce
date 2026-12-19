@@ -50,15 +50,17 @@ class TestGuidePage:
         assert "guide-stepper" in html  # 시각 흐름
         for key in ("coupang", "smartstore", "elevenst", "shopify", "woocommerce"):
             assert f"guide-{key}" in html
-        assert "COUPANG_ACCESS_KEY" in html
+        assert "COUPANG_ACCESS_KEY" not in html and "Access Key" in html
+        assert "연결 확인" in html and "연결 테스트" not in html
+        assert "ELEVENST_DISP_CTGR_NO" not in html and "입력칸 이름(env)" not in html
 
     def test_guide_page_shows_coupang_shipping_section(self, client):
         """쿠팡 출고지·반품지 안내가 그림+예시와 함께 노출되어야 한다."""
         html = client.get("/seller/markets/guide").get_data(as_text=True)
-        # 등록 거부 원인이었던 핵심 env들이 가이드에 예시와 함께 표시
-        assert "COUPANG_RETURN_CENTER_CODE" in html
-        assert "COUPANG_OUTBOUND_SHIPPING_PLACE_CODE" in html
-        assert "COUPANG_VENDOR_USER_ID" in html
+        for env in ("COUPANG_RETURN_CENTER_CODE", "COUPANG_OUTBOUND_SHIPPING_PLACE_CODE",
+                    "COUPANG_VENDOR_USER_ID", "COUPANG_RETURN_CHARGE"):
+            assert env not in html
+        assert "Wing" in html and "반품배송비" in html
         assert "출고지" in html and "반품지" in html
         assert "1000274592" in html  # 예시 코드
 

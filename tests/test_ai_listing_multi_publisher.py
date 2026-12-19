@@ -99,12 +99,14 @@ class TestPublishToMarkets:
         result = mp.publish_to_markets(
             # 제안·전송 전 매입가 검증을 통과하는 예시로 실제 등록 성공 분기를 시험한다.
             ai_listing_id="test-004c",
-            product_data=dict(SAMPLE_PRODUCT, analysis={"source_price": {"amount": 5, "currency": "USD"}},
+            product_data=dict(SAMPLE_PRODUCT, analysis={"source_price": {"amount": 5, "currency": "USD"},
+                                                     "scraped_images": ["https://example.org/product.jpg"]},
                               market_data={"coupang": {"price_krw": 100000}}),
             markets=["coupang"],
         )
         job = result.jobs[0]
         assert job.status == "success"
+        assert fake_dispatcher.return_value.dispatch.call_args.args[0]["images"] == ["https://example.org/product.jpg"]
         assert job.external_product_id == "CP-77"
         assert job.product_url == "https://coupang.com/vp/products/CP-77"
 
@@ -163,3 +165,21 @@ class TestPublishToMarkets:
         assert "success_24h" in stats
         assert "failed_24h" in stats
         assert "by_market" in stats
+
+def test_edits_and_photos_reach_price_checked_product(monkeypatch):
+    from src.ai_listing import multi_publisher as mp
+
+    monkeypatch.setenv("FX_USDKRW", "1350")
+    monkeypatch.setenv("FX_JPYKRW", "9")
+    analysis = {"scraped_images": ["https://example.org/item.jpg"], "images": [" "],
+                "source_price": {"amount": 5, "currency": "USD"}}
+    edits = {"price_krw": 99000, "suggested_price_krw": 110000, "category_code": "56139",
+             "tags": ["봄", "면"], "title": "면 셔츠"}
+    job = mp.PublishJob("one", "coupang", {"analysis": analysis, "market_data": {"coupang": edits}})
+    product = mp._build_dispatch_product(job)
+    assert product["images"] == analysis["scraped_images"]
+    assert product["keywords"] == edits["tags"] and product["category_code"] == "56139"
+    assert product["sell_price_krw"] == product["price_krw"] == 99000
+    analysis["scraped_images"] = []
+    with pytest.raises(ValueError, match="사진"):
+        mp._build_dispatch_product(job)

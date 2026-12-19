@@ -36,8 +36,8 @@ def test_markets_connect_dev_text_hidden_behind_help(client):
     """기술 문구(MARKET_CRED_ENC_KEY 등)는 본문 노출 대신 '?' 툴팁 안으로."""
     html = client.get("/seller/markets/connect").get_data(as_text=True)
     # 친절한 한 줄은 본문에, 기술 디테일은 tooltip data-bs-title 안에
-    assert "안전하게 암호화" in html
+    assert "키가 유효한지 확인한 뒤 저장하세요" in html and "상품은 등록되지 않아요" in html
     assert 'class="pc-help"' in html
-    assert "MARKET_CRED_ENC_KEY" in html  # 툴팁 속성 안에 존재
+    assert "MARKET_CRED_ENC_KEY" not in html  # 툴팁에도 내부 환경변수 이름은 노출하지 않는다
     # 본문 단락에 길게 노출되던 '읽기/안전한 빈 쓰기' 설명이 평문 <strong>로 남지 않음
     assert "<strong>연결 테스트</strong>는 실제 마켓에 읽기" not in html

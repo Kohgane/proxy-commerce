@@ -256,7 +256,7 @@ def test_settled_rows_carry_no_prescription_and_no_execute_button():
     """
     from pathlib import Path
     tpl = Path("src/seller_console/templates/reject_watch.html").read_text(encoding="utf-8")
-    rx = tpl.split('<td data-label="처방">')[1].split("</td>")[0]
+    rx = tpl.split('<td data-label="조치">')[1].split("</td>")[0]
     assert rx.index("r.wing_state in ('approved', 'selling')") < rx.index("r.kind == 'unknown'")
     assert "조치 없음" in rx
     run = tpl.split('<td data-label="실행"')[1].split("</td>")[0]

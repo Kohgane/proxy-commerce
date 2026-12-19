@@ -31,7 +31,8 @@ def test_orders_table_cards():
 
 def test_markets_table_cards():
     assert "table-cards" in MARKETS
-    for lbl in ('data-label="상품 ID"', 'data-label="SKU"', 'data-label="상태"',
+    assert 'data-label="상품 ID"' not in MARKETS and 'data-label="국가/통화"' not in MARKETS
+    for lbl in ('data-label="SKU"', 'data-label="상태"',
                 'data-label="가격"', 'data-label="마지막 동기화"'):
         assert lbl in MARKETS, f"{lbl} 누락"
     assert "cardcell-title" in MARKETS
