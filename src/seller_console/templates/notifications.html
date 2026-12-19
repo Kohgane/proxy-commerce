@@ -25,12 +25,12 @@
         <span class="pc-badge pc-badge-off"><i class="bi bi-dash-circle"></i> 미연결</span>
       {% endif %}
     </div>
-    {% if telegram_active %}
+    {% if telegram_active and can_test_telegram %}
       <button class="btn btn-ghost" id="btnTestTelegram" onclick="testTelegram()">
         <i class="bi bi-send"></i> 테스트 메시지 전송
       </button>
       <span id="telegramTestResult" role="status"></span>
-    {% else %}
+    {% elif not telegram_active %}
       <p>텔레그램을 사용하려면 운영자에게 연결을 요청하세요.</p>
     {% endif %}
   </div>
