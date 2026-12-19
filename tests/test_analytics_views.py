@@ -20,8 +20,9 @@ def test_seller_analytics_view_renders(monkeypatch):
         resp = client.get("/seller/analytics")
     assert resp.status_code == 200
     html = resp.get_data(as_text=True)
-    assert "BI" in html
-    assert "베스트셀러" in html
+    assert "매출 분석" in html
+    assert "상품별 판매 수량 상위 20개" in html
+    assert "마켓별 매출" in html
 
     monkeypatch.delenv("ADMIN_USER_IDS")
     with app.test_client() as client:
@@ -29,5 +30,7 @@ def test_seller_analytics_view_renders(monkeypatch):
             sess["user_id"] = "seller-1"
             sess["user_role"] = "seller"
         html = client.get("/seller/analytics").get_data(as_text=True)
-    assert "BI" in html and "베스트셀러" not in html
+    assert "매출 분석" in html
+    assert "상품별 판매 수량 상위 20개" not in html
+    assert "마켓별 매출" not in html
     assert "아직 이 계정의 판매 데이터가 없습니다" in html
