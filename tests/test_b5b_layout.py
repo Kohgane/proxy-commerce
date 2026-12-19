@@ -40,6 +40,8 @@ def test_home_tiles_and_diagnostics_reflow():
     assert ".hb-mcell { display: inline;" in CSS
     assert ".hb-e .hb-tile:nth-child(even)" in CSS and ".hb-c .hb-tile:nth-child(even)" in CSS
     assert ".op-tiles-4 { grid-template-columns: repeat(2," in CSS.split("@media (max-width: 1599.98px)")[1]
+    assert ".op-tiles:not(.op-tiles-4) { grid-template-columns: minmax(0, 1fr)" in CSS
+    assert ".op-tiles-4 .op-tile { aspect-ratio: auto" in CSS
     dash = Path("src/seller_console/templates/dashboard.html").read_text(encoding="utf-8")
     assert "c.now_n + '단계 바로 가능'" in dash
 

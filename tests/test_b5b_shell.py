@@ -87,3 +87,26 @@ def test_reset_without_token_can_request_another_link(client, path):
     valid = client.get("/auth/reset?token=example").get_data(as_text=True)
     assert 'action="/auth/reset"' in valid and 'name="password"' in valid
     assert 'action="/auth/forgot"' not in valid
+
+
+def test_service_settings_show_human_names_and_no_credentials(client, monkeypatch):
+    from src.seller_console import views
+    monkeypatch.setattr(views, "_is_admin_user", lambda: True)
+    html = client.get("/seller/api-status").get_data(as_text=True)
+    assert 'data-role="service-group"' in html
+    for name in ("고객 응대", "도매", "광고", "정기 구독", "설정됨", "미설정"):
+        assert name in html
+    for internal in ("GitHub Secrets", "Render Dashboard", "Manual Deploy", "JSON 보기", "cs_bot",
+                     "TOSS_SECRET_KEY", "Phase 154", "이름을 확인할 수 없는 서비스"):
+        assert internal not in html
+
+
+def test_guides_and_notifications_use_plain_language(client):
+    guide = client.get("/seller/guide/sources").get_data(as_text=True)
+    guide = re.sub(r"<script.*?</script>", "", guide, flags=re.S)
+    for term in ("제네릭", "하네스", "스냅샷", "어댑터", "폴백"):
+        assert term not in guide
+    assert "원본과 일치하는지" in guide and "소싱처 관리" in guide
+    html = client.get("/seller/notifications").get_data(as_text=True)
+    assert "텔레그램·이메일 알림 설정" in html and "기기 알림 설정" in html
+    assert "바로 받아보세요" not in html

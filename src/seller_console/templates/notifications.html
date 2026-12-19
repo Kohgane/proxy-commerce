@@ -1,17 +1,17 @@
 {% extends "_base.html" %}
-{% block title %}알림 설정{% endblock %}
+{% block title %}텔레그램·이메일 알림 설정{% endblock %}
 
 {% block content %}
 <div class="d-flex justify-content-between align-items-start mb-2">
   <div>
     <div class="console-kpi-label mb-1">알림</div>
-    <h4 class="mb-0 fw-bold"><i class="bi bi-bell"></i> 알림 설정</h4>
+    <h4 class="mb-0 fw-bold"><i class="bi bi-bell"></i> 텔레그램·이메일 알림 설정</h4>
   </div>
 </div>
 <hr class="pc-hairline mt-0 mb-4">
 
 <div class="pc-status pc-status-info small mb-4">
-  주문 입고·오류·재고 소진 같은 중요한 순간을 텔레그램이나 이메일로 바로 받아보세요.
+  텔레그램과 이메일 발송 설정을 확인하세요. 기기 알림은 ‘기기 알림 설정’에서 따로 관리해요.
 </div>
 
 <!-- 텔레그램 상태 -->
@@ -20,13 +20,13 @@
     <div class="d-flex justify-content-between align-items-center mb-2">
       <h6 class="fw-semibold mb-0"><i class="bi bi-telegram"></i> 텔레그램 알림</h6>
       {% if telegram_active %}
-        <span class="pc-badge pc-badge-on"><i class="bi bi-check-lg"></i> 연결됨</span>
+        <span class="pc-badge pc-badge-on"><i class="bi bi-check-lg"></i> 설정됨</span>
       {% else %}
-        <span class="pc-badge pc-badge-off"><i class="bi bi-dash-circle"></i> 미연결</span>
+        <span class="pc-badge pc-badge-off"><i class="bi bi-dash-circle"></i> 미설정</span>
       {% endif %}
     </div>
     <p class="text-muted small mb-3">
-      새 주문, 오류, 재고 소진 등의 알림을 텔레그램 메신저로 즉시 받습니다.
+      텔레그램에 알림이 오는지 확인하려면 설정 후 테스트 메시지를 보내세요.
     </p>
     {% if telegram_active %}
     <button class="btn btn-ghost btn-sm" id="btnTestTelegram" onclick="testTelegram()">
@@ -37,7 +37,7 @@
     <a href="https://core.telegram.org/bots#6-botfather" target="_blank" rel="noopener" class="btn btn-ghost btn-sm">
       <i class="bi bi-box-arrow-up-right"></i> 텔레그램 봇 만들기 안내 →
     </a>
-    <div class="form-text mt-1">봇을 만든 뒤 연결 정보를 등록하면 알림이 켜집니다.</div>
+    <div class="form-text mt-1">텔레그램 알림은 아직 연결 전이에요. 봇을 만든 뒤 운영자에게 연결을 요청하세요.</div>
     {% endif %}
   </div>
 </div>
@@ -48,27 +48,27 @@
     <div class="d-flex justify-content-between align-items-center mb-2">
       <h6 class="fw-semibold mb-0"><i class="bi bi-envelope"></i> 이메일 알림</h6>
       {% if resend_active %}
-        <span class="pc-badge pc-badge-on"><i class="bi bi-check-lg"></i> 연결됨</span>
+        <span class="pc-badge pc-badge-on"><i class="bi bi-check-lg"></i> 설정됨</span>
       {% else %}
-        <span class="pc-badge pc-badge-off"><i class="bi bi-dash-circle"></i> 미연결</span>
+        <span class="pc-badge pc-badge-off"><i class="bi bi-dash-circle"></i> 미설정</span>
       {% endif %}
     </div>
     <p class="text-muted small mb-3">
-      주문 확인, 배송 시작 같은 소식을 이메일로 발송합니다.
+      이메일 알림을 받으려면 발송 서비스 연결이 필요해요.
     </p>
     {% if not resend_active %}
     <a href="https://resend.com/api-keys" target="_blank" rel="noopener" class="btn btn-ghost btn-sm">
       <i class="bi bi-box-arrow-up-right"></i> 이메일 발송 연결 안내 →
     </a>
-    <div class="form-text mt-1">이메일 발송 서비스를 연결하면 알림이 켜집니다.</div>
+    <div class="form-text mt-1">이메일 알림은 아직 연결 전이에요. 운영자에게 발송 서비스 연결을 요청하세요.</div>
     {% endif %}
   </div>
 </div>
 
-<div class="mt-3 p-3 rounded text-muted small" style="background:var(--hanji,#F5EFE3)">
-  <strong><i class="bi bi-info-circle"></i> 언제 알림이 오나요?</strong>
+<div class="mt-3 p-3 rounded text-muted small" style="background:var(--hanji)">
+  <strong><i class="bi bi-info-circle"></i> 알림을 받을 수 있는 경우</strong>
   <ul class="mb-0 mt-1">
-    <li>새 주문이 들어왔을 때 — 마켓별 집계로 알려드려요</li>
+    <li>새 주문이 들어왔을 때</li>
     <li>서비스 점검에서 문제가 감지됐을 때</li>
     <li>상품 재고가 소진됐을 때</li>
     <li>예상 마진이 손실로 바뀔 때</li>
@@ -88,7 +88,7 @@ function testTelegram() {
       result.className = 'ms-2 small ' + (data.ok ? 'text-success' : 'text-danger');
     })
     .catch(() => {
-      result.textContent = '요청 실패';
+      result.textContent = '전송 결과를 확인하지 못했어요. 연결 상태를 확인하고 다시 시도해 주세요.';
       result.className = 'ms-2 small text-danger';
     })
     .finally(() => { btn.disabled = false; });

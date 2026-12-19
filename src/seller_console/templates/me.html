@@ -9,7 +9,7 @@
     <h2 class="pc-display-2 mb-0" style="font-size:clamp(1.9rem,4vw,2.6rem);">내 작업공간</h2>
   </div>
   {% if user and user.role == 'admin' %}
-    <span class="badge px-3 py-2" style="background:var(--danger);color:var(--on-accent);"><i class="bi bi-star-fill"></i> 관리자</span>
+    <span class="pc-badge pc-badge-muted">관리자</span>
   {% endif %}
 </div>
 <hr class="pc-hairline mt-2 mb-4">
@@ -41,9 +41,9 @@
         <h5 class="mb-0 fw-semibold" style="font-family:var(--font-display);">{{ user.name or '이름 없음' }}</h5>
         <p class="mb-1 small" style="color:var(--text-muted);">{{ user.email }}</p>
         {% if not user.email_verified %}
-          <span class="badge text-dark small" style="background:color-mix(in srgb,var(--warn) 22%,transparent);">이메일 미인증</span>
+          <span class="pc-badge pc-badge-off">이메일 미인증</span>
         {% else %}
-          <span class="badge small" style="background:color-mix(in srgb,var(--success) 18%,transparent);color:var(--success);">이메일 인증 완료</span>
+          <span class="pc-badge pc-badge-on">이메일 인증 완료</span>
         {% endif %}
       </div>
       <div class="text-end small d-none d-sm-block" style="color:var(--text-muted);">
@@ -111,7 +111,7 @@
       <div class="d-flex align-items-baseline gap-2">
         <span style="font-family:var(--font-display);font-size:1.5rem;font-weight:700;color:var(--text-strong);">{{ plan_meta.label }}</span>
         {% if plan in ('plus','pro') %}
-          <span class="badge small" style="background:color-mix(in srgb,var(--teal) 16%,transparent);color:var(--teal);">활성</span>
+          <span class="pc-badge pc-badge-on">활성</span>
         {% endif %}
       </div>
       <p class="mb-0 small" style="color:var(--text-muted);">{{ plan_meta.desc }}</p>
@@ -344,7 +344,7 @@
           {{ label }}
         </span>
         {% if prov in linked_providers %}
-          <span class="badge" style="background:color-mix(in srgb,var(--success) 18%,transparent);color:var(--success);">연결됨</span>
+          <span class="pc-badge pc-badge-on">연결됨</span>
         {% else %}
           <a href="/auth/{{ prov }}/start" class="btn btn-ghost btn-sm">연결</a>
         {% endif %}
@@ -360,17 +360,17 @@
     <div class="d-flex justify-content-between align-items-center mb-2">
       <span><i class="bi bi-telegram"></i> 텔레그램</span>
       {% if telegram_active %}
-        <span class="badge" style="background:color-mix(in srgb,var(--success) 18%,transparent);color:var(--success);">활성</span>
+        <span class="pc-badge pc-badge-on">활성</span>
       {% else %}
-        <span class="badge" style="background:color-mix(in srgb,var(--text-muted) 14%,transparent);color:var(--text-muted);">미설정</span>
+        <span class="pc-badge pc-badge-off">미설정</span>
       {% endif %}
     </div>
     <div class="d-flex justify-content-between align-items-center">
-      <span><i class="bi bi-envelope"></i> 이메일 (Resend)</span>
+      <span><i class="bi bi-envelope"></i> 이메일</span>
       {% if resend_active %}
-        <span class="badge" style="background:color-mix(in srgb,var(--success) 18%,transparent);color:var(--success);">활성</span>
+        <span class="pc-badge pc-badge-on">활성</span>
       {% else %}
-        <span class="badge" style="background:color-mix(in srgb,var(--text-muted) 14%,transparent);color:var(--text-muted);">미설정</span>
+        <span class="pc-badge pc-badge-off">미설정</span>
       {% endif %}
     </div>
   </div>

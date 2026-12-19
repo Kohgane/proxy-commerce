@@ -49,7 +49,7 @@
     <div class="col-md-4">
       <div class="op-card h-100 {{ 'border-primary' if account.plan == code else '' }}">
         <div class="op-card-body d-flex flex-column text-center">
-          {% if account.plan == code %}<span class="badge pc-badge pc-badge-muted mb-2 align-self-center">현재 플랜</span>{% endif %}
+          {% if account.plan == code %}<span class="pc-badge pc-badge-muted mb-2 align-self-center">현재 플랜</span>{% endif %}
           <h4 class="fw-bold">{{ p.label }}</h4>
           <div class="display-6 fw-bold mb-1">{% if p.price_krw %}₩{{ '{:,}'.format(p.price_krw) }}{% else %}무료{% endif %}</div>
           {% if p.price_krw %}<div class="small text-muted mb-2">/월</div>{% endif %}

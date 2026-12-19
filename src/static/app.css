@@ -911,6 +911,9 @@ main:has(> .op-shell) > .op-shell { flex: 1 1 auto; height: auto; min-height: 0;
 .op-tiles-4 { grid-template-columns: repeat(4, minmax(0, 1fr)); }  /* 4계정 한 줄 */
 @media (max-width: 1599.98px) {
   .op-tiles-4 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .op-tiles-4 .op-tile { aspect-ratio: auto; min-width: 0; gap: var(--space-3); overflow-wrap: anywhere; }
+  .op-tiles-4 .op-tile-k { padding-right: var(--space-4); }
+  .op-tiles-4 .op-tile-v { font-size: var(--h3-size); }
 }
 .op-tile {
   aspect-ratio: 1 / 1;                              /* 정사각 모듈(Bauhaus) */
@@ -998,7 +1001,7 @@ main:has(> .op-shell) > .op-shell { flex: 1 1 auto; height: auto; min-height: 0;
   .op-card-body { overflow: visible; }
 }
 @media (max-width: 575.98px) {
-  .op-tiles { grid-template-columns: minmax(0, 1fr); }
+  .op-tiles:not(.op-tiles-4) { grid-template-columns: minmax(0, 1fr); }
   .op-tile { aspect-ratio: 2 / 1; }                 /* 좁은 폭에선 정사각이 과하게 높다 */
 }
 
@@ -3135,3 +3138,6 @@ a.hb-tile:hover { border-color: var(--teal); }
 .ig-shot-dupnote { padding: 10px 12px; color: var(--text-muted); font-size: .92rem; }
 .ig-shot-empty { aspect-ratio: 9 / 16; max-height: 360px; display: flex; align-items: center; justify-content: center;
                  color: var(--text-muted); font-size: .95rem; background: var(--surface-warm); }
+
+[data-role="service-group"] > summary { cursor: pointer; min-height: var(--touch-min); }
+[data-role="service-group"][open] > summary i { transform: rotate(180deg); }
