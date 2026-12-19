@@ -2,11 +2,7 @@
 
 Phase 25: Frontend Admin Panel
 
-엔드포인트:
-  GET /admin/           — 메인 대시보드 (주문 요약, 매출 요약, 재고 경고, 환율)
-  GET /admin/products   — 상품 목록 (수집 상품, 필터, 업로드 상태)
-  GET /admin/orders     — 주문 목록 (상태 필터, 주문 상세)
-  GET /admin/inventory  — 재고 현황 (재고 부족 경고, 재주문 필요)
+기존 대시보드·상품·주문·재고 주소는 관리자 권한을 확인한 뒤 판매자 화면으로 연결한다.
 """
 
 from __future__ import annotations

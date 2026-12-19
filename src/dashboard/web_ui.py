@@ -503,11 +503,11 @@ _ORDERS_SCRIPT = """
     var chips=document.querySelectorAll('.kgp-oc .oc-chip input');
     var on={},any=false;
     chips.forEach(function(c){ if(c.checked){on[c.value]=1;any=true;} });
-    var now=Date.now();
+    var now=Date.now()+9*3600000;
     rows.forEach(function(tr){
       var show=true;
       if(any){ var m=tr.getAttribute('data-market')||''; if(!on[m]) show=false; }
-      if(show && activePreset){ var d=Date.parse((tr.getAttribute('data-date')||'')+'T00:00:00');
+      if(show && activePreset){ var d=Date.parse((tr.getAttribute('data-date')||'')+'T00:00:00Z');
         if(isNaN(d) || (now-d)>activePreset) show=false; }
       tr.style.display=show?'':'none';
     });
@@ -1134,13 +1134,13 @@ def orders():
             v = "" if v is None else str(v)
             return _html.escape(v) if v else "—"
 
-    def _fmt_dt(v):
+    def _fmt_dt(v, pattern="%m-%d %H:%M"):
         s = str(v or "")
         try:
             d = datetime.datetime.fromisoformat(s.replace("Z", "+00:00"))
             if d.tzinfo is None:
                 d = d.replace(tzinfo=datetime.timezone.utc)
-            return d.astimezone(_KST).strftime("%m-%d %H:%M")
+            return d.astimezone(_KST).strftime(pattern)
         except Exception:
             return (s[:16].replace("T", " ")) or "—"
 
@@ -1258,7 +1258,7 @@ def orders():
         links_cell = _lnk(src_url, "수집처", "◈") + _lnk(mkt_url, "판매마켓", "▤") + _lnk(det_url, "상세페이지", "↗")
         rows += (
             '<tr data-market="%s" data-date="%s" data-order="%s">' % (
-                _html.escape(market), _html.escape(order_dt[:10]), dj)
+                _html.escape(market), _html.escape(_fmt_dt(order_dt, "%Y-%m-%d")), dj)
             + '<td>%s</td>' % _order_chip(status)
             + '<td class="oc-dt">%s</td>' % _html.escape(_fmt_dt(order_dt))
             + '<td>%s</td>' % _html.escape(market)
@@ -1275,7 +1275,7 @@ def orders():
     if not rows:
         rows = '<tr><td colspan="8" class="oc-empty">해당 조건의 주문이 없어요. 필터를 바꿔보세요.</td></tr>'
 
-    now_hm = datetime.datetime.now().strftime("%H:%M:%S")
+    now_hm = datetime.datetime.now(_KST).strftime("%H:%M:%S KST")
     body = (
         _ORDERS_STYLE
         + '<div class="kgp-oc">'

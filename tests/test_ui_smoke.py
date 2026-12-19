@@ -2,7 +2,7 @@
 
 검증 항목:
   - GET /               → 200 (랜딩) 또는 302 (셀러 콘솔 등록 시)
-  - GET /admin/         → 200, Bootstrap CDN 포함, raw escape 없음
+  - GET /admin/         → 판매자 화면 이동, 관리자 공통 틀 별도 확인
   - GET /api/docs       → 200, 검색 input 포함
   - GET /존재하지않는경로 → 404, "404" 텍스트 포함
   - GET /health/deep    → 200, status / checks 필드 포함
@@ -81,36 +81,28 @@ class TestAdminPanel:
             sess["user_email"] = "admin@example.com"
         return c
 
-    def test_admin_returns_200(self, client):
-        resp = client.get("/admin/")
-        assert resp.status_code == 200
+    @pytest.mark.parametrize("legacy,target", [
+        ("/admin/", "/seller/dashboard"), ("/admin/products", "/seller/catalog"),
+        ("/admin/orders", "/seller/orders"), ("/admin/inventory", "/seller/inventory/reorder"),
+    ])
+    def test_admin_redirects_to_registered_screen(self, client, legacy, target):
+        resp = client.get(legacy)
+        assert resp.status_code == 302 and resp.location == target
+        assert any(rule.rule == target for rule in client.application.url_map.iter_rules())
 
     def test_admin_contains_bootstrap(self, client):
         """Bootstrap CDN 링크가 HTML에 포함되어야 한다."""
-        resp = client.get("/admin/")
+        resp = client.get("/admin/users")
         body = resp.data.decode("utf-8", errors="replace")
         assert "bootstrap" in body.lower(), "Bootstrap CDN 미포함"
 
     def test_admin_no_raw_html_escape(self, client):
         """Jinja2 auto-escape로 인해 &lt;div 같은 raw escape 텍스트가 없어야 한다."""
-        resp = client.get("/admin/")
+        resp = client.get("/admin/users")
         body = resp.data.decode("utf-8", errors="replace")
         # HTML이 escape되어 출력되면 &lt;h4 같은 패턴이 보인다
         assert "&lt;h4" not in body, "HTML이 escape되어 화면에 노출됨 (escape 버그)"
         assert "&lt;div" not in body, "HTML이 escape되어 화면에 노출됨 (escape 버그)"
-
-    def test_admin_products_returns_200(self, client):
-        resp = client.get("/admin/products")
-        assert resp.status_code == 200
-
-    def test_admin_orders_returns_200(self, client):
-        resp = client.get("/admin/orders")
-        assert resp.status_code == 200
-
-    def test_admin_inventory_returns_200(self, client):
-        resp = client.get("/admin/inventory")
-        assert resp.status_code == 200
-
 
 # ---------------------------------------------------------------------------
 # 3. API 문서

@@ -528,3 +528,4 @@ def test_delivered_order_tab_uses_kst(web_client, monkeypatch):
         dict(status="delivered", order_id="test", order_date="2026-01-31T15:00:00Z")])
     html = web_client.get("/dashboard/orders?status=delivered").get_data(as_text=True)
     assert "?status=delivered" in html and "02-01 00:00" in html
+    assert 'data-date="2026-02-01"' in html and " KST" in html
