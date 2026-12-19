@@ -51,6 +51,38 @@ def _uploaded(iid):
     return json.loads(CH.get(iid, seller_ids={"default"})["extra_json"]).get("uploaded") or []
 
 
+def test_split_partial_keeps_success_and_reports_missing_part(env, monkeypatch):
+    from src.channel_sync import smartstore_uploader as ss
+    from src.seller_console.upload_dispatcher import UploadDispatcher
+
+    c, fake = env
+    iid = _seed("분할 의자")
+    made = {"product_id": "123", "channel_product_no": "987", "sent": {"sale_price": 50000}}
+    monkeypatch.setattr(ss, "upload", lambda _: {
+        **made, "split_products": [made], "split_failed": [{"suffix": "구성 2", "error": "raw error"}]})
+
+    def dispatch(product, markets):
+        r = UploadDispatcher()._upload_smartstore(product)
+        r.market = markets[0]
+        return DispatchResult("", [r], total=1, succeeded=1)
+
+    monkeypatch.setattr(fake, "dispatch", dispatch)
+    market = "smartstore:gocosmos"
+    d = c.post("/seller/collect/bulk-upload", json={"item_ids": [iid], "markets": [market]}).get_json()
+    assert d["partial"] == 1 and d["succeeded"] == 0
+    row = d["results"][0]
+    assert row["state"] == row["lines"][0]["state"] == "partial" and not row["ok"]
+    assert "1개 실패" in row["lines"][0]["message"]
+    assert "일부 등록" in V.push_upload_text(d)[0]
+    assert "6개 실패" in V.push_upload_text(dict(d, total=10, succeeded=3, failed=6))[0]
+    assert V.push_upload_text(row)[0] == "일부만 등록됐어요"
+    assert [u["product_id"] for u in _uploaded(iid)] == ["123"]
+    extra = json.loads(CH.get(iid, seller_ids={"default"})["extra_json"])
+    fail, = extra["upload_fails"]
+    assert fail["market"] == market and "구성 2" in fail["reason"]
+    assert "raw error" not in fail["reason"]
+
+
 def test_bulk_success_is_recorded_like_a_single_registration(env):
     c, fake = env
     iid = _seed("컵")

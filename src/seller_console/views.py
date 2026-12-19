@@ -3586,6 +3586,11 @@ def push_upload_text(body: dict) -> tuple:
     body = body if isinstance(body, dict) else {}
     if body.get("bulk") and body.get("total"):                    # 여러 개 등록 — 상품마다 울리지 않고 끝에 한 번
         n, done = int(body["total"]), int(body.get("succeeded") or 0)
+        partial = int(body.get("partial") or 0)
+        if partial or body.get("waiting") or body.get("skipped"):
+            counts = [("partial", "일부 등록"), ("failed", "실패"), ("waiting", "대기"), ("skipped", "건너뜀")]
+            detail = [f"{int(body[k])}개 {label}" for k, label in counts if body.get(k)]
+            return f"상품 {n}개 중 {done}개 완료, " + ", ".join(detail), "눌러서 상품별 결과 보기"
         if done == n:
             return f"상품 {n}개를 모두 등록했어요", "눌러서 목록 보기"
         return (f"상품 {n}개 중 {done}개 등록했어요" if done else f"상품 {n}개를 등록하지 못했어요"), "상품별 이유는 수집한 상품 화면에 있어요"
@@ -3596,6 +3601,8 @@ def push_upload_text(body: dict) -> tuple:
     name = lambda r: (r.get("market_label") or _ML.get(str(r.get("market") or ""))  # noqa: E731
                       or str(r.get("market") or "마켓"))
     if results:
+        if any(r.get("split_failures") for r in ok):
+            return "일부만 등록됐어요", "등록 이력에서 실패한 묶음을 확인해 주세요"
         if ok and not bad:
             return "등록됐어요", " · ".join(name(r) for r in ok) + "에 올렸어요"
         if ok:
@@ -3684,12 +3691,15 @@ def _bulk_upload_one(item_id: str, markets: list, margin) -> dict:
     rd = body.get("result") or {}
     for r in rd.get("results") or []:
         st = "done" if r.get("success") else ("waiting" if r.get("queued") else "failed")
+        if r.get("split_failures"):
+            st = "partial"
         row["lines"].append(_bulk_market_line(
             str(r.get("market") or ""), st, str(r.get("message") or ""), hint=r.get("hint") or "",
             details=[str(d) for d in (r.get("details") or [])][:8], action_url=r.get("action_url") or "",
             action_label=r.get("action_label") or "", external_url=r.get("external_url") or ""))
     ok, bad, wait = (int(rd.get(k) or 0) for k in ("succeeded", "failed", "queued"))
-    state = ("partial" if bad or wait else "done") if ok else ("waiting" if wait and not bad else "failed")
+    partial = any(line["state"] == "partial" for line in row["lines"])
+    state = ("partial" if bad or wait or partial else "done") if ok else ("waiting" if wait and not bad else "failed")
     return {**row, "ok": state == "done", "state": state, "result": rd}
 
 

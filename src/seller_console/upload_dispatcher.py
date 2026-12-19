@@ -901,6 +901,7 @@ class UploadResult:
     price: Dict[str, Any] = field(default_factory=dict)   # M8-8 — 이 등록의 판매가 재료(`price_snapshot`)
     # Y11-P — 네이버 가격대별 분할 등록이면 만든 상품 전부 `[{product_id, channel_product_no, url, suffix}]`(첫 줄 = 위 번호)
     split_products: List[Dict[str, Any]] = field(default_factory=list)
+    split_failures: List[str] = field(default_factory=list)
     sent: Dict[str, Any] = field(default_factory=dict)     # Y11-Q — 실제로 나간 몸통 요약(상세 줄·이미지·옵션·카테고리)
 
 
@@ -938,6 +939,7 @@ class DispatchResult:
                     "external_url": r.external_url,
                     "channel_product_no": r.channel_product_no,
                     "split_products": list(r.split_products or []),
+                    "split_failures": list(r.split_failures or []),
                     "sent": dict(r.sent or {}),
                     # Y11-S: M8-8에서 채운 판매가 재료가 응답에서 빠져 등록 기록엔 늘 {}였다(팝업이 지금 마진으로 다시 계산한 원인)
                     "price": dict(r.price or {}),
@@ -2821,12 +2823,17 @@ class UploadDispatcher:
             if isinstance(_bp, dict):
                 from src.uploaders.naver_options import probe_line as _pl
                 details.append(_pl(_bp))
+            failures = []
             if split:
                 # Y11-P: 오너 화면엔 채널 번호만(원상품번호는 기록용)
                 msg = f"스마트스토어 업로드 성공 — 가격대별 {len(split)}개 상품"
                 from src.uploaders.naver_options import suffix_label as _sl
                 details = [f"{_sl(x.get('suffix') or '')} 채널 {x.get('channel_product_no') or '번호 확인 중'}" for x in split]
-                details += [f"{_sl(x.get('suffix') or '')} 못 만들었어요 — {str(x.get('error') or '')[:160]}" for x in split_failed]
+                if split_failed:
+                    msg = f"스마트스토어 일부 등록 — {len(split)}개 등록, {len(split_failed)}개 실패"
+                    failures = [f"{_sl(x.get('suffix') or '')} 등록 실패" for x in split_failed]
+                    details += [f"{label} — {str(x.get('error') or '')[:160]}"
+                                for label, x in zip(failures, split_failed)]
             return UploadResult(
                 market="smartstore",
                 success=True,
@@ -2835,6 +2842,7 @@ class UploadDispatcher:
                 external_url=ext_url,
                 channel_product_no=ch_no,
                 details=details,
+                split_failures=failures,
                 split_products=[{k: x.get(k) for k in ("product_id", "channel_product_no", "url", "suffix", "sent", "receipt_id")
                                  if k in x} for x in split],
                 sent=dict((upload_resp or {}).get("sent") or {}) if isinstance(upload_resp, dict) else {},   # Y11-S: 실제 판매가·상품명
