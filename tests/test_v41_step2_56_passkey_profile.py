@@ -79,10 +79,10 @@ class TestProfileDropdownConsolidation:
         assert 'href="/seller/me"' in src
 
     def test_base_html_dropdown_has_settings(self):
-        """_base.html 드롭다운에 '설정' 항목이 /seller/me/notifications 링크로 존재."""
+        """_base.html 드롭다운에 '설정' 항목이 /seller/notifications 링크로 존재."""
         src = (_ROOT / "src/seller_console/templates/_base.html").read_text(encoding="utf-8")
         assert '설정' in src
-        assert 'href="/seller/me/notifications"' in src
+        assert 'href="/seller/notifications"' in src
 
     def test_base_html_dropdown_has_passkey(self):
         """_base.html 드롭다운에 '패스키' 항목이 /seller/me/tokens 링크로 존재."""

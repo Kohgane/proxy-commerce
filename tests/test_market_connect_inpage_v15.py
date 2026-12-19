@@ -18,7 +18,7 @@ def test_no_app_popup_windows():
 
 
 def test_inpage_three_step_flow():
-    for s in ("① 키 발급 방법 확인", "② 발급받은 키 붙여넣기", "③ 인증하기"):   # v40-C 드로어 3단계
+    for s in ("① 키 발급 방법 확인", "② 발급받은 키 붙여넣기", "③ 연결 확인"):   # v40-C 드로어 3단계
         assert s in HTML
     assert "발급 페이지는 새 탭에서 열립니다." in HTML
     assert 'href="{{ _g.official_url }}" target="_blank" rel="noopener noreferrer"' in HTML
@@ -38,3 +38,14 @@ def test_issuance_link_only_new_tab(client):
     html = client.get("/seller/markets/connect").get_data(as_text=True)
     assert "버튼만 마켓 사이트가 새 탭" in html       # 발급 링크만 새 탭임을 명시
     assert "window.open" not in html
+
+def test_credentials_use_labels_hints_and_drawer_focus(client):
+    import re
+    html = client.get("/seller/markets/connect").get_data(as_text=True)
+    fields = re.findall(r'<input[^>]*id="(mc-[^"]+)" name="([^"]+)"[^>]*placeholder="([^"]*)"', html)
+    assert fields and any(name == "COUPANG_VENDOR_ID" and hint == "예: A01234567" for _, name, hint in fields)
+    for field_id, name, hint in fields:
+        assert f'for="{field_id}"' in html and name not in hint
+    assert "form?.querySelector('input[name]:not([disabled])')?.focus()" in html
+    assert "mcReturnFocus?.focus()" in html
+    assert "AGENT_BUY" not in html and "SEQUENCIAL" not in html and "인증하기" not in html

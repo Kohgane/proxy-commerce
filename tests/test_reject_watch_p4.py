@@ -163,7 +163,7 @@ def test_seller_screen_get_renders_input(monkeypatch):
     c = _seller_client(monkeypatch)
     r = c.get("/seller/sourcing/reject-watch")
     body = r.get_data(as_text=True)
-    assert r.status_code == 200 and "반려 감시" in body and "이력 comment" in body
+    assert r.status_code == 200 and "반려 감시" in body and "쿠팡이 적은 사유" in body
 
 
 def test_seller_screen_post_honest_when_no_creds(monkeypatch):
@@ -173,4 +173,4 @@ def test_seller_screen_post_honest_when_no_creds(monkeypatch):
     c = _seller_client(monkeypatch)
     r = c.post("/seller/sourcing/reject-watch", data={"account": "gogane", "sids": "123\n456"})
     body = r.get_data(as_text=True)
-    assert r.status_code == 200 and "자격 미설정" in body           # 가짜 조회 0
+    assert r.status_code == 200 and "쿠팡 키가 없어요. 마켓 연결에서 키를 입력해 주세요." in body and "Render 전용" not in body           # 가짜 조회 0

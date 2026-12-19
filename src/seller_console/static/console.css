@@ -690,3 +690,14 @@ details[open] > .console-nav-adv-summary::after { transform: rotate(180deg); }
 .hb-mcard-sub { display: flex; flex-wrap: wrap; gap: 2px var(--space-2); margin-top: var(--space-2); font-size: var(--caption); color: var(--text-muted); }
 .hb-mcard-sub .is-bad, .hb-mcard-sub .is-bad a { color: var(--danger); }
 .hb-mcard .hb-mtime { font-size: var(--caption); color: var(--text-muted); margin-top: 2px; }
+
+/* 상품등록과 반려 감시의 좁은 화면 조작 영역 */
+@media (max-width: 54rem) {
+  .ai-listing-page :is(.form-control, .form-select, .btn, .nav-link),
+  .rw-card-watch .op-actions .btn,
+  .mc-drawer-form .form-control { min-height: 2.75rem; }
+  .ai-listing-page .form-check-label {
+    display: inline-flex; align-items: center; min-height: 2.75rem;
+  }
+  .ai-listing-page .form-check-input { margin-top: .85rem; }
+}

@@ -87,9 +87,11 @@ class TestMarketsOverview:
         html = resp.get_data(as_text=True)
         assert "마켓 연동 상태" in html          # v13: 개발 표식(Phase NNN) 제거, 사용자 카피
         assert "연결 확인" in html
-        assert "권한 확인" in html
-        assert "재시도" in html
-        assert "원인:" in html
+        assert 'data-market-action="scope"' not in html and 'data-market-action="retry"' not in html
+        assert html.count('data-market-action="connection"') == 5
+        assert 'data-market-card="amazon"' not in html and '준비 중 ·' in html
+        assert 'result.docs_path' not in html and 'step.error_code' not in html
+        assert '키 필요' in html and "timeZone: 'Asia/Seoul'" in html
         assert "마지막 점검:" in html
 
 
@@ -335,3 +337,13 @@ class TestHealthPhase127:
         resp = client.get("/seller/health")
         data = resp.get_json()
         assert data["phase"] >= 127
+
+def test_diagnostic_steps_are_for_admins_only(client):
+    from flask import render_template
+    with client.application.test_request_context("/seller/markets"):
+        params = dict(market_hub_cards=[dict(marketplace="coupang", integration_supported=True)],
+                      filters={}, page_num=1, pages=1)
+        admin = render_template("markets.html", is_admin=True, **params)
+        seller = render_template("markets.html", is_admin=False, **params)
+    for marker in ('data-market-steps="coupang"', "result.docs_path", "step.error_code"):
+        assert marker in admin and marker not in seller

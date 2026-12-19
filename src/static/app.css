@@ -2101,6 +2101,7 @@ main:has(> .rp-shell) > .rp-shell { flex: 1 1 auto; height: auto; min-height: 0;
   background: color-mix(in srgb, var(--ink) 3%, var(--surface));
   border-radius: var(--radius-lg);
 }
+.rw-note:not([open]) > form { display: none; }
 .rw-note > summary { cursor: pointer; list-style: none; }
 .rw-note > summary::-webkit-details-marker { display: none; }
 .rw-note-more { color: var(--teal); font-weight: var(--w-semi); }
@@ -3122,7 +3123,7 @@ a.hb-tile:hover { border-color: var(--teal); }
 .ig-title { font-family: var(--font-display); font-weight: 700; font-size: 1.45rem; line-height: 1.35; margin: 4px 0 20px; }
 .ig-sub { font-size: 1.1rem; font-weight: 700; margin: 0 0 8px; }
 .ig-step { display: flex; gap: 14px; padding: 18px 0; border-top: 1px solid var(--border); }
-.ig-num { flex: 0 0 40px; height: 40px; border-radius: 50%; background: var(--teal); color: var(--on-accent);
+.ig-num { flex: 0 0 40px; height: 40px; border-radius: var(--radius-sm); background: var(--teal); color: var(--on-accent);
           display: flex; align-items: center; justify-content: center; font-weight: 800; font-size: 1.15rem; }
 .ig-body { flex: 1; min-width: 0; overflow-wrap: anywhere; font-size: 1.08rem; line-height: 1.6; }
 .ig-body p { margin: 0 0 8px; }

@@ -2,16 +2,14 @@
 {% extends "_base.html" if seller_page else "_base_app.html" %}
 {% block title %}페이지를 찾을 수 없어요{% endblock %}
 {% block topnav %}
+{% if session.get('user_id') %}
+{{ super() }}
+{% else %}
 <header class="container py-3 op-actions">
   <a href="/">고가브릿지</a>
-  {% if session.get('user_id') %}
-  <form class="ms-auto" method="post" action="/auth/logout">
-    <button class="btn btn-ghost" type="submit">로그아웃</button>
-  </form>
-  {% else %}
   <a class="btn btn-ghost ms-auto" href="/auth/login">로그인</a>
-  {% endif %}
 </header>
+{% endif %}
 {% endblock %}
 {% block content %}
 <section class="op-empty flex-column gap-3 py-5" data-role="page-missing">
@@ -19,8 +17,8 @@
   <h1 class="pc-h2">찾으시는 페이지가 없어요</h1>
   <p>주소가 바뀌었거나 잘못 입력됐을 수 있어요. 홈에서 다시 찾아보세요.</p>
   <div class="op-actions">
-    <a href="{{ '/seller/dashboard' if seller_page else '/' }}" class="btn btn-cta">홈으로</a>
-    <a href="/seller/guide/business" class="btn btn-ghost">도움말</a>
+    <a href="{{ '/seller/dashboard' if seller_page else '/' }}" class="btn btn-cta"><i class="bi bi-house" aria-hidden="true"></i> 홈으로</a>
+    <a href="/seller/guide/business" class="btn btn-ghost"><i class="bi bi-question-circle" aria-hidden="true"></i> 도움말</a>
   </div>
 </section>
 {% endblock %}

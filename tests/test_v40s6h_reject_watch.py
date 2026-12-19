@@ -14,7 +14,6 @@ from __future__ import annotations
 import glob
 import os
 import re
-import tempfile
 from pathlib import Path
 
 import pytest
@@ -63,12 +62,19 @@ def test_empty_input_means_different_things_and_says_so():
 
 
 # ── H1 합격 기준: 한 화면 ────────────────────────────────────────────────────
+def _chrome_executable():
+    installed = Path(os.environ.get("PROGRAMFILES", "")) / "Google/Chrome/Application/chrome.exe"
+    if installed.is_file():
+        return str(installed)
+    return next(iter(glob.glob("/opt/pw-browsers/chromium-*/chrome-linux*/chrome")), None)
+
+
 def _pw_ok():
     try:
         import playwright.sync_api  # noqa: F401
     except Exception:
         return False
-    if glob.glob("/opt/pw-browsers/chromium-*/chrome-linux*/chrome"):
+    if _chrome_executable():
         return True
     cache = Path(os.environ.get("PLAYWRIGHT_BROWSERS_PATH") or (Path.home() / ".cache" / "ms-playwright"))
     return cache.is_dir() and any(cache.glob("chromium-*"))
@@ -77,7 +83,8 @@ def _pw_ok():
 # 부트스트랩은 앱이 CDN으로 싣는 **실제 스타일시트**다. 없이 재면 다른 화면을 재는 것이고,
 # 그 숫자로 "한 화면에 들어간다"를 말할 수 없다(CI 실측: 없으면 940 대신 1161).
 # 그래서 **조용히 넘어가지 않고** 못 찾으면 그 사실이 실패로 드러나게 한다.
-_BS_CANDIDATES = ("node_modules/bootstrap/dist/css/bootstrap.min.css",
+_BS_CANDIDATES = ("src/static/vendor/bootstrap-5.3.3/bootstrap.min.css",
+                  "node_modules/bootstrap/dist/css/bootstrap.min.css",
                   "/tmp/bsdl/node_modules/bootstrap/dist/css/bootstrap.min.css")
 BOOTSTRAP = next((p for p in _BS_CANDIDATES if Path(p).exists()), None)
 CSS_FILES = tuple(x for x in (BOOTSTRAP, "src/static/app.css", "src/static/m_shell.css",
@@ -153,15 +160,14 @@ def _render(n_scan, n_watch):
 
 def _measure(n_scan, n_watch):
     from playwright.sync_api import sync_playwright
-    exe = (glob.glob("/opt/pw-browsers/chromium-*/chrome-linux*/chrome") or [None])[0]
-    tmp = Path(tempfile.gettempdir()) / f"kgp6h_{n_scan}_{n_watch}.html"
-    tmp.write_text(_render(n_scan, n_watch), encoding="utf-8")
+    exe = _chrome_executable()
+    html = _render(n_scan, n_watch)
     with sync_playwright() as pw:
         br = pw.chromium.launch(**({"executable_path": exe} if exe else {}))
         pg = br.new_page(viewport={"width": VIEWPORT[0], "height": VIEWPORT[1]})
         pg.set_default_timeout(15000)
         pg.route("**/*", lambda r: (r.continue_() if r.request.url.startswith("file://") else r.abort()))
-        pg.goto(tmp.as_uri(), wait_until="domcontentloaded")
+        pg.set_content(html, wait_until="domcontentloaded")
         pg.wait_for_timeout(400)
         r = pg.evaluate(PROBE)
         br.close()
@@ -206,13 +212,13 @@ def test_caps_are_measured_not_guessed():
 
 # ── H3 배너 3장 다이어트: 자리만 바꾼다, 정보는 0 손실 ───────────────────────
 BANNER_SENTENCES = [
-    "반려된 쿠팡 상품의 <strong>실제 사유(이력 comment)</strong>",          # ① 상단 설명
+    "반려된 쿠팡 상품의 <strong>반려 사유</strong>",          # ① 상단 설명
     "재등록·삭제 실행은 오너 승인 뒤",
     "마켓에는 아무것도 보내지 않아요",
     "심사 결과를 다시 확인하고 싶은 상품",
     "2시간마다 자동 점검",                                                  # 감시 대상 푸터
     "쿠팡에 실제 사유를 물어보는",
-    "POST /admin/reject-watch/apply",                                       # ③ 하단 요약
+    "재등록·삭제·재승인 요청은 승인 후에만 가능해요",                                       # ③ 하단 요약
     "브랜드 수정요청·증빙 필요는 자동 조치하지 않습니다",
 ]
 
@@ -235,14 +241,14 @@ def test_gate_banner_became_one_badge():
     assert "bi-lock" in b and "bi-{% if approved %}unlock{% else %}lock{% endif %}" in b
     assert "실행 승인됨" in b and "실행 보류" in b
     # 왜 잠겼는지는 title이 들고 있다(정보 0 손실).
-    assert "REJECT_WATCH_APPROVED" in b
+    assert "REJECT_WATCH_APPROVED" not in b and "관리자 승인이 필요해요" in b
 
 
 def test_intro_banner_is_folded_not_deleted():
     """★ 상단 설명 배너 → 1줄 + 접힘. 요약 줄은 접혀 있어도 읽힌다."""
     b = _body(TPL)
     assert '<details class="rw-note">' in b and "<summary>" in b
-    assert "반려 사유를 조회해 유형별로 분류하고 처방을 붙이는 화면이에요" in b
+    assert "반려 사유와 조치 방법 안내" in b
 
 
 def test_summary_banner_moved_into_the_table_foot():
@@ -267,8 +273,9 @@ def test_hooks_survive(hook):
 def test_apply_button_still_gated():
     """게이트가 잠겨 있으면 실행 버튼은 비활성 + 사유 표기(비가역 방어는 디자인보다 위)."""
     b = _body(TPL)
-    assert "게이트 잠김" in b and "disabled" in b
-    assert "REJECT_WATCH_APPROVED가 꺼져 있어" in b
+    locked, enabled = b.split("{% elif not approved %}", 1)[1].split("{% else %}", 1)
+    assert "관리자 승인 필요" in locked and "<button" not in locked
+    assert "rw-apply" in enabled and "게이트 잠김" not in b
 
 
 def test_code_color_is_a_token_now():

@@ -1,12 +1,32 @@
 {% extends "_base.html" %}
 {% block title %}크롬 확장 설치{% endblock %}
 {% block content %}
-<div class="container-fluid py-3" style="max-width:720px">
+<section class="d-md-none">
+  <h1 class="h4">폰에서 수집하기</h1>
+  <p>고가수집기 확장은 PC 크롬에서 설치할 수 있어요.</p>
+  <article class="op-card mb-3">
+    <div class="op-card-body">
+      <h2 class="h5">아이폰에서 수집하기</h2>
+      <p>단축어를 설치하면 공유 메뉴에서 상품을 보낼 수 있어요.</p>
+      <a class="btn btn-ghost" href="/seller/guide/iphone">아이폰 단축어 설치 안내</a>
+    </div>
+  </article>
+  <article class="op-card">
+    <div class="op-card-body">
+      <h2 class="h5">안드로이드에서 공유로 수집하기</h2>
+      <p>크롬 메뉴에서 고가브릿지를 홈 화면에 추가하세요. 쇼핑 앱의 공유 메뉴에서 고가브릿지를 선택하세요.</p>
+      <a class="btn btn-ghost" href="/seller/manual-collect">공유가 안 되면 상품 주소로 수집하기</a>
+    </div>
+  </article>
+</section>
+<div class="container-fluid py-3 d-none d-md-block">
   <div class="text-center mb-3">
     <h1 class="h4 mb-1">고가수집기 설치하기</h1>
     <p class="text-muted mb-0">설치하면 쇼핑몰에서 <b>버튼 한 번</b>으로 상품이 담겨요. 한 단계씩 따라오면 1~2분이면 끝나요.</p>
   </div>
 
+  <details id="extUpdate" class="mb-3">
+    <summary>새 버전으로 바꾸기</summary>
   {# v87-W7 item5 → F50: 최신 버전·zip 이름(버전 박힘)·설치 3줄. 웹스토어 게시 전까지 수동 로드. #}
   <div class="pc-status pc-status-info small mb-3" data-role="ext-update-guide">
     <div class="d-flex flex-wrap align-items-center gap-2 mb-1">
@@ -23,6 +43,9 @@
     <div class="text-muted mt-1">덮어쓰지 않고 새로고침만 하면 <b>그대로예요</b> — 폴더 내용이 안 바뀌어서요.</div>
   </div>
 
+  </details>
+  <details id="extInstall" open>
+  <summary>처음 설치</summary>
   <!-- v15: 아무것도 모르는 유저를 위한 '왜 설치 / 왜 토큰' 초친절 비유 -->
   <div class="row g-2 mb-3">
     <div class="col-md-6">
@@ -43,9 +66,9 @@
 
   <!-- 키노트식 단계 카드: 한 화면에 한 단계, 버튼 1개 + 다음/이전 -->
   <div class="op-card console-card">
-    <div class="op-card-body text-center" style="min-height:340px">
+    <div class="op-card-body text-center">
       <div class="small text-muted mb-2" id="extProgress"></div>
-      <div class="progress mb-4" style="height:6px;background:#eee">
+      <div class="progress mb-4">
         <div class="progress-bar" id="extProgressBar" style="width:0%;background:var(--pc-color-primary)"></div>
       </div>
       <div id="extPanel"></div>
@@ -62,41 +85,12 @@
     <div class="small text-muted mt-2">
       버튼이 안 보이면: ① 확장이 <b>켜져 있는지</b> ② 확장 관리 화면에서 <b>새로고침(↻)</b>
       ③ 지정 소싱처의 상품/목록 페이지인지 ④ 확장 <b>옵션</b>에 토큰이 들어갔는지 확인하세요.
-      모바일은 크롬 확장을 지원하지 않아요 — 아래 <b>폰에서 수집하기</b>를 보세요.
     </div>
   </details>
-
-  {# M1-4 — 폰에서 수집. 개발 표기(환경변수·문서 경로) 없이 셀러가 따라 할 수 있는 만큼만. #}
-  <details class="mt-2">
-    <summary class="text-muted small" style="cursor:pointer">폰에서 수집하기 (아이폰 · 안드로이드)</summary>
-    <div class="small text-muted mt-2">
-      <p class="mb-2"><b>안드로이드</b> — 앱을 홈 화면에 추가한 뒤 쇼핑 앱에서
-        <b>공유 → 고가브릿지</b>로 보내면 바로 수집돼요.</p>
-      <p class="mb-2"><b>아이폰(단축어)</b> — 공유 시트에서 한 번에 수집합니다. 5분이면 끝나요.</p>
-      <ol class="mb-2">
-        <li><a href="/seller/me/tokens">내 정보·설정 → API 토큰</a>에서 <b>상품 수집</b> 권한으로 토큰을 발급하세요
-          (발급 값은 그때 한 번만 보입니다).</li>
-        <li>단축어 앱 → 새 단축어 → <b>공유 시트에서 받기</b>를 켭니다(입력: URL).</li>
-        <li><b>URL 콘텐츠 가져오기</b>를 추가하고 이렇게 채웁니다.
-          <div class="mt-1 p-2 rounded" style="background: var(--hanji)">
-            <div>주소 <code>{{ request.host_url.rstrip('/') }}/api/v1/collect/one</code></div>
-            <div>방법 <code>POST</code> · 본문 <code>JSON</code></div>
-            <div>헤더 <code>Authorization</code> = <code>Bearer (발급받은 토큰)</code></div>
-            <div>JSON <code>url</code> = 단축어 입력(공유된 주소)</div>
-          </div>
-        </li>
-        <li>판매가·마진까지 보고 싶으면 JSON에 <code>review</code> = <code>1</code>을 더하세요
-          (몇 초 더 걸립니다).</li>
-        <li>마지막에 결과의 <code>message</code>를 알림으로 보여주면 끝입니다.</li>
-      </ol>
-      <p class="mb-0">수집이 막히는 사이트(봇 차단)는 실패 사유를 그대로 알려드려요 —
-        그때는 PC에서 확장으로 수집하시면 됩니다.</p>
-    </div>
   </details>
 </div>
 
 <script>
-const HOST = "{{ request.host_url.rstrip('/') }}";
 const DL = "/seller/extension/download";
 const TOKENS = "/seller/me/tokens";
 const COLLECT = "/seller/manual-collect";
@@ -130,9 +124,32 @@ const STEPS = [
     btn: { label: "상품 수집하러 가기", href: COLLECT } },
 ];
 
-let cur = 0;
+const stepKey = 'collector.install.step';
+const requestedStep = Number(new URLSearchParams(location.search).get('step'));
+const explicitStep = Number.isInteger(requestedStep) && requestedStep >= 1 && requestedStep <= STEPS.length;
+let savedStep = 0;
+try { savedStep = Number(sessionStorage.getItem(stepKey)); } catch {}
+let cur = explicitStep ? requestedStep - 1 :
+  Number.isInteger(savedStep) && savedStep > 0 && savedStep <= STEPS.length ? savedStep - 1 : 0;
+const install = document.getElementById('extInstall');
+const update = document.getElementById('extUpdate');
+function showUpdateIfInstalled() {
+  if (explicitStep || savedStep || !document.documentElement.getAttribute('data-kgp-ext')) return;
+  install.before(update);
+  install.open = false;
+  update.open = true;
+}
+install.after(update);
+showUpdateIfInstalled();
+new MutationObserver(showUpdateIfInstalled).observe(document.documentElement, {attributeFilter: ['data-kgp-ext']});
 function render() {
   const s = STEPS[cur];
+  try { sessionStorage.setItem(stepKey, String(cur + 1)); } catch {}
+  if (explicitStep) {
+    const url = new URL(location.href);
+    url.searchParams.set('step', cur + 1);
+    history.replaceState(null, '', url);
+  }
   document.getElementById("extProgress").textContent = `설치 단계 ${cur + 1} / ${STEPS.length}`;
   document.getElementById("extProgressBar").style.width = Math.round((cur + 1) / STEPS.length * 100) + "%";
   document.getElementById("extStepNo").textContent = `${cur + 1} / ${STEPS.length}`;
@@ -156,11 +173,16 @@ function handle(btn) {
     );
     return;
   }
+  if (btn.href === TOKENS) {
+    window.open(TOKENS, '_blank', 'noopener,noreferrer');
+    return;
+  }
+  if (btn.href === DL) next();
   if (btn.href) { window.location.href = btn.href; return; }
   if (btn.act === "next") next();
 }
-function next() { if (cur < STEPS.length - 1) { cur++; render(); } }
-function prev() { if (cur > 0) { cur--; render(); } }
+function next() { if (cur < STEPS.length - 1) { cur++; savedStep = cur + 1; render(); } }
+function prev() { if (cur > 0) { cur--; savedStep = cur + 1; render(); } }
 document.getElementById("extNext").addEventListener("click", next);
 document.getElementById("extPrev").addEventListener("click", prev);
 render();
