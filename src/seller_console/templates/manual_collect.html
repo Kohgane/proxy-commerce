@@ -33,7 +33,7 @@
 {% if api_status %}
 {% set active_count = api_status | selectattr('status', 'equalto', 'active') | list | length %}
 {% if active_count == 0 %}
-<div class="pc-status pc-status-warning small mb-3"><i class="bi bi-info-circle"></i> API 키가 미설정되어 일부 데이터는 비어 있을 수 있어요.</div>
+<div class="pc-status pc-status-warning small mb-3"><i class="bi bi-info-circle"></i> 연동되지 않은 쇼핑몰은 일부 정보가 비어 있을 수 있어요.</div>
 {% endif %}
 {% endif %}
 
@@ -148,7 +148,7 @@
   </div>
   <div class="op-card-foot">
     <button class="btn btn-primary" id="bulkCollectBtn" onclick="bulkCollect()">일괄 수집 → 이력 저장</button>
-    <a href="/seller/collect/history" class="btn btn-ghost">수집 이력 보기</a>
+    <a href="/seller/collect/history" class="btn btn-ghost">수집한 상품 보기</a>
   </div>
 </section>
 
@@ -703,7 +703,7 @@ function localizeProduct() {
     .then((data) => {
       if (!data.ok) throw new Error(data.error || '현지화 실패');
       if (!data.configured) {
-        showToast('현지화 미설정', data.message || '번역 API 설정이 필요합니다.', 'danger');
+        showToast('현지화 미설정', data.message || '번역 설정을 확인해 주세요.', 'danger');
         return;
       }
       const item = (data.items || [])[0] || {};
@@ -791,12 +791,12 @@ function uploadProduct() {
                                        body: JSON.stringify(upBody)}).then((r) => r.json()))
     .then((data) => {
       if (!(data.ok && data.result)) {
-        throw new Error(data.error || '업로드 실패');
+        throw new Error(kgpMarketMessage(data.error || '업로드 실패'));
       }
       const result = data.result;
       const detail = `성공 ${result.succeeded || 0} / 등록 대기 ${result.queued || 0} / 실패 ${result.failed || 0}`;
       const lines = (result.results || [])
-        .map((item) => `• ${escapeHtml(item.market_label || item.market)}: ${escapeHtml(item.message || (item.success ? '성공' : '실패'))}`)
+        .map((item) => `• ${escapeHtml(item.market_label || item.market)}: ${escapeHtml(kgpMarketMessage(item.message || (item.success ? '성공' : item.queued ? '등록 대기' : '실패')))}`)
         .join('<br>');
       const type = (result.failed || 0) > 0 ? 'danger' : 'success';
       showToast('등록 결과', `${detail}<br>${lines}`, type);

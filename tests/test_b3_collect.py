@@ -176,3 +176,82 @@ def test_bulk_collect_chunks_by_products_not_lines():
     assert [len(call) for call in result["calls"]] == [5, 5, 2]
     assert result["calls"][0][0].endswith("상품 제목 0")
     assert "12 / 12" in result["progress"][-1]
+
+
+def test_margin_preview_requires_costs_and_uses_price_engine(client, monkeypatch):
+    from src import price
+    from unittest.mock import Mock
+    calc = Mock(wraps=price.net_margin_pct)
+    monkeypatch.setattr(price, "net_margin_pct", calc)
+    path = "/seller/collect/margin-preview"
+    data = dict(cost=10000, sell=20000, ship=3000, fee=10)
+    for key in ("ship", "fee", "cost", "sell"):
+        result = client.post(path, json={**data, key: ""})
+        assert result.status_code == 400 and "rate" not in result.json
+    assert not calc.called
+    result = client.post(path, json=data)
+    assert result.json == {"ok": True, "profit": 5000, "rate": 25}
+    assert calc.call_count == 1
+    assert client.post(path, json={**data, "ship": 0, "fee": 0}).json["rate"] == 50
+    assert "cost * 1.5" not in PREVIEW and "수수료·배송비를 알 수 없어요" in PREVIEW
+    for key in ("mcFee", "mcShip"):
+        assert "value=" not in PREVIEW.split(f'id="{key}"', 1)[1].split(">", 1)[0]
+
+
+def test_option_and_market_errors_are_actionable():
+    js = PREVIEW[PREVIEW.index("function kgpCpFail"):PREVIEW.index("async function kgpLoadCoupangOptions")]
+    start = PREVIEW.index("function kgpRenderCoupangOptions")
+    js += PREVIEW[start:PREVIEW.index("  let h =", start)] + "}"
+    shared = Path("src/seller_console/static/seller.js").read_text(encoding="utf-8")
+    js += shared[shared.index("function kgpMarketMessage"):shared.index("function kgpFriendlyError")]
+    actual = run_node(js + """
+    const body = {}, document = {getElementById: () => body}, kgpEscapeForHtml = String;
+    kgpRenderCoupangOptions({meta_unavailable:true, fields:[]});
+    console.log(JSON.stringify([body.innerHTML,kgpMarketMessage("MARKET_COMMISSION_PCT_SMARTSTORE")]));
+    """)
+    assert "옵션을 불러오지 못했어요" in actual[0] and "없습니다" not in actual[0]
+    assert "수수료" in actual[1] and "MARKET_" not in actual[1]
+    for word in ("큐에 적재됨", "큐적재", "오류코드:", "페이로드 보기", "현지화 타깃 언어(locale)", "⏳"):
+        assert word not in MANUAL + PREVIEW + HISTORY
+
+
+def test_explicit_refresh_skips_pg_cache_and_applies_filters_before_limit(monkeypatch):
+    from contextlib import nullcontext
+    from unittest.mock import Mock
+    from src.db import collect_history_pg as pg
+    cur = Mock()
+    cur.fetchall.return_value = []
+    monkeypatch.setattr(pg.pg, "query", lambda: nullcontext(cur))
+    for _ in range(2):
+        pg.list_items(seller_ids={"viewer"}, item_ids={"item"}, limit=1, lean=True, exclude_archived=True)
+    assert cur.execute.call_count == 2
+    sql, args = cur.execute.call_args.args
+    assert sql.index("status IS DISTINCT FROM 'archived'") < sql.index("LIMIT")
+    assert "id::text = ANY(%s)" in sql and ["item"] in args and ["viewer"] in args
+
+
+def test_editor_save_failure_blocks_upload_and_waiting_refreshes_parent():
+    start = PREVIEW.index("async function runUpload(")
+    js = PREVIEW[start:PREVIEW.index("let _lastUploadOk", start)]
+    result = run_node(js + """
+    const calls = [], _validatedMarkets = ['shopify'], _ITEM_ID = 'owned';
+    let allowSave = false, _confirmDup = false;
+    const document = {getElementById: () => ({value: '27'})}, location = {origin:'https://shop.test'};
+    const parent = {postMessage: payload => calls.push(payload.kgp)};
+    const window = {kgpUploadJob: async data => {
+      calls.push(data.product.title);
+      return {ok:true, result:{queued:1}};
+    }};
+    function previewDirty(){ return true; }
+    async function saveEdits(){ calls.push('save'); return allowSave; }
+    function buildProductData(){ return {title:'새 제목'}; }
+    function goToStep(){}
+    function renderUploadResults(){}
+    (async () => {
+      await runUpload(false);
+      allowSave = true;
+      await runUpload(false);
+      console.log(JSON.stringify(calls));
+    })();
+    """)
+    assert result == ["save", "save", "새 제목", "item-updated"]

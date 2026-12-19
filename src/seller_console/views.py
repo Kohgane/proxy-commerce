@@ -13516,6 +13516,29 @@ def collect_history_since():
     return jsonify({"ok": True, "count": len(fresh), "server_max": server_max, "html": html})
 
 
+@bp.post("/collect/margin-preview")
+def collect_margin_preview():
+    """편집기 계산 전용. 입력하지 않은 원가·운임·수수료를 추정하지 않는다."""
+    from decimal import Decimal, InvalidOperation
+    from src.price import net_margin_pct
+
+    if not _check_auth():
+        return jsonify(ok=False, error="로그인이 필요합니다."), 401
+    data = request.get_json(silent=True)
+    if not isinstance(data, dict) or any(data.get(k) in (None, "") for k in ("fee", "ship")):
+        return jsonify(ok=False, error="수수료·배송비를 알 수 없어요. 두 값을 입력해 주세요."), 400
+    try:
+        cost, sell, fee, ship = (Decimal(str(data[k])) for k in ("cost", "sell", "fee", "ship"))
+        if not all(n.is_finite() and 0 <= n <= 10**15 for n in (cost, sell, fee, ship)):
+            raise ValueError
+        if cost <= 0 or sell <= 0 or fee > 100:
+            raise ValueError
+    except (InvalidOperation, KeyError, ValueError):
+        return jsonify(ok=False, error="원가와 판매가는 양수로, 수수료는 0~100%로 입력해 주세요."), 400
+    rate = net_margin_pct(sell, cost, None, domestic_shipping=ship, commission=fee)
+    return jsonify(ok=True, rate=float(round(rate, 1)), profit=round(sell * rate / 100))
+
+
 @bp.get("/collect/preview/<item_id>")
 def collect_preview_by_id(item_id: str):
     """수집된 상품 미리보기 (Phase 135.2)."""

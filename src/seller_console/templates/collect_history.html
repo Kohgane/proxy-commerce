@@ -1,5 +1,5 @@
 {% extends "_base.html" %}
-{% block title %}수집 이력{% endblock %}
+{% block title %}수집한 상품{% endblock %}
 {% block content %}
 <div class="container-fluid py-4 ch-page">
   {% include "partials/_share_inbox.html" %}
@@ -17,7 +17,7 @@
 
   {# Y12-A: 「다음 할 일」 줄 삭제 #}
 
-  {# Y12-A: 맨 위 한 줄 = 검색 + 「손댈 것만」 하나. 요약·도메인·경로·상태·정렬·기간·개수·등록 여부는 「필터」 안으로 접음. #}
+  {# Y12-A: 맨 위 한 줄 = 검색 + 「손댈 것만」 하나. 요약·쇼핑몰·경로·상태·정렬·기간·개수·등록 여부는 「필터」 안으로 접음. #}
   <div class="ch-topbar" data-role="ch-topbar">
     <form method="get" class="ch-search" role="search">
       <input type="search" name="q" value="{{ filters.q }}" class="form-control form-control-sm" placeholder="상품 검색" aria-label="상품 검색">
@@ -85,7 +85,7 @@
           <div class="op-tile-v">{{ summary.today }}<span class="op-tile-sub"> 건</span></div>
         </div>
         <div class="ch-stat">
-          <div class="op-tile-k">도메인</div>
+          <div class="op-tile-k">쇼핑몰</div>
           <div class="op-tile-v">{{ summary.domains }}<span class="op-tile-sub"> 곳</span></div>
         </div>
         <div class="ch-stat">
@@ -107,12 +107,12 @@
         <div class="row g-2 align-items-end">
         <div class="col-12 col-md">
           <label class="form-label small text-muted mb-1">검색</label>
-          <input type="search" name="q" value="{{ filters.q }}" class="form-control form-control-sm" placeholder="제목·도메인·URL">
+          <input type="search" name="q" value="{{ filters.q }}" class="form-control form-control-sm" placeholder="제목·쇼핑몰·주소">
         </div>
         <div class="col-6 col-md-2">
-          <label class="form-label small text-muted mb-1">도메인</label>
+          <label class="form-label small text-muted mb-1">쇼핑몰</label>
           <select name="domain" class="form-select form-select-sm">
-            <option value="">전체 도메인</option>
+            <option value="">전체 쇼핑몰</option>
             {% for d in domains %}
             <option value="{{ d }}" {% if d == filters.domain %}selected{% endif %}>{{ d }}</option>
             {% endfor %}
@@ -331,7 +331,7 @@
 
 <!-- 일괄 업로드 모달 -->
 <div class="modal fade" id="bulkUploadModal" tabindex="-1" aria-hidden="true">
-  <div class="modal-dialog modal-dialog-centered">
+  <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable">
     <div class="modal-content">
       <div class="modal-header">
         <h5 class="modal-title">선택 상품 일괄 마켓 등록</h5>
@@ -361,9 +361,10 @@
               <span class="fw-semibold small">{{ m.label }}</span>
             </label>
             {% endif %}
-            {% else %}
-            <a href="/seller/markets">등록할 마켓을 먼저 연동해 주세요.</a>
             {% endfor %}
+            {% if not upload_markets|rejectattr('pending')|list %}
+            <a href="/seller/markets">등록할 마켓을 먼저 연동해 주세요.</a>
+            {% endif %}
           </div>
         </div>
         <div class="mb-2">
@@ -652,7 +653,9 @@ function showDrawerFail() {     // 렌더 신호가 제때 안 오면 백지 대
 }
 async function closeItemDrawer(next) {
   if (!_kgpDrawerId || _drawerClosing) return;
-  const editor = document.getElementById('kgpDrawerFrame').contentWindow;
+  const frame = document.getElementById('kgpDrawerFrame');
+  if (!frame) return;
+  const editor = frame.contentWindow;
   let unsaved = _kgpDrawerDirty;
   try { if (editor.previewDirty) unsaved = editor.previewDirty(); }
   catch (_) { /* 차단된 프레임은 마지막 수신 상태를 쓴다. */ }
@@ -675,12 +678,15 @@ async function closeItemDrawer(next) {
   _kgpDrawerId = '';
   if (next) { openItemDrawer(next.id, next.title, next.url); return; }
   const rows = document.getElementById('chRows');
-  if (rows && !rows.rows.length) location.reload();
+  if (rows && !rows.rows.length && !_returnToBulk) location.reload();
   document.getElementById('kgpDrawer').classList.remove('show');
   document.getElementById('kgpDrawerBackdrop').classList.remove('show');
   document.body.classList.remove('kgp-drawer-open');
   if (_returnToBulk) {
     _returnToBulk = false;
+    if (rows && !rows.rows.length) document.getElementById('bulkUploadModal').addEventListener('hidden.bs.modal', () => {
+      if (!_returnToBulk) location.reload();
+    }, {once: true});
     bootstrap.Modal.getOrCreateInstance(document.getElementById('bulkUploadModal')).show();
   }
   if (_kgpDrawerWatch) { clearTimeout(_kgpDrawerWatch); _kgpDrawerWatch = null; }
@@ -1076,7 +1082,7 @@ async function runBulkStatus(status) {
     if (!data.ok) { pcToast(data.error || '상태 변경 실패', 'error'); return; }
     await refreshCollectRows(ids);
     bootstrap.Modal.getInstance(document.getElementById('bulkStatusModal'))?.hide();
-    pcToast(`${data.updated}개 상품 상태를 변경했습니다.`, 'success');
+    pcToast(`선택한 ${ids.length}개 중 ${data.updated}개 상품의 상태를 변경했어요.`, data.updated === ids.length ? 'success' : 'warning');
   } catch (err) {
     pcToast(kgpFriendlyError(err), 'error');
   }
@@ -1134,7 +1140,7 @@ async function runBulkPrice() {
     if (!data.ok) { pcToast(data.error || '적용 실패', 'error'); return; }
     await refreshCollectRows(ids);
     bootstrap.Modal.getInstance(document.getElementById('bulkPriceModal'))?.hide();
-    pcToast(`${data.updated}개 상품에 적용했습니다.`, 'success');
+    pcToast(`선택한 ${ids.length}개 중 ${data.updated}개 상품에 적용했어요.`, data.updated === ids.length ? 'success' : 'warning');
   } catch (err) {
     pcToast(kgpFriendlyError(err), 'error');
   } finally {
@@ -1163,7 +1169,7 @@ async function runBulkClean() {
       return;
     }
     await refreshCollectRows(ids);
-    pcToast(`${data.updated}개 상품명을 정제했습니다.`, 'success');
+    pcToast(`${data.updated}개 상품명을 정리했어요.`, data.updated ? 'success' : 'info');
   } catch (err) {
     pcToast(kgpFriendlyError(err), 'error');
   } finally {
@@ -1358,7 +1364,11 @@ function openBulkUploadModal() {
   const ids = selectedItemIds();
   if (!ids.length) { pcToast('상품을 먼저 선택하세요.', 'warning'); return; }
   document.getElementById('modalSelCount').textContent = ids.length;
-  if (!document.getElementById('bulkUploadConfirm').disabled) {
+  const available = !!document.querySelector('.bulk-market-chk');
+  document.getElementById('bulkSelectAllMarkets').disabled = !available;
+  const confirm = document.getElementById('bulkUploadConfirm');
+  if (!available) confirm.disabled = true;
+  if (!confirm.disabled) {
     document.getElementById('bulkUploadResult').classList.add('d-none');
     document.getElementById('bulkRetry').hidden = true;
   }
@@ -1431,13 +1441,13 @@ async function runBulkUpload(retry, originalMargin) {
         const text = document.createElement('div');
         text.className = 'small mt-1';
         text.textContent = [line.market_label || line.market, labels[line.unknown ? 'unknown' : line.state],
-                            line.message, line.hint].filter(Boolean).join(' · ');
+                            kgpMarketMessage(line.message), kgpMarketMessage(line.hint)].filter(Boolean).join(' · ');
         li.append(text);
       }
       if (r.error && !(r.lines || []).length) {
         const note = document.createElement('div');
         note.className = 'small text-muted mt-1';
-        note.textContent = r.error;
+        note.textContent = kgpMarketMessage(r.error);
         li.append(note);
       }
       if (state === 'partial' || state === 'failed') {
@@ -1465,6 +1475,7 @@ async function runBulkUpload(retry, originalMargin) {
     retryBtn.onclick = () => runBulkUpload(failed, margin);
     box.replaceChildren(summary, list);
     box.classList.remove('d-none');
+    box.scrollIntoView({block: 'nearest'});
     prog.classList.add('d-none');
     pcToast(summary.textContent, succeeded === ids.length ? 'success' : 'warning');
     await refreshCollectRows(ids);

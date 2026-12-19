@@ -239,7 +239,8 @@ def _list_cache_sec() -> float:
 def list_items(**kw) -> list:
     """목록 — 같은 조건이면 `CH_LIST_CACHE_SEC`(60)초 안엔 DB를 다시 읽지 않는다(행은 매번 새 dict로 돌려준다)."""
     ttl = _list_cache_sec()
-    if ttl <= 0:
+    # 편집·일괄 변경 직후에는 다른 작업 프로세스가 썼을 수 있어 지정 행을 직접 읽는다.
+    if ttl <= 0 or kw.get("item_ids") is not None:
         return _list_items_db(**kw)
     key = repr(sorted((k, (sorted(v) if isinstance(v, (set, frozenset)) else v)) for k, v in kw.items()))
     now = time.monotonic()
