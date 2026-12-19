@@ -55,15 +55,11 @@ def test_admin_gated_pages_accessible_in_tests(client):
         assert resp.status_code == 200, f"{path} → {resp.status_code}"
 
 
-def test_nav_core_links_visible_and_advanced_collapsed(client):
-    """수집 이력은 추가 도구보다 위, 도매 신청함은 닫힌 추가 도구 그룹 안에 있다."""
+def test_nav_core_links_visible_and_unused_group_removed(client):
     html = client.get("/seller/dashboard").get_data(as_text=True)
-    before, extra = html.split('data-nav-group="extra"', 1)
-    assert 'href="/seller/collect/history"' in before
-    opening, contents = extra.split(">", 1)
-    assert "open" not in opening
-    group = contents.split("</details>", 1)[0]
-    assert "추가 도구" in group and 'href="/seller/wholesale/applications"' in group
+    assert 'href="/seller/collect/history"' in html
+    assert 'data-nav-group="extra"' not in html
+    assert 'href="/seller/wholesale/applications"' not in html
 
 
 def test_nav_no_duplicate_collector_link(client):

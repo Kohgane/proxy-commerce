@@ -173,11 +173,11 @@ def test_stranger_settlement_counts_only_own(orders_mem, stranger, monkeypatch):
 
 
 def test_stranger_orders_auto_hides_owner_orders(orders_mem, stranger):
-    body = stranger.get("/seller/orders/auto").get_data(as_text=True)
-    assert OWNER_ROW not in body and OTHER_ROW not in body
-    res = stranger.post("/seller/orders/auto/process").get_json()
-    touched = {r.get("order_id") for r in res.get("results", [])}
-    assert OWNER_ROW not in touched and OTHER_ROW not in touched
+    body = stranger.get("/seller/orders/auto", follow_redirects=True).get_data(as_text=True)
+    assert STRANGER_ROW in body and OWNER_ROW not in body and OTHER_ROW not in body
+    res = stranger.post("/seller/orders/auto/process")
+    assert res.status_code == 410 and res.get_json()["ok"] is False
+    assert "results" not in res.get_json()
 
 
 def test_stranger_dashboard_order_kpi_widget(orders_mem, env):
