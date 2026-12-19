@@ -361,13 +361,15 @@
               <span class="fw-semibold small">{{ m.label }}</span>
             </label>
             {% endif %}
+            {% else %}
+            <a href="/seller/markets">등록할 마켓을 먼저 연동해 주세요.</a>
             {% endfor %}
           </div>
         </div>
         <div class="mb-2">
           <label class="form-label small mb-1" for="bulkMargin">남길 마진율 (%)</label>
-          <input type="number" id="bulkMargin" class="form-control form-control-sm" value="22" min="0" max="90" step="1">
-          <div class="form-text">마켓 수수료·배송비를 <strong>빼고 나서</strong> 실제로 남는 비율이에요. 판매가는 여기에 맞춰 역산합니다.</div>
+          <input type="number" id="bulkMargin" class="form-control form-control-sm" value="{{ default_margin_pct|default('') }}" min="0" max="90" step="1">
+          <div class="form-text">상품에 저장한 마진율을 우선 적용해요. 저장한 값이 없으면 여기서 지정한 비율을 사용해요.</div>
         </div>
         <!-- v45: 일괄 수집 등록 진행률(청크 단위 실제 진행) -->
         <div id="bulkUploadProgress" class="mt-2 d-none">
@@ -382,6 +384,7 @@
       </div>
       <div class="modal-footer">
         <button type="button" class="btn btn-ghost" data-bs-dismiss="modal">닫기</button>
+        <button type="button" class="btn btn-ghost" id="bulkRetry" hidden>실패한 것만 다시</button>
         <button type="button" class="btn btn-success" id="bulkUploadConfirm" onclick="runBulkUpload()"><i class="bi bi-box-arrow-up-right"></i> 등록 실행</button>
       </div>
     </div>
@@ -419,7 +422,7 @@
         <p class="small text-muted">선택한 <strong id="priceSelCount">0</strong>개 상품에 적용합니다. 둘 중 하나만 입력해도 됩니다.</p>
         <div class="mb-3">
           <label class="form-label small mb-1" for="bulkMarginPct">남길 마진율 (%)</label>
-          <input type="number" id="bulkMarginPct" class="form-control form-control-sm" placeholder="예: 22" min="0" max="90" step="1">
+          <input type="number" id="bulkMarginPct" class="form-control form-control-sm" placeholder="{{ default_margin_pct|default('목표 마진율') }}" min="0" max="90" step="1">
           <div class="form-text">
             마켓 수수료·배송비를 <strong>빼고 나서</strong> 실제로 남는 비율이에요(각 상품에 저장).
             판매가는 마켓마다 수수료가 달라 <strong>마켓별로 다르게</strong> 나옵니다.
@@ -599,6 +602,7 @@
 // v39 C: 편집 드로어 — 목록 클릭을 라우트 이동/새 창에서 인페이지 오버레이로 교체.
 let _kgpDrawerDirty = false;
 let _drawerClosing = false;
+let _returnToBulk = false;
 function adjacentItem(step) {
   const rows = Array.from(document.querySelectorAll('#chRows tr[data-item-id]'));
   const index = rows.findIndex(row => row.dataset.itemId === _kgpDrawerId);
@@ -675,6 +679,10 @@ async function closeItemDrawer(next) {
   document.getElementById('kgpDrawer').classList.remove('show');
   document.getElementById('kgpDrawerBackdrop').classList.remove('show');
   document.body.classList.remove('kgp-drawer-open');
+  if (_returnToBulk) {
+    _returnToBulk = false;
+    bootstrap.Modal.getOrCreateInstance(document.getElementById('bulkUploadModal')).show();
+  }
   if (_kgpDrawerWatch) { clearTimeout(_kgpDrawerWatch); _kgpDrawerWatch = null; }
   setTimeout(() => {
     const fr = document.getElementById('kgpDrawerFrame');
@@ -1039,7 +1047,13 @@ async function refreshCollectRows(ids) {
     }
     adjustCollectCount(-removed);
   }
-  if (!body.rows.length && !_kgpDrawerId) location.reload();
+  if (!body.rows.length && !_kgpDrawerId) {
+    const modal = document.getElementById('bulkUploadModal');
+    if (modal.classList.contains('show')) modal.addEventListener('hidden.bs.modal', () => {
+      if (!_returnToBulk) location.reload();
+    }, {once: true});
+    else location.reload();
+  }
 }
 
 function openBulkStatusModal() {
@@ -1344,19 +1358,31 @@ function openBulkUploadModal() {
   const ids = selectedItemIds();
   if (!ids.length) { pcToast('상품을 먼저 선택하세요.', 'warning'); return; }
   document.getElementById('modalSelCount').textContent = ids.length;
-  document.getElementById('bulkUploadResult').classList.add('d-none');
-  new bootstrap.Modal(document.getElementById('bulkUploadModal')).show();
+  if (!document.getElementById('bulkUploadConfirm').disabled) {
+    document.getElementById('bulkUploadResult').classList.add('d-none');
+    document.getElementById('bulkRetry').hidden = true;
+  }
+  bootstrap.Modal.getOrCreateInstance(document.getElementById('bulkUploadModal')).show();
 }
-async function runBulkUpload() {
-  const ids = selectedItemIds();
+function failedMarkets(row) {
+  return (row.lines || []).filter(line => line.state === 'failed' && !line.unknown && line.market)
+    .map(line => line.market);
+}
+async function runBulkUpload(retry, originalMargin) {
+  const ids = retry ? Array.from(retry.keys()) : selectedItemIds();
   const markets = Array.from(document.querySelectorAll('.bulk-market-chk:checked')).map(c => c.value);
-  if (!markets.length) { pcToast('등록할 마켓을 선택하세요.', 'warning'); return; }
-  const margin = parseFloat(document.getElementById('bulkMargin').value) || null;
+  if (!ids.length || (!retry && !markets.length)) { pcToast('상품과 등록할 마켓을 선택하세요.', 'warning'); return; }
+  const input = document.getElementById('bulkMargin');
+  if (!retry && !input.reportValidity()) return;
+  const margin = retry ? originalMargin : (input.value === '' ? null : Number(input.value));
+  const retryBtn = document.getElementById('bulkRetry');
+  retryBtn.hidden = true;
   const btn = document.getElementById('bulkUploadConfirm');
   setButtonLoading(btn, true, '등록 중…');
   const box = document.getElementById('bulkUploadResult');
   // v45: 청크 단위로 나눠 서버 부하·타임아웃 방지 + 실제 진행률 표시. 각 상품은 서버 스로틀 큐 경유.
   const CHUNK = 5;
+  const size = retry ? 1 : CHUNK;  // 재시도는 상품마다 실패한 마켓이 다르다.
   const prog = document.getElementById('bulkUploadProgress');
   const bar = document.getElementById('bulkProgressBar');
   const ptxt = document.getElementById('bulkProgressText');
@@ -1365,30 +1391,30 @@ async function runBulkUpload() {
   let done = 0, succeeded = 0;
   const results = [];
   try {
-    for (let i = 0; i < ids.length; i += CHUNK) {
-      const chunk = ids.slice(i, i + CHUNK);
-      let data = null;
-      try {
-        const resp = await fetch('/seller/collect/bulk-upload', {
-          method: 'POST', headers: {'Content-Type': 'application/json'},
-          body: JSON.stringify({item_ids: chunk, markets: markets, target_margin_pct: margin}),
-        });
-        const ctype = resp.headers.get('content-type') || '';
-        if (ctype.includes('application/json')) data = await resp.json();
-      } catch (e) { /* 청크 실패는 아래서 실패로 집계(정직) */ }
+    for (let i = 0; i < ids.length; i += size) {
+      const chunk = ids.slice(i, i + size);
+      const targets = retry ? retry.get(chunk[0]) : markets;
+      const data = await window.kgpUploadJob({
+        item_ids: chunk, markets: targets, target_margin_pct: margin
+      }, {bulk: true, onTick: job => {
+        const progress = done + (job.items || []).length;
+        bar.style.width = Math.round(progress / ids.length * 100) + '%';
+        ptxt.textContent = `${progress} / ${ids.length}`;
+      }});
       if (data && data.ok && Array.isArray(data.results) && data.results.length === chunk.length) {
         data.results.forEach(r => { results.push(r); if (r.ok) succeeded++; });
       } else {
-        // 이 청크 전체 실패로 정직 집계(가짜 성공 0)
-        chunk.forEach(id => results.push({id: id, ok: false, error: (data && data.error) || '등록 실패'}));
+        // 응답이 끊긴 상품은 전송 여부를 알 수 없어 재시도 대상에서 뺀다.
+        chunk.forEach(id => results.push({id, state: 'unknown', error: data?.error || '마켓에서 등록 여부를 확인해 주세요.'}));
       }
       done += chunk.length;
       const pct = Math.round(done / ids.length * 100);
       bar.style.width = pct + '%';
       ptxt.textContent = `${done} / ${ids.length}`;
     }
-    const labels = {done: '완료', partial: '일부 등록', failed: '실패', waiting: '대기', skipped: '건너뜀'};
-    const counts = {done: 0, partial: 0, failed: 0, waiting: 0, skipped: 0};
+    const labels = {done: '완료', partial: '일부 등록', failed: '실패', waiting: '대기', skipped: '건너뜀', unknown: '확인 필요'};
+    const counts = {done: 0, partial: 0, failed: 0, waiting: 0, skipped: 0, unknown: 0};
+    const failed = new Map();
     const list = document.createElement('ul');
     list.className = 'list-group';
     results.forEach(r => {
@@ -1401,12 +1427,33 @@ async function runBulkUpload() {
       badge.className = 'badge me-2 text-bg-' + tone;
       badge.textContent = labels[state];
       li.append(badge, String(r.title || r.id));
-      if (state === 'partial' || state === 'failed') {
+      for (const line of r.lines || []) {
+        const text = document.createElement('div');
+        text.className = 'small mt-1';
+        text.textContent = [line.market_label || line.market, labels[line.unknown ? 'unknown' : line.state],
+                            line.message, line.hint].filter(Boolean).join(' · ');
+        li.append(text);
+      }
+      if (r.error && !(r.lines || []).length) {
         const note = document.createElement('div');
         note.className = 'small text-muted mt-1';
-        note.textContent = r.error || (r.lines || []).filter(line => line.state !== 'done')
-          .map(line => line.message).filter(Boolean).join(' · ');
-        if (note.textContent) li.append(note);
+        note.textContent = r.error;
+        li.append(note);
+      }
+      if (state === 'partial' || state === 'failed') {
+        const targets = failedMarkets(r);
+        if (targets.length) failed.set(r.id, targets);
+        const fix = document.createElement('a');
+        fix.href = '/seller/collect/preview/' + encodeURIComponent(r.id);
+        fix.textContent = '고치기';
+        fix.onclick = event => {
+          event.preventDefault();
+          const modal = document.getElementById('bulkUploadModal');
+          _returnToBulk = !_chPhone();
+          modal.addEventListener('hidden.bs.modal', () => _chOpen(r.id, r.title, ''), {once:true});
+          bootstrap.Modal.getInstance(modal).hide();
+        };
+        li.append(fix);
       }
       list.append(li);
     });
@@ -1414,10 +1461,13 @@ async function runBulkUpload() {
     summary.className = 'pc-status pc-status-info small py-2';
     summary.textContent = ['전체 ' + ids.length + '개', ...Object.keys(labels).filter(k => counts[k])
       .map(k => labels[k] + ' ' + counts[k])].join(' · ');
+    retryBtn.hidden = !failed.size;
+    retryBtn.onclick = () => runBulkUpload(failed, margin);
     box.replaceChildren(summary, list);
     box.classList.remove('d-none');
     prog.classList.add('d-none');
     pcToast(summary.textContent, succeeded === ids.length ? 'success' : 'warning');
+    await refreshCollectRows(ids);
   } catch (err) {
     prog.classList.add('d-none');
     pcToast(kgpFriendlyError(err), 'error');

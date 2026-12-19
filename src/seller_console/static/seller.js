@@ -352,7 +352,8 @@ window.kgpUploadJob = async function (body, opts) {
   const waitMs = (s) => new Promise((res) => setTimeout(res, s));
   let r, d;
   try {
-    r = await fetch('/seller/collect/upload', {method: 'POST', credentials: 'same-origin',
+    const path = opts.bulk ? '/seller/collect/bulk-upload' : '/seller/collect/upload';
+    r = await fetch(path, {method: 'POST', credentials: 'same-origin',
       headers: {'Content-Type': 'application/json'}, body: JSON.stringify(Object.assign({}, body, {async: true}))});
     try { d = await r.json(); } catch (e) { d = {ok: false, error: '응답을 읽지 못했어요 (HTTP ' + r.status + ')'}; }
   } catch (e) {

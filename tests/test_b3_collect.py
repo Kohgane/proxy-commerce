@@ -1,6 +1,8 @@
 """판매자 상품 목록 · 편집기 회귀. 마켓과 외부 저장소에 연결하지 않는다."""
 import json
 import re
+import shutil
+import subprocess
 from pathlib import Path
 from urllib.parse import urlsplit, parse_qs
 
@@ -118,3 +120,59 @@ def test_desktop_edit_actions_and_adjacent_items():
     assert "closeItemDrawer(link.dataset)" in HISTORY
     css = Path("src/static/app.css").read_text(encoding="utf-8")
     assert "position: sticky" in css.split(".kgp-editor-page .kgp-action-bar {")[1].split("}")[0]
+
+
+MANUAL = (TPL / "manual_collect.html").read_text(encoding="utf-8")
+
+
+def run_node(script):
+    if not shutil.which("node"):
+        pytest.skip("Node.js 필요")
+    return json.loads(subprocess.check_output(["node", "-"], input=script.encode()))
+
+
+def test_bulk_account_choices_and_manual_registration(client, monkeypatch):
+    from src.seller_console import views
+    seed("자전거")
+    monkeypatch.setattr(views, "_market_rows", lambda rows: ([
+        {"code": "coupang:one", "label": "첫 계정", "connected": True},
+        {"code": "coupang:two", "label": "둘째 계정", "connected": False},
+    ], {}))
+    html = client.get(BASE).text
+    assert 'value="coupang:one"' in html and 'value="coupang:two"' not in html
+    assert "둘째 계정" in html and "마켓 연동을 확인해 주세요" in html
+    assert "default_margin_pct" in HISTORY and 'value="22"' not in HISTORY
+    assert "save: true" in MANUAL and "data.item_id || data.id" in MANUAL
+    send = MANUAL.split("function uploadProduct()", 1)[1]
+    assert send.index("if (!currentItemId)") < send.index("item_id: currentItemId") < send.index("window.kgpUploadJob")
+
+
+def test_retry_excludes_success_pending_skipped_and_unconfirmed():
+    js = HISTORY[HISTORY.index("function failedMarkets("):HISTORY.index("async function runBulkUpload(")]
+    assert run_node(js + """
+    const lines = ['done','waiting','skipped','partial','failed'].map(state => ({state, market:state}));
+    lines.push({market:'uncertain',state:'failed',unknown:true});
+    console.log(JSON.stringify(failedMarkets({lines})));
+    """) == ["failed"]
+    assert "retry.get(chunk[0])" in HISTORY and "line.market_label" in HISTORY
+    assert "실패한 것만 다시" in HISTORY and "고치기" in HISTORY
+
+
+def test_bulk_collect_chunks_by_products_not_lines():
+    js = MANUAL[MANUAL.index("function collectionBlocks("):MANUAL.index("function extractProduct(")]
+    result = run_node(js + r"""
+    const raw = Array.from({length:12}, (_,i) => 'https://shop.test/'+i+'\n상품 제목 '+i).join('\n');
+    const calls = [], progress = [];
+    const box = {classList:{add(){}, remove(){}}, setAttribute(){}, set textContent(v){progress.push(v)}};
+    const document = {getElementById: id => id === 'bulkUrls' ? {value:raw} : box};
+    const fetch = async (url,opts) => {
+      const {urls} = JSON.parse(opts.body);
+      calls.push(urls);
+      return {ok:true,json:async()=>({ok:true,results:urls.map(url=>({ok:false,url,error:'실패'}))})};
+    };
+    const escapeHtml=String, kgpFriendlyError=String, showToast=()=>{};
+    bulkCollect().then(()=>console.log(JSON.stringify({calls,progress})));
+    """)
+    assert [len(call) for call in result["calls"]] == [5, 5, 2]
+    assert result["calls"][0][0].endswith("상품 제목 0")
+    assert "12 / 12" in result["progress"][-1]

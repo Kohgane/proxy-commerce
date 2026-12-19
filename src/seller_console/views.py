@@ -3685,6 +3685,8 @@ def _bulk_upload_one(item_id: str, markets: list, margin) -> dict:
         "item_id": item_id, "product": {"item_id": item_id, **({"price": price} if price else {})}, "markets": rest,
         "target_margin_pct": saved if saved not in (None, "") else margin}))
     if not body.get("ok"):
+        for m in rest:
+            row["lines"].append(_bulk_market_line(m, "failed", str(body.get("error") or "등록하지 못했어요")))
         return {**row, "ok": False, "state": "failed", "error": str(body.get("error") or "등록하지 못했어요"),
                 "reason": next((k for k in ("needs_dup_confirm", "risk", "unreachable", "needs_confirm", "enrich_required",
                                             "relist_only") if body.get(k)), "")}
@@ -3695,6 +3697,7 @@ def _bulk_upload_one(item_id: str, markets: list, margin) -> dict:
             st = "partial"
         row["lines"].append(_bulk_market_line(
             str(r.get("market") or ""), st, str(r.get("message") or ""), hint=r.get("hint") or "",
+            unknown=r.get("error_code") == "registration_unknown",
             details=[str(d) for d in (r.get("details") or [])][:8], action_url=r.get("action_url") or "",
             action_label=r.get("action_label") or "", external_url=r.get("external_url") or ""))
     ok, bad, wait = (int(rd.get(k) or 0) for k in ("succeeded", "failed", "queued"))
@@ -3730,7 +3733,7 @@ def _bulk_upload_run(data: dict, job_id: str = ""):
             except Exception as exc:                              # noqa: BLE001 — 한 상품이 죽어도 나머지는 올린다
                 logger.warning("[여러 개 등록] %s 실패: %s", item_id, exc)
                 results.append({"id": item_id, "title": "", "ok": False, "state": "failed", "lines": [],
-                                "error": f"등록 중 문제가 생겼어요: {exc}"})
+                                "error": "등록 결과를 확인하지 못했어요. 다시 시도하기 전에 마켓에서 확인해 주세요."})
     _note({})
     try:                                                          # 건너뛴 마켓이 빠진 채 기억되지 않게 고른 그대로 다시 적는다
         from . import market_pick as _mp
@@ -13320,17 +13323,26 @@ def collect_history():
             return render_template("collect_history_rows.html", items=items)
 
     from .upload_dispatcher import MARKET_LABELS, SUPPORTED_MARKETS
-    # V(2026-10-03): 스마트스토어는 토큰 실측이 실패하면 비활성 — 사유는 응답 원문(짐작 문구 없음).
     from .upload_dispatcher import smartstore_approved as _ss_ok
-    _ss_pending = (not _ss_ok())
-    if _ss_pending:
-        from .smartstore_routing import status_text as _ss_why
     upload_markets = [
-        {"code": m, "label": MARKET_LABELS.get(m, m),
-         "pending": (m == "smartstore" and _ss_pending),
-         "pending_note": (_ss_why() if (m == "smartstore" and _ss_pending) else "")}
+        {"code": m, "label": MARKET_LABELS.get(m, m), "pending": m == "smartstore" and not _ss_ok()}
         for m in SUPPORTED_MARKETS
     ]
+    # 편집기와 같은 판매자별 계정·가족 묶음 규칙을 사용한다.
+    from . import market_credentials as mc
+    try:
+        connected = mc.connected_markets(_seller_id(), SUPPORTED_MARKETS)
+    except Exception as exc:
+        logger.warning("일괄 등록 마켓 확인 실패: %s", type(exc).__name__)
+        connected = {}
+    for market in upload_markets:
+        market["connected"] = bool(connected.get(market["code"]))
+    upload_markets, _ = _market_rows(upload_markets)
+    for market in upload_markets:
+        if market.get("pending") or not market.get("connected"):
+            market["pending"] = True
+            market["pending_note"] = ("승인 상태를 확인해 주세요" if market.get("connected")
+                                      else "마켓 연동을 확인해 주세요")
     from .category_classifier import CATEGORY_OPTIONS
     # 번역 무료 사용량(v3 P1-4) — UI에 '무료 N/한도 남음' 표시
     try:
