@@ -9631,9 +9631,29 @@ def _order_source_info(order: dict, find=None) -> dict:
     }
 
 
+_ORDER_STATUS_KO = {
+    "new": "신규접수", "paid": "결제완료", "preparing": "상품준비중", "shipped": "배송중",
+    "delivered": "배송완료", "canceled": "취소", "returned": "반품", "exchanged": "교환",
+    "refund_requested": "환불요청", "split_hold": "분리배송 확인 필요", "account_hold": "주문 계정 확인 필요",
+}
+
+
+def _order_labels(can_sync):
+    from .orders.accounts import LABELS
+    from .orders.sync_service import last_sync_label
+    woo = _woo_label()
+    return {"order_status_ko": _ORDER_STATUS_KO,
+            "order_market_ko": {"coupang": "쿠팡", "smartstore": "스마트스토어", "11st": "11번가",
+                                "elevenst": "11번가", "shopify": "쇼피파이", "kohganemultishop": woo,
+                                "woocommerce": woo, "woo": woo},
+            "store_names": [name for names in LABELS.values() for name in names] if can_sync else [],
+            "last_order_sync": last_sync_label() if can_sync else ""}
+
+
 def _order_filters():
     return {key: value for key, value in {
         "marketplace": request.args.getlist("marketplace"),
+        "store": request.args.get("store"),
         "status": request.args.get("status"),
         "search": request.args.get("search"),
         "date_from": request.args.get("date_from"),
@@ -9696,6 +9716,7 @@ def orders():
         _od["source_info"] = _order_source_info(_od, find)
         raw = getattr(obj, "raw", None)
         url = str(raw.get("source_url") or "") if isinstance(raw, dict) else ""
+        _od["store_name"] = raw.get("store_name") if isinstance(raw, dict) and can_sync else ""
         _od["manual_url"] = url if url.startswith(("https://", "http://")) else ""
         if _od["manual_url"]:
             _od["source_info"].update(source_url=url, linked=True)
@@ -9713,6 +9734,7 @@ def orders():
         # F44-p: 택배사 판별 프로브는 **관리자만** 본다(셀러 화면에 진단 도구를 띄우지 않는다).
         is_admin=_is_admin_user(),
         detect_targets=[n for n, _k in _detect_targets()],
+        **_order_labels(can_sync),
     )
 
 
@@ -9790,7 +9812,7 @@ def order_update_status(marketplace: str, order_id: str):
             return jsonify(
                 {
                     "ok": False,
-                    "error": f"허용되지 않은 상태 전이입니다: {current_status} → {next_status}",
+                    "error": f"{_ORDER_STATUS_KO.get(current_status, '현재 상태')}에서 {_ORDER_STATUS_KO.get(next_status, '선택한 상태')}(으)로 변경할 수 없습니다.",
                     "allowed": sorted(allowed_next),
                 }
             ), 400
@@ -9935,6 +9957,26 @@ def order_toggle_sourced(marketplace: str, order_id: str):
         return jsonify({"ok": False, "error": "소싱 완료 표시 중 오류가 발생했습니다."}), 500
 
 
+@bp.post("/orders/bulk/tracking/preview")
+def orders_tracking_preview():
+    if not _check_auth():
+        return jsonify(ok=False, error="로그인이 필요합니다."), 401
+    svc = _get_order_sync_service()
+    if not svc or not svc.can_sync:
+        return jsonify(ok=False, error="마켓에 연결된 계정에서 송장을 등록하세요."), 403
+    data = request.get_json(silent=True)
+    items = data.get("items") if isinstance(data, dict) else None
+    if not isinstance(items, list) or not 1 <= len(items) <= 200:
+        return jsonify(ok=False, error="주문을 1~200건 선택하세요."), 400
+    from .orders.tracking_preview import preview
+    try:
+        return jsonify(ok=True, items=preview(items, svc.sheets._visible_rows(svc.viewer)))
+    except ValueError as exc:
+        return jsonify(ok=False, error=str(exc)), 400
+    except Exception:
+        return jsonify(ok=False, error="주문을 확인하지 못했어요. 잠시 후 다시 시도하세요."), 503
+
+
 @bp.post("/orders/bulk/tracking")
 def orders_bulk_tracking():
     """일괄 운송장 등록 (Phase 129).
@@ -10063,7 +10105,7 @@ def orders_bulk_status():
                         "order_id": order_id,
                         "marketplace": marketplace,
                         "ok": False,
-                        "error": f"허용되지 않은 상태 전이입니다: {current_status} → {next_status}",
+                        "error": f"{_ORDER_STATUS_KO.get(current_status, '현재 상태')}에서 {_ORDER_STATUS_KO.get(next_status, '선택한 상태')}(으)로 변경할 수 없습니다.",
                         "allowed": sorted(allowed_next),
                     }
                 )
@@ -11078,6 +11120,7 @@ def _mobile_orders(kpi: dict) -> tuple:
         # 템플릿은 dict(.get)로 읽는다 — UnifiedOrder 그대로 넘기면 주문이 1건만 있어도 500이었다(Z7에서 발견).
         for o in (svc.list_orders(limit=10) or [])[:10]:
             d = o.to_dict()
+            d["store_name"] = (o.raw or {}).get("store_name") if can_sync and isinstance(getattr(o, "raw", None), dict) else ""
             d["product_name"] = next((it.get("title") for it in d.get("items") or [] if it.get("title")), "")
             orders.append(d)
     except Exception as exc:
@@ -11107,7 +11150,12 @@ def mobile_home():
     if pane == "orders":
         with _pb("m_orders"):
             kpi, orders, can_sync = _mobile_orders(kpi)
-    return render_template("mobile_home.html", recent=recent, kpi=kpi, orders=orders, can_sync=can_sync)
+    context = {}
+    if pane == "orders":
+        from .orders.courier_catalog import get_courier_catalog
+        context = _order_labels(can_sync)
+        context["courier_catalog"] = get_courier_catalog(include_dynamic=False) if can_sync and orders else []
+    return render_template("mobile_home.html", recent=recent, kpi=kpi, orders=orders, can_sync=can_sync, **context)
 
 
 @bp.get("/billing")
@@ -16209,6 +16257,7 @@ def orders_auto():
     if not _check_auth():
         return redirect(url_for("seller_console.index"))
 
+    from markupsafe import escape
     from src.orders.auto_processor import OrderAutoProcessor
 
     processor = OrderAutoProcessor()
@@ -16218,26 +16267,17 @@ def orders_auto():
     if svc is not None:
         try:
             raw_orders = svc.list_orders(limit=200, offset=0)
-            stage_map = {
-                "new": "신규",
-                "paid": "결제완료",
-                "preparing": "발주대기",
-                "shipped": "배송중",
-                "delivered": "완료",
-                "canceled": "취소",
-                "returned": "반품",
-                "exchanged": "교환",
-                "refund_requested": "환불요청",
-            }
+            market_names = _order_labels(False)["order_market_ko"]
             for row in raw_orders:
                 status = str(getattr(row.status, "value", row.status) or "").strip().lower()
                 if status in {"delivered", "canceled", "returned", "exchanged"}:
                     continue
                 queue.append({
                     "order_id": row.order_id,
-                    "marketplace": row.marketplace,
-                    "stage": stage_map.get(status, status or "확인필요"),
-                    "needs_manual": status in {"refund_requested"} or not bool(row.items),
+                    "marketplace": " · ".join(filter(None, (market_names.get(row.marketplace, "기타 마켓"),
+                                                              (row.raw or {}).get("store_name")))),
+                    "stage": _ORDER_STATUS_KO.get(status, "확인 필요"),
+                    "needs_manual": status in {"refund_requested", "account_hold", "split_hold"} or not bool(row.items),
                 })
             queue_source = "live"
         except Exception as exc:
@@ -16257,9 +16297,9 @@ def orders_auto():
     rows = "".join(
         (
             "<tr>"
-            f"<td><code>{item['order_id']}</code></td>"
-            f"<td>{item.get('marketplace', '-')}</td>"
-            f"<td>{item['stage']}</td>"
+            f"<td><code>{escape(item['order_id'])}</code></td>"
+            f"<td>{escape(item.get('marketplace', '-'))}</td>"
+            f"<td>{escape(item['stage'])}</td>"
             f"<td>{'수동 개입 필요' if item['needs_manual'] else '자동 처리 가능'}</td>"
             "</tr>"
         )
@@ -16274,25 +16314,25 @@ def orders_auto():
         else "<span class='badge bg-secondary'>시뮬레이션</span>"
     )
     source_note = (
-        "주문 시트 기반 큐입니다."
+        "최근 주문을 기준으로 표시합니다."
         if queue_source == "live"
         else "연동 주문이 없어 시뮬레이션/대기 상태로 표시됩니다."
     )
 
     body = (
-        "<h4 class='mb-3'>📦 주문 자동 처리 큐</h4>"
+        "<h4 class='mb-3'>주문 자동 처리 큐</h4>"
         "<div class='row mb-3'>"
         f"<div class='col-md-3'><div class='card text-center'><div class='card-body'><h5>{summary['new_orders_24h']}</h5><small>처리 대상</small></div></div></div>"
         f"<div class='col-md-3'><div class='card text-center'><div class='card-body'><h5>{summary['auto_processed_24h']}</h5><small>자동 처리 가능</small></div></div></div>"
         f"<div class='col-md-3'><div class='card text-center'><div class='card-body'><h5>{summary['manual_intervention_24h']}</h5><small>수동 개입</small></div></div></div>"
-        f"<div class='col-md-3'><div class='card text-center'><div class='card-body'><h5>{'ON' if summary['auto_place_po'] else 'OFF'}</h5><small>자동 발주</small></div></div></div>"
+        f"<div class='col-md-3'><div class='card text-center'><div class='card-body'><h5>{'켜짐' if summary['auto_place_po'] else '꺼짐'}</h5><small>자동 발주</small></div></div></div>"
         "</div>"
         "<div class='alert alert-light border d-flex justify-content-between align-items-center flex-wrap gap-2'>"
         f"<div>데이터 소스: {source_badge} · {source_note}</div>"
         "<button class='btn btn-primary btn-sm' type='button' onclick='runOrderAutoProcess()'>자동 처리 실행</button>"
         "</div>"
         "<div id='order-auto-run-result' class='small text-muted mb-2'></div>"
-        "<table class='table table-sm table-hover'><thead><tr><th>주문 ID</th><th>마켓</th><th>단계</th><th>처리 상태</th></tr></thead>"
+        "<table class='table table-sm table-hover'><thead><tr><th>주문번호</th><th>마켓</th><th>단계</th><th>처리 상태</th></tr></thead>"
         f"<tbody>{rows}</tbody></table>"
         "<script>"
         "function runOrderAutoProcess(){"
@@ -16303,13 +16343,13 @@ def orders_auto():
         ".then(({ok,data})=>{"
         "if(!ok||!data.ok){throw new Error((data&&data.error)||'실행 실패');}"
         "const summary=(data.summary||{});"
-        "box.innerHTML=`실행 완료 · 모드: <strong>${data.mode}</strong> · 자동처리 ${summary.auto_processed||0}건 / 수동개입 ${summary.manual_required||0}건 / 시뮬레이션 ${summary.simulation_pending||0}건`;"
+        "box.textContent=`${data.mode === 'live' ? '주문 확인 결과' : '미리보기 결과'} · 자동처리 ${summary.auto_processed||0}건 / 수동개입 ${summary.manual_required||0}건 / 시뮬레이션 ${summary.simulation_pending||0}건`;"
         "})"
         ".catch(err=>{box.textContent='실행 실패: '+err.message;});"
         "}"
         "</script>"
     )
-    return _render_seller_page("📦 주문 자동 처리", body, page="orders_auto")
+    return _render_seller_page("주문 자동 처리", body, page="orders_auto")
 
 
 @bp.post("/orders/auto/process")

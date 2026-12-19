@@ -122,7 +122,7 @@ def test_copy_that_pins_protect_survives():
     """
     s = _t()
     assert "주문·배송 관리 화면" in s
-    assert "주문 서비스가 일시적으로 준비되지 않았습니다(503)." in s
+    assert "주문 서비스 연결이 지연되고 있어요. 잠시 후 새로고침해 주세요." in s
     assert "CSV 내보내기 (서비스 준비 중)" in s
 
 
