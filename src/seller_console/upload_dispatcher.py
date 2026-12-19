@@ -2766,6 +2766,10 @@ class UploadDispatcher:
                 action_url=_connect_url("coupang"),
             )
         except ChannelUploadError as exc:
+            from src.uploaders import create_result
+            if getattr(exc, "reason_code", "") == create_result.UNKNOWN:
+                return UploadResult(market="coupang", success=False, error_code=create_result.UNKNOWN,
+                                    message=create_result.MESSAGE)
             # F48-c — 거부 문장을 **한 줄씩** 화면에. 보류(전송 전)와 거부(전송 후)를 가른다.
             lines = list(getattr(exc, "lines", []) or [])
             held = bool(getattr(exc, "held", False))
@@ -2831,7 +2835,11 @@ class UploadDispatcher:
                 details = [f"{_sl(x.get('suffix') or '')} 채널 {x.get('channel_product_no') or '번호 확인 중'}" for x in split]
                 if split_failed:
                     msg = f"스마트스토어 일부 등록 — {len(split)}개 등록, {len(split_failed)}개 실패"
-                    failures = [f"{_sl(x.get('suffix') or '')} 등록 실패" for x in split_failed]
+                    failures = [
+                        f"{_sl(x.get('suffix') or '')} 등록 " +
+                        ("확인 필요" if x.get("reason_code") == "registration_unknown" else "실패")
+                        for x in split_failed
+                    ]
                     details += [f"{label} — {str(x.get('error') or '')[:160]}"
                                 for label, x in zip(failures, split_failed)]
             return UploadResult(
@@ -2842,6 +2850,8 @@ class UploadDispatcher:
                 external_url=ext_url,
                 channel_product_no=ch_no,
                 details=details,
+                error_code="registration_unknown" if any(
+                    x.get("reason_code") == "registration_unknown" for x in split_failed) else "",
                 split_failures=failures,
                 split_products=[{k: x.get(k) for k in ("product_id", "channel_product_no", "url", "suffix", "sent", "receipt_id")
                                  if k in x} for x in split],
@@ -2871,6 +2881,9 @@ class UploadDispatcher:
         except Exception as exc:
             # Y7: 업로더가 **전송 전에** 사유코드를 달아 보류했으면(option_limit·option_untranslated…) 그 코드 그대로.
             _rc = str(getattr(exc, "reason_code", "") or "")
+            from src.uploaders import create_result
+            if _rc == create_result.UNKNOWN:
+                return UploadResult(market="smartstore", success=False, error_code=_rc, message=create_result.MESSAGE)
             if _rc and getattr(exc, "held", False):
                 _lines = list(getattr(exc, "lines", []) or []) or [str(exc)]
                 return UploadResult(market="smartstore", success=False, error_code=_rc, details=_lines,

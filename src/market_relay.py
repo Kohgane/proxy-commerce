@@ -251,6 +251,10 @@ def _content_type_for(json_body, data, headers) -> str:
     return ""
 
 
+def _product_create(method, url):
+    return str(method).upper() == "POST" and urlparse(url).path.rstrip("/").endswith(("/seller-products", "/v2/products"))
+
+
 def _api_relay_send(method, url, headers, json_body, data, timeout):
     """mkt.php 경유 1회 전송. 릴레이 계층 실패는 RelayError로 올린다."""
     hdrs = dict(headers or {})
@@ -268,7 +272,7 @@ def _api_relay_send(method, url, headers, json_body, data, timeout):
     try:
         r = requests.post(
             relay_url,
-            **({"allow_redirects": False} if endpoint else {}),
+            **({"allow_redirects": False} if endpoint or _product_create(method, url) else {}),
             json=payload,
             # v87-S8: **릴레이 봉투 헤더에만** UA·Accept를 명시한다(마켓 원 요청 헤더는 payload 안에
             #   무가공 유지 — 서명 불변). requests 기본 UA(`python-requests/x.y.z`)는 Bluehost의
@@ -462,6 +466,8 @@ def relay_request(method, url, *, headers=None, json=None, data=None, params=Non
                 _kw["data"] = data
             if params is not None:
                 _kw["params"] = params
+            if _product_create(method, url):
+                _kw["allow_redirects"] = False
             return requests.request(method, url, **_kw)
         relay_url = os.getenv("MARKET_RELAY_URL", "").rstrip("/")
         token = os.getenv("MARKET_RELAY_TOKEN", "")
@@ -476,6 +482,7 @@ def relay_request(method, url, *, headers=None, json=None, data=None, params=Non
         sig = hmac.new(token.encode(), (ts + payload).encode(), hashlib.sha256).hexdigest()
         r = requests.post(
             relay_url + "/relay",
+            **({"allow_redirects": False} if _product_create(method, url) else {}),
             data=payload.encode("utf-8"),
             headers={
                 "Authorization": f"Bearer {token}",

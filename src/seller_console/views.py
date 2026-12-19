@@ -3747,7 +3747,7 @@ def _bulk_upload_run(data: dict, job_id: str = ""):
 def _collect_upload_run(data: dict):
     """등록 몸통 — 동기 호출과 등록 잡이 같은 함수를 지난다(게이트·중복·위험·도달성·보강 확인 그대로)."""
     product_data = data.get("product") or {}
-    markets = data.get("markets") or []
+    markets = list(dict.fromkeys(data.get("markets") or []))
 
     if not product_data:
         return jsonify({"ok": False, "error": "상품 데이터가 필요합니다."}), 400
@@ -3881,6 +3881,12 @@ def _collect_upload_run(data: dict):
             _mp.save_last(_mp.scope(_seller_id(), _shared_markets()), markets)
         except Exception as _mpe:
             logger.warning("[마켓 선택] 지난 선택 기억 실패(등록은 진행): %s", _mpe)
+        from . import registration_attempt as attempts
+        claim = None
+        if _owned:
+            claim, blocked = attempts.begin(data["item_id"], markets, data.get("confirm_duplicate") is True)
+            if blocked:
+                return jsonify(blocked), 409
         _mp0 = _reg_mem_before()
         try:
             with mc.seller_market_env(_seller_id(), markets):
@@ -3890,6 +3896,8 @@ def _collect_upload_run(data: dict):
         rd = result.to_dict()
         # v44-1: 서버가 성공 확인한 마켓만 항목에 영속 저장 → 목록에 '등록됨' 뱃지 영구 표시(가짜 성공 0).
         _persist_upload_status(data.get("item_id"), rd)
+        if claim:
+            attempts.finish(claim, rd["results"])
         _carry_option_quota(data.get("item_id"), rd)
         _queue_register_report(data.get("item_id"), rd)
         return jsonify({"ok": True, "result": rd})

@@ -61,6 +61,22 @@ def disp(monkeypatch):
 
 # ── 1. 중복 등록 가드 · 기록 ─────────────────────────────────────────────────────────────────────
 
+def test_unknown_registration_blocks_repeat_until_confirmed(disp):
+    from src.seller_console import registration_attempt as attempts
+    iid = _item("unknown-reg", [])
+    c = _client("unknown-reg")
+    markets = ["smartstore:chezgoga"]
+    body = {"product": {"title": "플리츠", "price": 168, "currency": "CNY", "images": ["https://img.alicdn.com/a.jpg"]},
+            "markets": markets, "item_id": iid}
+    claim, _ = attempts.begin(iid, markets, False)
+    assert c.post("/seller/collect/upload", json={**body, "confirm_duplicate": True}).status_code == 409
+    attempts.finish(claim, [{"market": markets[0], "error_code": "registration_unknown"}])
+    r = c.post("/seller/collect/upload", json=body)
+    assert r.status_code == 409 and r.get_json()["needs_dup_confirm"] and not disp
+    assert c.post("/seller/collect/upload", json={**body, "confirm_duplicate": True}).get_json()["ok"]
+    assert disp == [markets]
+
+
 def test_1_registered_market_needs_confirmation_on_the_server(disp):
     iid = _item("y7k-a", [OLD])
     c = _client("y7k-a")

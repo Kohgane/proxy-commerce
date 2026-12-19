@@ -174,6 +174,8 @@ def _publish_to_market(job: PublishJob) -> PublishJob:
             job.error_message = (r.message or "큐 적재됨") + (f" ({r.hint})" if r.hint else "")
         else:
             job.status = "failed"
+            if getattr(r, "error_code", "") == "registration_unknown":
+                job.retryable = False
             job.error_message = (r.message or "등록 실패") + (f" ({r.hint})" if r.hint else "")
     except Exception as exc:
         job.status = "failed"
