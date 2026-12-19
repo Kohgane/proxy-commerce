@@ -36,7 +36,7 @@ def test_raw_meta_panel_hidden_for_non_admin(client):
     with client.session_transaction() as s:
         s["user_id"] = "u1"   # 일반 유저(관리자 아님)
     html = client.get(f"/seller/collect/preview/{item_id}").get_data(as_text=True)
-    assert "수집된 원본 메타" not in html, "일반 유저에게 개발용 원본 메타 JSON 노출"
+    assert "문제 해결용 정보" not in html, "일반 유저에게 개발용 원본 메타 JSON 노출"
 
 
 def test_raw_meta_panel_shown_for_admin(client):
@@ -45,7 +45,7 @@ def test_raw_meta_panel_shown_for_admin(client):
         s["user_id"] = "u1"
         s["user_role"] = "admin"
     html = client.get(f"/seller/collect/preview/{item_id}").get_data(as_text=True)
-    assert "수집된 원본 메타" in html
+    assert "문제 해결용 정보" in html
 
 
 def test_price_prefill_does_not_use_derived_price_original():

@@ -1,0 +1,267 @@
+"""판매자 상품 목록 · 편집기 회귀. 마켓과 외부 저장소에 연결하지 않는다."""
+import json
+import re
+import shutil
+import subprocess
+from pathlib import Path
+from urllib.parse import urlsplit, parse_qs
+
+import pytest
+
+from src.seller_console import collect_history_store as store
+
+BASE = "/seller/collect/history"
+TPL = Path("src/seller_console/templates")
+HISTORY = (TPL / "collect_history.html").read_text(encoding="utf-8")
+
+
+@pytest.fixture
+def client(monkeypatch):
+    from src.order_webhook import app
+    monkeypatch.setattr(store, "_pg_backend", lambda: None)
+    monkeypatch.setattr(store, "_in_memory", [])
+    return app.test_client()
+
+
+def seed(name, seller="default"):
+    return store.append(source="manual", url="https://shop.test/" + name, title=name, seller_id=seller)
+
+
+def test_rows_keep_filters_and_escape_search(client):
+    seed("컵 & 받침")
+    archived = seed("컵 & 받침 보관")
+    store.update(archived, seller_id="default", status="archived")
+    args = dict(status="archived", q="컵 & 받침", sort="oldest", per_page="20", page="3", reg="none")
+    html = client.get(BASE, query_string=args).text
+    url = json.loads(re.search(r"var BASE = (.+?);", html)[1])
+    assert parse_qs(urlsplit(url).query) == {k: [v] for k, v in dict(args, fmt="rows").items() if k != "page"}
+    partial = client.get(url + "&offset=0").text
+    assert partial.count("data-item-id=") == 1 and archived in partial
+    assert "if (!n) { loaded = total; return 0; }" in html
+
+
+def test_rows_page_then_refresh_by_id_with_seller_scope(client):
+    ids = [seed("가방" + str(i)) for i in range(23)]
+    store.update(ids[-1], seller_id="default", status="archived")
+    other = seed("다른 판매자", "someone")
+    html = client.get(BASE + "?per_page=20").text
+    assert 'data-total="22"' in html and "보관한 상품 보기" in html and ids[-1] not in html
+    tail = client.get(BASE + "?fmt=rows&offset=20&per_page=20").text
+    assert tail.count("data-item-id=") == 2
+    store.update(ids[0], seller_id="default", title="수정한 이름")
+    result = client.get(BASE + "?fmt=rows&ids=" + ",".join([ids[0], ids[-1], other])).text
+    assert result.count("data-item-id=") == 1 and "수정한 이름" in result
+    assert HISTORY.count("await refreshCollectRows(ids)") >= 4
+
+
+def test_selection_after_loading_and_mobile_targets(client):
+    seed("컵")
+    html = client.get(BASE).text
+    assert "rows.addEventListener('change'" in html and "all.indeterminate" in html
+    assert html.index('id="excelExportBtn"') < html.index('id="chToolbar"')
+    assert html.count('class="ch-check"') == 2
+    assert "openItemDrawer(cur.id, cur.title" in html
+    css = Path("src/static/app.css").read_text(encoding="utf-8")
+    assert "position: fixed" in css.split(".ch-page .ch-toolbar:not([hidden]) {")[1].split("}")[0]
+    assert "min-height: 2.75rem" in css.split(".ch-page .ch-check,")[1].split("}")[0]
+
+
+def test_new_items_use_creation_cursor_not_first_displayed_item(client):
+    seed("가")
+    seed("나")
+    latest = store.latest_created(seller_ids={"default"})
+    html = client.get(BASE + "?sort=title").text
+    assert f'data-newest="{latest}"' in html and "var bannerOnly = true;" in html
+    assert "if (bannerOnly || editing()" in html and "지금 보기" in html
+    assert "var bannerOnly = false;" in client.get(BASE).text
+
+
+@pytest.mark.parametrize("key", ["attn", "rej", "left", "photo", "discarded", "hygiene"])
+def test_filtered_empty_and_hidden_fields(client, key):
+    value = "cleanup" if key == "hygiene" else "1"
+    html = client.get(BASE, query_string={key: value}).text
+    assert "조건에 맞는 상품이 없어요" in html and "필터 풀기" in html
+    assert html.count(f'type="hidden" name="{key}" value="{value}"') == 2
+
+
+def test_search_all_time(client):
+    seed("오래된 가방")
+    store._in_memory[0].update(collected_at="2020-01-01", last_action_at="2020-01-01")
+    assert "오래된 가방" not in client.get(BASE).text
+    html = client.get(BASE + "?days=7&q=가방").text
+    assert "오래된 가방" in html and "1년" in html and "전체 기간" in html
+
+
+PREVIEW = (TPL / "collect_preview.html").read_text(encoding="utf-8")
+
+
+def test_edits_must_save_before_upload_and_notify_parent(client):
+    iid = seed("수정 전")
+    html = client.get("/seller/collect/preview/" + iid).text
+    upload = html.split("async function runUpload(", 1)[1].split("function _markRegistered", 1)[0]
+    guard = upload.index("previewDirty() && !(await saveEdits())")
+    assert guard < upload.index("return;", guard) < upload.index("kgpUploadJob")
+    assert "data.result?.succeeded > 0 || data.result?.queued > 0" in upload
+    assert "kgp: 'item-updated', id: _ITEM_ID" in upload
+    assert client.post(f"/seller/collect/preview/{iid}/save", json={"title": "수정 후"}).json["ok"]
+    assert "수정 후" in client.get(BASE + "?fmt=rows&ids=" + iid).text
+
+
+def test_dirty_drawer_guards_close_and_navigation():
+    assert "preview-dirty" in PREVIEW and "beforeunload" in PREVIEW
+    assert "e.source !== frame.contentWindow" in HISTORY
+    assert all(label in HISTORY for label in ("저장하고 닫기", "저장 안 함", "계속 편집"))
+    assert "!(await editor.saveEdits())) return" in HISTORY
+    assert "savedProduct = snapshot" in PREVIEW and "if (previewDirty())" in PREVIEW
+
+
+def test_desktop_edit_actions_and_adjacent_items():
+    assert "이전 상품" in HISTORY and "다음 상품" in HISTORY
+    assert "closeItemDrawer(link.dataset)" in HISTORY
+    css = Path("src/static/app.css").read_text(encoding="utf-8")
+    assert "position: sticky" in css.split(".kgp-editor-page .kgp-action-bar {")[1].split("}")[0]
+
+
+MANUAL = (TPL / "manual_collect.html").read_text(encoding="utf-8")
+
+
+def run_node(script):
+    if not shutil.which("node"):
+        pytest.skip("Node.js 필요")
+    return json.loads(subprocess.check_output(["node", "-"], input=script.encode()))
+
+
+def test_bulk_account_choices_and_manual_registration(client, monkeypatch):
+    from src.seller_console import views
+    seed("자전거")
+    monkeypatch.setattr(views, "_market_rows", lambda rows: ([
+        {"code": "coupang:one", "label": "첫 계정", "connected": True},
+        {"code": "coupang:two", "label": "둘째 계정", "connected": False},
+    ], {}))
+    from unittest.mock import Mock
+    from src.seller_console import market_credentials
+    lookup = Mock(return_value={})
+    monkeypatch.setattr(market_credentials, "connected_markets", lookup)
+    page = client.get(BASE).text
+    lookup.assert_not_called()
+    assert 'id="bulkMarketOptions"' in page and "첫 계정" not in page
+    html = client.get(BASE + "/upload-markets").json["html"]
+    lookup.assert_called_once()
+    lookup.side_effect = RuntimeError("unavailable")
+    assert client.get(BASE + "/upload-markets").status_code == 503
+    assert 'value="coupang:one"' in html and 'value="coupang:two"' not in html
+    assert "둘째 계정" in html and "마켓 연동을 확인해 주세요" in html
+    assert "default_margin_pct" in HISTORY and 'value="22"' not in HISTORY
+    assert "save: true" in MANUAL and "data.item_id || data.id" in MANUAL
+    send = MANUAL.split("function uploadProduct()", 1)[1]
+    assert send.index("if (!currentItemId)") < send.index("item_id: currentItemId") < send.index("window.kgpUploadJob")
+
+
+def test_retry_excludes_success_pending_skipped_and_unconfirmed():
+    js = HISTORY[HISTORY.index("function failedMarkets("):HISTORY.index("async function runBulkUpload(")]
+    assert run_node(js + """
+    const lines = ['done','waiting','skipped','partial','failed'].map(state => ({state, market:state}));
+    lines.push({market:'uncertain',state:'failed',unknown:true});
+    console.log(JSON.stringify(failedMarkets({lines})));
+    """) == ["failed"]
+    assert "retry.get(chunk[0])" in HISTORY and "line.market_label" in HISTORY
+    assert "실패한 것만 다시" in HISTORY and "고치기" in HISTORY
+
+
+def test_bulk_collect_chunks_by_products_not_lines():
+    js = MANUAL[MANUAL.index("function collectionBlocks("):MANUAL.index("function extractProduct(")]
+    result = run_node(js + r"""
+    const raw = Array.from({length:12}, (_,i) => 'https://shop.test/'+i+'\n상품 제목 '+i).join('\n');
+    const calls = [], progress = [];
+    const box = {classList:{add(){}, remove(){}}, setAttribute(){}, set textContent(v){progress.push(v)}};
+    const document = {getElementById: id => id === 'bulkUrls' ? {value:raw} : box};
+    const fetch = async (url,opts) => {
+      const {urls} = JSON.parse(opts.body);
+      calls.push(urls);
+      return {ok:true,json:async()=>({ok:true,results:urls.map(url=>({ok:false,url,error:'실패'}))})};
+    };
+    const escapeHtml=String, kgpFriendlyError=String, showToast=()=>{};
+    bulkCollect().then(()=>console.log(JSON.stringify({calls,progress})));
+    """)
+    assert [len(call) for call in result["calls"]] == [5, 5, 2]
+    assert result["calls"][0][0].endswith("상품 제목 0")
+    assert "12 / 12" in result["progress"][-1]
+
+
+def test_margin_preview_requires_costs_and_uses_price_engine(client, monkeypatch):
+    from src import price
+    from unittest.mock import Mock
+    calc = Mock(wraps=price.net_margin_pct)
+    monkeypatch.setattr(price, "net_margin_pct", calc)
+    path = "/seller/collect/margin-preview"
+    data = dict(cost=10000, sell=20000, ship=3000, fee=10)
+    for key in ("ship", "fee", "cost", "sell"):
+        result = client.post(path, json={**data, key: ""})
+        assert result.status_code == 400 and "rate" not in result.json
+    assert not calc.called
+    result = client.post(path, json=data)
+    assert result.json == {"ok": True, "profit": 5000, "rate": 25}
+    assert calc.call_count == 1
+    assert client.post(path, json={**data, "ship": 0, "fee": 0}).json["rate"] == 50
+    assert "cost * 1.5" not in PREVIEW and "수수료·배송비를 알 수 없어요" in PREVIEW
+    for key in ("mcFee", "mcShip"):
+        assert "value=" not in PREVIEW.split(f'id="{key}"', 1)[1].split(">", 1)[0]
+
+
+def test_option_and_market_errors_are_actionable():
+    js = PREVIEW[PREVIEW.index("function kgpCpFail"):PREVIEW.index("async function kgpLoadCoupangOptions")]
+    start = PREVIEW.index("function kgpRenderCoupangOptions")
+    js += PREVIEW[start:PREVIEW.index("  let h =", start)] + "}"
+    shared = Path("src/seller_console/static/seller.js").read_text(encoding="utf-8")
+    js += shared[shared.index("function kgpMarketMessage"):shared.index("function kgpFriendlyError")]
+    actual = run_node(js + """
+    const body = {}, document = {getElementById: () => body}, kgpEscapeForHtml = String;
+    kgpRenderCoupangOptions({meta_unavailable:true, fields:[]});
+    console.log(JSON.stringify([body.innerHTML,kgpMarketMessage("MARKET_COMMISSION_PCT_SMARTSTORE")]));
+    """)
+    assert "옵션을 불러오지 못했어요" in actual[0] and "없습니다" not in actual[0]
+    assert "수수료" in actual[1] and "MARKET_" not in actual[1]
+    for word in ("큐에 적재됨", "큐적재", "오류코드:", "페이로드 보기", "현지화 타깃 언어(locale)", "⏳"):
+        assert word not in MANUAL + PREVIEW + HISTORY
+
+
+def test_explicit_refresh_skips_pg_cache_and_applies_filters_before_limit(monkeypatch):
+    from contextlib import nullcontext
+    from unittest.mock import Mock
+    from src.db import collect_history_pg as pg
+    cur = Mock()
+    cur.fetchall.return_value = []
+    monkeypatch.setattr(pg.pg, "query", lambda: nullcontext(cur))
+    for _ in range(2):
+        pg.list_items(seller_ids={"viewer"}, item_ids={"item"}, limit=1, lean=True, exclude_archived=True)
+    assert cur.execute.call_count == 2
+    sql, args = cur.execute.call_args.args
+    assert sql.index("status IS DISTINCT FROM 'archived'") < sql.index("LIMIT")
+    assert "id::text = ANY(%s)" in sql and ["item"] in args and ["viewer"] in args
+
+
+def test_editor_save_failure_blocks_upload_and_waiting_refreshes_parent():
+    start = PREVIEW.index("async function runUpload(")
+    js = PREVIEW[start:PREVIEW.index("let _lastUploadOk", start)]
+    result = run_node(js + """
+    const calls = [], _validatedMarkets = ['shopify'], _ITEM_ID = 'owned';
+    let allowSave = false, _confirmDup = false;
+    const document = {getElementById: () => ({value: '27'})}, location = {origin:'https://shop.test'};
+    const parent = {postMessage: payload => calls.push(payload.kgp)};
+    const window = {kgpUploadJob: async data => {
+      calls.push(data.product.title);
+      return {ok:true, result:{queued:1}};
+    }};
+    function previewDirty(){ return true; }
+    async function saveEdits(){ calls.push('save'); return allowSave; }
+    function buildProductData(){ return {title:'새 제목'}; }
+    function goToStep(){}
+    function renderUploadResults(){}
+    (async () => {
+      await runUpload(false);
+      allowSave = true;
+      await runUpload(false);
+      console.log(JSON.stringify(calls));
+    })();
+    """)
+    assert result == ["save", "save", "새 제목", "item-updated"]

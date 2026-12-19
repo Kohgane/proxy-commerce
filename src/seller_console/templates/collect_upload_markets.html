@@ -1,0 +1,19 @@
+{% for m in upload_markets %}
+{% if m.pending %}
+{# V(2026-10-03): 스마트스토어 토큰 실측 실패 — 비활성 + 응답 원문 배지(짐작 문구 없음). #}
+<label class="market-tile border rounded px-3 py-2 d-flex align-items-center gap-2 mb-0 opacity-50" style="cursor:not-allowed"
+       title="{{ m.pending_note }}">
+  <input class="form-check-input m-0" type="checkbox" disabled>
+  <span class="fw-semibold small">{{ m.label }}</span>
+  <span class="badge text-wrap text-start" data-role="ss-pending-note" style="background:color-mix(in srgb,var(--warn) 16%,transparent);color:var(--warn)"><i class="bi bi-hourglass-split"></i> {{ m.pending_note }}</span>
+</label>
+{% else %}
+<label class="market-tile border rounded px-3 py-2 d-flex align-items-center gap-2 mb-0" for="bm_{{ m.code }}">
+  <input class="form-check-input bulk-market-chk m-0" type="checkbox" id="bm_{{ m.code }}" value="{{ m.code }}">
+  <span class="fw-semibold small">{{ m.label }}</span>
+</label>
+{% endif %}
+{% endfor %}
+{% if not upload_markets|rejectattr('pending')|list %}
+<a href="/seller/markets">등록할 마켓을 먼저 연동해 주세요.</a>
+{% endif %}

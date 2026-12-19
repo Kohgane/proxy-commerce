@@ -1,5 +1,5 @@
 {% extends "_base.html" %}
-{% block title %}수집 이력{% endblock %}
+{% block title %}수집한 상품{% endblock %}
 {% block content %}
 <div class="container-fluid py-4 ch-page">
   {% include "partials/_share_inbox.html" %}
@@ -17,19 +17,21 @@
 
   {# Y12-A: 「다음 할 일」 줄 삭제 #}
 
-  {# Y12-A: 맨 위 한 줄 = 검색 + 「손댈 것만」 하나. 요약·도메인·경로·상태·정렬·기간·개수·등록 여부는 「필터」 안으로 접음. #}
+  {# Y12-A: 맨 위 한 줄 = 검색 + 「손댈 것만」 하나. 요약·쇼핑몰·경로·상태·정렬·기간·개수·등록 여부는 「필터」 안으로 접음. #}
   <div class="ch-topbar" data-role="ch-topbar">
     <form method="get" class="ch-search" role="search">
       <input type="search" name="q" value="{{ filters.q }}" class="form-control form-control-sm" placeholder="상품 검색" aria-label="상품 검색">
-      {% if filters.attn %}<input type="hidden" name="attn" value="1">{% endif %}
+      {% for key, val in (filter_args or {}).items() if key != 'q' %}
+      <input type="hidden" name="{{ key }}" value="{{ val }}">
+      {% endfor %}
     </form>
     <a class="mk-attn-toggle{% if filters.attn %} is-on{% endif %}" data-role="attn-filter"
-       href="{{ '/seller/collect/history' if filters.attn else '/seller/collect/history?attn=1' }}"{% if filters.attn %} aria-current="page"{% endif %}>손댈 것만</a>
+       href="{{ (toggle_urls or {}).get('attn', '?attn=1') }}"{% if filters.attn %} aria-current="page"{% endif %}>손댈 것만</a>
     {# 오너 11-25 15:56 ③: 쿠팡 등 실제 반려 · 반쪽 등록(남은 마켓)만 #}
     <a class="mk-attn-toggle{% if filters.rej %} is-on{% endif %}" data-role="rej-filter"
-       href="{{ '/seller/collect/history' if filters.rej else '/seller/collect/history?rej=1' }}"{% if filters.rej %} aria-current="page"{% endif %}>반려</a>
+       href="{{ (toggle_urls or {}).get('rej', '?rej=1') }}"{% if filters.rej %} aria-current="page"{% endif %}>반려</a>
     <a class="mk-attn-toggle{% if filters.left %} is-on{% endif %}" data-role="left-filter"
-       href="{{ '/seller/collect/history' if filters.left else '/seller/collect/history?left=1' }}"{% if filters.left %} aria-current="page"{% endif %}>남은 마켓</a>
+       href="{{ (toggle_urls or {}).get('left', '?left=1') }}"{% if filters.left %} aria-current="page"{% endif %}>남은 마켓</a>
   </div>
   {# 오너 11-26 저녁 ①: 흐린 사진으로 스스에 올라간 상품을 서버가 찾아 한 묶음으로(등록 기록 + 쓸 만한 사진 판정) #}
   <a class="ch-photo-fix{% if filters.photo %} is-on{% endif %}" data-role="photo-fix-bundle"
@@ -64,10 +66,10 @@
   <details class="op-card ch-filter-box" data-role="ch-filter-box"{% if filters.domain or filters.source or filters.status or filters.group or filters.reg or (filters.sort and filters.sort != 'action') %} open{% endif %}>
     <summary class="op-card-head">
       <span class="rp-step-eyebrow">필터</span>
-      <span class="op-tile-sub ms-auto">최근 {{ filters.days }}일 기준</span>
+      <span class="op-tile-sub ms-auto">{% if filters.days == 'all' %}전체 기간{% else %}최근 {{ filters.days }}일 기준{% endif %}</span>
     </summary>
     <div class="op-card-body">
-      <p class="small mb-2"><a href="/seller/collect/history?discarded=1&days=3650" data-role="discarded-link">버린 상품 보기</a></p>
+      <p class="small mb-2"><a href="/seller/collect/history?discarded=1&days=3650" data-role="discarded-link">버린 상품 보기</a> · <a href="?status=archived&amp;days=all">보관한 상품 보기</a></p>
       <nav class="mk-filter mk-filter-row mb-2" data-role="mk-filter" aria-label="등록 여부">
         {% for k, lab in (('', '전체'), ('none', '미등록만'), ('done', '등록됨만')) %}
         <a href="{{ (reg_urls or {}).get(k, '?reg=' ~ k) }}" class="{{ 'is-on' if (filters.reg or '') == k }}" data-reg="{{ k or 'all' }}"{% if (filters.reg or '') == k %} aria-current="page"{% endif %}>{{ lab }}</a>
@@ -83,7 +85,7 @@
           <div class="op-tile-v">{{ summary.today }}<span class="op-tile-sub"> 건</span></div>
         </div>
         <div class="ch-stat">
-          <div class="op-tile-k">도메인</div>
+          <div class="op-tile-k">쇼핑몰</div>
           <div class="op-tile-v">{{ summary.domains }}<span class="op-tile-sub"> 곳</span></div>
         </div>
         <div class="ch-stat">
@@ -92,22 +94,25 @@
             확장 <strong>{{ summary.by_source.extension }}</strong> ·
             북마클릿 <strong>{{ summary.by_source.bookmarklet }}</strong> ·
             수동 <strong>{{ summary.by_source.manual }}</strong> ·
-            벌크 <strong>{{ summary.by_source.bulk }}</strong>
+            일괄 수집 <strong>{{ summary.by_source.bulk }}</strong>
           </div>
         </div>
       </div>
       <hr class="ch-divider">
 
       <form method="get" id="chFilterForm">
+        {% for key, val in (filter_args or {}).items() if key in ('attn','rej','left','photo','reg','mk','mst','discarded','hygiene') or (key == 'group' and not groups) %}
+        <input type="hidden" name="{{ key }}" value="{{ val }}">
+        {% endfor %}
         <div class="row g-2 align-items-end">
         <div class="col-12 col-md">
           <label class="form-label small text-muted mb-1">검색</label>
-          <input type="search" name="q" value="{{ filters.q }}" class="form-control form-control-sm" placeholder="제목·도메인·URL">
+          <input type="search" name="q" value="{{ filters.q }}" class="form-control form-control-sm" placeholder="제목·쇼핑몰·주소">
         </div>
         <div class="col-6 col-md-2">
-          <label class="form-label small text-muted mb-1">도메인</label>
+          <label class="form-label small text-muted mb-1">쇼핑몰</label>
           <select name="domain" class="form-select form-select-sm">
-            <option value="">전체 도메인</option>
+            <option value="">전체 쇼핑몰</option>
             {% for d in domains %}
             <option value="{{ d }}" {% if d == filters.domain %}selected{% endif %}>{{ d }}</option>
             {% endfor %}
@@ -120,13 +125,13 @@
             <option value="extension" {% if filters.source == "extension" %}selected{% endif %}>크롬 확장</option>
             <option value="bookmarklet" {% if filters.source == "bookmarklet" %}selected{% endif %}>북마클릿</option>
             <option value="manual" {% if filters.source == "manual" %}selected{% endif %}>수동</option>
-            <option value="bulk" {% if filters.source == "bulk" %}selected{% endif %}>벌크</option>
+            <option value="bulk" {% if filters.source == "bulk" %}selected{% endif %}>일괄 수집</option>
           </select>
         </div>
         <div class="col-6 col-md-2">
           <label class="form-label small text-muted mb-1">상태</label>
           <select name="status" class="form-select form-select-sm">
-            <option value="">전체 상태</option>
+            <option value="">보관 제외</option>
             <option value="ok" {% if filters.status == "ok" %}selected{% endif %}>활성</option>
             <option value="archived" {% if filters.status == "archived" %}selected{% endif %}>보관</option>
           </select>
@@ -159,6 +164,9 @@
             <option value="7" {% if filters.days == 7 %}selected{% endif %}>7일</option>
             <option value="30" {% if filters.days == 30 %}selected{% endif %}>30일</option>
             <option value="90" {% if filters.days == 90 %}selected{% endif %}>90일</option>
+            <option value="365" {% if filters.days == 365 %}selected{% endif %}>1년</option>
+            <option value="all" {% if filters.days == 'all' %}selected{% endif %}>전체 기간</option>
+            {% if filters.days not in (7,30,90,365,'all') %}<option value="{{ filters.days }}" selected>{{ filters.days }}일</option>{% endif %}
           </select>
         </div>
         <div class="col-6 col-md-1">
@@ -198,7 +206,7 @@
   {% if items %}
   <section class="op-card ch-card-table">
     <div class="op-card-head ch-list-head">
-      <input type="checkbox" id="chkAll" title="전체 선택" aria-label="전체 선택">
+      <label class="ch-check"><input type="checkbox" id="chkAll" title="불러온 상품 전체 선택" aria-label="불러온 상품 전체 선택"></label>
       <span class="ch-count">상품 {{ pagination.total }}</span>
       {% if not hygiene_mode %}
       <details class="ch-more ms-auto" data-role="ch-more-tools"><summary>더보기</summary>
@@ -206,6 +214,19 @@
            title="상품이 아닌 페이지(메일·챗·검색·문서)를 골라 보관해요 — 삭제 아님"><i class="bi bi-funnel"></i> 정리 후보</a>
         <a href="/seller/collect/image-audit" class="btn btn-ghost btn-sm" data-role="image-audit-link"
            title="타오바오·티몰·1688 상품의 이미지가 모자란 이유를 가르고, 상세 보강을 다시 돌려요"><i class="bi bi-images"></i> 이미지 점검</a>
+        {# v47 STEP5: 엑셀 일괄 수집 — 내보내기(선택 없으면 전체) / 업로드(검증→확인→적용). #}
+        <span class="mx-1 ch-vsep"></span>
+        <button type="button" class="btn btn-ghost btn-sm" id="excelExportBtn" onclick="excelExport()"
+                title="선택한 상품(없으면 전체)을 엑셀로 내보내요">
+          <i class="bi bi-file-earmark-excel"></i> 엑셀 내보내기
+        </button>
+        <button type="button" class="btn btn-ghost btn-sm" onclick="document.getElementById('excelFile').click()"
+                title="엑셀로 상품을 일괄 등록·수정해요(확인 후 적용)">
+          <i class="bi bi-upload"></i> 엑셀 업로드
+        </button>
+        <input type="file" id="excelFile" accept=".xlsx" style="display:none" onchange="excelValidate(this)">
+        <a class="small text-muted text-decoration-none" href="/seller/collect/export-template"
+           title="빈 템플릿(예시 1행) 받기"><i class="bi bi-download"></i> 템플릿</a>
       </details>
       {% endif %}
     </div>
@@ -214,13 +235,12 @@
         <table class="table table-hover mb-0 ch-table pc-swiss-table">
           {# 속도: 첫 50건만 렌더 + 무한스크롤(fmt=rows). 행은 collect_history_rows.html 단일소스. #}
           {# v57 STEP2: 실시간 증분 커서 — 초기 렌더 시점 최신 collected_at(신규 삽입 기준선). #}
-          <tbody data-fs-list id="chRows" data-newest="{{ items[0].collected_at if items else '' }}">
+          <tbody data-fs-list id="chRows" data-newest="{{ latest_created }}">
           {% include 'collect_history_rows.html' %}
           </tbody>
         </table>
       </div>
       {# 속도: 무한스크롤 — 바닥 근접 시 다음 50건을 이어붙인다(페이지 이동 없음). #}
-      {% set _qs = '&q=' ~ filters.q ~ '&domain=' ~ filters.domain ~ '&source=' ~ filters.source ~ '&status=' ~ filters.status ~ '&group=' ~ filters.group ~ '&sort=' ~ filters.sort ~ '&days=' ~ filters.days ~ '&per_page=' ~ filters.per_page ~ ('&attn=1' if filters.attn else '') %}
       <div id="fsInfiniteScroll"
            data-loaded="{{ items|length }}"
            data-total="{{ pagination.total }}"
@@ -275,19 +295,6 @@
           <i class="bi bi-trash"></i> 선택 삭제
         </button>
         {% endif %}
-        {# v47 STEP5: 엑셀 벌크 — 내보내기(선택 없으면 전체) / 업로드(검증→확인→적용). #}
-        <span class="mx-1 ch-vsep"></span>
-        <button type="button" class="btn btn-ghost btn-sm" id="excelExportBtn" onclick="excelExport()"
-                title="선택한 상품(없으면 전체)을 엑셀로 내보내요">
-          <i class="bi bi-file-earmark-excel"></i> 엑셀 내보내기
-        </button>
-        <button type="button" class="btn btn-ghost btn-sm" onclick="document.getElementById('excelFile').click()"
-                title="엑셀로 상품을 일괄 등록·수정해요(확인 후 적용)">
-          <i class="bi bi-upload"></i> 엑셀 업로드
-        </button>
-        <input type="file" id="excelFile" accept=".xlsx" style="display:none" onchange="excelValidate(this)">
-        <a class="small text-muted text-decoration-none" href="/seller/collect/export-template"
-           title="빈 템플릿(예시 1행) 받기"><i class="bi bi-download"></i> 템플릿</a>
       </div>
     </section>
   {% else %}
@@ -303,11 +310,11 @@
     </nav>
     {% endif %}
     <div class="op-card-body console-empty-state py-5">
-    {% if filters.q or filters.domain or filters.source or filters.status or filters.group or filters.reg or filters.mk %}
-    <div class="pc-empty-title">조건에 맞는 수집 항목이 없어요</div>
+    {% if filtered %}
+    <div class="pc-empty-title">조건에 맞는 상품이 없어요</div>
     <p class="pc-empty-sub">필터를 바꾸거나 초기화하면 전체 수집 이력을 다시 볼 수 있어요.</p>
     <div class="console-empty-state-actions">
-      <a href="/seller/collect/history" class="btn btn-gold btn-sm">필터 초기화</a>
+      <a href="/seller/collect/history" class="btn btn-gold btn-sm">필터 풀기</a>
     </div>
     {% else %}
     <div class="pc-empty-title">아직 수집한 상품이 없어요</div>
@@ -324,7 +331,7 @@
 
 <!-- 일괄 업로드 모달 -->
 <div class="modal fade" id="bulkUploadModal" tabindex="-1" aria-hidden="true">
-  <div class="modal-dialog modal-dialog-centered">
+  <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable">
     <div class="modal-content">
       <div class="modal-header">
         <h5 class="modal-title">선택 상품 일괄 마켓 등록</h5>
@@ -338,31 +345,15 @@
             <button type="button" class="btn btn-sm btn-ghost py-0 px-2" id="bulkSelectAllMarkets"
                     onclick="toggleAllBulkMarkets()">전체 선택</button>
           </div>
-          <div class="d-flex flex-wrap gap-2">
-            {% for m in upload_markets %}
-            {% if m.pending %}
-            {# V(2026-10-03): 스마트스토어 토큰 실측 실패 — 비활성 + 응답 원문 배지(짐작 문구 없음). #}
-            <label class="market-tile border rounded px-3 py-2 d-flex align-items-center gap-2 mb-0 opacity-50" style="cursor:not-allowed"
-                   title="{{ m.pending_note }}">
-              <input class="form-check-input m-0" type="checkbox" disabled>
-              <span class="fw-semibold small">{{ m.label }}</span>
-              <span class="badge text-wrap text-start" data-role="ss-pending-note" style="background:color-mix(in srgb,var(--warn) 16%,transparent);color:var(--warn)"><i class="bi bi-hourglass-split"></i> {{ m.pending_note }}</span>
-            </label>
-            {% else %}
-            <label class="market-tile border rounded px-3 py-2 d-flex align-items-center gap-2 mb-0" for="bm_{{ m.code }}">
-              <input class="form-check-input bulk-market-chk m-0" type="checkbox" id="bm_{{ m.code }}" value="{{ m.code }}">
-              <span class="fw-semibold small">{{ m.label }}</span>
-            </label>
-            {% endif %}
-            {% endfor %}
+          <div class="d-flex flex-wrap gap-2" id="bulkMarketOptions" aria-live="polite">
           </div>
         </div>
         <div class="mb-2">
           <label class="form-label small mb-1" for="bulkMargin">남길 마진율 (%)</label>
-          <input type="number" id="bulkMargin" class="form-control form-control-sm" value="22" min="0" max="90" step="1">
-          <div class="form-text">마켓 수수료·배송비를 <strong>빼고 나서</strong> 실제로 남는 비율이에요. 판매가는 여기에 맞춰 역산합니다.</div>
+          <input type="number" id="bulkMargin" class="form-control form-control-sm" value="{{ default_margin_pct|default('') }}" min="0" max="90" step="1">
+          <div class="form-text">상품에 저장한 마진율을 우선 적용해요. 저장한 값이 없으면 여기서 지정한 비율을 사용해요.</div>
         </div>
-        <!-- v45: 벌크 등록 진행률(청크 단위 실제 진행) -->
+        <!-- v45: 일괄 수집 등록 진행률(청크 단위 실제 진행) -->
         <div id="bulkUploadProgress" class="mt-2 d-none">
           <div class="d-flex justify-content-between small mb-1">
             <span>등록 중…</span><span id="bulkProgressText">0 / 0</span>
@@ -375,6 +366,7 @@
       </div>
       <div class="modal-footer">
         <button type="button" class="btn btn-ghost" data-bs-dismiss="modal">닫기</button>
+        <button type="button" class="btn btn-ghost" id="bulkRetry" hidden>실패한 것만 다시</button>
         <button type="button" class="btn btn-success" id="bulkUploadConfirm" onclick="runBulkUpload()"><i class="bi bi-box-arrow-up-right"></i> 등록 실행</button>
       </div>
     </div>
@@ -412,7 +404,7 @@
         <p class="small text-muted">선택한 <strong id="priceSelCount">0</strong>개 상품에 적용합니다. 둘 중 하나만 입력해도 됩니다.</p>
         <div class="mb-3">
           <label class="form-label small mb-1" for="bulkMarginPct">남길 마진율 (%)</label>
-          <input type="number" id="bulkMarginPct" class="form-control form-control-sm" placeholder="예: 22" min="0" max="90" step="1">
+          <input type="number" id="bulkMarginPct" class="form-control form-control-sm" placeholder="{{ default_margin_pct|default('목표 마진율') }}" min="0" max="90" step="1">
           <div class="form-text">
             마켓 수수료·배송비를 <strong>빼고 나서</strong> 실제로 남는 비율이에요(각 상품에 저장).
             판매가는 마켓마다 수수료가 달라 <strong>마켓별로 다르게</strong> 나옵니다.
@@ -556,6 +548,8 @@
   <div class="kgp-drawer-grip" aria-hidden="true"></div>
   <div class="kgp-drawer-head">
     <span class="kgp-drawer-title" id="kgpDrawerTitle">상품 편집</span>
+    <button type="button" class="btn btn-ghost btn-sm" id="chPrevious" onclick="moveItemDrawer(-1)" disabled>이전 상품</button>
+    <button type="button" class="btn btn-ghost btn-sm" id="chNext" onclick="moveItemDrawer(1)" disabled>다음 상품</button>
     <a id="kgpDrawerOrigin" href="javascript:void(0)" target="_blank" rel="noopener noreferrer" class="btn btn-ghost btn-sm"><span>원본 보기 </span><i class="bi bi-box-arrow-up-right"></i></a>
     <button type="button" class="kgp-drawer-x" onclick="closeItemDrawer()" aria-label="닫기"><i class="bi bi-x-lg"></i></button>
   </div>
@@ -575,10 +569,31 @@
     </div>
   </div>
 </aside>
+<dialog id="chUnsaved" aria-labelledby="chUnsavedTitle">
+  <form method="dialog">
+    <h5 id="chUnsavedTitle">저장하지 않은 변경사항이 있어요.</h5>
+    <div class="d-flex flex-wrap gap-2 mt-3">
+      <button class="btn btn-primary" value="save">저장하고 닫기</button>
+      <button class="btn btn-ghost" value="discard">저장 안 함</button>
+      <button class="btn btn-ghost" value="cancel" autofocus>계속 편집</button>
+    </div>
+  </form>
+</dialog>
 
 <script>
 // v39 C: 편집 드로어 — 목록 클릭을 라우트 이동/새 창에서 인페이지 오버레이로 교체.
-let _kgpDrawerDirty = false;   // iframe에서 저장 발생 시 닫을 때 목록 새로고침
+let _kgpDrawerDirty = false;
+let _drawerClosing = false;
+let _returnToBulk = false;
+function adjacentItem(step) {
+  const rows = Array.from(document.querySelectorAll('#chRows tr[data-item-id]'));
+  const index = rows.findIndex(row => row.dataset.itemId === _kgpDrawerId);
+  return index < 0 ? null : rows[index + step]?.querySelector('.kgp-open-drawer');
+}
+function moveItemDrawer(step) {
+  const link = adjacentItem(step);
+  if (link) closeItemDrawer(link.dataset);
+}
 let _kgpDrawerId = '';         // 현재 드로어 항목(재시도용)
 let _kgpDrawerReady = false;   // iframe이 preview-ready 신호를 보냈는가
 let _kgpDrawerWatch = null;    // 백지 감시 타이머
@@ -598,6 +613,9 @@ function _kgpDrawerLoadFrame(id) {
 }
 function openItemDrawer(id, title, url) {
   _kgpDrawerId = id;
+  _kgpDrawerDirty = false;
+  document.getElementById('chPrevious').disabled = !adjacentItem(-1);
+  document.getElementById('chNext').disabled = !adjacentItem(1);
   document.getElementById('kgpDrawerTitle').textContent = title || '상품 편집';
   const orig = document.getElementById('kgpDrawerOrigin');
   if (url) { orig.href = url; orig.style.display = ''; } else { orig.style.display = 'none'; }
@@ -614,13 +632,49 @@ function showDrawerFail() {     // 렌더 신호가 제때 안 오면 백지 대
   const fail = document.getElementById('kgpDrawerFail');
   if (fail) fail.hidden = false;
 }
-function closeItemDrawer() {
+async function closeItemDrawer(next) {
+  if (!_kgpDrawerId || _drawerClosing) return;
+  const frame = document.getElementById('kgpDrawerFrame');
+  if (!frame) return;
+  const editor = frame.contentWindow;
+  let unsaved = _kgpDrawerDirty;
+  try { if (editor.previewDirty) unsaved = editor.previewDirty(); }
+  catch (_) { /* 차단된 프레임은 마지막 수신 상태를 쓴다. */ }
+  if (unsaved) {
+    const dialog = document.getElementById('chUnsaved');
+    _drawerClosing = true;
+    try {
+      const choice = await new Promise(resolve => {
+        dialog.returnValue = 'cancel';
+        dialog.addEventListener('close', () => resolve(dialog.returnValue), {once: true});
+        dialog.showModal();
+      });
+      if (choice === 'save') {
+        if (!editor.saveEdits || !(await editor.saveEdits())) return;
+        refreshCollectRows([_kgpDrawerId]).catch(() => pcToast('목록을 새로고침해 주세요.', 'warning'));
+      } else if (choice !== 'discard') return;
+    } finally { _drawerClosing = false; }
+  }
+  _kgpDrawerDirty = false;
+  _kgpDrawerId = '';
+  if (next) { openItemDrawer(next.id, next.title, next.url); return; }
+  const rows = document.getElementById('chRows');
+  if (rows && !rows.rows.length && !_returnToBulk) location.reload();
   document.getElementById('kgpDrawer').classList.remove('show');
   document.getElementById('kgpDrawerBackdrop').classList.remove('show');
   document.body.classList.remove('kgp-drawer-open');
+  if (_returnToBulk) {
+    _returnToBulk = false;
+    if (rows && !rows.rows.length) document.getElementById('bulkUploadModal').addEventListener('hidden.bs.modal', () => {
+      if (!_returnToBulk) location.reload();
+    }, {once: true});
+    bootstrap.Modal.getOrCreateInstance(document.getElementById('bulkUploadModal')).show();
+  }
   if (_kgpDrawerWatch) { clearTimeout(_kgpDrawerWatch); _kgpDrawerWatch = null; }
-  if (_kgpDrawerDirty) { _kgpDrawerDirty = false; window.location.reload(); }   // 저장 반영
-  setTimeout(() => { const fr = document.getElementById('kgpDrawerFrame'); if (fr) fr.src = 'about:blank'; }, 300);
+  setTimeout(() => {
+    const fr = document.getElementById('kgpDrawerFrame');
+    if (fr && !_kgpDrawerId) fr.src = 'about:blank';
+  }, 300);
 }
 // 위임 클릭: .kgp-open-drawer (썸네일/제목/편집 버튼)
 // v55 STEP4: 인스턴트 내비 스왑마다 재바인딩되어 중복(→클릭 이중발화) 되던 것을 kgpInitOnce로 1회만 바인딩
@@ -668,17 +722,13 @@ if (_chOnce('hover_warm')) (function () {
 // ESC로 닫기 + iframe 저장 알림 수신(저장 시 목록 새로고침 플래그)
 if (_chOnce('keydown')) document.addEventListener('keydown', function (e) { if (e.key === 'Escape') closeItemDrawer(); });
 if (_chOnce('message')) window.addEventListener('message', function (e) {
-  if (e.data && e.data.kgp === 'preview-saved') _kgpDrawerDirty = true;
-  // Y1: 재수집이 끝나면 드로어 헤더·그 행 제목을 **새 값으로**(닫을 때 목록도 다시 읽는다).
-  if (e.data && e.data.kgp === 'item-updated' && e.origin === location.origin) {
-    _kgpDrawerDirty = true;
-    if (e.data.title) {
-      document.getElementById('kgpDrawerTitle').textContent = e.data.title;
-      document.querySelectorAll('.kgp-open-drawer[data-id="' + CSS.escape(String(e.data.id || '')) + '"]').forEach(function (el) {
-        el.setAttribute('data-title', e.data.title);
-        if (el.tagName === 'A' && !el.querySelector('img')) el.textContent = e.data.title;
-      });
-    }
+  const frame = document.getElementById('kgpDrawerFrame');
+  if (!frame || e.origin !== location.origin || e.source !== frame.contentWindow || !e.data) return;
+  if (e.data.id && String(e.data.id) !== _kgpDrawerId) return;
+  if (e.data.kgp === 'preview-dirty') _kgpDrawerDirty = !!e.data.dirty;
+  if (e.data.kgp === 'preview-saved' || e.data.kgp === 'item-updated') {
+    if (e.data.title) document.getElementById('kgpDrawerTitle').textContent = e.data.title;
+    refreshCollectRows([_kgpDrawerId]).catch(() => pcToast('목록을 새로고침해 주세요.', 'warning'));
   }
   if (e.data && e.data.kgp === 'drawer-close') closeItemDrawer();   // v39 F: 수집 실패 빈 상태 '수집 이력으로'
   if (e.data && e.data.kgp === 'preview-ready') {                    // 렌더 성공 신호 → 백지 감시 해제
@@ -711,9 +761,9 @@ document.getElementById('kgpDrawerFrame').addEventListener('load', function () {
 (function () {
   var body = document.getElementById('chRows');
   if (!body) return;                    // 빈 상태(테이블 없음)면 폴링 불필요
-  var days = parseInt('{{ filters.days|int }}', 10) || 30;
+  var days = {{ filters.poll_days|default(30)|int }};
   var cursor = (body.getAttribute('data-newest') || '').trim();   // 초기 렌더 최신 시각
-  var sort = '{{ filters.sort }}' || 'newest';
+  var bannerOnly = {{ 'true' if filtered or filters.sort != 'action' else 'false' }};
   var pendingCount = 0;                  // 편집 중 감지된 신규 누적(저장 후 반영)
   function editing() {                   // 드로어/모달 열려 있으면 편집 중 → 삽입 보류(배너만)
     if (document.body.classList.contains('kgp-drawer-open')) return true;
@@ -730,9 +780,7 @@ document.getElementById('kgpDrawerFrame').addEventListener('load', function () {
       if (host && anchor && anchor.nextSibling) host.insertBefore(b, anchor.nextSibling);
       else if (host) host.insertBefore(b, host.firstChild);
     }
-    b.innerHTML = '<span><i class="bi bi-arrow-down-circle"></i> 편집 중 새로 수집된 상품 ' + n +
-                  '건 대기 중 — 편집을 마치면 표시돼요.</span>' +
-                  '<button type="button" class="btn btn-sm btn-primary" onclick="window.location.reload()">지금 보기</button>';
+    b.innerHTML = '<span>새 상품 ' + n + '개</span><a class="btn btn-sm btn-ghost" href="/seller/collect/history?sort=newest">지금 보기</a>';
   }
   function insertRows(html, n) {
     // 서버가 렌더한 <tr>들을 파싱해 목록 맨 위에 삽입(기존 행 손대지 않음).
@@ -760,35 +808,30 @@ document.getElementById('kgpDrawerFrame').addEventListener('load', function () {
     if (j.server_max && j.server_max > cursor) cursor = j.server_max;   // 커서 전진
     var n = parseInt(j.count, 10) || 0;
     if (n <= 0 || !j.html) return;
-    if (editing()) { pendingCount += n; showBanner(pendingCount); return; }
+    if (bannerOnly || editing() || pendingCount) { pendingCount += n; showBanner(pendingCount); return; }
     var added = insertRows(j.html, n);
+    if (added) adjustCollectCount(added);
     if (added > 0 && typeof pcToast === 'function') {
       pcToast('새 상품 ' + added + '건 수집됨', 'success');
     }
   }
+  var polling = false;
   function poll() {
-    if (document.hidden || window._kgpDeleting) return;   // 활성 탭만
+    if (polling || document.hidden || window._kgpDeleting) return;   // 활성 탭만
+    polling = true;
     fetch('/seller/collect/history/since?days=' + days + '&after=' + encodeURIComponent(cursor),
           { headers: { 'Accept': 'application/json' }, credentials: 'same-origin' })
       .then(function (r) { return r.ok ? r.json() : null; })
       .then(function (j) { if (j && j.ok) apply(j); })
-      .catch(function () {});             // 네트워크 실패는 조용히(다음 주기 재시도)
+      .catch(function () {}).finally(function () { polling = false; }); // 네트워크 실패는 조용히(다음 주기 재시도)
   }
   var _pollTimer = setInterval(poll, 15000);              // 15초 폴링(브리프 지정)
   function _onVis() { if (!document.hidden) poll(); }      // 탭 복귀 시 즉시 재조회
-  function _onMsg(e) {                                     // 드로어 닫힘 → 대기분 반영 시도
-    if (e && e.data && e.data.kgp === 'drawer-close' && pendingCount && !editing()) {
-      var b = document.getElementById('kgpNewItemsBanner'); if (b) b.remove();
-      pendingCount = 0; poll();
-    }
-  }
   document.addEventListener('visibilitychange', _onVis);
-  window.addEventListener('message', _onMsg);
   // v55 STEP4: closure 의존 → 스왑 이탈 시 리스너/인터벌 정리(누적 방지).
   (window.__kgpTeardown = window.__kgpTeardown || []).push(function () {
     clearInterval(_pollTimer);
     document.removeEventListener('visibilitychange', _onVis);
-    window.removeEventListener('message', _onMsg);
   });
 })();
 
@@ -885,6 +928,12 @@ async function excelApply() {
 }
 function refreshSelCount() {
   const n = selectedItemIds().length;
+  const all = document.getElementById('chkAll');
+  if (all) {
+    const count = document.querySelectorAll('#chRows .row-chk').length;
+    all.checked = n > 0 && n === count;
+    all.indeterminate = n > 0 && n < count;
+  }
   const el = document.getElementById('selCount');
   if (el) el.textContent = n;
   const tb = document.getElementById('chToolbar');           // Y12-A: 골랐을 때만 일괄 버튼
@@ -946,10 +995,54 @@ function _chInitCheckboxes() {
       refreshSelCount();
     });
   }
-  document.querySelectorAll('.row-chk').forEach(c => { if (!c._kgpBound) { c._kgpBound = 1; c.addEventListener('change', refreshSelCount); } });
+  const rows = document.getElementById('chRows');
+  if (rows && !rows._kgpBound) {
+    rows._kgpBound = true;
+    rows.addEventListener('change', e => { if (e.target.matches('.row-chk')) refreshSelCount(); });
+    refreshSelCount();
+  }
 }
 if (document.readyState !== 'loading') _chInitCheckboxes();
 else document.addEventListener('DOMContentLoaded', _chInitCheckboxes);
+function adjustCollectCount(delta) {
+  const meta = document.getElementById('fsInfiniteScroll');
+  if (meta) meta.dispatchEvent(new CustomEvent('rows-changed', {detail: delta}));
+  refreshSelCount();
+}
+
+// 서버가 현재 필터로 다시 그린 행만 교체한다. 필터에서 빠진 행은 선택에서도 뺀다.
+async function refreshCollectRows(ids) {
+  const body = document.getElementById('chRows');
+  if (!body) return;
+  const url = new URL({{ rows_url|default('?fmt=rows')|tojson }}, location.href);
+  for (let i = 0; i < ids.length; i += 50) {
+    const chunk = ids.slice(i, i + 50).map(String);
+    url.searchParams.set('ids', chunk.join(','));
+    const response = await fetch(url, {cache: 'no-store'});
+    if (!response.ok || response.redirected) throw new Error('상품 목록을 다시 불러와 주세요.');
+    const tmp = document.createElement('tbody');
+    tmp.innerHTML = await response.text();
+    const fresh = new Map(Array.from(tmp.rows, row => [row.dataset.itemId, row]));
+    let removed = 0;
+    for (const id of chunk) {
+      const old = body.querySelector('tr[data-item-id="' + CSS.escape(id) + '"]');
+      if (!old) continue;
+      const row = fresh.get(id);
+      if (!row) { old.remove(); removed++; continue; }
+      row.querySelector('.row-chk').checked = old.querySelector('.row-chk').checked;
+      old.replaceWith(row);
+    }
+    adjustCollectCount(-removed);
+  }
+  if (!body.rows.length && !_kgpDrawerId) {
+    const modal = document.getElementById('bulkUploadModal');
+    if (modal.classList.contains('show')) modal.addEventListener('hidden.bs.modal', () => {
+      if (!_returnToBulk) location.reload();
+    }, {once: true});
+    else location.reload();
+  }
+}
+
 function openBulkStatusModal() {
   const ids = selectedItemIds();
   if (!ids.length) { pcToast('상품을 먼저 선택하세요.', 'warning'); return; }
@@ -968,18 +1061,9 @@ async function runBulkStatus(status) {
     if (!ctype.includes('application/json')) { pcToast(kgpFriendlyError('HTTP ' + resp.status), 'error'); return; }
     const data = await resp.json();
     if (!data.ok) { pcToast(data.error || '상태 변경 실패', 'error'); return; }
-    // 상태 배지 갱신
-    const badge = status === 'archived'
-      ? '<span class="badge kgp-badge-quiet"><i class="bi bi-archive"></i> 보관</span>'
-      : '<span class="badge" style="background:color-mix(in srgb,var(--teal) 15%,transparent);color:var(--teal)"><i class="bi bi-check-lg"></i></span>';
-    ids.forEach(id => {
-      const chk = document.querySelector(`.row-chk[value="${id}"]`);
-      const tr = chk && chk.closest('tr');
-      const tds = tr && tr.querySelectorAll('td');
-      if (tds && tds.length >= 7) tds[6].innerHTML = badge;  // 상태 컬럼(7번째)
-    });
+    await refreshCollectRows(ids);
     bootstrap.Modal.getInstance(document.getElementById('bulkStatusModal'))?.hide();
-    pcToast(`${data.updated}개 상품 상태를 변경했습니다.`, 'success');
+    pcToast(`선택한 ${ids.length}개 중 ${data.updated}개 상품의 상태를 변경했어요.`, data.updated === ids.length ? 'success' : 'warning');
   } catch (err) {
     pcToast(kgpFriendlyError(err), 'error');
   }
@@ -1035,17 +1119,9 @@ async function runBulkPrice() {
     if (!ctype.includes('application/json')) { pcToast(kgpFriendlyError('HTTP ' + resp.status), 'error'); return; }
     const data = await resp.json();
     if (!data.ok) { pcToast(data.error || '적용 실패', 'error'); return; }
-    // 변경된 가격을 행에 반영
-    (data.results || []).forEach(r => {
-      if (r.ok && r.price != null) {
-        const chk = document.querySelector(`.row-chk[value="${r.id}"]`);
-        const tr = chk && chk.closest('tr');
-        const priceEl = tr && tr.querySelector('td.small .fw-semibold');
-        if (priceEl) priceEl.textContent = r.price;
-      }
-    });
+    await refreshCollectRows(ids);
     bootstrap.Modal.getInstance(document.getElementById('bulkPriceModal'))?.hide();
-    pcToast(`${data.updated}개 상품에 적용했습니다.`, 'success');
+    pcToast(`선택한 ${ids.length}개 중 ${data.updated}개 상품에 적용했어요.`, data.updated === ids.length ? 'success' : 'warning');
   } catch (err) {
     pcToast(kgpFriendlyError(err), 'error');
   } finally {
@@ -1073,16 +1149,8 @@ async function runBulkClean() {
       } else { pcToast(data.error || '정제 실패', 'error'); }
       return;
     }
-    // 변경된 제목으로 행 갱신
-    (data.results || []).forEach(r => {
-      if (r.changed && r.title != null) {
-        const chk = document.querySelector(`.row-chk[value="${r.id}"]`);
-        const tr = chk && chk.closest('tr');
-        const a = tr && tr.querySelector('td a.fw-semibold');
-        if (a) { a.textContent = r.title; a.title = r.title; }
-      }
-    });
-    pcToast(`${data.updated}개 상품명을 정제했습니다.`, 'success');
+    await refreshCollectRows(ids);
+    pcToast(`${data.updated}개 상품명을 정리했어요.`, data.updated ? 'success' : 'info');
   } catch (err) {
     pcToast(kgpFriendlyError(err), 'error');
   } finally {
@@ -1104,29 +1172,7 @@ async function runBulkTranslate() {
     if (!ctype.includes('application/json')) { pcToast(kgpFriendlyError('HTTP ' + resp.status), 'error'); return; }
     const data = await resp.json();
     if (!data.ok) { pcToast(data.error || '번역 실패', 'error'); return; }
-    // 번역된 제목으로 행 갱신 + v87-W9 item5: 성공 시 '번역 실패'/'원문' 뱃지 즉시 소거(잔존 금지, 리로드 불필요).
-    (data.results || []).forEach(r => {
-      if (r.translated) {
-        const chk = document.querySelector(`.row-chk[value="${r.id}"]`);
-        const tr = chk && chk.closest('tr');
-        if (tr) {
-          if (r.title) { const a = tr.querySelector('td a.fw-semibold'); if (a) { a.textContent = r.title; a.title = r.title; } }
-          // 옛 번역실패·원문 뱃지 제거(성공/실패 공존 박멸). 제목만 성공·상세 실패면 '상세 원문' 표기.
-          tr.querySelectorAll('.kgp-tr-badge').forEach(b => b.remove());
-          if (r.desc_ok === false && r.title_ok) {
-            const cell = tr.querySelector('td a.fw-semibold') && tr.querySelector('td a.fw-semibold').parentElement;
-            if (cell) {
-              const s = document.createElement('span');
-              s.className = 'kgp-tr-badge badge mt-1';
-              s.style.cssText = 'background:color-mix(in srgb,var(--warn) 14%,transparent);color:var(--warn)';
-              s.title = '제목은 번역됨 · 상세는 원문';
-              s.innerHTML = '<i class="bi bi-translate"></i> 상세 원문';
-              cell.appendChild(s);
-            }
-          }
-        }
-      }
-    });
+    await refreshCollectRows(ids);
     // 무료 잔여 갱신
     if (typeof data.free_remaining === 'number') {
       const rem = document.getElementById('translRemain');
@@ -1266,6 +1312,7 @@ async function runBulkDelete() {
       const chk = document.querySelector(`.row-chk[value="${(window.CSS && CSS.escape) ? CSS.escape(id) : id}"]`);
       if (chk) { const tr = chk.closest('tr'); if (tr) tr.remove(); }
     });
+    adjustCollectCount(-goneIds.length);
     if (!data.ok) {
       // 부분 실패: 삭제된 것만 사라지고, 못 지운 건 남아 정직 안내(가짜 성공 0).
       pcToast(data.error || '일부 항목이 삭제되지 않았습니다.', 'error');
@@ -1294,23 +1341,53 @@ function toggleAllBulkMarkets() {
   const btn = document.getElementById('bulkSelectAllMarkets');
   if (btn) btn.textContent = allChecked ? '전체 선택' : '전체 해제';
 }
-function openBulkUploadModal() {
+async function openBulkUploadModal() {
   const ids = selectedItemIds();
   if (!ids.length) { pcToast('상품을 먼저 선택하세요.', 'warning'); return; }
   document.getElementById('modalSelCount').textContent = ids.length;
+  const modal = document.getElementById('bulkUploadModal');
+  const options = document.getElementById('bulkMarketOptions');
+  const toggle = document.getElementById('bulkSelectAllMarkets');
+  const confirm = document.getElementById('bulkUploadConfirm');
+  bootstrap.Modal.getOrCreateInstance(modal).show();
+  if (options.dataset.loading || !document.getElementById('bulkUploadProgress').classList.contains('d-none')) return;
+  options.dataset.loading = '1';
+  options.textContent = '연동된 마켓을 확인하고 있어요.';
+  toggle.textContent = '전체 선택';
+  toggle.disabled = confirm.disabled = true;
   document.getElementById('bulkUploadResult').classList.add('d-none');
-  new bootstrap.Modal(document.getElementById('bulkUploadModal')).show();
+  document.getElementById('bulkRetry').hidden = true;
+  try {
+    const response = await fetch('/seller/collect/history/upload-markets', {cache: 'no-store'});
+    const data = await response.json();
+    if (!response.ok || !data.ok || !data.html) throw new Error();
+    options.innerHTML = data.html;
+    toggle.disabled = confirm.disabled = !options.querySelector('.bulk-market-chk');
+  } catch {
+    options.textContent = '마켓을 확인하지 못했어요. 창을 닫고 다시 열어 주세요.';
+  } finally {
+    delete options.dataset.loading;
+  }
 }
-async function runBulkUpload() {
-  const ids = selectedItemIds();
+function failedMarkets(row) {
+  return (row.lines || []).filter(line => line.state === 'failed' && !line.unknown && line.market)
+    .map(line => line.market);
+}
+async function runBulkUpload(retry, originalMargin) {
+  const ids = retry ? Array.from(retry.keys()) : selectedItemIds();
   const markets = Array.from(document.querySelectorAll('.bulk-market-chk:checked')).map(c => c.value);
-  if (!markets.length) { pcToast('등록할 마켓을 선택하세요.', 'warning'); return; }
-  const margin = parseFloat(document.getElementById('bulkMargin').value) || null;
+  if (!ids.length || (!retry && !markets.length)) { pcToast('상품과 등록할 마켓을 선택하세요.', 'warning'); return; }
+  const input = document.getElementById('bulkMargin');
+  if (!retry && !input.reportValidity()) return;
+  const margin = retry ? originalMargin : (input.value === '' ? null : Number(input.value));
+  const retryBtn = document.getElementById('bulkRetry');
+  retryBtn.hidden = true;
   const btn = document.getElementById('bulkUploadConfirm');
   setButtonLoading(btn, true, '등록 중…');
   const box = document.getElementById('bulkUploadResult');
   // v45: 청크 단위로 나눠 서버 부하·타임아웃 방지 + 실제 진행률 표시. 각 상품은 서버 스로틀 큐 경유.
   const CHUNK = 5;
+  const size = retry ? 1 : CHUNK;  // 재시도는 상품마다 실패한 마켓이 다르다.
   const prog = document.getElementById('bulkUploadProgress');
   const bar = document.getElementById('bulkProgressBar');
   const ptxt = document.getElementById('bulkProgressText');
@@ -1319,30 +1396,30 @@ async function runBulkUpload() {
   let done = 0, succeeded = 0;
   const results = [];
   try {
-    for (let i = 0; i < ids.length; i += CHUNK) {
-      const chunk = ids.slice(i, i + CHUNK);
-      let data = null;
-      try {
-        const resp = await fetch('/seller/collect/bulk-upload', {
-          method: 'POST', headers: {'Content-Type': 'application/json'},
-          body: JSON.stringify({item_ids: chunk, markets: markets, target_margin_pct: margin}),
-        });
-        const ctype = resp.headers.get('content-type') || '';
-        if (ctype.includes('application/json')) data = await resp.json();
-      } catch (e) { /* 청크 실패는 아래서 실패로 집계(정직) */ }
+    for (let i = 0; i < ids.length; i += size) {
+      const chunk = ids.slice(i, i + size);
+      const targets = retry ? retry.get(chunk[0]) : markets;
+      const data = await window.kgpUploadJob({
+        item_ids: chunk, markets: targets, target_margin_pct: margin
+      }, {bulk: true, onTick: job => {
+        const progress = done + (job.items || []).length;
+        bar.style.width = Math.round(progress / ids.length * 100) + '%';
+        ptxt.textContent = `${progress} / ${ids.length}`;
+      }});
       if (data && data.ok && Array.isArray(data.results) && data.results.length === chunk.length) {
         data.results.forEach(r => { results.push(r); if (r.ok) succeeded++; });
       } else {
-        // 이 청크 전체 실패로 정직 집계(가짜 성공 0)
-        chunk.forEach(id => results.push({id: id, ok: false, error: (data && data.error) || '등록 실패'}));
+        // 응답이 끊긴 상품은 전송 여부를 알 수 없어 재시도 대상에서 뺀다.
+        chunk.forEach(id => results.push({id, state: 'unknown', error: data?.error || '마켓에서 등록 여부를 확인해 주세요.'}));
       }
       done += chunk.length;
       const pct = Math.round(done / ids.length * 100);
       bar.style.width = pct + '%';
       ptxt.textContent = `${done} / ${ids.length}`;
     }
-    const labels = {done: '완료', partial: '일부 등록', failed: '실패', waiting: '대기', skipped: '건너뜀'};
-    const counts = {done: 0, partial: 0, failed: 0, waiting: 0, skipped: 0};
+    const labels = {done: '완료', partial: '일부 등록', failed: '실패', waiting: '대기', skipped: '건너뜀', unknown: '확인 필요'};
+    const counts = {done: 0, partial: 0, failed: 0, waiting: 0, skipped: 0, unknown: 0};
+    const failed = new Map();
     const list = document.createElement('ul');
     list.className = 'list-group';
     results.forEach(r => {
@@ -1355,12 +1432,33 @@ async function runBulkUpload() {
       badge.className = 'badge me-2 text-bg-' + tone;
       badge.textContent = labels[state];
       li.append(badge, String(r.title || r.id));
-      if (state === 'partial' || state === 'failed') {
+      for (const line of r.lines || []) {
+        const text = document.createElement('div');
+        text.className = 'small mt-1';
+        text.textContent = [line.market_label || line.market, labels[line.unknown ? 'unknown' : line.state],
+                            kgpMarketMessage(line.message), kgpMarketMessage(line.hint)].filter(Boolean).join(' · ');
+        li.append(text);
+      }
+      if (r.error && !(r.lines || []).length) {
         const note = document.createElement('div');
         note.className = 'small text-muted mt-1';
-        note.textContent = r.error || (r.lines || []).filter(line => line.state !== 'done')
-          .map(line => line.message).filter(Boolean).join(' · ');
-        if (note.textContent) li.append(note);
+        note.textContent = kgpMarketMessage(r.error);
+        li.append(note);
+      }
+      if (state === 'partial' || state === 'failed') {
+        const targets = failedMarkets(r);
+        if (targets.length) failed.set(r.id, targets);
+        const fix = document.createElement('a');
+        fix.href = '/seller/collect/preview/' + encodeURIComponent(r.id);
+        fix.textContent = '고치기';
+        fix.onclick = event => {
+          event.preventDefault();
+          const modal = document.getElementById('bulkUploadModal');
+          _returnToBulk = !_chPhone();
+          modal.addEventListener('hidden.bs.modal', () => _chOpen(r.id, r.title, ''), {once:true});
+          bootstrap.Modal.getInstance(modal).hide();
+        };
+        li.append(fix);
       }
       list.append(li);
     });
@@ -1368,10 +1466,14 @@ async function runBulkUpload() {
     summary.className = 'pc-status pc-status-info small py-2';
     summary.textContent = ['전체 ' + ids.length + '개', ...Object.keys(labels).filter(k => counts[k])
       .map(k => labels[k] + ' ' + counts[k])].join(' · ');
+    retryBtn.hidden = !failed.size;
+    retryBtn.onclick = () => runBulkUpload(failed, margin);
     box.replaceChildren(summary, list);
     box.classList.remove('d-none');
+    box.scrollIntoView({block: 'nearest'});
     prog.classList.add('d-none');
     pcToast(summary.textContent, succeeded === ids.length ? 'success' : 'warning');
+    await refreshCollectRows(ids);
   } catch (err) {
     prog.classList.add('d-none');
     pcToast(kgpFriendlyError(err), 'error');
@@ -1380,13 +1482,11 @@ async function runBulkUpload() {
   }
 }
 </script>
-{% set _fs_base = '?q=' ~ filters.q ~ '&domain=' ~ filters.domain ~ '&source=' ~ filters.source ~ '&status=' ~ filters.status ~ '&group=' ~ filters.group ~ '&sort=' ~ filters.sort ~ '&days=' ~ filters.days ~ '&per_page=' ~ filters.per_page %}
-{% set _fs_switch = '?q=' ~ filters.q ~ '&domain=' ~ filters.domain ~ '&source=' ~ filters.source ~ '&status=' ~ filters.status ~ '&group=' ~ filters.group ~ '&sort=title&days=' ~ filters.days ~ '&per_page=' ~ filters.per_page %}
 <script src="/seller/static/kgp-fastscroll.js"></script>
 <script>
   (function () {
     // 속도: 첫 50건 후 무한스크롤/나이아 점프로 fmt=rows 이어붙임(페이지 이동 없음).
-    var BASE = "/seller/collect/history{{ _fs_base }}";
+    var BASE = {{ rows_url|default('?fmt=rows')|tojson }};
     var tbody = document.getElementById('chRows');
     var meta = document.getElementById('fsInfiniteScroll');
     var total = parseInt(meta && meta.dataset.total || '0', 10) || 0;
@@ -1396,19 +1496,35 @@ async function runBulkUpload() {
     var done = document.getElementById('fsAllLoaded');
     function setDone() { if (spin) spin.classList.add('d-none'); if (done && loaded >= total) done.classList.remove('d-none'); }
 
+    if (meta) meta.addEventListener('rows-changed', function (event) {
+      total = Math.max(0, total + event.detail);
+      loaded = Math.max(0, loaded + event.detail);
+      meta.dataset.total = total;
+      meta.dataset.loaded = loaded;
+      document.querySelector('.ch-list-head .ch-count').textContent = '상품 ' + total;
+      if (done) done.textContent = '전체 ' + total + '건 모두 표시했어요';
+      setDone();
+      if (loaded < total && meta.getBoundingClientRect().top < innerHeight) fetchRows(loaded, false);
+    });
+
     async function fetchRows(offset, replace) {
       if (loading) return 0;
       loading = true; if (spin) spin.classList.remove('d-none');
       try {
-        var r = await fetch(BASE + '&fmt=rows&offset=' + offset, { headers: { 'X-Requested-With': 'fetch' } });
-        var html = await r.text();
-        if (replace) { tbody.innerHTML = html; }
-        else { tbody.insertAdjacentHTML('beforeend', html); }
-        var tmp = document.createElement('tbody'); tmp.innerHTML = html;
-        var n = tmp.querySelectorAll('tr').length;
-        loaded = replace ? (offset + n) : (loaded + n);
+        var r = await fetch(BASE + '&offset=' + offset, { headers: { 'X-Requested-With': 'fetch' }, cache: 'no-store' });
+        if (!r.ok || r.redirected) throw new Error();
+        var tmp = document.createElement('tbody'); tmp.innerHTML = await r.text();
+        var n = tmp.rows.length;
+        if (!n) { loaded = total; return 0; }
+        if (replace) tbody.replaceChildren();
+        for (const row of Array.from(tmp.rows)) {
+          if (!tbody.querySelector('tr[data-item-id="' + CSS.escape(row.dataset.itemId) + '"]')) tbody.append(row);
+        }
+        loaded = offset + n;
+        meta.dataset.loaded = loaded;
+        refreshSelCount();
         return n;
-      } catch (e) { return 0; }
+      } catch (e) { pcToast('상품을 더 불러오지 못했어요. 새로고침해 주세요.', 'warning'); return 0; }
       finally { loading = false; if (spin) spin.classList.add('d-none'); setDone(); }
     }
 
@@ -1424,7 +1540,7 @@ async function runBulkUpload() {
     // Y12-A: 레일은 이름순(제목순)일 때만 — 기본(마지막 동작순)에서는 390px 한 줄 폭을 먹고 쓸 일이 없다.
     if (root && window.KGPFastScroll && {{ 'true' if fastscroll else 'false' }}) window.KGPFastScroll.init(root, {
       enabled: {{ 'true' if fastscroll else 'false' }},
-      switchUrl: "{{ _fs_switch }}",
+      switchUrl: {{ switch_url|default('?sort=title')|tojson }},
       buckets: {{ fs_buckets|tojson if fs_buckets is defined else '{}' }},
       onJump: function (offset) {
         fetchRows(offset, true).then(function () {
@@ -1515,7 +1631,14 @@ async function runBulkUpload() {
     sheet.querySelector('[data-role=ch-sheet-refetch]').hidden = !cur.kind;
     sheet.querySelector('[data-role=ch-sheet-refetch]').disabled = false;
     sheet.querySelector('[data-role=ch-sheet-nosrv]').hidden = !!cur.kind;
-    sheet.querySelector('[data-role=ch-sheet-open]').href = '/seller/m/item/' + encodeURIComponent(cur.id);
+    const link = sheet.querySelector('[data-role=ch-sheet-open]');
+    link.href = _chPhone() ? '/seller/m/item/' + encodeURIComponent(cur.id) : '/seller/collect/preview/' + encodeURIComponent(cur.id);
+    link.onclick = function (event) {
+      if (_chPhone()) return;
+      event.preventDefault();
+      openItemDrawer(cur.id, cur.title, '');
+      close();
+    };
     sheet.querySelector('[data-role=ch-sheet-state]').textContent = '';
     sheet.hidden = false;
   }
