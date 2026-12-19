@@ -3982,6 +3982,25 @@ def _queue_register_report(item_id, result_dict) -> None:
         logger.warning("[등록 뒤 표] 줄 걸기 실패(등록은 그대로): %s", exc)
 
 
+def _registration_receipts(results):
+    """분할 성공 건은 상품번호별 전송 요약만 사용한다. 첫 상품의 가격·사진을 복제하지 않는다."""
+    for result in results:
+        parts = result.get("split_products")
+        market = str(result.get("market") or "").partition(":")[0]
+        if not parts or not result.get("success") or market != "smartstore":
+            yield result
+            continue
+        for i, part in enumerate(parts):
+            if not any(part.get(k) for k in ("product_id", "channel_product_no", "receipt_id")) and i:
+                continue
+            sent = part.get("sent")
+            if not i and not sent and str(part.get("product_id")) == str(result.get("external_product_id")):
+                sent = result.get("sent")
+            yield {**result, "external_product_id": part.get("product_id"),
+                   "external_url": part.get("url"), "channel_product_no": part.get("channel_product_no"),
+                   "receipt_id": part.get("receipt_id"), "split_suffix": part.get("suffix") or "", "sent": sent or {}, "price": {}}
+
+
 def _persist_upload_status(item_id, result_dict) -> None:
     """v44-1: 업로드 결과 중 '성공(success=true)' 마켓을 항목 extra_json.uploaded에 병합 저장.
 
@@ -4007,7 +4026,7 @@ def _persist_upload_status(item_id, result_dict) -> None:
                     if isinstance(u, dict) and u.get("market")]
         now = datetime.now(timezone.utc).isoformat()
         changed = False
-        for r in (result_dict.get("results") or []):
+        for r in _registration_receipts(result_dict.get("results") or []):
             if r.get("success") and r.get("market"):
                 rec = {
                     "market": r["market"],
@@ -4023,13 +4042,30 @@ def _persist_upload_status(item_id, result_dict) -> None:
                     "price": r.get("price") or {},           # M8-8: 이 등록의 판매가 재료(마진·환율·수수료·줄)
                     "sent": r.get("sent") or {},             # Y11-Q: 실제로 나간 몸통 요약(상세 줄·이미지·옵션·카테고리)
                 }
+                if "split_suffix" in r:
+                    rec["split_suffix"] = r["split_suffix"]
+                    if r.get("receipt_id"):
+                        rec["receipt_id"] = r["receipt_id"]
                 # Y7-K(오너 2026-10-10): 같은 마켓이라도 **상품번호가 다르면 쌓는다** — 예전엔 마켓당 1건으로 덮어써
                 #   13742149801이 13741121333 기록을 지웠다(마켓엔 두 상품이 있는데 우리 기록엔 하나). 같은 번호면 갱신.
-                same = next((i for i, u in enumerate(uploaded) if u.get("market") == rec["market"]
-                             and (str(u.get("product_id") or "") == rec["product_id"] or not rec["product_id"]
-                                  or not str(u.get("product_id") or ""))), None)
+                def matches(u):
+                    if u.get("market") != rec["market"]:
+                        return False
+                    if rec.get("receipt_id"):
+                        return u.get("receipt_id") == rec["receipt_id"]
+                    pid = str(u.get("product_id") or "")
+                    if pid and rec["product_id"]:
+                        return pid == rec["product_id"]
+                    if "split_suffix" in rec or "split_suffix" in u:
+                        return bool(rec["channel_product_no"]) and str(u.get("channel_product_no")) == rec["channel_product_no"]
+                    return True
+
+                same = next((i for i, u in enumerate(uploaded) if matches(u)), None)
                 if same is None:
                     uploaded.append(rec)
+                elif "split_suffix" in rec:
+                    uploaded[same] = {**uploaded[same], **{k: v for k, v in rec.items()
+                                                           if v or k in ("price", "sent", "split_suffix")}}
                 else:
                     uploaded[same] = {**uploaded[same], **{k: v for k, v in rec.items() if v}}
                 changed = True
@@ -4040,14 +4076,6 @@ def _persist_upload_status(item_id, result_dict) -> None:
                         _crw.add(str(item_id), rec["market"], rec["product_id"], seller_id=str(item.get("seller_id") or ""))
                     except Exception as _wexc:                                   # noqa: BLE001
                         logger.warning("[쿠팡 승인 지켜보기] 줄 세우기 실패: %s", _wexc)
-                # Y11-P: 네이버 가격대별 분할 등록 — 첫 상품 말고 나머지도 각자 기록(번호가 다르니 쌓인다)
-                for sp in (r.get("split_products") or [])[1:]:
-                    pid = str(sp.get("product_id") or "")
-                    if pid and not any(u.get("market") == rec["market"] and str(u.get("product_id") or "") == pid
-                                       for u in uploaded):
-                        uploaded.append({**rec, "product_id": pid, "external_url": sp.get("url") or "",
-                                         "channel_product_no": str(sp.get("channel_product_no") or ""),
-                                         "split_suffix": sp.get("suffix") or ""})
         if not changed:
             return
         extra["uploaded"] = uploaded

@@ -317,6 +317,61 @@ def test_smartstore_upload_split_only_after_confirm(monkeypatch):
     assert prices == [99000, 50000, 250000]
 
 
+def test_split_receipts_keep_each_sent_price_and_refresh_by_account(monkeypatch):
+    from src.channel_sync import smartstore_uploader as ss
+    from src.seller_console import views, my_listings, collect_history_store, listing_status
+    from src.seller_console.upload_dispatcher import UploadDispatcher, DispatchResult
+
+    first = {"product_id": "11", "channel_product_no": "91", "url": "a",
+             "sent": {"sale_price": 50000, "name": "의자"}}
+    second = {"product_id": "22", "channel_product_no": "92", "url": "b", "suffix": "구성 2",
+              "sent": {"sale_price": 250000, "name": "의자 (구성 2)"}}
+    monkeypatch.setattr(ss, "upload", lambda pd: {**first, "split_products": [first, second]})
+    item = {"extra_json": json.dumps({"uploaded": [
+        {"market": "smartstore:other", "product_id": "22", "sent": {"sale_price": 123}}]})}
+    monkeypatch.setattr(views, "_get_owned_item", lambda _: item)
+    monkeypatch.setattr(views, "_seller_identities", lambda: {"owner"})
+    monkeypatch.setattr(my_listings, "note_failures", lambda *a: None)
+    monkeypatch.setattr(collect_history_store, "update", lambda _, **kw: item.update(kw))
+
+    def save():
+        res = UploadDispatcher()._upload_smartstore({})
+        assert res.success
+        res.market = "smartstore:shop"
+        res.price = {"sell_krw": 99000}
+        views._persist_upload_status("i", DispatchResult("", [res]).to_dict())
+        rows = json.loads(item["extra_json"])["uploaded"]
+        assert len(rows) == 3 and rows[0]["sent"]["sale_price"] == 123
+        assert rows[1]["sent"] == first["sent"]
+        assert rows[2]["channel_product_no"] == "92" and rows[2]["external_url"] == "b"
+        assert rows[2]["split_suffix"] == "구성 2"
+        assert rows[1]["price"] == rows[2]["price"] == {}
+        return rows[2]
+
+    row = save()
+    assert row["sent"] == second["sent"]
+    assert "250,000원" in listing_status._price_line(row)
+    second.pop("sent")
+    assert save()["sent"] == {}
+    second.pop("product_id")
+    second["sent"] = {"sale_price": 260000}
+    refreshed = save()
+    assert refreshed["sent"] == second["sent"] and refreshed["product_id"] == "22"
+
+    # 두 번호가 없는 성공 건은 같은 응답 재저장과 별개의 등록을 구별한다.
+    first.pop("product_id")
+    first.pop("channel_product_no")
+    def anonymous():
+        res = UploadDispatcher()._upload_smartstore({})
+        res.market = "smartstore:shop"
+        return DispatchResult("", [res]).to_dict()
+
+    receipt = anonymous()
+    for data, count in [(receipt, 4), (json.loads(json.dumps(receipt)), 4), (anonymous(), 5)]:
+        views._persist_upload_status("i", data)
+        assert len(json.loads(item["extra_json"])["uploaded"]) == count
+
+
 # ── 2b. AI 축약 ───────────────────────────────────────────────────────────────────────────────
 
 class _R:
