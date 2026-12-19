@@ -246,8 +246,8 @@ def test_the_send_gate_uses_the_table_end_to_end():
     assert "쿠팡 규격" in courier_code_hold("coupang", "CJGLS", "123")
     assert courier_code_hold("coupang", "KOREX", "1234567890")
     assert courier_code_hold("coupang", "NOSUCHCODE", "1234567890")
-    # 다른 마켓은 그대로 — 코드표를 모르는 채로 막는 것도 발명이다.
-    assert courier_code_hold("smartstore", "한진택배", "123") == ""
+    assert "스마트스토어" in courier_code_hold("smartstore", "한진택배", "123")
+    assert courier_code_hold("smartstore", "HANJIN", "123") == ""
 
 
 # ---------------------------------------------------------------------------

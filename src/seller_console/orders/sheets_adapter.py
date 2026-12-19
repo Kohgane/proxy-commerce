@@ -261,7 +261,22 @@ class OrderSheetsAdapter:
         if filters.get("date_from") or filters.get("date_to"):
             # 날짜가 깨진 행을 이번 달 주문으로 보지 않는다.
             rows = [r for r in rows if _parse_dt(r.get("placed_at"))]
-        orders = [self._row_to_order(r) for r in rows if r.get("order_id")]
+        from .accounts import LABELS, saved_account, store_labels
+        stores = {}
+        orders = []
+        for row in rows:
+            if not row.get("order_id"):
+                continue
+            order = self._row_to_order(row)
+            market = order.marketplace
+            if market in LABELS and not row.get("user_id") and (viewer is None or viewer.shared):
+                key = saved_account(row)
+                if isinstance(key, str) and key and order.status != OrderStatus.ACCOUNT_HOLD:
+                    if market not in stores:
+                        stores[market] = store_labels(market)
+                    order.raw["store_name"] = stores[market].get(key, "")
+            if not filters.get("store") or filters["store"] == order.raw.get("store_name"):
+                orders.append(order)
 
         # 필터 적용
         mp_list = as_list(filters.get("marketplace"))
@@ -457,7 +472,7 @@ class OrderSheetsAdapter:
             margin_krw=_parse_dec(row.get("margin_krw")),
             margin_pct=_parse_dec(row.get("margin_pct")),
             last_synced_at=_parse_dt(str(row.get("last_synced_at", ""))),
-            notes=str(row.get("notes", "")),
+            notes=str(row.get("notes") or ""),
             raw={"source_url": row.get("source_url") or ""},
         )
 

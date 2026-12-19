@@ -253,6 +253,13 @@ def _run_full_tick(app, limit: int, pilot_chunk: int, tick_budget: float) -> dic
                     result["taobao_auto_kick"] = bool(_started)
             except Exception as exc:               # noqa: BLE001 — 보강 줄 깨우기 실패가 번역 틱을 막지 않는다
                 logger.warning("타오바오 자동 보강 줄 깨우기 실패(틱은 계속): %s", exc)
+            if os.getenv("ORDER_SYNC_ENABLED") == "1":
+                try:
+                    from src.seller_console.orders.sync_service import order_sync_tick
+                    from src.utils import bg_job as _bg
+                    result["order_sync_kick"] = _bg.start("order-sync", order_sync_tick)[0]
+                except Exception as exc:
+                    logger.warning("주문 동기화 시작 실패: %s", type(exc).__name__)
             if os.getenv("CS_SCHEDULER_ENABLED") == "1":
                 try:
                     from src.cs_bot.scheduler import market_poll_tick

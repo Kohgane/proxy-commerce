@@ -143,6 +143,7 @@ class OrderSyncService:
                 results.update({f"{name} · {label}": info for label, info in result["accounts"].items()})
             else:
                 results[name] = result
+        record_sync(results)
         return results
 
     def sync_one(self, marketplace: str, since: datetime = None) -> dict:
@@ -454,3 +455,55 @@ class OrderSyncService:
                 "returned_exchanged": 0,
                 "source": "error",
             }
+
+
+_SYNC_KEY = "orders:last_sync"
+
+
+def record_sync(results):
+    """계정 식별자나 오류 원문은 남기지 않고, 일부만 끝난 경우를 구분한다."""
+    from datetime import timezone
+    from src.db import image_translate_queue_pg as state
+    try:
+        statuses = [value.get("status") for value in results.values()]
+        if not any(s in ("ok", "partial") for s in statuses):
+            return
+        state.state_set(_SYNC_KEY, {"at": datetime.now(timezone.utc).isoformat(),
+                                    "partial": any(s != "ok" for s in statuses)})
+    except Exception:
+        logger.warning("주문 동기화 시각을 저장하지 못했습니다.")
+
+
+def last_sync_label():
+    from datetime import timezone
+    from src.db import image_translate_queue_pg as state
+    try:
+        info = state.state_get(_SYNC_KEY)
+        if not info.get("at"):
+            return "기록 없음"
+        elapsed = datetime.now(timezone.utc) - datetime.fromisoformat(info["at"])
+        minutes = max(0, int(elapsed.total_seconds() // 60))
+        return f"{minutes}분 전" + (" · 일부만 완료" if info.get("partial") else "")
+    except Exception:
+        return "시각 확인 불가"
+
+
+def order_sync_tick():
+    """기존 워커 틱에서만 실행. 마켓에서는 네 가게의 주문만 읽는다."""
+    import os
+    from src.services import workers
+    if os.getenv("ORDER_SYNC_ENABLED") != "1" or not workers.workers_enabled():
+        return {"ok": False, "skipped": True}
+    if not workers.lease("order-sync", ttl=900):
+        return {"ok": False, "skipped": True}
+    try:
+        service = OrderSyncService(viewer=None)
+        results = {market: service.sync_one(market) for market in ("coupang", "smartstore")}
+        record_sync({(market, label): row for market, result in results.items()
+                     for label, row in (result.get("accounts") or {"": result}).items()})
+        n = sum(r.get("upserted", 0) for r in results.values())
+        ok = all(r.get("status") == "ok" for r in results.values())
+        workers.record_run("order-sync", n, "완료" if ok else "미완료")
+        return {"ok": ok, "upserted": n}
+    finally:
+        workers.release("order-sync")
