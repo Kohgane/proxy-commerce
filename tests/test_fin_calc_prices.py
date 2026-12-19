@@ -54,3 +54,17 @@ def test_invalid_edited_price_is_held_without_retry(monkeypatch, source, market)
         "market_data": {market: {"price_krw": 1, "suggested_price_krw": 999999}},
     }, [market])
     assert result.failed_count == 1
+
+
+def test_margin_defaults_come_from_server(monkeypatch):
+    from src.order_webhook import app
+    from flask import template_rendered
+    monkeypatch.setenv("IMPORT_MARGIN_PCT", "31")
+    contexts = {}
+    def capture(sender, template, context, **extra):
+        contexts[template.name] = context
+    with template_rendered.connected_to(capture, app), app.test_client() as client:
+        assert client.get("/seller/pricing").status_code == 200
+        assert client.get("/seller/collect/history").status_code == 200
+    assert contexts["pricing_console.html"]["default_target_margin"] == 31
+    assert contexts["collect_history.html"]["default_margin_pct"] == 31

@@ -182,7 +182,9 @@ class TestAutoPublish:
         c = _make_candidate()
         result = m.auto_publish(c, channels=["coupang", "smartstore"])
         assert "channels" in result
-        assert result["success_count"] >= 0
+        assert result["success_count"] == result["fail_count"] == 0
+        assert result["dry_run"] and result["published_at"] is None
+        assert all(not r["success"] and not r["listing_id"] for r in result["channels"].values())
         assert "product_id" in result
 
     def test_channels_in_result(self, monkeypatch):
@@ -198,29 +200,23 @@ class TestAutoPublish:
     def test_partial_failure_allowed(self, monkeypatch):
         """부분 실패 시 다른 채널 결과 포함."""
         monkeypatch.setenv("LISTING_AUTO_PUBLISH", "1")
+        monkeypatch.setenv("ADAPTER_DRY_RUN", "0")
         import importlib
         import src.listing.auto_publish as m
         importlib.reload(m)
 
-        # coupang publisher mock
-        class _MockResult:
-            success = True
-            listing_id = "mock-lid"
-            error = None
+        monkeypatch.setattr(m, "_prepare_product_from_candidate", lambda c: _make_product())
+        monkeypatch.setattr(m, "_upload_to_channel",
+                            lambda listing: m.ChannelUploadResult(listing.channel, True, listing_id="real-id"))
+        monkeypatch.setattr("src.price.send_guard", lambda price, market, **kw:
+                            {"ok": market == "coupang", "reason": "손해"})
+        result = m.auto_publish(_make_candidate(), channels=["coupang", "smartstore"])
+        assert result["channels"]["coupang"]["success"]
+        assert result["channels"]["smartstore"]["error"] == "손해"
+        assert result["fail_count"] == result["success_count"] == 1
+        assert len(m.get_listing_history()) == 1
 
-        class _MockPub:
-            def publish(self, data):
-                return _MockResult()
-
-        with pytest.MonkeyPatch.context() as mp:
-            mp.setenv("LISTING_AUTO_PUBLISH", "1")
-            c = _make_candidate()
-            result = m.auto_publish(c, channels=["coupang", "smartstore"])
-            assert "coupang" in result["channels"]
-            assert "smartstore" in result["channels"]
-            assert result["fail_count"] + result["success_count"] == 2
-
-    def test_history_stored(self, monkeypatch):
+    def test_dry_run_not_stored(self, monkeypatch):
         monkeypatch.setenv("LISTING_AUTO_PUBLISH", "0")
         import importlib
         import src.listing.auto_publish as m
@@ -228,7 +224,7 @@ class TestAutoPublish:
         m._listing_history.clear()
         c = _make_candidate()
         m.auto_publish(c, channels=["coupang"])
-        assert len(m._listing_history) == 1
+        assert not m._listing_history
 
     def test_published_at_in_result(self, monkeypatch):
         monkeypatch.setenv("LISTING_AUTO_PUBLISH", "0")
@@ -246,7 +242,6 @@ class TestAutoPublish:
         importlib.reload(m)
         c = _make_candidate()
         result = m.auto_publish(c, channels=["coupang"])
-        # dry-run에서도 success (내부 mock)
         assert result["auto_publish_enabled"] is False
 
 
@@ -270,7 +265,7 @@ class TestListingStats:
         c = _make_candidate()
         m.auto_publish(c, channels=["coupang"])
         stats = m.listing_stats()
-        assert stats["total_listings"] == 1
+        assert stats["total_listings"] == stats["listings_24h"] == 0
 
 
 # ═══════════════════════════════════════════════════════════════════════════════
@@ -353,3 +348,33 @@ class TestUploadToChannelReal:
         result = _upload_to_channel(self._listing("coupang"))
         assert result.success is False
         assert "API 500" in (result.error or "")
+
+
+@pytest.mark.parametrize("enabled,dry_run,success,expected", [
+    (False, False, 1, 409), (True, True, 1, 409), (True, False, 0, 422), (True, False, 1, 200),
+])
+def test_publish_only_marks_confirmed_results(monkeypatch, enabled, dry_run, success, expected):
+    from flask import Flask
+    from unittest.mock import Mock
+    from src.seller_console import views
+    queue = Mock()
+    queue.get.return_value = _make_candidate(status="approved")
+    monkeypatch.setattr(views, "_sourcing_require_admin", lambda: None)
+    monkeypatch.setattr("src.sourcing.pipeline.get_candidate_queue", lambda: queue)
+    monkeypatch.setattr("src.listing.auto_publish.auto_publish", lambda c: dict(
+        auto_publish_enabled=enabled, dry_run=dry_run, success_count=success))
+    with Flask(__name__).test_request_context():
+        response = Flask(__name__).make_response(views.sourcing_candidate_publish("cand1"))
+    assert response.status_code == expected
+    assert response.json["ok"] is (expected == 200)
+    assert queue.mark_listed.call_count == int(expected == 200)
+
+
+def test_adapter_dry_run_prevents_publish_even_when_enabled(monkeypatch):
+    import src.listing.auto_publish as m
+    monkeypatch.setattr(m, "_AUTO_PUBLISH_ENABLED", True)
+    monkeypatch.setenv("ADAPTER_DRY_RUN", "1")
+    monkeypatch.setattr(m, "_upload_to_channel", lambda listing: pytest.fail("실제 등록 시도"))
+    summary = m.auto_publish(_make_candidate(), channels=["coupang"])
+    assert summary["dry_run"] and summary["success_count"] == 0
+    assert summary["channels"]["coupang"]["uploaded_at"] is None

@@ -1,11 +1,11 @@
 {% extends "_base.html" %}
-{% block title %}재고·판매 분석{% endblock %}
+{% block title %}매출 분석{% endblock %}
 {% block content %}
 <!-- v34 디자인 실집행: BI 분석 에디토리얼 격상(대시보드/주문과 동형 — 오버라인+세리프+금 헤어라인, 매출 KPI 세리프 대형) -->
 <div class="d-flex justify-content-between align-items-start mb-2">
   <div>
-    <div class="console-kpi-label mb-1">분석 · BI</div>
-    <h4 class="mb-0 fw-bold"><i class="bi bi-graph-up-arrow"></i> 재고·판매 분석</h4>
+    <div class="console-kpi-label mb-1">판매 현황</div>
+    <h4 class="mb-0 fw-bold"><i class="bi bi-graph-up-arrow"></i> 매출 분석</h4>
   </div>
   {% if bi_available is not defined or bi_available %}
   <a href="/seller/analytics?force_refresh=1" class="btn btn-ghost btn-sm"><i class="bi bi-arrow-clockwise"></i> 새로고침</a>
@@ -13,108 +13,55 @@
 </div>
 <hr class="pc-hairline mt-0 mb-4">
 
-{# Z7: 이 분석은 공유 마켓(관리자·가족) 계정의 주문·재고·CS로 만든다. 그 밖의 계정엔 그 수치를 보여 주지 않고,
-   「0원」도 쓰지 않는다 — 이 계정의 마켓 판매를 우리가 모르는 것이지 0원인 게 아니다. #}
 {% if bi_available is defined and not bi_available %}
-<div class="console-empty-state">
-  <div class="console-empty-icon"><i class="bi bi-graph-up-arrow"></i></div>
-  <div class="fw-semibold mb-1">아직 이 계정의 판매 데이터가 없습니다.</div>
-  <div class="small mb-1"><strong>무엇을:</strong> 매출·인기 상품·재고 분석은 이 화면으로 가져온 주문으로 계산해요.</div>
-  <div class="small mb-1"><strong>왜:</strong> 내 마켓 주문을 가져오는 기능이 준비 중이라 지금은 계산할 주문이 없어요.</div>
-  <div class="small"><strong>어떻게:</strong> 그동안 판매 현황은 각 마켓 판매자 센터에서 확인해 주세요.</div>
-  <div class="console-empty-state-actions">
-    <a href="/seller/orders" class="btn btn-sm btn-ghost">주문 관리 보기</a>
-  </div>
-</div>
+<div class="op-empty"><div>
+  <strong>아직 이 계정의 판매 데이터가 없습니다.</strong>
+  <p>마켓 주문이 연결되기 전까지 각 마켓 판매자 센터에서 매출을 확인해 주세요.</p>
+  <a href="/seller/orders" class="btn btn-ghost">주문 관리 보기</a>
+</div></div>
+{% elif load_failed %}
+<div class="pc-status pc-status-danger" role="alert">주문을 불러오지 못했어요. 잠시 후 새로고침해 주세요.</div>
 {% else %}
-
-<!-- 매출 KPI(세리프 대형 + 토큰 좌악센트) -->
+<p class="text-muted">한국 시간 기준 · 취소, 반품, 환불 요청, 확인 보류 및 날짜가 불분명한 주문은 제외해요.
+{% if data.excluded %}제외 {{ "{:,}".format(data.excluded) }}건{% endif %}</p>
 <div class="row g-3 mb-4">
+  {% for label, key, accent in [('오늘 매출', 'today_krw', 'console-kpi-primary'), ('최근 7일 매출', 'week_krw', 'console-kpi-success'), ('이번 달 매출', 'month_krw', 'console-kpi-warning')] %}
   <div class="col-12 col-md-4">
-    <div class="op-card console-card console-kpi-card console-kpi-primary h-100">
+    <div class="op-card console-card console-kpi-card {{ accent }} h-100">
       <div class="op-card-body">
-        <div class="console-kpi-label mb-1">오늘 매출</div>
-        <div class="console-stat-value">{{ data.sales_summary.today_krw }}<span style="font-size:1.1rem;color:var(--text-muted);font-family:var(--font-ui);">원</span></div>
+        <div class="console-kpi-label mb-1">{{ label }}</div>
+        <div class="console-stat-value">{{ "{:,}".format(data.sales_summary[key]) }}원</div>
       </div>
     </div>
   </div>
-  <div class="col-12 col-md-4">
-    <div class="op-card console-card console-kpi-card console-kpi-success h-100">
-      <div class="op-card-body">
-        <div class="console-kpi-label mb-1">이번주 매출</div>
-        <div class="console-stat-value">{{ data.sales_summary.week_krw }}<span style="font-size:1.1rem;color:var(--text-muted);font-family:var(--font-ui);">원</span></div>
-      </div>
-    </div>
-  </div>
-  <div class="col-12 col-md-4">
-    <div class="op-card console-card console-kpi-card console-kpi-warning h-100">
-      <div class="op-card-body">
-        <div class="console-kpi-label mb-1">이번달 매출</div>
-        <div class="console-stat-value">{{ data.sales_summary.month_krw }}<span style="font-size:1.1rem;color:var(--text-muted);font-family:var(--font-ui);">원</span></div>
-      </div>
-    </div>
-  </div>
+  {% endfor %}
 </div>
-
-<div class="row g-3">
-  <div class="col-12 col-lg-6">
-    <div class="op-card console-card border-0 shadow-sm h-100">
-      <div class="op-card-head"><span class="console-kpi-label"><i class="bi bi-trophy"></i> 베스트셀러 TOP 20</span></div>
-      <div class="op-card-body p-0">
-        <table class="table table-sm mb-0">
-          <thead><tr><th>SKU</th><th>판매량</th><th>매출</th><th></th></tr></thead>
-          <tbody>
-          {% for item in data.top_products %}
-            <tr>
-              <td>{{ item.sku }}</td>
-              <td>{{ item.qty }}</td>
-              <td>{{ item.revenue|int }}원</td>
-              <td><a class="btn btn-ghost btn-sm" href="/seller/inventory/reorder?sku={{ item.sku }}">리오더</a></td>
-            </tr>
-          {% endfor %}
-          {% if not data.top_products %}
-            <tr><td colspan="4" class="text-muted text-center py-4">아직 판매 데이터가 없어요 — 마켓을 연동하면 표시됩니다</td></tr>
-          {% endif %}
-          </tbody>
-        </table>
-      </div>
+<section class="op-card mb-4">
+  <h5 class="op-card-head">마켓별 매출 · 전체 주문 기간</h5>
+  <div class="op-card-body">
+    {% for channel, value in data.sales_summary.channel_share.items() %}
+    <p>{{ market_labels.get(channel, channel) }} <strong>{{ "{:,}".format(value) }}원</strong></p>
+    {% else %}<p class="op-empty">집계할 주문이 없어요. 주문 관리에서 마켓 주문을 확인해 주세요.</p>{% endfor %}
+  </div>
+</section>
+<section class="op-card">
+  <h5 class="op-card-head">상품별 판매 수량 상위 20개 · 전체 주문 기간</h5>
+  <div class="op-card-body">
+    <p>여러 상품을 함께 주문한 경우 수량만 합산하고 해당 상품의 매출과 순이익은 표시하지 않아요. 원가가 없으면 순이익을 비워 둬요.</p>
+    <div class="table-responsive">
+      <table class="table table-cards">
+        <thead><tr><th>마켓</th><th>상품명</th><th>판매 수량</th><th>매출</th><th>예상 순이익</th></tr></thead>
+        <tbody>
+        {% for p in data.top_products %}
+        <tr><td data-label="마켓">{{ market_labels.get(p.channel, p.channel) }}</td><td data-label="상품명" class="text-break">{{ p.title }}{% if p.sku and p.sku != p.title %} · {{ p.sku }}{% endif %}</td>
+          <td data-label="판매 수량">{{ "{:,}".format(p.qty) }}</td>
+          <td data-label="매출">{{ "{:,}원".format(p.revenue) if p.revenue is not none else "—" }}</td>
+          <td data-label="예상 순이익">{{ "{:,}원".format(p.net_krw) if p.net_krw is not none else "—" }}{% if p.estimated %} (수수료 추정){% endif %}</td></tr>
+        {% else %}<tr><td colspan="5">집계할 상품이 없어요.</td></tr>{% endfor %}
+        </tbody>
+      </table>
     </div>
   </div>
-  <div class="col-12 col-lg-6">
-    <div class="op-card console-card border-0 shadow-sm h-100">
-      <div class="op-card-head"><span class="console-kpi-label"><i class="bi bi-box-seam"></i> 재고 알림</span></div>
-      <div class="op-card-body">
-        <div class="d-flex justify-content-between align-items-center mb-2">
-          <span>재고 임박</span>
-          <span class="fw-bold" style="color:var(--danger);">{{ data.inventory_alerts.low_stock|length }}개</span>
-        </div>
-        <div class="d-flex justify-content-between align-items-center mb-3">
-          <span>재고 과잉</span>
-          <span class="fw-bold" style="color:var(--warn);">{{ data.inventory_alerts.over_stock|length }}개</span>
-        </div>
-        <a class="btn btn-ghost btn-sm" href="/seller/marketing/campaigns">할인 캠페인 보기</a>
-      </div>
-    </div>
-  </div>
-</div>
-
-<div class="row g-3 mt-1">
-  <div class="col-12 col-lg-6">
-    <div class="op-card console-card border-0 shadow-sm h-100">
-      <div class="op-card-head"><span class="console-kpi-label"><i class="bi bi-megaphone"></i> 광고 ROI</span></div>
-      <div class="op-card-body">ROAS 임계값: <span class="fw-semibold">{{ data.ad_roi.roas_threshold }}</span></div>
-    </div>
-  </div>
-  <div class="col-12 col-lg-6">
-    <div class="op-card console-card border-0 shadow-sm h-100">
-      <div class="op-card-head"><span class="console-kpi-label"><i class="bi bi-truck"></i> CS·배송 품질</span></div>
-      <div class="op-card-body">
-        <div class="d-flex justify-content-between mb-1"><span>24h 미응답</span><span class="fw-semibold">{{ data.quality.unanswered_24h }}건</span></div>
-        <div class="d-flex justify-content-between mb-1"><span>배송 지연</span><span class="fw-semibold">{{ data.quality.delayed_shipping }}건</span></div>
-        <div class="d-flex justify-content-between"><span>환불률</span><span class="fw-semibold">{{ data.quality.refund_rate }}%</span></div>
-      </div>
-    </div>
-  </div>
-</div>
+</section>
 {% endif %}
 {% endblock %}

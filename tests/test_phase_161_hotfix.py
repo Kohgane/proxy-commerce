@@ -57,7 +57,7 @@ class TestBuildSourcingRecommendations:
         from src.seller_console.views import _build_sourcing_recommendations
 
         context = {
-            "risers": [
+            "rows": [
                 {
                     "keyword": "요가복",
                     "search_volume": 50000,
@@ -76,8 +76,8 @@ class TestBuildSourcingRecommendations:
             queue_candidates=[],
         )
         assert isinstance(result, list)
-        # risers 항목이 추천에 포함돼야 한다
-        assert any(r.get("title") == "요가복" for r in result)
+        # 실제 월 검색량만 사용하고 추세는 노출하지 않는다
+        assert any(r.get("title") == "요가복" and r["reason"] == "월 검색량 50,000회" for r in result)
 
     def test_without_keyword_context(self):
         """keyword_context 없이(기본값 None) 호출해도 예외 없이 빈 리스트를 반환한다."""
@@ -121,7 +121,7 @@ class TestBuildSourcingRecommendations:
         ]
         result = _build_sourcing_recommendations(
             keyword="",
-            keyword_context={"risers": many_risers, "period_label": "일간", "period": "day"},
+            keyword_context={"rows": many_risers, "period_label": "일간", "period": "day"},
         )
         assert len(result) <= 12
 

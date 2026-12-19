@@ -48,14 +48,7 @@
         <span class="input-group-text"><i class="bi bi-search"></i></span>
         <input id="keywordInput" class="form-control" name="keyword" value="{{ keyword }}"
                placeholder="예: 요가 레깅스, 보틀, 강아지 장난감" autocomplete="off">
-        <input type="hidden" name="period" value="{{ period }}">
         <button class="btn btn-cta" type="submit">AI 상품 추천받기</button>
-      </div>
-      <div class="si-periods">
-        {% for key, label in period_options.items() %}
-        <a class="btn btn-sm {{ 'btn-primary' if key == period else 'btn-ghost' }}"
-           href="/seller/sourcing?period={{ key }}{% if keyword %}&keyword={{ keyword|urlencode }}{% endif %}">{{ label }}</a>
-        {% endfor %}
       </div>
     </form>
     <hr class="pc-hairline mt-0 mb-0">
@@ -289,7 +282,7 @@
         <strong>추천 후보</strong>
         {% if keyword_context.rows %}
         <a class="op-tile-sub ms-auto si-adv"
-           href="/seller/keywords?period={{ period }}{% if keyword_context.query_text %}&q={{ keyword_context.query_text|urlencode }}{% endif %}">키워드 상세 분석</a>
+           href="/seller/keywords{% if keyword_context.query_text %}?q={{ keyword_context.query_text|urlencode }}{% endif %}">키워드 상세 분석</a>
         {% endif %}
       </div>
       <div class="op-card-body">
@@ -314,7 +307,7 @@
         {% else %}
         <div class="op-empty">
           <div class="fw-semibold mb-1">아직 보여 드릴 추천이 없어요.</div>
-          <div class="small">왼쪽에 키워드를 넣으면 트렌드·Discovery·후보 큐를 근거로 추천을 만듭니다.</div>
+          <div class="small">왼쪽에 키워드를 넣으면 검색량과 수집 후보를 확인할 수 있어요.</div>
         </div>
         {% endif %}
 
@@ -322,11 +315,11 @@
            추천 카드 안의 각주로 내린다 — 줄 하나 안 버렸고, 카드 한 장이 사라졌다. #}
         {% if keyword_context.rows %}
         <hr class="si-sep">
-        <div class="op-tile-sub mb-2">키워드 스냅샷</div>
+        <div class="op-tile-sub mb-2">키워드 스냅샷 · 월 검색량</div>
         <div class="si-kwsnap">
           {% for row in keyword_context.rows[:5] %}
           <span class="si-kw"><span>{{ row.keyword }}</span>
-            <span class="si-kw-v">{{ "{:,}".format(row.search_volume) }}</span></span>
+            <span class="si-kw-v">{{ "{:,}".format(row.search_volume) if row.search_volume is not none else ("확인 불가" if keyword_context.ads_connected else "아직 연결 안 됨") }}</span></span>
           {% endfor %}
         </div>
         {% endif %}

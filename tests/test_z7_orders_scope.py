@@ -208,10 +208,10 @@ def test_stranger_analytics_shows_empty_state_not_owner_sales(env, monkeypatch):
     body = r.get_data(as_text=True)
     assert r.status_code == 200
     assert called == [], "가입자 요청이 오너 BI를 계산했다"
-    assert "777777" not in body and "아직 이 계정의 판매 데이터가 없습니다" in body
+    assert "777,777원" not in body and "777777" not in body and "아직 이 계정의 판매 데이터가 없습니다" in body
     assert "오늘 매출" not in body, "모르는 매출을 0원으로 그렸다"
     shared = _client("mom-1", "mom@example.com").get("/seller/analytics").get_data(as_text=True)
-    assert "777777" in shared and called == [1]
+    assert "777,777원" in shared and called == [1]
 
 
 # ── 쓰기: 남이 오너 주문을 못 바꾼다(마켓 전송 0) ──────────────────────────────

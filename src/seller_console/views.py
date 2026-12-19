@@ -26,7 +26,6 @@ import os
 import threading
 import re
 import uuid
-import hashlib
 from typing import Any, Dict, Optional
 from difflib import SequenceMatcher
 
@@ -614,20 +613,7 @@ def _get_upload_dispatcher():
         return None
 
 
-_KEYWORD_PERIOD_FACTORS: dict[str, float] = {
-    "realtime": 1 / 720,  # 30일 기준 월간검색량을 시간 단위로 환산
-    "day": 1 / 30,
-    "week": 7 / 30,
-    "month": 1.0,
-    "year": 12.0,
-}
-_KEYWORD_PERIOD_LABELS: dict[str, str] = {
-    "realtime": "실시간",
-    "day": "일",
-    "week": "주",
-    "month": "월",
-    "year": "년",
-}
+_KEYWORD_PERIOD_LABELS = {"month": "월간"}
 
 
 def _scrub_infra(text: str) -> str:
@@ -649,11 +635,6 @@ def _is_admin_user() -> bool:
         return (session.get("user_role") or "").strip().lower() == "admin"
 
 
-def _normalize_keyword_period(raw_period: str | None) -> str:
-    period = (raw_period or "day").strip().lower()
-    return period if period in _KEYWORD_PERIOD_FACTORS else "day"
-
-
 def _parse_keywords(raw: str | None) -> list[str]:
     keywords = []
     for chunk in (raw or "").replace("\n", ",").split(","):
@@ -663,109 +644,15 @@ def _parse_keywords(raw: str | None) -> list[str]:
     return keywords[:10]
 
 
-def _stable_ratio(seed: str) -> float:
-    digest = hashlib.sha256(seed.encode("utf-8")).hexdigest()
-    return int(digest[:8], 16) / 0xFFFFFFFF
-
-
-def _build_trend_series(seed: str, base_value: int) -> list[int]:
-    points = []
-    current = max(base_value, 1)
-    for idx in range(8):
-        ratio = _stable_ratio(f"{seed}:{idx}")
-        drift = (ratio - 0.5) * 0.18
-        current = max(1, int(round(current * (1 + drift))))
-        points.append(current)
-    if points:
-        points[-1] = max(base_value, 1)
-    return points
-
-
-def _scale_volume_for_period(monthly_search: int, period: str) -> int:
-    factor = _KEYWORD_PERIOD_FACTORS.get(period, _KEYWORD_PERIOD_FACTORS["day"])
-    return max(1, int(round(max(monthly_search, 1) * factor)))
-
-
-def _build_keyword_trend_context(query_keywords: list[str], period: str) -> dict[str, Any]:
+def _keyword_context(keywords, *, include_shopping=True):
     from src.ads.keyword_optimizer import get_keyword_metrics, keyword_optimizer_stats
 
-    default_keywords = ["해외직구", "일본직구", "유니클로", "에코백", "플리스 자켓"]
-    keywords = query_keywords or default_keywords
-    period = _normalize_keyword_period(period)
-    metrics = get_keyword_metrics(keywords)
-    stats = keyword_optimizer_stats()
-
-    rows: list[dict[str, Any]] = []
-    for metric in metrics:
-        base_volume = _scale_volume_for_period(metric.monthly_search, period)
-        trend_seed = f"{metric.keyword}:{period}"
-        drift = (_stable_ratio(trend_seed) - 0.5) * 0.32
-        prev_volume = max(1, int(round(base_volume / (1 + drift))))
-        trend_pct = ((base_volume - prev_volume) / prev_volume) * 100 if prev_volume else 0.0
-        product_count = max(1, int(round(base_volume * (1.6 + metric.competition * 1.8))))
-        rows.append(
-            {
-                "keyword": metric.keyword,
-                "search_volume": base_volume,
-                "competition": round(metric.competition, 2),
-                "product_count": product_count,
-                "avg_cpc_krw": int(round(metric.avg_cpc_krw)),
-                "trend_pct": round(trend_pct, 1),
-                "trend_direction": "up" if trend_pct > 0 else ("down" if trend_pct < 0 else "flat"),
-                "series": _build_trend_series(trend_seed, base_volume),
-            }
-        )
-
-    rows.sort(key=lambda x: x["search_volume"], reverse=True)
-    risers = sorted(rows, key=lambda x: x["trend_pct"], reverse=True)[:5]
-    top_keywords = [row["keyword"] for row in rows]
-
-    related_keywords: list[str] = []
-    for kw in top_keywords[:4]:
-        related_keywords.extend(
-            [
-                f"{kw} 추천",
-                f"{kw} 인기",
-                f"{kw} 후기",
-            ]
-        )
-    related_keywords = [kw for kw in related_keywords if kw not in top_keywords][:8]
-
-    long_tail_keywords: list[str] = []
-    for kw in top_keywords[:4]:
-        long_tail_keywords.extend(
-            [
-                f"{kw} 가성비",
-                f"{kw} 직구 방법",
-                f"{kw} 정품 비교",
-            ]
-        )
-    long_tail_keywords = [kw for kw in long_tail_keywords if kw not in top_keywords][:8]
-
-    provider = (stats.get("provider") or "mock").lower()
-    naver_key = (os.getenv("NAVER_SEARCHAD_API_KEY") or "").strip()
-    naver_secret = (
-        os.getenv("NAVER_SEARCHAD_API_SECRET")
-        or os.getenv("NAVER_SEARCHAD_SECRET")
-        or ""
-    ).strip()
-    mock_timeseries_active = (
-        provider == "mock"
-        or provider == "coupang_ads"
-        or (provider == "naver_searchad" and (not naver_key or not naver_secret))
-    )
+    metrics = get_keyword_metrics(keywords, include_shopping=include_shopping)
     return {
-        "period": period,
-        "period_label": _KEYWORD_PERIOD_LABELS.get(period, "일"),
-        "period_options": _KEYWORD_PERIOD_LABELS,
-        "query_keywords": keywords,
         "query_text": ", ".join(keywords),
-        "rows": rows,
-        "risers": risers,
-        "related_keywords": related_keywords,
-        "long_tail_keywords": long_tail_keywords,
-        "provider": provider,
-        "fallback_active": mock_timeseries_active,
+        "rows": [{"keyword": m.keyword, "search_volume": m.monthly_search,
+                  "product_count": m.product_count} for m in metrics],
+        **keyword_optimizer_stats(),
     }
 
 
@@ -830,22 +717,11 @@ def _build_sourcing_analysis(domestic_products: "list[dict[str, Any]]",
     metrics.append({"label": "판매처(쇼핑몰) 수", "value": (f"{len(_malls)}곳" if _malls else None),
                     "note": "검색 결과 기준"})
 
-    # 검색 관심도·경쟁도(네이버 검색광고 실데이터 — 있을 때만)
-    kw_lower = (keyword or "").strip().lower()
-    riser = None
-    for row in ((keyword_context or {}).get("risers") or []):
-        if kw_lower and str(row.get("keyword", "")).strip().lower() == kw_lower:
-            riser = row
-            break
-    if riser is None:
-        risers = (keyword_context or {}).get("risers") or []
-        riser = risers[0] if risers else None
-    metrics.append({"label": "검색 관심도(검색량)",
-                    "value": (f"{riser['search_volume']:,}" if riser and riser.get("search_volume") is not None else None),
+    row = next((r for r in (keyword_context or {}).get("rows", [])
+                if r["keyword"].casefold() == keyword.strip().casefold()), {})
+    volume = row.get("search_volume")
+    metrics.append({"label": "월 검색량", "value": f"{volume:,}" if volume is not None else None,
                     "note": "네이버 검색광고"})
-    metrics.append({"label": "경쟁도",
-                    "value": (f"{riser['competition']:.2f}" if riser and riser.get("competition") is not None else None),
-                    "note": "0=낮음·1=높음"})
 
     # 우리가 계산 못 하는 지표(날조 금지 → 데이터 없음)
     for label in ("해외직구 비율", "리뷰 지수", "실구매 리뷰"):
@@ -867,20 +743,17 @@ def _build_sourcing_recommendations(
     recommendations: list[dict[str, Any]] = []
     keyword_lower = (keyword or "").strip().lower()
 
-    for row in keyword_context.get("risers", [])[:3]:
+    for row in keyword_context.get("rows", [])[:3]:
         kw = row["keyword"]
-        recommendations.append(
-            {
-                "title": kw,
-                "source": "키워드 트렌드",
-                "reason": f"{keyword_context.get('period_label')} 기준 검색량 {row['search_volume']:,} · 추세 {row['trend_pct']:+.1f}%",
-                "margin_hint": f"예상 CPC {row['avg_cpc_krw']:,}원 · 경쟁도 {row['competition']:.2f}",
-                "cta_href": f"/seller/sourcing/watches?keyword={quote_plus(kw)}",
-                "cta_label": "이 키워드로 소싱",
-                "secondary_href": f"/seller/keywords?q={quote_plus(kw)}&period={keyword_context.get('period', 'day')}",
-                "secondary_label": "트렌드 보기",
-            }
-        )
+        volume = row.get("search_volume")
+        if volume is not None:
+            recommendations.append({
+                "title": kw, "source": "네이버 검색광고", "reason": f"월 검색량 {volume:,}회",
+                "margin_hint": "", "cta_href": f"/seller/keywords?q={quote_plus(kw)}",
+                "cta_label": "키워드 분석 보기",
+                "secondary_href": f"/seller/sourcing?keyword={quote_plus(kw)}",
+                "secondary_label": "국내 상품 보기",
+            })
 
     for item in queue_candidates[:5]:
         name = str(getattr(item, "product_name", "") or "")
@@ -1468,16 +1341,11 @@ def analytics_dashboard():
         from src.analytics.bi_engine import BIEngine
 
         data = BIEngine().build_dashboard(force_refresh=force_refresh)
-    except Exception as exc:
-        logger.warning("BI 대시보드 로드 실패: %s", exc)
-        data = {
-            "sales_summary": {"today_krw": 0, "week_krw": 0, "month_krw": 0, "channel_share": {}},
-            "top_products": [],
-            "inventory_alerts": {"low_stock": [], "over_stock": []},
-            "ad_roi": {"channels": [], "roas_threshold": 1.5},
-            "quality": {"unanswered_24h": 0, "delayed_shipping": 0, "refund_rate": 0.0},
-        }
-    return render_template("analytics.html", page="analytics", data=data)
+    except Exception:
+        logger.warning("매출 분석 조회 실패")
+        return render_template("analytics.html", page="analytics", data={}, load_failed=True), 503
+    from .upload_dispatcher import MARKET_LABELS
+    return render_template("analytics.html", page="analytics", data=data, market_labels=MARKET_LABELS)
 
 
 @bp.get("/collect")
@@ -6424,8 +6292,10 @@ def settings_markets():
         _rc, _ra = _rg.allow_candidates(), sorted(_rg.allowlist())
     except Exception:                                            # noqa: BLE001
         _rc, _ra = [], []
-    return render_template("market_settings.html", rows=rows, saved=_mp.get_default(sc), msg=msg,
-                           pick_label=pick["label"] or ("쿠팡" if pick["codes"] else ""), pick_codes=pick["codes"],
+    saved = _mp.get_default(sc)
+    label = "자동 선택" if not saved and pick["codes"] else pick["label"]
+    return render_template("market_settings.html", rows=rows, selected=saved or pick["codes"], msg=msg,
+                           pick_label=label, pick_codes=pick["codes"],
                            pick_names=[names.get(c, c) for c in pick["codes"]], risk_candidates=_rc, risk_allow=_ra)
 
 
@@ -10532,12 +10402,13 @@ def pricing():
         {"id": "kohganemultishop", "label": _woo_label()},
         {"id": "shopify", "label": "Shopify"},
     ]
+    from src.price import target_margin_pct
     return render_template(
         "pricing_console.html",
         page="pricing",
         all_marketplaces=all_marketplaces,
         default_currencies=["KRW", "USD", "JPY", "EUR", "CNY"],
-        default_target_margin=22,
+        default_target_margin=target_margin_pct(),
     )
 
 
@@ -13439,9 +13310,11 @@ def collect_history():
     if fastscroll:
         fs_buckets = _fs_build_buckets([((r.get("title") or ""), (r.get("image_url") or "")) for r in all_rows])
 
+    from src.price import target_margin_pct
     with perf_block("render"):
       return render_template(
         "collect_history.html",
+        default_margin_pct=target_margin_pct(),
         page="collect_history",
         items=items,
         summary=summ,
@@ -14638,9 +14511,8 @@ def keyword_trends():
     if not _check_auth():
         return redirect(url_for("seller_console.index"))
 
-    period = _normalize_keyword_period(request.args.get("period"))
     keywords = _parse_keywords(request.args.get("q"))
-    context = _build_keyword_trend_context(keywords, period)
+    context = _keyword_context(keywords)
     return render_template(
         "keywords.html",
         page="keywords",
@@ -14654,10 +14526,9 @@ def sourcing_hub():
     if not _check_auth():
         return redirect(url_for("seller_console.index"))
 
-    period = _normalize_keyword_period(request.args.get("period"))
     keyword = (request.args.get("keyword") or request.args.get("q") or "").strip()
     keyword_terms = _parse_keywords(keyword)
-    keyword_context = _build_keyword_trend_context(keyword_terms, period)
+    keyword_context = _keyword_context(keyword_terms, include_shopping=False)
 
     discovery_candidates: list[dict[str, Any]] = []
     try:
@@ -14716,8 +14587,7 @@ def sourcing_hub():
         "sourcing.html",
         page="sourcing",
         keyword=keyword,
-        period=period,
-        period_options=_KEYWORD_PERIOD_LABELS,
+
         keyword_context=keyword_context,
         recommendations=recommendations,
         my_sources=registry_sources,
@@ -15490,7 +15360,7 @@ def _sourcing_require_admin():
 
 @bp.get("/sourcing/watches")
 def sourcing_watches():
-    """소싱 Watch 목록 + 등록 페이지 (Phase 143)."""
+    """소싱 검색 조건 목록 + 등록 페이지 (Phase 143)."""
     guard = _sourcing_require_admin()
     if guard is not None:
         return guard
@@ -15498,6 +15368,7 @@ def sourcing_watches():
     from src.sourcing.pipeline import get_watch_store
     store = get_watch_store()
     watches = store.list_all()
+    from markupsafe import escape
 
     def _watch_rows(items):
         rows = ""
@@ -15507,20 +15378,19 @@ def sourcing_watches():
                 if w.active else
                 '<span class="badge bg-secondary">비활성</span>'
             )
-            last_checked = _kst_filter(w.last_checked_at) or "-"
+            last_checked = _kst_filter(w.last_checked_at) or "—"
             rows += (
                 f"<tr>"
                 f"<td><code>{w.watch_id}</code></td>"
-                f"<td>{w.platform}</td>"
-                f"<td>{w.keyword}</td>"
-                f"<td>{w.category or '-'}</td>"
-                f"<td>{w.currency}</td>"
+                f"<td>{escape(w.platform)}</td>"
+                f"<td>{escape(w.keyword)}</td>"
+                f"<td>{escape(w.category or '-')}</td>"
+                f"<td>{escape(w.currency)}</td>"
                 f"<td>{int(w.min_price) if w.min_price else '-'} ~ {int(w.max_price) if w.max_price else '∞'}</td>"
                 f"<td>{active_badge}</td>"
                 f"<td>{last_checked}</td>"
                 f"<td>"
-                f"  <button class='btn btn-sm btn-outline-primary me-1' onclick=\"runWatch('{w.watch_id}')\">▶ 실행</button>"
-                f"  <button class='btn btn-sm btn-outline-danger' onclick=\"deleteWatch('{w.watch_id}')\">🗑</button>"
+                f"  <button class='btn btn-sm btn-outline-danger' onclick=\"deleteWatch('{w.watch_id}')\">삭제</button>"
                 f"</td>"
                 "</tr>"
             )
@@ -15528,11 +15398,12 @@ def sourcing_watches():
 
     from markupsafe import Markup
     body = Markup(
-        "<h4 class='mb-3'>🔎 소싱 Watch 관리 (Phase 143)</h4>"
+        "<h4 class='mb-3'>소싱 검색 조건</h4>"
+        "<p class='op-strip'>상품 검색은 아직 연결 전이에요. 지금은 검색 조건만 저장할 수 있어요.</p>"
         "<div class='row mb-4'>"
         "  <div class='col-md-6'>"
         "    <div class='card'>"
-        "      <div class='card-header fw-bold'>Watch 등록</div>"
+        "      <div class='card-header fw-bold'>검색 조건 저장</div>"
         "      <div class='card-body'>"
         "        <form id='watchForm'>"
         "          <div class='mb-2'>"
@@ -15561,22 +15432,22 @@ def sourcing_watches():
         "              <input type='number' class='form-control form-control-sm' name='max_price' value='0' min='0'>"
         "            </div>"
         "          </div>"
-        "          <button type='submit' class='btn btn-primary btn-sm'>Watch 등록</button>"
+        "          <button type='submit' class='btn btn-primary btn-sm'>검색 조건 저장</button>"
         "        </form>"
         "      </div>"
         "    </div>"
         "  </div>"
         "</div>"
-        f"<h5>등록된 Watch ({len(watches)}개)</h5>"
+        f"<h5>저장한 검색 조건 ({len(watches)}개)</h5>"
         + (
-            "<div class='alert alert-info'>등록된 Watch가 없습니다.</div>"
+            "<div class='alert alert-info'>저장한 검색 조건가 없습니다.</div>"
             if not watches else
             "<div class='table-responsive'>"
             "<table class='table table-hover table-sm'>"
             "<thead><tr><th>ID</th><th>플랫폼</th><th>키워드</th><th>카테고리</th><th>통화</th><th>가격 범위</th><th>상태</th><th>마지막 체크</th><th>액션</th></tr></thead>"
             f"<tbody>{_watch_rows(watches)}</tbody></table></div>"
         )
-        + "<div class='mt-3'><a href='/seller/sourcing/candidates' class='btn btn-outline-success btn-sm'>📋 후보 큐 보기</a></div>"
+        + "<div class='mt-3'><a href='/seller/sourcing/candidates' class='btn btn-outline-success btn-sm'>후보 목록 보기</a></div>"
         + """
 <script>
 function _watchToast(msg, type) {
@@ -15597,16 +15468,9 @@ document.getElementById('watchForm').addEventListener('submit', async function(e
     body.max_price = parseFloat(body.max_price) || 0;
     const r = await fetch('/seller/sourcing/watches', {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify(body)});
     const d = await r.json();
-    if(d.ok) { _watchToast('Watch 등록 완료: ' + d.watch_id, 'success'); setTimeout(() => location.reload(), 1200); }
+    if(d.ok) { _watchToast('검색 조건 저장 완료: ' + d.watch_id, 'success'); setTimeout(() => location.reload(), 1200); }
     else { _watchToast('오류: ' + (d.error || '알 수 없음'), 'danger'); }
 });
-async function runWatch(wid) {
-    if(!confirm('이 Watch를 지금 실행하시겠습니까?')) return;
-    const r = await fetch('/seller/sourcing/watches/' + wid + '/run', {method:'POST'});
-    const d = await r.json();
-    _watchToast('발견: ' + d.discovered + '건 / 큐 적재: ' + d.queued + '건', 'success');
-    setTimeout(() => location.reload(), 1500);
-}
 async function deleteWatch(wid) {
     if(!confirm('Watch를 삭제하시겠습니까?')) return;
     const r = await fetch('/seller/sourcing/watches/' + wid, {method:'DELETE'});
@@ -15629,7 +15493,7 @@ async function deleteWatch(wid) {
 
 @bp.post("/sourcing/watches")
 def sourcing_watches_add():
-    """Watch 등록 API (Phase 143)."""
+    """검색 조건 저장 API (Phase 143)."""
     guard = _sourcing_require_admin()
     if guard is not None:
         return guard
@@ -15638,7 +15502,7 @@ def sourcing_watches_add():
     platform = (data.get("platform") or "").strip()
     keyword = (data.get("keyword") or "").strip()
     if not platform or not keyword:
-        return jsonify({"ok": False, "error": "platform과 keyword는 필수입니다"}), 400
+        return jsonify({"ok": False, "error": "플랫폼과 키워드를 입력해 주세요."}), 400
 
     try:
         from src.sourcing.pipeline import get_watch_store
@@ -15682,10 +15546,12 @@ def sourcing_watches_run(watch_id: str):
     try:
         from src.sourcing.pipeline import run_watch_cycle
         result = run_watch_cycle(watch_id)
+        if not result["connected"]:
+            return jsonify(ok=False, error="상품 검색은 아직 연결 전이에요."), 503
         return jsonify({"ok": True, **result})
     except ValueError as exc:
         logger.debug("sourcing_watches_run ValueError: %s", exc)
-        return jsonify({"ok": False, "error": "watch_id를 찾을 수 없거나 비활성 상태입니다"}), 404
+        return jsonify({"ok": False, "error": "사용할 수 있는 검색 조건을 찾지 못했어요."}), 404
     except Exception as exc:
         logger.warning("sourcing_watches_run 오류: %s", exc)
         return jsonify({"ok": False, "error": "실행 중 오류가 발생했습니다"}), 500
@@ -15703,6 +15569,9 @@ def sourcing_candidates():
     status_filter = request.args.get("status", "pending")
     candidates = queue.list_all(status=status_filter)
     stats = queue.stats()
+    from markupsafe import escape
+    from src.listing.auto_publish import auto_publish_enabled
+    can_publish = auto_publish_enabled()
 
     def _candidate_rows(items):
         rows = ""
@@ -15715,20 +15584,21 @@ def sourcing_candidates():
             rows += (
                 f"<tr>"
                 f"<td><small><code>{c.candidate_id}</code></small></td>"
-                f"<td>{c.platform}</td>"
-                f"<td>{c.product_name[:30]} {new_badge}{disc_badge}</td>"
-                f"<td class='text-end'>¥{c.source_price:,.0f}</td>"
+                f"<td>{escape(c.platform)}</td>"
+                f"<td>{escape(c.product_name[:30])} {new_badge}{disc_badge}</td>"
+                f"<td class='text-end'>{escape(c.currency)} {c.source_price:,.0f}</td>"
                 f"<td class='text-end'>₩{c.estimated_selling_price_krw:,.0f}</td>"
                 f"<td class='text-center {margin_class} fw-bold'>{c.estimated_margin_pct:.1f}%</td>"
                 f"<td><span class='badge bg-{status_color}'>{c.status}</span></td>"
-                f"<td class='small'>{_kst_filter(c.discovered_at)}</td>"
+                f"<td class='small'>{escape(_kst_filter(c.discovered_at))}</td>"
                 f"<td>"
                 + (
-                    f"<button class='btn btn-sm btn-success me-1' onclick=\"approveCandidate('{c.candidate_id}')\">✅ 승인</button>"
-                    f"<button class='btn btn-sm btn-outline-danger' onclick=\"rejectCandidate('{c.candidate_id}')\">❌ 거절</button>"
+                    f"<button class='btn btn-sm btn-success me-1' onclick=\"approveCandidate('{c.candidate_id}')\">승인</button>"
+                    f"<button class='btn btn-sm btn-outline-danger' onclick=\"rejectCandidate('{c.candidate_id}')\">거절</button>"
                     if c.status == "pending" else
-                    f"<button class='btn btn-sm btn-outline-primary' onclick=\"publishCandidate('{c.candidate_id}')\">📤 등록</button>"
-                    if c.status == "approved" else ""
+                    f"<button class='btn btn-sm btn-outline-primary' onclick=\"publishCandidate('{c.candidate_id}')\">등록</button>"
+                    if c.status == "approved" and can_publish else
+                    "자동 등록은 아직 연결 전이에요." if c.status == "approved" else ""
                 )
                 + "</td>"
                 "</tr>"
@@ -15749,17 +15619,17 @@ def sourcing_candidates():
     filter_tabs = Markup(
         "<div class='btn-group mb-3'>"
         + "".join(
-            f"<a href='/seller/sourcing/candidates?status={s}' class='btn btn-sm {'btn-primary' if status_filter == s else 'btn-outline-secondary'}'>{l}</a>"
+            f"<a href='/seller/sourcing/candidates?status={s}' class='btn {'btn-primary' if status_filter == s else 'btn-outline-secondary'}'>{l}</a>"
             for s, l in [("pending", "대기"), ("approved", "승인"), ("rejected", "거절"), ("listed", "등록")]
         )
         + "</div>"
     )
 
     body = Markup(
-        "<h4 class='mb-3'>📋 소싱 후보 큐 (Phase 143)</h4>"
-    ) + stat_html + filter_tabs + Markup(
+        "<h4 class='mb-3'>소싱 후보</h4>"
+    ) + (stat_html if stats.get("total") else "") + filter_tabs + Markup(
         (
-            "<div class='alert alert-info'>해당 상태의 후보가 없습니다.</div>"
+            "<div class='op-strip'>상품 검색은 아직 연결 전이에요. 등록할 상품을 직접 수집해 주세요.</div>"
             if not candidates else
             "<div class='table-responsive'>"
             "<table class='table table-hover table-sm'>"
@@ -15767,9 +15637,9 @@ def sourcing_candidates():
             f"<tbody>{_candidate_rows(candidates)}</tbody></table></div>"
         )
         + "<div class='mt-3 d-flex gap-2'>"
-        + "<a href='/seller/sourcing/watches' class='btn btn-outline-secondary btn-sm'>← Watch 목록</a>"
+        + "<a href='/seller/sourcing/watches' class='btn btn-outline-secondary'>검색 조건 목록</a>"
         + (
-            f"<button class='btn btn-success btn-sm' onclick=\"bulkApprove()\">✅ 전체 승인 ({stats['pending']}건)</button>"
+            f"<button class='btn btn-success btn-sm' onclick=\"bulkApprove()\">전체 승인 ({stats['pending']}건)</button>"
             if stats["pending"] > 0 else ""
         )
         + "</div>"
@@ -15812,13 +15682,14 @@ async function publishCandidate(cid) {
     if(!confirm('이 후보를 자동 등록하시겠습니까?')) return;
     const r = await fetch('/seller/sourcing/candidates/' + cid + '/publish', {method:'POST'});
     const d = await r.json();
-    if(d.ok) { _candidateToast('등록 완료: ' + (d.product_id || cid), 'success'); setTimeout(() => location.reload(), 1200); }
+    if(d.ok) { _candidateToast('등록 성공 ' + d.success_count + '곳, 실패 ' + d.fail_count + '곳', 'success'); setTimeout(() => location.reload(), 1200); }
     else { _candidateToast('등록 실패: ' + (d.error || '알 수 없음'), 'danger'); }
 }
 async function bulkApprove() {
     if(!confirm('모든 대기 후보를 승인하시겠습니까?')) return;
     const r = await fetch('/seller/sourcing/candidates/bulk-approve', {method:'POST'});
     const d = await r.json();
+    if(!d.ok) { _candidateToast(d.error || '승인하지 못했어요.', 'danger'); return; }
     _candidateToast('승인 완료: ' + d.approved_count + '건', 'success');
     setTimeout(() => location.reload(), 1200);
 }
@@ -15916,8 +15787,12 @@ def sourcing_candidate_publish(candidate_id: str):
     try:
         from src.listing.auto_publish import auto_publish
         result = auto_publish(c)
+        if not result.get("auto_publish_enabled") or result.get("dry_run"):
+            return jsonify({**result, "ok": False, "error": "자동 등록은 아직 연결 전이에요."}), 409
+        if not result.get("success_count"):
+            return jsonify({**result, "ok": False, "error": "등록된 마켓이 없어요. 등록 조건을 확인해 주세요."}), 422
         queue.mark_listed(candidate_id)
-        return jsonify({"ok": True, **result})
+        return jsonify({**result, "ok": True})
     except Exception as exc:
         logger.warning("sourcing_candidate_publish 오류: %s", exc)
         return jsonify({"ok": False, "error": "등록 중 오류가 발생했습니다"}), 500
@@ -16400,74 +16275,18 @@ _PERIOD_LABELS = {
 }
 
 
-@bp.get("/keywords")
-def seller_keywords():
-    """키워드/검색어 트렌드 대시보드 (Phase 160).
-
-    기간 토글(실시간/일/주/월/년) + 검색량·경쟁도·추세 + 급상승/연관/롱테일 키워드.
-    """
-    query = (request.args.get("q") or "").strip()
-    period = request.args.get("period", "month")
-    if period not in ("realtime", "day", "week", "month", "year"):
-        period = "month"
-
-    metrics = []
-    related_kws = {"related": [], "expanded": [], "longtail": []}
-    query_terms = [k.strip() for k in query.replace(",", " ").split() if k.strip()]
-    keywords = query_terms or ["해외직구", "일본직구", "유니클로", "에코백"]
-
-    try:
-        from src.ads.keyword_optimizer import get_keyword_trends, get_related_keywords
-
-        metrics = get_keyword_trends(keywords, period)
-        if keywords:
-            related_kws = get_related_keywords(keywords[0]) or related_kws
-    except Exception as exc:
-        logger.warning("키워드 트렌드 조회 실패: %s", exc)
-
-    try:
-        from src.ads.keyword_optimizer import get_rising_keywords
-        rising = get_rising_keywords()
-    except Exception as exc:
-        logger.warning("급상승 키워드 조회 실패: %s", exc)
-        rising = []
-
-    return render_template(
-        "keywords.html",
-        query_text=query,
-        period=period,
-        period_label=_PERIOD_LABELS.get(period, "월별"),
-        period_options=_PERIOD_LABELS,
-        provider=(os.getenv("KEYWORD_OPT_PROVIDER", "mock") or "mock").strip().lower(),
-        fallback_active=(os.getenv("KEYWORD_OPT_PROVIDER", "mock") or "mock").strip().lower() == "mock",
-        rows=[
-            {
-                "keyword": m.get("keyword"),
-                "search_volume": m.get("monthly_search", 0),
-                "competition": m.get("competition", 0),
-                "product_count": m.get("product_count", 0),
-                "avg_cpc_krw": m.get("avg_cpc_krw", 0),
-                "trend_pct": m.get("trend_pct", 0),
-                "series": m.get("series", []),
-            }
-            for m in metrics
-        ],
-        risers=rising,
-        related_keywords=list(dict.fromkeys((related_kws.get("related", []) + related_kws.get("expanded", []))))[:12],
-        long_tail_keywords=related_kws.get("longtail", []),
-    )
-
-
 @bp.post("/keywords/search")
 def seller_keywords_search():
     """키워드 트렌드 검색 API (JSON) — Phase 160."""
-    data = request.get_json(force=True, silent=True) or {}
-    keywords = data.get("keywords") or []
-    period = data.get("period", "month")
+    if not _check_auth():
+        return jsonify(ok=False, error="로그인이 필요해요."), 401
+    data = request.get_json(silent=True) or {}
+    keywords = data.get("keywords", []) if isinstance(data, dict) else []
     if isinstance(keywords, str):
-        keywords = [k.strip() for k in keywords.replace(",", " ").split() if k.strip()]
-    if period not in ("realtime", "day", "week", "month", "year"):
-        period = "month"
+        keywords = _parse_keywords(keywords)
+    if not isinstance(keywords, list) or not all(isinstance(k, str) for k in keywords):
+        return jsonify(ok=False, error="검색어를 확인해 주세요."), 400
+    period = "month"
     try:
         from src.ads.keyword_optimizer import get_keyword_trends
         metrics = get_keyword_trends(keywords, period)
@@ -16490,7 +16309,7 @@ def seller_sourcing_recommend():
     if not keyword:
         return jsonify({"ok": False, "error": "keyword가 필요합니다."}), 400
     try:
-        keyword_context = _build_keyword_trend_context([keyword], "week")
+        keyword_context = _keyword_context([keyword], include_shopping=False)
         recs = _build_sourcing_recommendations(keyword=keyword, keyword_context=keyword_context)
         return jsonify({"ok": True, "recommendations": recs})
     except Exception as exc:

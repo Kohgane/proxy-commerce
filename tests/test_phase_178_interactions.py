@@ -33,7 +33,8 @@ def test_admin_sidebar_contains_core_pages(client):
     with client.session_transaction() as sess:
         sess["user_id"] = "admin-user"
         sess["user_role"] = "admin"
-    resp = client.get("/admin/products")
+    assert client.get("/admin/products").location == "/seller/catalog"
+    resp = client.get("/admin/users")
     html = resp.get_data(as_text=True)
     for path in (
         "/admin/",

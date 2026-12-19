@@ -503,11 +503,11 @@ _ORDERS_SCRIPT = """
     var chips=document.querySelectorAll('.kgp-oc .oc-chip input');
     var on={},any=false;
     chips.forEach(function(c){ if(c.checked){on[c.value]=1;any=true;} });
-    var now=Date.now();
+    var now=Date.now()+9*3600000;
     rows.forEach(function(tr){
       var show=true;
       if(any){ var m=tr.getAttribute('data-market')||''; if(!on[m]) show=false; }
-      if(show && activePreset){ var d=Date.parse((tr.getAttribute('data-date')||'')+'T00:00:00');
+      if(show && activePreset){ var d=Date.parse((tr.getAttribute('data-date')||'')+'T00:00:00Z');
         if(isNaN(d) || (now-d)>activePreset) show=false; }
       tr.style.display=show?'':'none';
     });
@@ -708,13 +708,9 @@ def _load_orders() -> list:
     **아무도 쓰지 않는다**. 그래서 PG에 주문이 있어도 이 화면만 0건이었다(셀러 콘솔은 PG를 읽어 정상).
     소스를 PG로 통일한다. PG 미설정(개발/테스트)일 때만 종전 Sheets 폴백.
     """
-    try:
-        from src.db.pg import pg_enabled
-        if pg_enabled():
-            return _pg_order_rows()
-    except Exception as exc:
-        # 정직: PG를 못 읽으면 조용히 빈 목록으로 위장하지 않고 사유를 남긴 뒤 폴백한다.
-        logger.warning("주문 PG 조회 실패 — Sheets 폴백: %s", exc)
+    from src.db.pg import pg_enabled
+    if pg_enabled():
+        return _pg_order_rows()
     return _load_sheet("ORDERS_WORKSHEET", "orders")
 
 
@@ -796,8 +792,53 @@ def _status_badge(status: str) -> str:
     return '<span class="kgp-badge kgp-badge--%s">%s</span>' % (tone, _esc(status))
 
 
+_KST = datetime.timezone(datetime.timedelta(hours=9))
+
+
 def _now_iso() -> str:
-    return datetime.datetime.now(tz=datetime.timezone.utc).isoformat()
+    return datetime.datetime.now(tz=_KST).isoformat()
+
+
+def _updated_label() -> str:
+    return datetime.datetime.now(tz=_KST).strftime("%Y-%m-%d %H:%M KST")
+
+
+def _fx_fallback(fx):
+    return fx.get("provider") in ("env", "fallback_env")
+
+
+def _fx_notice(fx):
+    return ('<p class="kgp-note">실시간 환율을 불러오지 못해 기본 환율을 표시하고 있어요. '
+            '가격을 정하기 전에 최신 환율을 확인해 주세요.</p>' if _fx_fallback(fx) else "")
+
+
+def _order_totals(orders):
+    from src.seller_console.orders.models import OrderStatus as Status, SYNC_HOLDS
+
+    pending = {Status.NEW, Status.PAID, Status.PREPARING, "pending"}
+    excluded = {Status.CANCELED, Status.RETURNED, Status.REFUND_REQUESTED,
+                "cancelled", "refunded", *SYNC_HOLDS}
+    counts = {"total": len(orders), "pending": 0, "shipped": 0, "completed": 0}
+    from decimal import Decimal, InvalidOperation
+    revenue = Decimal(0)
+    missing = 0
+    for row in orders:
+        status = row.get("status")
+        counts["pending"] += status in pending
+        counts["shipped"] += status == Status.SHIPPED
+        counts["completed"] += status == Status.DELIVERED
+        if status not in excluded:
+            try:
+                value = Decimal(str(row.get("sell_price_krw")))
+                if not value.is_finite() or value < 0:
+                    raise ValueError
+                revenue += value
+            except (InvalidOperation, ValueError):
+                missing += 1
+    if missing:
+        counts["missing_revenue"] = missing
+        return counts, None
+    return counts, float(round(revenue, 2))
 
 
 def _check_enabled():
@@ -817,21 +858,12 @@ def index():
     if disabled:
         return disabled
 
-    orders = _load_orders()
+    try:
+        counts, revenue = _order_totals(_load_orders())
+    except Exception:
+        return _render("대시보드", _empty("주문을 불러오지 못했어요.", "잠시 후 다시 시도해 주세요."), active="index"), 503
     products = _load_collected_products()
     fx = _get_fx_rates()
-
-    total_orders = len(orders)
-    pending = sum(1 for o in orders if str(o.get("status", "")).lower() in ("paid", "pending"))
-    shipped = sum(1 for o in orders if str(o.get("status", "")).lower() == "shipped")
-    completed = sum(1 for o in orders if str(o.get("status", "")).lower() == "completed")
-    try:
-        revenue = sum(
-            float(o.get("sell_price_krw", 0) or 0) for o in orders
-            if str(o.get("status", "")).lower() not in ("cancelled", "refunded")
-        )
-    except (TypeError, ValueError):
-        revenue = 0.0
 
     total_products = len(products)
     # v87-S3: 'Amazon N · Taobao M'은 collect_history에 없는 marketplace 필드를 세어 **항상 0·0**이었다.
@@ -869,21 +901,22 @@ def index():
            '<div class="kgp-kpi-label">전체 주문</div>'
            '<div class="kgp-kpi-value">%s</div>'
            '<div class="kgp-kpi-sub">미처리 %s · 배송 %s · 완료 %s</div></div>'
-           % (_esc("{:,}".format(total_orders)), _esc(pending), _esc(shipped), _esc(completed)))
+           % tuple(format(counts[k], ",") for k in ("total", "pending", "shipped", "completed")))
         + ('<div class="kgp-card kgp-kpi">'
            '<div class="kgp-kpi-label">총 매출 (KRW)</div>'
            '<div class="kgp-kpi-value">%s</div>'
-           '<div class="kgp-kpi-sub">취소·환불 제외</div></div>'
-           % _esc("₩{:,.0f}".format(revenue)))
+           '<div class="kgp-kpi-sub">취소·반품·환불 요청·확인 보류 제외</div></div>'
+           % _esc("₩{:,.0f}".format(revenue) if revenue is not None
+                  else f"금액 확인 필요 {counts['missing_revenue']}건"))
         + ('<div class="kgp-card kgp-kpi">'
            '<div class="kgp-kpi-label">수집 상품</div>'
            '<div class="kgp-kpi-value">%s</div>'
            '<div class="kgp-kpi-sub">소싱처 %s곳 · 번역 완료 %s</div></div>'
            % (_esc("{:,}".format(total_products)), _esc(source_count), _esc(translated_count)))
         + '</div>'
-        + '<h2 class="kgp-h2">환율 현황</h2>' + fx_block
+        + '<h2 class="kgp-h2">환율 현황</h2>' + _fx_notice(fx) + fx_block
         + '<h2 class="kgp-h2">바로 가기</h2><div class="kgp-btnrow">' + quick + '</div>'
-        + '<p class="kgp-meta">업데이트: %s</p>' % _esc(_now_iso())
+        + '<p class="kgp-meta">업데이트: %s</p>' % _esc(_updated_label())
     )
     return _render("대시보드", body, active="index")
 
@@ -895,31 +928,18 @@ def summary_json():
     if disabled:
         return disabled
 
-    orders = _load_orders()
+    try:
+        counts, revenue = _order_totals(_load_orders())
+    except Exception:
+        return jsonify(error="주문을 불러오지 못했어요."), 503
     products = _load_collected_products()
     fx = _get_fx_rates()
 
-    total_orders = len(orders)
-    pending = sum(1 for o in orders if str(o.get("status", "")).lower() in ("paid", "pending"))
-    shipped = sum(1 for o in orders if str(o.get("status", "")).lower() == "shipped")
-    completed = sum(1 for o in orders if str(o.get("status", "")).lower() == "completed")
-    try:
-        revenue = sum(
-            float(o.get("sell_price_krw", 0) or 0) for o in orders
-            if str(o.get("status", "")).lower() not in ("cancelled", "refunded")
-        )
-    except (TypeError, ValueError):
-        revenue = 0.0
-
     return jsonify({
         "timestamp": _now_iso(),
-        "orders": {
-            "total": total_orders,
-            "pending": pending,
-            "shipped": shipped,
-            "completed": completed,
-        },
-        "revenue_krw": round(revenue, 2),
+        "orders": counts,
+        "revenue_krw": revenue,
+        "fx_fallback": _fx_fallback(fx),
         "products": {
             "total": len(products),
             # v87-S3: amazon/taobao 고정 집계는 collect_history에 없는 marketplace 필드를 세어
@@ -1105,7 +1125,10 @@ def orders():
     from collections import Counter
 
     status_filter = request.args.get("status", "").lower()
-    all_orders = _load_orders()
+    try:
+        all_orders = _load_orders()
+    except Exception:
+        return _render("주문", _empty("주문을 불러오지 못했어요.", "잠시 후 다시 시도해 주세요."), active="orders"), 503
     view_orders = [
         o for o in all_orders
         if not status_filter or str(o.get("status", "")).lower() == status_filter
@@ -1123,15 +1146,18 @@ def orders():
             v = "" if v is None else str(v)
             return _html.escape(v) if v else "—"
 
-    def _fmt_dt(v):
+    def _fmt_dt(v, pattern="%m-%d %H:%M"):
         s = str(v or "")
         try:
             d = datetime.datetime.fromisoformat(s.replace("Z", "+00:00"))
-            return d.strftime("%m-%d %H:%M")
+            if d.tzinfo is None:
+                d = d.replace(tzinfo=datetime.timezone.utc)
+            return d.astimezone(_KST).strftime(pattern)
         except Exception:
             return (s[:16].replace("T", " ")) or "—"
 
     _STATUS_KO = {
+        "new": "신규", "preparing": "배송준비중", "delivered": "배송완료", "refund_requested": "환불 요청",
         "paid": "결제완료", "pending": "배송준비중", "processing": "배송준비중",
         "in_progress": "배송준비중", "shipped": "배송중", "completed": "배송완료",
         "cancelled": "취소", "canceled": "취소", "returned": "반품",
@@ -1155,11 +1181,11 @@ def orders():
         label = _status_ko(status)
         if s == "paid":
             tone = "paid"
-        elif s in ("pending", "processing", "in_progress"):
+        elif s in ("new", "preparing", "pending", "processing", "in_progress"):
             tone = "prep"
         elif s == "shipped":
             tone = "ship"
-        elif s == "completed":
+        elif s in ("delivered", "completed"):
             tone = "done"
         else:
             tone = "cancel"
@@ -1174,9 +1200,9 @@ def orders():
         href = ("?status=%s" % val) if val else "?"
         return '<a class="oc-tab%s" href="%s">%s%s%s</a>' % (active, href, _html.escape(lbl), cnt, newb)
 
-    flow = [("", "전체"), ("paid", "결제완료"), ("pending", "배송준비중"),
-            ("shipped", "배송중"), ("completed", "배송완료")]
-    post = [("cancelled", "취소"), ("returned", "반품"), ("exchanged", "교환")]
+    flow = [("", "전체"), ("new", "신규"), ("paid", "결제완료"), ("preparing", "배송준비중"),
+            ("shipped", "배송중"), ("delivered", "배송완료")]
+    post = [("canceled", "취소"), ("returned", "반품"), ("exchanged", "교환"), ("refund_requested", "환불 요청")]
     tabs_html = "".join(_tab(v, l, is_new=(v == "paid")) for v, l in flow)
     post_html = "".join(_tab(v, l) for v, l in post)
 
@@ -1244,7 +1270,7 @@ def orders():
         links_cell = _lnk(src_url, "수집처", "◈") + _lnk(mkt_url, "판매마켓", "▤") + _lnk(det_url, "상세페이지", "↗")
         rows += (
             '<tr data-market="%s" data-date="%s" data-order="%s">' % (
-                _html.escape(market), _html.escape(order_dt[:10]), dj)
+                _html.escape(market), _html.escape(_fmt_dt(order_dt, "%Y-%m-%d")), dj)
             + '<td>%s</td>' % _order_chip(status)
             + '<td class="oc-dt">%s</td>' % _html.escape(_fmt_dt(order_dt))
             + '<td>%s</td>' % _html.escape(market)
@@ -1261,7 +1287,7 @@ def orders():
     if not rows:
         rows = '<tr><td colspan="8" class="oc-empty">해당 조건의 주문이 없어요. 필터를 바꿔보세요.</td></tr>'
 
-    now_hm = datetime.datetime.now().strftime("%H:%M:%S")
+    now_hm = datetime.datetime.now(_KST).strftime("%H:%M:%S KST")
     body = (
         _ORDERS_STYLE
         + '<div class="kgp-oc">'
@@ -1455,6 +1481,7 @@ def fx_view():
         return jsonify({
             "timestamp": _now_iso(),
             "rates": {pair: rate for pair, rate in fx_pairs},
+            "fx_fallback": _fx_fallback(fx),
         })
 
     # v87-S4 마진 계산기 — 계산은 **서버의 compute_sell_price 하나**만 쓴다.
@@ -1511,8 +1538,9 @@ def fx_view():
         + '<noscript><p class="kgp-note" style="border-left-color:var(--red)">'
         '이 계산기는 브라우저에서 동작합니다. 자바스크립트를 켜 주세요.</p></noscript>'
         + _fx_calc_script(rates_json)
+        + _fx_notice(fx)
         + _policy_section()
-        + '<p class="kgp-meta">업데이트: %s</p>' % _esc(_now_iso())
+        + '<p class="kgp-meta">업데이트: %s</p>' % _esc(_updated_label())
     )
     return _render("환율·마진 계산기", body, active="fx")
 

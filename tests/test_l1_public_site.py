@@ -113,13 +113,16 @@ def test_effective_date_and_version_env(client, monkeypatch):
     assert "v1.1" in t and "2026-11-01" in t
 
 
-def test_pricing_beta_and_env(client, monkeypatch):
+def test_pricing_uses_enforced_limits(client, monkeypatch):
+    from src.seller_console.billing_store import PLANS
     monkeypatch.setenv("PLAN_FREE_MONTHLY_ITEMS", "250")
-    _c, h = _h(client, "/pricing")
-    assert "지금은 전 기능 무료(베타)입니다." in h and 'data-role="free-items">250건' in h
-    assert 'data-role="pro-price">준비 중' in h and "결제하기" not in h and "toss" not in h.lower()
-    monkeypatch.delenv("PLAN_FREE_MONTHLY_ITEMS", raising=False)
-    assert 'data-role="free-items">100건' in _h(client, "/pricing")[1]
+    h = _h(client, "/pricing")[1]
+    assert 'data-role="free-items">30건' in h and '250건' not in h
+    assert 'data-role="pro-price">49,000원' in h and "19,000원" in h
+    assert "20회" in h and "10회" in h and "무제한" in h
+    assert "결제하기" not in h and "toss" not in h.lower()
+    monkeypatch.setitem(PLANS["free"]["limits"], "collect", 1234)
+    assert 'data-role="free-items">1,234건' in _h(client, "/pricing")[1]
 
 
 def test_contact_email_and_telegram(client, monkeypatch):

@@ -349,15 +349,15 @@ class TestDiscoverCandidates:
         w = store.add(platform="rakuten", keyword="テスト")
         candidates = discover_candidates(w.watch_id)
         assert isinstance(candidates, list)
-        assert len(candidates) > 0
+        assert candidates == []
 
-    def test_discover_sets_watch_checked(self, fresh_pipeline):
+    def test_unconnected_does_not_claim_checked(self, fresh_pipeline):
         store, queue = fresh_pipeline
         from src.sourcing.pipeline import discover_candidates
         w = store.add(platform="rakuten", keyword="テスト")
         assert w.last_checked_at is None
         discover_candidates(w.watch_id)
-        assert store.get(w.watch_id).last_checked_at is not None
+        assert store.get(w.watch_id).last_checked_at is None
 
     def test_discover_unknown_watch_raises(self, fresh_pipeline):
         from src.sourcing.pipeline import discover_candidates
@@ -377,18 +377,15 @@ class TestDiscoverCandidates:
         from src.sourcing.pipeline import discover_candidates
         w = store.add(platform="rakuten", keyword="テスト")
         candidates = discover_candidates(w.watch_id)
-        c = candidates[0]
-        assert c.platform == "rakuten"
-        assert c.watch_id == w.watch_id
-        assert c.source_price > 0
-        assert c.estimated_selling_price_krw > 0
+        assert not candidates
+        assert queue.list_all() == []
 
     def test_discover_amazon_jp(self, fresh_pipeline):
         store, queue = fresh_pipeline
         from src.sourcing.pipeline import discover_candidates
         w = store.add(platform="amazon_jp", keyword="テスト")
         candidates = discover_candidates(w.watch_id)
-        assert all(c.platform == "amazon_jp" for c in candidates)
+        assert candidates == []
 
 
 # ═══════════════════════════════════════════════════════════════════════════════
@@ -450,6 +447,7 @@ class TestRunWatchCycle:
         store, queue = fresh_pipeline
         w = store.add(platform="rakuten", keyword="テスト")
         result = run_watch_cycle(w.watch_id)
+        assert result["connected"] is False
         assert result["watch_id"] == w.watch_id
         assert "discovered" in result
         assert "queued" in result
@@ -481,3 +479,20 @@ class TestPipelineStats:
         store.add(platform="rakuten", keyword="test2")
         stats = pipeline_stats()
         assert stats["active_watches"] == 2
+
+
+def test_unconnected_sourcing_and_campaign_pages(fresh_pipeline, monkeypatch):
+    from src.order_webhook import app
+    from src.seller_console import views
+    monkeypatch.setattr(views, "_sourcing_require_admin", lambda: None)
+    watch = fresh_pipeline[0].add(platform="rakuten", keyword="가방")
+    with app.test_client() as client:
+        campaigns = client.get("/seller/ads/campaigns")
+        assert campaigns.status_code == 302 and campaigns.location == "/seller/analytics"
+        for path in ("sourcing/watches", "sourcing/candidates"):
+            html = client.get("/seller/" + path).get_data(as_text=True)
+            assert "아직 연결 전이에요" in html and "SKU-001" not in html
+            assert "평균 마진" not in html and "추천 갱신" not in html
+        for path, status in ((f"sourcing/watches/{watch.watch_id}/run", 503), ("ads/recommend", 410)):
+            response = client.post("/seller/" + path)
+            assert response.status_code == status and not response.json["ok"]

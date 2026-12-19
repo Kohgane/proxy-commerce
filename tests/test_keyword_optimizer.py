@@ -4,44 +4,63 @@ from __future__ import annotations
 import pytest
 
 
-class TestGetKeywordMetrics:
-    def test_returns_metrics_list(self):
-        from src.ads.keyword_optimizer import get_keyword_metrics
-        result = get_keyword_metrics(["유니클로", "나이키"])
-        assert len(result) == 2
+@pytest.fixture(autouse=True)
+def offline(monkeypatch):
+    monkeypatch.setenv("ADAPTER_DRY_RUN", "1")
 
-    def test_unknown_keyword_has_defaults(self):
-        from src.ads.keyword_optimizer import get_keyword_metrics
-        result = get_keyword_metrics(["알수없는키워드XYZ"])
-        assert len(result) == 1
-        m = result[0]
-        assert m.avg_cpc_krw > 0
-        assert 0 <= m.competition <= 1
 
-    def test_known_keyword_matches_db(self):
-        from src.ads.keyword_optimizer import get_keyword_metrics
-        result = get_keyword_metrics(["유니클로"])
-        m = result[0]
-        assert m.monthly_search == 85000
-        assert m.avg_cpc_krw == 320
+@pytest.fixture
+def connected(monkeypatch):
+    from src.ads import keyword_optimizer as kw
+    monkeypatch.setenv("ADAPTER_DRY_RUN", "0")
+    monkeypatch.setattr(kw, "_credentials", lambda: ("test", "test", "test"))
+    monkeypatch.setattr(kw.naver_shopping, "is_configured", lambda: True)
+    monkeypatch.setattr(kw.naver_shopping, "search_domestic", lambda term, limit: {"total": 4321})
+    return kw
 
-    def test_to_dict_fields(self):
-        from src.ads.keyword_optimizer import get_keyword_metrics
-        result = get_keyword_metrics(["나이키"])
-        d = result[0].to_dict()
-        assert "keyword" in d
-        assert "monthly_search" in d
-        assert "avg_cpc_krw" in d
-        assert "roas" in d
-        assert "match_score" in d
 
-    def test_naver_provider_without_keys_falls_back_to_mock(self, monkeypatch):
-        from src.ads.keyword_optimizer import get_keyword_metrics
-        monkeypatch.setenv("KEYWORD_OPT_PROVIDER", "naver_searchad")
-        monkeypatch.delenv("NAVER_SEARCHAD_API_KEY", raising=False)
-        monkeypatch.delenv("NAVER_SEARCHAD_API_SECRET", raising=False)
-        result = get_keyword_metrics(["유니클로"])
-        assert result[0].monthly_search >= 1
+@pytest.mark.parametrize("term", ["에코백", "유니클로", "처음 보는 단어"])
+def test_no_synthetic_metrics(term):
+    from src.ads.keyword_optimizer import get_keyword_metrics, recommend_bids
+    result = get_keyword_metrics([term])
+    metric, = result
+    assert metric.keyword == term
+    assert metric.monthly_search is metric.product_count is None
+    assert metric.competition is metric.avg_cpc_krw is None
+    assert recommend_bids(result) == []
+    assert metric.to_dict()["monthly_search"] is None
+
+
+def test_exact_keyword_only_and_independent_shopping_totals(connected, monkeypatch):
+    import base64
+    import io
+    import json
+    def response(req, timeout):
+        assert len(base64.b64decode(req.get_header("X-signature"))) == 32
+        return io.BytesIO(json.dumps({"keywordList": [
+            dict(relKeyword="다른키워드", monthlyPcQcCnt=9999, monthlyMobileQcCnt=20000),
+            dict(relKeyword="에코백", monthlyPcQcCnt=1000, monthlyMobileQcCnt=234),
+            dict(relKeyword="나이키", monthlyPcQcCnt="< 10", monthlyMobileQcCnt=25),
+            dict(relKeyword="가방", monthlyPcQcCnt=0, monthlyMobileQcCnt=0),
+        ]}).encode())
+    monkeypatch.setattr(connected.urllib.request, "urlopen", response)
+    metrics = connected.get_keyword_metrics(["에코 백", "나이키", "가방", "신발"])
+    assert [m.monthly_search for m in metrics] == [1234, None, 0, None]
+    assert all(m.product_count == 4321 and m.avg_cpc_krw is None for m in metrics)
+
+
+def test_ads_failure_never_masks_shopping_total(connected, monkeypatch):
+    def fail(*args, **kwargs):
+        raise TimeoutError()
+    monkeypatch.setattr(connected.urllib.request, "urlopen", fail)
+    m, = connected.get_keyword_metrics(["신발"])
+    assert m.monthly_search is None and m.product_count == 4321
+
+
+def test_missing_customer_does_not_call_ads(connected, monkeypatch):
+    monkeypatch.setattr(connected, "_credentials", lambda: ("test", "test", ""))
+    monkeypatch.setattr(connected.urllib.request, "urlopen", lambda *a, **kw: pytest.fail("unexpected call"))
+    assert connected.get_keyword_metrics(["신발"])[0].monthly_search is None
 
 
 class TestMatchKeywordsToProduct:
@@ -61,9 +80,10 @@ class TestMatchKeywordsToProduct:
 
 class TestRecommendBids:
     def test_recommended_bid_within_bounds(self):
-        from src.ads.keyword_optimizer import get_keyword_metrics, recommend_bids
-        metrics = get_keyword_metrics(["유니클로", "나이키"])
+        from src.ads.keyword_optimizer import KeywordMetrics, recommend_bids
+        metrics = [KeywordMetrics("상품", avg_cpc_krw=250, clicks=100, conversions=4)]
         bids = recommend_bids(metrics, target_cpa_krw=5000)
+        assert len(bids) == 1
         for b in bids:
             avg_cpc = b["avg_cpc_krw"]
             rec_bid = b["recommended_bid_krw"]
@@ -72,8 +92,8 @@ class TestRecommendBids:
             assert rec_bid <= avg_cpc * 1.3 + 1, f"입찰가 {rec_bid} > avg_cpc*1.3 {avg_cpc*1.3}"
 
     def test_returns_list_of_dicts(self):
-        from src.ads.keyword_optimizer import get_keyword_metrics, recommend_bids
-        metrics = get_keyword_metrics(["에코백"])
+        from src.ads.keyword_optimizer import KeywordMetrics, recommend_bids
+        metrics = [KeywordMetrics("에코백", avg_cpc_krw=250, clicks=100, conversions=4)]
         bids = recommend_bids(metrics)
         assert len(bids) == 1
         assert "keyword" in bids[0]
@@ -119,5 +139,14 @@ class TestKeywordOptimizerStats:
         assert isinstance(s, dict)
         assert "provider" in s
         assert "target_roas" in s
-        assert "db_keywords" in s
-        assert s["db_keywords"] > 0
+        assert not s["shopping_connected"] and not s["ads_connected"]
+        assert s["provider"] is None
+
+
+def test_shopping_failure_does_not_mask_search_volume(connected, monkeypatch):
+    def fail(*args, **kwargs):
+        raise TimeoutError()
+    monkeypatch.setattr(connected.naver_shopping, "search_domestic", fail)
+    monkeypatch.setattr(connected, "_monthly_counts", lambda words: {"신발": 20})
+    metric, = connected.get_keyword_metrics(["신발"])
+    assert metric.monthly_search == 20 and metric.product_count is None

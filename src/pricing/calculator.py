@@ -133,7 +133,6 @@ def calculate_listing_price(
     payment_fee_pct = float(_fe["card_pct"]) / 100.0
     vat_pct = float(pol["customs"]["vat_pct"]) / 100.0
     competitor_discount = _env_float("PRICING_COMPETITOR_DISCOUNT", 0.97)
-    min_margin_guard_pct = float(_mg["min_margin_guard_pct"])
     actual_discount = _env_float("PRICING_ACTUAL_DISCOUNT", 0.97)
 
     rate = verified_rate_krw if verified_rate_krw is not None else _to_krw_rate(source_currency)
@@ -163,7 +162,23 @@ def calculate_listing_price(
     actual_market_median = median(actual_prices) if actual_prices else None
     actual_market_max = max(actual_prices) if actual_prices else None
 
-    minimum_margin_price = total_landed * (1.0 + min_margin_guard_pct / 100.0)
+    # 등록과 동일한 공제율·국내 배송비·최소 실수령 마진을 적용한다.
+    from src.price import commission_pct, send_guard
+    from src.pricing.policy import registration_terms
+
+    measured, _ = commission_pct(market)
+    if measured is None and actual_market_median:
+        raise ValueError("실측 시장가를 적용하려면 판매 수수료를 먼저 확인해 주세요.")
+    # 미연결 마켓의 비용 비교는 정책 수수료로만 계산한다. 전송은 listing_guard가 별도로 차단한다.
+    fee, least = registration_terms(
+        {**pol, "margin": {**_mg, "ad_budget_pct": ad_budget_pct}},
+        market, max(float(measured or 0), _policy_market_fee(pol, market)),
+    )
+    terms = dict(landed_krw=total_landed, min_margin_pct=least, commission=fee)
+    guard = send_guard(calculated_price, market, **terms)
+    minimum_margin_price = guard["floor_krw"]
+    if not minimum_margin_price:
+        raise ValueError(guard["reason"])
     suggested = calculated_price
     decision_source = "calculated"
     decision_detail = "원가+비용+목표마진 계산값"
@@ -180,9 +195,14 @@ def calculate_listing_price(
             decision_source = "competitor_distribution"
             decision_detail = "경쟁사 최저가 기반 할인 적용"
 
-    net_revenue = suggested * (1.0 - deduction)
-    margin_actual_pct = ((net_revenue - total_landed) / max(net_revenue, 1.0)) * 100.0
-    loss_warning = bool(os.getenv("PRICING_LOSS_WARNING_ENABLED", "1") == "1" and margin_actual_pct < 0)
+    suggested = int(round(suggested / 100.0) * 100)
+    if suggested < minimum_margin_price:
+        suggested = minimum_margin_price
+        decision_source = "minimum_margin"
+        decision_detail = "최소 마진을 지키는 판매가"
+    final = send_guard(suggested, market, **terms)
+    if not final["ok"]:
+        raise ValueError(final["reason"])
 
     return PriceBreakdown(
         cost_krw=cost_krw,
@@ -202,10 +222,10 @@ def calculate_listing_price(
         actual_market_max=actual_market_max,
         decision_source=decision_source,
         decision_detail=decision_detail,
-        minimum_margin_price=int(round(minimum_margin_price / 100.0) * 100),
-        loss_warning=loss_warning,
-        suggested_price=int(round(suggested / 100.0) * 100),
-        margin_actual_pct=round(margin_actual_pct, 2),
+        minimum_margin_price=minimum_margin_price,
+        loss_warning=final["net_krw"] < 0,
+        suggested_price=suggested,
+        margin_actual_pct=final["net_pct"],
         shipping_source=_sc["source"],
         shipping_estimated=bool(_sc["estimated"]),
         shipping_why=str(_sc.get("why") or ""),

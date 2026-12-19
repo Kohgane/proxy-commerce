@@ -219,7 +219,7 @@ async function runCompare() {
     international_shipping: parseFloat(document.getElementById('intlShipping').value) || 0,
     domestic_shipping: parseFloat(document.getElementById('domShipping').value) || 0,
     customs_rate: parseFloat(document.getElementById('customsRate').value) || 0,
-    target_margin_pct: parseFloat(document.getElementById('targetMargin').value) || 22,
+    target_margin_pct: parseFloat(document.getElementById('targetMargin').value) || {{ default_target_margin|tojson }},
     marketplaces: marketplaces,
     fx_override: fxOverride,
   };

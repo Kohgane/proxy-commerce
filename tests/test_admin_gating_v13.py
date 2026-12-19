@@ -61,10 +61,10 @@ def test_admin_routes_allow_admin(app):
             sess["user_id"] = "admin1"
             sess["user_role"] = "admin"
             sess["user_email"] = "admin@example.com"
-        # 대표 GET 라우트는 admin이면 200
+        # 관리자는 해당 판매자 화면으로 이동
         for path in ["/admin/", "/admin/products", "/admin/orders", "/admin/inventory"]:
             r = c.get(path)
-            assert r.status_code == 200, f"admin이 {path} 접근 실패({r.status_code})"
+            assert r.status_code == 302 and r.location.startswith("/seller/"), f"admin이 {path} 접근 실패({r.status_code})"
 
 
 # ---- 재로그인 0: 유효 세션이면 보호 페이지로 가도 로그인 리다이렉트 없음 ----

@@ -28,7 +28,9 @@ def test_analytics_editorial_markup():
     assert "fs-4 fw-bold" not in ANALYTICS                   # 제네릭 KPI 제거
 
 
-def test_analytics_renders(client):
+def test_analytics_renders(client, tmp_path, monkeypatch):
+    monkeypatch.setenv("ANALYTICS_FALLBACK_PATH", str(tmp_path / "empty.jsonl"))
+    monkeypatch.setattr("src.analytics.bi_engine.BIEngine._load_orders", lambda self: [])
     html = client.get("/seller/analytics").get_data(as_text=True)
-    assert "재고·판매 분석" in html
+    assert "매출 분석" in html and "집계할 주문이 없어요" in html
     assert "오늘 매출" in html

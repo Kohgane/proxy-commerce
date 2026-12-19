@@ -499,3 +499,38 @@ class TestWebUiDisabled:
             assert resp.status_code == 503
         finally:
             wui._WEB_UI_ENABLED = original
+
+
+def test_real_order_status_and_fallback_fx(web_client, monkeypatch):
+    from src.dashboard import web_ui as ui
+    from src.seller_console.orders.models import OrderStatus
+    rows = [dict(status=s.value, sell_price_krw=1000) for s in OrderStatus]
+    monkeypatch.setattr(ui, "_load_orders", lambda: rows)
+    monkeypatch.setattr(ui, "_load_collected_products", lambda: [])
+    monkeypatch.setattr(ui, "_get_fx_rates", lambda: {"provider": "env", "USDKRW": 1350})
+    data = web_client.get("/dashboard/summary").get_json()
+    assert data["orders"] == dict(total=len(rows), pending=3, shipped=1, completed=1)
+    assert data["revenue_krw"] == 6000 and data["fx_fallback"]
+    assert data["timestamp"].endswith("+09:00")
+    h = web_client.get("/dashboard/").get_data(as_text=True)
+    assert "₩6,000" in h and "미처리 3 · 배송 1 · 완료 1" in h
+    assert "기본 환율" in h and " KST" in h
+
+
+@pytest.mark.parametrize("bad", ["", None, "NaN", "Infinity", "오류", "-100"])
+def test_bad_revenue_is_not_zero(web_client, monkeypatch, bad):
+    monkeypatch.setattr("src.dashboard.web_ui._load_orders", lambda: [
+        dict(status="paid", sell_price_krw=bad), dict(status="paid", sell_price_krw="12000")])
+    data = web_client.get("/dashboard/summary").get_json()
+    assert data["revenue_krw"] is None and data["orders"]["missing_revenue"] == 1
+    assert data["orders"]["total"] == 2
+    page = web_client.get("/dashboard/")
+    assert page.status_code == 200 and "금액 확인 필요 1건" in page.get_data(as_text=True)
+
+
+def test_delivered_order_tab_uses_kst(web_client, monkeypatch):
+    monkeypatch.setattr("src.dashboard.web_ui._load_orders", lambda: [
+        dict(status="delivered", order_id="test", order_date="2026-01-31T15:00:00Z")])
+    html = web_client.get("/dashboard/orders?status=delivered").get_data(as_text=True)
+    assert "?status=delivered" in html and "02-01 00:00" in html
+    assert 'data-date="2026-02-01"' in html and " KST" in html

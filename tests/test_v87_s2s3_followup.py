@@ -48,13 +48,26 @@ def client():
 
 # ── STEP2: 주문 소스 ─────────────────────────────────────────────────────────
 
-def test_orders_read_pg_not_dead_sheet_source():
+def test_orders_read_pg_not_dead_sheet_source(monkeypatch):
     """소스가 PG로 통일됐다. Sheets는 PG 미설정(개발/테스트) 폴백으로만 남는다."""
-    seg = SRC.split("def _load_orders")[1].split("\ndef ")[0]
-    assert "pg_enabled()" in seg, "PG 위임이 없다 — 죽은 Sheets 소스로 되돌아갔다"
-    assert "_pg_order_rows()" in seg
-    # 폴백은 남기되(개발/테스트), PG 실패를 조용히 0건으로 위장하지 않는다.
-    assert "logger.warning" in seg, "PG 조회 실패를 빈 목록으로 위장한다"
+    from unittest.mock import Mock
+    from src.dashboard import web_ui
+    from src.db import pg
+
+    orders = Mock(return_value=[{"order_id": "PG-1"}])
+    sheet = Mock(return_value=[{"order_id": "SHEET-1"}])
+    monkeypatch.setattr(web_ui, "_pg_order_rows", orders)
+    monkeypatch.setattr(web_ui, "_load_sheet", sheet)
+    monkeypatch.setattr(pg, "pg_enabled", lambda: True)
+    assert web_ui._load_orders() == [{"order_id": "PG-1"}]
+    orders.side_effect = RuntimeError("PG unavailable")
+    with pytest.raises(RuntimeError, match="PG unavailable"):
+        web_ui._load_orders()
+    sheet.assert_not_called()
+
+    monkeypatch.setattr(pg, "pg_enabled", lambda: False)
+    assert web_ui._load_orders() == [{"order_id": "SHEET-1"}]
+    sheet.assert_called_once_with("ORDERS_WORKSHEET", "orders")
 
 
 def test_pg_rows_mapped_to_screen_vocabulary(monkeypatch):

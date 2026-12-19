@@ -9,7 +9,6 @@
   ADS_DAILY_BUDGET_KRW=20000           일일 예산 (원)
   ADS_TARGET_ROAS=3.0                  목표 ROAS
   ADS_BID_ADJUST_MAX_PCT=20            최대 입찰가 조정 비율 (%)
-  KEYWORD_OPT_PROVIDER=mock            mock | naver_searchad | coupang_ads
 """
 from __future__ import annotations
 
@@ -31,16 +30,6 @@ _AUTO_LAUNCH = os.getenv("ADS_AUTO_CAMPAIGN_AUTO_LAUNCH", "0") == "1"
 _DAILY_BUDGET_KRW = int(os.getenv("ADS_DAILY_BUDGET_KRW", "20000"))
 _TARGET_ROAS = float(os.getenv("ADS_TARGET_ROAS", "3.0"))
 _BID_ADJUST_MAX_PCT = float(os.getenv("ADS_BID_ADJUST_MAX_PCT", "20"))
-_PROVIDER = os.getenv("KEYWORD_OPT_PROVIDER", "mock")
-
-# ROAS 추정 공식 상수
-_SEARCH_SCALE = 10000.0          # 검색량 정규화 기준 (10,000회 = 1.0)
-_SEARCH_FACTOR_CAP = 5.0         # 검색량 가중치 최대값
-_MARGIN_TO_ROAS_DIVISOR = 10.0   # 마진율(%) → ROAS 스케일 변환 계수
-
-# 예산 분배 상수
-_CAMPAIGNS_PER_BUDGET = 4        # 일일 예산을 몇 개 캠페인으로 분할
-_MAX_CAMPAIGN_BUDGET_KRW = 10000 # 캠페인당 최대 일일 예산 (원)
 
 # ---------------------------------------------------------------------------
 # 도메인 모델
@@ -132,83 +121,16 @@ def _get_store() -> tuple[Dict[str, CampaignRec], Dict[str, Dict[str, Any]]]:
 
 
 def recommend_campaigns(roas_target: float = _TARGET_ROAS) -> List[CampaignRec]:
-    """매출/마진 잠재력 + 검색량 기반 캠페인 추천.
-
-    실제 운영에서는 sourcing/listing 데이터와 검색량 API를 연동.
-    현재는 mock 데이터 기반 추천 반환.
-    """
-    recs_store, _ = _get_store()
-
-    # mock SKU 목록 (실제 운영: src.listing.auto_publish에서 조회)
-    mock_skus = [
-        {"sku": "SKU-001", "name": "유니클로 플리스 자켓 L", "margin_pct": 28.0, "monthly_search": 12000},
-        {"sku": "SKU-002", "name": "나이키 에어포스 240", "margin_pct": 22.0, "monthly_search": 35000},
-        {"sku": "SKU-003", "name": "무인양품 에코백 M", "margin_pct": 35.0, "monthly_search": 8500},
-        {"sku": "SKU-004", "name": "아디다스 트레이닝 팬츠", "margin_pct": 19.0, "monthly_search": 27000},
-    ]
-
-    results: List[CampaignRec] = []
-    for item in mock_skus:
-        # 마진 + 검색량으로 잠재 ROAS 추정
-        # search_factor: 검색량을 _SEARCH_SCALE 기준으로 정규화, 최대 _SEARCH_FACTOR_CAP
-        # estimated_roas: 마진율을 _MARGIN_TO_ROAS_DIVISOR로 스케일하여 검색량 가중치 적용
-        search_factor = min(item["monthly_search"] / _SEARCH_SCALE, _SEARCH_FACTOR_CAP)
-        estimated_roas = (item["margin_pct"] / _MARGIN_TO_ROAS_DIVISOR) * search_factor
-        if estimated_roas < roas_target * 0.5:
-            continue  # 기대 ROAS 너무 낮으면 제외
-
-        for channel in ["coupang", "naver"]:
-            rec = CampaignRec(
-                sku=item["sku"],
-                product_name=item["name"],
-                channel=channel,
-                keywords=[item["name"].split()[0], item["name"]],
-                estimated_roas=round(estimated_roas, 2),
-                estimated_revenue_krw=round(item["monthly_search"] * 1.2),
-                daily_budget_krw=min(_DAILY_BUDGET_KRW // _CAMPAIGNS_PER_BUDGET, _MAX_CAMPAIGN_BUDGET_KRW),
-                status="pending",
-            )
-            recs_store[rec.rec_id] = rec
-            results.append(rec)
-
-    return results
+    """실제 상품과 광고 실적이 연결되기 전에는 추천하지 않는다."""
+    return []
 
 
 def create_campaign(rec: CampaignRec, channel: str) -> str:
-    """채널별 광고 API 호출 (또는 mock).
-
-    Returns:
-        campaign_id: 생성된 캠페인 ID
-    """
-    _, active = _get_store()
-
-    if not _ENABLED:
-        logger.info("ADS_AUTO_CAMPAIGN_ENABLED=0 — mock 캠페인 생성: %s/%s", channel, rec.sku)
-
-    if not _AUTO_LAUNCH:
-        logger.info("ADS_AUTO_CAMPAIGN_AUTO_LAUNCH=0 — 수동 승인 대기: %s", rec.rec_id)
-        rec.status = "pending"
-        return f"PENDING-{rec.rec_id}"
-
-    campaign_id = f"{channel.upper()}-{rec.sku}-{str(uuid.uuid4())[:6]}"
-
-    # 채널별 API mock
-    if _PROVIDER == "mock" or channel in ("coupang", "naver"):
-        logger.info("mock 캠페인 생성: channel=%s sku=%s id=%s", channel, rec.sku, campaign_id)
-        active[campaign_id] = {
-            "campaign_id": campaign_id,
-            "rec_id": rec.rec_id,
-            "channel": channel,
-            "sku": rec.sku,
-            "product_name": rec.product_name,
-            "keywords": rec.keywords,
-            "daily_budget_krw": rec.daily_budget_krw,
-            "status": "active",
-            "created_at": datetime.now(timezone.utc).isoformat(),
-        }
-        rec.status = "launched"
-
-    return campaign_id
+    """연동 전에는 대기 상태만 허용하고 마켓 캠페인 번호를 만들지 않는다."""
+    rec.status = "pending"
+    if _AUTO_LAUNCH:
+        raise RuntimeError("광고 캠페인 등록은 아직 연결 전이에요.")
+    return f"PENDING-{rec.rec_id}"
 
 
 def adjust_bids(campaign_id: str, performance: PerformanceData) -> Dict[str, Any]:

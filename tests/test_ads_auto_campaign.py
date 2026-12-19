@@ -36,12 +36,11 @@ class TestRecommendCampaigns:
         recs = recommend_campaigns(roas_target=1.0)
         assert all(r.status == "pending" for r in recs)
 
-    def test_recommend_covers_channels(self):
-        from src.ads.auto_campaign import recommend_campaigns
-        recs = recommend_campaigns(roas_target=1.0)
-        channels = {r.channel for r in recs}
-        assert "coupang" in channels
-        assert "naver" in channels
+    def test_recommend_without_source_never_seeds_skus(self):
+        from src.ads.auto_campaign import recommend_campaigns, _campaign_recs
+        assert recommend_campaigns(roas_target=0) == []
+        assert _campaign_recs == {}
+
 
     def test_recommend_has_keywords(self):
         from src.ads.auto_campaign import recommend_campaigns
@@ -69,15 +68,15 @@ class TestCreateCampaign:
         assert rec.status == "pending"
 
     def test_create_campaign_auto_launch_on(self, monkeypatch):
-        """ADS_AUTO_CAMPAIGN_AUTO_LAUNCH=1 → launched 상태."""
+        """자동 실행 설정만으로 마켓 광고를 시작했다고 기록하지 않는다."""
         monkeypatch.setattr("src.ads.auto_campaign._AUTO_LAUNCH", True)
         monkeypatch.setattr("src.ads.auto_campaign._ENABLED", True)
         from src.ads.auto_campaign import CampaignRec, create_campaign, _active_campaigns
         rec = CampaignRec(sku="SKU-999", product_name="테스트", channel="coupang")
-        cid = create_campaign(rec, "coupang")
-        assert not cid.startswith("PENDING-"), "AUTO_LAUNCH=1인데 PENDING 반환"
-        assert rec.status == "launched"
-        assert cid in _active_campaigns
+        with pytest.raises(RuntimeError, match="아직 연결 전"):
+            create_campaign(rec, "coupang")
+        assert rec.status == "pending"
+        assert _active_campaigns == {}
 
 
 class TestBudgetGuard:
@@ -98,28 +97,17 @@ class TestBudgetGuard:
 
 class TestPauseLowPerformers:
     def test_pause_zero_roas_campaigns(self, monkeypatch):
-        monkeypatch.setattr("src.ads.auto_campaign._AUTO_LAUNCH", True)
-        monkeypatch.setattr("src.ads.auto_campaign._ENABLED", True)
-        from src.ads.auto_campaign import (
-            CampaignRec, create_campaign, pause_low_performers, _active_campaigns
-        )
-        rec = CampaignRec(sku="SKU-P1", product_name="P1", channel="coupang")
-        cid = create_campaign(rec, "coupang")
-        # ROAS=0으로 설정
-        _active_campaigns[cid]["roas"] = 0.0
+        from src.ads.auto_campaign import pause_low_performers, _active_campaigns
+        cid = "existing"
+        _active_campaigns[cid] = {"status": "active", "roas": 0.0}
         paused = pause_low_performers(min_roas=0.5)
         assert cid in paused
         assert _active_campaigns[cid]["status"] == "paused"
 
     def test_no_pause_when_good_roas(self, monkeypatch):
-        monkeypatch.setattr("src.ads.auto_campaign._AUTO_LAUNCH", True)
-        monkeypatch.setattr("src.ads.auto_campaign._ENABLED", True)
-        from src.ads.auto_campaign import (
-            CampaignRec, create_campaign, pause_low_performers, _active_campaigns
-        )
-        rec = CampaignRec(sku="SKU-P2", product_name="P2", channel="naver")
-        cid = create_campaign(rec, "naver")
-        _active_campaigns[cid]["roas"] = 5.0
+        from src.ads.auto_campaign import pause_low_performers, _active_campaigns
+        cid = "existing"
+        _active_campaigns[cid] = {"status": "active", "roas": 5.0}
         paused = pause_low_performers(min_roas=0.5)
         assert cid not in paused
 

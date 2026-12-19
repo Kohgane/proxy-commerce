@@ -17,7 +17,6 @@ from __future__ import annotations
 
 import logging
 import os
-import uuid
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from typing import Any, Dict, List, Optional
@@ -172,7 +171,7 @@ class ChannelUploadResult:
             "listing_id": self.listing_id,
             "channel_listing_id": self.channel_listing_id,
             "error": self.error,
-            "uploaded_at": self.uploaded_at,
+            "uploaded_at": self.uploaded_at if self.success else None,
         }
 
 
@@ -278,7 +277,10 @@ def _upload_to_channel(listing: ChannelListing) -> ChannelUploadResult:
     try:
         bridge = importlib.import_module(f"src.channel_sync.{bridge_name}")
         result = bridge.upload(_listing_to_product_data(listing))
-        product_id = (result or {}).get("product_id")
+        product_id = str((result or {}).get("product_id") or "").strip()
+        if (not product_id or product_id.startswith("dry-run-") or result.get("dry_run")
+                or result.get("success") is False):
+            return ChannelUploadResult(channel=channel, success=False, error="마켓 등록을 확인하지 못했어요.")
         logger.info("auto_publish 실 업로드 성공: channel=%s product=%s id=%s",
                     channel, listing.product_id, product_id)
         return ChannelUploadResult(
@@ -329,6 +331,10 @@ def _prepare_product_from_candidate(candidate: Any) -> Product:
     )
 
 
+def auto_publish_enabled() -> bool:
+    return _AUTO_PUBLISH_ENABLED and os.getenv("ADAPTER_DRY_RUN") != "1"
+
+
 def auto_publish(candidate: Any, channels: Optional[List[str]] = None) -> Dict[str, Any]:
     """채널별 업로드 결과. 부분 실패 허용.
 
@@ -348,55 +354,53 @@ def auto_publish(candidate: Any, channels: Optional[List[str]] = None) -> Dict[s
     if channels is None:
         channels = _DEFAULT_CHANNELS
 
-    enabled = _AUTO_PUBLISH_ENABLED
-    if not enabled:
-        logger.info("auto_publish: LISTING_AUTO_PUBLISH=0 — 드라이런 모드")
+    enabled = auto_publish_enabled()
 
-    product = _prepare_product_from_candidate(candidate)
+    product = _prepare_product_from_candidate(candidate) if enabled else None
     channel_results: Dict[str, Any] = {}
 
-    for ch in channels:
-        listing = adapt_for_channel(product, ch)
+    for ch in dict.fromkeys(channels):
         if enabled:
-            result = _upload_to_channel(listing)
+            from src.price import send_guard
+            listing = adapt_for_channel(product, ch)
+            guard = send_guard(listing.price, ch, buy_price=candidate.source_price,
+                               buy_currency=candidate.currency)
+            result = (_upload_to_channel(listing) if guard["ok"] else
+                      ChannelUploadResult(channel=ch, success=False, error=guard["reason"]))
         else:
-            # 드라이런: 실제 업로드 없이 준비 결과만 반환
-            result = ChannelUploadResult(
-                channel=ch,
-                success=True,
-                listing_id=f"dry-run-{uuid.uuid4().hex[:8]}",
-                channel_listing_id=None,
-            )
+            result = ChannelUploadResult(channel=ch, success=False, error="자동 등록은 아직 연결 전이에요.")
         channel_results[ch] = result.to_dict()
 
     success_count = sum(1 for r in channel_results.values() if r["success"])
-    fail_count = len(channels) - success_count
+    fail_count = len(channel_results) - success_count if enabled else 0
 
     summary = {
-        "product_id": product.product_id,
-        "product_title": product.title_ko,
+        "product_id": candidate.candidate_id,
+        "product_title": product.title_ko if product else candidate.product_name,
+        "dry_run": not enabled,
         "channels": channel_results,
         "success_count": success_count,
         "fail_count": fail_count,
         "auto_publish_enabled": enabled,
-        "published_at": datetime.now(timezone.utc).isoformat(),
+        "published_at": datetime.now(timezone.utc).isoformat() if success_count else None,
     }
 
     # 이력 저장
-    _listing_history.append(summary)
+    if enabled:
+        _listing_history.append(summary)
     if len(_listing_history) > 500:
         _listing_history.pop(0)
 
     logger.info(
         "auto_publish: product=%s channels=%s success=%d fail=%d enabled=%s",
-        product.product_id, channels, success_count, fail_count, enabled,
+        candidate.candidate_id, channels, success_count, fail_count, enabled,
     )
     return summary
 
 
 def listing_stats() -> Dict[str, Any]:
     """등록 이력 통계 (diagnostics 카드용)."""
-    history = _listing_history
+    history = [h for h in _listing_history if h.get("published_at")]
     now = datetime.now(timezone.utc)
     last_24h = [
         h for h in history
@@ -407,7 +411,7 @@ def listing_stats() -> Dict[str, Any]:
     return {
         "total_listings": total,
         "listings_24h": len(last_24h),
-        "auto_publish_enabled": _AUTO_PUBLISH_ENABLED,
+        "auto_publish_enabled": auto_publish_enabled(),
         "default_channels": _DEFAULT_CHANNELS,
         "image_success_pct": round(image_ok / total * 100, 0) if total > 0 else 0,
     }
