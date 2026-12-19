@@ -39,7 +39,7 @@ def test_menu_labels_distinguish_destinations(client, monkeypatch):
         session["user_id"] = "settings-test"
     html = client.get("/seller/me").get_data(as_text=True)
     for path, name in (("sourcing", "AI 소싱·등록"), ("listing/ai-create", "AI 상품 설명 작성"),
-                       ("notifications", "텔레그램·이메일 알림"), ("me/notifications", "기기 알림 설정"),
+                       ("notifications", "알림 설정"),
                        ("me", "내 정보")):
         assert re.search(f'href="/seller/{path}"[^>]*><span>{name}</span>', html)
     assert 'href="/seller/settings">기본 등록 마켓' in html
@@ -108,5 +108,5 @@ def test_guides_and_notifications_use_plain_language(client):
         assert term not in guide
     assert "원본과 일치하는지" in guide and "소싱처 관리" in guide
     html = client.get("/seller/notifications").get_data(as_text=True)
-    assert "텔레그램·이메일 알림 설정" in html and "기기 알림 설정" in html
+    assert "텔레그램 알림" in html and "이 브라우저의 푸시 알림" in html
     assert "바로 받아보세요" not in html

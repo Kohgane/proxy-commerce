@@ -27,14 +27,12 @@ SELLER_MENU_LINKS = [
     "/seller/keywords",
     "/seller/sourcing",
     "/seller/analytics",
-    "/seller/inventory/reorder",
+    "/seller/returns/inbox",
     "/seller/marketing/campaigns",
     "/seller/sourcing/watches",
     "/seller/sourcing/candidates",
     "/seller/listing/history",
     "/seller/media/queue",
-    "/seller/ads/campaigns",
-    "/seller/ads/keywords",
 ]
 
 

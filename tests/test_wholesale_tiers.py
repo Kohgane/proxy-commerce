@@ -173,6 +173,6 @@ def test_wholesale_applications_route_not_404(client):
     assert resp.status_code != 404
 
 
-def test_wholesale_tiers_in_sidebar(client):
+def test_wholesale_tiers_hidden_in_sidebar(client):
     html = client.get("/seller/dashboard").get_data(as_text=True)
-    assert "/seller/wholesale/tiers" in html
+    assert "/seller/wholesale/tiers" not in html

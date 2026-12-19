@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import glob
+from pathlib import Path
 import re
 
 import pytest
@@ -25,7 +26,7 @@ _ALLOWED = {"bookmarklet.html": "⚡"}
 @pytest.mark.parametrize("path", _USER_TEMPLATES)
 def test_user_template_has_no_emoji(path):
     text = open(path, encoding="utf-8").read()
-    allow = _ALLOWED.get(path.rsplit("/", 1)[-1])
+    allow = _ALLOWED.get(Path(path).name)
     if allow:
         text = text.replace(allow, "")
     found = _EMOJI.findall(text)
