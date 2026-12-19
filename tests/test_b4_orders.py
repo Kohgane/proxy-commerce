@@ -99,13 +99,12 @@ def test_periodic_sync_is_opt_in_and_calls_only_order_readers(monkeypatch):
     workers.release.assert_called_once_with("order-sync")
 
 
-def test_auto_order_queue_uses_same_market_and_status_labels(console):
-    client, db = console
-    db.rows[0]["status"] = "split_hold"
-    html = client.get("/seller/orders/auto").get_data(as_text=True)
-    assert "쿠팡 · 고가네" in html and "분리배송 확인 필요" in html
-    assert "스마트스토어 · 셰고가" in html and "상품준비중" in html
-    assert ">coupang<" not in html and ">split_hold<" not in html
+def test_auto_order_queue_page_is_retired_and_redirects_to_orders(console):
+    # B1에서 연결되지 않은 자동 처리 화면을 걷어냈다. 직접 주소로 와도 실제 주문 화면으로 보낸다.
+    client, _ = console
+    resp = client.get("/seller/orders/auto")
+    assert resp.status_code in (301, 302)
+    assert resp.headers["Location"].endswith("/seller/orders")
 
 
 @pytest.fixture
