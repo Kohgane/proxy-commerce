@@ -8,7 +8,7 @@
    (전역 CSS에 무스코프로 두면 모든 화면의 사이드바가 사라진다). #}
 <div class="container-fluid py-4 kgp-editor-page">
   <div class="mb-3 d-flex justify-content-between align-items-center {% if request.args.get('drawer') %}drawer-hide{% endif %}">
-    <a href="/seller/collect/history" class="text-decoration-none text-muted small">← 수집 이력으로 돌아가기</a>
+    <a href="/seller/collect/history" class="text-decoration-none text-muted small">← 수집한 상품으로 돌아가기</a>
     <span class="text-muted small">
       <i class="bi bi-translate"></i> <a href="{{ item.url }}" target="_blank" rel="noopener noreferrer">{{ item.domain }}</a>
       · {{ item.collected_at|kst if item.collected_at else "" }}
@@ -333,6 +333,7 @@
           <div class="col-5">
             <label class="form-label small fw-semibold" for="editCurrency">통화</label>
             <select class="form-select" id="editCurrency" onchange="updateKrwPreview()">
+              <option value="">통화 선택</option>
               {% for c in ["USD","JPY","CNY","EUR","GBP","KRW"] %}
               <option value="{{ c }}">{{ c }}</option>
               {% endfor %}
@@ -797,7 +798,7 @@
          같은 증상(뽑힌 값 '')을 네 번 고치는 동안 매번 로그로 되짚었다 — 이 화면이 좌표를 준다. #}
       <button type="button" class="btn btn-ghost btn-sm" id="btnPayloadPreview"
               onclick="showPayloadPreview()">
-        <i class="bi bi-braces"></i> 페이로드 보기
+        <i class="bi bi-braces"></i> 등록 정보 미리보기
       </button>
       {% endif %}
       <button class="btn btn-success btn-sm ms-auto" id="btnOpenUploadModal" onclick="openUploadModal()">
@@ -813,7 +814,7 @@
   {% if extra and session.get('user_role') == 'admin' %}
   <section class="op-card">
     <div class="op-card-head">
-      <span class="rp-step-eyebrow">수집된 원본 메타</span>
+      <span class="rp-step-eyebrow">문제 해결용 정보</span>
       <span class="pc-badge pc-badge-muted">관리자</span>
       <button class="btn btn-ghost btn-sm py-0 ms-auto"
               onclick="this.closest('.op-card').querySelector('pre').classList.toggle('d-none')">
@@ -862,10 +863,10 @@
             <span class="market-name">{{ label }}</span>
             {% if _reg %}<span class="mk-dup d-block" data-role="mk-dup">{{ _reg.line }}</span>{% endif %}
             {% if ok %}
-            <span class="market-badge on" title="API 키가 입력됨 — 실제 연결은 ‘사전검증/등록’에서 확인됩니다"><i class="bi bi-check-circle"></i> 키 설정됨</span>
+            <span class="market-badge on" title="연결 정보가 있어요. 등록 전에 연결 상태를 확인해요."><i class="bi bi-check-circle"></i> 키 설정됨</span>
             {% else %}
             <a href="/seller/markets/connect/{{ code }}" target="_blank" class="market-badge off text-decoration-none"
-               title="API 키 미입력 — 클릭해 연결" onclick="event.stopPropagation()"><i class="bi bi-x-circle"></i> 미설정</a>
+               title="마켓 연결하기" onclick="event.stopPropagation()"><i class="bi bi-x-circle"></i> 미설정</a>
             {% endif %}
           </label>
           {% endif %}
@@ -884,11 +885,11 @@
               <input class="form-check-input market-upload-check m-0" type="checkbox" value="{{ c.code }}" id="chkAcct{{ loop.index }}"{% if c.checked %} checked{% endif %}{% if c.registered %} data-registered="1"{% endif %}>
               <span class="market-name">{{ c.label }}</span>
               {% if c.registered %}<span class="mk-dup d-block" data-role="mk-dup">{{ c.registered.line }}</span>{% endif %}
-              {% if c.pending %}<span class="market-badge off" data-role="ss-pending" title="{{ c.note }}"><i class="bi bi-hourglass-split"></i> {{ c.pending_head or '확인 실패' }}</span>
+              {% if c.pending %}<span class="market-badge off" data-role="ss-pending" title="계정 승인 상태를 확인해 주세요"><i class="bi bi-hourglass-split"></i> {{ c.pending_head or '확인 실패' }}</span>
               {% elif c.connected %}<span class="market-badge on"><i class="bi bi-check-circle"></i> 키 설정됨</span>
-              {% else %}<span class="market-badge off" title="빠진 것: {{ (c.missing or [])|join(', ') }}"><i class="bi bi-x-circle"></i> 키 없음</span>{% endif %}
-              {% if c.note and not c.pending %}<span class="small text-muted d-block" data-role="ss-assign">{{ c.note }}</span>{% endif %}
-              {% if c.pending and c.pending_why %}<span class="small text-muted d-block text-break" data-role="ss-why">{{ c.pending_why }}</span>{% endif %}
+              {% else %}<span class="market-badge off" title="마켓 연동에서 계정 정보를 확인해 주세요"><i class="bi bi-x-circle"></i> 연결 필요</span>{% endif %}
+              {% if c.note and c.connected and not c.pending %}<span class="small text-muted d-block" data-role="ss-assign">{{ c.note }}</span>{% endif %}
+              {% if c.pending and c.pending_why %}<span class="small text-muted d-block text-break" data-role="ss-why">{{ '마켓 연동에서 계정 정보를 확인해 주세요' if 'NAVER_COMMERCE_' in c.pending_why else c.pending_why }}</span>{% endif %}
             </label>
             {% endfor %}
             {% endif %}
@@ -967,9 +968,9 @@
           <div class="col-6"><label class="form-label small">판매가 (원)</label>
             <input type="number" id="mcSell" class="form-control form-control-sm" min="0" step="1" oninput="calcMargin()"></div>
           <div class="col-6"><label class="form-label small">마켓 수수료 (%)</label>
-            <input type="number" id="mcFee" class="form-control form-control-sm" min="0" max="100" step="0.1" value="10" oninput="calcMargin()"></div>
+            <input type="number" id="mcFee" class="form-control form-control-sm" min="0" max="100" step="0.1" oninput="calcMargin()"></div>
           <div class="col-6"><label class="form-label small">배송비 (원)</label>
-            <input type="number" id="mcShip" class="form-control form-control-sm" min="0" step="1" value="0" oninput="calcMargin()"></div>
+            <input type="number" id="mcShip" class="form-control form-control-sm" min="0" step="1" oninput="calcMargin()"></div>
         </div>
         {# Z6: 배송비는 배송비 엔진(카드·사전검증과 같은 결과)으로 채운다 — 근거 한 줄. 손으로 고칠 수 있다. #}
         <div class="small text-muted mt-1" id="mcShipNote" data-role="mc-ship-note">{{ ship_est.line if ship_est and ship_est.line else '' }}</div>
@@ -1039,12 +1040,13 @@ function escapeHtml(s) {
 // ── v43-4: 마진 계산기 (인라인, 서버 이동 없음) ──
 function _mcKrw() {
   // 수집 원가 → 원화 환산(가능하면). 통화 미상/needs_check면 0(정직).
-  const raw = _firstNonEmpty(_EXTRA.price, _ITEM.price);
-  const cur = String(_firstNonEmpty(_EXTRA.currency, _ITEM.currency) || '').toUpperCase();
-  const n = parseFloat(String(raw).replace(/[^0-9.]/g, ''));
+  const raw = document.getElementById('editPrice')?.value ?? _firstNonEmpty(_EXTRA.price, _ITEM.price);
+  const cur = document.getElementById('editCurrency').value.toUpperCase();
+  if (!cur || _EXTRA.price_status === 'needs_check') return 0;
+  const n = Number(raw);
   if (!isFinite(n) || n <= 0) return 0;
-  if (cur === 'KRW' || cur === '') return Math.round(n);
-  const rate = _FX && _FX[cur];
+  if (cur === 'KRW') return Math.round(n);
+  const rate = !_FX_MOCK && _FX && _FX[cur];
   return rate ? Math.round(n * rate) : 0;   // 환율 없으면 0(임의 환산 금지)
 }
 // Z6: 배송비 엔진 결과(카드·사전검증과 같은 값) — 없으면 0(지어내지 않음)
@@ -1052,30 +1054,50 @@ const _SHIP_EST_KRW = {{ (ship_est.ship_krw if ship_est and ship_est.ship_krw el
 function openMarginCalc() {
   const cost = _mcKrw();
   const shipEl = document.getElementById('mcShip');
-  if (shipEl && (!shipEl.value || shipEl.value === '0') && _SHIP_EST_KRW) shipEl.value = _SHIP_EST_KRW;
+  if (shipEl && !shipEl.value && _SHIP_EST_KRW > 0) shipEl.value = _SHIP_EST_KRW;
   const costEl = document.getElementById('mcCost');
-  if (costEl && !costEl.value) costEl.value = cost || '';
-  const sell = document.getElementById('mcSell');
-  if (sell && !sell.value && cost) sell.value = Math.round(cost * 1.5);   // 제안: 원가×1.5
+  if (costEl && (!costEl.value || costEl.dataset.prefill === costEl.value)) {
+    costEl.value = cost || '';
+    costEl.dataset.prefill = costEl.value;
+  }
   calcMargin();
   new bootstrap.Modal(document.getElementById('marginCalcModal')).show();
 }
+let marginTimer, marginRequest = 0;
 function calcMargin() {
-  const cost = parseFloat((document.getElementById('mcCost') || {}).value) || 0;
-  const sell = parseFloat((document.getElementById('mcSell') || {}).value) || 0;
-  const fee = parseFloat((document.getElementById('mcFee') || {}).value) || 0;
-  const ship = parseFloat((document.getElementById('mcShip') || {}).value) || 0;
-  const profit = sell - cost - (sell * fee / 100) - ship;
-  const rate = sell > 0 ? (profit / sell * 100) : 0;
-  const fmt = (v) => Math.round(v).toLocaleString() + '원';
-  const pEl = document.getElementById('mcProfit'), rEl = document.getElementById('mcRate'), nEl = document.getElementById('mcNote');
-  if (pEl) pEl.textContent = sell > 0 ? fmt(profit) : '–';
-  if (rEl) rEl.textContent = sell > 0 ? (rate.toFixed(1) + '%') : '–';
-  if (nEl) {
-    if (sell <= 0) { nEl.textContent = '판매가를 입력하세요.'; nEl.style.color = ''; }
-    else if (profit < 0) { nEl.textContent = '마진이 마이너스예요 — 판매가↑ 또는 원가·수수료↓.'; nEl.style.color = 'var(--danger)'; }
-    else { nEl.textContent = '수식: 판매가 − 원가 − (판매가×수수료%) − 배송비'; nEl.style.color = ''; }
+  const requestId = ++marginRequest;
+  clearTimeout(marginTimer);
+  const values = {};
+  for (const key of ['Cost', 'Sell', 'Fee', 'Ship']) {
+    values[key.toLowerCase()] = document.getElementById('mc' + key).value;
   }
+  const profit = document.getElementById('mcProfit'), rate = document.getElementById('mcRate');
+  const note = document.getElementById('mcNote');
+  profit.textContent = rate.textContent = '–';
+  note.classList.remove('text-danger');
+  if (!values.fee || !values.ship) {
+    note.textContent = '수수료·배송비를 알 수 없어요. 두 값을 입력해 주세요.';
+    return;
+  }
+  if (!values.sell || !values.cost) { note.textContent = '원가와 판매가를 입력해 주세요.'; return; }
+  note.textContent = '계산 중…';
+  marginTimer = setTimeout(async () => {
+    try {
+      const resp = await fetch('/seller/collect/margin-preview', {
+        method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(values),
+      });
+      const result = await resp.json();
+      if (requestId !== marginRequest) return;
+      if (!resp.ok || !result.ok) { note.textContent = result.error || '입력한 금액을 확인해 주세요.'; return; }
+      profit.textContent = result.profit.toLocaleString('ko-KR') + '원';
+      rate.textContent = result.rate.toFixed(1) + '%';
+      note.classList.toggle('text-danger', result.profit < 0);
+      note.textContent = result.profit < 0 ? '손해가 예상돼요. 판매가와 비용을 다시 확인해 주세요.'
+        : '입력한 비용만 반영한 예상 금액이에요. 등록 전 마켓별 판매가를 확인해 주세요.';
+    } catch (_) {
+      if (requestId === marginRequest) note.textContent = '계산하지 못했어요. 연결을 확인하고 다시 입력해 주세요.';
+    }
+  }, 250);
 }
 
 // ── 초기값 세팅 ──
@@ -1803,7 +1825,7 @@ function initEditor() {
       document.getElementById('editPrice').value = _rawPrice;
     }
   } catch (e) { /* noop */ }
-  const cur = _firstNonEmpty(_EXTRA.currency, _ITEM.currency, 'USD');
+  const cur = _firstNonEmpty(_EXTRA.currency, _ITEM.currency);
   const curSel = document.getElementById('editCurrency');
   if (![...curSel.options].some(o => o.value === cur)) {
     curSel.add(new Option(cur, cur));
@@ -1965,12 +1987,9 @@ function kgpCoupangAttributes() {
   return Object.entries(_CP.attrs).filter(([k, v]) => k && String(v || '').trim())
     .map(([k, v]) => ({attributeTypeName: k, attributeValueName: String(v).trim()}));
 }
-function kgpCpFail(body, msg, status, raw) {
-  // seller.js가 없는 문맥(드로어 계약 하네스·오프라인)에서도 죽지 않게 로컬 이스케이프.
-  const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-  body.innerHTML = '<div class="text-danger" data-role="cp-error">쿠팡 기준을 불러오지 못했어요 — ' + esc(msg) +
-    '<details class="mt-1"><summary class="text-muted">원문 보기</summary><pre class="small mb-0" style="white-space:pre-wrap">' +
-    esc((status ? 'status ' + status + '\n' : '') + String(raw || '').slice(0, 600)) + '</pre></details></div>';
+function kgpCpFail(body, msg) {
+  body.innerHTML = '<div class="text-danger" data-role="cp-error">옵션을 불러오지 못했어요. ' +
+    (msg && msg.includes('제목을 확인') ? '상품 제목을 확인해 주세요.' : '잠시 후 다시 불러와 주세요.') + '</div>';
 }
 async function kgpLoadCoupangOptions() {
   const body = document.getElementById('coupangOptionsBody');
@@ -1989,17 +2008,17 @@ async function kgpLoadCoupangOptions() {
     if (body.dataset.requestId !== requestId) return;
     let d;
     try { d = JSON.parse(rawBody); } catch (e) { d = {ok: false, error: ''}; }
-    // F48-d: 실패는 칸 0개로 조용히 두지 않는다 — 한 줄 사유 + **원문은 접힌 「원문 보기」 안에**(상태코드·본문).
-    if (!d.ok) { kgpCpFail(body, d.error || '쿠팡이 응답하지 않았습니다', r.status, rawBody); return; }
+    if (!d.ok || d.meta_unavailable) { kgpCpFail(body, d.error); return; }
     kgpRenderCoupangOptions(d);
   } catch (e) {
     if (body.dataset.requestId !== requestId) return;
-    kgpCpFail(body, '네트워크 오류로 쿠팡에 묻지 못했습니다', 0, String((e && e.message) || e));
+    kgpCpFail(body);
   } finally { if (body.dataset.requestId === requestId) btn.disabled = false; }
 }
 function kgpRenderCoupangOptions(d) {
   const esc = kgpEscapeForHtml;
   const body = document.getElementById('coupangOptionsBody');
+  if (d.meta_unavailable || !Array.isArray(d.fields)) { kgpCpFail(body); return; }
   let h = `<div class="text-muted mb-1">카테고리 ${esc(d.category || '')}</div>`;
   if (!(d.fields || []).length) h += '<div class="text-muted">이 카테고리는 필수 옵션이 없습니다.</div>';
   (d.fields || []).forEach(f => {
@@ -2067,7 +2086,7 @@ function kgpRenderCoupangOptions(d) {
       h += `<label class="d-block mt-1" data-role="cp-name-pick"><span class="fw-semibold">「${esc(p.label || p.orig)}」</span>` +
         (p.candidate ? `<span class="text-muted">(→${esc(p.candidate)})</span>` : '') + ' 을(를) 어느 쪽으로 보낼까요? ' +
         `<select class="form-select form-select-sm d-inline-block w-auto ms-1" data-cp-name="${esc(p.orig)}">` +
-        '<option value="">메타 속성 고르기</option>' +
+        '<option value="">옵션 이름 고르기</option>' +
         (p.choices || []).map(c => `<option value="${esc(c)}">${esc(c)}</option>`).join('') + '</select></label>';
     });
   } else {
@@ -2171,8 +2190,12 @@ async function kgpCpNameLoad(llm, regenerate) {
     const r = await fetch(`/seller/collect/preview/${_ITEM_ID}/coupang-name?` + q.toString());
     const d = await r.json();
     if (!r.ok || !d.ok) { kgpCpNameRender({ warnings: [d.error || '쿠팡 상품명을 만들지 못했어요'] }); return; }
-    if (!regenerate && _EXTRA.coupang_name) { kgpCpNameRender({ warnings: d.check_warnings, brand_pos: d.brand_pos }); return; }
-    kgpCpNameRender(d);
+    if (!regenerate && el.dataset.source === 'manual' && el.value !== _EXTRA.coupang_name) return;
+    const clean = !previewDirty();
+    if (!regenerate && _EXTRA.coupang_name) kgpCpNameRender({ warnings: d.check_warnings, brand_pos: d.brand_pos });
+    else kgpCpNameRender(d);
+    if (!regenerate && clean) savedProduct = JSON.stringify(buildProductData());
+    notifyPreviewDirty();
   } catch (e) { kgpCpNameRender({ warnings: ['연결이 끊겨 쿠팡 상품명을 만들지 못했어요'] }); }
 }
 document.addEventListener('DOMContentLoaded', () => {
@@ -2273,29 +2296,69 @@ document.getElementById('btnAddAllKw')?.addEventListener('click', () => {
 });
 renderKeywordChips(_kwSuggestions);
 
-// ── 저장 ──
+// 저장 직후에도 새로 입력한 값이 남을 수 있으므로 전송한 시점의 값과 비교한다.
+let savedProduct = null;
+let reportedDirty = false;
+function previewDirty() {
+  return savedProduct !== null && JSON.stringify(buildProductData()) !== savedProduct;
+}
+function notifyPreviewDirty() {
+  const dirty = previewDirty();
+  if (dirty === reportedDirty) return;
+  reportedDirty = dirty;
+  if (parent !== window) parent.postMessage({kgp: 'preview-dirty', id: _ITEM_ID, dirty}, location.origin);
+}
+function trackPreviewEdits() {
+  savedProduct = JSON.stringify(buildProductData());
+  let timer;
+  for (const event of ['input', 'change', 'click', 'drop']) {
+    document.addEventListener(event, () => {
+      clearTimeout(timer);
+      timer = setTimeout(notifyPreviewDirty, 80);
+    });
+  }
+  if (parent === window) {
+    // 단독 편집기에서는 내부 링크의 즉시 전환도 브라우저 이탈 확인을 거치게 한다.
+    document.addEventListener('click', event => {
+      const link = event.target.closest('a[href]');
+      if (link && previewDirty()) link.setAttribute('data-no-swap', '');
+    }, true);
+  }
+  if (parent === window) window.addEventListener('beforeunload', event => {
+    if (!previewDirty()) return;
+    event.preventDefault();
+    event.returnValue = '';
+  });
+}
+
 async function saveEdits() {
   const btn = document.getElementById('btnSaveEdits');
+  if (btn.disabled) return false;
   const data = buildProductData();
-  if (!data.title) { pcToast('제목을 입력하세요.', 'warning'); return; }
-  btn.disabled = true; btn.textContent = '⏳ 저장 중...';
+  if (!data.title) { pcToast('제목을 입력하세요.', 'warning'); return false; }
+  const snapshot = JSON.stringify(data);
+  const original = btn.innerHTML;
+  btn.disabled = true; btn.textContent = '저장 중…';
   try {
     const resp = await fetch(`/seller/collect/preview/${_ITEM_ID}/save`, {
-      method: 'POST',
-      headers: {'Content-Type': 'application/json'},
-      body: JSON.stringify(data),
+      method: 'POST', headers: {'Content-Type': 'application/json'}, body: snapshot,
     });
     const out = await resp.json();
-    if (!out.ok) { pcToast(kgpFriendlyError(out), 'error'); }
-    else {
-      pcToast('변경사항을 저장했습니다.' + (out.notice ? ' · ' + out.notice : ''), 'success');   // Y11-D: 「빈 블록 n개 무시」
-      // v39 C: 편집 드로어(iframe)에서 저장 시 부모 목록에 알려 닫을 때 새로고침.
-      try { if (window.parent && window.parent !== window) window.parent.postMessage({ kgp: 'preview-saved' }, '*'); } catch (e) {}
+    if (!resp.ok || !out.ok) { pcToast(kgpFriendlyError(out), 'error'); return false; }
+    savedProduct = snapshot;
+    notifyPreviewDirty();
+    if (parent !== window) parent.postMessage({kgp: 'preview-saved', id: _ITEM_ID}, location.origin);
+    if (previewDirty()) {
+      pcToast('저장하는 동안 바꾼 내용이 있어요. 다시 저장해 주세요.', 'warning');
+      return false;
     }
+    pcToast('변경사항을 저장했습니다.' + (out.notice ? ' · ' + out.notice : ''), 'success');
+    return true;
   } catch (err) {
     pcToast(kgpFriendlyError(err), 'error');
+    return false;
   } finally {
-    btn.disabled = false; btn.textContent = '변경사항 저장';
+    btn.disabled = false; btn.innerHTML = original;
   }
 }
 
@@ -2331,7 +2394,7 @@ function showPayloadPreview() {
   const out = document.getElementById('payloadPreviewOut');
   if (!out) return;
   out.classList.remove('d-none');
-  out.innerHTML = '<div class="pc-status pc-status-info">페이로드를 만드는 중…</div>';
+  out.innerHTML = '<div class="pc-status pc-status-info">등록 정보를 확인하는 중…</div>';
   fetch('/seller/collect/payload-preview', {
     method: 'POST', headers: {'Content-Type': 'application/json'},
     body: JSON.stringify({product: buildProductData(), item_id: _ITEM_ID}),
@@ -2343,7 +2406,7 @@ function showPayloadPreview() {
     let h = '<div class="pc-status ' + (d.sku_ok ? 'pc-status-ok' : 'pc-status-danger') + ' mb-2">' +
       (d.sku_ok ? ('상품번호(SKU): <strong>' + d.sku + '</strong> — 이 값이 마켓으로 갑니다.')
                 : ('SKU 없음 — ' + (d.reason || ''))) + '</div>';
-    h += '<div class="console-kpi-label mb-1">주소 후보 (draft_url이 고른 것에 표시)</div>';
+    h += '<div class="console-kpi-label mb-1">등록할 상품 주소 후보</div>';
     h += '<table class="table table-sm"><thead><tr><th></th><th>어디서</th><th>주소</th>' +
          '<th>상품번호</th></tr></thead><tbody>';
     (d.candidates || []).forEach(c => {
@@ -2400,7 +2463,7 @@ async function runPrevalidate() {
   }
   const btn = document.getElementById('btnPrevalidate');
   btn.disabled = true;
-  btn.textContent = '⏳ 검증 중...';
+  btn.textContent = '검증 중…';
   const pollNo = ++_pvPollNo;
   const done = () => { btn.disabled = false; btn.textContent = '사전검증 →'; };
 
@@ -2518,7 +2581,7 @@ function renderDetailLines(lines, cls, message) {
   const esc = (typeof kgpEscapeForHtml === 'function') ? kgpEscapeForHtml
     : (t => String(t).replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c])));
   return '<ul class="small mb-0 mt-1 ps-3 ' + (cls || '') + '" data-role="detail-lines">'
-    + lines.map(l => '<li>' + esc(l) + '</li>').join('') + '</ul>';
+    + lines.map(l => '<li>' + esc(kgpMarketMessage(l)) + '</li>').join('') + '</ul>';
 }
 
 // Y7-M: 「주의」 칩 — 보류 아님(등록 버튼은 그대로). 예: 옵션이 조각별 개별 판매인데 상품명이 「세트」.
@@ -2610,7 +2673,7 @@ function renderPrevalidateResults(results, pending, state, queueNote, autoFix, a
       <div class="list-group-item d-flex justify-content-between align-items-start">
         <div>
           <div class="fw-semibold">${r.market_label || r.market} ${badge}${reach}</div>
-          <div class="text-muted small">${r.message}</div>
+          <div class="text-muted small">${kgpEscapeForHtml(kgpMarketMessage(r.message))}</div>
           ${renderDetailLines(r.details, r.ok ? 'text-muted' : 'text-danger', r.message)}
           ${renderCautions(r.cautions)}
           ${renderCategoryLine(r)}
@@ -2620,7 +2683,7 @@ function renderPrevalidateResults(results, pending, state, queueNote, autoFix, a
           ${(r.hold && (r.fixes || []).indexOf('retranslate') >= 0) ? '<button type="button" class="btn btn-sm btn-ghost mt-2" data-role="pv-retranslate">다시 번역</button>' : ''}
           ${(r.hold && (r.fixes || []).indexOf('rep_image') >= 0) ? '<button type="button" class="btn btn-sm btn-ghost mt-2" data-role="pv-rep-override">대표 사진 그래도 등록</button>' : ''}
           ${(r.hold && (r.fixes || []).indexOf('lead_time') >= 0) ? '<button type="button" class="btn btn-sm btn-ghost mt-2" data-role="pv-leadtime-override">선주문 그래도 등록</button>' : ''}
-          ${r.hint ? `<div class="text-warning small mt-1"><i class="bi bi-lightbulb"></i> ${r.hint}</div>` : ''}
+          ${r.hint ? `<div class="text-warning small mt-1"><i class="bi bi-lightbulb"></i> ${kgpEscapeForHtml(kgpMarketMessage(r.hint))}</div>` : ''}
           ${renderActionLink(r.action_url, r.action_label)}
           ${r.registered_no ? `<button type="button" class="btn btn-sm btn-ghost mt-2" data-role="pv-registered-open" data-market-status="${kgpEscapeForHtml(r.market)}" data-item="${kgpEscapeForHtml(_ITEM_ID)}">등록 기록 보기 · 빼기</button>` : ''}
         </div>
@@ -2760,6 +2823,10 @@ async function runUpload(confirmWarn, registrationChecks) {
   if (_validatedMarkets.length === 0) return;
   const targetMarginPct = parseInt(document.getElementById('uploadMarginPct').value) || parseInt(document.getElementById('uploadMarginPct').dataset.default) || 25;
 
+  if (previewDirty() && !(await saveEdits())) {
+    goToStep('stepSelect');
+    return;
+  }
   goToStep('stepUploading');
 
   try {
@@ -2795,6 +2862,9 @@ async function runUpload(confirmWarn, registrationChecks) {
         return runUpload(true);
       }
       return;
+    }
+    if (data?.ok && (data.result?.succeeded > 0 || data.result?.queued > 0) && parent !== window) {
+      parent.postMessage({kgp: 'item-updated', id: _ITEM_ID, title: upBody.product.title}, location.origin);
     }
     renderUploadResults(data);
     goToStep('stepResult');
@@ -2943,7 +3013,7 @@ function renderUploadResults(data) {
         return '<li>' + where + ' — ' + code + '</li>';
       }).join('') + '</ul>';
     }
-    el.innerHTML = `<div class="pc-status pc-status-danger"><i class="bi bi-exclamation-triangle"></i> ${kgpEscapeForHtml(kgpFriendlyError(data))}${detail}</div>`;
+    el.innerHTML = `<div class="pc-status pc-status-danger"><i class="bi bi-exclamation-triangle"></i> ${kgpEscapeForHtml(kgpMarketMessage(kgpFriendlyError(data)))}${detail}</div>`;
     return;
   }
   const result = data.result;
@@ -2965,7 +3035,7 @@ function renderUploadResults(data) {
       const link = (!r.split_products?.length && r.external_url && String(r.market || '').indexOf('coupang') !== 0) ? `<a href="${r.external_url}" target="_blank" rel="noopener noreferrer" class="ms-1" title="상품 페이지"><i class="bi bi-box-arrow-up-right"></i></a>` : '';
       badges += `<span class="badge" style="background:color-mix(in srgb,var(--success) 16%,transparent);color:var(--success)"><i class="bi bi-check-lg"></i> ${label} 등록됨${link}</span>`;
     } else if (r.queued) {
-      badges += `<span class="badge" style="background:color-mix(in srgb,var(--warn) 18%,transparent);color:var(--warn)">${label} · 큐</span>`;
+      badges += `<span class="badge" style="background:color-mix(in srgb,var(--warn) 18%,transparent);color:var(--warn)">${label} · 등록 대기</span>`;
     } else {
       if (r.retryable) _failedMarkets.push(r.market);      // Y7-F: 400 입력값 거부·전송 전 보류는 다시 해도 같은 답 — 재시도 버튼 없음
       badges += `<span class="badge" style="background:color-mix(in srgb,var(--danger) 14%,transparent);color:var(--danger)"><i class="bi bi-x-lg"></i> ${label} 실패</span>`;
@@ -2993,25 +3063,24 @@ function renderUploadResults(data) {
       html += `
         <div class="list-group-item list-group-item-success">
           <div class="fw-semibold"><i class="bi bi-check-circle text-success"></i> ${r.market_label || r.market}${idPart} — 등록 성공${linkPart}</div>
-          <div class="small">${kgpEscapeForHtml(r.message)}</div>
+          <div class="small">${kgpEscapeForHtml(kgpMarketMessage(r.message))}</div>
           ${sentPriceLine(r.sent, String(r.market || ''))}
         </div>`;
     } else if (r.queued) {
       html += `
         <div class="list-group-item list-group-item-warning">
-          <div class="fw-semibold">⏳ ${r.market_label || r.market} — 큐에 적재됨</div>
-          <div class="small">${r.message}</div>
-          ${r.hint ? `<div class="text-muted small mt-1"><i class="bi bi-lightbulb"></i> ${r.hint}</div>` : ''}
+          <div class="fw-semibold">${kgpEscapeForHtml(r.market_label || r.market)} — 등록 대기</div>
+          <div class="small">${kgpEscapeForHtml(kgpMarketMessage(r.message))}</div>
+          ${r.hint ? `<div class="text-muted small mt-1"><i class="bi bi-lightbulb"></i> ${kgpEscapeForHtml(kgpMarketMessage(r.hint))}</div>` : ''}
         </div>`;
     } else {
       html += `
         <div class="list-group-item list-group-item-danger">
           <div class="fw-semibold"><i class="bi bi-x-circle text-danger"></i> ${r.market_label || r.market} — 실패</div>
-          <div class="small">${r.message}</div>
+          <div class="small">${kgpEscapeForHtml(kgpMarketMessage(r.message))}</div>
           ${renderDetailLines(r.details, 'text-danger')}
-          ${r.hint ? `<div class="text-warning small mt-1"><i class="bi bi-lightbulb"></i> 조치: ${r.hint}</div>` : ''}
+          ${r.hint ? `<div class="text-warning small mt-1"><i class="bi bi-lightbulb"></i> 조치: ${kgpEscapeForHtml(kgpMarketMessage(r.hint))}</div>` : ''}
           ${renderActionLink(r.action_url, r.action_label)}
-          ${r.error_code ? `<div class="text-muted small">오류코드: ${r.error_code}</div>` : ''}
         </div>`;
     }
   });
@@ -3028,7 +3097,7 @@ function _kgpSignalReady() {
 document.addEventListener('DOMContentLoaded', function () {
   try { initEditor(); }
   catch (e) { console.error('[편집기] 초기화 오류(정적 편집폼은 유지):', e); }
-  _kgpSignalReady();
+  try { trackPreviewEdits(); } finally { _kgpSignalReady(); }
 });
 // load 시점에도 한 번 더(초기화 전 스크립트 예외로 DOMContentLoaded 콜백이 통째로 날아간 경우 대비).
 window.addEventListener('load', _kgpSignalReady);

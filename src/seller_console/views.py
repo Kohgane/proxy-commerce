@@ -3685,6 +3685,8 @@ def _bulk_upload_one(item_id: str, markets: list, margin) -> dict:
         "item_id": item_id, "product": {"item_id": item_id, **({"price": price} if price else {})}, "markets": rest,
         "target_margin_pct": saved if saved not in (None, "") else margin}))
     if not body.get("ok"):
+        for m in rest:
+            row["lines"].append(_bulk_market_line(m, "failed", str(body.get("error") or "등록하지 못했어요")))
         return {**row, "ok": False, "state": "failed", "error": str(body.get("error") or "등록하지 못했어요"),
                 "reason": next((k for k in ("needs_dup_confirm", "risk", "unreachable", "needs_confirm", "enrich_required",
                                             "relist_only") if body.get(k)), "")}
@@ -3695,6 +3697,7 @@ def _bulk_upload_one(item_id: str, markets: list, margin) -> dict:
             st = "partial"
         row["lines"].append(_bulk_market_line(
             str(r.get("market") or ""), st, str(r.get("message") or ""), hint=r.get("hint") or "",
+            unknown=r.get("error_code") == "registration_unknown",
             details=[str(d) for d in (r.get("details") or [])][:8], action_url=r.get("action_url") or "",
             action_label=r.get("action_label") or "", external_url=r.get("external_url") or ""))
     ok, bad, wait = (int(rd.get(k) or 0) for k in ("succeeded", "failed", "queued"))
@@ -3730,7 +3733,7 @@ def _bulk_upload_run(data: dict, job_id: str = ""):
             except Exception as exc:                              # noqa: BLE001 — 한 상품이 죽어도 나머지는 올린다
                 logger.warning("[여러 개 등록] %s 실패: %s", item_id, exc)
                 results.append({"id": item_id, "title": "", "ok": False, "state": "failed", "lines": [],
-                                "error": f"등록 중 문제가 생겼어요: {exc}"})
+                                "error": "등록 결과를 확인하지 못했어요. 다시 시도하기 전에 마켓에서 확인해 주세요."})
     _note({})
     try:                                                          # 건너뛴 마켓이 빠진 채 기억되지 않게 고른 그대로 다시 적는다
         from . import market_pick as _mp
@@ -13134,8 +13137,14 @@ def collect_history():
 
     domain = request.args.get("domain", "").strip()
     source = request.args.get("source", "").strip()
-    days = int(request.args.get("days", "30"))
     q = request.args.get("q", "").strip()
+    # 검색과 전체 기간은 서비스 시작 전까지 포함한다. 비정상 기간은 기본값으로.
+    period = request.args.get("days", "30")
+    if q or period == "all":
+        period, days = "all", 36500
+    else:
+        days = request.args.get("days", 30, type=int)
+        period = days = days if 0 < days <= 36500 else 30
     status_f = request.args.get("status", "").strip()          # ""=전체 / ok / archived
     group_f = request.args.get("group", "").strip()            # 그룹 id 필터
     hygiene_f = request.args.get("hygiene", "").strip()        # v87-W1: "cleanup"=비상품 정리 후보만
@@ -13162,6 +13171,15 @@ def collect_history():
     fmt = (request.args.get("fmt") or "").strip()
     offset = max(0, request.args.get("offset", 0, type=int))
 
+    row_ids = None
+    if fmt == "rows" and "ids" in request.args:
+        row_ids = set(filter(None, request.args["ids"].split(",")))
+        if not row_ids or len(row_ids) > 100:
+            return "", 400
+        offset = 0
+        per_page = len(row_ids)
+    filtered = any((domain, source, q, status_f, group_f, hygiene_f, reg_f, mk_f, attn_f,
+                    disc_f, rej_f, left_f, photo_f, period != 30))
     # 속도: 기본 뷰(최신순·필터 없음)는 목록을 SQL LIMIT/OFFSET로 그 페이지만 가져온다
     #   (전체 스캔 회피 — 상품 많아도 첫 페이지 비용 고정). 필터/타 정렬은 기존 전체 로드 경로.
     _sql_page = (sort in ("newest", "action") and not q and not status_f and not group_f and not domain and not source
@@ -13179,12 +13197,13 @@ def collect_history():
         # v49 STEP2: DB 시간은 pg 레이어(query/tx)가 쿼리별로 계측한다(뷰 레벨 perf_block("db") 제거 —
         #   같은 쿼리를 이중 계상하던 것 해소). 목록은 lean=True(대형 컬럼 제외), 그룹 필터일 때만 full.
         _use_lean = not group_f
+        selection = {"exclude_archived": status_f != "archived", "item_ids": row_ids}
         if _sql_page:
             items = list_items(days=days, seller_ids=_ids, limit=per_page, offset=offset, lean=True,
-                               order=_order, attn_only=attn_f, discarded=disc_f)
+                               order=_order, attn_only=attn_f, discarded=disc_f, **selection)
         else:
             items = list_items(domain=domain, source=source, days=days, seller_ids=_ids, lean=_use_lean,
-                               order=_order, attn_only=attn_f, discarded=disc_f)
+                               order=_order, attn_only=attn_f, discarded=disc_f, **selection)
         # 속도: 무한스크롤 조각(fmt=rows)은 행만 렌더 → summary·도메인 스캔 2회 전부 생략(1쿼리).
         if fmt != "rows":
             summ = summary(days=days, seller_ids=_ids)
@@ -13192,19 +13211,12 @@ def collect_history():
         logger.info("[collect-history] seller_id=%s identities=%s total=%s sql_page=%s fmt=%s", _sid, sorted(_ids), summ.get("total"), _sql_page, fmt or "-")
     except Exception as exc:
         logger.warning("수집 이력 조회 실패: %s", exc)
+        if fmt == "rows":
+            return "", 503
 
     if _sql_page:
         # SQL이 이미 최신순·해당 페이지만 반환 — 파이썬 필터/정렬/슬라이스 생략.
-        total_filtered = summ.get("total", len(items))
-        if (_order == "action" or attn_f) and items and "_total" in items[0]:
-            total_filtered = int(items[0]["_total"])         # Y12-A: 목록 쿼리가 같이 준 건수(쿼리 추가 0)
-        elif _order == "action" or attn_f:                   # Y12-A: 마지막 동작 기준 기간·손댈 것만은 건수가 다르다
-            try:
-                from .collect_history_store import count_items as _cnt
-                total_filtered = _cnt(days=days, seller_ids=_seller_identities(), order=_order, attn_only=attn_f,
-                                      discarded=disc_f)
-            except Exception as exc:                          # noqa: BLE001
-                logger.warning("목록 건수 실패: %s", exc)
+        total_filtered = int(items[0].get("_total", summ.get("total", len(items)))) if items else 0
         fastscroll = False
         all_rows = items
         has_more = (offset + len(items)) < total_filtered
@@ -13306,18 +13318,10 @@ def collect_history():
     #   (목록·실시간 증분 collect_history_since가 동일 모양 공유). 무거운 extra_json은 클라로 안 보냄(HTML만).
     _shape_collect_items(items, _current_lang)
 
-    from .upload_dispatcher import MARKET_LABELS, SUPPORTED_MARKETS
-    # V(2026-10-03): 스마트스토어는 토큰 실측이 실패하면 비활성 — 사유는 응답 원문(짐작 문구 없음).
-    from .upload_dispatcher import smartstore_approved as _ss_ok
-    _ss_pending = (not _ss_ok())
-    if _ss_pending:
-        from .smartstore_routing import status_text as _ss_why
-    upload_markets = [
-        {"code": m, "label": MARKET_LABELS.get(m, m),
-         "pending": (m == "smartstore" and _ss_pending),
-         "pending_note": (_ss_why() if (m == "smartstore" and _ss_pending) else "")}
-        for m in SUPPORTED_MARKETS
-    ]
+    if fmt == "rows":
+        with perf_block("render"):
+            return render_template("collect_history_rows.html", items=items)
+
     from .category_classifier import CATEGORY_OPTIONS
     # 번역 무료 사용량(v3 P1-4) — UI에 '무료 N/한도 남음' 표시
     try:
@@ -13330,10 +13334,13 @@ def collect_history():
     logger.info("[collect-history] sort=%s total=%s offset=%s rendered=%s", sort, total_filtered, offset, len(items))
     from src.utils.perf import perf_block
 
-    # 무한스크롤·나이아 점프 요청 → 행 파셜만(경량).
-    if fmt == "rows":
-        with perf_block("render"):
-            return render_template("collect_history_rows.html", items=items)
+    # 이미 인코딩된 주소를 다시 HTML 이스케이프하지 않고 JS에 JSON으로 전달한다.
+    args = {k: val for k, val in request.args.items()
+            if k in ("q", "domain", "source", "status", "group", "sort", "days", "per_page", "attn",
+                     "rej", "left", "photo", "reg", "mk", "mst", "discarded", "hygiene") and val}
+
+    def history_url(**changes):
+        return url_for(request.endpoint, **{k: val for k, val in {**args, **changes}.items() if val})
 
     # 상품 그룹(v3 P1-5)
     try:
@@ -13356,7 +13363,9 @@ def collect_history():
         domains=domains,
         has_more=has_more,
         fs_buckets=fs_buckets,
-        filters={"domain": domain, "source": source, "days": days,
+        rows_url=history_url(fmt="rows"), switch_url=history_url(sort="title"),
+        filter_args=args, filtered=filtered, latest_created=summ.get("latest_created", ""),
+        filters={"domain": domain, "source": source, "days": period, "poll_days": days,
                  "q": q, "status": status_f, "group": group_f, "sort": sort, "per_page": per_page,
                  "hygiene": hygiene_f, "reg": reg_f, "attn": attn_f, "discarded": disc_f, "mk": mk_f, "mst": mst_f,
                  "rej": rej_f, "left": left_f, "photo": photo_f},
@@ -13367,19 +13376,46 @@ def collect_history():
                   if mk_f else ""),
         hygiene_mode=(hygiene_f == "cleanup"),
         # M7: 「미등록만 · 등록됨만」 — 다른 필터는 그대로 두고 reg만 바꾼 주소(페이지는 1로)
-        reg_urls={k: url_for(request.endpoint, **{**{kk: vv for kk, vv in request.args.items() if kk not in ("reg", "page", "offset")},
-                                                  **({"reg": k} if k else {})})
-                  for k in ("", "none", "done")},
+        reg_urls={k: history_url(reg=k) for k in ("", "none", "done")},
+        toggle_urls={k: history_url(**{k: "" if args.get(k) == "1" else "1"}) for k in ("attn", "rej", "left")},
         cleanup_count=(total_filtered if hygiene_f == "cleanup" else None),
         pagination={"page": page, "per_page": per_page, "total": total_filtered,
                     "total_pages": total_pages},
-        upload_markets=upload_markets,
         category_options=CATEGORY_OPTIONS,
         translation_free=translation_free,
         groups=groups,
         fastscroll=fastscroll,
         expected_ext_version=_chrome_extension_version(),   # v72b STEP4: 신선도 배너(설치 버전 대조)
     )
+
+
+@bp.get("/collect/history/upload-markets")
+def collect_history_upload_markets():
+    """일괄 등록 창에서만 계정을 조회한다. 목록 첫 화면의 쿼리 예산은 3회다."""
+    if not _check_auth():
+        return jsonify(ok=False), 401
+    from .upload_dispatcher import MARKET_LABELS, SUPPORTED_MARKETS
+    from .upload_dispatcher import smartstore_approved as _ss_ok
+    upload_markets = [
+        {"code": m, "label": MARKET_LABELS.get(m, m), "pending": m == "smartstore" and not _ss_ok()}
+        for m in SUPPORTED_MARKETS
+    ]
+    # 편집기와 같은 판매자별 계정·가족 묶음 규칙을 사용한다.
+    from . import market_credentials as mc
+    try:
+        connected = mc.connected_markets(_seller_id(), SUPPORTED_MARKETS)
+    except Exception as exc:
+        logger.warning("일괄 등록 마켓 확인 실패: %s", type(exc).__name__)
+        return jsonify(ok=False), 503
+    for market in upload_markets:
+        market["connected"] = bool(connected.get(market["code"]))
+    upload_markets, _ = _market_rows(upload_markets)
+    for market in upload_markets:
+        if market.get("pending") or not market.get("connected"):
+            market["pending"] = True
+            market["pending_note"] = ("승인 상태를 확인해 주세요" if market.get("connected")
+                                      else "마켓 연동을 확인해 주세요")
+    return jsonify(ok=True, html=render_template("collect_upload_markets.html", upload_markets=upload_markets))
 
 
 @bp.get("/collect-history")
@@ -13470,7 +13506,7 @@ def collect_history_since():
         recent = []
         if after and server_max and server_max > after:
             recent = list_items(days=days, seller_ids=_seller_identities(), limit=20, offset=0, lean=True,
-                                created_after=after)
+                                created_after=after, discarded=False, exclude_archived=True)
     except Exception as exc:
         logger.warning("[collect-history-since] 조회 실패: %s", exc)
         return jsonify({"ok": False, "error": "server"}), 200
@@ -13485,6 +13521,29 @@ def collect_history_since():
     _shape_collect_items(fresh, _current_lang)
     html = render_template("collect_history_rows.html", items=fresh)
     return jsonify({"ok": True, "count": len(fresh), "server_max": server_max, "html": html})
+
+
+@bp.post("/collect/margin-preview")
+def collect_margin_preview():
+    """편집기 계산 전용. 입력하지 않은 원가·운임·수수료를 추정하지 않는다."""
+    from decimal import Decimal, InvalidOperation
+    from src.price import net_margin_pct
+
+    if not _check_auth():
+        return jsonify(ok=False, error="로그인이 필요합니다."), 401
+    data = request.get_json(silent=True)
+    if not isinstance(data, dict) or any(data.get(k) in (None, "") for k in ("fee", "ship")):
+        return jsonify(ok=False, error="수수료·배송비를 알 수 없어요. 두 값을 입력해 주세요."), 400
+    try:
+        cost, sell, fee, ship = (Decimal(str(data[k])) for k in ("cost", "sell", "fee", "ship"))
+        if not all(n.is_finite() and 0 <= n <= 10**15 for n in (cost, sell, fee, ship)):
+            raise ValueError
+        if cost <= 0 or sell <= 0 or fee > 100:
+            raise ValueError
+    except (InvalidOperation, KeyError, ValueError):
+        return jsonify(ok=False, error="원가와 판매가는 양수로, 수수료는 0~100%로 입력해 주세요."), 400
+    rate = net_margin_pct(sell, cost, None, domestic_shipping=ship, commission=fee)
+    return jsonify(ok=True, rate=float(round(rate, 1)), profit=round(sell * rate / 100))
 
 
 @bp.get("/collect/preview/<item_id>")

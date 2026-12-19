@@ -134,6 +134,14 @@ function kgpEscapeForHtml(s) {
     .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
 }
 
+// 수수료·연동 설정 진단은 설정 이름과 값을 노출하지 않는다.
+function kgpMarketMessage(value) {
+  const text = String(value ?? '');
+  if (/MARKET_COMMISSION_PCT_/i.test(text)) return '판매 수수료율을 확인할 수 없어요. 마켓 설정에서 수수료를 확인해 주세요.';
+  if (/NAVER_COMMERCE_|COUPANG_(?:ACCESS|SECRET)_KEY/i.test(text)) return '마켓 연결을 확인해 주세요.';
+  return text;
+}
+
 function kgpFriendlyError(raw) {
   // 선택: 어느 단계에서 실패했나(「사전검증 시작 실패」). `.map(kgpFriendlyError)`의 두 번째 인자(번호)는 단계가 아니다.
   const stage = (arguments.length > 1 && typeof arguments[1] === 'string') ? arguments[1] : '';
@@ -352,7 +360,8 @@ window.kgpUploadJob = async function (body, opts) {
   const waitMs = (s) => new Promise((res) => setTimeout(res, s));
   let r, d;
   try {
-    r = await fetch('/seller/collect/upload', {method: 'POST', credentials: 'same-origin',
+    const path = opts.bulk ? '/seller/collect/bulk-upload' : '/seller/collect/upload';
+    r = await fetch(path, {method: 'POST', credentials: 'same-origin',
       headers: {'Content-Type': 'application/json'}, body: JSON.stringify(Object.assign({}, body, {async: true}))});
     try { d = await r.json(); } catch (e) { d = {ok: false, error: '응답을 읽지 못했어요 (HTTP ' + r.status + ')'}; }
   } catch (e) {

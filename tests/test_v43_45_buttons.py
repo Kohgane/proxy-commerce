@@ -24,7 +24,8 @@ def test_margin_calc_has_inputs_and_outputs():
         assert f'id="{el}"' in PREVIEW
     assert "function calcMargin()" in PREVIEW
     # 수식: 판매가 − 원가 − 수수료 − 배송비
-    assert "sell - cost - (sell * fee / 100) - ship" in PREVIEW
+    assert "/seller/collect/margin-preview" in PREVIEW
+    # 계산식과 서버 호출은 test_b3_collect의 실제 POST 응답으로 검증한다.
     # 통화 미상/환율 없음 → 임의 환산 금지(0).
     assert "환율 없으면 0" in PREVIEW or "임의 환산 금지" in PREVIEW
 

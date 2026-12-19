@@ -163,7 +163,7 @@ V2_TOKENS = {"card", "badge", "alert"} | {
 STANDALONE_PAGES = {"bookmarklet_testpage.html"}
 
 # 실측 상한. **내려갈 때만 고친다** — 올리는 커밋은 곧 잔재를 들여온 커밋이다.
-V2_RESIDUE_CEILING = 31   # 반려 감시 계정의 구형 badge 제거 (32 → 31)
+V2_RESIDUE_CEILING = 29   # 수집 목록·편집기 및 반려 감시 화면 정리
 
 
 def _v2_residue() -> dict:
