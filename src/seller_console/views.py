@@ -6107,6 +6107,10 @@ def collect_left_markets(item_id):
     return jsonify({"ok": True, "left": ms, "label": left_label(ms)})
 
 
+def _stop_target(record):
+    return [str(record.get(k) or "") for k in ("account", "product_id", "channel_product_no")]
+
+
 @bp.post("/collect/<item_id>/take-down")
 def collect_take_down(item_id):
     """오너 11-25 ①c 「이 마켓에서 내리기」 — 이미 나간 마켓을 판매중지(오너가 누르고 확인 한 번 뒤에만). `{market, confirm: true}`.
@@ -6124,6 +6128,8 @@ def collect_take_down(item_id):
     recs = [u for u in (ex.get("uploaded") or []) if isinstance(u, dict) and u.get("market") == market]
     if not recs:
         return jsonify({"ok": False, "error": "이 마켓에 등록한 기록이 없어요."}), 404
+    if "target" in body and body["target"] != _stop_target(recs[-1]):
+        return jsonify({"ok": False, "error": "등록 정보가 달라졌어요. 새로고침 후 다시 확인해 주세요."}), 409
     from src.services.market_takedown import take_down
     out = take_down(recs[-1])
     from . import collect_history_store as _chs
@@ -15337,7 +15343,23 @@ def sourcing_monitor():
     for it in items:
         extra = _parse_history_extra(it)
         mon = extra.get("monitor") or {}
+        # 기존 판매중지 경로와 같은 기준으로 마켓별 마지막 등록만 표시한다.
+        uploads = {u["market"]: u for u in extra.get("uploaded") or []
+                   if isinstance(u, dict) and isinstance(u.get("market"), str)}
+        targets = []
+        for market, record in uploads.items():
+            base, _, account = market.partition(":")
+            if base not in ("coupang", "smartstore"):
+                continue
+            number = (record.get("channel_product_no") if base == "smartstore" else None) or record.get("product_id")
+            if not str(number or "").strip().isdigit():
+                continue
+            store = {"gogane": "고가네", "woojoo": "우주대행", "chezgoga": "셰고가",
+                     "gocosmos": "고코스모스"}.get(account or record.get("account") or "", "")
+            label = "쿠팡" if base == "coupang" else "스마트스토어"
+            targets.append({"market": market, "label": f"{label} {store} · {number}", "target": _stop_target(record)})
         rows.append({
+            "targets": targets,
             "id": it.get("id"),
             "title": it.get("title") or extra.get("title_ko") or extra.get("title") or "(제목 없음)",
             "url": it.get("url") or "",

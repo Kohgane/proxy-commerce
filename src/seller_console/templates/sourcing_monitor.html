@@ -76,6 +76,16 @@
             </td>
             <td>
               <button class="btn btn-sm btn-ghost mon-check-btn" data-id="{{ r.id }}">변화 확인</button>
+              {% if r.targets %}
+              <div class="mon-stop" {% if ch != 'out_of_stock' %}hidden{% endif %}>
+                {% for target in r.targets %}
+                <button type="button" class="btn btn-ghost mon-stop-btn"
+                        data-endpoint="{{ url_for('seller_console.collect_take_down', item_id=r.id) }}"
+                        data-target='{{ target.target|tojson }}' data-market="{{ target.market }}" data-label="{{ target.label }}">{{ target.label }} 판매중지</button>
+                <div role="status" class="small"></div>
+                {% endfor %}
+              </div>
+              {% endif %}
             </td>
           </tr>
           {% endfor %}
@@ -97,7 +107,10 @@ function renderChange(td, mon) {
   else if (ch === 'price') cls = 'pc-badge-off';
   else if (ch === 'options' || ch === 'changed') cls = 'pc-badge-muted';
   else if (ch === 'none') { cls = 'pc-badge-on'; txt = '변화 없음'; }
-  td.innerHTML = `<span class="pc-badge ${cls}">${txt}</span>`;
+  const badge = document.createElement('span');
+  badge.className = 'pc-badge ' + cls;
+  badge.textContent = txt;
+  td.replaceChildren(badge);
 }
 
 async function checkItem(id, row) {
@@ -113,6 +126,8 @@ async function checkItem(id, row) {
     const data = await resp.json();
     const mon = (data.results && data.results[0]) || {};
     renderChange(changeTd, mon);
+    const stop = row.querySelector('.mon-stop');
+    if (stop) stop.hidden = mon.change !== 'out_of_stock';
     if (checkedTd && mon.checked_kst) checkedTd.textContent = mon.checked_kst;
   } catch (e) {
     changeTd.innerHTML = `<span class="pc-badge pc-badge-muted">확인 실패</span>`;
@@ -120,6 +135,30 @@ async function checkItem(id, row) {
     if (btn) { btn.disabled = false; btn.textContent = '변화 확인'; }
   }
 }
+
+document.querySelectorAll('.mon-stop-btn').forEach(btn => {
+  btn.addEventListener('click', async () => {
+    const title = btn.closest('tr').querySelector('a[title]').title;
+    const status = btn.nextElementSibling;
+    if (!await pcConfirm(title + ' · ' + btn.dataset.label + ' 판매를 중지할까요?',
+                         {title: '품절 상품 판매중지', confirmLabel: '판매중지'})) return;
+    if (btn.disabled || btn.closest('.mon-stop').hidden) return;
+    btn.disabled = true;
+    status.textContent = '판매 상태 확인 중…';
+    try {
+      const response = await fetch(btn.dataset.endpoint, {
+        method: 'POST', headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({market: btn.dataset.market, target: JSON.parse(btn.dataset.target), confirm: true})
+      });
+      const result = await response.json();
+      if (!response.ok || result.ok !== true) throw new Error();
+      status.textContent = '마켓에서 판매중지를 확인했어요.';
+    } catch {
+      status.textContent = '판매중지를 확인하지 못했어요. 다시 시도하기 전에 판매자센터에서 상태를 확인하세요.';
+      btn.disabled = false;
+    }
+  });
+});
 
 document.querySelectorAll('.mon-check-btn').forEach(btn => {
   btn.addEventListener('click', () => checkItem(btn.dataset.id, btn.closest('tr')));
