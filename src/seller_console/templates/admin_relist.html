@@ -92,7 +92,7 @@
   {% set p = d.plan %}{% set r = d.run %}{% set au = d.auth or {} %}
   {# 오너 11-29 감독 2: 멈춘 까닭·네이버 응답 원문을 화면 맨 위에 #}
   {% if r.halt %}<div class="rl-halt{{ ra.cls(r) }}" role="alert" data-role="rl-halt">{{ ra.line(r) }}<strong>{{ r.halt_why }}</strong>{{ r.halt_line }}<div class="rl-sub">{{ r.tally }}</div><code>네이버 응답 원문: {{ r.halt_raw }}</code></div>
-  {% elif au.locked %}<div class="rl-halt" role="alert" data-role="rl-locked"><strong>판매 재개를 잠갔어요</strong>{{ au.line }}<div class="rl-sub">{{ au.evidence }}</div><code>네이버 응답 원문: {{ au.raw }}</code></div>{% endif %}
+  {% elif au.locked %}<div class="rl-halt" role="alert" data-role="rl-locked"><strong>판매 재개를 잠갔어요</strong>{{ au.line }}<div class="rl-sub">{{ au.evidence|kst_in_text }}</div><code>네이버 응답 원문: {{ au.raw }}</code></div>{% endif %}
   {% set td = d.today or {} %}{% if td.steps %}{% set ns = namespace(first=true, primary=true) %}
   <section class="rl-today" id="rl-today" data-role="rl-today" aria-labelledby="rl-today-h"><h2 id="rl-today-h">오늘 누를 것{% if td.todo_n %} <span class="rl-sub">· {{ td.todo_n }}단계(지금 {{ td.now_n }})</span>{% endif %}</h2>
     {% set tch = td.chain or {} %}
@@ -363,7 +363,7 @@
     <table class="rl-t"><thead><tr><th>상품</th><th>사유</th></tr></thead><tbody>
     {% for x in skip_rows %}{% set lk = (x.exclude or [])|select('in', locked)|list %}<tr data-role="rl-skip-row" data-no="{{ x.channel_no }}">
       <td><label class="rl-pickl"><input type="checkbox" class="rl-pick" data-role="rl-pick" value="{{ x.channel_no }}" aria-label="{{ x.name[:30] }} 고르기" {% if lk %}disabled title="{{ reason_ko.get(lk[0], lk[0]) }} — 고를 수 없어요"{% endif %}><span>{{ x.name }}</span></label><div class="rl-sub">{{ x.channel_no }} · {{ '{:,}'.format(x.sale_price|int) if x.sale_price else '—' }}원{% if x.seller_code %} · 관리 코드 {{ x.seller_code }}{% endif %}{% if x.cost_note %} · <span class="rl-warn" data-role="rl-cost-note">{{ x.cost_note }}</span>{% elif x.cost_src %} · 원가 출처: {{ x.cost_src }}{% endif %}{% if x.vault_reason %} · 볼트 사유: {{ x.vault_reason }}{% endif %}</div></td>
-      <td>{% for k in x.exclude %}<div>{{ reason_ko.get(k, k) }}{% if x.exclude_detail[loop.index0] %} <span class="rl-sub">— {{ x.exclude_detail[loop.index0] }}</span>{% endif %}</div>{% endfor %}{% if lk %}<div class="rl-sub">고를 수 없어요</div>{% endif %}</td></tr>
+      <td>{% for k in x.exclude %}<div>{{ reason_ko.get(k, k) }}{% if x.exclude_detail[loop.index0] %} <span class="rl-sub">— {{ x.exclude_detail[loop.index0]|kst_in_text }}</span>{% endif %}</div>{% endfor %}{% if lk %}<div class="rl-sub">고를 수 없어요</div>{% endif %}</td></tr>
         {% if not lk and ((x.exclude or [])|select('in', ['mirror', 'no_source', 'cost_unknown'])|list) %}
         <tr class="rl-cost-row"><td colspan="2"><form class="rl-cost" data-role="rl-cost" data-no="{{ x.channel_no }}">
           <input name="cost" inputmode="decimal" placeholder="원가" aria-label="원가" required>

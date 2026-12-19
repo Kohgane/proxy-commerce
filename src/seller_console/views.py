@@ -5860,6 +5860,14 @@ def _customs_hold(store: str) -> dict:
         return {"hold": False}
 
 
+@bp.app_template_filter("kst_in_text")
+def _kst_in_text(value):
+    """판매 재개 내역은 과거에 시각을 문장 안에 넣어 저장하기도 했다."""
+    import re
+    return re.sub(r"(\d{4}-\d{2}-\d{2} \d{2}:\d{2}) UTC", lambda m: _kst_filter(m[1]),
+                  str(value or ""))
+
+
 @bp.app_template_filter("cp_profit")
 def _cp_profit(row):
     """손익분기 판매가에는 배송 등 고정 비용이 이미 포함된다. 표시용 추정치만 계산."""

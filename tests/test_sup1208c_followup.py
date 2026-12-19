@@ -163,7 +163,7 @@ def test_summary_shows_fresh_counts_above_the_list_time_counts(monkeypatch):
     h = _screen(monkeypatch, extra={SR.COUNTS_KEY.format("chezgoga"): {"at": "2026-12-08T07:29:00+00:00", "why": "값 올려 켜기 끝",
                                                                       "counts": {"SALE": 963, "WAIT": 0, "OUTOFSTOCK": 9, "SUSPENSION": 1203}}})
     row = h.split('data-role="rl-counts"', 1)[1].split("</tr>", 1)[0]
-    assert 'data-role="rl-counts-live"' in row and "판매중 963" in row and "2026-12-08 07:29 UTC에 다시 읽음(값 올려 켜기 끝)" in row
+    assert 'data-role="rl-counts-live"' in row and "판매중 963" in row and "2026-12-08 16:29 KST에 다시 읽음(값 올려 켜기 끝)" in row
     assert "빈자리 28" in row and "목록 만든 때:" in row and "판매중 370" in row
     v = h.split('data-role="rl-verdict"', 1)[1].split("</div>", 1)[0]
     assert "판매중·판매대기·품절 379" in v and "이 목록으로 켠 233" in v            # 388 = 1,000 − 379 − 233
