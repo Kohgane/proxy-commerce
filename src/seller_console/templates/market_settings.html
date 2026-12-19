@@ -9,13 +9,13 @@
   <p class="small text-muted" data-role="market-settings-now">지금 처음 체크: <strong>{{ pick_label or "없음" }}</strong>{% if pick_codes %} — {{ pick_names|join(", ") }}{% endif %}</p>
   <form method="post" class="vstack gap-2">
     {% for m in rows %}
-    <label class="sr-opt" data-market="{{ m.code }}"><input type="checkbox" name="codes" value="{{ m.code }}" {{ 'checked' if m.code in saved }}> {{ m.label }}
+    <label class="sr-opt" data-market="{{ m.code }}"><input type="checkbox" name="codes" value="{{ m.code }}" {{ 'checked' if m.code in selected }}> {{ m.label }}
       {% if not m.connected %}<span class="small text-muted">— 키 없음</span>{% elif m.pending %}<span class="small text-muted">— {{ m.pending_head or '승인 대기' }}</span>{% endif %}</label>
     {% endfor %}
     <button class="btn btn-primary sr-save" type="submit">저장</button>
   </form>
   {% if msg %}<p class="mt-2" data-role="market-settings-msg">{{ msg }}</p>{% endif %}
-  <p class="small text-muted mt-3">아무것도 고르지 않고 저장하면 설정을 비워요 — 그때는 지난 등록에서 고른 마켓, 그것도 없으면 우주대행 묶음(쿠팡 우주대행 + 스마트스토어 고코스모스)을 체크해요.
+  <p class="small text-muted mt-3">아무것도 고르지 않고 저장하면 설정을 비워요 — 저장한 설정이 없으면 지난 등록 기록과 계정의 기본값에 따라 자동으로 선택해요.
     마켓마다 걸리는 보류(배송비 비율·스토어 한도·상표·전압)는 그 마켓만 멈추고 다른 마켓 등록은 그대로 진행돼요.</p>
   <p class="small"><a href="/seller/settings/ship-route">중국발 발주 경로 기본값</a></p>
   <p class="small"><a href="/seller/settings/naver-notice" data-role="naver-notice-link">네이버 상품정보제공고시 기본값</a></p>

@@ -129,3 +129,13 @@ def test_desktop_review_same_rows_and_checks():
     assert sorted(re.search(r'value="([^"]+)"', t).group(1) for t in tags if " checked" in t) == ["coupang:woojoo", "smartstore:gocosmos"]
     assert 'data-role="market-pick-source"' in h
 
+
+
+def test_settings_checks_automatic_pick_before_first_save(monkeypatch):
+    from src.seller_console import market_pick
+    monkeypatch.setattr(market_pick, "get_default", lambda scope: [])
+    monkeypatch.setattr(market_pick, "get_last", lambda scope: [])
+    h = _client("stranger@example.com", "stranger-z5b").get("/seller/settings").get_data(as_text=True)
+    assert '자동 선택</strong> — 쿠팡' in h
+    assert 'value="coupang" checked' in h
+    assert '쿠팡</strong> — 쿠팡' not in h

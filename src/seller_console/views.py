@@ -6390,8 +6390,10 @@ def settings_markets():
         _rc, _ra = _rg.allow_candidates(), sorted(_rg.allowlist())
     except Exception:                                            # noqa: BLE001
         _rc, _ra = [], []
-    return render_template("market_settings.html", rows=rows, saved=_mp.get_default(sc), msg=msg,
-                           pick_label=pick["label"] or ("쿠팡" if pick["codes"] else ""), pick_codes=pick["codes"],
+    saved = _mp.get_default(sc)
+    label = "자동 선택" if not saved and pick["codes"] else pick["label"]
+    return render_template("market_settings.html", rows=rows, selected=saved or pick["codes"], msg=msg,
+                           pick_label=label, pick_codes=pick["codes"],
                            pick_names=[names.get(c, c) for c in pick["codes"]], risk_candidates=_rc, risk_allow=_ra)
 
 
@@ -10450,12 +10452,13 @@ def pricing():
         {"id": "kohganemultishop", "label": _woo_label()},
         {"id": "shopify", "label": "Shopify"},
     ]
+    from src.price import target_margin_pct
     return render_template(
         "pricing_console.html",
         page="pricing",
         all_marketplaces=all_marketplaces,
         default_currencies=["KRW", "USD", "JPY", "EUR", "CNY"],
-        default_target_margin=22,
+        default_target_margin=target_margin_pct(),
     )
 
 
@@ -13347,9 +13350,11 @@ def collect_history():
     if fastscroll:
         fs_buckets = _fs_build_buckets([((r.get("title") or ""), (r.get("image_url") or "")) for r in all_rows])
 
+    from src.price import target_margin_pct
     with perf_block("render"):
       return render_template(
         "collect_history.html",
+        default_margin_pct=target_margin_pct(),
         page="collect_history",
         items=items,
         summary=summ,
