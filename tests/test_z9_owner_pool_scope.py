@@ -67,7 +67,11 @@ def test_stranger_posts_403_and_nothing_runs(path, monkeypatch):
 @pytest.mark.parametrize("path", PAGES + JSON_GET)
 def test_shared_and_server_still_open(path, who):
     r = _client(**who).get(path)
-    assert r.status_code == 200, (path, who, r.status_code)
+    if path.startswith("/seller/wholesale/") or path == "/seller/subscriptions":
+        assert r.status_code == 302
+        assert r.location == ("/seller/billing" if path == "/seller/subscriptions" else "/seller/catalog")
+    else:
+        assert r.status_code == 200, (path, who, r.status_code)
 
 
 def test_family_email_case_and_legacy_email_key(monkeypatch):
@@ -79,9 +83,11 @@ def test_nav_hides_owner_pool_links_for_stranger():
     h = _client(**STRANGER).get("/seller/me").get_data(as_text=True)
     assert not [n for n in NAV if n in h]
     h = _client(**FAMILY).get("/seller/me").get_data(as_text=True)
-    assert 'href="/seller/cs/inbox"' in h and 'href="/seller/wholesale/applications"' in h and 'href="/seller/subscriptions"' in h
-    h = _client(**STRANGER).get("/seller/me").get_data(as_text=True)
-    assert 'href="/seller/me/subscriptions"' in h                     # 「내 구독」은 본인 것 — 그대로
+    assert 'href="/seller/cs/inbox"' in h
+    for who in (FAMILY, STRANGER):
+        h = _client(**who).get("/seller/me").get_data(as_text=True)
+        for path in ("wholesale/applications", "subscriptions", "me/subscriptions"):
+            assert f'href="/seller/{path}"' not in h
 
 
 def test_judge_failure_closes(monkeypatch):

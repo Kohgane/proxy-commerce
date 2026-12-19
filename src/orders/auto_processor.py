@@ -53,7 +53,8 @@ class OrderAutoProcessor:
 
     def create_purchase_order(self, order: AutoOrder) -> dict:
         return {
-            "ok": self.auto_review(order) and self.auto_place_po,
+            "ok": False,
+            "error": "공급처 발주가 아직 연결되지 않았어요. 공급처에서 직접 주문하세요.",
             "supplier": order.supplier,
             "order_id": order.order_id,
         }
