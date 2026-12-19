@@ -1468,15 +1468,9 @@ def analytics_dashboard():
         from src.analytics.bi_engine import BIEngine
 
         data = BIEngine().build_dashboard(force_refresh=force_refresh)
-    except Exception as exc:
-        logger.warning("BI 대시보드 로드 실패: %s", exc)
-        data = {
-            "sales_summary": {"today_krw": 0, "week_krw": 0, "month_krw": 0, "channel_share": {}},
-            "top_products": [],
-            "inventory_alerts": {"low_stock": [], "over_stock": []},
-            "ad_roi": {"channels": [], "roas_threshold": 1.5},
-            "quality": {"unanswered_24h": 0, "delayed_shipping": 0, "refund_rate": 0.0},
-        }
+    except Exception:
+        logger.warning("매출 분석 조회 실패")
+        return render_template("analytics.html", page="analytics", data={}, load_failed=True), 503
     return render_template("analytics.html", page="analytics", data=data)
 
 
