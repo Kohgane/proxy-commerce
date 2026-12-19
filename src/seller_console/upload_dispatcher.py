@@ -2809,6 +2809,11 @@ class UploadDispatcher:
                 ext_url = str(upload_resp.get("url") or "").strip() or None
                 ch_no = str(upload_resp.get("channel_product_no") or "").strip() or None
             split = [dict(x) for x in ((upload_resp or {}).get("split_products") or [])] if isinstance(upload_resp, dict) else []
+            for part in split:
+                if not part.get("product_id") and not part.get("channel_product_no"):
+                    # 같은 성공 응답의 재저장만 합친다. 별도 등록은 이름·가격이 같아도 다른 건이다.
+                    from uuid import uuid4
+                    part["receipt_id"] = uuid4().hex
             split_failed = list((upload_resp or {}).get("split_failed") or []) if isinstance(upload_resp, dict) else []
             msg = "스마트스토어 업로드 성공"
             details: List[str] = []
@@ -2830,7 +2835,8 @@ class UploadDispatcher:
                 external_url=ext_url,
                 channel_product_no=ch_no,
                 details=details,
-                split_products=[{k: x.get(k) for k in ("product_id", "channel_product_no", "url", "suffix", "sent")} for x in split],
+                split_products=[{k: x.get(k) for k in ("product_id", "channel_product_no", "url", "suffix", "sent", "receipt_id")
+                                 if k in x} for x in split],
                 sent=dict((upload_resp or {}).get("sent") or {}) if isinstance(upload_resp, dict) else {},   # Y11-S: 실제 판매가·상품명
             )
         except ImportError:

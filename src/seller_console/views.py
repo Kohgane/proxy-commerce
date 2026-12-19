@@ -3991,14 +3991,14 @@ def _registration_receipts(results):
             yield result
             continue
         for i, part in enumerate(parts):
-            if not part.get("product_id") and not part.get("channel_product_no") and i:
+            if not any(part.get(k) for k in ("product_id", "channel_product_no", "receipt_id")) and i:
                 continue
             sent = part.get("sent")
             if not i and not sent and str(part.get("product_id")) == str(result.get("external_product_id")):
                 sent = result.get("sent")
             yield {**result, "external_product_id": part.get("product_id"),
                    "external_url": part.get("url"), "channel_product_no": part.get("channel_product_no"),
-                   "split_suffix": part.get("suffix") or "", "sent": sent or {}, "price": {}}
+                   "receipt_id": part.get("receipt_id"), "split_suffix": part.get("suffix") or "", "sent": sent or {}, "price": {}}
 
 
 def _persist_upload_status(item_id, result_dict) -> None:
@@ -4044,11 +4044,15 @@ def _persist_upload_status(item_id, result_dict) -> None:
                 }
                 if "split_suffix" in r:
                     rec["split_suffix"] = r["split_suffix"]
+                    if r.get("receipt_id"):
+                        rec["receipt_id"] = r["receipt_id"]
                 # Y7-K(오너 2026-10-10): 같은 마켓이라도 **상품번호가 다르면 쌓는다** — 예전엔 마켓당 1건으로 덮어써
                 #   13742149801이 13741121333 기록을 지웠다(마켓엔 두 상품이 있는데 우리 기록엔 하나). 같은 번호면 갱신.
                 def matches(u):
                     if u.get("market") != rec["market"]:
                         return False
+                    if rec.get("receipt_id"):
+                        return u.get("receipt_id") == rec["receipt_id"]
                     pid = str(u.get("product_id") or "")
                     if pid and rec["product_id"]:
                         return pid == rec["product_id"]

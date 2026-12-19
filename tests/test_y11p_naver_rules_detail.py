@@ -358,6 +358,19 @@ def test_split_receipts_keep_each_sent_price_and_refresh_by_account(monkeypatch)
     refreshed = save()
     assert refreshed["sent"] == second["sent"] and refreshed["product_id"] == "22"
 
+    # 두 번호가 없는 성공 건은 같은 응답 재저장과 별개의 등록을 구별한다.
+    first.pop("product_id")
+    first.pop("channel_product_no")
+    def anonymous():
+        res = UploadDispatcher()._upload_smartstore({})
+        res.market = "smartstore:shop"
+        return DispatchResult("", [res]).to_dict()
+
+    receipt = anonymous()
+    for data, count in [(receipt, 4), (json.loads(json.dumps(receipt)), 4), (anonymous(), 5)]:
+        views._persist_upload_status("i", data)
+        assert len(json.loads(item["extra_json"])["uploaded"]) == count
+
 
 # ── 2b. AI 축약 ───────────────────────────────────────────────────────────────────────────────
 
