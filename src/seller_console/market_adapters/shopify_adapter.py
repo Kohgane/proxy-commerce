@@ -163,7 +163,7 @@ class ShopifyAdapter(MarketAdapter):
         """Shopify 주문 목록 조회 (GraphQL, 커서 페이지네이션).
 
         Args:
-            since: 이 시각 이후 생성 주문만 조회 (None이면 마켓 기본)
+            since: 이 시각 이후 변경된 주문만 조회 (None이면 마켓 기본)
 
         Returns:
             통합 주문 dict 리스트 (자격증명 미설정·dry-run·실패 시 빈 리스트)
@@ -178,13 +178,13 @@ class ShopifyAdapter(MarketAdapter):
         search = ""
         if since is not None:
             try:
-                search = f"created_at:>={since.strftime('%Y-%m-%dT%H:%M:%SZ')}"
+                search = f"updated_at:>={since.strftime('%Y-%m-%dT%H:%M:%SZ')}"
             except Exception:
                 search = ""
 
         query = """
         query($q: String, $after: String) {
-          orders(first: 50, after: $after, query: $q, sortKey: CREATED_AT) {
+          orders(first: 50, after: $after, query: $q, sortKey: UPDATED_AT) {
             edges {
               node {
                 id name createdAt processedAt cancelledAt

@@ -221,7 +221,7 @@ class WooCommerceAdapter(MarketAdapter):
         """WooCommerce 주문 목록 조회. 페이지네이션 자동 처리.
 
         Args:
-            since: 이 시각 이후 주문만 조회 (None이면 최근 전체)
+            since: 이 시각 이후 변경된 주문만 조회 (None이면 최근 전체)
 
         Returns:
             주문 dict 리스트 (WooCommerce raw + marketplace 필드 추가)
@@ -240,7 +240,8 @@ class WooCommerceAdapter(MarketAdapter):
             page = 1
             params: dict = {"per_page": 100}
             if since:
-                params["after"] = since.isoformat()
+                params["modified_after"] = since.isoformat()
+                params["dates_are_gmt"] = "true"
             while True:
                 if page > 100:
                     raise ValueError("order_page_budget_exhausted")
@@ -295,7 +296,8 @@ class WooCommerceAdapter(MarketAdapter):
         return {
             "order_id": str(woo.get("id", "")),
             "marketplace": "woocommerce",
-            "status": self._map_order_status(woo.get("status", "")),
+            "status": ("returned" if woo.get("refunds") and woo.get("status") not in ("cancelled", "failed")
+                       else self._map_order_status(woo.get("status", ""))),
             "placed_at": date_created,
             "paid_at": date_paid,
             "buyer_name_masked": _mask_name(full_name),

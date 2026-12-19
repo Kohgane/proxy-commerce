@@ -13,7 +13,7 @@ from decimal import Decimal
 from enum import Enum
 from typing import Literal, Optional
 
-Marketplace = Literal["coupang", "smartstore", "11st", "kohganemultishop"]
+Marketplace = Literal["coupang", "smartstore", "11st", "kohganemultishop", "woocommerce", "shopify"]
 
 
 # Market sync cannot erase operator-entered fulfillment and cost data.
@@ -21,6 +21,13 @@ LOCAL_ORDER_FIELDS = frozenset({
     "notes", "landed_cost_krw", "margin_krw", "margin_pct", "pcc", "country",
     "source_url", "market_url", "detail_url",
 })
+
+
+def local_fields_for(market):
+    # 자체몰 주문 조회는 송장 필드를 내려주지 않는다.
+    if market in ("shopify", "woocommerce"):
+        return LOCAL_ORDER_FIELDS | {"tracking_no", "courier", "shipped_at"}
+    return LOCAL_ORDER_FIELDS
 
 
 class OrderStatus(str, Enum):
@@ -76,6 +83,38 @@ class UnifiedOrder:
     last_synced_at: Optional[datetime] = None
     raw: dict = field(default_factory=dict)
     notes: str = ""
+
+    @classmethod
+    def from_store(cls, market, data):
+        """WooCommerce·Shopify의 공통 dict를 저장 모델로 변환한다."""
+        from datetime import timezone
+
+        def timestamp(value):
+            dt = datetime.fromisoformat(value.replace("Z", "+00:00"))
+            return dt.astimezone(timezone.utc).replace(tzinfo=None) if dt.tzinfo else dt
+
+        def amount(value):
+            number = Decimal(str(value))
+            if not number.is_finite() or number < 0:
+                raise ValueError("주문 금액 확인 필요")
+            return number
+
+        oid = str(data.get("order_id") or "").strip()
+        if not oid.isdigit() or int(oid) <= 0 or data.get("marketplace") != market:
+            raise ValueError("마켓 주문번호 확인 필요")
+        currency = data.get("currency") or (data.get("raw") or {}).get("currency")
+        if currency != "KRW":
+            raise ValueError("원화 주문만 정산할 수 있습니다")
+        return cls(
+            order_id=oid, marketplace=market, status=OrderStatus(data["status"]),
+            placed_at=timestamp(data["placed_at"]),
+            paid_at=timestamp(data["paid_at"]) if data.get("paid_at") else None,
+            buyer_name_masked=data.get("buyer_name_masked"), buyer_phone_masked=data.get("buyer_phone_masked"),
+            buyer_address_masked=data.get("buyer_address_masked"),
+            total_krw=amount(data["total_krw"]), shipping_fee_krw=amount(data["shipping_fee_krw"]),
+            items=[OrderLineItem(it["sku"], it["title"], int(it["qty"]), amount(it["unit_price_krw"]))
+                   for it in data["items"]],
+        )
 
     def to_dict(self) -> dict:
         """직렬화 (JSON 호환)."""

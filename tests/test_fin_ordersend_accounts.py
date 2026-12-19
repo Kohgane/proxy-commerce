@@ -158,3 +158,67 @@ def test_failure_on_one_hold_does_not_skip_other_orders(pair, monkeypatch):
     assert svc.sync_one("smartstore")["status"] == "fail"
     assert len(calls) == 2
     assert storage._find(calls[1], "smartstore")["status"] == "account_hold"
+
+
+@pytest.mark.parametrize("status", [OrderStatus.CANCELED, OrderStatus.RETURNED, OrderStatus.REFUND_REQUESTED])
+def test_sync_while_waiting_for_tracking_approval(pair, status):
+    from src.seller_console.net_profit import net_profit_summary
+    svc, storage, _, a, b = pair
+    a.fetch_orders_unified.return_value = []
+    order = b.fetch_orders_unified.return_value[0]
+    order.total_krw, order.landed_cost_krw = 50000, 20000
+    assert svc.sync_one("smartstore")["status"] == "ok"
+
+    def approve(*args, **kwargs):
+        order.status = status
+        assert svc.sync_one("smartstore")["status"] == "ok"
+        return True
+
+    b.update_tracking.side_effect = approve
+    result = svc.update_tracking("two", "smartstore", "CJGLS", "123")
+    assert result["ok"] and not result["local_ok"]
+    assert not storage.rows[0]["tracking_no"] and storage.rows[0]["status"] == status.value
+    summary = net_profit_summary([o.to_dict() for o in svc.list_orders()])
+    assert summary["excluded_count"] == 1 and summary["order_sales_krw"] == 0
+
+
+@pytest.mark.parametrize("market", ["woocommerce", "shopify"])
+@pytest.mark.parametrize("status", ["canceled", "returned"])
+def test_store_cancel_removes_existing_sales(pair, monkeypatch, market, status):
+    from src.seller_console.net_profit import net_profit_summary
+    svc, storage, *_ = pair
+    monkeypatch.setattr(accounts, "linked", lambda m: [])
+    response = MagicMock(status_code=200)
+    created = "2025-01-01T00:00:00Z"
+    if market == "woocommerce":
+        monkeypatch.setenv("WC_KEY", "ck_test")
+        monkeypatch.setenv("WC_SECRET", "cs_test")
+        monkeypatch.setenv("WC_URL", "https://example.test")
+        request = MagicMock(return_value=response)
+        monkeypatch.setattr("requests.get", request)
+        data = {"id": 42, "status": "processing", "currency": "KRW", "date_created_gmt": created,
+                "total": "50000", "line_items": [{"sku": "sku", "price": 50000}]}
+        response.json.return_value = [data]
+    else:
+        client = MagicMock()
+        monkeypatch.setattr(svc.adapters[market], "_market", lambda: client)
+        client.graphql.return_value = response
+        data = {"id": "gid://shopify/Order/42", "createdAt": created, "displayFinancialStatus": "PAID",
+                "totalPriceSet": {"shopMoney": {"amount": "50000", "currencyCode": "KRW"}}}
+        response.json.return_value = {"data": {"orders": {"edges": [{"node": data}], "pageInfo": {"hasNextPage": False}}}}
+    assert svc.sync_one(market)["status"] == "ok"
+    row, = storage.rows
+    assert row["status"] == "paid" and row["total_krw"] == "50000"
+    row["landed_cost_krw"] = "20000"
+    row["tracking_no"] = "existing"
+    if market == "woocommerce":
+        assert "modified_after" in request.call_args.kwargs["params"]
+        data["status"] = "cancelled" if status == "canceled" else "refunded"
+    else:
+        assert "updated_at:>=" in client.graphql.call_args.args[1]["q"]
+        data.update({"cancelledAt": created} if status == "canceled" else {"displayFinancialStatus": "REFUNDED"})
+    assert svc.sync_one(market)["upserted"] == 1
+    assert row["status"] == status and len(storage.rows) == 1
+    assert row["tracking_no"] == "existing"
+    summary = net_profit_summary([o.to_dict() for o in svc.list_orders()])
+    assert summary["excluded_count"] == 1 and summary["order_sales_krw"] == 0
