@@ -86,6 +86,16 @@ def update_tracking(order_id: str, marketplace: str, courier: str, tracking_no: 
         return cur.fetchone() is not None
 
 
+def set_notes(order_id, marketplace, notes, *, expected, owner):
+    """읽은 뒤 다른 메모나 소유자가 들어왔으면 덮어쓰지 않는다."""
+    with pg.tx() as cur:
+        cur.execute("UPDATE orders SET notes=%s WHERE order_id=%s AND marketplace=%s "
+                    "AND deleted_at IS NULL AND status <> ALL(%s) "
+                    "AND COALESCE(notes, '')=%s AND COALESCE(user_id, '')=%s RETURNING id",
+                    (notes, order_id, marketplace, list(SYNC_HOLDS), expected, owner))
+        return cur.fetchone() is not None
+
+
 def update_status(order_id: str, marketplace: str, status: str, note: str, last_synced_at: str) -> bool:
     with pg.tx() as cur:
         cur.execute("SELECT notes FROM orders WHERE order_id=%s AND marketplace=%s AND deleted_at IS NULL LIMIT 1",

@@ -60,29 +60,29 @@ def test_orders_js_copy_and_toggle():
 
 def test_sourced_endpoint_toggles_notes():
     from src.order_webhook import app
-    from types import SimpleNamespace
-
-    class _Order:
-        def __init__(self, notes):
-            self.order_id = "O1"; self.marketplace = "coupang"
-            self.status = SimpleNamespace(value="paid"); self.notes = notes
-    calls = {}
-
-    class _Backend:
-        def update_status(self, oid, mp, status, note, ts):
-            calls["note"] = note; calls["status"] = status; return True
-
-    class _Svc:
-        def list_orders(self, **k): return [_Order("")]
-    with patch("src.seller_console.views._get_order_sync_service", return_value=_Svc()), \
-         patch("src.seller_console.orders.sheets_adapter._order_backend", return_value=_Backend()):
+    from src.seller_console.orders import sheets_adapter as sa
+    from src.seller_console.orders.sync_service import OrderSyncService
+    db = sa._InMemoryOrders()
+    db.rows.append({"order_id": "O1", "marketplace": "coupang", "status": "paid",
+                    "notes": "기존 메모", "last_synced_at": "unchanged"})
+    svc = OrderSyncService(viewer=None)
+    with patch("src.seller_console.views._get_order_sync_service", return_value=svc), \
+         patch.object(sa, "_order_backend", return_value=db):
         with app.test_client() as c:
-            with c.session_transaction() as s:
-                s["user_id"] = "u1"; s["email"] = "u1"; s["authenticated"] = True
-            r = c.post("/seller/orders/coupang/O1/sourced")
-            d = r.get_json()
-    assert d["ok"] and d["sourced"] is True         # 마커 추가
-    assert "[소싱완료]" in calls["note"] and calls["status"] == "paid"   # notes 영속·상태 불변
+            for value in (True, False, True, False):
+                r = c.post("/seller/orders/coupang/O1/sourced")
+                assert r.get_json() == {"ok": True, "sourced": value}
+                assert db.rows[0]["notes"] == ("[소싱완료] " if value else "") + "기존 메모"
+                assert db.rows[0]["status"] == "paid" and db.rows[0]["last_synced_at"] == "unchanged"
+
+
+def test_set_notes_preserves_concurrent_edits_and_owner():
+    from src.seller_console.orders.sheets_adapter import _InMemoryOrders
+    db = _InMemoryOrders()
+    db.rows.append({"order_id": "O1", "marketplace": "coupang", "notes": "새 메모", "user_id": "owner"})
+    assert not db.set_notes("O1", "coupang", "", expected="옛 메모", owner="owner")
+    assert not db.set_notes("O1", "coupang", "", expected="새 메모", owner="other")
+    assert db.rows[0]["notes"] == "새 메모"
 
 
 def test_orders_page_renders():

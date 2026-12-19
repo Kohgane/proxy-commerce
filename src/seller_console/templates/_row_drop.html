@@ -33,7 +33,7 @@
 
 {% macro dropped(lst, rows, acc='') %}
 {% if rows %}<details class="rd-list" data-role="rd-list" data-list="{{ lst }}"><summary>오너가 뺀 줄 {{ rows|length }}건 — 다음 목록에도 빠져 있어요</summary>
-  <ul>{% for r in rows[:50] %}<li data-role="rd-row"><span>{{ r.name or r.no }}<br><span class="rd-out">{{ r.no }} · {{ r.why_ko }} · {{ (r.at or '')[:16]|replace('T', ' ') }} UTC</span></span>
+  <ul>{% for r in rows[:50] %}<li data-role="rd-row"><span>{{ r.name or r.no }}<br><span class="rd-out">{{ r.no }} · {{ r.why_ko }} · {{ r.at|kst }}</span></span>
     <button type="button" class="rd-undo" data-role="rd-undrop" data-list="{{ lst }}" data-no="{{ r.no }}" data-acc="{{ acc }}">되돌리기</button></li>{% endfor %}</ul>
 </details>{% endif %}
 {% endmacro %}

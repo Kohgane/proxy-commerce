@@ -11,9 +11,7 @@ logger = logging.getLogger(__name__)
 # 택배사 **코드** 모양 — 영문/숫자로 시작하고 영문·숫자·`_`·`-`만. 한글·공백은 코드가 아니다.
 _COURIER_CODE_RE = re.compile(r"[A-Za-z0-9][A-Za-z0-9_-]*\Z")
 
-# 코드 관문을 거는 마켓. **쿠팡만이다** — 다른 마켓의 코드표를 아직 모르기 때문이고,
-#   모르는 채로 막으면 그건 또 다른 발명이다. 코드표가 오면(F44) 그때 늘린다.
-_CODE_GATED_MARKETS = {"coupang"}
+_CODE_GATED_MARKETS = {"coupang", "smartstore"}
 
 
 def courier_code_hold(marketplace: str, courier: str, tracking_no: str = "") -> str:
@@ -45,6 +43,11 @@ def courier_code_hold(marketplace: str, courier: str, tracking_no: str = "") -> 
         return ""
     if not val:
         return "택배사를 입력하세요"
+    if mkt == "smartstore":
+        from .courier_catalog import _NAVER_CODES
+        if val not in _NAVER_CODES.values():
+            return "스마트스토어 발송 코드가 확인되지 않은 택배사입니다. 목록에서 지원하는 택배사를 선택하세요."
+        return ""
     if not _COURIER_CODE_RE.match(val):
         return (f"쿠팡 코드표의 코드가 필요합니다 — 「{val}」은(는) 택배사 **이름**으로 보입니다. "
                 "쿠팡 Wing의 택배사 코드(영문/숫자)를 넣어 주세요.")
@@ -140,6 +143,7 @@ class OrderSyncService:
                 results.update({f"{name} · {label}": info for label, info in result["accounts"].items()})
             else:
                 results[name] = result
+        record_sync(results)
         return results
 
     def sync_one(self, marketplace: str, since: datetime = None) -> dict:
@@ -451,3 +455,57 @@ class OrderSyncService:
                 "returned_exchanged": 0,
                 "source": "error",
             }
+
+
+_SYNC_KEY = "orders:last_sync"
+
+
+def record_sync(results):
+    """계정 식별자나 오류 원문은 남기지 않고, 일부만 끝난 경우를 구분한다."""
+    from datetime import timezone
+    from src.db import image_translate_queue_pg as state
+    try:
+        statuses = [value.get("status") for value in results.values()]
+        if not any(s in ("ok", "partial") for s in statuses):
+            state.state_update(_SYNC_KEY, lambda previous: {**previous, "failed": True})
+            return
+        state.state_set(_SYNC_KEY, {"at": datetime.now(timezone.utc).isoformat(),
+                                    "partial": any(s != "ok" for s in statuses)})
+    except Exception:
+        logger.warning("주문 동기화 시각을 저장하지 못했습니다.")
+
+
+def last_sync_label():
+    from datetime import timezone
+    from src.db import image_translate_queue_pg as state
+    try:
+        info = state.state_get(_SYNC_KEY)
+        if not info.get("at"):
+            return "최근 동기화 실패" if info.get("failed") else "기록 없음"
+        elapsed = datetime.now(timezone.utc) - datetime.fromisoformat(info["at"])
+        minutes = max(0, int(elapsed.total_seconds() // 60))
+        label = f"{minutes}분 전" + (" · 일부만 완료" if info.get("partial") else "")
+        return label + (" · 최근 동기화 실패" if info.get("failed") else "")
+    except Exception:
+        return "시각 확인 불가"
+
+
+def order_sync_tick():
+    """기존 워커 틱에서만 실행. 마켓에서는 네 가게의 주문만 읽는다."""
+    import os
+    from src.services import workers
+    if os.getenv("ORDER_SYNC_ENABLED") != "1" or not workers.workers_enabled():
+        return {"ok": False, "skipped": True}
+    if not workers.lease("order-sync", ttl=900):
+        return {"ok": False, "skipped": True}
+    try:
+        service = OrderSyncService(viewer=None)
+        results = {market: service.sync_one(market) for market in ("coupang", "smartstore")}
+        record_sync({(market, label): row for market, result in results.items()
+                     for label, row in (result.get("accounts") or {"": result}).items()})
+        n = sum(r.get("upserted", 0) for r in results.values())
+        ok = all(r.get("status") == "ok" for r in results.values())
+        workers.record_run("order-sync", n, "완료" if ok else "미완료")
+        return {"ok": ok, "upserted": n}
+    finally:
+        workers.release("order-sync")

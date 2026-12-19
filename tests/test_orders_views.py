@@ -100,13 +100,13 @@ class TestOrdersViews:
         assert "발송대기" in data or "신규" in data
 
     def test_get_orders_shows_service_unavailable_diagnostics_hint(self, client):
-        """서비스 미가용이면 운영 진단 안내를 노출한다."""
+        """서비스 미가용이면 재시도를 안내하고 관리자 링크는 숨긴다."""
         with patch("src.seller_console.views._get_order_sync_service", return_value=None):
             resp = client.get("/seller/orders")
         assert resp.status_code == 200
         html = resp.get_data(as_text=True)
-        assert "주문 서비스가 일시적으로 준비되지 않았습니다(503)." in html
-        assert "/admin/diagnostics" in html
+        assert "주문 서비스 연결이 지연되고 있어요. 잠시 후 새로고침해 주세요." in html
+        assert "/admin/diagnostics" not in html
         assert "CSV 내보내기 (서비스 준비 중)" in html
         assert "disabled" in html
 

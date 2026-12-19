@@ -56,17 +56,15 @@ def reprice():
     """자동 재가격 실행.
 
     헤더 ``X-Cron-Secret`` 이 ``CRON_SECRET`` 환경변수와 일치해야 실행.
-    (Render 크론 잡에서 헤더 없이 호출 가능하도록 키 미설정 시 허용)
 
     Query Params:
         dry_run=1|0  — 환경변수 PRICING_DRY_RUN 오버라이드
     """
-    # 간단한 시크릿 검증
-    cron_secret = os.getenv("CRON_SECRET")
-    if cron_secret:
-        provided = request.headers.get("X-Cron-Secret", "")
-        if provided != cron_secret:
-            return jsonify({"ok": False, "error": "Unauthorized"}), 401
+    from hmac import compare_digest
+    secret = os.getenv("CRON_SECRET", "")
+    provided = request.headers.get("X-Cron-Secret", "")
+    if not secret.strip() or not compare_digest(provided.encode(), secret.encode()):
+        return jsonify({"ok": False, "error": "Unauthorized"}), 401
 
     # dry_run 파라미터
     dry_run_param = request.args.get("dry_run")
@@ -255,6 +253,13 @@ def _run_full_tick(app, limit: int, pilot_chunk: int, tick_budget: float) -> dic
                     result["taobao_auto_kick"] = bool(_started)
             except Exception as exc:               # noqa: BLE001 — 보강 줄 깨우기 실패가 번역 틱을 막지 않는다
                 logger.warning("타오바오 자동 보강 줄 깨우기 실패(틱은 계속): %s", exc)
+            if os.getenv("ORDER_SYNC_ENABLED") == "1":
+                try:
+                    from src.seller_console.orders.sync_service import order_sync_tick
+                    from src.utils import bg_job as _bg
+                    result["order_sync_kick"] = _bg.start("order-sync", order_sync_tick)[0]
+                except Exception as exc:
+                    logger.warning("주문 동기화 시작 실패: %s", type(exc).__name__)
             if os.getenv("CS_SCHEDULER_ENABLED") == "1":
                 try:
                     from src.cs_bot.scheduler import market_poll_tick

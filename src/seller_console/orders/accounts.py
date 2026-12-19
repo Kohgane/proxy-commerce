@@ -42,3 +42,14 @@ def linked(market):
                 adapter.order_store = store
                 adapter.is_active = True
                 yield label, tag(market, store.client_id), adapter
+
+
+def store_labels(market):
+    """같은 계정으로 연결한 두 가게 중 하나를 임의로 고르지 않는다."""
+    labels = {}
+    try:
+        for name, key, _adapter in linked(market):
+            labels[key] = name if key not in labels else ""
+    except Exception:
+        return {}
+    return labels

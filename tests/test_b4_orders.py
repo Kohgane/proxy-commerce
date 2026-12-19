@@ -1,0 +1,205 @@
+import json
+from datetime import datetime, timedelta, timezone
+from pathlib import Path
+from unittest.mock import MagicMock
+
+import pytest
+
+from src.seller_console.orders import accounts, sheets_adapter, sync_service
+
+
+@pytest.fixture
+def console(monkeypatch):
+    from src.db import image_translate_queue_pg as state
+    from src.order_webhook import app
+    from src.seller_console import net_profit
+    db = sheets_adapter._InMemoryOrders()
+    monkeypatch.setattr(sheets_adapter, "_order_backend", lambda: db)
+    monkeypatch.setattr(net_profit, "_default_find", lambda: lambda market, item: {})
+    monkeypatch.setattr(accounts, "linked", lambda m: [(name, f"private-{name}", None)
+                                                      for name in accounts.LABELS[m]])
+    ago = datetime.now(timezone.utc) - timedelta(minutes=7)
+    original = state.state_get
+    monkeypatch.setattr(state, "state_get", lambda k: {"at": ago.isoformat(), "partial": True}
+                        if k == sync_service._SYNC_KEY else original(k))
+    for market, names in accounts.LABELS.items():
+        for name in names:
+            db.rows.append(dict(order_id="0" + str(len(db.rows)), marketplace=market, status="preparing",
+                                placed_at="2026-12-18T16:01:00", total_krw="30000",
+                                items_json=json.dumps([{"title": "가방", "order_account": "private-" + name}])))
+    return app.test_client(), db
+
+
+def test_store_names_filters_and_sync_time(console):
+    client, db = console
+    html = client.get("/seller/orders").get_data(as_text=True)
+    for name in ("고가네", "우주대행", "셰고가", "고코스모스"):
+        assert f'data-store="{name}"' in html and f'<option value="{name}"' in html
+    assert "마지막 동기화 7분 전 · 일부만 완료" in html and "private-" not in html
+    assert "엑셀에서 붙여넣기" in html and "검증 및 미리보기" in html
+    assert "상품준비중" in html and "2026-12-19 01:01 KST" in html
+    one = client.get("/seller/orders?store=셰고가").get_data(as_text=True)
+    assert 'data-order-id="02"' in one and 'data-order-id="03"' not in one
+    db.rows[2]["items_json"] = "[]"
+    assert 'data-order-id="02"' not in client.get("/seller/orders?store=셰고가").get_data(as_text=True)
+
+
+def test_mobile_tracking_and_permissions(console):
+    client, db = console
+    db.rows[0]["status"] = "shipped"
+    html = client.get("/seller/m?tab=orders").get_data(as_text=True)
+    assert 'id="ordersSyncButton"' in html and 'id="mobileTracking"' in html
+    assert "스마트스토어 · 셰고가 · 02" in html and "상품준비중" in html
+    assert "/seller/orders/smartstore/02/tracking" in html and "/seller/orders/coupang/00/tracking" not in html
+    assert '1</div><div class="small text-muted">배송중' in html
+    assert "private-" not in html
+    with client.session_transaction() as session:
+        session.update(user_id="different", user_role="seller")
+    for url in ("/seller/m?tab=orders", "/seller/orders"):
+        page = client.get(url).get_data(as_text=True)
+        assert 'id="ordersSyncButton"' not in page and 'id="mobileTracking"' not in page
+        assert 'data-store="셰고가"' not in page and 'value="셰고가"' not in page
+
+
+def test_bulk_preview_checks_each_market_without_sending(console, monkeypatch):
+    client, db = console
+    send = MagicMock()
+    monkeypatch.setattr(sync_service.OrderSyncService, "update_tracking", send)
+    path = "/seller/orders/bulk/tracking/preview"
+    cp = dict(order_id="00", marketplace="coupang", courier="CJ대한통운", tracking_no="0123456789")
+    ss = dict(order_id="02", marketplace="smartstore", courier="한진택배", tracking_no="0123456780")
+    data = client.post(path, json={"items": [cp, ss]}).get_json()
+    assert data["ok"] and [i["courier"] for i in data["items"]] == ["CJGLS", "HANJIN"]
+    assert data["items"][0]["tracking_no"] == "0123456789"
+    for bad in (dict(cp, tracking_no="123"), dict(ss, courier="경동택배"), dict(ss, order_id="unknown"),
+                dict(ss, tracking_no="1.2E+11"), dict(ss, tracking_no="")):
+        assert client.post(path, json={"items": [bad]}).status_code == 400
+    assert client.post(path, json={"items": [ss, ss]}).status_code == 400
+    db.rows[2]["tracking_no"] = "already"
+    assert client.post(path, json={"items": [ss]}).status_code == 400
+    send.assert_not_called()
+
+
+def test_periodic_sync_is_opt_in_and_calls_only_order_readers(monkeypatch):
+    from src.services import workers
+    service = MagicMock()
+    service.return_value.sync_one.return_value = {"status": "ok", "upserted": 2}
+    monkeypatch.setattr(sync_service, "OrderSyncService", service)
+    monkeypatch.setattr(sync_service, "record_sync", MagicMock())
+    monkeypatch.setattr(workers, "workers_enabled", lambda: True)
+    for name in ("lease", "release", "record_run"):
+        monkeypatch.setattr(workers, name, MagicMock(return_value=True))
+    monkeypatch.delenv("ORDER_SYNC_ENABLED", raising=False)
+    assert sync_service.order_sync_tick()["skipped"]
+    service.assert_not_called()
+    monkeypatch.setenv("ORDER_SYNC_ENABLED", "1")
+    assert sync_service.order_sync_tick() == {"ok": True, "upserted": 4}
+    calls = service.return_value.method_calls
+    assert [(name, args) for name, args, _ in calls] == [("sync_one", ("coupang",)), ("sync_one", ("smartstore",))]
+    workers.release.assert_called_once_with("order-sync")
+
+
+def test_auto_order_queue_page_is_retired_and_redirects_to_orders(console):
+    # B1에서 연결되지 않은 자동 처리 화면을 걷어냈다. 직접 주소로 와도 실제 주문 화면으로 보낸다.
+    client, _ = console
+    resp = client.get("/seller/orders/auto")
+    assert resp.status_code in (301, 302)
+    assert resp.headers["Location"].endswith("/seller/orders")
+
+
+@pytest.fixture
+def page():
+    pw = pytest.importorskip("playwright.sync_api")
+    with pw.sync_playwright() as api:
+        hits = list(Path("/opt/pw-browsers").glob("chromium-*/chrome-linux*/chrome"))
+        opts = {"executable_path": str(hits[0])} if hits else {}
+        if Path("C:/Program Files/Google/Chrome/Application/chrome.exe").exists():
+            opts = {"channel": "chrome"}
+        with api.chromium.launch(**opts) as browser:
+            pg = browser.new_page()
+            pg.set_default_timeout(3500)
+            pg.route("**/*", lambda route: route.abort())
+            yield pg
+
+
+def load_orders(page, html):
+    # Flask 렌더 결과에서 같은 주문 화면과 스크립트만 로드한다. 네트워크 요청은 전부 차단.
+    import re
+    html = re.sub(r"<script(?![^>]*application/json).*?</script>", "", html, flags=re.S)
+    page.set_content(html)
+    page.add_style_tag(path="src/static/vendor/bootstrap-5.3.3/bootstrap.min.css")
+    page.add_script_tag(path="src/static/vendor/bootstrap-5.3.3/bootstrap.bundle.min.js")
+    page.add_script_tag(path="src/seller_console/static/orders.js")
+
+
+def test_paste_preview_requires_second_click_and_rechecks_edits(console, page):
+    client, _ = console
+    load_orders(page, client.get("/seller/orders").get_data(as_text=True))
+    page.evaluate("""() => {
+        window.sent = [];
+        window.fetch = async (url, init) => {
+          const items = JSON.parse(init.body).items;
+          window.sent.push(url);
+          return {ok:true, json:async()=>({ok:true, items, results:items.map(row=>({...row,ok:true,local_ok:true}))})};
+        };
+    }""")
+    for oid in ("00", "02"):
+        page.locator(f'input[data-order-id="{oid}"]').check()
+    assert "상품준비중" not in page.locator("#bulkActionHint").inner_text()
+    assert "배송중" in page.locator("#bulkActionHint").inner_text()
+    page.locator("#bulkTrackingButton").click()
+    paste = page.locator("#btm-paste")
+    submit = page.locator("#bulkTrackingSaveButton")
+    for invalid in ("00,CJGLS,0123", "00,CJGLS,0123\n00,CJGLS,0456", "wrong,CJGLS,123"):
+        paste.fill(invalid)
+        submit.click()
+        assert page.evaluate("sent") == []
+    rows = "주문번호\t택배사\t운송장번호\n02\tHANJIN\t0123456780\n00\tCJGLS\t0123456789"
+    paste.fill(rows)
+    submit.click()
+    assert "스마트스토어 · 02 · HANJIN · 0123456780" in page.locator("#bulkTrackingPreview").inner_text()
+    paste.fill(rows.replace("6780", "6781"))
+    assert not page.locator("#bulkTrackingPreview").inner_text()
+    submit.click()
+    assert page.evaluate("sent") == ["/seller/orders/bulk/tracking/preview"] * 2
+    submit.click()
+    assert page.evaluate("sent").count("/seller/orders/bulk/tracking") == 1
+
+
+def test_mobile_sheet_posts_to_selected_order_and_warns_on_local_failure(console, page):
+    client, _ = console
+    page.set_viewport_size({"width": 390, "height": 840})
+    load_orders(page, client.get("/seller/m?tab=orders").get_data(as_text=True))
+    page.evaluate("""() => {
+        window.fetch = async (url, init) => {
+          window.sent = [url, JSON.parse(init.body)];
+          return {ok:true, json:async()=>({ok:true, local_ok:false})};
+        };
+    }""")
+    button = page.locator('[data-endpoint="/seller/orders/smartstore/02/tracking"]')
+    button.click()
+    assert page.locator("#mobileTracking").is_visible()
+    assert page.locator("#mobileTracking option:disabled").count() > 0
+    page.locator("#mobileTracking select").select_option("CJGLS")
+    page.locator("#mobileTracking input").fill("0123456789")
+    page.locator("#mobileTracking button[type=submit]").click()
+    assert page.evaluate("sent") == ["/seller/orders/smartstore/02/tracking", {"courier": "CJGLS", "tracking_no": "0123456789"}]
+    assert button.is_disabled() and "다시 보내지 말고" in page.locator("#mobileOrderNotice").inner_text()
+
+
+def test_sync_time_only_records_successful_reads(monkeypatch):
+    from src.db import image_translate_queue_pg as state
+    previous = {"at": datetime.now(timezone.utc).isoformat(), "partial": False}
+    original_time = previous["at"]
+    monkeypatch.setattr(state, "state_update", lambda key, fn: previous.update(fn(previous)))
+    monkeypatch.setattr(state, "state_get", lambda key: previous)
+    save = MagicMock()
+    monkeypatch.setattr(state, "state_set", save)
+    sync_service.record_sync({"coupang": {"status": "fail"}})
+    save.assert_not_called()
+    assert previous["at"] == original_time and sync_service.last_sync_label() == "0분 전 · 최근 동기화 실패"
+    sync_service.record_sync({"coupang": {"status": "ok", "fetched": 0}, "smartstore": {"status": "fail"}})
+    record = save.call_args.args[1]
+    assert set(record) == {"at", "partial"} and record["partial"]
+    monkeypatch.setattr(state, "state_get", lambda key: record)
+    assert sync_service.last_sync_label() == "0분 전 · 일부만 완료"

@@ -22,7 +22,8 @@ def _make_app():
 
 
 class TestRepriceCronRoute:
-    def test_reprice_dry_run(self):
+    def test_reprice_dry_run(self, monkeypatch):
+        monkeypatch.setenv("CRON_SECRET", "test")
         app = _make_app()
 
         mock_results = {
@@ -40,7 +41,7 @@ class TestRepriceCronRoute:
         with patch("src.pricing.engine.PricingEngine.evaluate", return_value=mock_results), \
              patch("src.pricing.cron._send_summary_notification"):
             client = app.test_client()
-            resp = client.post("/cron/reprice?dry_run=1")
+            resp = client.post("/cron/reprice?dry_run=1", headers={"X-Cron-Secret": "test"})
             # Z8: 엔진은 요청 밖 — 즉시 202, 결과는 작업 상태(/cron/jobs)에
             assert resp.status_code == 202 and resp.get_json()["started"] is True
             from src.utils import bg_job
@@ -50,7 +51,7 @@ class TestRepriceCronRoute:
         data = st["result"]
         assert data["ok"] is True
         assert data["results"]["evaluated"] == 5
-        jobs = client.get("/cron/jobs").get_json()["jobs"]
+        jobs = client.get("/cron/jobs", headers={"X-Cron-Secret": "test"}).get_json()["jobs"]
         assert jobs["reprice"]["result"]["results"]["evaluated"] == 5 and jobs["reprice"]["elapsed_ms"] is not None
 
     def test_reprice_unauthorized(self, monkeypatch):
@@ -77,13 +78,14 @@ class TestRepriceCronRoute:
 
         assert resp.status_code == 202
 
-    def test_reprice_engine_error_is_recorded_as_failed(self):
+    def test_reprice_engine_error_is_recorded_as_failed(self, monkeypatch):
+        monkeypatch.setenv("CRON_SECRET", "test")
         """Z8: 응답은 이미 202로 나갔다 — 엔진 오류는 작업 상태에 failed + 사유로 남는다."""
         app = _make_app()
 
         with patch("src.pricing.engine.PricingEngine.evaluate", side_effect=RuntimeError("DB error")):
             client = app.test_client()
-            resp = client.post("/cron/reprice")
+            resp = client.post("/cron/reprice", headers={"X-Cron-Secret": "test"})
             from src.utils import bg_job
             st = bg_job.join("reprice")
 
@@ -99,12 +101,12 @@ def _partial_result():
 
 def test_reprice_partial_failure_retains_results_and_reports_preview(monkeypatch):
     from src.utils import bg_job
-    monkeypatch.delenv("CRON_SECRET", raising=False)
+    monkeypatch.setenv("CRON_SECRET", "test")
     client = _make_app().test_client()
     with patch("src.pricing.engine.PricingEngine.evaluate", return_value=_partial_result()), \
          patch("src.notifications.telegram.send_telegram") as telegram, \
          patch("src.notifications.email_resend.send_email") as email:
-        assert client.post("/cron/reprice").status_code == 202
+        assert client.post("/cron/reprice", headers={"X-Cron-Secret": "test"}).status_code == 202
         job = bg_job.join("reprice")
     assert job["state"] == "failed"
     assert job["result"]["ok"] is False and "B 계산 실패" in job["result"]["error"]
@@ -131,3 +133,16 @@ def test_partial_preview_never_claims_success(monkeypatch, path):
     if path == "fx-impact/reprice":
         assert evaluate.call_args.kwargs["product_filter"] == {"A", "B"}
         assert len(data["impacted"]) == 2
+
+
+@pytest.mark.parametrize("secret", [None, "", "  "])
+def test_reprice_requires_configured_secret(monkeypatch, secret):
+    if secret is None:
+        monkeypatch.delenv("CRON_SECRET", raising=False)
+    else:
+        monkeypatch.setenv("CRON_SECRET", secret)
+    with patch("src.utils.bg_job.start") as start:
+        client = _make_app().test_client()
+        assert client.post("/cron/reprice").status_code == 401
+        assert client.post("/cron/reprice", headers={"X-Cron-Secret": "test"}).status_code == 401
+        start.assert_not_called()

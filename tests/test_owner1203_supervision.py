@@ -335,9 +335,12 @@ def test_cp_screen_renders_for_admin(flask_client, state, monkeypatch):
     from src.seller_console import views as V
     from src.services import cp_sale_fix as CP
     monkeypatch.setattr(V, "_is_admin_user", lambda: True)
-    CP.load("gogane", 1, 1, [{"vid": "11", "sid": "1", "name": "대시월렛 패스포트", "sale": 100000, "fit": 120000, "neg": True}],
+    CP.load("gogane", 1, 1, [{"vid": "11", "sid": "1", "name": "대시월렛 패스포트", "sale": 100000, "fit": 120000, "be": 110000, "neg": True}],
             {"sale_opts": 83310, "approved": 25399, "neg": 506, "low": 5733, "unknown": 3775, "qty0": 1799})
+    monkeypatch.setenv("MARKET_COMMISSION_PCT_COUPANG", "10")
     html = client.get("/seller/admin/coupang-sale", headers={"Accept": "text/html"}).get_data(as_text=True)
+    assert "-9,000원 → 9,000원" in html and "12-03 실측" not in html
+    assert "원래 값으로 되돌려요" in html and "price_confirm.js" in html
     assert "대시월렛 패스포트" in html and "1건 먼저" in html and "역마진" in html and "confirm(" not in html
     assert client.get("/seller/admin/coupang-sale?raw=1").get_json()["accs"][0]["n"] == 1
 

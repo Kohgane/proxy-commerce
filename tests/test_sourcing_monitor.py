@@ -100,3 +100,29 @@ def test_cron_sourcing_monitor_route_is_gone(client):
     from src.seller_console import views
     assert not hasattr(views, "run_auto_source_monitor")
     assert client.post("/cron/sourcing-monitor").status_code in (404, 405)
+
+
+@pytest.mark.parametrize("change", ["out_of_stock", "none"])
+def test_stop_only_for_out_of_stock_registered_market(client, change):
+    item = _item()
+    item["extra_json"] = json.dumps({"monitor": {"change": change, "checked_at": "2026-12-18T18:30:00Z"},
+                                     "uploaded": [{"market": "coupang:woojoo", "product_id": "14"},
+                                                  {"market": "shopify", "product_id": "15"}]})
+    with patch("src.seller_console.collect_history_store.list_items", return_value=[item]):
+        html = client.get("/seller/sourcing/monitor").get_data(as_text=True)
+    assert "2026-12-19 03:30 KST" in html
+    assert ('class="mon-stop" hidden' in html) == (change != "out_of_stock")
+    assert 'data-market="coupang:woojoo"' in html and 'data-market="shopify"' not in html
+    assert "쿠팡 우주대행 · 14 판매중지" in html
+    assert "await pcConfirm" in html and "/seller/collect/it1/take-down" in html
+    assert "confirm: true" in html and "result.ok !== true" in html
+
+
+def test_monitor_cannot_stop_a_replaced_listing(client):
+    item = _item()
+    item["extra_json"] = json.dumps({"uploaded": [{"market": "coupang", "product_id": "99"}]})
+    with patch("src.seller_console.views._get_owned_item", return_value=item), patch("src.services.market_takedown.take_down") as stop:
+        response = client.post("/seller/collect/it1/take-down",
+                               json={"market": "coupang", "target": ["", "14", ""], "confirm": True})
+    assert response.status_code == 409
+    stop.assert_not_called()
