@@ -42,16 +42,29 @@ self.addEventListener('fetch', event => {
     return;
   }
 
-  // 정적 앱셸 자산만 캐시 우선(빠른 로드). 동적 API/데이터는 통과(캐시 안 함).
+  // 배포 뒤 같은 주소의 파일도 재검증한다. 오프라인 복사본은 지정한 앱 셸만 유지한다.
   if (url.pathname.startsWith('/seller/static/')) {
-    event.respondWith(
-      caches.match(event.request).then(cached => cached || fetch(event.request).catch(() =>
-        caches.match(OFFLINE_FALLBACK)
-      ))
-    );
+    event.respondWith(loadStatic(event.request, url));
   }
-  // 그 외(동적 요청)는 가로채지 않음 — 항상 네트워크(민감 데이터 캐시 방지).
 });
+
+async function loadStatic(request, url) {
+  let response;
+  try {
+    response = await fetch(request, { cache: 'no-cache' });
+  } catch (error) {
+    const cached = await caches.match(request);
+    if (cached) return cached;
+    throw error;
+  }
+  if (response.ok && !response.redirected && !url.search && STATIC_ASSETS.includes(url.pathname)) {
+    try {
+      const cache = await caches.open(CACHE_NAME);
+      await cache.put(request, response.clone());
+    } catch { /* 저장 공간이 없어도 받은 파일은 돌려준다. */ }
+  }
+  return response;
+}
 
 // Web Push 알림 처리
 self.addEventListener('push', event => {

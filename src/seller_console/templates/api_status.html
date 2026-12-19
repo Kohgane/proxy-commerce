@@ -1,172 +1,69 @@
 {% extends "_base.html" %}
-{% block title %}API 상태{% endblock %}
-
+{% block title %}연결 상태{% endblock %}
 {% block content %}
-<!-- 카드 매크로 -->
-{% macro render_card(api) %}
-<div class="col-md-6">
-  <div class="op-card border-0 shadow-sm h-100
-    {% if api.status == 'active' %}border-start border-success border-4{% else %}border-start border-warning border-4{% endif %}">
-    <div class="op-card-body">
-      <div class="d-flex justify-content-between align-items-start mb-2">
-        <h6 class="card-title mb-0 fw-semibold">{{ api.name }}</h6>
-        {% if api.status == 'active' %}
-          <span class="pc-badge pc-badge-on"><i class="bi bi-check-circle"></i> 활성</span>
-        {% else %}
-          <span class="pc-badge pc-badge-off text-dark"><i class="bi bi-exclamation-triangle"></i> 미설정</span>
-        {% endif %}
-      </div>
-      <p class="text-muted small mb-2">{{ api.purpose }}</p>
-
-      <!-- 환경변수 상태 -->
-      <div class="mb-2">
-        {% for var_name, var_val in api.env_vars.items() %}
-        <div class="d-flex align-items-center gap-2 mb-1">
-          {% if var_val %}
-            <span class="pc-badge pc-badge-muted text-dark border" style="font-family:monospace;font-size:0.7rem;"><i class="bi bi-check-circle"></i> {{ var_name }}</span>
-            <span class="text-muted" style="font-family:monospace;font-size:0.7rem;">{{ var_val }}</span>
-          {% else %}
-            <span class="pc-badge pc-badge-danger" style="font-family:monospace;font-size:0.7rem;"><i class="bi bi-x-circle"></i> {{ var_name }}</span>
-            <span class="text-muted small">미설정</span>
-          {% endif %}
-        </div>
-        {% endfor %}
-      </div>
-
-      <!-- 발급 링크 -->
-      {% if api.status == 'missing' %}
-      <a href="{{ api.docs_url }}" class="btn btn-ghost btn-sm" target="_blank">
-        <i class="bi bi-card-list"></i> 발급 가이드 →
-      </a>
-      {% endif %}
-    </div>
-  </div>
-</div>
-{% endmacro %}
-
-<div class="d-flex justify-content-between align-items-center mb-3">
-  <h4 class="mb-0 fw-bold"><i class="bi bi-key"></i> API 상태</h4>
-  <a href="/seller/api-status/json" class="btn btn-ghost btn-sm" target="_blank">JSON 보기</a>
-</div>
-
-<!-- Render Env 경고 배너 -->
-<div class="pc-status pc-status-warning d-flex align-items-start gap-2 mb-3" role="alert">
-  <span class="fs-5"><i class="bi bi-exclamation-triangle"></i></span>
-  <div>
-    <strong>GitHub Secrets는 인식하지 않습니다.</strong>
-    환경변수는 반드시
-    <a href="https://dashboard.render.com" target="_blank" class="alert-link">Render Dashboard</a>
-    → 내 서비스 → <strong>Environment</strong> 탭에 직접 등록해야 합니다.
-    등록 후 <strong>Manual Deploy</strong> 버튼을 눌러야 적용됩니다.
-  </div>
-</div>
-
-<!-- 요약 진행 바 -->
-{% if summary %}
-<div class="op-card border-0 shadow-sm mb-4">
-  <div class="op-card-body py-3">
-    <div class="d-flex justify-content-between align-items-center mb-1">
-      <span class="fw-semibold">활성 API</span>
-      <span class="text-muted small">
-        <span class="text-success fw-bold">{{ summary.active }}</span> / {{ summary.total }} 활성
-        ({{ summary.missing }} 미설정)
-      </span>
-    </div>
-    {% if summary.total > 0 %}
-    {% set pct = ((summary.active / summary.total) * 100) | int %}
-    <div class="progress" style="height:10px;">
-      <div class="progress-bar bg-success" role="progressbar"
-           style="width:{{ pct }}%" aria-valuenow="{{ pct }}" aria-valuemin="0" aria-valuemax="100">
-      </div>
-    </div>
-    {% endif %}
-  </div>
-</div>
-{% endif %}
-
-<!-- 카테고리 탭 -->
-{% set cat_labels = {
-  "marketplace": "마켓",
-  "sourcing": "소싱",
-  "ai": "AI",
-  "payment": "결제",
-  "auth": "인증",
-  "notification": "알림",
-  "logistics": "물류",
-  "self_mall": "자체몰",
-  "utility": "유틸",
-  "infra": "인프라"
+{% set categories_ko = {
+  "marketplace": "마켓", "sourcing": "상품 찾기", "ai": "인공지능·번역", "payment": "결제",
+  "auth": "로그인", "notification": "알림", "logistics": "배송", "self_mall": "자사몰",
+  "utility": "판매 관리", "infra": "자료 보관", "cs_bot": "고객 응대", "ads": "광고",
+  "wholesale": "도매", "subscription": "정기 구독"
 } %}
-
-{% set all_cats = [] %}
-{% for api in api_list %}
-  {% if api.category not in all_cats %}
-    {% set _ = all_cats.append(api.category) %}
-  {% endif %}
-{% endfor %}
-
-{% if all_cats %}
-<ul class="nav nav-tabs mb-3" id="apiCategoryTabs" role="tablist">
-  <li class="nav-item" role="presentation">
-    <button class="nav-link active" id="tab-all" data-bs-toggle="tab" data-bs-target="#pane-all"
-            type="button" role="tab">전체 ({{ api_list | length }})</button>
-  </li>
-  {% for cat in all_cats %}
-  {% set cat_apis = api_list | selectattr("category", "equalto", cat) | list %}
-  {% set cat_active = cat_apis | selectattr("status", "equalto", "active") | list | length %}
-  <li class="nav-item" role="presentation">
-    <button class="nav-link" id="tab-{{ cat }}" data-bs-toggle="tab" data-bs-target="#pane-{{ cat }}"
-            type="button" role="tab">
-      {{ cat_labels.get(cat, cat) }}
-      <span class="badge {% if cat_active > 0 %}bg-success{% else %}bg-secondary{% endif %} ms-1" style="font-size:0.7rem;">
-        {{ cat_active }}/{{ cat_apis | length }}
-      </span>
-    </button>
-  </li>
-  {% endfor %}
-</ul>
-
-<div class="tab-content" id="apiCategoryTabContent">
-  <!-- 전체 탭 -->
-  <div class="tab-pane fade show active" id="pane-all" role="tabpanel">
-    <div class="row g-3">
-      {% for api in api_list %}
-        {{ render_card(api) }}
-      {% else %}
-      <div class="col-12"><div class="pc-status pc-status-info">API 상태 데이터를 로드할 수 없습니다.</div></div>
-      {% endfor %}
-    </div>
-  </div>
-  <!-- 카테고리별 탭 -->
-  {% for cat in all_cats %}
-  <div class="tab-pane fade" id="pane-{{ cat }}" role="tabpanel">
-    <div class="row g-3">
-      {% for api in api_list if api.category == cat %}
-        {{ render_card(api) }}
-      {% endfor %}
-    </div>
-  </div>
-  {% endfor %}
-</div>
-{% else %}
-<!-- 카테고리 없을 때 폴백 -->
-<div class="row g-3">
-{% for api in api_list %}
-  {{ render_card(api) }}
-{% else %}
-<div class="col-12">
-  <div class="pc-status pc-status-info">API 상태 데이터를 로드할 수 없습니다.</div>
-</div>
-{% endfor %}
-</div>
+{% set names = {
+  "coupang_wing": "쿠팡 윙", "naver_commerce_chezgoga": "스마트스토어 셰고가",
+  "naver_commerce_gocosmos": "스마트스토어 고코스모스", "elevenst": "11번가",
+  "amazon_sp_api": "아마존 판매자", "ebay_marketplace": "이베이", "shopify_marketplace": "쇼피파이 마켓",
+  "shopify_marketplace_api_version": "쇼피파이 연동 버전", "shopee_marketplace": "쇼피",
+  "amazon_paapi": "아마존 상품 검색", "rakuten": "라쿠텐", "openai": "OpenAI", "deepl": "DeepL 번역",
+  "toss_payments": "토스페이먼츠", "paypal": "페이팔", "portone": "포트원",
+  "kakao_login": "카카오 로그인", "google_oauth": "구글 로그인", "naver_login": "네이버 로그인",
+  "admin_bootstrap": "관리자 첫 설정", "magic_link": "이메일 로그인", "diagnostic_token": "로그인 문제 확인",
+  "telegram": "텔레그램", "resend": "이메일 발송", "kakao_alimtalk": "카카오 알림톡",
+  "line_notify": "라인 알림", "line_messaging": "라인 메시지", "whatsapp": "왓츠앱", "wechat": "위챗",
+  "twilio_sms": "트윌리오 문자", "aligo_sms": "알리고 문자", "discord_webhook": "디스코드 알림",
+  "seventeentrack": "17TRACK 배송 조회", "shopify": "쇼피파이", "woocommerce": "우커머스",
+  "exchange_rate": "환율 조회", "pexels": "Pexels 이미지", "unsplash": "Unsplash 이미지",
+  "google_sheets": "구글 스프레드시트", "shopify_webhook": "쇼피파이 변경 알림",
+  "woocommerce_alt": "우커머스 추가 연결", "discovery": "소싱처 발굴", "scraper": "상품 정보 수집",
+  "pricing_engine": "판매가 계산", "market_price_finder": "시장가 조사", "cs_bot": "자동 응답",
+  "cs_sla": "답변 기한", "cs_scheduler": "상담 일정", "analytics_bi": "판매 분석",
+  "cs_email_imap": "문의 메일 수신", "cs_embedding": "유사 문의 검색", "ads_auto_campaign": "자동 광고",
+  "keyword_optimizer": "키워드 추천", "sidebar_grouping": "메뉴 묶음", "order_auto_processing": "자동 주문 처리",
+  "shipping_tracker": "배송 추적", "cs_unified_inbox": "통합 문의함", "returns_automation": "반품 처리",
+  "settlement_report": "정산 보고서", "pwa": "홈 화면 설치", "web_push_vapid": "기기 알림",
+  "inventory_omni_sync": "마켓 간 재고 반영", "job_queue": "예약 작업", "wholesale": "도매 거래",
+  "product_subscription": "상품 정기 구독", "vapid_auto_generate": "기기 알림 자동 설정",
+  "ai_listing": "상품 설명 자동 작성",
+  "Phase 154 — OAuth 비동기 알림 + Google 봇 검증 진단": "소셜 로그인 알림과 구글 검색 확인"
+} %}
+<div class="console-kpi-label">서비스 설정</div>
+<h1 class="pc-h2">연결 상태</h1>
+<p>필요한 정보가 모두 입력됐는지 보여 드려요. 실제 연결 여부는 각 서비스에서 확인하세요.</p>
+{% if summary and api_list %}
+<p class="op-strip">전체 {{ summary.total }}개 중 설정됨 {{ summary.active }}개 · 미설정 {{ summary.missing }}개</p>
 {% endif %}
-
-<div class="mt-4 pc-inset">
-  <h6 class="fw-semibold mb-2"><i class="bi bi-pin-angle"></i> 환경변수 등록 방법</h6>
-  <ol class="text-muted small mb-0">
-    <li><a href="https://dashboard.render.com" target="_blank">Render Dashboard</a> → 내 서비스 → <strong>Environment</strong> 탭 클릭</li>
-    <li>환경변수 이름(위의 미설정 항목)과 값을 입력하고 저장</li>
-    <li>Manual Deploy → 이 페이지 새로고침으로 확인</li>
-  </ol>
-</div>
+{% for category, services in api_list|groupby("category") %}
+{% set configured = services|selectattr("status", "equalto", "active")|list|length %}
+<details class="op-card mb-2" data-role="service-group">
+  <summary class="op-card-head">
+    {{ categories_ko.get(category, "기타") }} · 설정됨 {{ configured }}/{{ services|length }}
+    <i class="bi bi-chevron-down ms-auto" aria-hidden="true"></i>
+  </summary>
+  <ul class="op-card-body list-unstyled mb-0">
+    {% for api in services %}
+    <li class="op-actions py-2">
+      <strong>{{ names.get(api.name, "이름을 확인할 수 없는 서비스") }}</strong>
+      {% if api.status == 'active' %}
+      <span class="pc-badge pc-badge-on">설정됨</span>
+      {% else %}
+      <span class="pc-badge pc-badge-off">미설정</span>
+      {% if api.docs_url and api.docs_url.startswith('https://') and 'kohganepercentiii.com' not in api.docs_url %}
+      <a class="btn btn-ghost btn-sm" href="{{ api.docs_url }}" rel="noopener" target="_blank">설정 안내</a>
+      {% endif %}
+      {% endif %}
+    </li>
+    {% endfor %}
+  </ul>
+</details>
+{% else %}
+<p class="pc-status pc-status-warning">설정 정보를 불러오지 못했어요. 잠시 뒤 새로고침해 주세요.</p>
+{% endfor %}
 {% endblock %}

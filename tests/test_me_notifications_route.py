@@ -83,6 +83,7 @@ def test_notification_settings_only_show_available_controls(client, monkeypatch,
     from src.notifications import web_push
     from src.utils import env_catalog
 
+    monkeypatch.setattr("src.seller_console.views._is_admin_user", lambda: True)
     monkeypatch.setattr(web_push, "vapid_configured", lambda: configured)
     monkeypatch.setattr(web_push, "get_vapid_public_key", lambda: "AQID")
     monkeypatch.setattr(env_catalog, "is_active", lambda name: configured)
@@ -154,3 +155,18 @@ def test_push_settings_and_actions_require_login(flask_client, monkeypatch):
     assert flask_client.get(PUSH.rstrip("/")).status_code == 302
     for action in ("status", "subscribe", "unsubscribe", "test"):
         assert flask_client.post(PUSH + action, json=SUB).status_code == 401
+
+
+@pytest.mark.parametrize("admin", [False, True])
+def test_shared_telegram_test_is_admin_only(client, monkeypatch, admin):
+    from unittest.mock import Mock
+    send = Mock(return_value=True)
+    monkeypatch.setattr("src.seller_console.views._check_auth", lambda: True)
+    monkeypatch.setattr("src.seller_console.views._is_admin_user", lambda: admin)
+    monkeypatch.setattr("src.utils.env_catalog.is_active", lambda name: True)
+    monkeypatch.setattr("src.notifications.telegram.send_telegram", send)
+    html = client.get("/seller/notifications").get_data(as_text=True)
+    assert ('id="btnTestTelegram"' in html) == admin
+    response = client.post("/seller/notifications/test")
+    assert response.status_code == (200 if admin else 403)
+    assert send.call_count == int(admin)

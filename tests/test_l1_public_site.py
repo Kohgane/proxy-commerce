@@ -130,6 +130,8 @@ def test_contact_email_and_telegram(client, monkeypatch):
         monkeypatch.delenv(k, raising=False)
     _c, h = _h(client, "/contact")
     assert 'data-role="contact-none"' in h and "<form" not in h
+    assert 'href="/seller/guide/business">도움말' in h and "고객센터 연락처는 아직 등록되지 않았어요" in h
+    assert "도움말에서 문의" not in h and "아래 고객센터" not in h
     monkeypatch.setenv("CONTACT_EMAIL", "help@example.com")
     monkeypatch.setenv("CONTACT_TELEGRAM_URL", "https://t.me/gogabridj_bot")
     _c, h = _h(client, "/contact")

@@ -22,7 +22,7 @@ def test_me_template_editorial_and_kpi():
     assert "MY WORKSPACE" in ME                    # 오버라인 키커
     assert "console-stat-value" in ME              # 세리프 대형 KPI 숫자
     assert "내 작업공간" in ME
-    for label in ("수집 상품", "연동 마켓", "내 소싱처", "보유 토큰"):
+    for label in ("수집 상품", "연동 마켓", "내 소싱처", "남은 충전량"):
         assert label in ME, f"KPI 라벨 {label} 누락"
     assert "내 요금제" in ME                         # 플랜 카드
     assert "bg-primary" not in ME                   # 제네릭 보라 아바타 제거(토큰 var(--teal))

@@ -63,13 +63,13 @@ def test_bookmarklet_explainer(client):
     assert "북마클릿이 뭔가요?" in html and "언제 쓰나요?" in html
 
 
-def test_token_page_jargon_behind_tooltips():
+def test_token_page_uses_plain_permission_names():
     tpl = Path("src/seller_console/templates/personal_tokens.html").read_text(encoding="utf-8")
-    # 본문은 쉬운 말 + 날것 표기는 '?' 툴팁 뒤로
+    # 발급 폼과 이력 모두 같은 한글 권한명을 쓴다.
     assert "‘내 계정 것’임을 자동 확인" in tpl
-    assert tpl.count("pc-help") >= 3
-    assert "collect.write = 상품 수집 저장" in tpl      # 스코프 뜻은 툴팁 안
-    assert "_scope_ko" in tpl                           # 권한 배지 한글화
+    assert "'collect.write': '상품 수집 저장'" in tpl
+    assert tpl.count("_scope_ko.get(scope, scope)") == 3
+    assert 'title="{{ scope }}"' not in tpl and "Authorization: Bearer" not in tpl
 
 
 def test_token_list_is_per_user():

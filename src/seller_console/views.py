@@ -10133,7 +10133,7 @@ def notifications():
     from src.notifications.web_push import get_vapid_public_key, vapid_configured
 
     return render_template(
-        "notifications.html", page="notifications", telegram_active=_is_active("telegram"),
+        "notifications.html", page="notifications", telegram_active=_is_active("telegram"), can_test_telegram=_is_admin_user(),
         push_key=get_vapid_public_key() if vapid_configured() else "",
     )
 
@@ -10143,6 +10143,8 @@ def notifications_test():
     """텔레그램 테스트 메시지 전송."""
     if not _check_auth():
         return jsonify(ok=False, error="로그인이 필요합니다."), 401
+    if not _is_admin_user():
+        return jsonify(ok=False, error="관리자만 테스트 메시지를 보낼 수 있습니다."), 403
     try:
         from src.notifications.telegram import send_telegram
         ok = send_telegram("고가브릿지 알림 테스트 메시지입니다.", urgency="info")

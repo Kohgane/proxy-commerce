@@ -4,6 +4,7 @@ import os
 import sys
 
 import pytest
+from bs4 import BeautifulSoup
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 
@@ -32,8 +33,12 @@ def test_header_branch_logged_out_shows_guest_actions(client, path):
         assert 'href="/auth/login"' in header and "로그인" in header
         assert "/auth/logout" not in html
     else:
-        assert "OAuth 로그인" in html
-        assert "이메일 로그인" in html
+        assert 'href="/auth/login">로그인</a>' in html
+        assert "OAuth 로그인" not in html and "비상 진입" not in html
+        home = BeautifulSoup(html, "html.parser").select_one(
+            '[data-role="page-missing"] a.btn.btn-cta[href="/"]'
+        )
+        assert home is not None and home.get_text(strip=True) == "홈으로"
 
 
 @pytest.mark.parametrize("path", ["/", "/seller/dashboard", "/seller/about", "/seller/orders/auto", "/not-found-phase146"])

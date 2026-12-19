@@ -96,4 +96,5 @@ def test_guide_page_renders_badges(flask_client):
     html = r.get_data(as_text=True)
     assert "추출 지원" in html                      # 새 컬럼 헤더
     assert "완전 지원" in html and "부분 지원" in html and "미검증" in html   # 배지 3종
-    assert "스냅샷 필요 마켓" in html               # 오너 스냅샷 요청 섹션
+    assert "수집 결과를 확인 중인 마켓" in html
+    assert "미검증: 상세 설명·리뷰" in html

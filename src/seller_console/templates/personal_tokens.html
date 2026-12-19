@@ -1,11 +1,12 @@
 {% extends "_base.html" %}
-{% block title %}Personal Access Token 관리{% endblock %}
+{% block title %}연결 키 관리{% endblock %}
 {% block content %}
+{% set _scope_ko = {'collect.write': '상품 수집 저장', 'catalog.read': '카탈로그 조회', 'markets.write': '마켓 업로드'} %}
 <div class="container-fluid py-4">
-  <div class="d-flex justify-content-between align-items-start mb-2">
+  <div class="d-flex justify-content-between align-items-start flex-wrap gap-2 mb-2">
     <div>
-      <div class="console-kpi-label mb-1">인증 토큰</div>
-      <h1 class="h4 fw-bold mb-0"><i class="bi bi-key"></i> Personal Access Token 관리</h1>
+      <div class="console-kpi-label mb-1">API 토큰</div>
+      <h1 class="h4 fw-bold mb-0"><i class="bi bi-key"></i> 연결 키 관리</h1>
       {# C-F15-A1/A3: 발급 계정을 **첫 줄**에 말한다. 계정이 갈리면 담은 상품이 다른 목록으로
          가는데 화면엔 아무 표시가 없었다(오너 실측: PC 0건 vs 폰 4건). #}
       {% if session_account %}
@@ -28,8 +29,8 @@
         중국에서는 VPN을 켜고 보내 주세요.
       </div>
     </div>
-    <button class="btn btn-primary" data-bs-toggle="modal" data-bs-target="#generateModal">
-      ＋ 새 토큰 발급
+    <button class="btn btn-primary flex-shrink-0 text-nowrap" data-bs-toggle="modal" data-bs-target="#generateModal">
+      새 연결 키 발급
     </button>
   </div>
   <hr class="pc-hairline mt-0 mb-4">
@@ -41,7 +42,7 @@
         <div>
           <h2 class="h6 mb-1"><i class="bi bi-fingerprint"></i> 패스키 (지문·Face·PIN 로그인)</h2>
           <p class="small text-muted mb-0">비밀번호 대신 이 기기에 저장된 패스키로 로그인해요. 피싱·유출에 강하고, 다음부턴 지문·얼굴·PIN만으로 들어옵니다. <span id="passkeyUnsupported" class="text-warning" style="display:none;">— 이 기기는 패스키를 지원하지 않아 구글·이메일을 쓰세요.</span></p>
-          <p class="small mb-0 mt-1" style="color:var(--teal,#119a8e);"><i class="bi bi-shield-lock"></i> <strong>개인정보 보호:</strong> 지문·얼굴 같은 생체정보는 <strong>이 기기에만</strong> 있고 서버로 전송되지 않아요. 서버엔 <strong>공개키</strong>만 저장됩니다(비밀번호·생체정보 평문 저장 0).</p>
+          <p class="small mb-0 mt-1" style="color:var(--teal);"><i class="bi bi-shield-lock"></i> <strong>개인정보 보호:</strong> 지문·얼굴 같은 생체정보는 <strong>이 기기에만</strong> 있고 서버로 전송되지 않아요. 서버엔 <strong>공개키</strong>만 저장됩니다(비밀번호·생체정보 평문 저장 0).</p>
         </div>
         <button type="button" id="passkeyRegBtn" class="btn btn-dark btn-sm" onclick="kgpPasskeyRegister()" style="display:none;">
           <i class="bi bi-plus-lg"></i> 이 기기에 패스키 등록
@@ -55,9 +56,9 @@
   <!-- 토큰이 무엇인지 / 어떻게 동작하는지 설명 -->
   <div class="op-card border-primary-subtle bg-primary-subtle mb-4">
     <div class="op-card-body">
-      <h2 class="h6 mb-2"><i class="bi bi-key"></i> 토큰이 무엇이고, 무슨 일을 하나요?</h2>
+      <h2 class="h6 mb-2"><i class="bi bi-key"></i> 연결 키는 어디에 쓰나요?</h2>
       <p class="small mb-2">
-        Personal Access Token(개인 액세스 토큰)은 <strong>비밀번호 대신 쓰는 긴 열쇠 문자열</strong>입니다.
+        연결 키(토큰)는 <strong>비밀번호 대신 쓰는 긴 열쇠 문자열</strong>입니다.
         크롬 확장이나 북마클릿(<i class="bi bi-cart"></i>)으로 상품을 수집할 때, 이 토큰이 “이 수집은 <strong>당신 계정</strong>의 것”이라고
         서버에 알려줍니다. 토큰이 없으면 수집 요청이 거부돼요.
       </p>
@@ -72,8 +73,7 @@
           <div class="pc-inset h-100">
             <div class="fw-semibold">② 어떻게 동작하나</div>
             수집할 때 이 토큰으로 <strong>‘내 계정 것’임을 자동 확인</strong>하고 내 수집 이력에 저장해요.
-            <span class="pc-help" data-bs-toggle="tooltip" data-bs-title="기술적으로는 요청 헤더에 Authorization: Bearer &lt;토큰&gt; 형태로 전송됩니다.">?</span>
-            권한 범위는 <strong>스코프</strong>로 제한해요(예: 수집만).
+            상품 수집만 허용하는 등 용도에 맞게 권한을 정할 수 있어요.
           </div>
         </div>
         <div class="col-md-4">
@@ -85,8 +85,7 @@
         </div>
       </div>
       <div class="small text-muted mt-2">
-        권한(스코프)은 <strong>상품 수집 저장 · 카탈로그 조회 · 마켓 업로드</strong> 중에서 고를 수 있어요.
-        <span class="pc-help" data-bs-toggle="tooltip" data-bs-title="collect.write = 상품 수집 저장, catalog.read = 카탈로그 조회, markets.write = 마켓 업로드">?</span>
+        권한은 <strong>상품 수집 저장 · 카탈로그 조회 · 마켓 업로드</strong> 중에서 고를 수 있어요.
       </div>
     </div>
   </div>
@@ -122,10 +121,9 @@
           <tr>
             <td>{% if not tok.revoked %}<input class="form-check-input tok-check" type="checkbox" data-hash="{{ tok.token_hash }}" aria-label="토큰 선택">{% endif %}</td>
             <td><code>{{ tok.token_hash_prefix }}</code></td>
-            {% set _scope_ko = {'collect.write': '상품 수집', 'catalog.read': '카탈로그 조회', 'markets.write': '마켓 업로드'} %}
             <td>
               {% for scope in tok.scopes %}
-              <span class="pc-badge pc-badge-muted me-1" data-bs-toggle="tooltip" title="{{ scope }}">{{ _scope_ko.get(scope, scope) }}</span>
+              <span class="pc-badge pc-badge-muted me-1">{{ _scope_ko.get(scope, scope) }}</span>
               {% endfor %}
             </td>
             {# C-F17-A5: 칸은 있었는데 채울 값이 오지 않아 늘 '-'였다(목록이 user_id를 안 실었다).
@@ -176,11 +174,10 @@
               <tr><th>토큰</th><th>권한</th><th>발급일</th><th>마지막 사용</th><th>상태</th></tr>
             </thead>
             <tbody>
-              {% set _scope_ko2 = {'collect.write': '상품 수집', 'catalog.read': '카탈로그 조회', 'markets.write': '마켓 업로드'} %}
               {% for tok in revoked_tokens %}
               <tr class="text-muted">
                 <td><code>{{ tok.token_hash_prefix }}</code></td>
-                <td>{% for scope in tok.scopes %}<span class="pc-badge pc-badge-muted me-1" title="{{ scope }}">{{ _scope_ko2.get(scope, scope) }}</span>{% endfor %}</td>
+                <td>{% for scope in tok.scopes %}<span class="pc-badge pc-badge-muted me-1">{{ _scope_ko.get(scope, scope) }}</span>{% endfor %}</td>
                 <td>{{ tok.created_at[:10] if tok.created_at else '-' }}</td>
                 <td>{{ tok.last_used_at[:10] if tok.last_used_at else '미사용' }}</td>
                 <td><span class="pc-badge pc-badge-muted">삭제됨</span></td>
@@ -216,25 +213,25 @@
   <div class="modal-dialog">
     <div class="modal-content">
       <div class="modal-header">
-        <h5 class="modal-title">새 Personal Access Token 발급</h5>
-        <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+        <h5 class="modal-title">새 연결 키 발급</h5>
+        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="닫기"></button>
       </div>
       <div class="modal-body">
         <div class="mb-3">
-          <label class="form-label fw-semibold">권한 스코프</label>
+          <label class="form-label fw-semibold">허용할 작업</label>
           {% for scope in valid_scopes %}
           <div class="form-check">
             <input class="form-check-input scope-check" type="checkbox"
                    value="{{ scope }}" id="scope_{{ loop.index }}"
                    {% if scope == 'collect.write' %}checked{% endif %}>
             <label class="form-check-label" for="scope_{{ loop.index }}">
-              <code>{{ scope }}</code>
+              {{ _scope_ko.get(scope, scope) }}
             </label>
           </div>
           {% endfor %}
         </div>
         <div class="mb-3">
-          <label class="form-label fw-semibold">만료 기간</label>
+          <label class="form-label fw-semibold" for="expiresDays">만료 기간</label>
           <select class="form-select" id="expiresDays">
             <option value="30">30일</option>
             <option value="90">90일</option>
@@ -247,7 +244,7 @@
             <i class="bi bi-exclamation-triangle"></i> 이 토큰은 <strong>지금 한 번만</strong> 표시됩니다. 안전한 곳에 복사해두세요.
           </div>
           <div class="input-group">
-            <input type="text" class="form-control font-monospace" id="rawToken" readonly>
+            <input type="text" class="form-control font-monospace" id="rawToken" aria-label="발급된 연결 키" readonly>
             <button class="btn btn-ghost" onclick="copyToken()">복사</button>
           </div>
         </div>

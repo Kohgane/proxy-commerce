@@ -90,7 +90,7 @@ def test_dashboard_never_computes_the_screen_and_shows_last_value_with_age(mem, 
     mem[TC.KEY.format("chezgoga")] = {"at": TC._now(), "todo_n": 3, "now_n": 2, "first": "품절 처리"}
     h = _dash(monkeypatch).get("/seller/dashboard", headers={"Accept": "text/html"}).get_data(as_text=True)
     card = h[h.index('data-role="hb-owner-today"'):h.index("</section>", h.index('data-role="hb-owner-today"'))]
-    assert "<b>3</b>단계 · 지금 2" in card and "첫 단계 품절 처리 · 방금 기준" in card
+    assert "<b>3</b>단계 중 2단계 바로 가능" in card and "첫 단계 품절 처리 · 방금 기준" in card
     assert "세는 중" in card and 'data-store="gocosmos" data-wait="1"' in card      # 센 적 없는 스토어 = 「세는 중」
     assert kicked == [["gocosmos"]]                                                  # 그 스토어만 뒤에서 센다
 

@@ -35,8 +35,13 @@ def test_user_template_has_no_emoji(path):
 
 def test_key_chrome_uses_line_icons():
     for p in ("src/seller_console/templates/partials/topnav.html",
-              "src/templates/partials/topnav.html",
-              "src/templates/errors/404.html"):
+              "src/templates/partials/topnav.html"):
         t = open(p, encoding="utf-8").read()
         assert "bi bi-shop" in t            # 셀러 콘솔 → 라인 아이콘
         assert "bi bi-tools" in t           # 관리자
+
+
+def test_missing_page_uses_navigation_icons():
+    from pathlib import Path
+    html = Path("src/templates/errors/404.html").read_text(encoding="utf-8")
+    assert "bi bi-house" in html and "bi bi-question-circle" in html

@@ -229,8 +229,8 @@ def test_api_status_page_shows_apis(client):
     _as_admin(client)
     resp = client.get("/seller/api-status")
     html = resp.data.decode("utf-8")
-    # 최소 하나 이상의 API 이름이 표시되어야 함
-    assert any(name in html for name in ["coupang_wing", "exchange_rate", "naver_commerce"])
+    assert "쿠팡 윙" in html and "환율 조회" in html and "스마트스토어" in html
+    assert "coupang_wing" not in html and "naver_commerce" not in html
 
 
 def test_api_status_json_200(client):
