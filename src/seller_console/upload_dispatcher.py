@@ -1633,6 +1633,8 @@ class UploadDispatcher:
                                             for g in _op.get("split") or []))
                     if _bn and _bn not in (r.details or []):
                         r.details = list(r.details or []) + [_bn]
+                    if r.ok and _op.get("mode") == "combo":
+                        r.details = list(r.details or []) + _nopt.combo_price_lines(_op)
                     _tt = str(product_data.get("title_ko") or product_data.get("title") or "").strip()
                     if len(_tt) > _nopt.TITLE_MAX:
                         _tc = (f"상품명 {len(_tt)}자 — 네이버는 {_nopt.TITLE_MAX}자까지라 뒤를 잘라 보내요"

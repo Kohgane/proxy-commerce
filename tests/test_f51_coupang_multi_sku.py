@@ -304,3 +304,22 @@ def test_other_markets_ignore_skus():
         p = pathlib.Path(f)
         if p.exists():
             assert "skus" not in p.read_text(encoding="utf-8")
+
+
+def test_margin_change_keeps_option_form_equal_to_coupang_items(wired, monkeypatch):
+    from src.channel_sync import coupang_uploader as bridge
+    from src.seller_console.upload_dispatcher import UploadDispatcher
+
+    monkeypatch.setattr(UploadDispatcher, "_price_gate", staticmethod(lambda *args: None))
+    monkeypatch.setattr(UploadDispatcher, "_landed_krw", staticmethod(
+        lambda pd, market="": (25010 + pd["target_margin_pct"] * 100, "")))
+    skus = _skus(price_fn=None)
+    skus[0]["stock"] = 0
+    skus[1]["sell_price_krw"] = 30000
+    for margin in (25, 35):
+        pd = {**_product(skus), "sell_price_krw": 30000, "target_margin_pct": margin}
+        form = bridge.option_form(pd)
+        bridge.upload(pd)
+        sent = sorted(it["salePrice"] for it in wired[-1]["items"])
+        assert sent == sorted(it["sell_price_krw"] for it in form["items"])
+        assert sent == [25100 + margin * 100] * 8 + [30000]
