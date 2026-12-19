@@ -14,7 +14,6 @@ from __future__ import annotations
 import glob
 import os
 import re
-import tempfile
 from pathlib import Path
 
 import pytest
@@ -63,12 +62,19 @@ def test_empty_input_means_different_things_and_says_so():
 
 
 # ── H1 합격 기준: 한 화면 ────────────────────────────────────────────────────
+def _chrome_executable():
+    installed = Path(os.environ.get("PROGRAMFILES", "")) / "Google/Chrome/Application/chrome.exe"
+    if installed.is_file():
+        return str(installed)
+    return next(iter(glob.glob("/opt/pw-browsers/chromium-*/chrome-linux*/chrome")), None)
+
+
 def _pw_ok():
     try:
         import playwright.sync_api  # noqa: F401
     except Exception:
         return False
-    if glob.glob("/opt/pw-browsers/chromium-*/chrome-linux*/chrome"):
+    if _chrome_executable():
         return True
     cache = Path(os.environ.get("PLAYWRIGHT_BROWSERS_PATH") or (Path.home() / ".cache" / "ms-playwright"))
     return cache.is_dir() and any(cache.glob("chromium-*"))
@@ -77,7 +83,8 @@ def _pw_ok():
 # 부트스트랩은 앱이 CDN으로 싣는 **실제 스타일시트**다. 없이 재면 다른 화면을 재는 것이고,
 # 그 숫자로 "한 화면에 들어간다"를 말할 수 없다(CI 실측: 없으면 940 대신 1161).
 # 그래서 **조용히 넘어가지 않고** 못 찾으면 그 사실이 실패로 드러나게 한다.
-_BS_CANDIDATES = ("node_modules/bootstrap/dist/css/bootstrap.min.css",
+_BS_CANDIDATES = ("src/static/vendor/bootstrap-5.3.3/bootstrap.min.css",
+                  "node_modules/bootstrap/dist/css/bootstrap.min.css",
                   "/tmp/bsdl/node_modules/bootstrap/dist/css/bootstrap.min.css")
 BOOTSTRAP = next((p for p in _BS_CANDIDATES if Path(p).exists()), None)
 CSS_FILES = tuple(x for x in (BOOTSTRAP, "src/static/app.css", "src/static/m_shell.css",
@@ -153,15 +160,14 @@ def _render(n_scan, n_watch):
 
 def _measure(n_scan, n_watch):
     from playwright.sync_api import sync_playwright
-    exe = (glob.glob("/opt/pw-browsers/chromium-*/chrome-linux*/chrome") or [None])[0]
-    tmp = Path(tempfile.gettempdir()) / f"kgp6h_{n_scan}_{n_watch}.html"
-    tmp.write_text(_render(n_scan, n_watch), encoding="utf-8")
+    exe = _chrome_executable()
+    html = _render(n_scan, n_watch)
     with sync_playwright() as pw:
         br = pw.chromium.launch(**({"executable_path": exe} if exe else {}))
         pg = br.new_page(viewport={"width": VIEWPORT[0], "height": VIEWPORT[1]})
         pg.set_default_timeout(15000)
         pg.route("**/*", lambda r: (r.continue_() if r.request.url.startswith("file://") else r.abort()))
-        pg.goto(tmp.as_uri(), wait_until="domcontentloaded")
+        pg.set_content(html, wait_until="domcontentloaded")
         pg.wait_for_timeout(400)
         r = pg.evaluate(PROBE)
         br.close()

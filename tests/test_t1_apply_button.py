@@ -62,6 +62,7 @@ def test_gate_off_renders_no_executable_button():
 def test_gate_on_renders_one_button_per_actionable_row():
     """게이트가 열리면 **행마다 한 개**. 미분류는 실행 대상이 아니다(오너 확인)."""
     html = _render(approved=True, rows=[_ROW, _UNKNOWN])
+    assert 'data-rx-ko="같은 상품으로 승인 다시 요청"' in html and 'PUT approvals' not in html
     assert len(_apply_buttons(html)) == 1               # 미분류 제외
     assert "게이트 잠김" not in html
 
