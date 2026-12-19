@@ -10050,27 +10050,27 @@ def notifications():
         return redirect(url_for("seller_console.index"))
 
     from src.utils.env_catalog import is_active as _is_active
-    telegram_active = _is_active("telegram")
-    resend_active = _is_active("resend")
+    from src.notifications.web_push import get_vapid_public_key, vapid_configured
+
     return render_template(
-        "notifications.html",
-        page="notifications",
-        telegram_active=telegram_active,
-        resend_active=resend_active,
+        "notifications.html", page="notifications", telegram_active=_is_active("telegram"),
+        push_key=get_vapid_public_key() if vapid_configured() else "",
     )
 
 
 @bp.post("/notifications/test")
 def notifications_test():
-    """텔레그램 테스트 메시지 전송 (Phase 130)."""
+    """텔레그램 테스트 메시지 전송."""
+    if not _check_auth():
+        return jsonify(ok=False, error="로그인이 필요합니다."), 401
     try:
         from src.notifications.telegram import send_telegram
-        ok = send_telegram("✅ 고가브릿지 알림 테스트 메시지입니다.", urgency="info")
+        ok = send_telegram("고가브릿지 알림 테스트 메시지입니다.", urgency="info")
         if ok:
             return jsonify({"ok": True, "message": "텔레그램 메시지 전송 성공"})
         return jsonify({"ok": False, "message": "텔레그램 알림이 아직 연결되지 않았어요."}), 200
-    except Exception as exc:
-        logger.warning("텔레그램 테스트 오류: %s", exc)
+    except Exception:
+        logger.warning("텔레그램 테스트 오류")
         return jsonify({"ok": False, "error": "메시지 전송 중 오류가 발생했습니다."}), 500
 
 
@@ -14259,93 +14259,18 @@ def pricing_history_rollback(history_id: str):
 # Phase 142 — 자동 리오더 + 할인 캠페인 라우트
 # ---------------------------------------------------------------------------
 
+def _unavailable_action(message):
+    return jsonify(ok=False, error=message), 410
+
+
 @bp.get("/inventory/reorder")
 def inventory_reorder():
-    """자동 리오더 권장 발주 목록 페이지 (Phase 142)."""
-    if not session.get("user_id"):
-        return redirect(url_for("auth.login", next=request.url))
-
-    try:
-        from src.inventory.auto_reorder import AutoReorderEngine
-        engine = AutoReorderEngine()
-        recommendations = engine.get_recommendations()
-        enabled = os.getenv("AUTO_REORDER_ENABLED", "0") == "1"
-        auto_place = os.getenv("AUTO_REORDER_AUTO_PLACE", "0") == "1"
-        daily_budget = int(os.getenv("AUTO_REORDER_DAILY_BUDGET_KRW", "500000"))
-    except Exception as exc:
-        logger.warning("auto_reorder 로드 실패: %s", exc)
-        recommendations = []
-        enabled = False
-        auto_place = False
-        daily_budget = 0
-
-    body_rows = ""
-    for item in recommendations:
-        est = item.get("estimated_cost_krw", 0)
-        body_rows += (
-            f"<tr>"
-            f"<td><code>{item['sku']}</code></td>"
-            f"<td>{item['title']}</td>"
-            f"<td>{item['vendor']}</td>"
-            f"<td class='text-center'>{item['current_stock']}</td>"
-            f"<td class='text-center'>{item['sales_velocity_daily']:.1f}/일</td>"
-            f"<td class='text-center fw-bold text-primary'>{item['recommended_qty']}</td>"
-            f"<td class='text-end'>₩{est:,}</td>"
-            f"<td><span class='badge bg-warning text-dark'>{item['status']}</span></td>"
-            "</tr>"
-        )
-
-    total_cost = sum(i.get("estimated_cost_krw", 0) for i in recommendations)
-    status_badge = '<span class="badge bg-success">ON</span>' if enabled else '<span class="badge bg-secondary">OFF</span>'
-    auto_badge = '<span class="badge bg-danger">자동발주 ON</span>' if auto_place else '<span class="badge bg-secondary">승인 필요</span>'
-
-    from markupsafe import Markup
-    body = Markup(
-        f"<h4 class='mb-3'>📦 자동 리오더 — 권장 발주 목록</h4>"
-        f"<div class='mb-3 d-flex gap-2 align-items-center flex-wrap'>"
-        f"  자동 리오더: {status_badge}"
-        f"  발주 모드: {auto_badge}"
-        f"  일일 예산: ₩{daily_budget:,}"
-        f"</div>"
-        + (
-            "<div class='alert alert-warning'>자동 리오더가 비활성화되어 있습니다. <code>AUTO_REORDER_ENABLED=1</code>로 설정하세요.</div>"
-            if not enabled else ""
-        )
-        + (
-            "<div class='alert alert-info'>권장 발주 없음 — 재고가 안전 수준 이상입니다.</div>"
-            if not recommendations else
-            f"<div class='mb-2'>총 <strong>{len(recommendations)}</strong>건, 예상 비용 <strong>₩{total_cost:,}</strong></div>"
-            f"<div class='table-responsive'>"
-            f"<table class='table table-hover table-sm'>"
-            f"<thead><tr><th>SKU</th><th>상품명</th><th>소싱처</th><th>현재고</th><th>판매속도</th><th>권장발주량</th><th class='text-end'>예상비용</th><th>상태</th></tr></thead>"
-            f"<tbody>{body_rows}</tbody>"
-            f"</table>"
-            f"</div>"
-        )
-        + "<div class='mt-3'><a href='/admin/diagnostics' class='btn btn-outline-secondary btn-sm'>← 진단 대시보드</a></div>"
-    )
-
-    return _render_seller_page("자동 리오더", body, page="inventory_reorder")
+    return redirect("/seller/catalog")
 
 
 @bp.post("/inventory/reorder/approve")
 def inventory_reorder_approve():
-    """선택 SKU 발주 승인 (Phase 142)."""
-    if not session.get("user_id"):
-        return jsonify({"ok": False, "error": "로그인 필요"}), 401
-
-    skus = request.json.get("skus", []) if request.is_json else request.form.getlist("skus")
-    if not skus:
-        return jsonify({"ok": False, "error": "SKU를 선택하세요"}), 400
-
-    try:
-        from src.inventory.auto_reorder import AutoReorderEngine
-        engine = AutoReorderEngine()
-        result = engine.approve_and_place(skus)
-        return jsonify(result)
-    except Exception as exc:
-        logger.warning("reorder_approve 오류: %s", exc)
-        return jsonify({"ok": False, "error": "처리 중 오류가 발생했습니다"}), 500
+    return _unavailable_action("재고 발주는 아직 연결되지 않았어요. 공급처에서 직접 발주하세요.")
 
 
 @bp.get("/marketing/campaigns")
@@ -15842,438 +15767,61 @@ def media_queue():
 
 @bp.get("/ads/campaigns")
 def ads_campaigns():
-    """광고 자동 운영 캠페인 페이지 (Phase 144)."""
-    guard = _sourcing_require_admin()
-    if guard is not None:
-        return guard
-
-    return _render_seller_page(
-        "광고 캠페인",
-        "<h4>광고 캠페인</h4><div class='op-empty'>광고 추천은 아직 연결 전이에요. "
-        "광고 실적은 각 마켓에서 확인해 주세요.</div>",
-        page="ads_campaigns",
-    )
+    return redirect("/seller/analytics")
 
 
 @bp.post("/ads/recommend")
 def ads_recommend():
-    """추천 캠페인 갱신 API (Phase 144)."""
-    guard = _sourcing_require_admin()
-    if guard is not None:
-        return guard
-
-    return jsonify(ok=False, error="광고 추천은 아직 연결 전이에요.", recs=[]), 503
+    return _unavailable_action("자동 광고는 아직 연결되지 않았어요. 마켓에서 광고를 관리하세요.")
 
 
 @bp.get("/ads/keywords")
 def ads_keywords():
-    """상품명과 태그에서도 측정 가능한 키워드 정보만 보여 준다."""
-    if not _check_auth():
-        return redirect(url_for("seller_console.index"))
-    tags = request.args.get("tags") or request.args.get("q") or ""
-    title = request.args.get("title") or ""
-    keywords = _parse_keywords(tags + "," + ",".join(title.split()))
-    return render_template("keywords.html", page="ads_keywords", **_keyword_context(keywords))
+    return redirect("/seller/keywords")
 
 
 @bp.get("/orders/auto")
 def orders_auto():
-    """주문 자동 처리 대시보드 (Phase 145)."""
-    if not _check_auth():
-        return redirect(url_for("seller_console.index"))
-
-    from src.orders.auto_processor import OrderAutoProcessor
-
-    processor = OrderAutoProcessor()
-    queue_source = "simulation"
-    queue = []
-    svc = _get_order_sync_service()
-    if svc is not None:
-        try:
-            raw_orders = svc.list_orders(limit=200, offset=0)
-            stage_map = {
-                "new": "신규",
-                "paid": "결제완료",
-                "preparing": "발주대기",
-                "shipped": "배송중",
-                "delivered": "완료",
-                "canceled": "취소",
-                "returned": "반품",
-                "exchanged": "교환",
-                "refund_requested": "환불요청",
-            }
-            for row in raw_orders:
-                status = str(getattr(row.status, "value", row.status) or "").strip().lower()
-                if status in {"delivered", "canceled", "returned", "exchanged"}:
-                    continue
-                queue.append({
-                    "order_id": row.order_id,
-                    "marketplace": row.marketplace,
-                    "stage": stage_map.get(status, status or "확인필요"),
-                    "needs_manual": status in {"refund_requested"} or not bool(row.items),
-                })
-            queue_source = "live"
-        except Exception as exc:
-            logger.warning("주문 자동 처리 큐 로드 실패: %s", exc)
-
-    if not queue:
-        queue = processor.queue()
-
-    summary = {
-        "new_orders_24h": len(queue),
-        "auto_processed_24h": len([item for item in queue if not item.get("needs_manual")]),
-        "manual_intervention_24h": len([item for item in queue if item.get("needs_manual")]),
-        "auto_place_po": processor.auto_place_po,
-        "source": queue_source,
-    }
-
-    rows = "".join(
-        (
-            "<tr>"
-            f"<td><code>{item['order_id']}</code></td>"
-            f"<td>{item.get('marketplace', '-')}</td>"
-            f"<td>{item['stage']}</td>"
-            f"<td>{'수동 개입 필요' if item['needs_manual'] else '자동 처리 가능'}</td>"
-            "</tr>"
-        )
-        for item in queue
-    )
-    if not rows:
-        rows = "<tr><td colspan='4' class='text-center text-muted'>대기 중인 주문이 없습니다.</td></tr>"
-
-    source_badge = (
-        "<span class='badge bg-success'>실데이터</span>"
-        if queue_source == "live"
-        else "<span class='badge bg-secondary'>시뮬레이션</span>"
-    )
-    source_note = (
-        "주문 시트 기반 큐입니다."
-        if queue_source == "live"
-        else "연동 주문이 없어 시뮬레이션/대기 상태로 표시됩니다."
-    )
-
-    body = (
-        "<h4 class='mb-3'>📦 주문 자동 처리 큐</h4>"
-        "<div class='row mb-3'>"
-        f"<div class='col-md-3'><div class='card text-center'><div class='card-body'><h5>{summary['new_orders_24h']}</h5><small>처리 대상</small></div></div></div>"
-        f"<div class='col-md-3'><div class='card text-center'><div class='card-body'><h5>{summary['auto_processed_24h']}</h5><small>자동 처리 가능</small></div></div></div>"
-        f"<div class='col-md-3'><div class='card text-center'><div class='card-body'><h5>{summary['manual_intervention_24h']}</h5><small>수동 개입</small></div></div></div>"
-        f"<div class='col-md-3'><div class='card text-center'><div class='card-body'><h5>{'ON' if summary['auto_place_po'] else 'OFF'}</h5><small>자동 발주</small></div></div></div>"
-        "</div>"
-        "<div class='alert alert-light border d-flex justify-content-between align-items-center flex-wrap gap-2'>"
-        f"<div>데이터 소스: {source_badge} · {source_note}</div>"
-        "<button class='btn btn-primary btn-sm' type='button' onclick='runOrderAutoProcess()'>자동 처리 실행</button>"
-        "</div>"
-        "<div id='order-auto-run-result' class='small text-muted mb-2'></div>"
-        "<table class='table table-sm table-hover'><thead><tr><th>주문 ID</th><th>마켓</th><th>단계</th><th>처리 상태</th></tr></thead>"
-        f"<tbody>{rows}</tbody></table>"
-        "<script>"
-        "function runOrderAutoProcess(){"
-        "const box=document.getElementById('order-auto-run-result');"
-        "box.textContent='실행 중...';"
-        "fetch('/seller/orders/auto/process',{method:'POST'})"
-        ".then(r=>r.json().then(d=>({ok:r.ok,data:d})))"
-        ".then(({ok,data})=>{"
-        "if(!ok||!data.ok){throw new Error((data&&data.error)||'실행 실패');}"
-        "const summary=(data.summary||{});"
-        "box.innerHTML=`실행 완료 · 모드: <strong>${data.mode}</strong> · 자동처리 ${summary.auto_processed||0}건 / 수동개입 ${summary.manual_required||0}건 / 시뮬레이션 ${summary.simulation_pending||0}건`;"
-        "})"
-        ".catch(err=>{box.textContent='실행 실패: '+err.message;});"
-        "}"
-        "</script>"
-    )
-    return _render_seller_page("📦 주문 자동 처리", body, page="orders_auto")
+    return redirect("/seller/orders")
 
 
 @bp.post("/orders/auto/process")
 def orders_auto_process():
-    """주문 자동 처리 실행 (실데이터/시뮬레이션 모두 정직 표기)."""
+    return _unavailable_action("자동 발주는 아직 연결되지 않았어요. 주문을 확인하고 공급처에서 직접 주문하세요.")
+
+
+def _order_status_list(page, title, statuses):
+    """주문 관리와 같은 계정 범위에서 읽고, 조회 실패와 빈 목록을 구분한다."""
     if not _check_auth():
-        return jsonify({"ok": False, "error": "로그인이 필요합니다."}), 401
+        return redirect(url_for("auth.login", next=request.path))
 
-    from src.orders.auto_processor import OrderAutoProcessor
-
-    processor = OrderAutoProcessor()
-    mode = "simulation"
-    results = []
-
+    from .upload_dispatcher import MARKET_LABELS
     svc = _get_order_sync_service()
-    orders_list = []
-    if svc is not None:
-        try:
-            orders_list = svc.list_orders(limit=200, offset=0)
-            mode = "live"
-        except Exception as exc:
-            logger.warning("주문 자동 처리 실행 전 주문 로드 실패: %s", exc)
-            orders_list = []
-
-    if not orders_list:
-        return jsonify({
-            "ok": True,
-            "mode": mode,
-            "results": [],
-            "summary": {"auto_processed": 0, "manual_required": 0, "simulation_pending": 0},
-        })
-
-    for row in orders_list:
-        status = str(getattr(row.status, "value", row.status) or "").strip().lower()
-        if status in {"delivered", "canceled", "returned", "exchanged"}:
-            continue
-
-        auto_order = processor.enqueue(
-            row.order_id,
-            supplier=str(row.marketplace),
-            stage=status or "new",
-            stock_ok=True,
-            address_ok=True,
-            payment_ok=status in {"paid", "preparing", "shipped"},
-        )
-        needs_manual = auto_order.needs_manual or status in {"refund_requested"} or not bool(row.items)
-        if needs_manual:
-            results.append({
-                "order_id": row.order_id,
-                "marketplace": row.marketplace,
-                "status": "manual_required",
-                "message": "수동 개입 필요",
-            })
-            continue
-
-        po_result = processor.create_purchase_order(auto_order)
-        if po_result.get("ok"):
-            outcome = "auto_processed"
-            message = "자동 발주 성공"
-        elif mode == "live":
-            outcome = "simulation_pending"
-            message = "자동 발주 비활성화(대기)"
-        else:
-            outcome = "simulation_pending"
-            message = "시뮬레이션 모드(외부 미연동)"
-        results.append({
-            "order_id": row.order_id,
-            "marketplace": row.marketplace,
-            "status": outcome,
-            "message": message,
-        })
-
-    return jsonify({
-        "ok": True,
-        "mode": mode,
-        "results": results,
-        "summary": {
-            "auto_processed": len([r for r in results if r["status"] == "auto_processed"]),
-            "manual_required": len([r for r in results if r["status"] == "manual_required"]),
-            "simulation_pending": len([r for r in results if r["status"] == "simulation_pending"]),
-        },
-    })
+    page_size = 50
+    offset = max(0, request.args.get("offset", 0, type=int))
+    try:
+        rows = _filtered_orders(svc, {"status": ",".join(statuses)}) if svc else None
+    except Exception:
+        rows = None
+    total = len(rows) if rows is not None else 0
+    offset = min(offset // page_size, max(0, total - 1) // page_size) * page_size
+    return render_template(
+        "order_status_list.html", page=page, title=title, statuses=statuses,
+        orders=rows[offset:offset + page_size] if rows is not None else None,
+        market_labels=MARKET_LABELS, offset=offset, total=total, page_size=page_size,
+    ), 503 if rows is None else 200
 
 
 @bp.get("/shipping/tracking")
 def shipping_tracking():
-    """배송 모니터링 화면 (Phase 145)."""
-    from src.shipping.tracker import ShippingMonitor
-
-    monitor = ShippingMonitor()
-    status = monitor.summary()
-    body = (
-        "<h4 class='mb-3'>🚚 배송 모니터링</h4>"
-        "<div class='row mb-3'>"
-        f"<div class='col-md-4'><div class='card text-center'><div class='card-body'><h5>{status['tracking_count']}</h5><small>추적 중</small></div></div></div>"
-        f"<div class='col-md-4'><div class='card text-center'><div class='card-body'><h5 class='text-warning'>{status['delay_suspected']}</h5><small>지연 의심</small></div></div></div>"
-        f"<div class='col-md-4'><div class='card text-center'><div class='card-body'><h5 class='text-danger'>{status['lost_suspected']}</h5><small>분실 의심</small></div></div></div>"
-        "</div>"
-        "<div class='alert alert-secondary'>택배사 API 연동 공급자: "
-        f"<code>{status['provider']}</code></div>"
-    )
-    return _render_seller_page("🚚 배송 모니터링", body, page="shipping_tracking")
+    return _order_status_list("shipping_tracking", "배송 중 주문", {"shipped": "배송 중"})
 
 
 @bp.get("/returns/inbox")
 def returns_inbox():
-    """반품/환불 자동화 인박스 (Phase 146)."""
-    from html import escape
-    from src.returns.auto_processor import ReturnsAutoProcessor
-
-    reason = (request.args.get("reason") or "").strip()
-    status = (request.args.get("status") or "").strip()
-    processor = ReturnsAutoProcessor()
-    processor.collect_market_requests([])
-    processor.process()
-    rows = processor.list_requests(reason=reason, status=status)
-    body_rows = ""
-    for x in rows:
-        request_id = escape(str(x.get("request_id", "-")), quote=True)
-        order_id = escape(str(x.get("order_id", "-")), quote=True)
-        reason_text = escape(str(x.get("reason", "-")))
-        status_text = escape(str(x.get("status", "-")))
-        badge_class = "bg-success" if x.get("status") == "approved" else "bg-secondary"
-        body_rows += (
-            "<tr>"
-            f"<td><input type='checkbox' class='return-row-chk' value='{request_id}'></td>"
-            f"<td><code>{request_id}</code></td>"
-            f"<td>{order_id}</td>"
-            f"<td>{reason_text}</td>"
-            f"<td><span class='badge {badge_class}'>{status_text}</span></td>"
-            f"<td><button class='btn btn-outline-primary btn-sm py-0 js-partial-refund-btn' type='button' data-request-id='{request_id}' data-order-id='{order_id}'>부분 환불</button></td>"
-            "</tr>"
-        )
-    if not body_rows:
-        body_rows = "<tr><td colspan='6' class='text-center text-muted'>반품 요청이 없습니다.</td></tr>"
-
-    pending_count = sum(1 for x in rows if x.get("status") in ("requested", "manual_review"))
-    bulk_disabled = 'disabled title="처리할 요청이 없습니다"' if not pending_count else ""
-    body = (
-        "<h4 class='mb-3'>↩️ 반품/환불 인박스</h4>"
-        "<form class='row g-2 mb-3'>"
-        "<div class='col-auto'><input name='reason' class='form-control form-control-sm' placeholder='사유 필터(defective 등)' value='"
-        + reason
-        + "'></div>"
-        "<div class='col-auto'><input name='status' class='form-control form-control-sm' placeholder='상태 필터(approved 등)' value='"
-        + status
-        + "'></div>"
-        "<div class='col-auto'><button class='btn btn-sm btn-primary'>적용</button></div>"
-        "</form>"
-        "<div class='d-flex gap-2 mb-2 align-items-center'>"
-        f"<button class='btn btn-success btn-sm' type='button' id='bulkApproveBtn' onclick='bulkApproveReturns()' {bulk_disabled}>일괄 승인</button>"
-        f"<button class='btn btn-outline-danger btn-sm' type='button' id='bulkRejectBtn' onclick='bulkRejectReturns()' {bulk_disabled}>거부</button>"
-        "</div>"
-        "<table class='table table-sm table-hover'>"
-        "<thead><tr>"
-        "<th><input type='checkbox' id='chkAll' title='전체 선택' onchange='toggleAllReturns(this)'></th>"
-        "<th>요청 ID</th><th>주문</th><th>사유</th><th>상태</th><th>액션</th>"
-        "</tr></thead>"
-        f"<tbody>{body_rows}</tbody></table>"
-        "<div class='position-fixed bottom-0 end-0 p-3 pc-toast-stack' style='z-index:1100'>"
-        "<div id='returnsToast' class='toast' role='alert'>"
-        "<div class='toast-header'><strong class='me-auto'>알림</strong>"
-        "<button type='button' class='btn-close' data-bs-dismiss='toast'></button></div>"
-        "<div class='toast-body' id='returnsToastMsg'></div></div></div>"
-        "<div class='modal fade' id='partialRefundModal' tabindex='-1' aria-hidden='true'>"
-        "<div class='modal-dialog'><div class='modal-content'>"
-        "<div class='modal-header'><h5 class='modal-title'>부분 환불 처리</h5>"
-        "<button type='button' class='btn-close' data-bs-dismiss='modal'></button></div>"
-        "<div class='modal-body'>"
-        "<input type='hidden' id='partialRefundRequestId'>"
-        "<div class='small text-muted mb-3' id='partialRefundOrderLabel'></div>"
-        "<div class='mb-3'><label class='form-label' for='partialRefundAmount'>환불 금액 (원)</label>"
-        "<input type='number' min='1' step='1' class='form-control' id='partialRefundAmount' placeholder='예: 15000'></div>"
-        "<div><label class='form-label' for='partialRefundReason'>사유 (선택)</label>"
-        "<textarea class='form-control' id='partialRefundReason' rows='3' placeholder='부분 환불 사유를 입력하세요.'></textarea></div>"
-        "</div>"
-        "<div class='modal-footer'><button type='button' class='btn btn-secondary' data-bs-dismiss='modal'>취소</button>"
-        "<button type='button' class='btn btn-primary' id='partialRefundSaveBtn' onclick='submitPartialRefund()'>환불 처리</button></div>"
-        "</div></div></div>"
-        """<script>
-function _returnsToast(msg, type) {
-  var el = document.getElementById('returnsToast');
-  var body = document.getElementById('returnsToastMsg');
-  if (!el || !body) return;
-  body.textContent = msg;
-  var map = {success:'bg-success',danger:'bg-danger',warning:'bg-warning'};
-  el.className = 'toast text-white border-0 ' + (map[type] || 'bg-success');
-  new bootstrap.Toast(el, {delay: 3500}).show();
-}
-function toggleAllReturns(masterChk) {
-  document.querySelectorAll('.return-row-chk').forEach(c => { c.checked = masterChk.checked; });
-}
-function _getCheckedIds() {
-  return Array.from(document.querySelectorAll('.return-row-chk:checked')).map(c => c.value);
-}
-document.addEventListener('click', function(event) {
-  var btn = event.target.closest('.js-partial-refund-btn');
-  if (!btn) return;
-  openPartialRefundModal(btn.dataset.requestId || '', btn.dataset.orderId || '');
-});
-function openPartialRefundModal(requestId, orderId) {
-  document.getElementById('partialRefundRequestId').value = requestId;
-  document.getElementById('partialRefundOrderLabel').textContent = '주문 ' + orderId + ' / 요청 ' + requestId;
-  document.getElementById('partialRefundAmount').value = '';
-  document.getElementById('partialRefundReason').value = '';
-  var modal = new bootstrap.Modal(document.getElementById('partialRefundModal'));
-  modal.show();
-  setTimeout(() => document.getElementById('partialRefundAmount')?.focus(), 120);
-}
-async function submitPartialRefund() {
-  var requestId = document.getElementById('partialRefundRequestId').value;
-  var amount = document.getElementById('partialRefundAmount').value;
-  var reason = document.getElementById('partialRefundReason').value.trim();
-  if (!amount || Number(amount) <= 0) {
-    _returnsToast('환불 금액을 입력하세요.', 'warning');
-    return;
-  }
-  var btn = document.getElementById('partialRefundSaveBtn');
-  if (btn) btn.disabled = true;
-  try {
-    var r = await fetch('/seller/returns/' + encodeURIComponent(requestId) + '/partial-refund', {
-      method: 'POST',
-      headers: {'Content-Type': 'application/json'},
-      body: JSON.stringify({amount_krw: amount, reason: reason})
-    });
-    var d = await r.json();
-    if (r.ok && d.ok) {
-      bootstrap.Modal.getInstance(document.getElementById('partialRefundModal'))?.hide();
-      _returnsToast('부분 환불 완료: ' + (d.refund_amount || amount) + '원', 'success');
-      setTimeout(() => location.reload(), 1200);
-    } else {
-      _returnsToast('오류: ' + (d.error || '알 수 없음'), 'danger');
-    }
-  } catch(e) {
-    _returnsToast('요청 실패: ' + e.message, 'danger');
-  } finally {
-    if (btn) btn.disabled = false;
-  }
-}
-async function bulkApproveReturns() {
-  var ids = _getCheckedIds();
-  if (!ids.length) { _returnsToast('승인할 요청을 선택하세요.', 'warning'); return; }
-  var btn = document.getElementById('bulkApproveBtn');
-  if (btn) btn.disabled = true;
-  try {
-    var r = await fetch('/seller/returns/bulk-approve', {
-      method: 'POST',
-      headers: {'Content-Type': 'application/json'},
-      body: JSON.stringify({request_ids: ids})
-    });
-    var d = await r.json();
-    if (d.ok) {
-      _returnsToast('승인 완료: ' + d.approved_count + '건', 'success');
-      setTimeout(() => location.reload(), 1200);
-    } else {
-      _returnsToast('오류: ' + (d.error || '알 수 없음'), 'danger');
-    }
-  } catch(e) {
-    _returnsToast('요청 실패: ' + e.message, 'danger');
-  } finally {
-    if (btn) btn.disabled = false;
-  }
-}
-async function bulkRejectReturns() {
-  var ids = _getCheckedIds();
-  if (!ids.length) { _returnsToast('거부할 요청을 선택하세요.', 'warning'); return; }
-  if (!confirm(ids.length + '건을 거부하시겠습니까?')) return;
-  var btn = document.getElementById('bulkRejectBtn');
-  if (btn) btn.disabled = true;
-  try {
-    var r = await fetch('/seller/returns/bulk-reject', {
-      method: 'POST',
-      headers: {'Content-Type': 'application/json'},
-      body: JSON.stringify({request_ids: ids})
-    });
-    var d = await r.json();
-    if (d.ok) {
-      _returnsToast('거부 완료: ' + d.rejected_count + '건', 'success');
-      setTimeout(() => location.reload(), 1200);
-    } else {
-      _returnsToast('오류: ' + (d.error || '알 수 없음'), 'danger');
-    }
-  } catch(e) {
-    _returnsToast('요청 실패: ' + e.message, 'danger');
-  } finally {
-    if (btn) btn.disabled = false;
-  }
-}
-</script>"""
-    )
-    return _render_seller_page("↩️ 반품/환불 인박스", body, page="returns_inbox")
+    return _order_status_list("returns_inbox", "반품·환불·교환", {
+        "refund_requested": "환불 요청", "returned": "반품", "exchanged": "교환",
+    })
 
 
 @bp.post("/returns/bulk-approve")
@@ -16424,84 +15972,12 @@ def settlement_export_xlsx():
 
 @bp.get("/inventory/omni")
 def inventory_omni():
-    """옴니채널 재고 동기화 화면 (Phase 147)."""
-    from src.inventory.omni_sync import OmniInventorySyncer
-
-    syncer = OmniInventorySyncer()
-    summary = syncer.summary()
-    sku = (request.args.get("sku") or "").strip()
-    channel_stocks = []
-    if sku:
-        channel_stocks = [cs.to_dict() for cs in syncer.channel_stocks(sku)]
-
-    mode_badge = (
-        "<span class='badge bg-primary'>common_pool</span>"
-        if summary["mode"] == "common_pool"
-        else "<span class='badge bg-secondary'>per_channel</span>"
-    )
-    enabled_badge = (
-        "<span class='badge bg-success'>ON</span>"
-        if summary["enabled"]
-        else "<span class='badge bg-secondary'>OFF (INVENTORY_OMNI_SYNC_ENABLED=0)</span>"
-    )
-
-    stock_rows = ""
-    for cs in channel_stocks:
-        status_class = "success" if cs["sync_status"] == "ok" else ("warning" if cs["sync_status"] == "delayed" else "danger")
-        stock_rows += (
-            f"<tr>"
-            f"<td>{cs['channel']}</td>"
-            f"<td>{cs['stock']}</td>"
-            f"<td><span class='badge bg-{status_class}'>{cs['sync_status']}</span></td>"
-            f"<td class='small text-muted'>{cs.get('error', '')}</td>"
-            "</tr>"
-        )
-
-    channels_html = ", ".join(summary["configured_channels"]) or "연동된 채널 없음"
-
-    body = (
-        "<h4 class='mb-3'>🔄 옴니채널 재고 동기화 (Phase 147)</h4>"
-        "<div class='row mb-3'>"
-        f"<div class='col-md-3'><div class='card text-center'><div class='card-body'><h5>{summary['channel_count']}</h5><small>연동 채널</small></div></div></div>"
-        f"<div class='col-md-3'><div class='card text-center'><div class='card-body'><h5 class='text-danger'>{summary['failure_24h']}</h5><small>24h 실패</small></div></div></div>"
-        f"<div class='col-md-3'><div class='card text-center'><div class='card-body'><h5>{summary['sync_interval_sec']}초</h5><small>동기화 주기</small></div></div></div>"
-        "</div>"
-        "<div class='alert alert-light border mb-3'>"
-        f"활성화: {enabled_badge} &nbsp; 모드: {mode_badge}<br>"
-        f"<small>연동 채널: {channels_html}</small>"
-        "</div>"
-        "<h5 class='mb-2'>SKU별 재고 조회</h5>"
-        "<form class='row g-2 mb-3'>"
-        f"<div class='col-auto'><input name='sku' class='form-control form-control-sm' placeholder='SKU 입력' value='{sku}'></div>"
-        "<div class='col-auto'><button class='btn btn-sm btn-primary' style='min-height:36px'>조회</button></div>"
-        "</form>"
-    )
-    if sku:
-        body += (
-            "<div class='table-responsive mb-3'>"
-            "<table class='table table-sm table-hover'>"
-            "<thead><tr><th>채널</th><th>재고</th><th>동기화 상태</th><th>오류</th></tr></thead>"
-            f"<tbody>{stock_rows or '<tr><td colspan=4 class=text-center>조회 결과 없음</td></tr>'}</tbody>"
-            "</table></div>"
-            "<form method='post' action='/seller/inventory/omni/sync' class='d-inline'>"
-            f"<input type='hidden' name='sku' value='{sku}'>"
-            "<button class='btn btn-outline-primary btn-sm' style='min-height:36px'>🔄 수동 동기화</button>"
-            "</form>"
-        )
-    return _render_seller_page("🔄 옴니채널 재고", body, page="inventory_omni")
+    return redirect("/seller/catalog")
 
 
 @bp.post("/inventory/omni/sync")
 def inventory_omni_sync():
-    """수동 동기화 트리거 (Phase 147)."""
-    from src.inventory.omni_sync import OmniInventorySyncer
-
-    sku = (request.form.get("sku") or "").strip()
-    if not sku:
-        return redirect(url_for("seller_console.inventory_omni"))
-    syncer = OmniInventorySyncer()
-    syncer.manual_sync(sku)
-    return redirect(url_for("seller_console.inventory_omni", sku=sku))
+    return _unavailable_action("재고 동기화는 아직 연결되지 않았어요. 각 마켓에서 재고를 확인하세요.")
 
 
 # ---------------------------------------------------------------------------
@@ -16510,162 +15986,82 @@ def inventory_omni_sync():
 
 @bp.get("/me/notifications")
 def me_notifications():
-    """푸시 알림 구독/해제 + 카테고리별 설정 (Phase 147)."""
-    from src.notifications.web_push import push_status, get_vapid_public_key
+    return notifications()
 
-    status = push_status()
-    vapid_pub = get_vapid_public_key()
-    vapid_badge = (
-        '<span class="badge bg-success">✅ 설정됨</span>'
-        if status["vapid_configured"]
-        else '<span class="badge bg-warning">⚠️ 미설정 (기능 제한)</span>'
-    )
 
-    body = (
-        "<h4 class='mb-3'>🔔 푸시 알림 설정 (Phase 147)</h4>"
-        "<div class='alert alert-light border mb-3'>"
-        f"VAPID 공개키: {vapid_badge}<br>"
-        f"현재 구독자: <strong>{status['subscriber_count']}</strong>명"
-        "</div>"
-    )
-
-    if status['vapid_configured']:
-        body += (
-            "<div class='card mb-3'>"
-            "<div class='card-header fw-bold'>📱 이 기기 푸시 구독</div>"
-            "<div class='card-body'>"
-            "<div id='pushStatus' class='mb-2 text-muted small'>푸시 구독 상태 확인 중...</div>"
-            "<button id='subscribeBtn' class='btn btn-primary me-2' style='min-height:44px' onclick='subscribePush()'>🔔 구독</button>"
-            "<button id='unsubscribeBtn' class='btn btn-outline-secondary' style='min-height:44px;display:none' onclick='unsubscribePush()'>🔕 구독 해제</button>"
-            "</div>"
-            "</div>"
-            "<div class='card mb-3'>"
-            "<div class='card-header fw-bold'>📋 알림 카테고리 ON/OFF</div>"
-            "<div class='card-body'>"
-            "<form id='categoryForm'>"
-            "<div class='form-check form-switch mb-2'><input class='form-check-input' type='checkbox' id='cat_order' name='order' checked><label class='form-check-label' for='cat_order'>🛒 신규 주문</label></div>"
-            "<div class='form-check form-switch mb-2'><input class='form-check-input' type='checkbox' id='cat_cs' name='cs' checked><label class='form-check-label' for='cat_cs'>🚨 긴급 CS</label></div>"
-            "<div class='form-check form-switch mb-2'><input class='form-check-input' type='checkbox' id='cat_shipping' name='shipping' checked><label class='form-check-label' for='cat_shipping'>⚠️ 배송 지연</label></div>"
-            "<div class='form-check form-switch mb-2'><input class='form-check-input' type='checkbox' id='cat_ads' name='ads' checked><label class='form-check-label' for='cat_ads'>📊 ROAS 급변</label></div>"
-            "</form>"
-            "</div>"
-            "</div>"
-            "<div class='card mb-3'>"
-            "<div class='card-header fw-bold'>🔬 테스트 전송</div>"
-            "<div class='card-body'>"
-            "<button class='btn btn-outline-primary btn-sm' style='min-height:44px'"
-            "  onclick=\"fetch('/seller/me/notifications/test', {method:'POST'}).then(r=>r.json()).then(d=>alert(d.message||d.error))\">"
-            "  📤 테스트 알림 전송"
-            "</button>"
-            "</div>"
-            "</div>"
-        )
-        body += (
-            f"<script>"
-            f"const VAPID_PUB_KEY = '{vapid_pub}';"
-            """
-function urlBase64ToUint8Array(base64String) {
-  const padding = '='.repeat((4 - base64String.length % 4) % 4);
-  const base64 = (base64String + padding).replace(/-/g, '+').replace(/_/g, '/');
-  return Uint8Array.from(atob(base64), c => c.charCodeAt(0));
-}
-async function subscribePush() {
-  if (!('serviceWorker' in navigator) || !('PushManager' in window)) {
-    alert('이 브라우저는 Web Push를 지원하지 않습니다.'); return;
-  }
-  const reg = await navigator.serviceWorker.ready;
-  const sub = await reg.pushManager.subscribe({
-    userVisibleOnly: true,
-    applicationServerKey: urlBase64ToUint8Array(VAPID_PUB_KEY)
-  });
-  const resp = await fetch('/seller/me/notifications/subscribe', {
-    method: 'POST',
-    headers: {'Content-Type': 'application/json'},
-    body: JSON.stringify({subscription: sub.toJSON()})
-  });
-  const data = await resp.json();
-  document.getElementById('pushStatus').textContent = data.ok ? '✅ 구독 완료' : '❌ 구독 실패: ' + data.error;
-}
-async function unsubscribePush() {
-  const reg = await navigator.serviceWorker.ready;
-  const sub = await reg.pushManager.getSubscription();
-  if (!sub) { alert('구독 중인 항목이 없습니다.'); return; }
-  await sub.unsubscribe();
-  await fetch('/seller/me/notifications/unsubscribe', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({endpoint: sub.endpoint})});
-  document.getElementById('pushStatus').textContent = '구독 해제됨';
-}
-navigator.serviceWorker && navigator.serviceWorker.ready.then(reg => {
-  reg.pushManager.getSubscription().then(sub => {
-    document.getElementById('pushStatus').textContent = sub ? '✅ 구독 중' : '구독 안 됨';
-  });
-});
-"""
-            f"</script>"
-        )
-    else:
-        body += (
-            "<div class='alert alert-warning'>"
-            "⚠️ VAPID 키가 설정되지 않았습니다. 환경변수 <code>WEB_PUSH_VAPID_PUBLIC</code>, <code>WEB_PUSH_VAPID_PRIVATE</code>를 설정하세요.<br>"
-            "<a href='/admin/diagnostics'>🛠️ /admin/diagnostics에서 생성 가이드 확인</a>"
-            "</div>"
-        )
-
-    return _render_seller_page("🔔 푸시 알림", body, page="push_notifications")
+@bp.post("/me/notifications/status")
+def me_notifications_status():
+    return _browser_subscription("status")
 
 
 @bp.post("/me/notifications/subscribe")
 def me_notifications_subscribe():
-    """Web Push 구독 등록 API (Phase 147)."""
-    from src.notifications.web_push import PushSubscription, PushSubscriptionStore
-
-    try:
-        data = request.get_json(force=True) or {}
-        sub_data = data.get("subscription", {})
-        keys = sub_data.get("keys", {})
-        user_id = session.get("user_id", "anonymous")
-        sub = PushSubscription(
-            user_id=user_id,
-            endpoint=sub_data.get("endpoint", ""),
-            p256dh=keys.get("p256dh", ""),
-            auth=keys.get("auth", ""),
-        )
-        if not sub.endpoint:
-            return jsonify({"ok": False, "error": "endpoint 필수"}), 400
-        PushSubscriptionStore().subscribe(sub)
-        return jsonify({"ok": True, "message": "구독 완료"})
-    except Exception as exc:
-        logger.warning("push subscribe 오류: %s", exc)
-        return jsonify({"ok": False, "error": "구독 처리 중 오류"}), 500
+    return _browser_subscription("subscribe")
 
 
 @bp.post("/me/notifications/unsubscribe")
 def me_notifications_unsubscribe():
-    """Web Push 구독 해제 API (Phase 147)."""
-    from src.notifications.web_push import PushSubscriptionStore
+    return _browser_subscription("unsubscribe")
 
-    try:
-        data = request.get_json(force=True) or {}
-        endpoint = data.get("endpoint", "")
-        if not endpoint:
-            return jsonify({"ok": False, "error": "endpoint 필수"}), 400
-        ok = PushSubscriptionStore().unsubscribe(endpoint)
-        return jsonify({"ok": ok})
-    except Exception as exc:
-        logger.warning("push unsubscribe 오류: %s", exc)
-        return jsonify({"ok": False, "error": "처리 중 오류"}), 500
+
+def _browser_subscription(action):
+    """이 브라우저의 구독만 확인·저장·해제한다. 저장 실패를 성공으로 표시하지 않는다."""
+    from src.notifications.web_push import PushSubscription, PushSubscriptionStore, vapid_configured
+
+    if not _check_auth():
+        return jsonify(ok=False, error="로그인이 필요합니다."), 401
+    data = request.get_json(silent=True)
+    sub = data.get("subscription", data) if isinstance(data, dict) else None
+    endpoint = sub.get("endpoint") if isinstance(sub, dict) else None
+    if not isinstance(endpoint, str) or not endpoint.startswith("https://"):
+        return jsonify(ok=False, error="이 브라우저의 구독 정보를 확인할 수 없어요."), 400
+
+    user_id = _seller_id()
+    store = PushSubscriptionStore()
+
+    def current():
+        return next((s for s in store.list_all() if s.endpoint == endpoint), None)
+
+    saved = current()
+    if saved and saved.user_id != user_id:
+        return jsonify(ok=False, error="다른 계정에 연결된 브라우저예요. 해당 계정에서 먼저 꺼 주세요."), 409
+    if action == "status":
+        return jsonify(ok=True, subscribed=saved is not None)
+    if action == "unsubscribe":
+        if saved:
+            store.unsubscribe(endpoint)
+        if current() is not None:
+            return jsonify(ok=False, error="구독 해제에 실패했어요. 잠시 후 다시 시도하세요."), 503
+        return jsonify(ok=True)
+
+    keys = sub.get("keys")
+    if not isinstance(keys, dict) or not all(isinstance(keys.get(k), str) and keys[k] for k in ("p256dh", "auth")):
+        return jsonify(ok=False, error="구독 정보가 부족해요. 브라우저에서 다시 켜 주세요."), 400
+    if not vapid_configured():
+        return jsonify(ok=False, error="브라우저 알림이 아직 연결되지 않았어요."), 503
+    store.subscribe(PushSubscription(user_id=user_id, endpoint=endpoint, p256dh=keys["p256dh"], auth=keys["auth"]))
+    saved = current()
+    if not saved or saved.user_id != user_id or saved.p256dh != keys["p256dh"] or saved.auth != keys["auth"]:
+        return jsonify(ok=False, error="구독을 저장하지 못했어요. 잠시 후 다시 시도하세요."), 503
+    return jsonify(ok=True)
 
 
 @bp.post("/me/notifications/test")
 def me_notifications_test():
-    """테스트 푸시 알림 전송 (Phase 147)."""
-    from src.notifications.web_push import PushSubscriptionStore, send_push
+    """전송할 수 없는 상태에서는 성공 응답을 보내지 않는다."""
+    from src.notifications.web_push import PushSubscriptionStore, send_push, vapid_configured
 
-    user_id = session.get("user_id", "anonymous")
-    subs = PushSubscriptionStore().list_for_user(user_id)
+    if not _check_auth():
+        return jsonify(ok=False, error="로그인이 필요합니다."), 401
+    if not vapid_configured():
+        return jsonify(ok=False, error="브라우저 알림이 아직 연결되지 않았어요."), 503
+    subs = PushSubscriptionStore().list_for_user(_seller_id())
     if not subs:
-        return jsonify({"ok": False, "error": "구독 중인 기기가 없습니다."})
-    results = [send_push(s, title="🔔 테스트 알림", body=f"{get_brand_name_ko()} 푸시 알림이 정상 작동 중입니다.") for s in subs]
-    return jsonify({"ok": any(results), "message": f"{sum(results)}/{len(results)} 기기에 전송 완료"})
+        return jsonify(ok=False, error="구독 중인 기기가 없습니다.")
+    sent = sum(send_push(s, title="테스트 알림", body="고가브릿지 테스트 알림입니다.") for s in subs)
+    if not sent:
+        return jsonify(ok=False, error="알림을 보내지 못했어요. 브라우저 설정을 확인하세요."), 503
+    return jsonify(ok=True, message=f"{len(subs)}대 중 {sent}대에 알림을 보냈어요.")
 
 
 # ---------------------------------------------------------------------------
@@ -16674,228 +16070,36 @@ def me_notifications_test():
 
 @bp.get("/wholesale/tiers")
 def wholesale_tiers():
-    """도매 등급/할인 룰 관리 (Phase 148)."""
-    _g = _owner_pool_gate()                                  # Z9: 오너 B2B·구독 데이터 — 인증조차 없었다
-    if _g is not None:
-        return _g
-    from src.wholesale.tier_manager import WholesaleTierManager
-    mgr = WholesaleTierManager()
-    tiers = mgr.list_tiers()
-    body = (
-        "<h4 class='mb-4 fw-bold'>🏢 B2B 도매 등급 관리 <small class='text-muted fs-6'>Phase 148</small></h4>"
-        + ("<div class='alert alert-warning'>⚠️ 도매 기능이 비활성화되어 있습니다 (WHOLESALE_ENABLED=0).</div>" if not mgr.enabled else "")
-        + "<div class='table-responsive'><table class='table table-bordered table-hover'>"
-        + "<thead class='table-dark'><tr><th>등급</th><th>이름</th><th>MOQ</th><th>할인 구간</th><th>설명</th></tr></thead><tbody>"
-    )
-    for t in tiers:
-        brackets_html = " / ".join(
-            f"{b.min_qty}~{b.max_qty if b.max_qty else '∞'}개 × {b.multiplier}"
-            for b in t.brackets
-        )
-        body += (
-            f"<tr><td><code>{t.level.value}</code></td>"
-            f"<td><strong>{t.label}</strong></td>"
-            f"<td>{t.moq}개 이상</td>"
-            f"<td>{brackets_html}</td>"
-            f"<td class='text-muted'>{t.description}</td></tr>"
-        )
-    body += (
-        "</tbody></table></div>"
-        "<div class='alert alert-info mt-3'>"
-        "<strong>수량 구간 할인:</strong> 도매 1~9개 ❌ (MOQ 미달) · 10~49개 ×0.9 · 50개+ ×0.8 | VIP ×0.75"
-        "</div>"
-        "<a href='/seller/wholesale/applications' class='btn btn-outline-primary btn-sm'>📋 B2B 신청 목록</a>"
-    )
-    return _render_seller_page("🏢 도매 등급 관리", body, page="wholesale_tiers")
+    return _owner_pool_gate() or redirect("/seller/catalog")
 
 
 @bp.get("/wholesale/applications")
 def wholesale_applications():
-    """B2B 가입 신청 승인 큐 (Phase 148)."""
-    _g = _owner_pool_gate()                                  # Z9: 오너 B2B·구독 데이터 — 인증조차 없었다
-    if _g is not None:
-        return _g
-    from src.wholesale.application_manager import WholesaleApplicationManager, ApplicationStatus
-    mgr = WholesaleApplicationManager()
-    pending = mgr.list_applications(status=ApplicationStatus.PENDING)
-    approved = mgr.list_applications(status=ApplicationStatus.APPROVED)
-    body = (
-        "<h4 class='mb-4 fw-bold'>📋 B2B 신청 승인 큐 <small class='text-muted fs-6'>Phase 148</small></h4>"
-        f"<div class='mb-3'><span class='badge bg-warning text-dark me-2'>대기 {len(pending)}건</span>"
-        f"<span class='badge bg-success me-2'>승인 {len(approved)}건</span></div>"
-    )
-    if not pending:
-        body += "<div class='alert alert-secondary'>대기 중인 B2B 신청이 없습니다.</div>"
-    else:
-        body += (
-            "<div class='table-responsive'><table class='table table-hover'>"
-            "<thead class='table-light'><tr><th>신청 ID</th><th>회사명</th><th>사업자번호</th><th>연락처</th><th>신청일</th><th>조작</th></tr></thead><tbody>"
-        )
-        for a in pending:
-            body += (
-                f"<tr><td><small>{a.application_id[:8]}…</small></td>"
-                f"<td><strong>{a.business_name}</strong></td>"
-                f"<td>{a.business_reg_number}</td>"
-                f"<td>{a.contact_email}</td>"
-                f"<td><small>{a.submitted_at[:10]}</small></td>"
-                f"<td>"
-                f"<form method='post' action='/seller/wholesale/applications/{a.application_id}/approve' class='d-inline'>"
-                f"<button class='btn btn-success btn-sm me-1'>✅ 승인</button></form>"
-                f"<form method='post' action='/seller/wholesale/applications/{a.application_id}/reject' class='d-inline'>"
-                f"<button class='btn btn-danger btn-sm'>❌ 거절</button></form>"
-                f"</td></tr>"
-            )
-        body += "</tbody></table></div>"
-    body += "<a href='/seller/wholesale/tiers' class='btn btn-outline-secondary btn-sm mt-3'>← 등급 관리</a>"
-    return _render_seller_page("📋 B2B 신청 큐", body, page="wholesale_applications")
+    return _owner_pool_gate() or redirect("/seller/catalog")
 
 
 @bp.post("/wholesale/applications/<application_id>/approve")
-def wholesale_application_approve(application_id: str):
-    """B2B 신청 승인 (Phase 148)."""
-    _g = _owner_pool_gate()                                  # Z9: 오너 B2B·구독 데이터 — 인증조차 없었다
-    if _g is not None:
-        return _g
-    from src.wholesale.application_manager import WholesaleApplicationManager
-    WholesaleApplicationManager().approve(application_id, reviewer_note="관리자 승인")
-    return redirect("/seller/wholesale/applications")
-
-
 @bp.post("/wholesale/applications/<application_id>/reject")
-def wholesale_application_reject(application_id: str):
-    """B2B 신청 거절 (Phase 148)."""
-    _g = _owner_pool_gate()                                  # Z9: 오너 B2B·구독 데이터 — 인증조차 없었다
-    if _g is not None:
-        return _g
-    from src.wholesale.application_manager import WholesaleApplicationManager
-    WholesaleApplicationManager().reject(application_id, reviewer_note="관리자 거절")
-    return redirect("/seller/wholesale/applications")
+def wholesale_application_unavailable(application_id: str):
+    return _owner_pool_gate(json_resp=True) or _unavailable_action("도매 신청 처리는 아직 연결되지 않았어요.")
 
-
-# ---------------------------------------------------------------------------
-# Phase 148 — 정기구독 상품 (/seller/subscriptions, /seller/me/subscriptions)
-# ---------------------------------------------------------------------------
 
 @bp.get("/subscriptions")
 def seller_subscriptions():
-    """판매자 정기구독 관리 화면 (Phase 148)."""
-    _g = _owner_pool_gate()                                  # Z9: 오너 B2B·구독 데이터 — 인증조차 없었다
-    if _g is not None:
-        return _g
-    from src.product_subscriptions.subscription_products import ProductSubscriptionManager
-    mgr = ProductSubscriptionManager()
-    summary = mgr.summary()
-    active_subs = mgr.list_active()
-    body = (
-        "<h4 class='mb-4 fw-bold'>🔁 정기구독 상품 관리 <small class='text-muted fs-6'>Phase 148</small></h4>"
-        + ("<div class='alert alert-warning'>⚠️ 구독 기능이 비활성화되어 있습니다 (SUBSCRIPTION_ENABLED=0).</div>" if not mgr.enabled else "")
-        + "<div class='row g-3 mb-4'>"
-        + f"<div class='col-md-3'><div class='card text-center shadow-sm'><div class='card-body'><h6 class='text-muted'>활성 구독</h6><h3>{summary['active_count']}</h3></div></div></div>"
-        + f"<div class='col-md-3'><div class='card text-center shadow-sm'><div class='card-body'><h6 class='text-muted'>이번주 결제</h6><h3>{summary['billed_this_week']}</h3></div></div></div>"
-        + f"<div class='col-md-3'><div class='card text-center shadow-sm'><div class='card-body'><h6 class='text-muted'>결제 실패</h6><h3 class='text-danger'>{summary['failed_count']}</h3></div></div></div>"
-        + f"<div class='col-md-3'><div class='card text-center shadow-sm'><div class='card-body'><h6 class='text-muted'>PG 제공사</h6><h5><code>{summary['pg_provider']}</code></h5></div></div></div>"
-        + "</div>"
-    )
-    if not active_subs:
-        body += "<div class='alert alert-secondary'>활성 구독이 없습니다.</div>"
-    else:
-        body += (
-            "<div class='table-responsive'><table class='table table-hover'>"
-            "<thead class='table-light'><tr><th>구독 ID</th><th>사용자</th><th>상품</th><th>주기</th><th>단가</th><th>다음 결제일</th></tr></thead><tbody>"
-        )
-        for s in active_subs[:50]:
-            body += (
-                f"<tr><td><small>{s.subscription_id[:8]}…</small></td>"
-                f"<td>{s.user_id}</td>"
-                f"<td>{s.product_name or s.product_id}</td>"
-                f"<td>{s.cycle.label}</td>"
-                f"<td>₩{s.unit_price:,}</td>"
-                f"<td>{s.next_billing_at[:10] if s.next_billing_at else '-'}</td></tr>"
-            )
-        body += "</tbody></table></div>"
-    return _render_seller_page("🔁 정기구독 관리", body, page="subscriptions")
+    return _owner_pool_gate() or redirect("/seller/billing")
 
 
 @bp.get("/me/subscriptions")
 def me_subscriptions():
-    """사용자 자신의 구독 관리 (Phase 148)."""
-    from src.product_subscriptions.subscription_products import ProductSubscriptionManager, SubscriptionStatus
-    user_id = session.get("user_id", "anonymous")
-    mgr = ProductSubscriptionManager()
-    subs = mgr.list_for_user(user_id)
-    body = (
-        "<h4 class='mb-4 fw-bold'>🔁 내 구독 관리 <small class='text-muted fs-6'>Phase 148</small></h4>"
-    )
-    if not subs:
-        body += (
-            "<div class='alert alert-info'>"
-            "현재 구독 중인 상품이 없습니다. 상품 상세 페이지에서 '정기구독' 버튼을 눌러 구독을 시작하세요."
-            "</div>"
-        )
-    else:
-        body += (
-            "<div class='table-responsive'><table class='table table-hover'>"
-            "<thead class='table-light'><tr><th>상품</th><th>주기</th><th>단가</th><th>상태</th><th>다음 결제</th><th>조작</th></tr></thead><tbody>"
-        )
-        for s in subs:
-            status_badge = {
-                SubscriptionStatus.ACTIVE: "<span class='badge bg-success'>활성</span>",
-                SubscriptionStatus.PAUSED: "<span class='badge bg-warning text-dark'>일시정지</span>",
-                SubscriptionStatus.CANCELLED: "<span class='badge bg-secondary'>해지</span>",
-            }.get(s.status, s.status.value)
-            actions = ""
-            if s.status == SubscriptionStatus.ACTIVE:
-                actions = (
-                    f"<form method='post' action='/seller/me/subscriptions/{s.subscription_id}/pause' class='d-inline'>"
-                    "<button class='btn btn-outline-warning btn-sm me-1'>일시정지</button></form>"
-                    f"<form method='post' action='/seller/me/subscriptions/{s.subscription_id}/skip' class='d-inline'>"
-                    "<button class='btn btn-outline-secondary btn-sm me-1'>스킵</button></form>"
-                    f"<form method='post' action='/seller/me/subscriptions/{s.subscription_id}/cancel' class='d-inline'>"
-                    "<button class='btn btn-outline-danger btn-sm'>해지</button></form>"
-                )
-            elif s.status == SubscriptionStatus.PAUSED:
-                actions = (
-                    f"<form method='post' action='/seller/me/subscriptions/{s.subscription_id}/resume' class='d-inline'>"
-                    "<button class='btn btn-outline-success btn-sm'>재개</button></form>"
-                )
-            body += (
-                f"<tr><td>{s.product_name or s.product_id}</td>"
-                f"<td>{s.cycle.label}</td>"
-                f"<td>₩{s.unit_price:,}</td>"
-                f"<td>{status_badge}</td>"
-                f"<td>{s.next_billing_at[:10] if s.next_billing_at else '-'}</td>"
-                f"<td>{actions}</td></tr>"
-            )
-        body += "</tbody></table></div>"
-    return _render_seller_page("🔁 내 구독", body, page="me_subscriptions")
+    return redirect("/seller/billing")
 
 
 @bp.post("/me/subscriptions/<subscription_id>/pause")
-def me_subscription_pause(subscription_id: str):
-    from src.product_subscriptions.subscription_products import ProductSubscriptionManager
-    ProductSubscriptionManager().pause(subscription_id)
-    return redirect("/seller/me/subscriptions")
-
-
 @bp.post("/me/subscriptions/<subscription_id>/resume")
-def me_subscription_resume(subscription_id: str):
-    from src.product_subscriptions.subscription_products import ProductSubscriptionManager
-    ProductSubscriptionManager().resume(subscription_id)
-    return redirect("/seller/me/subscriptions")
-
-
 @bp.post("/me/subscriptions/<subscription_id>/cancel")
-def me_subscription_cancel(subscription_id: str):
-    from src.product_subscriptions.subscription_products import ProductSubscriptionManager
-    ProductSubscriptionManager().cancel(subscription_id)
-    return redirect("/seller/me/subscriptions")
-
-
 @bp.post("/me/subscriptions/<subscription_id>/skip")
-def me_subscription_skip(subscription_id: str):
-    from src.product_subscriptions.subscription_products import ProductSubscriptionManager
-    ProductSubscriptionManager().skip_next(subscription_id)
-    return redirect("/seller/me/subscriptions")
+def me_subscription_unavailable(subscription_id: str):
+    return _unavailable_action("상품 정기구독은 아직 연결되지 않았어요. 이용 요금은 요금제에서 확인하세요.")
 
 
 # ---------------------------------------------------------------------------

@@ -1,0 +1,61 @@
+{% extends "_base.html" %}
+{% from "_status_badge.html" import status_badge %}
+{% block title %}{{ title }}{% endblock %}
+{% block content %}
+{% set shipping = page == "shipping_tracking" %}
+<div class="console-kpi-label">주문·배송</div>
+<h4>{{ title }}</h4>
+<hr class="pc-hairline">
+<div class="op-strip">
+  {% if shipping %}
+    동기화한 주문에서 택배사와 운송장 번호를 확인하세요. 실시간 배송 위치는 택배사에서 조회할 수 있어요.
+  {% else %}
+    동기화한 주문의 상태만 보여드려요. 반품·환불·교환 처리는 주문이 들어온 마켓에서 진행하세요.
+  {% endif %}
+  <a class="btn btn-ghost" href="/seller/orders">주문 관리로 이동</a>
+</div>
+{% if orders is none %}
+  <div class="pc-status pc-status-warning" role="alert">
+    주문을 불러오지 못했어요. 잠시 후 <a href="{{ request.path }}">다시 시도하세요</a>.
+  </div>
+{% elif not orders %}
+  <div class="op-empty">동기화한 주문 중 {{ "배송 중인" if shipping else "반품·환불·교환 상태인" }} 주문이 없어요.
+    최근 주문이 보이지 않으면 주문 관리에서 동기화 상태를 확인하세요.</div>
+{% else %}
+  <div class="op-card">
+    <div class="op-card-head">전체 {{ total }}건</div>
+    <table class="table table-cards pc-swiss-table">
+      <thead><tr>
+        <th>마켓 · 주문번호</th><th>주문 시각</th><th>상품</th><th>상태</th>
+        {% if shipping %}<th>택배사 · 운송장 번호</th>{% endif %}
+      </tr></thead>
+      <tbody>
+      {% for order in orders %}
+        {% set status = order.status.value|default(order.status) %}
+        <tr>
+          <td class="cardcell-title">
+            <span class="pc-badge pc-badge-muted">{{ market_labels.get(order.marketplace, order.marketplace) }}</span>
+            <a class="btn btn-ghost" href="{{ url_for('seller_console.orders', marketplace=order.marketplace, search=order.order_id) }}">{{ order.order_id }}</a>
+          </td>
+          <td data-label="주문 시각">{{ order.placed_at|kst or "미확인" }}</td>
+          <td data-label="상품">
+            {{ order.items[0].title if order.items else "상품명 미확인" }}
+            {% if order.items|length > 1 %} 외 {{ order.items|length - 1 }}건{% endif %}
+          </td>
+          <td data-label="상태">{{ status_badge(status, statuses[status]) }}</td>
+          {% if shipping %}
+            <td data-label="운송장">{{ order.courier or "택배사 미확인" }} · {{ order.tracking_no or "번호 미등록" }}</td>
+          {% endif %}
+        </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+    {% if total > page_size %}
+      <nav class="op-card-foot op-actions" aria-label="주문 목록 페이지">
+        {% if offset %}<a class="btn btn-ghost" href="?offset={{ offset - page_size }}">이전</a>{% endif %}
+        {% if offset + page_size < total %}<a class="btn btn-ghost" href="?offset={{ offset + page_size }}">다음</a>{% endif %}
+      </nav>
+    {% endif %}
+  </div>
+{% endif %}
+{% endblock %}

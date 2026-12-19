@@ -1,30 +1,31 @@
 {% extends "_base.html" %}
 {% block title %}통관고유부호 관리{% endblock %}
 {% block content %}
+<div class="od-page">
 <div class="container-fluid py-4" style="max-width: 900px;">
-  <h1 class="h3 mb-1"><i class="bi bi-card-checklist"></i> 개인통관고유부호(PCCC) 관리</h1>
+  <h1 class="h3 mb-1"><i class="bi bi-card-checklist"></i> 개인통관고유부호 관리</h1>
   <p class="text-muted mb-4">해외 구매대행 통관 시 구매자의 <strong>개인통관고유부호(P+12자리)</strong>가 필요합니다. 고객별로 입력·검색·조회하세요.</p>
 
-  <div class="pc-status pc-status-warning small"><i class="bi bi-exclamation-triangle"></i> 통관고유부호는 개인정보입니다. 본인(셀러) 계정에만 저장되며, 목적 외 사용·외부 공유에 주의하세요. 고객은 <a href="https://unipass.customs.go.kr" target="_blank" rel="noopener">관세청 UNI-PASS</a>에서 발급받을 수 있습니다.</p>
+  <div class="pc-status pc-status-warning small"><i class="bi bi-exclamation-triangle"></i> 통관고유부호는 개인정보입니다. 본인(셀러) 계정에만 저장되며, 목적 외 사용·외부 공유에 주의하세요. 고객은 <a href="https://unipass.customs.go.kr" target="_blank" rel="noopener">관세청 UNI-PASS</a>에서 발급받을 수 있습니다.</div>
 
   <!-- 추가 폼 -->
   <div class="op-card mb-3">
     <div class="op-card-head"><strong>＋ 통관고유부호 추가</strong></div>
     <div class="op-card-body">
       <div class="row g-2">
-        <div class="col-sm-3"><input id="pcName" class="form-control form-control-sm" placeholder="고객 이름*"></div>
-        <div class="col-sm-3"><input id="pcCode" class="form-control form-control-sm" placeholder="통관고유부호* (P012345678901)"></div>
-        <div class="col-sm-3"><input id="pcPhone" class="form-control form-control-sm" placeholder="연락처(선택)"></div>
-        <div class="col-sm-2"><input id="pcMemo" class="form-control form-control-sm" placeholder="메모(선택)"></div>
-        <div class="col-sm-1"><button class="btn btn-primary btn-sm w-100" id="pcAddBtn" onclick="addPccc()">추가</button></div>
+        <div class="col-sm-3"><input id="pcName" aria-label="고객 이름 (필수)" class="form-control" placeholder="고객 이름*"></div>
+        <div class="col-sm-3"><input id="pcCode" aria-label="개인통관고유부호 (필수)" class="form-control" placeholder="통관고유부호*"></div>
+        <div class="col-sm-3"><input id="pcPhone" aria-label="연락처 (선택)" class="form-control" placeholder="연락처(선택)"></div>
+        <div class="col-sm-2"><input id="pcMemo" aria-label="메모 (선택)" class="form-control" placeholder="메모(선택)"></div>
+        <div class="col-sm-1"><button class="btn btn-primary w-100" id="pcAddBtn" onclick="addPccc()">추가</button></div>
       </div>
     </div>
   </div>
 
   <!-- 검색 -->
   <form method="get" class="row g-2 mb-3">
-    <div class="col-sm-4"><input name="q" value="{{ q }}" class="form-control form-control-sm" placeholder="이름·연락처·번호 검색"></div>
-    <div class="col-sm-2"><button class="btn btn-ghost btn-sm w-100">검색</button></div>
+    <div class="col-sm-4"><input name="q" aria-label="이름·연락처·통관고유부호 검색" value="{{ q }}" class="form-control" placeholder="이름·연락처·번호 검색"></div>
+    <div class="col-sm-2"><button class="btn btn-ghost w-100">검색</button></div>
   </form>
 
   <!-- 목록 -->
@@ -42,7 +43,7 @@
             <td class="small text-muted">{{ r.phone }}</td>
             <td class="small text-muted">{{ r.memo }}</td>
             <td class="small text-muted">{{ r.created_at[:10] if r.created_at else '' }}</td>
-            <td><button class="btn btn-ghost btn-sm py-0" onclick="delPccc('{{ r.id }}', this)">삭제</button></td>
+            <td><button class="btn btn-ghost" onclick="delPccc('{{ r.id }}', this)">삭제</button></td>
           </tr>
           {% else %}
           <tr id="pcEmpty"><td colspan="6" class="text-center text-muted py-4">등록된 통관고유부호가 없습니다.</td></tr>
@@ -51,6 +52,7 @@
       </table>
     </div>
   </div>
+</div>
 </div>
 
 <script>

@@ -69,13 +69,13 @@ def test_shared_is_identity_not_session_role_and_403_says_why(monkeypatch):
         js = c.get("/seller/messaging/log").get_json()
         assert js["hint"].startswith("이 화면은 로그인 계정 번호로 판정해요")
         monkeypatch.setenv("ADMIN_USER_IDS", "x, 36BA2852-aaaa-bbbb")
-        assert c.get("/seller/wholesale/tiers").status_code == 200          # 목록에 넣으면 role 상관없이 열린다
+        assert c.get("/seller/wholesale/tiers").location == "/seller/catalog"          # 목록에 넣으면 role 상관없이 열린다
     monkeypatch.delenv("ADMIN_USER_IDS")
     monkeypatch.setenv("FAMILY_EMAILS", "fam@example.com")
     with app.test_client() as c:
         with c.session_transaction() as s:
             s["user_id"], s["user_email"], s["user_role"] = "fam-1", "fam@example.com", "seller"
-        assert c.get("/seller/wholesale/tiers").status_code == 200          # 가족 로그인 이메일
+        assert c.get("/seller/wholesale/tiers").location == "/seller/catalog"          # 가족 로그인 이메일
 
 
 import os  # noqa: E402

@@ -161,6 +161,7 @@ def test_me_subscriptions_route_not_404(client):
     assert resp.status_code != 404
 
 
-def test_seller_subscriptions_in_sidebar(client):
+def test_demo_subscriptions_hidden_in_sidebar(client):
     html = client.get("/seller/dashboard").get_data(as_text=True)
-    assert "/seller/subscriptions" in html
+    assert "/seller/subscriptions" not in html
+    assert "/seller/me/subscriptions" not in html

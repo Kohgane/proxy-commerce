@@ -166,12 +166,11 @@ class TestSellerConsoleViews:
         html = resp.get_data(as_text=True)
         assert "키워드 분석" in html
 
-    def test_ads_keywords_reuse_measured_metrics(self, client):
+    def test_ads_keywords_redirects_without_simulated_bids(self, client):
         resp = client.get("/seller/ads/keywords?title=LOWRIDER+BEAR+T-SHIRT&tags=베어,반팔,스트리트")
-        assert resp.status_code == 200
-        html = resp.get_data(as_text=True)
-        assert "키워드 분석" in html and "베어" in html
-        assert "추천 입찰가" not in html
+        assert resp.status_code == 302
+        assert resp.location == "/seller/keywords"
+        assert "추천 입찰가" not in resp.get_data(as_text=True)
 
     def test_sourcing_hub_page_renders_one_click_collect(self, client):
         resp = client.get("/seller/sourcing")

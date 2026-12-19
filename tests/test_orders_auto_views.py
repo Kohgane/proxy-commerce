@@ -1,72 +1,58 @@
-from __future__ import annotations
+"""기존 즐겨찾기는 실제 화면으로 보내고, 미연결 작업은 실행하지 않는다."""
+from unittest.mock import patch
 
-import os
-import sys
-from datetime import datetime
-from decimal import Decimal
-from unittest.mock import MagicMock, patch
-
-sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
+import pytest
 
 
-def _build_client():
-    from src.order_webhook import app
-
-    app.config["TESTING"] = True
-    return app.test_client()
-
-
-def test_orders_auto_page_renders_action():
-    with _build_client() as client:
-        resp = client.get("/seller/orders/auto")
-    assert resp.status_code == 200
-    html = resp.get_data(as_text=True)
-    assert "주문 자동 처리 큐" in html
-    assert "자동 처리 실행" in html
+REDIRECTS = {
+    "orders/auto": "orders",
+    "ads/campaigns": "analytics",
+    "ads/keywords": "keywords",
+    "inventory/reorder": "catalog",
+    "inventory/omni": "catalog",
+    "wholesale/tiers": "catalog",
+    "wholesale/applications": "catalog",
+    "subscriptions": "billing",
+    "me/subscriptions": "billing",
+}
 
 
-def test_orders_auto_process_returns_simulation_when_service_missing():
-    with _build_client() as client:
-        with patch("src.seller_console.views._get_order_sync_service", return_value=None):
-            resp = client.post("/seller/orders/auto/process")
-    assert resp.status_code == 200
-    data = resp.get_json()
-    assert data["ok"] is True
-    assert data["mode"] == "simulation"
-    assert "summary" in data
+@pytest.mark.parametrize("path,target", REDIRECTS.items())
+def test_retired_page_redirects_and_leaves_all_menus(flask_client, path, target):
+    from src.seller_console.nav import tree
+
+    url = "/seller/" + path
+    response = flask_client.get(url)
+    assert response.status_code == 302
+    assert response.location == "/seller/" + target
+    for is_app in (True, False):
+        groups = tree(is_admin=True, owner_ok=True, shared=True, advanced=True, is_app=is_app)
+        assert all(item["href"] != url for group in groups for item in group["items"])
 
 
-def test_orders_auto_process_reports_manual_and_pending_states():
-    from src.seller_console.orders.models import OrderLineItem, OrderStatus, UnifiedOrder
+@pytest.mark.parametrize("path", [
+    "orders/auto/process", "ads/recommend", "inventory/reorder/approve", "inventory/omni/sync",
+    "wholesale/applications/x/approve", "wholesale/applications/x/reject",
+    "me/subscriptions/x/pause", "me/subscriptions/x/resume",
+    "me/subscriptions/x/cancel", "me/subscriptions/x/skip",
+])
+def test_retired_posts_never_simulate_success(flask_client, path):
+    with patch("src.seller_console.views._get_order_sync_service") as load:
+        response = flask_client.post("/seller/" + path, json={"skus": ["SKU-1"]})
+    load.assert_not_called()
+    assert response.status_code == 410
+    data = response.get_json()
+    assert data["ok"] is False and "연결되지 않았어요" in data["error"]
 
-    svc = MagicMock()
-    svc.list_orders.return_value = [
-        UnifiedOrder(
-            order_id="ORD-PAID-1",
-            marketplace="coupang",
-            status=OrderStatus.PAID,
-            placed_at=datetime(2026, 6, 1, 10, 0),
-            total_krw=Decimal("10000"),
-            items=[OrderLineItem(sku="SKU-1", title="상품1", qty=1, unit_price_krw=Decimal("10000"))],
-        ),
-        UnifiedOrder(
-            order_id="ORD-REFUND-1",
-            marketplace="smartstore",
-            status=OrderStatus.REFUND_REQUESTED,
-            placed_at=datetime(2026, 6, 1, 11, 0),
-            total_krw=Decimal("12000"),
-            items=[],
-        ),
-    ]
 
-    with _build_client() as client:
-        with patch("src.seller_console.views._get_order_sync_service", return_value=svc):
-            resp = client.post("/seller/orders/auto/process")
+def test_purchase_order_cannot_claim_success_even_when_flags_enabled(monkeypatch):
+    from src.orders.auto_processor import OrderAutoProcessor
 
-    assert resp.status_code == 200
-    data = resp.get_json()
-    assert data["ok"] is True
-    assert data["mode"] == "live"
-    statuses = {item["status"] for item in data["results"]}
-    assert "manual_required" in statuses
-    assert "simulation_pending" in statuses
+    monkeypatch.setenv("ORDER_AUTO_PROCESS_ENABLED", "1")
+    monkeypatch.setenv("ORDER_AUTO_PLACE_PO", "1")
+    processor = OrderAutoProcessor()
+    order = processor.enqueue("ORD-PAID-1")
+    assert processor.auto_review(order)
+    result = processor.create_purchase_order(order)
+    assert result["ok"] is False and result["order_id"] == order.order_id
+    assert "공급처" in result["error"]
