@@ -26,7 +26,6 @@ import os
 import threading
 import re
 import uuid
-import hashlib
 from typing import Any, Dict, Optional
 from difflib import SequenceMatcher
 
@@ -614,20 +613,7 @@ def _get_upload_dispatcher():
         return None
 
 
-_KEYWORD_PERIOD_FACTORS: dict[str, float] = {
-    "realtime": 1 / 720,  # 30일 기준 월간검색량을 시간 단위로 환산
-    "day": 1 / 30,
-    "week": 7 / 30,
-    "month": 1.0,
-    "year": 12.0,
-}
-_KEYWORD_PERIOD_LABELS: dict[str, str] = {
-    "realtime": "실시간",
-    "day": "일",
-    "week": "주",
-    "month": "월",
-    "year": "년",
-}
+_KEYWORD_PERIOD_LABELS = {"month": "월간"}
 
 
 def _scrub_infra(text: str) -> str:
@@ -649,11 +635,6 @@ def _is_admin_user() -> bool:
         return (session.get("user_role") or "").strip().lower() == "admin"
 
 
-def _normalize_keyword_period(raw_period: str | None) -> str:
-    period = (raw_period or "day").strip().lower()
-    return period if period in _KEYWORD_PERIOD_FACTORS else "day"
-
-
 def _parse_keywords(raw: str | None) -> list[str]:
     keywords = []
     for chunk in (raw or "").replace("\n", ",").split(","):
@@ -663,109 +644,15 @@ def _parse_keywords(raw: str | None) -> list[str]:
     return keywords[:10]
 
 
-def _stable_ratio(seed: str) -> float:
-    digest = hashlib.sha256(seed.encode("utf-8")).hexdigest()
-    return int(digest[:8], 16) / 0xFFFFFFFF
-
-
-def _build_trend_series(seed: str, base_value: int) -> list[int]:
-    points = []
-    current = max(base_value, 1)
-    for idx in range(8):
-        ratio = _stable_ratio(f"{seed}:{idx}")
-        drift = (ratio - 0.5) * 0.18
-        current = max(1, int(round(current * (1 + drift))))
-        points.append(current)
-    if points:
-        points[-1] = max(base_value, 1)
-    return points
-
-
-def _scale_volume_for_period(monthly_search: int, period: str) -> int:
-    factor = _KEYWORD_PERIOD_FACTORS.get(period, _KEYWORD_PERIOD_FACTORS["day"])
-    return max(1, int(round(max(monthly_search, 1) * factor)))
-
-
-def _build_keyword_trend_context(query_keywords: list[str], period: str) -> dict[str, Any]:
+def _keyword_context(keywords, *, include_shopping=True):
     from src.ads.keyword_optimizer import get_keyword_metrics, keyword_optimizer_stats
 
-    default_keywords = ["해외직구", "일본직구", "유니클로", "에코백", "플리스 자켓"]
-    keywords = query_keywords or default_keywords
-    period = _normalize_keyword_period(period)
-    metrics = get_keyword_metrics(keywords)
-    stats = keyword_optimizer_stats()
-
-    rows: list[dict[str, Any]] = []
-    for metric in metrics:
-        base_volume = _scale_volume_for_period(metric.monthly_search, period)
-        trend_seed = f"{metric.keyword}:{period}"
-        drift = (_stable_ratio(trend_seed) - 0.5) * 0.32
-        prev_volume = max(1, int(round(base_volume / (1 + drift))))
-        trend_pct = ((base_volume - prev_volume) / prev_volume) * 100 if prev_volume else 0.0
-        product_count = max(1, int(round(base_volume * (1.6 + metric.competition * 1.8))))
-        rows.append(
-            {
-                "keyword": metric.keyword,
-                "search_volume": base_volume,
-                "competition": round(metric.competition, 2),
-                "product_count": product_count,
-                "avg_cpc_krw": int(round(metric.avg_cpc_krw)),
-                "trend_pct": round(trend_pct, 1),
-                "trend_direction": "up" if trend_pct > 0 else ("down" if trend_pct < 0 else "flat"),
-                "series": _build_trend_series(trend_seed, base_volume),
-            }
-        )
-
-    rows.sort(key=lambda x: x["search_volume"], reverse=True)
-    risers = sorted(rows, key=lambda x: x["trend_pct"], reverse=True)[:5]
-    top_keywords = [row["keyword"] for row in rows]
-
-    related_keywords: list[str] = []
-    for kw in top_keywords[:4]:
-        related_keywords.extend(
-            [
-                f"{kw} 추천",
-                f"{kw} 인기",
-                f"{kw} 후기",
-            ]
-        )
-    related_keywords = [kw for kw in related_keywords if kw not in top_keywords][:8]
-
-    long_tail_keywords: list[str] = []
-    for kw in top_keywords[:4]:
-        long_tail_keywords.extend(
-            [
-                f"{kw} 가성비",
-                f"{kw} 직구 방법",
-                f"{kw} 정품 비교",
-            ]
-        )
-    long_tail_keywords = [kw for kw in long_tail_keywords if kw not in top_keywords][:8]
-
-    provider = (stats.get("provider") or "mock").lower()
-    naver_key = (os.getenv("NAVER_SEARCHAD_API_KEY") or "").strip()
-    naver_secret = (
-        os.getenv("NAVER_SEARCHAD_API_SECRET")
-        or os.getenv("NAVER_SEARCHAD_SECRET")
-        or ""
-    ).strip()
-    mock_timeseries_active = (
-        provider == "mock"
-        or provider == "coupang_ads"
-        or (provider == "naver_searchad" and (not naver_key or not naver_secret))
-    )
+    metrics = get_keyword_metrics(keywords, include_shopping=include_shopping)
     return {
-        "period": period,
-        "period_label": _KEYWORD_PERIOD_LABELS.get(period, "일"),
-        "period_options": _KEYWORD_PERIOD_LABELS,
-        "query_keywords": keywords,
         "query_text": ", ".join(keywords),
-        "rows": rows,
-        "risers": risers,
-        "related_keywords": related_keywords,
-        "long_tail_keywords": long_tail_keywords,
-        "provider": provider,
-        "fallback_active": mock_timeseries_active,
+        "rows": [{"keyword": m.keyword, "search_volume": m.monthly_search,
+                  "product_count": m.product_count} for m in metrics],
+        **keyword_optimizer_stats(),
     }
 
 
@@ -830,22 +717,11 @@ def _build_sourcing_analysis(domestic_products: "list[dict[str, Any]]",
     metrics.append({"label": "판매처(쇼핑몰) 수", "value": (f"{len(_malls)}곳" if _malls else None),
                     "note": "검색 결과 기준"})
 
-    # 검색 관심도·경쟁도(네이버 검색광고 실데이터 — 있을 때만)
-    kw_lower = (keyword or "").strip().lower()
-    riser = None
-    for row in ((keyword_context or {}).get("risers") or []):
-        if kw_lower and str(row.get("keyword", "")).strip().lower() == kw_lower:
-            riser = row
-            break
-    if riser is None:
-        risers = (keyword_context or {}).get("risers") or []
-        riser = risers[0] if risers else None
-    metrics.append({"label": "검색 관심도(검색량)",
-                    "value": (f"{riser['search_volume']:,}" if riser and riser.get("search_volume") is not None else None),
+    row = next((r for r in (keyword_context or {}).get("rows", [])
+                if r["keyword"].casefold() == keyword.strip().casefold()), {})
+    volume = row.get("search_volume")
+    metrics.append({"label": "월 검색량", "value": f"{volume:,}" if volume is not None else None,
                     "note": "네이버 검색광고"})
-    metrics.append({"label": "경쟁도",
-                    "value": (f"{riser['competition']:.2f}" if riser and riser.get("competition") is not None else None),
-                    "note": "0=낮음·1=높음"})
 
     # 우리가 계산 못 하는 지표(날조 금지 → 데이터 없음)
     for label in ("해외직구 비율", "리뷰 지수", "실구매 리뷰"):
@@ -867,20 +743,17 @@ def _build_sourcing_recommendations(
     recommendations: list[dict[str, Any]] = []
     keyword_lower = (keyword or "").strip().lower()
 
-    for row in keyword_context.get("risers", [])[:3]:
+    for row in keyword_context.get("rows", [])[:3]:
         kw = row["keyword"]
-        recommendations.append(
-            {
-                "title": kw,
-                "source": "키워드 트렌드",
-                "reason": f"{keyword_context.get('period_label')} 기준 검색량 {row['search_volume']:,} · 추세 {row['trend_pct']:+.1f}%",
-                "margin_hint": f"예상 CPC {row['avg_cpc_krw']:,}원 · 경쟁도 {row['competition']:.2f}",
-                "cta_href": f"/seller/sourcing/watches?keyword={quote_plus(kw)}",
-                "cta_label": "이 키워드로 소싱",
-                "secondary_href": f"/seller/keywords?q={quote_plus(kw)}&period={keyword_context.get('period', 'day')}",
-                "secondary_label": "트렌드 보기",
-            }
-        )
+        volume = row.get("search_volume")
+        if volume is not None:
+            recommendations.append({
+                "title": kw, "source": "네이버 검색광고", "reason": f"월 검색량 {volume:,}회",
+                "margin_hint": "", "cta_href": f"/seller/keywords?q={quote_plus(kw)}",
+                "cta_label": "키워드 분석 보기",
+                "secondary_href": f"/seller/sourcing?keyword={quote_plus(kw)}",
+                "secondary_label": "국내 상품 보기",
+            })
 
     for item in queue_candidates[:5]:
         name = str(getattr(item, "product_name", "") or "")
@@ -14568,9 +14441,8 @@ def keyword_trends():
     if not _check_auth():
         return redirect(url_for("seller_console.index"))
 
-    period = _normalize_keyword_period(request.args.get("period"))
     keywords = _parse_keywords(request.args.get("q"))
-    context = _build_keyword_trend_context(keywords, period)
+    context = _keyword_context(keywords)
     return render_template(
         "keywords.html",
         page="keywords",
@@ -14584,10 +14456,9 @@ def sourcing_hub():
     if not _check_auth():
         return redirect(url_for("seller_console.index"))
 
-    period = _normalize_keyword_period(request.args.get("period"))
     keyword = (request.args.get("keyword") or request.args.get("q") or "").strip()
     keyword_terms = _parse_keywords(keyword)
-    keyword_context = _build_keyword_trend_context(keyword_terms, period)
+    keyword_context = _keyword_context(keyword_terms, include_shopping=False)
 
     discovery_candidates: list[dict[str, Any]] = []
     try:
@@ -14646,8 +14517,7 @@ def sourcing_hub():
         "sourcing.html",
         page="sourcing",
         keyword=keyword,
-        period=period,
-        period_options=_KEYWORD_PERIOD_LABELS,
+
         keyword_context=keyword_context,
         recommendations=recommendations,
         my_sources=registry_sources,
@@ -15998,66 +15868,13 @@ def ads_recommend():
 
 @bp.get("/ads/keywords")
 def ads_keywords():
-    """키워드 최적화 화면 (실동작)."""
-    from markupsafe import escape
-
-    product_title = (request.args.get("title") or "").strip()
-    tags_raw = (request.args.get("tags") or "").strip()
-    candidates_raw = [x.strip() for x in re.split(r"[,/\n]+", tags_raw) if x.strip()]
-    if product_title:
-        candidates_raw.extend([x.strip() for x in product_title.split() if x.strip()])
-    candidate_keywords = list(dict.fromkeys(candidates_raw))[:20]
-
-    rec_rows = []
-    if product_title and candidate_keywords:
-        try:
-            from src.ads.keyword_optimizer import match_keywords_to_product, recommend_bids
-
-            metrics = match_keywords_to_product(product_title, candidate_keywords)
-            rec_rows = recommend_bids(metrics[:12])
-        except Exception as exc:
-            logger.warning("키워드 최적화 추천 실패: %s", exc)
-            rec_rows = []
-
-    rows_html = "".join(
-        (
-            "<tr>"
-            f"<td>{escape(r.get('keyword', ''))}</td>"
-            f"<td class='text-end'>{int(r.get('monthly_search') or 0):,}</td>"
-            f"<td class='text-end'>{float(r.get('competition') or 0):.2f}</td>"
-            f"<td class='text-end'>{int(r.get('avg_cpc_krw') or 0):,}원</td>"
-            f"<td class='text-end'>{int(r.get('recommended_bid_krw') or 0):,}원</td>"
-            f"<td class='text-end'>{float(r.get('match_score') or 0):.2f}</td>"
-            "</tr>"
-        )
-        for r in rec_rows
-    ) or "<tr><td colspan='6' class='text-center text-muted py-3'>상품명/태그를 입력하면 추천 키워드가 생성됩니다.</td></tr>"
-
-    body = (
-        "<h4 class='mb-3'>🎯 키워드 최적화</h4>"
-        "<form class='card mb-3' method='get' action='/seller/ads/keywords'>"
-        "  <div class='card-body'>"
-        "    <div class='row g-2'>"
-        "      <div class='col-md-5'><label class='form-label small'>상품명</label>"
-        f"        <input class='form-control form-control-sm' name='title' value='{escape(product_title)}' placeholder='예: LOWRIDER BEAR T-SHIRT'></div>"
-        "      <div class='col-md-5'><label class='form-label small'>태그/후보 키워드</label>"
-        f"        <input class='form-control form-control-sm' name='tags' value='{escape(tags_raw)}' placeholder='예: 스트리트, 베어, 반팔'></div>"
-        "      <div class='col-md-2 d-flex align-items-end'><button class='btn btn-primary btn-sm w-100' type='submit'>최적화</button></div>"
-        "    </div>"
-        "  </div>"
-        "</form>"
-        "<div class='card'>"
-        "  <div class='card-body p-0'>"
-        "    <div class='table-responsive'>"
-        "      <table class='table table-sm mb-0'>"
-        "        <thead><tr><th>키워드</th><th class='text-end'>월 검색량</th><th class='text-end'>경쟁도</th><th class='text-end'>평균 CPC</th><th class='text-end'>추천 입찰가</th><th class='text-end'>매칭점수</th></tr></thead>"
-        f"        <tbody>{rows_html}</tbody>"
-        "      </table>"
-        "    </div>"
-        "  </div>"
-        "</div>"
-    )
-    return _render_seller_page("🎯 키워드 최적화", body, page="ads_keywords")
+    """상품명과 태그에서도 측정 가능한 키워드 정보만 보여 준다."""
+    if not _check_auth():
+        return redirect(url_for("seller_console.index"))
+    tags = request.args.get("tags") or request.args.get("q") or ""
+    title = request.args.get("title") or ""
+    keywords = _parse_keywords(tags + "," + ",".join(title.split()))
+    return render_template("keywords.html", page="ads_keywords", **_keyword_context(keywords))
 
 
 @bp.get("/orders/auto")
@@ -17095,74 +16912,18 @@ _PERIOD_LABELS = {
 }
 
 
-@bp.get("/keywords")
-def seller_keywords():
-    """키워드/검색어 트렌드 대시보드 (Phase 160).
-
-    기간 토글(실시간/일/주/월/년) + 검색량·경쟁도·추세 + 급상승/연관/롱테일 키워드.
-    """
-    query = (request.args.get("q") or "").strip()
-    period = request.args.get("period", "month")
-    if period not in ("realtime", "day", "week", "month", "year"):
-        period = "month"
-
-    metrics = []
-    related_kws = {"related": [], "expanded": [], "longtail": []}
-    query_terms = [k.strip() for k in query.replace(",", " ").split() if k.strip()]
-    keywords = query_terms or ["해외직구", "일본직구", "유니클로", "에코백"]
-
-    try:
-        from src.ads.keyword_optimizer import get_keyword_trends, get_related_keywords
-
-        metrics = get_keyword_trends(keywords, period)
-        if keywords:
-            related_kws = get_related_keywords(keywords[0]) or related_kws
-    except Exception as exc:
-        logger.warning("키워드 트렌드 조회 실패: %s", exc)
-
-    try:
-        from src.ads.keyword_optimizer import get_rising_keywords
-        rising = get_rising_keywords()
-    except Exception as exc:
-        logger.warning("급상승 키워드 조회 실패: %s", exc)
-        rising = []
-
-    return render_template(
-        "keywords.html",
-        query_text=query,
-        period=period,
-        period_label=_PERIOD_LABELS.get(period, "월별"),
-        period_options=_PERIOD_LABELS,
-        provider=(os.getenv("KEYWORD_OPT_PROVIDER", "mock") or "mock").strip().lower(),
-        fallback_active=(os.getenv("KEYWORD_OPT_PROVIDER", "mock") or "mock").strip().lower() == "mock",
-        rows=[
-            {
-                "keyword": m.get("keyword"),
-                "search_volume": m.get("monthly_search", 0),
-                "competition": m.get("competition", 0),
-                "product_count": m.get("product_count", 0),
-                "avg_cpc_krw": m.get("avg_cpc_krw", 0),
-                "trend_pct": m.get("trend_pct", 0),
-                "series": m.get("series", []),
-            }
-            for m in metrics
-        ],
-        risers=rising,
-        related_keywords=list(dict.fromkeys((related_kws.get("related", []) + related_kws.get("expanded", []))))[:12],
-        long_tail_keywords=related_kws.get("longtail", []),
-    )
-
-
 @bp.post("/keywords/search")
 def seller_keywords_search():
     """키워드 트렌드 검색 API (JSON) — Phase 160."""
-    data = request.get_json(force=True, silent=True) or {}
-    keywords = data.get("keywords") or []
-    period = data.get("period", "month")
+    if not _check_auth():
+        return jsonify(ok=False, error="로그인이 필요해요."), 401
+    data = request.get_json(silent=True) or {}
+    keywords = data.get("keywords", []) if isinstance(data, dict) else []
     if isinstance(keywords, str):
-        keywords = [k.strip() for k in keywords.replace(",", " ").split() if k.strip()]
-    if period not in ("realtime", "day", "week", "month", "year"):
-        period = "month"
+        keywords = _parse_keywords(keywords)
+    if not isinstance(keywords, list) or not all(isinstance(k, str) for k in keywords):
+        return jsonify(ok=False, error="검색어를 확인해 주세요."), 400
+    period = "month"
     try:
         from src.ads.keyword_optimizer import get_keyword_trends
         metrics = get_keyword_trends(keywords, period)
@@ -17185,7 +16946,7 @@ def seller_sourcing_recommend():
     if not keyword:
         return jsonify({"ok": False, "error": "keyword가 필요합니다."}), 400
     try:
-        keyword_context = _build_keyword_trend_context([keyword], "week")
+        keyword_context = _keyword_context([keyword], include_shopping=False)
         recs = _build_sourcing_recommendations(keyword=keyword, keyword_context=keyword_context)
         return jsonify({"ok": True, "recommendations": recs})
     except Exception as exc:

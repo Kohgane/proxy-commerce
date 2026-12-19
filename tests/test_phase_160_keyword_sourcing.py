@@ -42,112 +42,43 @@ def client(app):
 # ---------------------------------------------------------------------------
 
 
-class TestGetKeywordTrends:
-    def test_returns_list(self):
-        from src.ads.keyword_optimizer import get_keyword_trends
-
-        result = get_keyword_trends(["유니클로"], period="month")
-        assert isinstance(result, list)
-        assert len(result) == 1
-
-    def test_all_periods_return_data(self):
-        from src.ads.keyword_optimizer import get_keyword_trends
-
-        for period in ("realtime", "day", "week", "month", "year"):
-            result = get_keyword_trends(["나이키"], period=period)
-            assert len(result) == 1, f"period={period} 결과 없음"
-            assert result[0]["period"] == period
-
-    def test_series_length_matches_period(self):
-        from src.ads.keyword_optimizer import get_keyword_trends, _PERIOD_POINTS
-
-        for period, expected_len in _PERIOD_POINTS.items():
-            result = get_keyword_trends(["나이키"], period=period)
-            series = result[0]["series"]
-            assert len(series) == expected_len, f"period={period}: series 길이 불일치"
-
-    def test_unknown_period_defaults_to_month(self):
-        from src.ads.keyword_optimizer import get_keyword_trends, _PERIOD_POINTS
-
-        result = get_keyword_trends(["유니클로"], period="bogus")
-        assert result[0]["period"] == "month"
-        assert len(result[0]["series"]) == _PERIOD_POINTS["month"]
-
-    def test_trend_pct_is_float(self):
-        from src.ads.keyword_optimizer import get_keyword_trends
-
-        result = get_keyword_trends(["유니클로"], period="month")
-        assert isinstance(result[0]["trend_pct"], float)
-
-    def test_product_count_positive(self):
-        from src.ads.keyword_optimizer import get_keyword_trends
-
-        result = get_keyword_trends(["나이키"], period="month")
-        assert result[0]["product_count"] >= 0
-
-    def test_multiple_keywords(self):
-        from src.ads.keyword_optimizer import get_keyword_trends
-
-        result = get_keyword_trends(["유니클로", "나이키", "에코백"], period="week")
-        assert len(result) == 3
-
-    def test_unknown_keyword_fallback(self):
-        from src.ads.keyword_optimizer import get_keyword_trends
-
-        result = get_keyword_trends(["완전히알수없는키워드XYZ99"], period="day")
-        assert len(result) == 1
-        assert result[0]["monthly_search"] > 0
+@pytest.mark.parametrize("period", ["realtime", "day", "week", "month", "year", "unknown"])
+def test_monthly_data_never_becomes_a_time_series(period):
+    from src.ads.keyword_optimizer import get_keyword_trends
+    rows = get_keyword_trends(["유니클로", "에코백", "없는키워드"], period)
+    assert rows == [dict(keyword=kw, period="month", monthly_search=None, product_count=None)
+                    for kw in ("유니클로", "에코백", "없는키워드")]
 
 
-class TestGetRisingKeywords:
-    def test_returns_list(self):
-        from src.ads.keyword_optimizer import get_rising_keywords
-
-        result = get_rising_keywords()
-        assert isinstance(result, list)
-        assert len(result) > 0
-
-    def test_limit_respected(self):
-        from src.ads.keyword_optimizer import get_rising_keywords
-
-        result = get_rising_keywords(limit=3)
-        assert len(result) <= 3
-
-    def test_has_required_fields(self):
-        from src.ads.keyword_optimizer import get_rising_keywords
-
-        result = get_rising_keywords()
-        for r in result:
-            assert "keyword" in r
-            assert "change_pct" in r
-            assert r["change_pct"] > 0
+@pytest.mark.parametrize("limit", [1, 3, 8])
+def test_no_rising_keywords_without_history(limit):
+    from src.ads.keyword_optimizer import get_rising_keywords
+    assert get_rising_keywords(limit) == []
 
 
-class TestGetRelatedKeywords:
-    def test_returns_dict(self):
-        from src.ads.keyword_optimizer import get_related_keywords
-
-        result = get_related_keywords("유니클로")
-        assert isinstance(result, dict)
-        assert "related" in result
-        assert "expanded" in result
-        assert "longtail" in result
-
-    def test_longtail_contains_keyword(self):
-        from src.ads.keyword_optimizer import get_related_keywords
-
-        result = get_related_keywords("나이키")
-        for lt in result["longtail"]:
-            assert "나이키" in lt
-
-    def test_unknown_keyword_still_has_longtail(self):
-        from src.ads.keyword_optimizer import get_related_keywords
-
-        result = get_related_keywords("알수없는키워드")
-        assert len(result["longtail"]) > 0
+@pytest.mark.parametrize("keyword", ["유니클로", "나이키", "없는키워드"])
+def test_no_generated_related_words(keyword):
+    from src.ads.keyword_optimizer import get_related_keywords
+    assert get_related_keywords(keyword) == {"related": [], "expanded": [], "longtail": []}
 
 
-# ---------------------------------------------------------------------------
+def test_single_keyword_route_and_no_fake_chart(client, app):
+    assert sum(rule.rule == "/seller/keywords" for rule in app.url_map.iter_rules()) == 1
+    html = client.get("/seller/keywords?q=에코백").get_data(as_text=True)
+    assert "아직 연결 안 됨" in html and "에코백" in html
+    for removed in ("Provider:", "mock 시계열", "급상승", "추정 CPC", "console-trend", "5,000회"):
+        assert removed not in html
+
+
+def test_connected_counts_render_even_when_zero(client, monkeypatch):
+    from src.ads import keyword_optimizer as kw
+    monkeypatch.setattr(kw, "keyword_optimizer_stats", lambda: dict(ads_connected=True, shopping_connected=True))
+    monkeypatch.setattr(kw, "_monthly_counts", lambda words: {"에코백": 12345})
+    monkeypatch.setattr(kw.naver_shopping, "search_domestic", lambda word, limit: {"total": 0})
+    html = client.get("/seller/keywords?q=에코백").get_data(as_text=True)
+    assert "12,345회" in html and "0개" in html and "아직 연결 안 됨" not in html
+
+
 # MySourcesStore 테스트
 # ---------------------------------------------------------------------------
 
@@ -302,7 +233,7 @@ class TestSourcingRoutes:
         data = resp.get_json()
         assert data["ok"] is True
         assert isinstance(data["recommendations"], list)
-        assert len(data["recommendations"]) >= 1
+        assert data["recommendations"] == []
 
     def test_sourcing_recommend_no_keyword(self, client):
         resp = client.post(
