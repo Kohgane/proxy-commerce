@@ -33,6 +33,9 @@ def test_speculation_rules_present_and_safe():
 
 
 def test_view_transitions_wired():
+    # A cold search navigation must opt in before the first external stylesheet.
+    early_head = BASE.split("<head>", 1)[1].split("<link", 1)[0]
+    assert re.search(r"<style>\s*@view-transition\s*\{\s*navigation:\s*auto;\s*\}\s*</style>", early_head)
     assert "document.startViewTransition" in BASE   # 스왑 엔진에 적용
     assert "@view-transition" in APPCSS and "navigation: auto" in APPCSS
     assert "prefers-reduced-motion" in APPCSS and "view-transition-group" in APPCSS  # RM 정지
