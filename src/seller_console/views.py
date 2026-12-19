@@ -3884,7 +3884,8 @@ def _collect_upload_run(data: dict):
         from . import registration_attempt as attempts
         claim = None
         if _owned:
-            claim, blocked = attempts.begin(data["item_id"], markets, data.get("confirm_duplicate") is True)
+            claim, blocked = attempts.begin(
+                data["item_id"], markets, data.get("registration_checks") if data.get("confirm_duplicate") is True else None)
             if blocked:
                 return jsonify(blocked), 409
         _mp0 = _reg_mem_before()
