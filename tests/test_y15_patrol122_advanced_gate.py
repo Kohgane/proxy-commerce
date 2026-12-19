@@ -41,8 +41,11 @@ def _client(role="seller", uid="u-free"):
     return c
 
 
-def _nav(html: str) -> str:
-    return html
+def _assert_advanced_links(html, visible):
+    # 추가 도구 그룹은 폐기됐다. 각 그룹에 남은 고급 메뉴의 실제 노출을 검사한다.
+    for path in ADV_SAMPLE:
+        assert (f'href="{path}"' in html) == visible, path
+    assert 'data-nav-group="extra"' not in html
 
 
 def test_gate_logic_pure():
@@ -64,7 +67,7 @@ def test_advanced_path_classifier():
 def test_free_user_default_hidden_but_basics_remain(auth_on):
     c = _client()
     html = c.get("/seller/dashboard").get_data(as_text=True)
-    assert 'id="advNav"' not in html                                  # 고급 접이식이 안 그려진다
+    _assert_advanced_links(html, False)
     assert 'data-role="nav-advanced-off"' in html                      # 대신 「고급 기능 켜기」 입구 한 줄
     for p in CORE:
         assert f'href="{p}"' in html, p                                # 핵심 6개 불변
@@ -76,7 +79,7 @@ def test_free_user_default_hidden_but_basics_remain(auth_on):
 def test_admin_sees_advanced(auth_on, monkeypatch):
     monkeypatch.setattr(V, "_is_admin_user", lambda: True)
     html = _client(role="admin", uid="u-admin").get("/seller/dashboard").get_data(as_text=True)
-    assert 'id="advNav"' in html and 'href="/seller/listing/word-rules"' in html
+    _assert_advanced_links(html, True)
     assert 'data-role="nav-advanced-off"' not in html
 
 
@@ -84,7 +87,7 @@ def test_admin_sees_advanced(auth_on, monkeypatch):
 def test_paid_plan_sees_advanced(auth_on, plan):
     G._TEST_PLAN = plan
     html = _client(uid="u-paid").get("/seller/dashboard").get_data(as_text=True)
-    assert 'id="advNav"' in html
+    _assert_advanced_links(html, True)
 
 
 def test_toggle_on_reveals_and_persists(auth_on):
@@ -92,10 +95,10 @@ def test_toggle_on_reveals_and_persists(auth_on):
     r = c.post("/seller/me/advanced", json={"on": True})
     assert r.status_code == 200 and r.get_json() == {"ok": True, "on": True}
     html = c.get("/seller/dashboard").get_data(as_text=True)
-    assert 'id="advNav"' in html
+    _assert_advanced_links(html, True)
     r = c.post("/seller/me/advanced", json={"on": False})
     assert r.get_json()["on"] is False
-    assert 'id="advNav"' not in c.get("/seller/dashboard").get_data(as_text=True)
+    _assert_advanced_links(c.get("/seller/dashboard").get_data(as_text=True), False)
 
 
 def test_toggle_requires_login(auth_on):
@@ -139,7 +142,7 @@ def test_dev_mode_auth_off_shows_everything(monkeypatch):
     """SELLER_CONSOLE_AUTH=0(개발·테스트)은 예전 그대로 전부 보인다 — 수백 개 내비 테스트의 전제."""
     monkeypatch.setattr(V, "_AUTH_ENABLED", False)
     html = app.test_client().get("/seller/dashboard").get_data(as_text=True)
-    assert 'id="advNav"' in html
+    _assert_advanced_links(html, True)
 
 
 def test_no_dev_markup_in_hidden_banner():

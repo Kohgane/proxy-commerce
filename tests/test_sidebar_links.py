@@ -10,7 +10,7 @@ SIDEBAR_LINKS = [
     ("/seller/sourcing/candidates", "후보"),
     ("/seller/listing/history", "등록 이력"),
     ("/seller/media/queue", "이미지"),
-    ("/seller/ads/campaigns", "광고"),
+    ("/seller/returns/inbox", "반품"),
     ("/seller/pricing/rules", "가격"),
     ("/seller/keywords", "키워드 트렌드"),
     ("/seller/sourcing", "AI 소싱 허브"),
@@ -58,8 +58,8 @@ class TestSidebarLinksPresent:
     def test_media_queue_in_sidebar(self, sidebar_html):
         assert "/seller/media/queue" in sidebar_html
 
-    def test_ads_campaigns_in_sidebar(self, sidebar_html):
-        assert "/seller/ads/campaigns" in sidebar_html
+    def test_ads_campaigns_hidden(self, sidebar_html):
+        assert "/seller/ads/campaigns" not in sidebar_html
 
 
 class TestSidebarLinksMatchRoutes:
