@@ -315,7 +315,18 @@ def test_pending_scan_protects_results_from_auto_reload(console, page):
     page.wait_for_selector("#pendingScan:enabled", state="attached")
     page.click("#pendingPanel summary")
     page.evaluate("window.pollOrders()")
-    assert page.evaluate("window.reloads") == 0
-    page.click("#pendingPanel summary")
+    assert page.evaluate("window.reloads") == 1  # No results left after a 403.
+    page.evaluate("""() => {
+        window.fetch = async () => ({ok:true, json:async()=>({
+            ok:true, anchor:"2026-12-04", first:"2026-11-07", last:"2026-12-04",
+            failed:[], stores:{"고가네":[{id:"101",title:"Wallet",status:"결제완료",
+                                      date:"2026-12-04",quantity:1}],"우주대행":[]}
+        })});
+    }""")
+    page.click("#pendingScan")
+    page.wait_for_selector("#pendingTools")
     page.evaluate("window.pollOrders()")
     assert page.evaluate("window.reloads") == 1
+    page.click("#pendingPanel summary")
+    page.evaluate("window.pollOrders()")
+    assert page.evaluate("window.reloads") == 2

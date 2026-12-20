@@ -17,7 +17,7 @@ const MODAL_FOCUS_DELAY_MS = 120;
 const TYPEAHEAD_LIMIT = 10;
 if (document.querySelector(".od-page")) {
   setInterval(() => {
-    if (document.querySelector("#pendingScan:disabled, #pendingPanel[open] #pendingProgress:not(:empty)")) return;
+    if (document.querySelector("#pendingScan:disabled, #pendingPanel[open] :is(#pendingTools, #pendingRetry):not([hidden])")) return;
     if (!document.querySelector(".modal.show, dialog[open], .order-row-chk:checked")) refreshOrders();
   }, POLL_INTERVAL);
 }
