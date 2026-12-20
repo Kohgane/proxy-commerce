@@ -17,6 +17,8 @@ const MODAL_FOCUS_DELAY_MS = 120;
 const TYPEAHEAD_LIMIT = 10;
 if (document.querySelector(".od-page")) {
   setInterval(() => {
+    if (document.querySelector("#pendingScan:disabled, #pendingPanel[open] #pendingTools:not([hidden]), " +
+                               "#pendingPanel[open] #pendingRetry:not([hidden])")) return;
     if (!document.querySelector(".modal.show, dialog[open], .order-row-chk:checked")) refreshOrders();
   }, POLL_INTERVAL);
 }
@@ -1123,68 +1125,147 @@ function initMobileTracking() {
 initMobileTracking();
 
 
-// Each response covers two stores in a bounded date range. Never submit these rows for dispatch.
-async function scanPendingOrders(button) {
-  if (button.disabled) return;
+// This panel only reads Coupang. Keep the last successful response per period and store in memory.
+function setupPendingScan(button) {
+  const retry = document.getElementById("pendingRetry");
   const progress = document.getElementById("pendingProgress");
   const errors = document.getElementById("pendingErrors");
   const list = document.getElementById("pendingRows");
-  const rows = [];
-  const gaps = [];
+  const tools = document.getElementById("pendingTools");
+  const search = document.getElementById("pendingSearch");
+  const reviewOnly = document.getElementById("pendingReview");
+  const count = document.getElementById("pendingCount");
+  const periods = [0, 1, 2, 3];
+  const results = new Map();
+  const gaps = new Map();
   let anchor;
-  button.disabled = true;
-  list.replaceChildren();
-  errors.textContent = "";
-  try {
-    for (let index = 0; index < 4; index++) {
-      progress.textContent = `쿠팡 조회 중 · ${index + 1}/4 구간`;
-      try {
-        const response = await fetch("/seller/orders/coupang-pending", {
-          method: "POST", headers: {"Content-Type": "application/json"},
-          body: JSON.stringify({index, anchor})
-        });
-        if ([401, 403].includes(response.status)) {
-          gaps.push("로그인과 주문 조회 권한을 확인하세요.");
-          break;
-        }
-        if (!response.ok) throw new Error();
-        const data = await response.json();
-        if (!data.anchor || !data.first || !data.last || !Array.isArray(data.failed)
-            || !data.stores || (anchor && data.anchor !== anchor)
-            || (!data.ok && !data.failed.length && !data.unchecked?.length) || Object.keys(data.stores).length + data.failed.length !== 2) throw new Error();
-        anchor = data.anchor;
-        if (data.failed.length) gaps.push(`${data.first} ~ ${data.last} · ${data.failed.join(", ")} 조회 실패`);
-        if (data.unchecked?.length) gaps.push(`${data.first} ~ ${data.last} · ${data.unchecked.join(", ")} 출고 이력 미확인. 쿠팡 윙에서 분리배송 여부를 확인하세요.`);
-        const batch = Object.entries(data.stores).flatMap(([store, orders]) =>
-          orders.map(order => ({...order, store})));
-        rows.push(...batch);
-      } catch {
-        gaps.push(`최근 ${index * 28 + 1}~${(index + 1) * 28}일 구간 조회 실패`);
-        if (!anchor) {
-          gaps.push("기준일을 확인하지 못해 이후 조회를 중단했습니다.");
-          break;
-        }
-      }
-    }
-    rows.sort((a, b) => a.date.localeCompare(b.date));
-    for (const row of rows) {
+  let rows = [];
+
+  function renderRows() {
+    const query = search.value.trim().toLowerCase();
+    const filtered = rows.filter(row => (!reviewOnly.checked || row.review) &&
+      [row.id, row.title, row.store].some(value => value.toLowerCase().includes(query)));
+    const fragment = document.createDocumentFragment();
+    for (const row of filtered) {
       const item = document.createElement("li");
       item.className = "border-top mt-2 pt-2 small text-break";
       const title = document.createElement("strong");
       title.textContent = row.quantity ? `${row.title} · 총 ${row.quantity}개` : `${row.title} · 쿠팡 윙에서 상자별 확인`;
       const meta = document.createElement("div");
       meta.className = row.review ? "text-danger fw-semibold" : "text-muted";
-      meta.textContent = `${row.date} · ${row.store} · ${row.id} · ${row.status}`;
+      meta.textContent = `${row.date} · ${row.store} · ${row.id} · ${row.status}${row.stale ? " · 이전 조회 결과" : ""}`;
       item.append(title, meta);
-      list.append(item);
+      fragment.append(item);
     }
-    const review = rows.filter(row => row.review).length;
-    const summary = `송장 미입력 ${rows.length}건 · 이 중 확인 필요 ${review}건`;
-    progress.textContent = gaps.length ? `조회 미완료 · 확인된 범위에서 ${summary}`
-      : `${anchor} 기준 · ${summary}`;
-    errors.textContent = gaps.join(" / ");
-  } finally {
-    button.disabled = false;
+    list.replaceChildren(fragment);
+    tools.hidden = rows.length === 0;
+    count.textContent = filtered.length ? `${filtered.length} / ${rows.length}건 표시` : "조건에 맞는 주문이 없습니다";
   }
+
+  function render(message) {
+    rows = [...results.values()].flat().sort((a, b) => a.date.localeCompare(b.date));
+    const review = rows.filter(row => row.review).length;
+    const prefix = message || (gaps.size ? "조회 미완료" : `${anchor} 기준`);
+    const stale = rows.filter(row => row.stale).length;
+    progress.textContent = `${prefix} · 목록 ${rows.length}건 · 확인 필요 ${review}건`
+      + (stale ? ` · 이전 결과 ${stale}건 포함` : "");
+    errors.replaceChildren();
+    for (const gap of gaps.values()) {
+      const line = document.createElement("div");
+      line.textContent = gap;
+      errors.append(line);
+    }
+    renderRows();
+  }
+
+  function remember(index, data) {
+    const {failed, stores, unchecked = []} = data;
+    const hasStore = name => Object.prototype.hasOwnProperty.call(stores, name);
+    if (!data.anchor || !data.first || !data.last || (anchor && data.anchor !== anchor)
+        || typeof data.anchor !== "string" || !Array.isArray(failed) || !Array.isArray(unchecked) || !stores
+        || data.ok !== (!failed.length && !unchecked.length)
+        || Object.keys(stores).length + failed.length !== 2
+        || new Set([...Object.keys(stores), ...failed]).size !== 2
+        || failed.some(hasStore)
+        || unchecked.some(name => !hasStore(name))) throw Error();
+    const batch = Object.entries(stores).flatMap(([store, orders]) =>
+      orders.map(order => {
+        if (![order.id, order.title, order.date, order.status].every(v => typeof v === "string")) throw Error();
+        return {...order, store};
+      }));
+    anchor = data.anchor;
+    const previous = (results.get(index) || []).filter(row => failed.includes(row.store));
+    results.set(index, batch.concat(previous.map(row => ({...row, stale: true, review: true}))));
+    const issues = [];
+    if (failed.length) issues.push(`${failed.join(", ")} 조회 실패`);
+    if (unchecked.length) issues.push(`${unchecked.join(", ")} 출고 이력 미확인. 쿠팡 윙에서 분리배송 여부를 확인하세요.`);
+    if (issues.length) gaps.set(index, `${data.first} ~ ${data.last} · ${issues.join(" / ")}`);
+    else gaps.delete(index);
+  }
+
+  function reset() {
+    results.clear();
+    gaps.clear();
+    anchor = undefined;
+    search.value = "";
+    reviewOnly.checked = false;
+  }
+
+  async function run(indices) {
+    if (button.disabled) return;
+    button.disabled = true;
+    retry.hidden = true;
+    try {
+      for (const [step, index] of indices.entries()) {
+        render(`쿠팡 조회 중 · ${step + 1}/${indices.length} 구간`);
+        const controller = new AbortController();
+        const timeout = setTimeout(() => controller.abort(), 120000);
+        try {
+          const response = await fetch("/seller/orders/coupang-pending", {
+            method: "POST", headers: {"Content-Type": "application/json"},
+            body: JSON.stringify({index, anchor}), signal: controller.signal
+          });
+          if ([401, 403].includes(response.status) || response.redirected) {
+            reset();
+            render("로그인과 주문 조회 권한을 확인하세요.");
+            return;
+          }
+          if (response.status === 400 && anchor) {
+            reset();
+            render("기준일이 만료됐습니다. 전체를 다시 조회하세요.");
+            return;
+          }
+          if (!response.ok) throw Error();
+          remember(index, await response.json());
+        } catch {
+          const old = results.get(index) || [];
+          results.set(index, old.map(row => ({...row, stale: true, review: true})));
+          gaps.set(index, `최근 ${index * 28 + 1}~${(index + 1) * 28}일 구간 조회 실패`);
+          if (!anchor) {
+            render("기준일을 확인하지 못했습니다. 전체를 다시 조회하세요.");
+            return;
+          }
+        } finally {
+          clearTimeout(timeout);
+        }
+      }
+      render();
+      retry.hidden = !gaps.size;
+      retry.textContent = `미완료 ${gaps.size}구간 다시 조회`;
+    } finally {
+      button.disabled = false;
+    }
+  }
+
+  button.addEventListener("click", () => {
+    if (button.disabled) return;
+    reset();
+    run(periods);
+  });
+  retry.addEventListener("click", () => run([...gaps.keys()]));
+  search.addEventListener("input", renderRows);
+  reviewOnly.addEventListener("change", renderRows);
 }
-document.getElementById("pendingScan")?.addEventListener("click", event => scanPendingOrders(event.currentTarget));
+
+const pendingScanButton = document.getElementById("pendingScan");
+if (pendingScanButton) setupPendingScan(pendingScanButton);
