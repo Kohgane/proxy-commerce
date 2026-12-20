@@ -164,6 +164,18 @@ class TestOrdersViews:
         data = resp.get_json()
         assert data["ok"] is True
 
+    def test_unknown_tracking_is_preserved_for_single_and_bulk(self, client, mock_sync_service):
+        mock_sync_service.update_tracking.return_value = {
+            "ok": False, "tracking_unknown": True, "error": "마켓 확인 필요"}
+        fields = {"courier": "CJ", "tracking_no": "1234567890"}
+        with patch("src.seller_console.views._get_order_sync_service", return_value=mock_sync_service):
+            single = client.post("/seller/orders/coupang/CP-001/tracking", json=fields).get_json()
+            bulk = client.post("/seller/orders/bulk/tracking", json={
+                "items": [dict(fields, marketplace="coupang", order_id="CP-001")]}).get_json()
+        for row in (single, bulk["results"][0]):
+            assert row["tracking_unknown"] and not row["ok"] and not row["local_ok"]
+            assert row["error"] == "마켓 확인 필요"
+
     def test_post_tracking_allows_free_text_courier(self, client, mock_sync_service):
         """목록에 없는 택배사 입력도 **라우트는** 막지 않는다.
 

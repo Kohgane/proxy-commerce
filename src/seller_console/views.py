@@ -9808,6 +9808,7 @@ def order_tracking(marketplace: str, order_id: str):
         return jsonify({
             "ok": bool(res.get("ok")),
             "local_ok": bool(res.get("local_ok")),
+            "tracking_unknown": bool(res.get("tracking_unknown")),
             "market_supported": bool(res.get("market_supported", True)),
             "error": res.get("error", ""),
             "error_body": res.get("error_body", ""),
@@ -9953,6 +9954,7 @@ def orders_bulk_tracking():
             results.append({
                 "order_id": order_id, "marketplace": marketplace, "ok": ok,
                 "local_ok": bool(res.get("local_ok")),
+                "tracking_unknown": bool(res.get("tracking_unknown")),
                 "market_supported": bool(res.get("market_supported", True)),
                 "error": res.get("error", ""),
                 "error_body": res.get("error_body", ""),

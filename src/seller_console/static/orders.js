@@ -537,6 +537,12 @@ async function saveTracking() {
       body: JSON.stringify({ courier, tracking_no: trackingNo }),
     });
     const data = await parseJsonSafe(resp, "운송장 등록");
+    if (data.tracking_unknown) {
+      setModalFeedback("trackingModalFeedback", "warning", data.error);
+      setOrderRowFeedback(marketplace, orderId, "warning", data.error);
+      showToast(data.error, "warning");
+      return;
+    }
     if (!resp.ok || data.ok !== true) {
       const retryHint = getRetryHint(resp.status);
       const message = formatOperatorGuidance(data.error || "운송장 등록에 실패했습니다.", `재전송 전 마켓에서 등록 여부를 확인하세요.${retryHint}`.trim());
@@ -673,6 +679,10 @@ async function saveBulkTracking() {
       if (item.ok === true) {
         setOrderRowFeedback(item.marketplace, item.order_id, item.local_ok === true ? "success" : "warning",
           item.local_ok === true ? "운송장 일괄 저장 완료" : "마켓 등록 완료 · 재전송하지 말고 동기화하세요.");
+        return;
+      }
+      if (item.tracking_unknown) {
+        setOrderRowFeedback(item.marketplace, item.order_id, "warning", item.error);
         return;
       }
       setOrderRowFeedback(
@@ -1101,6 +1111,13 @@ function initMobileTracking() {
         body: JSON.stringify({courier: choices.value, tracking_no})
       });
       const result = await response.json();
+      if (result.tracking_unknown) {
+        current.disabled = true;
+        current.textContent = "송장 확인 필요";
+        sheet.close();
+        showToast(result.error, "warning");
+        return;
+      }
       if (!response.ok || result.ok !== true) {
         notice.textContent = result.error || "송장 등록을 확인하지 못했어요. 마켓에서 확인해 주세요.";
         return;

@@ -11,6 +11,9 @@ from src.seller_console.orders.sync_service import OrderSyncService
 
 @pytest.fixture
 def service(monkeypatch):
+    from src.db import image_translate_queue_pg as state
+    monkeypatch.setattr(state, "_enabled", lambda: False)
+    monkeypatch.setattr(state, "_MEM_STATE", {})
     monkeypatch.delenv("ADAPTER_DRY_RUN", raising=False)
     monkeypatch.setenv("COUPANG_VENDOR_ID", "A1234")
     db = sheets._InMemoryOrders()
@@ -67,3 +70,72 @@ def test_http_200_without_order_approval_does_not_ship(service, monkeypatch, dat
     assert not svc.update_tracking("order", "smartstore", "CJGLS", "1234567890")["ok"]
     assert db.rows[0]["status"] == "preparing"
     relay.assert_called_once()
+
+
+@pytest.mark.parametrize("market,adapter", [("coupang", cp), ("smartstore", ss)])
+@pytest.mark.parametrize("failure", ["timeout", "missing", "bad_json", "gateway", "rejected", "order_rejected", "wrong_order"])
+def test_tracking_uncertainty_blocks_repeat_but_not_explicit_rejection(service, monkeypatch, market, adapter, failure):
+    svc, db = service
+    db.rows[0]["marketplace"] = market
+    svc.adapters[market].is_active = True
+    monkeypatch.setattr(ss, "_get_access_token", lambda: "test")
+    relay = MagicMock()
+    monkeypatch.setattr(adapter, "relay_request", relay)
+    resp = relay.return_value
+    resp.status_code = {"gateway": 502, "rejected": 400}.get(failure, 200)
+    resp.text = "response"
+    resp.json.return_value = {}
+    if failure in ("order_rejected", "wrong_order"):
+        same = failure == "order_rejected"
+        if market == "coupang":
+            resp.json.return_value = {"code": "200", "data": {"responseCode": 1, "responseList": [
+                {"shipmentBoxId": 222 if same else 999, "succeed": False}]}}
+        else:
+            resp.json.return_value = {"data": {"failProductOrderInfos": [
+                {"productOrderId": "111" if same else "999"}]}}
+    if failure == "timeout":
+        relay.side_effect = TimeoutError("private response")
+    if failure == "bad_json":
+        resp.json.side_effect = ValueError("private response")
+
+    first = svc.update_tracking("111", market, "CJGLS", "1234567890")
+    second = svc.update_tracking("111", market, "CJGLS", "1234567890")
+    assert not first["ok"] and not second["ok"]
+    assert db.rows[0]["status"] == "preparing"
+    assert "private response" not in str(first)
+    if failure in ("rejected", "order_rejected"):
+        assert not first.get("tracking_unknown")
+        assert relay.call_count == 2
+    else:
+        assert first["tracking_unknown"] and "판매자센터" in first["error"]
+        assert "처리 중" in second["error"]
+        relay.assert_called_once()
+
+
+@pytest.mark.parametrize("market,adapter", [("coupang", cp), ("smartstore", ss)])
+@pytest.mark.parametrize("cause", ["config", "host", "transport"])
+def test_only_local_relay_rejections_release_tracking_claim(service, monkeypatch, market, adapter, cause):
+    from src import market_relay as mr
+
+    svc, db = service
+    db.rows[0]["marketplace"] = market
+    svc.adapters[market].is_active = True
+    monkeypatch.setattr(ss, "_get_access_token", lambda: "test")
+    if cause == "host":
+        with pytest.raises(mr.RelayHostDenied) as caught:
+            mr.assert_host_allowed("https://example.invalid/orders")
+        error = caught.value
+    else:
+        error = (mr.RelayRequired if cause == "config" else mr.RelayError)("private details")
+    relay = MagicMock(side_effect=error)
+    monkeypatch.setattr(adapter, "relay_request", relay)
+    first = svc.update_tracking("111", market, "CJGLS", "1234567890")
+    second = svc.update_tracking("111", market, "CJGLS", "1234567890")
+    assert not first["ok"] and not second["ok"]
+    assert db.rows[0]["status"] == "preparing"
+    assert "private details" not in str(first) and "example.invalid" not in str(first)
+    if cause == "transport":
+        assert first["tracking_unknown"] and relay.call_count == 1
+    else:
+        assert not first.get("tracking_unknown") and "보내지 않았습니다" in first["error"]
+        assert relay.call_count == 2
