@@ -166,16 +166,18 @@ def test_paste_preview_requires_second_click_and_rechecks_edits(console, page):
     assert page.evaluate("sent").count("/seller/orders/bulk/tracking") == 1
 
 
-def test_mobile_sheet_posts_to_selected_order_and_warns_on_local_failure(console, page):
+@pytest.mark.parametrize("unknown", [False, True])
+def test_mobile_sheet_posts_to_selected_order_and_warns_on_local_failure(console, page, unknown):
     client, _ = console
     page.set_viewport_size({"width": 390, "height": 840})
     load_orders(page, client.get("/seller/m?tab=orders").get_data(as_text=True))
-    page.evaluate("""() => {
+    page.evaluate("""unknown => {
         window.fetch = async (url, init) => {
           window.sent = [url, JSON.parse(init.body)];
-          return {ok:true, json:async()=>({ok:true, local_ok:false})};
+          return {ok:true, json:async()=>unknown ? {ok:false, tracking_unknown:true, error:"판매자센터 확인 필요"}
+                                               : {ok:true, local_ok:false}};
         };
-    }""")
+    }""", unknown)
     button = page.locator('[data-endpoint="/seller/orders/smartstore/02/tracking"]')
     button.click()
     assert page.locator("#mobileTracking").is_visible()
@@ -184,7 +186,12 @@ def test_mobile_sheet_posts_to_selected_order_and_warns_on_local_failure(console
     page.locator("#mobileTracking input").fill("0123456789")
     page.locator("#mobileTracking button[type=submit]").click()
     assert page.evaluate("sent") == ["/seller/orders/smartstore/02/tracking", {"courier": "CJGLS", "tracking_no": "0123456789"}]
-    assert button.is_disabled() and "다시 보내지 말고" in page.locator("#mobileOrderNotice").inner_text()
+    assert button.is_disabled()
+    if unknown:
+        assert "송장 확인 필요" in button.inner_text()
+        assert "판매자센터 확인 필요" in page.locator("#mobileOrderNotice").inner_text()
+    else:
+        assert "다시 보내지 말고" in page.locator("#mobileOrderNotice").inner_text()
 
 
 def test_sync_time_only_records_successful_reads(monkeypatch):

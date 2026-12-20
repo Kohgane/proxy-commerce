@@ -12,6 +12,10 @@ logger = logging.getLogger(__name__)
 _LEASE_SECONDS = 600
 
 
+class TrackingUnconfirmed(Exception):
+    """송장을 전송했지만 해당 주문의 승인·거절을 확인하지 못했다."""
+
+
 @contextmanager
 def claim_tracking(marketplace, order_id, *, result=None):
     identity = f"{marketplace}:{str(order_id).strip()}"
@@ -37,8 +41,9 @@ def claim_tracking(marketplace, order_id, *, result=None):
         yield None
     finally:
         try:
-            # 마켓은 승인했지만 원장에 반영되지 않았다면 즉시 재전송을 막는다.
-            if not (result and result.get("ok") and not result.get("local_ok")):
+            # 응답 유실 또는 마켓 승인 후 저장 실패 시 만료 전까지 재전송을 막는다.
+            if not (result and (result.get("tracking_unknown") or
+                                (result.get("ok") and not result.get("local_ok")))):
                 state_update(key, lambda current: {} if current.get("token") == token else current)
         except Exception:
             # 잠금 해제 장애가 이미 받은 마켓 승인 결과를 바꾸면 안 된다.

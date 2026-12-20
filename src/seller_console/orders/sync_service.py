@@ -312,6 +312,8 @@ class OrderSyncService:
 
     def _send_tracking(self, order_id, marketplace, courier, tracking_no, result):
         """주문별 선점 안에서 원장 재조회부터 마켓 승인 후 저장까지 처리한다."""
+        from .tracking_claim import TrackingUnconfirmed
+
         adapter = self.adapters.get(marketplace)
         row = None
         if marketplace in ("coupang", "smartstore"):
@@ -363,8 +365,13 @@ class OrderSyncService:
                 result["ok"] = ok
                 result["error_body"] = detail.get("body", "")
                 result["http_status"] = detail.get("http_status")
+                if not ok and detail.get("tracking_unknown"):
+                    raise TrackingUnconfirmed()
                 if not ok:
                     result["error"] = detail.get("error") or "마켓에서 운송장 등록을 확인하지 못했습니다."
+            except TrackingUnconfirmed:
+                result["tracking_unknown"] = True
+                result["error"] = "송장 등록 결과 확인 필요 · 재전송하지 말고 판매자센터에서 송장번호를 확인한 뒤 주문을 동기화하세요."
             except Exception as exc:
                 logger.warning("마켓 API 운송장 등록 실패 [%s]: %s", marketplace, exc)
                 result["error"] = f"마켓 호출 중 오류: {type(exc).__name__}"

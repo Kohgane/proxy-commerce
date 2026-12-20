@@ -285,6 +285,7 @@ class CoupangAdapter(MarketAdapter):
                 raise ValueError()
         except (TypeError, ValueError):
             return {"ok": False, "error": "묶음배송번호와 상품번호를 확인하세요. 주문을 다시 동기화하세요."}
+        attempted = False
         try:
             headers = self._order_sign("POST", url_path)
             payload = {"vendorId": vendor_id, "orderSheetInvoiceApplyDtos": [
@@ -292,12 +293,17 @@ class CoupangAdapter(MarketAdapter):
                  "deliveryCompanyCode": courier, "invoiceNumber": tracking_no,
                  "splitShipping": False, "preSplitShipped": False, "estimatedShippingDate": ""}
                 for vid in ids]}
+            attempted = True
             resp = relay_request("POST", f"{_BASE_URL}{url_path}", headers=headers, json=payload,
                                  timeout=10, market="coupang", key=vendor_id, retries=0)
+            rejected = 400 <= resp.status_code < 500 and resp.status_code not in (408, 409)
             if resp.status_code == 200:
                 decoded = resp.json()
                 data = decoded.get("data") or {}
                 cases = data.get("responseList")
+                rejected = isinstance(cases, list) and bool(cases) and all(
+                    str(c.get("shipmentBoxId")) == str(box_id) and c.get("succeed") is False
+                    and c.get("retryRequired") is not True for c in cases)
                 if (str(decoded.get("code")) == "200" and str(data.get("responseCode")) == "0"
                         and isinstance(cases, list) and cases and all(
                             str(c.get("shipmentBoxId")) == str(box_id) and c.get("succeed") is True
@@ -312,12 +318,13 @@ class CoupangAdapter(MarketAdapter):
             return {
                 "ok": False,
                 "http_status": resp.status_code,
+                "tracking_unknown": not rejected,
                 "body": raw[:300] if raw.strip() else "본문을 주지 않았습니다(빈 응답)",
                 "error": f"쿠팡 운송장 등록을 확인하지 못했습니다. 재전송 전 윙에서 확인하세요 (HTTP {resp.status_code})",
             }
         except Exception as exc:
             logger.warning("쿠팡 update_tracking 오류: %s", type(exc).__name__)
-            return {"ok": False, "http_status": None, "body": "",
+            return {"ok": False, "http_status": None, "body": "", "tracking_unknown": attempted,
                     "error": f"쿠팡 호출 중 오류: {type(exc).__name__}"}
 
     def _order_request(self, method, path, params=None, payload=None):
