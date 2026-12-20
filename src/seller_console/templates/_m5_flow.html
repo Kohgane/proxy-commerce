@@ -1337,6 +1337,16 @@
 
   // 등록 결과 한 줄(성공 = 번호·마켓 상태·「이 마켓에서 내리기」 · 실패 = 사람 말 사유 · 취소 = 안 보냄)
   function resultRowHtml(r) {
+    if (r.error_code === 'registration_unknown' || (r.split_failures || []).length) {
+      var parts = (r.split_products || []).map(function (p) {
+        return '<div>' + esc((p.sent || {}).name || p.suffix || '기본 상품') + ' · 채널 상품번호 ' +
+          esc(p.channel_product_no || '확인 중') + '</div>';
+      }).join('');
+      return '<div class="m5-res is-hold" data-role="m5-result" data-market="' + esc(r.market) + '"><b>' +
+        esc(r.market_label || r.market) + (r.success ? ' — 일부 등록' : ' — 등록 결과 확인 필요') + '</b>' + parts +
+        (r.split_failures || []).map(function (s) { return '<div>' + esc(s) + '</div>'; }).join('') +
+        '<div class="m5-note">이미 등록됐을 수 있어요. 다시 보내기 전에 판매자센터에서 상품명과 등록 시각을 확인하세요.</div></div>';
+    }
     if (r.cancelled) return '<div class="m5-res is-off" data-role="m5-result" data-market="' + esc(r.market) + '" data-cancelled="1"><b>' + esc(r.market_label) + ' — 취소함</b><div class="m5-note">보내지 않았어요.</div></div>';
     return '<div class="m5-res ' + (r.success ? 'is-ok' : 'is-bad') + '" data-role="m5-result" data-market="' + esc(r.market) + '">' +
          '<b>' + esc(r.market_label) + ' — ' + (r.success ? '등록됨' : (r.queued ? '대기열에 들어감' : '실패')) + '</b>' +
@@ -1414,7 +1424,7 @@
           rows(); return step();
         }
         var got = ((d.result || {}).results || []);
-        if (!got.length) got = [{market: m, market_label: mkLabel(m), success: false, message: '마켓이 결과를 돌려주지 않았어요.'}];
+        if (!got.length) got = [{market: m, market_label: mkLabel(m), success: false, error_code: 'registration_unknown', message: '마켓이 결과를 돌려주지 않았어요.'}];
         got.forEach(function (r) { rs.push(r); });
         rows(); step();
       });
@@ -1425,13 +1435,16 @@
       // 쿠팡은 결과 줄 옆에 마지막 상태 배지를 바로 채운다(팝업은 버튼이 연다 — _market_status.html 위임 클릭).
       if (doneEl.querySelector('[data-role=m5-review]')) reviewStatus(0);
       var _ok = rs.filter(function (r) { return r.success; }).length;
-      if (window.kgpJobLine) { if (_ok) window.kgpJobLine.done('등록 끝 — ' + _ok + '곳 등록됨'); else window.kgpJobLine.fail('등록 끝 — 등록된 마켓이 없어요'); }
+      var pending = rs.filter(function (r) { return r.error_code === 'registration_unknown'; }).map(function (r) { return r.market; });
+      if (window.kgpJobLine && pending.length) window.kgpJobLine.done('등록 결과 확인 필요 — 판매자센터에서 확인하세요');
+      else if (window.kgpJobLine && rs.some(function (r) { return (r.split_failures || []).length; })) window.kgpJobLine.done('일부 등록 — 구성별 결과를 확인하세요');
+      else if (window.kgpJobLine) { if (_ok) window.kgpJobLine.done('등록 끝 — ' + _ok + '곳 등록됨'); else window.kgpJobLine.fail('등록 끝 — 등록된 마켓이 없어요'); }
       // 끝나면 보조 버튼(「보류도 그래도 등록 — 통과와 함께」)을 숨긴다 — 누르면 이미 나간 마켓을 또 보낸다. 보류 마켓은 다시 사전검증부터.
-      sentDone = !!_ok;
+      sentDone = !!_ok || pending.length > 0;
       // 오너 11-25 15:56 ③: 반쪽 등록 — 고른 마켓(뺀 것·취소한 것 제외) 중 안 올라간 곳을 「남음」으로 남긴다(목록 칩·필터·이어서 올리기)
       var _okM = rs.filter(function (r) { return r.success; }).map(function (r) { return r.market; });
-      var _left = pvOrder.filter(function (m) { return !pvOff[m] && !sendCancel[m] && _okM.indexOf(m) < 0; });
-      if (_okM.length || _left.length) {
+      var _left = pvOrder.filter(function (m) { return !pvOff[m] && !sendCancel[m] && _okM.indexOf(m) < 0 && pending.indexOf(m) < 0; });
+      if (_okM.length || _left.length || pending.length) {
         post('/seller/collect/' + encodeURIComponent(itemId) + '/left-markets', {markets: _left}).then(function (d) {
           if (d.ok && d.label) doneEl.insertAdjacentHTML('beforeend', '<div class="m5-note" data-role="m5-left-note">' + esc(d.label) +
             ' — 목록에 남겨 뒀어요. 고친 뒤 「이어서 올리기」로 마저 올려요.</div>');
@@ -1439,7 +1452,7 @@
       }
       if (heldBtn) { heldBtn.hidden = sentDone; heldBtn.disabled = sentDone; }
       withHeld = false;
-      if (_ok) { goBtn.disabled = true; goBtn.textContent = '등록 끝'; } else { goBtn.disabled = false; }
+      if (sentDone) { goBtn.disabled = true; goBtn.textContent = pending.length ? '등록 결과 확인 필요' : '등록 끝'; } else { goBtn.disabled = false; }
     }
     step();
   }

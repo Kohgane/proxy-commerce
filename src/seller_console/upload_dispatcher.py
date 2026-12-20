@@ -2836,7 +2836,13 @@ class UploadDispatcher:
                 from src.uploaders.naver_options import suffix_label as _sl
                 details = [f"{_sl(x.get('suffix') or '')} 채널 {x.get('channel_product_no') or '번호 확인 중'}" for x in split]
                 if split_failed:
-                    msg = f"스마트스토어 일부 등록 — {len(split)}개 등록, {len(split_failed)}개 실패"
+                    unknown = sum(x.get("reason_code") == "registration_unknown" for x in split_failed)
+                    failed = len(split_failed) - unknown
+                    msg = f"스마트스토어 일부 등록 — {len(split)}개 등록"
+                    if failed:
+                        msg += f", {failed}개 실패"
+                    if unknown:
+                        msg += f", {unknown}개 확인 필요"
                     failures = [
                         f"{_sl(x.get('suffix') or '')} 등록 " +
                         ("확인 필요" if x.get("reason_code") == "registration_unknown" else "실패")

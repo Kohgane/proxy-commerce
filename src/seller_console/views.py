@@ -3455,6 +3455,9 @@ def push_upload_text(body: dict) -> tuple:
     if body.get("bulk") and body.get("total"):                    # 여러 개 등록 — 상품마다 울리지 않고 끝에 한 번
         n, done = int(body["total"]), int(body.get("succeeded") or 0)
         partial = int(body.get("partial") or 0)
+        if body.get("unknown"):
+            return (f"상품 {n}개 중 {done}개 완료 · {body['unknown']}개 확인 필요",
+                    "다시 등록하기 전에 판매자센터에서 해당 상품을 확인해 주세요")
         if partial or body.get("waiting") or body.get("skipped"):
             counts = [("partial", "일부 등록"), ("failed", "실패"), ("waiting", "대기"), ("skipped", "건너뜀")]
             detail = [f"{int(body[k])}개 {label}" for k, label in counts if body.get(k)]
@@ -3468,6 +3471,8 @@ def push_upload_text(body: dict) -> tuple:
     from .upload_dispatcher import MARKET_LABELS as _ML
     name = lambda r: (r.get("market_label") or _ML.get(str(r.get("market") or ""))  # noqa: E731
                       or str(r.get("market") or "마켓"))
+    if body.get("registration_checks") or any(r.get("error_code") == "registration_unknown" for r in results):
+        return ("일부 등록 · 확인 필요" if ok else "등록 결과 확인 필요"), "판매자센터에서 상품명과 등록 시각을 확인해 주세요"
     if results:
         if any(r.get("split_failures") for r in ok):
             return "일부만 등록됐어요", "등록 이력에서 실패한 묶음을 확인해 주세요"
@@ -3553,8 +3558,13 @@ def _bulk_upload_one(item_id: str, markets: list, margin) -> dict:
         "item_id": item_id, "product": {"item_id": item_id, **({"price": price} if price else {})}, "markets": rest,
         "target_margin_pct": saved if saved not in (None, "") else margin}))
     if not body.get("ok"):
+        checks = body.get("registration_checks") or {}
         for m in rest:
-            row["lines"].append(_bulk_market_line(m, "failed", str(body.get("error") or "등록하지 못했어요")))
+            if checks and m not in checks:
+                row["lines"].append(_bulk_market_line(m, "skipped", "다른 마켓의 결과 확인이 필요해 보내지 않았어요"))
+            else:
+                row["lines"].append(_bulk_market_line(m, "failed", str(body.get("error") or "등록하지 못했어요"),
+                                                      unknown=m in checks))
         return {**row, "ok": False, "state": "failed", "error": str(body.get("error") or "등록하지 못했어요"),
                 "reason": next((k for k in ("needs_dup_confirm", "risk", "unreachable", "needs_confirm", "enrich_required",
                                             "relist_only") if body.get(k)), "")}
@@ -3611,7 +3621,9 @@ def _bulk_upload_run(data: dict, job_id: str = ""):
     n_of = lambda s: sum(1 for r in results if r["state"] == s)   # noqa: E731
     if job_id:
         results = [{k: v for k, v in r.items() if k != "result"} for r in results]
-    return jsonify({"ok": True, "bulk": True, "total": len(ids), "succeeded": n_of("done"), "partial": n_of("partial"),
+    # 기존 집계와 별도로 일부 등록을 포함한 확인 대상 상품 수를 센다.
+    unknown = sum(any(line.get("unknown") for line in r["lines"]) for r in results)
+    return jsonify({"ok": True, "bulk": True, "unknown": unknown, "total": len(ids), "succeeded": n_of("done"), "partial": n_of("partial"),
                     "waiting": n_of("waiting"), "skipped": n_of("skipped"), "failed": n_of("failed"), "results": results})
 
 

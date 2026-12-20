@@ -83,6 +83,26 @@ def test_split_partial_keeps_success_and_reports_missing_part(env, monkeypatch):
     assert "raw error" not in fail["reason"]
 
 
+def test_unknown_bulk_stays_blocked_and_does_not_leak_confirmation(env, monkeypatch):
+    c, fake = env
+    market = "smartstore:gocosmos"
+    payload = {"item_ids": [_seed("응답 끊김")], "markets": [market]}
+
+    def dispatch(product, markets):
+        fake.calls.append(markets)
+        r = UploadResult(market=market, success=False, message="확인 필요", error_code="registration_unknown")
+        return DispatchResult("", [r], total=1, failed=1)
+
+    monkeypatch.setattr(fake, "dispatch", dispatch)
+    for _ in range(2):
+        d = c.post("/seller/collect/bulk-upload", json=payload).get_json()
+        assert d["unknown"] == 1 and d["succeeded"] == 0
+        assert d["results"][0]["lines"][0]["unknown"]
+        assert "확인 필요" in V.push_upload_text(d)[0]
+        assert "registration_checks" not in json.dumps(d)
+    assert fake.calls == [[market]]
+
+
 def test_bulk_success_is_recorded_like_a_single_registration(env):
     c, fake = env
     iid = _seed("컵")
