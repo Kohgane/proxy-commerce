@@ -237,3 +237,85 @@ def test_live_pending_scan_on_mobile_keeps_partial_results_read_only(console, pa
     assert "103" in page.locator("#pendingRows li").first.inner_text()
     assert page.locator("#pendingRows img, #pendingRows button, #pendingRows input").count() == 0
     assert page.locator("#pendingScan").is_enabled()
+
+
+def test_pending_retry_replaces_only_incomplete_period_and_clears_on_auth_loss(console, page):
+    client, _ = console
+    page.set_viewport_size({"width": 390, "height": 844})
+    load_orders(page, client.get("/seller/orders").get_data(as_text=True))
+    page.evaluate("""() => {
+        window.calls = [];
+        window.fetch = async (url, init) => {
+            const {index, anchor} = JSON.parse(init.body);
+            window.calls.push([index, anchor]);
+            const n = window.calls.length;
+            if (n === 5) throw Error("timeout");
+            if (n === 8) return {ok:false,status:403};
+            const row = {id:"500"+index,date:"2026-12-04",title:"Wallet",quantity:1,status:"상품준비중"};
+            const data = {ok:true,anchor:"2026-12-04",first:"2026-11-07",last:"2026-12-04",
+                          stores:{"고가네":[row],"우주대행":[]},failed:[]};
+            if (index === 1 && n < 7) {
+                data.ok = false;
+                const missing = n === 6 ? "고가네" : "우주대행";
+                delete data.stores[missing];
+                data.failed = [missing];
+            }
+            if (n === 7) data.stores["고가네"] = [];
+            return {ok:true,json:async()=>data};
+        };
+    }""")
+    page.locator("details:has(#pendingScan) summary").click()
+    page.click("#pendingScan")
+    page.fill("#pendingSearch", "001")
+    assert page.locator("#pendingRows li").count() == 1
+    page.click("#pendingRetry")
+    assert "이전 조회 결과" in page.inner_text("#pendingRows")
+    page.click("#pendingRetry")
+    assert "이전 조회 결과" in page.inner_text("#pendingRows")
+    assert "고가네 조회 실패" in page.inner_text("#pendingErrors")
+    page.fill("#pendingSearch", "WALLET")
+    page.check("#pendingReview")
+    assert page.locator("#pendingRows li").count() == 1
+    page.click("#pendingRetry")
+    assert page.evaluate("window.calls.slice(4)") == [[1, "2026-12-04"]] * 3
+    assert page.locator("#pendingRetry").is_hidden()
+    assert page.locator("#pendingRows li").count() == 0
+    page.uncheck("#pendingReview")
+    assert page.locator("#pendingRows li").count() == 3
+    assert "5001" not in page.inner_text("#pendingRows")
+    page.click("#pendingScan")
+    assert "권한" in page.inner_text("#pendingProgress")
+    assert page.locator("#pendingRows li").count() == 0
+    assert page.locator("#pendingTools").is_hidden()
+    assert page.locator("#pendingRetry").is_hidden()
+
+def test_pending_scan_protects_results_from_auto_reload(console, page):
+    client, _ = console
+    page.evaluate("""() => {
+        const timer = window.setInterval;
+        window.setInterval = (callback, ms, ...args) => {
+            if (ms === 300000) window.pollOrders = callback;
+            else return timer(callback, ms, ...args);
+        };
+    }""")
+    load_orders(page, client.get("/seller/orders").get_data(as_text=True))
+    page.evaluate("""() => {
+        window.reloads = 0;
+        window.refreshOrders = () => window.reloads++;
+        window.fetch = () => new Promise(resolve => {
+            window.finishScan = () => resolve({status:403,ok:false});
+        });
+    }""")
+    page.click("#pendingPanel summary")
+    page.click("#pendingScan")
+    page.click("#pendingPanel summary")
+    page.evaluate("window.pollOrders()")
+    assert page.evaluate("window.reloads") == 0
+    page.evaluate("window.finishScan()")
+    page.wait_for_selector("#pendingScan:enabled", state="attached")
+    page.click("#pendingPanel summary")
+    page.evaluate("window.pollOrders()")
+    assert page.evaluate("window.reloads") == 0
+    page.click("#pendingPanel summary")
+    page.evaluate("window.pollOrders()")
+    assert page.evaluate("window.reloads") == 1
