@@ -790,16 +790,37 @@ function uploadProduct() {
     : fetch('/seller/collect/upload', {method: 'POST', headers: {'Content-Type': 'application/json'},
                                        body: JSON.stringify(upBody)}).then((r) => r.json()))
     .then((data) => {
+      if (data.error_code === 'registration_unknown' || data.registration_checks) {
+        if (currentItemId === upBody.item_id) {
+          document.querySelectorAll('.market-checkbox:checked').forEach(box => {
+            if (markets.includes(box.value)) box.checked = false;
+          });
+        }
+        showToast('등록 결과 확인 필요', '판매자센터에서 상품명과 등록 시각을 확인한 뒤 마켓을 다시 선택하세요.', 'warning');
+        return;
+      }
       if (!(data.ok && data.result)) {
         throw new Error(kgpMarketMessage(data.error || '업로드 실패'));
       }
       const result = data.result;
-      const detail = `성공 ${result.succeeded || 0} / 등록 대기 ${result.queued || 0} / 실패 ${result.failed || 0}`;
+      const rows = result.results || [];
+      const pending = rows.filter(r => r.error_code === 'registration_unknown');
+      const partial = rows.filter(r => r.success && r.split_failures?.length).length;
+      const unknown = pending.filter(r => !r.success && !r.queued).length;
+      const detail = [['완료', result.succeeded - partial], ['일부 등록', partial], ['등록 대기', result.queued],
+                      ['확인 필요', unknown], ['실패', result.failed - unknown]]
+        .filter(([, n]) => n > 0).map(([label, n]) => label + ' ' + n).join(' · ');
+      if (currentItemId === upBody.item_id) {
+        document.querySelectorAll('.market-checkbox:checked').forEach(box => {
+          if (rows.some(r => r.market === box.value && (r.success || r.error_code === 'registration_unknown'))) box.checked = false;
+        });
+      }
       const lines = (result.results || [])
         .map((item) => `• ${escapeHtml(item.market_label || item.market)}: ${escapeHtml(kgpMarketMessage(item.message || (item.success ? '성공' : item.queued ? '등록 대기' : '실패')))}`)
         .join('<br>');
-      const type = (result.failed || 0) > 0 ? 'danger' : 'success';
-      showToast('등록 결과', `${detail}<br>${lines}`, type);
+      const type = pending.length || partial ? 'warning' : result.failed ? 'danger' : 'success';
+      const note = pending.length ? '<br>다시 보내기 전에 판매자센터에서 상품명과 등록 시각을 확인하세요.' : '';
+      showToast('등록 결과', `${detail}<br>${lines}${note}`, type);
     })
     .catch((err) => {
       showToast('오류', kgpFriendlyError(err), 'danger');

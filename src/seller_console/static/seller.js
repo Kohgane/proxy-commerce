@@ -357,16 +357,19 @@ document.addEventListener('DOMContentLoaded', function () {
 //   등록이 요청 스레드를 25~30초 붙잡지 않게(01:21~01:48 요청 0건 26분 — 순찰 73).
 window.kgpUploadJob = async function (body, opts) {
   opts = opts || {};
+  const unknown = () => ({ok: false, error_code: 'registration_unknown',
+    error: '등록 결과를 아직 받지 못했어요 — 판매자센터에서 먼저 확인해 주세요(다시 누르면 중복될 수 있어요)'});
   const waitMs = (s) => new Promise((res) => setTimeout(res, s));
   let r, d;
   try {
     const path = opts.bulk ? '/seller/collect/bulk-upload' : '/seller/collect/upload';
     r = await fetch(path, {method: 'POST', credentials: 'same-origin',
       headers: {'Content-Type': 'application/json'}, body: JSON.stringify(Object.assign({}, body, {async: true}))});
-    try { d = await r.json(); } catch (e) { d = {ok: false, error: '응답을 읽지 못했어요 (HTTP ' + r.status + ')'}; }
+    d = await r.json();
   } catch (e) {
-    return {ok: false, error: '네트워크 오류 — ' + ((e && e.message) || e)};
+    return unknown();
   }
+  if (!d || typeof d !== 'object' || r.status >= 500 || (r.status === 202 && !d.job_id)) return unknown();
   d._status = r.status;
   if (r.status !== 202 || !d.job_id) return d;                 // 바로 막힌 경우(400 등)·예전 서버
   const until = Date.now() + (opts.maxMs || 10 * 60 * 1000);
@@ -383,12 +386,13 @@ window.kgpUploadJob = async function (body, opts) {
     }
     misses = 0;
     if (j && (j.state === 'done' || j.state === 'interrupted')) {
-      const out = (j.body && typeof j.body === 'object') ? j.body : {ok: false, error: j.error || '등록 결과가 비었어요'};
+      if (j.state === 'interrupted' || !j.body || typeof j.body !== 'object' || j.http_status >= 500) return unknown();
+      const out = j.body;
       out._status = j.http_status;
       return out;
     }
-    if (j && j.ok === false && !j.state) return {ok: false, error: j.error || '등록 작업을 찾지 못했어요'};
+    if (j && j.ok === false && !j.state) return unknown();
     if (typeof opts.onTick === 'function') { try { opts.onTick(j); } catch (e) { /* 진행 표시 실패는 무시 */ } }
   }
-  return {ok: false, error: '등록 결과를 아직 받지 못했어요 — 「마켓 상태」로 올라갔는지 먼저 확인해 주세요(다시 누르면 중복될 수 있어요)'};
+  return unknown();
 };

@@ -1423,7 +1423,8 @@ async function runBulkUpload(retry, originalMargin) {
     const list = document.createElement('ul');
     list.className = 'list-group';
     results.forEach(r => {
-      const state = Object.hasOwn(labels, r.state) ? r.state : (r.ok ? 'done' : 'failed');
+      const state = r.state === 'failed' && (r.lines || []).some(line => line.unknown)
+        ? 'unknown' : Object.hasOwn(labels, r.state) ? r.state : (r.ok ? 'done' : 'failed');
       counts[state]++;
       const li = document.createElement('li');
       li.className = 'list-group-item text-break';
@@ -1445,7 +1446,7 @@ async function runBulkUpload(retry, originalMargin) {
         note.textContent = kgpMarketMessage(r.error);
         li.append(note);
       }
-      if (state === 'partial' || state === 'failed') {
+      if (state === 'partial' || state === 'failed' || state === 'unknown') {
         const targets = failedMarkets(r);
         if (targets.length) failed.set(r.id, targets);
         const fix = document.createElement('a');
