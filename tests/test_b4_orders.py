@@ -406,7 +406,8 @@ def tracking_state(monkeypatch):
 
 
 def test_tracking_hold_visible_after_reload_and_bulk_preview(console, tracking_state, monkeypatch):
-    client, _ = console
+    client, db = console
+    db.rows[2]["source_url"] = "https://example.com/source"
     tc = tracking_state
     clock = MagicMock()
     clock.time.return_value = 1000
@@ -415,7 +416,9 @@ def test_tracking_hold_visible_after_reload_and_bulk_preview(console, tracking_s
     monkeypatch.setattr(tc, "_fetch_many_text", read)
     with tc.claim_tracking("smartstore", "02", result={"tracking_unknown": True}) as blocked:
         assert not blocked
-        assert "송장 처리 중" in client.get("/seller/orders").text
+        desktop = client.get("/seller/orders").text
+        assert "송장 처리 중" in desktop
+        assert 'href="https://example.com/source"' in desktop
     with tc.claim_tracking("smartstore", "03", result={"ok": True, "local_ok": False}):
         pass
     for url in ("/seller/orders", "/seller/m?tab=orders"):

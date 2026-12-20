@@ -242,11 +242,12 @@
               <div class="od-tools">
                 {% if o.tracking_hold %}
                 <small role="status" data-tracking-hold>{{ o.tracking_hold }}</small>
-                {% elif si and si.linked and not si.sourced and o["items"]|length == 1 and o.status in ('paid','preparing') %}
+                {% endif %}
+                {% if si and si.linked and not si.sourced and o["items"]|length == 1 and o.status in ('paid','preparing') %}
                 <a class="btn btn-sm btn-ghost" href="{{ si.source_url }}" target="_blank" rel="noopener">소싱처에서 주문</a>
-                {% elif can_sync and o.marketplace in ('coupang','smartstore','shopify') and o.status in ('paid','preparing') and not o.tracking_no %}
+                {% elif not o.tracking_hold and can_sync and o.marketplace in ('coupang','smartstore','shopify') and o.status in ('paid','preparing') and not o.tracking_no %}
                 <button class="btn btn-ghost btn-sm" onclick='openTrackingModal({{ o.marketplace|tojson }}, {{ o.order_id|tojson }})'>운송장 입력</button>
-                {% else %}
+                {% elif not o.tracking_hold %}
                 <button class="btn btn-ghost btn-sm" onclick='openStatusPrompt({{ o.marketplace|tojson }}, {{ o.order_id|tojson }}, {{ o.status|tojson }})'>상태 관리</button>
                 {% endif %}
                 <button class="btn btn-sm btn-ghost" popovertarget="od-actions-{{ loop.index }}" aria-label="{{ o.order_id }} 더보기">더보기</button>
