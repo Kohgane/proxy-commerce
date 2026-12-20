@@ -94,7 +94,12 @@
       <div class="small text-muted">{% set market = o.get('marketplace') or o.get('channel') %}{% set label = order_market_ko.get(market, '기타 마켓') %}
         {{ label }}{% if o.store_name %} · {{ o.store_name }}{% endif %} · {{ o.order_id }}</div>
       {% if can_sync and not o.tracking_no and not o.sync_hold and o.status in ('paid','preparing') %}
-        {% if market == 'coupang' and o.status != 'preparing' %}
+        {% if o.tracking_hold %}
+        <div class="mt-2" role="status" data-tracking-hold>
+          <span class="pc-badge pc-badge-caution">전송 보류</span>
+          <small class="d-block mt-1">{{ o.tracking_hold }}</small>
+        </div>
+        {% elif market == 'coupang' and o.status != 'preparing' %}
         <small>쿠팡에서 상품 준비 중으로 변경한 뒤 동기화해 주세요.</small>
         {% elif market in ('coupang','smartstore','shopify') %}
         <button type="button" class="btn btn-ghost py-3 w-100" data-mobile-track="{{ market }}"

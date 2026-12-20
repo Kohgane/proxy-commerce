@@ -394,3 +394,75 @@ def test_pending_age_filters_use_server_dates_and_keep_retry_state(console, page
     page.set_viewport_size({"width": 1280, "height": 800})
     assert page.locator("#pendingAge button").evaluate_all(
         "els => new Set(els.map(el => el.offsetTop)).size") == 1
+
+
+@pytest.fixture
+def tracking_state(monkeypatch):
+    from src.db import image_translate_queue_pg as state
+    from src.seller_console.orders import tracking_claim as tc
+    monkeypatch.setattr(state, "_enabled", lambda: False)
+    monkeypatch.setattr(state, "_MEM_STATE", {})
+    return tc
+
+
+def test_tracking_hold_visible_after_reload_and_bulk_preview(console, tracking_state, monkeypatch):
+    client, db = console
+    db.rows[2]["source_url"] = "https://example.com/source"
+    tc = tracking_state
+    clock = MagicMock()
+    clock.time.return_value = 1000
+    monkeypatch.setattr(tc, "time", clock)
+    read = MagicMock(wraps=tc._fetch_many_text)
+    monkeypatch.setattr(tc, "_fetch_many_text", read)
+    with tc.claim_tracking("smartstore", "02", result={"tracking_unknown": True}) as blocked:
+        assert not blocked
+        desktop = client.get("/seller/orders").text
+        assert "송장 처리 중" in desktop
+        assert 'href="https://example.com/source"' in desktop
+    with tc.claim_tracking("smartstore", "03", result={"ok": True, "local_ok": False}):
+        pass
+    for url in ("/seller/orders", "/seller/m?tab=orders"):
+        read.reset_mock()
+        html = client.get(url).text
+        read.assert_called_once()
+        assert "판매자센터에서 송장번호를 대조" in html and "마켓 등록 완료 · 다시 보내지 말고" in html
+        assert 'data-endpoint="/seller/orders/smartstore/02/tracking"' not in html
+        assert "tracking:send:" not in html
+    path = "/seller/orders/bulk/tracking/preview"
+    item = dict(order_id="02", marketplace="smartstore", courier="한진택배", tracking_no="0123456780")
+    resp = client.post(path, json={"items": [item]})
+    assert resp.status_code == 400 and "02 · 송장 확인 필요" in resp.json["error"]
+    clock.time.return_value += tc._LEASE_SECONDS
+    assert client.post(path, json={"items": [item]}).json["ok"]
+    assert "/seller/orders/smartstore/02/tracking" in client.get("/seller/m?tab=orders").text
+
+
+def test_tracking_state_failure_and_no_access(console, tracking_state, monkeypatch):
+    client, _ = console
+    read = MagicMock(side_effect=RuntimeError("private details"))
+    monkeypatch.setattr(tracking_state, "_fetch_many_text", read)
+    html = client.get("/seller/orders").text
+    assert "송장 상태 조회 불가" in html and "private details" not in html
+    read.reset_mock()
+    with client.session_transaction() as session:
+        session.update(user_id="different", user_role="seller")
+    for url in ("/seller/orders", "/seller/m?tab=orders"):
+        assert "송장 상태 조회 불가" not in client.get(url).text
+    read.assert_not_called()
+
+
+def test_bulk_exclude_held_order_restores_action(console, tracking_state, page):
+    client, _ = console
+    with tracking_state.claim_tracking("smartstore", "02", result={"tracking_unknown": True}):
+        pass
+    load_orders(page, client.get("/seller/orders").text)
+    held = page.locator('[data-order-row="smartstore::02"]')
+    assert held.locator("[data-tracking-hold]").is_visible()
+    assert held.locator('button[onclick*="openTrackingModal"]').count() == 0
+    page.locator('[data-order-row="smartstore::03"] .order-row-chk').check()
+    box = held.locator(".order-row-chk")
+    box.check()
+    assert page.locator("#bulkTrackingButton").is_disabled()
+    assert "보류 1건" in page.locator("#bulkActionHint").inner_text()
+    box.uncheck()
+    assert page.locator("#bulkTrackingButton").is_enabled()
