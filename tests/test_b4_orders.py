@@ -518,8 +518,15 @@ def test_recheck_requires_one_fresh_matching_order(console, tracking_state, monk
             row["status"] = "canceled"
         if case == "expired":
             clock.time.return_value += 301
-        if case == "concurrent":
-            assert client.post(path, json={}).status_code == 409
+        if case == "concurrent" and a.fetch_orders_unified.call_count == 1:
+            # Nested requests on one thread share Flask g and the in-flight counter guard.
+            from concurrent.futures import ThreadPoolExecutor
+
+            def another_request():
+                return client.application.test_client().post(path, json={}).status_code
+
+            with ThreadPoolExecutor(max_workers=1) as pool:
+                assert pool.submit(another_request).result(timeout=10) == 409
         return a.fetch_orders_unified.return_value
 
     a.fetch_orders_unified.side_effect = fetch
@@ -536,7 +543,13 @@ def test_recheck_requires_one_fresh_matching_order(console, tracking_state, monk
     clock.time.return_value += 601
     with tc.claim_tracking(market, oid) as blocked:
         assert blocked
+    from src.services import perf_log
+    before = perf_log.inflight()
     response = client.post(path, json={})
+    assert perf_log.inflight() == before
+    if case == "concurrent":
+        a.fetch_orders_unified.assert_called_once()
+        b.fetch_orders_unified.assert_called_once()
     assert "private" not in response.text
     if case == "no_access":
         assert response.status_code == 403
