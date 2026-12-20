@@ -17,7 +17,8 @@ const MODAL_FOCUS_DELAY_MS = 120;
 const TYPEAHEAD_LIMIT = 10;
 if (document.querySelector(".od-page")) {
   setInterval(() => {
-    if (document.querySelector("#pendingScan:disabled, #pendingPanel[open] :is(#pendingTools, #pendingRetry):not([hidden])")) return;
+    if (document.querySelector("#pendingScan:disabled, #pendingPanel[open] #pendingTools:not([hidden]), " +
+                               "#pendingPanel[open] #pendingRetry:not([hidden])")) return;
     if (!document.querySelector(".modal.show, dialog[open], .order-row-chk:checked")) refreshOrders();
   }, POLL_INTERVAL);
 }
@@ -1179,13 +1180,14 @@ function setupPendingScan(button) {
 
   function remember(index, data) {
     const {failed, stores, unchecked = []} = data;
+    const hasStore = name => Object.prototype.hasOwnProperty.call(stores, name);
     if (!data.anchor || !data.first || !data.last || (anchor && data.anchor !== anchor)
         || typeof data.anchor !== "string" || !Array.isArray(failed) || !Array.isArray(unchecked) || !stores
         || data.ok !== (!failed.length && !unchecked.length)
         || Object.keys(stores).length + failed.length !== 2
         || new Set([...Object.keys(stores), ...failed]).size !== 2
-        || failed.some(name => Object.hasOwn(stores, name))
-        || unchecked.some(name => !Object.hasOwn(stores, name))) throw Error();
+        || failed.some(hasStore)
+        || unchecked.some(name => !hasStore(name))) throw Error();
     const batch = Object.entries(stores).flatMap(([store, orders]) =>
       orders.map(order => {
         if (![order.id, order.title, order.date, order.status].every(v => typeof v === "string")) throw Error();

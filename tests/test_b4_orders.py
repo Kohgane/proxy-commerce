@@ -210,6 +210,7 @@ def test_live_pending_scan_on_mobile_keeps_partial_results_read_only(console, pa
     page.set_viewport_size({"width": 390, "height": 844})
     load_orders(page, client.get("/seller/orders").get_data(as_text=True))
     page.evaluate("""() => {
+        Object.hasOwn = undefined; // Older mobile browsers still need partial results.
         window.queries = [];
         window.fetch = async (url, init) => {
             const data = JSON.parse(init.body);
