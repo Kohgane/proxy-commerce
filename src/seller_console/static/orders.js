@@ -1151,9 +1151,10 @@ async function scanPendingOrders(button) {
         const data = await response.json();
         if (!data.anchor || !data.first || !data.last || !Array.isArray(data.failed)
             || !data.stores || (anchor && data.anchor !== anchor)
-            || (!data.ok && !data.failed.length) || Object.keys(data.stores).length + data.failed.length !== 2) throw new Error();
+            || (!data.ok && !data.failed.length && !data.unchecked?.length) || Object.keys(data.stores).length + data.failed.length !== 2) throw new Error();
         anchor = data.anchor;
         if (data.failed.length) gaps.push(`${data.first} ~ ${data.last} · ${data.failed.join(", ")} 조회 실패`);
+        if (data.unchecked?.length) gaps.push(`${data.first} ~ ${data.last} · ${data.unchecked.join(", ")} 출고 이력 미확인. 쿠팡 윙에서 분리배송 여부를 확인하세요.`);
         const batch = Object.entries(data.stores).flatMap(([store, orders]) =>
           orders.map(order => ({...order, store})));
         rows.push(...batch);

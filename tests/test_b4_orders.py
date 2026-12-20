@@ -218,7 +218,7 @@ def test_live_pending_scan_on_mobile_keeps_partial_results_read_only(console, pa
             const row = {id: String(100 + data.index), date: "2026-12-0" + (4-data.index),
                          title: "<img src=x> 지갑", quantity: 1, status: "결제완료"};
             return {ok:true,json:async()=>({
-                ok:data.index!==1, anchor:"2026-12-04", first:"2026-11-07", last:"2026-12-04",
+                ok:data.index===0, unchecked:data.index===3?["고가네"]:[], anchor:"2026-12-04", first:"2026-11-07", last:"2026-12-04",
                 stores:data.index===1?{"고가네":[row]}:{"고가네":[row],"우주대행":[]},
                 failed:data.index===1?["우주대행"]:[]
             })};
@@ -232,6 +232,7 @@ def test_live_pending_scan_on_mobile_keeps_partial_results_read_only(console, pa
     assert "조회 미완료" in page.inner_text("#pendingProgress")
     assert "우주대행" in page.inner_text("#pendingErrors")
     assert "57~84일" in page.inner_text("#pendingErrors")
+    assert "고가네 출고 이력 미확인" in page.inner_text("#pendingErrors")
     assert page.locator("#pendingRows li").count() == 3
     assert "103" in page.locator("#pendingRows li").first.inner_text()
     assert page.locator("#pendingRows img, #pendingRows button, #pendingRows input").count() == 0

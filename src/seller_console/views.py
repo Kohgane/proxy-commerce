@@ -9586,7 +9586,7 @@ def orders():
         kpi = svc.kpi_summary()
 
     # Z7: 동기화는 오너 서버 마켓 자격으로 끌어온다 — 공유 사용자만. 남에겐 누르면 403뿐인 버튼을 두지 않는다.
-    can_sync = bool(svc) and bool(getattr(svc, "can_sync", True))
+    can_sync = bool(svc) and bool(getattr(svc, "can_sync", False))
     from .orders.courier_catalog import get_courier_catalog
     order_dicts = [o.to_dict() for o in order_list]
     from .net_profit import _default_find

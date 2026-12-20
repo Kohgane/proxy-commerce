@@ -153,19 +153,21 @@ def test_pending_scan_includes_split_once_and_skips_invoiced(monkeypatch):
     source = MagicMock()
     def read(method, path, params):
         assert method == "GET"
-        if params["status"] == "INSTRUCT":
+        if params["status"] == "DEPARTURE":
+            return {"code": 200, "data": [order(106, 207, "DEPARTURE"), order(107, 208, "DEPARTURE")]}
+        if params["status"] != "ACCEPT":
             return {"code": 200, "data": []}
-        assert params["status"] == "ACCEPT"
         canceled = order(105, 205)
         canceled["orderItems"][0]["holdCountForCancel"] = 1
         return {"code": 200, "data": [order(), order(100, 201), order(100, 202),
-                                       dict(order(101, 203), invoiceNumber="123"), order(104, 204), canceled]}
-    def fetch(created_at_from, created_at_to, pending_only):
+                                       dict(order(101, 203), invoiceNumber="123"), order(104, 204), canceled, order(106, 206)]}
+    def fetch(created_at_from, created_at_to, box_group):
         return reader.fetch(read, "A", since=created_at_from, until=created_at_to,
-                            pending_only=pending_only, split_ids=set())
+                            box_group=box_group, split_ids=set())
     source.fetch_orders.side_effect = fetch
     rows = pending_scan._read(source, START, END)
-    assert [r["id"] for r in rows] == ["100", "104", "105"]
+    assert [r["id"] for r in rows] == ["100", "104", "105", "106"]
+    assert rows[3]["review"] and "2상자" in rows[3]["status"]
     assert rows[0]["review"] and "3상자" in rows[0]["status"] and "quantity" not in rows[0]
     assert rows[1]["quantity"] == 2 and not rows[1]["review"]
     assert rows[2]["review"] and "취소" in rows[2]["status"]
@@ -187,7 +189,7 @@ def test_scan_ranges_and_incomplete_accounts(monkeypatch):
         assert not result["ok"] and result["failed"] == [second]
         assert result["stores"] == {first: []} and "private" not in str(result)
     windows = [c.kwargs for c in good.fetch_orders.call_args_list]
-    assert all(w["pending_only"] for w in windows)
+    assert all(w["box_group"] == "pending" for w in windows)
     for newer, older in zip(windows, windows[1:]):
         assert newer["created_at_from"] == older["created_at_to"]
     assert (windows[0]["created_at_from"] - windows[-1]["created_at_from"]) == timedelta(days=84)
@@ -199,3 +201,18 @@ def test_scan_ranges_and_incomplete_accounts(monkeypatch):
     for index in (-1, 4, True, "1", None, 1):
         with pytest.raises(ValueError):
             scan.scan(index)
+
+@pytest.mark.parametrize("history", [TimeoutError("private"), [order(100, 200, "DEPARTURE")]])
+def test_shipment_history_failure_preserves_pending_without_claiming_complete(monkeypatch, history):
+    from src.seller_console.orders import pending_scan as scan
+    first, second = scan.LABELS["coupang"]
+    source, empty = MagicMock(), MagicMock()
+    source.fetch_orders.side_effect = [[order()], history]
+    empty.fetch_orders.return_value = []
+    monkeypatch.setattr(scan, "linked", lambda _: [(first, "a", source), (second, "b", empty)])
+    result = scan.scan(0)
+    assert not result["ok"] and result["unchecked"] == [first] and not result["failed"]
+    row, = result["stores"][first]
+    assert row["id"] == "100" and row["review"] and "미확인" in row["status"]
+    assert "quantity" not in row and "private" not in str(result)
+    assert empty.fetch_orders.call_count == 1
