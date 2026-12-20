@@ -83,6 +83,7 @@
     <small>마지막 동기화 {{ last_order_sync }}</small>
     <button type="button" class="btn btn-ghost py-3" id="ordersSyncButton" onclick="syncNow()">지금 동기화</button>
   </div>
+  <a href="/seller/orders?tracking_hold=1" class="btn btn-ghost w-100 mt-2">송장 전송 보류 모아보기 →</a>
   <div id="mobileOrderNotice" role="status"></div>
   {% endif %}
   {% if orders %}

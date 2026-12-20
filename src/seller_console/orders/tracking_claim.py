@@ -33,7 +33,11 @@ def requires_check(market, row):
     return market in ("coupang", "smartstore") and row.get("state") in ("sending", "unknown", "approved")
 
 
-def tracking_holds(orders, *, recheck=None):
+class TrackingLookupError(Exception):
+    """보류 목록을 정확히 만들 수 없음."""
+
+
+def tracking_holds(orders, *, recheck=None, strict=False):
     """권한 확인이 끝난 주문만 한 번에 조회하고 화면에는 안내 문구만 넘긴다."""
     targets = {_key(market, oid): (market, oid) for market, oid in orders
                if market in ("coupang", "smartstore", "shopify") and oid}
@@ -55,6 +59,10 @@ def tracking_holds(orders, *, recheck=None):
         return holds
     except Exception:
         logger.warning("송장 전송 상태 조회 실패")
+        if strict:
+            raise TrackingLookupError from None
+        if recheck is not None:
+            recheck.clear()
         return {order: "송장 상태 조회 불가 · 새로고침 후 다시 확인하세요." for order in targets.values()}
 
 
@@ -63,6 +71,10 @@ def mark_tracking_holds(orders):
     holds = tracking_holds(((o.get("marketplace"), o.get("order_id")) for o in orders
                            if not o.get("tracking_no") and not o.get("sync_hold")
                            and o.get("status") in ("paid", "preparing")), recheck=recheck)
+    apply_tracking_holds(orders, holds, recheck)
+
+
+def apply_tracking_holds(orders, holds, recheck):
     for order in orders:
         order["tracking_recheck"] = (order.get("marketplace"), order.get("order_id")) in recheck
         order["tracking_hold"] = holds.get((order.get("marketplace"), order.get("order_id")), "")

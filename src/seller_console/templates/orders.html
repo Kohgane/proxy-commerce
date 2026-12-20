@@ -152,6 +152,12 @@
           <label class="form-label small mb-0" for="ordersSearch">{{ t('orders.search') }}</label>
           <input type="text" id="ordersSearch" name="search" class="form-control form-control-sm" placeholder="주문번호·상품·구매자·운송장" value="{{ filters.get('search', '') }}">
         </div>
+        {% if can_sync %}
+        <label class="d-inline-flex gap-2 align-items-center text-nowrap small">
+          <input class="form-check-input m-0" type="checkbox" name="tracking_hold" value="1" {% if filters.get('tracking_hold') %}checked{% endif %}>
+          송장 전송 보류만
+        </label>
+        {% endif %}
         <select class="form-select form-select-sm w-auto" name="limit" aria-label="한 쪽에 표시할 주문 수">
           {% for size in [50,100,200] %}<option value="{{ size }}" {% if limit == size %}selected{% endif %}>{{ size }}건씩</option>{% endfor %}
         </select>
@@ -163,7 +169,10 @@
 <!-- 주문 목록 — 일괄 액션은 카드 푸터(6-c 문법) -->
   <section class="op-card pc-action-table">
     <div class="op-card-head flex-wrap">
-      <strong class="text-nowrap">주문 목록</strong>
+      <strong class="text-nowrap">{{ '송장 전송 보류' if filters.get('tracking_hold') else '주문 목록' }}</strong>
+      {% if filters.get('tracking_hold') %}
+      <a class="small" href="{{ url_for('seller_console.orders', limit=limit, **other_filters) }}">보류 필터 해제</a>
+      {% endif %}
       {% if total %}<span class="small">전체 {{ total }}건 중 {{ offset + 1 }}–{{ offset + orders|length }}건</span>{% endif %}
       {% if orders %}
       <span id="bulkSelectionCount" class="pc-badge pc-badge-muted">0건 선택</span>
@@ -291,6 +300,9 @@
     {% else %}
     <div class="console-empty-state">
       <div class="console-empty-icon"><i class="bi bi-receipt-cutoff"></i></div>
+      {% if filters.get('tracking_hold') %}
+      <div class="fw-semibold mb-1">현재 조건에서 송장 전송이 보류된 주문이 없습니다.</div>
+      {% else %}
       <div class="fw-semibold mb-1">{% if filters %}조건에 맞는 주문이 없습니다. <a href="/seller/orders">필터 초기화</a>{% else %}아직 주문이 없습니다.{% endif %}</div>
       <div class="small mb-1"><strong>무엇을:</strong> 먼저 마켓 연동과 첫 상품 등록을 완료하세요.</div>
       <div class="small mb-1"><strong>왜:</strong> 주문 데이터가 있어야 자동 처리/CS/정산이 활성화됩니다.</div>
@@ -303,6 +315,7 @@
         <a href="/seller/markets" class="btn btn-sm btn-ghost">마켓 연동하기</a>
         <a href="/seller/listing/ai-create" class="btn btn-sm btn-primary">상품 등록하기</a>
       </div>
+      {% endif %}
     </div>
     {% endif %}
     </div>

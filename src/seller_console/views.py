@@ -9550,6 +9550,7 @@ def _order_labels(can_sync):
 
 def _order_filters():
     return {key: value for key, value in {
+        "tracking_hold": "1" if request.args.get("tracking_hold") == "1" else None,
         "marketplace": request.args.getlist("marketplace"),
         "store": request.args.get("store"),
         "status": request.args.get("status"),
@@ -9566,6 +9567,20 @@ def _filtered_orders(svc, filters):
     if getattr(svc, "list_failed", False) is True:
         raise RuntimeError("주문 조회 실패")
     return rows
+
+
+def _order_selection(svc, filters):
+    """페이지와 CSV 모두 권한 범위 안에서 페이지 분할 전에 보류를 판정한다."""
+    if not filters.get("tracking_hold"):
+        return _filtered_orders(svc, filters), None
+    if not getattr(svc, "can_sync", False):
+        raise PermissionError
+    from .orders.tracking_claim import tracking_holds
+    rows = _filtered_orders(svc, {k: v for k, v in filters.items() if k != "tracking_hold"})
+    eligible = [o for o in rows if o.status in ("paid", "preparing") and not o.tracking_no]
+    recheck = set()
+    holds = tracking_holds(((o.marketplace, o.order_id) for o in eligible), recheck=recheck, strict=True)
+    return [o for o in eligible if (o.marketplace, o.order_id) in holds], (holds, recheck)
 
 
 @bp.get("/orders")
@@ -9594,9 +9609,17 @@ def orders():
             {"method": "GET", "path": "/seller/orders/export.csv", "healthy": bool(svc)},
         ],
     }
+    snapshot = None
+    if not svc and filters.get("tracking_hold"):
+        return Response("주문을 불러오지 못했습니다. 잠시 후 다시 시도하세요.", status=503)
     if svc:
+        from .orders.tracking_claim import TrackingLookupError
         try:
-            matches = _filtered_orders(svc, filters)
+            matches, snapshot = _order_selection(svc, filters)
+        except PermissionError:
+            return Response("송장 조회 권한이 없습니다.", status=403)
+        except TrackingLookupError:
+            return Response("송장 보류 상태를 조회하지 못했습니다. 잠시 후 새로고침하세요.", status=503)
         except Exception:
             return Response("주문을 불러오지 못했습니다. 잠시 후 다시 시도하세요.", status=503)
         total = len(matches)
@@ -9609,8 +9632,11 @@ def orders():
     from .orders.courier_catalog import get_courier_catalog
     order_dicts = [o.to_dict() for o in order_list]
     if can_sync:
-        from .orders.tracking_claim import mark_tracking_holds
-        mark_tracking_holds(order_dicts)
+        from .orders.tracking_claim import apply_tracking_holds, mark_tracking_holds
+        if snapshot is None:
+            mark_tracking_holds(order_dicts)
+        else:
+            apply_tracking_holds(order_dicts, *snapshot)
     from .net_profit import _default_find
     find = _default_find() if order_dicts else None
     for _od, obj in zip(order_dicts, order_list):                       # v56 STEP2: 주문마다 소싱처 링크·복사텍스트·소싱완료 부착
@@ -9627,6 +9653,7 @@ def orders():
         orders=order_dicts, total=total, today=kst_today(),
         kpi=kpi,
         filters=filters,
+        other_filters={k: v for k, v in filters.items() if k != "tracking_hold"},
         limit=limit,
         offset=offset,
         ops_health=ops_health,
@@ -10096,8 +10123,13 @@ def orders_export_csv():
             mimetype="text/plain; charset=utf-8",
         )
 
+    from .orders.tracking_claim import TrackingLookupError
     try:
-        orders_list = _filtered_orders(svc, _order_filters())
+        orders_list, _ = _order_selection(svc, _order_filters())
+    except PermissionError:
+        return Response("송장 조회 권한이 없습니다.", status=403)
+    except TrackingLookupError:
+        return Response("송장 보류 상태를 조회하지 못했습니다. 잠시 후 다시 시도하세요.", status=503)
     except Exception as exc:
         _log_order_op("error", "orders_export_csv", reason="internal_error", exc=exc)
         return Response(
