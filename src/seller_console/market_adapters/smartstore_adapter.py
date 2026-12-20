@@ -22,7 +22,7 @@ from src.seller_console.market_status import MarketStatusItem
 #   `NameError` → `except`가 삼키고 False. **스마트스토어 운송장 등록은 한 번도 성공한 적이 없다.**
 #   그런데 호출부가 `sheets_ok or api_ok`였던 탓에 화면엔 「성공」이 떴다.
 #   쿠팡 어댑터와 같은 방식(모듈 최상단 import)으로 맞춘다.
-from src.market_relay import relay_request
+from src.market_relay import RelayHostDenied, RelayRequired, relay_request
 from .base import MarketAdapter
 
 logger = logging.getLogger(__name__)
@@ -348,6 +348,8 @@ class SmartStoreAdapter(MarketAdapter):
                     return False
             if 400 <= resp.status_code < 500 and resp.status_code not in (408, 409):
                 return False
+        except (RelayRequired, RelayHostDenied):
+            raise
         except Exception as exc:
             logger.warning("스마트스토어 송장 결과 미확인: %s", type(exc).__name__)
         raise TrackingUnconfirmed()

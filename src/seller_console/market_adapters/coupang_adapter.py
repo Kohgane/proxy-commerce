@@ -16,7 +16,7 @@ import hashlib
 import hmac
 import logging
 
-from src.market_relay import relay_request
+from src.market_relay import RelayHostDenied, RelayRequired, relay_request
 import os
 from datetime import datetime, timezone
 from typing import List, Optional
@@ -322,6 +322,8 @@ class CoupangAdapter(MarketAdapter):
                 "body": raw[:300] if raw.strip() else "본문을 주지 않았습니다(빈 응답)",
                 "error": f"쿠팡 운송장 등록을 확인하지 못했습니다. 재전송 전 윙에서 확인하세요 (HTTP {resp.status_code})",
             }
+        except (RelayRequired, RelayHostDenied):
+            raise
         except Exception as exc:
             logger.warning("쿠팡 update_tracking 오류: %s", type(exc).__name__)
             return {"ok": False, "http_status": None, "body": "", "tracking_unknown": attempted,

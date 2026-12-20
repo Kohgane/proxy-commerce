@@ -121,6 +121,10 @@ class RelayError(requests.exceptions.RequestException):
     """
 
 
+class RelayHostDenied(RelayError):
+    """릴레이에 보내기 전 로컬 허용 목록 검사에서 차단된 요청."""
+
+
 class RelayTooLarge(RelayError):
     """Y13-F F2 — 릴레이(nginx `client_max_body_size`)가 413으로 끊었다. 같은 몸통은 몇 번을 보내도 같은 답 → 재시도 금지."""
 
@@ -217,7 +221,7 @@ def assert_host_allowed(url: str) -> str:
     """허용 외 호스트는 **클라이언트 단에서도** 거부(릴레이 검증에만 기대지 않는다)."""
     host = (urlparse(url).hostname or "").lower()
     if host not in _API_RELAY_ALLOWED_HOSTS:
-        raise RelayError(f"릴레이 오류: 허용되지 않은 호스트({host or 'unknown'})")
+        raise RelayHostDenied(f"릴레이 오류: 허용되지 않은 호스트({host or 'unknown'})")
     return host
 
 

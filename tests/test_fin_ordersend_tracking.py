@@ -110,3 +110,32 @@ def test_tracking_uncertainty_blocks_repeat_but_not_explicit_rejection(service, 
         assert first["tracking_unknown"] and "판매자센터" in first["error"]
         assert "처리 중" in second["error"]
         relay.assert_called_once()
+
+
+@pytest.mark.parametrize("market,adapter", [("coupang", cp), ("smartstore", ss)])
+@pytest.mark.parametrize("cause", ["config", "host", "transport"])
+def test_only_local_relay_rejections_release_tracking_claim(service, monkeypatch, market, adapter, cause):
+    from src import market_relay as mr
+
+    svc, db = service
+    db.rows[0]["marketplace"] = market
+    svc.adapters[market].is_active = True
+    monkeypatch.setattr(ss, "_get_access_token", lambda: "test")
+    if cause == "host":
+        with pytest.raises(mr.RelayHostDenied) as caught:
+            mr.assert_host_allowed("https://example.invalid/orders")
+        error = caught.value
+    else:
+        error = (mr.RelayRequired if cause == "config" else mr.RelayError)("private details")
+    relay = MagicMock(side_effect=error)
+    monkeypatch.setattr(adapter, "relay_request", relay)
+    first = svc.update_tracking("111", market, "CJGLS", "1234567890")
+    second = svc.update_tracking("111", market, "CJGLS", "1234567890")
+    assert not first["ok"] and not second["ok"]
+    assert db.rows[0]["status"] == "preparing"
+    assert "private details" not in str(first) and "example.invalid" not in str(first)
+    if cause == "transport":
+        assert first["tracking_unknown"] and relay.call_count == 1
+    else:
+        assert not first.get("tracking_unknown") and "보내지 않았습니다" in first["error"]
+        assert relay.call_count == 2

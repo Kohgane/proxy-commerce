@@ -312,6 +312,7 @@ class OrderSyncService:
 
     def _send_tracking(self, order_id, marketplace, courier, tracking_no, result):
         """주문별 선점 안에서 원장 재조회부터 마켓 승인 후 저장까지 처리한다."""
+        from src.market_relay import RelayHostDenied, RelayRequired
         from .tracking_claim import TrackingUnconfirmed
 
         adapter = self.adapters.get(marketplace)
@@ -369,6 +370,8 @@ class OrderSyncService:
                     raise TrackingUnconfirmed()
                 if not ok:
                     result["error"] = detail.get("error") or "마켓에서 운송장 등록을 확인하지 못했습니다."
+            except (RelayRequired, RelayHostDenied):
+                result["error"] = "릴레이 설정 오류로 송장을 보내지 않았습니다. 연결 주소와 허용 호스트 설정을 확인하세요."
             except TrackingUnconfirmed:
                 result["tracking_unknown"] = True
                 result["error"] = "송장 등록 결과 확인 필요 · 재전송하지 말고 판매자센터에서 송장번호를 확인한 뒤 주문을 동기화하세요."
