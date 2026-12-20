@@ -101,6 +101,9 @@ def test_unknown_bulk_stays_blocked_and_does_not_leak_confirmation(env, monkeypa
         assert "확인 필요" in V.push_upload_text(d)[0]
         assert "registration_checks" not in json.dumps(d)
     assert fake.calls == [[market]]
+    d["results"].append({"state": "failed", "lines": [{"unknown": False}]})
+    title, detail = V.push_upload_text(dict(d, total=2, failed=2))
+    assert "1개 확인 필요" in title and "1개 실패" in detail
 
 
 def test_bulk_success_is_recorded_like_a_single_registration(env):

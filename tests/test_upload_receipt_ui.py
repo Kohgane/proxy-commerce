@@ -54,6 +54,35 @@ assert.equal(sentPriceLine({},'coupang'), '');
     subprocess.run(["node", "-"], input=(esc + js + harness).encode(), check=True)
 
 
+def test_transport_loss_is_unknown_without_retry():
+    if not shutil.which("node"):
+        pytest.skip("Node.js 필요")
+    shared = Path("src/seller_console/static/seller.js").read_text(encoding="utf8")
+    js = shared[shared.index("window.kgpUploadJob = async function"):].split("\n};", 1)[0] + "\n};"
+    harness = """
+const assert = require('node:assert/strict');
+const setTimeout = cb => cb();
+(async () => {
+  for (const mode of ['network','poll','timeout','interrupted','blocked']) {
+    let calls = 0;
+    global.fetch = async () => {
+      calls++;
+      if (mode === 'network') throw Error();
+      if (mode === 'blocked') return {status:409,json:async()=>({ok:false,needs_dup_confirm:true})};
+      if (calls === 1) return {status:202,json:async()=>({job_id:'j',poll:'/j'})};
+      if (mode === 'poll') throw Error();
+      return {json:async()=>({state:'interrupted'})};
+    };
+    const out = await window.kgpUploadJob({},mode === 'timeout' ? {maxMs:-1} : {});
+    if (mode === 'blocked') assert.ok(out.needs_dup_confirm);
+    else assert.equal(out.error_code,'registration_unknown');
+    assert.equal(calls,mode === 'poll' ? 21 : mode === 'interrupted' ? 2 : 1);
+  }
+})().catch(e=>{console.error(e);process.exitCode=1;});
+"""
+    subprocess.run(["node", "-"], input=("const window = {};"+js+harness).encode(), check=True)
+
+
 def test_mobile_unknown_is_not_offered_for_resume():
     if not shutil.which("node"):
         pytest.skip("Node.js 필요")
@@ -67,7 +96,7 @@ const checkBtn = {}, heldBtn = {}, goBtn = {}, doneEl = {querySelector(){return 
 let remaining;
 const post = async (_, body) => {remaining = body.markets; return {};};
 const r = {market:pvOrder[0],error_code:'registration_unknown',success:false};
-const window = {kgpUploadJob: async () => ({ok:true,result:{results:[r]}})};
+const window = {kgpUploadJob: async () => ({ok:false,error_code:'registration_unknown'})};
 sendSeq(pvOrder, false, false);
 setImmediate(() => {
   assert.deepEqual(remaining, []);

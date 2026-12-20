@@ -3455,11 +3455,18 @@ def push_upload_text(body: dict) -> tuple:
     if body.get("bulk") and body.get("total"):                    # 여러 개 등록 — 상품마다 울리지 않고 끝에 한 번
         n, done = int(body["total"]), int(body.get("succeeded") or 0)
         partial = int(body.get("partial") or 0)
+        counts = [("partial", "일부 등록"), ("failed", "실패"), ("waiting", "대기"), ("skipped", "건너뜀")]
         if body.get("unknown"):
-            return (f"상품 {n}개 중 {done}개 완료 · {body['unknown']}개 확인 필요",
-                    "다시 등록하기 전에 판매자센터에서 해당 상품을 확인해 주세요")
+            # unknown은 기존 failed 또는 partial에 포함되므로 중복 집계하지 않는다.
+            detail = []
+            for state, label in counts:
+                count = sum(r.get("state") == state and not any(line.get("unknown") for line in r.get("lines", []))
+                            for r in body.get("results", []))
+                if count:
+                    detail.append(f"{count}개 {label}")
+            detail.append("다시 등록하기 전에 판매자센터에서 확인해 주세요")
+            return f"상품 {n}개 중 {done}개 완료 · {body['unknown']}개 확인 필요", " · ".join(detail)
         if partial or body.get("waiting") or body.get("skipped"):
-            counts = [("partial", "일부 등록"), ("failed", "실패"), ("waiting", "대기"), ("skipped", "건너뜀")]
             detail = [f"{int(body[k])}개 {label}" for k, label in counts if body.get(k)]
             return f"상품 {n}개 중 {done}개 완료, " + ", ".join(detail), "눌러서 상품별 결과 보기"
         if done == n:

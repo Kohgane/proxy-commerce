@@ -1419,7 +1419,7 @@
         }
         if (!d.ok) {
           var bad = (d.unreachable || []).map(function (u) { return '<li>' + esc(u.label || u.url) + ' — ' + esc(u.reason || u.status) + '</li>'; }).join('');
-          rs.push({market: m, market_label: mkLabel(m), success: false, message: (d.error || '등록하지 못했어요') + (d.message ? ' — ' + d.message : '')});
+          rs.push({market: m, market_label: mkLabel(m), success: false, error_code: d.error_code, message: (d.error || '등록하지 못했어요') + (d.message ? ' — ' + d.message : '')});
           if (bad) rs[rs.length - 1].details = (d.unreachable || []).map(function (u) { return (u.label || u.url) + ' — ' + (u.reason || u.status); });
           rows(); return step();
         }
