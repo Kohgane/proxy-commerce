@@ -17,6 +17,9 @@ def single(oid):
 
 @pytest.fixture
 def pair(monkeypatch):
+    from src.db import image_translate_queue_pg as state
+    monkeypatch.setattr(state, "_enabled", lambda: False)
+    monkeypatch.setattr(state, "_MEM_STATE", {})
     monkeypatch.delenv("ADAPTER_DRY_RUN", raising=False)
     storage = sheets_adapter._InMemoryOrders()
     monkeypatch.setattr(sheets_adapter, "_order_backend", lambda: storage)
@@ -235,3 +238,79 @@ def test_store_cancel_removes_existing_sales(pair, monkeypatch, market, status):
     assert row["tracking_no"] == "existing"
     summary = net_profit_summary([o.to_dict() for o in svc.list_orders()])
     assert summary["excluded_count"] == 1 and summary["order_sales_krw"] == 0
+
+
+def test_concurrent_tracking_is_serialized_through_local_save(pair, monkeypatch):
+    from concurrent.futures import ThreadPoolExecutor
+    from threading import Event
+
+    svc, storage, _, a, b = pair
+    svc.sync_one("smartstore")
+    entered, release = Event(), Event()
+    save = svc.sheets.update_tracking
+
+    def slow_save(order_id, *args, **kwargs):
+        if order_id == "one":
+            entered.set()
+            assert release.wait(5)
+        return save(order_id, *args, **kwargs)
+
+    monkeypatch.setattr(svc.sheets, "update_tracking", slow_save)
+    a.update_tracking.return_value = True
+    with ThreadPoolExecutor(max_workers=1) as pool:
+        first = pool.submit(svc.update_tracking, "one", "smartstore", "CJGLS", "123")
+        try:
+            assert entered.wait(5)
+            other = OrderSyncService(viewer=None)
+            blocked = other.update_tracking("one", "smartstore", "CJGLS", "456")
+            assert not blocked["ok"] and "처리 중" in blocked["error"]
+            assert other.update_tracking("two", "smartstore", "CJGLS", "789")["ok"]
+        finally:
+            release.set()
+        assert first.result()["local_ok"]
+    assert not svc.update_tracking("one", "smartstore", "CJGLS", "456")["ok"]
+    a.update_tracking.assert_called_once()
+    b.update_tracking.assert_called_once()
+
+
+def test_tracking_claim_storage_failure_blocks_send(pair, monkeypatch):
+    from src.seller_console.orders import tracking_claim
+
+    svc, _, _, a, _ = pair
+    svc.sync_one("smartstore")
+    monkeypatch.setattr(tracking_claim, "state_update", MagicMock(side_effect=RuntimeError()))
+    result = svc.update_tracking("one", "smartstore", "CJGLS", "123")
+    assert not result["ok"] and "보내지 않았습니다" in result["error"]
+    a.update_tracking.assert_not_called()
+
+
+def test_expired_tracking_claim_cannot_release_successor(monkeypatch):
+    from contextlib import ExitStack
+    from src.seller_console.orders import tracking_claim as tc
+
+    clock = MagicMock()
+    monkeypatch.setattr(tc, "time", clock)
+    clock.time.return_value = 100
+    with ExitStack() as successor:
+        with tc.claim_tracking("smartstore", "slow") as blocked:
+            assert not blocked
+            clock.time.return_value += tc._LEASE_SECONDS + 1
+            assert not successor.enter_context(tc.claim_tracking("smartstore", "slow"))
+        with tc.claim_tracking("smartstore", "slow") as blocked:
+            assert blocked
+        with tc.claim_tracking("coupang", "slow") as blocked:
+            assert not blocked
+    with tc.claim_tracking("smartstore", "slow") as blocked:
+        assert not blocked
+
+
+def test_market_approval_with_failed_local_save_blocks_immediate_retry(pair, monkeypatch):
+    svc, _, _, a, _ = pair
+    svc.sync_one("smartstore")
+    a.update_tracking.return_value = True
+    monkeypatch.setattr(svc.sheets, "update_tracking", MagicMock(return_value=False))
+    result = svc.update_tracking("one", "smartstore", "CJGLS", "123")
+    assert result["ok"] and not result["local_ok"]
+    retry = svc.update_tracking("one", "smartstore", "CJGLS", "123")
+    assert not retry["ok"] and "동기화" in retry["error"]
+    a.update_tracking.assert_called_once()

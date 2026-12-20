@@ -304,6 +304,14 @@ class OrderSyncService:
             logger.warning("[운송장] %s 전송 보류 — %s", marketplace, hold)
             return {**result, "error": hold}
 
+        from .tracking_claim import claim_tracking
+        with claim_tracking(marketplace, order_id, result=result) as blocked:
+            if blocked:
+                return {**result, "error": blocked}
+            return self._send_tracking(order_id, marketplace, courier, tracking_no, result)
+
+    def _send_tracking(self, order_id, marketplace, courier, tracking_no, result):
+        """주문별 선점 안에서 원장 재조회부터 마켓 승인 후 저장까지 처리한다."""
         adapter = self.adapters.get(marketplace)
         row = None
         if marketplace in ("coupang", "smartstore"):
