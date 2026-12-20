@@ -1176,7 +1176,7 @@ function setupPendingScan(button) {
       meta.className = row.review ? "text-danger fw-semibold" : "text-muted";
       meta.textContent = `${row.date} · ${row.store} · ${row.id} · ${row.status}${row.stale ? " · 이전 조회 결과" : ""}`;
       const age = document.createElement("span");
-      age.className = "badge rounded-pill me-2 " + (row.age >= 7 ? "bg-warning text-dark" : "bg-secondary");
+      age.className = "badge rounded-pill me-2 bg-secondary";
       age.textContent = row.age ? `주문 후 ${row.age}일` : "당일 주문";
       item.append(age, title, meta);
       fragment.append(item);
@@ -1189,7 +1189,7 @@ function setupPendingScan(button) {
   function render(message) {
     rows = [...results.values()].flat().sort((a, b) => a.date.localeCompare(b.date));
     const review = rows.filter(row => row.review).length;
-    const prefix = message || (gaps.size ? "조회 미완료" : `${anchor} 기준`);
+    const prefix = [anchor && `${anchor} 기준`, message || (gaps.size && "조회 미완료")].filter(Boolean).join(" · ");
     const stale = rows.filter(row => row.stale).length;
     progress.textContent = `${prefix} · 목록 ${rows.length}건 · 확인 필요 ${review}건`
       + (stale ? ` · 이전 결과 ${stale}건 포함` : "");

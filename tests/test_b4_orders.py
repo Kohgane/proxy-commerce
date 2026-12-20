@@ -359,6 +359,8 @@ def test_pending_age_filters_use_server_dates_and_keep_retry_state(console, page
     page.click("#pendingPanel summary")
     page.click("#pendingScan")
     page.wait_for_selector("#pendingRetry")
+    assert "2024-03-10 기준" in page.inner_text("#pendingProgress")
+    assert page.locator("#pendingRows .bg-warning").count() == 0
     assert "당일 주문" in page.inner_text("#pendingRows")
     assert "주문 후 111일" in page.inner_text("#pendingRows")
     assert "지연" not in page.inner_text("#pendingRows")
