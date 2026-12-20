@@ -453,8 +453,9 @@ def test_recheck_ready_filter_respects_leases_and_identity(console, tracking_sta
         ("smartstore", "02", {}),
         ("smartstore", "03", {"until": 1000.1}),
     ]:
+        account = "private-" + accounts.LABELS[market][int(oid) % 2]
         tc.state_update(tc._key(market, oid), lambda cur: {
-            "token": "secret-token", "state": "unknown", "account": "private-tag", "until": 1000, **extra})
+            "token": "secret-token", "state": "unknown", "account": account, "until": 1000, **extra})
     path = "/seller/orders?tracking_hold=ready"
     for url in ("/seller/orders?tracking_hold=1", "/seller/m?tab=orders"):
         html = client.get(url).text
@@ -468,6 +469,24 @@ def test_recheck_ready_filter_respects_leases_and_identity(console, tracking_sta
     assert "바로 재조회할 송장이 없습니다" in client.get(path + "&marketplace=coupang").text
     clock.time.return_value = 1001
     assert "전체 3건" in client.get(path).text
+
+
+@pytest.mark.parametrize("case", ["owner", "missing", "changed"])
+def test_recheck_account_must_match(console, tracking_state, monkeypatch, case):
+    client, db = console
+    tc = tracking_state
+    if case == "owner":
+        db.rows[2]["user_id"] = "seller"
+    elif case == "missing":
+        monkeypatch.setattr(accounts, "linked", lambda m: [("셰고가", "private-셰고가", None)])
+    account = "private-고코스모스" if case == "changed" else "private-셰고가"
+    tc.state_update(tc._key("smartstore", "02"), lambda cur: {
+        "token": "token", "state": "unknown", "account": account, "until": 1})
+    for url in ("/seller/orders?tracking_hold=1", "/seller/m?tab=orders"):
+        html = client.get(url).text
+        assert "주문 소유자와 마켓 계정 연결" in html and "private-" not in html
+        assert "data-tracking-recheck=" not in html
+    assert "바로 재조회할 송장이 없습니다" in client.get("/seller/orders?tracking_hold=ready").text
 
 
 def test_tracking_filter_before_paging_and_export(console, tracking_state, monkeypatch):

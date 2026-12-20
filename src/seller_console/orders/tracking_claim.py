@@ -44,7 +44,7 @@ def _refresh_hint(until):
     return f" {when:%m/%d %H:%M:%S} KST 이후 목록을 새로고침하세요."
 
 
-def tracking_holds(orders, *, recheck=None, strict=False):
+def tracking_holds(orders, *, recheck=None, strict=False, owners=None):
     """권한 확인이 끝난 주문만 한 번에 조회하고 화면에는 안내 문구만 넘긴다."""
     targets = {_key(market, oid): (market, oid) for market, oid in orders
                if market in ("coupang", "smartstore", "shopify") and oid}
@@ -62,6 +62,9 @@ def tracking_holds(orders, *, recheck=None, strict=False):
                     continue
                 if not row.get("token") or not row.get("account") or (order[0] == "coupang" and not row.get("box")):
                     holds[order] = "전송 기록이 부족합니다. 판매자센터에서 송장을 확인하고 주문을 동기화하세요."
+                    continue
+                if owners is not None and owners.get(order) != row["account"]:
+                    holds[order] = "주문 소유자와 마켓 계정 연결을 확인하세요. 송장 전송 보류를 유지합니다."
                     continue
                 if recheck is not None:
                     recheck.add(order)
@@ -81,12 +84,17 @@ def tracking_holds(orders, *, recheck=None, strict=False):
         return {order: "송장 상태 조회 불가 · 새로고침 후 다시 확인하세요." for order in targets.values()}
 
 
-def mark_tracking_holds(orders):
+def order_tracking_snapshot(orders, *, strict=False):
+    owners = {}
+    for order in orders:
+        if order.status not in ("paid", "preparing") or order.tracking_no:
+            continue
+        pair = (order.marketplace, order.order_id)
+        raw = getattr(order, "raw", None) or {}
+        owners[pair] = raw.get("_recheck_account") if pair not in owners and isinstance(raw, dict) else None
     recheck = set()
-    holds = tracking_holds(((o.get("marketplace"), o.get("order_id")) for o in orders
-                           if not o.get("tracking_no") and not o.get("sync_hold")
-                           and o.get("status") in ("paid", "preparing")), recheck=recheck)
-    apply_tracking_holds(orders, holds, recheck)
+    holds = tracking_holds(owners, recheck=recheck, strict=strict, owners=owners)
+    return holds, recheck
 
 
 def apply_tracking_holds(orders, holds, recheck):

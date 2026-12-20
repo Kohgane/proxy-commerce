@@ -275,6 +275,9 @@ class OrderSheetsAdapter:
                     if market not in stores:
                         stores[market] = store_labels(market)
                     order.raw["store_name"] = stores[market].get(key, "")
+                    # 재조회에 필요한 모든 가게가 구분될 때만 서버 내부 대조용 키를 남긴다.
+                    if order.raw["store_name"] and sorted(stores[market].values()) == sorted(LABELS[market]):
+                        order.raw["_recheck_account"] = key
             if not filters.get("store") or filters["store"] == order.raw.get("store_name"):
                 orders.append(order)
 

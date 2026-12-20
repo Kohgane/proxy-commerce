@@ -9576,11 +9576,10 @@ def _order_selection(svc, filters):
         return _filtered_orders(svc, filters), None
     if not getattr(svc, "can_sync", False):
         raise PermissionError
-    from .orders.tracking_claim import tracking_holds
+    from .orders.tracking_claim import order_tracking_snapshot
     rows = _filtered_orders(svc, {k: v for k, v in filters.items() if k != "tracking_hold"})
     eligible = [o for o in rows if o.status in ("paid", "preparing") and not o.tracking_no]
-    recheck = set()
-    holds = tracking_holds(((o.marketplace, o.order_id) for o in eligible), recheck=recheck, strict=True)
+    holds, recheck = order_tracking_snapshot(eligible, strict=True)
     selected = recheck if filters["tracking_hold"] == "ready" else holds
     return [o for o in eligible if (o.marketplace, o.order_id) in selected], (holds, recheck)
 
@@ -9634,11 +9633,8 @@ def orders():
     from .orders.courier_catalog import get_courier_catalog
     order_dicts = [o.to_dict() for o in order_list]
     if can_sync:
-        from .orders.tracking_claim import apply_tracking_holds, mark_tracking_holds
-        if snapshot is None:
-            mark_tracking_holds(order_dicts)
-        else:
-            apply_tracking_holds(order_dicts, *snapshot)
+        from .orders.tracking_claim import apply_tracking_holds, order_tracking_snapshot
+        apply_tracking_holds(order_dicts, *(snapshot or order_tracking_snapshot(order_list)))
     from .net_profit import _default_find
     find = _default_find() if order_dicts else None
     for _od, obj in zip(order_dicts, order_list):                       # v56 STEP2: 주문마다 소싱처 링크·복사텍스트·소싱완료 부착
@@ -11098,12 +11094,17 @@ def _mobile_orders(kpi: dict) -> tuple:
         for key in kpi:
             kpi[key] = int(k.get(key, 0) or 0)
         # 템플릿은 dict(.get)로 읽는다 — UnifiedOrder 그대로 넘기면 주문이 1건만 있어도 500이었다(Z7에서 발견).
-        for o in (svc.list_orders(limit=10) or [])[:10]:
+        recent_orders = (svc.list_orders(limit=10) or [])[:10]
+        for o in recent_orders:
             d = o.to_dict()
             d["store_name"] = (o.raw or {}).get("store_name") if can_sync and isinstance(getattr(o, "raw", None), dict) else ""
             d["product_name"] = next((it.get("title") for it in d.get("items") or [] if it.get("title")), "")
             orders.append(d)
+        if can_sync:
+            from .orders.tracking_claim import apply_tracking_holds, order_tracking_snapshot
+            apply_tracking_holds(orders, *order_tracking_snapshot(recent_orders))
     except Exception as exc:
+        orders = []
         logger.debug("모바일 주문 조회 실패: %s", exc)
     return kpi, orders, can_sync
 
@@ -11130,9 +11131,6 @@ def mobile_home():
     if pane == "orders":
         with _pb("m_orders"):
             kpi, orders, can_sync = _mobile_orders(kpi)
-            if can_sync:
-                from .orders.tracking_claim import mark_tracking_holds
-                mark_tracking_holds(orders)
     context = {}
     if pane == "orders":
         from .orders.courier_catalog import get_courier_catalog
