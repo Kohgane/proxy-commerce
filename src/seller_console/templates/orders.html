@@ -153,10 +153,11 @@
           <input type="text" id="ordersSearch" name="search" class="form-control form-control-sm" placeholder="주문번호·상품·구매자·운송장" value="{{ filters.get('search', '') }}">
         </div>
         {% if can_sync %}
-        <label class="d-inline-flex gap-2 align-items-center text-nowrap small">
-          <input class="form-check-input m-0" type="checkbox" name="tracking_hold" value="1" {% if filters.get('tracking_hold') %}checked{% endif %}>
-          송장 전송 보류만
-        </label>
+        <select class="form-select form-select-sm w-auto" name="tracking_hold" aria-label="송장 전송 상태">
+          <option value="">송장 상태 전체</option>
+          <option value="1" {% if filters.get('tracking_hold') == '1' %}selected{% endif %}>송장 전송 보류만</option>
+          <option value="ready" {% if filters.get('tracking_hold') == 'ready' %}selected{% endif %}>지금 재조회 가능</option>
+        </select>
         {% endif %}
         <select class="form-select form-select-sm w-auto" name="limit" aria-label="한 쪽에 표시할 주문 수">
           {% for size in [50,100,200] %}<option value="{{ size }}" {% if limit == size %}selected{% endif %}>{{ size }}건씩</option>{% endfor %}
@@ -169,8 +170,13 @@
 <!-- 주문 목록 — 일괄 액션은 카드 푸터(6-c 문법) -->
   <section class="op-card pc-action-table">
     <div class="op-card-head flex-wrap">
-      <strong class="text-nowrap">{{ '송장 전송 보류' if filters.get('tracking_hold') else '주문 목록' }}</strong>
+      <strong class="text-nowrap">{{ {'1': '송장 전송 보류', 'ready': '지금 재조회 가능한 송장'}.get(filters.get('tracking_hold'), '주문 목록') }}</strong>
       {% if filters.get('tracking_hold') %}
+      {% if filters.tracking_hold == 'ready' %}
+      <a class="small" href="{{ url_for('seller_console.orders', limit=limit, tracking_hold='1', **other_filters) }}">보류 전체 보기</a>
+      {% else %}
+      <a class="small" href="{{ url_for('seller_console.orders', limit=limit, tracking_hold='ready', **other_filters) }}">지금 재조회 가능</a>
+      {% endif %}
       <a class="small" href="{{ url_for('seller_console.orders', limit=limit, **other_filters) }}">보류 필터 해제</a>
       {% endif %}
       {% if total %}<span class="small">전체 {{ total }}건 중 {{ offset + 1 }}–{{ offset + orders|length }}건</span>{% endif %}
@@ -300,7 +306,9 @@
     {% else %}
     <div class="console-empty-state">
       <div class="console-empty-icon"><i class="bi bi-receipt-cutoff"></i></div>
-      {% if filters.get('tracking_hold') %}
+      {% if filters.get('tracking_hold') == 'ready' %}
+      <div class="fw-semibold mb-1">현재 조건에서 바로 재조회할 송장이 없습니다.</div>
+      {% elif filters.get('tracking_hold') %}
       <div class="fw-semibold mb-1">현재 조건에서 송장 전송이 보류된 주문이 없습니다.</div>
       {% else %}
       <div class="fw-semibold mb-1">{% if filters %}조건에 맞는 주문이 없습니다. <a href="/seller/orders">필터 초기화</a>{% else %}아직 주문이 없습니다.{% endif %}</div>

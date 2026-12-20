@@ -414,7 +414,8 @@ def test_tracking_hold_visible_after_reload_and_bulk_preview(console, tracking_s
     monkeypatch.setattr(tc, "time", clock)
     read = MagicMock(wraps=tc._fetch_many_text)
     monkeypatch.setattr(tc, "_fetch_many_text", read)
-    with tc.claim_tracking("smartstore", "02", result={"tracking_unknown": True}) as blocked:
+    with tc.claim_tracking("smartstore", "02", identity={"account": "private-셰고가"},
+                           result={"tracking_unknown": True}) as blocked:
         assert not blocked
         desktop = client.get("/seller/orders").text
         assert "송장 처리 중" in desktop
@@ -438,6 +439,35 @@ def test_tracking_hold_visible_after_reload_and_bulk_preview(console, tracking_s
         html = client.get(url).text
         assert "/seller/orders/smartstore/02/tracking/recheck" in html
         assert 'data-endpoint="/seller/orders/smartstore/02/tracking"' not in html
+
+
+def test_recheck_ready_filter_respects_leases_and_identity(console, tracking_state, monkeypatch):
+    client, _ = console
+    tc = tracking_state
+    clock = MagicMock()
+    clock.time.return_value = 1000
+    monkeypatch.setattr(tc, "time", clock)
+    for market, oid, extra in [
+        ("coupang", "00", {}),  # 전송 상자 기록 없음
+        ("coupang", "01", {"box": "box", "checking_until": 1001}),
+        ("smartstore", "02", {}),
+        ("smartstore", "03", {"until": 1000.1}),
+    ]:
+        tc.state_update(tc._key(market, oid), lambda cur: {
+            "token": "secret-token", "state": "unknown", "account": "private-tag", "until": 1000, **extra})
+    path = "/seller/orders?tracking_hold=ready"
+    for url in ("/seller/orders?tracking_hold=1", "/seller/m?tab=orders"):
+        html = client.get(url).text
+        assert "마켓 재조회 중" in html and "전송 기록이 부족" in html
+        assert "01/01 09:16:41 KST" in html and "secret-token" not in html
+        assert html.count("data-tracking-recheck=") == 1
+    html = client.get(path).text
+    assert "전체 1건" in html and 'data-order-id="02"' in html and "보류 전체 보기" in html
+    csv = client.get("/seller/orders/export.csv?tracking_hold=ready")
+    assert len(csv.text.splitlines()) == 2 and "02" in csv.text.splitlines()[1]
+    assert "바로 재조회할 송장이 없습니다" in client.get(path + "&marketplace=coupang").text
+    clock.time.return_value = 1001
+    assert "전체 3건" in client.get(path).text
 
 
 def test_tracking_filter_before_paging_and_export(console, tracking_state, monkeypatch):
@@ -473,7 +503,7 @@ def test_tracking_filter_navigation(console, tracking_state, page):
         with tracking_state.claim_tracking("smartstore", oid, result={"tracking_unknown": True}):
             pass
     load_orders(page, client.get("/seller/orders?tracking_hold=1&marketplace=smartstore&limit=50").text)
-    assert page.locator('input[name="tracking_hold"]').is_checked()
+    assert page.locator('select[name="tracking_hold"]').input_value() == "1"
     next_url = page.get_by_role("link", name="다음", exact=True).get_attribute("href")
     assert parse_qs(urlsplit(next_url).query) == dict(
         limit=["50"], offset=["50"], tracking_hold=["1"], marketplace=["smartstore"])
@@ -629,7 +659,8 @@ def test_recheck_requires_one_fresh_matching_order(console, tracking_state, monk
 def test_recheck_button_never_sends_tracking(console, tracking_state, page, mobile):
     client, _ = console
     tc = tracking_state
-    with tc.claim_tracking("smartstore", "02", result={"tracking_unknown": True}):
+    with tc.claim_tracking("smartstore", "02", identity={"account": "private-셰고가"},
+                           result={"tracking_unknown": True}):
         pass
     tc.state_update(tc._key("smartstore", "02"), lambda cur: {**cur, "until": 1})
     if mobile:

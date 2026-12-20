@@ -9549,8 +9549,9 @@ def _order_labels(can_sync):
 
 
 def _order_filters():
+    hold = request.args.get("tracking_hold")
     return {key: value for key, value in {
-        "tracking_hold": "1" if request.args.get("tracking_hold") == "1" else None,
+        "tracking_hold": hold if hold in ("1", "ready") else None,
         "marketplace": request.args.getlist("marketplace"),
         "store": request.args.get("store"),
         "status": request.args.get("status"),
@@ -9580,7 +9581,8 @@ def _order_selection(svc, filters):
     eligible = [o for o in rows if o.status in ("paid", "preparing") and not o.tracking_no]
     recheck = set()
     holds = tracking_holds(((o.marketplace, o.order_id) for o in eligible), recheck=recheck, strict=True)
-    return [o for o in eligible if (o.marketplace, o.order_id) in holds], (holds, recheck)
+    selected = recheck if filters["tracking_hold"] == "ready" else holds
+    return [o for o in eligible if (o.marketplace, o.order_id) in selected], (holds, recheck)
 
 
 @bp.get("/orders")

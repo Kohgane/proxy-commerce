@@ -1,5 +1,7 @@
 """한 주문의 단건·일괄 송장이 동시에 마켓으로 나가지 않게 한다."""
 from contextlib import contextmanager
+from datetime import datetime, timedelta, timezone
+import math
 import hashlib
 import json
 import logging
@@ -37,6 +39,11 @@ class TrackingLookupError(Exception):
     """보류 목록을 정확히 만들 수 없음."""
 
 
+def _refresh_hint(until):
+    when = datetime.fromtimestamp(math.ceil(until), timezone(timedelta(hours=9)))
+    return f" {when:%m/%d %H:%M:%S} KST 이후 목록을 새로고침하세요."
+
+
 def tracking_holds(orders, *, recheck=None, strict=False):
     """권한 확인이 끝난 주문만 한 번에 조회하고 화면에는 안내 문구만 넘긴다."""
     targets = {_key(market, oid): (market, oid) for market, oid in orders
@@ -50,12 +57,20 @@ def tracking_holds(orders, *, recheck=None, strict=False):
         for key, order in targets.items():
             row = json.loads(records[key])
             if requires_check(order[0], row) and row["until"] <= now:
+                if row.get("checking_until", 0) > now:
+                    holds[order] = "마켓 재조회 중입니다." + _refresh_hint(row["checking_until"])
+                    continue
+                if not row.get("token") or not row.get("account") or (order[0] == "coupang" and not row.get("box")):
+                    holds[order] = "전송 기록이 부족합니다. 판매자센터에서 송장을 확인하고 주문을 동기화하세요."
+                    continue
                 if recheck is not None:
                     recheck.add(order)
                 holds[order] = ("마켓 등록 완료 · 다시 보내지 말고 주문을 동기화하세요." if row["state"] == "approved"
                                 else "송장 확인 필요 · 마켓에서 등록 여부를 다시 조회하세요.")
             elif row.get("until", 0) > now:
                 holds[order] = _MESSAGES.get(row.get("state"), _MESSAGES["sending"])
+                if requires_check(order[0], row):
+                    holds[order] += _refresh_hint(row["until"])
         return holds
     except Exception:
         logger.warning("송장 전송 상태 조회 실패")
