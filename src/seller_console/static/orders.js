@@ -1135,6 +1135,17 @@ function setupPendingScan(button) {
   const search = document.getElementById("pendingSearch");
   const reviewOnly = document.getElementById("pendingReview");
   const count = document.getElementById("pendingCount");
+  const ageButtons = document.querySelectorAll("#pendingAge [data-days]");
+  const clear = document.getElementById("pendingClear");
+  let minDays = 0;
+
+  // Both dates are KST calendar labels. Compare at UTC midnight to avoid device timezone and DST.
+  function dayNumber(value) {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) throw Error();
+    const ms = Date.parse(value + "T00:00:00Z");
+    if (!Number.isFinite(ms) || new Date(ms).toISOString().slice(0, 10) !== value) throw Error();
+    return ms / 86400000;
+  }
   const periods = [0, 1, 2, 3];
   const results = new Map();
   const gaps = new Map();
@@ -1143,8 +1154,18 @@ function setupPendingScan(button) {
 
   function renderRows() {
     const query = search.value.trim().toLowerCase();
-    const filtered = rows.filter(row => (!reviewOnly.checked || row.review) &&
+    const matches = rows.filter(row => (!reviewOnly.checked || row.review) &&
       [row.id, row.title, row.store].some(value => value.toLowerCase().includes(query)));
+    for (const option of ageButtons) {
+      const days = Number(option.dataset.days);
+      const active = days === minDays;
+      option.setAttribute("aria-pressed", String(active));
+      option.classList.toggle("btn-primary", active);
+      option.classList.toggle("btn-outline-secondary", !active);
+      option.querySelector("span").textContent = matches.filter(row => row.age >= days).length + "건";
+    }
+    clear.hidden = !query && !reviewOnly.checked && !minDays;
+    const filtered = matches.filter(row => row.age >= minDays);
     const fragment = document.createDocumentFragment();
     for (const row of filtered) {
       const item = document.createElement("li");
@@ -1154,7 +1175,10 @@ function setupPendingScan(button) {
       const meta = document.createElement("div");
       meta.className = row.review ? "text-danger fw-semibold" : "text-muted";
       meta.textContent = `${row.date} · ${row.store} · ${row.id} · ${row.status}${row.stale ? " · 이전 조회 결과" : ""}`;
-      item.append(title, meta);
+      const age = document.createElement("span");
+      age.className = "badge rounded-pill me-2 bg-secondary";
+      age.textContent = row.age ? `주문 후 ${row.age}일` : "당일 주문";
+      item.append(age, title, meta);
       fragment.append(item);
     }
     list.replaceChildren(fragment);
@@ -1165,7 +1189,7 @@ function setupPendingScan(button) {
   function render(message) {
     rows = [...results.values()].flat().sort((a, b) => a.date.localeCompare(b.date));
     const review = rows.filter(row => row.review).length;
-    const prefix = message || (gaps.size ? "조회 미완료" : `${anchor} 기준`);
+    const prefix = [anchor && `${anchor} 기준`, message || (gaps.size && "조회 미완료")].filter(Boolean).join(" · ");
     const stale = rows.filter(row => row.stale).length;
     progress.textContent = `${prefix} · 목록 ${rows.length}건 · 확인 필요 ${review}건`
       + (stale ? ` · 이전 결과 ${stale}건 포함` : "");
@@ -1188,10 +1212,13 @@ function setupPendingScan(button) {
         || new Set([...Object.keys(stores), ...failed]).size !== 2
         || failed.some(hasStore)
         || unchecked.some(name => !hasStore(name))) throw Error();
+    const asOf = dayNumber(data.anchor);
     const batch = Object.entries(stores).flatMap(([store, orders]) =>
       orders.map(order => {
         if (![order.id, order.title, order.date, order.status].every(v => typeof v === "string")) throw Error();
-        return {...order, store};
+        const age = asOf - dayNumber(order.date);
+        if (age < 0 || age >= 112) throw Error();
+        return {...order, store, age};
       }));
     anchor = data.anchor;
     const previous = (results.get(index) || []).filter(row => failed.includes(row.store));
@@ -1207,8 +1234,14 @@ function setupPendingScan(button) {
     results.clear();
     gaps.clear();
     anchor = undefined;
+    resetFilters();
+  }
+
+  function resetFilters() {
+    minDays = 0;
     search.value = "";
     reviewOnly.checked = false;
+    list.scrollTop = 0;
   }
 
   async function run(indices) {
@@ -1263,8 +1296,23 @@ function setupPendingScan(button) {
     run(periods);
   });
   retry.addEventListener("click", () => run([...gaps.keys()]));
-  search.addEventListener("input", renderRows);
-  reviewOnly.addEventListener("change", renderRows);
+  function applyFilters() {
+    list.scrollTop = 0;
+    renderRows();
+  }
+  for (const option of ageButtons) {
+    option.addEventListener("click", () => {
+      minDays = Number(option.dataset.days);
+      applyFilters();
+    });
+  }
+  clear.addEventListener("click", () => {
+    resetFilters();
+    renderRows();
+    search.focus();
+  });
+  search.addEventListener("input", applyFilters);
+  reviewOnly.addEventListener("change", applyFilters);
 }
 
 const pendingScanButton = document.getElementById("pendingScan");

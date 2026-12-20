@@ -331,3 +331,59 @@ def test_pending_scan_protects_results_from_auto_reload(console, page):
     page.click("#pendingPanel summary")
     page.evaluate("window.pollOrders()")
     assert page.evaluate("window.reloads") == 2
+
+
+def test_pending_age_filters_use_server_dates_and_keep_retry_state(console, page):
+    client, _ = console
+    page.set_viewport_size({"width": 375, "height": 812})
+    load_orders(page, client.get("/seller/orders").get_data(as_text=True))
+    page.evaluate("""() => {
+        window.calls = 0;
+        window.fetch = async (_, init) => {
+            const index = JSON.parse(init.body).index;
+            window.calls++;
+            if (index === 1 && window.calls === 2) throw Error("timeout");
+            const dates = [
+                ["2024-03-10", "2024-03-04", "2024-03-03", "2024-02-26", "2024-02-25"],
+                ["2024-02-10", "2024-02-09"], [], ["2023-11-20"]
+            ][index];
+            return {ok:true, json:async()=>({
+                anchor:"2024-03-10",first:"2023-11-20",last:"2024-03-10",ok:true,failed:[],
+                stores:{"고가네":dates.map(date=>({
+                    id:date.replace(/-/g,""),title:"예약 발송 지갑",quantity:1,date,
+                    review:date==="2024-02-09",status:"상품준비중"
+                })), "우주대행":[]}
+            })};
+        };
+    }""")
+    page.click("#pendingPanel summary")
+    page.click("#pendingScan")
+    page.wait_for_selector("#pendingRetry")
+    assert "2024-03-10 기준" in page.inner_text("#pendingProgress")
+    assert page.locator("#pendingRows .bg-warning").count() == 0
+    assert "당일 주문" in page.inner_text("#pendingRows")
+    assert "주문 후 111일" in page.inner_text("#pendingRows")
+    assert "지연" not in page.inner_text("#pendingRows")
+    for days, size in [(7, 4), (14, 2), (30, 1)]:
+        button = page.locator(f"#pendingAge [data-days='{days}']")
+        button.click()
+        assert button.get_attribute("aria-pressed") == "true"
+        assert f"{size}건" in button.inner_text()
+        assert page.locator("#pendingRows li").count() == size
+    page.click("#pendingRetry")
+    assert page.locator("#pendingRows li").count() == 2
+    assert "주문 후 30일" in page.inner_text("#pendingRows")
+    page.check("#pendingReview")
+    assert page.locator("#pendingRows li").count() == 1
+    page.fill("#pendingSearch", "우주대행")
+    assert page.locator("#pendingRows li").count() == 0
+    page.click("#pendingClear")
+    assert page.locator("#pendingRows li").count() == 8
+    assert page.locator("#pendingAge [aria-pressed=true]").get_attribute("data-days") == "0"
+    assert page.evaluate("window.calls") == 5
+    assert page.locator("#pendingAge").evaluate("el => el.scrollWidth <= el.clientWidth")
+    assert page.locator("#pendingAge button").evaluate_all(
+        "els => new Set(els.map(el => el.offsetTop)).size") == 2
+    page.set_viewport_size({"width": 1280, "height": 800})
+    assert page.locator("#pendingAge button").evaluate_all(
+        "els => new Set(els.map(el => el.offsetTop)).size") == 1
