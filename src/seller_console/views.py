@@ -9622,6 +9622,28 @@ def _detect_targets():
     return TARGETS
 
 
+@bp.post("/orders/coupang-pending")
+def orders_coupang_pending():
+    """공유 계정의 미발송 주문 조회 전용. 주문 저장·송장 전송 없음."""
+    if not _check_auth():
+        return jsonify(ok=False), 401
+    svc = _get_order_sync_service()
+    if not svc or not getattr(svc, "can_sync", False):
+        return jsonify(ok=False), 403
+    from .orders.pending_scan import scan
+    data = request.get_json(silent=True)
+    if not isinstance(data, dict):
+        return jsonify(ok=False), 400
+    try:
+        response = jsonify(scan(data.get("index"), data.get("anchor")))
+    except ValueError:
+        return jsonify(ok=False), 400
+    except Exception:
+        return jsonify(ok=False), 503
+    response.headers["Cache-Control"] = "no-store"
+    return response
+
+
 @bp.post("/orders/sync")
 def orders_sync():
     """주문 동기화 트리거 (Phase 129).

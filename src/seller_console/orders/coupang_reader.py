@@ -54,14 +54,14 @@ def window(since=None, until=None):
     return start, end, first, last
 
 
-def fetch(request, vendor_id, *, since=None, until=None, max_pages=100, split_ids=None):
+def fetch(request, vendor_id, *, since=None, until=None, max_pages=100, split_ids=None, pending_only=False):
     """request(method,path,params) returns a decoded, HTTP-checked response. No retry."""
     start, end, first, last = window(since, until)
     if type(max_pages) is not int or not 1 <= max_pages <= 100:
         raise ValueError('invalid_page_budget')
     boxes, order_boxes, calls = {}, {}, 0
     path = f'/v2/providers/openapi/apis/api/v5/vendors/{vendor_id}/ordersheets'
-    for status in STATUSES:
+    for status in (('ACCEPT', 'INSTRUCT') if pending_only else STATUSES):
         token, tokens = None, set()
         while True:
             if calls >= max_pages:
@@ -97,6 +97,9 @@ def fetch(request, vendor_id, *, since=None, until=None, max_pages=100, split_id
             if not isinstance(token, str) or len(token) > 500 or token in tokens or not rows:
                 raise ValueError('orders_pagination_incomplete')
             tokens.add(token)
+    if pending_only:
+        # This view counts orders, including split shipments, without updating the order store.
+        return [row for row in boxes.values() if start <= instant(row["orderedAt"]) < end]
     return [row for row in boxes.values() if identifier(row["orderId"]) not in (split_ids or ())
             and start <= instant(row["orderedAt"]) < end]
 

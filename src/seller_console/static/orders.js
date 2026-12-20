@@ -1121,3 +1121,69 @@ function initMobileTracking() {
   });
 }
 initMobileTracking();
+
+
+// Each response covers two stores in a bounded date range. Never submit these rows for dispatch.
+async function scanPendingOrders(button) {
+  if (button.disabled) return;
+  const progress = document.getElementById("pendingProgress");
+  const errors = document.getElementById("pendingErrors");
+  const list = document.getElementById("pendingRows");
+  const rows = [];
+  const gaps = [];
+  let anchor;
+  button.disabled = true;
+  list.replaceChildren();
+  errors.textContent = "";
+  try {
+    for (let index = 0; index < 4; index++) {
+      progress.textContent = `쿠팡 조회 중 · ${index + 1}/4 구간`;
+      try {
+        const response = await fetch("/seller/orders/coupang-pending", {
+          method: "POST", headers: {"Content-Type": "application/json"},
+          body: JSON.stringify({index, anchor})
+        });
+        if ([401, 403].includes(response.status)) {
+          gaps.push("로그인과 주문 조회 권한을 확인하세요.");
+          break;
+        }
+        if (!response.ok) throw new Error();
+        const data = await response.json();
+        if (!data.anchor || !data.first || !data.last || !Array.isArray(data.failed)
+            || !data.stores || (anchor && data.anchor !== anchor)
+            || (!data.ok && !data.failed.length) || Object.keys(data.stores).length + data.failed.length !== 2) throw new Error();
+        anchor = data.anchor;
+        if (data.failed.length) gaps.push(`${data.first} ~ ${data.last} · ${data.failed.join(", ")} 조회 실패`);
+        const batch = Object.entries(data.stores).flatMap(([store, orders]) =>
+          orders.map(order => ({...order, store})));
+        rows.push(...batch);
+      } catch {
+        gaps.push(`최근 ${index * 28 + 1}~${(index + 1) * 28}일 구간 조회 실패`);
+        if (!anchor) {
+          gaps.push("기준일을 확인하지 못해 이후 조회를 중단했습니다.");
+          break;
+        }
+      }
+    }
+    rows.sort((a, b) => a.date.localeCompare(b.date));
+    for (const row of rows) {
+      const item = document.createElement("li");
+      item.className = "border-top mt-2 pt-2 small text-break";
+      const title = document.createElement("strong");
+      title.textContent = row.quantity ? `${row.title} · 총 ${row.quantity}개` : `${row.title} · 쿠팡 윙에서 상자별 확인`;
+      const meta = document.createElement("div");
+      meta.className = row.review ? "text-danger fw-semibold" : "text-muted";
+      meta.textContent = `${row.date} · ${row.store} · ${row.id} · ${row.status}`;
+      item.append(title, meta);
+      list.append(item);
+    }
+    const review = rows.filter(row => row.review).length;
+    const summary = `송장 미입력 ${rows.length}건 · 이 중 확인 필요 ${review}건`;
+    progress.textContent = gaps.length ? `조회 미완료 · 확인된 범위에서 ${summary}`
+      : `${anchor} 기준 · ${summary}`;
+    errors.textContent = gaps.join(" / ");
+  } finally {
+    button.disabled = false;
+  }
+}
+document.getElementById("pendingScan")?.addEventListener("click", event => scanPendingOrders(event.currentTarget));

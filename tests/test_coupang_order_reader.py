@@ -146,3 +146,56 @@ def test_invalid_second_row_prevents_any_store_write(monkeypatch):
     result = service.sync_one('coupang',since=START)
     assert result['status'] == 'fail'
     service.sheets.bulk_upsert.assert_not_called()
+
+
+def test_pending_scan_includes_split_once_and_skips_invoiced(monkeypatch):
+    from src.seller_console.orders import pending_scan
+    source = MagicMock()
+    def read(method, path, params):
+        assert method == "GET"
+        if params["status"] == "INSTRUCT":
+            return {"code": 200, "data": []}
+        assert params["status"] == "ACCEPT"
+        canceled = order(105, 205)
+        canceled["orderItems"][0]["holdCountForCancel"] = 1
+        return {"code": 200, "data": [order(), order(100, 201), order(100, 202),
+                                       dict(order(101, 203), invoiceNumber="123"), order(104, 204), canceled]}
+    def fetch(created_at_from, created_at_to, pending_only):
+        return reader.fetch(read, "A", since=created_at_from, until=created_at_to,
+                            pending_only=pending_only, split_ids=set())
+    source.fetch_orders.side_effect = fetch
+    rows = pending_scan._read(source, START, END)
+    assert [r["id"] for r in rows] == ["100", "104", "105"]
+    assert rows[0]["review"] and "3상자" in rows[0]["status"] and "quantity" not in rows[0]
+    assert rows[1]["quantity"] == 2 and not rows[1]["review"]
+    assert rows[2]["review"] and "취소" in rows[2]["status"]
+
+
+def test_scan_ranges_and_incomplete_accounts(monkeypatch):
+    from src.seller_console.orders import pending_scan as scan
+    from datetime import timedelta
+    good, bad = MagicMock(), MagicMock()
+    good.fetch_orders.return_value = []
+    bad.fetch_orders.side_effect = RuntimeError("private")
+    first, second = scan.LABELS["coupang"]
+    sources = [(first, "a", good), (second, "b", bad)]
+    monkeypatch.setattr(scan, "linked", lambda _: sources)
+    anchor = None
+    for index in range(4):
+        result = scan.scan(index, anchor)
+        anchor = result["anchor"]
+        assert not result["ok"] and result["failed"] == [second]
+        assert result["stores"] == {first: []} and "private" not in str(result)
+    windows = [c.kwargs for c in good.fetch_orders.call_args_list]
+    assert all(w["pending_only"] for w in windows)
+    for newer, older in zip(windows, windows[1:]):
+        assert newer["created_at_from"] == older["created_at_to"]
+    assert (windows[0]["created_at_from"] - windows[-1]["created_at_from"]) == timedelta(days=84)
+    sources.pop()
+    assert scan.scan(0)["failed"] == [second]
+    sources.append((second, "a", good))
+    with pytest.raises(RuntimeError):
+        scan.scan(0)
+    for index in (-1, 4, True, "1", None, 1):
+        with pytest.raises(ValueError):
+            scan.scan(index)

@@ -422,3 +422,20 @@ class TestOrdersViews:
             resp = client.get("/seller/orders/export.csv")
         assert resp.status_code == 503
         assert "잠시 후 다시 시도" in resp.get_data(as_text=True)
+
+
+def test_pending_scan_restricted_and_read_only(client, mock_sync_service):
+    path = "/seller/orders/coupang-pending"
+    with patch("src.seller_console.views._get_order_sync_service", return_value=mock_sync_service), \
+            patch("src.seller_console.orders.pending_scan.scan", return_value={"ok": True}) as scan:
+        mock_sync_service.can_sync = False
+        assert client.post(path, json={"index": 0}).status_code == 403
+        assert "pendingScan" not in client.get("/seller/orders").get_data(as_text=True)
+        scan.assert_not_called()
+        mock_sync_service.can_sync = True
+        assert "pendingScan" in client.get("/seller/orders").get_data(as_text=True)
+        response = client.post(path, json={"index": 0})
+        assert response.json["ok"] and response.cache_control.no_store
+        scan.assert_called_once_with(0, None)
+        mock_sync_service.sync_all.assert_not_called()
+        mock_sync_service.update_tracking.assert_not_called()
