@@ -155,6 +155,7 @@ class ShopifyAdapter(MarketAdapter):
         *,
         json_body: Optional[Dict[str, Any]] = None,
         params: Optional[Dict[str, Any]] = None,
+        single_attempt: bool = False,
     ) -> requests.Response:
         retries_raw = os.getenv("SHOPIFY_RETRY_MAX", "3")
         timeout_raw = os.getenv("SHOPIFY_TIMEOUT_SEC", "10")
@@ -170,6 +171,10 @@ class ShopifyAdapter(MarketAdapter):
         url = f"{self._base_url()}{path}"
         headers = {"X-Shopify-Access-Token": self._access_token(), "Content-Type": "application/json"}
 
+        if single_attempt:
+            # 출고 생성은 응답이 끊기거나 307/308이 와도 같은 요청을 반복하지 않는다.
+            return self._session.request(method, url, headers=headers, json=json_body,
+                                         params=params, timeout=timeout, allow_redirects=False)
         for attempt in range(retries):
             try:
                 response = self._session.request(
@@ -199,7 +204,8 @@ class ShopifyAdapter(MarketAdapter):
             return response
         raise RuntimeError("Shopify request retry limit exhausted")
 
-    def graphql(self, query: str, variables: Optional[Dict[str, Any]] = None) -> requests.Response:
+    def graphql(self, query: str, variables: Optional[Dict[str, Any]] = None, *,
+                single_attempt: bool = False) -> requests.Response:
         """GraphQL Admin API 호출 (검증된 토큰·재시도 로직 재사용).
 
         신규 개발자대시보드 앱은 REST가 막혀 GraphQL만 동작하므로, 주문수집/배송추적 등
@@ -208,7 +214,7 @@ class ShopifyAdapter(MarketAdapter):
         body: Dict[str, Any] = {"query": query}
         if variables is not None:
             body["variables"] = variables
-        return self._request_with_retry("POST", "/graphql.json", json_body=body)
+        return self._request_with_retry("POST", "/graphql.json", json_body=body, single_attempt=single_attempt)
 
     @staticmethod
     def _locale_region(locale: str, country: str) -> str:

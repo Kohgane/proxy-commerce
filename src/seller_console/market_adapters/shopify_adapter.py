@@ -303,7 +303,7 @@ class ShopifyAdapter(MarketAdapter):
         """Shopify 주문에 운송장 등록 (GraphQL fulfillmentCreateV2).
 
         주문의 open fulfillmentOrder를 조회해 운송장 정보로 이행(fulfillment) 생성.
-        실패·오류 시 False(거짓 성공 보고 금지). dry-run/미설정 시 안전 처리.
+        전송 전 실패·명시적 거절은 False, 생성 결과가 불분명하면 TrackingUnconfirmed.
         """
         if not self._orders_configured():
             logger.warning("Shopify 자격증명 미설정 — update_tracking stub")
@@ -392,27 +392,36 @@ class ShopifyAdapter(MarketAdapter):
                     "notifyCustomer": False,
                 }
             }
-            resp2 = self._market().graphql(mutation, variables)
-            if not (200 <= resp2.status_code < 300):
-                logger.warning("Shopify fulfillmentCreateV2 HTTP %s", resp2.status_code)
-                return False
-            body2 = resp2.json() if callable(getattr(resp2, "json", None)) else {}
-            if body2.get("errors"):
-                logger.warning("Shopify fulfillmentCreateV2 GraphQL 오류: %s", body2["errors"])
-                return False
-            result = (((body2.get("data") or {}).get("fulfillmentCreateV2")) or {})
-            user_errors = result.get("userErrors") or []
-            if user_errors:
-                logger.warning("Shopify 운송장 등록 userErrors: %s", user_errors)
-                return False
-            fulfillment = result.get("fulfillment") or {}
-            if fulfillment.get("id") and fulfillment.get("status") == "SUCCESS":
-                logger.info("Shopify 운송장 등록 완료: order=%s, %s/%s", order_id, courier, tracking_no)
-                return True
-            return False
         except Exception as exc:
-            logger.warning("Shopify update_tracking 실패: %s", exc)
+            logger.warning("Shopify 출고 전 조회 실패: %s", type(exc).__name__)
             return False
+
+        from ..orders.tracking_claim import TrackingUnconfirmed
+        try:
+            resp2 = self._market().graphql(mutation, variables, single_attempt=True)
+            if not 200 <= resp2.status_code < 300:
+                if 400 <= resp2.status_code < 500 and resp2.status_code not in (408, 409):
+                    return False
+                raise TrackingUnconfirmed()
+            body2 = resp2.json()
+            if body2.get("errors"):
+                raise TrackingUnconfirmed()
+            result = body2["data"]["fulfillmentCreateV2"]
+            errors = result["userErrors"]
+            fulfillment = result["fulfillment"]
+            if (fulfillment is None and isinstance(errors, list) and errors
+                    and all(isinstance(e, dict) and e.get("message") for e in errors)):
+                return False
+            if errors == [] and fulfillment.get("status") == "SUCCESS":
+                fid = fulfillment.get("id")
+                if isinstance(fid, str) and fid.strip():
+                    return True
+        except TrackingUnconfirmed:
+            raise
+        except Exception as exc:
+            logger.warning("Shopify 출고 응답 확인 실패: %s", type(exc).__name__)
+            raise TrackingUnconfirmed() from None
+        raise TrackingUnconfirmed()
 
     def health_check(self) -> dict:
         """Shopify API 상태 확인."""
