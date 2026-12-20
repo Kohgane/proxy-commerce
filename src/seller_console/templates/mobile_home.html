@@ -98,6 +98,10 @@
         <div class="mt-2" role="status" data-tracking-hold>
           <span class="pc-badge pc-badge-caution">전송 보류</span>
           <small class="d-block mt-1">{{ o.tracking_hold }}</small>
+          {% if o.tracking_recheck %}
+          <button type="button" class="btn btn-ghost mt-2 w-100" data-tracking-recheck="{{ url_for('seller_console.order_tracking_recheck', marketplace=o.marketplace, order_id=o.order_id) }}">마켓 재조회</button>
+          <small role="status" aria-live="polite"></small>
+          {% endif %}
         </div>
         {% elif market == 'coupang' and o.status != 'preparing' %}
         <small>쿠팡에서 상품 준비 중으로 변경한 뒤 동기화해 주세요.</small>

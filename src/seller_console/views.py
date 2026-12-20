@@ -9776,6 +9776,24 @@ def order_detail(marketplace: str, order_id: str):
         return jsonify({"ok": False, "error": "조회 중 오류가 발생했습니다."}), 500
 
 
+@bp.post("/orders/<marketplace>/<order_id>/tracking/recheck")
+def order_tracking_recheck(marketplace, order_id):
+    if not _check_auth():
+        return jsonify(ok=False, error="로그인이 필요합니다."), 401
+    if not isinstance(request.get_json(silent=True), dict):
+        return jsonify(ok=False, error="잘못된 요청입니다."), 400
+    svc = _get_order_sync_service()
+    if not svc or not svc.can_sync:
+        return jsonify(ok=False, error="주문 조회 권한을 확인하세요."), 403
+    from .orders.tracking_recheck import recheck, ReviewRequired
+    try:
+        return jsonify(ok=True, message=recheck(svc, marketplace, order_id))
+    except ReviewRequired as exc:
+        return jsonify(ok=False, error=str(exc)), 409
+    except Exception:
+        return jsonify(ok=False, error="조회가 완료되지 않았습니다. 보류를 유지합니다."), 503
+
+
 @bp.post("/orders/<marketplace>/<order_id>/tracking")
 def order_tracking(marketplace: str, order_id: str):
     """운송장 등록 (Phase 129).

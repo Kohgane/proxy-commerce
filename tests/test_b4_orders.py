@@ -433,8 +433,11 @@ def test_tracking_hold_visible_after_reload_and_bulk_preview(console, tracking_s
     resp = client.post(path, json={"items": [item]})
     assert resp.status_code == 400 and "02 · 송장 확인 필요" in resp.json["error"]
     clock.time.return_value += tc._LEASE_SECONDS
-    assert client.post(path, json={"items": [item]}).json["ok"]
-    assert "/seller/orders/smartstore/02/tracking" in client.get("/seller/m?tab=orders").text
+    assert not client.post(path, json={"items": [item]}).json["ok"]
+    for url in ("/seller/orders", "/seller/m?tab=orders"):
+        html = client.get(url).text
+        assert "/seller/orders/smartstore/02/tracking/recheck" in html
+        assert 'data-endpoint="/seller/orders/smartstore/02/tracking"' not in html
 
 
 def test_tracking_state_failure_and_no_access(console, tracking_state, monkeypatch):
@@ -466,3 +469,120 @@ def test_bulk_exclude_held_order_restores_action(console, tracking_state, page):
     assert "보류 1건" in page.locator("#bulkActionHint").inner_text()
     box.uncheck()
     assert page.locator("#bulkTrackingButton").is_enabled()
+
+
+@pytest.mark.parametrize("case", [
+    "ready", "approved", "shipped", "missing", "collision", "split", "wrong_account", "store_down",
+    "canceled", "changed", "expired", "concurrent", "wrong_box", "coupang", "no_access", "interrupted", "legacy", "legacy_box",
+])
+def test_recheck_requires_one_fresh_matching_order(console, tracking_state, monkeypatch, case):
+    from src.seller_console.orders.models import UnifiedOrder, OrderStatus, OrderLineItem
+    client, db = console
+    tc = tracking_state
+    clock = MagicMock()
+    clock.time.return_value = 1000
+    monkeypatch.setattr(tc, "time", clock)
+    monkeypatch.setattr("src.seller_console.orders.tracking_recheck.time", clock)
+    cp = case in ("wrong_box", "coupang", "legacy_box")
+    row = db.rows[0 if cp else 2]
+    row["placed_at"] = "2026-01-03T12:00:00"
+    market, oid = row["marketplace"], row["order_id"]
+    owner = accounts.saved_account(row)
+    path = f"/seller/orders/{market}/{oid}/tracking/recheck"
+    a, b = MagicMock(), MagicMock()
+    a.split_ids = {oid} if case == "split" else set()
+    b.split_ids = set()
+    opts = dict(shipment_box_id="100", cancel_count=0, hold_count_for_cancel=0)
+    row["items_json"] = json.dumps([dict(order_account=owner, options=opts)])
+    order = UnifiedOrder(order_id=oid, marketplace=market, placed_at=datetime(2026, 1, 3, 12),
+                         status=OrderStatus.PREPARING, items=[OrderLineItem("sku", "상품", 1, 20, opts)],
+                         raw={"shipmentBoxId": "101" if case == "wrong_box" else "100"})
+    labels = accounts.LABELS[market]
+    monkeypatch.setattr(accounts, "linked", lambda m: [(labels[0], owner, a), (labels[1], "other", b)])
+    a.fetch_orders_unified.return_value = [] if case in ("missing", "wrong_account") else [order]
+    b.fetch_orders_unified.return_value = [order] if case in ("collision", "wrong_account") else []
+    if case == "store_down":
+        b.fetch_orders_unified.side_effect = RuntimeError("private")
+    if case == "no_access":
+        with client.session_transaction() as session:
+            session.update(user_id="different", user_role="seller")
+    if case == "shipped":
+        order.status, order.tracking_no, order.courier = OrderStatus.SHIPPED, "00123", "CJGLS"
+    if case == "canceled":
+        order.status = OrderStatus.CANCELED
+
+    def fetch(**kwargs):
+        assert kwargs["since"] == datetime(2026, 1, 3)
+        assert kwargs["until"] == datetime(2026, 1, 4)
+        if case == "changed":
+            row["status"] = "canceled"
+        if case == "expired":
+            clock.time.return_value += 301
+        if case == "concurrent" and a.fetch_orders_unified.call_count == 1:
+            # Nested requests on one thread share Flask g and the in-flight counter guard.
+            from concurrent.futures import ThreadPoolExecutor
+
+            def another_request():
+                return client.application.test_client().post(path, json={}).status_code
+
+            with ThreadPoolExecutor(max_workers=1) as pool:
+                assert pool.submit(another_request).result(timeout=10) == 409
+        return a.fetch_orders_unified.return_value
+
+    a.fetch_orders_unified.side_effect = fetch
+    outcome = {"ok": True, "local_ok": False} if case == "approved" else {"tracking_unknown": True}
+    with tc.claim_tracking(market, oid, result=outcome, identity={"account": owner, "box": "100"}):
+        pass
+    if case in ("legacy", "legacy_box"):
+        field = "box" if cp else "account"
+        tc.state_update(tc._key(market, oid), lambda cur: {k: v for k, v in cur.items() if k != field})
+    if case == "interrupted":
+        tc.state_update(tc._key(market, oid), lambda cur: {**cur, "state": "sending"})
+    assert client.post(path, json={}).status_code in (403, 409)
+    a.fetch_orders_unified.assert_not_called()
+    clock.time.return_value += 601
+    with tc.claim_tracking(market, oid) as blocked:
+        assert blocked
+    from src.services import perf_log
+    before = perf_log.inflight()
+    response = client.post(path, json={})
+    assert perf_log.inflight() == before
+    if case == "concurrent":
+        a.fetch_orders_unified.assert_called_once()
+        b.fetch_orders_unified.assert_called_once()
+    assert "private" not in response.text
+    if case == "no_access":
+        assert response.status_code == 403
+        a.fetch_orders_unified.assert_not_called()
+    if case in ("ready", "concurrent", "coupang", "interrupted"):
+        assert response.json["ok"]
+        assert not tc.tracking_holds([(market, oid)])
+    elif case == "shipped":
+        assert response.json["ok"] and row["tracking_no"] == "00123" and row["status"] == "shipped"
+    else:
+        assert not response.json["ok"] and tc.tracking_holds([(market, oid)])
+    a.update_tracking.assert_not_called()
+    b.update_tracking.assert_not_called()
+
+
+@pytest.mark.parametrize("mobile", [False, True])
+def test_recheck_button_never_sends_tracking(console, tracking_state, page, mobile):
+    client, _ = console
+    tc = tracking_state
+    with tc.claim_tracking("smartstore", "02", result={"tracking_unknown": True}):
+        pass
+    tc.state_update(tc._key("smartstore", "02"), lambda cur: {**cur, "until": 1})
+    if mobile:
+        page.set_viewport_size({"width": 390, "height": 840})
+    load_orders(page, client.get("/seller/m?tab=orders" if mobile else "/seller/orders").text)
+    page.evaluate("""() => {
+        window.calls = [];
+        window.fetch = async (url, init) => {
+          window.calls.push([url, init.body]);
+          return {ok:false, json:async()=>({ok:false, error:"보류 유지"})};
+        };
+    }""")
+    button = page.locator("[data-tracking-recheck]")
+    button.click()
+    assert page.evaluate("calls") == [["/seller/orders/smartstore/02/tracking/recheck", "{}"]]
+    assert button.is_enabled() and page.get_by_text("보류 유지").is_visible()

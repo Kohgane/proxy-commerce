@@ -29,7 +29,11 @@ _MESSAGES = {
 }
 
 
-def tracking_holds(orders):
+def requires_check(market, row):
+    return market in ("coupang", "smartstore") and row.get("state") in ("sending", "unknown", "approved")
+
+
+def tracking_holds(orders, *, recheck=None):
     """권한 확인이 끝난 주문만 한 번에 조회하고 화면에는 안내 문구만 넘긴다."""
     targets = {_key(market, oid): (market, oid) for market, oid in orders
                if market in ("coupang", "smartstore", "shopify") and oid}
@@ -41,7 +45,12 @@ def tracking_holds(orders):
         holds = {}
         for key, order in targets.items():
             row = json.loads(records[key])
-            if row.get("until", 0) > now:
+            if requires_check(order[0], row) and row["until"] <= now:
+                if recheck is not None:
+                    recheck.add(order)
+                holds[order] = ("마켓 등록 완료 · 다시 보내지 말고 주문을 동기화하세요." if row["state"] == "approved"
+                                else "송장 확인 필요 · 마켓에서 등록 여부를 다시 조회하세요.")
+            elif row.get("until", 0) > now:
                 holds[order] = _MESSAGES.get(row.get("state"), _MESSAGES["sending"])
         return holds
     except Exception:
@@ -50,21 +59,34 @@ def tracking_holds(orders):
 
 
 def mark_tracking_holds(orders):
-    holds = tracking_holds((o.get("marketplace"), o.get("order_id")) for o in orders
+    recheck = set()
+    holds = tracking_holds(((o.get("marketplace"), o.get("order_id")) for o in orders
                            if not o.get("tracking_no") and not o.get("sync_hold")
-                           and o.get("status") in ("paid", "preparing"))
+                           and o.get("status") in ("paid", "preparing")), recheck=recheck)
     for order in orders:
+        order["tracking_recheck"] = (order.get("marketplace"), order.get("order_id")) in recheck
         order["tracking_hold"] = holds.get((order.get("marketplace"), order.get("order_id")), "")
 
 
+def mark_sending(market, oid, identity):
+    """마켓 호출 전에 계정과 배송 상자를 보존한다. 저장을 확인할 수 없으면 보내지 않는다."""
+    def prepare(cur):
+        if cur.get("token") != identity["token"] or cur.get("until", 0) <= time.time():
+            return cur
+        return {**cur, **identity, "state": "sending"}
+
+    saved = state_update(_key(market, oid), prepare)
+    return saved.get("token") == identity["token"] and saved.get("state") == "sending"
+
+
 @contextmanager
-def claim_tracking(marketplace, order_id, *, result=None):
+def claim_tracking(marketplace, order_id, *, result=None, identity=None):
     key = _key(marketplace, order_id)
     token = uuid.uuid4().hex
 
     def reserve(current):
         now = time.time()
-        if current.get("until", 0) > now:
+        if current.get("until", 0) > now or requires_check(marketplace, current):
             return current
         return {"token": token, "until": now + _LEASE_SECONDS}
 
@@ -77,6 +99,8 @@ def claim_tracking(marketplace, order_id, *, result=None):
     if not acquired:
         yield "이미 송장을 처리 중이거나 저장 확인이 필요합니다. 재전송하지 말고 마켓 확인 후 동기화하세요."
         return
+    if identity is not None:
+        identity["token"] = token
     try:
         yield None
     finally:
@@ -85,9 +109,9 @@ def claim_tracking(marketplace, order_id, *, result=None):
                 if current.get("token") != token:
                     return current
                 if result and result.get("tracking_unknown"):
-                    return {**current, "state": "unknown"}
+                    return {**current, "state": "unknown", **(identity or {})}
                 if result and result.get("ok") and not result.get("local_ok"):
-                    return {**current, "state": "approved"}
+                    return {**current, "state": "approved", **(identity or {})}
                 return {}
 
             state_update(key, finish)
