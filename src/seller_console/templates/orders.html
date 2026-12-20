@@ -242,6 +242,10 @@
               <div class="od-tools">
                 {% if o.tracking_hold %}
                 <small role="status" data-tracking-hold>{{ o.tracking_hold }}</small>
+                {% if o.tracking_recheck %}
+                <button type="button" class="btn btn-ghost btn-sm" data-tracking-recheck="{{ url_for('seller_console.order_tracking_recheck', marketplace=o.marketplace, order_id=o.order_id) }}">마켓 재조회</button>
+                <small role="status" aria-live="polite"></small>
+                {% endif %}
                 {% endif %}
                 {% if si and si.linked and not si.sourced and o["items"]|length == 1 and o.status in ('paid','preparing') %}
                 <a class="btn btn-sm btn-ghost" href="{{ si.source_url }}" target="_blank" rel="noopener">소싱처에서 주문</a>

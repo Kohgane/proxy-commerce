@@ -305,15 +305,16 @@ class OrderSyncService:
             return {**result, "error": hold}
 
         from .tracking_claim import claim_tracking
-        with claim_tracking(marketplace, order_id, result=result) as blocked:
+        identity = {}
+        with claim_tracking(marketplace, order_id, result=result, identity=identity) as blocked:
             if blocked:
                 return {**result, "error": blocked}
-            return self._send_tracking(order_id, marketplace, courier, tracking_no, result)
+            return self._send_tracking(order_id, marketplace, courier, tracking_no, result, identity)
 
-    def _send_tracking(self, order_id, marketplace, courier, tracking_no, result):
+    def _send_tracking(self, order_id, marketplace, courier, tracking_no, result, identity):
         """주문별 선점 안에서 원장 재조회부터 마켓 승인 후 저장까지 처리한다."""
         from src.market_relay import RelayHostDenied, RelayRequired
-        from .tracking_claim import TrackingUnconfirmed
+        from .tracking_claim import TrackingUnconfirmed, mark_sending
 
         adapter = self.adapters.get(marketplace)
         row = None
@@ -330,6 +331,7 @@ class OrderSyncService:
                 matches = []
             if len(matches) != 1 or not isinstance(key, str) or not key:
                 return {**result, "error": "주문 계정을 확인할 수 없습니다. 주문을 다시 동기화하세요."}
+            identity["account"] = key
             adapter = matches[0]
             if marketplace == "smartstore" and (row.get("status") not in ("paid", "preparing") or row.get("tracking_no")):
                 return {**result, "error": "결제 완료 또는 상품 준비 중인 미발송 주문만 가능합니다."}
@@ -361,6 +363,15 @@ class OrderSyncService:
                     if not latest or any(latest.get(k) != row.get(k) for k in (
                             "status", "user_id", "items_json", "tracking_no")):
                         return {**result, "error": "주문이 변경되어 전송을 중단했습니다. 다시 확인하세요."}
+                if shipment:
+                    identity["box"] = str(shipment["shipment_box_id"])
+                if marketplace in ("coupang", "smartstore"):
+                    try:
+                        ready = mark_sending(marketplace, order_id, identity)
+                    except Exception:
+                        ready = False
+                    if not ready:
+                        return {**result, "error": "전송 기록을 확인할 수 없어 송장을 보내지 않았습니다."}
                 raw = adapter.update_tracking(order_id, courier=courier, tracking_no=tracking_no, **shipment)
                 ok, detail = _market_tracking_result(raw)
                 result["ok"] = ok

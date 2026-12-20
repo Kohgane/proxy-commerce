@@ -139,3 +139,30 @@ def test_only_local_relay_rejections_release_tracking_claim(service, monkeypatch
     else:
         assert not first.get("tracking_unknown") and "보내지 않았습니다" in first["error"]
         assert relay.call_count == 2
+
+
+@pytest.mark.parametrize("failed_write", [2, 3])
+def test_tracking_attempt_is_durable_before_market_call(service, monkeypatch, failed_write):
+    from src.seller_console.orders import tracking_claim as tc
+    svc, db = service
+    original = tc.state_update
+    writes = []
+
+    def update(key, callback):
+        writes.append(key)
+        if len(writes) == failed_write:
+            raise RuntimeError("storage down")
+        return original(key, callback)
+
+    monkeypatch.setattr(tc, "state_update", update)
+    relay = MagicMock(side_effect=TimeoutError())
+    monkeypatch.setattr(cp, "relay_request", relay)
+    assert not svc.update_tracking("111", "coupang", "CJGLS", "1234567890")["ok"]
+    if failed_write == 2:
+        relay.assert_not_called()
+    else:
+        saved = original(writes[0], lambda cur: cur)
+        assert saved["state"] == "sending" and saved["account"] == "test" and saved["box"] == "222"
+        original(writes[0], lambda cur: {**cur, "until": 1})
+        assert not svc.update_tracking("111", "coupang", "CJGLS", "1234567890")["ok"]
+        relay.assert_called_once()

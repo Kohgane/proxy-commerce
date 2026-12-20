@@ -1145,6 +1145,31 @@ function initMobileTracking() {
 }
 initMobileTracking();
 
+document.querySelectorAll("[data-tracking-recheck]").forEach(button => {
+  button.addEventListener("click", async () => {
+    if (button.disabled) return;
+    const note = button.nextElementSibling;
+    button.disabled = true;
+    note.textContent = "마켓에서 등록 여부를 확인하고 있습니다.";
+    try {
+      const response = await fetch(button.dataset.trackingRecheck, {
+        method: "POST", headers: {"Content-Type": "application/json"}, body: "{}"
+      });
+      const data = await response.json();
+      if (response.ok && data.ok === true) {
+        note.textContent = data.message;
+        button.textContent = "조회 완료";
+        setTimeout(refreshOrders, REFRESH_DELAY_MS);
+        return;
+      }
+      note.textContent = data.error || "주문을 확인하지 못했습니다.";
+    } catch {
+      note.textContent = "조회 결과를 받지 못했습니다. 주문 목록을 새로고침하세요.";
+    }
+    button.disabled = false;
+  });
+});
+
 
 // This panel only reads Coupang. Keep the last successful response per period and store in memory.
 function setupPendingScan(button) {
