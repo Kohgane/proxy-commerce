@@ -1,11 +1,12 @@
 """한 주문의 단건·일괄 송장이 동시에 마켓으로 나가지 않게 한다."""
 from contextlib import contextmanager
 import hashlib
+import json
 import logging
 import time
 import uuid
 
-from src.db.image_translate_queue_pg import state_update
+from src.db.image_translate_queue_pg import _fetch_many_text, state_update
 
 logger = logging.getLogger(__name__)
 # 워커가 강제 종료되어도 영구 잠금은 남기지 않는다. 마켓 호출 제한은 10초.
@@ -16,10 +17,49 @@ class TrackingUnconfirmed(Exception):
     """송장을 전송했지만 해당 주문의 승인·거절을 확인하지 못했다."""
 
 
+def _key(marketplace, order_id):
+    identity = f"{marketplace}:{str(order_id).strip()}"
+    return "tracking:send:" + hashlib.sha256(identity.encode()).hexdigest()
+
+
+_MESSAGES = {
+    "sending": "송장 처리 중 · 다시 보내지 말고 마켓에서 등록 여부를 확인하세요.",
+    "unknown": "송장 확인 필요 · 판매자센터에서 송장번호를 대조한 뒤 동기화하세요.",
+    "approved": "마켓 등록 완료 · 다시 보내지 말고 주문을 동기화하세요.",
+}
+
+
+def tracking_holds(orders):
+    """권한 확인이 끝난 주문만 한 번에 조회하고 화면에는 안내 문구만 넘긴다."""
+    targets = {_key(market, oid): (market, oid) for market, oid in orders
+               if market in ("coupang", "smartstore", "shopify") and oid}
+    if not targets:
+        return {}
+    try:
+        records = _fetch_many_text(list(targets))
+        now = time.time()
+        holds = {}
+        for key, order in targets.items():
+            row = json.loads(records[key])
+            if row.get("until", 0) > now:
+                holds[order] = _MESSAGES.get(row.get("state"), _MESSAGES["sending"])
+        return holds
+    except Exception:
+        logger.warning("송장 전송 상태 조회 실패")
+        return {order: "송장 상태 조회 불가 · 새로고침 후 다시 확인하세요." for order in targets.values()}
+
+
+def mark_tracking_holds(orders):
+    holds = tracking_holds((o.get("marketplace"), o.get("order_id")) for o in orders
+                           if not o.get("tracking_no") and not o.get("sync_hold")
+                           and o.get("status") in ("paid", "preparing"))
+    for order in orders:
+        order["tracking_hold"] = holds.get((order.get("marketplace"), order.get("order_id")), "")
+
+
 @contextmanager
 def claim_tracking(marketplace, order_id, *, result=None):
-    identity = f"{marketplace}:{str(order_id).strip()}"
-    key = "tracking:send:" + hashlib.sha256(identity.encode()).hexdigest()
+    key = _key(marketplace, order_id)
     token = uuid.uuid4().hex
 
     def reserve(current):
@@ -41,10 +81,16 @@ def claim_tracking(marketplace, order_id, *, result=None):
         yield None
     finally:
         try:
-            # 응답 유실 또는 마켓 승인 후 저장 실패 시 만료 전까지 재전송을 막는다.
-            if not (result and (result.get("tracking_unknown") or
-                                (result.get("ok") and not result.get("local_ok")))):
-                state_update(key, lambda current: {} if current.get("token") == token else current)
+            def finish(current):
+                if current.get("token") != token:
+                    return current
+                if result and result.get("tracking_unknown"):
+                    return {**current, "state": "unknown"}
+                if result and result.get("ok") and not result.get("local_ok"):
+                    return {**current, "state": "approved"}
+                return {}
+
+            state_update(key, finish)
         except Exception:
             # 잠금 해제 장애가 이미 받은 마켓 승인 결과를 바꾸면 안 된다.
             logger.exception("송장 전송 잠금 해제 실패")

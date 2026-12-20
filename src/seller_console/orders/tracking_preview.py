@@ -59,4 +59,9 @@ def preview(items, rows):
             raise ValueError(f"{oid} 운송장이 중복됐어요. 묶음배송은 마켓에서 확인하세요.")
         numbers.add((courier, number))
         result.append(dict(order_id=oid, marketplace=market, store=store, courier=courier, tracking_no=number))
+    from .tracking_claim import tracking_holds
+    holds = tracking_holds((r["marketplace"], r["order_id"]) for r in result)
+    if holds:
+        (_, oid), message = next(iter(holds.items()))
+        raise ValueError(f"{oid} · {message}")
     return result

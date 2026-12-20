@@ -199,6 +199,7 @@
                 data-marketplace="{{ o.marketplace }}"
                 data-status="{{ o.status }}"
                 data-store="{{ o.store_name }}"
+                {% if o.tracking_hold %}data-tracking-blocked="1"{% endif %}
                 aria-label="{{ o.order_id }} 주문 선택"
               >
             </td>
@@ -231,14 +232,17 @@
               {{ status_badge(o.status, o.status if _en_orders else _status_ko.get(o.status, '상태 확인 필요')) }}
             </td>
             <td data-label="운송장">
-              {% if o.tracking_no %}<small class="font-monospace">{{ o.courier }} {{ o.tracking_no }}</small>
+              {% if o.tracking_hold %}<span class="pc-badge pc-badge-caution">전송 보류</span>
+              {% elif o.tracking_no %}<small class="font-monospace">{{ o.courier }} {{ o.tracking_no }}</small>
               {% else %}<span class="text-muted small">-</span>{% endif %}
             </td>
             <td class="cardcell-actions">
               {# v56 STEP2: 주문 → 소싱처 원클릭 + 주문정보 복사 + 소싱완료 토글 (데스크톱·모바일 공용) #}
               {% set si = o.source_info %}
               <div class="od-tools">
-                {% if si and si.linked and not si.sourced and o["items"]|length == 1 and o.status in ('paid','preparing') %}
+                {% if o.tracking_hold %}
+                <small role="status" data-tracking-hold>{{ o.tracking_hold }}</small>
+                {% elif si and si.linked and not si.sourced and o["items"]|length == 1 and o.status in ('paid','preparing') %}
                 <a class="btn btn-sm btn-ghost" href="{{ si.source_url }}" target="_blank" rel="noopener">소싱처에서 주문</a>
                 {% elif can_sync and o.marketplace in ('coupang','smartstore','shopify') and o.status in ('paid','preparing') and not o.tracking_no %}
                 <button class="btn btn-ghost btn-sm" onclick='openTrackingModal({{ o.marketplace|tojson }}, {{ o.order_id|tojson }})'>운송장 입력</button>
@@ -257,7 +261,8 @@
                   <button class="btn btn-sm btn-ghost" data-copy-order="{{ (si.copy_text if si else '')|e }}" onclick="kgpCopyOrder(this)">상품·옵션·수량 복사</button>
                   <button class="btn btn-sm btn-ghost{{ ' is-done' if si and si.sourced else '' }}" data-sourced="{{ '1' if si and si.sourced else '0' }}"
                     onclick='kgpToggleSourced(this, {{ o.marketplace|tojson }}, {{ o.order_id|tojson }})'><i class="bi bi-check2-circle"></i> <span>{{ '소싱 주문 완료' if si and si.sourced else '소싱 주문 완료로 표시' }}</span></button>
-                  {% if can_sync and o.marketplace in ('coupang','smartstore','shopify') %}
+                  {% if o.tracking_hold %}<small>송장 전송 보류 중</small>
+                  {% elif can_sync and o.marketplace in ('coupang','smartstore','shopify') %}
                   <button class="btn btn-ghost btn-sm" onclick='this.parentElement.hidePopover();openTrackingModal({{ o.marketplace|tojson }}, {{ o.order_id|tojson }})'>운송장</button>
                   {% else %}<small>송장은 마켓에서 등록하세요.</small>{% endif %}
                   <button class="btn btn-ghost btn-sm" onclick='this.parentElement.hidePopover();openStatusPrompt({{ o.marketplace|tojson }}, {{ o.order_id|tojson }}, {{ o.status|tojson }})'>상태</button>

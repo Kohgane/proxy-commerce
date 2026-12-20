@@ -9608,6 +9608,9 @@ def orders():
     can_sync = bool(svc) and bool(getattr(svc, "can_sync", False))
     from .orders.courier_catalog import get_courier_catalog
     order_dicts = [o.to_dict() for o in order_list]
+    if can_sync:
+        from .orders.tracking_claim import mark_tracking_holds
+        mark_tracking_holds(order_dicts)
     from .net_profit import _default_find
     find = _default_find() if order_dicts else None
     for _od, obj in zip(order_dicts, order_list):                       # v56 STEP2: 주문마다 소싱처 링크·복사텍스트·소싱완료 부착
@@ -11075,6 +11078,9 @@ def mobile_home():
     if pane == "orders":
         with _pb("m_orders"):
             kpi, orders, can_sync = _mobile_orders(kpi)
+            if can_sync:
+                from .orders.tracking_claim import mark_tracking_holds
+                mark_tracking_holds(orders)
     context = {}
     if pane == "orders":
         from .orders.courier_catalog import get_courier_catalog

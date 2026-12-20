@@ -143,6 +143,7 @@ function getSelectedOrders() {
     marketplace: checkbox.dataset.marketplace || "",
     status: checkbox.dataset.status || "",
     store: checkbox.dataset.store || "",
+    trackingBlocked: checkbox.dataset.trackingBlocked === "1",
   }));
 }
 
@@ -169,6 +170,7 @@ function updateBulkActionState() {
   const allowedStatuses = getAllowedStatusesForSelection(selectedOrders);
   const selectionCountEl = document.getElementById("bulkSelectionCount");
   const hintEl = document.getElementById("bulkActionHint");
+  const blocked = selectedOrders.filter(order => order.trackingBlocked).length;
   const bulkTrackingButton = document.getElementById("bulkTrackingButton");
   const bulkShipButton = document.getElementById("bulkShipButton");
   const bulkStatusButton = document.getElementById("bulkStatusButton");
@@ -177,8 +179,8 @@ function updateBulkActionState() {
     selectionCountEl.textContent = `${selectedOrders.length}건 선택`;
   }
   if (bulkTrackingButton) {
-    bulkTrackingButton.disabled = selectedOrders.length === 0;
-    bulkTrackingButton.title = selectedOrders.length === 0
+    bulkTrackingButton.disabled = selectedOrders.length === 0 || blocked > 0;
+    bulkTrackingButton.title = blocked ? "송장 전송 보류 주문을 선택에서 제외하세요." : selectedOrders.length === 0
       ? "주문을 1건 이상 선택하면 일괄 운송장 등록을 사용할 수 있습니다."
       : "";
   }
@@ -197,6 +199,8 @@ function updateBulkActionState() {
   if (hintEl) {
     if (!selectedOrders.length) {
       hintEl.textContent = "선택한 주문이 없어 일괄 액션을 사용할 수 없습니다.";
+    } else if (blocked) {
+      hintEl.textContent = `송장 전송 보류 ${blocked}건을 선택에서 제외하면 나머지 송장을 등록할 수 있습니다.`;
     } else if (!allowedStatuses.length) {
       hintEl.textContent = "선택한 주문들의 현재 상태가 달라 공통으로 가능한 일괄 상태 변경이 없습니다.";
     } else {
