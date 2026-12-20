@@ -9586,7 +9586,7 @@ def orders():
         kpi = svc.kpi_summary()
 
     # Z7: 동기화는 오너 서버 마켓 자격으로 끌어온다 — 공유 사용자만. 남에겐 누르면 403뿐인 버튼을 두지 않는다.
-    can_sync = bool(svc) and bool(getattr(svc, "can_sync", True))
+    can_sync = bool(svc) and bool(getattr(svc, "can_sync", False))
     from .orders.courier_catalog import get_courier_catalog
     order_dicts = [o.to_dict() for o in order_list]
     from .net_profit import _default_find
@@ -9620,6 +9620,28 @@ def orders():
 def _detect_targets():
     from src.seller_console.orders.courier_detect import TARGETS
     return TARGETS
+
+
+@bp.post("/orders/coupang-pending")
+def orders_coupang_pending():
+    """공유 계정의 미발송 주문 조회 전용. 주문 저장·송장 전송 없음."""
+    if not _check_auth():
+        return jsonify(ok=False), 401
+    svc = _get_order_sync_service()
+    if not svc or not getattr(svc, "can_sync", False):
+        return jsonify(ok=False), 403
+    from .orders.pending_scan import scan
+    data = request.get_json(silent=True)
+    if not isinstance(data, dict):
+        return jsonify(ok=False), 400
+    try:
+        response = jsonify(scan(data.get("index"), data.get("anchor")))
+    except ValueError:
+        return jsonify(ok=False), 400
+    except Exception:
+        return jsonify(ok=False), 503
+    response.headers["Cache-Control"] = "no-store"
+    return response
 
 
 @bp.post("/orders/sync")

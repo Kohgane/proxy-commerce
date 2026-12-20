@@ -328,7 +328,7 @@ class CoupangAdapter(MarketAdapter):
         resp.raise_for_status()
         return resp.json()
 
-    def fetch_orders(self, created_at_from=None, created_at_to=None) -> list:
+    def fetch_orders(self, created_at_from=None, created_at_to=None, *, box_group=None) -> list:
         """Read all six v5 states and pages within a bounded, explicit time window."""
         if not self.order_credentials and not _api_active():
             raise RuntimeError("쿠팡 주문 자격증명이 설정되지 않았습니다.")
@@ -338,7 +338,7 @@ class CoupangAdapter(MarketAdapter):
         try:
             self.split_ids = set()
             return fetch(self._order_request, self._order_vendor(), since=created_at_from,
-                         until=created_at_to, split_ids=self.split_ids)
+                         until=created_at_to, split_ids=self.split_ids, box_group=box_group)
         except Exception:
             raise RuntimeError("쿠팡 주문 조회가 완료되지 않았습니다. 저장하지 않았습니다.") from None
 

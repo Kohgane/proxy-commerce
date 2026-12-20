@@ -203,3 +203,37 @@ def test_sync_time_only_records_successful_reads(monkeypatch):
     assert set(record) == {"at", "partial"} and record["partial"]
     monkeypatch.setattr(state, "state_get", lambda key: record)
     assert sync_service.last_sync_label() == "0분 전 · 일부만 완료"
+
+
+def test_live_pending_scan_on_mobile_keeps_partial_results_read_only(console, page):
+    client, _ = console
+    page.set_viewport_size({"width": 390, "height": 844})
+    load_orders(page, client.get("/seller/orders").get_data(as_text=True))
+    page.evaluate("""() => {
+        window.queries = [];
+        window.fetch = async (url, init) => {
+            const data = JSON.parse(init.body);
+            window.queries.push([url, data.index, data.anchor]);
+            if (data.index === 2) throw Error("timeout");
+            const row = {id: String(100 + data.index), date: "2026-12-0" + (4-data.index),
+                         title: "<img src=x> 지갑", quantity: 1, status: "결제완료"};
+            return {ok:true,json:async()=>({
+                ok:data.index===0, unchecked:data.index===3?["고가네"]:[], anchor:"2026-12-04", first:"2026-11-07", last:"2026-12-04",
+                stores:data.index===1?{"고가네":[row]}:{"고가네":[row],"우주대행":[]},
+                failed:data.index===1?["우주대행"]:[]
+            })};
+        };
+    }""")
+    page.locator("details:has(#pendingScan) summary").click()
+    page.locator("#pendingScan").click()
+    page.wait_for_selector("#pendingRows li")
+    assert page.evaluate("window.queries") == [
+        ["/seller/orders/coupang-pending", i, "2026-12-04" if i else None] for i in range(4)]
+    assert "조회 미완료" in page.inner_text("#pendingProgress")
+    assert "우주대행" in page.inner_text("#pendingErrors")
+    assert "57~84일" in page.inner_text("#pendingErrors")
+    assert "고가네 출고 이력 미확인" in page.inner_text("#pendingErrors")
+    assert page.locator("#pendingRows li").count() == 3
+    assert "103" in page.locator("#pendingRows li").first.inner_text()
+    assert page.locator("#pendingRows img, #pendingRows button, #pendingRows input").count() == 0
+    assert page.locator("#pendingScan").is_enabled()
