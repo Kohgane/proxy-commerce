@@ -440,6 +440,66 @@ def test_tracking_hold_visible_after_reload_and_bulk_preview(console, tracking_s
         assert 'data-endpoint="/seller/orders/smartstore/02/tracking"' not in html
 
 
+def test_tracking_filter_before_paging_and_export(console, tracking_state, monkeypatch):
+    client, db = console
+    tc = tracking_state
+    for i in range(55):
+        db.rows.append(dict(db.rows[2], order_id=f"new{i}", placed_at="2026-12-19T00:00:00"))
+    with tc.claim_tracking("smartstore", "02", result={"tracking_unknown": True}):
+        pass
+    with tc.claim_tracking("smartstore", "03", result={"ok": True, "local_ok": False}):
+        pass
+    read = MagicMock(wraps=tc._fetch_many_text)
+    monkeypatch.setattr(tc, "_fetch_many_text", read)
+    path = "/seller/orders?tracking_hold=1&store=셰고가"
+    html = client.get(path).text
+    read.assert_called_once()
+    assert "전체 1건" in html and 'data-order-id="02"' in html
+    assert 'data-order-id="03"' not in html and "판매자센터에서 송장번호를 대조" in html
+    assert "보류 필터 해제" in html and "export.csv?tracking_hold=1" in html
+    assert "송장 전송 보류 모아보기" in client.get("/seller/m?tab=orders").text
+    csv = client.get(path.replace("orders?", "orders/export.csv?"))
+    assert csv.status_code == 200 and len(csv.text.splitlines()) == 2 and "new" not in csv.text
+    db.rows[2]["tracking_no"] = "123456789"
+    assert "송장 전송이 보류된 주문이 없습니다" in client.get(path).text
+
+
+def test_tracking_filter_navigation(console, tracking_state, page):
+    from urllib.parse import parse_qs, urlsplit
+    client, db = console
+    for i in range(51):
+        oid = f"held{i}"
+        db.rows.append(dict(db.rows[2], order_id=oid))
+        with tracking_state.claim_tracking("smartstore", oid, result={"tracking_unknown": True}):
+            pass
+    load_orders(page, client.get("/seller/orders?tracking_hold=1&marketplace=smartstore&limit=50").text)
+    assert page.locator('input[name="tracking_hold"]').is_checked()
+    next_url = page.get_by_role("link", name="다음", exact=True).get_attribute("href")
+    assert parse_qs(urlsplit(next_url).query) == dict(
+        limit=["50"], offset=["50"], tracking_hold=["1"], marketplace=["smartstore"])
+    load_orders(page, client.get(next_url).text)
+    assert "전체 51건 중 51–51건" in page.locator("body").inner_text()
+    clear = page.get_by_role("link", name="보류 필터 해제").get_attribute("href")
+    assert parse_qs(urlsplit(clear).query) == dict(limit=["50"], marketplace=["smartstore"])
+
+
+def test_tracking_filter_unavailable_and_private(console, tracking_state, monkeypatch):
+    client, _ = console
+    read = MagicMock(side_effect=RuntimeError("private details"))
+    monkeypatch.setattr(tracking_state, "_fetch_many_text", read)
+    urls = ["/seller/orders?tracking_hold=1", "/seller/orders/export.csv?tracking_hold=1"]
+    for url in urls:
+        resp = client.get(url)
+        assert resp.status_code == 503 and "송장 보류 상태" in resp.text and "private details" not in resp.text
+    read.reset_mock()
+    with client.session_transaction() as session:
+        session.update(user_id="different", user_role="seller")
+    assert 'name="tracking_hold"' not in client.get("/seller/orders").text
+    for url in urls:
+        assert client.get(url).status_code == 403
+    read.assert_not_called()
+
+
 def test_tracking_state_failure_and_no_access(console, tracking_state, monkeypatch):
     client, _ = console
     read = MagicMock(side_effect=RuntimeError("private details"))
