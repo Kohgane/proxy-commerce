@@ -59,3 +59,27 @@ def test_callback_accepts_post_for_apple():
     from src.order_webhook import app
     rules = [r for r in app.url_map.iter_rules() if "/auth/<provider>/callback" in str(r)]
     assert rules and "POST" in rules[0].methods
+
+
+def test_apple_exchange_maps_id_token_even_with_opaque_access_token(monkeypatch):
+    """2.1(a) 회귀 — Apple은 불투명 access_token + id_token을 함께 준다. 사용자 정보는 id_token에서 읽어야 한다."""
+    import jwt
+    from src.auth.providers import apple as ap
+
+    monkeypatch.setenv("APPLE_CLIENT_ID", "org.example.web")
+    prov = ap.AppleProvider()
+    monkeypatch.setattr(prov, "_build_client_secret", lambda: "secret")
+    id_token = jwt.encode({"sub": "001234.abc", "email": "u@privaterelay.appleid.com"}, "k", algorithm="HS256")
+
+    class _R:
+        def raise_for_status(self): pass
+        def json(self):
+            return {"access_token": "a1b2c3.0.rrrr.opaque", "id_token": id_token, "refresh_token": "r1"}
+
+    monkeypatch.setattr(ap.requests, "post", lambda *a, **k: _R())
+    tok = prov.exchange_code("code", "https://x/auth/apple/callback")
+    assert tok["access_token"] == id_token
+    assert tok["refresh_token"] == "r1"
+    info = prov.get_user_info(tok["access_token"])
+    assert info["provider_user_id"] == "001234.abc"
+    assert info["email"] == "u@privaterelay.appleid.com"

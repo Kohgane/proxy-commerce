@@ -84,7 +84,11 @@ class AppleProvider:
             r = requests.post(self._TOKEN_URL, data=data, timeout=10)
             r.raise_for_status()
             js = r.json()
-            if isinstance(js, dict) and js.get("id_token") and not js.get("access_token"):
+            # Apple 토큰 응답엔 불투명 access_token과 JWT id_token이 **항상 같이** 온다.
+            #   사용자 정보(sub·email)는 id_token에만 있으므로, access_token이 있어도 id_token으로 덮는다
+            #   (예전엔 access_token이 없을 때만 매핑해, 디코드가 터져 「사용자 정보 조회 실패」로 끝났다).
+            if isinstance(js, dict) and js.get("id_token"):
+                js["apple_access_token"] = js.get("access_token", "")
                 js["access_token"] = js["id_token"]
             return js
         except Exception as exc:
