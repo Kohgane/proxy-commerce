@@ -7,8 +7,8 @@ function nextLink(doc, base, current, n) {
   // Never fetch an address supplied by page content. Only rebuild known list URLs.
   const links = new Set();
   for (const link of doc.querySelectorAll('a[href]')) {
-    const label = link.textContent.trim();
-    if (label !== String(n) && !['다음', '다음페이지', '다음 페이지', '>'].includes(label)) continue;
+    const label = link.textContent.trim() || link.querySelector('img')?.alt?.trim();
+    if (label !== String(n) && !['다음', '다음페이지', '다음 페이지', '>', '›', '»'].includes(label)) continue;
     const href = link.getAttribute('href');
     if (href.includes('#')) continue;
     const url = new URL(href, current);
@@ -34,7 +34,7 @@ async function readPage(url, signal) {
   return doc;
 }
 
-async function read(path, stage, signal) {
+async function readOnce(path, stage, signal) {
   const base = 'https://post.malltail.com/orders/index/' + path;
   let url = base;
   let expected;
@@ -54,6 +54,16 @@ async function read(path, stage, signal) {
     if (!url || seen.size === total) throw Error('partial');
   }
   throw Error('partial');
+}
+
+async function read(path, stage, signal) {
+  const first = await readOnce(path, stage, signal);
+  if (first.length <= 10) return first;
+  // An insertion and removal between pages can leave the count unchanged.
+  const second = await readOnce(path, stage, signal);
+  if (first.length !== second.length || first.some((ref, i) => ref !== second[i]))
+    throw Error('changed');
+  return second;
 }
 
 async function scan() {

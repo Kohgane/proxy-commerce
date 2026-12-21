@@ -38,7 +38,8 @@ def reader(browser_api):
             opts.method || opts.body || opts.cache !== 'no-store') throw Error();
         if (url.includes('KRdeliver') && !window.waitingDone) throw Error();
         window.calls.push(url);
-        const html = window.pages[url];
+        const value = window.pages[url];
+        const html = Array.isArray(value) ? value.shift() : value;
         if (!html) throw Error();
         return {ok:true, text:async () => {
           await Promise.resolve();
@@ -155,8 +156,11 @@ def test_three_pages(reader, domestic):
     refs = [f"G{i:011}" for i in range(24)]
     assert result == {"waiting": [] if domestic else refs, "domestic": refs if domestic else []}
     calls = reader.evaluate("window.calls")
-    assert calls == [BASE + "USdelcomp", *([] if domestic else [second, third]),
-                     BASE + "KRdeliver/AL/A", *([second, third] if domestic else [])]
+    waiting_url, domestic_url = BASE + "USdelcomp", BASE + "KRdeliver/AL/A"
+    if domestic:
+        assert calls == [waiting_url] + [domestic_url, second, third] * 2
+    else:
+        assert calls == [waiting_url, second, third] * 2 + [domestic_url]
 
 
 @pytest.mark.parametrize("link", ["", "https://example.org/?page=2", "?page=3",
@@ -181,3 +185,27 @@ def test_limit_does_not_publish_partial_list(reader):
              for i in range(20)}
     assert scan(reader, pages[base + "1"], more=pages) == {"error": "partial"}
     assert len(reader.evaluate("window.calls")) == 20
+
+@pytest.mark.parametrize("label", ["›", "»", '<img alt="다음">'])
+def test_twenty_pages_with_next_group(reader, label):
+    base = BASE + "USdelcomp?page="
+    pages = {base + str(i + 1): batch(i * 10, i * 10 + 10, 200,
+                                      base + str(i + 2) if i < 19 else "")
+             for i in range(20)}
+    pages[base + "10"] = pages[base + "10"].replace(">11</a>", f">{label}</a>")
+    result = scan(reader, pages[base + "1"], more=pages)
+    assert result == {"waiting": [f"G{i:011}" for i in range(200)], "domestic": []}
+    assert len(reader.evaluate("window.calls")) == 41
+
+
+def test_same_total_replacement_between_pages(reader):
+    second = BASE + "USdelcomp?page=2"
+    first = [batch(0, 10, 20, second), batch(1, 11, 20, second)]
+    # Before page two, ref 0 disappears and ref 20 arrives. Neither pass has duplicates.
+    assert scan(reader, first, more={second: batch(11, 21, 20)}) == {"error": "changed"}
+
+
+def test_second_pass_later_page_changes(reader):
+    second = BASE + "USdelcomp?page=2"
+    later = [batch(10, 20, 20), batch(11, 21, 20)]
+    assert scan(reader, batch(0, 10, 20, second), more={second: later}) == {"error": "changed"}
