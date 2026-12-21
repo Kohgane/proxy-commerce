@@ -68,6 +68,10 @@ Content-Type: application/json
 
 ---
 
+### 배송대행지 모의 API
+
+`/api/v1/forwarding/` 아래의 `inbound/register`, `arrival/confirm`, `consolidate`, `outbound/request`, `status/<package_id>`는 운영 환경에서 503과 `forwarder_not_connected`를 반환한다. 실제 입고·출고는 배송대행지에서 처리한다. Flask 테스트 앱에서만 `TESTING=True`와 `FORWARDING_SIMULATION=True`를 함께 설정할 수 있다. 성공 응답에 `simulation: true`가 붙으며 이때 생성한 번호를 마켓에 등록하면 안 된다.
+
 ### POST `/webhook/forwarder/tracking`
 
 배대지 서버가 지정한 마켓 한 곳에 송장을 반영한다. 운영 전 발신 측과 수신 서버에 동일한 전용 비밀값 `FORWARDER_TRACKING_SECRET`을 설정하고 HTTPS 요청에 `Authorization: Bearer <전용 비밀값>`을 넣는다. 로그인 쿠키를 보내지 않는다.

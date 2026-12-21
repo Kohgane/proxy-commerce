@@ -21,8 +21,9 @@ Blueprint: /api/v1/forwarding
 from __future__ import annotations
 
 import logging
+from functools import wraps
 
-from flask import Blueprint, jsonify, request
+from flask import Blueprint, current_app, jsonify, request
 
 logger = logging.getLogger(__name__)
 
@@ -35,6 +36,17 @@ _tracker = None
 _estimator = None
 _agent_manager = None
 _fwd_engine = None
+
+
+def _simulation_only(view):
+    """기본 공급자는 외부 접수 없이 임의 번호를 생성한다."""
+    @wraps(view)
+    def guarded(*args, **kwargs):
+        if not current_app.testing or current_app.config.get("FORWARDING_SIMULATION") is not True:
+            return jsonify(ok=False, error="forwarder_not_connected",
+                           message="실제 배송대행지와 연결되지 않았습니다. 배송대행지에서 직접 확인하세요."), 503
+        return view(*args, **kwargs)
+    return guarded
 
 
 def _get_fwd_engine():
@@ -455,6 +467,7 @@ def get_dashboard():
 
 # POST /inbound/register
 @forwarding_bp.post('/inbound/register')
+@_simulation_only
 def inbound_register():
     """해외 구매 주문에서 입고를 등록한다."""
     data = request.get_json(force=True, silent=True) or {}
@@ -477,7 +490,7 @@ def inbound_register():
             origin_country=data.get('origin_country', 'US'),
             destination_country=data.get('destination_country', 'KR'),
         )
-        return jsonify(registration.to_dict()), 201
+        return jsonify({**registration.to_dict(), "simulation": True}), 201
     except KeyError:
         return jsonify({'error': 'Provider not found'}), 404
     except Exception as exc:
@@ -487,6 +500,7 @@ def inbound_register():
 
 # POST /arrival/confirm
 @forwarding_bp.post('/arrival/confirm')
+@_simulation_only
 def arrival_confirm():
     """패키지 도착 이벤트를 확인한다."""
     data = request.get_json(force=True, silent=True) or {}
@@ -499,7 +513,7 @@ def arrival_confirm():
     try:
         engine = _get_fwd_engine()
         registration = engine.confirm_arrival(package_id, registration_id)
-        return jsonify(registration.to_dict())
+        return jsonify({**registration.to_dict(), "simulation": True})
     except KeyError:
         return jsonify({'error': 'Package or registration not found'}), 404
     except Exception as exc:
@@ -509,6 +523,7 @@ def arrival_confirm():
 
 # POST /consolidate
 @forwarding_bp.post('/consolidate')
+@_simulation_only
 def consolidate():
     """다중 패키지 합배송을 요청한다."""
     data = request.get_json(force=True, silent=True) or {}
@@ -526,7 +541,7 @@ def consolidate():
             provider=provider,
             destination_country=destination_country,
         )
-        return jsonify(req.to_dict()), 201
+        return jsonify({**req.to_dict(), "simulation": True}), 201
     except KeyError:
         return jsonify({'error': 'Provider not found'}), 404
     except ValueError:
@@ -538,6 +553,7 @@ def consolidate():
 
 # POST /outbound/request
 @forwarding_bp.post('/outbound/request')
+@_simulation_only
 def outbound_request():
     """출고 배송을 요청한다."""
     data = request.get_json(force=True, silent=True) or {}
@@ -561,7 +577,7 @@ def outbound_request():
             recipient_name=recipient_name,
             recipient_address=recipient_address,
         )
-        return jsonify(req.to_dict()), 201
+        return jsonify({**req.to_dict(), "simulation": True}), 201
     except KeyError:
         return jsonify({'error': 'Provider not found'}), 404
     except ValueError:
@@ -573,12 +589,13 @@ def outbound_request():
 
 # GET /status/<package_id>
 @forwarding_bp.get('/status/<package_id>')
+@_simulation_only
 def get_forwarding_status(package_id: str):
     """배송대행 패키지 상태를 조회한다."""
     try:
         engine = _get_fwd_engine()
         status = engine.sync_status(package_id)
-        return jsonify(status.to_dict())
+        return jsonify({**status.to_dict(), "simulation": True})
     except KeyError:
         return jsonify({'error': 'Package not found'}), 404
     except Exception as exc:

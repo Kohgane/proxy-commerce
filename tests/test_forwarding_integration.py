@@ -720,10 +720,29 @@ def integration_client():
     api_module._fwd_engine = None
     flask_app = Flask(__name__)
     flask_app.register_blueprint(forwarding_bp)
-    flask_app.config['TESTING'] = True
+    flask_app.config.update(TESTING=True, FORWARDING_SIMULATION=True)
     with flask_app.test_client() as c:
         yield c
     api_module._fwd_engine = None
+
+
+@pytest.mark.parametrize("testing,simulation", [(False, False), (False, True), (True, False), (True, "true")])
+def test_forwarder_blocks_synthetic_receipts(monkeypatch, testing, simulation):
+    from flask import Flask
+    from src.api import forwarding_api as api
+
+    app = Flask(__name__)
+    app.config.update(TESTING=testing, FORWARDING_SIMULATION=simulation)
+    app.register_blueprint(api.forwarding_bp)
+    monkeypatch.setattr(api, "_get_fwd_engine", lambda: pytest.fail("simulation engine invoked"))
+    with app.test_client() as client:
+        for method, path in [("POST", "inbound/register"), ("POST", "arrival/confirm"),
+                             ("POST", "consolidate"), ("POST", "outbound/request"), ("GET", "status/42")]:
+            response = client.open("/api/v1/forwarding/" + path + "?simulation=true",
+                                   method=method, json={"simulation": True, "provider": "malltail"})
+            assert response.status_code == 503
+            assert response.json["ok"] is False and response.json["error"] == "forwarder_not_connected"
+            assert "tracking_number" not in response.json
 
 
 class TestForwardingIntegrationAPI:
@@ -957,6 +976,7 @@ class TestForwardingIntegrationAPI:
             },
         )
         assert resp.status_code == 201
+        assert resp.get_json()['simulation'] is True
         assert resp.get_json()['tracking_number'].startswith('IH')
 
     def test_outbound_request_ohmyzip_tracking(self, integration_client):
