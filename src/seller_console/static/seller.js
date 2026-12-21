@@ -274,6 +274,9 @@ function pcConfirm(message, options = {}) {
       resolve(window.confirm(message));
       return;
     }
+    // 같은 확인 버튼으로 서로 다른 요청이 함께 승인되지 않게 한다.
+    if (modalEl.dataset.confirmBusy) return resolve(false);
+    modalEl.dataset.confirmBusy = '1';
     const titleEl = document.getElementById('pcConfirmTitle');
     const bodyEl = document.getElementById('pcConfirmBody');
     const okBtn = document.getElementById('pcConfirmOk');
@@ -295,15 +298,23 @@ function pcConfirm(message, options = {}) {
     if (cancelBtn) cancelBtn.textContent = options.cancelLabel || '취소';
 
     const modal = bootstrap.Modal.getOrCreateInstance(modalEl);
-    let settled = false;
-    const onOk = () => { settled = true; cleanup(); modal.hide(); resolve(true); };
-    const onHide = () => { if (!settled) { cleanup(); resolve(false); } };
-    function cleanup() {
+    let approved = false;
+    const onOk = () => { approved = true; modal.hide(); };
+    // Bootstrap은 전환 중 show/hide를 무시한다. 닫힘이 끝나야 다음 확인창을 연다.
+    if (okBtn) okBtn.disabled = true;
+    modalEl.addEventListener('shown.bs.modal', () => {
+      if (okBtn) {
+        okBtn.disabled = false;
+        okBtn.addEventListener('click', onOk);
+      }
+    }, {once: true});
+    modalEl.addEventListener('hide.bs.modal', () => {
       if (okBtn) okBtn.removeEventListener('click', onOk);
-      modalEl.removeEventListener('hidden.bs.modal', onHide);
-    }
-    if (okBtn) okBtn.addEventListener('click', onOk);
-    modalEl.addEventListener('hidden.bs.modal', onHide);
+    }, {once: true});
+    modalEl.addEventListener('hidden.bs.modal', () => {
+      delete modalEl.dataset.confirmBusy;
+      resolve(approved);
+    }, {once: true});
     modal.show();
   });
 }

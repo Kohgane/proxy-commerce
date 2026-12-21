@@ -131,6 +131,38 @@ def run_node(script):
     return json.loads(subprocess.check_output(["node", "-"], input=script.encode()))
 
 
+def test_confirm_chain_waits_for_hidden_and_does_not_share_approval():
+    seller = (TPL.parent / "static/seller.js").read_text(encoding="utf-8")
+    js = seller[seller.index("function pcConfirm("):seller.index("function setButtonLoading(")]
+    result = run_node(js + """
+    const modal = new EventTarget(), ok = new EventTarget(), answers = [];
+    modal.dataset = {};
+    const event = name => modal.dispatchEvent(new Event(name + '.bs.modal'));
+    const document = {getElementById: id => ({pcConfirmModal:modal, pcConfirmOk:ok})[id]};
+    const bootstrap = {Modal:{getOrCreateInstance: () => ({
+      show: () => event('shown'), hide: () => event('hide')
+    })}};
+    (async () => {
+      const chain = pcConfirm('duplicate').then(async value => {
+        answers.push(value);
+        answers.push(await pcConfirm('warning'));
+      });
+      const concurrent = await pcConfirm('other');
+      ok.dispatchEvent(new Event('click'));
+      await Promise.resolve();
+      const early = answers.length;
+      event('hidden');
+      await Promise.resolve();
+      event('hide');
+      ok.dispatchEvent(new Event('click'));
+      event('hidden');
+      await chain;
+      console.log(JSON.stringify([concurrent, early, answers]));
+    })();
+    """)
+    assert result == [False, 0, [True, False]]
+
+
 def test_bulk_account_choices_and_manual_registration(client, monkeypatch):
     from src.seller_console import views
     seed("자전거")
