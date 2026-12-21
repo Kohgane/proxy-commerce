@@ -25,7 +25,7 @@ CSV는 UTF-8로 저장하고 송장번호는 앞자리 0을 보존한다. 주문
 python -I -X utf8 $sender preview --mapping orders.csv --outbound shipments.csv --ref $applicationId
 ```
 
-실제 전송은 원장과 택배사에서 해당 주문, 수취인, 송장, 미발송 상태를 다시 확인하고 전송 권한이 있는 경우에만 preview를 send로 바꾸고 --confirmed-domestic-handoff를 붙인다. 발신기는 싱가포르 운영 서버의 /webhook/forwarder/tracking/single 한 곳에만 전송한다. 서버는 Shopify에서 남은 배송 대상 SKU와 수량 1을 확인한다.
+실제 전송은 원장과 택배사에서 해당 주문, 수취인, 송장, 미발송 상태를 다시 확인하고 전송 권한이 있는 경우에만 preview를 send로 바꾸고 --confirmed-domestic-handoff를 붙인다. 발신기는 싱가포르 운영 서버의 /webhook/forwarder/tracking/single 한 곳에만 전송한다. 서버는 주문 원장과 Shopify 원주문에서 같은 SKU 1개만 확인되고, 미출고 상태에 출고 이력이 비어 있으며, 단일 출고 묶음에 그 상품 1개만 남아 있을 때 전송한다. 일부 출고나 수량 변경 건은 판매자센터에서 확인한다.
 
 ## 복구
 

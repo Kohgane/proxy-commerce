@@ -350,6 +350,10 @@ class OrderSyncService:
                     items = json.loads(row.get("items_json") or "[]")
                     if not expected_sku or not items or any(i.get("sku") != expected_sku for i in items):
                         return {**result, "error": "상품 구성이 다릅니다. 분리 배송을 확인하세요."}
+                    if single_unit and (len(items) != 1 or type(items[0].get("qty")) is not int
+                                        or items[0]["qty"] != 1):
+                        return {**result, "tracking_not_sent": True,
+                                "error": "주문 원장에서 단일 상품 1개가 확인되지 않아 송장을 보내지 않았습니다."}
                 except (TypeError, ValueError, AttributeError):
                     return {**result, "error": "주문 상품을 확인할 수 없습니다."}
                 if row.get("status") in ("shipped", "delivered") and row.get("tracking_no") == tracking_no:
