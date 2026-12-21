@@ -341,6 +341,7 @@ class OrderSyncService:
             account = shopify_account()
             if not account or not row or row.get("user_id") or not tracking_no:
                 return {**result, "error": "Shopify 연결과 주문, 송장번호를 확인하세요."}
+            row = dict(row)
             identity.update(account=account, number_tag=tag(account, tracking_no))
             if (row.get("status") not in ("paid", "preparing") or row.get("tracking_no")):
                 return {**result, "error": "결제 완료 또는 상품 준비 중인 미발송 주문만 가능합니다."}
@@ -363,14 +364,23 @@ class OrderSyncService:
                             opt.get("cancel_count") != 0 or opt.get("hold_count_for_cancel") != 0 for opt in opts):
                         return {**result, "error": "묶음배송번호가 없거나 취소·분리배송 주문입니다. 윙에서 확인하세요."}
                     shipment = {"shipment_box_id": boxes.pop(), "vendor_item_ids": [o.get("vendor_item_id") for o in opts]}
-                if row:
+                def unchanged():
                     latest = self.sheets.find_row(order_id, marketplace, viewer=getattr(self, "viewer", None))
-                    if not latest or any(latest.get(k) != row.get(k) for k in (
-                            "status", "user_id", "items_json", "tracking_no")):
-                        return {**result, "error": "주문이 변경되어 전송을 중단했습니다. 다시 확인하세요."}
+                    return bool(latest) and all(latest.get(k) == row.get(k) for k in (
+                        "status", "user_id", "items_json", "tracking_no"))
+
+                if row and marketplace != "shopify" and not unchanged():
+                    return {**result, "error": "주문이 변경되어 전송을 중단했습니다. 다시 확인하세요."}
                 if shipment:
                     identity["box"] = str(shipment["shipment_box_id"])
-                if marketplace in ("coupang", "smartstore", "shopify"):
+                if marketplace == "shopify":
+                    # 출고 대상 조회와 토큰 발급을 마친 뒤, 생성 요청 바로 앞에서만 선점을 확정한다.
+                    def before_send():
+                        return (unchanged() and shopify_account() == account
+                                and mark_sending(marketplace, order_id, identity))
+
+                    shipment["before_send"] = before_send
+                elif marketplace in ("coupang", "smartstore"):
                     try:
                         ready = mark_sending(marketplace, order_id, identity)
                     except Exception:
