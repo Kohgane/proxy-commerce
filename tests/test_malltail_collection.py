@@ -37,6 +37,7 @@ def reader(browser_api):
         if (opts.credentials !== 'include' || opts.redirect !== 'manual' ||
             opts.method || opts.body || opts.cache !== 'no-store') throw Error();
         if (url.includes('KRdeliver') && !window.waitingDone) throw Error();
+        window.calls.push(url);
         const html = window.pages[url];
         if (!html) throw Error();
         return {ok:true, text:async () => {
@@ -66,13 +67,14 @@ WAIT = listing("출고완료", 1, ROW)
 DOM = listing("국내배송중", 0, EMPTY)
 
 
-def scan(reader, waiting=WAIT, domestic=DOM):
+def scan(reader, waiting=WAIT, domestic=DOM, more=None):
     return reader.evaluate("""pages => {
-    window.pages = pages; window.waitingDone = false;
+    window.calls = []; window.pages = pages; window.waitingDone = false;
     return new Promise(resolve => readLists('readLists',{id:'test'},resolve));
     }""", {
-    "https://post.malltail.com/orders/index/USdelcomp": waiting,
-    "https://post.malltail.com/orders/index/KRdeliver/AL/A": domestic,
+        "https://post.malltail.com/orders/index/USdelcomp": waiting,
+        "https://post.malltail.com/orders/index/KRdeliver/AL/A": domestic,
+        **(more or {}),
     })
 
 
@@ -101,9 +103,15 @@ def test_installed_extension(tmp_path, browser_api):
 
     folder = shutil.copytree(EXT, tmp_path / "extension")
     script = folder / "read.js"
+    second = BASE + "USdelcomp" + FILTERS + "2"
+    pages = {
+        BASE + "USdelcomp": batch(0, 10, 11, second).replace(">2</a>", ">다음</a>"),
+        second: batch(10, 11, 11),
+        BASE + "KRdeliver/AL/A": DOM,
+    }
     script.write_text(
-        "globalThis.fetch = async url => new Response(url.endsWith('USdelcomp') ? "
-        + json.dumps(WAIT) + " : " + json.dumps(DOM) + ");\n"
+        "const fixtures = " + json.dumps(pages) + ";\n"
+        "globalThis.fetch = async url => new Response(fixtures[url]);\n"
         + script.read_text(encoding="utf8"), encoding="utf8",
     )
     pw = browser_api
@@ -116,8 +124,60 @@ def test_installed_extension(tmp_path, browser_api):
         worker = (context.service_workers or [context.wait_for_event("serviceworker", timeout=8000)])[0]
         page = context.new_page()
         page.goto(worker.url.replace("worker.js", "popup.html"))
-        page.get_by_text("출고완료 · 항공 선적 대기 1건").wait_for(timeout=5000)
+        page.get_by_text("출고완료 · 항공 선적 대기 11건").wait_for(timeout=5000)
         assert "국내배송중 · 송장 대조 필요 0건" in page.locator("body").inner_text()
         assert worker.evaluate("async () => (await chrome.alarms.get('scan')).periodInMinutes") == 30
         page.get_by_role("button").click()
-        page.get_by_text("G26010100001").wait_for(timeout=5000)
+        page.get_by_text("G00000000010").wait_for(timeout=5000)
+
+BASE = "https://post.malltail.com/orders/index/"
+FILTERS = "?search_type=&date_gb=&new_keyword=&date_from=&date_to=&search_kind=&page="
+
+
+def batch(start, end, total=24, next_url="", stage="출고완료"):
+    rows = "".join(ROW.replace("G26010100001", f"G{i:011}").replace("출고완료", stage)
+                   for i in range(start, end))
+    if next_url:
+        rows += f'<a href="{next_url}">{start // 10 + 2}</a>'
+    return listing(stage, total, rows)
+
+
+@pytest.mark.parametrize("domestic", [True, False])
+def test_three_pages(reader, domestic):
+    path = "KRdeliver/AL/A" if domestic else "USdelcomp/AL/A"
+    label = "국내배송중" if domestic else "출고완료"
+    second, third = (BASE + path + FILTERS + str(i) for i in (2, 3))
+    first = batch(0, 10, next_url=second, stage=label)
+    more = {second: batch(10, 20, next_url=FILTERS + "3", stage=label),
+            third: batch(20, 24, stage=label)}
+    result = scan(reader, listing("출고완료", 0, EMPTY) if domestic else first,
+                  first if domestic else DOM, more)
+    refs = [f"G{i:011}" for i in range(24)]
+    assert result == {"waiting": [] if domestic else refs, "domestic": refs if domestic else []}
+    calls = reader.evaluate("window.calls")
+    assert calls == [BASE + "USdelcomp", *([] if domestic else [second, third]),
+                     BASE + "KRdeliver/AL/A", *([second, third] if domestic else [])]
+
+
+@pytest.mark.parametrize("link", ["", "https://example.org/?page=2", "?page=3",
+                                  "?token=hidden&page=2", BASE + "KRdeliver/AL/A?page=2"])
+def test_never_follow_unexpected_link(reader, link):
+    assert scan(reader, batch(0, 10, next_url=link)) == {"error": "partial"}
+    assert reader.evaluate("window.calls") == [BASE + "USdelcomp"]
+
+
+@pytest.mark.parametrize("html,error", [
+    (batch(9, 19), "changed"), (batch(10, 20, 23), "changed"),
+    (batch(10, 18), "partial"), ("로그인", "login"), ("", "network"),
+])
+def test_second_page_failure_discards_whole_scan(reader, html, error):
+    url = BASE + "USdelcomp?page=2"
+    assert scan(reader, batch(0, 10, next_url=url), more={url: html}) == {"error": error}
+
+
+def test_limit_does_not_publish_partial_list(reader):
+    base = BASE + "USdelcomp?page="
+    pages = {base + str(i + 1): batch(i * 10, i * 10 + 10, 201, base + str(i + 2))
+             for i in range(20)}
+    assert scan(reader, pages[base + "1"], more=pages) == {"error": "partial"}
+    assert len(reader.evaluate("window.calls")) == 20

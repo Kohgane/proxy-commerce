@@ -8,7 +8,7 @@ function show(data) {
   if (data.error) {
     statusLine.textContent = ({
       login:'몰테일 로그인 후 다시 조회하세요.',
-      partial:'전체 건수를 대조하지 못했습니다. 다음 페이지도 직접 확인하세요.',
+      partial:'전체 건수를 대조하지 못했습니다. 몰테일에서 전체 목록을 확인하세요.',
       changed:'조회 중 배송 단계가 바뀌었습니다. 다시 조회하세요.',
       layout:'목록 형식을 확인할 수 없습니다. 몰테일에서 직접 확인하세요.'
     })[data.error] || '조회 실패 · 연결을 확인하세요.';
