@@ -16,7 +16,11 @@ _cc_token_cache: Dict[str, Dict[str, Any]] = {}
 
 
 class DispatchBlocked(Exception):
-    """출고 생성 직전 주문이나 전송 권한이 변경됨."""
+    """출고 요청 전에 중단된 사유. 마켓 응답이나 예외 원문은 전달하지 않는다."""
+
+    def __init__(self, reason):
+        super().__init__(reason)
+        self.reason = reason
 
 
 class ShopifyAdapter(MarketAdapter):
@@ -178,16 +182,18 @@ class ShopifyAdapter(MarketAdapter):
             headers = {"X-Shopify-Access-Token": self._access_token(), "Content-Type": "application/json"}
         except Exception:
             if before_send is not None:
-                raise DispatchBlocked() from None
+                raise DispatchBlocked("auth") from None
             raise
 
         if before_send is not None:
             try:
                 allowed = single_attempt and before_send() is True
+            except DispatchBlocked:
+                raise
             except Exception:
-                allowed = False
+                raise DispatchBlocked("storage") from None
             if not allowed:
-                raise DispatchBlocked()
+                raise DispatchBlocked("lease")
         if single_attempt:
             # 출고 생성은 응답이 끊기거나 307/308이 와도 같은 요청을 반복하지 않는다.
             return self._session.request(method, url, headers=headers, json=json_body,

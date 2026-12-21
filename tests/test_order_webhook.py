@@ -190,7 +190,7 @@ class TestForwarderTrackingWebhook:
             status.update_status.assert_not_called()
             notifier.notify_tracking_update.assert_not_called()
 
-    @pytest.mark.parametrize("case", ["missing_market", "unconfirmed", "rejected", "approved"])
+    @pytest.mark.parametrize("case", ["missing_market", "unconfirmed", "not_sent", "rejected", "approved"])
     def test_forwarder_only_records_approval(self, client, monkeypatch, case):
         monkeypatch.setenv("FORWARDER_TRACKING_SECRET", "secret")
         monkeypatch.setenv("ADAPTER_DRY_RUN", "0")
@@ -201,13 +201,16 @@ class TestForwarderTrackingWebhook:
                 patch("src.order_webhook.status_tracker") as status, patch("src.order_webhook.notifier") as notifier, \
                 patch("requests.put") as put:
             send = service.return_value.update_tracking
-            send.return_value = {"ok": case == "approved", "tracking_unknown": case == "unconfirmed"}
+            send.return_value = {"ok": case == "approved", "tracking_unknown": case == "unconfirmed",
+                                 "tracking_not_sent": case == "not_sent"}
             notifier.notify_tracking_update.return_value = False
             resp = client.post("/webhook/forwarder/tracking", json=payload, headers={"Authorization": "Bearer secret"})
             assert resp.status_code == {"approved": 200, "missing_market": 400}.get(case, 409)
             assert send.call_count == int(case != "missing_market")
             assert status.update_status.call_count == notifier.notify_tracking_update.call_count == int(case == "approved")
             assert not resp.json["notification_sent"]
+            assert bool(resp.json.get("tracking_not_sent")) == (case == "not_sent")
+            assert bool(resp.json.get("tracking_unknown")) == (case == "unconfirmed")
             put.assert_not_called()
 
 

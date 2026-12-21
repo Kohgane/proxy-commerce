@@ -303,7 +303,7 @@ class ShopifyAdapter(MarketAdapter):
         """Shopify 주문에 운송장 등록 (GraphQL fulfillmentCreateV2).
 
         주문의 open fulfillmentOrder를 조회해 운송장 정보로 이행(fulfillment) 생성.
-        전송 전 실패·명시적 거절은 False, 생성 결과가 불분명하면 TrackingUnconfirmed.
+        출고 직전 차단은 DispatchBlocked, 결과 불명은 TrackingUnconfirmed. 명시적 거절은 False.
         """
         if not self._orders_configured():
             logger.warning("Shopify 자격증명 미설정 — update_tracking stub")
@@ -420,7 +420,7 @@ class ShopifyAdapter(MarketAdapter):
                 if isinstance(fid, str) and fid.strip():
                     return True
         except DispatchBlocked:
-            return False
+            raise
         except TrackingUnconfirmed:
             raise
         except Exception as exc:

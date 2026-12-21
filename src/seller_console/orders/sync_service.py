@@ -316,6 +316,7 @@ class OrderSyncService:
         """주문별 선점 안에서 원장 재조회부터 마켓 승인 후 저장까지 처리한다."""
         from src.market_relay import RelayHostDenied, RelayRequired
         from .tracking_claim import TrackingUnconfirmed, mark_sending
+        from src.markets.adapters.shopify import DispatchBlocked
 
         adapter = self.adapters.get(marketplace)
         row = None
@@ -387,8 +388,11 @@ class OrderSyncService:
                 if marketplace == "shopify":
                     # 출고 대상 조회와 토큰 발급을 마친 뒤, 생성 요청 바로 앞에서만 선점을 확정한다.
                     def before_send():
-                        return (unchanged() and shopify_account() == account
-                                and mark_sending(marketplace, order_id, identity))
+                        if not unchanged():
+                            raise DispatchBlocked("order")
+                        if shopify_account() != account:
+                            raise DispatchBlocked("account")
+                        return mark_sending(marketplace, order_id, identity)
 
                     shipment["before_send"] = before_send
                     if expected_sku is not None:
@@ -409,6 +413,16 @@ class OrderSyncService:
                     raise TrackingUnconfirmed()
                 if not ok:
                     result["error"] = detail.get("error") or "마켓에서 운송장 등록을 확인하지 못했습니다."
+            except DispatchBlocked as exc:
+                reason = {
+                    "order": "주문 상태나 송장 정보가 바뀌었습니다. 주문 목록을 새로고침하세요.",
+                    "account": "연결된 판매점이 바뀌었습니다. Shopify 계정을 확인하세요.",
+                    "auth": "Shopify 인증에 실패했습니다. 마켓 연결을 확인하세요.",
+                    "lease": "전송 시간이 지났거나 다른 요청이 처리 중입니다. 주문 목록을 새로고침하세요.",
+                    "storage": "주문 또는 전송 기록을 읽거나 저장할 수 없습니다. 잠시 후 새로고침하세요.",
+                }.get(exc.reason, "주문 정보를 확인할 수 없습니다. 주문 목록을 새로고침하세요.")
+                result["tracking_not_sent"] = True
+                result["error"] = "송장을 보내지 않았습니다. " + reason
             except (RelayRequired, RelayHostDenied):
                 result["error"] = "릴레이 설정 오류로 송장을 보내지 않았습니다. 연결 주소와 허용 호스트 설정을 확인하세요."
             except TrackingUnconfirmed:

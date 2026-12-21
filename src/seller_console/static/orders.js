@@ -541,7 +541,7 @@ async function saveTracking() {
       body: JSON.stringify({ courier, tracking_no: trackingNo }),
     });
     const data = await parseJsonSafe(resp, "운송장 등록");
-    if (data.tracking_unknown) {
+    if (data.tracking_unknown || data.tracking_not_sent) {
       setModalFeedback("trackingModalFeedback", "warning", data.error);
       setOrderRowFeedback(marketplace, orderId, "warning", data.error);
       showToast(data.error, "warning");
@@ -685,7 +685,7 @@ async function saveBulkTracking() {
           item.local_ok === true ? "운송장 일괄 저장 완료" : (item.error || "마켓 등록 완료 · 재전송하지 말고 동기화하세요."));
         return;
       }
-      if (item.tracking_unknown) {
+      if (item.tracking_unknown || item.tracking_not_sent) {
         setOrderRowFeedback(item.marketplace, item.order_id, "warning", item.error);
         return;
       }
@@ -700,7 +700,9 @@ async function saveBulkTracking() {
     bootstrap.Modal.getInstance(document.getElementById("bulkTrackingModal"))?.hide();
     if (failedCount) {
       showToast(
-        formatOperatorGuidance(`${failedCount}건 확인이 필요합니다.`, "재전송 전 주문별 결과와 마켓을 확인하세요."),
+        results.filter(item => item.tracking_not_sent).length === failedCount
+          ? `${failedCount}건은 전송 전에 중단했습니다. 주문별 안내를 확인하세요.`
+          : formatOperatorGuidance(`${failedCount}건 확인이 필요합니다.`, "재전송 전 주문별 결과와 마켓을 확인하세요."),
         "warning",
       );
     } else {
