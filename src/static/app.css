@@ -3259,6 +3259,5 @@ a.hb-tile:hover { border-color: var(--teal); }
   .hb-grid .bridge-cover .hb-hero-row { max-width: none; }
   .hb-grid .bridge-cover .hb-clear-note { flex-basis: 100%; }
   .hb-grid .bridge-cover .hb-hero-cta { justify-content: center; width: 100%; }
-  .hb-grid .bridge-cover .hb-hero-num { text-shadow: 0 0 .4rem var(--ink); }
 }
 #pane-collect [data-role="m-collect-go"]:focus-visible { outline: .15rem solid var(--ink); outline-offset: .2rem; }
