@@ -2012,15 +2012,14 @@ def tracking_update():
     if result.get("duplicate"):
         return jsonify(result)
 
-    # 주문 상태 업데이트
+    shipment = dict(
+        order_id=data.get('order_id'),
+        sku=data.get('sku', ''),
+        tracking_number=data.get('tracking_number', '').strip(),
+        carrier=data.get('carrier', '').strip(),
+    )
     try:
-        status_tracker.update_status(
-            order_id=data.get('order_id'),
-            sku=data.get('sku', ''),
-            new_status='shipped_domestic',
-            tracking_number=data.get('tracking_number', ''),
-            carrier=data.get('carrier', ''),
-        )
+        status_tracker.update_status(new_status='shipped_domestic', **shipment)
     except Exception as exc:
         logger.warning("배대지 송장 승인 후 주문 시트 갱신 실패 (%s)", type(exc).__name__)
         result["status_saved"] = False
@@ -2028,12 +2027,7 @@ def tracking_update():
         result["status_saved"] = True
 
     try:
-        result["notification_sent"] = bool(notifier.notify_tracking_update(
-            order_id=data.get('order_id'),
-            sku=data.get('sku', ''),
-            tracking_number=data.get('tracking_number', ''),
-            carrier=data.get('carrier', ''),
-        ))
+        result["notification_sent"] = bool(notifier.notify_tracking_update(**shipment))
     except Exception:
         logger.warning("배송 알림 실패")
         result["notification_sent"] = False

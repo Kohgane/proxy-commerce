@@ -216,7 +216,7 @@ class TestForwarderTrackingWebhook:
     def test_forwarder_only_records_approval(self, client, monkeypatch, case):
         monkeypatch.setenv("FORWARDER_TRACKING_SECRET", "secret")
         monkeypatch.setenv("ADAPTER_DRY_RUN", "0")
-        payload = dict(SAMPLE_TRACKING)
+        payload = dict(SAMPLE_TRACKING, tracking_number=" 0012345678 ", carrier=" cj ")
         if case != "missing_market":
             payload["marketplace"] = "shopify"
         with patch("src.seller_console.orders.sync_service.OrderSyncService") as service, \
@@ -231,6 +231,11 @@ class TestForwarderTrackingWebhook:
             assert send.call_count == int(case != "missing_market")
             assert status.update_status.call_count == notifier.notify_tracking_update.call_count == int(case == "approved")
             assert not resp.json["notification_sent"]
+            if case == "approved":
+                assert send.call_args.args[3] == "0012345678"
+                for call in (status.update_status, notifier.notify_tracking_update):
+                    assert call.call_args.kwargs["tracking_number"] == "0012345678"
+                    assert call.call_args.kwargs["carrier"] == "cj"
             assert resp.json.get("status_saved") is (True if case == "approved" else None)
             assert bool(resp.json.get("tracking_not_sent")) == (case == "not_sent")
             assert bool(resp.json.get("tracking_unknown")) == (case == "unconfirmed")
