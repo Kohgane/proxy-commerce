@@ -299,7 +299,7 @@ class ShopifyAdapter(MarketAdapter):
             return "paid"
         return "new"
 
-    def update_tracking(self, order_id: str, courier: str = "", tracking_no: str = "", *, before_send=None, expected_sku=None) -> bool:
+    def update_tracking(self, order_id: str, courier: str = "", tracking_no: str = "", *, before_send=None, expected_sku=None, single_unit=False) -> bool:
         """Shopify 주문에 운송장 등록 (GraphQL fulfillmentCreateV2).
 
         주문의 open fulfillmentOrder를 조회해 운송장 정보로 이행(fulfillment) 생성.
@@ -381,6 +381,11 @@ class ShopifyAdapter(MarketAdapter):
                     groups.append({"fulfillmentOrderId": fo["id"], "fulfillmentOrderLineItems": remaining})
             if len(groups) != 1:
                 return blocked("split" if groups else "no_open")
+
+            if single_unit:
+                units = groups[0]["fulfillmentOrderLineItems"]
+                if not expected_sku or len(units) != 1 or units[0]["quantity"] != 1:
+                    return blocked("items")
 
             mutation = """
             mutation($fulfillment: FulfillmentV2Input!) {

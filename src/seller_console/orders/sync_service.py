@@ -254,7 +254,7 @@ class OrderSyncService:
         marketplace: str,
         courier: str,
         tracking_no: str,
-        *, expected_sku=None,
+        *, expected_sku=None, single_unit=False,
     ) -> dict:
         """운송장 업데이트 — **마켓 반영 여부가 정본**이다 (F45).
 
@@ -310,9 +310,9 @@ class OrderSyncService:
         with claim_tracking(marketplace, order_id, result=result, identity=identity) as blocked:
             if blocked:
                 return {**result, "error": blocked}
-            return self._send_tracking(order_id, marketplace, courier, tracking_no, result, identity, expected_sku)
+            return self._send_tracking(order_id, marketplace, courier, tracking_no, result, identity, expected_sku, single_unit)
 
-    def _send_tracking(self, order_id, marketplace, courier, tracking_no, result, identity, expected_sku=None):
+    def _send_tracking(self, order_id, marketplace, courier, tracking_no, result, identity, expected_sku=None, single_unit=False):
         """주문별 선점 안에서 원장 재조회부터 마켓 승인 후 저장까지 처리한다."""
         from src.market_relay import RelayHostDenied, RelayRequired
         from .tracking_claim import TrackingUnconfirmed, mark_sending
@@ -397,6 +397,8 @@ class OrderSyncService:
                     shipment["before_send"] = before_send
                     if expected_sku is not None:
                         shipment["expected_sku"] = expected_sku
+                        if single_unit:
+                            shipment["single_unit"] = True
                 elif marketplace in ("coupang", "smartstore"):
                     try:
                         ready = mark_sending(marketplace, order_id, identity)
