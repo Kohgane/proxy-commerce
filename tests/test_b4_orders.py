@@ -155,42 +155,65 @@ def test_preflight_block_shows_reason_without_market_retry_hint(console, page, m
     assert page.locator("#trackingModalFeedback").text_content().strip() == reason
 
 
-def test_preflight_block_bulk_feedback(console, page):
-    client, _ = console
-    reason = "송장을 보내지 않았습니다. Shopify에서 발송 내역을 확인하세요."
-    blocked = dict(ok=False, tracking_not_sent=True, error=reason)
-    load_orders(page, client.get("/seller/orders").text)
-    page.evaluate("""blocked => {
+@pytest.mark.parametrize("mobile", [False, True])
+def test_shopify_preflight_block_from_console_to_market(console, page, monkeypatch, mobile):
+    from src.db import image_translate_queue_pg as state
+    from src.markets.adapters.shopify import ShopifyAdapter as Market
+
+    client, db = console
+    monkeypatch.setattr(state, "_enabled", lambda: False)
+    monkeypatch.setattr(state, "_MEM_STATE", {})
+    monkeypatch.setenv("SHOPIFY_SHOP", "testshop.myshopify.com")
+    monkeypatch.setenv("SHOPIFY_CLIENT_ID", "cid_test")
+    monkeypatch.setenv("SHOPIFY_CLIENT_SECRET", "shpss_test")
+    monkeypatch.delenv("ADAPTER_DRY_RUN", raising=False)
+    db.rows.append(dict(db.rows[0], order_id="42", marketplace="shopify", items_json="[]"))
+    query = MagicMock(return_value=MagicMock(status_code=401))
+    monkeypatch.setattr(Market, "graphql", query)
+    paths = []
+
+    def post(url, body):
+        paths.append(url)
+        response = client.post(url, json=json.loads(body))
+        return dict(ok=response.status_code < 400, data=response.get_json())
+
+    if mobile:
+        page.set_viewport_size({"width": 390, "height": 840})
+    load_orders(page, client.get("/seller/m?tab=orders" if mobile else "/seller/orders").text)
+    page.expose_function("consolePost", post)
+    page.evaluate("""() => {
         window.showToast = message => window.lastToast = message;
         window.fetch = async (url, init) => {
-            const {items} = JSON.parse(init.body);
-            return {ok:true, json:async()=>({ok:true, items, results:items.map(row=>({...row,...blocked}))})};
+            const result = await consolePost(url, init.body);
+            return {ok:result.ok, json:async()=>result.data};
         };
-    }""", blocked)
-    page.locator('input[data-order-id="00"]').check()
-    page.locator("#bulkTrackingButton").click()
-    page.locator("#btm-paste").fill("00,CJGLS,0123456789")
-    page.locator("#bulkTrackingSaveButton").click()
-    page.locator("#bulkTrackingSaveButton").click()
-    assert page.locator('[data-order-feedback="coupang::00"]').inner_text().strip() == reason
-    assert "1건은 전송 전에 중단" in page.evaluate("lastToast")
-
-
-def test_preflight_block_mobile_keeps_input_open(console, page):
-    client, _ = console
-    reason = "송장을 보내지 않았습니다. Shopify에서 발송 내역을 확인하세요."
-    page.set_viewport_size({"width": 390, "height": 840})
-    load_orders(page, client.get("/seller/m?tab=orders").text)
-    page.evaluate("""error => {
-        window.fetch = async () => ({ok:false, json:async()=>({ok:false, tracking_not_sent:true, error})});
-    }""", reason)
-    page.locator('[data-endpoint="/seller/orders/smartstore/02/tracking"]').click()
-    sheet = page.locator("#mobileTracking")
-    sheet.locator("select").select_option("CJGLS")
-    sheet.locator("input").fill("0123456789")
-    sheet.locator("button[type=submit]").click()
-    assert sheet.is_visible() and sheet.locator("[role=status]").inner_text() == reason
-    assert sheet.locator("input").input_value() == "0123456789"
+    }""")
+    if mobile:
+        page.locator('[data-endpoint="/seller/orders/shopify/42/tracking"]').click()
+        sheet = page.locator("#mobileTracking")
+        sheet.locator("select").select_option(index=1)
+        sheet.locator("input").fill("0123456789")
+        sheet.locator("button[type=submit]").click()
+        feedback = sheet.locator("[role=status]")
+        page.wait_for_function("() => document.body.innerText.includes('Shopify 인증')")
+        assert sheet.is_visible() and sheet.locator("input").input_value() == "0123456789"
+        assert paths == ["/seller/orders/shopify/42/tracking"]
+    else:
+        page.locator('input[data-order-id="42"]').check()
+        page.locator("#bulkTrackingButton").click()
+        page.locator("#btm-paste").fill("42,CJ대한통운,0123456789")
+        page.locator("#bulkTrackingSaveButton").click()
+        page.wait_for_function("() => document.querySelector('#bulkTrackingPreview').innerText.includes('42')")
+        query.assert_not_called()
+        page.locator("#bulkTrackingSaveButton").click()
+        feedback = page.locator('[data-order-feedback="shopify::42"]')
+        page.wait_for_function("() => document.body.innerText.includes('Shopify 인증')")
+        assert "1건은 전송 전에 중단" in page.evaluate("lastToast")
+        assert paths == ["/seller/orders/bulk/tracking/preview", "/seller/orders/bulk/tracking"]
+    assert feedback.inner_text().strip() == "송장을 보내지 않았습니다. Shopify 인증에 실패했습니다. 마켓 연결을 확인하세요."
+    query.assert_called_once()
+    assert "fulfillmentOrders" in query.call_args.args[0] and "mutation" not in query.call_args.args[0]
+    assert db.rows[-1]["status"] == "preparing" and not db.rows[-1].get("tracking_no")
 
 
 def test_paste_preview_requires_second_click_and_rechecks_edits(console, page):
