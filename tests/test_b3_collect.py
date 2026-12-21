@@ -240,12 +240,17 @@ def test_explicit_refresh_skips_pg_cache_and_applies_filters_before_limit(monkey
     assert "id::text = ANY(%s)" in sql and ["item"] in args and ["viewer"] in args
 
 
-def test_editor_save_failure_blocks_upload_and_waiting_refreshes_parent():
+def editor_upload_js():
+    validation = PREVIEW[PREVIEW.index("let _pvPollNo"):PREVIEW.index("function _kgpMarginPct")]
     start = PREVIEW.index("async function runUpload(")
-    js = PREVIEW[start:PREVIEW.index("let _lastUploadOk", start)]
+    return validation + PREVIEW[start:PREVIEW.index("let _lastUploadOk", start)]
+
+
+def test_editor_save_failure_blocks_upload_and_waiting_refreshes_parent():
+    js = editor_upload_js()
     result = run_node(js + """
     const calls = [], _validatedMarkets = ['shopify'], _ITEM_ID = 'owned';
-    let allowSave = false, _confirmDup = false;
+    let allowSave = false;
     const document = {getElementById: () => ({value: '27'})}, location = {origin:'https://shop.test'};
     const parent = {postMessage: payload => calls.push(payload.kgp)};
     const window = {kgpUploadJob: async data => {
@@ -265,3 +270,71 @@ def test_editor_save_failure_blocks_upload_and_waiting_refreshes_parent():
     })();
     """)
     assert result == ["save", "save", "새 제목", "item-updated"]
+
+
+def test_upload_freezes_markets_during_save_and_scopes_confirmations():
+    result = run_node(editor_upload_js() + """
+    const calls = [], _ITEM_ID = 'owned', product = {title: '원본'};
+    let _validatedMarkets = ['coupang:a'], resume;
+    const document = {getElementById: () => ({value: '27'})};
+    const window = {kgpUploadJob: async data => {
+      calls.push([data.markets, data.product.title, data.confirm_duplicate,
+                  data.confirm_warn, data.registration_checks]);
+      if (calls.length === 1) return {needs_dup_confirm:true, registration_checks:{'coupang:a':'proof'}};
+      if (calls.length === 2) return {needs_confirm:true};
+      return {ok:false};
+    }};
+    function previewDirty(){ return !calls.length; }
+    function saveEdits(){ return new Promise(resolve => {resume = resolve;}); }
+    function buildProductData(){ return product; }
+    function goToStep(){}
+    function renderUploadResults(){}
+    function kgpWarnConfirmText(){ return '금칙어'; }
+    async function pcConfirm(){
+      product.title = '다른 제목';
+      await runUpload();
+      return true;
+    }
+    (async () => {
+      const first = runUpload();
+      _validatedMarkets.push('smartstore:b');
+      await runUpload();
+      resume(true);
+      await first;
+      _validatedMarkets = ['smartstore:b'];
+      await runUpload();
+      console.log(JSON.stringify(calls));
+    })();
+    """)
+    assert result == [
+        [["coupang:a"], "원본", False, False, {}],
+        [["coupang:a"], "원본", True, False, {"coupang:a": "proof"}],
+        [["coupang:a"], "원본", True, True, {"coupang:a": "proof"}],
+        [["smartstore:b"], "다른 제목", False, False, {}],
+    ]
+
+
+def test_late_validation_start_cannot_replace_upload_or_canceled_warning():
+    js = PREVIEW[PREVIEW.index("function _kgpMarginPct"):PREVIEW.index("// F48-c/d")]
+    result = run_node(editor_upload_js() + js + """
+    const steps = [], _ITEM_ID = 'owned', _validatedMarkets = ['shopify'];
+    const button = {value: '27'}, document = {getElementById: () => button};
+    const window = {kgpUploadJob: async () => ({needs_confirm:true})};
+    let finish;
+    function fetch(){ return new Promise(resolve => {finish = resolve;}); }
+    function getSelectedMarkets(){ return ['shopify']; }
+    function previewDirty(){ return false; }
+    function buildProductData(){ return {title:'상품'}; }
+    function goToStep(step){ steps.push(step); }
+    function renderPrevalidateResults(){ steps.push('late'); }
+    function kgpWarnConfirmText(){ return '주의'; }
+    async function pcConfirm(){ return false; }
+    (async () => {
+      const validation = runPrevalidate();
+      await runUpload();
+      finish({ok:true, text:async () => JSON.stringify({ok:true,job_id:'old'})});
+      await validation;
+      console.log(JSON.stringify([steps, uploadInFlight, button.disabled]));
+    })();
+    """)
+    assert result == [["stepUploading", "stepSelect"], False, False]
