@@ -163,6 +163,44 @@ class TestShopifyUpdateTracking:
         monkeypatch.setenv("SHOPIFY_CLIENT_SECRET", "shpss_test")
         monkeypatch.delenv("ADAPTER_DRY_RUN", raising=False)
 
+    @pytest.mark.parametrize("failure", ["timeout", "invalid", "pending", "mixed", "errors", 307, 408, 409, 503])
+    def test_lost_creation_response_never_replays(self, configured, monkeypatch, failure):
+        import requests
+        from src.db import image_translate_queue_pg as state
+        from src.seller_console.orders import sheets_adapter as sheets
+        from src.seller_console.orders.sync_service import OrderSyncService
+        monkeypatch.setattr(state, "_enabled", lambda: False)
+        monkeypatch.setattr(state, "_MEM_STATE", {})
+        monkeypatch.setenv("SHOPIFY_RETRY_MAX", "5")
+        db = sheets._InMemoryOrders()
+        db.upsert_rows([{"marketplace": "shopify", "order_id": "42", "status": "preparing", "items_json": "[]"}])
+        monkeypatch.setattr(sheets, "_order_backend", lambda: db)
+        svc = OrderSyncService(viewer=None)
+        market = svc.adapters["shopify"]._market()
+        monkeypatch.setattr(market, "_access_token", lambda: "test")
+        monkeypatch.setattr(market, "_sleep", lambda _: None)
+        response = _resp(failure if isinstance(failure, int) else 200, {})
+        if failure == "timeout":
+            response = requests.Timeout("lost")
+        elif failure == "invalid":
+            response.json.side_effect = ValueError("bad response")
+        elif failure == "pending":
+            response.json.return_value = {"data": {"fulfillmentCreateV2": {
+                "fulfillment": {"id": "123", "status": "PENDING"}, "userErrors": []}}}
+        elif failure == "mixed":
+            response.json.return_value = {**FULFILL_OK, "errors": [{"message": "partial"}]}
+        elif failure == "errors":
+            response.json.return_value = {"errors": [{"message": "unknown"}]}
+        request = MagicMock(side_effect=[requests.Timeout(), _resp(200, FO_PAGE), response, _resp(200, FULFILL_OK)])
+        monkeypatch.setattr(market._session, "request", request)
+        first = svc.update_tracking("42", "shopify", "CJGLS", "1234567890")
+        assert first.get("tracking_unknown") and not first["ok"] and not first["local_ok"]
+        assert not svc.update_tracking("42", "shopify", "CJGLS", "1234567890")["ok"]
+        assert db.rows[0]["status"] == "preparing" and not db.rows[0].get("tracking_no")
+        assert request.call_count == 3  # 조회 재시도 1회 포함, 생성 1회
+        assert request.call_args.kwargs["allow_redirects"] is False
+        assert "fulfillmentCreateV2" in request.call_args.kwargs["json"]["query"]
+
     def test_update_tracking_success(self, configured):
         from src.seller_console.market_adapters.shopify_adapter import ShopifyAdapter
         adapter = ShopifyAdapter()
