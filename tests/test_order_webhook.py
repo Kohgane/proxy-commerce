@@ -165,66 +165,120 @@ class TestShopifyOrderWebhook:
 # ══════════════════════════════════════════════════════════
 
 class TestForwarderTrackingWebhook:
+    @pytest.mark.parametrize("success", [False, True])
+    def test_tracking_alert_requires_telegram_ack(self, monkeypatch, success):
+        from src.orders.notifier import OrderNotifier
+        from src.utils import telegram
+        monkeypatch.setattr(telegram, "BOT", "test")
+        monkeypatch.setattr(telegram, "CHAT", "test")
+        monkeypatch.setenv("TELEGRAM_ENABLED", "1")
+        with patch.object(telegram.requests, "post") as post:
+            post.return_value.status_code = 200
+            post.return_value.json.return_value = {"ok": success}
+            assert OrderNotifier().notify_tracking_update("42", "test", "123", "cj") is success
+
+    @pytest.mark.parametrize("secret,auth,code", [
+        ("", "", 503), ("secret", "", 401), ("secret", "Bearer wrong", 401),
+    ])
+    def test_no_dispatch_without_forwarder_auth(self, client, monkeypatch, secret, auth, code):
+        monkeypatch.setenv("FORWARDER_TRACKING_SECRET", secret)
+        with patch("src.order_webhook.tracker") as tracker, patch("src.order_webhook.status_tracker") as status, \
+                patch("src.order_webhook.notifier") as notifier:
+            resp = client.post("/webhook/forwarder/tracking", json=SAMPLE_TRACKING, headers={"Authorization": auth})
+            assert resp.status_code == code and not resp.json["ok"]
+            tracker.process_tracking.assert_not_called()
+            status.update_status.assert_not_called()
+            notifier.notify_tracking_update.assert_not_called()
+
+    @pytest.mark.parametrize("case", ["missing_market", "unconfirmed", "rejected", "approved"])
+    def test_forwarder_only_records_approval(self, client, monkeypatch, case):
+        monkeypatch.setenv("FORWARDER_TRACKING_SECRET", "secret")
+        monkeypatch.setenv("ADAPTER_DRY_RUN", "0")
+        payload = dict(SAMPLE_TRACKING)
+        if case != "missing_market":
+            payload["marketplace"] = "shopify"
+        with patch("src.seller_console.orders.sync_service.OrderSyncService") as service, \
+                patch("src.order_webhook.status_tracker") as status, patch("src.order_webhook.notifier") as notifier, \
+                patch("requests.put") as put:
+            send = service.return_value.update_tracking
+            send.return_value = {"ok": case == "approved", "tracking_unknown": case == "unconfirmed"}
+            notifier.notify_tracking_update.return_value = False
+            resp = client.post("/webhook/forwarder/tracking", json=payload, headers={"Authorization": "Bearer secret"})
+            assert resp.status_code == {"approved": 200, "missing_market": 400}.get(case, 409)
+            assert send.call_count == int(case != "missing_market")
+            assert status.update_status.call_count == notifier.notify_tracking_update.call_count == int(case == "approved")
+            assert not resp.json["notification_sent"]
+            put.assert_not_called()
+
+
+    @patch.dict(os.environ, {"FORWARDER_TRACKING_SECRET": "test-secret"})
     def test_tracking_update_returns_200(self, client):
         """배송 추적 업데이트 웹훅은 200을 반환해야 한다."""
         with patch('src.order_webhook.tracker') as mock_tracker, \
              patch('src.order_webhook.status_tracker'), \
              patch('src.order_webhook.notifier'):
             mock_tracker.process_tracking.return_value = {
-                'order_id': '12345',
+                'ok': True, 'order_id': '12345',
                 'notification_sent': False,
             }
 
             resp = client.post(
                 '/webhook/forwarder/tracking',
+                headers={"Authorization": "Bearer test-secret"},
                 data=json.dumps(SAMPLE_TRACKING),
                 content_type='application/json',
             )
         assert resp.status_code == 200
 
+    @patch.dict(os.environ, {"FORWARDER_TRACKING_SECRET": "test-secret"})
     def test_tracking_response_is_json(self, client):
         """배송 추적 응답은 JSON이어야 한다."""
         with patch('src.order_webhook.tracker') as mock_tracker, \
              patch('src.order_webhook.status_tracker'), \
              patch('src.order_webhook.notifier'):
-            mock_tracker.process_tracking.return_value = {'order_id': '12345'}
+            mock_tracker.process_tracking.return_value = {'ok': True, 'order_id': '12345'}
 
             resp = client.post(
                 '/webhook/forwarder/tracking',
+                headers={"Authorization": "Bearer test-secret"},
                 data=json.dumps(SAMPLE_TRACKING),
                 content_type='application/json',
             )
         data = json.loads(resp.data)
         assert isinstance(data, dict)
 
+    @patch.dict(os.environ, {"FORWARDER_TRACKING_SECRET": "test-secret"})
     def test_tracking_with_notification_calls_notifier(self, client):
         """notification_sent=True이면 notifier가 호출되어야 한다."""
         with patch('src.order_webhook.tracker') as mock_tracker, \
              patch('src.order_webhook.status_tracker'), \
              patch('src.order_webhook.notifier') as mock_notifier:
             mock_tracker.process_tracking.return_value = {
-                'order_id': '12345',
+                'ok': True, 'order_id': '12345',
                 'notification_sent': True,
             }
             mock_notifier.notify_tracking_update.return_value = None
 
             client.post(
                 '/webhook/forwarder/tracking',
+                headers={"Authorization": "Bearer test-secret"},
                 data=json.dumps(SAMPLE_TRACKING),
                 content_type='application/json',
             )
         mock_notifier.notify_tracking_update.assert_called_once()
 
+    @patch.dict(os.environ, {"FORWARDER_TRACKING_SECRET": "test-secret"})
     def test_tracking_status_update_failure_is_ignored(self, client):
         """status_tracker 오류는 무시하고 200을 반환해야 한다."""
         with patch('src.order_webhook.tracker') as mock_tracker, \
              patch('src.order_webhook.status_tracker') as mock_st, \
              patch('src.order_webhook.notifier'):
-            mock_tracker.process_tracking.return_value = {'order_id': '12345'}
+            mock_tracker.process_tracking.return_value = {'ok': True, 'order_id': '12345'}
             mock_st.update_status.side_effect = Exception('DB error')
 
             resp = client.post(
                 '/webhook/forwarder/tracking',
+                headers={"Authorization": "Bearer test-secret"},
                 data=json.dumps(SAMPLE_TRACKING),
                 content_type='application/json',
             )

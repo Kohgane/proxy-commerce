@@ -325,6 +325,52 @@ class TestShopifyUpdateTracking:
         if case == "replaced":
             assert state.state_get(key)["token"] == "next"
 
+    @pytest.mark.parametrize("sku", ["A", "B"])
+    def test_forwarder_rejects_multiple_remaining_skus(self, configured, sku):
+        from copy import deepcopy
+        from src.seller_console.market_adapters.shopify_adapter import ShopifyAdapter
+        adapter = ShopifyAdapter()
+        payload = deepcopy(FO_PAGE)
+        lines = payload["data"]["order"]["fulfillmentOrders"]["edges"][0]["node"]["lineItems"]["nodes"]
+        lines[0]["sku"] = "A"
+        lines[1].update(remainingQuantity=1, sku="B")
+        with patch.object(adapter, "_market") as market:
+            request = market.return_value.graphql
+            request.return_value = _resp(200, payload)
+            assert not adapter.update_tracking("42", "CJ", "111" if sku == "A" else "222", expected_sku=sku)
+            request.assert_called_once()
+            assert "requiresShipping sku" in request.call_args.args[0]
+
+    def test_forwarder_shopify_single_sku_and_repeat(self, configured, monkeypatch):
+        import json
+        from copy import deepcopy
+        from src.db import image_translate_queue_pg as state
+        from src.seller_console.orders import sheets_adapter as sheets
+        from src.orders.tracker import OrderTracker
+        from src.markets.adapters.shopify import ShopifyAdapter
+        monkeypatch.setattr(state, "_enabled", lambda: False)
+        monkeypatch.setattr(state, "_MEM_STATE", {})
+        db = sheets._InMemoryOrders()
+        monkeypatch.setattr(sheets, "_order_backend", lambda: db)
+        db.upsert_rows([{"marketplace": "shopify", "order_id": "42", "status": "preparing",
+                         "items_json": json.dumps([{"sku": "A"}, {"sku": "B"}])}])
+        payload = deepcopy(FO_PAGE)
+        payload["data"]["order"]["fulfillmentOrders"]["edges"][0]["node"]["lineItems"]["nodes"][0]["sku"] = "A"
+        event = dict(marketplace="shopify", order_id="42", carrier="cj", status="shipped",
+                     sku="A", tracking_number="1234567890")
+        tracker = OrderTracker()
+        with patch.object(ShopifyAdapter, "_access_token", return_value="test"), patch(
+            "requests.Session.request", side_effect=[_resp(200, payload), _resp(200, FULFILL_OK)]
+        ) as request:
+            assert not tracker.process_tracking(event)["ok"]
+            assert not tracker.process_tracking(dict(event, sku="B", tracking_number="222"))["ok"]
+            request.assert_not_called()
+            db.rows[0]["items_json"] = json.dumps([{"sku": "A"}])
+            assert tracker.process_tracking(event)["ok"]
+            assert tracker.process_tracking(event)["duplicate"]
+            assert not tracker.process_tracking(dict(event, tracking_number="222"))["ok"]
+            assert request.call_count == 2
+
     def test_update_tracking_success(self, configured):
         from src.seller_console.market_adapters.shopify_adapter import ShopifyAdapter
         adapter = ShopifyAdapter()

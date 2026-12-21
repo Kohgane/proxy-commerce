@@ -496,7 +496,7 @@ docker-compose -f docker-compose.production.yml up -d
 | 메서드 | URL | 설명 | 인증 |
 |--------|-----|------|------|
 | `POST` | `/webhook/shopify/order` | Shopify 주문 수신 | HMAC 서명 |
-| `POST` | `/webhook/forwarder/tracking` | 배대지 배송 추적 업데이트 | — |
+| `POST` | `/webhook/forwarder/tracking` | 배대지 배송 추적 업데이트 | 전용 Bearer 토큰 |
 
 **Shopify 주문 웹훅 등록:**
 ```bash
@@ -505,11 +505,15 @@ docker-compose -f docker-compose.production.yml up -d
 # 이벤트: orders/create
 ```
 
-**배송 추적 업데이트 예시:**
+**배송 추적 업데이트 예시**
+
+발신 측과 수신 서버에 같은 전용 `FORWARDER_TRACKING_SECRET`을 설정합니다. 설정 전에는 전송이 차단됩니다. 주문마다 `marketplace`를 `shopify` 또는 `woocommerce`로 지정하세요. [응답과 보류 처리](docs/API_REFERENCE.md#post-webhookforwardertracking)를 확인하세요.
 ```bash
 curl -X POST https://your-server.com/webhook/forwarder/tracking \
+  -H "Authorization: Bearer ${FORWARDER_TRACKING_SECRET}" \
   -H 'Content-Type: application/json' \
   -d '{
+    "marketplace": "shopify",
     "order_id": "12345",
     "sku": "PTR-TNK-001",
     "tracking_number": "JD123456789KR",

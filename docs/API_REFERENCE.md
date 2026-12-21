@@ -70,23 +70,25 @@ Content-Type: application/json
 
 ### POST `/webhook/forwarder/tracking`
 
-배대지 배송 추적 업데이트 수신.
+배대지 서버가 지정한 마켓 한 곳에 송장을 반영한다. 운영 전 발신 측과 수신 서버에 동일한 전용 비밀값 `FORWARDER_TRACKING_SECRET`을 설정하고 HTTPS 요청에 `Authorization: Bearer <전용 비밀값>`을 넣는다. 로그인 쿠키를 보내지 않는다.
 
-**요청 본문** (JSON):
 ```json
 {
+  "marketplace": "shopify",
   "order_id": "12345",
-  "tracking_number": "JP1234567890",
-  "status": "shipped",
-  "estimated_delivery": "2026-04-01"
+  "sku": "PTR-TNK-001",
+  "carrier": "cj",
+  "tracking_number": "1234567890",
+  "status": "shipped"
 }
 ```
 
-**응답**:
-- `200 OK`
-  ```json
-  {"ok": true}
-  ```
+- 대상은 `shopify` 또는 `woocommerce`이며 배송 상태는 `shipped`, `in_transit`, `delivered` 중 하나다.
+- `sku`는 필수다. 여러 SKU가 섞여 있으면 전체 출고를 보류한다. 분리 배송은 판매자센터에서 처리한다.
+- Shopify는 먼저 주문을 동기화해야 한다. 주문 관리와 같은 전송 잠금과 출고 검사를 사용한다. WooCommerce는 결제된 처리 중 주문에 환불 기록이 없을 때만 완료를 요청한다.
+- 200은 지정한 마켓이 승인한 경우다. `notification_sent`는 별도 알림 결과다. Shopify에서 `local_ok=false`이면 재전송하지 말고 주문 관리에서 송장을 재조회한다.
+- 400은 입력 오류, 401은 인증 실패, 403은 로그인 세션 사용, 503은 서버 비밀값 미설정이다.
+- 409는 미승인 또는 보류다. 응답을 잃거나 `tracking_unknown=true`인 경우 자동 재전송을 중단하고 해당 판매자센터의 출고 내역을 확인한다. WooCommerce는 같은 요청을 다시 받으면 저장된 완료 상태와 송장 메모를 대조해 응답 유실 건을 복구한다. 확인 전에는 완료 요청을 반복하지 않는다. 이미 처리한 동일 송장은 `duplicate=true`로 응답하고 알림을 반복하지 않는다.
 
 ---
 

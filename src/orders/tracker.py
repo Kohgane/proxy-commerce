@@ -38,97 +38,48 @@ class OrderTracker:
     # ── 공개 API ────────────────────────────────────────────
 
     def process_tracking(self, tracking_data: dict) -> dict:
-        """배대지/직배송 추적 정보를 처리.
-
-        tracking_data:
-        {
-            'order_id': 12345,
-            'sku': 'PTR-TNK-001',
-            'tracking_number': '...',
-            'carrier': 'yamato' | 'ems' | 'fedex' | 'cj' | ...,
-            'status': 'shipped' | 'in_transit' | 'delivered',
-        }
-
-        Returns:
-        {
-            'shopify_updated': True/False,
-            'woo_updated': True/False,
-            'notification_sent': True/False,
-        }
-        """
-        order_id = tracking_data.get('order_id')
-        tracking_number = str(tracking_data.get('tracking_number', ''))
-        carrier = str(tracking_data.get('carrier', ''))
-
-        shopify_ok = False
-        woo_ok = False
-
-        if order_id and tracking_number:
-            shopify_ok = self._update_shopify_fulfillment(order_id, tracking_number, carrier)
-            woo_ok = self._update_woo_tracking(order_id, tracking_number, carrier)
-
-        return {
-            'shopify_updated': shopify_ok,
-            'woo_updated': woo_ok,
-            'notification_sent': shopify_ok or woo_ok,
-        }
-
-    # ── 내부 헬퍼 ───────────────────────────────────────────
-
-    def _update_shopify_fulfillment(
-        self,
-        order_id,
-        tracking_number: str,
-        carrier: str,
-    ) -> bool:
-        """Shopify REST API로 fulfillment 생성/업데이트.
-
-        POST /admin/api/{version}/orders/{order_id}/fulfillments.json
-        SHOPIFY_LOCATION_ID 환경변수 사용.
-        """
-        shop = os.getenv('SHOPIFY_SHOP')
-        token = os.getenv('SHOPIFY_ACCESS_TOKEN')
-        api_version = os.getenv('SHOPIFY_API_VERSION', '2024-07')
-        location_id = os.getenv('SHOPIFY_LOCATION_ID')
-
-        if not shop or not token:
-            logger.warning("Shopify env vars not set — fulfillment skipped")
-            return False
-
-        carrier_info = CARRIER_MAP.get(carrier.lower(), {})
-        shopify_carrier = carrier_info.get('shopify', carrier)
-        tracking_url = carrier_info.get('tracking_url', '').format(tracking_number) if tracking_number else ''
-
-        payload: dict = {
-            'fulfillment': {
-                'tracking_number': tracking_number,
-                'tracking_company': shopify_carrier,
-                'tracking_url': tracking_url,
-                'notify_customer': True,
-            }
-        }
-        if location_id:
-            payload['fulfillment']['location_id'] = int(location_id)
-
-        url = f"https://{shop}/admin/api/{api_version}/orders/{order_id}/fulfillments.json"
-        headers = {
-            'X-Shopify-Access-Token': token,
-            'Content-Type': 'application/json',
-        }
-        try:
-            r = requests.post(url, headers=headers, json=payload, timeout=30)
-            r.raise_for_status()
-            logger.info("Shopify fulfillment created for order %s, tracking %s", order_id, tracking_number)
-            return True
-        except Exception as exc:
-            logger.error("Shopify fulfillment update failed: %s", exc)
-            return False
+        """인증된 배대지 요청 한 건을 지정한 마켓에만 보낸다."""
+        result = dict(ok=False, shopify_updated=False, woo_updated=False, notification_sent=False)
+        if not isinstance(tracking_data, dict):
+            return dict(result, error="invalid_tracking")
+        market = tracking_data.get("marketplace")
+        oid = str(tracking_data.get("order_id", ""))
+        number = tracking_data.get("tracking_number")
+        carrier = tracking_data.get("carrier")
+        sku = tracking_data.get("sku")
+        if (market not in ("shopify", "woocommerce") or not oid.isascii() or not oid.isdecimal()
+                or oid.startswith("0") or len(oid) > 20
+                or tracking_data.get("status") not in ("shipped", "in_transit", "delivered")
+                or not all(isinstance(v, str) and v.strip() and v.isprintable() and len(v) <= 100
+                           for v in (number, carrier, sku))):
+            return dict(result, error="invalid_tracking")
+        if os.getenv("ADAPTER_DRY_RUN") == "1":
+            return dict(result, error="dry_run")
+        if market == "shopify":
+            from src.seller_console.orders.sync_service import OrderSyncService
+            sent = OrderSyncService(viewer=None).update_tracking(
+                oid, market, self._map_carrier_code(carrier.strip()), number.strip(), expected_sku=sku)
+            result["duplicate"] = bool(sent.get("duplicate"))
+            result["shopify_updated"] = sent.get("ok") is True
+            result["tracking_unknown"] = bool(sent.get("tracking_unknown"))
+            result["local_ok"] = bool(sent.get("local_ok"))
+        else:
+            from src.seller_console.orders.tracking_claim import claim_tracking
+            # 동시 실행만 직렬화한다. 응답 유실 뒤에는 아래 pending 기록이 PUT을 막고 GET은 허용한다.
+            with claim_tracking(market, oid) as blocked:
+                if blocked:
+                    return dict(result, error="tracking_blocked")
+                result["woo_updated"] = self._update_woo_tracking(
+                    oid, number.strip(), carrier.strip(), sku=sku, outcome=result)
+        result["ok"] = result["shopify_updated"] or result["woo_updated"]
+        return result
 
     def _update_woo_tracking(
         self,
         order_id,
         tracking_number: str,
         carrier: str,
+        *, sku, outcome,
     ) -> bool:
         """WooCommerce REST API로 주문 노트 추가 + 상태 변경 (processing → completed).
 
@@ -152,12 +103,47 @@ class OrderTracker:
         }
         url = f"{base_url.rstrip('/')}/wp-json/{api_version}/orders/{order_id}"
         try:
-            r = requests.put(url, auth=(ck, cs), json=payload, timeout=30)
-            r.raise_for_status()
-            logger.info("WooCommerce order %s updated to completed, tracking %s", order_id, tracking_number)
+            current = requests.get(url, auth=(ck, cs), timeout=15, allow_redirects=False)
+            order = current.json() if current.status_code == 200 else {}
+            lines = order.get("line_items")
+            if (str(order.get("id")) != str(order_id) or order.get("refunds") != [] or not order.get("date_paid")
+                    or not lines or any(item.get("sku") != sku for item in lines)):
+                return False
+            from src.db.image_translate_queue_pg import state_update
+            from src.seller_console.orders.accounts import tag
+            import uuid
+            key = "forwarder:woo:" + tag(base_url, order_id)
+            attempt = uuid.uuid4().hex
+            fingerprint = tag(sku, note)
+            if order.get("status") == "completed" and order.get("customer_note") == note:
+                # 완료 응답을 잃은 요청만 복구한다. 같은 이벤트를 다시 알리지 않는다.
+                def recover(cur):
+                    if cur.get("pending") == fingerprint:
+                        return {"confirmed": attempt}
+                    return cur
+                outcome["duplicate"] = state_update(key, recover).get("confirmed") != attempt
+                return True
+            if order.get("status") != "processing":
+                return False
+            saved = state_update(key, lambda cur: cur or {"attempt": attempt, "pending": fingerprint})
+            if saved.get("attempt") != attempt:
+                outcome["tracking_unknown"] = bool(saved.get("pending"))
+                return False
+            outcome["tracking_unknown"] = True
+            r = requests.put(url, auth=(ck, cs), json=payload, timeout=30, allow_redirects=False)
+            if 400 <= r.status_code < 500 and r.status_code not in (408, 409):
+                state_update(key, lambda cur: {} if cur.get("attempt") == attempt else cur)
+                outcome["tracking_unknown"] = False
+                return False
+            saved = r.json() if r.status_code == 200 else {}
+            if (str(saved.get("id")) != str(order_id) or saved.get("status") != "completed"
+                    or saved.get("customer_note") != note):
+                return False
+            state_update(key, lambda cur: {"confirmed": attempt} if cur.get("attempt") == attempt else cur)
+            outcome["tracking_unknown"] = False
             return True
         except Exception as exc:
-            logger.error("WooCommerce tracking update failed: %s", exc)
+            logger.error("WooCommerce tracking update failed: %s", type(exc).__name__)
             return False
 
     def _map_carrier_code(self, carrier: str) -> str:

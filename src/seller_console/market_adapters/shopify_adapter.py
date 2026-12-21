@@ -299,7 +299,7 @@ class ShopifyAdapter(MarketAdapter):
             return "paid"
         return "new"
 
-    def update_tracking(self, order_id: str, courier: str = "", tracking_no: str = "", *, before_send=None) -> bool:
+    def update_tracking(self, order_id: str, courier: str = "", tracking_no: str = "", *, before_send=None, expected_sku=None) -> bool:
         """Shopify 주문에 운송장 등록 (GraphQL fulfillmentCreateV2).
 
         주문의 open fulfillmentOrder를 조회해 운송장 정보로 이행(fulfillment) 생성.
@@ -325,7 +325,7 @@ class ShopifyAdapter(MarketAdapter):
                     id status
                     lineItems(first: 100) {
                       pageInfo { hasNextPage }
-                      nodes { id remainingQuantity requiresShipping }
+                      nodes { id remainingQuantity requiresShipping sku }
                     }
                   } }
                 }
@@ -364,6 +364,8 @@ class ShopifyAdapter(MarketAdapter):
                     if type(qty) is not int or qty < 0 or type(line["requiresShipping"]) is not bool:
                         return False
                     if qty and line["requiresShipping"]:
+                        if expected_sku is not None and line.get("sku") != expected_sku:
+                            return False
                         if not line["id"]:
                             return False
                         remaining.append({"id": line["id"], "quantity": qty})
