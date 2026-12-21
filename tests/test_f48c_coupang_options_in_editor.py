@@ -212,6 +212,7 @@ def test_in_a_real_browser_only_typed_values_and_the_pick_go_out(wired):
     """JS를 **실행해서** 잰다: 찾은 값은 오너 값으로 굳지 않고, 친 값과 고른 값만 `buildProductData`에 실린다."""
     pw = pytest.importorskip("playwright.sync_api")
     import glob
+    import re
     from src.seller_console import collect_history_store as S
     iid = S.append(url="https://detail.tmall.com/item.htm?id=617129397971", title="수행방패 케이스", price="24000",
                    currency="KRW", source="extension", seller_id="u-f48c-js",
@@ -221,7 +222,9 @@ def test_in_a_real_browser_only_typed_values_and_the_pick_go_out(wired):
     html = c.get(f"/seller/collect/preview/{iid}").get_data(as_text=True)
     data = c.post("/seller/collect/coupang/options", json={"product": PRODUCT}).get_json()
     seller_js = open("src/seller_console/static/seller.js", encoding="utf-8").read()
-    html = html.replace('<script src="/seller/static/seller.js"></script>', "<script>" + seller_js + "</script>")
+    html, count = re.subn(r'<script src="/seller/static/seller\.js\?v=[^"]*"></script>',
+                          lambda _: "<script>" + seller_js + "</script>", html)
+    assert count == 1
     hits = glob.glob("/opt/pw-browsers/chromium-*/chrome-linux*/chrome")
     with pw.sync_playwright() as p:
         br = p.chromium.launch(**({"executable_path": hits[0]} if hits else {}))

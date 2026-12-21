@@ -132,6 +132,12 @@ class TestPagesUsePcConfirm:
             return
         assert "pcConfirm(" in body, f"{path}가 pcConfirm으로 전환되어야 합니다"
 
+    def test_confirm_script_changes_url_after_deploy(self, client, monkeypatch):
+        for sha in ("123abcd", "456efab"):
+            monkeypatch.setattr("src.utils.build_info.get_build_sha", lambda: sha)
+            body = client.get("/seller/collect/history").get_data(as_text=True)
+            assert body.count(f'<script src="/seller/static/seller.js?v={sha}"></script>') == 1
+
     @pytest.mark.parametrize("path", CONFIRM_PAGES)
     def test_has_confirm_modal(self, client, path):
         resp = client.get(path)

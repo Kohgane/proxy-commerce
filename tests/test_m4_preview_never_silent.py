@@ -92,7 +92,7 @@ def test_clicking_preview_always_shows_a_sentence(monkeypatch, scenario, expect)
         u = r.request.url
         if u == base + "/seller/collect":
             r.fulfill(status=200, content_type="text/html; charset=utf-8", body=page_html)
-        elif u.endswith("/seller/static/seller.js"):
+        elif u.partition("?")[0] == base + "/seller/static/seller.js":
             r.fulfill(status=200, content_type="application/javascript", body=seller_js)
         elif u.endswith("/seller/collect/preview"):
             if scenario == "html502":
