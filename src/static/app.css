@@ -3261,3 +3261,128 @@ a.hb-tile:hover { border-color: var(--teal); }
   .hb-grid .bridge-cover .hb-hero-cta { justify-content: center; width: 100%; }
 }
 #pane-collect [data-role="m-collect-go"]:focus-visible { outline: .15rem solid var(--ink); outline-offset: .2rem; }
+
+/* 수집한 상품 — 검색과 자주 쓰는 조건을 목록 바로 위에 둔다. */
+.ch-page .ch-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin: 0 0 var(--space-4);
+}
+.ch-page .ch-head h4 { font-size: clamp(2rem, 3vw, 3rem); }
+.ch-page .ch-add {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: 2.75rem;
+  padding-inline: var(--space-4);
+  border-radius: var(--radius-pill);
+  background: var(--orange);
+  color: var(--ink);
+  font-weight: 750;
+}
+.ch-page .ch-add:hover { background: var(--gold-soft); }
+.ch-page .ch-topbar { gap: var(--space-2); flex-wrap: wrap; padding: 0; margin-bottom: var(--space-2); border: none; }
+.ch-page .ch-search {
+  display: flex;
+  align-items: center;
+  background: var(--paper);
+  border: thin solid var(--border);
+  border-radius: var(--radius);
+  padding-left: var(--space-4);
+}
+.ch-page .ch-search .form-control { min-width: 0; font: 500 1rem var(--font-ui); }
+.ch-page .ch-submit {
+  flex: none;
+  border: none;
+  border-radius: var(--radius);
+  background: transparent;
+  color: var(--ink);
+  width: 2.75rem;
+  height: 2.75rem;
+}
+.ch-page .ch-search:focus-within, .ch-page .ch-add:focus-visible, .ch-page .ch-submit:focus-visible {
+  outline: .125rem solid var(--ink);
+  outline-offset: .12rem;
+}
+.ch-page .mk-attn-toggle {
+  padding-inline: var(--space-4);
+  border: thin solid var(--border);
+  border-radius: var(--radius);
+  text-decoration: none;
+  color: var(--ink-soft);
+  font-weight: 600;
+}
+.ch-page .mk-attn-toggle:hover { border-color: var(--ink); }
+.ch-page .mk-attn-toggle.is-on { background: var(--ink); color: var(--paper); }
+.ch-page .ch-filter-box { margin: 0 0 var(--space-2); }
+.ch-page .ch-filter-box > summary .rp-step-eyebrow { color: var(--ink-soft); letter-spacing: normal; font-size: var(--small); }
+.ch-filter-box[open] .ch-filter-arrow { transform: rotate(180deg); }
+.ch-page .ch-card-table { border-top: thin solid var(--border); }
+.ch-page .ch-card-table .ch-list-head { padding-block: var(--space-1); }
+.ch-page .ch-card-table tbody tr:is(:hover,:focus-within) > td { background: var(--paper); }
+.ch-page .ch-title-1 { font: 650 1rem/1.5 var(--font-ui); }
+.ch-page .ch-reason {
+  border: 0;
+  padding: 0;
+  background: transparent;
+  text-align: left;
+  max-width: 100%;
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  font: 500 var(--small)/1.45 var(--font-ui);
+  color: var(--gold-ink-strong);
+  margin-top: var(--space-1);
+  min-width: 0;
+}
+.ch-page .ch-reason:hover { text-decoration: underline; }
+.ch-page .ch-extra { flex: none; font-weight: 650; }
+@media (max-width: 74.99em) {
+  .ch-page .ch-search { flex-basis: 100%; }
+  .ch-page .mk-attn-toggle { flex: 1; padding-inline: var(--space-1); }
+  .ch-page .ch-topbar { margin: 0; }
+  .ch-page .ch-reason i { display: none; }
+  .ch-page .ch-reason { font-size: var(--caption); min-height: 1.5rem; }
+  .ch-page .ch-list > table.ch-table.pc-swiss-table, .ch-page .ch-table tbody {
+    display: block;
+    width: 100%;
+    min-width: 0;
+  }
+  .console-content .ch-page .ch-table tr.ch-row > td {
+    display: block;
+    padding: 0;
+    border: 0;
+    width: auto;
+    min-width: 0;
+  }
+  .console-content .ch-page .ch-table tr.ch-row > td.ch-c-chk { padding: 0 !important; }
+  .console-content .ch-page .ch-table tr.ch-row {
+    border-bottom: thin solid var(--border);
+    padding: var(--space-2) 0;
+    align-items: center;
+    display: grid;
+    grid-template-columns: auto auto minmax(0, 1fr) auto;
+    grid-template-areas: "check image title title" "check image flags time";
+    column-gap: var(--space-2);
+    row-gap: 0;
+  }
+  .ch-page .ch-row .ch-c-chk { grid-area: check; }
+  .ch-page .ch-row .ch-c-img { grid-area: image; }
+  .ch-page .ch-row .ch-c-title { grid-area: title; }
+  .ch-page .ch-row .ch-c-when { grid-area: time; }
+  .console-content .ch-page .ch-table tr.ch-row > td.ch-c-badges { grid-area: flags; padding-left: 0; min-width: 0; }
+  .ch-page .ch-row .mk-badges { flex-wrap: wrap; }
+  .ch-page .ch-row .ch-c-title .ch-reason .text-truncate {
+    white-space: normal;
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    overflow-wrap: anywhere;
+  }
+}
+@media (max-width: 27em), (min-width: 48em) and (max-width: 55em) {
+  .console-content .ch-page .ch-table tr.ch-row {
+    grid-template-areas: "check image title title" "flags flags flags time";
+  }
+}

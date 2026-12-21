@@ -229,3 +229,89 @@ def test_dashboard_one_store_read(monkeypatch):
     monkeypatch.setattr(S, "list_items", lambda *a, **k: pytest.fail("대시보드가 목록 전체를 읽었다"))
     H.build({"u-y12c-one"})
     assert len(calls) == 1
+
+
+@pytest.mark.parametrize("fmt", ["", "&fmt=rows"])
+def test_history_attention_opens_only_the_matching_item(fmt):
+    uid = "u-history-reason"
+    iid = _add(uid, "확인할 상품", extra={"risk_skip": {"reason": "상품 <확인>"}})
+    _add(uid, "일반 상품", url="https://item.taobao.com/item.htm?id=98765432")
+    html = _client(uid).get("/seller/collect/history?days=3650" + fmt).get_data(as_text=True)
+    assert html.count('data-role="ch-reason"') == 1
+    button = html.split('data-role="ch-reason"', 1)[1].split("</button>", 1)[0]
+    assert f'data-id="{iid}"' in button
+    assert "상품 &lt;확인&gt;" in button and "<확인>" not in button
+    assert "일반 상품" in html
+
+
+def test_history_title_and_four_markets_fit_narrow_windows(monkeypatch):
+    from urllib.parse import urlsplit
+    from tests._pw import chromium_hits, launch_opts
+    if not chromium_hits():
+        pytest.skip("Playwright/chromium 미설치")
+    from playwright.sync_api import sync_playwright
+    from src.seller_console import views
+    monkeypatch.setattr(views, "_shared_markets", lambda: True)
+    uid = "u-history-width"
+    _add(uid, "수집한 상품의 긴 제목 " * 6, uploaded=PLEATS, extra={"risk_skip": {"reason": "원가 확인"}})
+    client = _client(uid)
+    html = client.get("/seller/collect/history?days=3650").get_data(as_text=True)
+
+    def local(route):
+        path = urlsplit(route.request.url).path
+        if path == "/history":
+            return route.fulfill(body=html, content_type="text/html")
+        if path.startswith(("/static/", "/seller/static/")) and path.endswith(".css"):
+            return route.fulfill(body=client.get(path).data, content_type="text/css")
+        return route.abort()
+
+    with sync_playwright() as pw:
+        browser = pw.chromium.launch(**launch_opts())
+        page = browser.new_page(java_script_enabled=False)
+        page.route("**/*", local)
+        page.goto("https://local.test/history")
+        row = page.locator("tr.ch-row")
+        assert row.count() == 1 and row.locator(".mk-badge").count() == 4
+        for width in (320, 390, 800, 1024, 1440):
+            page.set_viewport_size({"width": width, "height": 850})
+            assert row.locator(".ch-c-title").evaluate("e => e.clientWidth") >= 100, width
+            assert page.locator(".ch-list").evaluate("e => e.scrollWidth <= e.clientWidth"), width
+            assert row.locator(".ch-reason").is_visible(), width
+        browser.close()
+
+
+def test_long_press_consumes_release_only_after_sheet_opens():
+    from tests._pw import chromium_hits, launch_opts
+    if not chromium_hits():
+        pytest.skip("Playwright/chromium 미설치")
+    from playwright.sync_api import sync_playwright
+    uid = "u-history-touch"
+    _add(uid, "길게 누를 상품")
+    html = _client(uid).get("/seller/collect/history?days=3650").get_data(as_text=True)
+    with sync_playwright() as pw:
+        browser = pw.chromium.launch(**launch_opts())
+        page = browser.new_page(viewport={"width": 390, "height": 844}, has_touch=True)
+        page.route("**/*", lambda route: route.abort())
+        page.set_content(html, wait_until="domcontentloaded")
+        title = page.locator(".ch-title-1")
+        sheet = page.locator('[data-role="ch-row-sheet"]')
+
+        def touch(name):
+            return title.evaluate("""(el, name) => {
+                const finger = new Touch({identifier: 1, target: el});
+                return el.dispatchEvent(new TouchEvent(name, {
+                    bubbles: true, cancelable: true, touches: name === 'touchend' ? [] : [finger]
+                }));
+            }""", name)
+
+        assert touch("touchstart") and touch("touchend")
+        assert touch("touchstart") and touch("touchmove")
+        page.wait_for_timeout(650)
+        assert touch("touchend") and sheet.is_hidden()
+        touch("touchstart")
+        sheet.wait_for(state="visible", timeout=3000)
+        assert not touch("touchend")
+        assert sheet.is_visible()
+        sheet.locator('[data-role="ch-sheet-close"]').click(timeout=2000)
+        assert sheet.is_hidden()
+        browser.close()
