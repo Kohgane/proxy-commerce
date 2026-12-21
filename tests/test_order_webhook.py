@@ -195,7 +195,7 @@ class TestForwarderTrackingWebhook:
         monkeypatch.setenv("FORWARDER_TRACKING_SECRET", "secret")
         with patch("src.order_webhook.tracker") as tracker, patch("src.order_webhook.status_tracker") as status, \
                 patch("src.order_webhook.notifier") as notifier:
-            approved = {"ok": True, f"{market}_updated": True}
+            approved = {"ok": True, "shopify_updated": market == "shopify", "woo_updated": market == "woocommerce"}
             if market == "shopify":
                 approved["local_ok"] = True
             tracker.process_tracking.side_effect = [approved.copy(), dict(approved, duplicate=True)]
