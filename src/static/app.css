@@ -3173,6 +3173,44 @@ a.hb-tile:hover { border-color: var(--teal); }
 }
 .kgp-editor-page .kgp-action-bar .btn, #chUnsaved .btn { min-height: 2.75rem; }
 
+/* 상품 편집과 모바일 등록 */
+.kgp-editor-page.container-fluid { max-width: 70rem; }
+.edit-cover.bridge-cover { padding: 1.25rem 1.6rem; border-radius: var(--radius-lg) var(--radius-lg) 0 0; }
+.edit-cover .bridge-print { width: min(48%, 19rem); }
+.edit-cover h1 { margin: .25rem 0 0; font: 750 clamp(1.5rem, 2vw, 2rem)/1.3 var(--font-display); color: inherit; }
+.edit-kicker { font-weight: 650; font-size: .8rem; color: var(--gold-soft); max-width: 50%; overflow-wrap: anywhere; }
+.kgp-editor-page .kgp-etabs { gap: .25rem; padding: .3rem; background: var(--bg); border-radius: var(--radius); }
+.kgp-editor-page .kgp-etab-chip {
+  flex: 1 0 auto; justify-content: center; padding-inline: .55rem;
+  border-radius: var(--radius-sm); border-color: transparent;
+}
+.kgp-editor-page .kgp-etab-chip:not(.active) { background: transparent; }
+.kgp-editor-page .kgp-etab-chip:not(.active):hover { background: var(--surface); }
+.kgp-editor-page .kgp-etab-chip:not(.active) .bi { color: var(--ink-soft); }
+.kgp-editor-page #editTitle { min-height: 3rem; font-size: 1.1rem; font-weight: 650; }
+.kgp-editor-page .kgp-action-bar {
+  bottom: calc(var(--kgp-tabbar-h, 0rem) + env(safe-area-inset-bottom));
+}
+@media (max-width: 36em) {
+  .kgp-editor-page .kgp-action-bar { gap: .35rem; padding: .45rem; }
+  .kgp-editor-page .kgp-action-bar .btn { padding-inline: .4rem; justify-content: center; flex: 1 1 45%; }
+  .kgp-editor-page .edit-cover { padding-inline: 1rem; }
+}
+.kgp-action-bar #btnSaveEdits { color: var(--paper); background: var(--ink); border-color: var(--ink); }
+.kgp-action-bar #btnOpenUploadModal { color: var(--ink); background: var(--orange); border-color: var(--orange); font-weight: 750; }
+.kgp-action-bar :is(#btnSaveEdits, #btnOpenUploadModal):hover { filter: brightness(.93); }
+.kgp-editor-page :is(.kgp-etab-chip, .kgp-action-bar .btn):focus-visible,
+.edit-jumps a:focus-visible { outline: .15rem solid var(--teal); outline-offset: .15rem; }
+.edit-mobile.share-done { padding-top: .75rem; }
+.edit-mobile .edit-cover { padding: 1rem 1.25rem; }
+.edit-mobile .edit-cover .bridge-print { width: 58%; }
+.edit-jumps { display: flex; margin-bottom: .8rem; background: var(--surface); border: thin solid var(--border); border-radius: 0 0 var(--radius-lg) var(--radius-lg); }
+.edit-jumps a { flex: 1; display: grid; place-items: center; min-height: 3rem; color: var(--ink); text-decoration: none; font-weight: 650; }
+.edit-jumps a + a { border-left: thin solid var(--border); }
+.edit-mobile :is(#m5Markets, #m5Check) { scroll-margin-top: 5rem; }
+.edit-mobile .m5-thumb-empty { height: 2.75rem; }
+.edit-mobile .m5-title { font-size: 1.2rem; line-height: 1.4; overflow-wrap: anywhere; }
+
 /* 고가브릿지 홈 — 먹색 표지와 금박 다리 */
 .bridge-cover {
   position: relative;
