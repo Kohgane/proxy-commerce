@@ -144,6 +144,10 @@ def check_domestic_marks(page, worker):
     def refresh():
         return page.evaluate("() => chrome.runtime.sendMessage('refresh')")
 
+    seed({"time": 0, "pending": True, "domestic": [old], "fresh": [old]})
+    page.get_by_text("조회가 끝나지 않았습니다.", exact=False).wait_for(timeout=5000)
+    assert old not in page.locator("body").inner_text()
+    assert page.locator("#changes").is_hidden()
     seed({"time": 1, "waiting": [], "domestic": [old], "fresh": []})
     assert refresh()["fresh"] == [ref]
     page.locator("mark").wait_for(timeout=5000)
@@ -253,3 +257,48 @@ def test_second_pass_later_page_changes(reader):
     second = BASE + "USdelcomp?page=2"
     later = [batch(10, 20, 20), batch(11, 21, 20)]
     assert scan(reader, batch(0, 10, 20, second), more={second: later}) == {"error": "changed"}
+
+
+def test_worker_restart_during_scan():
+    """Discard the JS context mid-read and restart with only Chrome session data."""
+    import shutil
+    import subprocess
+
+    node = shutil.which("node")
+    if not node:
+        pytest.skip("Node unavailable")
+    run = subprocess.run([node, "-e", """
+const vm = require('node:vm');
+const assert = require('node:assert/strict');
+const code = require('node:fs').readFileSync('worker.js', 'utf8');
+let snapshot = {domestic:['a','b','c'], fresh:['a','c'], waiting:['d'], time:1};
+const hook = {addListener() {}};
+function startWorker(sendMessage) {
+  const chrome = {
+    runtime:{sendMessage, getContexts:async()=>[], onInstalled:hook, onStartup:hook, onMessage:hook},
+    alarms:{onAlarm:hook}, offscreen:{createDocument:async()=>{}, closeDocument:async()=>{}},
+    action:{setBadgeText:async()=>{}, setBadgeBackgroundColor:async()=>{}},
+    storage:{session:{get:async()=>({snapshot:structuredClone(snapshot)}),
+      set:async data=>{snapshot=structuredClone(data.snapshot)}, remove:async()=>{snapshot=undefined}}}
+  };
+  return vm.runInNewContext(code + '\\n;({refresh,clearMarks})', {chrome});
+}
+(async () => {
+  await new Promise(reached => {
+    startWorker(() => {reached(); return new Promise(()=>{});}).refresh().catch(err=>{throw err});
+  });
+  assert.equal(snapshot?.pending,true);
+  assert.equal(snapshot.waiting,undefined);
+  const restarted = startWorker(async()=>({domestic:['a','b','d'],waiting:[]}));
+  assert.equal(await restarted.clearMarks(snapshot.time),false);
+  await restarted.refresh();
+  assert.deepEqual(snapshot.fresh,['a','d']);
+  assert.equal(snapshot.pending,undefined);
+  await startWorker(async()=>({error:'login'})).refresh();
+  assert.equal(snapshot.domestic,undefined);
+  await restarted.refresh();
+  assert.deepEqual(snapshot.fresh,[]);
+  console.log('recovered');
+})().catch(err=>{console.error(err);process.exitCode=1});
+"""], cwd=EXT, check=True, timeout=10, stdout=subprocess.PIPE)
+    assert run.stdout.strip() == b"recovered"

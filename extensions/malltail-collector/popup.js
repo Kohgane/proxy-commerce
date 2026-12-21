@@ -5,11 +5,24 @@ const button = document.getElementById('refresh');
 const changesBox = document.getElementById('changes');
 const clearButton = document.getElementById('clear');
 let shownTime;
+let pendingTimer;
 function show(data) {
+  clearTimeout(pendingTimer);
   shownTime = data?.time;
   changesBox.hidden = true;
   results.replaceChildren();
   if (!data) { statusLine.textContent = '조회 중 또는 기록 없음'; return; }
+  if (data.pending) {
+    const remaining = Math.min(30000, data.time + 30000 - Date.now());
+    const interrupted = () => { statusLine.textContent = '조회가 끝나지 않았습니다. 다시 조회하세요.'; };
+    if (remaining > 0) {
+      statusLine.textContent = '몰테일 목록 조회 중…';
+      pendingTimer = setTimeout(interrupted, remaining);
+    } else {
+      interrupted();
+    }
+    return;
+  }
   if (data.error) {
     statusLine.textContent = ({
       login:'몰테일 로그인 후 다시 조회하세요.',

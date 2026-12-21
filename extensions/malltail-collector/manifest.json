@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "고가브릿지 · 몰테일 출고 모니터",
-  "version": "1.2.0",
+  "version": "1.2.1",
   "minimum_chrome_version": "116",
   "permissions": [
     "alarms",
