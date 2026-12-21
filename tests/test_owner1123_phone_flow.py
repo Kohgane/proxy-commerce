@@ -85,7 +85,7 @@ def test_m5_reasons_become_korean_raw_kept_folded(raw, want, has_raw):
     ;var h = humanReason({json.dumps(raw)});
     console.log(JSON.stringify(h));
     console.log(reasonHtml({json.dumps(raw)}));"""
-    out = subprocess.run(["node", "-e", js], capture_output=True, text=True, timeout=30)
+    out = subprocess.run(["node", "-e", js], capture_output=True, encoding="utf-8", timeout=30)
     lines = out.stdout.strip().splitlines()
     assert len(lines) == 2, out.stderr
     h = json.loads(lines[0])
@@ -100,7 +100,7 @@ def test_m5_next_action_one_button():
     js = _m5_funcs() + """
     ;console.log(nextAction({market: 'coupang', message: 'Missing Coupang API credentials', details: []}));
     console.log(nextAction({market: 'smartstore', message: '판정 못 함', hint: '', details: []}));"""
-    out = subprocess.run(["node", "-e", js], capture_output=True, text=True, timeout=30).stdout.strip().splitlines()
+    out = subprocess.run(["node", "-e", js], capture_output=True, encoding="utf-8", timeout=30).stdout.strip().splitlines()
     assert 'href="/seller/markets/connect/coupang"' in out[0] and "마켓 키 연결하기" in out[0]
     assert 'data-role="m5-retry-market" data-market="smartstore"' in out[1] and "다시 사전검증" in out[1]
     src = M5.read_text(encoding="utf-8")
@@ -135,6 +135,6 @@ def test_coupang_check_line_hides_exception_names(raw, want, has_raw):
     a = src.index("  function cpxWhy(s) {")
     b = src.index("  function checkLines(c) {")
     js = src[a:b] + f";var r = cpxWhy({json.dumps(raw)}); console.log(JSON.stringify(r));"
-    out = subprocess.run(["node", "-e", js], capture_output=True, text=True, timeout=30)
+    out = subprocess.run(["node", "-e", js], capture_output=True, encoding="utf-8", timeout=30)
     r = json.loads(out.stdout.strip())
     assert r["text"] == want and bool(r["raw"]) is has_raw, out.stderr

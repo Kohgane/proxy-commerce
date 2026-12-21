@@ -406,6 +406,10 @@ class OrderSyncService:
             if not result["local_ok"]:
                 result["error"] = "마켓에는 등록됐지만 주문 기록을 저장하지 못했습니다. 다시 전송하지 말고 동기화하세요."
 
+        if marketplace == "shopify" and (result.get("tracking_unknown") or (result["ok"] and not result["local_ok"])):
+            label = "Shopify 등록 완료 · 주문 기록 저장 실패" if result["ok"] else "Shopify 송장 등록 결과 확인 필요"
+            result["error"] = label + " · 재전송하지 말고 10분 후 송장 전송 보류 목록에서 마켓 재조회를 누르세요."
+
         if not result["ok"]:
             logger.warning("운송장 마켓 미반영: %s/%s — %s (우리 기록=%s)",
                            marketplace, order_id, result["error"], result["local_ok"])

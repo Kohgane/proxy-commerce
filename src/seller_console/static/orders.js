@@ -682,7 +682,7 @@ async function saveBulkTracking() {
     results.forEach((item) => {
       if (item.ok === true) {
         setOrderRowFeedback(item.marketplace, item.order_id, item.local_ok === true ? "success" : "warning",
-          item.local_ok === true ? "운송장 일괄 저장 완료" : "마켓 등록 완료 · 재전송하지 말고 동기화하세요.");
+          item.local_ok === true ? "운송장 일괄 저장 완료" : (item.error || "마켓 등록 완료 · 재전송하지 말고 동기화하세요."));
         return;
       }
       if (item.tracking_unknown) {
@@ -1133,7 +1133,7 @@ function initMobileTracking() {
         showToast("송장을 등록했어요.");
         setTimeout(refreshOrders, REFRESH_DELAY_MS);
       } else {
-        showToast("마켓에 등록됐지만 주문 기록을 저장하지 못했어요. 다시 보내지 말고 동기화하세요.", "warning");
+        showToast(result.error || "마켓에 등록됐지만 주문 기록을 저장하지 못했어요. 다시 보내지 말고 동기화하세요.", "warning");
       }
     } catch {
       notice.textContent = "응답을 받지 못했어요. 다시 보내기 전에 마켓에서 확인하세요.";

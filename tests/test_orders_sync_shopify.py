@@ -195,6 +195,7 @@ class TestShopifyUpdateTracking:
         monkeypatch.setattr(market._session, "request", request)
         first = svc.update_tracking("42", "shopify", "CJGLS", "1234567890")
         assert first.get("tracking_unknown") and not first["ok"] and not first["local_ok"]
+        assert "마켓 재조회" in first["error"] and "동기화" not in first["error"]
         assert not svc.update_tracking("42", "shopify", "CJGLS", "1234567890")["ok"]
         assert db.rows[0]["status"] == "preparing" and not db.rows[0].get("tracking_no")
         assert request.call_count == 3  # 조회 재시도 1회 포함, 생성 1회

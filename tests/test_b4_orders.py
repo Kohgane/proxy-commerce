@@ -507,6 +507,11 @@ def test_shopify_synced_without_tracking_shows_recovery_only(console, tracking_s
         assert account not in html and "private-token" not in html
     csv = client.get("/seller/orders/export.csv?tracking_hold=ready")
     assert csv.status_code == 200 and len(csv.text.splitlines()) == 2 and "shopify" in csv.text.lower()
+    tc.state_update(tc._key("shopify", "42"), lambda cur: {"state": "unknown", "until": 1, "token": "old"})
+    for path in ("/seller/orders?tracking_hold=1", "/seller/m?tab=orders"):
+        html = client.get(path).text
+        assert "Shopify 관리자에서 출고 내역을 직접 확인하세요" in html
+        assert "/seller/orders/shopify/42/tracking/recheck" not in html
     db.rows[-1]["tracking_no"] = "1234567890"
     assert "바로 재조회할 송장이 없습니다" in client.get("/seller/orders?tracking_hold=ready").text
 
