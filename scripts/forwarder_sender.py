@@ -1,5 +1,7 @@
 """Send a single verified Malltail handoff to the production Shopify bridge."""
 import argparse
+from collections import Counter, defaultdict
+from contextlib import closing
 import csv
 import hashlib
 import http.client
@@ -17,13 +19,13 @@ MAP = ("malltail_id", "marketplace", "order_id", "sku", "quantity")
 OUT = ("malltail_id", "sku", "quantity", "carrier", "tracking_number", "stage")
 
 
-def read_rows(file, fields):
+def read_rows(file, fields, *, allow_empty=False):
     with Path(file).open(encoding="utf-8-sig", newline="") as stream:
         reader = csv.DictReader(stream)
         if reader.fieldnames != list(fields):
             raise ValueError
         rows = list(reader)
-    if not rows or any(None in row or any(not v or not v.isprintable() or v != v.strip()
+    if (not rows and not allow_empty) or any(None in row or any(not v or not v.isprintable() or v != v.strip()
                                           for v in row.values()) for row in rows):
         raise ValueError
     return rows
@@ -74,6 +76,79 @@ def post(payload, *, single=True):
         conn.close()
 
 
+def claim_keys(ref, payload):
+    for kind, value in (("order", payload["order_id"]), ("package", ref),
+                        ("number", payload["tracking_number"])):
+        yield hashlib.sha256(f"{kind}:{value}".encode()).hexdigest()
+
+
+def previous_claims(directory):
+    path = directory / "sent.sqlite3"
+    try:
+        path.stat()
+    except FileNotFoundError:
+        return None
+    with closing(sqlite3.connect(path.resolve().as_uri() + "?mode=ro", uri=True)) as db:
+        keys = {row[0] for row in db.execute("SELECT key FROM claims")}
+        if any(not isinstance(key, str) or not re.fullmatch(r"[0-9a-f]{64}", key) for key in keys):
+            return None
+        return keys
+
+
+def audit(directory, mapping, outbound):
+    """Compare local rows only. A match is never authorization to ship."""
+    orders, parcels = defaultdict(list), defaultdict(list)
+    for i, row in enumerate(mapping, 1):
+        orders[row["malltail_id"]].append((i, row))
+    for i, row in enumerate(outbound, 1):
+        parcels[row["malltail_id"]].append((i, row))
+    ids = Counter(row["order_id"] for row in mapping)
+    numbers = Counter(row["tracking_number"] for row in outbound)
+    try:
+        claims = previous_claims(directory)
+    except (sqlite3.Error, OSError):
+        claims = None
+
+    def classify(ref, left, right):
+        if len(left) > 1 or len(right) > 1:
+            return "duplicate_reference"
+        if not left:
+            return "missing_mapping"
+        if not right:
+            return "missing_outbound"
+        order, parcel = left[0][1], right[0][1]
+        if ids[order["order_id"]] > 1:
+            return "duplicate_order"
+        if numbers[parcel["tracking_number"]] > 1:
+            return "duplicate_tracking"
+        if order["sku"] != parcel["sku"]:
+            return "sku_mismatch"
+        if parcel["stage"] != "domestic_in_transit":
+            return "handoff_unconfirmed"
+        try:
+            payload = match([order], [parcel], ref)
+        except ValueError:
+            return "invalid_or_unsupported"
+        if claims is None:
+            return "history_unavailable"
+        if any(key in claims for key in claim_keys(ref, payload)):
+            return "blocked_previous_attempt"
+        return "matched_no_send"
+
+    counts = Counter()
+    for ref in dict.fromkeys([*orders, *parcels]):
+        left, right = orders[ref], parcels[ref]
+        reason = classify(ref, left, right)
+        counts[reason] += 1
+        # Only report record positions. Never print CSV values, including malformed ones.
+        a = ",".join(str(i) for i, _ in left) or "-"
+        b = ",".join(str(i) for i, _ in right) or "-"
+        print(f"mapping={a} outbound={b} {reason}")
+    print(f"total={sum(counts.values())} matched={counts['matched_no_send']} "
+          f"review={sum(counts.values()) - counts['matched_no_send']}")
+    return "matched_no_send" if len(counts) == 1 and counts["matched_no_send"] else "review_no_send"
+
+
 def dispatch(directory, ref, payload):
     # Commit before network I/O. A lost response must never trigger a second POST.
     directory.mkdir(parents=True, exist_ok=True)
@@ -81,9 +156,7 @@ def dispatch(directory, ref, payload):
     try:
         with db:
             db.execute("CREATE TABLE IF NOT EXISTS claims (key TEXT PRIMARY KEY)")
-            for kind, value in (("order", payload["order_id"]), ("package", ref),
-                                ("number", payload["tracking_number"])):
-                key = hashlib.sha256(f"{kind}:{value}".encode()).hexdigest()
+            for key in claim_keys(ref, payload):
                 db.execute("INSERT INTO claims VALUES (?)", (key,))
     except sqlite3.IntegrityError:
         return "blocked_previous_attempt"
@@ -107,7 +180,7 @@ def dispatch(directory, ref, payload):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("action", choices=("probe", "preview", "send"))
+    parser.add_argument("action", choices=("probe", "preview", "audit", "send"))
     parser.add_argument("--mapping")
     parser.add_argument("--outbound")
     parser.add_argument("--ref")
@@ -119,7 +192,13 @@ def main():
             return "probe_failed"
         code, data = post({})
         return "authenticated" if code == 400 and data.get("error") == "invalid_tracking" else "single_route_unavailable"
-    payload = match(read_rows(args.mapping, MAP), read_rows(args.outbound, OUT), args.ref)
+    mapping = read_rows(args.mapping, MAP, allow_empty=args.action == "audit")
+    outbound = read_rows(args.outbound, OUT, allow_empty=args.action == "audit")
+    if args.action == "audit":
+        if args.ref or args.confirmed_domestic_handoff:
+            parser.error("audit checks both entire files without sending")
+        return audit(Path(os.environ["LOCALAPPDATA"]) / "GogaBridge" / "Forwarder", mapping, outbound)
+    payload = match(mapping, outbound, args.ref)
     print("Shopify …%s / %s …%s" % (payload["order_id"][-4:], payload["carrier"], payload["tracking_number"][-4:]))
     if args.action == "preview":
         return "matched_no_send"
