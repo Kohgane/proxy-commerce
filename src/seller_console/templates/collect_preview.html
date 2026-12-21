@@ -7,7 +7,7 @@
    6-c: 그 CSS는 app.css `.kgp-editor` 슬라이스로 옮겼다. 여기선 body에 스위치만 건다
    (전역 CSS에 무스코프로 두면 모든 화면의 사이드바가 사라진다). #}
 <div class="container-fluid py-4 kgp-editor-page">
-  <div class="mb-3 d-flex justify-content-between align-items-center {% if request.args.get('drawer') %}drawer-hide{% endif %}">
+  <div class="mb-3 d-flex flex-wrap gap-2 justify-content-between align-items-center {% if request.args.get('drawer') %}drawer-hide{% endif %}">
     <a href="/seller/collect/history" class="text-decoration-none text-muted small">← 수집한 상품으로 돌아가기</a>
     <span class="text-muted small">
       <i class="bi bi-translate"></i> <a href="{{ item.url }}" target="_blank" rel="noopener noreferrer">{{ item.domain }}</a>
@@ -16,13 +16,13 @@
   </div>
 
   <section class="op-card mb-3">
-    <div class="op-card-head">
-      <span class="rp-step-eyebrow"><span class="rp-step-num">01</span>수집 상품 편집</span>
-      <span class="ms-auto d-flex gap-2">
-        {% if extra.edited %}<span class="pc-badge pc-badge-muted">수정됨</span>{% endif %}
-        {% if extra.is_mock %}<span class="pc-badge pc-badge-off">목업</span>{% endif %}
-      </span>
-    </div>
+    <header class="bridge-cover edit-cover">
+      {% include "partials/bridge_print.html" %}
+      <div class="edit-kicker">상품 관리{% if item_sku %} · SKU {{ item_sku }}{% endif %}</div>
+      <h1>수집 상품 편집</h1>
+      {% if extra.edited %}<span class="pc-badge pc-badge-muted">수정됨</span>{% endif %}
+      {% if extra.is_mock %}<span class="pc-badge pc-badge-off">목업</span>{% endif %}
+    </header>
     <div class="op-card-body">
       {# Y11-K(오너 2026-10-14): 사람이 상품 ID를 찾을 필요가 없게 — 상품번호(SKU) 옆에 전체 ID + 복사. #}
       {# Y12-A: 목록 줄에서 뺀 표시는 여기 한 줄 · 상품번호·ID는 「자세히」 안 #}

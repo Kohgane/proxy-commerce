@@ -50,6 +50,18 @@ class TestCollectPreviewView:
             resp = client.get("/seller/collect/preview/abc123")
         assert resp.status_code == 200
 
+    def test_mobile_registration_shortcuts_only_navigate(self, client):
+        with patch("src.seller_console.views._check_auth", return_value=True), \
+                patch("src.seller_console.views._get_owned_item", return_value=_MOCK_ITEM):
+            resp = client.get("/seller/m/item/abc123")
+        assert resp.status_code == 200
+        body = resp.get_data(as_text=True)
+        nav = body.split('<nav class="edit-jumps"', 1)[1].split("</nav>", 1)[0]
+        assert "onclick" not in nav and "<button" not in nav
+        for target in ("m5Markets", "m5Check"):
+            assert f'href="#{target}"' in nav
+            assert body.count(f'id="{target}"') == 1
+
     def test_preview_shows_title(self, client):
         """상품 제목이 미리보기 페이지에 표시됨."""
         with patch("src.seller_console.collect_history_store.get", return_value=_MOCK_ITEM):
