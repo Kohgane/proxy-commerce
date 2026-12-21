@@ -203,25 +203,19 @@ class OrderStatusTracker:
         now = self._now_iso()
         for row_idx, row in enumerate(rows[1:], start=2):
             if str(row[col_order_id - 1]) == str(order_id) and str(row[col_sku - 1]) == str(sku):
-                ws.update_cell(row_idx, col_status, new_status)
-                ws.update_cell(row_idx, col_updated, now)
-                if tracking_number:
-                    ws.update_cell(row_idx, col_tracking, tracking_number)
-                if carrier:
-                    ws.update_cell(row_idx, col_carrier, carrier)
-                if notes:
-                    ws.update_cell(row_idx, col_notes, notes)
+                from gspread.utils import rowcol_to_a1
 
-                # 갱신된 행 반환
+                # 상태와 송장 정보를 한 요청으로 저장하고 지정하지 않은 셀은 보존한다.
+                changes = {col_status: new_status, col_updated: now}
+                for column, value in ((col_tracking, tracking_number), (col_carrier, carrier), (col_notes, notes)):
+                    if value:
+                        changes[column] = value
+                ws.batch_update([
+                    {"range": rowcol_to_a1(row_idx, column), "values": [[value]]}
+                    for column, value in changes.items()
+                ], raw=True)
                 updated_row = dict(zip(headers, row))
-                updated_row['status'] = new_status
-                updated_row['status_updated_at'] = now
-                if tracking_number:
-                    updated_row['tracking_number'] = tracking_number
-                if carrier:
-                    updated_row['carrier'] = carrier
-                if notes:
-                    updated_row['notes'] = notes
+                updated_row.update({headers[column - 1]: value for column, value in changes.items()})
                 return updated_row
 
         raise KeyError(f"order_id={order_id}, sku={sku} 행을 찾을 수 없습니다.")

@@ -188,7 +188,11 @@ class TestOrderStatusTracker:
             )
 
         assert result['status'] == 'ordered'
-        assert mock_ws.update_cell.called
+        mock_ws.update_cell.assert_not_called()
+        mock_ws.batch_update.assert_called_once_with([
+            {"range": "N2", "values": [["ordered"]]},
+            {"range": "O2", "values": [[result["status_updated_at"]]]},
+        ], raw=True)
 
     def test_update_status_with_tracking(self):
         from src.dashboard.order_status import OrderStatusTracker, ORDER_HEADERS
@@ -213,6 +217,32 @@ class TestOrderStatusTracker:
 
         assert result['tracking_number'] == 'CJ123456789'
         assert result['carrier'] == 'cj'
+
+        mock_ws.batch_update.assert_called_once_with([
+            {"range": "N2", "values": [["shipped_domestic"]]},
+            {"range": "O2", "values": [[result["status_updated_at"]]]},
+            {"range": "P2", "values": [["CJ123456789"]]},
+            {"range": "Q2", "values": [["cj"]]},
+        ], raw=True)
+
+    def test_status_batch_reordered_headers_and_failure(self):
+        from src.dashboard.order_status import OrderStatusTracker
+        tracker = OrderStatusTracker(sheet_id="dummy")
+        ws = MagicMock()
+        ws.get_all_values.return_value = [
+            ["sku", "status", "order_id", "notes", "carrier", "tracking_number", "status_updated_at"],
+            ["A", "ordered", "42"],
+            ["B", "ordered", "42", "keep"],
+        ]
+        ws.batch_update.side_effect = TimeoutError()
+        with patch.object(tracker, "_get_worksheet", return_value=ws), pytest.raises(TimeoutError):
+            tracker.update_status("42", "B", "shipped_domestic", "001234", "cj")
+        ws.batch_update.assert_called_once()
+        assert ws.batch_update.call_args.kwargs["raw"] is True
+        data = ws.batch_update.call_args.args[0]
+        assert [cell["range"] for cell in data] == ["B3", "G3", "F3", "E3"]
+        assert data[2]["values"] == [["001234"]]
+        ws.update_cell.assert_not_called()
 
     def test_update_status_invalid_raises(self):
         from src.dashboard.order_status import OrderStatusTracker
