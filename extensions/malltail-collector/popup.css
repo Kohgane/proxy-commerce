@@ -1,0 +1,5 @@
+body {width:310px;margin:18px;color:#183147;font:14px/1.55 system-ui}
+h1 {font-size:19px} h2 {font-size:15px;color:#12675d}
+button {background:#12675d;color:white;border:none;border-radius:6px;padding:9px 15px;cursor:pointer}
+a {color:#12675d;margin-right:10px} p {color:#526270}
+pre {max-height:125px;overflow:auto;font-size:14px}

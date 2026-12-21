@@ -1,0 +1,23 @@
+{
+  "manifest_version": 3,
+  "name": "고가브릿지 · 몰테일 출고 모니터",
+  "version": "1.0.0",
+  "minimum_chrome_version": "116",
+  "permissions": [
+    "alarms",
+    "offscreen",
+    "storage"
+  ],
+  "host_permissions": [
+    "https://post.malltail.com/*"
+  ],
+  "background": {
+    "service_worker": "worker.js"
+  },
+  "action": {
+    "default_popup": "popup.html"
+  },
+  "content_security_policy": {
+    "extension_pages": "default-src 'none'; script-src 'self'; style-src 'self'; connect-src https://post.malltail.com; object-src 'none'"
+  }
+}
