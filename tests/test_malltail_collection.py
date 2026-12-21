@@ -108,7 +108,7 @@ def test_installed_extension(tmp_path, browser_api):
     pages = {
         BASE + "USdelcomp": batch(0, 10, 11, second).replace(">2</a>", ">다음</a>"),
         second: batch(10, 11, 11),
-        BASE + "KRdeliver/AL/A": DOM,
+        BASE + "KRdeliver/AL/A": batch(11, 12, 1, stage="국내배송중"),
     }
     script.write_text(
         "const fixtures = " + json.dumps(pages) + ";\n"
@@ -126,10 +126,54 @@ def test_installed_extension(tmp_path, browser_api):
         page = context.new_page()
         page.goto(worker.url.replace("worker.js", "popup.html"))
         page.get_by_text("출고완료 · 항공 선적 대기 11건").wait_for(timeout=5000)
-        assert "국내배송중 · 송장 대조 필요 0건" in page.locator("body").inner_text()
+        assert "국내배송중 · 송장 대조 필요 1건" in page.locator("body").inner_text()
         assert worker.evaluate("async () => (await chrome.alarms.get('scan')).periodInMinutes") == 30
-        page.get_by_role("button").click()
+        page.get_by_role("button", name="다시 조회").click()
         page.get_by_text("G00000000010").wait_for(timeout=5000)
+        assert page.locator("#changes").is_hidden()
+        check_domestic_marks(page, worker)
+
+
+def check_domestic_marks(page, worker):
+    ref = "G00000000011"
+    old = "G00000000012"
+    # Seed the prior session snapshot. The offscreen page still exercises the real parser.
+    def seed(previous):
+        worker.evaluate("snapshot => chrome.storage.session.set({snapshot})", previous)
+
+    def refresh():
+        return page.evaluate("() => chrome.runtime.sendMessage('refresh')")
+
+    seed({"time": 1, "waiting": [], "domestic": [old], "fresh": []})
+    assert refresh()["fresh"] == [ref]
+    page.locator("mark").wait_for(timeout=5000)
+    assert ref in page.locator("mark").inner_text()
+    assert old not in page.locator("body").inner_text()
+    assert refresh()["fresh"] == [ref]
+    assert not page.evaluate("() => chrome.runtime.sendMessage({type:'clearMarks', time:1})")
+    assert page.locator("mark").is_visible()
+    page.get_by_role("button", name="새 표시 지우기").click()
+    page.locator("mark").wait_for(state="hidden", timeout=5000)
+    assert ref in page.locator("#results").inner_text()
+    assert refresh()["fresh"] == []
+    seed({"time": 2, "error": "login"})
+    assert refresh()["fresh"] == []
+    page.get_by_text("비교할 이전 기록이 없어", exact=False).wait_for(timeout=5000)
+    assert page.locator("#changes").is_hidden()
+    seed({"time": 3, "waiting": [], "domestic": [old, ref], "fresh": [old]})
+    assert refresh()["fresh"] == []
+    seed({"time": 4, "waiting": [ref], "domestic": [], "fresh": []})
+    assert refresh()["fresh"] == [ref]
+    assert worker.evaluate("() => chrome.action.getBadgeText({})") == "1"
+    assert worker.evaluate("() => chrome.action.getBadgeBackgroundColor({})") == [23, 84, 177, 255]
+    # A refresh already in flight must win over an older popup.
+    latest, cleared = page.evaluate("""async () => {
+        const {snapshot} = await chrome.storage.session.get('snapshot');
+        return Promise.all([chrome.runtime.sendMessage('refresh'),
+            chrome.runtime.sendMessage({type:'clearMarks', time:snapshot.time})]);
+    }""")
+    assert not cleared
+    assert latest["fresh"] == [ref]
 
 BASE = "https://post.malltail.com/orders/index/"
 FILTERS = "?search_type=&date_gb=&new_keyword=&date_from=&date_to=&search_kind=&page="
