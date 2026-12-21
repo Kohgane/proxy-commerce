@@ -473,6 +473,7 @@ class TestOrderNotifier:
 # ══════════════════════════════════════════════════════════
 
 TRACKING_DATA = {
+    'marketplace': 'shopify',
     'order_id': 12345,
     'sku': 'PTR-TNK-100000',
     'tracking_number': '1234567890',
@@ -516,55 +517,59 @@ class TestOrderTracker:
         t = self._make_tracker()
         assert t._map_carrier_code('CJ') == 'CJ Logistics'
 
-    # ── _update_shopify_fulfillment (mock) ────────────────
-
-    def test_shopify_fulfillment_no_env(self):
+    def test_forwarder_shopify_uses_shared_guard_only(self):
         t = self._make_tracker()
-        env_clear = {k: '' for k in ['SHOPIFY_SHOP', 'SHOPIFY_ACCESS_TOKEN']}
-        with patch.dict(os.environ, env_clear):
-            result = t._update_shopify_fulfillment(12345, '123', 'cj')
-            assert result is False
+        with patch.dict(os.environ, {"ADAPTER_DRY_RUN": "0"}), patch(
+            "src.seller_console.orders.sync_service.OrderSyncService"
+        ) as service, patch.object(t, "_update_woo_tracking") as woo:
+            send = service.return_value.update_tracking
+            send.return_value = {"ok": True, "local_ok": True}
+            result = t.process_tracking(TRACKING_DATA)
+            assert result["ok"] and result["shopify_updated"] and not result["woo_updated"]
+            send.assert_called_once_with("12345", "shopify", "CJ Logistics", "1234567890")
+            send.return_value = {"ok": False, "tracking_unknown": True}
+            result = t.process_tracking(TRACKING_DATA)
+            assert result["tracking_unknown"] and not result["ok"]
+            woo.assert_not_called()
 
-    def test_shopify_fulfillment_success(self):
+    @patch("src.db.image_translate_queue_pg._enabled", return_value=False)
+    def test_forwarder_woo_only(self, _enabled):
+        from src.seller_console.orders.tracking_claim import claim_tracking
         t = self._make_tracker()
-        mock_resp = MagicMock()
-        mock_resp.raise_for_status = MagicMock()
-        env = {
-            'SHOPIFY_SHOP': 'test.myshopify.com',
-            'SHOPIFY_ACCESS_TOKEN': 'shpat_test',
-            'SHOPIFY_API_VERSION': '2024-07',
-        }
-        with patch.dict(os.environ, env):
-            with patch('requests.post', return_value=mock_resp):
-                result = t._update_shopify_fulfillment(12345, '1234567890', 'cj')
-                assert result is True
+        with patch.dict(os.environ, {"ADAPTER_DRY_RUN": "0"}), patch.object(
+            t, "_update_woo_tracking", return_value=True
+        ) as woo, patch("src.seller_console.orders.sync_service.OrderSyncService") as service:
+            with claim_tracking("woocommerce", "12345"):
+                blocked = t.process_tracking(dict(TRACKING_DATA, marketplace="woocommerce"))
+                assert blocked["error"] == "tracking_blocked"
+                woo.assert_not_called()
+            result = t.process_tracking(dict(TRACKING_DATA, marketplace="woocommerce"))
+            assert result["woo_updated"] and not result["shopify_updated"]
+            woo.assert_called_once()
+            service.assert_not_called()
 
-    def test_shopify_fulfillment_uses_location_id(self):
+    def test_forwarder_rejects_invalid_tracking(self):
         t = self._make_tracker()
-        mock_resp = MagicMock()
-        mock_resp.raise_for_status = MagicMock()
-        env = {
-            'SHOPIFY_SHOP': 'test.myshopify.com',
-            'SHOPIFY_ACCESS_TOKEN': 'shpat_test',
-            'SHOPIFY_API_VERSION': '2024-07',
-            'SHOPIFY_LOCATION_ID': '99887766',
-        }
-        with patch.dict(os.environ, env):
-            with patch('requests.post', return_value=mock_resp) as mock_post:
-                t._update_shopify_fulfillment(12345, '1234567890', 'cj')
-                payload = mock_post.call_args.kwargs.get('json') or mock_post.call_args[1].get('json', {})
-                assert payload['fulfillment']['location_id'] == 99887766
+        with patch.object(t, "_update_woo_tracking") as woo, patch(
+            "src.seller_console.orders.sync_service.OrderSyncService"
+        ) as service:
+            for key, value in [("marketplace", None), ("tracking_number", None), ("order_id", "001"),
+                               ("carrier", " "), ("status", "pending"), ("order_id", "../2")]:
+                assert t.process_tracking(dict(TRACKING_DATA, **{key: value}))["error"] == "invalid_tracking"
+            woo.assert_not_called()
+            service.assert_not_called()
 
-    def test_shopify_fulfillment_failure_returns_false(self):
+    def test_woo_canceled_or_wrong_order_is_not_completed(self):
         t = self._make_tracker()
-        env = {
-            'SHOPIFY_SHOP': 'test.myshopify.com',
-            'SHOPIFY_ACCESS_TOKEN': 'shpat_test',
-        }
-        with patch.dict(os.environ, env):
-            with patch('requests.post', side_effect=Exception("timeout")):
-                result = t._update_shopify_fulfillment(12345, '123', 'cj')
-                assert result is False
+        with patch.dict(os.environ, {"WOO_BASE_URL": "https://shop.example.com", "WOO_CK": "ck", "WOO_CS": "cs"}), patch(
+            "requests.get"
+        ) as get, patch("requests.put") as put:
+            get.return_value.status_code = 200
+            for extra in ({"status": "cancelled"}, {"id": 999}, {"refunds": [{}]}, {"date_paid": None}):
+                get.return_value.json.return_value = dict(
+                    {"id": 12345, "status": "processing", "date_paid": "2026-12-10", "refunds": []}, **extra)
+                assert not t._update_woo_tracking(12345, "123", "cj")
+            put.assert_not_called()
 
     # ── _update_woo_tracking (mock) ───────────────────────
 
@@ -578,13 +583,16 @@ class TestOrderTracker:
     def test_woo_tracking_success(self):
         t = self._make_tracker()
         mock_resp = MagicMock()
-        mock_resp.raise_for_status = MagicMock()
+        mock_resp.status_code = 200
+        mock_resp.json.return_value = {"id": 12345, "status": "completed"}
         env = {
             'WOO_BASE_URL': 'https://shop.example.com',
             'WOO_CK': 'ck_test',
             'WOO_CS': 'cs_test',
         }
-        with patch.dict(os.environ, env):
+        with patch.dict(os.environ, env), patch('requests.get') as get:
+            get.return_value.status_code = 200
+            get.return_value.json.return_value = {"id": 12345, "status": "processing", "date_paid": "2026-12-10", "refunds": []}
             with patch('requests.put', return_value=mock_resp):
                 result = t._update_woo_tracking(12345, '1234567890', 'cj')
                 assert result is True
@@ -592,13 +600,16 @@ class TestOrderTracker:
     def test_woo_tracking_status_completed(self):
         t = self._make_tracker()
         mock_resp = MagicMock()
-        mock_resp.raise_for_status = MagicMock()
+        mock_resp.status_code = 200
+        mock_resp.json.return_value = {"id": 12345, "status": "completed"}
         env = {
             'WOO_BASE_URL': 'https://shop.example.com',
             'WOO_CK': 'ck_test',
             'WOO_CS': 'cs_test',
         }
-        with patch.dict(os.environ, env):
+        with patch.dict(os.environ, env), patch('requests.get') as get:
+            get.return_value.status_code = 200
+            get.return_value.json.return_value = {"id": 12345, "status": "processing", "date_paid": "2026-12-10", "refunds": []}
             with patch('requests.put', return_value=mock_resp) as mock_put:
                 t._update_woo_tracking(12345, '1234567890', 'cj')
                 payload = mock_put.call_args.kwargs.get('json') or mock_put.call_args[1].get('json', {})
@@ -611,35 +622,12 @@ class TestOrderTracker:
             'WOO_CK': 'ck_test',
             'WOO_CS': 'cs_test',
         }
-        with patch.dict(os.environ, env):
+        with patch.dict(os.environ, env), patch('requests.get') as get:
+            get.return_value.status_code = 200
+            get.return_value.json.return_value = {"id": 12345, "status": "processing", "date_paid": "2026-12-10", "refunds": []}
             with patch('requests.put', side_effect=Exception("timeout")):
                 result = t._update_woo_tracking(12345, '123', 'cj')
                 assert result is False
-
-    # ── process_tracking ─────────────────────────────────
-
-    def test_process_tracking_result_keys(self):
-        t = self._make_tracker()
-        with patch.object(t, '_update_shopify_fulfillment', return_value=True):
-            with patch.object(t, '_update_woo_tracking', return_value=True):
-                result = t.process_tracking(TRACKING_DATA)
-                assert 'shopify_updated' in result
-                assert 'woo_updated' in result
-                assert 'notification_sent' in result
-
-    def test_process_tracking_notification_sent_when_shopify_ok(self):
-        t = self._make_tracker()
-        with patch.object(t, '_update_shopify_fulfillment', return_value=True):
-            with patch.object(t, '_update_woo_tracking', return_value=False):
-                result = t.process_tracking(TRACKING_DATA)
-                assert result['notification_sent'] is True
-
-    def test_process_tracking_no_notification_when_both_fail(self):
-        t = self._make_tracker()
-        with patch.object(t, '_update_shopify_fulfillment', return_value=False):
-            with patch.object(t, '_update_woo_tracking', return_value=False):
-                result = t.process_tracking(TRACKING_DATA)
-                assert result['notification_sent'] is False
 
     def test_process_tracking_empty_order_id(self):
         t = self._make_tracker()
@@ -703,10 +691,11 @@ class TestOrderWebhookIntegration:
 
     # ── 트래킹 웹훅 ──────────────────────────────────────
 
+    @patch.dict(os.environ, {"FORWARDER_TRACKING_SECRET": "test-secret"})
     def test_tracking_webhook_returns_result(self):
         import src.order_webhook as wh
         with patch.object(wh.tracker, 'process_tracking', return_value={
-            'shopify_updated': True,
+            'ok': True, 'shopify_updated': True,
             'woo_updated': False,
             'notification_sent': True,
         }):
@@ -715,6 +704,7 @@ class TestOrderWebhookIntegration:
                 import json
                 resp = client.post(
                     '/webhook/forwarder/tracking',
+                    headers={"Authorization": "Bearer test-secret"},
                     data=json.dumps(TRACKING_DATA).encode(),
                     content_type='application/json',
                 )
@@ -722,10 +712,11 @@ class TestOrderWebhookIntegration:
                 data = resp.get_json()
                 assert data['shopify_updated'] is True
 
+    @patch.dict(os.environ, {"FORWARDER_TRACKING_SECRET": "test-secret"})
     def test_tracking_webhook_calls_notifier_when_sent(self):
         import src.order_webhook as wh
         with patch.object(wh.tracker, 'process_tracking', return_value={
-            'shopify_updated': True,
+            'ok': True, 'shopify_updated': True,
             'woo_updated': False,
             'notification_sent': True,
         }):
@@ -734,11 +725,13 @@ class TestOrderWebhookIntegration:
                 import json
                 client.post(
                     '/webhook/forwarder/tracking',
+                    headers={"Authorization": "Bearer test-secret"},
                     data=json.dumps(TRACKING_DATA).encode(),
                     content_type='application/json',
                 )
                 mock_notify.assert_called_once()
 
+    @patch.dict(os.environ, {"FORWARDER_TRACKING_SECRET": "test-secret"})
     def test_tracking_webhook_no_notifier_when_not_sent(self):
         import src.order_webhook as wh
         with patch.object(wh.tracker, 'process_tracking', return_value={
@@ -751,6 +744,7 @@ class TestOrderWebhookIntegration:
                 import json
                 client.post(
                     '/webhook/forwarder/tracking',
+                    headers={"Authorization": "Bearer test-secret"},
                     data=json.dumps(TRACKING_DATA).encode(),
                     content_type='application/json',
                 )

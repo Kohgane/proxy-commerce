@@ -775,6 +775,7 @@ class TestWebhookIntegration:
                 )
         assert resp.status_code == 200
 
+    @patch.dict(os.environ, {"FORWARDER_TRACKING_SECRET": "test-secret"})
     def test_tracking_webhook_updates_status(self):
         """POST /webhook/forwarder/tracking 시 status_tracker.update_status 호출."""
         import json
@@ -792,9 +793,10 @@ class TestWebhookIntegration:
             with patch('src.order_webhook.tracker') as mock_tracker, \
                  patch('src.order_webhook.notifier'), \
                  patch('src.order_webhook.status_tracker') as mock_st:
-                mock_tracker.process_tracking.return_value = {'shopify_updated': True, 'woo_updated': False, 'notification_sent': True}
+                mock_tracker.process_tracking.return_value = {'ok': True, 'shopify_updated': True, 'woo_updated': False, 'notification_sent': True}
                 resp = client.post(
                     '/webhook/forwarder/tracking',
+                    headers={"Authorization": "Bearer test-secret"},
                     data=json.dumps(tracking_payload).encode(),
                     content_type='application/json',
                 )
@@ -808,6 +810,7 @@ class TestWebhookIntegration:
             carrier='cj',
         )
 
+    @patch.dict(os.environ, {"FORWARDER_TRACKING_SECRET": "test-secret"})
     def test_tracking_webhook_status_failure_does_not_break(self):
         """status_tracker.update_status 실패해도 200 반환."""
         import json
@@ -824,10 +827,11 @@ class TestWebhookIntegration:
             with patch('src.order_webhook.tracker') as mock_tracker, \
                  patch('src.order_webhook.notifier'), \
                  patch('src.order_webhook.status_tracker') as mock_st:
-                mock_tracker.process_tracking.return_value = {'shopify_updated': False, 'woo_updated': False, 'notification_sent': False}
+                mock_tracker.process_tracking.return_value = {'ok': True, 'shopify_updated': True, 'woo_updated': False, 'notification_sent': False}
                 mock_st.update_status.side_effect = Exception("Sheets error")
                 resp = client.post(
                     '/webhook/forwarder/tracking',
+                    headers={"Authorization": "Bearer test-secret"},
                     data=json.dumps(tracking_payload).encode(),
                     content_type='application/json',
                 )

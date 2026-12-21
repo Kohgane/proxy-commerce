@@ -10,9 +10,13 @@ CHAT = os.getenv('TELEGRAM_CHAT_ID')
 
 def send_tele(text: str):
     if not BOT or not CHAT:
-        print('[telegram disabled]', text[:200])
-        return
-    requests.post(f"https://api.telegram.org/bot{BOT}/sendMessage", json={"chat_id": CHAT, "text": text}, timeout=15)
+        return False
+    response = requests.post(f"https://api.telegram.org/bot{BOT}/sendMessage", json={"chat_id": CHAT, "text": text}, timeout=15)
+    try:
+        payload = response.json() if response.status_code == 200 else None
+        return isinstance(payload, dict) and payload.get("ok") is True
+    except ValueError:
+        return False
 
 
 def send_fx_summary(current_rates: dict, previous_rates: dict = None):

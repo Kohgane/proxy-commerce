@@ -56,7 +56,7 @@ class OrderNotifier:
         sku: str,
         tracking_number: str,
         carrier: str,
-    ):
+    ) -> bool:
         """송장 업데이트 알림 (배대지 → 고객 발송 시)."""
         msg = (
             f'📦 [송장 등록]\n'
@@ -69,9 +69,10 @@ class OrderNotifier:
         if os.getenv('TELEGRAM_ENABLED', '1') == '1':
             try:
                 from ..utils.telegram import send_tele
-                send_tele(msg)
-            except Exception as exc:
-                logger.warning("Telegram tracking notification failed: %s", exc)
+                return send_tele(msg) is True
+            except Exception:
+                logger.warning("Telegram tracking notification failed")
+        return False
 
     # ── 내부 포맷터 ─────────────────────────────────────────
 

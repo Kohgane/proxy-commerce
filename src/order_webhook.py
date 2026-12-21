@@ -1996,9 +1996,19 @@ def woocommerce_order():
 @app.post('/webhook/forwarder/tracking')
 @limiter.limit(LIMIT_WEBHOOK)
 def tracking_update():
-    data = request.get_json(force=True)
-
+    secret = os.getenv("FORWARDER_TRACKING_SECRET", "").strip()
+    if not secret:
+        return jsonify(ok=False, error="tracking_not_configured"), 503
+    if not hmac.compare_digest(request.headers.get("Authorization", "").encode(), f"Bearer {secret}".encode()):
+        return jsonify(ok=False, error="unauthorized"), 401
+    if session.get("user_id"):
+        return jsonify(ok=False, error="server_only"), 403
+    data = request.get_json(silent=True)
     result = tracker.process_tracking(data)
+    if result.get("error") == "invalid_tracking":
+        return jsonify(result), 400
+    if result.get("ok") is not True:
+        return jsonify(result), 409
 
     # 주문 상태 업데이트
     try:
@@ -2012,13 +2022,16 @@ def tracking_update():
     except Exception as e:
         logger.warning("Failed to update order status: %s", e)
 
-    if result.get('notification_sent'):
-        notifier.notify_tracking_update(
+    try:
+        result["notification_sent"] = bool(notifier.notify_tracking_update(
             order_id=data.get('order_id'),
             sku=data.get('sku', ''),
             tracking_number=data.get('tracking_number', ''),
             carrier=data.get('carrier', ''),
-        )
+        ))
+    except Exception:
+        logger.warning("배송 알림 실패")
+        result["notification_sent"] = False
 
     return jsonify(result)
 
