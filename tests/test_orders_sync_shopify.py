@@ -416,6 +416,52 @@ class TestShopifyUpdateTracking:
             assert not tracker.process_tracking(dict(event, tracking_number="222"))["ok"]
             assert request.call_count == 2
 
+    @pytest.mark.parametrize("case", [
+        "ok", "remaining_two", "local_two", "local_missing", "original_two", "previous_box",
+        "previous_shipment", "partial", "missing_history", "other_sku", "truncated",
+    ])
+    def test_single_forwarder_webhook_checks_remaining_quantity(self, configured, monkeypatch, case):
+        from copy import deepcopy
+        from src.db import image_translate_queue_pg as state
+        from src.seller_console.orders import sheets_adapter as sheets
+        from src.markets.adapters.shopify import ShopifyAdapter
+        from src.order_webhook import app
+        monkeypatch.setenv("FORWARDER_TRACKING_SECRET", "test")
+        monkeypatch.setattr(state, "_enabled", lambda: False)
+        monkeypatch.setattr(state, "_MEM_STATE", {})
+        db = sheets._InMemoryOrders()
+        monkeypatch.setattr(sheets, "_order_backend", lambda: db)
+        db.upsert_rows([{"marketplace": "shopify", "order_id": "42", "status": "preparing",
+                         "items_json": '[{"sku":"A"}]'}])
+        if case != "local_missing":
+            db.rows[0]["items_json"] = '[{"sku":"A","qty":2}]' if case == "local_two" else '[{"sku":"A","qty":1}]'
+        payload = deepcopy(FO_PAGE)
+        order = payload["data"]["order"]
+        order["displayFulfillmentStatus"] = "PARTIALLY_FULFILLED" if case == "partial" else "UNFULFILLED"
+        if case != "missing_history":
+            order["fulfillments"] = [{"id": "prior"}] if case == "previous_shipment" else []
+        order["lineItems"] = {"pageInfo": {"hasNextPage": case == "truncated"}, "nodes": [
+            {"sku": "B" if case == "other_sku" else "A", "quantity": 2 if case == "original_two" else 1}]}
+        if case == "previous_box":
+            order["fulfillmentOrders"]["edges"].append({"node": {"id": "old", "status": "CLOSED"}})
+        line = payload["data"]["order"]["fulfillmentOrders"]["edges"][0]["node"]["lineItems"]["nodes"][0]
+        line.update(sku="A", remainingQuantity=2 if case == "remaining_two" else 1)
+        event = dict(marketplace="shopify", order_id="42", carrier="cj", status="shipped",
+                     sku="A", tracking_number="001234567890", single_unit=False)
+        with patch.object(ShopifyAdapter, "graphql", side_effect=[_resp(200, payload), _resp(200, FULFILL_OK)]) as api, \
+                patch("src.order_webhook.status_tracker") as sheet, patch("src.order_webhook.notifier") as notify:
+            res = app.test_client().post("/webhook/forwarder/tracking/single", json=event,
+                                         headers={"Authorization": "Bearer test"})
+            assert res.status_code == (200 if case == "ok" else 409)
+            if case in ("local_two", "local_missing"):
+                api.assert_not_called()
+            else:
+                assert api.call_count == (2 if case == "ok" else 1)
+                assert api.call_args_list[0].args[1]["single"] is True
+            assert sheet.update_status.called == notify.notify_tracking_update.called == (case == "ok")
+            if case != "ok":
+                assert res.json["tracking_not_sent"] and not db.rows[0].get("tracking_no")
+
     def test_update_tracking_success(self, configured):
         from src.seller_console.market_adapters.shopify_adapter import ShopifyAdapter
         adapter = ShopifyAdapter()

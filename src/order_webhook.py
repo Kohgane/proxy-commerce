@@ -1993,6 +1993,7 @@ def woocommerce_order():
     return jsonify({"ok": True, "tasks": routed['summary']})
 
 
+@app.post('/webhook/forwarder/tracking/single')
 @app.post('/webhook/forwarder/tracking')
 @limiter.limit(LIMIT_WEBHOOK)
 def tracking_update():
@@ -2004,6 +2005,14 @@ def tracking_update():
     if session.get("user_id"):
         return jsonify(ok=False, error="server_only"), 403
     data = request.get_json(silent=True)
+    if request.path.endswith("/single"):
+        import re
+        if (not isinstance(data, dict) or data.get("marketplace") != "shopify"
+                or data.get("status") != "shipped" or data.get("carrier") not in ("cj", "hanjin")
+                or not isinstance(data.get("tracking_number"), str)
+                or not re.fullmatch(r"[0-9]{10,14}", data["tracking_number"])):
+            return jsonify(ok=False, error="invalid_tracking"), 400
+        data["single_unit"] = True
     result = tracker.process_tracking(data)
     if result.get("error") == "invalid_tracking":
         return jsonify(result), 400

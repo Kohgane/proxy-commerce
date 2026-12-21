@@ -58,7 +58,8 @@ class OrderTracker:
         if market == "shopify":
             from src.seller_console.orders.sync_service import OrderSyncService
             sent = OrderSyncService(viewer=None).update_tracking(
-                oid, market, self._map_carrier_code(carrier.strip()), number.strip(), expected_sku=sku)
+                oid, market, self._map_carrier_code(carrier.strip()), number.strip(), expected_sku=sku,
+                **({"single_unit": True} if tracking_data.get("single_unit") is True else {}))
             result["duplicate"] = bool(sent.get("duplicate"))
             result["shopify_updated"] = sent.get("ok") is True
             result["tracking_unknown"] = bool(sent.get("tracking_unknown"))

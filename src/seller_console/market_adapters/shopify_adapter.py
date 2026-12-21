@@ -299,7 +299,7 @@ class ShopifyAdapter(MarketAdapter):
             return "paid"
         return "new"
 
-    def update_tracking(self, order_id: str, courier: str = "", tracking_no: str = "", *, before_send=None, expected_sku=None) -> bool:
+    def update_tracking(self, order_id: str, courier: str = "", tracking_no: str = "", *, before_send=None, expected_sku=None, single_unit=False) -> bool:
         """Shopify 주문에 운송장 등록 (GraphQL fulfillmentCreateV2).
 
         주문의 open fulfillmentOrder를 조회해 운송장 정보로 이행(fulfillment) 생성.
@@ -323,9 +323,15 @@ class ShopifyAdapter(MarketAdapter):
         gid = order_id if str(order_id).startswith("gid://") else f"gid://shopify/Order/{order_id}"
         try:
             fo_query = """
-            query($id: ID!) {
+            query($id: ID!, $single: Boolean!) {
               order(id: $id) {
                 cancelledAt displayFinancialStatus
+                displayFulfillmentStatus @include(if: $single)
+                fulfillments(first: 1) @include(if: $single) { id }
+                lineItems(first: 2) @include(if: $single) {
+                  pageInfo { hasNextPage }
+                  nodes { sku quantity }
+                }
                 netPaymentSet { shopMoney { amount currencyCode } }
                 fulfillmentOrders(first: 10) {
                   pageInfo { hasNextPage }
@@ -340,7 +346,7 @@ class ShopifyAdapter(MarketAdapter):
               }
             }
             """
-            resp = self._market().graphql(fo_query, {"id": gid})
+            resp = self._market().graphql(fo_query, {"id": gid, "single": single_unit})
             if not (200 <= resp.status_code < 300):
                 logger.warning("Shopify fulfillmentOrders HTTP %s", resp.status_code)
                 return blocked("auth" if resp.status_code in (401, 403) else "lookup")
@@ -358,6 +364,16 @@ class ShopifyAdapter(MarketAdapter):
             connection = order["fulfillmentOrders"]
             if connection["pageInfo"]["hasNextPage"] is not False:
                 return blocked("items")
+            if single_unit:
+                # 남은 수량 1개만으로는 이전 소포의 송장 재사용을 막을 수 없다.
+                original = order["lineItems"]
+                items = original["nodes"]
+                if (order.get("displayFulfillmentStatus") != "UNFULFILLED"
+                        or order.get("fulfillments") != [] or len(connection["edges"]) != 1
+                        or original["pageInfo"]["hasNextPage"] is not False or len(items) != 1
+                        or items[0].get("sku") != expected_sku or type(items[0].get("quantity")) is not int
+                        or items[0]["quantity"] != 1):
+                    return blocked("items")
             groups = []
             for edge in connection["edges"]:
                 fo = edge["node"]
@@ -381,6 +397,11 @@ class ShopifyAdapter(MarketAdapter):
                     groups.append({"fulfillmentOrderId": fo["id"], "fulfillmentOrderLineItems": remaining})
             if len(groups) != 1:
                 return blocked("split" if groups else "no_open")
+
+            if single_unit:
+                units = groups[0]["fulfillmentOrderLineItems"]
+                if not expected_sku or len(units) != 1 or units[0]["quantity"] != 1:
+                    return blocked("items")
 
             mutation = """
             mutation($fulfillment: FulfillmentV2Input!) {
