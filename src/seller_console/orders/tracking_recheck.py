@@ -6,7 +6,7 @@ import uuid
 
 from src.db.image_translate_queue_pg import state_get, state_update
 from . import accounts, sheets_adapter
-from .tracking_claim import _key, requires_check
+from .tracking_claim import _key, requires_check, tracking_candidate
 
 
 class ReviewRequired(Exception):
@@ -14,10 +14,10 @@ class ReviewRequired(Exception):
 
 
 def recheck(svc, market, oid):
-    if not svc.can_sync or market not in accounts.LABELS:
+    if not svc.can_sync or (market not in accounts.LABELS and market != "shopify"):
         raise ReviewRequired("조회할 수 없는 마켓입니다.")
     row = svc.sheets.find_row(oid, market, viewer=svc.viewer)
-    if not row or row.get("user_id") or row.get("tracking_no") or row.get("status") not in ("paid", "preparing"):
+    if not row or row.get("user_id") or row.get("tracking_no") or not tracking_candidate(market, row.get("status")):
         raise ReviewRequired("주문 상태가 바뀌었습니다. 주문 목록을 새로고침하세요.")
     key = _key(market, oid)
     claim = state_get(key)
@@ -36,6 +36,8 @@ def recheck(svc, market, oid):
     if reserved.get("checking") != token:
         raise ReviewRequired("이미 재조회 중이거나 상태가 바뀌었습니다. 새로고침하세요.")
     try:
+        if market == "shopify":
+            return _read_shopify(svc, oid, row, key, reserved)
         return _read_market(svc, market, oid, row, key, reserved)
     finally:
         def finish(cur):
@@ -93,8 +95,56 @@ def _read_market(svc, market, oid, row, key, claim):
     if (order.tracking_no or order.shipped_at or order.courier or not order.items
             or order.status not in ("paid", "preparing") or (market == "coupang" and order.status != "preparing")):
         raise ReviewRequired("미발송으로 확인되지 않았습니다. 판매자센터에서 주문을 확인하세요.")
+    return _release_unshipped(svc, market, oid, row, key, claim)
+
+
+def _release_unshipped(svc, market, oid, row, key, claim):
     if svc.sheets.find_row(oid, market, viewer=svc.viewer) != row:
         raise ReviewRequired("조회 중 주문이 변경되었습니다. 새로고침하세요.")
     if state_update(key, lambda cur: {} if cur == claim else cur):
         raise ReviewRequired("송장 처리 상태가 바뀌었습니다. 새로고침하세요.")
     return "마켓에서 미발송을 확인해 보류를 해제했습니다. 송장은 전송하지 않았습니다."
+
+
+def _read_shopify(svc, oid, row, key, claim):
+    account = accounts.shopify_account()
+    if not account or claim.get("account") != account or not claim.get("number_tag"):
+        raise ReviewRequired("전송 당시 Shopify 연결과 송장 기록을 확인하세요.")
+    gid = f"gid://shopify/Order/{oid}"
+    query = """
+    query($id: ID!) {
+      order(id: $id) {
+        id cancelledAt displayFinancialStatus displayFulfillmentStatus
+        fulfillments(first: 2) { id status trackingInfo { number company } }
+      }
+    }
+    """
+    response = svc.adapters["shopify"]._market().graphql(query, {"id": gid})
+    data = response.json() if response.status_code == 200 else {}
+    order = (data.get("data") or {}).get("order") or {}
+    if (data.get("errors") or order.get("id") != gid or order.get("cancelledAt", "") is not None
+            or order.get("displayFinancialStatus") not in ("PAID", "PARTIALLY_REFUNDED")):
+        raise ReviewRequired("Shopify 주문 및 결제 상태를 확인하세요. 보류를 유지합니다.")
+    if claim["checking_until"] <= time.time() or state_get(key) != claim:
+        raise ReviewRequired("조회 시간이 지났습니다. 주문 목록에서 다시 확인하세요.")
+    shipments = order.get("fulfillments")
+    status = order.get("displayFulfillmentStatus")
+    if (status == "UNFULFILLED" and shipments == [] and claim["state"] != "approved"
+            and row["status"] in ("paid", "preparing")):
+        return _release_unshipped(svc, "shopify", oid, row, key, claim)
+    if status != "FULFILLED" or not isinstance(shipments, list) or len(shipments) != 1:
+        raise ReviewRequired("Shopify에서 출고 내역을 확인하세요. 보류를 유지합니다.")
+    shipment = shipments[0]
+    info = shipment.get("trackingInfo")
+    if (not shipment.get("id") or shipment.get("status") != "SUCCESS"
+            or not isinstance(info, list) or len(info) != 1):
+        raise ReviewRequired("Shopify에서 출고와 송장 내역을 확인하세요.")
+    number = info[0].get("number")
+    if not isinstance(number, str) or not number or accounts.tag(account, number) != claim["number_tag"]:
+        raise ReviewRequired("전송한 송장번호와 일치하지 않습니다. Shopify에서 확인하세요.")
+    if not sheets_adapter._order_backend().update_tracking(
+            oid, "shopify", info[0].get("company") or "", number,
+            "delivered" if row["status"] == "delivered" else "shipped", expected=row):
+        raise ReviewRequired("주문이 변경되어 송장을 저장하지 않았습니다. 동기화하세요.")
+    state_update(key, lambda cur: {**cur, "state": "approved"} if cur == claim else cur)
+    return "Shopify에서 확인한 송장을 주문에 반영했습니다."

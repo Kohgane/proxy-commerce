@@ -9576,9 +9576,9 @@ def _order_selection(svc, filters):
         return _filtered_orders(svc, filters), None
     if not getattr(svc, "can_sync", False):
         raise PermissionError
-    from .orders.tracking_claim import order_tracking_snapshot
+    from .orders.tracking_claim import order_tracking_snapshot, tracking_candidate
     rows = _filtered_orders(svc, {k: v for k, v in filters.items() if k != "tracking_hold"})
-    eligible = [o for o in rows if o.status in ("paid", "preparing") and not o.tracking_no]
+    eligible = [o for o in rows if tracking_candidate(o.marketplace, o.status) and not o.tracking_no]
     holds, recheck = order_tracking_snapshot(eligible, strict=True)
     selected = recheck if filters["tracking_hold"] == "ready" else holds
     return [o for o in eligible if (o.marketplace, o.order_id) in selected], (holds, recheck)

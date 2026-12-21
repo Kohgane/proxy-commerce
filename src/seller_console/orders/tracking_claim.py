@@ -32,7 +32,7 @@ _MESSAGES = {
 
 
 def requires_check(market, row):
-    return market in ("coupang", "smartstore") and row.get("state") in ("sending", "unknown", "approved")
+    return market in ("coupang", "smartstore", "shopify") and row.get("state") in ("sending", "unknown", "approved")
 
 
 class TrackingLookupError(Exception):
@@ -60,19 +60,26 @@ def tracking_holds(orders, *, recheck=None, strict=False, owners=None):
                 if row.get("checking_until", 0) > now:
                     holds[order] = "마켓 재조회 중입니다." + _refresh_hint(row["checking_until"])
                     continue
-                if not row.get("token") or not row.get("account") or (order[0] == "coupang" and not row.get("box")):
-                    holds[order] = "전송 기록이 부족합니다. 판매자센터에서 송장을 확인하고 주문을 동기화하세요."
+                if (not row.get("token") or not row.get("account")
+                        or (order[0] == "coupang" and not row.get("box"))
+                        or (order[0] == "shopify" and not row.get("number_tag"))):
+                    holds[order] = ("전송 기록이 부족해 자동 대조할 수 없습니다. 재전송하지 말고 Shopify 관리자에서 출고 내역을 직접 확인하세요."
+                                    if order[0] == "shopify" else
+                                    "전송 기록이 부족합니다. 판매자센터에서 송장을 확인하고 주문을 동기화하세요.")
                     continue
                 if owners is not None and owners.get(order) != row["account"]:
                     holds[order] = "주문 소유자와 마켓 계정 연결을 확인하세요. 송장 전송 보류를 유지합니다."
                     continue
                 if recheck is not None:
                     recheck.add(order)
-                holds[order] = ("마켓 등록 완료 · 다시 보내지 말고 주문을 동기화하세요." if row["state"] == "approved"
+                holds[order] = ("마켓 등록 완료 · 다시 보내지 말고 마켓 재조회로 송장을 확인하세요." if row["state"] == "approved"
                                 else "송장 확인 필요 · 마켓에서 등록 여부를 다시 조회하세요.")
             elif row.get("until", 0) > now:
                 holds[order] = _MESSAGES.get(row.get("state"), _MESSAGES["sending"])
                 if requires_check(order[0], row):
+                    if order[0] == "shopify" and row["state"] in ("approved", "unknown"):
+                        label = "Shopify 등록 완료" if row["state"] == "approved" else "Shopify 송장 확인 필요"
+                        holds[order] = label + " · 재전송하지 마세요."
                     holds[order] += _refresh_hint(row["until"])
         return holds
     except Exception:
@@ -84,10 +91,14 @@ def tracking_holds(orders, *, recheck=None, strict=False, owners=None):
         return {order: "송장 상태 조회 불가 · 새로고침 후 다시 확인하세요." for order in targets.values()}
 
 
+def tracking_candidate(market, status):
+    return status in ("paid", "preparing") or (market == "shopify" and status in ("shipped", "delivered"))
+
+
 def order_tracking_snapshot(orders, *, strict=False):
     owners = {}
     for order in orders:
-        if order.status not in ("paid", "preparing") or order.tracking_no:
+        if not tracking_candidate(order.marketplace, order.status) or order.tracking_no:
             continue
         pair = (order.marketplace, order.order_id)
         raw = getattr(order, "raw", None) or {}

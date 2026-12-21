@@ -336,8 +336,13 @@ class OrderSyncService:
             if marketplace == "smartstore" and (row.get("status") not in ("paid", "preparing") or row.get("tracking_no")):
                 return {**result, "error": "결제 완료 또는 상품 준비 중인 미발송 주문만 가능합니다."}
         if marketplace == "shopify":
+            from .accounts import shopify_account, tag
             row = self.sheets.find_row(order_id, marketplace, viewer=getattr(self, "viewer", None))
-            if row and (row.get("status") not in ("paid", "preparing") or row.get("tracking_no")):
+            account = shopify_account()
+            if not account or not row or row.get("user_id") or not tracking_no:
+                return {**result, "error": "Shopify 연결과 주문, 송장번호를 확인하세요."}
+            identity.update(account=account, number_tag=tag(account, tracking_no))
+            if (row.get("status") not in ("paid", "preparing") or row.get("tracking_no")):
                 return {**result, "error": "결제 완료 또는 상품 준비 중인 미발송 주문만 가능합니다."}
         if isinstance(getattr(adapter, "tracking_hold", None), str):
             return {**result, "market_supported": False, "error": adapter.tracking_hold}
@@ -365,7 +370,7 @@ class OrderSyncService:
                         return {**result, "error": "주문이 변경되어 전송을 중단했습니다. 다시 확인하세요."}
                 if shipment:
                     identity["box"] = str(shipment["shipment_box_id"])
-                if marketplace in ("coupang", "smartstore"):
+                if marketplace in ("coupang", "smartstore", "shopify"):
                     try:
                         ready = mark_sending(marketplace, order_id, identity)
                     except Exception:
@@ -400,6 +405,10 @@ class OrderSyncService:
                 logger.exception("마켓 송장 승인 후 주문 저장 실패")
             if not result["local_ok"]:
                 result["error"] = "마켓에는 등록됐지만 주문 기록을 저장하지 못했습니다. 다시 전송하지 말고 동기화하세요."
+
+        if marketplace == "shopify" and (result.get("tracking_unknown") or (result["ok"] and not result["local_ok"])):
+            label = "Shopify 등록 완료 · 주문 기록 저장 실패" if result["ok"] else "Shopify 송장 등록 결과 확인 필요"
+            result["error"] = label + " · 재전송하지 말고 10분 후 송장 전송 보류 목록에서 마켓 재조회를 누르세요."
 
         if not result["ok"]:
             logger.warning("운송장 마켓 미반영: %s/%s — %s (우리 기록=%s)",
