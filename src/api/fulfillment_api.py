@@ -29,6 +29,8 @@ import logging
 
 from flask import Blueprint, jsonify, request
 
+from .shipping_simulation import simulation_only
+
 logger = logging.getLogger(__name__)
 
 fulfillment_bp = Blueprint('fulfillment', __name__, url_prefix='/api/v1/fulfillment')
@@ -208,6 +210,7 @@ def pack_order(order_id: str):
 
 
 @fulfillment_bp.post('/orders/<order_id>/ship')
+@simulation_only
 def ship_order(order_id: str):
     engine = _get_engine()
     order = engine.get_order(order_id)
@@ -239,7 +242,7 @@ def ship_order(order_id: str):
     delivery_tracker = _get_delivery_tracker()
     delivery_tracker.start_tracking(shipment['tracking_number'], shipment['carrier_id'])
     engine.advance_to_shipped(order_id, shipment['tracking_number'], shipment['carrier_id'])
-    return jsonify({'order': _order_to_dict(engine.get_order(order_id)), 'shipment': shipment})
+    return jsonify({'order': _order_to_dict(engine.get_order(order_id)), 'shipment': shipment, 'simulation': True})
 
 
 @fulfillment_bp.get('/orders/<order_id>/tracking')
@@ -329,6 +332,7 @@ def get_stats():
 # ─── 일괄 발송 ───────────────────────────────────────────────────────────────
 
 @fulfillment_bp.post('/batch-ship')
+@simulation_only
 def batch_ship():
     data = request.get_json(silent=True) or {}
     order_ids = data.get('order_ids', [])
@@ -374,7 +378,7 @@ def batch_ship():
         except Exception as exc:
             logger.error("batch-ship 오류 order=%s: %s", oid, exc)
             errors.append({'order_id': oid, 'error': '발송 처리 중 오류가 발생했습니다'})
-    return jsonify({'results': results, 'errors': errors, 'total': len(order_ids), 'success': len(results)})
+    return jsonify({'results': results, 'errors': errors, 'total': len(order_ids), 'success': len(results), 'simulation': True})
 
 
 # ─── Phase 84: 풀필먼트 자동화 엔드포인트 ────────────────────────────────────
@@ -397,6 +401,7 @@ def _get_tracking_registry():
 
 
 @fulfillment_bp.post('/dispatch')
+@simulation_only
 def dispatch():
     """자동 발송 처리 — outbound-confirmed 이벤트를 소비해 국내 배송을 자동 발송한다."""
     data = request.get_json(force=True, silent=True) or {}
@@ -405,8 +410,7 @@ def dispatch():
     order = dispatcher.consume_outbound_confirmed(data)
     if order.tracking_number:
         registry.register_from_order(order)
-        dispatcher.notify_bot(order)
-    return jsonify(order.to_dict()), 201
+    return jsonify({**order.to_dict(), "simulation": True}), 201
 
 
 @fulfillment_bp.post('/automation/tracking/register')

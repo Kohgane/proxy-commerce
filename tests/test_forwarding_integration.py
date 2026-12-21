@@ -734,14 +734,28 @@ def test_forwarder_blocks_synthetic_receipts(monkeypatch, testing, simulation):
     app = Flask(__name__)
     app.config.update(TESTING=testing, FORWARDING_SIMULATION=simulation)
     app.register_blueprint(api.forwarding_bp)
+    from src.api import fulfillment_api as domestic
+    app.register_blueprint(domestic.fulfillment_bp)
+    def unexpected():
+        pytest.fail("simulation invoked")
+    for api_module, names in [(api, ("_get_tracker", "_get_verifier", "_get_consolidation_manager")),
+                              (domestic, ("_get_engine", "_get_shipping", "_get_auto_dispatcher"))]:
+        for name in names:
+            monkeypatch.setattr(api_module, name, unexpected)
     monkeypatch.setattr(api, "_get_fwd_engine", lambda: pytest.fail("simulation engine invoked"))
     with app.test_client() as client:
         for method, path in [("POST", "inbound/register"), ("POST", "arrival/confirm"),
-                             ("POST", "consolidate"), ("POST", "outbound/request"), ("GET", "status/42")]:
+                             ("POST", "consolidate"), ("POST", "outbound/request"), ("GET", "status/42"),
+                             ("GET", "shipments/42/tracking"), ("POST", "incoming/check"),
+                             ("POST", "consolidation/42/execute")]:
             response = client.open("/api/v1/forwarding/" + path + "?simulation=true",
                                    method=method, json={"simulation": True, "provider": "malltail"})
             assert response.status_code == 503
             assert response.json["ok"] is False and response.json["error"] == "forwarder_not_connected"
+            assert "tracking_number" not in response.json
+        for path in ("orders/42/ship", "batch-ship", "dispatch"):
+            response = client.post("/api/v1/fulfillment/" + path, json={"order_ids": ["42"]})
+            assert response.status_code == 503 and response.json["error"] == "carrier_not_connected"
             assert "tracking_number" not in response.json
 
 

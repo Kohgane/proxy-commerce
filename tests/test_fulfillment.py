@@ -838,6 +838,7 @@ class TestFulfillmentAPIBlueprint:
 
         from flask import Flask
         app = Flask(__name__)
+        app.config.update(TESTING=True, FORWARDING_SIMULATION=True)
         app.register_blueprint(api_module.fulfillment_bp)
         return app.test_client(), api_module
 

@@ -663,7 +663,7 @@ class TestFulfillmentAutomationAPI:
         from src.api.fulfillment_api import fulfillment_bp
         app = Flask(__name__)
         app.register_blueprint(fulfillment_bp)
-        app.config['TESTING'] = True
+        app.config.update(TESTING=True, FORWARDING_SIMULATION=True)
         return app
 
     def test_dispatch_post(self):

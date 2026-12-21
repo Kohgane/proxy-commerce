@@ -21,9 +21,10 @@ Blueprint: /api/v1/forwarding
 from __future__ import annotations
 
 import logging
-from functools import wraps
 
-from flask import Blueprint, current_app, jsonify, request
+from flask import Blueprint, jsonify, request
+
+from .shipping_simulation import simulation_only
 
 logger = logging.getLogger(__name__)
 
@@ -36,17 +37,6 @@ _tracker = None
 _estimator = None
 _agent_manager = None
 _fwd_engine = None
-
-
-def _simulation_only(view):
-    """기본 공급자는 외부 접수 없이 임의 번호를 생성한다."""
-    @wraps(view)
-    def guarded(*args, **kwargs):
-        if not current_app.testing or current_app.config.get("FORWARDING_SIMULATION") is not True:
-            return jsonify(ok=False, error="forwarder_not_connected",
-                           message="실제 배송대행지와 연결되지 않았습니다. 배송대행지에서 직접 확인하세요."), 503
-        return view(*args, **kwargs)
-    return guarded
 
 
 def _get_fwd_engine():
@@ -210,6 +200,7 @@ def get_shipment(shipment_id: str):
 # ---------------------------------------------------------------------------
 
 @forwarding_bp.get('/shipments/<shipment_id>/tracking')
+@simulation_only
 def get_shipment_tracking(shipment_id: str):
     """배송 추적 정보를 반환한다."""
     try:
@@ -229,6 +220,7 @@ def get_shipment_tracking(shipment_id: str):
             'status': record.status.value,
             'customs_status': record.customs_status,
             'events': events,
+            'simulation': True,
         })
     except KeyError:
         return jsonify({'error': 'Shipment not found'}), 404
@@ -242,6 +234,7 @@ def get_shipment_tracking(shipment_id: str):
 # ---------------------------------------------------------------------------
 
 @forwarding_bp.post('/incoming/check')
+@simulation_only
 def check_incoming():
     """입고를 확인한다."""
     data = request.get_json(force=True, silent=True) or {}
@@ -255,7 +248,7 @@ def check_incoming():
     try:
         verifier = _get_verifier()
         record = verifier.verify(order_id=order_id, tracking_number=tracking_number, agent_id=agent_id)
-        return jsonify(_incoming_to_dict(record)), 201
+        return jsonify({**_incoming_to_dict(record), "simulation": True}), 201
     except Exception as exc:
         logger.error('check_incoming error: %s', exc)
         return jsonify({'error': 'Internal server error'}), 500
@@ -346,12 +339,13 @@ def list_consolidation():
 # ---------------------------------------------------------------------------
 
 @forwarding_bp.post('/consolidation/<group_id>/execute')
+@simulation_only
 def execute_consolidation(group_id: str):
     """합배송 그룹을 실행한다."""
     try:
         manager = _get_consolidation_manager()
         group = manager.execute_group(group_id)
-        return jsonify(_group_to_dict(group))
+        return jsonify({**_group_to_dict(group), "simulation": True})
     except KeyError:
         return jsonify({'error': 'Consolidation group not found'}), 404
     except ValueError:
@@ -467,7 +461,7 @@ def get_dashboard():
 
 # POST /inbound/register
 @forwarding_bp.post('/inbound/register')
-@_simulation_only
+@simulation_only
 def inbound_register():
     """해외 구매 주문에서 입고를 등록한다."""
     data = request.get_json(force=True, silent=True) or {}
@@ -500,7 +494,7 @@ def inbound_register():
 
 # POST /arrival/confirm
 @forwarding_bp.post('/arrival/confirm')
-@_simulation_only
+@simulation_only
 def arrival_confirm():
     """패키지 도착 이벤트를 확인한다."""
     data = request.get_json(force=True, silent=True) or {}
@@ -523,7 +517,7 @@ def arrival_confirm():
 
 # POST /consolidate
 @forwarding_bp.post('/consolidate')
-@_simulation_only
+@simulation_only
 def consolidate():
     """다중 패키지 합배송을 요청한다."""
     data = request.get_json(force=True, silent=True) or {}
@@ -553,7 +547,7 @@ def consolidate():
 
 # POST /outbound/request
 @forwarding_bp.post('/outbound/request')
-@_simulation_only
+@simulation_only
 def outbound_request():
     """출고 배송을 요청한다."""
     data = request.get_json(force=True, silent=True) or {}
@@ -589,7 +583,7 @@ def outbound_request():
 
 # GET /status/<package_id>
 @forwarding_bp.get('/status/<package_id>')
-@_simulation_only
+@simulation_only
 def get_forwarding_status(package_id: str):
     """배송대행 패키지 상태를 조회한다."""
     try:

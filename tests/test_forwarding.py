@@ -656,7 +656,7 @@ def client():
     from src.api.forwarding_api import forwarding_bp
     flask_app = Flask(__name__)
     flask_app.register_blueprint(forwarding_bp)
-    flask_app.config['TESTING'] = True
+    flask_app.config.update(TESTING=True, FORWARDING_SIMULATION=True)
     with flask_app.test_client() as c:
         yield c
 
