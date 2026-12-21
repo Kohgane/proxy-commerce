@@ -269,6 +269,11 @@ class OrderSheetsAdapter:
                 continue
             order = self._row_to_order(row)
             market = order.marketplace
+            if market == "shopify" and not row.get("user_id") and (viewer is None or viewer.shared):
+                if market not in stores:
+                    from .accounts import shopify_account
+                    stores[market] = shopify_account()
+                order.raw["_recheck_account"] = stores[market]
             if market in LABELS and not row.get("user_id") and (viewer is None or viewer.shared):
                 key = saved_account(row)
                 if isinstance(key, str) and key and order.status != OrderStatus.ACCOUNT_HOLD:

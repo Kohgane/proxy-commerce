@@ -201,6 +201,75 @@ class TestShopifyUpdateTracking:
         assert request.call_args.kwargs["allow_redirects"] is False
         assert "fulfillmentCreateV2" in request.call_args.kwargs["json"]["query"]
 
+    @pytest.mark.parametrize("case", [
+        "open", "sent", "synced", "approved", "cancel", "wrong_store", "wrong_order", "wrong_number",
+        "partial", "missing", "multiple", "changed", "error", "private",
+    ])
+    def test_shopify_recheck_never_creates_fulfillment(self, configured, monkeypatch, case):
+        import requests
+        from src.db import image_translate_queue_pg as state
+        from src.seller_console.orders import sheets_adapter as sheets, tracking_claim as tc
+        from src.seller_console.orders.sync_service import OrderSyncService
+        from src.seller_console.orders.tracking_recheck import recheck, ReviewRequired
+        monkeypatch.setattr(state, "_enabled", lambda: False)
+        monkeypatch.setattr(state, "_MEM_STATE", {})
+        db = sheets._InMemoryOrders()
+        db.upsert_rows([{"marketplace": "shopify", "order_id": "42", "status": "preparing", "items_json": "[]"}])
+        monkeypatch.setattr(sheets, "_order_backend", lambda: db)
+        svc = OrderSyncService(viewer=None)
+        market = svc.adapters["shopify"]._market()
+        request = MagicMock(side_effect=[_resp(200, FO_PAGE), requests.Timeout()])
+        monkeypatch.setattr(market, "graphql", request)
+        send = lambda: svc.update_tracking("42", "shopify", "CJGLS", "1234567890")
+        assert send().get("tracking_unknown")
+        key = tc._key("shopify", "42")
+        tc.state_update(key, lambda cur: {**cur, "until": 1, "state": "approved" if case == "approved" else "unknown"})
+        assert not send()["ok"] and request.call_count == 2
+        row = db.rows[0]
+        if case == "wrong_store":
+            monkeypatch.setenv("SHOPIFY_SHOP", "another.myshopify.com")
+        if case == "private":
+            row["user_id"] = "private"
+        if case == "synced":
+            row["status"] = "delivered"
+        held, ready = tc.order_tracking_snapshot(svc.list_orders())
+        assert held and bool(ready) == (case not in ("wrong_store", "private"))
+        shipment = {"id": "shipment", "status": "SUCCESS", "trackingInfo": [
+            {"number": "other" if case == "wrong_number" else "1234567890", "company": "CJGLS"}]}
+        order = {"id": "gid://shopify/Order/42", "cancelledAt": None, "displayFinancialStatus": "PAID",
+                 "displayFulfillmentStatus": "UNFULFILLED", "fulfillments": []}
+        if case in ("sent", "synced", "wrong_number", "multiple", "changed"):
+            order.update(displayFulfillmentStatus="FULFILLED", fulfillments=[shipment] * (2 if case == "multiple" else 1))
+        if case == "missing":
+            del order["fulfillments"]
+        if case == "wrong_order":
+            order["id"] += "0"
+        if case == "cancel":
+            order["cancelledAt"] = "2026-01-01"
+        if case == "partial":
+            order["displayFulfillmentStatus"] = "PARTIALLY_FULFILLED"
+
+        def read(query, variables):
+            assert "mutation" not in query and variables == {"id": "gid://shopify/Order/42"}
+            if case == "changed":
+                row["status"] = "canceled"
+            return _resp(200, {"data": {"order": order}, "errors": ["error"] if case == "error" else []})
+
+        request.side_effect = read
+        if case in ("open", "sent", "synced"):
+            recheck(svc, "shopify", "42")
+            if case == "open":
+                assert not state.state_get(key) and not row.get("tracking_no")
+            else:
+                assert row["tracking_no"] == "1234567890"
+                assert row["status"] == ("delivered" if case == "synced" else "shipped")
+                assert state.state_get(key)["state"] == "approved"
+        else:
+            with pytest.raises(ReviewRequired):
+                recheck(svc, "shopify", "42")
+            assert state.state_get(key)["state"] in ("approved", "unknown") and not row.get("tracking_no")
+        assert request.call_count == (2 if case in ("private", "wrong_store") else 3)
+
     def test_update_tracking_success(self, configured):
         from src.seller_console.market_adapters.shopify_adapter import ShopifyAdapter
         adapter = ShopifyAdapter()

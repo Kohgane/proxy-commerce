@@ -8,6 +8,12 @@ def tag(market, ident):
     return sha256(f"{market}:{ident}".encode()).hexdigest()
 
 
+def shopify_account():
+    from src.markets.adapters.shopify import ShopifyAdapter
+    store = ShopifyAdapter()
+    return tag("shopify", store._shop_domain()) if store.is_configured() else None
+
+
 def saved_account(row):
     try:
         items = json.loads(row.get("items_json") or "[]")

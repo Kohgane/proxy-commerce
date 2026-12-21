@@ -94,7 +94,7 @@
         <span class="small text-muted">{{ order_status_ko.get(o.get('status'), '상태 확인 필요') if current_lang != 'en' else (o.get('status') or '') }}</span></div>
       <div class="small text-muted">{% set market = o.get('marketplace') or o.get('channel') %}{% set label = order_market_ko.get(market, '기타 마켓') %}
         {{ label }}{% if o.store_name %} · {{ o.store_name }}{% endif %} · {{ o.order_id }}</div>
-      {% if can_sync and not o.tracking_no and not o.sync_hold and o.status in ('paid','preparing') %}
+      {% if can_sync and not o.tracking_no and not o.sync_hold and (o.tracking_hold or o.status in ('paid','preparing')) %}
         {% if o.tracking_hold %}
         <div class="mt-2" role="status" data-tracking-hold>
           <span class="pc-badge pc-badge-caution">전송 보류</span>

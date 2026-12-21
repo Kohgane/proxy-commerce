@@ -489,6 +489,28 @@ def test_recheck_account_must_match(console, tracking_state, monkeypatch, case):
     assert "바로 재조회할 송장이 없습니다" in client.get("/seller/orders?tracking_hold=ready").text
 
 
+def test_shopify_synced_without_tracking_shows_recovery_only(console, tracking_state, monkeypatch):
+    client, db = console
+    monkeypatch.setenv("SHOPIFY_SHOP", "testshop.myshopify.com")
+    monkeypatch.setenv("SHOPIFY_AUTO_TOKEN", "test-token")
+    account = accounts.shopify_account()
+    assert account
+    db.rows.append(dict(db.rows[0], marketplace="shopify", order_id="42", status="delivered", items_json="[]"))
+    tc = tracking_state
+    tc.state_update(tc._key("shopify", "42"), lambda cur: {
+        "token": "private-token", "state": "unknown", "account": account, "until": 1,
+        "number_tag": accounts.tag(account, "1234567890")})
+    for path in ("/seller/orders?tracking_hold=ready", "/seller/m?tab=orders"):
+        html = client.get(path).text
+        assert "/seller/orders/shopify/42/tracking/recheck" in html
+        assert 'data-endpoint="/seller/orders/shopify/42/tracking"' not in html
+        assert account not in html and "private-token" not in html
+    csv = client.get("/seller/orders/export.csv?tracking_hold=ready")
+    assert csv.status_code == 200 and len(csv.text.splitlines()) == 2 and "shopify" in csv.text.lower()
+    db.rows[-1]["tracking_no"] = "1234567890"
+    assert "바로 재조회할 송장이 없습니다" in client.get("/seller/orders?tracking_hold=ready").text
+
+
 def test_tracking_filter_before_paging_and_export(console, tracking_state, monkeypatch):
     client, db = console
     tc = tracking_state

@@ -32,7 +32,7 @@ _MESSAGES = {
 
 
 def requires_check(market, row):
-    return market in ("coupang", "smartstore") and row.get("state") in ("sending", "unknown", "approved")
+    return market in ("coupang", "smartstore", "shopify") and row.get("state") in ("sending", "unknown", "approved")
 
 
 class TrackingLookupError(Exception):
@@ -60,7 +60,9 @@ def tracking_holds(orders, *, recheck=None, strict=False, owners=None):
                 if row.get("checking_until", 0) > now:
                     holds[order] = "마켓 재조회 중입니다." + _refresh_hint(row["checking_until"])
                     continue
-                if not row.get("token") or not row.get("account") or (order[0] == "coupang" and not row.get("box")):
+                if (not row.get("token") or not row.get("account")
+                        or (order[0] == "coupang" and not row.get("box"))
+                        or (order[0] == "shopify" and not row.get("number_tag"))):
                     holds[order] = "전송 기록이 부족합니다. 판매자센터에서 송장을 확인하고 주문을 동기화하세요."
                     continue
                 if owners is not None and owners.get(order) != row["account"]:
@@ -84,10 +86,14 @@ def tracking_holds(orders, *, recheck=None, strict=False, owners=None):
         return {order: "송장 상태 조회 불가 · 새로고침 후 다시 확인하세요." for order in targets.values()}
 
 
+def tracking_candidate(market, status):
+    return status in ("paid", "preparing") or (market == "shopify" and status in ("shipped", "delivered"))
+
+
 def order_tracking_snapshot(orders, *, strict=False):
     owners = {}
     for order in orders:
-        if order.status not in ("paid", "preparing") or order.tracking_no:
+        if not tracking_candidate(order.marketplace, order.status) or order.tracking_no:
             continue
         pair = (order.marketplace, order.order_id)
         raw = getattr(order, "raw", None) or {}

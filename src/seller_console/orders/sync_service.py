@@ -336,8 +336,13 @@ class OrderSyncService:
             if marketplace == "smartstore" and (row.get("status") not in ("paid", "preparing") or row.get("tracking_no")):
                 return {**result, "error": "결제 완료 또는 상품 준비 중인 미발송 주문만 가능합니다."}
         if marketplace == "shopify":
+            from .accounts import shopify_account, tag
             row = self.sheets.find_row(order_id, marketplace, viewer=getattr(self, "viewer", None))
-            if row and (row.get("status") not in ("paid", "preparing") or row.get("tracking_no")):
+            account = shopify_account()
+            if not account or not row or row.get("user_id") or not tracking_no:
+                return {**result, "error": "Shopify 연결과 주문, 송장번호를 확인하세요."}
+            identity.update(account=account, number_tag=tag(account, tracking_no))
+            if (row.get("status") not in ("paid", "preparing") or row.get("tracking_no")):
                 return {**result, "error": "결제 완료 또는 상품 준비 중인 미발송 주문만 가능합니다."}
         if isinstance(getattr(adapter, "tracking_hold", None), str):
             return {**result, "market_supported": False, "error": adapter.tracking_hold}
@@ -365,7 +370,7 @@ class OrderSyncService:
                         return {**result, "error": "주문이 변경되어 전송을 중단했습니다. 다시 확인하세요."}
                 if shipment:
                     identity["box"] = str(shipment["shipment_box_id"])
-                if marketplace in ("coupang", "smartstore"):
+                if marketplace in ("coupang", "smartstore", "shopify"):
                     try:
                         ready = mark_sending(marketplace, order_id, identity)
                     except Exception:
