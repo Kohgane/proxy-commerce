@@ -8,6 +8,7 @@
      Y12-C(오너 2026-10-18): 그 밑 「자세히」(계정 안내 한 줄 — 셀러 분리 때 토큰 혼선 방지용)는 삭제 — 계정은 사이드바에 이미 보인다. #}
   <header class="ch-head">
     <h4 class="mb-0 fw-bold">상품</h4>
+    <a href="/seller/manual-collect" class="btn ch-add"><i class="bi bi-plus-lg" aria-hidden="true"></i>상품 수집</a>
   </header>
 
   <!-- v72b STEP4: 고가수집기 확장 신선도 배너 — content_script가 각인한 설치 버전(data-kgp-ext)을
@@ -21,6 +22,7 @@
   <div class="ch-topbar" data-role="ch-topbar">
     <form method="get" class="ch-search" role="search">
       <input type="search" name="q" value="{{ filters.q }}" class="form-control form-control-sm" placeholder="상품 검색" aria-label="상품 검색">
+      <button type="submit" class="ch-submit" aria-label="상품 검색 실행"><i class="bi bi-search" aria-hidden="true"></i></button>
       {% for key, val in (filter_args or {}).items() if key != 'q' %}
       <input type="hidden" name="{{ key }}" value="{{ val }}">
       {% endfor %}
@@ -65,8 +67,9 @@
   {% endif %}
   <details class="op-card ch-filter-box" data-role="ch-filter-box"{% if filters.domain or filters.source or filters.status or filters.group or filters.reg or (filters.sort and filters.sort != 'action') %} open{% endif %}>
     <summary class="op-card-head">
-      <span class="rp-step-eyebrow">필터</span>
+      <span class="rp-step-eyebrow"><i class="bi bi-sliders" aria-hidden="true"></i> 필터</span>
       <span class="op-tile-sub ms-auto">{% if filters.days == 'all' %}전체 기간{% else %}최근 {{ filters.days }}일 기준{% endif %}</span>
+      <i class="bi bi-chevron-down ch-filter-arrow" aria-hidden="true"></i>
     </summary>
     <div class="op-card-body">
       <p class="small mb-2"><a href="/seller/collect/history?discarded=1&days=3650" data-role="discarded-link">버린 상품 보기</a> · <a href="?status=archived&amp;days=all">보관한 상품 보기</a></p>

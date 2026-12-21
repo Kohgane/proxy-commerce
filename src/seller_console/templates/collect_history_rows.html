@@ -25,6 +25,16 @@
   <td class="cardcell-title ch-cell-title ch-c-title">
     <a href="javascript:void(0)" class="kgp-open-drawer ch-title-1" role="button"
        data-id="{{ it.id }}" data-url="{{ it.url }}" data-title="{{ _t }}">{{ _t }}</a>
+    {% if it.attn %}
+    {% set reason = it.attn[0] %}
+    <button type="button" class="kgp-open-drawer ch-reason" data-role="ch-reason"
+            data-id="{{ it.id }}" data-url="{{ it.url }}" data-title="{{ _t }}"
+            aria-label="{{ _t }} 열기 · {{ reason.text }}{% if it.attn|length > 1 %} 외 {{ it.attn|length - 1 }}건{% endif %}" title="{{ reason.text }}">
+      <i class="bi bi-exclamation-circle" aria-hidden="true"></i>
+      <span class="text-truncate">{{ reason.text }}</span>
+      {% if it.attn|length > 1 %}<span class="ch-extra">외 {{ it.attn|length - 1 }}건</span>{% endif %}
+    </button>
+    {% endif %}
   </td>
   <td class="ch-c-badges">
     {% if it.market_slots %}
