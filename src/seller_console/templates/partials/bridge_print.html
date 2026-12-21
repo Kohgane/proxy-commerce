@@ -1,0 +1,22 @@
+{# 금박 판화 · 대시보드와 모바일 공용 #}
+<svg class="bridge-print" viewBox="0 0 600 250" fill="none" aria-hidden="true" focusable="false">
+  <circle cx="430" cy="93" r="59" fill="currentColor"/>
+  <path fill="var(--ink)" d="M0 190Q90 143 170 174T315 158T437 136T600 101V250H0Z"/>
+  <g stroke="currentColor">
+    {% for i in range(7) %}
+    <path opacity=".32" d="M0 {{ 190+i*5 }}q90-47 170-16t145-16t122-22t163-35"/>
+    {% endfor %}
+    <path d="M0 211L600 138M0 216L600 145" stroke-width="2"/>
+    <path d="M110 238V121h5v117M354 225V43h9v182M110 134h5M354 61h9M354 71h9" fill="var(--ink)"/>
+    <path d="M0 194Q65 190 112 121Q245 260 358 43Q466 177 600 90M0 197Q65 194 112 126Q245 265 358 49Q466 183 600 94"/>
+    <g opacity=".7">
+      {% for x0,x1,y0,y1,y2 in [(112,358,121,260,43),(358,600,43,177,90)] %}
+      {% for i in range(1,20) %}
+      {% set t=i/20 %}{% set x=x0*(1-t)**2+2*(245 if x0==112 else 466)*t*(1-t)+x1*t*t %}
+      <path d="M{{ x|round(1) }} {{ (y0*(1-t)**2+2*y1*t*(1-t)+y2*t*t)|round(1) }}V{{ (211-x*73/600)|round(1) }}"/>
+      {% endfor %}
+      {% endfor %}
+    </g>
+    <path opacity=".6" d="M0 239H600M285 233h183m-150-5h76m-70 18h182m-481-2h163m-123-11h95"/>
+  </g>
+</svg>

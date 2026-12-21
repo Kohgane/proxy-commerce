@@ -3172,3 +3172,92 @@ a.hb-tile:hover { border-color: var(--teal); }
   box-shadow: var(--nm-soft-sm); padding: var(--space-3); flex-wrap: wrap;
 }
 .kgp-editor-page .kgp-action-bar .btn, #chUnsaved .btn { min-height: 2.75rem; }
+
+/* 고가브릿지 홈 — 먹색 표지와 금박 다리 */
+.bridge-cover {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  background: var(--ink);
+  color: var(--paper);
+  border-radius: var(--radius-lg);
+}
+.bridge-print {
+  position: absolute;
+  z-index: -1;
+  right: 0;
+  bottom: 0;
+  width: min(57%, 42rem);
+  color: var(--gold-soft);
+  mask-image: linear-gradient(to right, transparent, currentColor 19%);
+  pointer-events: none;
+}
+.hb-grid > .hb-today, .hb-grid > .hb-hero { grid-column: 1 / -1; order: -1; }
+.hb-grid > .hb-today { order: -2; }
+.hb-grid .hb-hero-head {
+  margin: 0;
+  padding: clamp(1.4rem, 3vw, 2.75rem);
+  gap: var(--space-3);
+}
+.hb-grid .bridge-cover .console-kpi-label { color: var(--gold-soft); font-weight: 650; letter-spacing: .09em; }
+.hb-grid .bridge-cover .hb-hero-row { align-items: baseline; max-width: 52%; }
+.hb-grid .bridge-cover :is(.hb-hero-num, .hb-hero-unit, .hb-num-muted) { color: var(--paper); }
+.hb-grid .bridge-cover .hb-hero-num { font-size: clamp(4rem, 6vw, 6rem); line-height: 1; }
+.hb-grid .bridge-cover .hb-meta { color: var(--hanji); }
+.hb-grid .bridge-cover .hb-hero-cta {
+  margin: var(--space-2) 0 0;
+  order: 1;
+  align-self: flex-start;
+  background: var(--orange);
+  color: var(--ink);
+  box-shadow: none;
+  font-weight: 750;
+}
+.hb-grid .bridge-cover .hb-hero-cta:hover { background: var(--gold-soft); }
+.hb-grid .bridge-cover .hb-hero-cta:focus-visible { outline: .15rem solid var(--paper); outline-offset: .2rem; }
+.hb-grid .hb-card .hb-title { font: 750 1.25rem/1.5 var(--font-ui); letter-spacing: -.035em; }
+.hb-grid .hb-c .hb-tiles {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-2);
+  border: none;
+}
+.hb-grid .hb-c a.hb-tile[href] {
+  padding: var(--space-4);
+  background: var(--paper);
+  border: thin solid var(--border);
+  border-radius: var(--radius);
+  gap: var(--space-3);
+  overflow-wrap: anywhere;
+}
+.hb-grid .hb-c .hb-tile-k {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+  letter-spacing: normal;
+  font-size: var(--small);
+  color: var(--ink-soft);
+}
+.hb-grid .hb-c a.hb-tile:is(:hover,:focus-visible) { border-color: var(--teal); box-shadow: var(--nm-up-sm); }
+.hb-grid .hb-c .hb-tile-k::after { content: "↗" / ""; }
+.hb-grid .hb-c a.hb-tile:is(:hover,:focus-visible) .hb-tile-k::after { color: var(--teal-strong); }
+.hb-grid .hb-empty-market { padding: var(--space-5) 0; border-top: thin solid var(--border); color: var(--text-muted); }
+.console-body:has(.hb-grid) #sidebarDrawer .console-nav-link[aria-current="page"] {
+  background: var(--ink);
+  color: var(--paper);
+  border-radius: var(--radius);
+}
+.console-body:has(.hb-grid) #sidebarDrawer .console-nav-link[aria-current="page"] i { color: var(--gold-soft); }
+#pane-collect .bridge-cover { padding: 1.6rem 1.2rem 2.5rem; border-radius: var(--radius-lg) var(--radius-lg) 0 0; }
+#pane-collect .bridge-print { width: 65%; }
+#pane-collect .bridge-cover h1 { font: 700 1.5rem/1.35 var(--font-display); color: inherit; margin: 0; }
+#pane-collect [data-role="m-collect-form"] { border-radius: 0 0 var(--radius-lg) var(--radius-lg); margin-bottom: var(--space-6) !important; }
+#pane-collect #mUrl { min-height: 3rem; font-size: 1rem; background: var(--paper); color: var(--ink); }
+#pane-collect [data-role="m-collect-go"] { min-height: 3rem; background: var(--orange); color: var(--ink); font-weight: 750; box-shadow: none; }
+@media (max-width: 48em) {
+  .hb-grid .bridge-print { width: 68%; bottom: auto; top: 0; opacity: .75; }
+  .hb-grid .bridge-cover .hb-hero-row { max-width: none; }
+  .hb-grid .bridge-cover .hb-clear-note { flex-basis: 100%; }
+  .hb-grid .bridge-cover .hb-hero-cta { justify-content: center; width: 100%; }
+}
+#pane-collect [data-role="m-collect-go"]:focus-visible { outline: .15rem solid var(--ink); outline-offset: .2rem; }
