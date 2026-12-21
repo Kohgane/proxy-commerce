@@ -70,7 +70,7 @@ Content-Type: application/json
 
 ### 배송대행지 모의 API
 
-`/api/v1/forwarding/` 아래의 `inbound/register`, `arrival/confirm`, `consolidate`, `outbound/request`, `status/<package_id>`, `shipments/<shipment_id>/tracking`, `incoming/check`, `consolidation/<group_id>/execute`는 운영 환경에서 503과 `forwarder_not_connected`를 반환한다. `/api/v1/fulfillment/` 아래의 `orders/<order_id>/ship`, `batch-ship`, `dispatch`도 운영에서 503과 `carrier_not_connected`를 반환한다. 실제 입고·출고는 배송대행지와 택배사에서 처리한다. Flask 테스트 앱에서만 `TESTING=True`와 `FORWARDING_SIMULATION=True`를 함께 설정할 수 있다. 성공 응답에 `simulation: true`가 붙으며 이때 생성한 번호를 마켓에 등록하면 안 된다.
+`/api/v1/forwarding/` 아래의 `inbound/register`, `arrival/confirm`, `consolidate`, `outbound/request`, `status/<package_id>`, `shipments/<shipment_id>/tracking`, `incoming/check`, `consolidation/<group_id>/execute`는 운영 환경에서 503과 `forwarder_not_connected`를 반환한다. `/api/v1/fulfillment/` 아래의 `orders/<order_id>/ship`, `batch-ship`, `dispatch`, `tracking/register`, `tracking/<tracking_number>`, `orders/<order_id>/tracking`도 운영에서 503과 `carrier_not_connected`를 반환한다. 실제 입고·출고는 배송대행지와 택배사에서 처리한다. Flask 테스트 앱에서만 `TESTING=True`와 `FORWARDING_SIMULATION=True`를 함께 설정할 수 있다. 성공 응답에 `simulation: true`가 붙으며 이때 생성한 번호를 마켓에 등록하면 안 된다.
 
 ### POST `/webhook/forwarder/tracking`
 

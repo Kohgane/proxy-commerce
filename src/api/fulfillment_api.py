@@ -246,6 +246,7 @@ def ship_order(order_id: str):
 
 
 @fulfillment_bp.get('/orders/<order_id>/tracking')
+@simulation_only
 def get_order_tracking(order_id: str):
     engine = _get_engine()
     order = engine.get_order(order_id)
@@ -255,12 +256,13 @@ def get_order_tracking(order_id: str):
         return jsonify({'error': '운송장이 없습니다'}), 404
     delivery_tracker = _get_delivery_tracker()
     tracking = delivery_tracker.get_status(order.tracking_number)
-    return jsonify(tracking)
+    return jsonify({**tracking, "simulation": True})
 
 
 # ─── 운송장 ──────────────────────────────────────────────────────────────────
 
 @fulfillment_bp.post('/tracking/register')
+@simulation_only
 def register_tracking():
     data = request.get_json(silent=True) or {}
     order_id = data.get('order_id', '')
@@ -277,16 +279,18 @@ def register_tracking():
         'tracking_number': record.tracking_number,
         'carrier_id': record.carrier_id,
         'platform': record.platform,
+        'simulation': True,
         'registration_success': record.registration_success,
         'registered_at': record.registered_at.isoformat(),
     }), 201
 
 
 @fulfillment_bp.get('/tracking/<tracking_number>')
+@simulation_only
 def get_tracking(tracking_number: str):
     delivery_tracker = _get_delivery_tracker()
     tracking = delivery_tracker.get_status(tracking_number)
-    return jsonify(tracking)
+    return jsonify({**tracking, "simulation": True})
 
 
 # ─── 택배사 ──────────────────────────────────────────────────────────────────

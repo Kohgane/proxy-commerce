@@ -11,7 +11,7 @@ def simulation_only(view):
         if not current_app.testing or current_app.config.get("FORWARDING_SIMULATION") is not True:
             if request.blueprint == "fulfillment":
                 return jsonify(ok=False, error="carrier_not_connected",
-                               message="실제 택배사와 연결되지 않아 발송하지 않았습니다."), 503
+                               message="실제 배송 서비스와 연결되지 않았습니다. 마켓이나 택배사에서 확인하세요."), 503
             return jsonify(ok=False, error="forwarder_not_connected",
                            message="실제 배송대행지와 연결되지 않았습니다. 배송대행지에서 직접 확인하세요."), 503
         return view(*args, **kwargs)

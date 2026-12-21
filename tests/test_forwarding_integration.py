@@ -739,7 +739,8 @@ def test_forwarder_blocks_synthetic_receipts(monkeypatch, testing, simulation):
     def unexpected():
         pytest.fail("simulation invoked")
     for api_module, names in [(api, ("_get_tracker", "_get_verifier", "_get_consolidation_manager")),
-                              (domestic, ("_get_engine", "_get_shipping", "_get_auto_dispatcher"))]:
+                              (domestic, ("_get_engine", "_get_shipping", "_get_auto_dispatcher",
+                                          "_get_tracking_manager", "_get_delivery_tracker"))]:
         for name in names:
             monkeypatch.setattr(api_module, name, unexpected)
     monkeypatch.setattr(api, "_get_fwd_engine", lambda: pytest.fail("simulation engine invoked"))
@@ -753,10 +754,14 @@ def test_forwarder_blocks_synthetic_receipts(monkeypatch, testing, simulation):
             assert response.status_code == 503
             assert response.json["ok"] is False and response.json["error"] == "forwarder_not_connected"
             assert "tracking_number" not in response.json
-        for path in ("orders/42/ship", "batch-ship", "dispatch"):
-            response = client.post("/api/v1/fulfillment/" + path, json={"order_ids": ["42"]})
+        for method, path in [("POST", "orders/42/ship"), ("POST", "batch-ship"), ("POST", "dispatch"),
+                             ("POST", "tracking/register"), ("GET", "tracking/FAKE"), ("GET", "orders/42/tracking")]:
+            response = client.open("/api/v1/fulfillment/" + path, method=method, json={
+                "order_ids": ["42"], "order_id": "42", "tracking_number": "FAKE",
+                "platform": "coupang", "carrier_id": "cj_logistics",
+            })
             assert response.status_code == 503 and response.json["error"] == "carrier_not_connected"
-            assert "tracking_number" not in response.json
+            assert not {"tracking_number", "status", "registration_success"}.intersection(response.json)
 
 
 class TestForwardingIntegrationAPI:
