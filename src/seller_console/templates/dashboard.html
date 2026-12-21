@@ -13,7 +13,6 @@
     주문·매출 타일은 없다 — 운영 DB에 실주문이 없다(빈 약속 타일 금지). 진단 패널은 사이드바 「진단」. #}
 {% set h = home or {} %}
 <div class="hb-wrap hb-grid" data-role="home-bundles">
-  <div class="hb-col hb-col-l">
   {% set a = h.attention or {} %}
   {# V41-2(오너 2026-10-28 「간결·임팩트」): 첫 화면 = 세리프 큰 숫자 하나(오늘 할 일) + 할 일 셋 + 「더보기」. 표는 아래로 접는다. #}
   {% if owner_today %}{# 오너 12-03 추가: 스토어별 「오늘 누를 것」 — 관리자만 · 누르면 그 화면 맨 위 묶음으로 #}
@@ -57,14 +56,15 @@
   </script>
   {% endif %}
   <section class="hb-card hb-a hb-hero{% if a.n %} is-alert{% endif %}" data-role="hb-attention">
-    <div class="hb-hero-head">
+    <div class="hb-hero-head bridge-cover">
+      {% include "partials/bridge_print.html" %}
       <span class="console-kpi-label">오늘 할 일 · {{ lane.name_ko if lane else '' }}</span>
       <div class="hb-hero-row">
         {% if a.error %}<span class="hb-num hb-num-muted">{{ a.error }}</span>
         {% elif a.n %}<span class="hb-hero-num" data-role="hb-attention-n">{{ a.n }}</span><span class="hb-hero-unit">건</span>
-        {% else %}<span class="hb-hero-num hb-hero-zero">0</span><span class="hb-hero-unit">건 — 오늘은 손댈 게 없어요</span>{% endif %}
-        <a class="btn btn-cta hb-hero-cta" href="/seller/manual-collect" data-role="hb-hero-cta"><i class="bi bi-plus-lg"></i> 상품 수집</a>
+        {% else %}<span class="hb-hero-num hb-hero-zero">0</span><span class="hb-hero-unit">건</span><span class="hb-clear-note">오늘은 손댈 게 없어요</span>{% endif %}
       </div>
+      <a class="btn btn-cta hb-hero-cta" href="/seller/manual-collect" data-role="hb-hero-cta"><i class="bi bi-plus-lg"></i> 상품 수집</a>
       <span class="hb-meta" data-role="hb-last-check">마켓 상태 마지막 조회 {{ h.last_check or '기록 없음' }}</span>
     </div>
     {% if a.error %}
@@ -84,7 +84,24 @@
     </ul>
     {% if (a.todo or [])|length > 3 %}<button type="button" class="hb-todo-more" data-role="hb-todo-more" aria-expanded="false">할 일 {{ (a.todo or [])|length - 3 }}줄 더 보기</button>{% endif %}
     {% else %}
-    <p class="hb-none" data-role="hb-attention-none">없음</p>
+    <p class="hb-none visually-hidden" data-role="hb-attention-none">없음</p>
+    {% endif %}
+  </section>
+
+  <div class="hb-col hb-col-l">
+  {% set p = h.products or {} %}
+  <section class="hb-card hb-c" data-role="hb-products" aria-label="상품 현황">
+    <h2 class="hb-title">상품 현황</h2>
+    {% if p.error %}<span class="hb-num hb-num-muted">{{ p.error }}</span>{% else %}
+    <div class="hb-tiles">
+      {% for k, lab, url in (('collected', '수집', '/seller/collect/history?days=3650'),
+                             ('registered', '등록 완료', '/seller/collect/history?reg=done&days=3650'),
+                             ('unregistered', '미등록', '/seller/collect/history?reg=none&days=3650'),
+                             ('attn', '손댈 것', '/seller/collect/history?attn=1&days=3650')) %}
+      <a class="hb-tile{% if k == 'attn' and p[k] %} is-alert{% endif %}" data-role="hb-tile-{{ k }}" href="{{ url }}">
+        <span class="hb-tile-k">{{ lab }}</span><b class="hb-tile-v">{{ p[k] }}</b></a>
+      {% endfor %}
+    </div>
     {% endif %}
   </section>
 
@@ -117,27 +134,13 @@
 
   </div>
   <div class="hb-col hb-col-r">
-  {% set p = h.products or {} %}
-  <section class="hb-card hb-c" data-role="hb-products" aria-label="상품 현황">
-    {% if p.error %}<span class="hb-num hb-num-muted">{{ p.error }}</span>{% else %}
-    <div class="hb-tiles">
-      {% for k, lab, url in (('collected', '수집', '/seller/collect/history?days=3650'),
-                             ('registered', '등록 완료', '/seller/collect/history?reg=done&days=3650'),
-                             ('unregistered', '미등록', '/seller/collect/history?reg=none&days=3650'),
-                             ('attn', '손댈 것', '/seller/collect/history?attn=1&days=3650')) %}
-      <a class="hb-tile{% if k == 'attn' and p[k] %} is-alert{% endif %}" data-role="hb-tile-{{ k }}" href="{{ url }}">
-        <span class="hb-tile-k">{{ lab }}</span><b class="hb-tile-v">{{ p[k] }}</b></a>
-      {% endfor %}
-    </div>
-    {% endif %}
-  </section>
-
   {% set m = h.markets or {} %}
   <section class="hb-card hb-b" data-role="hb-markets">
     <div class="hb-sum"><span class="hb-title">마켓별 현황</span></div>
     {% if m.error %}<span class="hb-num hb-num-muted">{{ m.error }}</span>{% else %}
     {# 감독 11-23 V41 마무리(오너 10-28 원칙 2): 마켓별 현황 = 계정 4칸 카드(이름·판매중 큰 숫자·연결 점) — 표 폐기.
        승인대기·반려·마지막 조회는 카드 아래 작은 줄. 숫자를 누르면 그 칸의 상품 목록(0이면 링크 없음, Y12-D 5 그대로). #}
+    {% if not m.rows %}<p class="hb-empty-market">표시할 마켓이 없어요. <a href="/seller/markets/connect">마켓 연결하기 →</a></p>{% endif %}
     <div class="hb-mcards" role="list">
       {% for r in m.rows or [] %}
       {% set _cells = {'sale': r.sale, 'wait': r.wait, 'rejected': r.rejected} %}

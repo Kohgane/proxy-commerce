@@ -34,11 +34,15 @@
 {# 감독 12-09 아침 2: 수집·더보기 칸은 한 응답에 같이 싣는다 — 탭을 넘길 때 서버를 다시 부르지 않는다(아래 스크립트가 칸만 바꾼다). #}
 {% if _pane != 'orders' %}
 <section class="m-pane" id="pane-collect" data-pane="collect" data-title="상품 수집"{% if _pane != 'collect' %} hidden{% endif %}>
-  <p class="text-muted mb-3">상품 링크를 붙여넣거나, 쇼핑 앱에서 <strong>공유 → 고가브릿지</strong>로 보내면 바로 수집돼요.</p>
+  <div class="bridge-cover">
+    {% include "partials/bridge_print.html" %}
+    <h1>링크로<br>시작하기</h1>
+  </div>
   <form action="/seller/collect/quick" method="get" class="m-card p-3 mb-3" data-role="m-collect-form" novalidate>
     <label class="form-label fw-semibold" for="mUrl">상품 링크</label>
     <input id="mUrl" name="u" type="url" class="form-control mb-2" placeholder="https://..." required inputmode="url" autocomplete="off">
     <button type="submit" class="btn btn-cta w-100" data-role="m-collect-go"><i class="bi bi-download" aria-hidden="true"></i> 수집하기</button>
+    <p class="small text-muted mt-3 mb-0">쇼핑 앱에서는 <strong>공유 → 고가브릿지</strong>로 보내세요.</p>
     {# 실패는 그 자리에 한국어 사유 + 다음 행동 하나 #}
     <div class="mt-2" data-role="m-collect-result" role="alert" hidden></div>
   </form>
