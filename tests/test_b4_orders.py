@@ -155,6 +155,44 @@ def test_preflight_block_shows_reason_without_market_retry_hint(console, page, m
     assert page.locator("#trackingModalFeedback").text_content().strip() == reason
 
 
+def test_preflight_block_bulk_feedback(console, page):
+    client, _ = console
+    reason = "송장을 보내지 않았습니다. Shopify에서 발송 내역을 확인하세요."
+    blocked = dict(ok=False, tracking_not_sent=True, error=reason)
+    load_orders(page, client.get("/seller/orders").text)
+    page.evaluate("""blocked => {
+        window.showToast = message => window.lastToast = message;
+        window.fetch = async (url, init) => {
+            const {items} = JSON.parse(init.body);
+            return {ok:true, json:async()=>({ok:true, items, results:items.map(row=>({...row,...blocked}))})};
+        };
+    }""", blocked)
+    page.locator('input[data-order-id="00"]').check()
+    page.locator("#bulkTrackingButton").click()
+    page.locator("#btm-paste").fill("00,CJGLS,0123456789")
+    page.locator("#bulkTrackingSaveButton").click()
+    page.locator("#bulkTrackingSaveButton").click()
+    assert page.locator('[data-order-feedback="coupang::00"]').inner_text().strip() == reason
+    assert "1건은 전송 전에 중단" in page.evaluate("lastToast")
+
+
+def test_preflight_block_mobile_keeps_input_open(console, page):
+    client, _ = console
+    reason = "송장을 보내지 않았습니다. Shopify에서 발송 내역을 확인하세요."
+    page.set_viewport_size({"width": 390, "height": 840})
+    load_orders(page, client.get("/seller/m?tab=orders").text)
+    page.evaluate("""error => {
+        window.fetch = async () => ({ok:false, json:async()=>({ok:false, tracking_not_sent:true, error})});
+    }""", reason)
+    page.locator('[data-endpoint="/seller/orders/smartstore/02/tracking"]').click()
+    sheet = page.locator("#mobileTracking")
+    sheet.locator("select").select_option("CJGLS")
+    sheet.locator("input").fill("0123456789")
+    sheet.locator("button[type=submit]").click()
+    assert sheet.is_visible() and sheet.locator("[role=status]").inner_text() == reason
+    assert sheet.locator("input").input_value() == "0123456789"
+
+
 def test_paste_preview_requires_second_click_and_rechecks_edits(console, page):
     client, _ = console
     load_orders(page, client.get("/seller/orders").get_data(as_text=True))

@@ -163,6 +163,46 @@ class TestShopifyUpdateTracking:
         monkeypatch.setenv("SHOPIFY_CLIENT_SECRET", "shpss_test")
         monkeypatch.delenv("ADAPTER_DRY_RUN", raising=False)
 
+    @pytest.mark.parametrize("case, hint", [
+        (401, "인증"), (503, "조회"), ("errors", "조회"), ("timeout", "조회"),
+        ("cancel", "취소"), ("split", "여러 개"), ("empty", "발송 내역"), ("partial", "상품·수량"),
+    ])
+    def test_preflight_refusal_does_not_send_or_hold(self, configured, monkeypatch, caplog, case, hint):
+        from copy import deepcopy
+        from src.db import image_translate_queue_pg as state
+        from src.seller_console.orders import sheets_adapter as sheets
+        from src.seller_console.orders.sync_service import OrderSyncService
+        monkeypatch.setattr(state, "_enabled", lambda: False)
+        monkeypatch.setattr(state, "_MEM_STATE", {})
+        db = sheets._InMemoryOrders()
+        db.upsert_rows([{"marketplace": "shopify", "order_id": "42", "status": "preparing", "items_json": "[]"}])
+        monkeypatch.setattr(sheets, "_order_backend", lambda: db)
+        svc = OrderSyncService(viewer=None)
+        page = deepcopy(FO_PAGE)
+        order = page["data"]["order"]
+        groups = order["fulfillmentOrders"]
+        if case == "errors":
+            page["errors"] = [{"message": "private-detail"}]
+        elif case == "cancel":
+            order["cancelledAt"] = "2026-01-01"
+        elif case == "split":
+            groups["edges"].append(deepcopy(groups["edges"][0]))
+            groups["edges"][1]["node"]["id"] += "1"
+        elif case == "empty":
+            groups["edges"].clear()
+        elif case == "partial":
+            groups["pageInfo"]["hasNextPage"] = True
+        query = MagicMock(return_value=_resp(case if isinstance(case, int) else 200, page))
+        if case == "timeout":
+            query.side_effect = TimeoutError("private-detail")
+        monkeypatch.setattr(svc.adapters["shopify"]._market(), "graphql", query)
+        for _ in range(2):
+            result = svc.update_tracking("42", "shopify", "CJGLS", "1234567890")
+            assert result.get("tracking_not_sent") and not result.get("tracking_unknown") and not result["ok"]
+            assert hint in result["error"] and "private-detail" not in str(result) + caplog.text
+        assert query.call_count == 2 and all("mutation" not in call.args[0] for call in query.call_args_list)
+        assert db.rows[0]["status"] == "preparing" and not db.rows[0].get("tracking_no")
+
     @pytest.mark.parametrize("failure", ["timeout", "invalid", "pending", "mixed", "errors", 307, 408, 409, 503])
     def test_lost_creation_response_never_replays(self, configured, monkeypatch, failure):
         import requests

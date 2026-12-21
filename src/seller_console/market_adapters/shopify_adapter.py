@@ -305,9 +305,17 @@ class ShopifyAdapter(MarketAdapter):
         주문의 open fulfillmentOrder를 조회해 운송장 정보로 이행(fulfillment) 생성.
         출고 직전 차단은 DispatchBlocked, 결과 불명은 TrackingUnconfirmed. 명시적 거절은 False.
         """
+        from src.markets.adapters.shopify import DispatchBlocked
+
+        def blocked(reason: str) -> bool:
+            # 주문 서비스에는 차단 사유를 전달하고 직접 호출의 bool 계약은 유지한다.
+            if before_send is not None:
+                raise DispatchBlocked(reason)
+            return False
+
         if not self._orders_configured():
             logger.warning("Shopify 자격증명 미설정 — update_tracking stub")
-            return False
+            return blocked("auth")
         if _dry_run():
             logger.info("ADAPTER_DRY_RUN=1 — Shopify update_tracking dry-run (%s)", order_id)
             return True
@@ -335,21 +343,21 @@ class ShopifyAdapter(MarketAdapter):
             resp = self._market().graphql(fo_query, {"id": gid})
             if not (200 <= resp.status_code < 300):
                 logger.warning("Shopify fulfillmentOrders HTTP %s", resp.status_code)
-                return False
+                return blocked("auth" if resp.status_code in (401, 403) else "lookup")
             body = resp.json() if callable(getattr(resp, "json", None)) else {}
             if body.get("errors"):
-                logger.warning("Shopify fulfillmentOrders 오류: %s", body["errors"])
-                return False
+                logger.warning("Shopify fulfillmentOrders 오류")
+                return blocked("lookup")
             order = ((body.get("data") or {}).get("order") or {})
             from decimal import Decimal
             payment = (order.get("netPaymentSet") or {}).get("shopMoney") or {}
             paid = Decimal(str(payment.get("amount")))
             if (order.get("cancelledAt") or order.get("displayFinancialStatus") not in ("PAID", "PARTIALLY_REFUNDED")
                     or payment.get("currencyCode") != "KRW" or not paid.is_finite() or paid <= 0):
-                return False
+                return blocked("payment")
             connection = order["fulfillmentOrders"]
             if connection["pageInfo"]["hasNextPage"] is not False:
-                return False
+                return blocked("items")
             groups = []
             for edge in connection["edges"]:
                 fo = edge["node"]
@@ -357,22 +365,22 @@ class ShopifyAdapter(MarketAdapter):
                     continue
                 lines = fo["lineItems"]
                 if fo["status"] != "OPEN" or not fo["id"] or lines["pageInfo"]["hasNextPage"] is not False:
-                    return False
+                    return blocked("items")
                 remaining = []
                 for line in lines["nodes"]:
                     qty = line["remainingQuantity"]
                     if type(qty) is not int or qty < 0 or type(line["requiresShipping"]) is not bool:
-                        return False
+                        return blocked("items")
                     if qty and line["requiresShipping"]:
                         if expected_sku is not None and line.get("sku") != expected_sku:
-                            return False
+                            return blocked("items")
                         if not line["id"]:
-                            return False
+                            return blocked("items")
                         remaining.append({"id": line["id"], "quantity": qty})
                 if remaining:
                     groups.append({"fulfillmentOrderId": fo["id"], "fulfillmentOrderLineItems": remaining})
             if len(groups) != 1:
-                return False  # 송장 한 장으로 여러 출고 묶음을 처리하지 않는다.
+                return blocked("split" if groups else "no_open")
 
             mutation = """
             mutation($fulfillment: FulfillmentV2Input!) {
@@ -394,11 +402,12 @@ class ShopifyAdapter(MarketAdapter):
                     "notifyCustomer": False,
                 }
             }
+        except DispatchBlocked:
+            raise
         except Exception as exc:
             logger.warning("Shopify 출고 전 조회 실패: %s", type(exc).__name__)
-            return False
+            return blocked("lookup")
 
-        from src.markets.adapters.shopify import DispatchBlocked
         from ..orders.tracking_claim import TrackingUnconfirmed
         try:
             resp2 = self._market().graphql(mutation, variables, single_attempt=True, before_send=before_send)
