@@ -18,7 +18,7 @@ let active;
 let clearing;
 async function clearMarks(time) {
   const {snapshot} = await chrome.storage.session.get('snapshot');
-  if (!snapshot?.fresh?.length || snapshot.time !== time) return false;
+  if (snapshot?.pending || !snapshot?.fresh?.length || snapshot.time !== time) return false;
   snapshot.fresh = [];
   await chrome.storage.session.set({snapshot});
   await badge(snapshot);
@@ -28,11 +28,19 @@ async function collect() {
   const {runtime, offscreen, storage, action} = chrome;
   await action.setBadgeText({text:'…'});
   const {snapshot: previous} = await storage.session.get('snapshot');
-  await storage.session.remove('snapshot');
+  // Replace the visible list atomically, retaining only the comparison baseline.
+  // A new worker can resume even if this one dies before the market replies.
+  const pending = {pending:true, time:Date.now()};
+  if (previous?.domestic && !previous.error) {
+    pending.domestic = previous.domestic;
+    pending.fresh = previous.fresh || [];
+  }
+  await storage.session.set({snapshot:pending});
   let data;
   try {
-    if (!(await runtime.getContexts({contextTypes:['OFFSCREEN_DOCUMENT']})).length)
-      await offscreen.createDocument({url:'read.html', reasons:['DOM_PARSER'],
+    if ((await runtime.getContexts({contextTypes:['OFFSCREEN_DOCUMENT']})).length)
+      await offscreen.closeDocument();
+    await offscreen.createDocument({url:'read.html', reasons:['DOM_PARSER'],
         justification:'로그인한 몰테일 출고 목록의 신청번호와 단계만 읽습니다.'});
     data = await runtime.sendMessage('readLists');
     if (!data) throw Error();
