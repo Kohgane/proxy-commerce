@@ -260,7 +260,7 @@ def test_second_pass_later_page_changes(reader):
 
 
 def test_worker_restart_during_scan():
-    """Discard the JS context mid-read and restart with only Chrome session data."""
+    """Discard the JS context mid-read and restart with the offscreen document still open."""
     import shutil
     import subprocess
 
@@ -273,10 +273,32 @@ const assert = require('node:assert/strict');
 const code = require('node:fs').readFileSync('worker.js', 'utf8');
 let snapshot = {domestic:['a','b','c'], fresh:['a','c'], waiting:['d'], time:1};
 const hook = {addListener() {}};
+let open = false;
+const events = [];
+const offscreen = {
+  async createDocument() {
+    assert.equal(open, false);
+    events.push('create');
+    open = true;
+  },
+  async closeDocument() {
+    assert.equal(open, true);
+    events.push('close');
+    open = false;
+  }
+};
 function startWorker(sendMessage) {
   const chrome = {
-    runtime:{sendMessage, getContexts:async()=>[], onInstalled:hook, onStartup:hook, onMessage:hook},
-    alarms:{onAlarm:hook}, offscreen:{createDocument:async()=>{}, closeDocument:async()=>{}},
+    runtime:{
+      sendMessage(message) {
+        assert.equal(open, true);
+        events.push(message);
+        return sendMessage(message);
+      },
+      getContexts:async()=>open ? [{contextType:'OFFSCREEN_DOCUMENT'}] : [],
+      onInstalled:hook, onStartup:hook, onMessage:hook
+    },
+    alarms:{onAlarm:hook}, offscreen,
     action:{setBadgeText:async()=>{}, setBadgeBackgroundColor:async()=>{}},
     storage:{session:{get:async()=>({snapshot:structuredClone(snapshot)}),
       set:async data=>{snapshot=structuredClone(data.snapshot)}, remove:async()=>{snapshot=undefined}}}
@@ -287,11 +309,14 @@ function startWorker(sendMessage) {
   await new Promise(reached => {
     startWorker(() => {reached(); return new Promise(()=>{});}).refresh().catch(err=>{throw err});
   });
+  assert.equal(open, true);
   assert.equal(snapshot?.pending,true);
   assert.equal(snapshot.waiting,undefined);
   const restarted = startWorker(async()=>({domestic:['a','b','d'],waiting:[]}));
   assert.equal(await restarted.clearMarks(snapshot.time),false);
   await restarted.refresh();
+  assert.deepEqual(events, ['create','readLists','close','create','readLists','close']);
+  assert.equal(open, false);
   assert.deepEqual(snapshot.fresh,['a','d']);
   assert.equal(snapshot.pending,undefined);
   await startWorker(async()=>({error:'login'})).refresh();
