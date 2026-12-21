@@ -838,6 +838,7 @@ class TestFulfillmentAPIBlueprint:
 
         from flask import Flask
         app = Flask(__name__)
+        app.config.update(TESTING=True, FORWARDING_SIMULATION=True)
         app.register_blueprint(api_module.fulfillment_bp)
         return app.test_client(), api_module
 
@@ -944,7 +945,7 @@ class TestFulfillmentAPIBlueprint:
         order_id = resp.get_json()['order_id']
         client.post(f'/api/v1/fulfillment/orders/{order_id}/ship', json={})
         resp2 = client.get(f'/api/v1/fulfillment/orders/{order_id}/tracking')
-        assert resp2.status_code == 200
+        assert resp2.status_code == 200 and resp2.json["simulation"] is True
 
     def test_register_tracking(self):
         client, _ = self._make_client()
@@ -953,7 +954,7 @@ class TestFulfillmentAPIBlueprint:
             'tracking_number': 'CJ123456',
             'carrier_id': 'cj_logistics',
         })
-        assert resp.status_code == 201
+        assert resp.status_code == 201 and resp.json["simulation"] is True
 
     def test_register_tracking_missing_fields(self):
         client, _ = self._make_client()
@@ -965,7 +966,7 @@ class TestFulfillmentAPIBlueprint:
     def test_get_tracking_by_number(self):
         client, _ = self._make_client()
         resp = client.get('/api/v1/fulfillment/tracking/CJ123456')
-        assert resp.status_code == 200
+        assert resp.status_code == 200 and resp.json["simulation"] is True
 
     def test_list_carriers(self):
         client, _ = self._make_client()
