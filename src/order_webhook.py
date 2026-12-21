@@ -2009,6 +2009,8 @@ def tracking_update():
         return jsonify(result), 400
     if result.get("ok") is not True:
         return jsonify(result), 409
+    if result.get("duplicate"):
+        return jsonify(result)
 
     # 주문 상태 업데이트
     try:

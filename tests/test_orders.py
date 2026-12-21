@@ -1,5 +1,6 @@
 """tests/test_orders.py — Phase 3 주문 라우팅 엔진 테스트 (40+)"""
 import os
+import pytest
 import sys
 from unittest.mock import MagicMock, patch
 
@@ -483,6 +484,13 @@ TRACKING_DATA = {
 
 
 class TestOrderTracker:
+    @pytest.fixture(autouse=True)
+    def isolated_tracking(self, monkeypatch):
+        from src.db import image_translate_queue_pg as state
+        monkeypatch.setattr(state, "_enabled", lambda: False)
+        monkeypatch.setattr(state, "_MEM_STATE", {})
+        monkeypatch.setenv("ADAPTER_DRY_RUN", "0")
+
     def _make_tracker(self):
         from src.orders.tracker import OrderTracker
         return OrderTracker()
@@ -526,7 +534,7 @@ class TestOrderTracker:
             send.return_value = {"ok": True, "local_ok": True}
             result = t.process_tracking(TRACKING_DATA)
             assert result["ok"] and result["shopify_updated"] and not result["woo_updated"]
-            send.assert_called_once_with("12345", "shopify", "CJ Logistics", "1234567890")
+            send.assert_called_once_with("12345", "shopify", "CJ Logistics", "1234567890", expected_sku=TRACKING_DATA["sku"])
             send.return_value = {"ok": False, "tracking_unknown": True}
             result = t.process_tracking(TRACKING_DATA)
             assert result["tracking_unknown"] and not result["ok"]
@@ -567,24 +575,47 @@ class TestOrderTracker:
             get.return_value.status_code = 200
             for extra in ({"status": "cancelled"}, {"id": 999}, {"refunds": [{}]}, {"date_paid": None}):
                 get.return_value.json.return_value = dict(
-                    {"id": 12345, "status": "processing", "date_paid": "2026-12-10", "refunds": []}, **extra)
-                assert not t._update_woo_tracking(12345, "123", "cj")
+                    {"id": 12345, "status": "processing", "date_paid": "2026-12-10", "refunds": [], "line_items": [{"sku": "A"}]}, **extra)
+                assert not t._update_woo_tracking(12345, "123", "cj", sku="A", outcome={})
             put.assert_not_called()
 
     # ── _update_woo_tracking (mock) ───────────────────────
+
+    def test_woo_response_loss_reconciles_without_second_put(self):
+        t = self._make_tracker()
+        data = dict(TRACKING_DATA, marketplace="woocommerce")
+        order = {"id": 12345, "status": "processing", "date_paid": "2026-12-10",
+                 "refunds": [], "line_items": [{"sku": data["sku"]}, {"sku": "B"}]}
+        with patch.dict(os.environ, {"WOO_BASE_URL": "https://shop.example.com", "WOO_CK": "ck", "WOO_CS": "cs"}), patch(
+            "requests.get"
+        ) as get, patch("requests.put", side_effect=TimeoutError()) as put:
+            get.return_value.status_code = 200
+            get.return_value.json.return_value = order
+            assert not t.process_tracking(data)["ok"]
+            assert not t.process_tracking(dict(data, sku="B", tracking_number="222"))["ok"]
+            put.assert_not_called()
+            order["line_items"].pop()
+            assert t.process_tracking(data)["tracking_unknown"]
+            assert t.process_tracking(data)["tracking_unknown"]
+            order.update(put.call_args.kwargs["json"])
+            assert not t.process_tracking(dict(data, tracking_number="222"))["ok"]
+            recovered = t.process_tracking(data)
+            assert recovered["ok"] and not recovered["duplicate"]
+            assert t.process_tracking(data)["duplicate"]
+            put.assert_called_once()
 
     def test_woo_tracking_no_env(self):
         t = self._make_tracker()
         env_clear = {k: '' for k in ['WOO_BASE_URL', 'WOO_CK', 'WOO_CS']}
         with patch.dict(os.environ, env_clear):
-            result = t._update_woo_tracking(12345, '123', 'cj')
+            result = t._update_woo_tracking(12345, '123', 'cj', sku="A", outcome={})
             assert result is False
 
     def test_woo_tracking_success(self):
         t = self._make_tracker()
         mock_resp = MagicMock()
         mock_resp.status_code = 200
-        mock_resp.json.return_value = {"id": 12345, "status": "completed"}
+        mock_resp.json.return_value = {"id": 12345, "status": "completed", "customer_note": "[발송 완료] 택배사: CJ Logistics / 송장번호: 1234567890"}
         env = {
             'WOO_BASE_URL': 'https://shop.example.com',
             'WOO_CK': 'ck_test',
@@ -592,16 +623,16 @@ class TestOrderTracker:
         }
         with patch.dict(os.environ, env), patch('requests.get') as get:
             get.return_value.status_code = 200
-            get.return_value.json.return_value = {"id": 12345, "status": "processing", "date_paid": "2026-12-10", "refunds": []}
+            get.return_value.json.return_value = {"id": 12345, "status": "processing", "date_paid": "2026-12-10", "refunds": [], "line_items": [{"sku": "A"}]}
             with patch('requests.put', return_value=mock_resp):
-                result = t._update_woo_tracking(12345, '1234567890', 'cj')
+                result = t._update_woo_tracking(12345, '1234567890', 'cj', sku="A", outcome={})
                 assert result is True
 
     def test_woo_tracking_status_completed(self):
         t = self._make_tracker()
         mock_resp = MagicMock()
         mock_resp.status_code = 200
-        mock_resp.json.return_value = {"id": 12345, "status": "completed"}
+        mock_resp.json.return_value = {"id": 12345, "status": "completed", "customer_note": "[발송 완료] 택배사: CJ Logistics / 송장번호: 1234567890"}
         env = {
             'WOO_BASE_URL': 'https://shop.example.com',
             'WOO_CK': 'ck_test',
@@ -609,9 +640,9 @@ class TestOrderTracker:
         }
         with patch.dict(os.environ, env), patch('requests.get') as get:
             get.return_value.status_code = 200
-            get.return_value.json.return_value = {"id": 12345, "status": "processing", "date_paid": "2026-12-10", "refunds": []}
+            get.return_value.json.return_value = {"id": 12345, "status": "processing", "date_paid": "2026-12-10", "refunds": [], "line_items": [{"sku": "A"}]}
             with patch('requests.put', return_value=mock_resp) as mock_put:
-                t._update_woo_tracking(12345, '1234567890', 'cj')
+                t._update_woo_tracking(12345, '1234567890', 'cj', sku="A", outcome={})
                 payload = mock_put.call_args.kwargs.get('json') or mock_put.call_args[1].get('json', {})
                 assert payload['status'] == 'completed'
 
@@ -624,9 +655,9 @@ class TestOrderTracker:
         }
         with patch.dict(os.environ, env), patch('requests.get') as get:
             get.return_value.status_code = 200
-            get.return_value.json.return_value = {"id": 12345, "status": "processing", "date_paid": "2026-12-10", "refunds": []}
+            get.return_value.json.return_value = {"id": 12345, "status": "processing", "date_paid": "2026-12-10", "refunds": [], "line_items": [{"sku": "A"}]}
             with patch('requests.put', side_effect=Exception("timeout")):
-                result = t._update_woo_tracking(12345, '123', 'cj')
+                result = t._update_woo_tracking(12345, '123', 'cj', sku="A", outcome={})
                 assert result is False
 
     def test_process_tracking_empty_order_id(self):
