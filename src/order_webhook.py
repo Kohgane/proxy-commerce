@@ -2021,8 +2021,11 @@ def tracking_update():
             tracking_number=data.get('tracking_number', ''),
             carrier=data.get('carrier', ''),
         )
-    except Exception as e:
-        logger.warning("Failed to update order status: %s", e)
+    except Exception as exc:
+        logger.warning("배대지 송장 승인 후 주문 시트 갱신 실패 (%s)", type(exc).__name__)
+        result["status_saved"] = False
+    else:
+        result["status_saved"] = True
 
     try:
         result["notification_sent"] = bool(notifier.notify_tracking_update(

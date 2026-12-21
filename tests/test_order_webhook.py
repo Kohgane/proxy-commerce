@@ -190,6 +190,28 @@ class TestForwarderTrackingWebhook:
             status.update_status.assert_not_called()
             notifier.notify_tracking_update.assert_not_called()
 
+    @pytest.mark.parametrize("market", ["shopify", "woocommerce"])
+    def test_sheet_failure_keeps_approval_and_duplicate_skips_writes(self, client, monkeypatch, caplog, market):
+        monkeypatch.setenv("FORWARDER_TRACKING_SECRET", "secret")
+        with patch("src.order_webhook.tracker") as tracker, patch("src.order_webhook.status_tracker") as status, \
+                patch("src.order_webhook.notifier") as notifier:
+            approved = {"ok": True, f"{market}_updated": True}
+            if market == "shopify":
+                approved["local_ok"] = True
+            tracker.process_tracking.side_effect = [approved.copy(), dict(approved, duplicate=True)]
+            status.update_status.side_effect = KeyError("private-order-details")
+            notifier.notify_tracking_update.return_value = True
+            payload = dict(SAMPLE_TRACKING, marketplace=market)
+            headers = {"Authorization": "Bearer secret"}
+            first = client.post("/webhook/forwarder/tracking", json=payload, headers=headers)
+            assert first.status_code == 200 and approved.items() <= first.json.items()
+            assert first.json["status_saved"] is False and first.json["notification_sent"] is True
+            assert "private-order-details" not in first.text + caplog.text
+            second = client.post("/webhook/forwarder/tracking", json=payload, headers=headers)
+            assert second.status_code == 200 and second.json["duplicate"] and "status_saved" not in second.json
+            status.update_status.assert_called_once()
+            notifier.notify_tracking_update.assert_called_once()
+
     @pytest.mark.parametrize("case", ["missing_market", "unconfirmed", "not_sent", "rejected", "approved"])
     def test_forwarder_only_records_approval(self, client, monkeypatch, case):
         monkeypatch.setenv("FORWARDER_TRACKING_SECRET", "secret")
@@ -209,6 +231,7 @@ class TestForwarderTrackingWebhook:
             assert send.call_count == int(case != "missing_market")
             assert status.update_status.call_count == notifier.notify_tracking_update.call_count == int(case == "approved")
             assert not resp.json["notification_sent"]
+            assert resp.json.get("status_saved") is (True if case == "approved" else None)
             assert bool(resp.json.get("tracking_not_sent")) == (case == "not_sent")
             assert bool(resp.json.get("tracking_unknown")) == (case == "unconfirmed")
             put.assert_not_called()
