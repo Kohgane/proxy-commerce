@@ -322,6 +322,11 @@ class TestShopifyUpdateTracking:
         result = svc.update_tracking("42", "shopify", "CJGLS", "1234567890")
         assert result["ok"] is (case == "slow") and not result.get("tracking_unknown")
         assert request.call_count == (2 if case == "slow" else 1)
+        if case != "slow":
+            assert result["tracking_not_sent"] and "송장을 보내지 않았습니다" in result["error"]
+            hint = {"auth_failure": "인증", "storage": "기록", "account": "판매점",
+                    "cancel": "주문 상태", "number": "송장 정보"}.get(case, "전송 시간")
+            assert hint in result["error"] and not result.get("error_body")
         if case == "replaced":
             assert state.state_get(key)["token"] == "next"
 

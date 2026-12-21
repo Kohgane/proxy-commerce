@@ -62,6 +62,7 @@ class OrderTracker:
             result["duplicate"] = bool(sent.get("duplicate"))
             result["shopify_updated"] = sent.get("ok") is True
             result["tracking_unknown"] = bool(sent.get("tracking_unknown"))
+            result["tracking_not_sent"] = bool(sent.get("tracking_not_sent"))
             result["local_ok"] = bool(sent.get("local_ok"))
         else:
             from src.seller_console.orders.tracking_claim import claim_tracking

@@ -132,6 +132,29 @@ def load_orders(page, html):
     page.add_script_tag(path="src/seller_console/static/orders.js")
 
 
+def test_preflight_block_shows_reason_without_market_retry_hint(console, page, monkeypatch):
+    client, _ = console
+    reason = "송장을 보내지 않았습니다. 주문 상태가 바뀌었습니다."
+    blocked = dict(ok=False, tracking_not_sent=True, error=reason)
+    monkeypatch.setattr(sync_service.OrderSyncService, "update_tracking", lambda *a, **kw: blocked)
+    payload = {"courier": "CJGLS", "tracking_no": "0123456789"}
+    single = client.post("/seller/orders/coupang/00/tracking", json=payload).json
+    assert single["tracking_not_sent"] and not single["tracking_unknown"]
+    batch = client.post("/seller/orders/bulk/tracking", json={
+        "items": [dict(payload, marketplace="coupang", order_id="00")]}).json
+    assert batch["results"][0]["tracking_not_sent"] and batch["results"][0]["error"] == reason
+    load_orders(page, client.get("/seller/orders").text)
+    page.evaluate("""async result => {
+        window.fetch = async () => ({ok:true, json:async () => result});
+        document.querySelector("#tm-marketplace").value = "coupang";
+        document.querySelector("#tm-order-id").value = "00";
+        document.querySelector("#tm-courier").value = "CJGLS";
+        document.querySelector("#tm-tracking-no").value = "0123456789";
+        await saveTracking();
+    }""", single)
+    assert page.locator("#trackingModalFeedback").text_content().strip() == reason
+
+
 def test_paste_preview_requires_second_click_and_rechecks_edits(console, page):
     client, _ = console
     load_orders(page, client.get("/seller/orders").get_data(as_text=True))
