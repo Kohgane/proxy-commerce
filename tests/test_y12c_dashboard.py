@@ -278,3 +278,40 @@ def test_history_title_and_four_markets_fit_narrow_windows(monkeypatch):
             assert page.locator(".ch-list").evaluate("e => e.scrollWidth <= e.clientWidth"), width
             assert row.locator(".ch-reason").is_visible(), width
         browser.close()
+
+
+def test_long_press_consumes_release_only_after_sheet_opens():
+    from tests._pw import chromium_hits, launch_opts
+    if not chromium_hits():
+        pytest.skip("Playwright/chromium 미설치")
+    from playwright.sync_api import sync_playwright
+    uid = "u-history-touch"
+    _add(uid, "길게 누를 상품")
+    html = _client(uid).get("/seller/collect/history?days=3650").get_data(as_text=True)
+    with sync_playwright() as pw:
+        browser = pw.chromium.launch(**launch_opts())
+        page = browser.new_page(viewport={"width": 390, "height": 844}, has_touch=True)
+        page.route("**/*", lambda route: route.abort())
+        page.set_content(html, wait_until="domcontentloaded")
+        title = page.locator(".ch-title-1")
+        sheet = page.locator('[data-role="ch-row-sheet"]')
+
+        def touch(name):
+            return title.evaluate("""(el, name) => {
+                const finger = new Touch({identifier: 1, target: el});
+                return el.dispatchEvent(new TouchEvent(name, {
+                    bubbles: true, cancelable: true, touches: name === 'touchend' ? [] : [finger]
+                }));
+            }""", name)
+
+        assert touch("touchstart") and touch("touchend")
+        assert touch("touchstart") and touch("touchmove")
+        page.wait_for_timeout(650)
+        assert touch("touchend") and sheet.is_hidden()
+        touch("touchstart")
+        sheet.wait_for(state="visible", timeout=3000)
+        assert not touch("touchend")
+        assert sheet.is_visible()
+        sheet.locator('[data-role="ch-sheet-close"]').click(timeout=2000)
+        assert sheet.is_hidden()
+        browser.close()

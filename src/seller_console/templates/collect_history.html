@@ -1653,16 +1653,24 @@ async function runBulkUpload(retry, originalMargin) {
     if (e.target === sheet || (e.target.closest && e.target.closest('[data-role=ch-sheet-close]'))) close();
   });
   // 길게 누르기 — 줄 어디든(체크박스·칩 제외) 0.55초 누르고 있으면 같은 시트
+  var held = false;
+  function cancelHold() { clearTimeout(timer); timer = null; held = false; }
   document.addEventListener('touchstart', function (e) {
+    cancelHold();
+    if (e.touches.length !== 1) return;
     var row = e.target && e.target.closest ? e.target.closest('tr.ch-row') : null;
     if (!row || (e.target.closest && e.target.closest('input,button,[data-role=mk-chip]'))) return;
     var btn = row.querySelector('[data-role=ch-row-more]');
     if (!btn) return;
-    timer = setTimeout(function () { timer = null; open(btn); }, 550);
+    timer = setTimeout(function () { timer = null; held = true; open(btn); }, 550);
   }, {passive: true});
-  ['touchend', 'touchmove', 'touchcancel'].forEach(function (ev) {
-    document.addEventListener(ev, function () { if (timer) { clearTimeout(timer); timer = null; } }, {passive: true});
-  });
+  // 손을 뗄 때 새로 열린 시트 위에 클릭이 합성되면 닫기나 재수집이 실행될 수 있다.
+  document.addEventListener('touchend', function (e) {
+    if (held && e.cancelable) e.preventDefault();
+    cancelHold();
+  }, {passive: false});
+  document.addEventListener('touchmove', function () { if (timer) cancelHold(); }, {passive: true});
+  document.addEventListener('touchcancel', cancelHold, {passive: true});
   sheet.querySelector('[data-role=ch-sheet-refetch]').addEventListener('click', async function () {
     if (!cur) return;
     var b = this, st = sheet.querySelector('[data-role=ch-sheet-state]'), id = cur.id;
