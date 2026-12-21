@@ -271,6 +271,60 @@ class TestShopifyUpdateTracking:
             assert state.state_get(key)["state"] in ("approved", "unknown") and not row.get("tracking_no")
         assert request.call_count == (2 if case in ("private", "wrong_store") else 3)
 
+    @pytest.mark.parametrize("case", ["expired", "replaced", "cancel", "number", "account", "storage", "auth_failure", "slow"])
+    def test_shopify_checks_lease_after_auth_before_create(self, configured, monkeypatch, case):
+        from src.db import image_translate_queue_pg as state
+        from src.seller_console.orders import sheets_adapter as sheets, tracking_claim as tc
+        from src.seller_console.orders.sync_service import OrderSyncService
+        monkeypatch.setattr(state, "_enabled", lambda: False)
+        monkeypatch.setattr(state, "_MEM_STATE", {})
+        monkeypatch.setenv("SHOPIFY_TIMEOUT_SEC", "999")
+        clock = MagicMock()
+        clock.time.return_value = 1000
+        monkeypatch.setattr(tc, "time", clock)
+        db = sheets._InMemoryOrders()
+        db.upsert_rows([{"marketplace": "shopify", "order_id": "42", "status": "preparing", "items_json": "[]"}])
+        monkeypatch.setattr(sheets, "_order_backend", lambda: db)
+        svc = OrderSyncService(viewer=None)
+        market = svc.adapters["shopify"]._market()
+        key = tc._key("shopify", "42")
+
+        def authenticate():
+            if request.call_count:
+                clock.time.return_value += tc._LEASE_SECONDS - 1
+                if case == "expired":
+                    clock.time.return_value += 1
+                elif case == "replaced":
+                    tc.state_update(key, lambda cur: {"token": "next", "until": 3000})
+                elif case == "cancel":
+                    db.rows[0]["status"] = "canceled"
+                elif case == "number":
+                    db.rows[0]["tracking_no"] = "other"
+                elif case == "account":
+                    monkeypatch.setenv("SHOPIFY_SHOP", "other.myshopify.com")
+                elif case == "auth_failure":
+                    raise RuntimeError("token unavailable")
+                elif case == "storage":
+                    monkeypatch.setattr(tc, "state_update", MagicMock(side_effect=RuntimeError("offline")))
+            return "test"
+
+        def respond(*args, **kwargs):
+            if "mutation" not in kwargs["json"]["query"]:
+                return _resp(200, FO_PAGE)
+            claim = state.state_get(key)
+            assert claim["state"] == "sending" and claim["until"] == clock.time() + tc._LEASE_SECONDS
+            assert kwargs["timeout"] == 60
+            return _resp(200, FULFILL_OK)
+
+        request = MagicMock(side_effect=respond)
+        monkeypatch.setattr(market, "_access_token", authenticate)
+        monkeypatch.setattr(market._session, "request", request)
+        result = svc.update_tracking("42", "shopify", "CJGLS", "1234567890")
+        assert result["ok"] is (case == "slow") and not result.get("tracking_unknown")
+        assert request.call_count == (2 if case == "slow" else 1)
+        if case == "replaced":
+            assert state.state_get(key)["token"] == "next"
+
     def test_update_tracking_success(self, configured):
         from src.seller_console.market_adapters.shopify_adapter import ShopifyAdapter
         adapter = ShopifyAdapter()

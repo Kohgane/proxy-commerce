@@ -5,7 +5,7 @@ import hashlib
 import os
 import threading
 import time
-from typing import Any, Dict, Optional, Tuple
+from typing import Any, Callable, Dict, Optional, Tuple
 
 import requests
 
@@ -13,6 +13,10 @@ from .base import ListingPayload, ListingResult, MarketAdapter, OrderStatus
 
 # client_credentials grant로 발급한 Admin API 액세스 토큰 캐시: key "{shop}:{client_id}" -> {token, expires_at}
 _cc_token_cache: Dict[str, Dict[str, Any]] = {}
+
+
+class DispatchBlocked(Exception):
+    """출고 생성 직전 주문이나 전송 권한이 변경됨."""
 
 
 class ShopifyAdapter(MarketAdapter):
@@ -156,6 +160,7 @@ class ShopifyAdapter(MarketAdapter):
         json_body: Optional[Dict[str, Any]] = None,
         params: Optional[Dict[str, Any]] = None,
         single_attempt: bool = False,
+        before_send: Optional[Callable[[], bool]] = None,
     ) -> requests.Response:
         retries_raw = os.getenv("SHOPIFY_RETRY_MAX", "3")
         timeout_raw = os.getenv("SHOPIFY_TIMEOUT_SEC", "10")
@@ -168,13 +173,25 @@ class ShopifyAdapter(MarketAdapter):
         except ValueError:
             timeout = 10.0
 
-        url = f"{self._base_url()}{path}"
-        headers = {"X-Shopify-Access-Token": self._access_token(), "Content-Type": "application/json"}
+        try:
+            url = f"{self._base_url()}{path}"
+            headers = {"X-Shopify-Access-Token": self._access_token(), "Content-Type": "application/json"}
+        except Exception:
+            if before_send is not None:
+                raise DispatchBlocked() from None
+            raise
 
+        if before_send is not None:
+            try:
+                allowed = single_attempt and before_send() is True
+            except Exception:
+                allowed = False
+            if not allowed:
+                raise DispatchBlocked()
         if single_attempt:
             # 출고 생성은 응답이 끊기거나 307/308이 와도 같은 요청을 반복하지 않는다.
             return self._session.request(method, url, headers=headers, json=json_body,
-                                         params=params, timeout=timeout, allow_redirects=False)
+                                         params=params, timeout=min(60.0, timeout), allow_redirects=False)
         for attempt in range(retries):
             try:
                 response = self._session.request(
@@ -205,7 +222,8 @@ class ShopifyAdapter(MarketAdapter):
         raise RuntimeError("Shopify request retry limit exhausted")
 
     def graphql(self, query: str, variables: Optional[Dict[str, Any]] = None, *,
-                single_attempt: bool = False) -> requests.Response:
+                single_attempt: bool = False,
+                before_send: Optional[Callable[[], bool]] = None) -> requests.Response:
         """GraphQL Admin API 호출 (검증된 토큰·재시도 로직 재사용).
 
         신규 개발자대시보드 앱은 REST가 막혀 GraphQL만 동작하므로, 주문수집/배송추적 등
@@ -214,7 +232,8 @@ class ShopifyAdapter(MarketAdapter):
         body: Dict[str, Any] = {"query": query}
         if variables is not None:
             body["variables"] = variables
-        return self._request_with_retry("POST", "/graphql.json", json_body=body, single_attempt=single_attempt)
+        return self._request_with_retry("POST", "/graphql.json", json_body=body, single_attempt=single_attempt,
+                                        before_send=before_send)
 
     @staticmethod
     def _locale_region(locale: str, country: str) -> str:

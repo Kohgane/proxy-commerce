@@ -299,7 +299,7 @@ class ShopifyAdapter(MarketAdapter):
             return "paid"
         return "new"
 
-    def update_tracking(self, order_id: str, courier: str = "", tracking_no: str = "") -> bool:
+    def update_tracking(self, order_id: str, courier: str = "", tracking_no: str = "", *, before_send=None) -> bool:
         """Shopify 주문에 운송장 등록 (GraphQL fulfillmentCreateV2).
 
         주문의 open fulfillmentOrder를 조회해 운송장 정보로 이행(fulfillment) 생성.
@@ -396,9 +396,10 @@ class ShopifyAdapter(MarketAdapter):
             logger.warning("Shopify 출고 전 조회 실패: %s", type(exc).__name__)
             return False
 
+        from src.markets.adapters.shopify import DispatchBlocked
         from ..orders.tracking_claim import TrackingUnconfirmed
         try:
-            resp2 = self._market().graphql(mutation, variables, single_attempt=True)
+            resp2 = self._market().graphql(mutation, variables, single_attempt=True, before_send=before_send)
             if not 200 <= resp2.status_code < 300:
                 if 400 <= resp2.status_code < 500 and resp2.status_code not in (408, 409):
                     return False
@@ -416,6 +417,8 @@ class ShopifyAdapter(MarketAdapter):
                 fid = fulfillment.get("id")
                 if isinstance(fid, str) and fid.strip():
                     return True
+        except DispatchBlocked:
+            return False
         except TrackingUnconfirmed:
             raise
         except Exception as exc:

@@ -117,9 +117,12 @@ def apply_tracking_holds(orders, holds, recheck):
 def mark_sending(market, oid, identity):
     """마켓 호출 전에 계정과 배송 상자를 보존한다. 저장을 확인할 수 없으면 보내지 않는다."""
     def prepare(cur):
-        if cur.get("token") != identity["token"] or cur.get("until", 0) <= time.time():
+        now = time.time()
+        if cur.get("token") != identity["token"] or cur.get("until", 0) <= now:
             return cur
-        return {**cur, **identity, "state": "sending"}
+        # Shopify의 조회·인증 시간이 길어져도 실제 발송부터 대기 시간을 확보한다.
+        until = now + _LEASE_SECONDS if market == "shopify" else cur["until"]
+        return {**cur, **identity, "state": "sending", "until": until}
 
     saved = state_update(_key(market, oid), prepare)
     return saved.get("token") == identity["token"] and saved.get("state") == "sending"
