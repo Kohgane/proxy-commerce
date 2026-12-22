@@ -1,67 +1,106 @@
 {% extends "_base.html" %}
 {% block title %}매출 분석{% endblock %}
 {% block content %}
-<!-- v34 디자인 실집행: BI 분석 에디토리얼 격상(대시보드/주문과 동형 — 오버라인+세리프+금 헤어라인, 매출 KPI 세리프 대형) -->
-<div class="d-flex justify-content-between align-items-start mb-2">
-  <div>
-    <div class="console-kpi-label mb-1">판매 현황</div>
-    <h4 class="mb-0 fw-bold"><i class="bi bi-graph-up-arrow"></i> 매출 분석</h4>
-  </div>
-  {% if bi_available is not defined or bi_available %}
-  <a href="/seller/analytics?force_refresh=1" class="btn btn-ghost btn-sm"><i class="bi bi-arrow-clockwise"></i> 새로고침</a>
-  {% endif %}
-</div>
-<hr class="pc-hairline mt-0 mb-4">
-
-{% if bi_available is defined and not bi_available %}
-<div class="op-empty"><div>
-  <strong>아직 이 계정의 판매 데이터가 없습니다.</strong>
-  <p>마켓 주문이 연결되기 전까지 각 마켓 판매자 센터에서 매출을 확인해 주세요.</p>
-  <a href="/seller/orders" class="btn btn-ghost">주문 관리 보기</a>
-</div></div>
-{% elif load_failed %}
-<div class="pc-status pc-status-danger" role="alert">주문을 불러오지 못했어요. 잠시 후 새로고침해 주세요.</div>
-{% else %}
-<p class="text-muted">한국 시간 기준 · 취소, 반품, 환불 요청, 확인 보류 및 날짜가 불분명한 주문은 제외해요.
-{% if data.excluded %}제외 {{ "{:,}".format(data.excluded) }}건{% endif %}</p>
-<div class="row g-3 mb-4">
-  {% for label, key, accent in [('오늘 매출', 'today_krw', 'console-kpi-primary'), ('최근 7일 매출', 'week_krw', 'console-kpi-success'), ('이번 달 매출', 'month_krw', 'console-kpi-warning')] %}
-  <div class="col-12 col-md-4">
-    <div class="op-card console-card console-kpi-card {{ accent }} h-100">
-      <div class="op-card-body">
-        <div class="console-kpi-label mb-1">{{ label }}</div>
-        <div class="console-stat-value">{{ "{:,}".format(data.sales_summary[key]) }}원</div>
+{# 매출 분석 — 제목 → (숫자가 있으면) 숫자 띠 → 마켓별 한 줄씩 → 상품 표.
+   숫자는 전부 data(BIEngine.build_dashboard)에서 그대로 온다. 이 계정의 숫자가 없으면 0원을 쓰지 않고
+   이 화면에 무엇이 나오는지와 먼저 할 일 하나만 적는다. #}
+{% set _off = bi_available is defined and not bi_available %}
+<div class="an-page">
+  <div class="ch-head">
+    <div class="an-head-row">
+      <div>
+        <div class="console-kpi-label mb-1">판매 현황</div>
+        <h1 class="h4 mb-0 fw-bold">매출 분석</h1>
       </div>
+      {% if not _off %}
+      <a href="/seller/analytics?force_refresh=1" class="an-link an-refresh">새로고침</a>
+      {% endif %}
     </div>
+    <hr class="pc-hairline mt-0 mb-0" aria-hidden="true">
+    {% if not _off and not load_failed %}
+    <p class="an-lede">한국 시간 기준 · 취소, 반품, 환불 요청, 확인 보류 및 날짜가 불분명한 주문은 제외해요.
+      {% if data.excluded %}제외 {{ "{:,}".format(data.excluded) }}건{% endif %}</p>
+    {% endif %}
   </div>
-  {% endfor %}
-</div>
-<section class="op-card mb-4">
-  <h5 class="op-card-head">마켓별 매출 · 전체 주문 기간</h5>
-  <div class="op-card-body">
-    {% for channel, value in data.sales_summary.channel_share.items() %}
-    <p>{{ market_labels.get(channel, channel) }} <strong>{{ "{:,}".format(value) }}원</strong></p>
-    {% else %}<p class="op-empty">집계할 주문이 없어요. 주문 관리에서 마켓 주문을 확인해 주세요.</p>{% endfor %}
-  </div>
-</section>
-<section class="op-card">
-  <h5 class="op-card-head">상품별 판매 수량 상위 20개 · 전체 주문 기간</h5>
-  <div class="op-card-body">
-    <p>여러 상품을 함께 주문한 경우 수량만 합산하고 해당 상품의 매출과 순이익은 표시하지 않아요. 원가가 없으면 순이익을 비워 둬요.</p>
+
+{% if _off %}
+  <section class="an-empty" aria-labelledby="anEmptyTitle">
+    <h2 class="an-h2" id="anEmptyTitle">아직 이 계정의 판매 데이터가 없습니다.</h2>
+    <p class="an-empty-d">이 화면은 이 계정에 연결된 마켓 주문으로 매출을 계산합니다. 계산할 주문이 없는 동안에는 0원이라고 쓰지 않고 비워 둡니다.</p>
+    <ul class="an-will" aria-label="주문이 연결되면 여기에 나오는 것">
+      <li class="an-will-i"><span class="an-will-k">기간별 매출</span><span class="an-will-d">오늘 · 최근 7일 · 이번 달</span></li>
+      <li class="an-will-i"><span class="an-will-k">마켓마다의 매출</span><span class="an-will-d">어느 마켓에서 얼마나 팔렸는지</span></li>
+      <li class="an-will-i"><span class="an-will-k">많이 팔린 상품</span><span class="an-will-d">판매 수량 순으로 스무 개, 원가를 적어 둔 상품은 예상 순이익까지</span></li>
+    </ul>
+    <div class="an-next">
+      <div class="an-next-b">
+        <div class="an-next-k">먼저 할 일</div>
+        {% if markets_connected is defined and markets_connected == 0 %}
+        <p class="an-next-d">아직 연결한 마켓이 없습니다. 판매할 마켓을 먼저 연결해 주세요.</p>
+        {% elif markets_connected is defined and markets_connected %}
+        <p class="an-next-d">마켓 {{ markets_connected }}곳이 연결되어 있습니다. 주문이 들어왔는지 주문 화면에서 확인해 주세요.</p>
+        {% else %}
+        <p class="an-next-d">주문이 들어왔는지 주문 화면에서 확인해 주세요.</p>
+        {% endif %}
+      </div>
+      {% if markets_connected is defined and markets_connected == 0 %}
+      <a href="/seller/markets/connect" class="btn btn-cta an-cta">마켓 연결하기</a>
+      {% else %}
+      <a href="/seller/orders" class="btn btn-cta an-cta">주문 확인하기</a>
+      {% endif %}
+    </div>
+    <p class="an-note">그때까지 매출은 각 마켓 판매자 센터에서 확인해 주세요.</p>
+  </section>
+{% elif load_failed %}
+  <div class="pc-status pc-status-danger" role="alert">주문을 불러오지 못했어요. 잠시 후 새로고침해 주세요.</div>
+{% else %}
+  <section class="an-sum" aria-label="기간별 매출">
+    <dl class="an-strip">
+      {% for label, key in [('오늘 매출', 'today_krw'), ('최근 7일 매출', 'week_krw'), ('이번 달 매출', 'month_krw')] %}
+      <div class="an-cell">
+        <dt class="an-k">{{ label }}</dt>
+        <dd class="an-v">{{ "{:,}".format(data.sales_summary[key]) }}원</dd>
+      </div>
+      {% endfor %}
+    </dl>
+  </section>
+
+  <section class="an-sec" aria-labelledby="anChTitle">
+    <div class="an-sec-head">
+      <h2 class="an-h2" id="anChTitle">마켓별 매출</h2>
+      <span class="an-sec-sub">전체 주문 기간</span>
+    </div>
+    {% if data.sales_summary.channel_share %}
+    <ul class="an-rows">
+      {% for channel, value in data.sales_summary.channel_share.items() %}
+      <li class="an-row"><span class="an-row-k">{{ market_labels.get(channel, channel) }}</span><strong class="an-row-v">{{ "{:,}".format(value) }}원</strong></li>
+      {% endfor %}
+    </ul>
+    {% else %}
+    <p class="an-none">집계할 주문이 없어요. <a class="an-link" href="/seller/orders">주문 화면</a>에서 마켓 주문을 확인해 주세요.</p>
+    {% endif %}
+  </section>
+
+  <section class="an-sec" aria-labelledby="anTopTitle">
+    <div class="an-sec-head">
+      <h2 class="an-h2" id="anTopTitle">상품별 판매 수량 상위 20개</h2>
+      <span class="an-sec-sub">전체 주문 기간</span>
+    </div>
+    <p class="an-note">여러 상품을 함께 주문한 경우 수량만 합산하고 해당 상품의 매출과 순이익은 표시하지 않아요. 원가가 없으면 순이익을 비워 둬요.</p>
     <div class="table-responsive">
-      <table class="table table-cards">
-        <thead><tr><th>마켓</th><th>상품명</th><th>판매 수량</th><th>매출</th><th>예상 순이익</th></tr></thead>
+      <table class="table pc-swiss-table an-table">
+        <thead><tr><th>마켓</th><th>상품명</th><th class="text-end">판매 수량</th><th class="text-end">매출</th><th class="text-end">예상 순이익</th></tr></thead>
         <tbody>
         {% for p in data.top_products %}
-        <tr><td data-label="마켓">{{ market_labels.get(p.channel, p.channel) }}</td><td data-label="상품명" class="text-break">{{ p.title }}{% if p.sku and p.sku != p.title %} · {{ p.sku }}{% endif %}</td>
-          <td data-label="판매 수량">{{ "{:,}".format(p.qty) }}</td>
-          <td data-label="매출">{{ "{:,}원".format(p.revenue) if p.revenue is not none else "—" }}</td>
-          <td data-label="예상 순이익">{{ "{:,}원".format(p.net_krw) if p.net_krw is not none else "—" }}{% if p.estimated %} (수수료 추정){% endif %}</td></tr>
-        {% else %}<tr><td colspan="5">집계할 상품이 없어요.</td></tr>{% endfor %}
+        <tr><td data-label="마켓" class="an-mk">{{ market_labels.get(p.channel, p.channel) }}</td><td data-label="상품명" class="text-break an-title">{{ p.title }}{% if p.sku and p.sku != p.title %} · {{ p.sku }}{% endif %}</td>
+          <td data-label="판매 수량" class="text-end an-m">{{ "{:,}".format(p.qty) }}</td>
+          <td data-label="매출" class="text-end an-m">{{ "{:,}원".format(p.revenue) if p.revenue is not none else "—" }}</td>
+          <td data-label="예상 순이익" class="text-end an-m">{{ "{:,}원".format(p.net_krw) if p.net_krw is not none else "—" }}{% if p.estimated %} <small class="an-est">(수수료 추정)</small>{% endif %}</td></tr>
+        {% else %}<tr><td colspan="5" class="an-none">집계할 상품이 없어요.</td></tr>{% endfor %}
         </tbody>
       </table>
     </div>
-  </div>
-</section>
+  </section>
 {% endif %}
+</div>
 {% endblock %}

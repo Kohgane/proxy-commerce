@@ -2,192 +2,183 @@
 {% block title %}내 작업공간{% endblock %}
 
 {% block content %}
-<!-- v34 P0: 개인 전용 작업공간 — 에디토리얼 헤더 + 내 실데이터(플랜·토큰·연동·소싱처·수집) -->
-<div class="d-flex justify-content-between align-items-end mb-2">
-  <div>
-    <div class="console-kpi-label">MY WORKSPACE</div>
-    <h2 class="pc-display-2 mb-0" style="font-size:clamp(1.9rem,4vw,2.6rem);">내 작업공간</h2>
+{# 내 작업공간 — 제목 → 지금 누구로 들어와 있는지 → 내 계정에 실제로 있는 값(요금제 · 충전량 · 마켓 · 소싱처 · 수집)
+   한 줄씩 → 가끔 쓰는 것은 접어 둔 줄 → 로그아웃 · 계정 삭제 → 서비스 정보 한 줄.
+   값은 전부 뷰(my_page)가 본인 범위로 읽어 온 것 그대로다. 가입 정보(user)를 못 찾으면 그 사실을 한 줄로 말하고
+   할 일 하나만 둔다 — 세션이 남아 있으면 로그인 화면이 다시 이리로 돌려보내므로 「로그아웃하고 다시 로그인」이다. #}
+{% set _s_name = (session.get('user_name') or session.get('user_email')) if session is defined else None %}
+{% set _s_in = (session.get('user_id') or session.get('user_email')) if session is defined else None %}
+<div class="ac-page">
+  <div class="ch-head">
+    <div class="ac-head-row">
+      <div>
+        <div class="console-kpi-label mb-1">내 계정</div>
+        <h1 class="h4 mb-0 fw-bold">내 작업공간</h1>
+      </div>
+      {% if user and user.role == 'admin' %}
+        <span class="pc-badge pc-badge-muted">관리자</span>
+      {% endif %}
+    </div>
+    <hr class="pc-hairline mt-0 mb-0" aria-hidden="true">
   </div>
-  {% if user and user.role == 'admin' %}
-    <span class="pc-badge pc-badge-muted">관리자</span>
-  {% endif %}
-</div>
-<hr class="pc-hairline mt-2 mb-4">
 
 {% if not user %}
-<div class="op-card border-0 shadow-sm mb-3">
-  <div class="op-card-body text-center py-5">
-    <p class="text-muted mb-3">내 작업공간은 로그인한 사람만 볼 수 있어요. (개인 정보·수집 내역은 본인만)</p>
-    <a href="/auth/login" class="btn btn-primary">로그인</a>
-    &nbsp;
-    <a href="/auth/signup" class="btn btn-ghost">회원가입</a>
-  </div>
-</div>
+  <section class="ac-state" data-role="account-state" aria-label="지금 들어와 있는 상태">
+    {% if _s_in %}
+    <p class="ac-state-d">{% if _s_name %}<strong>{{ _s_name }}</strong> 이름으로 들어와 있지만, {% else %}들어와 있지만 {% endif %}가입 정보를 찾지 못했습니다. 다시 로그인하면 이름 · 이메일 · 로그인 연결이 여기에 나옵니다.</p>
+    <form method="post" action="/auth/logout" class="ac-state-act">
+      <button type="submit" class="btn btn-cta ac-cta">로그아웃하고 다시 로그인</button>
+    </form>
+    {% else %}
+    <p class="ac-state-d">지금은 로그인하지 않고 보고 있습니다. 로그인하면 이름 · 이메일 · 로그인 연결이 여기에 나옵니다.</p>
+    <div class="ac-state-act">
+      <a href="/auth/login?next=/seller/me" class="btn btn-cta ac-cta">로그인</a>
+    </div>
+    {% endif %}
+  </section>
 {% else %}
-
-<!-- 프로필 카드 -->
-<div class="op-card border-0 shadow-sm mb-4">
-  <div class="op-card-body">
-    <div class="d-flex align-items-center gap-3">
-      {% if user.avatar_url %}
-        <img src="{{ user.avatar_url }}" class="rounded-circle" width="60" height="60" alt="avatar"
-             onerror="this.style.display='none';this.nextElementSibling.style.display='flex'">
-      {% endif %}
-      <div class="rounded-circle d-flex align-items-center justify-content-center fw-bold"
-           style="width:60px;height:60px;font-size:1.6rem;background:var(--teal);color:var(--on-accent);{% if user.avatar_url %}display:none;{% endif %}">
-        {{ (user.name or user.email)[0].upper() }}
-      </div>
-      <div class="flex-grow-1">
-        <h5 class="mb-0 fw-semibold" style="font-family:var(--font-display);">{{ user.name or '이름 없음' }}</h5>
-        <p class="mb-1 small" style="color:var(--text-muted);">{{ user.email }}</p>
+  <section class="ac-me" aria-label="내 계정">
+    {% if user.avatar_url %}
+      <img src="{{ user.avatar_url }}" class="ac-avatar" width="56" height="56" alt=""
+           onerror="this.hidden=true;this.nextElementSibling.hidden=false">
+    {% endif %}
+    <div class="ac-avatar ac-avatar-t" aria-hidden="true"{% if user.avatar_url %} hidden{% endif %}>{{ (user.name or user.email or '나')[0].upper() }}</div>
+    <div class="ac-me-b">
+      <h2 class="ac-name">{{ user.name or '이름 없음' }}</h2>
+      {% if user.email %}
+      <p class="ac-mail">{{ user.email }}
         {% if not user.email_verified %}
           <span class="pc-badge pc-badge-off">이메일 미인증</span>
         {% else %}
           <span class="pc-badge pc-badge-on">이메일 인증 완료</span>
         {% endif %}
-      </div>
-      <div class="text-end small d-none d-sm-block" style="color:var(--text-muted);">
-        <div><span class="fw-semibold">가입</span> {{ (user.created_at or '-')[:10] }}</div>
-        <div><span class="fw-semibold">최근 접속</span> {{ (user.last_login_at or '-')[:10] }}</div>
-      </div>
+      </p>
+      {% endif %}
     </div>
-  </div>
-</div>
+    {% if user.created_at or user.last_login_at %}
+    <dl class="ac-meta">
+      {% if user.created_at %}<div class="ac-meta-i"><dt>가입</dt><dd>{{ user.created_at[:10] }}</dd></div>{% endif %}
+      {% if user.last_login_at %}<div class="ac-meta-i"><dt>최근 접속</dt><dd>{{ user.last_login_at[:10] }}</dd></div>{% endif %}
+    </dl>
+    {% endif %}
+  </section>
+{% endif %}
 
-<!-- 작업공간 KPI 스트립(내 실데이터 — 가짜 0 금지) -->
-<div class="row g-3 mb-4">
-  <div class="col-6 col-lg-3">
-    <a href="/seller/collect/history" class="text-decoration-none">
-      <div class="op-card border-0 shadow-sm console-kpi-card console-kpi-primary h-100">
-        <div class="op-card-body">
-          <div class="console-kpi-label">수집 상품</div>
-          <div class="console-stat-value">{{ collected_count }}</div>
-        </div>
-      </div>
-    </a>
-  </div>
-  <div class="col-6 col-lg-3">
-    <a href="/seller/markets/connect" class="text-decoration-none">
-      <div class="op-card border-0 shadow-sm console-kpi-card console-kpi-success h-100">
-        <div class="op-card-body">
-          <div class="console-kpi-label">연동 마켓</div>
-          <div class="console-stat-value">{{ markets_connected }}<span style="font-size:1.1rem;color:var(--text-muted);font-family:var(--font-ui);">/{{ markets_total }}</span></div>
-        </div>
-      </div>
-    </a>
-  </div>
-  <div class="col-6 col-lg-3">
-    <a href="/seller/sourcing#registryDomainInput" class="text-decoration-none">
-      <div class="op-card border-0 shadow-sm console-kpi-card console-kpi-warning h-100">
-        <div class="op-card-body">
-          <div class="console-kpi-label">내 소싱처</div>
-          <div class="console-stat-value">{{ sources_count }}</div>
-        </div>
-      </div>
-    </a>
-  </div>
-  <div class="col-6 col-lg-3">
-    {% if not is_app %}<a href="/seller/billing" class="text-decoration-none" data-role="balance-link">{% endif %}
-      <div class="op-card border-0 shadow-sm console-kpi-card console-kpi-danger h-100">
-        <div class="op-card-body">
-          <div class="console-kpi-label">남은 충전량</div>
-          <div class="console-stat-value">{{ token_balance }}</div>
-        </div>
-      </div>
-    {% if not is_app %}</a>{% endif %}
-  </div>
-</div>
+  {# 내 계정에 실제로 있는 값 — 한 줄에 하나, 줄 전체가 그 설정으로 가는 길이다. #}
+  <section class="ac-sec" aria-labelledby="acFactsTitle">
+    <h2 class="ac-h2" id="acFactsTitle">지금 쓰고 있는 것</h2>
+    <ul class="ac-rows">
+      <li class="ac-row">
+        {% if not is_app %}<a class="ac-row-link" href="/seller/billing" data-role="billing-link">{% else %}<div class="ac-row-link">{% endif %}
+          <span class="ac-k">내 요금제</span>
+          <span class="ac-v"><span class="ac-v-n">{{ plan_meta.label }}</span>{% if plan in ('plus','pro') %} <span class="pc-badge pc-badge-on">활성</span>{% endif %}
+            <small class="ac-v-sub">{{ plan_meta.desc }}</small></span>
+          {% if not is_app %}<span class="ac-go">{% if plan == 'free' %}업그레이드{% else %}요금제 관리{% endif %}</span>{% endif %}
+        {% if not is_app %}</a>{% else %}</div>{% endif %}
+      </li>
+      <li class="ac-row">
+        {% if not is_app %}<a class="ac-row-link" href="/seller/billing" data-role="balance-link">{% else %}<div class="ac-row-link">{% endif %}
+          <span class="ac-k">남은 충전량</span>
+          <span class="ac-v"><span class="ac-v-n">{{ token_balance }}</span></span>
+          {% if not is_app %}<span class="ac-go">충전량 보기</span>{% endif %}
+        {% if not is_app %}</a>{% else %}</div>{% endif %}
+      </li>
+      <li class="ac-row">
+        <a class="ac-row-link" href="/seller/markets/connect">
+          <span class="ac-k">연동 마켓</span>
+          <span class="ac-v"><span class="ac-v-n">{{ markets_connected }}</span><span class="ac-v-of"> / {{ markets_total }}곳</span></span>
+          <span class="ac-go">마켓 연결</span>
+        </a>
+      </li>
+      <li class="ac-row">
+        <a class="ac-row-link" href="/seller/sourcing#registryDomainInput">
+          <span class="ac-k">내 소싱처</span>
+          <span class="ac-v"><span class="ac-v-n">{{ sources_count }}</span><span class="ac-v-of">곳</span></span>
+          <span class="ac-go">소싱처 관리</span>
+        </a>
+      </li>
+      <li class="ac-row">
+        <a class="ac-row-link" href="/seller/collect/history">
+          <span class="ac-k">수집 상품</span>
+          <span class="ac-v"><span class="ac-v-n">{{ collected_count }}</span><span class="ac-v-of">개</span></span>
+          <span class="ac-go">수집 내역</span>
+        </a>
+      </li>
+    </ul>
+    <nav class="ac-links" aria-label="설정 바로가기">
+      <span class="ac-links-k">설정</span>
+      <a class="ac-link" href="/seller/settings">기본 등록 마켓</a>
+      <a class="ac-link" href="/seller/me/tokens">연결 키 관리</a>
+      <a class="ac-link" href="/seller/notifications">알림 설정</a>
+    </nav>
+  </section>
 
-<div class="op-actions mb-4">
-  <a class="btn btn-ghost" href="/seller/settings">기본 등록 마켓</a>
-  <a class="btn btn-ghost" href="/seller/me/tokens">연결 키 관리</a>
-</div>
-
-<!-- 요금제(플랜) -->
-<div class="op-card border-0 shadow-sm mb-4">
-  <div class="op-card-body d-flex flex-wrap justify-content-between align-items-center gap-3">
-    <div>
-      <div class="console-kpi-label">내 요금제</div>
-      <div class="d-flex align-items-baseline gap-2">
-        <span style="font-family:var(--font-display);font-size:1.5rem;font-weight:700;color:var(--text-strong);">{{ plan_meta.label }}</span>
-        {% if plan in ('plus','pro') %}
-          <span class="pc-badge pc-badge-on">활성</span>
+{% if user %}
+  <div class="ac-folds">
+    {# 인증·허가 서류 — 넣어 두면 그 종류의 「인증」 보류 상품이 자동으로 통과한다. 넣은 서류가 있으면 펼쳐 둔다. #}
+    <details class="ac-fold" id="docs" data-role="docs-card"{% if my_docs %} open{% endif %}>
+      <summary class="ac-fold-sum">
+        <i class="bi bi-chevron-right ac-caret" aria-hidden="true"></i>
+        <strong class="ac-fold-t">인증·허가 서류</strong>
+        <span class="ac-fold-d">{% if my_docs %}넣어 둔 서류 {{ my_docs|length }}건{% else %}넣어 두면 「인증」 보류 상품이 자동으로 통과해요{% endif %}</span>
+      </summary>
+      <div class="ac-fold-body">
+        <p class="ac-note">건강기능식품 판매업·수입판매업·화장품 책임판매업·KC 같은 서류 번호를 넣어 두면, 사전검증에서 그 종류로 「보류」된 상품이 자동으로 통과해요. 의약품처럼 법으로 막힌 품목은 서류로도 풀리지 않아요.</p>
+        {% if my_docs %}
+        <ul class="ac-docs" data-role="docs-list">
+          {% for d in my_docs %}
+          <li class="ac-doc" data-role="doc-row" data-id="{{ d.id }}">
+            <span class="pc-badge {% if d.status == 'valid' %}pc-badge-on{% else %}pc-badge-off{% endif %}">{% if d.status == 'valid' %}유효{% else %}만료{% endif %}</span>
+            <strong class="ac-doc-k">{{ d.kind_label }}</strong>
+            <span class="ac-doc-n">{{ d.number }}</span>
+            {% if d.issuer %}<span class="ac-doc-d">· {{ d.issuer }}</span>{% endif %}
+            <span class="ac-doc-d">· {% if d.valid_until %}{{ d.valid_until }}까지{% else %}기한 없음{% endif %}</span>
+            <button type="button" class="ac-act ac-act-del" data-role="doc-delete" data-id="{{ d.id }}">지우기</button>
+          </li>
+          {% endfor %}
+        </ul>
+        {% else %}
+        <p class="ac-note" data-role="docs-empty">아직 넣은 서류가 없어요.</p>
+        {% endif %}
+        <form class="ac-doc-form" data-role="doc-form" onsubmit="return false;">
+          <div class="ac-f ac-f-kind">
+            <label class="ac-label" for="docKind">종류</label>
+            <select class="form-select" id="docKind">
+              {% for k, label in doc_kinds.items() %}<option value="{{ k }}">{{ label }}</option>{% endfor %}
+            </select>
+          </div>
+          <div class="ac-f ac-f-num">
+            <label class="ac-label" for="docNumber">번호</label>
+            <input class="form-control" id="docNumber" placeholder="신고·등록·인증 번호">
+          </div>
+          <div class="ac-f">
+            <label class="ac-label" for="docIssuer">발급 기관</label>
+            <input class="form-control" id="docIssuer" placeholder="예: 식약처">
+          </div>
+          <div class="ac-f">
+            <label class="ac-label" for="docUntil">유효기간</label>
+            <input class="form-control" id="docUntil" type="date">
+          </div>
+          <button type="button" class="btn btn-ghost ac-btn" data-role="doc-add">서류 넣기</button>
+        </form>
+        {% if all_docs %}
+        <details class="ac-sub" data-role="docs-admin">
+          <summary class="ac-sub-sum">관리자 — 모든 판매자의 서류 {{ all_docs|length }}건</summary>
+          <div class="table-responsive">
+            <table class="table pc-swiss-table ac-table">
+              <thead><tr><th>판매자</th><th>종류</th><th>번호</th><th>발급</th><th>유효기간</th><th>상태</th></tr></thead>
+              <tbody>
+              {% for d in all_docs %}
+                <tr><td>{{ d.sid }}</td><td>{{ d.kind_label }}</td><td>{{ d.number }}</td><td>{{ d.issuer }}</td><td>{{ d.valid_until or '—' }}</td>
+                    <td>{% if d.status == 'valid' %}유효{% elif d.status == 'expired' %}만료{% else %}지움{% endif %}</td></tr>
+              {% endfor %}
+              </tbody>
+            </table>
+          </div>
+        </details>
         {% endif %}
       </div>
-      <p class="mb-0 small" style="color:var(--text-muted);">{{ plan_meta.desc }}</p>
-    </div>
-    {% if not is_app %}<a href="/seller/billing" class="btn {% if plan == 'free' %}btn-cta{% else %}btn-ghost{% endif %}" data-role="billing-link">
-      {% if plan == 'free' %}<i class="bi bi-arrow-up-circle"></i> 업그레이드{% else %}요금제 관리{% endif %}
-    </a>{% endif %}
-  </div>
-</div>
-
-<!-- 오너 지시 10-27 ①: 인증·허가 서류 — 넣어 두면 그 종류의 「인증」 보류 상품이 자동으로 통과 -->
-<div class="op-card border-0 shadow-sm mb-4" id="docs" data-role="docs-card">
-  <div class="op-card-body">
-    <div class="d-flex flex-wrap justify-content-between align-items-start gap-2 mb-2">
-      <div style="max-width:620px">
-        <div class="console-kpi-label">인증·허가 서류</div>
-        <p class="small mb-0" style="color:var(--text-muted);">건강기능식품 판매업·수입판매업·화장품 책임판매업·KC 같은 서류 번호를 넣어 두면, 사전검증에서 그 종류로 「보류」된 상품이 자동으로 통과해요. 의약품처럼 법으로 막힌 품목은 서류로도 풀리지 않아요.</p>
-      </div>
-    </div>
-    {% if my_docs %}
-    <ul class="list-unstyled mb-3" data-role="docs-list">
-      {% for d in my_docs %}
-      <li class="d-flex flex-wrap align-items-center gap-2 py-2" style="border-top:1px solid var(--border);" data-role="doc-row" data-id="{{ d.id }}">
-        <span class="pc-badge {% if d.status == 'valid' %}pc-badge-on{% else %}pc-badge-off{% endif %}">{% if d.status == 'valid' %}유효{% else %}만료{% endif %}</span>
-        <strong class="small">{{ d.kind_label }}</strong>
-        <span class="small" style="color:var(--text-strong);">{{ d.number }}</span>
-        {% if d.issuer %}<span class="small" style="color:var(--text-muted);">· {{ d.issuer }}</span>{% endif %}
-        <span class="small" style="color:var(--text-muted);">· {% if d.valid_until %}{{ d.valid_until }}까지{% else %}기한 없음{% endif %}</span>
-        <button type="button" class="btn btn-ghost btn-sm ms-auto" data-role="doc-delete" data-id="{{ d.id }}" style="min-height:44px;">지우기</button>
-      </li>
-      {% endfor %}
-    </ul>
-    {% else %}
-    <p class="small mb-3" data-role="docs-empty" style="color:var(--text-muted);">아직 넣은 서류가 없어요.</p>
-    {% endif %}
-    <form class="row g-2 align-items-end" data-role="doc-form" onsubmit="return false;">
-      <div class="col-12 col-md-4">
-        <label class="form-label small mb-1" for="docKind">종류</label>
-        <select class="form-select" id="docKind" style="min-height:44px;">
-          {% for k, label in doc_kinds.items() %}<option value="{{ k }}">{{ label }}</option>{% endfor %}
-        </select>
-      </div>
-      <div class="col-12 col-md-3">
-        <label class="form-label small mb-1" for="docNumber">번호</label>
-        <input class="form-control" id="docNumber" placeholder="신고·등록·인증 번호" style="min-height:44px;">
-      </div>
-      <div class="col-6 col-md-2">
-        <label class="form-label small mb-1" for="docIssuer">발급 기관</label>
-        <input class="form-control" id="docIssuer" placeholder="예: 식약처" style="min-height:44px;">
-      </div>
-      <div class="col-6 col-md-2">
-        <label class="form-label small mb-1" for="docUntil">유효기간</label>
-        <input class="form-control" id="docUntil" type="date" style="min-height:44px;">
-      </div>
-      <div class="col-12 col-md-1 d-grid">
-        <button type="button" class="btn btn-primary" data-role="doc-add" style="min-height:44px;">추가</button>
-      </div>
-    </form>
-    {% if all_docs %}
-    <details class="mt-3" data-role="docs-admin">
-      <summary class="small" style="min-height:44px;line-height:44px;">관리자 — 전 셀러 서류 {{ all_docs|length }}건</summary>
-      <div class="table-responsive">
-        <table class="table table-sm small mb-0">
-          <thead><tr><th>셀러</th><th>종류</th><th>번호</th><th>발급</th><th>유효기간</th><th>상태</th></tr></thead>
-          <tbody>
-          {% for d in all_docs %}
-            <tr><td>{{ d.sid }}</td><td>{{ d.kind_label }}</td><td>{{ d.number }}</td><td>{{ d.issuer }}</td><td>{{ d.valid_until or '—' }}</td>
-                <td>{% if d.status == 'valid' %}유효{% elif d.status == 'expired' %}만료{% else %}지움{% endif %}</td></tr>
-          {% endfor %}
-          </tbody>
-        </table>
-      </div>
     </details>
-    {% endif %}
-  </div>
-</div>
 <script>
 (function () {
   const card = document.getElementById('docs');
@@ -225,30 +216,33 @@
 })();
 </script>
 
-<!-- 순찰 122b(오너 10-26): 고급 기능 — 관리자·Plus·Pro는 항상, 무료는 여기서 켠 사람만 메뉴에 보인다 -->
-<div class="op-card border-0 shadow-sm mb-4" id="advancedCard" data-role="advanced-card">
-  <div class="op-card-body d-flex flex-wrap justify-content-between align-items-start gap-3">
-    <div style="max-width:560px">
-      <div class="console-kpi-label">고급 기능</div>
-      <p class="small mb-2" style="color:var(--text-muted);">처음 쓰는 분은 없어도 되는 메뉴예요. 켜면 왼쪽 메뉴에 「고급 기능」이 나타나고, 끄면 다시 숨겨져요(라우트·데이터는 그대로).</p>
-      <ul class="small mb-2 ps-3" style="color:var(--text-muted);">
-        {% for line in advanced_summary %}<li>{{ line }}</li>{% endfor %}
-      </ul>
-      <div class="small" data-role="advanced-reason" style="color:var(--text-muted);">{{ advanced_reason }}</div>
-    </div>
-    <div class="d-flex flex-column align-items-end gap-2">
-      {% if advanced_locked_open %}
-        <span class="pc-badge pc-badge-on">항상 열림</span>
-      {% else %}
-        <div class="form-check form-switch m-0">
-          <input class="form-check-input" type="checkbox" role="switch" id="advancedToggle" data-role="advanced-toggle" {% if advanced_pref %}checked{% endif %} style="width:3em;height:1.5em;">
-          <label class="form-check-label small ms-1" for="advancedToggle">{% if advanced_pref %}켜짐{% else %}꺼짐{% endif %}</label>
+    {# 고급 기능 — 관리자·Plus·Pro는 항상, 무료는 여기서 켠 사람만 메뉴에 보인다. #}
+    <details class="ac-fold" id="advancedCard" data-role="advanced-card">
+      <summary class="ac-fold-sum">
+        <i class="bi bi-chevron-right ac-caret" aria-hidden="true"></i>
+        <strong class="ac-fold-t">고급 기능</strong>
+        <span class="ac-fold-d" data-role="advanced-reason">{{ advanced_reason }}</span>
+      </summary>
+      <div class="ac-fold-body ac-adv">
+        <div class="ac-adv-b">
+          <p class="ac-note">처음 쓰는 분은 없어도 되는 메뉴예요. 켜면 왼쪽 메뉴에 「고급 기능」이 나타나고, 끄면 다시 숨겨져요. 숨겨도 쓰던 내용은 그대로 남아요.</p>
+          <ul class="ac-adv-list">
+            {% for line in advanced_summary %}<li>{{ line }}</li>{% endfor %}
+          </ul>
         </div>
-        {% if plan == 'free' and not is_app %}<a href="/seller/billing" class="btn btn-ghost btn-sm" data-role="billing-link">Plus로 항상 열기</a>{% endif %}
-      {% endif %}
-    </div>
-  </div>
-</div>
+        <div class="ac-adv-act">
+          {% if advanced_locked_open %}
+            <span class="pc-badge pc-badge-on">항상 열림</span>
+          {% else %}
+            <div class="form-check form-switch ac-switch">
+              <input class="form-check-input" type="checkbox" role="switch" id="advancedToggle" data-role="advanced-toggle" {% if advanced_pref %}checked{% endif %}>
+              <label class="form-check-label" for="advancedToggle">{% if advanced_pref %}켜짐{% else %}꺼짐{% endif %}</label>
+            </div>
+            {% if plan == 'free' and not is_app %}<a href="/seller/billing" class="ac-link" data-role="billing-link">Plus로 항상 열기</a>{% endif %}
+          {% endif %}
+        </div>
+      </div>
+    </details>
 <script>
 (function () {
   const t = document.getElementById('advancedToggle');
@@ -271,12 +265,16 @@
 })();
 </script>
 
-<!-- D3-8: 이미지 자동 번역(중국 소싱처 · 보강 완료 뒤) -->
-<div class="op-card border-0 shadow-sm mb-4">
-  <div class="op-card-body">
-    <div class="console-kpi-label">이미지 자동 번역</div>
-    <p class="small mb-2" style="color:var(--text-muted);">타오바오·티몰·1688 초안의 상세 보강이 끝나면 갤러리·상세 이미지를 한국어로 번역해 둡니다.
-      번역본은 따로 저장되고 원본은 그대로 남아요.</p>
+    {# 이미지 자동 번역(중국 소싱처 · 보강이 끝난 뒤) #}
+    <details class="ac-fold" id="imgkoCard">
+      <summary class="ac-fold-sum">
+        <i class="bi bi-chevron-right ac-caret" aria-hidden="true"></i>
+        <strong class="ac-fold-t">이미지 자동 번역</strong>
+        <span class="ac-fold-d">타오바오 · 티몰 · 1688 초안의 이미지를 한국어로</span>
+      </summary>
+      <div class="ac-fold-body">
+        <p class="ac-note">타오바오·티몰·1688 초안의 상세 보강이 끝나면 갤러리·상세 이미지를 한국어로 번역해 둡니다.
+          번역본은 따로 저장되고 원본은 그대로 남아요.</p>
     <div class="pc-inset mb-2" data-role="imgko-auto" data-item="">
   <div class="d-flex flex-wrap align-items-center gap-2 small">
     <span class="console-kpi-label mb-0">자동 번역</span>
@@ -327,80 +325,100 @@
   load();
 })();
 </script>
-  </div>
-</div>
+      </div>
+    </details>
 
-<!-- 연결된 소셜 계정 -->
-<div class="op-card border-0 shadow-sm mb-3">
-  <div class="op-card-body">
-    <h6 class="fw-semibold mb-3"><i class="bi bi-link-45deg"></i> 연결된 소셜 계정</h6>
+    {# 로그인 연결 #}
     {% set providers = ['kakao', 'google', 'naver'] %}
     {% set linked_providers = user.social_accounts | map(attribute='provider') | list %}
-    {% for prov in providers %}
-      {% set label = {'kakao': '카카오', 'google': '구글', 'naver': '네이버'}[prov] %}
-      <div class="d-flex justify-content-between align-items-center border-bottom pb-2 mb-2">
-        <span>
-          {% if prov == 'kakao' %}<i class="bi bi-chat-fill" style="color:var(--gold);"></i>{% elif prov == 'google' %}<i class="bi bi-google" style="color:var(--danger);"></i>{% else %}<i class="bi bi-translate" style="color:var(--success);"></i>{% endif %}
-          {{ label }}
-        </span>
-        {% if prov in linked_providers %}
-          <span class="pc-badge pc-badge-on">연결됨</span>
-        {% else %}
-          <a href="/auth/{{ prov }}/start" class="btn btn-ghost btn-sm">연결</a>
-        {% endif %}
+    {% set _labels = {'kakao': '카카오', 'google': '구글', 'naver': '네이버'} %}
+    {% set _ln = namespace(names=[]) %}
+    {% for prov in providers %}{% if prov in linked_providers %}{% set _ln.names = _ln.names + [_labels[prov]] %}{% endif %}{% endfor %}
+    <details class="ac-fold" id="socialCard">
+      <summary class="ac-fold-sum">
+        <i class="bi bi-chevron-right ac-caret" aria-hidden="true"></i>
+        <strong class="ac-fold-t">로그인 연결</strong>
+        <span class="ac-fold-d">{% if _ln.names %}{{ _ln.names | join(' · ') }} 연결됨{% else %}카카오 · 구글 · 네이버로도 로그인할 수 있어요{% endif %}</span>
+      </summary>
+      <div class="ac-fold-body">
+        <ul class="ac-rows ac-rows-in">
+          {% for prov in providers %}
+          <li class="ac-row ac-row-s">
+            <span class="ac-k">{{ _labels[prov] }}</span>
+            {% if prov in linked_providers %}
+              <span class="pc-badge pc-badge-on">연결됨</span>
+            {% else %}
+              <a href="/auth/{{ prov }}/start" class="ac-link">연결</a>
+            {% endif %}
+          </li>
+          {% endfor %}
+        </ul>
       </div>
-    {% endfor %}
-  </div>
-</div>
+    </details>
 
-<!-- 알림 설정 -->
-<div class="op-card border-0 shadow-sm mb-3">
-  <div class="op-card-body">
-    <h6 class="fw-semibold mb-3"><i class="bi bi-bell"></i> 알림 채널</h6>
-    <div class="d-flex justify-content-between align-items-center mb-2">
-      <span><i class="bi bi-telegram"></i> 텔레그램</span>
-      {% if telegram_active %}
-        <span class="pc-badge pc-badge-on">활성</span>
-      {% else %}
-        <span class="pc-badge pc-badge-off">미설정</span>
-      {% endif %}
-    </div>
-    <div class="d-flex justify-content-between align-items-center">
-      <span><i class="bi bi-envelope"></i> 이메일</span>
-      {% if resend_active %}
-        <span class="pc-badge pc-badge-on">활성</span>
-      {% else %}
-        <span class="pc-badge pc-badge-off">미설정</span>
-      {% endif %}
-    </div>
+    {# 알림을 보낼 수 있는 길 — 서버에 준비된 것만 「보낼 수 있음」이라고 쓴다. #}
+    <details class="ac-fold" id="notifyCard">
+      <summary class="ac-fold-sum">
+        <i class="bi bi-chevron-right ac-caret" aria-hidden="true"></i>
+        <strong class="ac-fold-t">알림 채널</strong>
+        <span class="ac-fold-d">텔레그램 {% if telegram_active %}보낼 수 있음{% else %}미설정{% endif %} · 이메일 {% if resend_active %}보낼 수 있음{% else %}미설정{% endif %}</span>
+      </summary>
+      <div class="ac-fold-body">
+        <ul class="ac-rows ac-rows-in">
+          <li class="ac-row ac-row-s">
+            <span class="ac-k">텔레그램</span>
+            {% if telegram_active %}
+              <span class="pc-badge pc-badge-on">활성</span>
+            {% else %}
+              <span class="pc-badge pc-badge-off">미설정</span>
+            {% endif %}
+          </li>
+          <li class="ac-row ac-row-s">
+            <span class="ac-k">이메일</span>
+            {% if resend_active %}
+              <span class="pc-badge pc-badge-on">활성</span>
+            {% else %}
+              <span class="pc-badge pc-badge-off">미설정</span>
+            {% endif %}
+          </li>
+        </ul>
+        <p class="ac-note">어떤 알림을 받을지는 <a class="ac-link" href="/seller/notifications">알림 설정</a>에서 고릅니다.</p>
+      </div>
+    </details>
   </div>
-</div>
 
-<!-- 계정 관리 -->
-<div class="op-card border-0 shadow-sm mb-3">
-  <div class="op-card-body">
-    <h6 class="fw-semibold mb-3"><i class="bi bi-gear"></i> 계정 관리</h6>
-    <form method="post" action="/auth/logout" class="d-inline">
-      <button type="submit" class="btn btn-ghost btn-sm"><i class="bi bi-box-arrow-right"></i> 로그아웃</button>
+  <section class="ac-acct" aria-label="계정 관리">
+    <form method="post" action="/auth/logout" class="ac-acct-f">
+      <button type="submit" class="btn btn-ghost ac-btn">로그아웃</button>
     </form>
-    <a class="btn btn-ghost btn-sm ms-2" href="/seller/me/delete" data-role="account-delete-link"><i class="bi bi-person-x"></i> 계정 삭제</a>
-  </div>
-</div>
+    <a class="ac-link ac-link-quiet" href="/seller/me/delete" data-role="account-delete-link">계정 삭제</a>
+  </section>
 {% endif %}
 
-<!-- L1: 서비스 정보(약관·개인정보·플랜·문의 — 공개 페이지) -->
-<div class="op-card border-0 shadow-sm mb-3" data-role="service-info">
-  <div class="op-card-body">
-    <h6 class="fw-semibold mb-3"><i class="bi bi-info-circle"></i> 서비스 정보</h6>
-    <div class="d-flex flex-wrap gap-2">
-      <a class="btn btn-ghost btn-sm" href="/terms">이용약관</a>
-      <a class="btn btn-ghost btn-sm" href="/privacy">개인정보처리방침</a>
-      {% if not is_app %}<a class="btn btn-ghost btn-sm" href="/pricing" data-role="billing-link">플랜</a>{% endif %}
-      <a class="btn btn-ghost btn-sm" href="/contact">문의</a>
-    </div>
-  </div>
+  {# 서비스 정보(약관 · 개인정보 · 플랜 · 문의 — 공개 페이지) — 조용한 한 줄. #}
+  <footer class="ac-foot" data-role="service-info">
+    <span class="ac-foot-k">서비스 정보</span>
+    <a class="ac-link ac-link-quiet" href="/terms">이용약관</a>
+    <a class="ac-link ac-link-quiet" href="/privacy">개인정보처리방침</a>
+    {% if not is_app %}<a class="ac-link ac-link-quiet" href="/pricing" data-role="billing-link">플랜</a>{% endif %}
+    <a class="ac-link ac-link-quiet" href="/contact">문의</a>
+  </footer>
 </div>
 
+<script>
+/* 접어 둔 줄 안으로 들어오는 주소(#docs · #advancedCard 등)는 그 줄을 펼쳐서 보여 준다. */
+(function () {
+  function openTarget() {
+    var id = decodeURIComponent((location.hash || '').slice(1));
+    if (!id) return;
+    var el = document.getElementById(id);
+    var d = el && el.closest('details.ac-fold');
+    if (d && !d.open) { d.open = true; el.scrollIntoView(); }
+  }
+  openTarget();
+  window.addEventListener('hashchange', openTarget);
+})();
+</script>
 <script>
 async function confirmDeactivate() {
   if (!(await pcConfirm('정말 탈퇴하시겠습니까? 계정이 비활성화됩니다.', {title: '회원 탈퇴', confirmLabel: '탈퇴'}))) return;

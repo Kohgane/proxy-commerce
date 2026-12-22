@@ -18,13 +18,14 @@ def client():
 
 
 def test_analytics_editorial_markup():
-    # 대시보드/주문과 동형 에디토리얼: 오버라인 라벨 + 금 헤어라인 + 세리프 대형 KPI + 토큰 좌악센트
+    # 다른 개편 화면과 같은 문법: 오버라인 라벨 + 금 헤어라인 + 세리프 h1 + 가는 줄 숫자 띠(카드 아님)
     assert "console-kpi-label" in ANALYTICS
     assert "pc-hairline" in ANALYTICS
-    assert "console-stat-value" in ANALYTICS                 # 세리프 대형 매출 숫자
-    assert "console-kpi-card" in ANALYTICS
-    for accent in ("console-kpi-primary", "console-kpi-success", "console-kpi-warning"):
-        assert accent in ANALYTICS, f"토큰 좌악센트 {accent} 누락"
+    assert '<h1 class="h4 mb-0 fw-bold">매출 분석</h1>' in ANALYTICS
+    assert 'class="an-strip"' in ANALYTICS and 'class="an-v"' in ANALYTICS   # 세리프 대형 매출 숫자(띠)
+    for key in ("today_krw", "week_krw", "month_krw"):
+        assert key in ANALYTICS, f"매출 칸 {key} 누락"
+    assert "console-kpi-card" not in ANALYTICS               # 떠 있는 카드 제거
     assert "fs-4 fw-bold" not in ANALYTICS                   # 제네릭 KPI 제거
 
 

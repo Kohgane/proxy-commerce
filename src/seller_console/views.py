@@ -1345,7 +1345,17 @@ def analytics_dashboard():
     from .orders.scope import current_viewer
     _viewer = current_viewer()
     if _viewer is not None and not _viewer.shared:
-        return render_template("analytics.html", page="analytics", data={}, bi_available=False)
+        # 빈 화면의 「먼저 할 일」을 고르는 사실 하나 — 이 계정이 연결한 마켓 수(모르면 None, 지어내지 않는다).
+        _connected = None
+        try:
+            from . import market_credentials as _mc
+            _sid = _seller_id()
+            _connected = sum(1 for m in _mc.SUPPORTED_MARKETS if _mc.is_connected(_sid, m))
+        except Exception:
+            _connected = None
+        if _connected is None:
+            return render_template("analytics.html", page="analytics", data={}, bi_available=False)
+        return render_template("analytics.html", page="analytics", data={}, bi_available=False, markets_connected=_connected)
     try:
         from src.analytics.bi_engine import BIEngine
 
