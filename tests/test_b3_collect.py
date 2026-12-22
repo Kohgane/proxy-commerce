@@ -229,6 +229,59 @@ def bulk_upload_harness():
     """
 
 
+@pytest.mark.parametrize("phase", ["post", "poll", "second"])
+def test_bulk_auth_denial_stops_remaining_chunks(phase):
+    shared = (TPL.parent / "static/seller.js").read_text(encoding="utf8")
+    job = shared[shared.index("window.kgpUploadJob = async function"):].split("\n};", 1)[0] + "\n};"
+    result = run_node(bulk_upload_harness() + "const phase=" + json.dumps(phase) + ";" + "const window = {};" + job + """
+    const setTimeout = cb=>cb(), id='a'.repeat(32), url='/seller/collect/upload/job/'+id;
+    selectedItemIds = () => Array.from({length:12}, (_,i)=>String(i+1));
+    fields.bulkResume = {dataset:{scope:'seller-a'}};
+    const receipts = new Set();
+    window.kgpBulkResume = {
+      prepare(){const key=sent.length?'b'.repeat(32):id; receipts.add(key);return key},
+      discard(key){receipts.delete(key)}, clear(){receipts.clear()}, blocked(){return false}
+    };
+    const results = selectedItemIds().slice(0,5).map(k=>row(k,[line('cp:a','done'),line('cp:b','done')],'done'));
+    async function fetch(path, opts) {
+      assert.equal(opts.headers['X-Bulk-Scope'],'seller-a');
+      if(opts.method==='POST'){
+        sent.push(path);
+        if(phase==='post'||sent.length>1) return {status:403};
+        return {status:202,json:async()=>({job_id:id,poll:url})};
+      }
+      assert.equal(path,url);
+      if(phase==='poll' && !opts.method) return {status:401};
+      return {ok:true,status:200,json:async()=>({ok:true,total:5,state:'done',http_status:200,body:{ok:true,results}})};
+    }
+    (async()=>{
+      await runBulkUpload();
+      const box=fields.bulkUploadResult;
+      assert.ok(read(box).includes(phase==='post'?'미전송 12개':'미전송 7개'));
+      assert.doesNotMatch(read(box),/상품1/);
+      assert.equal(/결과가 확인된 상품 5개/.test(read(box)),phase==='second');
+      assert.equal(fields.bulkUploadConfirm.disabled,true);
+      assert.equal(fields.bulkRetry.hidden,true);
+      assert.deepEqual([...receipts],phase==='post'?[]:[id]);
+      await runBulkUpload();
+      if(phase==='poll'){
+        assert.match(read(box),/결과만 다시 조회/);
+        await box.children[2].onclick();
+        assert.match(read(box),/완료 5 · 미전송 7/);
+        assert.equal(receipts.size,0);
+      } else assert.match(read(box),/페이지 새로고침/);
+      console.log(JSON.stringify(sent.length));
+    })();
+    """)
+    assert result == (2 if phase == "second" else 1)
+
+
+def test_filled_buttons_look_locked_when_disabled():
+    css = Path("src/static/app.css").read_text(encoding="utf8")
+    for name in ("danger", "success", "warning", "info", "cta", "gold"):
+        assert f".btn-{name}:disabled:not(.pc-btn-loading)" in css
+
+
 def test_bulk_recheck_reads_job_without_resending():
     shared = (TPL.parent / "static/seller.js").read_text(encoding="utf8")
     job = shared[shared.index("window.kgpUploadJob = async function"):].split("\n};", 1)[0] + "\n};"

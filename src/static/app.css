@@ -2293,6 +2293,19 @@ main:has(> .rp-shell) > .rp-shell { flex: 1 1 auto; height: auto; min-height: 0;
 .btn-warning { background-color: var(--warn);    border-color: var(--warn);    color: var(--on-accent); }
 .btn-info    { background-color: var(--teal);    border-color: var(--teal);    color: var(--on-accent); }
 .btn-danger:hover, .btn-success:hover, .btn-warning:hover, .btn-info:hover { filter: brightness(.94); }
+/* 잠긴 버튼은 잠긴 모양으로. 공통 .btn:disabled가 opacity 1이라 채운 버튼은 눌리는 것처럼 보였다. 처리 중 표시는 제 색을 지킨다. */
+.btn-danger:disabled:not(.pc-btn-loading),
+.btn-success:disabled:not(.pc-btn-loading),
+.btn-warning:disabled:not(.pc-btn-loading),
+.btn-info:disabled:not(.pc-btn-loading),
+.btn-cta:disabled:not(.pc-btn-loading),
+.btn-gold:disabled:not(.pc-btn-loading) {
+  background: var(--surface);
+  border-color: var(--border);
+  color: var(--text-muted);
+  filter: none;
+  transform: none;
+}
 
 /* 입력 그룹 안의 통화 선택 — 값이 3글자(USD·KRW)라 폭을 묶어 둔다(인라인 90px 대체). */
 .pc-select-narrow { max-width: 6rem; }
