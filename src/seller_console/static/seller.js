@@ -371,11 +371,12 @@ window.kgpUploadJob = async function (body, opts) {
   const unknown = () => ({ok: false, error_code: 'registration_unknown',
     error: '등록 결과를 아직 받지 못했어요 — 판매자센터에서 먼저 확인해 주세요(다시 누르면 중복될 수 있어요)'});
   const waitMs = (s) => new Promise((res) => setTimeout(res, s));
+  const scopeHeaders = opts.bulk && opts.scope ? {'X-Bulk-Scope':opts.scope} : {};
   let r, d;
   try {
     const path = opts.bulk ? '/seller/collect/bulk-upload' : '/seller/collect/upload';
     r = await fetch(path, {method: 'POST', credentials: 'same-origin',
-      headers: {'Content-Type': 'application/json'}, body: JSON.stringify(Object.assign({}, body, {async: true}))});
+      headers: {'Content-Type': 'application/json', ...scopeHeaders}, body: JSON.stringify(Object.assign({}, body, {async: true}))});
     d = await r.json();
   } catch (e) {
     return unknown();
@@ -390,7 +391,7 @@ window.kgpUploadJob = async function (body, opts) {
     await waitMs((d.poll_sec || 3) * 1000);
     let j = null;
     try {
-      const pr = await fetch(d.poll, {credentials: 'same-origin'});
+      const pr = await fetch(d.poll, {credentials: 'same-origin', headers: scopeHeaders});
       j = await pr.json();
     } catch (e) {
       if (++misses >= 20) break;                               // 1분 넘게 못 물으면 그만(결과는 마켓 상태로)

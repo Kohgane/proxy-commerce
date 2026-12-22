@@ -242,9 +242,15 @@ def test_selection_is_receipt_only(env, monkeypatch):
             break
         time.sleep(.05)
     assert job["selection_ids"] == ids and job["item_ids"] == ids[:1]
+    with c.application.test_request_context():
+        headers = {"X-Bulk-Scope": V._bulk_resume_scope()}
+    assert c.get(poll, headers=headers).status_code == 200
     assert job["total"] == job["body"]["succeeded"] == len(fake.calls) == 1
     monkeypatch.setattr(V, "_seller_id", lambda: "other")
     assert c.get(poll).status_code == 404
+    assert c.get(poll, headers=headers).status_code == 403
+    assert c.post(path, json={**payload, "request_id": "f" * 32}, headers=headers).status_code == 403
+    assert len(fake.calls) == 1
 
 
 def test_bulk_thread_start_failure_leaves_interrupted_receipt(env, monkeypatch):

@@ -1465,6 +1465,7 @@ async function runBulkUpload(retry, originalMargin, earlier = []) {
   if (window.kgpBulkResume?.blocked()) return;
   const prog = document.getElementById('bulkUploadProgress');
   if (bulkLookupPending || !prog.classList.contains('d-none')) return;
+  const scope = document.getElementById('bulkResume')?.dataset?.scope;
   const ids = retry ? Array.from(retry.keys()) : [...new Set(selectedItemIds())];
   const markets = Array.from(document.querySelectorAll('.bulk-market-chk:checked')).map(c => c.value);
   if (!ids.length || (!retry && !markets.length)) { pcToast('상품과 등록할 마켓을 선택하세요.', 'warning'); return; }
@@ -1498,7 +1499,7 @@ async function runBulkUpload(retry, originalMargin, earlier = []) {
         data = await window.kgpUploadJob({
           item_ids: chunk, markets: targets, target_margin_pct: margin, request_id: jobId,
           ...(jobId && i === 0 && ids.length > size && ids.length <= 1000 ? {selection_ids: ids} : {})
-        }, {bulk: true, onAccepted: id => {
+        }, {bulk: true, scope, onAccepted: id => {
           if (typeof id === 'string' && /^[0-9a-f]{32}$/.test(id)) {
             accepted = true;
             if (id !== jobId) window.kgpBulkResume?.track(id, jobId);
@@ -1631,6 +1632,25 @@ async function runBulkUpload(retry, originalMargin, earlier = []) {
     }
   }
 
+  let loginRequired = false;
+  function showLogin(check, message) {
+    loginRequired = true;
+    retryBtn.hidden = true;
+    retryBtn.onclick = null;
+    const notice = document.createElement('div');
+    notice.className = 'pc-status pc-status-warning small py-2';
+    notice.setAttribute('role', 'status');
+    notice.textContent = message + ' 등록을 시작한 계정으로 로그인한 뒤 이 창에서 결과만 다시 조회하세요. 상품은 다시 등록되지 않습니다.';
+    const login = document.createElement('a');
+    login.href = '/auth/login';
+    login.target = '_blank';
+    login.rel = 'noopener noreferrer';
+    login.className = 'btn btn-sm btn-ghost me-2';
+    login.textContent = '새 탭에서 다시 로그인';
+    check.textContent = '결과만 다시 조회';
+    box.replaceChildren(notice, login, check);
+  }
+
   async function checkResults(check) {
     if (check.disabled || !prog.classList.contains('d-none') || !box.contains(check)) return;
     check.disabled = retryBtn.disabled = btn.disabled = true;
@@ -1646,12 +1666,12 @@ async function runBulkUpload(retry, originalMargin, earlier = []) {
         bar.style.width = Math.round(n / jobs.length * 100) + '%';
         const {jobId, chunk, targets, start} = job;
         const response = await fetch('/seller/collect/upload/job/' + jobId, {
+          headers: scope ? {'X-Bulk-Scope': scope} : {},
           method: 'GET', credentials: 'same-origin', cache: 'no-store', redirect: 'error',
           signal: AbortSignal.timeout(15000)
         });
         if (response.status === 401 || response.status === 403) {
-          box.replaceChildren('로그인과 조회 권한을 확인하고 페이지를 새로고침해 주세요. 재등록 전 판매자센터에서 먼저 확인하세요.');
-          retryBtn.hidden = true;
+          showLogin(check, '로그인과 조회 권한을 확인해 주세요.');
           return;
         }
         if (response.status === 404) {
@@ -1675,8 +1695,10 @@ async function runBulkUpload(retry, originalMargin, earlier = []) {
         }
         if (finished) pending.splice(pending.indexOf(job), 1);
       }
+      loginRequired = false;
       await showResults('아직 처리 중인 작업이 ' + pending.length + '건 있습니다. 잠시 후 다시 조회해 주세요.');
     } catch {
+      if (loginRequired) return showLogin(check, '조회에 실패했습니다.');
       await showResults('결과 조회에 실패했습니다. 연결을 확인한 뒤 다시 조회해 주세요.');
     } finally {
       prog.classList.add('d-none');
