@@ -8333,6 +8333,9 @@ def collect_bulk_upload():
     if not _check_auth():
         return jsonify({"ok": False, "error": "로그인이 필요합니다."}), 401
 
+    scope = request.headers.get("X-Bulk-Scope")
+    if scope is not None and scope != _bulk_resume_scope():
+        return jsonify(ok=False, error="계정이 변경되어 등록하지 않았습니다. 화면을 새로고침해 주세요."), 403
     data = request.get_json(force=True, silent=True) or {}
     item_ids = data.get("item_ids") if isinstance(data.get("item_ids"), list) else []
     item_ids = list(dict.fromkeys(str(i) for i in item_ids if str(i).strip()))

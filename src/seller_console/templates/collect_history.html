@@ -1465,6 +1465,7 @@ async function runBulkUpload(retry, originalMargin, earlier = []) {
   if (window.kgpBulkResume?.blocked()) return;
   const prog = document.getElementById('bulkUploadProgress');
   if (bulkLookupPending || !prog.classList.contains('d-none')) return;
+  const scope = document.getElementById('bulkResume')?.dataset?.scope;
   const ids = retry ? Array.from(retry.keys()) : [...new Set(selectedItemIds())];
   const markets = Array.from(document.querySelectorAll('.bulk-market-chk:checked')).map(c => c.value);
   if (!ids.length || (!retry && !markets.length)) { pcToast('상품과 등록할 마켓을 선택하세요.', 'warning'); return; }
@@ -1498,7 +1499,7 @@ async function runBulkUpload(retry, originalMargin, earlier = []) {
         data = await window.kgpUploadJob({
           item_ids: chunk, markets: targets, target_margin_pct: margin, request_id: jobId,
           ...(jobId && i === 0 && ids.length > size && ids.length <= 1000 ? {selection_ids: ids} : {})
-        }, {bulk: true, onAccepted: id => {
+        }, {bulk: true, scope, onAccepted: id => {
           if (typeof id === 'string' && /^[0-9a-f]{32}$/.test(id)) {
             accepted = true;
             if (id !== jobId) window.kgpBulkResume?.track(id, jobId);
@@ -1664,7 +1665,6 @@ async function runBulkUpload(retry, originalMargin, earlier = []) {
         ptxt.textContent = (n + 1) + ' / ' + jobs.length;
         bar.style.width = Math.round(n / jobs.length * 100) + '%';
         const {jobId, chunk, targets, start} = job;
-        const scope = document.getElementById('bulkResume')?.dataset?.scope;
         const response = await fetch('/seller/collect/upload/job/' + jobId, {
           headers: scope ? {'X-Bulk-Scope': scope} : {},
           method: 'GET', credentials: 'same-origin', cache: 'no-store', redirect: 'error',

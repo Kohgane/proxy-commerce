@@ -249,6 +249,8 @@ def test_selection_is_receipt_only(env, monkeypatch):
     monkeypatch.setattr(V, "_seller_id", lambda: "other")
     assert c.get(poll).status_code == 404
     assert c.get(poll, headers=headers).status_code == 403
+    assert c.post(path, json={**payload, "request_id": "f" * 32}, headers=headers).status_code == 403
+    assert len(fake.calls) == 1
 
 
 def test_bulk_thread_start_failure_leaves_interrupted_receipt(env, monkeypatch):

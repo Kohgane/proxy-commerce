@@ -234,11 +234,13 @@ def test_bulk_recheck_reads_job_without_resending():
     job = shared[shared.index("window.kgpUploadJob = async function"):].split("\n};", 1)[0] + "\n};"
     result = run_node(bulk_upload_harness() + "const window = {};" + job + """
     const setTimeout = cb=>cb(), jobId='a'.repeat(32), url='/seller/collect/upload/job/'+jobId;
+    fields.bulkResume = {dataset:{scope:'seller-a'}};
     let opened = 0;
     const bootstrap = {Modal:{getOrCreateInstance:()=>({show(){opened++}})}};
     const done = row('a',[line('cp:a','done'),line('cp:b','done')],'done');
     let gets = 0;
     async function fetch(path, opts) {
+      assert.equal(opts.headers['X-Bulk-Scope'],'seller-a');
       if(opts.method==='POST'){
         sent.push(path);
         return {status:202,json:async()=>({job_id:jobId,poll:url})};
