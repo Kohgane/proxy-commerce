@@ -132,5 +132,6 @@ def test_bulk_upload_has_chunked_progress():
     assert "const CHUNK = 5" in tpl                 # 청크 분할
     assert "done / ids.length" in tpl or "done + chunk.length" in tpl  # 진행 누적
     # 상품별로 한 번만 세고, 일부 등록과 대기·건너뜀을 실패로 합치지 않는다.
-    assert "counts[state]++" in tpl and "data.results.length === chunk.length" in tpl
+    assert "counts[state]++" in tpl and "for (const id of chunk)" in tpl
+    assert "row?.id === id" in tpl and "matches.length === 1" in tpl
     assert "partial: '일부 등록'" in tpl and "waiting: '대기'" in tpl and "skipped: '건너뜀'" in tpl
