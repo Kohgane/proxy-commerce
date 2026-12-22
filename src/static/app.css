@@ -3501,6 +3501,7 @@ body.bg-light { background: var(--paper) !important; }
 .od-find .od-search { flex: 1 1 60%; }
 .od-page .od-search .form-control { min-height: 56px; padding-inline: 0; background: transparent; border: 0; border-bottom: 2px solid var(--text-strong); border-radius: 0; box-shadow: none; font-size: var(--h3-size); }
 .od-page .od-search .form-control:focus { border-bottom-color: var(--teal); }
+.od-page .od-search .form-control:focus-visible { outline: 2px solid var(--teal); outline-offset: 4px; }
 .od-page .od-find .btn[type="submit"] { min-height: 56px; padding-inline: var(--space-5); border-color: var(--text-strong); color: var(--text-strong); }
 .od-find .od-markets { flex: 1 1 100%; }
 .od-find .od-more { flex: 1 1 0; border: 0; border-radius: 0; background: transparent; }
@@ -3513,6 +3514,7 @@ body.bg-light { background: var(--paper) !important; }
 .od-markets .form-check-input:hover + .form-check-label { border-color: var(--text-strong); }
 .od-markets .form-check-input:checked + .form-check-label { background: var(--ink); border-color: var(--ink); color: var(--paper); }
 .od-markets .form-check-input:focus-visible + .form-check-label { outline: 2px solid var(--teal); outline-offset: 2px; }
+@media (forced-colors: active) { .od-markets .form-check-input:checked + .form-check-label { forced-color-adjust: none; background: Highlight; border-color: Highlight; color: HighlightText; } }
 .od-more > summary, .od-disclose > summary { min-height: 44px; padding-block: var(--space-3); cursor: pointer; }
 .od-more > summary { width: fit-content; border: 0; border-radius: 0; color: var(--text-muted); }
 .od-more-body { display: flex; flex-wrap: wrap; gap: var(--space-3); align-items: flex-end; padding-block: var(--space-2) var(--space-3); }

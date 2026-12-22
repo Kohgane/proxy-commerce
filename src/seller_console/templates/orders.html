@@ -88,7 +88,7 @@
         {# 걸려 있는 조건은 접어 숨기지 않는다 — 하나라도 있으면 펼친 채로 연다. #}
         {% set _more_on = filters.get('store') or filters.get('status') or filters.get('date_from') or filters.get('date_to') or filters.get('tracking_hold') or limit != 50 %}
         <details class="od-more" {% if _more_on %}open{% endif %}>
-          <summary>상세 조건</summary>
+          <summary>{{ 'More filters' if current_lang == 'en' else '상세 조건' }}</summary>
           <div class="od-more-body">
         {% if store_names %}
         <div class="od-f">
@@ -139,7 +139,7 @@
       {% if can_sync %}
       <details id="pendingPanel" class="od-disclose">
         <summary class="fw-semibold">쿠팡 미발송 확인 <span class="small text-muted ms-1">최근 112일</span></summary>
-        <p class="small text-muted mt-2 mb-2">기본 동기화는 최근 7일입니다. 두 가게의 결제완료·상품준비중 주문 중 송장이 없는 건을 오래된 순으로 확인하세요. 아래 필터와 관계없이 조회하며 주문과 송장은 변경하지 않습니다.</p>
+        <p class="small text-muted mt-2 mb-2">기본 동기화는 최근 7일입니다. 두 가게의 결제완료·상품준비중 주문 중 송장이 없는 건을 오래된 순으로 확인하세요. 위 검색 조건과 관계없이 조회하며 주문과 송장은 변경하지 않습니다.</p>
         <div class="d-flex gap-2 flex-wrap">
           <button type="button" class="btn btn-outline-primary btn-sm" id="pendingScan">쿠팡에서 조회</button>
           <button type="button" class="btn btn-outline-secondary btn-sm" id="pendingRetry" hidden>미완료 구간 다시 조회</button>
