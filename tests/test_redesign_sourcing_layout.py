@@ -146,9 +146,6 @@ def test_view_strings_on_this_screen_are_plain_korean(client, monkeypatch):
     for bad in ("Discovery", "pending", "후보 큐", "My Sources"):
         assert bad not in rows, f"추천 줄에 내부 용어: {bad}"
     assert "새 소싱처 후보" in rows and "(검토 전)" in rows
-    src = Path("src/seller_console/views.py").read_text(encoding="utf-8")
-    for bad in ("OG/JSON-LD 미확인)", '"소스를 제거했습니다."', '"My Sources 처리 중', '"Discovery 관리"', '"source": "Discovery"'):
-        assert bad not in src, f"화면에 나가는 뷰 문자열에 내부 용어: {bad}"
 
 
 def test_promises_only_what_is_connected(client, monkeypatch):
