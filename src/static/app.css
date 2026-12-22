@@ -487,7 +487,10 @@ a:hover {
 
 .pc-toast-stack {
   z-index: var(--pc-z-toast);
+  /* 빈 알림 자리가 화면 구석 버튼을 가리지 않게 — 알림 자체만 눌린다 */
+  pointer-events: none;
 }
+.pc-toast-stack > * { pointer-events: auto; }
 
 .navbar-brand small {
   display: block;
@@ -3489,14 +3492,14 @@ body.bg-light { background: var(--paper) !important; }
 /* ===== 주문 화면 — 상자를 걷고 숫자 · 검색 · 목록 순서로(2026-12-23) ===== */
 .ch-head .h4 { font-family: var(--font-display); font-weight: 700; font-size: var(--display-size); line-height: 1; letter-spacing: -.03em; color: var(--text-strong); }
 .console-content .od-page .od-lead, .console-content .od-page .od-list { background: transparent; border: 0; border-radius: 0; box-shadow: none; overflow: visible; }
-.od-page .od-lead > .op-card-head { position: absolute; width: 1px; height: 1px; padding: 0; overflow: hidden; clip-path: inset(50%); }
+.od-page .od-lead > .op-card-head { position: absolute; width: 1px; height: 1px; padding: 0; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; }
 .od-page .od-lead > .op-card-body { padding: 0; }
 .od-page .od-stats { gap: 0; border-block: 1px solid var(--border); }
 .od-page .od-stat { background: transparent; border-radius: 0; padding: var(--space-4) var(--space-5) var(--space-4) 0; transition: color var(--dur) var(--ease); }
 .od-page .od-stat + .od-stat { padding-left: var(--space-5); border-left: 1px solid var(--border); }
 .od-page .od-stat-v { margin-top: var(--space-2); font-size: var(--display-size); font-weight: 700; line-height: 1; letter-spacing: -.03em; }
 .od-page .od-stat:hover .od-stat-v { color: var(--teal-strong); }
-.od-page .od-stat.is-on::after, .od-page .od-stat.is-alert::after { top: var(--space-4); right: var(--space-4); border-radius: 50%; }
+.od-page .od-stat.is-on::after, .od-page .od-stat.is-alert::after { top: var(--space-4); right: var(--space-4); border-radius: var(--radius-pill); }
 .od-find { margin-top: var(--space-6); }
 .od-find .od-search { flex: 1 1 60%; }
 .od-page .od-search .form-control { min-height: 56px; padding-inline: 0; background: transparent; border: 0; border-bottom: 2px solid var(--text-strong); border-radius: 0; box-shadow: none; font-size: var(--h3-size); }
