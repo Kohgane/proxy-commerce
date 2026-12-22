@@ -1434,8 +1434,16 @@ async function runBulkUpload(retry, originalMargin, earlier = []) {
         const row = matches[0];
         if (matches.length === 1 && Array.isArray(row.lines) &&
             row.lines.every(line => line && targets.includes(line.market))) {
-          results.push(row);
-          if (row.ok) succeeded++;
+          const missing = targets.filter(m => !row.lines.some(line => line.market === m));
+          if (missing.length && (row.lines.length || row.ok || !row.error)) {
+            const lines = [...row.lines, ...missing.map(market => ({
+              market, state: 'unknown', unknown: true, message: '응답이 없어 판매자센터에서 확인해 주세요.'
+            }))];
+            results.push({...row, ok: false, state: 'unknown', lines});
+          } else {
+            results.push(row);
+            if (row.ok) succeeded++;
+          }
         } else {
           results.push({id, state: 'unknown', error: data?.error || '마켓에서 등록 여부를 확인해 주세요.'});
         }
@@ -1516,7 +1524,11 @@ async function runBulkUpload(retry, originalMargin, earlier = []) {
     box.classList.remove('d-none');
     box.scrollIntoView({block: 'nearest'});
     pcToast(summary.textContent, succeeded === ids.length ? 'success' : 'warning');
-    await refreshCollectRows(ids);
+    try {
+      await refreshCollectRows(ids);
+    } catch {
+      pcToast('등록 결과는 위에 표시했습니다. 상품 목록만 새로고침해 주세요.', 'warning');
+    }
   } catch (err) {
     pcToast(kgpFriendlyError(err), 'error');
   } finally {

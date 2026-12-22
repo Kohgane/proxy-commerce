@@ -239,7 +239,8 @@ def test_bulk_retry_keeps_receipts_and_checks_product_and_market():
     function read(n){return typeof n==='string'?n:[n.textContent,...n.children.map(read)].join(' ')}
     (async()=>{
       await runBulkUpload();
-      assert.match(read(fields.bulkUploadResult),/전체 5개 · 완료 1 · 일부 등록 1 · 실패 1 · 확인 필요 2/);
+      assert.match(read(fields.bulkUploadResult),/전체 5개 · 일부 등록 1 · 실패 1 · 확인 필요 3/);
+      assert.match(read(fields.bulkUploadResult),/상품e.*cp:b · 확인 필요/);
       fields.bulkMargin.value='50';
       const retry=fields.bulkRetry.onclick;
       await Promise.all([retry(),retry()]);
