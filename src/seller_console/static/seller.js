@@ -383,6 +383,7 @@ window.kgpUploadJob = async function (body, opts) {
   if (!d || typeof d !== 'object' || r.status >= 500 || (r.status === 202 && !d.job_id)) return unknown();
   d._status = r.status;
   if (r.status !== 202 || !d.job_id) return d;                 // 바로 막힌 경우(400 등)·예전 서버
+  if (opts.bulk && typeof opts.onAccepted === 'function') opts.onAccepted(d.job_id);
   const until = Date.now() + (opts.maxMs || 10 * 60 * 1000);
   let misses = 0;
   while (Date.now() < until) {

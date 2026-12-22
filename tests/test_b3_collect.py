@@ -203,16 +203,16 @@ def test_retry_excludes_success_pending_skipped_and_unconfirmed():
     assert "실패한 것만 다시" in HISTORY and "고치기" in HISTORY
 
 
-def test_bulk_retry_keeps_receipts_and_checks_product_and_market():
-    js = HISTORY[HISTORY.index("function failedMarkets("):].split("</script>")[0]
-    result = run_node(js + """
+def bulk_upload_harness():
+    js = HISTORY[HISTORY.index("async function openBulkUploadModal("):].split("</script>")[0]
+    return js + """
     const assert = require('node:assert/strict'), sent = [], fields = {};
     function element() {
       const classes = new Set(['d-none']);
       return {style:{}, children:[], classList:{contains:k=>classes.has(k),
         add:k=>classes.add(k), remove:k=>classes.delete(k)},
         append(...xs){this.children.push(...xs)},replaceChildren(...xs){this.children=xs},
-        scrollIntoView(){}};
+        contains(x){return this.children.includes(x)},scrollIntoView(){},setAttribute(){}};
     }
     const document = {createElement:element,getElementById:k=>fields[k] ||= element(),
       querySelectorAll:()=>[{value:'cp:a'},{value:'cp:b'}]};
@@ -225,6 +225,65 @@ def test_bulk_retry_keeps_receipts_and_checks_product_and_market():
     async function refreshCollectRows(){}
     const line=(market,state)=>({market,state});
     const row=(id,lines,state='failed')=>({id,title:'상품'+id,lines,state,ok:state==='done'});
+    function read(n){return typeof n==='string'?n:[n.textContent,...n.children.map(read)].join(' ')}
+    """
+
+
+def test_bulk_recheck_reads_job_without_resending():
+    shared = (TPL.parent / "static/seller.js").read_text(encoding="utf8")
+    job = shared[shared.index("window.kgpUploadJob = async function"):].split("\n};", 1)[0] + "\n};"
+    result = run_node(bulk_upload_harness() + "const window = {};" + job + """
+    const setTimeout = cb=>cb(), jobId='a'.repeat(32), url='/seller/collect/upload/job/'+jobId;
+    let opened = 0;
+    const bootstrap = {Modal:{getOrCreateInstance:()=>({show(){opened++}})}};
+    const done = row('a',[line('cp:a','done'),line('cp:b','done')],'done');
+    let gets = 0;
+    async function fetch(path, opts) {
+      if(opts.method==='POST'){
+        sent.push(path);
+        return {status:202,json:async()=>({job_id:jobId,poll:url})};
+      }
+      assert.equal(path,url);
+      if(!opts.method) throw Error('connection lost');
+      assert.equal(opts.method,'GET');
+      gets++;
+      if(gets===2) throw Error('offline');
+      const status = gets===1 ? {state:'running',items:[done]} :
+        {state:'done',http_status:200,body:{ok:true,results:[done,
+          row('b',[line('cp:a','done'),line('cp:b','failed')],'partial'),
+          row('c',[line('other','done')],'done')]}};
+      return {ok:true,json:async()=>({ok:true,total:5,...status})};
+    }
+    (async()=>{
+      await runBulkUpload();
+      const box=fields.bulkUploadResult, lookup=()=>box.children[1].onclick();
+      assert.equal(fields.bulkUploadConfirm.disabled,true);
+      await openBulkUploadModal();
+      assert.equal(opened,1);
+      await runBulkUpload();
+      assert.equal(sent.length,1);
+      assert.equal(fields.bulkUploadConfirm.disabled,true);
+      assert.match(read(box),/결과만 다시 조회/);
+      await Promise.all([lookup(),lookup()]);
+      assert.equal(gets,1);
+      assert.match(read(box),/아직 처리 중/);
+      assert.match(read(box),/완료 1 · 확인 필요 4/);
+      await lookup();
+      assert.match(read(box),/결과 조회에 실패/);
+      assert.match(read(box),/완료 1 · 확인 필요 4/);
+      await lookup();
+      assert.match(read(box),/완료 1 · 일부 등록 1 · 확인 필요 3/);
+      assert.doesNotMatch(read(box),/other|결과만 다시 조회/);
+      assert.equal(fields.bulkRetry.hidden,false);
+      assert.equal(fields.bulkUploadConfirm.disabled,false);
+      console.log(JSON.stringify(sent));
+    })();
+    """)
+    assert result == ["/seller/collect/bulk-upload"]
+
+
+def test_bulk_retry_keeps_receipts_and_checks_product_and_market():
+    result = run_node(bulk_upload_harness() + """
     const window = {async kgpUploadJob(body){
       sent.push([body.item_ids,body.markets,body.target_margin_pct]);
       if(sent.length===1) return {ok:true,results:[
@@ -236,7 +295,6 @@ def test_bulk_retry_keeps_receipts_and_checks_product_and_market():
       if(sent.length===2) return {ok:true,results:[row('a',[line('cp:b','done')],'done')]};
       throw Error('lost');
     }};
-    function read(n){return typeof n==='string'?n:[n.textContent,...n.children.map(read)].join(' ')}
     (async()=>{
       await runBulkUpload();
       assert.match(read(fields.bulkUploadResult),/전체 5개 · 일부 등록 1 · 실패 1 · 확인 필요 3/);
