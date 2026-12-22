@@ -1,10 +1,14 @@
 {# 없는 주소(404) — 2026-12-23 다시 짬: 한지 위 가는 다리 한 줄 + 큰 세리프 제목 + 주황 버튼 하나.
    /seller/ 아래 주소는 콘솔 틀 안에, 그 밖은 바깥 틀에 같은 덩어리(.nf-page)를 그린다. 상태 코드는 핸들러가 404로 준다.
-   로그인한 사람이 바깥 주소에서 길을 잃으면 「콘솔로 돌아가기」를 함께 보여 준다(콘솔 안에서는 「홈으로」가 곧 콘솔 홈). #}
+   로그인한 사람이 바깥 주소에서 길을 잃으면 「콘솔로 돌아가기」를 함께 보여 준다(콘솔 안에서는 「홈으로」가 곧 콘솔 홈).
+   콘솔에 들어갈 수 없는 사람(로그인 전)에게는 로그인 화면으로 튕기는 주소를 주지 않는다 — 홈은 바깥 홈, 도움말은 누구나 열리는 시작 가이드.
+   주소는 있는데 여는 방법이 다른 경우(405)도 이 화면을 쓴다 — 그때는 「없다」고 말하지 않고 실제 번호와 맞는 문장을 쓴다. #}
 {% set seller_page = request.path.startswith('/seller/') %}
 {% set signed_in = session.get('user_id') or session.get('user_email') %}
+{% set console_open = _show_console_nav|default(signed_in) %}
+{% set wrong_way = (nf_code|default(404)) == 405 %}
 {% extends "_base.html" if seller_page else "_base_app.html" %}
-{% block title %}페이지를 찾을 수 없어요{% endblock %}
+{% block title %}{{ '이 주소는 바로 열 수 없어요' if wrong_way else '페이지를 찾을 수 없어요' }}{% endblock %}
 {% block main_class %}nf-shell{% endblock %}
 {% block topnav %}
 <header class="nf-bar">
@@ -23,13 +27,17 @@
 <div class="nf-page">
   <section class="nf-main" aria-labelledby="nfTitle" data-role="page-missing">
     <div class="ch-head">
-      <p class="nf-code">404</p>
-      <h1 class="h4 mb-0 fw-bold nf-title" id="nfTitle">찾으시는 페이지가 없어요</h1>
+      <p class="nf-code">{{ '405' if wrong_way else '404' }}</p>
+      <h1 class="h4 mb-0 fw-bold nf-title" id="nfTitle">{{ '이 주소는 바로 열 수 없어요' if wrong_way else '찾으시는 페이지가 없어요' }}</h1>
     </div>
+    {% if wrong_way %}
+    <p class="nf-lede">화면 안의 버튼을 눌러야 열리는 주소예요. 홈에서 다시 찾아보세요.</p>
+    {% else %}
     <p class="nf-lede">주소가 바뀌었거나 잘못 입력됐을 수 있어요. 홈에서 다시 찾아보세요.</p>
+    {% endif %}
     <div class="nf-actions">
-      <a href="{{ '/seller/dashboard' if seller_page else '/' }}" class="btn btn-cta nf-home"><i class="bi bi-house" aria-hidden="true"></i> 홈으로</a>
-      <a href="/seller/guide/business" class="nf-link"><i class="bi bi-question-circle" aria-hidden="true"></i> 도움말 보기</a>
+      <a href="{{ '/seller/dashboard' if seller_page and console_open else '/' }}" class="btn btn-cta nf-home"><i class="bi bi-house" aria-hidden="true"></i> 홈으로</a>
+      <a href="{{ '/seller/guide/business' if console_open else '/seller/start' }}" class="nf-link"><i class="bi bi-question-circle" aria-hidden="true"></i> 도움말 보기</a>
       {% if signed_in and not seller_page %}
       <a href="/seller/dashboard" class="nf-link">콘솔로 돌아가기</a>
       {% endif %}

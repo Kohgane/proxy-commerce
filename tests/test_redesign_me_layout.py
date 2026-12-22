@@ -70,7 +70,9 @@ def test_title_is_a_serif_h1_with_a_korean_overline():
     b = _body()
     assert b.count("<h1") == 1 and '<h1 class="h4 mb-0 fw-bold">내 작업공간</h1>' in b
     assert '<div class="console-kpi-label mb-1">내 계정</div>' in b and "MY WORKSPACE" not in b
-    assert ".ac-page .ch-head .h4 { font-size: clamp(2rem, 3vw, 3rem); }" in _block()
+    # 제목 크기는 주문 · 마켓 · 정산과 같은 한 줄(`.ch-head .h4`)에서 받는다 — 이 화면에서만 줄이지 않는다.
+    assert not re.search(r"\.ac-page \.ch-head \.h4[^{}]*\{[^}]*font-size", _block())
+    assert ".ac-page .ch-head .h4 { word-break: keep-all; overflow-wrap: anywhere; }" in _block()
     assert "op-card" not in b and "shadow-sm" not in b, "떠 있는 카드가 남았다"
     # 인라인 스타일은 옛 「이미지 자동 번역」 상자(다른 화면과 같은 조각)의 한 줄뿐 — 새로 늘리지 않는다.
     assert b.count("style=") == 1 and 'data-role="imgko-auto-paused" class="small mt-1 d-none" style=' in b

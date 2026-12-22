@@ -3842,7 +3842,6 @@ a.mk-store-st { color: var(--text-strong); text-decoration: underline; text-unde
    주황은 키워드 칸 옆 버튼 하나뿐이다. 나머지 버튼은 외곽선, 줄 안의 행동은 글자 링크다. */
 .sh-page { display: flex; flex-direction: column; gap: var(--space-6); }
 .sh-page .sh-head { margin: 0; }
-.sh-page .ch-head .h4 { font-size: clamp(2rem, 3vw, 3rem); }
 .sh-head-row { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: var(--space-2) var(--space-4); padding-bottom: var(--space-3); }
 .sh-head-links, .sh-deep-links, .sh-row-act { display: flex; flex-wrap: wrap; gap: 0 var(--space-4); }
 .sh-link { color: var(--teal-strong); text-decoration: underline; text-underline-offset: 4px; text-decoration-color: color-mix(in srgb, var(--teal) 40%, transparent); }
@@ -3979,7 +3978,7 @@ a.mk-store-st { color: var(--text-strong); text-decoration: underline; text-unde
    상자 없이 가는 줄(var(--border))로만 나눈다. 집계를 제공하지 않는 계정에는 0원 대신 그 사실과 지금 매출을 볼 수 있는 곳을 적는다. */
 .an-page { display: flex; flex-direction: column; gap: var(--space-6); }
 .an-page .ch-head { margin: 0; }
-.an-page .ch-head .h4 { font-size: clamp(2rem, 3vw, 3rem); }
+.an-page .ch-head .h4 { word-break: keep-all; overflow-wrap: anywhere; }
 .an-sum, .an-sec, .an-empty { min-width: 0; }
 .an-head-row { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: var(--space-2) var(--space-4); padding-bottom: var(--space-3); }
 .an-link { color: var(--teal-strong); text-decoration: underline; text-underline-offset: 4px; text-decoration-color: color-mix(in srgb, var(--teal) 40%, transparent); }
@@ -4053,7 +4052,7 @@ a.mk-store-st { color: var(--text-strong); text-decoration: underline; text-unde
    줄 전체가 그 설정으로 가는 길이다. 로그인하지 않았을 때는 그 사실 한 줄과 할 일 하나. 서비스 정보는 맨 아래 조용한 한 줄. */
 .ac-page { display: flex; flex-direction: column; gap: var(--space-6); max-width: 60rem; }
 .ac-page .ch-head { margin: 0; }
-.ac-page .ch-head .h4 { font-size: clamp(2rem, 3vw, 3rem); }
+.ac-page .ch-head .h4 { word-break: keep-all; overflow-wrap: anywhere; }
 .ac-head-row { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: var(--space-2) var(--space-4); padding-bottom: var(--space-3); }
 .ac-sec, .ac-me, .ac-state, .ac-folds { min-width: 0; }
 .ac-page .ch-head .h4, .ac-state-d, .ac-name, .ac-h2, .ac-k, .ac-v-sub, .ac-go, .ac-note, .ac-fold-t, .ac-fold-d, .ac-adv-list, .ac-doc, .ac-sub-sum, .ac-foot-k { word-break: keep-all; overflow-wrap: anywhere; }

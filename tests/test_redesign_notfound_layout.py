@@ -2,7 +2,7 @@
 
 404: 한지 위 가는 다리 한 줄(인라인 SVG · currentColor) → 큰 세리프 제목 → 주황 「홈으로」 하나 → 조용한 「도움말 보기」.
 로그인한 사람이 바깥 주소에서 길을 잃으면 「콘솔로 돌아가기」가 함께 나온다. /seller/ 아래는 콘솔 틀 안에 같은 덩어리를 그린다.
-상태 코드는 언제나 404다.
+없는 주소의 상태 코드는 언제나 404다. 주소는 있는데 여는 방법이 다른 경우(405)도 같은 화면을 쓰되 번호와 문장을 맞춘다.
 
 상품 수집: 화면 제목이 주문 · 마켓 · 정산과 같은 크기 문법(`.ch-head .h4`)을 그대로 받는다 — 이 화면에서만 줄이지 않는다.
 """
@@ -70,7 +70,8 @@ def test_new_block_keeps_the_css_contract():
 def test_title_is_the_brand_serif_at_page_title_size():
     b = _body()
     assert b.count("<h1") == 1
-    assert re.search(r'<div class="ch-head">\s*<p class="nf-code">404</p>\s*<h1 class="h4 mb-0 fw-bold nf-title" id="nfTitle">찾으시는 페이지가 없어요</h1>', b)
+    assert re.search(r'<div class="ch-head">\s*<p class="nf-code">\{\{ \'405\' if wrong_way else \'404\' \}\}</p>\s*<h1 class="h4 mb-0 fw-bold nf-title" id="nfTitle">', b)
+    assert "'이 주소는 바로 열 수 없어요' if wrong_way else '찾으시는 페이지가 없어요'" in b
     # 크기 · 서체는 주문 · 마켓 · 정산과 같은 한 줄에서 받는다(폰 크기, 콘솔 틀 안의 되찾기 규칙 포함) — 여기서 다시 정하지 않는다.
     css = _css()
     assert ".ch-head .h4 { font-family: var(--font-display); font-weight: 700; font-size: var(--display-size);" in css
@@ -99,7 +100,7 @@ def test_one_orange_action_and_quiet_links():
     b = _body()
     assert b.count("btn-cta") == 1 and b.count("btn ") == 1, "채운 버튼은 「홈으로」 하나"
     assert 'class="btn btn-cta nf-home"><i class="bi bi-house" aria-hidden="true"></i> 홈으로</a>' in b
-    assert '<a href="/seller/guide/business" class="nf-link"><i class="bi bi-question-circle" aria-hidden="true"></i> 도움말 보기</a>' in b
+    assert '''<a href="{{ '/seller/guide/business' if console_open else '/seller/start' }}" class="nf-link"><i class="bi bi-question-circle" aria-hidden="true"></i> 도움말 보기</a>''' in b
     block = _block()
     assert "min-height: 52px" in block and "background: var(--orange); border-color: var(--orange); color: var(--on-accent); box-shadow: none;" in block
     assert ".nf-link { display: inline-flex; align-items: center; gap: var(--space-2); min-height: var(--touch-min); color: var(--teal-strong);" in block
@@ -118,6 +119,7 @@ def test_status_stays_404_and_signed_out_sees_two_ways_out(monkeypatch, path):
     assert 'href="/seller/guide/business"' in panel
     assert ('data-role="nav-tree"' in html) == seller, "콘솔 주소는 콘솔 틀 안에 그린다"
     assert 'class="nf-bridge-svg"' in html
+    assert '<p class="nf-code">404</p>' in panel and "찾으시는 페이지가 없어요</h1>" in panel
     if not seller:
         assert '<a class="nf-bar-act" href="/auth/login">로그인</a>' in html
         assert "navbar-dark" not in html and "셀러 콘솔" not in html
@@ -166,3 +168,76 @@ def test_manual_collect_title_uses_the_shared_page_title_size():
         assert '<div class="ch-head">' in t and '<h1 class="h4 mb-0 fw-bold">' in t
     # 폰에서는 다른 화면과 같이 --h1-size로 내려온다.
     assert ".console-content .ch-head h1.h4 { font-size: var(--h1-size) !important; }" in css
+
+
+# ── 검수 반영(2026-12-23) ─────────────────────────────────────────────
+
+_NAV = {"Sec-Fetch-Mode": "navigate", "Sec-Fetch-Dest": "empty", "Accept": "text/html,application/xhtml+xml,*/*;q=0.8"}
+
+
+def test_navigation_replayed_by_the_console_worker_still_gets_the_page(monkeypatch):
+    """콘솔 서비스 워커는 내비게이션을 fetch(event.request)로 다시 보낸다 — mode는 navigate 그대로, dest만 empty.
+    이걸 부분 요청으로 읽어 콘솔을 한 번 연 사람에게 JSON 원문을 보여 줬다(실측)."""
+    c = _client(monkeypatch, user_id="u-nf", user_email="seller@example.com", user_role="seller")
+    r = c.get("/seller/no-such-page-nf", headers=_NAV)
+    assert r.status_code == 404 and r.mimetype == "text/html"
+    html = r.get_data(as_text=True)
+    assert 'data-role="page-missing"' in html and 'data-role="nav-tree"' in html
+    sw = Path("src/seller_console/static/sw.js").read_text(encoding="utf-8")
+    assert "event.request.mode === 'navigate'" in sw and "fetch(event.request)" in sw
+
+
+@pytest.mark.parametrize("mode", ["cors", "same-origin"])
+def test_partial_requests_still_get_json(monkeypatch, mode):
+    c = _client(monkeypatch)
+    r = c.get("/seller/no-such-page-nf", headers={"Sec-Fetch-Mode": mode, "Sec-Fetch-Dest": "empty"})
+    assert r.status_code == 404 and r.get_json() == {"ok": False, "error": "not_found", "path": "/seller/no-such-page-nf"}
+    r = c.get("/api/no-such-nf", headers=_NAV)
+    assert r.status_code == 404 and r.get_json()["error"] == "not_found", "API 주소는 어떤 머리말이 와도 JSON"
+
+
+def _auth_client(monkeypatch, **sess):
+    """로그인을 요구하는 운영 기본값. 콘솔 모듈은 이 값을 불러올 때 한 번 읽으므로 속성으로도 맞춘다."""
+    monkeypatch.setenv("SELLER_CONSOLE_AUTH", "1")
+    import src.seller_console.views as views
+    monkeypatch.setattr(views, "_AUTH_ENABLED", True)
+    from src.order_webhook import app
+    c = app.test_client()
+    with c.session_transaction() as s:
+        s.update(sess)
+    return c
+
+
+@pytest.mark.parametrize("path", ["/no-such-page-nf", "/seller/no-such-page-nf"])
+def test_signed_out_visitor_is_never_sent_to_a_login_wall(monkeypatch, path):
+    """「도움말 보기」와 /seller/ 아래의 「홈으로」가 로그인 화면으로 튕겼다(실측) — 도움말도 홈도 보여 주지 못했다."""
+    c = _auth_client(monkeypatch)
+    r = c.get(path)
+    assert r.status_code == 404
+    panel = _panel(r.get_data(as_text=True))
+    hrefs = re.findall(r'<a href="([^"]+)"', panel)
+    assert hrefs == ["/", "/seller/start"] and "콘솔로 돌아가기" not in panel
+    for href in hrefs:
+        got = c.get(href)
+        assert got.status_code == 200, f"{href} → {got.status_code} {got.headers.get('Location', '')}"
+
+
+def test_signed_in_seller_keeps_the_console_targets_with_auth_on(monkeypatch):
+    c = _auth_client(monkeypatch, user_id="u-nf", user_email="seller@example.com", user_role="seller")
+    panel = _panel(c.get("/seller/no-such-page-nf").get_data(as_text=True))
+    assert re.findall(r'<a href="([^"]+)"', panel) == ["/seller/dashboard", "/seller/guide/business"]
+    panel = _panel(c.get("/no-such-page-nf").get_data(as_text=True))
+    assert re.findall(r'<a href="([^"]+)"', panel) == ["/", "/seller/guide/business", "/seller/dashboard"]
+    for href in ("/seller/dashboard", "/seller/guide/business"):
+        assert "/auth/login" not in (c.get(href).headers.get("Location") or ""), href
+
+
+def test_wrong_method_page_says_405_not_missing(monkeypatch):
+    """주소는 있는데 여는 방법이 다른 경우 — 「404 · 페이지가 없어요」라고 말하면 거짓이다."""
+    c = _client(monkeypatch, user_id="u-nf", user_email="seller@example.com", user_role="seller")
+    r = c.get("/seller/collect/preview")
+    assert r.status_code == 405
+    panel = _panel(r.get_data(as_text=True))
+    assert '<p class="nf-code">405</p>' in panel and "이 주소는 바로 열 수 없어요</h1>" in panel
+    assert "404" not in panel and "찾으시는 페이지가 없어요" not in panel and "잘못 입력" not in panel
+    assert panel.count("btn-cta") == 1

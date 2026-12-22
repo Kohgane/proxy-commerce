@@ -57,7 +57,8 @@ def test_new_block_keeps_the_css_contract():
 def test_page_title_is_a_serif_h1_in_the_standard_size():
     b = _body()
     assert b.count("<h1") == 1 and '<h1 class="h4 mb-0 fw-bold">' in b
-    assert ".sh-page .ch-head .h4 { font-size: clamp(2rem, 3vw, 3rem); }" in _block()
+    # 제목 크기는 주문 · 마켓 · 정산과 같은 한 줄(`.ch-head .h4`)에서 받는다 — 이 화면에서만 줄이지 않는다.
+    assert not re.search(r"\.sh-page \.ch-head \.h4[^{}]*\{[^}]*font-size", _block())
 
 
 def test_korean_words_do_not_break_in_the_middle():
