@@ -377,6 +377,9 @@ window.kgpUploadJob = async function (body, opts) {
     const path = opts.bulk ? '/seller/collect/bulk-upload' : '/seller/collect/upload';
     r = await fetch(path, {method: 'POST', credentials: 'same-origin',
       headers: {'Content-Type': 'application/json', ...scopeHeaders}, body: JSON.stringify(Object.assign({}, body, {async: true}))});
+    if (opts.bulk && (r.status === 401 || r.status === 403)) {
+      return {ok:false, _status:r.status, bulkAccessDenied:true};
+    }
     d = await r.json();
   } catch (e) {
     return unknown();
@@ -392,6 +395,9 @@ window.kgpUploadJob = async function (body, opts) {
     let j = null;
     try {
       const pr = await fetch(d.poll, {credentials: 'same-origin', headers: scopeHeaders});
+      if (opts.bulk && (pr.status === 401 || pr.status === 403)) {
+        return {...unknown(), bulkAccessDenied:true};
+      }
       j = await pr.json();
     } catch (e) {
       if (++misses >= 20) break;                               // 1분 넘게 못 물으면 그만(결과는 마켓 상태로)
