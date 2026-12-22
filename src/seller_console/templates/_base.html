@@ -418,6 +418,7 @@ if ('serviceWorker' in navigator) {
   var SWAP = 'main.console-content', PAGEJS = '#kgp-page-js';
   var cache = {}, TTL = 30000, inflight = 0, MAXFLIGHT = 2;
   var scrollPos = {};
+  var shown = location.pathname + location.search;   // 지금 본문에 그려진 주소(# 뒤는 뺀다)
 
   // 진행바
   var bar = document.createElement('div');
@@ -511,6 +512,7 @@ if ('serviceWorker' in navigator) {
     if (document.startViewTransition && !RM) { try { document.startViewTransition(_apply); } catch (e) { _apply(); } }
     else { _apply(); }
     if (push) history.pushState({ kgp: 1, url: url }, '', url);
+    shown = location.pathname + location.search;
     window.scrollTo(0, push ? 0 : (scrollPos[url] || 0));
     try { document.dispatchEvent(new CustomEvent('kgp:navigated', { detail: { url: url } })); } catch (e) {}
     done();
@@ -540,7 +542,12 @@ if ('serviceWorker' in navigator) {
     e.preventDefault();
     go(url, true);
   });
-  window.addEventListener('popstate', function () { go(location.href, false); });
+  // 같은 화면 안의 # 이동(「아래에서 확인하기」 같은 링크)도 popstate 를 낸다 — 그때 본문을 다시 받아 끼우면
+  // 스크롤이 맨 위로 돌아가 링크가 죽는다. 주소(경로 + 질의)가 그대로면 브라우저가 하는 대로 둔다.
+  window.addEventListener('popstate', function () {
+    if (location.pathname + location.search === shown) return;
+    go(location.href, false);
+  });
   ['mouseover', 'focusin', 'touchstart'].forEach(function (ev) {
     document.addEventListener(ev, function (e) {
       var a = e.target.closest && e.target.closest('a[href]');

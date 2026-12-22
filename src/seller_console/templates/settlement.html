@@ -8,13 +8,16 @@
 {% set _live = summary.rows | rejectattr("excluded") | list %}
 {% set _need = _live | rejectattr("complete") | list %}
 {% set _done = _live | selectattr("complete") | list %}
+{# 원가만 적으면 풀리는 주문이 있을 때만 원가 적는 길을 안내한다(확인 보류 · 판매가 모름은 원가를 적어도 그대로다). #}
+{% set _st = namespace(nocost=0) %}
+{% for r in _need %}{% if "원가" in r.missing %}{% set _st.nocost = _st.nocost + 1 %}{% endif %}{% endfor %}
 
 {# 금액 칸 넷(판매가 · 도착원가 · 수수료 · 국내배송비) — 두 묶음이 같은 칸을 쓴다. #}
 {% macro money_cells(r) %}
 <td role="cell" class="text-end st-m" data-label="판매가">{% if r.sale_krw is not none %}{{ "{:,}".format(r.sale_krw) }}{% else %}<span class="st-none">미입력</span>{% endif %}</td>
-<td role="cell" class="text-end st-m" data-label="원가">{% if r.landed_cost_krw is not none %}{% if r.goods_krw is not none %}<details class="st-cost"><summary>{{ "{:,}".format(r.landed_cost_krw) }}<span class="visually-hidden">원, 도착원가 내역 펼치기</span></summary><span class="st-cost-list">상품값 {{ "{:,}".format(r.goods_krw) }} · 해외배송비 {{ "{:,}".format(r.ship_krw) }} · 관부가세 {{ "{:,}".format(r.duty_krw) }}</span></details>{% else %}{{ "{:,}".format(r.landed_cost_krw) }}{% endif %}{% else %}<span class="st-none">미입력</span>{% endif %}</td>
-<td role="cell" class="text-end st-m" data-label="수수료">{% if r.fee_krw is not none %}{{ "{:,}".format(r.fee_krw) }}{% else %}<span class="st-none">미입력</span>{% endif %} <small class="st-rate">{% if r.fee_estimated %}추정 {% endif %}{{ r.fee_rate_pct }}%</small></td>
-<td role="cell" class="text-end st-m" data-label="배송">{{ "{:,}".format(r.domestic_krw) }}</td>
+<td role="cell" class="text-end st-m st-m-cost" data-label="원가">{% if r.landed_cost_krw is not none %}{% if r.goods_krw is not none %}<details class="st-cost"><summary>{{ "{:,}".format(r.landed_cost_krw) }}<span class="visually-hidden">원, 도착원가 내역 펼치기</span></summary><span class="st-cost-list"><span class="st-cost-i">상품값 {{ "{:,}".format(r.goods_krw) }}</span> <span class="st-cost-i">해외배송비 {{ "{:,}".format(r.ship_krw) }}</span> <span class="st-cost-i">관부가세 {{ "{:,}".format(r.duty_krw) }}</span></span></details>{% else %}{{ "{:,}".format(r.landed_cost_krw) }}{% endif %}{% else %}<span class="st-none">미입력</span>{% endif %}</td>
+<td role="cell" class="text-end st-m st-m-fee" data-label="수수료">{% if r.fee_krw is not none %}{{ "{:,}".format(r.fee_krw) }}{% else %}<span class="st-none">미입력</span>{% endif %} <small class="st-rate">{% if r.fee_estimated %}추정 {% endif %}{{ r.fee_rate_pct }}%</small></td>
+<td role="cell" class="text-end st-m st-m-dom" data-label="배송">{{ "{:,}".format(r.domestic_krw) }}</td>
 {% endmacro %}
 
 <div class="st-page">
@@ -70,7 +73,7 @@
           <tr role="row">
             <th role="columnheader" scope="col">마켓</th><th role="columnheader" scope="col">주문번호</th>
             <th role="columnheader" scope="col" class="text-end">판매가</th><th role="columnheader" scope="col" class="text-end">도착원가</th>
-            <th role="columnheader" scope="col" class="text-end">수수료</th><th role="columnheader" scope="col" class="text-end">국내배송비</th>
+            <th role="columnheader" scope="col" class="text-end st-th-fee">수수료</th><th role="columnheader" scope="col" class="text-end">국내배송비</th>
             <th role="columnheader" scope="col" class="text-end">순이익</th><th role="columnheader" scope="col" class="text-end">마진율</th>
           </tr>
         </thead>
@@ -79,7 +82,7 @@
           <tr role="row" class="st-sub">
             <th role="columnheader" scope="rowgroup" colspan="8">
               <span class="st-sub-t">확인이 필요한 주문 {{ _need | length }}건</span>
-              <span class="st-sub-d">순이익 합계에서 빠져 있습니다. 주문 관리의 ‘더보기 → 구매 주소와 원가’에 적으면 다음 조회부터 합계에 들어갑니다. <a class="st-link" href="/seller/orders">주문 관리 열기</a></span>
+              <span class="st-sub-d">아래 주문은 순이익 합계에서 빠져 있습니다. 줄마다 적힌 이유를 확인해 주세요.{% if _st.nocost %} 원가가 없는 주문은 주문 관리의 ‘더보기 → 수동 연결 · 원가 입력’에서 원가를 적으면 다음 조회부터 합계에 들어갑니다.{% endif %} <a class="st-link" href="/seller/orders">주문 관리 열기</a></span>
             </th>
           </tr>
           {% for r in _need %}
@@ -91,7 +94,7 @@
             <td role="cell" class="st-fix" colspan="6"><span class="st-why">{{ r.reason }} · 확인될 때까지 합계에서 빼 두었습니다.</span> <a class="st-link" href="{{ _fix }}">주문에서 확인하기<span class="visually-hidden"> (주문 {{ r.order_id }})</span></a></td>
           </tr>
           {% else %}
-          <tr role="row" class="st-row">
+          <tr role="row" class="st-row st-wait">
             <td role="cell" class="st-mk">{{ _mp.get(r.marketplace, r.marketplace or '미입력') }}</td>
             <th role="rowheader" scope="row" class="st-id"><span class="visually-hidden">주문번호 </span>{{ r.order_id }}</th>
             {{ money_cells(r) }}
