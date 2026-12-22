@@ -2369,7 +2369,7 @@ function _syncMarketTile(input) {
   if (tile) tile.classList.toggle('selected', input.checked);
 }
 document.querySelectorAll('.market-upload-check').forEach(input => {
-  input.addEventListener('change', () => { _syncMarketTile(input); _refreshSelectAllLabel(); });
+  input.addEventListener('change', () => { _syncMarketTile(input); _refreshSelectAllLabel(); resetValidation(true); });
   _syncMarketTile(input);
 });
 
@@ -2379,6 +2379,7 @@ function toggleAllMarkets() {
   const allChecked = boxes.length > 0 && boxes.every(b => b.checked);
   boxes.forEach(b => { b.checked = !allChecked; _syncMarketTile(b); });
   _refreshSelectAllLabel();
+  resetValidation(true);
 }
 function _refreshSelectAllLabel() {
   const btn = document.getElementById('btnSelectAllMarkets');
@@ -2435,6 +2436,7 @@ function openUploadModal() {
 }
 
 function goToStep(stepId) {
+  if (stepId === 'stepSelect') resetValidation(false);
   ['stepSelect','stepPrevalidate','stepUploading','stepResult'].forEach(id => {
     document.getElementById(id).classList.add('d-none');
   });
@@ -2449,9 +2451,27 @@ function getSelectedMarkets() {
 // Z9(오너 2026-10-09, 폰 01:21 「사전검증이 25초 안에 끝나지 않았어요」): 이 모달은 #844 때도 **동기 입구**를 쳤다
 //   (비동기는 폰 카드만). 이제 폰 카드와 같은 잡 — 즉시 202 + job_id, 3초마다 묻고 마켓별로 도착하는 대로 그린다
 //   (마켓당 12초 · 전체 60초). 늦게 온 결과(대표 사진 글자 판정 등)도 잡이 그 줄을 갈아 끼우면 다음 폴링에 바뀐다.
+document.getElementById('uploadMarginPct').addEventListener('input', () => resetValidation(true));
+document.getElementById('uploadModal').addEventListener('hide.bs.modal', () => resetValidation(false));
 let _pvPollNo = 0;
+let validationSelection = null;
 let uploadInFlight = false;
+function resetValidation(notify) {
+  if (!validationSelection) return;
+  stopPreviewValidation();
+  _validatedMarkets = [];
+  document.getElementById('btnConfirmUpload').disabled = true;
+  if (notify) {
+    goToStep('stepSelect');
+    pcToast('마켓이나 목표 마진율이 바뀌었어요. 다시 사전검증해 주세요.', 'warning');
+  }
+}
+function selectionMatches() {
+  return validationSelection.margin === _kgpMarginPct() &&
+    validationSelection.markets === JSON.stringify(getSelectedMarkets());
+}
 function stopPreviewValidation() {
+  validationSelection = null;
   ++_pvPollNo;
   clearTimeout(window._kgpPvAutoRerun);
   window._kgpPvAutoRerunStarted = 0;
@@ -2477,6 +2497,8 @@ async function runPrevalidate() {
   btn.disabled = true;
   btn.textContent = '검증 중…';
   const pollNo = ++_pvPollNo;
+  validationSelection = {margin: _kgpMarginPct(), markets: JSON.stringify(markets)};
+  document.getElementById('btnConfirmUpload').disabled = true;
   const done = () => { btn.disabled = false; btn.textContent = '사전검증 →'; };
 
   try {
@@ -2495,6 +2517,7 @@ async function runPrevalidate() {
     let data = null;
     try { data = JSON.parse(_txt); } catch (e) { data = {ok: false, error: _txt}; }
     if (pollNo !== _pvPollNo) return;
+    if (!selectionMatches()) return resetValidation(true);
     if (!resp.ok || !data.ok || !data.job_id) {
       done();
       pcToast(kgpFriendlyError(Object.assign({status: resp.status}, data), '사전검증 시작 실패'), 'error');
@@ -2515,6 +2538,7 @@ async function runPrevalidate() {
         return;
       }
       if (pollNo !== _pvPollNo) return;
+      if (!selectionMatches()) return resetValidation(true);
       if (!d || !d.ok) {
         done();
         pcToast(kgpFriendlyError(d || {}, '사전검증 결과 받기 실패'), 'error');
@@ -2652,7 +2676,7 @@ function renderPrevalidateResults(results, pending, state, queueNote, autoFix, a
   const running = state === 'running';
   _validatedMarkets = results.filter(r => r.ok).map(r => r.market);
   const el = document.getElementById('prevalidateResults');
-  const targetMarginPct = parseInt(document.getElementById('uploadMarginPct').value) || parseInt(document.getElementById('uploadMarginPct').dataset.default) || 25;
+  const targetMarginPct = validationSelection.margin;
 
   let html = `<div class="mb-2 text-muted small" data-role="pv-margin-head">목표 마진율: <strong class="text-teal">${targetMarginPct}%</strong></div>`;
   // 반려 사유 자동 수정(#886): 고친 글자는 아래 Y8 「AI가 고쳤어요」 한 줄에 합쳐 보인다 — 여기선 진행·실패만
@@ -2835,12 +2859,13 @@ function renderPrevalidateResults(results, pending, state, queueNote, autoFix, a
 //   「다시 등록」·「실패 마켓 재시도」·처음 등록 모두 같은 입구. 확인하면 그 한 번만 `confirm_duplicate`.
 async function runUpload() {
   if (uploadInFlight || _validatedMarkets.length === 0) return;
+  if (validationSelection && !selectionMatches()) return resetValidation(true);
   uploadInFlight = true;
   try {
     // 저장·확인창을 기다리는 동안 늦은 검증 결과가 전송 범위를 넓히지 못하게 한다.
     const markets = _validatedMarkets.slice();
+    const targetMarginPct = validationSelection?.margin ?? _kgpMarginPct();
     stopPreviewValidation();
-    const targetMarginPct = parseInt(document.getElementById('uploadMarginPct').value) || parseInt(document.getElementById('uploadMarginPct').dataset.default) || 25;
 
     const progress = document.getElementById('uploadProgressLabel');
     progress.textContent = '등록 전 변경사항 확인 중…';

@@ -273,7 +273,7 @@ def test_explicit_refresh_skips_pg_cache_and_applies_filters_before_limit(monkey
 
 
 def editor_upload_js():
-    validation = PREVIEW[PREVIEW.index("let _pvPollNo"):PREVIEW.index("function _kgpMarginPct")]
+    validation = PREVIEW[PREVIEW.index("let _pvPollNo"):PREVIEW.index("async function runPrevalidate")]
     start = PREVIEW.index("async function runUpload(")
     return validation + PREVIEW[start:PREVIEW.index("let _lastUploadOk", start)]
 
@@ -347,7 +347,7 @@ def test_upload_freezes_markets_during_save_and_scopes_confirmations():
 
 
 def test_late_validation_start_cannot_replace_upload_or_canceled_warning():
-    js = PREVIEW[PREVIEW.index("function _kgpMarginPct"):PREVIEW.index("// F48-c/d")]
+    js = PREVIEW[PREVIEW.index("async function runPrevalidate"):PREVIEW.index("// F48-c/d")]
     result = run_node(editor_upload_js() + js + """
     const steps = [], _ITEM_ID = 'owned', _validatedMarkets = ['shopify'];
     const button = {value: '27'}, document = {getElementById: () => button};
@@ -370,3 +370,56 @@ def test_late_validation_start_cannot_replace_upload_or_canceled_warning():
     })();
     """)
     assert result == [["stepUploading", "stepSelect"], False, False]
+
+
+def test_editor_rejects_changed_margin_or_market_at_each_validation_stage():
+    js = PREVIEW[PREVIEW.index("async function runPrevalidate"):PREVIEW.index("// F48-c/d")]
+    result = run_node(editor_upload_js() + js + """
+    const _ITEM_ID = 'owned', sent = [], steps = [];
+    const fields = {uploadMarginPct:{value:'25'}, btnConfirmUpload:{}, btnPrevalidate:{}, uploadProgressLabel:{}};
+    const document = {getElementById: key => fields[key]};
+    let _validatedMarkets = [], selected = ['coupang:a'], poll;
+    const window = {kgpUploadJob: async data => {
+      sent.push([data.target_margin_pct, data.markets]); return {ok:false};
+    }};
+    function getSelectedMarkets(){ return selected.slice(); }
+    function buildProductData(){ return {}; }
+    function previewDirty(){ return false; }
+    function pcToast(){}
+    function goToStep(step){ steps.push(step); }
+    function renderUploadResults(){}
+    function setTimeout(fn){ poll = fn; }
+    function fetch(url){
+      const body = url === '/poll' ? {ok:true,state:'done',results:[{market:selected[0],ok:true}]}
+                                   : {ok:true,job_id:'test',poll:'/poll'};
+      return Promise.resolve({ok:true,text:async () => JSON.stringify(body)});
+    }
+    function renderPrevalidateResults(results){
+      _validatedMarkets = results.map(r => r.market);
+      fields.btnConfirmUpload.disabled = !_validatedMarkets.length;
+    }
+    function blocked(){
+      return !validationSelection && !_validatedMarkets.length && fields.btnConfirmUpload.disabled &&
+        !fields.btnPrevalidate.disabled && steps.at(-1)==='stepSelect';
+    }
+    (async () => {
+      const start = runPrevalidate();
+      fields.uploadMarginPct.value='35';
+      await start;
+      const early = blocked();
+      await runPrevalidate();
+      selected = ['coupang:b'];
+      await poll();
+      const late = blocked();
+      await runPrevalidate();
+      await poll();
+      fields.uploadMarginPct.value='40';
+      await runUpload();
+      const last = blocked();
+      await runPrevalidate();
+      await poll();
+      await runUpload();
+      console.log(JSON.stringify([early,late,last,sent]));
+    })();
+    """)
+    assert result == [True, True, True, [[40, ["coupang:b"]]]]
