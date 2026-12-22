@@ -89,10 +89,23 @@ def test_resume_is_tab_scoped_and_never_submits():
         assert "작업 상품" in page.inner_text("#bulkResumeRows")
         assert "선택 2개 · 접수 확인 2개" in page.inner_text("#bulkResumeStatus")
         assert page.is_hidden("#bulkResumeGap")
+        page.fill("#bulkResumeSearch", "COUPANG:A")
+        assert page.locator("#bulkResumeRows li:visible").count() == 1
+        page.fill("#bulkResumeSearch", "작업 상품")
+        page.select_option("#bulkResumeFilter", "unknown")
+        assert "조건에 맞는 상품이 없습니다" in page.inner_text("#bulkResumeCount")
+        page.fill("#bulkResumeSearch", "2")
+        assert "2개 중 1개" in page.inner_text("#bulkResumeCount")
+        assert "확인 필요" in page.inner_text("#bulkResumeRows")
+        assert "작업 상품" not in page.inner_text("#bulkResumeRows")
+        assert len(calls) == 1 and len(submissions) == 1
         state = "denied"
         page.click("#bulkResumeRead")
         page.get_by_text("로그인과 상품 조회 권한", exact=False).wait_for()
         assert not page.inner_text("#bulkResumeRows")
+        assert page.is_hidden("#bulkResumeTools")
+        assert page.input_value("#bulkResumeSearch") == ""
+        assert page.input_value("#bulkResumeFilter") == "all"
         state = "done"
         page.click("#bulkResumeRead")
         page.wait_for_selector("#bulkResumeClose")
@@ -120,6 +133,15 @@ def test_resume_is_tab_scoped_and_never_submits():
         page.wait_for_selector("#bulkResumeClose")
         assert "선택 8개 · 접수 확인 5개 · 완료 5" in page.inner_text("#bulkResumeStatus")
         assert "3개는 접수 여부" in page.inner_text("#bulkResumeGap")
+        page.fill("#bulkResumeSearch", "3")
+        page.select_option("#bulkResumeFilter", "done")
+        page.click("#bulkResumeRead")
+        page.wait_for_selector("#bulkResumeClose")
+        assert "5개 중 1개" in page.inner_text("#bulkResumeCount")
+        assert "3개는 접수 여부" in page.inner_text("#bulkResumeGap")
+        page.click("#bulkResumeReset")
+        assert page.locator("#bulkResumeRows li:visible").count() == 5
+        assert page.evaluate("document.activeElement.id") == "bulkResumeSearch"
         page.evaluate("window.pcConfirm = async () => false")
         page.click("#bulkResumeClose")
         assert page.is_visible("#bulkResume") and page.evaluate("sessionStorage.length") == 1
