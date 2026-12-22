@@ -12,7 +12,9 @@ def test_resume_is_tab_scoped_and_never_submits():
     panel = template[template.index('<aside id="bulkResume"'):].split('</aside>')[0] + '</aside>'
     functions = template[template.index("async function openBulkUploadModal("):].split("</script>")[0]
     script = (ROOT / "static/bulk-resume.js").read_text(encoding="utf8")
-    job_id = "a" * 32
+    shared = (ROOT / "static/seller.js").read_text(encoding="utf8")
+    upload = shared[shared.index("window.kgpUploadJob = async function"):].split("\n};", 1)[0] + "\n};"
+    submissions = []
     calls = []
     owner = "seller-a"
     state = "running"
@@ -21,9 +23,22 @@ def test_resume_is_tab_scoped_and_never_submits():
         request = route.request
         if request.url == "https://kgp.test/":
             html = panel.replace("{{ bulk_resume_scope }}", owner)
-            html += "<script>function pcToast(){} function kgpMarketMessage(x){return x;}\n"
+            html += """
+            <input class="bulk-market-chk" checked type="checkbox" value="coupang:a">
+            <input id="bulkMargin" value="35">
+            <button id="bulkRetry"></button><button id="bulkUploadConfirm"></button>
+            <div id="bulkUploadProgress" class="d-none"></div><div id="bulkProgressAction"></div>
+            <div id="bulkProgressBar"></div><div id="bulkProgressText"></div><div id="bulkUploadResult"></div>
+            <script>function pcToast(){} function kgpMarketMessage(x){return x;}
+            function selectedItemIds(){return ['1','2']}
+            function setButtonLoading(){} async function refreshCollectRows(){}
+            """ + upload + "\n"
             html += functions + "\n" + script + "</script>"
             route.fulfill(content_type="text/html; charset=utf-8", body=html)
+            return
+        if request.method == "POST":
+            submissions.append(request.post_data_json)
+            route.abort()
             return
         calls.append((request.method, request.url))
         if state == "denied":
@@ -43,7 +58,11 @@ def test_resume_is_tab_scoped_and_never_submits():
         page.set_default_timeout(4000)
         page.route("**/*", handle)
         page.goto("https://kgp.test/")
-        page.evaluate("id=>{kgpBulkResume.track(id);kgpBulkResume.track(id)}", job_id)
+        page.evaluate("runBulkUpload()")
+        assert len(submissions) == 1
+        job_id = submissions[0]["request_id"]
+        assert len(job_id) == 32
+        page.locator("#bulkUploadResult").get_by_text("결과만 다시 조회", exact=True).wait_for()
         assert page.evaluate("Object.values(sessionStorage)") == ['["' + job_id + '"]']
         owner = "seller-b"
         page.reload()
@@ -69,4 +88,5 @@ def test_resume_is_tab_scoped_and_never_submits():
         page.reload()
         assert page.is_hidden("#bulkResume") and page.evaluate("sessionStorage.length") == 0
         assert calls == [("GET", "https://kgp.test/seller/collect/upload/job/" + job_id)] * 3
+        assert len(submissions) == 1
         browser.close()

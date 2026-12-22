@@ -180,6 +180,66 @@ def test_async_bulk_reports_each_finished_product(env):
     assert all(_uploaded(i) for i in ids)
 
 
+def test_bulk_request_id_reserves_once_before_ack(env, monkeypatch):
+    from threading import Event
+    c, fake = env
+    path = "/seller/collect/bulk-upload"
+    payload = {"item_ids": [_seed("의자")], "markets": ["coupang:woojoo"], "async": True,
+               "target_margin_pct": 35, "request_id": "a" * 32}
+    started, release = Event(), Event()
+    original = V._bulk_upload_run
+    workers = []
+
+    def pause(data, job_id):
+        workers.append(job_id)
+        started.set()
+        assert release.wait(5)
+        return original(data, job_id=job_id)
+
+    monkeypatch.setattr(V, "_bulk_upload_run", pause)
+    poll = "/seller/collect/upload/job/" + payload["request_id"]
+    try:
+        assert c.post(path, json=payload).status_code == 202
+        assert started.wait(3)
+        assert c.get(poll).get_json()["state"] == "running"
+        assert c.post(path, json=payload).get_json()["poll"] == poll
+        for field, value in [("target_margin_pct", 20), ("item_ids", ["other"]), ("markets", ["shopify"])]:
+            assert c.post(path, json={**payload, field: value}).status_code == 409
+        with monkeypatch.context() as mp:
+            mp.setattr(V, "_seller_id", lambda: "other")
+            assert c.get(poll).status_code == 404
+            assert c.post(path, json=payload).status_code == 409
+        assert c.post(path, json={**payload, "async": False}).status_code == 400
+        for invalid in (None, "", "../job", "A" * 32, ["a"]):
+            assert c.post(path, json={**payload, "request_id": invalid}).status_code == 400
+    finally:
+        release.set()
+    for _ in range(100):
+        if c.get(poll).get_json()["state"] == "done":
+            break
+        time.sleep(.05)
+    assert c.post(path, json=payload).get_json()["poll"] == poll
+    assert c.get(poll).get_json()["body"]["succeeded"] == 1
+    assert workers == [payload["request_id"]] and len(fake.calls) == 1
+
+
+def test_bulk_thread_start_failure_leaves_interrupted_receipt(env, monkeypatch):
+    import threading
+    c, fake = env
+    payload = {"item_ids": [_seed("의자")], "markets": ["coupang:woojoo"], "async": True,
+               "request_id": "b" * 32}
+
+    def fail_start(self):
+        raise RuntimeError("cannot start thread")
+
+    with monkeypatch.context() as mp:
+        mp.setattr(threading.Thread, "start", fail_start)
+        assert c.post("/seller/collect/bulk-upload", json=payload).status_code == 503
+    replay = c.post("/seller/collect/bulk-upload", json=payload)
+    assert c.get(replay.get_json()["poll"]).get_json()["state"] == "interrupted"
+    assert not fake.calls
+
+
 def test_too_many_is_refused_out_loud(env):
     c, _ = env
     r = c.post("/seller/collect/bulk-upload", json={"item_ids": [str(i) for i in range(V.BULK_UPLOAD_MAX + 1)], "markets": ["coupang"]})

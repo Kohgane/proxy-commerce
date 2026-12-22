@@ -3399,26 +3399,54 @@ def _resp_parts(resp) -> tuple:
     return (body if isinstance(body, dict) else {"ok": False, "error": "등록 응답을 읽지 못했어요"}), int(code or getattr(r, "status_code", 200))
 
 
-def _upload_start_job(data: dict):
+def _upload_start_job(data: dict, *, request_id=None):
     import contextvars as _cv
     import threading as _th
     import uuid as _uuid
     from src.utils.instance import holder as _holder
-    job_id = _uuid.uuid4().hex
+    if request_id is not None and (not isinstance(request_id, str) or not re.fullmatch(r"[0-9a-f]{32}", request_id)):
+        return jsonify(ok=False, error="등록 작업 번호가 올바르지 않습니다."), 400
+    job_id = request_id or _uuid.uuid4().hex
     now = datetime.now(timezone.utc)
     _bulk_ids = data.get("item_ids") if isinstance(data.get("item_ids"), list) else None
     markets = [str(m) for m in (data.get("markets") or [])]
-    _pv_store().state_set(_UP_JOB_KEY + job_id, {
+    initial = {
         "state": "running", "owner": _seller_id(), "item_id": str(data.get("item_id") or "")[:64],
         "markets": markets[:12] if _bulk_ids is None else markets,
         "started_at": now.isoformat(),
         "started_ts": now.timestamp(), "holder": _holder(),
-        **({"bulk_total": len(_bulk_ids), "bulk_ids": _bulk_ids, "items": []} if _bulk_ids is not None else {})})
+        **({"bulk_total": len(_bulk_ids), "bulk_ids": _bulk_ids, "items": []} if _bulk_ids is not None else {})}
+    receipt = {"ok": True, "job_id": job_id, "poll": f"/seller/collect/upload/job/{job_id}", "poll_sec": 3}
+    if request_id:
+        import hashlib
+        initial["request_hash"] = hashlib.sha256(json.dumps(data, sort_keys=True).encode()).hexdigest()
+        created = False
+
+        def reserve(current):
+            nonlocal created
+            if current:
+                return current
+            created = True
+            return initial
+
+        saved = _pv_store().state_update(_UP_JOB_KEY + job_id, reserve)
+        if not created:
+            if saved.get("owner") != initial["owner"] or saved.get("request_hash") != initial["request_hash"]:
+                return jsonify(ok=False, error="등록 작업 번호가 일치하지 않습니다. 등록 내역을 확인해 주세요."), 409
+            return jsonify(receipt), 202
+    else:
+        _pv_store().state_set(_UP_JOB_KEY + job_id, initial)
     body = {k: v for k, v in data.items() if k != "async"}
     # 요청 컨텍스트(세션 — 셀러·공유 판정)를 그대로 잡 스레드로(사전검증 잡과 같은 방식)
-    _th.Thread(target=_cv.copy_context().run, args=(_upload_job, job_id, body), daemon=True,
-               name=f"upload-job-{job_id[:8]}").start()
-    return jsonify({"ok": True, "job_id": job_id, "poll": f"/seller/collect/upload/job/{job_id}", "poll_sec": 3}), 202
+    try:
+        _th.Thread(target=_cv.copy_context().run, args=(_upload_job, job_id, body), daemon=True,
+                   name=f"upload-job-{job_id[:8]}").start()
+    except RuntimeError:
+        _pv_store().state_update(_UP_JOB_KEY + job_id, lambda cur: {
+            **cur, "state": "interrupted", "error": "등록 작업을 시작하지 못했습니다."
+        } if cur == initial else cur)
+        return jsonify(ok=False, error="등록 작업을 시작하지 못했습니다."), 503
+    return jsonify(receipt), 202
 
 
 def _upload_job(job_id: str, data: dict) -> None:
@@ -8308,7 +8336,11 @@ def collect_bulk_upload():
         return jsonify({"ok": False, "error": "업로드 디스패처 준비 중입니다."}), 503
 
     body = {"item_ids": item_ids, "markets": markets, "target_margin_pct": data.get("target_margin_pct")}
-    return _upload_start_job(body) if data.get("async") else _bulk_upload_run(body)
+    if "request_id" in data and (not data.get("async") or data["request_id"] is None):
+        return jsonify(ok=False, error="작업 번호가 있는 등록은 비동기 요청으로 보내 주세요."), 400
+    if data.get("async"):
+        return _upload_start_job(body, request_id=data.get("request_id"))
+    return _bulk_upload_run(body)
 
 
 @bp.post("/collect/bulk-delete")

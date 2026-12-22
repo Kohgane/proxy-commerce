@@ -1460,14 +1460,16 @@ async function runBulkUpload(retry, originalMargin, earlier = []) {
     for (let i = 0; i < ids.length; i += size) {
       const chunk = ids.slice(i, i + size);
       const targets = retry ? retry.get(chunk[0]) : markets;
-      let data, jobId;
+      let data, jobId, accepted = false;
       try {
+        jobId = window.kgpBulkResume?.prepare();
         data = await window.kgpUploadJob({
-          item_ids: chunk, markets: targets, target_margin_pct: margin
+          item_ids: chunk, markets: targets, target_margin_pct: margin, request_id: jobId
         }, {bulk: true, onAccepted: id => {
           if (typeof id === 'string' && /^[0-9a-f]{32}$/.test(id)) {
+            accepted = true;
+            if (id !== jobId) window.kgpBulkResume?.track(id, jobId);
             jobId = id;
-            window.kgpBulkResume?.track(id);
           }
         }, onTick: job => {
           const progress = done + (job.items || []).length;
@@ -1480,6 +1482,8 @@ async function runBulkUpload(retry, originalMargin, earlier = []) {
       }
       if (jobId && (!data || data.error_code === 'registration_unknown')) {
         pending.push({jobId, chunk, targets, start: results.length});
+      } else if (jobId && !accepted && data?._status >= 400 && data._status < 500) {
+        window.kgpBulkResume?.discard(jobId);
       }
       results.push(...bulkReceiptRows(data, chunk, targets));
       done += chunk.length;
