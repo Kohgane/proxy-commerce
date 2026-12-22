@@ -3636,3 +3636,124 @@ a.mk-store-st { color: var(--text-strong); text-decoration: underline; text-unde
   .mk-page table.table-cards > tbody > tr { background: var(--paper); border: 1px solid var(--border); box-shadow: none; }
 }
 @media (prefers-reduced-motion: reduce) { .mk-sum-v, .mk-page .mk-count-v, .mk-diag-caret { transition: none; } }
+
+/* ===== 상품 수집 화면 — 들어오면 주소 붙여넣는 칸이 먼저(2026-12-23) =====
+   순서: 제목 → 단계 줄 → 주소 칸(주황 버튼 하나) → 결과 → 여러 상품(접힘) → 소싱처 바로가기.
+   앞의 6-f 규칙(칩 · 마켓 타일)은 그대로 두고, 여기서는 새 이름과 화면 안쪽 덮어쓰기만 쓴다. */
+.mc-page .mc-head { margin: 0; }
+.mc-page .ch-head .h4 { font-size: clamp(2rem, 3vw, 3rem); }
+.mc-head-row { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: var(--space-2) var(--space-4); }
+.mc-head-links { display: flex; flex-wrap: wrap; gap: 0 var(--space-4); }
+.mc-link { color: var(--teal-strong); text-decoration: underline; text-underline-offset: 4px; text-decoration-color: color-mix(in srgb, var(--teal) 40%, transparent); }
+.mc-link:hover { color: var(--teal-strong); text-decoration-color: currentColor; }
+.mc-link:focus-visible { outline: 2px solid var(--teal); outline-offset: 2px; border-radius: var(--radius-sm); }
+.mc-head-links .mc-link { display: inline-flex; align-items: center; min-height: var(--touch-min); font-size: var(--small); }
+/* 문장 끝에 홀로 선 링크는 누르는 자리를 44px로 — 위아래 음수 여백으로 줄 간격은 그대로 둔다. 문장 한가운데 링크는 글줄 그대로. */
+.mc-sources .mc-note > div > .mc-link, .mc-preview .op-card-head .mc-link { display: inline-flex; align-items: center; min-height: var(--touch-min); margin-block: calc((1lh - var(--touch-min)) / 2); }
+.mc-head-links .mc-link-quiet { color: var(--text-muted); text-decoration-color: transparent; }
+.mc-lede { max-width: 46rem; margin: var(--space-3) 0 0; font-size: var(--small); color: var(--text-muted); }
+.mc-lede strong { font-weight: var(--w-semi); color: var(--text); }
+.mc-page .mc-hint { font-size: var(--caption); line-height: var(--caption-lh); }
+/* 한글은 낱말 가운데서 끊기지 않게(390px에서 「제/목」으로 갈렸다). 긴 주소는 그래도 넘치지 않는다. */
+.mc-lede, .mc-page .mc-hint, .mc-sources .mc-note, .mc-more-list { word-break: keep-all; overflow-wrap: anywhere; }
+.mc-page .mc-h { margin: 0; font-family: var(--font-ui); font-size: var(--body); font-weight: 700; line-height: 1.4; letter-spacing: 0; color: var(--text-strong); }
+.mc-label { display: block; margin-bottom: var(--space-1); font-size: var(--caption); font-weight: var(--w-semi); letter-spacing: .04em; color: var(--text-muted); }
+
+/* 단계 줄 — 알약이 아니라 가는 줄 하나. 지나온 단계까지 먹색 줄이 이어진다. 누르는 자리가 아니다. */
+.mc-steps { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); max-width: 46rem; margin: 0; padding: 0; list-style: none; border-top: 1px solid var(--border); }
+.mc-steps .console-step { position: relative; display: flex; align-items: baseline; gap: var(--space-2); padding: var(--space-3) var(--space-2) 0 0; border: 0; border-radius: 0; background: transparent; font-size: var(--caption); color: var(--text-muted); white-space: nowrap; }
+.mc-steps .console-step::before { content: ""; position: absolute; inset: -1px 0 auto 0; height: 2px; background: transparent; }
+.mc-steps .console-step.active { border: 0; background: transparent; color: var(--text-strong); }
+.mc-steps .console-step.active::before { background: var(--text-strong); }
+.mc-step-n { font-family: var(--font-display); font-size: var(--body-lg); font-weight: 700; line-height: 1; color: var(--gold-ink); }
+
+/* 주소 칸 — 이 화면의 본론. 상자 없이 밑줄 하나, 주황 버튼은 여기 하나뿐이다. */
+.console-content .mc-page .mc-hero, .console-content .mc-page .mc-bulk, .console-content .mc-page .mc-sources { background: transparent; border: 0; border-radius: 0; box-shadow: none; overflow: visible; }
+.mc-page .mc-hero { max-width: 46rem; margin: var(--space-2) 0 var(--space-5); }
+.mc-hero > .op-card-head { position: absolute; width: 1px; height: 1px; padding: 0; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0; }
+.mc-hero > .op-card-body { padding: 0; overflow: visible; }
+.mc-hero .op-card-body > .form-control { min-height: 6rem; padding: var(--space-2) 0; background: transparent; border: 0; border-bottom: 2px solid var(--text-strong); border-radius: 0; box-shadow: none; font-size: var(--h3-size); line-height: var(--h3-lh); color: var(--text-strong); resize: vertical; }
+.mc-hero .op-card-body > .form-control::placeholder { color: var(--text-muted); }
+.mc-hero .op-card-body > .form-control:focus { border-bottom-color: var(--teal); box-shadow: none; }
+.mc-hero .op-card-body > .form-control:focus-visible { outline: 2px solid var(--teal); outline-offset: 4px; }
+.mc-hero .op-card-body > .form-control[aria-invalid="true"] { border-bottom-color: var(--danger); }
+.mc-hero-help { max-width: 40rem; margin: var(--space-3) 0 0; }
+.mc-hero > .op-card-foot { gap: var(--space-3) var(--space-5); padding: var(--space-5) 0 0; border: 0; background: transparent; }
+.mc-hero .op-card-foot .btn-primary { min-height: 56px; padding-inline: var(--space-6); background: var(--orange); border-color: var(--orange); color: var(--on-accent); box-shadow: none; font-size: var(--body-lg); }
+.mc-hero .op-card-foot .btn-primary:hover, .mc-hero .op-card-foot .btn-primary:focus { background: var(--orange-strong); border-color: var(--orange-strong); color: var(--on-accent); box-shadow: none; transform: none; }
+.mc-hero .op-card-foot .btn-primary:focus-visible { outline: 2px solid var(--teal); outline-offset: 3px; }
+.mc-next { flex: 1 1 16rem; margin: 0; }
+.mc-next strong { margin-right: var(--space-1); font-weight: var(--w-semi); color: var(--text); }
+.mc-loading { display: flex; align-items: center; gap: var(--space-3); max-width: 46rem; font-size: var(--small); color: var(--text-muted); }
+.mc-page > .pc-status { max-width: 46rem; }
+/* 결과·사유로 화면을 옮길 때 위쪽 고정 막대에 제목이 가리지 않게. */
+.mc-preview, .mc-page > .pc-status, .mc-loading { scroll-margin-top: calc(var(--topbar-h) + var(--space-4)); }
+/* 「확장으로 열기」는 외곽선 — 주황은 위 버튼 하나뿐이다(결과 줄마다 주황이 늘지 않게). */
+.mc-page .btn-cta[data-ext-open] { background: transparent; border: 1px solid var(--text-strong); color: var(--text-strong); box-shadow: none; font-weight: var(--w-semi); }
+.mc-page .btn-cta[data-ext-open]:hover, .mc-page .btn-cta[data-ext-open]:focus { background: var(--ink); border-color: var(--ink); color: var(--paper); box-shadow: none; transform: none; }
+.mc-page .btn-cta[data-ext-open]:focus-visible { outline: 2px solid var(--teal); outline-offset: 2px; }
+
+/* 결과 — 누른 자리 바로 아래. 여기는 고치고 고르는 자리라 카드 면을 남긴다.
+   너비는 주소 칸과 같은 46rem 한 줄 — 좁았다 넓었다 하지 않게 일부러 맞췄다. */
+.mc-preview { display: grid; gap: var(--space-5); max-width: 46rem; }
+.mc-preview .pc-badge:empty { display: none; }   /* 가져온 방식을 모르면 빈 알약을 그리지 않는다 */
+.mc-preview:focus-visible { outline: 2px solid var(--teal); outline-offset: 4px; border-radius: var(--radius); }
+.mc-preview .mc-h { font-family: var(--font-display); font-size: var(--h3-size); line-height: var(--h3-lh); }
+.mc-preview .op-card-head { flex-wrap: wrap; }
+.mc-page .mc-markets { grid-template-columns: repeat(auto-fill, minmax(9rem, 1fr)); }
+.mc-thumb { flex: none; width: 5rem; height: 5rem; object-fit: cover; border: 1px solid var(--border); border-radius: var(--radius-sm); }
+.mc-thumb-sm { width: 3.5rem; height: 3.5rem; }
+.mc-ok { color: var(--success); }
+.mc-warn { color: var(--warn); }
+
+/* 여러 상품 — 접어 둔 한 줄. 버튼은 외곽선(주황은 위에 하나). 결과는 접힌 칸 밖에 남는다. */
+.mc-page .mc-bulk { max-width: 46rem; border-top: 1px solid var(--border); }
+.mc-bulk > details > summary { flex-wrap: wrap; align-items: center; gap: var(--space-1) var(--space-3); min-height: var(--touch-min); padding: var(--space-3) 0; border: 0; cursor: pointer; list-style: none; }
+.mc-bulk > details > summary::-webkit-details-marker { display: none; }
+.mc-bulk > details > summary:focus-visible, .mc-more > summary:focus-visible { outline: 2px solid var(--teal); outline-offset: 2px; border-radius: var(--radius-sm); }
+.mc-caret { font-size: var(--caption); color: var(--text-muted); }
+.mc-bulk > details[open] .mc-caret { transform: rotate(90deg); }
+.mc-bulk > details > .op-card-body { padding: var(--space-2) 0 0; overflow: visible; }
+.mc-bulk > details > .op-card-foot { padding: var(--space-4) 0; border: 0; background: transparent; }
+.mc-bulk .op-card-foot .btn-primary { background: transparent; border: 1px solid var(--text-strong); color: var(--text-strong); box-shadow: none; }
+.mc-bulk .op-card-foot .btn-primary:hover, .mc-bulk .op-card-foot .btn-primary:focus { background: var(--ink); border-color: var(--ink); color: var(--paper); box-shadow: none; transform: none; }
+.mc-bulk .op-card-foot .btn-primary:focus-visible { outline: 2px solid var(--teal); outline-offset: 2px; }
+.mc-bulk-result { padding-bottom: var(--space-4); }
+/* 결과 줄 — 긴 상품 주소는 줄 안에서 꺾이고(폰에서 화면이 옆으로 밀렸다), 버튼은 한 줄로 남는다. */
+.mc-bulk-result .list-group-item { flex-wrap: wrap; gap: var(--space-2); min-width: 0; word-break: keep-all; overflow-wrap: anywhere; }
+.mc-bulk-result .list-group-item > span { flex: 1 1 14rem; min-width: 0; }
+.mc-bulk-result .list-group-item > .btn { flex: none; white-space: nowrap; }
+
+/* 소싱처 바로가기 — 칩 한 줄과 확장 안내 한 줄. 상자와 색 면을 걷었다. */
+.mc-page .mc-rule { margin: 0; }
+.mc-sources > .op-card-head { flex-wrap: wrap; gap: var(--space-1) var(--space-3); padding: 0 0 var(--space-3); border: 0; }
+.mc-sources .mc-h { font-size: var(--caption); font-weight: var(--w-semi); letter-spacing: .08em; color: var(--text-muted); }
+.mc-sources > .op-card-body { padding: 0; overflow: visible; }
+.mc-sources .mc-chips { gap: var(--space-2); }
+.mc-page .mc-chip:focus-visible { outline: 2px solid var(--teal); outline-offset: 2px; }
+.mc-page .dropdown-item { min-height: var(--touch-min); }
+.mc-sources .mc-note { gap: var(--space-2); padding: 0; border-left: 0; border-radius: 0; background: transparent; font-size: var(--small); color: var(--text); }
+.mc-sources .mc-note-mark { width: 1.25rem; height: 1.25rem; margin-top: 2px; }
+.mc-more > summary { display: inline-block; min-height: var(--touch-min); padding-block: var(--space-3); color: var(--text-muted); cursor: pointer; list-style: none; text-decoration: underline; text-underline-offset: 4px; text-decoration-color: var(--border); }
+.mc-more > summary::-webkit-details-marker { display: none; }
+.mc-more > summary:hover { color: var(--text-strong); text-decoration-color: currentColor; }
+.mc-more-list { max-width: 40rem; margin: 0 0 var(--space-2); padding-left: var(--space-5); color: var(--text-muted); }
+.mc-more-list li + li { margin-top: var(--space-1); }
+
+@media (max-width: 767.98px) {
+  .mc-steps .console-step { flex-direction: column; align-items: flex-start; gap: var(--space-1); padding-right: var(--space-1); letter-spacing: 0; }
+  .mc-page div.op-card-head { flex-direction: column; align-items: flex-start; gap: var(--space-1); }
+  .mc-page .mc-h { white-space: nowrap; }
+  .mc-hero .op-card-body > .form-control { min-height: 7.5rem; }
+  .mc-page .op-card-foot { flex-direction: column; align-items: stretch; }
+  .mc-page .op-card-foot .btn { width: 100%; min-height: 48px; }
+  .mc-hero .op-card-foot .btn-primary { min-height: 56px; }
+  .mc-next { flex: 0 0 auto; }
+  .mc-bulk > details > summary .mc-hint { flex: 1 1 100%; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .mc-hero .op-card-body > .form-control { transition: border-color var(--dur) var(--ease); }
+  .mc-link { transition: color var(--dur) var(--ease), text-decoration-color var(--dur) var(--ease); }
+  .mc-steps .console-step, .mc-steps .console-step::before { transition: color var(--dur) var(--ease), background-color var(--dur) var(--ease); }
+  .mc-caret { transition: transform var(--dur) var(--ease); }
+}
