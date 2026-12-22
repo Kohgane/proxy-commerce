@@ -11,6 +11,17 @@
     <a href="/seller/manual-collect" class="btn ch-add"><i class="bi bi-plus-lg" aria-hidden="true"></i>상품 수집</a>
   </header>
 
+  <aside id="bulkResume" aria-label="이전 일괄 등록" hidden data-scope="{{ bulk_resume_scope }}" class="border rounded-3 p-3 mb-3 bg-body">
+    <div class="d-flex flex-wrap align-items-center gap-2">
+      <strong>이전 일괄 등록</strong>
+      <button type="button" class="btn btn-sm btn-primary ms-auto" id="bulkResumeRead">결과만 다시 조회</button>
+    </div>
+    <div class="small text-muted mt-2">서버가 접수한 작업만 조회합니다. 등록 요청은 다시 보내지 않습니다.</div>
+    <div id="bulkResumeStatus" class="small mt-2 fw-semibold" role="status"></div>
+    <ul id="bulkResumeRows" class="list-group small mt-2"></ul>
+    <button type="button" class="btn btn-sm btn-ghost mt-2" id="bulkResumeClose" hidden>확인 완료 · 목록 닫기</button>
+  </aside>
+
   <!-- v72b STEP4: 고가수집기 확장 신선도 배너 — content_script가 각인한 설치 버전(data-kgp-ext)을
        최신 버전과 대조. 구버전이면 재로딩 안내(수집 품질 이슈의 최다 원인). 정직: 감지 실패는 '미감지'로 표기. -->
   <div id="extFreshBanner" class="pc-status small mb-3 d-none align-items-center gap-2"
@@ -1345,6 +1356,7 @@ function toggleAllBulkMarkets() {
   if (btn) btn.textContent = allChecked ? '전체 선택' : '전체 해제';
 }
 async function openBulkUploadModal() {
+  if (window.kgpBulkResume?.blocked()) return;
   if (bulkLookupPending || !document.getElementById('bulkUploadProgress').classList.contains('d-none')) {
     bootstrap.Modal.getOrCreateInstance(document.getElementById('bulkUploadModal')).show();
     return;
@@ -1418,6 +1430,7 @@ function bulkReceiptRows(data, chunk, targets) {
 }
 
 async function runBulkUpload(retry, originalMargin, earlier = []) {
+  if (window.kgpBulkResume?.blocked()) return;
   const prog = document.getElementById('bulkUploadProgress');
   if (bulkLookupPending || !prog.classList.contains('d-none')) return;
   const ids = retry ? Array.from(retry.keys()) : [...new Set(selectedItemIds())];
@@ -1452,7 +1465,10 @@ async function runBulkUpload(retry, originalMargin, earlier = []) {
         data = await window.kgpUploadJob({
           item_ids: chunk, markets: targets, target_margin_pct: margin
         }, {bulk: true, onAccepted: id => {
-          if (typeof id === 'string' && /^[0-9a-f]{32}$/.test(id)) jobId = id;
+          if (typeof id === 'string' && /^[0-9a-f]{32}$/.test(id)) {
+            jobId = id;
+            window.kgpBulkResume?.track(id);
+          }
         }, onTick: job => {
           const progress = done + (job.items || []).length;
           bar.style.width = Math.round(progress / ids.length * 100) + '%';
@@ -1569,6 +1585,7 @@ async function runBulkUpload(retry, originalMargin, earlier = []) {
     }
     box.classList.remove('d-none');
     box.scrollIntoView({block: 'nearest'});
+    if (!pending.length) window.kgpBulkResume?.clear();
     pcToast(summary.textContent, !pending.length && counts.done === ids.length ? 'success' : 'warning');
     try {
       await refreshCollectRows(ids);
@@ -1632,6 +1649,7 @@ async function runBulkUpload(retry, originalMargin, earlier = []) {
   }
 }
 </script>
+<script src="/seller/static/bulk-resume.js?v={{ build_sha }}"></script>
 <script src="/seller/static/kgp-fastscroll.js"></script>
 <script>
   (function () {

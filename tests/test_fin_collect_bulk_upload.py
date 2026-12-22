@@ -168,7 +168,10 @@ def test_async_bulk_reports_each_finished_product(env):
     r = c.post("/seller/collect/bulk-upload", json={"item_ids": ids, "markets": ["coupang:woojoo"], "async": True})
     assert r.status_code == 202
     for _ in range(200):
-        j = c.get(r.get_json()["poll"]).get_json()
+        lookup = c.get(r.get_json()["poll"])
+        assert lookup.cache_control.no_store
+        j = lookup.get_json()
+        assert j["item_ids"] == ids and j["markets"] == ["coupang:woojoo"]
         if j["state"] == "done":
             break
         time.sleep(0.05)
