@@ -3437,3 +3437,47 @@ a.hb-tile:hover { border-color: var(--teal); }
     grid-template-areas: "check image title title" "flags flags flags time";
   }
 }
+
+/* 2026-12-22 — 로그인·가입: 랜딩과 같은 금박 다리 표지 + 오른쪽 입력. 폰에서는 위쪽 띠. */
+.auth-cover { position: relative; isolation: isolate; overflow: hidden; background: var(--ink); color: var(--paper); }
+.auth-cover p { margin: 0; font: 900 clamp(2.4rem, 5.6vw, 6rem)/1.08 var(--font-display); letter-spacing: -.06em; word-break: keep-all; }
+.auth-cover .bridge-print { width: 100%; mask-image: none; }
+.auth-page.has-cover { padding: 0; background: var(--auth-panel); }
+.auth-page.has-cover .auth-card { width: 100%; max-width: 30rem; padding: 1.5rem 1rem 2.5rem; }
+.auth-page.has-cover .auth-panel { background: transparent; box-shadow: none; }
+.auth-page.has-cover .auth-panel .card-body { padding: 0 !important; }
+.auth-panel .btn-primary { min-height: 3rem; background: var(--orange); border-color: var(--orange); color: var(--ink); font-weight: 800; box-shadow: none; }
+.auth-panel .btn-primary:hover { background: var(--gold-soft); border-color: var(--gold-soft); color: var(--ink); }
+.auth-page.has-cover .auth-panel :is(.form-control, .btn:not(.btn-sm, .btn-link)) { min-height: 3rem; }
+.auth-page.has-cover .auth-panel .btn:not(.btn-sm, .btn-link) { display: inline-flex; align-items: center; justify-content: center; }
+.auth-panel .btn-outline-danger, .auth-panel .btn-outline-danger:hover { background: var(--paper); border-color: var(--paper); color: var(--ink); }
+.auth-panel .btn-dark { background: var(--ink); border-color: var(--auth-line); color: var(--auth-text); }
+.auth-page.has-cover .auth-foot :is(a, button) { display: inline-flex; align-items: center; min-height: 2.75rem; }
+@media (max-width: 61.99em) {
+  .auth-cover { min-height: 13.5rem; padding: 1.25rem 1rem; }
+  .auth-cover p { font-size: 1.9rem; }
+  .auth-cover .bridge-print { min-width: 22rem; }
+}
+@media (min-width: 62em) {
+  .auth-page.has-cover { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(26rem, 1fr); }
+  .auth-cover { position: sticky; top: 0; height: 100vh; height: 100dvh; padding: clamp(2.5rem, 5vw, 5rem); }
+  .auth-page.has-cover .auth-card { margin: auto; padding: 3rem 2.5rem; }
+}
+
+/* 2026-12-22 — 레인 고르기도 같은 다리 표지로 연다. */
+.lane-gate-head { position: relative; isolation: isolate; overflow: hidden; background: var(--ink); color: var(--paper); border-radius: var(--radius-lg);
+  padding: clamp(1.75rem, 4.5vw, 4rem); min-height: clamp(20rem, 38vw, 31rem); }
+.lane-gate-head .lane-gate-title { color: var(--paper); font-weight: 900; font-size: clamp(3rem, 8vw, 7.5rem); letter-spacing: -.065em; }
+.lane-gate-head .lane-gate-eyebrow { color: var(--gold-soft); letter-spacing: 0; text-transform: none; font-weight: 700; }
+.lane-gate-head .lane-gate-sub { color: var(--cream-on-dark); max-width: 22em; }
+.lane-gate-head .lane-gate-bridge { display: contents; }
+.lane-gate-head .bridge-print { width: 74%; }
+.lane-gate { padding-top: var(--space-5); }
+.lane-gate .lane-grid { border-top: 0; }
+:is(main ~ footer.container, header.op-actions) a:not(.btn) { display: inline-flex; align-items: center; min-height: 2.75rem; }
+/* 콘솔 밖 화면(레인·안내·오류)의 바닥이 차가운 회색으로 갈라지던 것 — 끝까지 종이색. */
+body.bg-light { background: var(--paper) !important; }
+@media (max-width: 48em) {
+  .lane-gate-head { min-height: 27rem; }
+  .lane-gate-head .bridge-print { width: 100%; min-width: 27rem; }
+}

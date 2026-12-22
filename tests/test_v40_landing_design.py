@@ -1,7 +1,7 @@
-"""tests/test_v40_landing_design.py — v40 디자인: 다크 히어로 + 다리(현수교) 라인아트 시그니처.
+"""tests/test_v40_landing_design.py — 먹색 첫 화면 + 다리 시그니처.
 
-기준 디자인목업_v40.html: 다크 히어로("건너세요. 수집에서 판매까지."), 다리 라인아트(히어로+섹션 디바이더 반복),
-한지/먹 교차, 금 CTA 밴드. 토큰 단일소스(하드코딩 hex 0)·시그니처(다리/게이트/키스톤) 살림.
+2026-12-22 개편(오너 「뿌리는 놔두고 디자인을 확 바꿔라」): 카피·다리·한지/먹 교차·금 밴드는 v40 그대로,
+얇은 선 그림은 금박 판화(bridge_print)로 바꾸고 첫 화면에 실제 제품 화면을 둔다. 토큰 단일소스(하드코딩 hex 0)·시그니처(다리/게이트/키스톤) 살림.
 """
 from __future__ import annotations
 
@@ -25,39 +25,37 @@ def client():
 def test_dark_hero_copy(client):
     html = client.get("/").get_data(as_text=True)
     assert "건너세요" in html and "수집" in html and "판매" in html
-    # 다크 히어로 그라데이션(먹 토큰)
-    assert "radial-gradient(120% 90% at 50% 0%, var(--ink-2)" in TPL
+    hero = TPL.split(".hero {", 1)[1].split("}", 1)[0]
+    assert "background: var(--ink)" in hero
 
 
-def test_bridge_lineart_signature_repeated():
-    # 다리 라인아트가 매크로로 정의되고 히어로·디바이더에 반복(시그니처)
-    assert "macro bridge_art()" in TPL
-    assert TPL.count("bridge_art()") >= 2          # 정의 + 히어로 + 디바이더(최소 2회 호출)
-    assert 'class="bridge-art"' in TPL and 'class="divider"' in TPL
-    # 게이트 아치 원 + 주황 키스톤 점 + 청록 강(다리 구조)
-    assert 'circle cx="600" cy="118" r="58"' in TPL          # 게이트 아치
-    assert 'circle cx="600" cy="60" r="9" fill="var(--orange)"' in TPL  # 키스톤(주황 점)
-    assert 'stroke="var(--teal)"' in TPL                     # 청록 강
+def test_bridge_signature_repeated(client):
+    html = client.get("/").get_data(as_text=True)
+    assert html.count('class="bridge-print"') == 2                # 첫 화면 + 마지막 금색 바탕
+    assert 'class="steps5-wrap' in html and 'class="cable"' in html  # 다섯 걸음 = 다리 상판
 
 
-def test_impeccable_polish_signature_and_a11y():
-    # 5단계 '다리를 건너는 흐름'(skill 시그니처): 데크 커넥터 + 주황 키스톤
-    assert "steps5-wrap" in TPL and 'class="keystone"' in TPL
-    assert ".steps5-wrap::before" in TPL
-    # 피처 배지 = 금 링(제네릭 사각 탈피)
-    assert "border-radius: 50%" in TPL.split(".fcard .badge", 1)[1][:200]
-    # 요금 섹션 = 카드(얇은 default 탈피) + 키스톤 포인트
-    assert "price-card" in TPL and ".price-card::before" in TPL
-    # 접근성(Chanel): 키보드 포커스 링(:focus-visible)
+def test_first_screen_has_one_orange_action_and_real_product(client):
+    html = client.get("/").get_data(as_text=True)
+    assert html.count('class="btn-go"') == 1                       # 첫 화면 주황 버튼은 하나
+    cta = TPL.split(".btn-go {", 1)[1].split("}", 1)[0]
+    assert "background: var(--orange)" in cta and "color: var(--ink)" in cta
+    assert "var(--orange)" not in TPL.split(".lpnav .nav-cta {", 1)[1].split("}", 1)[0]
+    assert html.index('class="hero"') < html.index('data-role="l1-shots"') < html.index('data-role="l1-summary"')
+    assert "상품은 예시" in html                                     # 예시 자료임을 밝힌다
+
+
+def test_motion_and_focus_are_guarded():
     assert ":focus-visible" in TPL and "outline:" in TPL
-    # 폰트는 우리 토큰 고정(impeccable이 Inter 밀어도 우리 정체성 유지)
-    assert "/static/vendor/noto-serif-kr/" in TPL and "var(--font-display)" in TPL   # 세리프 로드(순찰 95 self-host) + 토큰 적용
+    motion = TPL.index("prefers-reduced-motion: no-preference")
+    assert TPL.index("@keyframes lp-sun") > motion and TPL.index("stroke-dashoffset: 1") > motion
+    assert "/static/vendor/noto-serif-kr/" in TPL and "var(--font-display)" in TPL
 
 
-def test_gold_cta_band_and_dark_sections():
-    assert "class=\"band reveal\"" in TPL
-    assert "linear-gradient(135deg, var(--gold-bright)" in TPL   # 금 CTA 밴드
-    assert "block dark" in TPL                                   # 다크 5단계 섹션
+def test_gold_band_and_dark_section():
+    band = TPL.split(".band {", 1)[1].split("}", 1)[0]
+    assert "background: var(--gold-soft)" in band and "color: var(--ink)" in band
+    assert "block dark" in TPL
 
 
 def test_tokens_single_source_no_hardcoded_hex():

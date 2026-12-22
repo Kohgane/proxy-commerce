@@ -8,7 +8,8 @@
 {% set providers = [('kakao', kakao_status, '카카오'), ('google', google_status, 'Google'), ('naver', naver_status, '네이버'), ('apple', apple_status, 'Apple')] %}
 {% set any_social = kakao_status.is_configured or google_status.is_configured or naver_status.is_configured or apple_status.is_configured %}
 {% set next_qs = '?next=' ~ (next_url|urlencode) %}
-<body class="auth-page">
+<body class="auth-page has-cover">
+{{ am.cover('이어서', '건너세요.') }}
 <div class="auth-card">
   <div class="card auth-panel border-0">
     <div class="card-body p-4">
@@ -82,7 +83,7 @@
       </form>
 
       <a href="/auth/magic-link{% if next_url %}?next={{ next_url|urlencode }}{% endif %}"
-         class="btn btn-outline-secondary w-100 mt-2"><i class="bi bi-envelope me-1" aria-hidden="true"></i>이메일 로그인</a>
+         class="btn btn-outline-secondary w-100 mt-2"><i class="bi bi-envelope me-1" aria-hidden="true"></i>메일로 로그인 링크 받기</a>
 
       <script>
         (function () {

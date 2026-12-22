@@ -16,19 +16,13 @@
 </header>
 
 <section class="lane-gate" data-role="lane-gate">
-  <header class="lane-gate-head pc-enter">
+  <header class="lane-gate-head">
+    <div class="lane-gate-bridge">{% include "partials/bridge_print.html" %}</div>
     <p class="lane-gate-eyebrow">레인 고르기 · Lanes</p>
     <h1 class="lane-gate-title">어느 다리를<br>건널까요.</h1>
     <p class="lane-gate-sub">운영할 방식을 선택하세요 — 언제든 설정에서 바꿀 수 있어요.</p>
   </header>
 
-  <svg class="lane-gate-bridge" viewBox="0 0 1200 120" preserveAspectRatio="none" aria-hidden="true" focusable="false">
-    <path d="M0 110 C 300 110, 420 18, 600 18 S 900 110, 1200 110" fill="none" stroke="currentColor" stroke-width="1.5"/>
-    <path d="M0 112 H1200" fill="none" stroke="currentColor" stroke-width="1" opacity=".45"/>
-    <g stroke="currentColor" stroke-width="1" opacity=".35">
-      <path d="M300 112 V72"/><path d="M450 112 V34"/><path d="M600 112 V18"/><path d="M750 112 V34"/><path d="M900 112 V72"/>
-    </g>
-  </svg>
 
   <ol class="lane-grid" data-role="lane-list">
     {% for key in ('import', 'export', 'rail') %}{% set l = lanes[key] %}{% set sug = (l.id == suggested) %}

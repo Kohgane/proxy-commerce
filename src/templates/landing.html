@@ -1,5 +1,5 @@
-{# 랜딩 — v40 디자인 시스템: 다크 히어로 + 다리(현수교) 라인아트 시그니처 + 한지/먹 교차.
-   기준 = 디자인목업_v40.html(1:1 대조). 이모지 0(데코 bi-*/세리프 글리프) · 토큰 단일소스(app.css) · 하드코딩 hex/px 금지
+{# 랜딩 — 2026-12-22 개편: 먹색 첫 화면을 가득 채우는 금박 다리(bridge_print) + 초대형 세리프 + 실제 화면. 한지/먹 교차는 v40 그대로.
+   이모지 0(데코 bi-*/세리프 글리프) · 토큰 단일소스(app.css) · 하드코딩 hex/px 금지
    · 실데이터(가짜 후기/수치 0) · reduced-motion 존중. i18n(EN/KO)·지역배너·법적 링크·For Beginners 보존. #}
 {% extends "_base_app.html" %}
 
@@ -7,169 +7,137 @@
 {% block head %}
 <link rel="privacy-policy" href="/privacy">
 <!-- v52 STEP1(전송 최적화): 랜딩 세리프 실사 = 900(hero h1·KPI·scard·sec-head) + 500(plain .serif 상속).
-     700은 세리프 아님(UI=Pretendard) → 제거. 패밀리·디자인 불변, display=swap 유지. -->
+     700은 세리프 아님(UI=Pretendard) → 제거. display=swap 유지. -->
 <link href="/static/vendor/noto-serif-kr/noto-serif-kr.css" rel="stylesheet">
 <style>
   body.bg-light { background: var(--paper) !important; color: var(--ink); margin: 0; line-height: 1.62; }
-  .lp { --maxw: 1180px; }
-  .lp .wrap { max-width: var(--maxw); margin: 0 auto; padding: 0 28px; }
+  .lp { --gut: clamp(1.25rem, 5vw, 5rem); --rule: color-mix(in srgb, var(--ink) 16%, transparent); overflow-x: clip; }
+  .lp .wrap { max-width: 82rem; margin: 0 auto; padding: 0 var(--gut); }
   .lp .serif { font-family: var(--font-display); }
+  .lp :is(h1, h2, h3, h4, p) { word-break: keep-all; overflow-wrap: break-word; }
+  .lpregion { background: var(--ink); color: var(--cream); font-size: .85rem; padding: .4rem 1rem; display: flex; align-items: center; justify-content: center; gap: .3rem .8rem; flex-wrap: wrap; }
+  .lpregion a { display: inline-flex; align-items: center; min-height: 2.75rem; padding: 0 .8rem; color: var(--cream); font-weight: 700; }
+  .lpregion a.is-main { color: var(--gold-bright); }
 
-  /* NAV — 다크 글래스 */
-  .lpnav { position: sticky; top: 0; z-index: 50; background: color-mix(in srgb, var(--ink) 72%, transparent);
-    backdrop-filter: saturate(160%) blur(18px); border-bottom: 1px solid color-mix(in srgb, var(--gold-bright) 18%, transparent); }
-  .lpnav .inner { display: flex; align-items: center; justify-content: space-between; height: 62px; max-width: var(--maxw); margin: 0 auto; padding: 0 28px; }
-  .lpnav .brand { display: flex; align-items: center; gap: 11px; font-weight: 800; font-size: 19px; letter-spacing: -.02em; color: var(--cream-on-dark); text-decoration: none; }
-  .lpnav .brand img { width: 34px; height: 34px; border-radius: 9px; }
-  .lpnav .nav-links { display: flex; gap: 30px; font-size: .9rem; }
-  .lpnav .nav-links a { text-decoration: none; color: color-mix(in srgb, var(--cream-on-dark) 78%, transparent); font-weight: 500; transition: color var(--dur) var(--ease); }
-  .lpnav .nav-links a:hover { color: var(--gold-bright); }
-  .lpnav .nav-cta { background: var(--orange); color: var(--on-accent); border: none; padding: 9px 18px; border-radius: var(--radius-pill);
-    font-weight: 700; font-size: .875rem; text-decoration: none; box-shadow: 0 6px 18px color-mix(in srgb, var(--orange) 36%, transparent); }
+  /* NAV — 먹 한 줄. 첫 화면의 주황은 하나뿐이라 여기 버튼은 테두리만. */
+  .lpnav { position: sticky; top: 0; z-index: 50; background: color-mix(in srgb, var(--ink) 94%, transparent);
+    backdrop-filter: saturate(160%) blur(18px); }
+  .lpnav .inner { display: flex; align-items: center; gap: clamp(1rem, 3vw, 2.5rem); min-height: 4.25rem; max-width: 82rem; margin: 0 auto; padding: 0 var(--gut); }
+  .lpnav a { text-decoration: none; color: var(--cream-on-dark); }
+  .lpnav .brand { display: flex; align-items: center; gap: .65rem; min-height: 2.75rem; font-weight: 800; font-size: 1.15rem; letter-spacing: -.03em; margin-right: auto; }
+  .lpnav .brand img { width: 2rem; height: 2rem; border-radius: .5rem; }
+  .lpnav .nav-links { display: flex; gap: clamp(1rem, 2.4vw, 2rem); }
+  .lpnav .nav-links a, .lpnav .nav-login { display: inline-flex; white-space: nowrap; align-items: center; min-height: 2.75rem; font-size: .95rem; font-weight: 500; transition: color var(--dur) var(--ease); }
+  .lpnav .nav-links a:hover, .lpnav .nav-login:hover { color: var(--gold-bright); }
+  .lpnav .nav-cta { display: inline-flex; align-items: center; min-height: 2.75rem; padding: 0 1.15rem; border: thin solid var(--gold-bright); border-radius: var(--radius-pill);
+    font-weight: 700; font-size: .95rem; white-space: nowrap; transition: background-color var(--dur) var(--ease), color var(--dur) var(--ease); }
+  .lpnav .nav-cta:hover { background: var(--gold-bright); color: var(--ink); }
 
-  /* HERO — 다크 + 다리 시그니처 */
-  .hero { background: radial-gradient(120% 90% at 50% 0%, var(--ink-2) 0%, var(--ink) 60%); color: var(--cream-on-dark);
-    padding: 96px 0 0; text-align: center; position: relative; overflow: hidden; }
-  .hero .wrap { position: relative; }
-  .eyebrow { display: inline-flex; align-items: center; gap: 8px; font-size: .8rem; font-weight: 700; color: var(--gold-bright);
-    border: 1px solid color-mix(in srgb, var(--gold-bright) 30%, transparent); background: color-mix(in srgb, var(--gold-bright) 6%, transparent); padding: 7px 16px; border-radius: var(--radius-pill); }
-  .eyebrow .dot { width: 7px; height: 7px; border-radius: 50%; background: var(--orange); }
-  .hero h1 { font-size: clamp(42px, 6.6vw, 82px); line-height: 1.02; letter-spacing: -.04em; margin: 26px 0 0; font-weight: 900; color: #fff; }
-  /* 감독 11-23: 390px에서 「판매까/지.」로 끊겼다 — 한국어는 어절 단위로만 줄바꿈(keep-all), 아주 긴 한 단어만 예외로 접는다. */
+  /* HERO — 화면을 가득 채우는 금박 다리. 글은 하늘에, 제품은 물 위에. */
+  .hero { position: relative; isolation: isolate; overflow: hidden; background: var(--ink); color: var(--cream-on-dark);
+    min-height: min(calc(100svh - 11rem), 58rem); padding: clamp(2rem, 6vh, 4.5rem) 0 clamp(9rem, 20vh, 13rem); }
+  .hero .bridge-print { width: 76%; min-width: 46rem; mask-image: linear-gradient(to right, transparent, currentColor 30%); }
+  .hero h1 { margin: 0; font-weight: 900; color: var(--paper); font-size: clamp(2rem, 5.2vw, 5.25rem); line-height: 1.08; letter-spacing: -.05em; }
   .hero h1, .hero .sub { word-break: keep-all; overflow-wrap: break-word; }
-  .hero h1 .g { color: var(--gold-bright); }
-  .hero h1 .t { color: var(--teal-bright); }
-  .hero .sub { font-size: clamp(17px, 2vw, 21px); color: color-mix(in srgb, var(--cream-on-dark) 80%, transparent); max-width: 600px; margin: 22px auto 0; }
-  .hero-cta { display: flex; gap: 13px; justify-content: center; margin-top: 36px; flex-wrap: wrap; }
-  .btn-gold { background: var(--gold-bright); color: var(--ink); border: none; padding: 15px 30px; border-radius: var(--radius-pill);
-    font-weight: 800; font-size: 1rem; text-decoration: none; box-shadow: 0 10px 28px color-mix(in srgb, var(--gold-bright) 28%, transparent); transition: transform var(--dur) var(--ease); }
-  .btn-gold:hover { transform: var(--lift); color: var(--ink); }
-  .btn-line { background: transparent; color: var(--cream-on-dark); border: 1px solid color-mix(in srgb, var(--cream-on-dark) 35%, transparent);
-    padding: 15px 30px; border-radius: var(--radius-pill); font-weight: 700; font-size: 1rem; text-decoration: none; transition: transform var(--dur) var(--ease); }
-  .btn-line:hover { transform: var(--lift); color: var(--cream-on-dark); }
-  .trust { margin-top: 26px; font-size: .8rem; color: color-mix(in srgb, var(--cream-on-dark) 50%, transparent); }
-  .trust a { color: var(--gold-bright); }
-  .bridge-art { margin: 46px auto 0; max-width: 1000px; padding: 0 20px; }
-  .hero-fade { height: 60px; background: linear-gradient(var(--ink), var(--paper)); }
+  .hero h1 .big { display: block; font-size: clamp(8rem, 15.5vw, 16rem); line-height: 1; letter-spacing: -.075em; margin: 0 0 .09em -.045em; }
+  .hero h1 .g { color: var(--gold-soft); }
+  .hero .sub { font-size: clamp(1.05rem, 1.5vw, 1.35rem); line-height: 1.6; color: var(--cream-on-dark); max-width: 25em; margin: 1.25rem 0 0; }
+  .hero-cta { display: flex; align-items: center; gap: .6rem 1.75rem; margin-top: 2rem; flex-wrap: wrap; }
+  .btn-go { display: inline-flex; align-items: center; justify-content: center; min-height: 3.5rem; padding: 0 2rem; background: var(--orange); color: var(--ink);
+    border-radius: var(--radius-pill); font-weight: 800; font-size: 1.1rem; text-decoration: none; transition: background-color var(--dur) var(--ease); }
+  .btn-go:hover { background: var(--gold-soft); color: var(--ink); }
+  .btn-text { display: inline-flex; align-items: center; min-height: 2.75rem; font-weight: 700; color: inherit; text-underline-offset: .35em; text-decoration-thickness: .08em; }
+  .btn-text:hover { color: var(--gold-soft); }
 
-  /* CONSOLE SHOT (밝음, 다크 히어로 위로 겹침) */
-  .shot-sec { background: var(--paper); padding: 0 0 90px; }
-  .shot { margin: -40px auto 0; max-width: 1000px; border-radius: 24px; background: var(--surface); border: 1px solid var(--border);
-    box-shadow: 0 34px 80px color-mix(in srgb, var(--ink) 22%, transparent); overflow: hidden; position: relative; z-index: 2; }
-  .shot-bar { display: flex; align-items: center; gap: 8px; padding: 13px 18px; background: var(--cream); border-bottom: 1px solid var(--border); }
-  .shot-bar i { width: 11px; height: 11px; border-radius: 50%; display: inline-block; background: var(--border); }
-  .shot-bar .addr { margin-left: 12px; font-size: .78rem; color: var(--text-muted); background: var(--surface); border: 1px solid var(--border); border-radius: 8px; padding: 4px 12px; }
-  .shot-body { display: grid; grid-template-columns: 200px 1fr; min-height: 300px; }
-  .shot .side { background: var(--paper); border-right: 1px solid var(--border); padding: 18px 14px; }
-  .shot .side .si { display: flex; align-items: center; gap: 9px; padding: 9px 11px; border-radius: 11px; font-size: .84rem; color: var(--text); font-weight: 500; margin-bottom: 3px; }
-  .shot .side .si.on { background: var(--ink); color: var(--cream-on-dark); }
-  .shot .side .si .ic { width: 16px; height: 16px; border-radius: 5px; background: var(--gold); opacity: .85; }
-  .shot .side .si.on .ic { background: var(--teal-bright); }
-  .shot .main { padding: 24px 26px; text-align: left; }
-  .shot .main h3 { font-size: 1.31rem; letter-spacing: -.02em; font-weight: 800; }
-  .shot .main .mlead { font-size: .84rem; color: var(--text-muted); margin-top: 3px; }
-  .shot .kpis { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; margin-top: 18px; }
-  .shot .kpi { border: 1px solid var(--border); border-radius: 14px; padding: 15px 16px; background: var(--surface); }
-  .shot .kpi .l { font-size: .75rem; color: var(--text-muted); font-weight: 600; }
-  .shot .kpi .v { font-family: var(--font-display); font-size: 30px; font-weight: 900; letter-spacing: -.03em; margin-top: 6px; }
-  .shot .kpi.accent .v { color: var(--teal); }
-  .shot .prow { display: flex; align-items: center; gap: 14px; border: 1px solid var(--border); border-radius: 14px; padding: 13px 15px; margin-top: 12px; background: var(--surface); }
-  .shot .prow .thumb { width: 46px; height: 46px; border-radius: 10px; background: linear-gradient(135deg, var(--cream), var(--surface)); border: 1px solid var(--border); flex: none; }
-  .shot .prow .t { flex: 1; } .shot .prow .t b { font-size: .875rem; font-weight: 700; } .shot .prow .t span { display: block; font-size: .75rem; color: var(--text-muted); }
-  .tag { font-size: .72rem; font-weight: 700; padding: 5px 11px; border-radius: var(--radius-pill); background: color-mix(in srgb, var(--teal) 12%, transparent); color: var(--teal); }
-  .tag.warn { background: color-mix(in srgb, var(--orange) 14%, transparent); color: var(--orange-strong); }
+  /* 실제 화면 — 다리 앞으로 겹쳐 나온다 */
+  .stage { position: relative; z-index: 2; margin-top: clamp(-9rem, -13vh, -5rem); }
+  .stage figure { position: relative; margin: 0; }
+  .stage img { display: block; height: auto; border: thin solid var(--border); background: var(--cream); }
+  .stage .pc { width: 88%; border-radius: var(--radius-lg); box-shadow: var(--shadow-lg); }
+  .stage .ph { position: absolute; right: 0; bottom: -7%; width: 23%; border: .45rem solid var(--ink); border-radius: clamp(1.2rem, 2.4vw, 2.2rem); box-shadow: var(--shadow-lg); }
+  .stage figcaption, .l1-note { color: var(--text-muted); font-size: .875rem; }
+  .stage figcaption { margin-top: 1rem; }
 
-  /* 다리 디바이더 (섹션 잇기 — 시그니처 반복) */
-  .divider { padding: 0; background: var(--paper); }
-  .divider svg { display: block; width: 100%; height: 70px; opacity: .5; }
-
-  /* SECTIONS */
-  .block { padding: 92px 0; }
+  /* 본문 — 카드 대신 큰 글자와 가는 선 */
+  .block { padding: clamp(4.5rem, 9vw, 8.5rem) 0; }
   .block.dark { background: var(--ink); color: var(--cream-on-dark); }
-  .sec-head { text-align: center; max-width: 680px; margin: 0 auto 52px; }
-  .sec-head .kick { font-size: .8rem; font-weight: 800; color: var(--gold-ink); letter-spacing: .1em; text-transform: uppercase; }
+  .sec-head { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); gap: 1.5rem clamp(2rem, 4vw, 4rem); align-items: end; margin-bottom: clamp(2.5rem, 6vw, 5rem); }
+  .sec-head .kick, .split .kick { grid-column: 1 / -1; font-weight: 700; color: var(--gold-ink); }
   .dark .sec-head .kick { color: var(--gold-bright); }
-  .sec-head h2 { font-size: clamp(28px, 4vw, 46px); letter-spacing: -.03em; margin-top: 12px; font-weight: 900; line-height: 1.12; }
-  .dark .sec-head h2 { color: #fff; }
-  .sec-head p { font-size: 1.06rem; color: var(--text); margin-top: 14px; }
-  .dark .sec-head p { color: color-mix(in srgb, var(--cream-on-dark) 72%, transparent); }
-  .feat { display: grid; grid-template-columns: repeat(3, 1fr); gap: 20px; }
-  .fcard { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-xl); padding: 30px 26px; box-shadow: var(--shadow);
-    transition: transform var(--dur) var(--ease), box-shadow var(--dur) var(--ease); }
-  .fcard:hover { transform: translateY(-4px); box-shadow: var(--shadow-lg); }
-  /* 피처 배지 — 금 링 + 청록 아이콘(다리 게이트 모티프, 제네릭 사각 탈피) */
-  .fcard .badge { width: 48px; height: 48px; border-radius: 50%; display: grid; place-items: center; font-size: 1.2rem; color: var(--teal);
-    background: var(--surface); border: 2px solid color-mix(in srgb, var(--gold) 55%, var(--border)); box-shadow: inset 0 0 0 3px color-mix(in srgb, var(--gold) 10%, transparent); }
-  .fcard h4 { font-size: 1.19rem; margin-top: 18px; letter-spacing: -.02em; font-weight: 800; }
-  .fcard p { font-size: .9rem; color: var(--text); margin-top: 9px; }
-  .fcard .ln { height: 3px; width: 34px; border-radius: 3px; background: var(--teal); margin-top: 18px; }
-  /* 5단계 — '다리를 건너는 흐름'(skill 시그니처): 카드 위로 금 데크 라인 + 중앙 주황 키스톤. */
+  .lp h2 { font-weight: 900; font-size: clamp(2.35rem, 5vw, 4.75rem); line-height: 1.1; letter-spacing: -.055em; margin: 0; }
+  .sec-head p { font-size: clamp(1.05rem, 1.35vw, 1.25rem); margin: 0; max-width: 28em; }
+  .feat { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0 clamp(1.5rem, 4vw, 4rem); }
+  .fcard { border-top: .15rem solid var(--ink); padding-top: 1.25rem; }
+  .fcard h3 { font-weight: 900; font-size: clamp(1.5rem, 2.2vw, 2.1rem); letter-spacing: -.045em; margin: 0 0 .75rem; }
+  .fcard p { font-size: 1.05rem; margin: 0; max-width: 24em; }
+
+  /* 5단계 — 다리 상판에 매달린 다섯 걸음 */
   .steps5-wrap { position: relative; }
-  .steps5-wrap::before { content: ""; position: absolute; left: 8%; right: 8%; top: 30px; height: 2px;
-    background: linear-gradient(90deg, transparent, color-mix(in srgb, var(--gold-bright) 70%, transparent) 12%, color-mix(in srgb, var(--gold-bright) 70%, transparent) 88%, transparent); }
-  .steps5-wrap .keystone { position: absolute; left: 50%; top: 22px; width: 12px; height: 12px; margin-left: -6px; border-radius: 50%; background: var(--orange); box-shadow: 0 0 0 4px color-mix(in srgb, var(--orange) 22%, transparent); }
-  .steps5 { display: grid; grid-template-columns: repeat(5, 1fr); gap: 14px; position: relative; }
-  .scard { background: color-mix(in srgb, var(--ink-2) 82%, var(--ink)); border: 1px solid color-mix(in srgb, var(--gold-bright) 18%, transparent); border-radius: 16px; padding: 26px 14px 22px; text-align: center; position: relative; }
-  .scard .n { font-family: var(--font-display); font-size: 32px; font-weight: 900; color: var(--gold-bright); line-height: 1; }
-  .scard .n.teal { color: var(--teal-bright); } .scard .n.orange { color: var(--orange); }
-  .scard h4 { font-size: 1.02rem; margin-top: 10px; color: #fff; } .scard p { font-size: .8rem; color: color-mix(in srgb, var(--cream-on-dark) 62%, transparent); margin-top: 6px; line-height: 1.45; }
+  .steps5-wrap .span { display: block; width: 100%; height: clamp(5rem, 11vw, 9.5rem); color: var(--gold-soft); overflow: visible; }
+  .steps5 { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); list-style: none; margin: 0; padding: 0; }
+  .scard { padding: 1.5rem 1rem 0 0; }
+  .scard .n { display: block; font-weight: 700; color: var(--gold-bright); font-variant-numeric: tabular-nums; }
+  .scard h3 { font-weight: 900; font-size: clamp(1.65rem, 2.6vw, 2.6rem); letter-spacing: -.05em; color: var(--paper); margin: .35rem 0 .5rem; }
+  .scard p { margin: 0; color: var(--cream-on-dark); }
 
-  /* SPLIT */
-  .split { display: grid; grid-template-columns: 1.05fr .95fr; gap: 50px; align-items: center; }
-  .split .kick { font-size: .8rem; font-weight: 800; color: var(--gold-ink); letter-spacing: .1em; text-transform: uppercase; }
-  .split h2 { font-size: clamp(26px, 3.4vw, 40px); letter-spacing: -.03em; margin-top: 12px; font-weight: 900; line-height: 1.14; }
-  .split p { font-size: 1rem; color: var(--text); margin-top: 16px; }
-  .split .li { display: flex; gap: 12px; font-size: .94rem; align-items: flex-start; margin-top: 13px; }
-  .split .li .ck { width: 22px; height: 22px; border-radius: 7px; background: var(--teal); color: var(--on-accent); display: grid; place-items: center; font-size: .8rem; flex: none; font-weight: 800; }
-  .visual { border-radius: 22px; background: linear-gradient(160deg, var(--ink), var(--ink-2)); min-height: 340px; position: relative; overflow: hidden; box-shadow: 0 24px 60px color-mix(in srgb, var(--ink) 24%, transparent); display: grid; place-items: center; }
-  .visual img { width: 150px; height: 150px; border-radius: 32px; box-shadow: 0 20px 50px rgba(0,0,0,.45); }
-  .visual .cap { position: absolute; bottom: 22px; left: 24px; color: var(--cream-on-dark); font-family: var(--font-display); font-size: .94rem; opacity: .82; }
+  .split { display: grid; grid-template-columns: minmax(0, .85fr) minmax(0, 1.15fr); gap: 3rem clamp(2.5rem, 6vw, 6rem); align-items: center; }
+  .split h2 { margin-top: 1rem; font-size: clamp(2.2rem, 4.4vw, 4.25rem); }
+  .split p { font-size: 1.1rem; margin: 1.5rem 0 1.75rem; }
+  .split ul { list-style: none; padding: 0; margin: 0; }
+  .split li { padding: .9rem 0; border-top: thin solid var(--rule); font-weight: 600; }
+  .visual { margin: 0; }
+  .visual img { display: block; width: 100%; height: auto; border: thin solid var(--border); border-radius: var(--radius-lg); box-shadow: var(--shadow-lg); }
 
-  /* PRICING 카드 — 얇은 default 탈피: 한지 위 흰 카드 + 상단 주황 키스톤 포인트(화면당 1개 원칙은 밴드와 분리 섹션) */
-  .price-card { max-width: 640px; margin: 0 auto; background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-xl);
-    box-shadow: var(--shadow); padding: 40px 32px; text-align: center; position: relative; }
-  .price-card::before { content: ""; position: absolute; top: -7px; left: 50%; width: 14px; height: 14px; margin-left: -7px; border-radius: 50%;
-    background: var(--orange); box-shadow: 0 0 0 5px color-mix(in srgb, var(--orange) 18%, transparent); }
-  .price-card .kick { font-size: .8rem; font-weight: 800; color: var(--gold-ink); letter-spacing: .1em; text-transform: uppercase; }
-  .price-card h2 { font-family: var(--font-display); font-size: clamp(26px, 3.6vw, 40px); letter-spacing: -.03em; margin-top: 10px; font-weight: 900; }
-  .price-card p { font-size: 1rem; color: var(--text); margin-top: 12px; }
-  .price-card .pts { display: flex; flex-wrap: wrap; gap: 8px 18px; justify-content: center; margin: 18px 0 22px; font-size: .9rem; color: var(--text); }
-  .price-card .pts span { display: inline-flex; align-items: center; gap: 6px; }
-  .price-card .pts i { color: var(--teal); }
-  .price-card .cta { display: flex; gap: 12px; justify-content: center; flex-wrap: wrap; }
+  .price { display: grid; grid-template-columns: minmax(0, 1.65fr) minmax(0, 1fr); gap: 1.5rem clamp(2rem, 6vw, 6rem); align-items: end; border-top: .15rem solid var(--ink); padding-top: 2rem; }
+  .price p { font-size: 1.1rem; margin: 0 0 .5rem; }
+  .price-sec { padding-top: 0; }
 
-  /* GOLD CTA BAND */
-  .band { margin: 0 auto; max-width: 1100px; background: linear-gradient(135deg, var(--gold-bright), var(--gold-ink)); border-radius: 30px; padding: 62px 40px;
-    text-align: center; color: var(--ink); box-shadow: 0 30px 70px color-mix(in srgb, var(--gold-bright) 28%, transparent); }
-  .band h2 { font-size: clamp(28px, 4vw, 42px); letter-spacing: -.03em; font-weight: 900; }
-  .band p { margin-top: 12px; font-size: 1.06rem; opacity: .85; }
-  .band .btn-ink { display: inline-block; background: var(--ink); color: var(--on-accent); border: none; padding: 15px 32px; border-radius: var(--radius-pill); font-weight: 800; font-size: 1rem; margin-top: 28px; text-decoration: none; }
+  /* 마지막 — 금색 바탕에 먹으로 찍은 같은 다리 */
+  .band { position: relative; isolation: isolate; overflow: hidden; background: var(--gold-soft); color: var(--ink); padding: clamp(4rem, 9vw, 8rem) 0 clamp(11rem, 25vw, 24rem); }
+  .band .bridge-print { --ink: var(--gold-soft); width: 100%; min-width: 40rem; color: inherit; mask-image: none; }
+  .band h2 { font-size: clamp(2.6rem, 7.4vw, 7.5rem); max-width: 9em; }
+  .band p { margin: 1.25rem 0 0; font-size: clamp(1.05rem, 1.5vw, 1.35rem); }
+  .band .btn-ink { display: inline-flex; align-items: center; min-height: 3.5rem; padding: 0 2rem; margin-top: 2rem; background: var(--ink); color: var(--paper); border-radius: var(--radius-pill); font-weight: 800; font-size: 1.1rem; text-decoration: none; }
+  .band .btn-ink:hover { background: var(--ink-soft); }
 
-  .lpfoot { padding: 50px 0; background: var(--ink); color: color-mix(in srgb, var(--cream-on-dark) 55%, transparent); font-size: .85rem; }
-  .lpfoot .inner { max-width: var(--maxw); margin: 0 auto; padding: 0 28px; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 18px; }
-  .lpfoot .foot-brand { display: flex; align-items: center; gap: 10px; font-weight: 800; color: var(--cream-on-dark); font-size: 1rem; }
-  .lpfoot .foot-brand img { width: 28px; height: 28px; border-radius: 8px; }
-  .lpfoot a { color: color-mix(in srgb, var(--cream-on-dark) 60%, transparent); text-decoration: none; } .lpfoot a:hover { color: var(--gold-bright); }
+  .lpfoot { padding: 3rem 0; background: var(--ink); color: color-mix(in srgb, var(--cream-on-dark) 72%, transparent); font-size: .875rem; }
+  .lpfoot .inner { max-width: 82rem; margin: 0 auto; padding: 0 var(--gut); display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 1.1rem; }
+  .lpfoot .foot-brand { display: flex; align-items: center; gap: .6rem; font-weight: 800; color: var(--cream-on-dark); font-size: 1rem; }
+  .lpfoot .foot-brand img { width: 1.75rem; height: 1.75rem; border-radius: .5rem; }
+  .lpfoot a { display: inline-flex; align-items: center; min-height: 2.75rem; color: inherit; text-decoration: none; } .lpfoot a:hover { color: var(--gold-bright); }
 
-  .reveal { opacity: 0; transform: translateY(18px); transition: opacity .6s var(--ease), transform .6s var(--ease); }
-  .reveal.in { opacity: 1; transform: none; }
-
-  /* 접근성(Chanel 규칙) — 키보드 포커스 또렷한 청록 링. 마우스 클릭엔 안 뜸(:focus-visible). */
-  .lp a:focus-visible, .lp button:focus-visible, .lpnav .nav-cta:focus-visible,
-  .btn-gold:focus-visible, .btn-line:focus-visible, .band .btn-ink:focus-visible {
-    outline: 3px solid var(--teal-bright); outline-offset: 3px; border-radius: var(--radius-pill); }
-
-  @media (max-width: 860px) {
-    .lpnav .nav-links { display: none; }
-    .shot-body { grid-template-columns: 1fr; } .shot .side { display: none; }
-    .shot .kpis { grid-template-columns: 1fr 1fr; } .feat { grid-template-columns: 1fr; }
-    .steps5 { grid-template-columns: 1fr 1fr; } .split { grid-template-columns: 1fr; gap: 30px; }
+  /* 움직임은 두 곳: 첫 화면에서 해가 다리 뒤로 떠오르고, 다섯 걸음의 케이블이 그어진다. */
+  @media (prefers-reduced-motion: no-preference) {
+    .hero .bridge-print circle { animation: lp-sun 1.8s cubic-bezier(.16, 1, .3, 1) both; }
+    @keyframes lp-sun { from { transform: translateY(7rem); } }
+    .js .reveal .cable { stroke-dasharray: 1; stroke-dashoffset: 1; transition: stroke-dashoffset 1.6s cubic-bezier(.65, 0, .35, 1); }
+    .js .reveal.in .cable { stroke-dashoffset: 0; }
   }
-  @media (prefers-reduced-motion: reduce) {
-    .reveal { opacity: 1; transform: none; transition: none; }
-    .fcard:hover, .btn-gold:hover, .btn-line:hover { transform: none; transition: none; }
+
+  .lp a:focus-visible { outline: .2rem solid var(--teal-bright); outline-offset: .2rem; border-radius: .3rem; }
+  .lp :is(.btn-go, .btn-ink, .nav-cta):focus-visible { border-radius: var(--radius-pill); }
+  .band a:focus-visible, .stage a:focus-visible, .split a:focus-visible, .price a:focus-visible { outline-color: var(--ink); }
+
+  @media (max-width: 60em) { .lpnav .nav-links { display: none; } }
+  @media (max-width: 22.5em) { .lpnav .brand span { display: none; } }
+  @media (max-width: 48em) {
+    .hero { min-height: 0; padding: 2.5rem 0 19rem; }
+    .hero h1 { font-size: clamp(1.9rem, 9vw, 3.4rem); }
+    .hero h1 .big { font-size: clamp(4rem, 22vw, 9rem); margin-bottom: .1em; }
+    .hero .bridge-print { width: 100%; min-width: 34rem; mask-image: none; bottom: 3.5rem; }
+    .stage { margin-top: -5rem; }
+    /* 손바닥만 한 PC 화면은 글자가 안 읽힌다 — 폰에서는 폰 화면만 크게 */
+    .stage .pc { display: none; }
+    .stage .ph { position: static; width: min(76%, 20rem); margin: 0 auto; border-radius: 2rem; }
+    .stage figcaption { text-align: center; }
+    .band { padding-bottom: 17rem; }
+    .sec-head, .feat, .split, .price { grid-template-columns: minmax(0, 1fr); }
+    .feat { gap: 2.5rem; }
+    .steps5-wrap .span { height: 4.5rem; }
+    .steps5 { grid-template-columns: minmax(0, 1fr); }
+    .scard { display: grid; grid-template-columns: 2.75rem minmax(0, 1fr); align-items: baseline; padding: 1.1rem 0; border-bottom: thin solid color-mix(in srgb, var(--gold-soft) 28%, transparent); }
+    .scard h3 { margin: 0; } .scard p { grid-column: 2; }
   }
-  @media (max-width: 860px) { .steps5-wrap::before, .steps5-wrap .keystone { display: none; } }
 </style>
 {% endblock %}
 
@@ -181,28 +149,13 @@
 {% set EN = (lang == 'en') %}
 {% set BRAND = brand_name|default('gogabridj', true) %}
 {% set ICON = '/seller/static/favicon.svg?v=183' %}
-{# 다리(현수교) 라인아트 시그니처 — 히어로·섹션 디바이더에 반복. #}
-{% macro bridge_art() %}
-<svg viewBox="0 0 1200 240" fill="none" xmlns="http://www.w3.org/2000/svg" preserveAspectRatio="xMidYMid meet" style="width:100%;height:auto;display:block" aria-hidden="true">
-  <line x1="0" y1="186" x2="1200" y2="186" stroke="var(--teal)" stroke-width="3" opacity=".55"/>
-  <line x1="0" y1="196" x2="1200" y2="196" stroke="var(--teal-bright)" stroke-width="2" opacity=".4"/>
-  <path d="M0 96 Q 300 40 420 150 Q 540 60 600 60 Q 660 60 780 150 Q 900 40 1200 96" stroke="var(--gold-bright)" stroke-width="3.5" opacity=".95"/>
-  <circle cx="600" cy="118" r="58" stroke="var(--gold-bright)" stroke-width="5" fill="none"/>
-  <circle cx="600" cy="60" r="9" fill="var(--orange)"/>
-  <line x1="420" y1="186" x2="420" y2="70" stroke="var(--gold-bright)" stroke-width="5"/>
-  <line x1="780" y1="186" x2="780" y2="70" stroke="var(--gold-bright)" stroke-width="5"/>
-  {% for x in [120,180,240,300,360,480,520,680,720,840,900,960,1020,1080] %}
-  <line x1="{{ x }}" y1="186" x2="{{ x }}" y2="116" stroke="var(--gold-bright)" stroke-width="1.6" opacity=".55"/>
-  {% endfor %}
-</svg>
-{% endmacro %}
 <div class="lp">
 {% if show_region_banner %}
-<div style="background:var(--ink);color:var(--cream);font-size:.85rem;padding:.5rem 1rem;display:flex;align-items:center;justify-content:center;gap:.8rem;flex-wrap:wrap;">
+<div class="lpregion">
   <span><i class="bi bi-translate"></i> Shopping from outside Korea? Choose your language.</span>
-  <a href="/i18n/set?lang=en&next=/" style="color:var(--ink);background:var(--gold);border-radius:999px;padding:.15rem .8rem;text-decoration:none;font-weight:700;">English</a>
-  <a href="/i18n/set?lang=ko&next=/" style="color:var(--cream);border:1px solid #57503f;border-radius:999px;padding:.15rem .8rem;text-decoration:none;">한국어</a>
-  <a href="/i18n/dismiss?next=/" aria-label="close" style="color:#c9bda6;text-decoration:none;"><i class="bi bi-x-lg"></i></a>
+  <a href="/i18n/set?lang=en&next=/" class="is-main">English</a>
+  <a href="/i18n/set?lang=ko&next=/">한국어</a>
+  <a href="/i18n/dismiss?next=/" aria-label="close"><i class="bi bi-x-lg"></i></a>
 </div>
 {% endif %}
 
@@ -215,113 +168,111 @@
       <a href="#editing">{{ 'Translate & edit' if EN else '번역·편집' }}</a>
       <a href="/pricing">{{ 'Pricing' if EN else '요금' }}</a>
       <a href="/contact">{{ 'Contact' if EN else '문의' }}</a>
-      <a href="/auth/login">{{ 'Log in' if EN else '로그인' }}</a>
     </div>
+    <a href="/auth/login" class="nav-login">{{ 'Log in' if EN else '로그인' }}</a>
     <a href="/auth/signup" class="nav-cta">{{ 'Start free' if EN else '무료로 시작' }}</a>
   </div>
 </nav>
 
-<!-- HERO (다크 + 다리 라인아트) -->
-<header class="hero"><div class="wrap reveal">
-  <span class="eyebrow"><span class="dot"></span>{{ '1-minute start · overseas↔home, one bridge' if EN else '1분 만에 시작 · 해외에서 국내·국내에서 해외, 다리 하나로' }}</span>
-  {% if EN %}
-  <h1 class="serif">Cross over.<br>From <span class="g">collect</span> to <span class="t">sell</span>.</h1>
-  <p class="sub">A solo seller's bridge — collect overseas products, translate & edit, and list to many markets at once.</p>
-  {% else %}
-  <h1 class="serif">건너세요.<br><span class="g">수집</span>에서 <span class="t">판매</span>까지.</h1>
-  <p class="sub">해외 상품을 수집하고, 번역·편집해서, 멀티마켓에 한 번에 올리는 1인 셀러의 다리.</p>
-  {% endif %}
-  <div class="hero-cta">
-    <a href="/auth/signup" class="btn-gold">{{ 'Start free now' if EN else '지금 무료로 시작' }}</a>
-    <a href="/contact" class="btn-line">{{ 'Contact us →' if EN else '문의하기 →' }}</a>
+<!-- 첫 화면: 문장 하나 · 버튼 하나 · 다리 하나 -->
+<header class="hero">
+  {% include "partials/bridge_print.html" %}
+  <div class="wrap">
+    {% if EN %}
+    <h1 class="serif"><span class="big">Cross.</span><span class="g">From collect to sell.</span></h1>
+    <p class="sub">Bring overseas products over, translate and polish them, and list to every market you run.</p>
+    {% else %}
+    <h1 class="serif"><span class="big">건너세요.</span><span class="g">수집에서 판매까지.</span></h1>
+    <p class="sub">해외 상품을 가져와 번역하고 다듬어서, 내 마켓 여러 곳에 한 번에 올립니다.</p>
+    {% endif %}
+    <div class="hero-cta">
+      <a href="/auth/signup" class="btn-go" data-role="cta-signup">{{ 'Start free' if EN else '무료로 시작' }}</a>
+      <a href="/seller/start" class="btn-text">{{ 'New here?' if EN else '처음이신가요?' }}</a>
+    </div>
   </div>
-  <div class="trust">{{ 'No card · Coupang · SmartStore · Shopify · Multishop' if EN else '신용카드 없이 시작 · 쿠팡 · 스마트스토어 · Shopify · 멀티샵' }}
-    · <a href="/seller/start">{{ 'For Beginners' if EN else 'For Beginners · 처음이신가요?' }}</a></div>
-  <div class="bridge-art">{{ bridge_art() }}</div>
-</div></header>
-<div class="hero-fade"></div>
+</header>
 
-<!-- L1: 요약 · 흐름 · 실측 숫자 · 실제 화면 3장(가짜 KPI 목업 제거 — 2026-10-05) -->
+<!-- 실제 화면 · 한 문장 요약 · 실측 숫자(DB) -->
 {% include "public/_l1_landing.html" %}
 
-<!-- 3-FEATURE -->
 <section class="block" id="features"><div class="wrap">
-  <div class="sec-head reveal">
+  <div class="sec-head">
     <div class="kick">One Bridge, Every Market</div>
-    <h2 class="serif">{{ 'Collect → edit → list.<br>The flow never breaks.' | safe if EN else '수집 → 편집 → 등록.<br>흐름이 끊기지 않습니다.' | safe }}</h2>
-    <p>{{ 'Fast to collect, tidy like Apple, readable like a magazine.' if EN else '수집은 빠르게, 화면은 애플처럼 단정하게, 잡지처럼 읽히게.' }}</p>
+    <h2 class="serif">{{ 'Collect, edit, list.<br>One unbroken flow.' | safe if EN else '수집, 편집, 등록.<br>끊김 없는 흐름.' | safe }}</h2>
+    <p>{{ 'No copying between tabs. What you collect is what you edit, and what you edit is what goes up.' if EN else '탭을 오가며 옮겨 적지 않습니다. 가져온 상품을 그대로 다듬고, 다듬은 그대로 올립니다.' }}</p>
   </div>
   <div class="feat">
-    <div class="fcard reveal"><div class="badge"><i class="bi bi-box-arrow-in-down"></i></div><h4 class="serif">{{ 'Goga Collector' if EN else '고가수집기' }}</h4><p>{{ 'Extension · bookmarklet · URL instant-collect. Any site’s product onto the bridge.' if EN else '확장·북마클릿·URL 즉시수집. 어느 사이트든 상품을 다리 위로.' }}</p><div class="ln"></div></div>
-    <div class="fcard reveal"><div class="badge"><i class="bi bi-arrow-left-right"></i></div><h4 class="serif">{{ 'Translate & edit drawer' if EN else '번역·편집 드로어' }}</h4><p>{{ 'Right there, no new window. Polish title, price, details, images, then list.' if EN else '새 창 없이 그 자리에서. 제목·가격·상세·이미지를 다듬어 바로 등록.' }}</p><div class="ln"></div></div>
-    <div class="fcard reveal"><div class="badge"><i class="bi bi-box-arrow-up-right"></i></div><h4 class="serif">{{ 'Multi-market bulk' if EN else '멀티마켓 일괄' }}</h4><p>{{ 'Coupang · Store · Shopify · Multishop. Category and margin in one push.' if EN else '쿠팡·스토어·Shopify·멀티샵. 카테고리·마진까지 한 번에.' }}</p><div class="ln"></div></div>
+    <div class="fcard"><h3 class="serif">{{ 'Goga Collector' if EN else '고가수집기' }}</h3><p>{{ 'Browser extension, bookmarklet or a pasted link. Pick whichever is closest to hand.' if EN else '확장 프로그램, 북마클릿, 링크 붙여넣기. 손에 가까운 것으로 가져오세요.' }}</p></div>
+    <div class="fcard"><h3 class="serif">{{ 'Translate & edit' if EN else '번역·편집' }}</h3><p>{{ 'Title, options, details, even the text inside images. Fix it in place.' if EN else '제목과 옵션, 상세 설명, 이미지 속 글자까지. 보던 자리에서 고칩니다.' }}</p></div>
+    <div class="fcard"><h3 class="serif">{{ 'Many markets at once' if EN else '멀티마켓 일괄 등록' }}</h3><p>{{ 'Set category and margin, tick your markets, send once.' if EN else '카테고리와 마진을 정하고, 마켓을 고르고, 한 번 누릅니다.' }}</p></div>
   </div>
 </div></section>
 
-<!-- 다리 디바이더 -->
-<div class="divider">{{ bridge_art() }}</div>
-
-<!-- 5-STEP (다크) -->
 <section class="block dark" id="markets"><div class="wrap">
-  <div class="sec-head reveal">
+  <div class="sec-head">
     <div class="kick">5 Steps</div>
     <h2 class="serif">{{ 'We carry the hassle,<br>you keep the profit.' | safe if EN else '막막함은 우리가,<br>수익은 사장님이.' | safe }}</h2>
-    <p>{{ 'Sign-up to first upload in a minute. The bridge crosses the tedious middle.' if EN else '가입부터 첫 업로드까지 1분. 중간 업무는 다리가 건너드립니다.' }}</p>
+    <p>{{ 'Five steps from a link to an order. You always make the final call.' if EN else '링크 하나가 주문이 되기까지 다섯 걸음. 마지막 확인은 늘 사장님이 합니다.' }}</p>
   </div>
-  <div class="steps5-wrap">
-    <span class="keystone" aria-hidden="true"></span>
-    <div class="steps5">
-      <div class="scard reveal"><div class="n">01</div><h4 class="serif">{{ 'Collect' if EN else '수집' }}</h4><p>{{ 'Grab overseas products' if EN else '해외 상품 가져오기' }}</p></div>
-      <div class="scard reveal"><div class="n">02</div><h4 class="serif">{{ 'Translate' if EN else '번역' }}</h4><p>{{ 'Title · details into Korean' if EN else '제목·상세 한국어화' }}</p></div>
-      <div class="scard reveal"><div class="n teal">03</div><h4 class="serif">{{ 'Edit' if EN else '편집' }}</h4><p>{{ 'Right in the drawer' if EN else '드로어에서 그 자리' }}</p></div>
-      <div class="scard reveal"><div class="n">04</div><h4 class="serif">{{ 'List' if EN else '등록' }}</h4><p>{{ 'Multi-market bulk' if EN else '멀티마켓 일괄' }}</p></div>
-      <div class="scard reveal"><div class="n orange">05</div><h4 class="serif">{{ 'Orders · CS' if EN else '주문·CS' }}</h4><p>{{ 'Handle in one place' if EN else '한 곳에서 처리' }}</p></div>
-    </div>
+  <div class="steps5-wrap reveal">
+    {# 상판 + 케이블 두 경간 + 행어. 가운데 주탑 위가 키스톤(주황 점). #}
+    <svg class="span" viewBox="0 0 1200 150" preserveAspectRatio="none" fill="none" aria-hidden="true" focusable="false">
+      <g stroke="currentColor" vector-effect="non-scaling-stroke">
+        <path d="M0 146H1200M0 150H1200" vector-effect="non-scaling-stroke"/>
+        <path class="cable" pathLength="1" d="M0 146Q90 130 240 20Q420 220 600 20Q780 220 960 20Q1110 130 1200 146" stroke-width="2" vector-effect="non-scaling-stroke"/>
+        <path d="M240 150V14M600 150V14M960 150V14" stroke-width="3" vector-effect="non-scaling-stroke"/>
+        <g opacity=".55">
+          {% for x0 in (240, 600) %}{% for i in range(1, 15) %}{% set t = i / 15 %}
+          <path d="M{{ (x0 + 360 * t)|round(1) }} {{ (20 * (1 - t) ** 2 + 440 * t * (1 - t) + 20 * t * t)|round(1) }}V146" vector-effect="non-scaling-stroke"/>
+          {% endfor %}{% endfor %}
+        </g>
+      </g>
+    </svg>
+    <ol class="steps5">
+      <li class="scard"><span class="n">01</span><h3 class="serif">{{ 'Collect' if EN else '수집' }}</h3><p>{{ 'Share or paste a link' if EN else '공유하거나 링크 붙여넣기' }}</p></li>
+      <li class="scard"><span class="n">02</span><h3 class="serif">{{ 'Translate' if EN else '번역' }}</h3><p>{{ 'Title, details, image text' if EN else '제목·상세·이미지 글자' }}</p></li>
+      <li class="scard"><span class="n">03</span><h3 class="serif">{{ 'Edit' if EN else '편집' }}</h3><p>{{ 'Check price and options' if EN else '가격과 옵션 확인' }}</p></li>
+      <li class="scard"><span class="n">04</span><h3 class="serif">{{ 'List' if EN else '등록' }}</h3><p>{{ 'Send to your markets' if EN else '고른 마켓에 한 번에' }}</p></li>
+      <li class="scard"><span class="n">05</span><h3 class="serif">{{ 'Orders' if EN else '주문·CS' }}</h3><p>{{ 'Handle in one place' if EN else '한 곳에서 처리' }}</p></li>
+    </ol>
   </div>
 </div></section>
 
-<!-- EDITORIAL SPLIT -->
 <section class="block" id="editing"><div class="wrap split">
-  <div class="copy reveal">
+  <div class="copy">
     <div class="kick">In-page Editing</div>
-    <h2 class="serif">{{ 'Click, and it opens<br>right there.' | safe if EN else '클릭하면<br>그 자리에서 열립니다.' | safe }}</h2>
-    <p>{{ 'No bouncing out to the source site. The edit drawer slides in — save, straight to market.' if EN else '원본 사이트로 튕겨 나가지 않습니다. 우측 드로어가 미끄러져 들어오고, 저장하면 바로 마켓으로.' }}</p>
-    <div class="li"><span class="ck"><i class="bi bi-check-lg"></i></span><span>{{ 'Zero new windows / page jumps — an overlay' if EN else '새 창·페이지 이동 0 — 현재 화면 위 오버레이' }}</span></div>
-    <div class="li"><span class="ck"><i class="bi bi-check-lg"></i></span><span>{{ 'Empty price shows “check needed”, never a made-up conversion' if EN else '가격 빈값이면 임의 환산 대신 “확인 필요” 정직 표기' }}</span></div>
-    <div class="li"><span class="ck"><i class="bi bi-check-lg"></i></span><span>{{ 'No detail? AI writes a human-like draft (review before listing)' if EN else '상세 없으면 AI가 사람처럼 써 드립니다(승인 후 등록)' }}</span></div>
+    <h2 class="serif">{{ 'Click,<br>and it opens<br>right there.' | safe if EN else '클릭하면<br>그 자리에서<br>열립니다.' | safe }}</h2>
+    <p>{{ 'You never get bounced out to the source site. Edit on the screen you were on, then send it up.' if EN else '원본 사이트로 튕겨 나가지 않습니다. 보던 화면에서 고치고 바로 올리세요.' }}</p>
+    <ul>
+      <li>{{ 'If we could not read the price, we say so' if EN else '가격을 못 읽었으면 못 읽었다고 알려드립니다' }}</li>
+      <li>{{ 'No description? Get a draft to review' if EN else '상세 설명이 없으면 초안을 써 드립니다' }}</li>
+      <li>{{ 'Nothing goes up until you approve it' if EN else '확인하기 전에는 어디에도 올라가지 않습니다' }}</li>
+    </ul>
   </div>
-  <div class="visual reveal"><img src="{{ ICON }}" alt=""><div class="cap">{{ 'Metal type on digital hanji' if EN else '디지털 한지 위의 금속활자' }}</div></div>
+  <figure class="visual"><img src="/public-static/l1/shot-editor.webp" alt="{{ 'Editing product images in the editor' if EN else '상품 편집 화면에서 대표 이미지와 순서를 고르는 모습' }}" loading="lazy" width="1612" height="1215"></figure>
 </div></section>
 
-<!-- L1: 연동 마켓 · 준비 중(정직 표기) -->
+<!-- 연동 마켓 · 준비 중(정직 표기) -->
 {% include "public/_l1_markets.html" %}
 
-<!-- PRICING -->
-<section class="block" id="pricing" style="background:var(--cream);"><div class="wrap">
-  <div class="price-card reveal">
-    <div class="kick">Pricing</div>
-    <h2>{{ 'Start free' if EN else '무료로 시작하세요' }}</h2>
-    <p>{{ 'Sign up and collect for free. Pay only when you need more — no card to start.' if EN else '가입하고 수집을 무료로 시작하세요. 신용카드 없이, 더 필요할 때만 요금제로.' }}</p>
-    <div class="pts">
-      <span><i class="bi bi-check-lg"></i> {{ 'Free to collect' if EN else '수집 무료 시작' }}</span>
-      <span><i class="bi bi-check-lg"></i> {{ 'No card needed' if EN else '신용카드 없이' }}</span>
-      <span><i class="bi bi-check-lg"></i> {{ 'Your own market keys' if EN else '내 마켓 키로 연동' }}</span>
-    </div>
-    <div class="cta">
-      <a href="/auth/signup" class="btn-gold">{{ 'Start free' if EN else '무료로 시작하기' }}</a>
-      <a href="/pricing" class="btn-line" style="color:var(--ink);border-color:var(--border);">{{ 'See plans' if EN else '요금제 보기' }}</a>
+<section class="block price-sec" id="pricing"><div class="wrap">
+  <div class="price">
+    <h2 class="serif">{{ 'Start free.' if EN else '무료로 시작하세요.' }}</h2>
+    <div>
+      <p>{{ 'No card needed. Move to a plan only when you need more.' if EN else '신용카드 없이 시작하고, 더 필요해질 때만 요금제로 옮기면 됩니다.' }}</p>
+      <a href="/pricing" class="btn-text">{{ 'See plans (Pricing)' if EN else '요금제 보기 (Pricing)' }}</a>
     </div>
   </div>
 </div></section>
 
-<!-- GOLD CTA BAND -->
-<section class="block"><div class="wrap">
-  <div class="band reveal">
-    <h2 class="serif">{{ 'Ready to bridge?' if EN else '다리를 놓을 준비가 되셨나요?' }}</h2>
-    <p>{{ 'Sign up → first collect → first upload — all today.' if EN else '가입 → 첫 수집 → 첫 업로드까지, 오늘 안에.' }}</p>
-    <a href="/auth/signup" class="btn-ink">{{ 'Start free' if EN else '무료로 시작하기' }}</a>
+<section class="band">
+  {% include "partials/bridge_print.html" %}
+  <div class="wrap">
+    <h2 class="serif">{{ 'Ready to cross?' if EN else '다리를 놓을 준비가 되셨나요?' }}</h2>
+    <p>{{ 'One product link is enough to begin.' if EN else '상품 링크 하나면 시작할 수 있습니다.' }}</p>
+    <a href="/auth/signup" class="btn-ink">{{ 'Start free' if EN else '무료로 시작' }}</a>
   </div>
-</div></section>
+</section>
 
 <footer class="lpfoot">
   <div class="inner">
@@ -329,17 +280,19 @@
     <div class="d-flex flex-wrap align-items-center gap-3">
       <a href="/seller/">{{ 'Seller console' if EN else '셀러 콘솔' }}</a>
       <a href="/seller/about">{{ 'About' if EN else '소개' }}</a>
-      <a href="/seller/start">{{ 'Get started' if EN else '시작하기' }}</a>
+      <a href="/seller/start">{{ 'For Beginners' if EN else 'For Beginners · 시작 안내' }}</a>
       <span>{{ 'Overseas reselling · multi-market SaaS · © 2026' if EN else '해외 상품 구매대행 · 멀티마켓 SaaS · © 2026' }}</span>
       {% if footer_version %}<span class="small">{{ footer_version }}</span>{% endif %}
     </div>
   </div>
+  <div class="inner"><span class="serif">{{ 'Metal type on digital hanji' if EN else '디지털 한지 위의 금속활자' }}</span></div>
   <div class="inner">{% set foot_dark = True %}{% include "public/_site_footer.html" %}</div>
 </footer>
 </div>
 
 <script>
 (function () {
+  document.documentElement.classList.add('js');
   var els = document.querySelectorAll('.reveal');
   if (!('IntersectionObserver' in window) || window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
     els.forEach(function (e) { e.classList.add('in'); }); return;

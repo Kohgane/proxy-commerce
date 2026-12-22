@@ -5,6 +5,14 @@
 <p class="auth-sub text-center small mb-4">{{ sub }}</p>
 {%- endmacro %}
 
+{# 2026-12-22 — 랜딩과 같은 금박 다리 표지. 넓은 화면은 왼쪽 반, 폰은 위쪽 띠. #}
+{% macro cover(a, b) -%}
+<aside class="auth-cover">
+  {% include "partials/bridge_print.html" ignore missing %}
+  <p>{{ a }}<br>{{ b }}</p>
+</aside>
+{%- endmacro %}
+
 {% macro google_g() -%}
 <svg width="18" height="18" viewBox="0 0 18 18" class="me-2" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
   <path d="M17.64 9.2c0-.637-.057-1.251-.164-1.84H9v3.481h4.844a4.14 4.14 0 01-1.796 2.716v2.259h2.908c1.702-1.567 2.684-3.875 2.684-6.615z" fill="#4285F4"/>

@@ -23,8 +23,8 @@ def _h(c, path):
 def test_root_anonymous_is_landing_with_l1_sections(client):
     code, h = _h(client, "/")
     assert code == 200 and 'data-role="l1-summary"' in h and "해외 상품 링크 하나로" in h
-    assert 'data-role="l1-stats"' in h and 'data-role="l1-shots"' in h and h.count("/public-static/l1/shot-") == 3
-    assert 'data-role="cta-signup"' in h and 'href="/auth/signup"' in h and 'data-role="cta-contact"' in h
+    assert 'data-role="l1-stats"' in h and 'data-role="l1-shots"' in h and h.count("/public-static/l1/shot-") == 3   # 목록(PC) · 목록(폰) · 편집
+    assert 'data-role="cta-signup"' in h and 'href="/auth/signup"' in h and 'href="/contact"' in h
     for m in ("쿠팡", "네이버 스마트스토어", "Shopify", "WooCommerce"):
         assert f'data-role="market-live">{m}<' in h
     for m in ("지마켓·옥션(ESM)", "카카오 톡스토어", "11번가", "롯데온"):
@@ -151,6 +151,6 @@ def test_console_footer_and_service_info(client):
 
 
 def test_landing_shots_are_served(client):
-    for name in ("shot-share", "shot-review", "shot-result"):
-        r = client.get(f"/public-static/l1/{name}.png")
-        assert r.status_code == 200 and r.data[:8] == b"\x89PNG\r\n\x1a\n"
+    for name in ("shot-products", "shot-mobile", "shot-editor"):
+        r = client.get(f"/public-static/l1/{name}.webp")
+        assert r.status_code == 200 and r.data[:4] == b"RIFF" and r.data[8:12] == b"WEBP"
