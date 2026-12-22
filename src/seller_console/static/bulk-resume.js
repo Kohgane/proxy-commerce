@@ -60,8 +60,16 @@
   if (!jobs.size) return;
   panel.hidden = false;
   status.textContent = (selected ? '선택 ' + selected + '개 · ' : '') + '확인할 작업 ' + jobs.size + '건';
-  close.onclick = () => {
+  close.onclick = async () => {
     if (close.hidden || read.disabled) return;
+    if (!gap.hidden) {
+      read.disabled = close.disabled = true;
+      try {
+        if (!await pcConfirm('접수 내역과 선택 수가 다릅니다. 닫으면 이 탭의 조회 기록이 지워집니다. 판매자센터에서 등록 여부를 확인하셨나요?')) return;
+      } finally {
+        read.disabled = close.disabled = false;
+      }
+    }
     clear();
     panel.hidden = true;
     list.replaceChildren();

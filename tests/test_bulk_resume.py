@@ -120,6 +120,12 @@ def test_resume_is_tab_scoped_and_never_submits():
         page.wait_for_selector("#bulkResumeClose")
         assert "선택 8개 · 접수 확인 5개 · 완료 5" in page.inner_text("#bulkResumeStatus")
         assert "3개는 접수 여부" in page.inner_text("#bulkResumeGap")
+        page.evaluate("window.pcConfirm = async () => false")
+        page.click("#bulkResumeClose")
+        assert page.is_visible("#bulkResume") and page.evaluate("sessionStorage.length") == 1
+        page.evaluate("window.pcConfirm = async () => true")
+        page.click("#bulkResumeClose")
+        assert page.is_hidden("#bulkResume") and page.evaluate("sessionStorage.length") == 0
         state = "done"
         # 이전 버전은 작업 번호만 남겼다. 중복 상품을 완료로 두 번 세지 않는다.
         page.evaluate("""() => sessionStorage.setItem('kgp.bulk.v1.seller-a',
