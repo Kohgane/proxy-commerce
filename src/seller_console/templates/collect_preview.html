@@ -2940,15 +2940,19 @@ async function runUpload(retry = false) {
       if (data?.ok && (data.result?.succeeded > 0 || data.result?.queued > 0) && parent !== window) {
         parent.postMessage({kgp: 'item-updated', id: _ITEM_ID, title: upBody.product.title}, location.origin);
       }
-      const failed = renderUploadResults(data, markets);
+      const failed = renderUploadResults(data, markets, previous?.retained);
       if (failed?.length) {
-        failedUpload = {markets: failed, margin: targetMarginPct, product: JSON.stringify(product)};
+        // 이전 결과는 표시 전용이다. 재시도 대상은 이번 응답에서만 정한다.
+        const retained = [...(previous?.retained || []), ...data.result.results.filter(
+          row => markets.includes(row.market) && !failed.includes(row.market))];
+        failedUpload = {markets: failed, margin: targetMarginPct, product: JSON.stringify(product), retained};
       }
       goToStep('stepResult');
     }
   } catch (err) {
     document.getElementById('uploadResults').innerHTML =
-      `<div class="pc-status pc-status-danger"><i class="bi bi-exclamation-triangle"></i> ${kgpEscapeForHtml(kgpFriendlyError(err))}</div>`;
+      `<div class="pc-status pc-status-danger"><i class="bi bi-exclamation-triangle"></i> ${kgpEscapeForHtml(kgpFriendlyError(err))}</div>` +
+      previousReceipt(previous?.retained);
     goToStep('stepResult');
   } finally {
     uploadInFlight = false;
@@ -3078,10 +3082,19 @@ function splitReceipt(r) {
   </div>`;
 }
 
-function renderUploadResults(data, requestedMarkets = []) {
+function previousReceipt(rows) {
+  if (!rows?.length) return '';
+  return '<div class="fw-semibold mt-3 mb-1">이전 등록 결과</div>' +
+    '<div class="small text-muted mb-2">다시 보내지 않은 마켓의 이전 응답입니다. 현재 상태는 판매자센터에서 확인하세요.</div>' +
+    receiptRows(rows);
+}
+
+function renderUploadResults(data, requestedMarkets = [], retained = []) {
   const el = document.getElementById('uploadResults');
+  const earlier = previousReceipt(retained);
+  const heading = earlier ? '<div class="fw-semibold mb-2">이번 재시도 결과</div>' : '';
   if (data.error_code === 'registration_unknown') {
-    el.innerHTML = '<div class="pc-status pc-status-warning">등록 결과 확인 필요 — 판매자센터에서 상품명과 등록 시각을 확인하세요.</div>';
+    el.innerHTML = heading + '<div class="pc-status pc-status-warning">등록 결과 확인 필요 — 판매자센터에서 상품명과 등록 시각을 확인하세요.</div>' + earlier;
     return;
   }
   if (!data.ok) {
@@ -3095,11 +3108,11 @@ function renderUploadResults(data, requestedMarkets = []) {
         return '<li>' + where + ' — ' + code + '</li>';
       }).join('') + '</ul>';
     }
-    el.innerHTML = `<div class="pc-status pc-status-danger"><i class="bi bi-exclamation-triangle"></i> ${kgpEscapeForHtml(kgpMarketMessage(kgpFriendlyError(data)))}${detail}</div>`;
+    el.innerHTML = heading + `<div class="pc-status pc-status-danger"><i class="bi bi-exclamation-triangle"></i> ${kgpEscapeForHtml(kgpMarketMessage(kgpFriendlyError(data)))}${detail}</div>` + earlier;
     return;
   }
   const result = data.result;
-  _lastUploadOk = (result.results || []).filter(r => r.success).map(r => r.market);
+  _lastUploadOk = [...retained, ...(result.results || [])].filter(r => r.success).map(r => r.market);
   _markRegistered(_lastUploadOk);
   const partial = (result.results || []).filter(r => r.success && r.split_failures?.length).length;
   const unknown = (result.results || []).filter(r => !r.success && !r.queued && r.error_code === 'registration_unknown').length;
@@ -3147,8 +3160,13 @@ function renderUploadResults(data, requestedMarkets = []) {
   if (excluded.size) {
     html += `<div class="pc-status pc-status-warning">${[...excluded].join(', ')} — 요청과 결과가 일치하지 않아 재시도에서 제외했습니다. 판매자센터에서 등록 여부를 확인해 주세요.</div>`;
   }
-  html += '<div class="list-group mb-2">';
-  (result.results || []).forEach(r => {
+  el.innerHTML = heading + html + receiptRows(result.results || []) + earlier;
+  return _failedMarkets;
+}
+
+function receiptRows(rows) {
+  let html = '<div class="list-group mb-2">';
+  rows.forEach(r => {
     if (r.success && r.split_products?.length) {
       html += splitReceipt(r);
     } else if (r.success) {
@@ -3159,10 +3177,10 @@ function renderUploadResults(data, requestedMarkets = []) {
           ? ` · <a href="${r.external_url}" target="_blank" rel="noopener noreferrer">상품 페이지 열기</a>`
           : '');
       const _shownNo = r.channel_product_no || r.external_product_id;   // 네이버 = 채널 상품번호만(오너 2026-10-10)
-      const idPart = _shownNo ? ` (상품번호: ${_shownNo})` : '';
+      const idPart = _shownNo ? ` (상품번호: ${kgpEscapeForHtml(String(_shownNo))})` : '';
       html += `
         <div class="list-group-item list-group-item-success">
-          <div class="fw-semibold"><i class="bi bi-check-circle text-success"></i> ${r.market_label || r.market}${idPart} — 등록 성공${linkPart}</div>
+          <div class="fw-semibold"><i class="bi bi-check-circle text-success"></i> ${kgpEscapeForHtml(r.market_label || r.market)}${idPart} — 등록 성공${linkPart}</div>
           <div class="small">${kgpEscapeForHtml(kgpMarketMessage(r.message))}</div>
           ${sentPriceLine(r.sent, String(r.market || ''))}
         </div>`;
@@ -3188,9 +3206,7 @@ function renderUploadResults(data, requestedMarkets = []) {
         </div>`;
     }
   });
-  html += '</div>';
-  el.innerHTML = html;
-  return _failedMarkets;
+  return html + '</div>';
 }
 
 // 드로어 백지 방지: 편집기 초기화 실패해도 정적 편집폼은 이미 보이므로,
