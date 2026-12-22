@@ -194,10 +194,64 @@ def test_retry_excludes_success_pending_skipped_and_unconfirmed():
     assert run_node(js + """
     const lines = ['done','waiting','skipped','partial','failed'].map(state => ({state, market:state}));
     lines.push({market:'uncertain',state:'failed',unknown:true});
-    console.log(JSON.stringify(failedMarkets({lines})));
+    const requested = lines.map(l => l.market);
+    for (const market of requested) lines.push({market,state:'failed'});
+    lines.push({market:'other',state:'failed'});
+    console.log(JSON.stringify(failedMarkets({lines}, requested)));
     """) == ["failed"]
     assert "retry.get(chunk[0])" in HISTORY and "line.market_label" in HISTORY
     assert "실패한 것만 다시" in HISTORY and "고치기" in HISTORY
+
+
+def test_bulk_retry_keeps_receipts_and_checks_product_and_market():
+    js = HISTORY[HISTORY.index("function failedMarkets("):].split("</script>")[0]
+    result = run_node(js + """
+    const assert = require('node:assert/strict'), sent = [], fields = {};
+    function element() {
+      const classes = new Set(['d-none']);
+      return {style:{}, children:[], classList:{contains:k=>classes.has(k),
+        add:k=>classes.add(k), remove:k=>classes.delete(k)},
+        append(...xs){this.children.push(...xs)},replaceChildren(...xs){this.children=xs},
+        scrollIntoView(){}};
+    }
+    const document = {createElement:element,getElementById:k=>fields[k] ||= element(),
+      querySelectorAll:()=>[{value:'cp:a'},{value:'cp:b'}]};
+    fields.bulkMargin = {value:'35',reportValidity:()=>true};
+    function selectedItemIds(){return ['a','b','c','d','e']}
+    function kgpMarketMessage(x){return x}
+    function setButtonLoading(){}
+    function pcToast(){}
+    function kgpFriendlyError(e){throw e}
+    async function refreshCollectRows(){}
+    const line=(market,state)=>({market,state});
+    const row=(id,lines,state='failed')=>({id,title:'상품'+id,lines,state,ok:state==='done'});
+    const window = {async kgpUploadJob(body){
+      sent.push([body.item_ids,body.markets,body.target_margin_pct]);
+      if(sent.length===1) return {ok:true,results:[
+        row('b',[line('cp:a','failed'),line('cp:b','waiting')]),
+        row('a',[line('cp:a','done'),line('cp:b','failed')],'partial'),
+        row('c',[line('cp:a','failed')]),row('c',[line('cp:a','failed')]),
+        row('d',[line('foreign','failed')]),row('e',[line('cp:a','done')],'done')
+      ]};
+      if(sent.length===2) return {ok:true,results:[row('a',[line('cp:b','done')],'done')]};
+      throw Error('lost');
+    }};
+    function read(n){return typeof n==='string'?n:[n.textContent,...n.children.map(read)].join(' ')}
+    (async()=>{
+      await runBulkUpload();
+      assert.match(read(fields.bulkUploadResult),/전체 5개 · 완료 1 · 일부 등록 1 · 실패 1 · 확인 필요 2/);
+      fields.bulkMargin.value='50';
+      const retry=fields.bulkRetry.onclick;
+      await Promise.all([retry(),retry()]);
+      const text=read(fields.bulkUploadResult);
+      assert.match(text,/이번 재시도 2개 · 완료 1 · 확인 필요 1/);
+      assert.match(text,/이전 등록 결과.*상품a.*cp:a · 완료.*상품b.*cp:b · 대기.*상품e/);
+      assert.doesNotMatch(text,/foreign|실패/);
+      assert.equal(fields.bulkRetry.hidden,true);
+      console.log(JSON.stringify(sent.slice(1)));
+    })();
+    """)
+    assert result == [[["a"], ["cp:b"], 35], [["b"], ["cp:a"], 35]]
 
 
 def test_bulk_collect_chunks_by_products_not_lines():

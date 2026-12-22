@@ -1372,12 +1372,26 @@ async function openBulkUploadModal() {
     delete options.dataset.loading;
   }
 }
-function failedMarkets(row) {
-  return (row.lines || []).filter(line => line.state === 'failed' && !line.unknown && line.market)
-    .map(line => line.market);
+function failedMarkets(row, requested) {
+  const failed = new Set(), blocked = new Set();
+  for (const line of row.lines || []) {
+    if (!line.market || !requested.includes(line.market)) continue;
+    if (line.state === 'failed' && !line.unknown) failed.add(line.market);
+    else blocked.add(line.market);
+  }
+  return [...failed].filter(m => !blocked.has(m));
 }
-async function runBulkUpload(retry, originalMargin) {
-  const ids = retry ? Array.from(retry.keys()) : selectedItemIds();
+function bulkReceiptLine(line, labels) {
+  const text = document.createElement('div');
+  text.className = 'small mt-1';
+  text.textContent = [line.market_label || line.market, labels[line.unknown ? 'unknown' : line.state],
+                      kgpMarketMessage(line.message), kgpMarketMessage(line.hint)].filter(Boolean).join(' · ');
+  return text;
+}
+async function runBulkUpload(retry, originalMargin, earlier = []) {
+  const prog = document.getElementById('bulkUploadProgress');
+  if (!prog.classList.contains('d-none')) return;
+  const ids = retry ? Array.from(retry.keys()) : [...new Set(selectedItemIds())];
   const markets = Array.from(document.querySelectorAll('.bulk-market-chk:checked')).map(c => c.value);
   if (!ids.length || (!retry && !markets.length)) { pcToast('상품과 등록할 마켓을 선택하세요.', 'warning'); return; }
   const input = document.getElementById('bulkMargin');
@@ -1391,7 +1405,6 @@ async function runBulkUpload(retry, originalMargin) {
   // v45: 청크 단위로 나눠 서버 부하·타임아웃 방지 + 실제 진행률 표시. 각 상품은 서버 스로틀 큐 경유.
   const CHUNK = 5;
   const size = retry ? 1 : CHUNK;  // 재시도는 상품마다 실패한 마켓이 다르다.
-  const prog = document.getElementById('bulkUploadProgress');
   const bar = document.getElementById('bulkProgressBar');
   const ptxt = document.getElementById('bulkProgressText');
   prog.classList.remove('d-none');
@@ -1402,18 +1415,30 @@ async function runBulkUpload(retry, originalMargin) {
     for (let i = 0; i < ids.length; i += size) {
       const chunk = ids.slice(i, i + size);
       const targets = retry ? retry.get(chunk[0]) : markets;
-      const data = await window.kgpUploadJob({
-        item_ids: chunk, markets: targets, target_margin_pct: margin
-      }, {bulk: true, onTick: job => {
-        const progress = done + (job.items || []).length;
-        bar.style.width = Math.round(progress / ids.length * 100) + '%';
-        ptxt.textContent = `${progress} / ${ids.length}`;
-      }});
-      if (data && data.ok && Array.isArray(data.results) && data.results.length === chunk.length) {
-        data.results.forEach(r => { results.push(r); if (r.ok) succeeded++; });
-      } else {
-        // 응답이 끊긴 상품은 전송 여부를 알 수 없어 재시도 대상에서 뺀다.
-        chunk.forEach(id => results.push({id, state: 'unknown', error: data?.error || '마켓에서 등록 여부를 확인해 주세요.'}));
+      let data;
+      try {
+        data = await window.kgpUploadJob({
+          item_ids: chunk, markets: targets, target_margin_pct: margin
+        }, {bulk: true, onTick: job => {
+          const progress = done + (job.items || []).length;
+          bar.style.width = Math.round(progress / ids.length * 100) + '%';
+          ptxt.textContent = `${progress} / ${ids.length}`;
+        }});
+      } catch {
+        // 이전 구간의 결과를 보존하고, 응답이 없는 상품은 재시도에서 제외한다.
+        data = null;
+      }
+      const rows = data?.ok && Array.isArray(data.results) ? data.results : [];
+      for (const id of chunk) {
+        const matches = rows.filter(row => row?.id === id);
+        const row = matches[0];
+        if (matches.length === 1 && Array.isArray(row.lines) &&
+            row.lines.every(line => line && targets.includes(line.market))) {
+          results.push(row);
+          if (row.ok) succeeded++;
+        } else {
+          results.push({id, state: 'unknown', error: data?.error || '마켓에서 등록 여부를 확인해 주세요.'});
+        }
       }
       done += chunk.length;
       const pct = Math.round(done / ids.length * 100);
@@ -1423,6 +1448,7 @@ async function runBulkUpload(retry, originalMargin) {
     const labels = {done: '완료', partial: '일부 등록', failed: '실패', waiting: '대기', skipped: '건너뜀', unknown: '확인 필요'};
     const counts = {done: 0, partial: 0, failed: 0, waiting: 0, skipped: 0, unknown: 0};
     const failed = new Map();
+    const retained = earlier.slice();
     const list = document.createElement('ul');
     list.className = 'list-group';
     results.forEach(r => {
@@ -1436,13 +1462,7 @@ async function runBulkUpload(retry, originalMargin) {
       badge.className = 'badge me-2 text-bg-' + tone;
       badge.textContent = labels[state];
       li.append(badge, String(r.title || r.id));
-      for (const line of r.lines || []) {
-        const text = document.createElement('div');
-        text.className = 'small mt-1';
-        text.textContent = [line.market_label || line.market, labels[line.unknown ? 'unknown' : line.state],
-                            kgpMarketMessage(line.message), kgpMarketMessage(line.hint)].filter(Boolean).join(' · ');
-        li.append(text);
-      }
+      for (const line of r.lines || []) li.append(bulkReceiptLine(line, labels));
       if (r.error && !(r.lines || []).length) {
         const note = document.createElement('div');
         note.className = 'small text-muted mt-1';
@@ -1450,7 +1470,7 @@ async function runBulkUpload(retry, originalMargin) {
         li.append(note);
       }
       if (state === 'partial' || state === 'failed' || state === 'unknown') {
-        const targets = failedMarkets(r);
+        const targets = failedMarkets(r, retry ? retry.get(r.id) : markets);
         if (targets.length) failed.set(r.id, targets);
         const fix = document.createElement('a');
         fix.href = '/seller/collect/preview/' + encodeURIComponent(r.id);
@@ -1465,23 +1485,43 @@ async function runBulkUpload(retry, originalMargin) {
         li.append(fix);
       }
       list.append(li);
+      // 이전 응답은 표시 전용으로 보관하고 재시도한 마켓의 옛 실패는 제외한다.
+      const lines = (r.lines || []).filter(line => !failed.get(r.id)?.includes(line.market));
+      if (lines.length || !r.lines?.length) retained.push({title:r.title || r.id, lines, state, error:r.error});
     });
     const summary = document.createElement('div');
     summary.className = 'pc-status pc-status-info small py-2';
-    summary.textContent = ['전체 ' + ids.length + '개', ...Object.keys(labels).filter(k => counts[k])
+    summary.textContent = [(retry ? '이번 재시도 ' : '전체 ') + ids.length + '개', ...Object.keys(labels).filter(k => counts[k])
       .map(k => labels[k] + ' ' + counts[k])].join(' · ');
+    retryBtn.disabled = true;
     retryBtn.hidden = !failed.size;
-    retryBtn.onclick = () => runBulkUpload(failed, margin);
+    retryBtn.onclick = failed.size ? () => runBulkUpload(failed, margin, retained) : null;
     box.replaceChildren(summary, list);
+    if (earlier.length) {
+      const heading = document.createElement('div');
+      heading.className = 'fw-semibold mt-3 mb-1';
+      heading.textContent = '이전 등록 결과 · 다시 보내지 않은 마켓';
+      const history = document.createElement('ul');
+      history.className = 'list-group';
+      for (const row of earlier) {
+        const item = document.createElement('li');
+        item.className = 'list-group-item text-break';
+        item.append(String(row.title));
+        for (const line of row.lines) item.append(bulkReceiptLine(line, labels));
+        if (!row.lines.length) item.append(' · ' + labels[row.state] + ' · ' + kgpMarketMessage(row.error || ''));
+        history.append(item);
+      }
+      box.append(heading, history);
+    }
     box.classList.remove('d-none');
     box.scrollIntoView({block: 'nearest'});
-    prog.classList.add('d-none');
     pcToast(summary.textContent, succeeded === ids.length ? 'success' : 'warning');
     await refreshCollectRows(ids);
   } catch (err) {
-    prog.classList.add('d-none');
     pcToast(kgpFriendlyError(err), 'error');
   } finally {
+    prog.classList.add('d-none');
+    retryBtn.disabled = false;
     setButtonLoading(btn, false);
   }
 }
