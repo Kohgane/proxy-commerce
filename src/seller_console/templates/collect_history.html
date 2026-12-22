@@ -1462,12 +1462,13 @@ async function runBulkUpload(retry, originalMargin, earlier = []) {
       const targets = retry ? retry.get(chunk[0]) : markets;
       let data, jobId;
       try {
+        jobId = window.kgpBulkResume?.prepare();
         data = await window.kgpUploadJob({
-          item_ids: chunk, markets: targets, target_margin_pct: margin
+          item_ids: chunk, markets: targets, target_margin_pct: margin, request_id: jobId
         }, {bulk: true, onAccepted: id => {
           if (typeof id === 'string' && /^[0-9a-f]{32}$/.test(id)) {
+            if (id !== jobId) window.kgpBulkResume?.track(id, jobId);
             jobId = id;
-            window.kgpBulkResume?.track(id);
           }
         }, onTick: job => {
           const progress = done + (job.items || []).length;

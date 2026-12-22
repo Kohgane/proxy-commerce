@@ -22,7 +22,14 @@
     try { sessionStorage.removeItem(key); } catch {}
   }
   window.kgpBulkResume = {
-    track(id) {
+    prepare() {
+      const bytes = crypto.getRandomValues(new Uint8Array(16));
+      const id = Array.from(bytes, byte => byte.toString(16).padStart(2, '0')).join('');
+      this.track(id);
+      return id;
+    },
+    track(id, previous) {
+      if (previous) jobs.delete(previous);
       jobs.add(id);
       try { sessionStorage.setItem(key, JSON.stringify([...jobs])); }
       catch { pcToast('이 탭에서는 새로고침하면 등록 결과를 복구할 수 없습니다.', 'warning'); }
@@ -107,7 +114,7 @@
       if (missing) parts.push('기록 없음 ' + missing);
       if (interrupted) parts.push('중단 ' + interrupted);
       status.textContent = parts.join(' · ') + (running || failed ? ' — 잠시 후 다시 조회해 주세요.'
-        : missing || interrupted || counts.unknown ? ' — 재등록 전 판매자센터에서 확인해 주세요.' : '');
+        : missing || interrupted || counts.unknown ? ' — 접수 여부가 불확실합니다. 재등록 전 판매자센터에서 확인해 주세요.' : '');
       close.hidden = !!(running || failed);
     } finally { read.disabled = false; }
   };
