@@ -2151,69 +2151,20 @@ main:has(> .rp-shell) > .rp-shell { flex: 1 1 auto; height: auto; min-height: 0;
 }
 
 /* ── Stage 6-i: AI 소싱 허브 ────────────────────────────────────────────────
-   수리 전 실측: 1368px(1920×940에서 428 초과) · v2 `.card` 6 / `op-card` 0 · 잔재 99.
-
-   본론은 높이가 아니라 **순서**였다. 부제가 "키워드 → 국내에서 뭐가 팔리나 → 소싱처 →
-   수집·등록"이라고 선언해 놓고, 화면은 마지막 단계(수집 경로 3장)를 맨 위에 쌓고 첫 단계
-   (키워드)를 네 번째 카드에 뒀다. 세로로만 쌓으면 순서가 뒤집혀도 안 보인다.
-   좌 = 수단 / 우 = 결과로 가르면 순서가 눈에 남는다(5-f·6-h 문법 승계). */
-.si-page {
-  display: grid; grid-template-columns: minmax(22rem, 5fr) 7fr;
-  gap: var(--space-5); align-items: start;
-}
-.si-page > .ch-head, .si-page > .si-notice { grid-column: 1 / -1; }
-/* 머리 = 제목 + 검색 한 줄. 세로로 쌓으면 그것만으로 81px이 더 든다(실측). */
-.si-head { display: grid; grid-template-columns: minmax(19rem, auto) minmax(24rem, 1fr);
-  gap: var(--space-3) var(--space-5); align-items: end; }
-.si-head > hr { grid-column: 1 / -1; margin-top: var(--space-3); }
-.si-col { display: flex; flex-direction: column; gap: var(--space-2); min-width: 0; }
+   2026-12-23 개편으로 좌우 두 칸(`.si-page` · `.si-col` · 열 안쪽 스크롤)과 그 부속 규칙은 걷어냈다.
+   화면 배치는 파일 끝의 `.sh-*` 구획이 진다. 여기 남은 것은 그 화면이 지금도 쓰는 치수뿐이다 —
+   검색 칸(오너 v35 P1) · 국내 상품 타일(오너 v33/v34) · 작은 도우미. */
 .si-min0 { min-width: 0; }
-
-/* 내부 스크롤은 **열마다 하나씩, 둘**(6-h가 세운 규율 승계).
-   우열은 카드마다 상한을 주면 스크롤이 셋이 되고 카드마다 제 내용을 못 보여 준다 —
-   **열 통째로** 스크롤하면 각 카드는 자연 높이로 살고 스크롤은 하나다.
-   상한은 실측값이다: 이보다 키우면 940을 넘는다. CI엔 우리 웹폰트가 없어 글자 높이가
-   미세하게 달라, 940 정확이 아니라 여유를 두고 깎는다(6-h에서 배운 것). */
-/* 상한을 **열**에 건다. 카드 몸통에 걸었더니 등록 입력창 한가운데가 잘렸고(캡처 실측),
-   목록에만 걸었더니 카드가 통째로 길어져 940을 넘었다. 열이 스크롤하면 카드는 자연 높이로 살고
-   스크롤은 열마다 하나 — 좌 1 + 우 1 = 둘(6-h가 세운 규율 그대로).
-   ※ 소싱처 목록을 다른 화면으로 옮기는 선택지는 없다: `/sourcing/my-sources`는 이 화면으로
-     되돌리는 리다이렉트라, 여기가 그 목록의 **유일한 집**이다(실측). 그래서 줄이지 않고 담는다. */
-.si-col { max-height: 28rem; overflow-y: auto; padding-right: var(--space-2); }
-.si-col > * { flex: 0 0 auto; }
-/* 열이 스크롤하면 안의 카드는 **줄어들면 안 된다** — flex 자식은 기본이 축소라, 그대로 두면
-   카드마다 제 몸을 줄이고 `.op-card-body`가 각자 스크롤을 만든다(실측: 스크롤 3곳). */
-
-/* 검색은 화면의 첫 단계라 전폭이다 — 좌열 카드 한 장을 걷어낸 자리를 폭으로 돌려줬다. */
-.si-hero { display: grid; grid-template-columns: 1fr auto; gap: var(--space-3) var(--space-4);
-  align-items: center; }
-.si-hero .si-ask { grid-column: 1 / -1; margin-bottom: 0; }
-.si-periods { display: flex; gap: var(--space-2); flex-wrap: wrap; }
-/* v35 P1(오너 "검색창 크게·넓게")이 정한 치수다 — 54px · 입력 1.08rem · 질문 라벨 1.12rem.
-   6-i에서 뷰포트 예산 때문에 46px로 줄였다가 되돌렸다: **오너 지시가 예산보다 위다.** */
-.si-ask { display: block; font-weight: var(--w-semi); font-size: 1.12rem;
-  line-height: 1.4; margin-bottom: var(--space-2); }
+/* v35 P1(오너 "검색창 크게·넓게")이 정한 치수다 — 54px · 입력 1.08rem. */
 .si-search .input-group-text { background: var(--surface); border-right: 0; color: var(--text-muted); }
 .si-search .form-control { border-left: 0; padding-left: var(--space-2); }
 .si-search .form-control, .si-search .btn, .si-search .input-group-text { min-height: 54px; }
 .si-search .form-control { font-size: 1.08rem; }
 .si-search .btn { white-space: nowrap; }
-.si-sep { margin: var(--space-3) 0; border-color: var(--border); opacity: 1; }
-.si-adv { text-decoration: none; }
-.si-adv:hover { text-decoration: underline; }
 .si-on { color: var(--teal); }
-.si-notice { font-size: .82rem; color: var(--text-muted); padding: var(--space-2) var(--space-4);
-  background: color-mix(in srgb, var(--teal) 6%, var(--surface));
-  border-left: 3px solid var(--teal); border-radius: var(--radius-sm); }
-
-/* 등록소 행의 아이콘 버튼 — 인라인 `style="padding:1px 6px"`이 네 군데 붙어 있었다. */
-.si-rowbtns .btn { padding: 2px var(--space-2); line-height: 1.2; }
-.si-del:hover { color: var(--danger); border-color: color-mix(in srgb, var(--danger) 40%, transparent); }
 
 /* 국내 상품 타일 — 뷰포트 무관 다열(v35 P0에서 col → grid로 바꾼 판단은 그대로 승계). */
-/* v33/v34가 오너 지시로 **키운** 치수다 — 제목 1.12rem(≥17px) · 가격 1.32rem · 버튼 ≥44px ·
-   최소 폭 280px. 6-i에서 좁은 열에 맞추려 줄였다가 되돌렸다(오너 지시가 예산보다 위다).
-   타일이 커지면 한 화면에 덜 보이지만, 그건 **열 스크롤이 흡수**한다 — 페이지 높이는 그대로다. */
+/* v33/v34가 오너 지시로 **키운** 치수다 — 제목 1.12rem(≥17px) · 가격 1.32rem · 버튼 ≥44px · 최소 폭 280px. */
 .si-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: var(--space-3); }
 .si-tile { overflow: hidden; display: flex; flex-direction: column; }
 .si-thumb { height: 210px; background: var(--surface-warm); position: relative; overflow: hidden;
@@ -2230,36 +2181,6 @@ main:has(> .rp-shell) > .rp-shell { flex: 1 1 auto; height: auto; min-height: 0;
   font-size: .98rem; }
 .si-find { list-style: none; }
 .si-find::-webkit-details-marker { display: none; }
-
-/* 분석 6칸이 카드 6장으로 세로로 쌓여 있었다 → 한 줄 스트립(6-h 승계). */
-.si-strip { margin-bottom: 0; padding: var(--space-2) var(--space-4); flex-wrap: wrap; gap: var(--space-4); }
-.si-strip-k { padding-right: var(--space-3); border-right: 1px solid var(--border); }
-.si-strip .op-kpi-v { font-size: 1.2rem; }   /* 6-j: 문법은 공용, 치수만 이 화면 몫 */
-
-.si-rec { border: 1px solid var(--border); border-radius: var(--radius); padding: var(--space-3); }
-.si-kwsnap { display: flex; flex-wrap: wrap; gap: var(--space-2); }
-.si-kw { display: inline-flex; align-items: baseline; gap: var(--space-2); font-size: .8rem;
-  padding: 2px var(--space-3); border: 1px solid var(--border); border-radius: 999px; }
-.si-kw-v { color: var(--text-muted); }
-
-/* 설명 접힘 — 6-h `.rw-note`와 같은 규칙이라 **선언을 복사하지 않고** 선택자만 얹는다
-   (자릿수 맞춤을 복사했다가 단일 소스 계약을 깬 6-h-3의 교훈). */
-.si-note { font-size: .78rem; color: var(--text-muted); line-height: 1.6;
-  padding: var(--space-3) var(--space-4);
-  background: color-mix(in srgb, var(--ink) 3%, var(--surface)); border-radius: var(--radius-lg); }
-.si-note > summary { cursor: pointer; list-style: none; }
-.si-note > summary::-webkit-details-marker { display: none; }
-.si-note-more { color: var(--teal); font-weight: var(--w-semi); }
-.si-note-body { margin-top: var(--space-3); color: var(--text-muted); }
-
-@media (max-width: 1199.98px) {
-  /* 좁아지면 2단이 서로를 짓누른다 — 한 줄로 풀고 카드 상한도 푼다(페이지가 스크롤하는 게 정상). */
-  .si-page, .si-head { grid-template-columns: 1fr; }
-  /* 모바일에선 열 스크롤을 푼다 — 페이지가 스크롤하는 게 정상이고, 열 안에 갇히면 더 못 본다. */
-  .si-col { max-height: none; overflow: visible; padding-right: 0; }
-  .si-page .op-card-head { flex-wrap: wrap; }
-  .si-page .op-card-head .ms-auto { margin-left: 0 !important; }
-}
 
 /* ── Stage 6-j-2: JS가 그리는 마크업의 자리 ──────────────────────────────────
    JS 렌더 문자열에만 있던 하드코딩·v2 잔재를 받을 클래스들. 서버 렌더와 **같은 문법**을
@@ -3926,8 +3847,8 @@ a.mk-store-st { color: var(--text-strong); text-decoration: underline; text-unde
 .sh-link { color: var(--teal-strong); text-decoration: underline; text-underline-offset: 4px; text-decoration-color: color-mix(in srgb, var(--teal) 40%, transparent); }
 .sh-link:hover { color: var(--teal-strong); text-decoration-color: currentColor; }
 .sh-link:focus-visible, .sh-act:focus-visible, .sh-fold-sum:focus-visible { outline: 2px solid var(--teal); outline-offset: 2px; border-radius: var(--radius-sm); }
-/* 홀로 선 링크는 누르는 자리를 44px로. 문장 한가운데 링크는 글줄 그대로 둔다. */
-.sh-head-links .sh-link, .sh-deep-links .sh-link, .sh-row-act .sh-link, .sh-sec-link { display: inline-flex; align-items: center; min-height: var(--touch-min); font-size: var(--small); white-space: nowrap; }
+/* 홀로 선 링크는 누르는 자리를 가로 · 세로 44px로(「1688」 · 「테무」처럼 짧은 것도). 글자는 줄 머리에 맞춘다. 문장 한가운데 링크는 글줄 그대로 둔다. */
+.sh-head-links .sh-link, .sh-deep-links .sh-link, .sh-row-act .sh-link, .sh-sec-link { display: inline-flex; align-items: center; min-width: var(--touch-min); min-height: var(--touch-min); font-size: var(--small); white-space: nowrap; }
 .sh-page .sh-link-quiet { color: var(--text-muted); text-decoration-color: transparent; }
 .sh-page .sh-link-quiet:hover { color: var(--text-strong); text-decoration-color: currentColor; }
 
@@ -3944,7 +3865,8 @@ a.mk-store-st { color: var(--text-strong); text-decoration: underline; text-unde
 .sh-page .sh-search .btn-cta:hover, .sh-page .sh-search .btn-cta:focus { background: var(--orange-strong); border-color: var(--orange-strong); color: var(--on-accent); box-shadow: none; transform: none; }
 .sh-page .sh-search .btn-cta:focus-visible { outline: 2px solid var(--teal); outline-offset: 3px; }
 /* 한글은 낱말 가운데서 끊기지 않게. 긴 주소 · 긴 키워드는 그래도 넘치지 않는다. */
-.sh-hint, .sh-note, .sh-notice, .sh-empty, .sh-fold-d, .sh-steps, .sh-row-main, .sh-sec-sub, .sh-deep-k { word-break: keep-all; overflow-wrap: anywhere; }
+.sh-hint, .sh-note, .sh-notice, .sh-empty, .sh-fold-d, .sh-steps, .sh-row-main, .sh-sec-sub, .sh-deep-k,
+.sh-page .ch-head .h4, .sh-ask, .sh-h2, .sh-fold-t, .sh-reg-t, .sh-reg-d { word-break: keep-all; overflow-wrap: anywhere; }
 .sh-hint, .sh-note { max-width: 46rem; margin: var(--space-3) 0 0; font-size: var(--small); color: var(--text-muted); }
 .sh-note strong, .sh-empty-d strong, .sh-steps strong { font-weight: var(--w-semi); color: var(--text); }
 .sh-notice { display: flex; align-items: baseline; gap: var(--space-2); max-width: 46rem; margin: 0; padding: var(--space-3) 0; border-block: 1px solid var(--border); font-size: var(--small); color: var(--text); }
@@ -4007,6 +3929,8 @@ a.mk-store-st { color: var(--text-strong); text-decoration: underline; text-unde
 .sh-field-wide { flex: 2 1 16rem; }
 .sh-label { display: block; margin-bottom: var(--space-1); font-size: var(--caption); font-weight: var(--w-semi); letter-spacing: .04em; color: var(--text-muted); }
 .sh-page .sh-fold .form-control { min-height: var(--touch-min); }
+/* 접어 둔 줄 안의 칸 · 수집 결과로 바로 데려갈 때 위에 붙은 머리띠에 가리지 않게. */
+.sh-fold .form-control, .sh-result { scroll-margin-top: calc(var(--topbar-h) + var(--space-6)); }
 .sh-page .sh-btn { flex: none; min-height: var(--touch-min); padding-inline: var(--space-5); background: transparent; border: 1px solid var(--text-strong); color: var(--text-strong); box-shadow: none; font-weight: var(--w-semi); }
 .sh-page .sh-btn:hover, .sh-page .sh-btn:focus { background: var(--ink); border-color: var(--ink); color: var(--paper); box-shadow: none; transform: none; }
 .sh-page .sh-btn:focus-visible { outline: 2px solid var(--teal); outline-offset: 2px; }

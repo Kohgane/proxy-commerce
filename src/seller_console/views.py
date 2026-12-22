@@ -755,6 +755,15 @@ def _build_sourcing_recommendations(
                 "secondary_label": "국내 상품 보기",
             })
 
+    # 화면에 그대로 나가는 글이다 — 내부 상태값(pending 등)과 영어 이름은 우리말로 바꿔 적는다.
+    status_ko = {"pending": "검토 전", "approved": "승인됨", "rejected": "제외됨",
+                 "listed": "등록됨", "registered": "등록됨", "ignored": "제외됨"}
+
+    def _status_note(raw: Any) -> str:
+        """상태를 아는 값이면 「(검토 전)」처럼, 모르는 값이면 비운다(모르는 것을 지어 적지 않는다)."""
+        label = status_ko.get(str(getattr(raw, "value", raw) or "").strip().lower())
+        return f"({label})" if label else ""
+
     for item in queue_candidates[:5]:
         name = str(getattr(item, "product_name", "") or "")
         if keyword_lower and keyword_lower not in name.lower():
@@ -763,11 +772,11 @@ def _build_sourcing_recommendations(
         recommendations.append(
             {
                 "title": name or "후보 상품",
-                "source": "후보 큐",
-                "reason": f"기존 소싱 후보({getattr(item, 'status', 'pending')})로 즉시 승인/등록 가능",
+                "source": "수집 대기목록",
+                "reason": f"담아 둔 소싱 후보{_status_note(getattr(item, 'status', 'pending'))} · 바로 승인·등록할 수 있습니다",
                 "margin_hint": f"예상 마진 {margin:.1f}% · 출처 {getattr(item, 'platform', '-')}",
                 "cta_href": f"/seller/sourcing/candidates?status={quote_plus(str(getattr(item, 'status', 'pending')))}",
-                "cta_label": "후보 큐에서 처리",
+                "cta_label": "대기목록에서 처리",
                 "secondary_href": getattr(item, "product_url", "") or "/seller/sourcing/candidates",
                 "secondary_label": "원본 보기",
             }
@@ -783,13 +792,13 @@ def _build_sourcing_recommendations(
         recommendations.append(
             {
                 "title": domain,
-                "source": "Discovery",
-                "reason": f"신규 도메인 후보({status}) · 키워드: {cand.get('keyword') or '-'}",
-                "margin_hint": "마진 계산기와 후보 큐에서 후속 검토 권장",
+                "source": "새 소싱처 후보",
+                "reason": f"새로 찾은 쇼핑몰{_status_note(status)} · 키워드: {cand.get('keyword') or '-'}",
+                "margin_hint": "마진 계산기와 수집 대기목록에서 이어서 검토해 보세요",
                 "cta_href": f"/seller/collect?url={quote_plus(f'https://{domain}')}",
                 "cta_label": "원클릭 수집",
                 "secondary_href": "/seller/discovery",
-                "secondary_label": "Discovery 관리",
+                "secondary_label": "소싱처 후보 관리",
             }
         )
 
@@ -15187,10 +15196,10 @@ def sourcing_my_sources():
         from src.seller_console.my_sources_store import add_source, remove_source, touch_source
         if action == "remove":
             ok = remove_source(domain)
-            notice = "소스를 제거했습니다." if ok else "제거할 소스를 찾지 못했습니다."
+            notice = "소싱처를 삭제했습니다." if ok else "삭제할 소싱처를 찾지 못했습니다."
         elif action == "touch":
             ok = touch_source(domain)
-            notice = "최근 사용 시각을 갱신했습니다." if ok else "소스를 찾지 못했습니다."
+            notice = "최근 사용 시각을 갱신했습니다." if ok else "소싱처를 찾지 못했습니다."
         else:
             item = add_source(
                 domain,
@@ -15200,16 +15209,16 @@ def sourcing_my_sources():
             _register_discovery_candidate_from_collection(item.get("domain", ""), keyword_hint=keyword)
             status = item.get("openness_status", "partial")
             if status == "restricted":
-                notice = "소싱처로 저장했습니다. (수집 어려움 — 폐쇄/차단 가능성, 경고)"
+                notice = "소싱처로 저장했습니다. 다만 접근을 막아 둔 쇼핑몰이라 자동 수집이 어려울 수 있습니다."
             elif status == "partial":
-                notice = "소싱처로 저장했습니다. (부분 수집 가능 — OG/JSON-LD 미확인)"
+                notice = "소싱처로 저장했습니다. 일부 정보만 자동으로 가져올 수 있습니다."
             else:
-                notice = "소싱처로 저장했습니다. (수집 가능)"
+                notice = "소싱처로 저장했습니다. 상품 정보를 자동으로 가져올 수 있습니다."
     except ValueError as exc:
         notice = str(exc)
     except Exception as exc:
         logger.warning("My Sources 처리 실패: %s", exc)
-        notice = "My Sources 처리 중 오류가 발생했습니다."
+        notice = "소싱처를 처리하는 중 오류가 발생했습니다. 잠시 후 다시 시도해 주세요."
 
     return redirect(
         url_for(

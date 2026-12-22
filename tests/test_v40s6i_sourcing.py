@@ -38,8 +38,11 @@ def _body(p: Path = TPL) -> str:
 
 def _slice_css() -> str:
     """6-i 슬라이스만(주석 제외 — 내가 쓴 설명문이 내 계약을 통과시키면 안 된다)."""
-    block = CSS.read_text(encoding="utf-8").split("Stage 6-i: AI 소싱 허브")[1]
-    return re.sub(r"/\*.*?\*/", "", block, flags=re.S)
+    css = CSS.read_text(encoding="utf-8")
+    old = css.split("Stage 6-i: AI 소싱 허브")[1].split("Stage 6-j-2:")[0]
+    # 화면 배치는 2026-12-23 개편으로 파일 끝의 `.sh-*` 구획이 진다 — 계약은 지금 살아 있는 규칙을 지켜야 한다.
+    live = css.split("AI 소싱·등록 화면 —", 1)[1]
+    return re.sub(r"/\*.*?\*/", "", "/*" + old + "/*" + live, flags=re.S)
 
 
 # ── 순서: 화면이 선언한 대로 흐르나 ──────────────────────────────────────────
@@ -246,6 +249,11 @@ def test_table_grammar_and_numeric_rule_not_copied_here():
     """★ 규칙을 슬라이스에 **복사하지 않는다** — 6-h-3에서 자릿수를 복사했다가 단일 소스를 깼다."""
     css = _slice_css()
     assert "tabular-nums" not in css and "text-overflow: ellipsis" not in css
+    assert ".sh-strip" in css and ".si-grid" in css, "슬라이스가 살아 있는 규칙을 못 잡았다"
+    # 걷어낸 좌우 두 칸 · 열 안쪽 스크롤 규칙은 남기지 않는다(쓰는 곳이 없는 규칙은 다음 사람을 속인다).
+    for dead in (".si-page", ".si-col", ".si-head", ".si-hero", ".si-ask", ".si-sep", ".si-adv", ".si-notice",
+                 ".si-rowbtns", ".si-del", ".si-strip", ".si-rec", ".si-kwsnap", ".si-kw", ".si-note", ".si-periods"):
+        assert not re.search(re.escape(dead) + r"(?![\w-])", css), f"쓰는 곳 없는 규칙: {dead}"
 
 
 def test_js_hooks_survive_the_rewrite():

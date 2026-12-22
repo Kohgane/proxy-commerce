@@ -33,7 +33,12 @@
              placeholder="예: 요가 레깅스, 텀블러" autocomplete="off" aria-describedby="shAskHelp">
       <button class="btn btn-cta" type="submit">AI 상품 추천받기</button>
     </div>
-    <p class="sh-hint" id="shAskHelp">팔고 싶은 상품 이름을 적어 주세요. 국내에서 실제로 팔리는 상품과 월 검색량을 찾아 보여 드립니다.</p>
+    {# 약속은 연결된 것만 한다 — 국내 판매 상품(네이버 쇼핑)과 월 검색량(검색광고)은 따로 연결된다. #}
+    <p class="sh-hint" id="shAskHelp">팔고 싶은 상품 이름을 적어 주세요.
+      {% if domestic_enabled and keyword_context.ads_connected %}국내에서 실제로 팔리는 상품과 월 검색량을 찾아 보여 드립니다.
+      {% elif domestic_enabled %}국내에서 실제로 팔리는 상품을 찾아 보여 드립니다. 월 검색량은 아직 연결되지 않았습니다.
+      {% elif keyword_context.ads_connected %}월 검색량을 찾아 보여 드립니다. 국내 판매 상품 데이터는 아직 연결되지 않았습니다.
+      {% else %}국내 판매 데이터가 아직 연결되지 않아, 지금은 소싱처에서 바로 검색하는 링크만 보여 드립니다.{% endif %}</p>
   </form>
 
   {% if notice %}
@@ -156,12 +161,16 @@
     {% elif keyword %}
     <div class="sh-empty">
       <p class="sh-empty-t">“{{ keyword }}”에 맞는 추천 후보를 찾지 못했어요.</p>
+      {% if domestic_enabled or keyword_context.ads_connected %}
       <p class="sh-empty-d">더 짧은 낱말이나 다른 낱말을 위 칸에 적고 다시 찾아 보세요.</p>
+      {% else %}
+      <p class="sh-empty-d">국내 판매 데이터가 아직 연결되지 않아 추천을 만들 수 없습니다. 위의 소싱처 검색 링크로 상품을 찾아 보세요.</p>
+      {% endif %}
     </div>
     {% else %}
     <div class="sh-empty">
       <p class="sh-empty-t">아직 보여 드릴 추천이 없어요.</p>
-      <p class="sh-empty-d">위 칸에 팔고 싶은 상품 이름을 적고 <strong>AI 상품 추천받기</strong>를 눌러 주세요. 찾은 후보가 이 자리에 한 줄씩 나옵니다.</p>
+      <p class="sh-empty-d">위 칸에 팔고 싶은 상품 이름을 적고 <strong>AI 상품 추천받기</strong>를 눌러 주세요. {% if domestic_enabled or keyword_context.ads_connected %}찾은 후보가 이 자리에 한 줄씩 나옵니다.{% else %}국내 판매 데이터가 아직 연결되지 않아, 지금은 소싱처에서 바로 검색하는 링크를 보여 드립니다.{% endif %}</p>
     </div>
     {% endif %}
 
@@ -257,14 +266,14 @@
               </div>
             </div>
             <div class="sh-reg-act">
-              <button type="button" class="sh-act registry-detail-btn" aria-label="{{ source.label or source.domain }} 자세히 보기">자세히</button>
-              <button type="button" class="sh-act registry-recollect-btn" data-domain="{{ source.domain }}" aria-label="{{ source.label or source.domain }} 재수집">재수집</button>
-              <button type="button" class="sh-act registry-diag-btn" data-domain="{{ source.domain }}" title="상품 페이지 주소로 항목별 수집 가능 여부를 점검합니다" aria-label="{{ source.label or source.domain }} 자가진단">자가진단</button>
+              <button type="button" class="sh-act registry-detail-btn" aria-expanded="false"><span data-act-text>자세히</span><span class="visually-hidden"> — {{ source.label or source.domain }}</span></button>
+              <button type="button" class="sh-act registry-recollect-btn" data-domain="{{ source.domain }}"><span data-act-text>재수집</span><span class="visually-hidden"> — {{ source.label or source.domain }}</span></button>
+              <button type="button" class="sh-act registry-diag-btn" data-domain="{{ source.domain }}" title="상품 페이지 주소로 항목별 수집 가능 여부를 점검합니다"><span data-act-text>자가진단</span><span class="visually-hidden"> — {{ source.label or source.domain }}</span></button>
               <form method="post" action="/seller/sourcing/my-sources" class="d-inline">
                 <input type="hidden" name="action" value="remove">
                 <input type="hidden" name="keyword" value="{{ keyword }}">
                 <input type="hidden" name="domain" value="{{ source.domain }}">
-                <button class="sh-act sh-act-del" type="submit" aria-label="{{ source.label or source.domain }} 삭제">삭제</button>
+                <button class="sh-act sh-act-del" type="submit">삭제<span class="visually-hidden"> — {{ source.label or source.domain }}</span></button>
               </form>
             </div>
           </li>
@@ -326,9 +335,27 @@
 
 {% block extra_js %}
 <script>
+// 화면을 통째로 다시 받지 않고 본문만 갈아 끼우는 이동(_base.html)은 이 스크립트를 다시 실행한다.
+// 최상위 const는 두 번째 실행에서 「이미 선언됨」으로 죽으므로 전부 함수 안에 둔다.
+(function () {
 const quickBtn = document.getElementById('quickCollectBtn');
 const quickInput = document.getElementById('quickCollectUrl');
 const quickResult = document.getElementById('quickCollectResult');
+const SH_SOURCES_HREF = {{ ('/seller/sourcing' ~ ('?keyword=' ~ (keyword|urlencode) if keyword else '') ~ '#shSources')|tojson }};
+
+// 글자 버튼은 보이는 글자가 곧 상태다. 이름(어느 소싱처인지)은 화면 밖 글자로 따로 두고, 보이는 글자만 바꾼다.
+function setActText(btn, text) {
+  const slot = btn.querySelector('[data-act-text]');
+  if (slot) slot.textContent = text; else btn.textContent = text;
+}
+
+// 수집 결과는 접어 둔 줄 안(화면 아래쪽)에 나온다 — 펼치고 그 자리로 데려간다.
+function showQuickResult(block) {
+  const fold = document.getElementById('shQuick');
+  if (fold) fold.open = true;
+  quickResult.classList.remove('d-none');
+  quickResult.scrollIntoView({block: block || 'nearest'});
+}
 
 function escapeHtml(s) {
   return String(s == null ? '' : s).replace(/[&<>"']/g, c => (
@@ -366,12 +393,13 @@ function renderQuickResult(data, url) {
         <a class="btn btn-sm btn-primary" href="${editHref}"><i class="bi bi-pencil-square"></i> 확인·수정·등록</a>
         <a class="btn btn-sm btn-ghost" href="/seller/collect/history"><i class="bi bi-clock-history"></i> 수집 이력에서 보기</a>
         <button type="button" class="btn btn-sm btn-ghost" id="saveToRegistryBtn" data-domain="${escapeHtml(domain)}" data-url="${escapeHtml(url)}">+ 소싱처로 저장</button>
-        <button type="button" class="btn btn-sm btn-link text-muted" onclick="quickResult.classList.add('d-none')">닫기</button>
+        <button type="button" class="btn btn-sm btn-link text-muted" onclick="this.closest('#quickCollectResult').classList.add('d-none')">닫기</button>
       </div>
       <div id="saveToRegistryResult" class="mt-2 d-none"></div>
     </div>
   `;
   document.getElementById('saveToRegistryBtn')?.addEventListener('click', saveToRegistry);
+  showQuickResult();
 }
 
 function renderQuickFailure(data, url) {
@@ -394,10 +422,11 @@ function renderQuickFailure(data, url) {
       <div class="d-flex flex-wrap gap-2">
         <a class="btn btn-sm btn-ghost" href="/seller/extension"><i class="bi bi-puzzle"></i> 크롬 확장 설치</a>
         <a class="btn btn-sm btn-ghost" href="/seller/collect?url=${encodeURIComponent(url)}"><i class="bi bi-pencil"></i> 직접 입력으로 등록</a>
-        <button type="button" class="btn btn-sm btn-link text-muted" onclick="quickResult.classList.add('d-none')">닫기</button>
+        <button type="button" class="btn btn-sm btn-link text-muted" onclick="this.closest('#quickCollectResult').classList.add('d-none')">닫기</button>
       </div>
     </div>
   `;
+  showQuickResult();
 }
 
 async function saveToRegistry(e) {
@@ -418,7 +447,15 @@ async function saveToRegistry(e) {
       const badges = {'open':'<span class="pc-badge pc-badge-on">수집 가능</span>','partial':'<span class="pc-badge pc-badge-off">부분 수집</span>','restricted':'<span class="pc-badge pc-badge-danger">수집 어려움</span>'};
       const badge = badges[data.openness_status] || '';
       resultEl.classList.remove('d-none');
-      resultEl.innerHTML = `<div class="text-success small">소싱처로 저장됨: <strong>${data.domain}</strong> ${badge} — <a class="sh-link" href="/seller/sourcing#registryDomainInput">내 소싱처에서 보기</a></div>`;
+      resultEl.innerHTML = `<div class="text-success small">소싱처로 저장됨: <strong>${data.domain}</strong> ${badge} — <a class="sh-link" id="savedSourceLink" data-no-swap href="${SH_SOURCES_HREF}">내 소싱처에서 보기</a></div>`;
+      // 방금 저장한 줄은 서버가 그린다 — 목록을 새로 받아 「내 소싱처」를 펼쳐 보여 준다(주소가 같아도 다시 받는다).
+      document.getElementById('savedSourceLink')?.addEventListener('click', (ev) => {
+        const to = new URL(SH_SOURCES_HREF, location.href);
+        if (to.pathname + to.search !== location.pathname + location.search) return;
+        ev.preventDefault();
+        if (location.hash !== to.hash) history.replaceState(history.state, '', to.href);
+        location.reload();
+      });
       btn.textContent = '저장됨';
     } else {
       throw new Error(data.error || '저장 실패');
@@ -437,8 +474,8 @@ quickBtn?.addEventListener('click', async () => {
   if (!/^https?:\/\//i.test(url)) { pcToast('http(s):// 로 시작하는 주소를 입력하세요.', 'warning'); return; }
   quickBtn.disabled = true;
   quickBtn.textContent = '수집 중…';
-  quickResult.classList.remove('d-none');
-  quickResult.innerHTML = `<div class="d-flex align-items-center gap-2 text-muted small"><span class="spinner-border spinner-border-sm"></span> 페이지에서 상품 정보를 추출하는 중…</div>`;
+  quickResult.innerHTML = `<div class="d-flex align-items-center gap-2 text-muted small"><span class="spinner-border spinner-border-sm"></span> 페이지에서 상품 정보를 가져오는 중…</div>`;
+  showQuickResult('center');
   try {
     const resp = await fetch('/seller/collect/preview', {
       method: 'POST',
@@ -451,9 +488,11 @@ quickBtn?.addEventListener('click', async () => {
       pcToast('수집 완료 — 수집 이력에 저장했어요.', 'success');
     } else {
       renderQuickFailure(data, url);
+      pcToast('수집하지 못했어요. 아래 안내를 확인해 주세요.', 'warning');
     }
   } catch (e) {
     renderQuickFailure({error: e.message || '네트워크 오류로 요청에 실패했습니다.'}, url);
+    pcToast('수집하지 못했어요. 아래 안내를 확인해 주세요.', 'warning');
   } finally {
     quickBtn.disabled = false;
     quickBtn.textContent = '즉시 수집';
@@ -480,8 +519,9 @@ document.querySelectorAll('.registry-detail-btn').forEach(btn => {
   btn.addEventListener('click', () => {
     const detail = btn.closest('li')?.querySelector('.registry-detail');
     if (detail) {
-      detail.classList.toggle('d-none');
-      btn.textContent = detail.classList.contains('d-none') ? '자세히' : '접기';
+      const open = detail.classList.toggle('d-none') === false;
+      setActText(btn, open ? '접기' : '자세히');
+      btn.setAttribute('aria-expanded', open ? 'true' : 'false');
     }
   });
 });
@@ -491,11 +531,11 @@ document.querySelectorAll('.registry-recollect-btn').forEach(btn => {
   btn.addEventListener('click', async () => {
     const domain = btn.dataset.domain;
     btn.disabled = true;
-    btn.textContent = '수집 중…';
+    setActText(btn, '수집 중…');
     try {
       const resp = await fetch(`/seller/sourcing/registry/${encodeURIComponent(domain)}/recollect`, {method: 'POST'});
       const data = await resp.json();
-      btn.textContent = data.ok ? '저장됨' : '실패';
+      setActText(btn, data.ok ? '저장됨' : '실패');
       if (data.ok) {
         const detail = btn.closest('li')?.querySelector('.registry-detail');
         if (detail) {
@@ -503,14 +543,16 @@ document.querySelectorAll('.registry-recollect-btn').forEach(btn => {
           node.className = 'last-collect-info';
           node.textContent = `마지막 수집: ${data.summary || '-'}`;
           if (!detail.contains(node)) detail.appendChild(node);
+          // 결과를 펼쳐 둔다(여기서 「자세히」를 한 번 더 누르면 도로 접혀 결과가 안 보였다).
           detail.classList.remove('d-none');
-          btn.closest('li')?.querySelector('.registry-detail-btn')?.click();
+          const more = btn.closest('li')?.querySelector('.registry-detail-btn');
+          if (more) { setActText(more, '접기'); more.setAttribute('aria-expanded', 'true'); }
         }
       }
     } catch(e) {
-      btn.textContent = '실패';
+      setActText(btn, '실패');
     } finally {
-      setTimeout(() => { btn.disabled = false; btn.textContent = '재수집'; }, 2000);
+      setTimeout(() => { btn.disabled = false; setActText(btn, '재수집'); }, 2000);
     }
   });
 });
@@ -521,7 +563,7 @@ document.querySelectorAll('.registry-diag-btn').forEach(btn => {
     const domain = btn.dataset.domain;
     const url = window.prompt(`${domain}\n이 사이트의 상품 상세 페이지 주소를 붙여넣으면 [제목·가격·이미지·옵션·상세] 수집 가능 여부를 점검합니다.\n(봇 차단 사이트는 확장 자가진단을 권장합니다.)`, 'https://');
     if (!url || !/^https?:\/\//i.test(url)) { if (url) pcToast('http(s):// 로 시작하는 상품 주소를 입력하세요.', 'warning'); return; }
-    btn.disabled = true; const prev = btn.innerHTML; btn.textContent = '점검 중…';
+    btn.disabled = true; setActText(btn, '점검 중…');
     try {
       const resp = await fetch('/seller/sourcing/my-sources/diagnose', {
         method: 'POST', headers: {'Content-Type': 'application/json'},
@@ -540,22 +582,33 @@ document.querySelectorAll('.registry-diag-btn').forEach(btn => {
     } catch(e) {
       pcToast(kgpFriendlyError(e, '진단 실패'), 'danger');   // Y6-C C1: 상태·사유 원문
     } finally {
-      btn.disabled = false; btn.innerHTML = prev;
+      btn.disabled = false; setActText(btn, '자가진단');
     }
   });
 });
 
-// 접어 둔 줄 안의 칸으로 바로 들어오면(옆 메뉴 「소싱처 등록」 → #registryDomainInput) 그 줄을 펼치고 칸에 커서를 둔다.
+// 접어 둔 줄(또는 그 안의 칸)로 바로 들어오면 — 옆 메뉴 「소싱처 등록」 → #registryDomainInput, 저장 뒤 → #shSources —
+// 그 줄을 펼치고 그 자리로 데려간다. 칸이면 커서도 둔다.
 function shOpenForHash() {
-  const id = decodeURIComponent((location.hash || '').slice(1));
+  let id = '';
+  try { id = decodeURIComponent((location.hash || '').slice(1)); } catch (e) { return; }
   const target = id && document.getElementById(id);
   const fold = target && target.closest('details.sh-fold');
   if (!fold) return;
   fold.open = true;
-  target.scrollIntoView({block: 'center'});
-  if (typeof target.focus === 'function') target.focus({preventScroll: true});
+  const place = () => target.scrollIntoView({block: target === fold ? 'start' : 'center'});
+  place();
+  requestAnimationFrame(place);   // 펼친 뒤 한 번 더 — 브라우저가 # 자리로 옮기는 스크롤보다 뒤에 온다
+  if (target !== fold && typeof target.focus === 'function') target.focus({preventScroll: true});
 }
-window.addEventListener('hashchange', shOpenForHash);
+// 본문만 갈아 끼우는 이동은 이 스크립트를 주소(#)가 바뀌기 **전에** 실행하고 hashchange도 내지 않는다.
+// 그래서 이동이 끝났다는 신호(kgp:navigated)에서도 연다. 문서에 거는 것은 한 번만(다시 실행돼도 겹치지 않게).
+if (!window.kgpInitOnce || window.kgpInitOnce('sourcing-fold-hash')) {
+  window.addEventListener('hashchange', shOpenForHash);
+  document.addEventListener('kgp:navigated', shOpenForHash);
+}
+if (document.readyState !== 'complete') window.addEventListener('load', shOpenForHash, {once: true});
 shOpenForHash();
+})();
 </script>
 {% endblock %}
