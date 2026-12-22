@@ -46,7 +46,12 @@
       </div>
     </div>
     <ul id="bulkResumeRows" class="list-group small mt-2"></ul>
-    <button type="button" class="btn btn-sm btn-ghost mt-2" id="bulkResumeClose" hidden>확인 완료 · 목록 닫기</button>
+    <div id="bulkResumeForceNote" class="pc-status pc-status-warning small mt-2 mb-0 py-2" role="status" hidden></div>
+    <div class="d-flex flex-wrap align-items-center gap-2 mt-2">
+      <button type="button" class="btn btn-sm btn-ghost" id="bulkResumeClose" hidden>확인 완료 · 목록 닫기</button>
+      <button type="button" class="btn btn-sm btn-ghost" id="bulkResumeForceClose" hidden>판매자센터 확인 후 기록 닫기</button>
+      <a href="/auth/login" target="_blank" rel="noopener noreferrer" class="btn btn-sm btn-ghost" id="bulkResumeLogin" hidden>새 탭에서 다시 로그인</a>
+    </div>
   </aside>
 
   <!-- v72b STEP4: 고가수집기 확장 신선도 배너 — content_script가 각인한 설치 버전(data-kgp-ext)을

@@ -45,6 +45,23 @@ def test_resume_is_tab_scoped_and_never_submits():
         if state == "denied":
             route.fulfill(status=403)
             return
+        if state == "unauthorized":
+            route.fulfill(status=401)
+            return
+        if state == "incomplete_running":
+            route.fulfill(json={"ok": True, "state": "running", "total": 1, "item_ids": [], "markets": ["coupang:a"]})
+            return
+        if state == "server_error":
+            route.fulfill(status=500)
+            return
+        if state == "mixed_running_error":
+            if request.url.endswith("a" * 32):
+                route.fulfill(json={"ok": True, "total": 1, "state": "running", "item_ids": ["1"],
+                                    "markets": ["coupang:a"], "items": [{"id": "1", "title": "진행 상품",
+                                    "state": "waiting", "lines": [{"market": "coupang:a", "state": "waiting"}]}]})
+            else:
+                route.fulfill(status=500)
+            return
         if state == "missing":
             route.fulfill(status=404)
             return
@@ -108,6 +125,13 @@ def test_resume_is_tab_scoped_and_never_submits():
         state = "denied"
         page.click("#bulkResumeRead")
         page.get_by_text("로그인과 상품 조회 권한", exact=False).wait_for()
+        page.get_by_text("같은 계정으로 다시 로그인", exact=False).wait_for()
+        assert page.is_visible("#bulkResumeLogin")
+        assert page.get_attribute("#bulkResumeLogin", "href") == "/auth/login"
+        assert page.get_attribute("#bulkResumeLogin", "target") == "_blank"
+        assert page.get_attribute("#bulkResumeLogin", "rel") == "noopener noreferrer"
+        assert page.is_hidden("#bulkResumeForceClose")
+        assert page.is_hidden("#bulkResumeClose")
         assert not page.inner_text("#bulkResumeRows")
         assert page.is_hidden("#bulkResumeTools")
         assert page.input_value("#bulkResumeSearch") == ""
@@ -115,6 +139,7 @@ def test_resume_is_tab_scoped_and_never_submits():
         state = "done"
         page.click("#bulkResumeRead")
         page.wait_for_selector("#bulkResumeClose")
+        assert page.is_hidden("#bulkResumeLogin")
         assert "확인 필요" in page.inner_text("#bulkResumeRows")
         assert "other" not in page.inner_text("#bulkResumeRows")
         page.click("#bulkResumeClose")
@@ -175,6 +200,95 @@ def test_resume_is_tab_scoped_and_never_submits():
         page.wait_for_selector("#bulkResumeClose")
         assert "선택 수 기록 없음 · 접수 확인 2개 · 확인 필요 2" in page.inner_text("#bulkResumeStatus")
         assert page.is_hidden("#bulkResumeGap")
+        page.evaluate("""() => {
+          sessionStorage.setItem('kgp.bulk.v1.seller-b', JSON.stringify(['c'.repeat(32)]));
+          sessionStorage.setItem('kgp.bulk.v1.seller-a', JSON.stringify({jobs:['a'.repeat(32),'b'.repeat(32)], selected:8}));
+        }""")
+        page.reload()
+        page.click("#bulkResumeRead")
+        page.wait_for_selector("#bulkResumeClose")
+        assert "선택 8개 · 접수 확인 2개 · 확인 필요 2" in page.inner_text("#bulkResumeStatus")
+        assert page.is_visible("#bulkResumeGap")
         assert page.locator("#bulkResumeRows li").count() == 2
+        # 불완전한 running 응답은 연속으로 와도 강제 닫기를 절대 열지 않는다.
+        state = "incomplete_running"
+        for _ in range(2):
+            page.click("#bulkResumeRead")
+            page.get_by_text("처리 중인 작업 2건 · 조회 실패 작업 2건", exact=False).wait_for()
+            assert page.is_hidden("#bulkResumeClose")
+            assert page.is_hidden("#bulkResumeForceClose")
+        # 반복 조회 실패 시 1회는 재조회 유도, 2회 연속 실패 시 확인 후 닫기만 노출한다.
+        state = "server_error"
+        page.click("#bulkResumeRead")
+        page.get_by_text("조회 실패 작업 2건", exact=False).wait_for()
+        assert page.is_hidden("#bulkResumeClose")
+        assert page.is_hidden("#bulkResumeForceClose")
+        assert page.is_hidden("#bulkResumeForceNote")
+        # 연속 실패 도중 401 권한 만료가 오면 재로그인 안내가 뜨고 실패 횟수가 초기화된다.
+        state = "unauthorized"
+        page.click("#bulkResumeRead")
+        page.get_by_text("같은 계정으로 다시 로그인", exact=False).wait_for()
+        assert page.is_visible("#bulkResumeLogin")
+        assert page.is_hidden("#bulkResumeForceClose")
+        # 처리 중인 작업이 하나라도 남아 있으면 강제 닫기를 열지 않는다.
+        state = "mixed_running_error"
+        page.click("#bulkResumeRead")
+        page.get_by_text("처리 중인 작업 1건 · 조회 실패 작업 1건", exact=False).wait_for()
+        assert page.is_hidden("#bulkResumeClose")
+        assert page.is_hidden("#bulkResumeForceClose")
+        # 다시 연속 실패(1회 -> 2회)
+        state = "server_error"
+        page.click("#bulkResumeRead")
+        page.get_by_text("조회 실패 작업 2건", exact=False).wait_for()
+        assert page.is_hidden("#bulkResumeForceClose")
+        page.click("#bulkResumeRead")
+        page.wait_for_selector("#bulkResumeForceClose")
+        assert page.is_visible("#bulkResumeForceNote")
+        assert page.is_hidden("#bulkResumeClose")
+        # pcConfirm 미정의/예외 시에도 기록과 잠금이 유지된다.
+        page.evaluate("window.savedConfirm = window.pcConfirm; window.pcConfirm = undefined;")
+        page.click("#bulkResumeForceClose")
+        assert page.is_visible("#bulkResume") and page.evaluate("sessionStorage.getItem('kgp.bulk.v1.seller-a') !== null")
+        page.evaluate("() => { window.pcConfirm = async () => { throw new Error('boom'); }; }")
+        page.click("#bulkResumeForceClose")
+        assert page.is_visible("#bulkResume") and page.evaluate("sessionStorage.getItem('kgp.bulk.v1.seller-a') !== null")
+        # 확인창 대기 중 중복 클릭은 1회만 호출되고, 취소하면 기록과 잠금을 유지한다.
+        page.evaluate("""() => {
+          window.confirmCalls = 0;
+          window.pcConfirm = (msg) => {
+            window.confirmCalls++;
+            window.forceMsg = msg;
+            return new Promise(r => setTimeout(() => r(false), 50));
+          };
+        }""")
+        page.evaluate("""() => {
+          document.getElementById('bulkResumeForceClose').click();
+          document.getElementById('bulkResumeForceClose').click();
+        }""")
+        page.wait_for_function("!document.getElementById('bulkResumeForceClose').disabled")
+        assert page.evaluate("window.confirmCalls") == 1
+        assert "조회 실패 작업 2건" in page.evaluate("window.forceMsg")
+        assert "접수 내역과 선택 수도 일치하지 않습니다" in page.evaluate("window.forceMsg")
+        assert "자동 재전송은 하지 않습니다" in page.evaluate("window.forceMsg")
+        assert page.is_visible("#bulkResume") and page.evaluate("sessionStorage.getItem('kgp.bulk.v1.seller-a') !== null")
+        # 정상 조회로 복구되면 강제 닫기 상태가 초기화된다.
+        state = "done"
+        page.click("#bulkResumeRead")
+        page.wait_for_selector("#bulkResumeClose")
+        assert page.is_hidden("#bulkResumeForceClose")
+        assert page.is_hidden("#bulkResumeForceNote")
+        # 다시 단일 실패해도 즉시 열리지 않고 2회 연속 실패 때만 열린다.
+        state = "server_error"
+        page.click("#bulkResumeRead")
+        page.get_by_text("조회 실패 작업 2건", exact=False).wait_for()
+        assert page.is_hidden("#bulkResumeForceClose")
+        page.click("#bulkResumeRead")
+        page.wait_for_selector("#bulkResumeForceClose")
+        page.evaluate("window.pcConfirm = async () => true")
+        page.click("#bulkResumeForceClose")
+        assert page.is_hidden("#bulkResume")
+        assert page.evaluate("window.kgpBulkResume.blocked()") is False
+        assert page.evaluate("sessionStorage.getItem('kgp.bulk.v1.seller-a')") is None
+        assert page.evaluate("sessionStorage.getItem('kgp.bulk.v1.seller-b') !== null")
         assert len(submissions) == 1 and all(method == "GET" for method, _ in calls)
         browser.close()
