@@ -48,11 +48,10 @@
   </section>
   {% endif %}
 
-  <!-- 요약 · 필터 한 카드 -->
-  <section class="op-card">
+  <!-- 요약 · 필터 — 상자 없이 숫자와 검색이 먼저 -->
+  <section class="op-card od-lead">
     <div class="op-card-head">
       <strong>주문 현황 · 찾기</strong>
-      <a class="small" href="/seller/orders">전체 보기</a>
     </div>
     <div class="op-card-body">
       <div class="od-stats">
@@ -69,44 +68,14 @@
           <div class="od-stat-k">반품/교환</div><div class="od-stat-v">{{ kpi.returned_exchanged }}</div>
         </a>
       </div>
-      {% if can_sync %}
-      <details id="pendingPanel" class="mt-3 border rounded-3 p-3">
-        <summary class="fw-semibold">쿠팡 미발송 확인 <span class="small text-muted ms-1">최근 112일</span></summary>
-        <p class="small text-muted mt-2 mb-2">기본 동기화는 최근 7일입니다. 두 가게의 결제완료·상품준비중 주문 중 송장이 없는 건을 오래된 순으로 확인하세요. 아래 필터와 관계없이 조회하며 주문과 송장은 변경하지 않습니다.</p>
-        <div class="d-flex gap-2 flex-wrap">
-          <button type="button" class="btn btn-outline-primary btn-sm" id="pendingScan">쿠팡에서 조회</button>
-          <button type="button" class="btn btn-outline-secondary btn-sm" id="pendingRetry" hidden>미완료 구간 다시 조회</button>
+      <form method="get" action="/seller/orders" class="op-filter od-find">
+        <div class="od-f od-f-wide od-search">
+          <label class="form-label small mb-0" for="ordersSearch">{{ t('orders.search') }}</label>
+          <input type="search" id="ordersSearch" name="search" class="form-control" placeholder="주문번호·상품·구매자·운송장" value="{{ filters.get('search', '') }}">
         </div>
-        <div class="small mt-2" id="pendingProgress" role="status"></div>
-        <div id="pendingErrors" class="small text-danger" role="alert"></div>
-        <div id="pendingTools" hidden>
-          <div class="small text-muted my-2" id="pendingAgeHint">주문 후 경과일 · 한국 날짜 기준입니다. 예약 주문도 포함하며 발송 기한과 다를 수 있습니다.</div>
-          <div class="row row-cols-2 row-cols-lg-4 g-2" role="group" aria-label="주문 후 경과일" aria-describedby="pendingAgeHint" id="pendingAge">
-            {% for days in [0, 7, 14, 30] %}
-            <div class="col"><button type="button" class="btn btn-sm w-100 rounded-pill {{ 'btn-primary' if not days else 'btn-outline-secondary' }}"
-                    data-days="{{ days }}" aria-pressed="{{ 'false' if days else 'true' }}">
-              {{ (days|string ~ '일 이상') if days else '전체' }} <span class="fw-bold"></span>
-            </button></div>
-            {% endfor %}
-          </div>
-          <div class="d-flex flex-wrap gap-2 align-items-center my-2">
-            <input id="pendingSearch" class="form-control form-control-sm" type="search"
-                   autocomplete="off" placeholder="주문번호 끝자리, 상품명, 가게명" aria-label="미발송 주문 검색">
-            <label class="small d-flex align-items-center gap-1">
-              <input type="checkbox" class="form-check-input m-0" id="pendingReview"> 확인 필요만
-            </label>
-            <button id="pendingClear" class="btn btn-sm btn-link" type="button" hidden>필터 초기화</button>
-            <span class="small text-muted ms-auto" id="pendingCount" aria-live="polite"></span>
-          </div>
-        </div>
-        <ol class="list-unstyled mb-0 overflow-auto" style="max-height:24rem" id="pendingRows"></ol>
-      </details>
-      {% endif %}
-      <hr class="ch-divider">
-      <form method="get" action="/seller/orders" class="op-filter">
-        <div class="od-f od-f-wide">
-          <label class="form-label small mb-0">{{ t('orders.market') }}</label>
-          <div class="od-checks">
+        <button type="submit" class="btn btn-ghost">{{ t('orders.search') }}</button>
+        <div class="od-f od-markets">
+          <div class="od-checks" role="group" aria-label="{{ t('orders.market') }}">
             {% for mp in ["coupang", "smartstore", "11st", "kohganemultishop", "shopify"] %}
             <div class="form-check form-check-inline m-0">
               <input class="form-check-input" type="checkbox" name="marketplace" value="{{ mp }}" id="mp-{{ mp }}"
@@ -116,6 +85,11 @@
             {% endfor %}
           </div>
         </div>
+        {# 걸려 있는 조건은 접어 숨기지 않는다 — 하나라도 있으면 펼친 채로 연다. #}
+        {% set _more_on = filters.get('store') or filters.get('status') or filters.get('date_from') or filters.get('date_to') or filters.get('tracking_hold') or limit != 50 %}
+        <details class="od-more" {% if _more_on %}open{% endif %}>
+          <summary>상세 조건</summary>
+          <div class="od-more-body">
         {% if store_names %}
         <div class="od-f">
           <label class="form-label small mb-0" for="ordersStore">가게</label>
@@ -148,10 +122,6 @@
           <label class="form-label small mb-0" for="ordersTo">{{ t('orders.end_date') }}</label>
           <input type="date" id="ordersTo" name="date_to" class="form-control form-control-sm" value="{{ filters.get('date_to', '') }}">
         </div>
-        <div class="od-f od-f-wide">
-          <label class="form-label small mb-0" for="ordersSearch">{{ t('orders.search') }}</label>
-          <input type="text" id="ordersSearch" name="search" class="form-control form-control-sm" placeholder="주문번호·상품·구매자·운송장" value="{{ filters.get('search', '') }}">
-        </div>
         {% if can_sync %}
         <select class="form-select form-select-sm w-auto" name="tracking_hold" aria-label="송장 전송 상태">
           <option value="">송장 상태 전체</option>
@@ -162,13 +132,48 @@
         <select class="form-select form-select-sm w-auto" name="limit" aria-label="한 쪽에 표시할 주문 수">
           {% for size in [50,100,200] %}<option value="{{ size }}" {% if limit == size %}selected{% endif %}>{{ size }}건씩</option>{% endfor %}
         </select>
-        <button type="submit" class="btn btn-ghost btn-sm">{{ t('orders.search') }}</button>
+          </div>
+        </details>
+        <a class="od-all" href="/seller/orders">전체 주문 보기</a>
       </form>
+      {% if can_sync %}
+      <details id="pendingPanel" class="od-disclose">
+        <summary class="fw-semibold">쿠팡 미발송 확인 <span class="small text-muted ms-1">최근 112일</span></summary>
+        <p class="small text-muted mt-2 mb-2">기본 동기화는 최근 7일입니다. 두 가게의 결제완료·상품준비중 주문 중 송장이 없는 건을 오래된 순으로 확인하세요. 아래 필터와 관계없이 조회하며 주문과 송장은 변경하지 않습니다.</p>
+        <div class="d-flex gap-2 flex-wrap">
+          <button type="button" class="btn btn-outline-primary btn-sm" id="pendingScan">쿠팡에서 조회</button>
+          <button type="button" class="btn btn-outline-secondary btn-sm" id="pendingRetry" hidden>미완료 구간 다시 조회</button>
+        </div>
+        <div class="small mt-2" id="pendingProgress" role="status"></div>
+        <div id="pendingErrors" class="small text-danger" role="alert"></div>
+        <div id="pendingTools" hidden>
+          <div class="small text-muted my-2" id="pendingAgeHint">주문 후 경과일 · 한국 날짜 기준입니다. 예약 주문도 포함하며 발송 기한과 다를 수 있습니다.</div>
+          <div class="row row-cols-2 row-cols-lg-4 g-2" role="group" aria-label="주문 후 경과일" aria-describedby="pendingAgeHint" id="pendingAge">
+            {% for days in [0, 7, 14, 30] %}
+            <div class="col"><button type="button" class="btn btn-sm w-100 rounded-pill {{ 'btn-primary' if not days else 'btn-outline-secondary' }}"
+                    data-days="{{ days }}" aria-pressed="{{ 'false' if days else 'true' }}">
+              {{ (days|string ~ '일 이상') if days else '전체' }} <span class="fw-bold"></span>
+            </button></div>
+            {% endfor %}
+          </div>
+          <div class="d-flex flex-wrap gap-2 align-items-center my-2">
+            <input id="pendingSearch" class="form-control form-control-sm" type="search"
+                   autocomplete="off" placeholder="주문번호 끝자리, 상품명, 가게명" aria-label="미발송 주문 검색">
+            <label class="small d-flex align-items-center gap-1">
+              <input type="checkbox" class="form-check-input m-0" id="pendingReview"> 확인 필요만
+            </label>
+            <button id="pendingClear" class="btn btn-sm btn-link" type="button" hidden>필터 초기화</button>
+            <span class="small text-muted ms-auto" id="pendingCount" aria-live="polite"></span>
+          </div>
+        </div>
+        <ol class="list-unstyled mb-0 od-pending-rows" id="pendingRows"></ol>
+      </details>
+      {% endif %}
     </div>
   </section>
 
 <!-- 주문 목록 — 일괄 액션은 카드 푸터(6-c 문법) -->
-  <section class="op-card pc-action-table">
+  <section class="op-card pc-action-table od-list">
     <div class="op-card-head flex-wrap">
       <strong class="text-nowrap">{{ {'1': '송장 전송 보류', 'ready': '지금 재조회 가능한 송장'}.get(filters.get('tracking_hold'), '주문 목록') }}</strong>
       {% if filters.get('tracking_hold') %}
@@ -224,9 +229,9 @@
               <small class="font-monospace">{{ o.order_id }}</small>
               <small class="d-block text-muted"><span class="visually-hidden">주문일시 </span>{{ o.placed_at|kst }}</small>
             </td>
-            <td data-label="상품">
+            <td data-label="상품" class="od-product">
               {% if o["items"] %}
-                <small>{{ o["items"][0]["title"][:20] }}{% if o["items"][0]["title"]|length > 20 %}…{% endif %}</small>
+                <span class="od-item" title="{{ o["items"][0]["title"] }}">{{ o["items"][0]["title"] }}</span>
                 {% if o["items"]|length > 1 %}<span class="pc-badge pc-badge-muted">+{{ o["items"]|length - 1 }}</span>{% endif %}
               {% endif %}
             </td>
@@ -234,7 +239,7 @@
             <td class="text-end" data-label="금액">—</td>
             <td data-label="상태"><span class="pc-badge pc-badge-caution">{{ o.sync_hold }}</span></td>
             <td data-label="운송장">전송 보류</td>
-            <td class="cardcell-actions"><small>
+            <td class="cardcell-actions is-note"><small>
               {% if o.status == 'split_hold' %}마켓에서 박스별로 배송을 처리하세요.
               {% else %}연결된 스토어의 주문번호와 판매 계정을 확인하세요.{% endif %}
               {% if can_sync is not defined or can_sync %}모든 계정을 동기화해 단일 주문으로 확인되면 보류가 풀립니다.
