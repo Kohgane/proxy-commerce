@@ -30,7 +30,7 @@
   {% set bucket_cols = [('sale', L('판매중', 'Live')), ('wait', L('승인대기', 'Pending')), ('rejected', L('반려', 'Rejected')), ('', L('전체', 'All'))] %}
   <section class="op-card mk-lead" aria-labelledby="mkLeadTitle">
     <div class="op-card-head">
-      <h2 class="mk-sec-title" id="mkLeadTitle">{{ L('스토어별 등록 현황', 'Listings by store') }}</h2>
+      <h2 id="mkLeadTitle">{{ L('스토어별 등록 현황', 'Listings by store') }}</h2>
       <span class="mk-tile-sub">{{ L('숫자를 누르면 목록을 볼 수 있어요.', 'Select a number to see the list.') }}</span>
     </div>
     <div class="op-card-body">
@@ -89,7 +89,7 @@
   <!-- 등록 상품 목록 — 찾기(필터) 다음에 표 -->
   <section class="op-card mk-list" aria-labelledby="mkListTitle">
     <div class="op-card-head">
-      <h2 class="mk-sec-title" id="mkListTitle">{{ L('등록 상품', 'Listed products') }}</h2>
+      <h2 id="mkListTitle">{{ L('등록 상품', 'Listed products') }}</h2>
       <span class="mk-filter-count" id="rowCount">{{ total }}{{ L('건', ' items') }}{% if sheet_count %} · {{ L('옛 기록은 집계 제외', 'old records not counted') }}{% endif %}</span>
     </div>
     <div class="op-card-body p-0">

@@ -3577,7 +3577,7 @@ body.bg-light { background: var(--paper) !important; }
 .mk-store-id { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--space-1) var(--space-3); min-width: 0; }
 .mk-store-nm { font-family: var(--font-display); font-weight: var(--w-semi); font-size: var(--body-lg); color: var(--text-strong); overflow-wrap: anywhere; }
 .mk-store-st { display: inline-flex; align-items: center; gap: var(--space-1); font-size: var(--caption); color: var(--text-muted); white-space: nowrap; }
-.mk-store-st::before { content: ""; width: var(--space-2); height: var(--space-2); border-radius: 50%; background: var(--muted); }
+.mk-store-st::before { content: ""; width: var(--space-2); height: var(--space-2); border-radius: var(--radius-pill); background: var(--muted); }
 .mk-store[data-market-state="connected"] .mk-store-st { color: var(--text); }       /* 글자는 본문색(대비), 청록은 점에만 */
 .mk-store[data-market-state="connected"] .mk-store-st::before { background: var(--teal); }
 a.mk-store-st { color: var(--text-strong); text-decoration: underline; text-underline-offset: 4px; padding-block: var(--space-3); margin-block: calc(var(--space-3) * -1); }
