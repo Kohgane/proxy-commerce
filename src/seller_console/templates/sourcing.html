@@ -1,5 +1,5 @@
 {% extends "_base.html" %}
-{% block title %}AI 소싱 허브{% endblock %}
+{% block title %}AI 소싱·등록{% endblock %}
 {% block content %}
 {# AI 소싱·등록 — 들어오면 「무슨 상품을 팔까요?」가 먼저다(2026-12-23 개편).
    순서: 제목 → 키워드 칸(주황 버튼은 여기 하나) → 국내에서 팔리는 상품 · 소싱 분석 → 추천 후보
@@ -170,7 +170,7 @@
     {% else %}
     <div class="sh-empty">
       <p class="sh-empty-t">아직 보여 드릴 추천이 없어요.</p>
-      <p class="sh-empty-d">위 칸에 팔고 싶은 상품 이름을 적고 <strong>AI 상품 추천받기</strong>를 눌러 주세요. {% if domestic_enabled or keyword_context.ads_connected %}찾은 후보가 이 자리에 한 줄씩 나옵니다.{% else %}국내 판매 데이터가 아직 연결되지 않아, 지금은 소싱처에서 바로 검색하는 링크를 보여 드립니다.{% endif %}</p>
+      <p class="sh-empty-d">위 칸에 팔고 싶은 상품 이름을 적고 <strong>AI 상품 추천받기</strong>를 눌러 주세요. {% if domestic_enabled or keyword_context.ads_connected %}찾은 후보가 이 자리에 한 줄씩 나옵니다.{% endif %}</p>
     </div>
     {% endif %}
 
