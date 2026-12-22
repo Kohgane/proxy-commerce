@@ -3553,7 +3553,8 @@ a.mk-store-st { color: var(--text-strong); text-decoration: underline; text-unde
    순서: 제목 → 단계 줄 → 주소 칸(주황 버튼 하나) → 결과 → 여러 상품(접힘) → 소싱처 바로가기.
    앞의 6-f 규칙(칩 · 마켓 타일)은 그대로 두고, 여기서는 새 이름과 화면 안쪽 덮어쓰기만 쓴다. */
 .mc-page .mc-head { margin: 0; }
-.mc-page .ch-head .h4 { font-size: clamp(2rem, 3vw, 3rem); }
+/* 화면 제목은 주문 · 마켓 · 정산과 같은 크기(`.ch-head .h4`)를 그대로 받는다 — 여기서 줄이지 않는다. */
+.mc-page .ch-head .h4 { word-break: keep-all; overflow-wrap: anywhere; }
 .mc-head-row { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: var(--space-2) var(--space-4); }
 .mc-head-links { display: flex; flex-wrap: wrap; gap: 0 var(--space-4); }
 .mc-link { color: var(--teal-strong); text-decoration: underline; text-underline-offset: 4px; text-decoration-color: color-mix(in srgb, var(--teal) 40%, transparent); }
@@ -4179,4 +4180,48 @@ a.ac-row-link:hover .ac-go { text-decoration-color: currentColor; }
 @media (prefers-reduced-motion: no-preference) {
   .ac-link, .ac-go, .ac-act { transition: color var(--dur) var(--ease), text-decoration-color var(--dur) var(--ease); }
   .ac-caret { transition: transform var(--dur) var(--ease); }
+}
+
+/* ===== 없는 주소(404) — 한지 위에 가는 다리 한 줄 · 큰 제목 · 주황 버튼 하나(2026-12-23) =====
+   바깥 화면과 콘솔 안이 같은 문법을 쓴다. 다리는 인라인 SVG가 `currentColor`로 그린다(금 헤어라인).
+   가운데 상판 한 칸만 점선이다 — 「이 주소로는 아직 길이 놓이지 않았다」는 뜻. 숫자 · 상자 · 그림자는 없다. */
+.nf-bar { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); max-width: var(--content-max); margin: 0 auto; padding: var(--space-4) var(--space-5) 0; }
+.nf-shell { padding: 0; }
+.nf-bar-form { margin: 0; }
+.nf-bar-act { display: inline-flex; align-items: center; min-height: var(--touch-min); padding: 0; border: 0; background: transparent; font-size: var(--small); color: var(--text-muted); text-decoration: none; }
+.nf-bar-act:hover { color: var(--text-strong); }
+.nf-bar-act:focus-visible, .nf-link:focus-visible { outline: 2px solid var(--teal); outline-offset: 4px; box-shadow: none; }
+.nf-page { display: flex; flex-direction: column; gap: var(--space-7); max-width: var(--content-max); margin: 0 auto; padding: var(--space-8) var(--space-5) var(--space-7); }
+.console-content .nf-page { margin: 0; padding: var(--space-6) 0 var(--space-5); }
+.nf-main { min-width: 0; }
+.nf-code { margin: 0 0 var(--space-3); font-size: var(--small); font-weight: var(--w-semi); letter-spacing: .18em; color: var(--gold-ink); }
+/* 제목 크기 · 서체는 다른 화면과 같은 한 줄(`.ch-head .h4`)에서 받는다 — 폰 크기와 콘솔 틀 안의 되찾기 규칙도 함께 따라온다. */
+.nf-page .ch-head { margin: 0; }
+.nf-page .nf-title { margin: 0; line-height: var(--display-lh); word-break: keep-all; overflow-wrap: anywhere; }
+.nf-lede { max-width: 34rem; margin: var(--space-4) 0 0; font-size: var(--body-lg); line-height: 1.6; color: var(--text-muted); word-break: keep-all; overflow-wrap: anywhere; }
+.nf-actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-5); margin-top: var(--space-6); }
+.nf-page .nf-home { display: inline-flex; align-items: center; justify-content: center; gap: var(--space-2); min-height: 52px; padding-inline: var(--space-5); background: var(--orange); border-color: var(--orange); color: var(--on-accent); box-shadow: none; font-size: var(--body-lg); }
+.nf-page .nf-home:hover, .nf-page .nf-home:focus { background: var(--orange-strong); border-color: var(--orange-strong); color: var(--on-accent); transform: none; box-shadow: none; }
+.nf-page .nf-home:focus-visible { outline: 2px solid var(--teal); outline-offset: 3px; }
+.nf-link { display: inline-flex; align-items: center; gap: var(--space-2); min-height: var(--touch-min); color: var(--teal-strong); text-decoration: underline; text-underline-offset: 4px; text-decoration-color: color-mix(in srgb, var(--teal) 40%, transparent); }
+.nf-link:hover { color: var(--teal-strong); text-decoration-color: currentColor; }
+.nf-bridge { color: var(--gold); line-height: 0; }
+.nf-bridge-svg { display: block; width: 100%; height: auto; overflow: visible; }
+.nf-bridge-svg path, .nf-bridge-svg circle { fill: none; stroke: currentColor; stroke-width: 1; vector-effect: non-scaling-stroke; }
+.nf-bridge-svg .nf-bridge-deck { stroke-width: 1.5; }
+.nf-bridge-svg .nf-bridge-gap { stroke-dasharray: 2 7; }
+.nf-bridge-svg .nf-bridge-hang { opacity: .6; }
+.nf-bridge-svg .nf-bridge-water { opacity: .4; }
+@media (max-width: 767.98px) {
+  .nf-bar { padding-inline: var(--space-4); }
+  .nf-page { gap: var(--space-6); padding: var(--space-7) var(--space-4) var(--space-6); }
+  .console-content .nf-page { padding: var(--space-5) 0 var(--space-4); }
+  .nf-page .nf-title { line-height: var(--h1-lh); }
+  .nf-lede { font-size: var(--body); }
+}
+@media (max-width: 575.98px) {
+  .nf-page .nf-home { width: 100%; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .nf-link, .nf-bar-act { transition: color var(--dur) var(--ease), text-decoration-color var(--dur) var(--ease); }
 }
