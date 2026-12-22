@@ -18,6 +18,7 @@
     </div>
     <div class="small text-muted mt-2">서버가 접수한 작업만 조회합니다. 등록 요청은 다시 보내지 않습니다.</div>
     <div id="bulkResumeStatus" class="small mt-2 fw-semibold" role="status"></div>
+    <div id="bulkResumeGap" class="alert alert-warning small mt-2 mb-0 py-2" role="status" hidden></div>
     <ul id="bulkResumeRows" class="list-group small mt-2"></ul>
     <button type="button" class="btn btn-sm btn-ghost mt-2" id="bulkResumeClose" hidden>확인 완료 · 목록 닫기</button>
   </aside>
@@ -1462,7 +1463,7 @@ async function runBulkUpload(retry, originalMargin, earlier = []) {
       const targets = retry ? retry.get(chunk[0]) : markets;
       let data, jobId, accepted = false;
       try {
-        jobId = window.kgpBulkResume?.prepare();
+        jobId = window.kgpBulkResume?.prepare(ids.length);
         data = await window.kgpUploadJob({
           item_ids: chunk, markets: targets, target_margin_pct: margin, request_id: jobId
         }, {bulk: true, onAccepted: id => {
