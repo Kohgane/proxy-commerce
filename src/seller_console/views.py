@@ -3541,11 +3541,20 @@ def _push_upload_result(owner, item_id, body) -> None:
         logger.warning("[apns] 등록 알림 준비 실패: %s", exc)
 
 
+def _bulk_resume_scope():
+    import hashlib
+    return hashlib.sha256(_seller_id().encode()).hexdigest()
+
+
 @bp.get("/collect/upload/job/<job_id>")
 def collect_upload_job(job_id: str):
     """등록 잡 결과 — 끝나면 `body`가 동기 등록이 돌려줬을 그 JSON(`http_status` 같이). 재시작으로 끊긴 잡은 `interrupted`."""
     if not _check_auth():
         return jsonify({"ok": False, "error": "로그인이 필요합니다."}), 401
+    # 다른 탭에서 계정을 바꾼 경우 기존 화면이 404를 기록 만료로 오인하지 않도록 한다.
+    scope = request.headers.get("X-Bulk-Scope")
+    if scope is not None and scope != _bulk_resume_scope():
+        return jsonify(ok=False, error="일괄 등록을 시작한 계정으로 로그인해 주세요."), 403
     cur = _pv_store().state_get(_UP_JOB_KEY + str(job_id)[:64]) or {}
     if not cur or str(cur.get("owner") or "") != _seller_id():
         return jsonify({"ok": False, "error": "등록 작업을 찾지 못했어요 — 마켓 상태를 먼저 확인해 주세요."}), 404
@@ -13464,10 +13473,9 @@ def collect_history():
 
     from src.price import target_margin_pct
     with perf_block("render"):
-      import hashlib
       return render_template(
         "collect_history.html",
-        bulk_resume_scope=hashlib.sha256(_seller_id().encode()).hexdigest(),
+        bulk_resume_scope=_bulk_resume_scope(),
         default_margin_pct=target_margin_pct(),
         page="collect_history",
         items=items,

@@ -167,6 +167,7 @@
   const labels = {done:'완료', partial:'일부 등록', failed:'실패', waiting:'대기', skipped:'건너뜀', unknown:'확인 필요'};
   async function lookup(id, products, selections) {
     const response = await fetch('/seller/collect/upload/job/' + id, {
+      headers:{'X-Bulk-Scope':panel.dataset.scope},
       method:'GET', credentials:'same-origin', cache:'no-store', redirect:'error',
       signal:AbortSignal.timeout(15000)
     });

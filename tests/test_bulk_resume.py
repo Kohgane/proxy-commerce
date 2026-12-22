@@ -41,6 +41,7 @@ def test_resume_is_tab_scoped_and_never_submits():
             submissions.append(request.post_data_json)
             route.abort()
             return
+        assert request.headers.get("x-bulk-scope") == owner
         calls.append((request.method, request.url))
         if state == "denied":
             route.fulfill(status=403)
@@ -96,6 +97,21 @@ def test_resume_is_tab_scoped_and_never_submits():
         page.locator("#bulkUploadResult").get_by_text("결과만 다시 조회", exact=True).wait_for()
         assert page.evaluate("Object.values(sessionStorage).map(x=>JSON.parse(x))") == [
             {"jobs": [job_id], "selected": 2}]
+        box = page.locator("#bulkUploadResult")
+        check = box.get_by_text("결과만 다시 조회", exact=True)
+        for state in ("unauthorized", "server_error", "denied"):
+            check.click()
+            box.get_by_text("새 탭에서 다시 로그인").wait_for()
+            assert box.locator("a").get_attribute("href") == "/auth/login"
+            assert not box.locator("li").count()
+            assert page.is_disabled("#bulkUploadConfirm")
+            page.evaluate("runBulkUpload()")
+        state = "running"
+        check.click()
+        box.get_by_text("작업 상품", exact=False).first.wait_for()
+        assert not box.locator("a[href='/auth/login']").count()
+        assert len(submissions) == 1 and len(calls) == 4
+        calls.clear()
         owner = "seller-b"
         page.reload()
         assert page.is_hidden("#bulkResume")
