@@ -26,11 +26,11 @@
 
   {% if error_msg %}<div class="pc-status pc-status-warning" role="alert">{{ error_msg }}</div>{% endif %}
 
-  <!-- 스토어별 등록 숫자 — 이 화면에서 가장 먼저 읽는 자리 -->
+  <!-- 마켓별 상품 등록·동기화 현황 — 스토어별 등록 숫자, 이 화면에서 가장 먼저 읽는 자리 -->
   {% set bucket_cols = [('sale', L('판매중', 'Live')), ('wait', L('승인대기', 'Pending')), ('rejected', L('반려', 'Rejected')), ('', L('전체', 'All'))] %}
   <section class="op-card mk-lead" aria-labelledby="mkLeadTitle">
     <div class="op-card-head">
-      <strong id="mkLeadTitle">{{ L('스토어별 등록 현황', 'Listings by store') }}</strong>
+      <h2 class="mk-sec-title" id="mkLeadTitle">{{ L('스토어별 등록 현황', 'Listings by store') }}</h2>
       <span class="mk-tile-sub">{{ L('숫자를 누르면 목록을 볼 수 있어요.', 'Select a number to see the list.') }}</span>
     </div>
     <div class="op-card-body">
@@ -48,19 +48,22 @@
         {% set sum.sale = sum.sale + m.n['sale'] %}{% set sum.wait = sum.wait + m.n['wait'] %}
         {% set sum.rejected = sum.rejected + m.n['rejected'] %}{% set sum.total = sum.total + m.total %}
       {% endfor %}
+      {# 스토어가 하나면 합계 띠와 스토어 줄이 같은 숫자다 — 한 번만 보여 준다. #}
+      {% if stores|length > 1 %}
       <div class="mk-sum">
         <a class="mk-sum-cell" href="?state=sale#list"><span class="mk-sum-k">{{ L('판매중', 'Live') }}</span><span class="mk-sum-v">{{ sum.sale }}</span></a>
         <a class="mk-sum-cell" href="?state=wait#list"><span class="mk-sum-k">{{ L('승인대기', 'Pending') }}</span><span class="mk-sum-v">{{ sum.wait }}</span></a>
         <a class="mk-sum-cell" href="?state=rejected#list"><span class="mk-sum-k">{{ L('반려', 'Rejected') }}</span><span class="mk-sum-v{{ ' is-alert' if sum.rejected else '' }}">{{ sum.rejected }}</span></a>
         <a class="mk-sum-cell" href="?state=#list"><span class="mk-sum-k">{{ L('전체 등록', 'All listings') }}</span><span class="mk-sum-v">{{ sum.total }}</span></a>
       </div>
+      {% endif %}
       <ul class="mk-stores">
         {% for m in stores %}
         <li class="mk-store" data-market-state="{{ 'connected' if m.connected else 'pending' }}">
           <div class="mk-store-id">
             <span class="mk-store-nm">{{ m.name }}</span>
             {% if m.connected %}<span class="mk-store-st">{{ L('연결됨', 'Connected') }}</span>
-            {% elif m.connected is sameas false %}<a class="mk-store-st" href="/seller/markets/connect">{{ L('연결 필요', 'Not connected') }}</a>{% endif %}
+            {% elif m.connected is sameas false %}<a class="mk-store-st" href="/seller/markets/connect{{ ('/' ~ ('elevenst' if m.base == '11st' else m.base)) if m.base else '' }}">{{ L('연결 필요', 'Not connected') }}</a>{% endif %}
             <span class="mk-tile-sub">{{ L('최근 확인', 'Checked') }} {{ m.checked_kst or L('기록 없음', 'no record') }}</span>
           </div>
           <div class="mk-counts">
@@ -71,11 +74,11 @@
             </a>
             {% endfor %}
           </div>
+          {% if m.can_check %}
           <div class="mk-tile-acts">
-            {% if m.can_check %}
             <button class="btn btn-ghost btn-sm" data-store="{{ m.store }}" onclick="syncMarket(this.dataset.store)">{{ L('상태 확인', 'Check status') }}</button>
-            {% endif %}
           </div>
+          {% endif %}
         </li>
         {% endfor %}
       </ul>
@@ -86,7 +89,7 @@
   <!-- 등록 상품 목록 — 찾기(필터) 다음에 표 -->
   <section class="op-card mk-list" aria-labelledby="mkListTitle">
     <div class="op-card-head">
-      <strong id="mkListTitle">{{ L('등록 상품', 'Listed products') }}</strong>
+      <h2 class="mk-sec-title" id="mkListTitle">{{ L('등록 상품', 'Listed products') }}</h2>
       <span class="mk-filter-count" id="rowCount">{{ total }}{{ L('건', ' items') }}{% if sheet_count %} · {{ L('옛 기록은 집계 제외', 'old records not counted') }}{% endif %}</span>
     </div>
     <div class="op-card-body p-0">
@@ -170,12 +173,12 @@
   <details class="mk-diag" id="market-diag">
     <summary>
       <i class="bi bi-chevron-right mk-diag-caret" aria-hidden="true"></i>
-      <span>마켓 연동 상태</span>
-      <span class="pc-badge pc-badge-muted ms-auto" id="marketDiagnosticsSummary">확인 전</span>
+      <span>{{ L('마켓 연동 상태', 'Market connections') }}</span>
+      <span class="pc-badge pc-badge-muted" id="marketDiagnosticsSummary" aria-live="polite">{{ L('확인 전', 'Not checked') }}</span>
     </summary>
   <section class="op-card">
     <div class="op-card-head">
-      <span class="mk-tile-sub">연결 확인을 누르면 키와 권한을 함께 확인해요. ‘연결됨’이 아니면 안내에 따라 먼저 조치해 주세요.</span>
+      <span class="mk-tile-sub">{{ L('연결 확인을 누르면 키와 권한을 함께 확인해요. ‘연결됨’이 아니면 안내에 따라 먼저 조치해 주세요.', 'Check connection verifies your key and permissions together. If a market is not shown as connected, follow the guidance first.') }}</span>
       <button class="btn btn-ghost btn-sm ms-auto" id="marketDiagnosticsBtn" type="button" onclick="document.getElementById('market-diag').open = true; runMarketDiagnostic()">
         <i class="bi bi-plug"></i> 전체 연결 확인
       </button>
