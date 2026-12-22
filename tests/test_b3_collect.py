@@ -281,7 +281,10 @@ def editor_upload_js():
 def test_editor_save_failure_blocks_upload_and_waiting_refreshes_parent():
     js = editor_upload_js()
     result = run_node(js + """
-    const calls = [], _validatedMarkets = ['shopify'], _ITEM_ID = 'owned';
+    const calls = [], _ITEM_ID = 'owned';
+    let _validatedMarkets = ['shopify'];
+    function getSelectedMarkets(){ return ['shopify']; }
+    validationSelection = {margin:27, markets:JSON.stringify(getSelectedMarkets())};
     let allowSave = false;
     const document = {getElementById: () => ({value: '27'})}, location = {origin:'https://shop.test'};
     const parent = {postMessage: payload => calls.push(payload.kgp)};
@@ -297,6 +300,9 @@ def test_editor_save_failure_blocks_upload_and_waiting_refreshes_parent():
     (async () => {
       await runUpload(false);
       allowSave = true;
+      await runUpload(false);  // 저장 실패 후 이전 검증으로 전송 금지
+      _validatedMarkets = getSelectedMarkets();
+      validationSelection = {margin:27, markets:JSON.stringify(getSelectedMarkets())};
       await runUpload(false);
       console.log(JSON.stringify(calls));
     })();
@@ -308,6 +314,8 @@ def test_upload_freezes_markets_during_save_and_scopes_confirmations():
     result = run_node(editor_upload_js() + """
     const calls = [], _ITEM_ID = 'owned', product = {title: '원본'};
     let _validatedMarkets = ['coupang:a'], resume;
+    function getSelectedMarkets(){ return _validatedMarkets.slice(); }
+    validationSelection = {margin:27, markets:JSON.stringify(getSelectedMarkets())};
     const document = {getElementById: () => ({value: '27'})};
     const window = {kgpUploadJob: async data => {
       calls.push([data.markets, data.product.title, data.confirm_duplicate,
@@ -334,6 +342,7 @@ def test_upload_freezes_markets_during_save_and_scopes_confirmations():
       resume(true);
       await first;
       _validatedMarkets = ['smartstore:b'];
+      validationSelection = {margin:27, markets:JSON.stringify(getSelectedMarkets())};
       await runUpload();
       console.log(JSON.stringify(calls));
     })();
@@ -349,7 +358,8 @@ def test_upload_freezes_markets_during_save_and_scopes_confirmations():
 def test_late_validation_start_cannot_replace_upload_or_canceled_warning():
     js = PREVIEW[PREVIEW.index("async function runPrevalidate"):PREVIEW.index("// F48-c/d")]
     result = run_node(editor_upload_js() + js + """
-    const steps = [], _ITEM_ID = 'owned', _validatedMarkets = ['shopify'];
+    const steps = [], _ITEM_ID = 'owned';
+    let _validatedMarkets = ['shopify'];
     const button = {value: '27'}, document = {getElementById: () => button};
     const window = {kgpUploadJob: async () => ({needs_confirm:true})};
     let finish;
@@ -423,3 +433,55 @@ def test_editor_rejects_changed_margin_or_market_at_each_validation_stage():
     })();
     """)
     assert result == [True, True, True, [[40, ["coupang:b"]]]]
+
+
+def test_retry_uses_only_unique_failed_accounts_and_original_product():
+    retry = PREVIEW[PREVIEW.index("function retryFailedUpload"):PREVIEW.index("// U2·U1b", PREVIEW.index("function retryFailedUpload"))]
+    receipt = PREVIEW[PREVIEW.index("function sentPriceLine"):PREVIEW.index("// 드로어 백지")]
+    result = run_node(editor_upload_js() + retry + receipt + """
+    const sent = [], _ITEM_ID = 'owned', product = {title:'상품',price:100};
+    const fields = {uploadMarginPct:{value:'27'}, uploadResults:{}};
+    const document = {getElementById: k => fields[k] ||= {}, querySelectorAll:()=>[]};
+    const window = {kgpUploadJob: async body => {
+      sent.push([body.markets,body.target_margin_pct,body.product.price]);
+      return {ok:true,result:{results:[
+        {market:'coupang:a',success:true},
+        {market:'coupang:b',retryable:true},{market:'coupang:b',retryable:true},
+        {market:'shopify',queued:true,retryable:true},
+        {market:'smartstore:a',error_code:'registration_unknown',retryable:true},
+        {market:'smartstore:b',retryable:true},{market:'smartstore:b',success:true},
+        {market:'other',retryable:true}
+      ]}};
+    }};
+    const parent = window;
+    let _validatedMarkets = ['coupang:a','coupang:b','shopify','smartstore:a','smartstore:b'], _lastUploadOk;
+    function getSelectedMarkets(){return _validatedMarkets.slice();}
+    validationSelection = {margin:27,markets:JSON.stringify(getSelectedMarkets())};
+    function previewDirty(){return false;}
+    function buildProductData(){return product;}
+    function goToStep(step){if(step==='stepSelect') resetValidation(false);}
+    function pcToast(){}
+    function _markRegistered(){}
+    function kgpEscapeForHtml(v){return v || '';}
+    function _cpEsc(v){return v;}
+    function kgpFriendlyError(err){throw err;}
+    function kgpMarketMessage(v){return v;}
+    function renderDetailLines(){return '';}
+    function renderActionLink(){return '';}
+    (async()=>{
+      await runUpload();
+      const button = fields.uploadResults.innerHTML.includes('실패 1개 마켓 재시도') &&
+        fields.uploadResults.innerHTML.includes('재시도에서 제외했습니다');
+      await runUpload();
+      await Promise.all([retryFailedUpload(['other']),retryFailedUpload()]);
+      product.price = 200;
+      await retryFailedUpload();
+      product.price = 100;
+      await retryFailedUpload();
+      console.log(JSON.stringify([button,sent]));
+    })();
+    """)
+    assert result == [True, [
+        [["coupang:a", "coupang:b", "shopify", "smartstore:a", "smartstore:b"], 27, 100],
+        [["coupang:b"], 27, 100],
+    ]]
