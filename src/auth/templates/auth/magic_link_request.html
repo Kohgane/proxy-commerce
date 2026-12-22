@@ -5,7 +5,8 @@
   <title>이메일 로그인 — 고가브릿지</title>
 </head>
 {% import "auth/_auth_macros.html" as am %}
-<body class="auth-page">
+<body class="auth-page has-cover">
+{{ am.cover('링크 하나로', '건너세요.') }}
 <div class="auth-card">
   <div class="card auth-panel border-0">
     <div class="card-body p-4">
@@ -41,9 +42,7 @@
   </div>
   <p class="auth-foot text-center small mt-3 mb-0">
     <a href="/auth/login" class="text-decoration-none">← 로그인으로 돌아가기</a>
-    &nbsp;·&nbsp;
     <a href="/privacy" class="text-decoration-none">개인정보처리방침</a>
-    &nbsp;·&nbsp;
     <a href="/terms" class="text-decoration-none">이용약관</a>
   </p>
 </div>

@@ -7,7 +7,8 @@
 {% import "auth/_auth_macros.html" as am %}
 {% set providers = [('kakao', kakao_status, '카카오'), ('google', google_status, 'Google'), ('naver', naver_status, '네이버')] %}
 {% set any_social = kakao_status.is_configured or google_status.is_configured or naver_status.is_configured %}
-<body class="auth-page">
+<body class="auth-page has-cover">
+{{ am.cover('첫 다리를', '놓아 보세요.') }}
 <div class="auth-card">
   <div class="card auth-panel border-0">
     <div class="card-body p-4">

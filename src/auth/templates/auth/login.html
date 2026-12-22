@@ -8,7 +8,8 @@
 {% set providers = [('kakao', kakao_status, '카카오'), ('google', google_status, 'Google'), ('naver', naver_status, '네이버'), ('apple', apple_status, 'Apple')] %}
 {% set any_social = kakao_status.is_configured or google_status.is_configured or naver_status.is_configured or apple_status.is_configured %}
 {% set next_qs = '?next=' ~ (next_url|urlencode) %}
-<body class="auth-page">
+<body class="auth-page has-cover">
+{{ am.cover('이어서', '건너세요.') }}
 <div class="auth-card">
   <div class="card auth-panel border-0">
     <div class="card-body p-4">
@@ -76,13 +77,13 @@
         <div class="mb-3">
           <label class="form-label small" for="login-password">비밀번호</label>
           <input id="login-password" type="password" name="password" class="form-control" placeholder="••••••••" required
-                 autocomplete="current-password" {% if auth_email_value %}autofocus{% endif %}>
+                 autocomplete="current-password" {% if auth_email_value and not auth_error %}autofocus{% endif %}>
         </div>
         <button type="submit" class="btn btn-primary w-100">로그인</button>
       </form>
 
       <a href="/auth/magic-link{% if next_url %}?next={{ next_url|urlencode }}{% endif %}"
-         class="btn btn-outline-secondary w-100 mt-2"><i class="bi bi-envelope me-1" aria-hidden="true"></i>이메일 로그인</a>
+         class="btn btn-outline-secondary w-100 mt-2"><i class="bi bi-envelope me-1" aria-hidden="true"></i>메일로 로그인 링크 받기</a>
 
       <script>
         (function () {
@@ -112,14 +113,10 @@
 
       <div class="auth-foot text-center mt-3 small">
         <a href="/auth/signup{% if next_url and next_url != '/seller/dashboard' %}?next={{ next_url|urlencode }}{% endif %}" class="text-decoration-none" data-role="to-signup">회원가입</a>
-        &nbsp;·&nbsp;
         <button type="button" class="btn btn-link btn-sm p-0 align-baseline text-decoration-none text-muted"
                 onclick="document.getElementById('forgotForm').style.display='block';">비밀번호 찾기</button>
-        &nbsp;·&nbsp;
         <a href="/privacy" class="text-decoration-none">개인정보처리방침</a>
-        &nbsp;·&nbsp;
         <a href="/terms" class="text-decoration-none">이용약관</a>
-        &nbsp;·&nbsp;
         <a href="/contact" class="text-decoration-none" data-role="login-contact">문의</a>
       </div>
 

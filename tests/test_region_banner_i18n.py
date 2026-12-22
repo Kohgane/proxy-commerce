@@ -40,7 +40,9 @@ def test_set_lang_en_sets_cookie_and_redirects(client):
 def test_landing_renders_english_when_lang_cookie_en(client):
     client.set_cookie("kgp_lang", "en")
     html = client.get("/").get_data(as_text=True)
-    assert "Cross over." in html             # 실제 EN 카피로 전환(가짜 아님, v40)
+    assert ">Cross.<" in html and "From collect to sell." in html      # 실제 EN 카피
+    # 12-22: 랜딩에 끼우는 조각(실측 숫자·연동 마켓)도 영어 — 전엔 본문만 영어고 이 둘은 한국어로 남았다
+    assert "Products collected" in html and ">Coupang<" in html and "누적 수집 건수" not in html
     assert "Start free" in html
     # 이미 선택 → 배너 안 뜸
     assert "Choose your language" not in html

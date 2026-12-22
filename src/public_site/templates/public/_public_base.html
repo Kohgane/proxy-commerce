@@ -8,10 +8,10 @@
   body.bg-light { background: var(--paper) !important; color: var(--ink); margin: 0; line-height: 1.7; }
   .pub-nav { position: sticky; top: 0; z-index: 20; background: var(--ink); border-bottom: 1px solid color-mix(in srgb, var(--gold) 25%, transparent); }
   .pub-nav .in { max-width: 920px; margin: 0 auto; padding: 0 16px; height: 56px; display: flex; align-items: center; justify-content: space-between; gap: 12px; }
-  .pub-nav .brand { display: flex; align-items: center; gap: 8px; color: var(--cream-on-dark, var(--cream)); text-decoration: none; font-weight: 800; }
+  .pub-nav .brand { display: flex; align-items: center; gap: 8px; color: var(--cream-on-dark, var(--cream)); text-decoration: none; font-weight: 800; min-height: 2.75rem; }
   .pub-nav .brand img { width: 28px; height: 28px; border-radius: 7px; }
   .pub-nav .links { display: flex; gap: 14px; font-size: .88rem; overflow-x: auto; }
-  .pub-nav .links a { color: color-mix(in srgb, var(--cream-on-dark, var(--cream)) 80%, transparent); text-decoration: none; white-space: nowrap; }
+  .pub-nav .links a { color: color-mix(in srgb, var(--cream-on-dark, var(--cream)) 80%, transparent); text-decoration: none; white-space: nowrap; display: inline-flex; align-items: center; min-height: 2.75rem; }
   .pub-nav .links a.on { color: var(--gold-bright, var(--gold)); font-weight: 700; }
   .pub-main { max-width: 920px; margin: 0 auto; padding: var(--space-5, 40px) 16px var(--space-4, 32px); overflow-wrap: anywhere; }
   .pub-main .kick { font-size: .78rem; letter-spacing: .14em; text-transform: uppercase; color: var(--gold); font-weight: 700; }
@@ -27,7 +27,7 @@
     background: var(--orange); color: var(--on-accent); font-weight: 700; text-decoration: none; }
   .pub-btn.ghost { background: transparent; color: var(--ink); border: 1px solid var(--border); }
   .pub-lang { margin: 0 0 var(--space-2, 12px); font-size: .9rem; color: var(--text-muted); }
-  .pub-lang a { color: var(--teal); }
+  .pub-lang a { color: var(--teal); display: inline-flex; align-items: center; min-height: 2.75rem; }
   .pub-foot { background: var(--cream); border-top: 1px solid var(--border); }
   .pub-foot .in { max-width: 920px; margin: 0 auto; padding: 0 16px; }
 </style>

@@ -5,7 +5,8 @@
   <title>{{ '비밀번호 만들기' if making else '비밀번호 재설정' }} — 고가브릿지</title>
 </head>
 {% import "auth/_auth_macros.html" as am %}
-<body class="auth-page">
+<body class="auth-page has-cover">
+{{ am.cover('끊긴 다리를', '다시 잇습니다.') }}
 <div class="auth-card">
   <div class="card auth-panel border-0">
     <div class="card-body p-4">

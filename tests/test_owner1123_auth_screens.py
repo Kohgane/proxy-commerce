@@ -120,7 +120,7 @@ def test_all_auth_templates_share_the_dark_vault():
     for p in pages:
         src = p.read_text(encoding="utf-8")
         assert '{% include "auth/_auth_head.html" %}' in src, p.name
-        assert 'class="auth-page"' in src and "auth-panel" in src, p.name
+        assert 'class="auth-page' in src and "auth-panel" in src, p.name
         assert "<style>" not in src, p.name                                     # 스타일은 app.css 한 곳
         assert "🛒" not in src and "📧" not in src and "🔑" not in src, p.name
     css = Path("src/static/app.css").read_text(encoding="utf-8")
