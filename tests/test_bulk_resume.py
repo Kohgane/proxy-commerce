@@ -89,6 +89,9 @@ def test_resume_is_tab_scoped_and_never_submits():
         assert "작업 상품" in page.inner_text("#bulkResumeRows")
         assert "선택 2개 · 접수 확인 2개" in page.inner_text("#bulkResumeStatus")
         assert page.is_hidden("#bulkResumeGap")
+        page.fill("#bulkResumeSearch", "   ")
+        assert page.is_visible("#bulkResumeReset")
+        assert page.locator("#bulkResumeRows li:visible").count() == 2
         page.fill("#bulkResumeSearch", "COUPANG:A")
         assert page.locator("#bulkResumeRows li:visible").count() == 1
         page.fill("#bulkResumeSearch", "작업 상품")

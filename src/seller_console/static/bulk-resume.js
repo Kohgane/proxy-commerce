@@ -101,7 +101,7 @@
       item.hidden = !matches || !item.dataset.search.includes(query);
       if (!item.hidden) shown++;
     }
-    reset.hidden = !query && mode === 'all';
+    reset.hidden = !search.value && mode === 'all';
     count.textContent = shown ? '전체 ' + list.children.length + '개 중 ' + shown + '개 표시'
       : '조건에 맞는 상품이 없습니다.';
   }
