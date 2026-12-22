@@ -3407,11 +3407,13 @@ def _upload_start_job(data: dict):
     job_id = _uuid.uuid4().hex
     now = datetime.now(timezone.utc)
     _bulk_ids = data.get("item_ids") if isinstance(data.get("item_ids"), list) else None
+    markets = [str(m) for m in (data.get("markets") or [])]
     _pv_store().state_set(_UP_JOB_KEY + job_id, {
         "state": "running", "owner": _seller_id(), "item_id": str(data.get("item_id") or "")[:64],
-        "markets": [str(m) for m in (data.get("markets") or [])][:12], "started_at": now.isoformat(),
+        "markets": markets[:12] if _bulk_ids is None else markets,
+        "started_at": now.isoformat(),
         "started_ts": now.timestamp(), "holder": _holder(),
-        **({"bulk_total": len(_bulk_ids), "items": []} if _bulk_ids is not None else {})})
+        **({"bulk_total": len(_bulk_ids), "bulk_ids": _bulk_ids, "items": []} if _bulk_ids is not None else {})})
     body = {k: v for k, v in data.items() if k != "async"}
     # 요청 컨텍스트(세션 — 셀러·공유 판정)를 그대로 잡 스레드로(사전검증 잡과 같은 방식)
     _th.Thread(target=_cv.copy_context().run, args=(_upload_job, job_id, body), daemon=True,
@@ -3518,8 +3520,11 @@ def collect_upload_job(job_id: str):
     out = {"ok": True, "state": cur.get("state"), "http_status": cur.get("http_status"), "body": cur.get("body"),
            "error": cur.get("error") or "", "sec": cur.get("sec")}
     if "bulk_total" in cur:                                       # 여러 개 등록 — 끝난 상품부터 보여 준다
-        out.update(total=cur["bulk_total"], items=cur.get("items") or [], current=cur.get("current") or {})
-    return jsonify(out)
+        out.update(total=cur["bulk_total"], items=cur.get("items") or [], current=cur.get("current") or {},
+                   item_ids=cur.get("bulk_ids", []), markets=cur.get("markets", []))
+    response = jsonify(out)
+    response.cache_control.no_store = True
+    return response
 
 
 #: 한 번에 등록하는 상품 수 — 한 상품 25~30초(순찰 77 실측). 넘으면 조용히 자르지 않고 나눠 달라고 말한다.
@@ -13413,8 +13418,10 @@ def collect_history():
 
     from src.price import target_margin_pct
     with perf_block("render"):
+      import hashlib
       return render_template(
         "collect_history.html",
+        bulk_resume_scope=hashlib.sha256(_seller_id().encode()).hexdigest(),
         default_margin_pct=target_margin_pct(),
         page="collect_history",
         items=items,
