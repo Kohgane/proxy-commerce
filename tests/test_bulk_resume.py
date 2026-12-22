@@ -44,6 +44,17 @@ def test_resume_is_tab_scoped_and_never_submits():
         if state == "denied":
             route.fulfill(status=403)
             return
+        if state == "missing":
+            route.fulfill(status=404)
+            return
+        if state == "first_batch":
+            ids = list("12345")
+            results = [{"id": i, "state": "done", "ok": True,
+                        "lines": [{"market": "coupang:a", "state": "done"}]} for i in ids]
+            route.fulfill(json={"ok": True, "total": 5, "state": "done", "item_ids": ids,
+                                "markets": ["coupang:a"], "http_status": 200,
+                                "body": {"ok": True, "results": results}})
+            return
         rows = [{"id": "1", "title": "작업 상품", "state": "done", "ok": True,
                  "lines": [{"market": "coupang:a", "state": "done"}]}]
         route.fulfill(json={"ok": True, "total": 2, "state": state, "item_ids": ["1", "2"],
@@ -63,7 +74,8 @@ def test_resume_is_tab_scoped_and_never_submits():
         job_id = submissions[0]["request_id"]
         assert len(job_id) == 32
         page.locator("#bulkUploadResult").get_by_text("결과만 다시 조회", exact=True).wait_for()
-        assert page.evaluate("Object.values(sessionStorage)") == ['["' + job_id + '"]']
+        assert page.evaluate("Object.values(sessionStorage).map(x=>JSON.parse(x))") == [
+            {"jobs": [job_id], "selected": 2}]
         owner = "seller-b"
         page.reload()
         assert page.is_hidden("#bulkResume")
@@ -75,6 +87,8 @@ def test_resume_is_tab_scoped_and_never_submits():
         page.wait_for_selector("#bulkResumeRows li")
         assert page.is_hidden("#bulkResumeClose")
         assert "작업 상품" in page.inner_text("#bulkResumeRows")
+        assert "선택 2개 · 접수 확인 2개" in page.inner_text("#bulkResumeStatus")
+        assert page.is_hidden("#bulkResumeGap")
         state = "denied"
         page.click("#bulkResumeRead")
         page.get_by_text("로그인과 상품 조회 권한", exact=False).wait_for()
@@ -89,4 +103,38 @@ def test_resume_is_tab_scoped_and_never_submits():
         assert page.is_hidden("#bulkResume") and page.evaluate("sessionStorage.length") == 0
         assert calls == [("GET", "https://kgp.test/seller/collect/upload/job/" + job_id)] * 3
         assert len(submissions) == 1
+        # 8개 선택 후 첫 5개만 요청한 시점에 페이지가 새로고침된다.
+        page.evaluate("""() => {
+          window.selectedItemIds = () => Array.from({length:8}, (_,i)=>String(i+1));
+          window.kgpUploadJob = async body => {window.firstBatch = body; return new Promise(()=>{});};
+          runBulkUpload();
+        }""")
+        assert page.evaluate("firstBatch.item_ids") == ["1", "2", "3", "4", "5"]
+        state = "missing"
+        page.reload()
+        page.click("#bulkResumeRead")
+        page.wait_for_selector("#bulkResumeClose")
+        assert "8개는 접수 여부" in page.inner_text("#bulkResumeGap")
+        state = "first_batch"
+        page.click("#bulkResumeRead")
+        page.wait_for_selector("#bulkResumeClose")
+        assert "선택 8개 · 접수 확인 5개 · 완료 5" in page.inner_text("#bulkResumeStatus")
+        assert "3개는 접수 여부" in page.inner_text("#bulkResumeGap")
+        page.evaluate("window.pcConfirm = async () => false")
+        page.click("#bulkResumeClose")
+        assert page.is_visible("#bulkResume") and page.evaluate("sessionStorage.length") == 1
+        page.evaluate("window.pcConfirm = async () => true")
+        page.click("#bulkResumeClose")
+        assert page.is_hidden("#bulkResume") and page.evaluate("sessionStorage.length") == 0
+        state = "done"
+        # 이전 버전은 작업 번호만 남겼다. 중복 상품을 완료로 두 번 세지 않는다.
+        page.evaluate("""() => sessionStorage.setItem('kgp.bulk.v1.seller-a',
+          JSON.stringify(['a'.repeat(32),'b'.repeat(32)]))""")
+        page.reload()
+        page.click("#bulkResumeRead")
+        page.wait_for_selector("#bulkResumeClose")
+        assert "선택 수 기록 없음 · 접수 확인 2개 · 확인 필요 2" in page.inner_text("#bulkResumeStatus")
+        assert page.is_hidden("#bulkResumeGap")
+        assert page.locator("#bulkResumeRows li").count() == 2
+        assert len(submissions) == 1 and all(method == "GET" for method, _ in calls)
         browser.close()

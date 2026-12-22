@@ -1,4 +1,4 @@
-// 탭에는 작업 번호만 남긴다. 결과와 요청 범위는 소유자 확인을 거친 서버에서 읽는다.
+// 탭에는 작업 번호와 선택 수만 남긴다. 상품별 정보는 소유자 확인 후 서버에서 읽는다.
 (() => {
   const panel = document.getElementById('bulkResume');
   if (!panel?.dataset.scope) return;
@@ -6,12 +6,16 @@
   const read = document.getElementById('bulkResumeRead');
   const close = document.getElementById('bulkResumeClose');
   const status = document.getElementById('bulkResumeStatus');
+  const gap = document.getElementById('bulkResumeGap');
   const list = document.getElementById('bulkResumeRows');
   const jobs = new Set();
+  let selected = null;
   try {
     const saved = JSON.parse(sessionStorage.getItem(key));
-    if (Array.isArray(saved)) {
-      for (const id of saved) {
+    const ids = Array.isArray(saved) ? saved : saved?.jobs;
+    if (Array.isArray(ids)) {
+      if (Number.isSafeInteger(saved.selected) && saved.selected > 0) selected = saved.selected;
+      for (const id of ids) {
         if (typeof id === 'string' && /^[a-f0-9]{32}$/.test(id)) jobs.add(id);
       }
     }
@@ -19,10 +23,16 @@
 
   function clear() {
     jobs.clear();
+    selected = null;
     try { sessionStorage.removeItem(key); } catch {}
   }
+  function save() {
+    try { sessionStorage.setItem(key, JSON.stringify({jobs:[...jobs], selected})); }
+    catch { pcToast('이 탭에서는 새로고침하면 등록 결과를 복구할 수 없습니다.', 'warning'); }
+  }
   window.kgpBulkResume = {
-    prepare() {
+    prepare(total) {
+      selected = total;
       const bytes = crypto.getRandomValues(new Uint8Array(16));
       const id = Array.from(bytes, byte => byte.toString(16).padStart(2, '0')).join('');
       this.track(id);
@@ -31,13 +41,12 @@
     track(id, previous) {
       if (previous) jobs.delete(previous);
       jobs.add(id);
-      try { sessionStorage.setItem(key, JSON.stringify([...jobs])); }
-      catch { pcToast('이 탭에서는 새로고침하면 등록 결과를 복구할 수 없습니다.', 'warning'); }
+      save();
     },
     discard(id) {
       jobs.delete(id);
       if (!jobs.size) return clear();
-      try { sessionStorage.setItem(key, JSON.stringify([...jobs])); } catch {}
+      save();
     },
     clear,
     blocked() {
@@ -50,16 +59,24 @@
   };
   if (!jobs.size) return;
   panel.hidden = false;
-  status.textContent = '확인할 작업 ' + jobs.size + '건';
-  close.onclick = () => {
+  status.textContent = (selected ? '선택 ' + selected + '개 · ' : '') + '확인할 작업 ' + jobs.size + '건';
+  close.onclick = async () => {
     if (close.hidden || read.disabled) return;
+    if (!gap.hidden) {
+      read.disabled = close.disabled = true;
+      try {
+        if (!await pcConfirm('접수 내역과 선택 수가 다릅니다. 닫으면 이 탭의 조회 기록이 지워집니다. 판매자센터에서 등록 여부를 확인하셨나요?')) return;
+      } finally {
+        read.disabled = close.disabled = false;
+      }
+    }
     clear();
     panel.hidden = true;
     list.replaceChildren();
   };
 
   const labels = {done:'완료', partial:'일부 등록', failed:'실패', waiting:'대기', skipped:'건너뜀', unknown:'확인 필요'};
-  async function lookup(id, counts) {
+  async function lookup(id, products) {
     const response = await fetch('/seller/collect/upload/job/' + id, {
       method:'GET', credentials:'same-origin', cache:'no-store', redirect:'error',
       signal:AbortSignal.timeout(15000)
@@ -76,6 +93,15 @@
     const data = job.state === 'done' && job.http_status === 200 && job.body?.ok === true
       ? job.body : {ok:true, results:job.items};
     for (const row of bulkReceiptRows(data, ids, markets)) {
+      products.set(row.id, products.has(row.id)
+        ? {id:row.id, state:'unknown', error:'여러 작업에 포함된 상품입니다. 판매자센터에서 확인해 주세요.'}
+        : row);
+    }
+    return job.state;
+  }
+
+  function showProducts(products, counts) {
+    for (const row of products.values()) {
       const item = document.createElement('li');
       item.className = 'list-group-item text-break';
       const state = row.lines?.some(l => l.unknown) || !Object.hasOwn(labels, row.state) ? 'unknown' : row.state;
@@ -87,21 +113,23 @@
       if (!row.lines?.length) item.append(' · ' + kgpMarketMessage(row.error || '판매자센터에서 확인해 주세요.'));
       list.append(item);
     }
-    return job.state;
   }
 
   read.onclick = async () => {
     if (read.disabled || panel.hidden) return;
     read.disabled = true;
     close.hidden = true;
+    gap.hidden = true;
+    gap.textContent = '';
     list.replaceChildren();
+    const products = new Map();
     let running = 0, failed = 0, missing = 0, interrupted = 0, n = 0;
     const counts = {};
     try {
       for (const id of jobs) {
         status.textContent = '조회 중 ' + (++n) + ' / ' + jobs.size;
         try {
-          const state = await lookup(id, counts);
+          const state = await lookup(id, products);
           if (state === 'denied') {
             list.replaceChildren();
             status.textContent = '로그인과 상품 조회 권한을 확인해 주세요.';
@@ -112,14 +140,22 @@
           if (state === 'interrupted') interrupted++;
         } catch { failed++; }
       }
-      const parts = ['작업 ' + jobs.size + '건'];
+      showProducts(products, counts);
+      const parts = selected ? ['선택 ' + selected + '개'] : ['선택 수 기록 없음'];
+      parts.push('접수 확인 ' + products.size + '개');
+      if (selected && selected !== products.size) {
+        gap.hidden = false;
+        gap.textContent = selected > products.size
+          ? (selected - products.size) + '개는 접수 여부를 확인하지 못했습니다. 다시 등록하기 전에 판매자센터에서 확인해 주세요.'
+          : '선택 수보다 접수 기록이 많습니다. 판매자센터에서 확인해 주세요.';
+      }
       for (const [state, count] of Object.entries(counts)) parts.push(labels[state] + ' ' + count);
-      if (running) parts.push('처리 중 ' + running);
-      if (failed) parts.push('조회 실패 ' + failed);
-      if (missing) parts.push('기록 없음 ' + missing);
-      if (interrupted) parts.push('중단 ' + interrupted);
+      if (running) parts.push('처리 중인 작업 ' + running + '건');
+      if (failed) parts.push('조회 실패 작업 ' + failed + '건');
+      if (missing) parts.push('기록 없는 작업 ' + missing + '건');
+      if (interrupted) parts.push('중단된 작업 ' + interrupted + '건');
       status.textContent = parts.join(' · ') + (running || failed ? ' — 잠시 후 다시 조회해 주세요.'
-        : missing || interrupted || counts.unknown ? ' — 접수 여부가 불확실합니다. 재등록 전 판매자센터에서 확인해 주세요.' : '');
+        : gap.hidden && (missing || interrupted || counts.unknown) ? ' — 재등록 전 판매자센터에서 확인해 주세요.' : '');
       close.hidden = !!(running || failed);
     } finally { read.disabled = false; }
   };
