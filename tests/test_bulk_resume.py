@@ -24,6 +24,7 @@ def test_resume_is_tab_scoped_and_never_submits():
         if request.url == "https://kgp.test/":
             html = panel.replace("{{ bulk_resume_scope }}", owner)
             html += """
+            <input class="row-chk" type="checkbox" value="6" data-title="조명 &lt;b&gt;소형&lt;/b&gt;">
             <input class="bulk-market-chk" checked type="checkbox" value="coupang:a">
             <input id="bulkMargin" value="35">
             <button id="bulkRetry"></button><button id="bulkUploadConfirm"></button>
@@ -47,11 +48,13 @@ def test_resume_is_tab_scoped_and_never_submits():
         if state == "missing":
             route.fulfill(status=404)
             return
-        if state == "first_batch":
+        if state in ("first_batch", "mismatch", "legacy"):
             ids = list("12345")
             results = [{"id": i, "state": "done", "ok": True,
                         "lines": [{"market": "coupang:a", "state": "done"}]} for i in ids]
-            route.fulfill(json={"ok": True, "total": 5, "state": "done", "item_ids": ids,
+            selection = {} if state == "legacy" else {
+                "selection_ids": list("12345678" if state == "first_batch" else "92345678")}
+            route.fulfill(json={**selection, "ok": True, "total": 5, "state": "done", "item_ids": ids,
                                 "markets": ["coupang:a"], "http_status": 200,
                                 "body": {"ok": True, "results": results}})
             return
@@ -126,22 +129,34 @@ def test_resume_is_tab_scoped_and_never_submits():
           runBulkUpload();
         }""")
         assert page.evaluate("firstBatch.item_ids") == ["1", "2", "3", "4", "5"]
+        assert page.evaluate("firstBatch.selection_ids") == list("12345678")
+        assert page.evaluate("Object.keys(JSON.parse(Object.values(sessionStorage)[0])).sort()") == ["jobs", "selected"]
         state = "missing"
         page.reload()
         page.click("#bulkResumeRead")
         page.wait_for_selector("#bulkResumeClose")
         assert "8개는 접수 여부" in page.inner_text("#bulkResumeGap")
+        for state in ("legacy", "mismatch"):
+            page.click("#bulkResumeRead")
+            page.wait_for_selector("#bulkResumeClose")
+            assert "3개는 접수 여부" in page.inner_text("#bulkResumeGap")
+            assert page.is_hidden("#bulkResumeMissing")
         state = "first_batch"
         page.click("#bulkResumeRead")
         page.wait_for_selector("#bulkResumeClose")
         assert "선택 8개 · 접수 확인 5개 · 완료 5" in page.inner_text("#bulkResumeStatus")
         assert "3개는 접수 여부" in page.inner_text("#bulkResumeGap")
+        page.click("#bulkResumeMissing summary")
+        assert page.locator("#bulkResumeMissing li").all_text_contents() == [
+            "조명 <b>소형</b> · 상품 ID 6", "상품 ID 7", "상품 ID 8"]
+        assert page.locator("#bulkResumeMissing b").count() == 0
         page.fill("#bulkResumeSearch", "3")
         page.select_option("#bulkResumeFilter", "done")
         page.click("#bulkResumeRead")
         page.wait_for_selector("#bulkResumeClose")
         assert "5개 중 1개" in page.inner_text("#bulkResumeCount")
         assert "3개는 접수 여부" in page.inner_text("#bulkResumeGap")
+        assert page.locator("#bulkResumeMissing li").count() == 3
         page.click("#bulkResumeReset")
         assert page.locator("#bulkResumeRows li:visible").count() == 5
         assert page.evaluate("document.activeElement.id") == "bulkResumeSearch"

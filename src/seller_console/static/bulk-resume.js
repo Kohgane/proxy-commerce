@@ -8,6 +8,7 @@
   const status = document.getElementById('bulkResumeStatus');
   const gap = document.getElementById('bulkResumeGap');
   const list = document.getElementById('bulkResumeRows');
+  const missingItems = document.getElementById('bulkResumeMissing');
   const tools = document.getElementById('bulkResumeTools');
   const search = document.getElementById('bulkResumeSearch');
   const filter = document.getElementById('bulkResumeFilter');
@@ -82,6 +83,9 @@
 
   function clearRows(resetFilters) {
     list.replaceChildren();
+    missingItems.hidden = true;
+    missingItems.open = false;
+    missingItems.querySelector('ul').replaceChildren();
     tools.hidden = true;
     count.textContent = '';
     if (resetFilters) {
@@ -114,7 +118,7 @@
   };
 
   const labels = {done:'완료', partial:'일부 등록', failed:'실패', waiting:'대기', skipped:'건너뜀', unknown:'확인 필요'};
-  async function lookup(id, products) {
+  async function lookup(id, products, selections) {
     const response = await fetch('/seller/collect/upload/job/' + id, {
       method:'GET', credentials:'same-origin', cache:'no-store', redirect:'error',
       signal:AbortSignal.timeout(15000)
@@ -135,7 +139,28 @@
         ? {id:row.id, state:'unknown', error:'여러 작업에 포함된 상품입니다. 판매자센터에서 확인해 주세요.'}
         : row);
     }
+    if (job.selection_ids != null) selections.push(job.selection_ids);
     return job.state;
+  }
+
+  function showMissing(products, selections) {
+    if (selections.length !== 1) return;
+    const ids = selections[0];
+    if (!Array.isArray(ids) || ids.length !== selected || ids.length > 1000 ||
+        !ids.every(id => typeof id === 'string' && id.trim() && id.length <= 128)) return;
+    const chosen = new Set(ids);
+    if (chosen.size !== selected || [...products.keys()].some(id => !chosen.has(id))) return;
+    const titles = new Map(Array.from(document.querySelectorAll('.row-chk[data-title]'),
+      input => [input.value, input.dataset.title]));
+    const rows = missingItems.querySelector('ul');
+    for (const id of ids) {
+      if (products.has(id)) continue;
+      const item = document.createElement('li');
+      item.className = 'list-group-item text-break';
+      item.textContent = [titles.get(id), '상품 ID ' + id].filter(Boolean).join(' · ');
+      rows.append(item);
+    }
+    missingItems.hidden = !rows.children.length;
   }
 
   function showProducts(products, counts) {
@@ -164,13 +189,14 @@
     gap.textContent = '';
     clearRows(false);
     const products = new Map();
+    const selections = [];
     let running = 0, failed = 0, missing = 0, interrupted = 0, n = 0;
     const counts = {};
     try {
       for (const id of jobs) {
         status.textContent = '조회 중 ' + (++n) + ' / ' + jobs.size;
         try {
-          const state = await lookup(id, products);
+          const state = await lookup(id, products, selections);
           if (state === 'denied') {
             clearRows(true);
             status.textContent = '로그인과 상품 조회 권한을 확인해 주세요.';
@@ -190,6 +216,7 @@
       parts.push('접수 확인 ' + products.size + '개');
       if (selected && selected !== products.size) {
         gap.hidden = false;
+        if (selected > products.size) showMissing(products, selections);
         gap.textContent = selected > products.size
           ? (selected - products.size) + '개는 접수 여부를 확인하지 못했습니다. 다시 등록하기 전에 판매자센터에서 확인해 주세요.'
           : '선택 수보다 접수 기록이 많습니다. 판매자센터에서 확인해 주세요.';
