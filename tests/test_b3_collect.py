@@ -444,8 +444,10 @@ def test_retry_uses_only_unique_failed_accounts_and_original_product():
     const document = {getElementById: k => fields[k] ||= {}, querySelectorAll:()=>[]};
     const window = {kgpUploadJob: async body => {
       sent.push([body.markets,body.target_margin_pct,body.product.price]);
+      if (sent.length > 1) return {ok:true,result:{total:1,succeeded:0,failed:1,queued:0,
+        results:[{market:'coupang:b',retryable:true}]}};
       return {ok:true,result:{results:[
-        {market:'coupang:a',success:true},
+        {market:'coupang:a',success:true,external_product_id:'4321'},
         {market:'coupang:b',retryable:true},{market:'coupang:b',retryable:true},
         {market:'shopify',queued:true,retryable:true},
         {market:'smartstore:a',error_code:'registration_unknown',retryable:true},
@@ -474,6 +476,17 @@ def test_retry_uses_only_unique_failed_accounts_and_original_product():
         fields.uploadResults.innerHTML.includes('재시도에서 제외했습니다');
       await runUpload();
       await Promise.all([retryFailedUpload(['other']),retryFailedUpload()]);
+      const html = fields.uploadResults.innerHTML;
+      const assert = require('node:assert/strict');
+      assert.match(html, /이번 재시도 결과.*마켓 1개 · 실패 1/s);
+      assert.match(html, /이전 등록 결과.*상품번호: 4321.*shopify — 등록 대기.*smartstore:a — 등록 결과 확인 필요/s);
+      assert.equal(html.split('이전 등록 결과')[1].includes('coupang:b'),false);
+      assert.deepEqual(_lastUploadOk,['coupang:a','smartstore:b']);
+      assert.deepEqual(failedUpload.markets,['coupang:b']);
+      const retained = failedUpload.retained;
+      renderUploadResults({ok:false,error_code:'registration_unknown'},['coupang:b'],retained);
+      assert.match(fields.uploadResults.innerHTML, /확인 필요.*이전 등록 결과.*4321/s);
+      assert.doesNotMatch(fields.uploadResults.innerHTML, /retry-failed/);
       product.price = 200;
       await retryFailedUpload();
       product.price = 100;
