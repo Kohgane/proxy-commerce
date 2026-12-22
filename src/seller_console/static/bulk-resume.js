@@ -8,6 +8,11 @@
   const status = document.getElementById('bulkResumeStatus');
   const gap = document.getElementById('bulkResumeGap');
   const list = document.getElementById('bulkResumeRows');
+  const tools = document.getElementById('bulkResumeTools');
+  const search = document.getElementById('bulkResumeSearch');
+  const filter = document.getElementById('bulkResumeFilter');
+  const count = document.getElementById('bulkResumeCount');
+  const reset = document.getElementById('bulkResumeReset');
   const jobs = new Set();
   let selected = null;
   try {
@@ -72,7 +77,40 @@
     }
     clear();
     panel.hidden = true;
+    clearRows(true);
+  };
+
+  function clearRows(resetFilters) {
     list.replaceChildren();
+    tools.hidden = true;
+    count.textContent = '';
+    if (resetFilters) {
+      search.value = '';
+      filter.value = 'all';
+    }
+  }
+
+  function applyFilters() {
+    const query = search.value.trim().toLowerCase();
+    const mode = filter.value;
+    let shown = 0;
+    for (const item of list.children) {
+      const state = item.dataset.state;
+      const matches = mode === 'all' || mode === state ||
+        (mode === 'problem' && (state === 'failed' || state === 'partial'));
+      item.hidden = !matches || !item.dataset.search.includes(query);
+      if (!item.hidden) shown++;
+    }
+    reset.hidden = !search.value && mode === 'all';
+    count.textContent = shown ? '전체 ' + list.children.length + '개 중 ' + shown + '개 표시'
+      : '조건에 맞는 상품이 없습니다.';
+  }
+  search.oninput = filter.onchange = applyFilters;
+  reset.onclick = () => {
+    search.value = '';
+    filter.value = 'all';
+    applyFilters();
+    search.focus();
   };
 
   const labels = {done:'완료', partial:'일부 등록', failed:'실패', waiting:'대기', skipped:'건너뜀', unknown:'확인 필요'};
@@ -105,6 +143,9 @@
       const item = document.createElement('li');
       item.className = 'list-group-item text-break';
       const state = row.lines?.some(l => l.unknown) || !Object.hasOwn(labels, row.state) ? 'unknown' : row.state;
+      item.dataset.state = state;
+      item.dataset.search = [row.title, row.id, ...(row.lines || []).flatMap(line =>
+        [line.market, line.market_label])].join(' ').toLowerCase();
       counts[state] = (counts[state] || 0) + 1;
       const title = document.createElement('strong');
       title.textContent = (labels[state] || labels.unknown) + ' · ' + (row.title || row.id);
@@ -121,7 +162,7 @@
     close.hidden = true;
     gap.hidden = true;
     gap.textContent = '';
-    list.replaceChildren();
+    clearRows(false);
     const products = new Map();
     let running = 0, failed = 0, missing = 0, interrupted = 0, n = 0;
     const counts = {};
@@ -131,7 +172,7 @@
         try {
           const state = await lookup(id, products);
           if (state === 'denied') {
-            list.replaceChildren();
+            clearRows(true);
             status.textContent = '로그인과 상품 조회 권한을 확인해 주세요.';
             return;
           }
@@ -141,6 +182,10 @@
         } catch { failed++; }
       }
       showProducts(products, counts);
+      if (products.size) {
+        tools.hidden = false;
+        applyFilters();
+      }
       const parts = selected ? ['선택 ' + selected + '개'] : ['선택 수 기록 없음'];
       parts.push('접수 확인 ' + products.size + '개');
       if (selected && selected !== products.size) {
