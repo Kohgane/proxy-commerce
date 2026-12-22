@@ -52,7 +52,7 @@
   </div>
   <div class="op-card-foot">
     <button type="button" class="btn btn-primary" id="extractBtn" onclick="extractProduct()">저장하고 미리보기</button>
-    <p class="mc-hint mc-next"><strong>다음 할 일</strong> 가져온 상품은 ‘수집한 상품’에서 다듬은 뒤 마켓에 등록해요.</p>
+    <p class="mc-hint mc-next"><strong>다음 할 일</strong> 가져온 상품은 바로 아래에서 등록하거나, ‘수집한 상품’에서 다듬은 뒤 등록해요.</p>
   </div>
 </section>
 {# M4(오너 「미리보기가 안 된다」 2026-09-28): 로딩·오류·안내가 **일괄 수집 칸 아래**에 있어, 미리보기를 누르면
@@ -179,7 +179,7 @@
 <section class="op-card mc-sources" id="oneclickCard" aria-labelledby="mcSourcesTitle">
   <div class="op-card-head">
     <h2 id="mcSourcesTitle" class="mc-h">소싱처 바로가기</h2>
-    <span class="mc-hint">쇼핑몰을 열고 상품 페이지에 뜨는 <b class="text-teal">고가수집기</b> 버튼을 누르면 바로 담겨요.</span>
+    <span class="mc-hint">쇼핑몰을 열고 상품 페이지에 뜨는 <b class="text-teal">고가수집기</b> 버튼을 누르면 바로 가져와요.</span>
   </div>
   <div class="op-card-body">
     {# v17 P0: 앱에서 마켓 진입 시 도착 페이지에 수집기가 무조건 뜨도록 마커(kgpsrc=app) 부여 #}
@@ -464,6 +464,7 @@ function extractProduct() {
       setStep(2);
       if (currentItemId) showToast('저장했어요', '아래에서 상품 정보를 확인하고 등록할 마켓을 골라 주세요.');
       else showToast('저장하지 못했어요', '상품을 다시 가져온 뒤 등록해 주세요.', 'danger');
+      setLoading(false);                                // 「가져오는 중」 줄을 먼저 걷는다 — 뒤에 걷으면 그 높이만큼 결과가 막대 밑으로 밀린다
       kgpRevealEl('previewCard');                       // M4: 결과가 화면 밖에 생기지 않게
     })
     .catch((err) => {
@@ -472,6 +473,7 @@ function extractProduct() {
         let host = ''; try { host = new URL(url).hostname; } catch (e) {}
         err = _why(`90초 동안 답이 없었어요${host ? ' — ' + host + '가 느리거나 막혀 있어요' : ''}. PC 고가수집기로 열어 보세요.`);
       }
+      setLoading(false);
       kgpInlineError('errorAlert', err, { retry: () => extractProduct(), help: '/seller/extension' });
       kgpRevealEl('errorAlert');
     })
@@ -483,9 +485,10 @@ function kgpRevealEl(id) {
   const el = document.getElementById(id);
   if (!el || el.classList.contains('d-none')) return;
   const r = el.getBoundingClientRect();
+  // 결과 카드는 제목부터 보이게 맨 위로 맞춘다(위쪽 고정 막대만큼은 CSS scroll-margin-top이 비운다).
   if (r.top >= 0 && r.bottom <= (window.innerHeight || document.documentElement.clientHeight)) return;
   const reduce = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-  try { el.scrollIntoView({ behavior: reduce ? 'auto' : 'smooth', block: 'nearest' }); } catch (e) { el.scrollIntoView(); }
+  try { el.scrollIntoView({ behavior: reduce ? 'auto' : 'smooth', block: id === 'previewCard' ? 'start' : 'nearest' }); } catch (e) { el.scrollIntoView(); }
 }
 
 function renderPreview(draft, source) {

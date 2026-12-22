@@ -3648,6 +3648,8 @@ a.mk-store-st { color: var(--text-strong); text-decoration: underline; text-unde
 .mc-link:hover { color: var(--teal-strong); text-decoration-color: currentColor; }
 .mc-link:focus-visible { outline: 2px solid var(--teal); outline-offset: 2px; border-radius: var(--radius-sm); }
 .mc-head-links .mc-link { display: inline-flex; align-items: center; min-height: var(--touch-min); font-size: var(--small); }
+/* 문장 끝에 홀로 선 링크는 누르는 자리를 44px로 — 위아래 음수 여백으로 줄 간격은 그대로 둔다. 문장 한가운데 링크는 글줄 그대로. */
+.mc-sources .mc-note > div > .mc-link, .mc-preview .op-card-head .mc-link { display: inline-flex; align-items: center; min-height: var(--touch-min); margin-block: calc((1lh - var(--touch-min)) / 2); }
 .mc-head-links .mc-link-quiet { color: var(--text-muted); text-decoration-color: transparent; }
 .mc-lede { max-width: 46rem; margin: var(--space-3) 0 0; font-size: var(--small); color: var(--text-muted); }
 .mc-lede strong { font-weight: var(--w-semi); color: var(--text); }
@@ -3684,9 +3686,17 @@ a.mk-store-st { color: var(--text-strong); text-decoration: underline; text-unde
 .mc-next strong { margin-right: var(--space-1); font-weight: var(--w-semi); color: var(--text); }
 .mc-loading { display: flex; align-items: center; gap: var(--space-3); max-width: 46rem; font-size: var(--small); color: var(--text-muted); }
 .mc-page > .pc-status { max-width: 46rem; }
+/* 결과·사유로 화면을 옮길 때 위쪽 고정 막대에 제목이 가리지 않게. */
+.mc-preview, .mc-page > .pc-status, .mc-loading { scroll-margin-top: calc(var(--topbar-h) + var(--space-4)); }
+/* 「확장으로 열기」는 외곽선 — 주황은 위 버튼 하나뿐이다(결과 줄마다 주황이 늘지 않게). */
+.mc-page .btn-cta[data-ext-open] { background: transparent; border: 1px solid var(--text-strong); color: var(--text-strong); box-shadow: none; font-weight: var(--w-semi); }
+.mc-page .btn-cta[data-ext-open]:hover, .mc-page .btn-cta[data-ext-open]:focus { background: var(--ink); border-color: var(--ink); color: var(--paper); box-shadow: none; transform: none; }
+.mc-page .btn-cta[data-ext-open]:focus-visible { outline: 2px solid var(--teal); outline-offset: 2px; }
 
-/* 결과 — 누른 자리 바로 아래. 여기는 고치고 고르는 자리라 카드 면을 남긴다. */
-.mc-preview { display: grid; gap: var(--space-5); }
+/* 결과 — 누른 자리 바로 아래. 여기는 고치고 고르는 자리라 카드 면을 남긴다.
+   너비는 주소 칸과 같은 46rem 한 줄 — 좁았다 넓었다 하지 않게 일부러 맞췄다. */
+.mc-preview { display: grid; gap: var(--space-5); max-width: 46rem; }
+.mc-preview .pc-badge:empty { display: none; }   /* 가져온 방식을 모르면 빈 알약을 그리지 않는다 */
 .mc-preview:focus-visible { outline: 2px solid var(--teal); outline-offset: 4px; border-radius: var(--radius); }
 .mc-preview .mc-h { font-family: var(--font-display); font-size: var(--h3-size); line-height: var(--h3-lh); }
 .mc-preview .op-card-head { flex-wrap: wrap; }
@@ -3709,6 +3719,10 @@ a.mk-store-st { color: var(--text-strong); text-decoration: underline; text-unde
 .mc-bulk .op-card-foot .btn-primary:hover, .mc-bulk .op-card-foot .btn-primary:focus { background: var(--ink); border-color: var(--ink); color: var(--paper); box-shadow: none; transform: none; }
 .mc-bulk .op-card-foot .btn-primary:focus-visible { outline: 2px solid var(--teal); outline-offset: 2px; }
 .mc-bulk-result { padding-bottom: var(--space-4); }
+/* 결과 줄 — 긴 상품 주소는 줄 안에서 꺾이고(폰에서 화면이 옆으로 밀렸다), 버튼은 한 줄로 남는다. */
+.mc-bulk-result .list-group-item { flex-wrap: wrap; gap: var(--space-2); min-width: 0; word-break: keep-all; overflow-wrap: anywhere; }
+.mc-bulk-result .list-group-item > span { flex: 1 1 14rem; min-width: 0; }
+.mc-bulk-result .list-group-item > .btn { flex: none; white-space: nowrap; }
 
 /* 소싱처 바로가기 — 칩 한 줄과 확장 안내 한 줄. 상자와 색 면을 걷었다. */
 .mc-page .mc-rule { margin: 0; }
