@@ -312,7 +312,7 @@ def test_upload_409_ships_the_pages_and_the_flag():
 def test_drawer_renders_the_per_page_reason():
     """화면이 `unreachable`을 **펼친다** — 한 줄 요약만으로는 어느 장인지 모른다."""
     src = TPL.read_text(encoding="utf-8")
-    fn = re.search(r"function renderUploadResults\(data\) \{.*?\n\}", src, re.S)
+    fn = re.search(r"function renderUploadResults\(data(?:,[^)\n]*)?\) \{.*?\n\}", src, re.S)
     assert fn
     body = "\n".join(l for l in fn.group(0).splitlines()
                      if not l.strip().startswith("//"))
