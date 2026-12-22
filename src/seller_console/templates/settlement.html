@@ -2,112 +2,137 @@
 {% block title %}장부 · 정산{% endblock %}
 
 {% block content %}
-<div class="mb-3">
-  <div class="console-kpi-label mb-1">월별 수익 · 주문일 기준</div>
-  <h1 class="h4 mb-1">장부 · 정산</h1>
-  <hr class="pc-hairline mt-0 mb-2">
-  <p class="text-muted small mb-0">주문별 순이익을 판매가·원가·수수료·배송비·환율까지 반영해 자동 계산합니다.
-    원가나 결제액을 모르면 <strong>미입력</strong>으로 표시하고 합계에서 뺍니다.</p>
-</div>
+{# 장부 · 정산 — 제목과 달 고르기 → 숫자 띠 → 조용한 안내 → 확인할 주문 → 계산한 주문 → 내려받기.
+   숫자는 전부 summary(net_profit_summary)에서 그대로 온다. 모르는 값은 「미입력」이고 합계에 넣지 않는다. #}
+{% set _mp = {"coupang":"쿠팡","smartstore":"스마트스토어","11st":"11번가","woocommerce":woo_label(),"kohganemultishop":woo_label(),"shopify":"Shopify"} %}
+{% set _live = summary.rows | rejectattr("excluded") | list %}
+{% set _need = _live | rejectattr("complete") | list %}
+{% set _done = _live | selectattr("complete") | list %}
 
-<form class="row g-2 mb-3" method="get">
-  <div class="col-auto">
-    <input type="month" required name="month" class="form-control form-control-sm" value="{{ month }}" aria-label="정산 월">
-  </div>
-  <div class="col-auto"><button class="btn btn-primary btn-sm">조회</button></div>
-</form>
+{# 금액 칸 넷(판매가 · 도착원가 · 수수료 · 국내배송비) — 두 묶음이 같은 칸을 쓴다. #}
+{% macro money_cells(r) %}
+<td role="cell" class="text-end st-m" data-label="판매가">{% if r.sale_krw is not none %}{{ "{:,}".format(r.sale_krw) }}{% else %}<span class="st-none">미입력</span>{% endif %}</td>
+<td role="cell" class="text-end st-m" data-label="원가">{% if r.landed_cost_krw is not none %}{% if r.goods_krw is not none %}<details class="st-cost"><summary>{{ "{:,}".format(r.landed_cost_krw) }}<span class="visually-hidden">원, 도착원가 내역 펼치기</span></summary><span class="st-cost-list">상품값 {{ "{:,}".format(r.goods_krw) }} · 해외배송비 {{ "{:,}".format(r.ship_krw) }} · 관부가세 {{ "{:,}".format(r.duty_krw) }}</span></details>{% else %}{{ "{:,}".format(r.landed_cost_krw) }}{% endif %}{% else %}<span class="st-none">미입력</span>{% endif %}</td>
+<td role="cell" class="text-end st-m" data-label="수수료">{% if r.fee_krw is not none %}{{ "{:,}".format(r.fee_krw) }}{% else %}<span class="st-none">미입력</span>{% endif %} <small class="st-rate">{% if r.fee_estimated %}추정 {% endif %}{{ r.fee_rate_pct }}%</small></td>
+<td role="cell" class="text-end st-m" data-label="배송">{{ "{:,}".format(r.domestic_krw) }}</td>
+{% endmacro %}
 
-{# ── 순이익 KPI (세리프 대형 · 토큰 좌악센트) ── #}
-<p class="small">취소·반품·환불 요청 {{ summary.excluded_count }}건({{ "{:,}".format(summary.excluded_krw) }}원)은 집계에서 제외했습니다.
-  {% if summary.estimated_fee_count %}수수료율을 모르는 {{ summary.estimated_fee_count }}건은 추정 수수료를 적용했습니다.{% endif %}</p>
-<div class="row g-2 mb-3 od-ledger">
-  <div class="col-6 col-md-3">
-    <div class="console-kpi-card" style="border-left-color: var(--teal);">
-      <div class="console-kpi-label">예상 순이익 합계</div>
-      <div class="console-stat-value">{{ "{:,}".format(summary.total_net_krw) }}<span class="fs-6">원</span></div>
-    </div>
-  </div>
-  <div class="col-6 col-md-3">
-    <div class="console-kpi-card" style="border-left-color: var(--gold);">
-      <div class="console-kpi-label">집계 매출</div>
-      <div class="console-stat-value">{{ "{:,}".format(summary.total_sales_krw) }}<span class="fs-6">원</span></div>
-    </div>
-  </div>
-  <div class="col-6 col-md-3">
-    <div class="console-kpi-card" style="border-left-color: var(--success);">
-      <div class="console-kpi-label">평균 마진율</div>
-      <div class="console-stat-value">
-        {% if summary.avg_margin_pct is not none %}{{ summary.avg_margin_pct }}<span class="fs-6">%</span>
-        {% else %}<span class="text-muted fs-5">미입력</span>{% endif %}
+<div class="st-page">
+  <div class="ch-head">
+    <div class="st-head-row">
+      <div>
+        <div class="console-kpi-label mb-1">월별 수익 · 주문일 기준</div>
+        <h1 class="h4 mb-0 fw-bold">장부 · 정산</h1>
       </div>
+      <form class="st-month" method="get">
+        <label class="st-month-label" for="stMonth">조회할 달</label>
+        <input type="month" required name="month" id="stMonth" class="form-control" value="{{ month }}">
+        <button type="submit" class="btn btn-ghost">이 달 보기</button>
+      </form>
     </div>
+    <hr class="pc-hairline mt-0 mb-0" aria-hidden="true">
+    <p class="st-lede">원가나 받은 금액을 모르는 주문은 <strong>미입력</strong>으로 두고 합계에 넣지 않습니다.</p>
   </div>
-  <div class="col-6 col-md-3">
-    <div class="console-kpi-card" style="border-left-color: var(--warn);">
-      <div class="console-kpi-label">정보 미입력</div>
-      <div class="console-stat-value">{{ summary.incomplete_count }}<span class="fs-6">건</span></div>
-    </div>
-  </div>
-</div>
 
-{# ── 주문별 실마진 Swiss 테이블 ── #}
-<div class="op-card border-0 shadow-sm mb-3">
-  <div class="op-card-body p-0">
+  <section class="st-sum" aria-labelledby="stSumTitle">
+    <h2 class="visually-hidden" id="stSumTitle">{{ month }} 요약</h2>
+    <dl class="st-strip">
+      <div class="st-cell st-cell-main">
+        <dt class="st-k">예상 순이익 합계</dt>
+        <dd class="st-v pc-num">{{ "{:,}".format(summary.total_net_krw) }}<span class="st-unit">원</span></dd>
+      </div>
+      <div class="st-cell">
+        <dt class="st-k">매출 <span class="st-k-sub">순이익을 계산한 주문</span></dt>
+        <dd class="st-v pc-num">{{ "{:,}".format(summary.total_sales_krw) }}<span class="st-unit">원</span></dd>
+      </div>
+      <div class="st-cell">
+        <dt class="st-k">평균 마진율</dt>
+        <dd class="st-v pc-num">{% if summary.avg_margin_pct is not none %}{{ summary.avg_margin_pct }}<span class="st-unit">%</span>{% else %}<span class="st-none st-blank">미입력</span><span class="visually-hidden"> — 계산할 수 있는 주문이 아직 없습니다</span>{% endif %}</dd>
+      </div>
+      <div class="st-cell st-cell-todo">
+        <dt class="st-k">정보 미입력</dt>
+        <dd class="st-v">{% if summary.incomplete_count %}<a class="st-todo" href="#st-need"><span class="st-todo-n pc-num">{{ summary.incomplete_count }}<span class="st-unit">건</span></span><span class="st-go">아래에서 확인하기</span></a>{% else %}<span class="st-todo-n st-none pc-num">0<span class="st-unit">건</span></span>{% endif %}</dd>
+      </div>
+    </dl>
+    {% if summary.excluded_count %}<p class="st-note">취소·반품·환불 요청 {{ summary.excluded_count }}건({{ "{:,}".format(summary.excluded_krw) }}원)은 합계에 넣지 않았습니다.</p>{% endif %}
+    {% if summary.estimated_fee_count %}<p class="st-note">수수료율을 알 수 없는 {{ summary.estimated_fee_count }}건은 마켓 기본 수수료율로 추정했습니다.</p>{% endif %}
+    <p class="st-note">예상값이라 마켓에서 실제로 정산받는 금액과 다를 수 있습니다.</p>
+  </section>
+
+  <section class="st-orders" aria-labelledby="stOrdersTitle">
+    <h2 class="st-h2" id="stOrdersTitle">주문별 순이익</h2>
+    {% if _live %}
+    <p class="st-note">도착원가는 상품값 · 해외배송비 · 관부가세를 더한 금액입니다. 국내배송비는 따로 뺍니다.</p>
     <div class="table-responsive">
-      <table class="table table-hover mb-0 pc-swiss-table od-money">
-        <thead>
-          <tr>
-            <th>마켓</th><th>주문번호</th>
-            <th class="text-end">판매가</th><th class="text-end">도착원가</th>
-            <th class="text-end">수수료</th><th class="text-end">국내배송비</th>
-            <th class="text-end">순이익</th><th class="text-end">마진율</th>
+      <table class="table mb-0 pc-swiss-table st-table" role="table">
+        <caption class="visually-hidden">{{ month }} 주문별 순이익. 원가나 판매가를 모르는 주문은 합계에서 빠져 있습니다.</caption>
+        <thead role="rowgroup">
+          <tr role="row">
+            <th role="columnheader" scope="col">마켓</th><th role="columnheader" scope="col">주문번호</th>
+            <th role="columnheader" scope="col" class="text-end">판매가</th><th role="columnheader" scope="col" class="text-end">도착원가</th>
+            <th role="columnheader" scope="col" class="text-end">수수료</th><th role="columnheader" scope="col" class="text-end">국내배송비</th>
+            <th role="columnheader" scope="col" class="text-end">순이익</th><th role="columnheader" scope="col" class="text-end">마진율</th>
           </tr>
         </thead>
-        <tbody>
-          {% set _mp = {"coupang":"쿠팡","smartstore":"스마트스토어","11st":"11번가","woocommerce":woo_label(),"kohganemultishop":woo_label(),"shopify":"Shopify"} %}
-          {% for r in summary.rows if not r.excluded %}
-          <tr>
-            <td><span class="pc-badge pc-badge-muted">{{ _mp.get(r.marketplace, r.marketplace or '-') }}</span></td>
-            <td><small class="font-monospace">{{ r.order_id }}</small></td>
-            {% if "주문 확인" in r.missing %}
-            <td colspan="6" data-label="집계 보류"><a href="{{ url_for('seller_console.orders', marketplace=r.marketplace, search=r.order_id) }}">{{ r.reason }}</a> · 매출과 순이익 집계 보류</td>
-            {% else %}
-            <td class="text-end" data-label="판매가">{% if r.sale_krw is not none %}{{ "{:,}".format(r.sale_krw) }}{% else %}<span class="pc-badge pc-badge-off">미입력</span>{% endif %}</td>
-            <td class="text-end" data-label="도착원가">{% if r.landed_cost_krw is not none %}{% if r.goods_krw is not none %}<details><summary>{{ "{:,}".format(r.landed_cost_krw) }}</summary>
-            상품원가 {{ "{:,}".format(r.goods_krw) }}<br>해외배송 {{ "{:,}".format(r.ship_krw) }}<br>관부가세 {{ "{:,}".format(r.duty_krw) }}</details>
-            {% else %}{{ "{:,}".format(r.landed_cost_krw) }}{% endif %}{% else %}<span class="pc-badge pc-badge-off">미입력</span>{% endif %}</td>
-            <td class="text-end" data-label="수수료">{{ "{:,}".format(r.fee_krw) if r.fee_krw is not none else "—" }}<br><small class="text-muted">{% if r.fee_estimated %}추정 {% endif %}{{ r.fee_rate_pct }}%</small></td>
-            <td class="text-end" data-label="국내배송비">{{ "{:,}".format(r.domestic_krw) }}</td>
-            <td class="text-end" data-label="순이익">
-              {% if r.complete %}<strong>{{ "{:,}".format(r.net_krw) }}</strong>
-              {% else %}<a href="{{ url_for('seller_console.orders', marketplace=r.marketplace, search=r.order_id) }}" title="{{ r.reason }} · 더보기에서 원가 입력">미입력</a>{% endif %}
-            </td>
-            <td class="text-end" data-label="마진율">
-              {% if r.complete %}<span class="pc-badge {{ 'pc-badge-on' if r.margin_pct >= 0 else 'pc-badge-danger' }}">{{ r.margin_pct }}%</span>
-              {% else %}<span class="text-muted">-</span>{% endif %}
-            </td>
-            {% endif %}
+        {% if _need %}
+        <tbody role="rowgroup" id="st-need">
+          <tr role="row" class="st-sub">
+            <th role="columnheader" scope="rowgroup" colspan="8">
+              <span class="st-sub-t">확인이 필요한 주문 {{ _need | length }}건</span>
+              <span class="st-sub-d">순이익 합계에서 빠져 있습니다. 주문 관리의 ‘더보기 → 구매 주소와 원가’에 적으면 다음 조회부터 합계에 들어갑니다. <a class="st-link" href="/seller/orders">주문 관리 열기</a></span>
+            </th>
+          </tr>
+          {% for r in _need %}
+          {% set _fix = url_for('seller_console.orders', marketplace=r.marketplace, search=r.order_id) %}
+          {% if "주문 확인" in r.missing %}
+          <tr role="row" class="st-row st-hold">
+            <td role="cell" class="st-mk">{{ _mp.get(r.marketplace, r.marketplace or '미입력') }}</td>
+            <th role="rowheader" scope="row" class="st-id"><span class="visually-hidden">주문번호 </span>{{ r.order_id }}</th>
+            <td role="cell" class="st-fix" colspan="6"><span class="st-why">{{ r.reason }} · 확인될 때까지 합계에서 빼 두었습니다.</span> <a class="st-link" href="{{ _fix }}">주문에서 확인하기<span class="visually-hidden"> (주문 {{ r.order_id }})</span></a></td>
           </tr>
           {% else %}
-          <tr><td colspan="8" class="text-center text-muted py-4">이 기간에 집계할 주문이 없어요. 마켓을 연동하면 순이익이 자동으로 계산됩니다.</td></tr>
+          <tr role="row" class="st-row">
+            <td role="cell" class="st-mk">{{ _mp.get(r.marketplace, r.marketplace or '미입력') }}</td>
+            <th role="rowheader" scope="row" class="st-id"><span class="visually-hidden">주문번호 </span>{{ r.order_id }}</th>
+            {{ money_cells(r) }}
+            <td role="cell" class="text-end st-fix" colspan="2"><span class="st-why">{{ r.reason }}</span> <a class="st-link" href="{{ _fix }}">{% if "판매가" in r.missing %}주문에서 확인하기{% else %}원가 적으러 가기{% endif %}<span class="visually-hidden"> (주문 {{ r.order_id }})</span></a></td>
+          </tr>
+          {% endif %}
           {% endfor %}
         </tbody>
+        {% endif %}
+        {% if _done %}
+        <tbody role="rowgroup">
+          <tr role="row" class="st-sub">
+            <th role="columnheader" scope="rowgroup" colspan="8"><span class="st-sub-t">순이익을 계산한 주문 {{ _done | length }}건</span></th>
+          </tr>
+          {% for r in _done %}
+          <tr role="row" class="st-row">
+            <td role="cell" class="st-mk">{{ _mp.get(r.marketplace, r.marketplace or '미입력') }}</td>
+            <th role="rowheader" scope="row" class="st-id"><span class="visually-hidden">주문번호 </span>{{ r.order_id }}</th>
+            {{ money_cells(r) }}
+            <td role="cell" class="text-end st-net"><span class="visually-hidden">순이익 </span><strong>{{ "{:,}".format(r.net_krw) }}</strong><span class="st-won">원</span></td>
+            <td role="cell" class="text-end st-pct{% if r.margin_pct < 0 %} is-loss{% endif %}"><span class="st-pct-k">마진 </span>{{ r.margin_pct }}%{% if r.margin_pct < 0 %} <span class="st-loss">손실</span>{% endif %}</td>
+          </tr>
+          {% endfor %}
+        </tbody>
+        {% endif %}
       </table>
     </div>
-  </div>
-</div>
+    {% else %}
+    <p class="st-empty">{{ month }}에는 합계에 넣을 주문이 없습니다. 다른 달을 골라 보시거나, <a class="st-link" href="/seller/orders">주문 관리</a>에서 주문이 들어왔는지 확인해 주세요.</p>
+    {% endif %}
+  </section>
 
-{% if summary.incomplete_count %}
-<div class="pc-status pc-status-warning mb-3">
-  원가나 결제액을 확인할 수 없는 주문 {{ summary.incomplete_count }}건은 순이익에서 빠졌습니다.
-  <a href="/seller/orders">주문 확인하기</a>
-</div>
-{% endif %}
-
-<div class="d-flex flex-wrap gap-2">
-  <a class="btn btn-gold btn-sm" href="/seller/settlement/export.csv?month={{ month }}">CSV 내보내기</a>
-  <a class="btn btn-gold btn-sm" href="/seller/settlement/export.xlsx?month={{ month }}">Excel 내보내기</a>
-  <a class="btn btn-ghost btn-sm" href="/seller/analytics">BI 분석</a>
-  <a class="btn btn-ghost btn-sm" href="/seller/margin">마진 계산기</a>
+  <nav class="st-links" aria-label="내려받기와 함께 보는 화면">
+    <span class="st-links-g"><span class="st-links-k">내려받기</span>
+      <a class="st-link" href="/seller/settlement/export.csv?month={{ month }}">CSV<span class="visually-hidden"> ({{ month }} 장부 파일)</span></a>
+      <a class="st-link" href="/seller/settlement/export.xlsx?month={{ month }}">Excel<span class="visually-hidden"> ({{ month }} 장부 파일)</span></a>
+    </span>
+    <span class="st-links-g"><span class="st-links-k">함께 보기</span>
+      <a class="st-link" href="/seller/analytics">판매 분석</a>
+      <a class="st-link" href="/seller/margin">마진 계산기</a>
+    </span>
+  </nav>
 </div>
 {% endblock %}
