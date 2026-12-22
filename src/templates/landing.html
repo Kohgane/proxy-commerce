@@ -36,7 +36,7 @@
   /* HERO — 화면을 가득 채우는 금박 다리. 글은 하늘에, 제품은 물 위에. */
   .hero { position: relative; isolation: isolate; overflow: hidden; background: var(--ink); color: var(--cream-on-dark);
     min-height: min(calc(100svh - 11rem), 58rem); padding: clamp(2rem, 6vh, 4.5rem) 0 clamp(9rem, 20vh, 13rem); }
-  .hero .bridge-print { width: 76%; min-width: 46rem; mask-image: linear-gradient(to right, transparent, currentColor 30%); }
+  .hero .bridge-print { width: min(76%, 92rem); min-width: 46rem; mask-image: linear-gradient(to right, transparent, currentColor 30%); }
   .hero h1 { margin: 0; font-weight: 900; color: var(--paper); font-size: clamp(2rem, 5.2vw, 5.25rem); line-height: 1.08; letter-spacing: -.05em; }
   .hero h1, .hero .sub { word-break: keep-all; overflow-wrap: break-word; }
   .hero h1 .big { display: block; font-size: clamp(8rem, 15.5vw, 16rem); line-height: 1; letter-spacing: -.075em; margin: 0 0 .09em -.045em; }
@@ -55,7 +55,7 @@
   .stage img { display: block; height: auto; border: thin solid var(--border); background: var(--cream); }
   .stage .pc { width: 88%; border-radius: var(--radius-lg); box-shadow: var(--shadow-lg); }
   .stage .ph { position: absolute; right: 0; bottom: -7%; width: 23%; border: .45rem solid var(--ink); border-radius: clamp(1.2rem, 2.4vw, 2.2rem); box-shadow: var(--shadow-lg); }
-  .stage figcaption, .l1-note { color: var(--text-muted); font-size: .875rem; }
+  .stage figcaption, .l1-note { color: var(--text); font-size: .875rem; }
   .stage figcaption { margin-top: 1rem; }
 
   /* 본문 — 카드 대신 큰 글자와 가는 선 */

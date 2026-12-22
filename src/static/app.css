@@ -3452,11 +3452,12 @@ a.hb-tile:hover { border-color: var(--teal); }
 .auth-page.has-cover .auth-panel .btn:not(.btn-sm, .btn-link) { display: inline-flex; align-items: center; justify-content: center; }
 .auth-panel .btn-outline-danger, .auth-panel .btn-outline-danger:hover { background: var(--paper); border-color: var(--paper); color: var(--ink); }
 .auth-panel .btn-dark { background: var(--ink); border-color: var(--auth-line); color: var(--auth-text); }
+.auth-page.has-cover .auth-foot { display: flex; flex-wrap: wrap; justify-content: center; column-gap: var(--space-4); }
 .auth-page.has-cover .auth-foot :is(a, button) { display: inline-flex; align-items: center; min-height: 2.75rem; }
 @media (max-width: 61.99em) {
-  .auth-cover { min-height: 13.5rem; padding: 1.25rem 1rem; }
-  .auth-cover p { font-size: 1.9rem; }
-  .auth-cover .bridge-print { min-width: 22rem; }
+  .auth-cover { min-height: 7.5rem; padding: 1rem; }
+  .auth-cover p { font-size: 1.6rem; }
+  .auth-cover .bridge-print { width: 60%; min-width: 14rem; }
 }
 @media (min-width: 62em) {
   .auth-page.has-cover { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(26rem, 1fr); }
@@ -3480,4 +3481,7 @@ body.bg-light { background: var(--paper) !important; }
 @media (max-width: 48em) {
   .lane-gate-head { min-height: 27rem; }
   .lane-gate-head .bridge-print { width: 100%; min-width: 27rem; }
+}
+@media (min-width: 48.01em) and (max-width: 70em) {
+  .lane-gate-head .bridge-print { width: 52%; }
 }
