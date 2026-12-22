@@ -45,7 +45,7 @@ def test_menu_labels_distinguish_destinations(client, monkeypatch):
     assert 'href="/seller/settings">기본 등록 마켓' in html
     balance = html.split('data-role="balance-link">')[1].split("</a>")[0]
     assert "남은 충전량" in balance and ">17<" in balance
-    assert 'href="/seller/billing" class="text-decoration-none" data-role="balance-link"' in html
+    assert '<a class="ac-row-link" href="/seller/billing" data-role="balance-link">' in html
     assert 'href="/seller/me/tokens">연결 키 관리' in html
 
 

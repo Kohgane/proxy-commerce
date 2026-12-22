@@ -33,4 +33,4 @@ def test_seller_analytics_view_renders(monkeypatch):
     assert "매출 분석" in html
     assert "상품별 판매 수량 상위 20개" not in html
     assert "마켓별 매출" not in html
-    assert "아직 이 계정의 판매 데이터가 없습니다" in html
+    assert "이 계정에는 아직 매출 분석을 제공하지 않습니다" in html

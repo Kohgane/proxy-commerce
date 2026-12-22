@@ -54,7 +54,8 @@ def test_kpi_grammar_is_declared_once():
 def test_identical_page_grids_are_folded_into_one_selector():
     """★ 다섯 화면의 그리드 선언이 **글자 하나까지 같았다** — 이름만 다른 같은 규칙.
 
-    2단 화면(`.rw-page`·`.si-page`)은 **진짜로 다른 규칙**이라 묶지 않는다.
+    2단 화면(`.rw-page`)은 **진짜로 다른 규칙**이라 묶지 않는다.
+    (`.si-page`도 2단이었으나 2026-12-23 소싱 화면 개편으로 한 줄기가 되면서 규칙째 걷어냈다.)
     같아 보인다고 묶으면 그게 다음 결함이다.
     """
     css = _decl(CSS.read_text(encoding="utf-8"))
@@ -64,7 +65,8 @@ def test_identical_page_grids_are_folded_into_one_selector():
     for g in ("ch", "mk", "od", "mc", "ct"):
         assert not re.search(r"^\." + g + r"-page\s*\{", css, re.M), f".{g}-page 개별 선언 부활"
     # 2단은 따로 살아 있어야 한다.
-    assert re.search(r"^\.rw-page\s*\{", css, re.M) and re.search(r"^\.si-page\s*\{", css, re.M)
+    assert re.search(r"^\.rw-page\s*\{", css, re.M)
+    assert not re.search(r"\.si-page\b", css), "걷어낸 2단 소싱 화면 규칙이 되살아났다"
     # 그리고 실제로 **다른** 규칙이어야 한다(묶을 수 없다는 근거).
     two = re.search(r"^\.rw-page\s*\{([^}]*)\}", css, re.M).group(1)
     assert "minmax" in two and "repeat(12" not in two

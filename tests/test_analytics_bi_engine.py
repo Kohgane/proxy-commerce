@@ -75,7 +75,8 @@ def test_sales_render_real_totals_only(engine, monkeypatch):
         html = client.get("/seller/analytics").get_data(as_text=True)
     assert "23,456원" in html and "예상 순이익" in html and "상품 A" in html
     assert "ROAS" not in html and "지연 0건" not in html and "환불 0%" not in html
-    assert 'data-label="예상 순이익"' in html and "table-cards" in html and "쿠팡" in html
+    # 폰에서는 숫자마다 이름표(data-label)가 붙은 한 줄로 접힌다 — 개편(2026-12-23) 뒤 표 이름은 an-table
+    assert 'data-label="예상 순이익"' in html and 'class="table pc-swiss-table an-table"' in html and "쿠팡" in html
 
 
 def test_bad_date_never_counts_as_today(engine, monkeypatch):

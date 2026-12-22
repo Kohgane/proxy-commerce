@@ -38,33 +38,41 @@ def _body(p: Path = TPL) -> str:
 
 def _slice_css() -> str:
     """6-i 슬라이스만(주석 제외 — 내가 쓴 설명문이 내 계약을 통과시키면 안 된다)."""
-    block = CSS.read_text(encoding="utf-8").split("Stage 6-i: AI 소싱 허브")[1]
-    return re.sub(r"/\*.*?\*/", "", block, flags=re.S)
+    css = CSS.read_text(encoding="utf-8")
+    old = css.split("Stage 6-i: AI 소싱 허브")[1].split("Stage 6-j-2:")[0]
+    # 화면 배치는 2026-12-23 개편으로 파일 끝의 `.sh-*` 구획이 진다 — 계약은 지금 살아 있는 규칙을 지켜야 한다.
+    live = css.split("AI 소싱·등록 화면 —", 1)[1]
+    return re.sub(r"/\*.*?\*/", "", "/*" + old + "/*" + live, flags=re.S)
 
 
 # ── 순서: 화면이 선언한 대로 흐르나 ──────────────────────────────────────────
 def test_the_first_step_comes_first():
-    """★ 이 슬라이스의 본론 — 키워드 검색이 **수집 경로보다 앞**에 온다.
+    """★ 키워드 검색이 **제목 바로 아래**, 다른 무엇보다 앞에 온다.
 
-    수리 전에는 URL 수집·확장·등록소가 먼저 나오고 키워드가 네 번째였다. 화면이 스스로 적어 둔
-    순서(부제)와 정반대다. 세로로 쌓으면 그 모순이 안 보이는데, 좌/우로 가르면 바로 드러난다.
+    6-i는 제목과 검색을 한 줄에 나란히 뒀는데, 큰 제목과 좁아진 검색 칸이 부딪쳤다(2026-12-23 캡처).
+    지금은 제목 → 검색 → 결과 순으로 한 줄기다. 「키워드가 먼저」라는 의도는 그대로다.
     """
-    # 구획 표시가 HTML 주석이라 여기선 **원문**을 본다(`_body`는 주석을 지운다 — 그게 이 스캐너의 함정이었다).
     b = TPL.read_text(encoding="utf-8")
+    head = b.index('class="ch-head sh-head"')
+    assert head < b.index('id="keywordInput"') < b.index("<section"), "검색이 제목과 결과 사이에 없다"
     assert b.index('id="keywordInput"') < b.index('id="quickCollectUrl"'), "키워드가 수집 경로 뒤에 있다"
-    # 검색은 **머리**에 있다(좌열 카드가 아니라) — 첫 단계이자 화면에서 제일 넓어야 할 것.
-    head = b[b.index('class="ch-head si-head"'):b.index("<!-- ── 좌")]
-    assert 'id="keywordInput"' in head
 
 
-def test_left_is_means_right_is_results():
-    """좌 = 수단(담는 법·소싱처) / 우 = 결과(팔리는 것). 5-f·6-h 문법 승계."""
-    b = TPL.read_text(encoding="utf-8")
-    left = b[b.index("<!-- ── 좌"):b.index("<!-- ── 우")]
-    right = b[b.index("<!-- ── 우"):]
-    assert 'id="quickCollectUrl"' in left and 'id="registryDomainInput"' in left
-    assert "국내에서 팔리는 상품" in right and "추천 후보" in right
-    assert "국내에서 팔리는 상품" not in left
+def test_results_are_the_body_and_means_are_folded_below():
+    """결과(팔리는 것 · 추천 후보)가 본문이고, 수단(내 소싱처 · 주소 수집)은 그 아래 접어 둔 줄이다.
+
+    6-i는 좌 = 수단 / 우 = 결과 두 칸이었다 — 좁은 왼쪽 칸에서 낱말이 한 글자씩 꺾였다.
+    수단을 없앤 게 아니라 접어서 아래로 내렸다(`<details class="sh-fold">` 안에 그대로 있다).
+    """
+    b = _body()
+    folds = b.index('class="sh-folds"')
+    assert b.index("국내에서 팔리는 상품") < b.index("추천 후보") < folds
+    tail = b[folds:b.index("{% block extra_js %}")]
+    assert 'id="quickCollectUrl"' in tail and 'id="registryDomainInput"' in tail
+    for hook in ('id="quickCollectUrl"', 'id="registryDomainInput"'):
+        before = b[:b.index(hook)]
+        assert before.rfind("<details") > before.rfind("</details>"), f"{hook}가 접힌 줄 밖에 있다"
+    assert 'id="shDomesticTitle"' not in tail and 'id="shRecTitle"' not in tail, "결과 구획이 접힌 줄 아래로 내려갔다"
 
 
 # ── 합격 기준: 한 화면 ───────────────────────────────────────────────────────
@@ -92,7 +100,7 @@ PROBE = """() => {
   //   여유를 재려면 콘텐츠의 실제 바닥을 본다(6-h에서 이걸 몰라 로컬 940 정확을 CI가 깼다).
   const main = document.querySelector('main').getBoundingClientRect();
   const sc = [];
-  document.querySelectorAll('.si-page, .si-page *').forEach(function (e) {
+  document.querySelectorAll('.sh-page, .sh-page *').forEach(function (e) {
     const s = getComputedStyle(e);
     if (/(auto|scroll)/.test(s.overflowY) && e.scrollHeight > e.clientHeight + 4)
       sc.push((e.className || '').toString().slice(0, 30));
@@ -161,39 +169,33 @@ def _measure(*, data: bool, width: int = VIEWPORT[0], height: int = VIEWPORT[1])
 
 
 @pytest.mark.skipif(not _pw_ok(), reason="크로미움 없음 — 정직하게 skip")
-@pytest.mark.parametrize("data,label", [(False, "0건"), (True, "실데이터")])
-def test_fits_one_viewport(data, label):
-    """★ 1920×940에 들어간다. 데이터가 붙어도 넘치지 않는다(내부 스크롤이 흡수).
+def test_empty_screen_fits_one_viewport():
+    """★ 처음 들어온 화면(0건)은 1920×940 한 화면에 다 들어온다 — 검색 · 빈 상태 · 접어 둔 줄 셋까지.
+
+    데이터가 붙은 화면은 이제 **화면이 스크롤한다**(아래 계약). 6-i는 데이터가 붙어도 한 화면에 가두려고
+    열마다 안쪽 스크롤을 뒀는데, 그 때문에 왼쪽 칸이 좁아져 글이 한 글자씩 꺾였다.
 
     부트스트랩이 없으면 **다른 화면을 재는 것**이라 그 숫자는 근거가 못 된다 —
     조용히 통과시키지 않고 부재 자체를 실패로 만든다([[CI에 없는 CSS는 다른 화면을 잰다]]).
     """
     assert _BS, "부트스트랩 CSS 없음 — 라이브와 다른 화면을 재게 된다(CI 설치 누수)"
-    m = _measure(data=data)
-    assert m["contentBottom"] <= m["vh"] - 20, f"[{label}] 콘텐츠 바닥 {m['contentBottom']} > 여유선"
-    assert m["overflowX"] == 0, f"[{label}] 가로 스크롤 {m['overflowX']}px"
+    m = _measure(data=False)
+    assert m["contentBottom"] <= m["vh"] - 20, f"[0건] 콘텐츠 바닥 {m['contentBottom']} > 여유선"
+    assert m["overflowX"] == 0, f"[0건] 가로 스크롤 {m['overflowX']}px"
 
 
 @pytest.mark.skipif(not _pw_ok(), reason="크로미움 없음 — 정직하게 skip")
-def test_exactly_two_inner_scrollers_one_per_column():
-    """★ 내부 스크롤은 **열마다 하나, 둘**(6-h가 세운 규율 승계).
+@pytest.mark.parametrize("width,height", [(1920, 940), (1024, 900), (768, 900), (390, 844), (320, 700)])
+def test_page_scrolls_and_nothing_is_trapped_or_pushed_sideways(width, height):
+    """★ 안쪽 스크롤은 **없다** — 화면 하나가 스크롤한다. 어느 폭에서도 옆으로 밀리지 않는다.
 
-    카드마다 상한을 걸었더니 스크롤이 셋이 됐고, 카드가 제 몸을 줄여 내용을 못 보여 줬다(실측).
-    카드 몸통에 걸었더니 등록 입력창 한가운데가 잘렸다(캡처 실측). 열이 스크롤하는 게 답이었다.
+    6-i의 「열마다 하나, 둘」을 뒤집은 계약이다: 열 안에 가두면 그 안의 것을 더 못 본다.
+    태블릿 폭(768 · 1024)은 캡처에 안 잡혀 두 번 깨진 적이 있어 여기서 같이 잰다.
     """
     assert _BS, "부트스트랩 CSS 없음"
-    m = _measure(data=True)
-    assert len(m["scrollers"]) == 2, f"내부 스크롤 {len(m['scrollers'])}곳: {m['scrollers']}"
-    assert all("si-col" in c for c in m["scrollers"]), f"열이 아닌 것이 스크롤한다: {m['scrollers']}"
-
-
-@pytest.mark.skipif(not _pw_ok(), reason="크로미움 없음 — 정직하게 skip")
-def test_mobile_390_has_no_horizontal_scroll_and_no_column_scroll():
-    """모바일에선 **열 스크롤을 푼다** — 페이지가 스크롤하는 게 정상이고, 열 안에 갇히면 더 못 본다."""
-    assert _BS, "부트스트랩 CSS 없음"
-    m = _measure(data=True, width=390, height=844)
-    assert m["overflowX"] == 0, f"가로 스크롤 {m['overflowX']}px"
-    assert not m["scrollers"], f"모바일에서 열이 갇혔다: {m['scrollers']}"
+    m = _measure(data=True, width=width, height=height)
+    assert m["overflowX"] == 0, f"[{width}] 가로 스크롤 {m['overflowX']}px"
+    assert not m["scrollers"], f"[{width}] 안쪽에 갇힌 스크롤: {m['scrollers']}"
 
 
 @pytest.mark.skipif(not _pw_ok(), reason="크로미움 없음 — 정직하게 skip")
@@ -247,6 +249,11 @@ def test_table_grammar_and_numeric_rule_not_copied_here():
     """★ 규칙을 슬라이스에 **복사하지 않는다** — 6-h-3에서 자릿수를 복사했다가 단일 소스를 깼다."""
     css = _slice_css()
     assert "tabular-nums" not in css and "text-overflow: ellipsis" not in css
+    assert ".sh-strip" in css and ".si-grid" in css, "슬라이스가 살아 있는 규칙을 못 잡았다"
+    # 걷어낸 좌우 두 칸 · 열 안쪽 스크롤 규칙은 남기지 않는다(쓰는 곳이 없는 규칙은 다음 사람을 속인다).
+    for dead in (".si-page", ".si-col", ".si-head", ".si-hero", ".si-ask", ".si-sep", ".si-adv", ".si-notice",
+                 ".si-rowbtns", ".si-del", ".si-strip", ".si-rec", ".si-kwsnap", ".si-kw", ".si-note", ".si-periods"):
+        assert not re.search(re.escape(dead) + r"(?![\w-])", css), f"쓰는 곳 없는 규칙: {dead}"
 
 
 def test_js_hooks_survive_the_rewrite():
@@ -278,8 +285,13 @@ def test_nothing_was_deleted_only_moved():
 
 
 def test_empty_state_has_one_call_to_action():
-    """★ 0건인데 강조가 둘이었다(6-g에서 잡은 그 유형) — 등록 폼 버튼과 빈 상태 CTA가 같은 곳으로 갔다."""
+    """★ 0건인데 강조가 둘이었다(6-g에서 잡은 그 유형) — 등록 폼 버튼과 빈 상태 CTA가 같은 곳으로 갔다.
+
+    빈 상태는 무엇을 하면 되는지 **말로** 알려 주고, 누르는 것은 위의 칸과 버튼 하나뿐이다.
+    """
     b = _body()
-    empty = b[b.index("op-empty"):b.index("op-empty") + 400]
-    assert "소싱처 등록 시작" not in empty, "같은 곳으로 가는 두 번째 CTA가 남았다"
-    assert "btn" not in empty, "빈 상태가 또 버튼을 들었다"
+    blocks = re.findall(r'<div class="sh-empty[^"]*">(.*?)</div>', b, re.S)
+    assert len(blocks) >= 4, "빈 상태 문구가 사라졌다"
+    for block in blocks:
+        assert "소싱처 등록 시작" not in block, "같은 곳으로 가는 두 번째 CTA가 남았다"
+        assert "btn" not in block and "<a " not in block, "빈 상태가 또 버튼을 들었다"

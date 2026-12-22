@@ -1859,6 +1859,11 @@ def _wants_json_error() -> bool:
         h = request.headers
         if h.get("X-Requested-With", "").lower() == "xmlhttprequest":
             return True
+        # 문서 내비게이션은 언제나 페이지로 답한다. 콘솔 서비스 워커가 내비게이션을 fetch(event.request)로
+        #   다시 보내면 Sec-Fetch-Mode 는 navigate 그대로인데 Sec-Fetch-Dest 가 empty 로 바뀐다 —
+        #   이걸 부분 요청으로 읽으면 콘솔을 한 번 연 사람은 없는 주소에서 JSON 원문을 본다.
+        if h.get("Sec-Fetch-Mode", "").lower() == "navigate":
+            return False
         sec_dest = h.get("Sec-Fetch-Dest", "").lower()
         if sec_dest in ("empty",):        # fetch()/XHR = empty · 문서 내비게이션 = document(제외)
             return True
@@ -1880,7 +1885,7 @@ def not_found(e):
 def method_not_allowed(e):
     if _wants_json_error():
         return jsonify({"ok": False, "error": "method_not_allowed"}), 405
-    return render_template('errors/404.html'), 405
+    return render_template('errors/404.html', nf_code=405), 405
 
 
 @app.errorhandler(500)

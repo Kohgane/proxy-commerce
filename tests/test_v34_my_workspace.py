@@ -19,8 +19,9 @@ def client():
 
 def test_me_template_editorial_and_kpi():
     # 에디토리얼 격상 + 작업공간 KPI 스트립(내 실데이터)
-    assert "MY WORKSPACE" in ME                    # 오버라인 키커
-    assert "console-stat-value" in ME              # 세리프 대형 KPI 숫자
+    assert "MY WORKSPACE" not in ME                # 오버라인은 한국어(「내 계정」) — 영어 라벨을 쓰지 않는다
+    assert '<div class="console-kpi-label mb-1">내 계정</div>' in ME
+    assert 'class="ac-v-n"' in ME                  # 세리프 숫자(값 한 줄씩)
     assert "내 작업공간" in ME
     for label in ("수집 상품", "연동 마켓", "내 소싱처", "남은 충전량"):
         assert label in ME, f"KPI 라벨 {label} 누락"
@@ -37,4 +38,4 @@ def test_me_renders_editorial_header(client):
     assert resp.status_code == 200
     html = resp.get_data(as_text=True)
     assert "내 작업공간" in html
-    assert "MY WORKSPACE" in html
+    assert "MY WORKSPACE" not in html and "내 계정" in html

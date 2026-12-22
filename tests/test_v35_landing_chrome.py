@@ -43,13 +43,18 @@ def _topnav_region(html: str) -> str:
     end = html.find("</nav>", start)
     return html[start:end if end > 0 else start + 2000]
 
+def _common_topnav(**sess) -> str:
+    """공통 틀(_base_app.html)의 topnav만 그려 본다 — 없는 주소(404) 화면은 2026-12-23부터 자기 상단 줄을 쓴다."""
+    from flask import render_template_string, session
+    from src.order_webhook import app
+    with app.test_request_context("/__topnav-probe"):
+        session.update(sess)
+        return _topnav_region(render_template_string('{% extends "_base_app.html" %}'))
+
 
 def test_topnav_admin_links_hidden_for_seller(client):
     # 셀러(비관리자) 세션: 공통 topnav에 관리자/API 문서/시스템 상태 운영 링크 비노출
-    with client.session_transaction() as s:
-        s["user_id"] = "u1"
-        s["user_role"] = "seller"
-    nav = _topnav_region(client.get("/nonexistent-404-page").get_data(as_text=True))
+    nav = _common_topnav(user_id="u1", user_role="seller")
     assert nav, "공통 topnav가 렌더되지 않음(트리비얼 통과 방지)"
     assert "관리자" not in nav
     assert "API 문서" not in nav
@@ -58,9 +63,6 @@ def test_topnav_admin_links_hidden_for_seller(client):
 
 
 def test_topnav_admin_links_visible_for_admin(client):
-    with client.session_transaction() as s:
-        s["user_id"] = "admin1"
-        s["user_role"] = "admin"
-    nav = _topnav_region(client.get("/nonexistent-404-page").get_data(as_text=True))
+    nav = _common_topnav(user_id="admin1", user_role="admin")
     assert "관리자" in nav
     assert "API 문서" in nav
