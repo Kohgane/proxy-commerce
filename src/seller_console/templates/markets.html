@@ -5,7 +5,7 @@
 {# 2026-12-23 개편 — 순서: 스토어 숫자 → 등록 상품 목록 → 연결 점검(접힘).
    로직 변경 0: id · data-market-* · onclick 핸들러 이름은 그대로 둔다(JS가 잡는 자리다). #}
 {% macro L(ko, en) %}{{ en if current_lang == 'en' else ko }}{% endmacro %}
-<div class="mk-page">
+<div class="mk-page mk-page-status">
 
   <div class="ch-head">
     <div class="d-flex justify-content-between align-items-end gap-3 flex-wrap">
@@ -184,9 +184,10 @@
       </button>
     </div>
     <div class="op-card-body">
-      <div class="mk-grid">
+      {# 점검이 끝나면 초점이 여기로 온다 — 누른 버튼이 잠기거나 사라져도 키보드 위치를 잃지 않게. #}
+      <div class="mk-grid" id="marketDiagnosticsResult" role="group" aria-label="{{ L('마켓 연결 확인 결과', 'Market connection results') }}" tabindex="-1">
         {% for hub in market_hub_cards if hub.integration_supported %}
-        <div class="mk-tile pc-market-card" data-market-card="{{ hub.marketplace }}" data-market-state="pending">
+        <div class="mk-tile pc-market-card" data-market-card="{{ hub.marketplace }}" data-market-state="pending" role="group" aria-label="{{ hub.label }}" tabindex="-1">
           <div class="mk-tile-nm">{{ hub.label }}</div>
           <span class="pc-badge pc-badge-muted" data-market-badge="{{ hub.marketplace }}">확인 전</span>
           <div class="mk-tile-sum" data-market-summary="{{ hub.marketplace }}">연결 확인을 눌러 주세요.</div>
@@ -205,7 +206,7 @@
       </div>
       {% set pending = market_hub_cards|rejectattr('integration_supported')|map(attribute='label')|list %}
       {% if pending %}<p class="mk-tile-sub mt-3">준비 중 · {{ pending|join(' · ') }}</p>{% endif %}
-      <div id="marketDiagnosticsDetail" role="status" class="mk-tile-sub"></div>
+      <div id="marketDiagnosticsDetail" role="status" aria-live="polite" class="mk-tile-sub"></div>
     </div>
     <div class="op-card-foot">
       <a href="/seller/markets/guide" class="btn btn-ghost btn-sm"><i class="bi bi-book"></i> {{ t('markets.guide') }}</a>
@@ -320,7 +321,7 @@ async function runMarketDiagnostic(market) {
     if (!response.ok || !data.ok || !results?.length) throw new Error();
     results.forEach(renderMarketDiagnostic);
     updateMarketDiagnosticsSummary();
-    detail.textContent = '';
+    detail.textContent = '연결 확인을 마쳤어요.';
   } catch {
     document.querySelectorAll('[data-market-card]').forEach(card => {
       if (!market || card.dataset.marketCard === market) {
@@ -331,7 +332,19 @@ async function runMarketDiagnostic(market) {
     updateMarketDiagnosticsSummary();
   } finally {
     buttons.forEach(btn => btn.disabled = false);
+    focusMarketDiagnosticResult(market);
   }
+}
+
+// 점검이 끝나면 초점을 결과로 옮긴다. 누른 버튼은 점검 중 잠기고(키 필요면 아예 숨는다),
+// 전부 연결됐으면 접히기까지 해서 키보드 위치가 문서 맨 위로 돌아가 버렸다.
+// 한 마켓만 확인했으면 그 카드로, 전체면 결과 묶음으로, 접혔으면 요약 줄로 간다.
+function focusMarketDiagnosticResult(market) {
+  const fold = document.getElementById('market-diag');
+  const card = market && document.querySelector(`[data-market-card="${market}"]`);
+  const target = !fold.open ? fold.querySelector('summary')
+    : card || document.getElementById('marketDiagnosticsResult');
+  if (target) target.focus();
 }
 
 // 토스트 — 부트스트랩 컬러 토스트 대신 공통 컴포넌트(pcToast, 토큰 단일 소스)로.
