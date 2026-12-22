@@ -3438,8 +3438,14 @@ def _upload_start_job(data: dict, *, request_id=None):
         _pv_store().state_set(_UP_JOB_KEY + job_id, initial)
     body = {k: v for k, v in data.items() if k != "async"}
     # 요청 컨텍스트(세션 — 셀러·공유 판정)를 그대로 잡 스레드로(사전검증 잡과 같은 방식)
-    _th.Thread(target=_cv.copy_context().run, args=(_upload_job, job_id, body), daemon=True,
-               name=f"upload-job-{job_id[:8]}").start()
+    try:
+        _th.Thread(target=_cv.copy_context().run, args=(_upload_job, job_id, body), daemon=True,
+                   name=f"upload-job-{job_id[:8]}").start()
+    except RuntimeError:
+        _pv_store().state_update(_UP_JOB_KEY + job_id, lambda cur: {
+            **cur, "state": "interrupted", "error": "등록 작업을 시작하지 못했습니다."
+        } if cur == initial else cur)
+        return jsonify(ok=False, error="등록 작업을 시작하지 못했습니다."), 503
     return jsonify(receipt), 202
 
 

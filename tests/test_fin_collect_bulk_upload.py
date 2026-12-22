@@ -223,6 +223,23 @@ def test_bulk_request_id_reserves_once_before_ack(env, monkeypatch):
     assert workers == [payload["request_id"]] and len(fake.calls) == 1
 
 
+def test_bulk_thread_start_failure_leaves_interrupted_receipt(env, monkeypatch):
+    import threading
+    c, fake = env
+    payload = {"item_ids": [_seed("의자")], "markets": ["coupang:woojoo"], "async": True,
+               "request_id": "b" * 32}
+
+    def fail_start(self):
+        raise RuntimeError("cannot start thread")
+
+    with monkeypatch.context() as mp:
+        mp.setattr(threading.Thread, "start", fail_start)
+        assert c.post("/seller/collect/bulk-upload", json=payload).status_code == 503
+    replay = c.post("/seller/collect/bulk-upload", json=payload)
+    assert c.get(replay.get_json()["poll"]).get_json()["state"] == "interrupted"
+    assert not fake.calls
+
+
 def test_too_many_is_refused_out_loud(env):
     c, _ = env
     r = c.post("/seller/collect/bulk-upload", json={"item_ids": [str(i) for i in range(V.BULK_UPLOAD_MAX + 1)], "markets": ["coupang"]})

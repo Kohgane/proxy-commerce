@@ -34,6 +34,11 @@
       try { sessionStorage.setItem(key, JSON.stringify([...jobs])); }
       catch { pcToast('이 탭에서는 새로고침하면 등록 결과를 복구할 수 없습니다.', 'warning'); }
     },
+    discard(id) {
+      jobs.delete(id);
+      if (!jobs.size) return clear();
+      try { sessionStorage.setItem(key, JSON.stringify([...jobs])); } catch {}
+    },
     clear,
     blocked() {
       if (panel.hidden) return false;
