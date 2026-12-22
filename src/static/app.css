@@ -3061,8 +3061,6 @@ a.hb-tile:hover { border-color: var(--teal); }
 .od-page .od-menu { background:var(--paper); color:var(--ink); padding:1rem; border:1px solid var(--line); border-radius:var(--radius-lg); box-shadow:var(--shadow); }
 .od-page .od-menu:popover-open { display:grid; text-align:center; gap:.25rem; }
 .od-page .od-menu .btn { min-height:2.75rem; }
-.od-ledger .console-kpi-card { padding:var(--space-4); height:100%; }
-.od-ledger .console-stat-value { font-size:clamp(1rem, 2vw, 1.75rem); overflow-wrap:anywhere; }
 .od-page .od-stats { grid-template-columns:repeat(auto-fit, minmax(min(8rem, 44%), 1fr)); }
 @media (min-width: 48rem) {
   .od-page .pc-action-table .cardcell-actions { width:1%; white-space:nowrap; }
@@ -3070,13 +3068,6 @@ a.hb-tile:hover { border-color: var(--teal); }
 }
 @media (max-width: 47.99rem) {
   .od-page .od-tools { width:100%; }
-  .od-money thead { display:none; }
-  .od-money tbody, .od-money { display:block; }
-  .od-money tr { display:grid; grid-template-columns:repeat(2, minmax(0, 1fr)); padding:var(--space-3); border-bottom:1px solid var(--line); }
-  .od-money tr td { white-space:normal; overflow-wrap:anywhere; padding:var(--space-2); }
-  .od-money tr td:nth-child(2) { text-align:right; }
-  .od-money tr td[data-label]::before { content:attr(data-label); display:block; color:var(--ink-soft); font-size:.8125rem; }
-  .od-money tr td[colspan] { grid-column:1/-1; }
   .od-page .table-cards .od-tools > .btn { flex:1 1 0; width:auto; min-width:max-content; min-height:2.75rem; }
   .od-page .table-cards .od-tools > .btn:first-child { flex-grow:2; }
 }
@@ -3756,4 +3747,169 @@ a.mk-store-st { color: var(--text-strong); text-decoration: underline; text-unde
   .mc-link { transition: color var(--dur) var(--ease), text-decoration-color var(--dur) var(--ease); }
   .mc-steps .console-step, .mc-steps .console-step::before { transition: color var(--dur) var(--ease), background-color var(--dur) var(--ease); }
   .mc-caret { transition: transform var(--dur) var(--ease); }
+}
+
+/* ===== 장부 · 정산 화면 — 숫자 띠 하나 · 확인할 주문 먼저 · 계산한 주문은 그 아래(2026-12-23) =====
+   주문(`.od-*`) · 마켓(`.mk-*`) 화면과 같은 문법: 큰 제목 → 숫자 띠 → 조용한 안내 → 목록 → 내려받기는 글자 링크.
+   이 화면에는 채운 주황 버튼이 없다. 주황은 「정보 미입력」 옆 점 하나뿐이고, 그 줄만 할 일을 가리킨다.
+   자릿수 맞춤은 표 정렬 문법(`.pc-swiss-table`)에서 받는다 — 여기서 다시 선언하지 않는다. */
+.st-page { --st-rate-w: 4.75rem; display: flex; flex-direction: column; gap: var(--space-6); }
+.st-page .ch-head { margin: 0; }
+.st-sum, .st-orders { min-width: 0; }   /* 긴 표가 세로 배치 칸을 옆으로 밀지 못하게 */
+/* 표 안의 「화면에는 안 보이는 글자」는 절대 배치다 — 스크롤 상자가 기준이 아니면 상자 밖으로 나가 화면 전체를 옆으로 민다. */
+.st-page .table-responsive { position: relative; }
+.st-head-row { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: var(--space-3) var(--space-5); padding-bottom: var(--space-3); }
+.st-month { display: flex; align-items: center; gap: var(--space-2); margin: 0; }
+.st-month-label { margin: 0 var(--space-1) 0 0; font-size: var(--caption); letter-spacing: .04em; color: var(--text-muted); white-space: nowrap; }
+.st-month .form-control { width: auto; min-width: 10rem; min-height: var(--touch-min); }
+.st-month .btn { flex: 0 0 auto; min-height: var(--touch-min); padding-inline: var(--space-4); background: transparent; border: 1px solid var(--text-strong); color: var(--text-strong); box-shadow: none; white-space: nowrap; }
+.st-month .btn:hover, .st-month .btn:focus { background: var(--ink); border-color: var(--ink); color: var(--paper); box-shadow: none; }
+.st-month .btn:focus-visible, .st-month .form-control:focus-visible { outline: 2px solid var(--teal); outline-offset: 2px; }
+.st-lede { max-width: 46rem; margin: var(--space-3) 0 0; font-size: var(--small); color: var(--text-muted); word-break: keep-all; }
+.st-lede strong { font-weight: var(--w-semi); color: var(--text); }
+
+/* 숫자 띠 — 상자 없이 위아래 가는 줄, 칸 사이도 가는 줄. 순이익이 가장 크다. */
+/* 숫자는 줄 중간에서 끊기지 않는다(자릿수가 갈라지면 잘못 읽는다) — 칸이 숫자 너비만큼은 꼭 차지한다. */
+.st-strip { display: grid; grid-template-columns: minmax(min-content, 1.5fr) minmax(min-content, 1.2fr) repeat(2, minmax(min-content, 1fr)); margin: 0; border-block: 1px solid var(--border); }
+.st-cell { display: flex; flex-direction: column; justify-content: space-between; min-width: 0; padding: var(--space-4) var(--space-5); }
+.st-cell:first-child { padding-left: 0; }
+.st-cell + .st-cell { border-left: 1px solid var(--border); }
+.st-k { font-size: var(--caption); font-weight: var(--w-med); letter-spacing: .1em; color: var(--text-muted); }
+.st-k-sub { display: inline-block; margin-left: var(--space-1); letter-spacing: 0; font-weight: var(--w-reg); word-break: keep-all; }
+.st-v { margin: var(--space-2) 0 0; font-size: var(--h1-size); font-weight: 700; line-height: 1.1; letter-spacing: -.02em; color: var(--text-strong); white-space: nowrap; }
+.st-cell-main .st-v { font-size: clamp(2.25rem, 4vw, 3.5rem); line-height: 1; }
+.st-unit { margin-left: 2px; font-family: var(--font-ui); font-size: var(--small); font-weight: var(--w-med); letter-spacing: 0; color: var(--text-muted); }
+.st-none { color: var(--text-muted); }
+.st-blank { font-family: var(--font-ui); font-size: var(--h3-size); font-weight: var(--w-med); letter-spacing: 0; }
+.st-todo { display: inline-flex; flex-wrap: wrap; align-items: baseline; align-content: center; gap: 0 var(--space-2); min-height: var(--touch-min); color: var(--text-strong); text-decoration: none; }
+.st-todo::before { content: ""; align-self: center; width: .5rem; height: .5rem; border-radius: var(--radius-pill); background: var(--orange); }
+.st-todo:hover { color: var(--text-strong); }
+.st-todo-n { font-weight: 700; }
+.st-go { white-space: nowrap; font-family: var(--font-ui); font-size: var(--small); font-weight: var(--w-med); letter-spacing: 0; color: var(--teal-strong); text-decoration: underline; text-underline-offset: 4px; text-decoration-color: color-mix(in srgb, var(--teal) 40%, transparent); }
+.st-todo:hover .st-go { text-decoration-color: currentColor; }
+.st-note { max-width: 60rem; margin: var(--space-3) 0 0; font-size: var(--small); color: var(--text-muted); word-break: keep-all; }
+.st-note + .st-note { margin-top: var(--space-1); }
+
+/* 목록 — 카드가 아니라 가는 줄로 나눈 행. 확인할 주문이 위, 계산이 끝난 주문이 아래. */
+.st-h2 { margin: 0; font-family: var(--font-display); font-size: var(--h3-size); font-weight: 700; line-height: var(--h3-lh); color: var(--text-strong); }
+.st-orders .st-note { margin-top: var(--space-1); }
+.st-page .st-table { --bs-table-bg: transparent; margin-top: var(--space-2); }
+.st-page .st-table > thead > tr > th { padding: var(--space-3) var(--space-4) var(--space-2); background: transparent; border-bottom: 1px solid var(--border); font-size: var(--caption); font-weight: var(--w-med); letter-spacing: .06em; color: var(--text-muted); white-space: nowrap; }
+.st-page .st-table > tbody > tr > * { padding: var(--space-3) var(--space-4); background: transparent; border-bottom: 1px solid var(--border); box-shadow: none; }
+.st-page .st-table > :is(thead, tbody) > tr > :first-child { padding-left: 0; }
+.st-page .st-table > :is(thead, tbody) > tr > :last-child { padding-right: 0; }
+.st-table tbody[id] { scroll-margin-top: calc(var(--topbar-h) + var(--space-4)); }
+.st-page .st-table > tbody > tr.st-sub > th { padding: var(--space-5) 0 var(--space-2); font-weight: var(--w-reg); text-align: left; white-space: normal; }
+.st-sub-t { display: block; font-size: var(--small); font-weight: var(--w-semi); color: var(--text-strong); }
+.st-sub-d { display: block; max-width: 60rem; margin-top: var(--space-1); font-size: var(--caption); line-height: var(--caption-lh); color: var(--text-muted); word-break: keep-all; }
+.st-table .st-mk { color: var(--text); white-space: nowrap; }
+.st-table .st-id { vertical-align: middle; font-family: var(--font-mono); font-size: var(--caption); font-weight: var(--w-reg); color: var(--text-muted); white-space: nowrap; }
+.st-table.pc-swiss-table > tbody > tr > td.st-m { max-width: none; overflow: visible; color: var(--text); }
+.st-rate { display: inline-block; min-width: var(--st-rate-w); margin-left: var(--space-1); font-size: var(--caption); color: var(--text-muted); text-align: left; }
+.st-cost > summary { cursor: pointer; }
+.st-cost > summary::marker { color: var(--text-muted); }
+/* 수수료 칸은 금액 뒤에 수수료율이 붙는다 — 머리글을 금액 끝에 맞추려고 그만큼 오른쪽을 비운다. */
+.st-page .st-table > thead > tr > th.st-th-fee { padding-right: calc(var(--space-4) + var(--st-rate-w) + var(--space-1)); }
+/* 원가 내역은 열 너비 계산에 끼지 않는다(너비 0 · 최소 100%) — 펼쳐도 다른 열이 움직이지 않고 그 줄만 길어진다. */
+.st-cost-list { display: flex; flex-direction: column; align-items: flex-end; width: 0; min-width: 100%; padding-top: var(--space-1); font-size: var(--caption); line-height: var(--caption-lh); color: var(--text-muted); }
+.st-cost-i { white-space: nowrap; }
+/* 내역을 펼친 줄은 숫자를 위로 맞춘다 — 가운데 맞춤이면 펼친 칸의 금액만 혼자 위로 올라가 보인다. */
+.st-page .st-table > tbody > tr:has(.st-cost[open]) > * { vertical-align: top; }
+.st-net strong { font-weight: 700; color: var(--text-strong); }
+.st-won { margin-left: 1px; font-size: var(--caption); color: var(--text-muted); }
+.st-table .st-pct { font-weight: var(--w-semi); color: var(--teal-strong); white-space: nowrap; }
+.st-table .st-pct.is-loss { color: var(--danger); }
+.st-pct-k { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; }
+.st-loss { font-size: var(--caption); }
+.st-table .st-fix { white-space: normal; }
+.st-why { font-size: var(--caption); color: var(--text-muted); word-break: keep-all; }
+.st-page .st-table > tbody > tr.st-hold > * { font-size: var(--small); color: var(--text-muted); }
+.st-link { color: var(--teal-strong); text-decoration: underline; text-underline-offset: 4px; text-decoration-color: color-mix(in srgb, var(--teal) 40%, transparent); }
+.st-link:hover { color: var(--teal-strong); text-decoration-color: currentColor; }
+/* 행 안의 링크와 펼침 줄은 누르는 자리를 44px로 — 위아래 음수 여백으로 행 높이는 그대로 둔다. */
+.st-table .st-link, .st-empty .st-link { display: inline-flex; align-items: center; min-height: var(--touch-min); margin-block: calc((1lh - var(--touch-min)) / 2); white-space: nowrap; }
+.st-cost > summary { padding-block: calc((var(--touch-min) - 1lh) / 2); margin-block: calc((1lh - var(--touch-min)) / 2); }
+.st-page a:focus-visible, .st-page summary:focus-visible { outline: 2px solid var(--teal); outline-offset: 2px; border-radius: var(--radius-sm); }
+.st-empty { max-width: 46rem; margin: var(--space-3) 0 0; padding-block: var(--space-4); border-block: 1px solid var(--border); color: var(--text-muted); word-break: keep-all; }
+
+/* 내려받기 · 함께 보기 — 버튼 줄이 아니라 글자 링크 한 줄. */
+.st-links { display: flex; flex-wrap: wrap; gap: 0 var(--space-6); padding-top: var(--space-2); border-top: 1px solid var(--border); font-size: var(--small); }
+.st-links-g { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 0 var(--space-4); }
+.st-links-k { font-size: var(--caption); letter-spacing: .06em; color: var(--text-muted); }
+.st-links .st-link { display: inline-flex; align-items: center; justify-content: center; min-width: var(--touch-min); min-height: var(--touch-min); }
+
+/* 1200px 아래(옆 메뉴가 있는 태블릿 · 작은 노트북 · 폰) — 띠는 두 칸, 주문은 표가 아니라 두세 줄짜리 행.
+   표를 그대로 두면 순이익 · 마진율 열이 화면 밖으로 나간다. */
+@media (max-width: 1199.98px) {
+  .st-strip { grid-template-columns: repeat(2, minmax(min-content, 1fr)); }
+  .st-cell { padding: var(--space-3) var(--space-4); }
+  .st-cell-main, .st-cell-todo { grid-column: 1 / -1; padding-inline: 0; }
+  .st-cell + .st-cell { border-left: 0; border-top: 1px solid var(--border); }
+  .st-cell:nth-child(2) { padding-left: 0; }
+  .st-cell:nth-child(3) { border-left: 1px solid var(--border); }
+  .st-cell-main .st-v { font-size: clamp(2.25rem, 11vw, 3rem); }
+  .st-k-sub { display: block; margin: 0; }
+  .st-cell-todo { flex-direction: row; align-items: center; justify-content: space-between; gap: var(--space-3); padding-block: 0; }
+  .st-cell-todo .st-v { margin: 0; font-size: var(--h3-size); }
+  .st-cell-todo .st-none { display: inline-flex; align-items: baseline; padding-block: var(--space-2); }
+  /* 주문 하나 = 세 줄. 첫 줄: 마켓 · 주문번호 — 순이익. 둘째 줄: 판매가 · 원가 — 마진율. 셋째 줄: 수수료 — 배송.
+     칸 너비를 고정해 같은 숫자가 줄마다 같은 자리에 온다. */
+  .table-responsive > table.st-table.pc-swiss-table { min-width: 0; }   /* seller.css 「표 하한 560px」 예외 */
+  .st-page .st-table, .st-page .st-table > tbody { display: block; width: 100%; }
+  .st-page .st-table > thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0, 0, 0, 0); }
+  .st-page .st-table > tbody > tr { display: flex; flex-wrap: wrap; align-items: baseline; padding: var(--space-2) 0; border-bottom: 1px solid var(--border); line-height: 1.45; }
+  .st-page .st-table > tbody > tr > * { display: block; padding: 0; border: 0; }
+  .st-page .st-table > tbody > tr.st-row::before { content: ""; order: 3; flex: 0 0 100%; height: 0; }
+  .st-page .st-table > tbody > tr.st-sub { padding: 0; }
+  .st-page .st-table > tbody > tr.st-sub > th { flex: 0 0 100%; padding: var(--space-4) 0 var(--space-2); }
+  .st-table .st-mk, .st-table .st-id { order: 1; font-size: var(--caption); color: var(--text-muted); }
+  .st-table .st-mk { margin-right: var(--space-1); }
+  .st-table .st-mk::after { content: " ·"; }
+  .st-table .st-net { order: 2; margin-left: auto; font-size: var(--body); }
+  .st-table.pc-swiss-table > tbody > tr > td.st-m { order: 4; flex: 0 0 37%; padding-right: var(--space-2); font-size: var(--small); text-align: left !important; white-space: normal; }
+  .st-table td.st-m::before { content: attr(data-label) " "; font-size: var(--caption); color: var(--text-muted); }
+  /* 원가 칸은 이름표와 값(펼침 줄)을 한 줄에 — 내역은 값 아래로 펼쳐진다. */
+  .st-table.pc-swiss-table > tbody > tr > td.st-m-cost { display: flex; align-items: baseline; gap: 0 var(--space-1); }
+  .st-table td.st-m-cost::before { flex: 0 0 auto; }
+  .st-cost-list { align-items: flex-start; width: auto; min-width: 0; padding-top: 0; }
+  .st-rate { min-width: 0; }
+  .st-table .st-pct { order: 5; margin-left: auto; font-size: var(--small); }
+  .st-pct-k { position: static; width: auto; height: auto; overflow: visible; clip: auto; font-size: var(--caption); font-weight: var(--w-reg); color: var(--text-muted); }
+  .st-table .st-pct.is-loss .st-pct-k { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0, 0, 0, 0); }   /* 「손실」이 이미 말해 준다 */
+  .st-table.pc-swiss-table > tbody > tr > td.st-m-fee { order: 6; flex-basis: 74%; }
+  .st-table.pc-swiss-table > tbody > tr > td.st-m-dom { order: 6; flex: 0 0 auto; margin-left: auto; padding-right: 0; }
+  /* 이유와 고치러 가는 링크 — 이유는 왼쪽, 링크는 오른쪽 끝(윗줄의 원가 펼침 줄과 누르는 자리가 겹치지 않게). */
+  .st-page .st-table > tbody > tr > td.st-fix { order: 7; flex: 0 0 100%; display: flex; align-items: baseline; justify-content: space-between; gap: 0 var(--space-3); text-align: left !important; font-size: var(--small); }
+  .st-fix .st-link { flex: 0 0 auto; }
+}
+/* 옆 메뉴가 있는 넓은 태블릿 · 작은 노트북 — 금액 넷이 한 줄에 들어간다. */
+@media (min-width: 992px) and (max-width: 1199.98px) {
+  .st-table.pc-swiss-table > tbody > tr > td.st-m { flex-basis: 20%; }
+  .st-table.pc-swiss-table > tbody > tr > td.st-m-fee { order: 4; flex-basis: 30%; }
+  .st-table.pc-swiss-table > tbody > tr > td.st-m-dom { order: 4; flex: 0 0 15%; margin-left: 0; }
+}
+/* 그보다 좁으면 아직 순이익을 못 낸 주문은 판매가 · 원가만 보여 세 줄을 지킨다(수수료 · 배송은 넓은 화면과 내려받은 파일에 있다). */
+@media (max-width: 991.98px) {
+  .st-table.pc-swiss-table > tbody > tr.st-wait > td.st-m-fee,
+  .st-table.pc-swiss-table > tbody > tr.st-wait > td.st-m-dom { display: none; }
+}
+@media (max-width: 767.98px) {
+  .st-page { gap: var(--space-5); }
+  .st-month { flex-wrap: wrap; width: 100%; }
+  .st-month .form-control { flex: 1 1 9.5rem; min-width: 0; }
+  .st-v { font-size: clamp(1.25rem, 6.2vw, var(--h2-size)); }
+  .st-links { gap: 0 var(--space-5); }
+  .st-links-g { flex: 1 1 100%; }
+}
+/* 아주 좁은 폰 — 달 고르기 이름표를 윗줄로 올려 달과 버튼이 잘리지 않게, 마진율은 이름표 없이 숫자만. */
+@media (max-width: 374.98px) {
+  .st-month-label { flex: 0 0 100%; }
+  .st-pct-k { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0, 0, 0, 0); }
+  /* 원가 펼침 줄 바로 아래에 링크가 오는 주문 — 이 너비에서는 옆으로 비킬 자리가 없어 위아래로 띄운다. */
+  .st-wait .st-cost > summary { margin-bottom: 0; }
+  .st-wait:has(.st-cost) .st-fix .st-link { margin-top: 0; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .st-month .btn { transition: background-color var(--dur) var(--ease), color var(--dur) var(--ease); }
+  .st-link, .st-go { transition: color var(--dur) var(--ease), text-decoration-color var(--dur) var(--ease); }
 }
