@@ -5,6 +5,9 @@
   const key = 'kgp.bulk.v1.' + panel.dataset.scope;
   const read = document.getElementById('bulkResumeRead');
   const close = document.getElementById('bulkResumeClose');
+  const forceNote = document.getElementById('bulkResumeForceNote');
+  const forceClose = document.getElementById('bulkResumeForceClose');
+  const loginLink = document.getElementById('bulkResumeLogin');
   const status = document.getElementById('bulkResumeStatus');
   const gap = document.getElementById('bulkResumeGap');
   const list = document.getElementById('bulkResumeRows');
@@ -15,7 +18,11 @@
   const count = document.getElementById('bulkResumeCount');
   const reset = document.getElementById('bulkResumeReset');
   const jobs = new Set();
+  const FORCE_CLOSE_AFTER = 2;
   let selected = null;
+  let failedAttempts = 0;
+  let lastFailedJobs = 0;
+  let lastMismatch = false;
   try {
     const saved = JSON.parse(sessionStorage.getItem(key));
     const ids = Array.isArray(saved) ? saved : saved?.jobs;
@@ -27,9 +34,18 @@
     }
   } catch { /* 저장소를 사용할 수 없는 브라우저에서는 현재 화면의 조회만 사용 */ }
 
+  function hideRecoveryActions() {
+    if (forceNote) { forceNote.hidden = true; forceNote.textContent = ''; }
+    if (forceClose) forceClose.hidden = true;
+    if (loginLink) loginLink.hidden = true;
+  }
   function clear() {
     jobs.clear();
     selected = null;
+    failedAttempts = 0;
+    lastFailedJobs = 0;
+    lastMismatch = false;
+    hideRecoveryActions();
     try { sessionStorage.removeItem(key); } catch {}
   }
   function save() {
@@ -66,20 +82,51 @@
   if (!jobs.size) return;
   panel.hidden = false;
   status.textContent = (selected ? '선택 ' + selected + '개 · ' : '') + '확인할 작업 ' + jobs.size + '건';
+  async function confirmSafe(message, options) {
+    if (typeof pcConfirm !== 'function') {
+      if (typeof pcToast === 'function') pcToast('확인창을 열 수 없어 기록을 닫지 않았습니다. 화면을 새로고침해 주세요.', 'warning');
+      return false;
+    }
+    try {
+      return (await pcConfirm(message, options)) === true;
+    } catch {
+      if (typeof pcToast === 'function') pcToast('확인창을 열 수 없어 기록을 닫지 않았습니다. 화면을 새로고침해 주세요.', 'warning');
+      return false;
+    }
+  }
   close.onclick = async () => {
     if (close.hidden || read.disabled) return;
     if (!gap.hidden) {
       read.disabled = close.disabled = true;
+      if (forceClose) forceClose.disabled = true;
       try {
-        if (!await pcConfirm('접수 내역과 선택 수가 다릅니다. 닫으면 이 탭의 조회 기록이 지워집니다. 판매자센터에서 등록 여부를 확인하셨나요?')) return;
+        if (!await confirmSafe('접수 내역과 선택 수가 다릅니다. 닫으면 이 탭의 조회 기록이 지워집니다. 판매자센터에서 등록 여부를 확인하셨나요?')) return;
       } finally {
         read.disabled = close.disabled = false;
+        if (forceClose) forceClose.disabled = false;
       }
     }
     clear();
     panel.hidden = true;
     clearRows(true);
   };
+  if (forceClose) {
+    forceClose.onclick = async () => {
+      if (forceClose.hidden || read.disabled) return;
+      read.disabled = close.disabled = forceClose.disabled = true;
+      try {
+        const msg = '조회 실패 작업 ' + lastFailedJobs + '건의 결과를 끝내 확인하지 못했습니다.'
+          + (lastMismatch ? '\n접수 내역과 선택 수도 일치하지 않습니다.' : '')
+          + '\n닫으면 이 탭의 조회 기록만 지워지며 자동 재전송은 하지 않습니다. 판매자센터에서 등록 여부를 확인하셨나요?';
+        if (!await confirmSafe(msg, {title:'조회 불가 기록 닫기', confirmLabel:'확인 후 닫기', cancelLabel:'취소', danger:true})) return;
+      } finally {
+        read.disabled = close.disabled = forceClose.disabled = false;
+      }
+      clear();
+      panel.hidden = true;
+      clearRows(true);
+    };
+  }
 
   function clearRows(resetFilters) {
     list.replaceChildren();
@@ -127,11 +174,16 @@
     if (response.status === 404) return 'missing';
     if (!response.ok) throw new Error();
     const job = await response.json();
-    const ids = job.item_ids, markets = job.markets;
-    if (job.ok !== true || !['running','done','interrupted'].includes(job.state) ||
-        !Array.isArray(ids) || !ids.length || ids.length !== job.total || new Set(ids).size !== ids.length ||
-        !Array.isArray(markets) || !markets.length ||
-        ![...ids, ...markets].every(x => typeof x === 'string' && x)) throw new Error();
+    const knownRunning = job?.state === 'running';
+    const ids = job?.item_ids, markets = job?.markets;
+    const valid = job?.ok === true && ['running','done','interrupted'].includes(job.state) &&
+        Array.isArray(ids) && ids.length > 0 && ids.length === job.total && new Set(ids).size === ids.length &&
+        Array.isArray(markets) && markets.length > 0 &&
+        [...ids, ...markets].every(x => typeof x === 'string' && x);
+    if (!valid) {
+      if (knownRunning) return 'running_invalid';
+      throw new Error();
+    }
     const data = job.state === 'done' && job.http_status === 200 && job.body?.ok === true
       ? job.body : {ok:true, results:job.items};
     for (const row of bulkReceiptRows(data, ids, markets)) {
@@ -185,6 +237,7 @@
     if (read.disabled || panel.hidden) return;
     read.disabled = true;
     close.hidden = true;
+    hideRecoveryActions();
     gap.hidden = true;
     gap.textContent = '';
     clearRows(false);
@@ -198,11 +251,16 @@
         try {
           const state = await lookup(id, products, selections);
           if (state === 'denied') {
+            failedAttempts = 0;
+            lastFailedJobs = 0;
+            lastMismatch = false;
             clearRows(true);
-            status.textContent = '로그인과 상품 조회 권한을 확인해 주세요.';
+            status.textContent = '로그인과 상품 조회 권한을 확인해 주세요. 같은 계정으로 다시 로그인한 뒤 조회하면 이 탭의 기록이 유지됩니다. 다른 계정으로 바꿨다면 화면을 새로고침해 주세요.';
+            if (loginLink) loginLink.hidden = false;
             return;
           }
           if (state === 'running') running++;
+          if (state === 'running_invalid') { running++; failed++; }
           if (state === 'missing') missing++;
           if (state === 'interrupted') interrupted++;
         } catch { failed++; }
@@ -214,7 +272,8 @@
       }
       const parts = selected ? ['선택 ' + selected + '개'] : ['선택 수 기록 없음'];
       parts.push('접수 확인 ' + products.size + '개');
-      if (selected && selected !== products.size) {
+      lastMismatch = !!(selected && selected !== products.size);
+      if (lastMismatch) {
         gap.hidden = false;
         if (selected > products.size) showMissing(products, selections);
         gap.textContent = selected > products.size
@@ -226,6 +285,19 @@
       if (failed) parts.push('조회 실패 작업 ' + failed + '건');
       if (missing) parts.push('기록 없는 작업 ' + missing + '건');
       if (interrupted) parts.push('중단된 작업 ' + interrupted + '건');
+      if (failed && !running) {
+        failedAttempts++;
+        lastFailedJobs = failed;
+      } else {
+        failedAttempts = 0;
+        lastFailedJobs = 0;
+      }
+      const canForceClose = !!(failed && !running && failedAttempts >= FORCE_CLOSE_AFTER);
+      if (canForceClose && forceNote && forceClose) {
+        forceNote.hidden = false;
+        forceNote.textContent = '조회가 연속으로 실패했습니다. 판매자센터에서 등록 여부를 확인한 뒤에만 이 탭의 조회 기록을 닫아 주세요. 자동 재전송은 하지 않습니다.';
+        forceClose.hidden = false;
+      }
       status.textContent = parts.join(' · ') + (running || failed ? ' — 잠시 후 다시 조회해 주세요.'
         : gap.hidden && (missing || interrupted || counts.unknown) ? ' — 재등록 전 판매자센터에서 확인해 주세요.' : '');
       close.hidden = !!(running || failed);
