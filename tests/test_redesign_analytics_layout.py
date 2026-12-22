@@ -1,7 +1,8 @@
 """tests/test_redesign_analytics_layout.py — 매출 분석 화면 개편(2026-12-23)의 배치 계약.
 
-숫자가 있으면 가는 줄 숫자 띠 → 마켓별 한 줄씩 → 상품 표. 숫자가 없으면 0원을 쓰지 않고
-「여기에 무엇이 나오는지 · 먼저 할 일 하나」를 적는다. 계산은 그대로라 여기서는 **배치와 문법**만 못 박는다.
+숫자가 있으면 가는 줄 숫자 띠 → 마켓별 한 줄씩 → 상품 표. 집계는 공유 계정(관리자 · 가족)에만 돌린다 — 그 밖의 계정은
+마켓 · 주문과 상관없이 계산하지 않으므로, 0원도 「연결하면 나온다」는 약속도 쓰지 않고 제공하지 않는다는 사실과
+지금 매출을 볼 수 있는 곳만 적는다. 계산은 그대로라 여기서는 **배치와 문법**만 못 박는다.
 """
 from __future__ import annotations
 
@@ -53,7 +54,7 @@ def test_every_new_class_has_a_rule():
     used = {t for attr in re.findall(r'class="([^"]*)"', TPL.read_text(encoding="utf-8"))
             for t in attr.split() if t.startswith("an-")}
     defined = set(re.findall(r"\.(an-[\w-]+)", _block()))
-    assert len(used) > 25
+    assert len(used) > 20
     assert not used - defined, f"규칙 없는 이름: {sorted(used - defined)}"
 
 
@@ -65,7 +66,7 @@ def test_new_block_keeps_the_css_contract():
     assert "var(--line)" not in block, "--line은 줄 높이다. 가는 줄은 var(--border)"
     outside = block.split("@media (prefers-reduced-motion: no-preference)")[0]
     assert "transition" not in outside, "움직임 줄이기 설정 밖에 전환이 있다"
-    assert ".an-page a:focus-visible" in block and ".an-page .an-cta:focus-visible" in block
+    assert ".an-page a:focus-visible" in block
 
 
 def test_page_title_is_a_serif_h1_and_no_inline_style():
@@ -111,32 +112,24 @@ def test_zero_orders_says_so_and_links_to_orders(monkeypatch):
     assert "집계할 상품이 없어요" in html
 
 
-@pytest.mark.parametrize("connected, href, label, line", [
-    (0, "/seller/markets/connect", "마켓 연결하기", "아직 연결한 마켓이 없습니다"),
-    (2, "/seller/orders", "주문 확인하기", "마켓 2곳이 연결되어 있습니다"),
-])
-def test_empty_state_names_one_next_step_from_real_state(monkeypatch, connected, href, label, line):
-    """이 계정의 숫자가 없을 때 — 무엇이 나오는지 + 먼저 할 일 **하나**. 연결한 마켓 수(실제 값)로 고른다."""
+@pytest.mark.parametrize("connected", [0, 2])
+def test_unserved_account_is_told_so_and_promised_nothing(monkeypatch, connected):
+    """공유 계정이 아니면 엔진을 부르지 않는다 — 마켓을 몇 곳 연결했든, 엔진이 무엇을 돌려주든 같은 화면이다.
+    그래서 「연결하면 · 주문이 들어오면 나온다」고 쓰지 않고, 이 화면을 여는 것처럼 보이는 주황 버튼도 두지 않는다."""
+    from src.analytics import bi_engine
     from src.seller_console import market_credentials as mc
     markets = list(mc.SUPPORTED_MARKETS)
     monkeypatch.setattr(mc, "is_connected", lambda sid, m: markets.index(m) < connected)
+    monkeypatch.setattr(bi_engine.BIEngine, "build_dashboard", lambda self, force_refresh=False: DATA)
     html = _client(monkeypatch, "an-stranger", False).get("/seller/analytics").get_data(as_text=True)
     page = html[html.index('class="an-page"'):html.index("</section>", html.index('class="an-empty"'))]
-    assert "아직 이 계정의 판매 데이터가 없습니다" in page and line in page
-    assert re.findall(r'<a href="([^"]+)" class="btn btn-cta an-cta">(.*?)</a>', page) == [(href, label)]
-    assert page.count("<li class=\"an-will-i\">") == 3
-    assert "0원이라고 쓰지 않고" in page
+    assert "이 계정에는 아직 매출 분석을 제공하지 않습니다." in page
+    assert "마켓을 연결하거나 주문이 들어와도 이 화면은 지금과 같습니다." in page
+    assert "각 마켓 판매자 센터" in page
+    assert re.findall(r'<a class="an-link" href="([^"]+)">(.*?)</a>', page) == [("/seller/orders", "주문 관리로 가기")]
+    assert "btn" not in page, "이 화면을 여는 것처럼 보이는 버튼"
+    for promise in ("연결되면", "먼저 할 일", "마켓 연결하기", "주문 확인하기", "곳이 연결되어", "판매 데이터가 없습니다", "an-will", "an-strip"):
+        assert promise not in page, promise
     assert not re.search(r"\d원", page.replace("0원이라고 쓰지 않고", "")), "모르는 매출을 숫자로 그렸다"
     assert "force_refresh" not in page, "계산하지 않는 화면에 새로고침을 뒀다"
-
-
-def test_empty_state_survives_unknown_connection_count(monkeypatch):
-    from src.seller_console import market_credentials as mc
-
-    def _boom(sid, m):
-        raise RuntimeError("자격 저장소 장애")
-    monkeypatch.setattr(mc, "is_connected", _boom)
-    r = _client(monkeypatch, "an-stranger", False).get("/seller/analytics")
-    html = r.get_data(as_text=True)
-    assert r.status_code == 200 and 'href="/seller/orders" class="btn btn-cta an-cta"' in html
-    assert "연결되어 있습니다" not in html and "연결한 마켓이 없습니다" not in html, "모르는 연결 수를 지어냈다"
+    assert "1,284,500" not in html, "공유 계정의 숫자가 새어 나왔다"

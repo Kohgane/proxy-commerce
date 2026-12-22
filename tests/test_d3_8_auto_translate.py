@@ -184,9 +184,9 @@ def test_source_toggle_off_skips_queue(monkeypatch, auto):
 
 
 def test_settings_screen_shows_today_and_toggles():
-    """설정(내 작업공간) 카드 — 사용자 레코드가 있어야 본문이 그려지므로 템플릿 자리로 잰다(드로어는 실렌더로 잰다)."""
+    """설정(내 작업공간) 카드 — 로그인한 사람에게만 그려지므로 템플릿 자리로 잰다(드로어는 실렌더로 잰다)."""
     html = open("src/seller_console/templates/me.html", encoding="utf-8").read()
-    i = html.index("{% if not user %}")
+    i = html.index("{% if user or _s_in %}")
     assert html.index('data-role="imgko-auto"') > i and "이미지 자동 번역" in html
     assert "const withToggles = true" in html and "오늘 ${d.today}/${d.cap}장" in html
 

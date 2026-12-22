@@ -4,10 +4,15 @@
 {% block content %}
 {# 내 작업공간 — 제목 → 지금 누구로 들어와 있는지 → 내 계정에 실제로 있는 값(요금제 · 충전량 · 마켓 · 소싱처 · 수집)
    한 줄씩 → 가끔 쓰는 것은 접어 둔 줄 → 로그아웃 · 계정 삭제 → 서비스 정보 한 줄.
-   값은 전부 뷰(my_page)가 본인 범위로 읽어 온 것 그대로다. 가입 정보(user)를 못 찾으면 그 사실을 한 줄로 말하고
-   할 일 하나만 둔다 — 세션이 남아 있으면 로그인 화면이 다시 이리로 돌려보내므로 「로그아웃하고 다시 로그인」이다. #}
-{% set _s_name = (session.get('user_name') or session.get('user_email')) if session is defined else None %}
-{% set _s_in = (session.get('user_id') or session.get('user_email')) if session is defined else None %}
+   값은 전부 뷰(my_page)가 본인 범위로 읽어 온 것 그대로다. 상태는 셋:
+   ① 가입 기록(user, 옛 시트)이 있다 — 이름 · 이메일 · 가입일 · 로그인 연결까지.
+   ② 기록은 없지만 로그인해 있다(이메일+비밀번호 계정은 시트에 없다 · 시트에 닿지 못한 때) — 로그인이 쥔 이름 · 이메일로
+      같은 화면을 그리고, 기록이 있어야 아는 것(가입일 · 소셜 연결)만 뺀다. 다시 로그인해도 달라지지 않으므로 그걸 시키지 않는다.
+   ③ 로그인하지 않았다(인증을 끈 단독 실행) — 한 줄과 「로그인」 하나. #}
+{% set _s_uid = session.get('user_id') if session is defined else None %}
+{% set _s_mail = session.get('user_email') if session is defined else None %}
+{% set _s_name = session.get('user_name') if session is defined else None %}
+{% set _s_in = _s_uid or _s_mail %}
 <div class="ac-page">
   <div class="ch-head">
     <div class="ac-head-row">
@@ -22,19 +27,27 @@
     <hr class="pc-hairline mt-0 mb-0" aria-hidden="true">
   </div>
 
-{% if not user %}
+{% if not user and not _s_in %}
   <section class="ac-state" data-role="account-state" aria-label="지금 들어와 있는 상태">
-    {% if _s_in %}
-    <p class="ac-state-d">{% if _s_name %}<strong>{{ _s_name }}</strong> 이름으로 들어와 있지만, {% else %}들어와 있지만 {% endif %}가입 정보를 찾지 못했습니다. 다시 로그인하면 이름 · 이메일 · 로그인 연결이 여기에 나옵니다.</p>
-    <form method="post" action="/auth/logout" class="ac-state-act">
-      <button type="submit" class="btn btn-cta ac-cta">로그아웃하고 다시 로그인</button>
-    </form>
-    {% else %}
     <p class="ac-state-d">지금은 로그인하지 않고 보고 있습니다. 로그인하면 이름 · 이메일 · 로그인 연결이 여기에 나옵니다.</p>
     <div class="ac-state-act">
       <a href="/auth/login?next=/seller/me" class="btn btn-cta ac-cta">로그인</a>
     </div>
-    {% endif %}
+  </section>
+{% elif not user %}
+  <section class="ac-me" aria-label="내 계정" data-role="account-session">
+    <div class="ac-avatar ac-avatar-t" aria-hidden="true">{{ (_s_name or _s_mail or '나')[0].upper() }}</div>
+    <div class="ac-me-b">
+      <h2 class="ac-name">{{ _s_name or '이름 없음' }}</h2>
+      {% if _s_mail %}
+      <p class="ac-mail">{{ _s_mail }}
+        {% if session_verified is defined and session_verified is not none %}
+          {% if session_verified %}<span class="pc-badge pc-badge-on">이메일 인증 완료</span>{% else %}<span class="pc-badge pc-badge-off">이메일 미인증</span>{% endif %}
+        {% endif %}
+      </p>
+      {% endif %}
+    </div>
+    <p class="ac-me-note" data-role="account-partial">가입일과 카카오 · 구글 · 네이버 로그인 연결은 지금 확인되지 않아 적지 않았습니다.</p>
   </section>
 {% else %}
   <section class="ac-me" aria-label="내 계정">
@@ -113,7 +126,7 @@
     </nav>
   </section>
 
-{% if user %}
+{% if user or _s_in %}
   <div class="ac-folds">
     {# 인증·허가 서류 — 넣어 두면 그 종류의 「인증」 보류 상품이 자동으로 통과한다. 넣은 서류가 있으면 펼쳐 둔다. #}
     <details class="ac-fold" id="docs" data-role="docs-card"{% if my_docs %} open{% endif %}>
@@ -129,10 +142,12 @@
           {% for d in my_docs %}
           <li class="ac-doc" data-role="doc-row" data-id="{{ d.id }}">
             <span class="pc-badge {% if d.status == 'valid' %}pc-badge-on{% else %}pc-badge-off{% endif %}">{% if d.status == 'valid' %}유효{% else %}만료{% endif %}</span>
-            <strong class="ac-doc-k">{{ d.kind_label }}</strong>
-            <span class="ac-doc-n">{{ d.number }}</span>
-            {% if d.issuer %}<span class="ac-doc-d">· {{ d.issuer }}</span>{% endif %}
-            <span class="ac-doc-d">· {% if d.valid_until %}{{ d.valid_until }}까지{% else %}기한 없음{% endif %}</span>
+            <span class="ac-doc-b">
+              <strong class="ac-doc-k">{{ d.kind_label }}</strong>
+              <span class="ac-doc-n">{{ d.number }}</span>
+              {% if d.issuer %}<span class="ac-doc-d">{{ d.issuer }}</span>{% endif %}
+              <span class="ac-doc-d ac-doc-u">{% if d.valid_until %}{{ d.valid_until }}까지{% else %}기한 없음{% endif %}</span>
+            </span>
             <button type="button" class="ac-act ac-act-del" data-role="doc-delete" data-id="{{ d.id }}">지우기</button>
           </li>
           {% endfor %}
@@ -169,8 +184,8 @@
               <thead><tr><th>판매자</th><th>종류</th><th>번호</th><th>발급</th><th>유효기간</th><th>상태</th></tr></thead>
               <tbody>
               {% for d in all_docs %}
-                <tr><td>{{ d.sid }}</td><td>{{ d.kind_label }}</td><td>{{ d.number }}</td><td>{{ d.issuer }}</td><td>{{ d.valid_until or '—' }}</td>
-                    <td>{% if d.status == 'valid' %}유효{% elif d.status == 'expired' %}만료{% else %}지움{% endif %}</td></tr>
+                <tr><td class="ac-td-s">{{ d.sid }}</td><td>{{ d.kind_label }}</td><td class="ac-td-s">{{ d.number }}</td><td>{{ d.issuer }}</td><td class="ac-td-s">{{ d.valid_until or '—' }}</td>
+                    <td class="ac-td-s">{% if d.status == 'valid' %}유효{% elif d.status == 'expired' %}만료{% else %}지움{% endif %}</td></tr>
               {% endfor %}
               </tbody>
             </table>
@@ -328,7 +343,8 @@
       </div>
     </details>
 
-    {# 로그인 연결 #}
+    {# 로그인 연결 — 가입 기록이 있을 때만 안다. 모르는 채로 「연결 안 됨」이라고 쓰지 않는다. #}
+    {% if user %}
     {% set providers = ['kakao', 'google', 'naver'] %}
     {% set linked_providers = user.social_accounts | map(attribute='provider') | list %}
     {% set _labels = {'kakao': '카카오', 'google': '구글', 'naver': '네이버'} %}
@@ -355,6 +371,7 @@
         </ul>
       </div>
     </details>
+    {% endif %}
 
     {# 알림을 보낼 수 있는 길 — 서버에 준비된 것만 「보낼 수 있음」이라고 쓴다. #}
     <details class="ac-fold" id="notifyCard">
@@ -391,7 +408,7 @@
     <form method="post" action="/auth/logout" class="ac-acct-f">
       <button type="submit" class="btn btn-ghost ac-btn">로그아웃</button>
     </form>
-    <a class="ac-link ac-link-quiet" href="/seller/me/delete" data-role="account-delete-link">계정 삭제</a>
+    {% if user or _s_uid %}<a class="ac-link ac-link-quiet" href="/seller/me/delete" data-role="account-delete-link">계정 삭제</a>{% endif %}
   </section>
 {% endif %}
 

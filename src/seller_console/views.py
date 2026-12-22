@@ -1345,17 +1345,7 @@ def analytics_dashboard():
     from .orders.scope import current_viewer
     _viewer = current_viewer()
     if _viewer is not None and not _viewer.shared:
-        # 빈 화면의 「먼저 할 일」을 고르는 사실 하나 — 이 계정이 연결한 마켓 수(모르면 None, 지어내지 않는다).
-        _connected = None
-        try:
-            from . import market_credentials as _mc
-            _sid = _seller_id()
-            _connected = sum(1 for m in _mc.SUPPORTED_MARKETS if _mc.is_connected(_sid, m))
-        except Exception:
-            _connected = None
-        if _connected is None:
-            return render_template("analytics.html", page="analytics", data={}, bi_available=False)
-        return render_template("analytics.html", page="analytics", data={}, bi_available=False, markets_connected=_connected)
+        return render_template("analytics.html", page="analytics", data={}, bi_available=False)
     try:
         from src.analytics.bi_engine import BIEngine
 
@@ -10352,6 +10342,17 @@ def my_page():
             user = get_store().find_by_id(user_id)
         except Exception as exc:
             logger.warning("마이페이지 사용자 조회 실패: %s", exc)
+    # 가입 기록(옛 시트)에 없는 로그인 — 이메일+비밀번호 계정은 PG에 산다. 읽기만 해서 이메일 인증 여부를 가져온다.
+    #   못 읽거나 남의 행이면 None(모른다) — 화면은 모르는 것을 「미인증」이라고 쓰지 않는다.
+    session_verified = None
+    if user is None and user_id and _session.get("user_email"):
+        try:
+            from src.db import password_accounts_pg as _pa
+            _row = _pa.get_by_email(_session.get("user_email")) or {}
+            if str(_row.get("user_id") or "") == str(user_id):
+                session_verified = bool(_row.get("email_verified"))
+        except Exception as exc:
+            logger.warning("마이페이지 비밀번호 계정 조회 실패: %s", exc)
 
     # v34 P0: 개인 전용 작업공간 — 내 플랜·토큰·연동 마켓·소싱처·수집 수(전부 본인 스코프, 가짜 0 금지)
     sid = _seller_id()
@@ -10420,6 +10421,7 @@ def my_page():
         advanced_locked_open=bool(_adv_admin or _ag.is_paid(plan)),
         advanced_reason=_ag.visibility_reason(is_admin=_adv_admin, plan=plan, pref=_adv_pref),
         user=user,
+        session_verified=session_verified,
         telegram_active=bool(os.getenv("TELEGRAM_BOT_TOKEN")),
         resend_active=bool(os.getenv("RESEND_API_KEY")),
         plan=plan,

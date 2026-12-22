@@ -2,8 +2,9 @@
 {% block title %}매출 분석{% endblock %}
 {% block content %}
 {# 매출 분석 — 제목 → (숫자가 있으면) 숫자 띠 → 마켓별 한 줄씩 → 상품 표.
-   숫자는 전부 data(BIEngine.build_dashboard)에서 그대로 온다. 이 계정의 숫자가 없으면 0원을 쓰지 않고
-   이 화면에 무엇이 나오는지와 먼저 할 일 하나만 적는다. #}
+   숫자는 전부 data(BIEngine.build_dashboard)에서 그대로 온다. 집계는 공유 계정(관리자 · 가족)에만 돌린다 —
+   그 밖의 계정은 마켓이나 주문과 상관없이 계산하지 않으므로(뷰의 bi_available=False), 「연결하면 나온다」고 약속하지 않고
+   제공하지 않는다는 사실과 지금 매출을 볼 수 있는 곳만 적는다. #}
 {% set _off = bi_available is defined and not bi_available %}
 <div class="an-page">
   <div class="ch-head">
@@ -25,31 +26,10 @@
 
 {% if _off %}
   <section class="an-empty" aria-labelledby="anEmptyTitle">
-    <h2 class="an-h2" id="anEmptyTitle">아직 이 계정의 판매 데이터가 없습니다.</h2>
-    <p class="an-empty-d">이 화면은 이 계정에 연결된 마켓 주문으로 매출을 계산합니다. 계산할 주문이 없는 동안에는 0원이라고 쓰지 않고 비워 둡니다.</p>
-    <ul class="an-will" aria-label="주문이 연결되면 여기에 나오는 것">
-      <li class="an-will-i"><span class="an-will-k">기간별 매출</span><span class="an-will-d">오늘 · 최근 7일 · 이번 달</span></li>
-      <li class="an-will-i"><span class="an-will-k">마켓마다의 매출</span><span class="an-will-d">어느 마켓에서 얼마나 팔렸는지</span></li>
-      <li class="an-will-i"><span class="an-will-k">많이 팔린 상품</span><span class="an-will-d">판매 수량 순으로 스무 개, 원가를 적어 둔 상품은 예상 순이익까지</span></li>
-    </ul>
-    <div class="an-next">
-      <div class="an-next-b">
-        <div class="an-next-k">먼저 할 일</div>
-        {% if markets_connected is defined and markets_connected == 0 %}
-        <p class="an-next-d">아직 연결한 마켓이 없습니다. 판매할 마켓을 먼저 연결해 주세요.</p>
-        {% elif markets_connected is defined and markets_connected %}
-        <p class="an-next-d">마켓 {{ markets_connected }}곳이 연결되어 있습니다. 주문이 들어왔는지 주문 화면에서 확인해 주세요.</p>
-        {% else %}
-        <p class="an-next-d">주문이 들어왔는지 주문 화면에서 확인해 주세요.</p>
-        {% endif %}
-      </div>
-      {% if markets_connected is defined and markets_connected == 0 %}
-      <a href="/seller/markets/connect" class="btn btn-cta an-cta">마켓 연결하기</a>
-      {% else %}
-      <a href="/seller/orders" class="btn btn-cta an-cta">주문 확인하기</a>
-      {% endif %}
-    </div>
-    <p class="an-note">그때까지 매출은 각 마켓 판매자 센터에서 확인해 주세요.</p>
+    <h2 class="an-h2" id="anEmptyTitle">이 계정에는 아직 매출 분석을 제공하지 않습니다.</h2>
+    <p class="an-empty-d">계정별 매출 집계는 아직 준비하지 못했습니다. 마켓을 연결하거나 주문이 들어와도 이 화면은 지금과 같습니다. 그래서 0원이라고 쓰지 않고 비워 둡니다.</p>
+    <p class="an-empty-d">매출은 각 마켓 판매자 센터에서, 들어온 주문은 주문 관리에서 확인해 주세요.</p>
+    <p class="an-empty-go"><a class="an-link" href="/seller/orders">주문 관리로 가기</a></p>
   </section>
 {% elif load_failed %}
   <div class="pc-status pc-status-danger" role="alert">주문을 불러오지 못했어요. 잠시 후 새로고침해 주세요.</div>

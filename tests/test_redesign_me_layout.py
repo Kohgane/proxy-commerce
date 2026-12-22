@@ -1,8 +1,11 @@
 """tests/test_redesign_me_layout.py — 내 작업공간 화면 개편(2026-12-23)의 배치 계약.
 
 제목(한국어 오버라인) → 지금 누구로 들어와 있는지 → 내 계정에 실제로 있는 값 한 줄씩 → 가끔 쓰는 것은 접어 둔 줄
-→ 로그아웃 · 계정 삭제 → 서비스 정보 한 줄. 가입 정보를 못 찾은 세션에는 「로그인」 버튼을 두지 않는다 —
-세션이 남아 있으면 로그인 화면이 다시 이리로 돌려보내 버튼이 제자리를 돈다(실측). 그래서 「로그아웃하고 다시 로그인」이다.
+→ 로그아웃 · 계정 삭제 → 서비스 정보 한 줄.
+
+상태는 셋이다. 가입 기록(옛 시트)이 있으면 전부, 기록은 없지만 로그인해 있으면(이메일+비밀번호 계정은 PG에만 산다 ·
+시트에 닿지 못한 때) 로그인이 쥔 이름 · 이메일로 같은 화면을 그리고 기록이 있어야 아는 것만 뺀다 — 다시 로그인해도
+달라지지 않으므로 「로그아웃하고 다시 로그인」을 시키지 않는다. 로그인하지 않았을 때만 한 줄과 「로그인」 하나.
 """
 from __future__ import annotations
 
@@ -74,21 +77,64 @@ def test_title_is_a_serif_h1_with_a_korean_overline():
     assert "btn-primary" not in b
 
 
-def test_session_without_a_record_says_so_and_offers_one_working_action(monkeypatch):
-    html = _client(monkeypatch, None, user_id="u1", user_email="demo@goga.kr", user_name="데모 셀러").get("/seller/me").get_data(as_text=True)
-    page = _page(html)
-    state = page[page.index('data-role="account-state"'):page.index("</section>")]
-    assert "<strong>데모 셀러</strong> 이름으로 들어와 있지만, 가입 정보를 찾지 못했습니다." in state
-    assert '<form method="post" action="/auth/logout"' in state and "로그아웃하고 다시 로그인" in state
-    assert "/auth/login" not in page and "/auth/signup" not in page, "세션이 남은 채로는 로그인 화면이 되돌려보낸다 — 제자리를 도는 버튼"
-    assert "로그인한 사람만" not in page
-    assert page.count("btn-cta") == 1, "주 행동(주황)은 화면에 하나"
-    # 가입 정보가 없어도 이 세션 범위로 읽은 값은 그대로 보여 준다
+def _signed_in_without_record(page):
+    assert 'data-role="account-state"' not in page and "btn-cta" not in page, "로그인한 사람에게 주황 버튼으로 다시 로그인을 시킨다"
+    for lie in ("가입 정보를 찾지 못했습니다", "다시 로그인", "로그인한 사람만", "/auth/login", "/auth/signup"):
+        assert lie not in page, lie
+    assert '<form method="post" action="/auth/logout" class="ac-acct-f">' in page
+    assert 'href="/seller/me/delete" data-role="account-delete-link"' in page
     for label in ("내 요금제", "남은 충전량", "연동 마켓", "내 소싱처", "수집 상품"):
         assert f'<span class="ac-k">{label}</span>' in page
-    # 가입 정보가 있어야 뜻이 있는 것은 그리지 않는다
-    for hook in ('id="docs"', 'id="advancedCard"', 'data-role="account-delete-link"', 'data-role="imgko-auto"'):
-        assert hook not in page
+    for hook in ('id="docs"', 'id="advancedCard"', 'data-role="imgko-auto"', 'id="notifyCard"'):
+        assert hook in page, hook
+    # 가입 기록이 있어야 아는 것은 지어내지 않는다 — 소셜 연결 · 가입일 · 최근 접속
+    assert 'id="socialCard"' not in page and "/start" not in page and "<dt>가입</dt>" not in page
+    assert 'data-role="account-partial"' in page and "지금 확인되지 않아 적지 않았습니다" in page
+
+
+def test_password_account_session_is_a_signed_in_screen(monkeypatch):
+    """이메일+비밀번호 계정은 옛 시트에 없다 — 그래도 로그인한 사람이다. 다시 로그인시켜도 같은 화면이라 시키지 않는다."""
+    from src.db import password_accounts_pg as pa
+    monkeypatch.setattr(pa, "_enabled", lambda: False)   # 메모리 저장소만 — 실제 DB에 쓰지 않는다
+    pa.reset_for_tests()
+    try:
+        pa.create(user_id="u-pw", email="pw@test.local", password_hash="x", name="김판매", email_verified=True)
+        html = _client(monkeypatch, None, user_id="u-pw", user_email="pw@test.local", user_name="김판매").get("/seller/me").get_data(as_text=True)
+    finally:
+        pa.reset_for_tests()
+    page = _page(html)
+    _signed_in_without_record(page)
+    me = page[page.index('data-role="account-session"'):]
+    me = me[:me.index("</section>")]
+    assert '<h2 class="ac-name">김판매</h2>' in me and "pw@test.local" in me and "이메일 인증 완료" in me
+
+
+def test_session_without_any_record_does_not_guess_verification(monkeypatch):
+    """시트에도 PG에도 없는 로그인(시트 장애 · 진단 세션) — 이름 · 이메일은 로그인이 쥔 값, 인증 여부는 모르면 안 쓴다."""
+    from src.db import password_accounts_pg as pa
+    monkeypatch.setattr(pa, "_enabled", lambda: False)   # 메모리 저장소만 — 실제 DB에 쓰지 않는다
+    pa.reset_for_tests()
+    try:
+        pa.create(user_id="someone-else", email="demo@goga.kr", password_hash="x", name="남", email_verified=True)
+        html = _client(monkeypatch, None, user_id="u1", user_email="demo@goga.kr", user_name="데모 셀러").get("/seller/me").get_data(as_text=True)
+    finally:
+        pa.reset_for_tests()
+    page = _page(html)
+    _signed_in_without_record(page)
+    assert '<h2 class="ac-name">데모 셀러</h2>' in page and "demo@goga.kr" in page
+    assert "이메일 인증 완료" not in page and "이메일 미인증" not in page, "남의 행이나 모르는 값으로 인증 여부를 적었다"
+
+
+def test_docs_table_and_form_do_not_break_mid_word():
+    """관리자 서류 표의 짧은 칸은 끊기지 않고(1024 실측: 「유/효」 「2027-12-/31」), 서류 넣는 칸의 「종류」는 어느 폭에서나 한 줄을 다 쓴다."""
+    block, b = _block(), _body()
+    assert ".ac-page .ac-table > thead > tr > th, .ac-page .ac-table .ac-td-s { white-space: nowrap; }" in block
+    assert ".ac-page .table-responsive > table.ac-table { --bs-table-bg: transparent; min-width: 54rem;" in block
+    assert b.count('class="ac-td-s"') == 4
+    assert ".ac-doc-form { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr));" in block
+    assert block.count(".ac-doc-form {") == 1, "폭마다 다른 칸 나눔이 다시 생겼다"
+    assert ".ac-f-kind, .ac-f-num { grid-column: 1 / -1; }" in block
+    assert '<span class="ac-doc-d">· ' not in b, "줄이 바뀌면 가운뎃점으로 시작하는 줄이 생긴다"
 
 
 def test_no_session_offers_login(monkeypatch):
