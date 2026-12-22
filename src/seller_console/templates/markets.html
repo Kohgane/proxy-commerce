@@ -2,21 +2,21 @@
 {% block title %}마켓 현황{% endblock %}
 
 {% block content %}
+{# 2026-12-23 개편 — 순서: 스토어 숫자 → 등록 상품 목록 → 연결 점검(접힘).
+   로직 변경 0: id · data-market-* · onclick 핸들러 이름은 그대로 둔다(JS가 잡는 자리다). #}
+{% macro L(ko, en) %}{{ en if current_lang == 'en' else ko }}{% endmacro %}
 <div class="mk-page">
 
   <div class="ch-head">
-    <div class="d-flex justify-content-between align-items-start gap-3 flex-wrap">
+    <div class="d-flex justify-content-between align-items-end gap-3 flex-wrap">
       <div>
-        <div class="console-kpi-label mb-1">마켓</div>
-        <h4 class="fw-bold mb-0">{{ t('markets.title') }}</h4>
+        <div class="console-kpi-label mb-1">{{ L('마켓', 'Markets') }}</div>
+        <h1 class="h4 mb-0 fw-bold">{{ t('markets.title') }}</h1>
       </div>
-      <div class="d-flex gap-2 align-items-center flex-wrap">
-        <span class="mk-tile-sub" id="syncTime">마지막 확인 <span id="syncAgo">{{ last_checked or '기록 없음' }}</span></span>
+      <div class="mk-head-acts">
+        <span class="mk-tile-sub" id="syncTime">{{ L('마지막 확인', 'Last checked') }} <span id="syncAgo">{{ last_checked or L('기록 없음', 'no record') }}</span></span>
         <button class="btn btn-ghost btn-sm" id="syncAllBtn" onclick="syncAllMarkets()">
           <i class="bi bi-arrow-clockwise"></i> 지금 동기화
-        </button>
-        <button class="btn btn-ghost btn-sm" id="marketDiagnosticsBtn" onclick="document.getElementById('market-diag').open = true; runMarketDiagnostic()">
-          <i class="bi bi-plug"></i> 전체 연결 확인
         </button>
         <button class="btn btn-ghost btn-sm" onclick="location.reload()">{{ t('markets.refresh') }}</button>
       </div>
@@ -25,107 +25,87 @@
   </div>
 
   {% if error_msg %}<div class="pc-status pc-status-warning" role="alert">{{ error_msg }}</div>{% endif %}
-  <details class="mb-3" id="market-diag"><summary>마켓 연동 상태</summary>
-  <!-- 연동 상태 — 이 화면의 본론. 마켓마다 타일 하나, 신호는 우상단 점 하나. -->
-  <section class="op-card">
-    <div class="op-card-head">
-      <strong>마켓 연동 상태</strong>
-      <span class="mk-tile-sub">연결 확인을 누르면 키와 권한을 함께 확인해요.</span>
-      <span class="pc-badge pc-badge-muted ms-auto" id="marketDiagnosticsSummary">확인 전</span>
-    </div>
-    <div class="op-card-body">
-      <div class="mk-grid">
-        {% for hub in market_hub_cards if hub.integration_supported %}
-        <div class="mk-tile pc-market-card" data-market-card="{{ hub.marketplace }}" data-market-state="pending">
-          <div class="mk-tile-nm">{{ hub.label }}</div>
-          <span class="pc-badge pc-badge-muted" data-market-badge="{{ hub.marketplace }}">확인 전</span>
-          <div class="mk-tile-sum" data-market-summary="{{ hub.marketplace }}">연결 확인을 눌러 주세요.</div>
-          <div class="mk-tile-sub" data-market-checked-at="{{ hub.marketplace }}"></div>
-          {% if is_admin %}
-          <details><summary>자세히</summary>
-            <ul class="mk-tile-steps" data-market-steps="{{ hub.marketplace }}"></ul>
-          </details>
-          {% endif %}
-          <div class="mk-tile-acts">
-            <button class="btn btn-ghost btn-sm" type="button" data-market-action="connection" data-market="{{ hub.marketplace }}" onclick="runMarketDiagnostic('{{ hub.marketplace }}')">연결 확인</button>
-            <a class="btn btn-ghost btn-sm" data-market-key href="/seller/markets/connect/{{ 'elevenst' if hub.marketplace == '11st' else hub.marketplace }}" hidden>키 입력</a>
-          </div>
-        </div>
-        {% endfor %}
-      </div>
-      {% set pending = market_hub_cards|rejectattr('integration_supported')|map(attribute='label')|list %}
-      {% if pending %}<p class="mk-tile-sub mt-3">준비 중 · {{ pending|join(' · ') }}</p>{% endif %}
-      <div id="marketDiagnosticsDetail" role="status" class="mk-tile-sub"></div>
-    </div>
-    <div class="op-card-foot">
-      <a href="/seller/markets/guide" class="btn btn-ghost btn-sm"><i class="bi bi-book"></i> {{ t('markets.guide') }}</a>
-      <a href="/seller/markets/connect" class="btn btn-primary btn-sm"><i class="bi bi-plug"></i> {{ t('markets.connect') }}</a>
-    </div>
-  </section>
 
-  </details>
-  <!-- 마켓별 상품 등록·동기화 현황 -->
-  <section class="op-card">
+  <!-- 스토어별 등록 숫자 — 이 화면에서 가장 먼저 읽는 자리 -->
+  {% set bucket_cols = [('sale', L('판매중', 'Live')), ('wait', L('승인대기', 'Pending')), ('rejected', L('반려', 'Rejected')), ('', L('전체', 'All'))] %}
+  <section class="op-card mk-lead" aria-labelledby="mkLeadTitle">
     <div class="op-card-head">
-      <strong>스토어별 등록 현황</strong>
-      <span class="mk-tile-sub">숫자를 누르면 목록을 볼 수 있어요.</span>
+      <strong id="mkLeadTitle">{{ L('스토어별 등록 현황', 'Listings by store') }}</strong>
+      <span class="mk-tile-sub">{{ L('숫자를 누르면 목록을 볼 수 있어요.', 'Select a number to see the list.') }}</span>
     </div>
     <div class="op-card-body">
       {% if error_msg %}
-      <div class="op-off">등록 건수 확인 전</div>
+      <div class="op-off">{{ L('등록 건수 확인 전', 'Counts not checked yet') }}</div>
       {% elif not stores %}
       {# 미연동은 0을 찍지 않는다 — 0건과 '아직 없음'은 다른 사실이다(6-a 규율). #}
       <div class="op-off">
-        아직 등록된 상품이 없어요.<br>상품을 마켓에 업로드하면 여기에 마켓별 등록·동기화 현황이 표시돼요.
+        {% if current_lang == 'en' %}No listings yet.<br>Once you upload products to a market, counts per store appear here.
+        {% else %}아직 등록된 상품이 없어요.<br>상품을 마켓에 업로드하면 여기에 마켓별 등록·동기화 현황이 표시돼요.{% endif %}
       </div>
       {% else %}
-      <div class="mk-grid">
+      {% set sum = namespace(sale=0, wait=0, rejected=0, total=0) %}
+      {% for m in stores %}
+        {% set sum.sale = sum.sale + m.n['sale'] %}{% set sum.wait = sum.wait + m.n['wait'] %}
+        {% set sum.rejected = sum.rejected + m.n['rejected'] %}{% set sum.total = sum.total + m.total %}
+      {% endfor %}
+      <div class="mk-sum">
+        <a class="mk-sum-cell" href="?state=sale#list"><span class="mk-sum-k">{{ L('판매중', 'Live') }}</span><span class="mk-sum-v">{{ sum.sale }}</span></a>
+        <a class="mk-sum-cell" href="?state=wait#list"><span class="mk-sum-k">{{ L('승인대기', 'Pending') }}</span><span class="mk-sum-v">{{ sum.wait }}</span></a>
+        <a class="mk-sum-cell" href="?state=rejected#list"><span class="mk-sum-k">{{ L('반려', 'Rejected') }}</span><span class="mk-sum-v{{ ' is-alert' if sum.rejected else '' }}">{{ sum.rejected }}</span></a>
+        <a class="mk-sum-cell" href="?state=#list"><span class="mk-sum-k">{{ L('전체 등록', 'All listings') }}</span><span class="mk-sum-v">{{ sum.total }}</span></a>
+      </div>
+      <ul class="mk-stores">
         {% for m in stores %}
-        <div class="mk-tile" data-market-state="{{ 'connected' if m.connected else 'pending' }}">
-          <div class="mk-tile-nm">{{ m.name }}</div>
-          <div class="mk-tile-sub">최근 확인 {{ m.checked_kst or '기록 없음' }}</div>
+        <li class="mk-store" data-market-state="{{ 'connected' if m.connected else 'pending' }}">
+          <div class="mk-store-id">
+            <span class="mk-store-nm">{{ m.name }}</span>
+            {% if m.connected %}<span class="mk-store-st">{{ L('연결됨', 'Connected') }}</span>
+            {% elif m.connected is sameas false %}<a class="mk-store-st" href="/seller/markets/connect">{{ L('연결 필요', 'Not connected') }}</a>{% endif %}
+            <span class="mk-tile-sub">{{ L('최근 확인', 'Checked') }} {{ m.checked_kst or L('기록 없음', 'no record') }}</span>
+          </div>
           <div class="mk-counts">
-            {% for key, name in [('sale','판매중'), ('wait','승인대기'), ('rejected','반려'), ('','전체')] %}
+            {% for key, name in bucket_cols %}
             <a href="{{ m.urls[key] }}" class="mk-count">
-              <div class="mk-count-v{{ ' is-alert' if key == 'rejected' and m.n[key] else '' }}">{{ m.n[key] if key else m.total }}</div>
-              <div class="mk-count-k">{{ name }}</div>
+              <span class="mk-count-k">{{ name }}</span>
+              <span class="mk-count-v{{ ' is-alert' if key == 'rejected' and m.n[key] else '' }}">{{ m.n[key] if key else m.total }}</span>
             </a>
             {% endfor %}
           </div>
-          {% if m.can_check %}
           <div class="mk-tile-acts">
-            <button class="btn btn-ghost btn-sm w-100" data-store="{{ m.store }}" onclick="syncMarket(this.dataset.store)">상태 확인</button>
+            {% if m.can_check %}
+            <button class="btn btn-ghost btn-sm" data-store="{{ m.store }}" onclick="syncMarket(this.dataset.store)">{{ L('상태 확인', 'Check status') }}</button>
+            {% endif %}
           </div>
-          {% endif %}
-        </div>
+        </li>
         {% endfor %}
-      </div>
+      </ul>
       {% endif %}
     </div>
   </section>
 
-  <!-- 등록 상품 목록(필터는 카드 헤더, 표는 바디) -->
-  <section class="op-card">
+  <!-- 등록 상품 목록 — 찾기(필터) 다음에 표 -->
+  <section class="op-card mk-list" aria-labelledby="mkListTitle">
     <div class="op-card-head">
-      <form method="get" class="mk-filter w-100" id="list">
-        <select class="form-select form-select-sm" id="filterMarket" name="store" aria-label="마켓">
+      <strong id="mkListTitle">{{ L('등록 상품', 'Listed products') }}</strong>
+      <span class="mk-filter-count" id="rowCount">{{ total }}{{ L('건', ' items') }}{% if sheet_count %} · {{ L('옛 기록은 집계 제외', 'old records not counted') }}{% endif %}</span>
+    </div>
+    <div class="op-card-body p-0">
+      <form method="get" class="mk-filter" id="list">
+        <input type="search" class="form-control mk-f-search" id="filterSearch" name="search" aria-label="{{ L('상품명·상품번호 검색', 'Search by product name or number') }}"
+               placeholder="{{ L('상품명·상품번호', 'Product name or number') }}" value="{{ filters.search }}">
+        <select class="form-select" id="filterMarket" name="store" aria-label="{{ L('마켓', 'Market') }}">
           <option value="">전체 마켓</option>
           {% for m in stores %}<option value="{{ m.store }}" {{ 'selected' if filters.store==m.store }}>{{ m.name }}</option>{% endfor %}
         </select>
-        <select class="form-select form-select-sm" id="filterCountry" name="country" aria-label="국가">
+        <select class="form-select" id="filterCountry" name="country" aria-label="{{ L('국가', 'Country') }}">
           <option value="">전체 국가</option>
           {% for country in country_filters %}<option value="{{ country }}" {{ 'selected' if filters.country==country }}>{{ country }}</option>{% endfor %}
         </select>
-        <select class="form-select form-select-sm" id="filterStatus" name="state" aria-label="상태">
+        <select class="form-select" id="filterStatus" name="state" aria-label="{{ L('상태', 'Status') }}">
           {% for tab in tabs %}<option value="{{ tab.code }}" {{ 'selected' if filters.state==tab.code }}>{{ tab.name }} ({{ tab.n }})</option>{% endfor %}
         </select>
-        <input type="search" class="form-control form-control-sm" id="filterSearch" name="search"
-               placeholder="상품명·상품번호" value="{{ filters.search }}">
-        <button class="btn btn-ghost btn-sm">검색</button>
-        <span class="mk-filter-count" id="rowCount">{{ total }}건{% if sheet_count %} · 옛 기록은 집계 제외{% endif %}</span>
+        <button class="btn btn-ghost">{{ L('검색', 'Search') }}</button>
       </form>
-    </div>
-    <div class="op-card-body p-0">
       <div class="table-responsive">
         <table class="table table-hover mb-0 table-cards pc-swiss-table" id="productTable">
           <thead>
@@ -174,7 +154,6 @@
       </div>
     </div>
     <div class="op-card-foot">
-      <span class="mk-tile-sub">연동 상태는 검증된 결과만 표시합니다. ‘연결됨’이 아니면 원인·조치 가이드를 먼저 확인하세요.</span>
       <a href="/seller/collect/history" class="btn btn-ghost btn-sm ms-auto"><i class="bi bi-box-arrow-up"></i> 수집한 상품에서 업로드</a>
     </div>
   </section>
@@ -186,6 +165,51 @@
     {% if next_url %}<a class="btn btn-ghost" href="{{ next_url }}">다음</a>{% endif %}
   </nav>
   {% endif %}
+
+  <!-- 연결 점검 — 평소엔 접어 둔다. 접힌 줄에서도 결과 요약은 보인다. -->
+  <details class="mk-diag" id="market-diag">
+    <summary>
+      <i class="bi bi-chevron-right mk-diag-caret" aria-hidden="true"></i>
+      <span>마켓 연동 상태</span>
+      <span class="pc-badge pc-badge-muted ms-auto" id="marketDiagnosticsSummary">확인 전</span>
+    </summary>
+  <section class="op-card">
+    <div class="op-card-head">
+      <span class="mk-tile-sub">연결 확인을 누르면 키와 권한을 함께 확인해요. ‘연결됨’이 아니면 안내에 따라 먼저 조치해 주세요.</span>
+      <button class="btn btn-ghost btn-sm ms-auto" id="marketDiagnosticsBtn" type="button" onclick="document.getElementById('market-diag').open = true; runMarketDiagnostic()">
+        <i class="bi bi-plug"></i> 전체 연결 확인
+      </button>
+    </div>
+    <div class="op-card-body">
+      <div class="mk-grid">
+        {% for hub in market_hub_cards if hub.integration_supported %}
+        <div class="mk-tile pc-market-card" data-market-card="{{ hub.marketplace }}" data-market-state="pending">
+          <div class="mk-tile-nm">{{ hub.label }}</div>
+          <span class="pc-badge pc-badge-muted" data-market-badge="{{ hub.marketplace }}">확인 전</span>
+          <div class="mk-tile-sum" data-market-summary="{{ hub.marketplace }}">연결 확인을 눌러 주세요.</div>
+          <div class="mk-tile-sub" data-market-checked-at="{{ hub.marketplace }}"></div>
+          {% if is_admin %}
+          <details><summary>자세히</summary>
+            <ul class="mk-tile-steps" data-market-steps="{{ hub.marketplace }}"></ul>
+          </details>
+          {% endif %}
+          <div class="mk-tile-acts">
+            <button class="btn btn-ghost btn-sm" type="button" data-market-action="connection" data-market="{{ hub.marketplace }}" onclick="runMarketDiagnostic('{{ hub.marketplace }}')">연결 확인</button>
+            <a class="btn btn-ghost btn-sm" data-market-key href="/seller/markets/connect/{{ 'elevenst' if hub.marketplace == '11st' else hub.marketplace }}" hidden>키 입력</a>
+          </div>
+        </div>
+        {% endfor %}
+      </div>
+      {% set pending = market_hub_cards|rejectattr('integration_supported')|map(attribute='label')|list %}
+      {% if pending %}<p class="mk-tile-sub mt-3">준비 중 · {{ pending|join(' · ') }}</p>{% endif %}
+      <div id="marketDiagnosticsDetail" role="status" class="mk-tile-sub"></div>
+    </div>
+    <div class="op-card-foot">
+      <a href="/seller/markets/guide" class="btn btn-ghost btn-sm"><i class="bi bi-book"></i> {{ t('markets.guide') }}</a>
+      <a href="/seller/markets/connect" class="btn btn-primary btn-sm"><i class="bi bi-plug"></i> {{ t('markets.connect') }}</a>
+    </div>
+  </section>
+  </details>
 </div>
 {% endblock %}
 
