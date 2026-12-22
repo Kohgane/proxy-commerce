@@ -223,6 +223,30 @@ def test_bulk_request_id_reserves_once_before_ack(env, monkeypatch):
     assert workers == [payload["request_id"]] and len(fake.calls) == 1
 
 
+def test_selection_is_receipt_only(env, monkeypatch):
+    c, fake = env
+    ids = [_seed("접수 상품"), _seed("남은 상품")]
+    path = "/seller/collect/bulk-upload"
+    payload = {"item_ids": ids[:1], "markets": ["coupang:woojoo"], "async": True,
+               "request_id": "e" * 32, "selection_ids": ids}
+    for bad in [ids[::-1], ids * 2, ids + [[]], ids + [" "], ids + ["x" * 129],
+                ids + list(map(str, range(1000))), "invalid"]:
+        assert c.post(path, json={**payload, "selection_ids": bad}).status_code == 400
+    assert c.post(path, json=payload).status_code == 202
+    assert c.post(path, json=payload).status_code == 202
+    assert c.post(path, json={**payload, "selection_ids": ids[:1]}).status_code == 409
+    poll = "/seller/collect/upload/job/" + payload["request_id"]
+    for _ in range(100):
+        job = c.get(poll).get_json()
+        if job["state"] == "done":
+            break
+        time.sleep(.05)
+    assert job["selection_ids"] == ids and job["item_ids"] == ids[:1]
+    assert job["total"] == job["body"]["succeeded"] == len(fake.calls) == 1
+    monkeypatch.setattr(V, "_seller_id", lambda: "other")
+    assert c.get(poll).status_code == 404
+
+
 def test_bulk_thread_start_failure_leaves_interrupted_receipt(env, monkeypatch):
     import threading
     c, fake = env

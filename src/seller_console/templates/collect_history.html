@@ -19,6 +19,10 @@
     <div class="small text-muted mt-2">서버가 접수한 작업만 조회합니다. 등록 요청은 다시 보내지 않습니다.</div>
     <div id="bulkResumeStatus" class="small mt-2 fw-semibold" role="status"></div>
     <div id="bulkResumeGap" class="pc-status pc-status-warning small mt-2 mb-0 py-2" role="status" hidden></div>
+    <details id="bulkResumeMissing" class="small mt-2" hidden>
+      <summary class="fw-semibold">접수 미확인 상품 보기</summary>
+      <ul class="list-group mt-2"></ul>
+    </details>
     <div id="bulkResumeTools" hidden>
       <div class="row g-2 mt-1">
         <div class="col-12 col-md">
@@ -1487,7 +1491,8 @@ async function runBulkUpload(retry, originalMargin, earlier = []) {
       try {
         jobId = window.kgpBulkResume?.prepare(ids.length);
         data = await window.kgpUploadJob({
-          item_ids: chunk, markets: targets, target_margin_pct: margin, request_id: jobId
+          item_ids: chunk, markets: targets, target_margin_pct: margin, request_id: jobId,
+          ...(jobId && i === 0 && ids.length > size && ids.length <= 1000 ? {selection_ids: ids} : {})
         }, {bulk: true, onAccepted: id => {
           if (typeof id === 'string' && /^[0-9a-f]{32}$/.test(id)) {
             accepted = true;

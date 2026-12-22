@@ -3399,7 +3399,7 @@ def _resp_parts(resp) -> tuple:
     return (body if isinstance(body, dict) else {"ok": False, "error": "등록 응답을 읽지 못했어요"}), int(code or getattr(r, "status_code", 200))
 
 
-def _upload_start_job(data: dict, *, request_id=None):
+def _upload_start_job(data: dict, *, request_id=None, selection=None):
     import contextvars as _cv
     import threading as _th
     import uuid as _uuid
@@ -3416,6 +3416,9 @@ def _upload_start_job(data: dict, *, request_id=None):
         "started_at": now.isoformat(),
         "started_ts": now.timestamp(), "holder": _holder(),
         **({"bulk_total": len(_bulk_ids), "bulk_ids": _bulk_ids, "items": []} if _bulk_ids is not None else {})}
+    # 복구용 선택 목록은 작업 기록에만 둔다. 워커에는 이번 묶음의 data만 전달한다.
+    if selection is not None:
+        initial["selection_ids"] = selection
     receipt = {"ok": True, "job_id": job_id, "poll": f"/seller/collect/upload/job/{job_id}", "poll_sec": 3}
     if request_id:
         import hashlib
@@ -3431,7 +3434,8 @@ def _upload_start_job(data: dict, *, request_id=None):
 
         saved = _pv_store().state_update(_UP_JOB_KEY + job_id, reserve)
         if not created:
-            if saved.get("owner") != initial["owner"] or saved.get("request_hash") != initial["request_hash"]:
+            if (saved.get("owner") != initial["owner"] or saved.get("request_hash") != initial["request_hash"]
+                    or saved.get("selection_ids") != selection):
                 return jsonify(ok=False, error="등록 작업 번호가 일치하지 않습니다. 등록 내역을 확인해 주세요."), 409
             return jsonify(receipt), 202
     else:
@@ -3550,6 +3554,8 @@ def collect_upload_job(job_id: str):
     if "bulk_total" in cur:                                       # 여러 개 등록 — 끝난 상품부터 보여 준다
         out.update(total=cur["bulk_total"], items=cur.get("items") or [], current=cur.get("current") or {},
                    item_ids=cur.get("bulk_ids", []), markets=cur.get("markets", []))
+        if "selection_ids" in cur:
+            out["selection_ids"] = cur["selection_ids"]
     response = jsonify(out)
     response.cache_control.no_store = True
     return response
@@ -8339,7 +8345,15 @@ def collect_bulk_upload():
     if "request_id" in data and (not data.get("async") or data["request_id"] is None):
         return jsonify(ok=False, error="작업 번호가 있는 등록은 비동기 요청으로 보내 주세요."), 400
     if data.get("async"):
-        return _upload_start_job(body, request_id=data.get("request_id"))
+        selection = data.get("selection_ids")
+        if selection is not None and (
+            not data.get("request_id") or not isinstance(selection, list) or len(selection) > 1000
+            or selection[:len(item_ids)] != item_ids
+            or not all(isinstance(i, str) and i.strip() and len(i) <= 128 for i in selection)
+            or len(set(selection)) != len(selection)
+        ):
+            return jsonify(ok=False, error="복구용 상품 목록을 확인해 주세요."), 400
+        return _upload_start_job(body, request_id=data.get("request_id"), selection=selection)
     return _bulk_upload_run(body)
 
 
