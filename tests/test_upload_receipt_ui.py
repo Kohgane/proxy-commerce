@@ -19,6 +19,14 @@ const assert = require('node:assert/strict');
 let _lastUploadOk, marked;
 const el = {}, document = {getElementById: () => el};
 function _markRegistered(keys) {marked = keys;}
+function kgpFriendlyError(data) {return data.error;}
+renderUploadResults({ok:false,error:'이미지 확인 필요',unreachable:[
+  {label:'대표 이미지',status:404},
+  {label:'상세 2',status:0,reason:'응답 없음 <img>'}
+]}, ['coupang:a']);
+assert.match(el.innerHTML, /<li>대표 이미지 — 응답 404<[/]li>/);
+assert.match(el.innerHTML, /<li>상세 2 — 응답 없음 &lt;img&gt;<[/]li>/);
+assert.doesNotMatch(el.innerHTML, /<img>|retry-failed/);
 const part = {channel_product_no: '100', url:'https://smartstore.naver.com/shop/products/100',
               sent:{name:'의자 <img>', sale_price:240000}};
 const r = {market:'smartstore:shop', success:true, split_products:[part,
