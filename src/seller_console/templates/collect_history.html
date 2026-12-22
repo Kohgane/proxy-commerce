@@ -359,7 +359,7 @@
         <!-- v45: 일괄 수집 등록 진행률(청크 단위 실제 진행) -->
         <div id="bulkUploadProgress" class="mt-2 d-none">
           <div class="d-flex justify-content-between small mb-1">
-            <span>등록 중…</span><span id="bulkProgressText">0 / 0</span>
+            <span id="bulkProgressAction">등록 중…</span><span id="bulkProgressText">0 / 0</span>
           </div>
           <div class="progress ch-progress-thin">
             <div id="bulkProgressBar" class="progress-bar" role="progressbar" style="width:0%;background:var(--teal);"></div>
@@ -1345,6 +1345,10 @@ function toggleAllBulkMarkets() {
   if (btn) btn.textContent = allChecked ? '전체 선택' : '전체 해제';
 }
 async function openBulkUploadModal() {
+  if (bulkLookupPending || !document.getElementById('bulkUploadProgress').classList.contains('d-none')) {
+    bootstrap.Modal.getOrCreateInstance(document.getElementById('bulkUploadModal')).show();
+    return;
+  }
   const ids = selectedItemIds();
   if (!ids.length) { pcToast('상품을 먼저 선택하세요.', 'warning'); return; }
   document.getElementById('modalSelCount').textContent = ids.length;
@@ -1372,6 +1376,7 @@ async function openBulkUploadModal() {
     delete options.dataset.loading;
   }
 }
+let bulkLookupPending = false;
 function failedMarkets(row, requested) {
   const failed = new Set(), blocked = new Set();
   for (const line of row.lines || []) {
@@ -1388,9 +1393,33 @@ function bulkReceiptLine(line, labels) {
                       kgpMarketMessage(line.message), kgpMarketMessage(line.hint)].filter(Boolean).join(' · ');
   return text;
 }
+function bulkReceiptRows(data, chunk, targets) {
+  const out = [];
+  const rows = data?.ok && Array.isArray(data.results) ? data.results : [];
+  for (const id of chunk) {
+    const matches = rows.filter(row => row?.id === id);
+    const row = matches[0];
+    if (matches.length === 1 && Array.isArray(row.lines) &&
+        row.lines.every(line => line && targets.includes(line.market))) {
+      const missing = targets.filter(m => !row.lines.some(line => line.market === m));
+      if (missing.length && (row.lines.length || row.ok || !row.error)) {
+        const lines = [...row.lines, ...missing.map(market => ({
+          market, state: 'unknown', unknown: true, message: '응답이 없어 판매자센터에서 확인해 주세요.'
+        }))];
+        out.push({...row, ok: false, state: 'unknown', lines});
+      } else {
+        out.push(row);
+      }
+    } else {
+      out.push({id, state: 'unknown', error: data?.error || '마켓에서 등록 여부를 확인해 주세요.'});
+    }
+  }
+  return out;
+}
+
 async function runBulkUpload(retry, originalMargin, earlier = []) {
   const prog = document.getElementById('bulkUploadProgress');
-  if (!prog.classList.contains('d-none')) return;
+  if (bulkLookupPending || !prog.classList.contains('d-none')) return;
   const ids = retry ? Array.from(retry.keys()) : [...new Set(selectedItemIds())];
   const markets = Array.from(document.querySelectorAll('.bulk-market-chk:checked')).map(c => c.value);
   if (!ids.length || (!retry && !markets.length)) { pcToast('상품과 등록할 마켓을 선택하세요.', 'warning'); return; }
@@ -1407,19 +1436,24 @@ async function runBulkUpload(retry, originalMargin, earlier = []) {
   const size = retry ? 1 : CHUNK;  // 재시도는 상품마다 실패한 마켓이 다르다.
   const bar = document.getElementById('bulkProgressBar');
   const ptxt = document.getElementById('bulkProgressText');
+  document.getElementById('bulkProgressAction').textContent = '등록 중…';
+  bar.style.width = '0%';
+  ptxt.textContent = '0 / ' + ids.length;
   prog.classList.remove('d-none');
   box.classList.add('d-none');
-  let done = 0, succeeded = 0;
-  const results = [];
+  let done = 0;
+  const results = [], pending = [];
   try {
     for (let i = 0; i < ids.length; i += size) {
       const chunk = ids.slice(i, i + size);
       const targets = retry ? retry.get(chunk[0]) : markets;
-      let data;
+      let data, jobId;
       try {
         data = await window.kgpUploadJob({
           item_ids: chunk, markets: targets, target_margin_pct: margin
-        }, {bulk: true, onTick: job => {
+        }, {bulk: true, onAccepted: id => {
+          if (typeof id === 'string' && /^[0-9a-f]{32}$/.test(id)) jobId = id;
+        }, onTick: job => {
           const progress = done + (job.items || []).length;
           bar.style.width = Math.round(progress / ids.length * 100) + '%';
           ptxt.textContent = `${progress} / ${ids.length}`;
@@ -1428,31 +1462,27 @@ async function runBulkUpload(retry, originalMargin, earlier = []) {
         // 이전 구간의 결과를 보존하고, 응답이 없는 상품은 재시도에서 제외한다.
         data = null;
       }
-      const rows = data?.ok && Array.isArray(data.results) ? data.results : [];
-      for (const id of chunk) {
-        const matches = rows.filter(row => row?.id === id);
-        const row = matches[0];
-        if (matches.length === 1 && Array.isArray(row.lines) &&
-            row.lines.every(line => line && targets.includes(line.market))) {
-          const missing = targets.filter(m => !row.lines.some(line => line.market === m));
-          if (missing.length && (row.lines.length || row.ok || !row.error)) {
-            const lines = [...row.lines, ...missing.map(market => ({
-              market, state: 'unknown', unknown: true, message: '응답이 없어 판매자센터에서 확인해 주세요.'
-            }))];
-            results.push({...row, ok: false, state: 'unknown', lines});
-          } else {
-            results.push(row);
-            if (row.ok) succeeded++;
-          }
-        } else {
-          results.push({id, state: 'unknown', error: data?.error || '마켓에서 등록 여부를 확인해 주세요.'});
-        }
+      if (jobId && (!data || data.error_code === 'registration_unknown')) {
+        pending.push({jobId, chunk, targets, start: results.length});
       }
+      results.push(...bulkReceiptRows(data, chunk, targets));
       done += chunk.length;
       const pct = Math.round(done / ids.length * 100);
       bar.style.width = pct + '%';
       ptxt.textContent = `${done} / ${ids.length}`;
     }
+    await showResults();
+  } catch (err) {
+    pcToast(kgpFriendlyError(err), 'error');
+  } finally {
+    prog.classList.add('d-none');
+    retryBtn.disabled = false;
+    setButtonLoading(btn, false);
+    if (pending.length) btn.disabled = true;
+  }
+
+  async function showResults(lookupMessage = '') {
+    bulkLookupPending = pending.length > 0;
     const labels = {done: '완료', partial: '일부 등록', failed: '실패', waiting: '대기', skipped: '건너뜀', unknown: '확인 필요'};
     const counts = {done: 0, partial: 0, failed: 0, waiting: 0, skipped: 0, unknown: 0};
     const failed = new Map();
@@ -1504,7 +1534,23 @@ async function runBulkUpload(retry, originalMargin, earlier = []) {
     retryBtn.disabled = true;
     retryBtn.hidden = !failed.size;
     retryBtn.onclick = failed.size ? () => runBulkUpload(failed, margin, retained) : null;
-    box.replaceChildren(summary, list);
+    box.replaceChildren(summary);
+    if (pending.length) {
+      const check = document.createElement('button');
+      check.type = 'button';
+      check.className = 'btn btn-sm btn-ghost my-2';
+      check.textContent = '결과만 다시 조회';
+      check.onclick = () => checkResults(check);
+      const note = document.createElement('div');
+      note.className = 'small text-muted';
+      note.setAttribute('role', 'status');
+      note.textContent = (lookupMessage || '응답이 끊긴 작업 ' + pending.length + '건의 처리 상태를 확인할 수 있습니다.') +
+        ' 상품을 다시 등록하지 않습니다.';
+      box.append(check, note);
+      retryBtn.hidden = true;
+      retryBtn.onclick = null;
+    }
+    box.append(list);
     if (earlier.length) {
       const heading = document.createElement('div');
       heading.className = 'fw-semibold mt-3 mb-1';
@@ -1523,18 +1569,66 @@ async function runBulkUpload(retry, originalMargin, earlier = []) {
     }
     box.classList.remove('d-none');
     box.scrollIntoView({block: 'nearest'});
-    pcToast(summary.textContent, succeeded === ids.length ? 'success' : 'warning');
+    pcToast(summary.textContent, !pending.length && counts.done === ids.length ? 'success' : 'warning');
     try {
       await refreshCollectRows(ids);
     } catch {
       pcToast('등록 결과는 위에 표시했습니다. 상품 목록만 새로고침해 주세요.', 'warning');
     }
-  } catch (err) {
-    pcToast(kgpFriendlyError(err), 'error');
-  } finally {
-    prog.classList.add('d-none');
-    retryBtn.disabled = false;
-    setButtonLoading(btn, false);
+  }
+
+  async function checkResults(check) {
+    if (check.disabled || !prog.classList.contains('d-none') || !box.contains(check)) return;
+    check.disabled = retryBtn.disabled = btn.disabled = true;
+    check.textContent = '결과 조회 중…';
+    document.getElementById('bulkProgressAction').textContent = '결과 조회 중…';
+    ptxt.textContent = '';
+    bar.style.width = '0%';
+    prog.classList.remove('d-none');
+    try {
+      const jobs = pending.slice();
+      for (const [n, job] of jobs.entries()) {
+        ptxt.textContent = (n + 1) + ' / ' + jobs.length;
+        bar.style.width = Math.round(n / jobs.length * 100) + '%';
+        const {jobId, chunk, targets, start} = job;
+        const response = await fetch('/seller/collect/upload/job/' + jobId, {
+          method: 'GET', credentials: 'same-origin', cache: 'no-store', redirect: 'error',
+          signal: AbortSignal.timeout(15000)
+        });
+        if (response.status === 401 || response.status === 403) {
+          box.replaceChildren('로그인과 조회 권한을 확인하고 페이지를 새로고침해 주세요. 재등록 전 판매자센터에서 먼저 확인하세요.');
+          retryBtn.hidden = true;
+          return;
+        }
+        if (response.status === 404) {
+          for (let i = start; i < start + chunk.length; i++) {
+            results[i] = {id: results[i].id, state: 'unknown',
+              error: '작업을 찾을 수 없습니다. 재등록 전 판매자센터에서 확인해 주세요.'};
+          }
+          pending.splice(pending.indexOf(job), 1);
+          continue;
+        }
+        if (!response.ok) throw new Error();
+        const status = await response.json();
+        if (status.ok !== true || status.total !== chunk.length ||
+            !['running', 'done', 'interrupted'].includes(status.state)) throw new Error();
+        const finished = status.state === 'done' || status.state === 'interrupted';
+        const data = status.state === 'done' && status.http_status === 200 && status.body?.ok
+          ? status.body : {ok:true, results:status.items};
+        const updated = bulkReceiptRows(data, chunk, targets);
+        for (const [index, row] of updated.entries()) {
+          if (row.lines || finished) results[start + index] = row;
+        }
+        if (finished) pending.splice(pending.indexOf(job), 1);
+      }
+      await showResults('아직 처리 중인 작업이 ' + pending.length + '건 있습니다. 잠시 후 다시 조회해 주세요.');
+    } catch {
+      await showResults('결과 조회에 실패했습니다. 연결을 확인한 뒤 다시 조회해 주세요.');
+    } finally {
+      prog.classList.add('d-none');
+      check.disabled = retryBtn.disabled = false;
+      btn.disabled = pending.length > 0;
+    }
   }
 }
 </script>
