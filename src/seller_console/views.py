@@ -3361,6 +3361,15 @@ def _outbound_images(product_data: dict, item_id) -> tuple:
 _RELEASE_AFTER = {"seller_console.collect_upload", "seller_console.collect_naver_resend_detail"}
 
 
+def _html_head(resp) -> bytes:
+    """응답 본문 앞머리(평문). 앱의 gzip 훅이 먼저 돌아 압축돼 있으면 풀어서 본다."""
+    data = resp.get_data()
+    if (resp.headers.get("Content-Encoding") or "").lower() == "gzip":
+        import gzip
+        data = gzip.decompress(data)
+    return data[:2048]
+
+
 @bp.after_app_request
 def _remember_query_lang(resp):
     """`?lang=en|ko`로 연 랜딩·콘솔 화면은 그 언어를 `/i18n/set`과 같은 쿠키로 기억한다(다음 화면도 같은 언어)."""
@@ -3369,7 +3378,11 @@ def _remember_query_lang(resp):
         lang = query_lang(request)
         path = request.path or ""
         if (lang and request.method == "GET" and resp.status_code == 200 and resp.mimetype == "text/html"
-                and (path == "/" or path == "/seller" or path.startswith("/seller/"))):
+                and (path == "/" or path == "/seller" or path.startswith("/seller/"))
+                # 그 언어로 실제로 그려진 화면만 기억한다 — 한국어로만 있는 화면(`<html lang="ko">`)이
+                #   `?lang=en`을 받았다고 쿠키만 영어로 바꾸면, 화면은 그대로인데 다음 화면이 바뀐다.
+                and not resp.is_streamed and not resp.direct_passthrough
+                and f'<html lang="{lang}"'.encode() in _html_head(resp)):
             yr = 60 * 60 * 24 * 365
             resp.set_cookie("kgp_lang", lang, max_age=yr, samesite="Lax")
             resp.set_cookie("kgp_region_dismissed", "1", max_age=yr, samesite="Lax")

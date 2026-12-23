@@ -25,9 +25,15 @@
   })();
   </script>
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  {# 영어 모드 문서 제목 = 지금 켜진 메뉴의 영어 이름(nav.py 한 곳). 메뉴에 없는 화면은 그 화면 제목 그대로(미번역은 한국어 — i18n.t 규칙). #}
+  {# 영어 모드 문서 제목 — ① 화면별 영어 제목(i18n "title.page:<주소>") ② 이 화면이 곧 메뉴 줄의 주소일 때 그 메뉴의 영어 이름(nav.py).
+     하위 화면이 켜진 메뉴 이름을 빌리면 다른 화면 제목이 된다 — 둘 다 없으면 그 화면 제목 그대로(미번역은 한국어 — i18n.t 규칙). #}
   {% set _title_en = namespace(v='') %}
-  {% if current_lang == 'en' and nav_tree is defined %}{% for g in nav_tree() %}{% for it in g['items'] if it.active %}{% set _title_en.v = it.label %}{% endfor %}{% endfor %}{% endif %}
+  {% if current_lang == 'en' %}
+    {% set _tp = request.path.rstrip('/') %}{% if _tp == '/seller' %}{% set _tp = '/seller/dashboard' %}{% endif %}
+    {% set _tk = 'title.page:' ~ _tp %}
+    {% if t is defined and t(_tk) != _tk %}{% set _title_en.v = t(_tk) %}
+    {% elif nav_tree is defined %}{% for g in nav_tree() %}{% for it in g['items'] if it.active and it.href.split('#')[0].split('?')[0] == _tp %}{% set _title_en.v = it.label %}{% endfor %}{% endfor %}{% endif %}
+  {% endif %}
   <title>{% if _title_en.v %}{{ _title_en.v }}{% else %}{% block title %}{{ t('title.console') if t is defined else '셀러 콘솔' }}{% endblock %}{% endif %} | {{ _brand_name }}</title>
   <meta property="og:site_name" content="{{ _brand_name }}">
   <meta property="og:title" content="{{ _brand_name }}">
