@@ -168,8 +168,9 @@ OWNER_SHELL_CATALOG = "_shell_owner"
 #: 폰 홈(`mobile_home`) · 처음 안내(`start`)도 같다 — 제 문서 안 스크립트의 문장까지 서버가 `tx`로 그려 넣는다.
 #: 오류 화면(`errors`)에는 스크립트 문장이 없다. 로그인(`auth`)은 패스키 스크립트가 `kt`로 쓰므로 여기 넣지 않는다.
 #: 메일 문장(`auth_mail`)은 화면에 나가지 않는다 — `mail_tr`만 읽는다.
+#: 상품 수집(`manual_collect`)도 같다 — 스크립트의 문장은 서버가 `tx`로 그려 넣고, API 사유는 서버가 내보낼 때 옮긴다.
 SERVER_ONLY_CATALOGS = frozenset({OWNER_SHELL_CATALOG, "markets_connect_server", "dashboard", "dashboard_owner",
-                                  "mobile_home", "start", "errors", "auth_mail"})
+                                  "mobile_home", "start", "errors", "auth_mail", "manual_collect"})
 #: 메일 문장을 찾는 사전(앞이 먼저) — 메일 전용 문장, 로그인 화면과 같이 쓰는 말(소셜 이름 · 「비밀번호 만들기」), 마켓 이름.
 MAIL_CATALOGS = ("auth_mail", "auth", "market_names")
 #: 사전이 아닌 파일 — 용어집(사람이 보는 표)과 손으로 가른 영어 블록의 잠금표(`tests/test_i18n_catalog_lint.py`).
@@ -415,7 +416,7 @@ def _markup(text: str, vars: dict):
 #: 만든 자리는 한국어 그대로 둔다(로그·기록·다른 화면이 같은 값을 읽고, 요청 밖에서도 돈다). 틀의 열쇠는 사전의 열쇠와 같다 —
 #: `{이름}` 자리는 무엇이든 받고, 받은 조각도 다시 이 표를 거친다(「쿠팡 인증 실패 — … (서명 키 = …)」처럼 틀 안에 틀이 있다).
 #: 위에서부터 맞춰 보므로 **좁은 틀이 먼저**다. 영어 문장은 `locale/en/markets_connect_server.json`
-#: (이번 달 수집 한도 세 줄은 폰 홈이 보이는 문장이라 `locale/en/mobile_home.json`).
+#: (이번 달 수집 한도 세 줄은 폰 홈이 보이는 문장이라 `locale/en/mobile_home.json`, 상품 수집 화면의 사유는 `locale/en/manual_collect.json`).
 MESSAGE_FRAMES = (
     "쿠팡 인증 실패 — {detail} (서명 키 = 무접두 COUPANG_ACCESS_KEY · COUPANG_SECRET_KEY)",
     "쿠팡 인증 실패 — {detail} (서명 키 = {a_env} …{a_tail} ({a_len}자) · {s_env} {s_len}자 — 같은 쌍인지 Wing 「API 키」와 대조)",
@@ -447,6 +448,26 @@ MESSAGE_FRAMES = (
     "토큰 교환 실패: {error}",
     "인증 메일을 보내지 못했어요(AUTH-MAIL-FAIL: {error}).",
     "환영합니다, {email}님! ({role})",
+    # 상품 수집 화면(`locale/en/manual_collect.json`) — 수집 코어 · 등록 몸통이 한국어로 만든 사유 한 줄. 화면에 낼 때만 옮긴다
+    # (같은 값을 폰 알림 · 텔레그램 회신 · 수집 목록이 읽는다). 틀은 이 사전을 읽는 화면에서만 맞는다.
+    "{host}를 읽다가 오류가 났어요 — 다시 눌러 주세요. 같은 오류가 반복되면 PC 고가수집기로 담아 주세요.",
+    "{who}는 서버에서 상품 페이지를 읽을 수 없어요(봇 차단) — 그 페이지를 PC 크롬에서 열고 고가수집기로 담아 주세요.",
+    "{who}에서 상품 정보를 읽지 못했어요 — 로그인·봇 차단이거나 상품 정보(메타)가 없는 페이지예요. 제목·가격·이미지를 직접 넣거나 PC 고가수집기로 담아 주세요.",
+    "주소만 담았어요 — 상품 주소는 읽었어요({url}). 사진·가격·옵션은 PC 확장이나 「다시 가져오기」로 채워요.",
+    "받은 것이 링크가 아니라 타오바오 앱 전용 코드입니다(淘口令, 길이 {len}자). 서버에서는 이 코드를 열 수 없어요 — 앱에서 공유할 때 「링크 복사」를 고르시면 링크가 옵니다.",
+    "링크처럼 보이는 조각은 있는데 주소를 읽지 못했습니다(길이 {len}자). 주소가 중간에 잘렸거나 줄바꿈이 섞인 경우입니다 — 공유 글을 통째로 다시 붙여넣어 주세요.",
+    "받은 내용에 상품 링크가 없습니다(길이 {len}자, 링크 조각 0). 앱에서 「공유 → 링크 복사」로 받은 글을 통째로 보내 주세요.",
+    "로그인 필요 — {wall}",
+    "lazy 미로딩 — 아직 안 불러온 이미지 {count}장(스크롤 후 다시 수집)",
+    "셀렉터 없음 — 이 페이지에 알려진 {grp} 자리가 0개",
+    "자리는 있음({grp} {count}개) — 추출이 읽지 못했습니다",
+    "이 마켓은 옛 등록본이 있어 「새로 등록 → 승인 → 옛 상품 판매중지」(relist) 경로로만 올려요: {markets}",
+    "이미 등록된 마켓이 있어요 — 다시 올리면 같은 상품이 하나 더 생겨요: {markets}",
+    "위험 항목을 먼저 정해 주세요 — {items}",
+    "업로드 중 오류: {why}",
+    "Shopify 업로드 성공 (ID: {id})",
+    "지원하지 않는 마켓: {market}",
+    "오류: {why}",
 )
 #: 틀에 끼는 값이 **코드 이름**일 때 영어 문장에 넣는 표기(자리 이름 → 값 → 표기). 한국어 문장은 만든 그대로다.
 SLOT_NAMES = {"provider": {"google": "Google", "kakao": "Kakao", "naver": "Naver", "apple": "Apple"}}
@@ -488,8 +509,24 @@ def _msg_en(text: str, names, depth: int = 0) -> str:
         en = lookup(frame, names)
         if not en:
             continue
-        return _fill(en, {k: SLOT_NAMES.get(k, {}).get(v) or _msg_en(v, names, depth + 1) for k, v in m.groupdict().items()})
+        return _fill(en, {k: SLOT_NAMES.get(k, {}).get(v) or _slot_en(v, names, depth + 1) for k, v in m.groupdict().items()})
     return text
+
+
+_NAME_GAP = _re.compile(r"( — | · |, | |\(|\))")
+
+
+def _slot_en(value: str, names, depth: int) -> str:
+    """틀에 낀 조각 — 문장이면 문장으로(`_msg_en`), 아니면 **이름을 늘어놓은 값**(「쿠팡 12345 · 스마트스토어 — 셰고가」)으로 읽는다.
+
+    늘어놓은 값은 조각이 전부 사전에 있을 때만 옮긴다. 하나라도 모르면 받은 그대로 둔다 — 반쯤 옮긴 줄을 만들지 않는다."""
+    out = _msg_en(value, names, depth)
+    if not _HANGUL.search(out):
+        return out
+    parts = [p if _NAME_GAP.fullmatch(p) or not _HANGUL.search(p) else lookup(p, names) for p in _NAME_GAP.split(value)]
+    if not all(p is not None for p in parts):
+        return out
+    return "".join(parts).replace("(", " (").replace("  (", " (").strip()     # 「테무(temu.com)」 → 「Temu (temu.com)」
 
 
 def message_misses() -> dict:

@@ -436,6 +436,93 @@ def _mobile_home(app, monkeypatch):
 SEEDS["seller_console.mobile_home"] = _mobile_home
 
 
+# ── /seller/collect — 상품 수집(3단계) ───────────────────────────────────────
+def collect_state_row():
+    """`/seller/collect/<id>/state`가 읽는 초안 한 줄 — 제목만 있고 가격·사진은 아직 없다."""
+    return {"id": "c-1", "seller_id": "u1", "title": f"{SENTINEL} 1", "url": "https://shop.example/p/1",
+            "extra_json": '{"title": "x", "uncollected": ["price", "images"]}'}
+
+
+def _collect(app, monkeypatch):
+    """내 소싱처 칩(셀러가 지은 이름 = 데이터)이 그려지고, 이 화면이 부르는 JSON 일곱 갈래가 사유를 돌려준다.
+
+    문장을 만드는 코드(`collect_preview` · `collect_bulk` · `collect_input` · `preview_fail_message` · `collect_save` ·
+    `collect_localize` · `collect_upload` · `collect_item_state`)는 진짜 그대로 돈다 — 그 아래 페이지 읽기 · 아마존 확인 ·
+    저장소(바깥 호출)만 심은 값으로 바꾼다. 바깥으로 나가는 호출은 하나도 없다."""
+    from src.api import extension_api
+    from src.collectors import amazon_check
+    from src.seller_console import collect_history_store as store
+    from src.seller_console import my_sources_store
+    from src.seller_console import usage_meter
+    from src.seller_console import views
+
+    def _draft(url, **_k):
+        if "boom" in url:
+            raise RuntimeError("stubbed fetch error")
+        if "full" in url or "limit" in url:
+            return {"title": f"{SENTINEL} 1", "title_ko": f"{SENTINEL} 1", "images": ["https://img.example/a.jpg"],
+                    "price": "12.50", "currency": "USD", "source": "jsonld", "warnings": []}
+        return None
+    monkeypatch.setattr(views, "_collect_real_draft", _draft)
+
+    def _one(url, **_k):
+        """일괄 수집의 한 건 — 페이지를 읽으러 나가는 자리. 사유 문장은 진짜 함수(`fail_message`)가 만든다."""
+        from src.collectors.fail_reason import fail_message
+        if "full" in url:
+            return {"url": url, "ok": True, "item_id": "c-1", "title": f"{SENTINEL} 1"}
+        if "notitle" in url:
+            return {"url": url, "ok": True, "item_id": "c-2", "title": ""}
+        if "persist" in url:
+            return {"url": url, "ok": False, "error": "저장 영속화 실패(재시도 필요)"}
+        return {"url": url, "ok": False, "error": fail_message(url)}
+    monkeypatch.setattr(extension_api, "collect_one_url", _one)
+    monkeypatch.setattr(amazon_check, "check", lambda url, **_k: {"state": "not_found", "asin": "B000000000"})
+    monkeypatch.setattr(my_sources_store, "list_sources_view", lambda *a, **k: [
+        {"label": SENTINEL, "domain": "shop.example"}])
+    monkeypatch.setattr(store, "list_items", lambda *a, **k: [])
+    monkeypatch.setattr(store, "find_by_product_key", lambda url, **k: {"id": "c-1", "title": f"{SENTINEL} 1"} if "dup" in url else None)
+    monkeypatch.setattr(store, "get", lambda item_id, **k: collect_state_row() if item_id == "c-1" else None)
+    monkeypatch.setattr(store, "update", lambda *a, **k: True)
+
+    def _append(*a, **k):
+        if "limit" in str(k.get("url") or ""):
+            raise usage_meter.UsageLimitReached("collect", 30, 30, "free")
+        return "c-1"
+    monkeypatch.setattr(store, "append", _append)
+    path = "/seller/collect"
+    post = {"headers": {"Referer": path}, "method": "POST"}
+    get = {"headers": {"Referer": path}, "method": "GET"}
+    shop = "https://shop.example"
+    return {"sentinels": [SENTINEL], "path": path, "session": {"user_id": "u1", "user_email": "demo@goga.kr"}, "api_calls": [
+        dict(post, path="/seller/collect/preview", json={}),                                     # 빈 칸
+        dict(post, path="/seller/collect/preview", json={"url": f"{shop}/full/1"}),              # 가져온 미리보기
+        dict(post, path="/seller/collect/preview", json={"url": f"{shop}/full/1", "save": True}),
+        dict(post, path="/seller/collect/preview", json={"url": f"{shop}/limit/1", "save": True}),   # 이번 달 한도
+        dict(post, path="/seller/collect/preview", json={"url": f"{shop}/blocked/1"}),           # 못 읽은 소싱처
+        dict(post, path="/seller/collect/preview", json={"url": "https://www.temu.com/g-1.html"}),   # 서버가 못 읽는 사이트
+        dict(post, path="/seller/collect/preview", json={"url": f"{shop}/boom/1"}),              # 읽다가 오류
+        dict(post, path="/seller/collect/preview", json={"url": "https://item.taobao.com/item.htm?id=1"}),
+        dict(post, path="/seller/collect/bulk", json={"urls": ""}),
+        dict(post, path="/seller/collect/bulk", json={"urls": [
+            f"{shop}/full/1", f"{shop}/notitle/1", f"{shop}/blocked/1", f"{shop}/persist/1", "https://www.temu.com/g-1.html",
+            "not a link", "https://www.amazon.com/dp/B000000000"]}),
+        dict(post, path="/seller/collect/localize", json={}),
+        dict(post, path="/seller/collect/localize", json={"product": {"title": "x"}}),
+        dict(post, path="/seller/collect/localize", json={"product": {"title": "x"}, "target_locales": ["en-US"]}),
+        dict(post, path="/seller/collect/save", json={}),
+        dict(post, path="/seller/collect/save", json={"title": "x", "price": "abc", "currency": "USD"}),
+        dict(post, path="/seller/collect/save", json={"title": "x", "price": "12", "currency": ""}),
+        dict(post, path="/seller/collect/upload", json={}),
+        dict(post, path="/seller/collect/upload", json={"product": {"title": "x"}, "markets": []}),
+        dict(get, path="/seller/collect/upload/job/no-such-job"),
+        dict(get, path="/seller/collect/no-such-row/state"),
+        dict(get, path="/seller/collect/c-1/state"),
+    ]}
+
+
+SEEDS["seller_console.collect"] = _collect
+
+
 # ── 로그인(3단계) ────────────────────────────────────────────────────────────
 def _login(app, monkeypatch):
     """로그인 화면에는 데이터로 그려지는 자리가 없다(no_data) — 패스키 단추가 부르는 JSON 둘의 실패 사유만 잰다.

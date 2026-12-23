@@ -76,7 +76,6 @@ _PENDING = (
     "seller_console.billing_page",                         # /seller/billing
     "seller_console.catalog",                              # /seller/catalog
     "seller_console.changelog",                            # /seller/changelog
-    "seller_console.collect",                              # /seller/collect
     "seller_console.collect_naver_category",               # /seller/collect/<item_id>/naver-category
     "seller_console.collect_history",                      # /seller/collect/history
     "seller_console.collect_preview_by_id",                # /seller/collect/preview/<item_id>
@@ -244,6 +243,19 @@ SCREENS["seller_console.onboarding_wizard"] = _en(
     "2단계 — 처음 안내: 일곱 단계의 제목 · 설명 · 버튼 · 소셜 로그인 버튼까지 영어",
     ("start",),
     no_data=True)
+
+#: /seller/collect — 상품 수집(주소 붙여넣기 → 미리보기 → 마켓 고르기 → 등록 · 여러 개 가져오기 · 소싱처 바로가기).
+#: `/seller/manual-collect`는 이 주소로 돌려보내기만 한다(화면이 아니다). 스크립트의 문장은 서버가 `tx`로 그려 넣는다(사전은 서버 전용).
+#: 부르는 JSON 일곱 = 미리보기 · 여러 개 가져오기 · 번역 · 내 상품에 저장 · 마켓 등록(+ 등록 잡 결과) · 초안 상태. 사유 한 줄은 아래층이
+#: 한국어로 만든다 — `views._collect_say`가 **내보낼 때** 옮긴다(등록 잡에 적힌 값 · 폰 알림은 한국어 그대로). 같은 주소를 한국어 화면
+#: (수집한 상품 · 편집 서랍)이 부르면 한국어 그대로다. 틀에 없는 문장(마켓이 준 원문 · 위험 항목 이름)은 지어내지 않고 작은 KO 표를 붙인다.
+#: 상품 제목 · 브랜드 · 소싱처 원문 · 주소는 데이터다 — 옮기지 않고 `lang="ko"` + `data-i18n-data`로 표시한다(내 소싱처 칩은 서버가,
+#: 스크립트가 그리는 미리보기 · 여러 개 결과 · 번역 칸은 영어 화면에서만 실리는 작은 스크립트가 붙인다).
+SCREENS["seller_console.collect"] = _en(
+    "3단계 — 상품 수집: 주소로 가져오기 · 미리보기 · 마켓 고르기 · 번역 · 등록 결과 · 여러 개 가져오기 · 소싱처 바로가기까지 영어",
+    ("manual_collect", "mobile_home", "market_names"),
+    apis=("/seller/collect/preview", "/seller/collect/bulk", "/seller/collect/localize", "/seller/collect/save",
+          "/seller/collect/upload", "/seller/collect/upload/job/<job_id>", "/seller/collect/<item_id>/state"))
 
 
 # ── 콘솔 밖 — 로그인 · 가입 · 비밀번호 · 오류 화면(3단계) ───────────────────────
