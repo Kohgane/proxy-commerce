@@ -32,7 +32,7 @@ document.querySelectorAll('.ai-suggestion').forEach(el => {
       if (!card) return;
       const ta = card.querySelector('textarea[name="final_reply"]');
       if (ta) {
-        ta.value = el.textContent.trim().replace(/^💡\s*/, '');
+        ta.value = el.textContent.trim().replace(/^\u{1F4A1}\s*/u, '');
         ta.focus();
       }
     }, 500);

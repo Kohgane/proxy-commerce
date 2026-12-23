@@ -43,17 +43,17 @@ _ADMIN_TOPNAV_HTML = (
     "{{ session.get('user_email') or session.get('user_name') or '사용자' }}"
     "</button>"
     '<ul class="dropdown-menu dropdown-menu-end">'
-    '<li><a class="dropdown-item" href="/seller/me">👤 마이페이지</a></li>'
+    '<li><a class="dropdown-item" href="/seller/me">마이페이지</a></li>'
     "<li><hr class='dropdown-divider'></li>"
     '<li><form method="post" action="/auth/logout" class="px-2">'
-    '<button type="submit" class="btn btn-outline-secondary btn-sm w-100">🚪 로그아웃</button>'
+    '<button type="submit" class="btn btn-outline-secondary btn-sm w-100">로그아웃</button>'
     "</form></li>"
     "</ul>"
     "</div>"
     "{% else %}"
     '<div class="d-flex gap-2">'
-    '<a href="/auth/login" class="btn btn-outline-light btn-sm">🔐 OAuth 로그인</a>'
-    '<a href="/auth/magic-link" class="btn btn-outline-secondary btn-sm">📧 이메일 로그인</a>'
+    '<a href="/auth/login" class="btn btn-outline-light btn-sm">OAuth 로그인</a>'
+    '<a href="/auth/magic-link" class="btn btn-outline-secondary btn-sm">이메일 로그인</a>'
     "</div>"
     "{% endif %}"
     "</div>"
@@ -99,16 +99,16 @@ _BASE_HTML = (
     + '<div class="container-fluid">'
     '<div class="row">'
     '<nav class="col-md-2 sidebar p-3">'
-    '<h5 class="text-white mb-3">🛒 Admin</h5>'
+    '<h5 class="text-white mb-3">Admin</h5>'
     '<ul class="nav flex-column">'
     '<li class="nav-item"><a class="nav-link" href="/admin/">대시보드</a></li>'
     '<li class="nav-item"><a class="nav-link" href="/admin/products">상품 목록</a></li>'
     '<li class="nav-item"><a class="nav-link" href="/admin/orders">주문 목록</a></li>'
     '<li class="nav-item"><a class="nav-link" href="/admin/inventory">재고 현황</a></li>'
-    '<li class="nav-item"><a class="nav-link" href="/admin/diagnostics">🔧 진단</a></li>'
-    '<li class="nav-item"><a class="nav-link" href="/admin/users">👥 사용자 관리</a></li>'
-    '<li class="nav-item"><a class="nav-link" href="/admin/env">⚙️ 환경변수</a></li>'
-    '<li class="nav-item"><a class="nav-link" href="/admin/logs">📜 로그</a></li>'
+    '<li class="nav-item"><a class="nav-link" href="/admin/diagnostics">진단</a></li>'
+    '<li class="nav-item"><a class="nav-link" href="/admin/users">사용자 관리</a></li>'
+    '<li class="nav-item"><a class="nav-link" href="/admin/env">환경변수</a></li>'
+    '<li class="nav-item"><a class="nav-link" href="/admin/logs">로그</a></li>'
     "</ul>"
     "</nav>"
     '<main class="col-md-10 p-4">'
@@ -153,19 +153,19 @@ def admin_inventory():
 
 @admin_panel_bp.route("/users")
 def admin_users():
-    body = "<h4 class='mb-3'>👥 사용자 관리</h4><div class='alert alert-secondary'>준비 중입니다.</div>"
+    body = "<h4 class='mb-3'>사용자 관리</h4><div class='alert alert-secondary'>준비 중입니다.</div>"
     return _render("사용자 관리", body)
 
 
 @admin_panel_bp.route("/env")
 def admin_env():
-    body = "<h4 class='mb-3'>⚙️ 환경변수</h4><div class='alert alert-secondary'>/admin/diagnostics에서 상세 점검 가능합니다.</div>"
+    body = "<h4 class='mb-3'>환경변수</h4><div class='alert alert-secondary'>/admin/diagnostics에서 상세 점검 가능합니다.</div>"
     return _render("환경변수", body)
 
 
 @admin_panel_bp.route("/logs")
 def admin_logs():
-    body = "<h4 class='mb-3'>📜 로그</h4><div class='alert alert-secondary'>최근 이벤트 로그는 /admin/diagnostics를 참고하세요.</div>"
+    body = "<h4 class='mb-3'>로그</h4><div class='alert alert-secondary'>최근 이벤트 로그는 /admin/diagnostics를 참고하세요.</div>"
     return _render("로그", body)
 
 
@@ -3250,17 +3250,17 @@ _DIAGNOSTICS_TEMPLATE = """
 {{ session.get('user_email') or session.get('user_name') or '사용자' }}
 </button>
 <ul class="dropdown-menu dropdown-menu-end">
-<li><a class="dropdown-item" href="/seller/me">👤 마이페이지</a></li>
+<li><a class="dropdown-item" href="/seller/me">마이페이지</a></li>
 <li><hr class="dropdown-divider"></li>
 <li><form method="post" action="/auth/logout" class="px-2">
-<button type="submit" class="btn btn-outline-secondary btn-sm w-100">🚪 로그아웃</button>
+<button type="submit" class="btn btn-outline-secondary btn-sm w-100">로그아웃</button>
 </form></li>
 </ul>
 </div>
 {% else %}
 <div class="d-flex gap-2">
-<a href="/auth/login" class="btn btn-outline-light btn-sm">🔐 OAuth 로그인</a>
-<a href="/auth/magic-link" class="btn btn-outline-secondary btn-sm">📧 이메일 로그인</a>
+<a href="/auth/login" class="btn btn-outline-light btn-sm">OAuth 로그인</a>
+<a href="/auth/magic-link" class="btn btn-outline-secondary btn-sm">이메일 로그인</a>
 </div>
 {% endif %}
 </div>
@@ -3269,16 +3269,16 @@ _DIAGNOSTICS_TEMPLATE = """
 <div class="container-fluid">
 <div class="row">
   <nav class="col-md-2 sidebar p-3">
-    <h5 class="mb-3">🛒 Admin</h5>
+    <h5 class="mb-3">Admin</h5>
     <ul class="nav flex-column">
       <li><a class="nav-link" href="/admin/">대시보드</a></li>
-      <li><a class="nav-link" href="/admin/products">📋 상품 목록</a></li>
-      <li><a class="nav-link" href="/admin/orders">📦 주문 목록</a></li>
-      <li><a class="nav-link" href="/admin/inventory">📊 재고 현황</a></li>
-      <li><a class="nav-link active fw-bold" href="/admin/diagnostics">🔧 진단</a></li>
-      <li><a class="nav-link" href="/admin/users">👥 사용자 관리</a></li>
-      <li><a class="nav-link" href="/admin/env">⚙️ 환경변수</a></li>
-      <li><a class="nav-link" href="/admin/logs">📜 로그</a></li>
+      <li><a class="nav-link" href="/admin/products">상품 목록</a></li>
+      <li><a class="nav-link" href="/admin/orders">주문 목록</a></li>
+      <li><a class="nav-link" href="/admin/inventory">재고 현황</a></li>
+      <li><a class="nav-link active fw-bold" href="/admin/diagnostics">진단</a></li>
+      <li><a class="nav-link" href="/admin/users">사용자 관리</a></li>
+      <li><a class="nav-link" href="/admin/env">환경변수</a></li>
+      <li><a class="nav-link" href="/admin/logs">로그</a></li>
       <li><a class="nav-link" href="/seller/">← 셀러 콘솔</a></li>
     </ul>
   </nav>

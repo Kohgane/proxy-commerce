@@ -1502,7 +1502,7 @@ class AITranslator:
     def _copy_template(title: str, marketplace: str) -> str:
         """키 없을 때 template 기반 카피 생성."""
         templates = {
-            "coupang": f"✅ {title} | 빠른 배송 | 최저가 보장 | 로켓배송 가능",
+            "coupang": f"{title} | 빠른 배송 | 최저가 보장 | 로켓배송 가능",
             "smartstore": (
                 f"{title}\n"
                 "정품 보장 · 당일 발송 · 무료 교환\n"

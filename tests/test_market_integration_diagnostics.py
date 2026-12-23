@@ -132,7 +132,7 @@ def test_run_market_diagnostic_connected_when_read_and_write_pass(monkeypatch):
     assert result["ok"] is True
     assert result["status"] == "connected"
     assert result["steps"][1]["step"] == "write_dry_run"
-    assert result["ui"]["badge_text"] == "✅ 연결됨"
+    assert result["ui"]["badge_text"] == "연결됨"
 
 
 def test_build_market_ui_state_exposes_technical_detail():
