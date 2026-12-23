@@ -6,12 +6,23 @@
   kind     한국어로 남는 까닭의 종류 — "" 아직 안 옮김 · "owner" 오너 도구(계속 한국어) · "guide" 한국 절차 안내(계속 한국어).
   catalogs 그 화면이 읽는 사전 이름들(`locale/en/<이름>.json`). 껍데기 사전(`_shell`)은 늘 뒤에 붙는다.
   scripts  그 화면이 싣는 정적 JS(가드가 한글 문자열을 센다) · apis 그 화면이 부르는 JSON 주소(가드가 메시지 칸을 본다).
+           화면 주소가 값을 달고 JSON으로도 불리면 「주소?이름=값」으로 적는다(`/seller/collect/quick?fmt=json`) —
+           그 값이 붙은 호출만 부른 화면의 언어를 따르고, 값 없이 연 그 화면은 제 등록 그대로다.
   islands  영어 화면 안에 남겨도 되는 `lang="ko"` 섬 개수(원문 자료·법정 고지 등).
   data_ok  한국어가 **데이터로** 실리는 속성 이름들(`data-status`, 숨은 입력은 `hidden:<name>`) — 가드가 그 자리만 봐준다.
   no_data  True = 데이터로 그려지는 자리가 없는 화면(씨앗 없이 재도 된다). 그 밖의 영어 화면은 씨앗이 있어야 한다
            (`tests/_i18n_seeds.py` — 표·배지·상태 글자를 실제로 그려서 잰다).
   shell    "ko" = 공용 껍데기를 쓰지 않고 제 한국어 문서(`<html lang="ko">`)를 통째로 그리는 화면. 영어 모드에서도
            껍데기 도우미(`sx`·`EN`)가 한국어로 남는다 — 탭만 영어인 반쪽 화면을 만들지 않는다. 영어로 옮길 때 이 값을 뺀다.
+           제 문서를 그리는 화면이 영어로 등록되면 그 문서가 스스로 `<html lang="en">`과 영어 본문을 낸다(폰 홈 · 처음 안내).
+  ko_query 영어로 등록한 화면인데 **주소 값으로 고르는 칸 하나가 아직 한국어**일 때 — `{"tab": ("orders",)}`처럼 적는다.
+           그 주소로 열면 예전 그대로 제 한국어 문서(`shell: "ko"`와 같은 대접 — 껍데기도 한국어, 쿠키도 안 바뀐다)다.
+
+  outside  True = 콘솔(/seller) 밖의 화면(로그인 · 가입 · 비밀번호 · 오류 화면). 콘솔 화면은 주소가 /seller 아래여야 영어지만,
+           이 값이 붙은 화면은 등록만으로 영어다 — 제 문서가 스스로 `<html lang>`을 고르거나(로그인), 바깥 틀이 고른다(오류).
+
+`SAME_SCREEN[엔드포인트] = 화면 엔드포인트` — 같은 화면을 **다시 그려 돌려주는** 다른 주소(폼 제출 · 메일 링크). 그 응답도 그 화면의 언어다.
+`PAGES[이름]` — 주소가 없는 화면(오류 화면). 오류 처리기가 `i18n.use_page(이름)`으로 고른다. 모양은 `SCREENS`와 같다.
 
 여기에 없는 엔드포인트는 "ko"다. 화면을 영어로 바꾸는 일 = 사전을 채우고, 여기 status를 "en"으로 바꾸고, 가드를 통과시키는 것.
 가드를 못 넘는 화면은 등록하지 않는다 — 영어 모드에서는 영어 껍데기 + `<main lang="ko">` + 한 줄 안내로 나간다.
@@ -60,7 +71,6 @@ _GUIDE = (
 #: 셀러 화면 — 아직 영어로 옮기지 않았다(단계 1b~10에서 화면마다 옮긴다).
 _PENDING = (
     "seller_console.marketing_campaigns",                  # /seller/marketing/campaigns (로그인해야 열린다)
-    "seller_console.index",                                # /seller/
     "seller_console.about_page",                           # /seller/about
     "seller_console.analytics_dashboard",                  # /seller/analytics
     "seller_console.billing_page",                         # /seller/billing
@@ -80,7 +90,6 @@ _PENDING = (
     "seller_console.cs_sla",                               # /seller/cs/sla
     "seller_console.cs_stats",                             # /seller/cs/stats
     "seller_console.pccc_page",                            # /seller/customs/pccc
-    "seller_console.dashboard",                            # /seller/dashboard
     "seller_console.discovery",                            # /seller/discovery
     "seller_console.discovery_keywords",                   # /seller/discovery/keywords
     "seller_console.extension_install",                    # /seller/extension
@@ -88,7 +97,6 @@ _PENDING = (
     "ai_listing.ai_listing_create",                        # /seller/listing/ai-create
     "seller_console.listing_history",                      # /seller/listing/history
     "seller_console.word_rules_page",                      # /seller/listing/word-rules
-    "seller_console.mobile_home",                          # /seller/m
     "seller_console.mobile_list_flow",                     # /seller/m/item/<item_id>
     "seller_console.my_page",                              # /seller/me
     "seller_console.account_delete_page",                  # /seller/me/delete
@@ -114,22 +122,19 @@ _PENDING = (
     "seller_console.sourcing_monitor",                     # /seller/sourcing/monitor
     "seller_console.sourcing_reject_watch",                # /seller/sourcing/reject-watch
     "seller_console.sourcing_watches",                     # /seller/sourcing/watches
-    "seller_console.onboarding_wizard",                    # /seller/start
 )
 
 
 #: 제 한국어 문서를 통째로 그리는 화면(공용 껍데기 밖) — 영어 모드에서도 한 글자도 안 바뀐다.
 _OWN_KOREAN_DOCUMENT = (
-    "seller_console.mobile_home",                          # /seller/m (폰 홈·더보기·상품 탭)
     "seller_console.account_delete_page",                  # /seller/me/delete
-    "seller_console.onboarding_wizard",                    # /seller/start
     "seller_console.bookmarklet_testpage",                 # /seller/bookmarklet/testpage
 )
 
 
 def _ko(reason: str, kind: str = "") -> dict:
     return {"status": "ko", "reason": reason, "kind": kind, "catalogs": (), "scripts": (), "apis": (), "islands": 0,
-            "data_ok": (), "no_data": False, "shell": ""}
+            "data_ok": (), "no_data": False, "shell": "", "ko_query": {}, "outside": False}
 
 
 SCREENS: dict[str, dict] = {}
@@ -144,9 +149,11 @@ for _ep in _OWN_KOREAN_DOCUMENT:
 del _ep
 
 
-def _en(reason: str, catalogs, *, scripts=(), apis=(), islands: int = 0, data_ok=(), no_data: bool = False) -> dict:
+def _en(reason: str, catalogs, *, scripts=(), apis=(), islands: int = 0, data_ok=(), no_data: bool = False,
+        ko_query=None, outside: bool = False) -> dict:
     return {"status": "en", "reason": reason, "kind": "", "catalogs": tuple(catalogs), "scripts": tuple(scripts),
-            "apis": tuple(apis), "islands": islands, "data_ok": tuple(data_ok), "no_data": no_data, "shell": ""}
+            "apis": tuple(apis), "islands": islands, "data_ok": tuple(data_ok), "no_data": no_data, "shell": "",
+            "ko_query": {k: tuple(v) for k, v in (ko_query or {}).items()}, "outside": outside}
 
 
 # ── 영어로 나가는 화면(가드 통과) ────────────────────────────────────────────
@@ -205,13 +212,99 @@ SCREENS["seller_console.settlement_report"] = _en(
     ("settlement", "market_names"))
 
 
+#: /seller/dashboard · /seller/ — 첫 화면(두 주소가 같은 화면을 그린다). 줄(오늘 할 일 · 돌아가는 것 · 최근 동작 · 관리자의 「오늘 누를 것」)은
+#: 아래층이 한국어로 만든 값이라 `home_i18n`이 화면에 낼 때 옮긴다(만든 값 · 저장된 값은 한국어 그대로 — 수집 목록 · 폰 홈이 같은 값을 읽는다).
+#: 「다시 수집」「버리기」가 부르는 주소는 상품 번호가 끼어 경로 틀로 적는다. 같은 주소를 한국어 화면(수집 목록)이 부르면 한국어 그대로다.
+#: 섬 = 틀에 끼는 값이 한국어로 남는 자리(마켓이 준 등록 보류 사유 원문 · 확인이 필요한 상표 이름 · 스토어에 붙인 한국어 이름).
+#: `dashboard_owner`는 관리자에게만 보이는 카드의 문장이라 브라우저 사전에 싣지 않는다(`i18n.SERVER_ONLY_CATALOGS`).
+for _ep in ("seller_console.dashboard", "seller_console.index"):
+    SCREENS[_ep] = _en(
+        "2단계 — 첫 화면: 오늘 할 일 · 상품 현황 · 마켓별 현황 · 최근 동작 · 다시 수집/버리기 토스트까지 영어",
+        ("dashboard", "dashboard_owner", "market_names", "markets"),
+        apis=("/seller/admin/today-cards.json", "/seller/collect/<item_id>/recollect", "/seller/collect/<item_id>/discard"),
+        islands=2)
+del _ep
+
+#: /seller/m — 폰 홈(수집 칸 + 더보기 칸이 한 응답에 같이 실린다). 공용 껍데기 밖의 제 문서라 `<html lang>`도 스스로 고른다.
+#: 스크립트의 문장(수집 진행 한 줄 · 실패 안내 · 공유로 받은 줄)은 서버가 `tx`로 그려 넣는다(사전 `mobile_home`은 서버 전용).
+#: 부르는 JSON = 링크 수집(`collect/quick?fmt=json` — 실패 사유를 `trmsg`가 옮긴다) · 공유로 받은 줄(담지 못한 사유) · 그 줄 닫기.
+#: 섬 1 = 언어 고르기의 「한국어」(그 언어의 제 이름).
+#: ★ 주문 칸(`?tab=orders`)은 아직 한국어다 — 주문 화면의 스크립트(`orders.js` — 문장 백여 줄)와 송장 · 동기화 JSON을
+#:   함께 옮겨야 영어가 된다(주문 관리 화면을 옮기는 단계의 일). 그 주소는 예전 그대로 제 한국어 문서로 나간다.
+#:   폰 아래 탭의 「주문」은 이 칸이 아니라 /seller/orders 로 간다(영어 껍데기 + 「아직 한국어」 한 줄).
+SCREENS["seller_console.mobile_home"] = _en(
+    "2단계 — 폰 홈: 링크로 수집 · 최근 수집 · 공유로 받은 줄 · 더보기(메뉴 · 계정 · 언어)까지 영어. 주문 칸은 한국어",
+    ("mobile_home", "dashboard"),
+    apis=("/seller/collect/quick?fmt=json", "/seller/collect/share/inbox.json", "/seller/collect/share/inbox/<job_id>/dismiss"),
+    islands=1,
+    ko_query={"tab": ("orders",)})
+#: /seller/start — 처음 안내(일곱 단계). 제 문서 하나에 단계 글이 전부 스크립트로 들어 있다 — 서버가 `tx`로 그려 넣는다.
+#: 데이터로 그려지는 자리가 없다(로그인 여부 · 연결한 마켓 수는 단계의 체크만 바꾼다). 부르는 JSON도 없다.
+SCREENS["seller_console.onboarding_wizard"] = _en(
+    "2단계 — 처음 안내: 일곱 단계의 제목 · 설명 · 버튼 · 소셜 로그인 버튼까지 영어",
+    ("start",),
+    no_data=True)
+
+
+# ── 콘솔 밖 — 로그인 · 가입 · 비밀번호 · 오류 화면(3단계) ───────────────────────
+#: /auth/login · /auth/signup · /auth/reset · /auth/magic-link — 제 문서를 통째로 그리는 화면 넷(사전 `auth` 하나를 같이 읽는다).
+#: 문장은 템플릿이 `tx`로, 서버가 한국어로 만든 오류 · 안내 · 플래시 한 줄은 **화면에 낼 때** `trmsg`가 옮긴다 — 인증 코드는
+#: 한 줄도 안 바뀐다(어떤 오류를 보이는지 · 어디로 보내는지 · 횟수 제한 그대로). 틀에 없는 문장은 지어내지 않고 작은 KO 표를 붙인다.
+#: 데이터로 그려지는 자리는 없다(오류 갈래는 `tests/test_i18n_auth_errors.py`가 하나씩 그려서 잰다).
+#: 로그인 화면이 부르는 JSON = 패스키 로그인 둘(사유 문장을 서버가 `tr`로 만든다 — 같은 주소를 한국어 화면이 부르면 한국어 그대로).
+#: 섬 1 = 운영자 진단(`?diag=1` · 관리자 세션에서만 보이는 OAuth 설정 점검 — 오너 도구라 한국어).
+_AUTH = ("auth", "market_names")
+SCREENS["auth.login"] = _en(
+    "3단계 — 로그인: 이메일 · 소셜 · 패스키 · 비밀번호 찾기 · 오류와 안내 한 줄까지 영어",
+    _AUTH, apis=("/auth/passkey/login/options", "/auth/passkey/login/verify"), islands=1, no_data=True, outside=True)
+SCREENS["auth.signup"] = _en(
+    "3단계 — 회원가입: 이메일 · 소셜 가입 · 오류 한 줄까지 영어", _AUTH, islands=1, no_data=True, outside=True)
+SCREENS["auth.reset"] = _en(
+    "3단계 — 비밀번호 재설정 · 만들기(만료된 링크의 다시 요청 포함)까지 영어", _AUTH, no_data=True, outside=True)
+SCREENS["magic_link.magic_link_request"] = _en(
+    "3단계 — 메일로 로그인 링크 받기까지 영어", _AUTH, no_data=True, outside=True)
+#: /auth/diagnostic-token/issue — 운영자 비상 진입 링크(오너 도구). 제 한국어 문서 그대로.
+SCREENS["diagnostic_token.issue_token"] = _ko("운영자 비상 진입 — 한국어로 둔다(오너 도구)", "owner")
+SCREENS["diagnostic_token.issue_token"]["shell"] = "ko"
+
+#: 같은 화면을 다시 그려 돌려주는 주소 — 폼 제출(오류가 그 응답 안에 적힌다)과 메일 링크. 넘겨 보내기만 하는 주소
+#: (로그아웃 · 소셜 콜백 · 메일 링크 로그인)는 적지 않는다: 그쪽이 남긴 한 줄은 도착한 화면이 낼 때 옮긴다.
+SAME_SCREEN = {
+    "auth.login_post": "auth.login",
+    "auth.forgot": "auth.login",
+    "auth.verify_email": "auth.login",
+    "auth.verify_email_resend": "auth.login",
+    "auth_mail_verify_email": "auth.login",
+    "auth.reset_post": "auth.login",
+    "auth_mail_reset": "auth.reset",
+    "auth.signup_post": "auth.signup",
+}
+
+#: 주소가 없는 화면 — 오류 화면 둘. 404 템플릿은 405도 그린다. /seller 아래에서는 콘솔 틀 안에, 그 밖에서는 바깥 틀에 그려진다.
+#: JSON으로 답하는 오류(API 주소 · fetch)는 이 화면을 안 그리므로 그대로다.
+PAGES: dict[str, dict] = {
+    "errors.not_found": _en("3단계 — 없는 주소(404) · 바로 열 수 없는 주소(405) 화면", ("errors",), no_data=True, outside=True),
+    "errors.server_error": _en("3단계 — 서버 오류(500) 화면", ("errors",), no_data=True, outside=True),
+}
+
+
+#: 값을 달고 JSON으로도 불리는 화면 주소들(`apis`에 「주소?이름=값」으로 적힌 줄의 주소) — `i18n.screen_endpoint`가 본다.
+QUERY_APIS = frozenset(api.partition("?")[0] for _e in SCREENS.values() for api in _e.get("apis") or () if "?" in api)
+
+
 def entry(endpoint: str | None) -> dict | None:
-    return SCREENS.get(endpoint or "")
+    return SCREENS.get(endpoint or "") or PAGES.get(endpoint or "")
+
+
+def outside(endpoint: str | None) -> bool:
+    """콘솔(/seller) 밖의 화면으로 **영어 등록**돼 있는가 — 로그인 · 가입 · 비밀번호 · 오류 화면."""
+    e = entry(endpoint)
+    return bool(e and e.get("status") == "en" and e.get("outside"))
 
 
 def status(endpoint: str | None) -> str:
     """"en" 또는 "ko" — 등록이 없으면 "ko"."""
-    e = SCREENS.get(endpoint or "")
+    e = entry(endpoint)
     return "en" if e and e.get("status") == "en" else "ko"
 
 
@@ -220,14 +313,25 @@ def kind(endpoint: str | None) -> str:
     return (e or {}).get("kind", "") or ""
 
 
-def shell(endpoint: str | None) -> str:
-    """"ko" = 제 한국어 문서를 그리는 화면(껍데기도 한국어), "" = 공용 껍데기(영어 모드면 영어)."""
-    e = SCREENS.get(endpoint or "")
-    return (e or {}).get("shell", "") or ""
+def shell(endpoint: str | None, args=None) -> str:
+    """"ko" = 제 한국어 문서를 그리는 화면(껍데기도 한국어), "" = 공용 껍데기(영어 모드면 영어).
+
+    args = 그 요청의 주소 값. 등록부가 「이 값이면 아직 한국어 칸」(`ko_query`)이라고 적은 주소도 "ko"다."""
+    e = SCREENS.get(endpoint or "") or {}
+    if e.get("shell"):
+        return e["shell"]
+    if args is not None:
+        for key, values in (e.get("ko_query") or {}).items():
+            try:
+                if args.get(key) in values:
+                    return "ko"
+            except Exception:
+                continue
+    return ""
 
 
 def catalogs(endpoint: str | None) -> list[str]:
-    e = SCREENS.get(endpoint or "")
+    e = entry(endpoint)
     return list((e or {}).get("catalogs") or ())
 
 

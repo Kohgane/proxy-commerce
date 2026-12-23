@@ -12,8 +12,8 @@
   var hadPending = false, tries = 0;
   function row(f) {
     var li = document.createElement('li'), b = document.createElement('button');
-    li.textContent = '담지 못했어요 — ' + (f.host ? f.host + ' · ' : '') + f.error + ' ';
-    b.type = 'button'; b.className = 'btn btn-ghost btn-sm'; b.textContent = '닫기';
+    li.textContent = '{{ tx("담지 못했어요") }} — ' + (f.host ? f.host + ' · ' : '') + f.error + ' ';
+    b.type = 'button'; b.className = 'btn btn-ghost btn-sm'; b.textContent = '{{ tx("닫기") }}';
     b.addEventListener('click', function () {
       fetch('/seller/collect/share/inbox/' + encodeURIComponent(f.id) + '/dismiss', {method: 'POST', credentials: 'same-origin'})
         .then(function () { li.remove(); if (!failEl.children.length && !pendEl.textContent) box.hidden = true; });
@@ -22,7 +22,7 @@
   }
   function paint(j) {
     var n = (j.pending || []).length;
-    pendEl.textContent = n ? ('공유로 받은 ' + n + '건을 담는 중이에요 — 잠시 뒤 여기 나타나요.') : '';
+    pendEl.textContent = n ? ({% if screen_en %}(n === 1 ? 'Saving 1 shared link — it will show up here shortly.' : 'Saving ' + n + ' shared links — they will show up here shortly.'){% else %}'공유로 받은 ' + n + '건을 담는 중이에요 — 잠시 뒤 여기 나타나요.'{% endif %}) : '';
     failEl.textContent = '';
     (j.failed || []).forEach(function (f) { failEl.appendChild(row(f)); });
     box.hidden = !(n || (j.failed || []).length);

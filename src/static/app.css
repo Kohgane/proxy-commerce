@@ -4351,6 +4351,8 @@ a.ac-row-link:hover .ac-go { text-decoration-color: currentColor; }
 .nf-bar-act:focus-visible, .nf-link:focus-visible { outline: 2px solid var(--teal); outline-offset: 4px; box-shadow: none; }
 .nf-page { display: flex; flex-direction: column; gap: var(--space-7); max-width: var(--content-max); margin: 0 auto; padding: var(--space-8) var(--space-5) var(--space-7); }
 .console-content .nf-page { margin: 0; padding: var(--space-6) 0 var(--space-5); }
+/* 콘솔 밖 오류 화면(.nf-shell은 안쪽 여백이 0) — 본문 덩어리(.nf-page)와 같은 폭 · 같은 옆 여백에 맞춘다 */
+main.nf-shell > .kgp-i18n-report { max-width: var(--content-max); margin: 0 auto; padding: 0 var(--space-5) var(--space-5); }
 .nf-main { min-width: 0; }
 .nf-code { margin: 0 0 var(--space-3); font-size: var(--small); font-weight: var(--w-semi); letter-spacing: .18em; color: var(--gold-ink); }
 /* 제목 크기 · 서체는 다른 화면과 같은 한 줄(`.ch-head .h4`)에서 받는다 — 폰 크기와 콘솔 틀 안의 되찾기 규칙도 함께 따라온다. */
@@ -4374,6 +4376,7 @@ a.ac-row-link:hover .ac-go { text-decoration-color: currentColor; }
   .nf-bar { padding-inline: var(--space-4); }
   .nf-page { gap: var(--space-6); padding: var(--space-7) var(--space-4) var(--space-6); }
   .console-content .nf-page { padding: var(--space-5) 0 var(--space-4); }
+  main.nf-shell > .kgp-i18n-report { padding-inline: var(--space-4); }
   .nf-page .nf-title { line-height: var(--h1-lh); }
   .nf-lede { font-size: var(--body); }
 }

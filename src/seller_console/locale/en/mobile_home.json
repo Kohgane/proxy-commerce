@@ -1,0 +1,57 @@
+{
+ "고가브릿지 · 모바일": "gogabridj · Mobile",
+ "링크로<br>시작하기": "Start with<br>a link",
+ "상품 링크": "Product link",
+ "수집하기": "Collect",
+ "쇼핑 앱에서는 <strong>공유 → 고가브릿지</strong>로 보내세요.": "In a shopping app, tap <strong>Share → gogabridj</strong>.",
+ "최근 수집": "Recently collected",
+ "전체 보기 →": "View all →",
+ "사진을 불러오지 못했어요": "Could not load the photo",
+ "이미지 없음": "No image",
+ "아직 수집한 상품이 없어요. 위에 링크를 붙여넣어 보세요.": "No products collected yet. Paste a link above.",
+ "고가브릿지 앱 설치": "Install the gogabridj app",
+ "데스크톱 전체 콘솔": "Full desktop console",
+ "아이폰에서 수집하기": "Collect on iPhone",
+ "계정##section heading above log out and delete account": "Account",
+ "계정 삭제": {
+  "en": "Delete account",
+  "ctx": "link to the account deletion screen",
+  "critical": true
+ },
+ "<strong>홈 화면에 추가</strong>하면 앱처럼 쓸 수 있어요. iOS: 공유 → ‘홈 화면에 추가’, 안드로이드: 메뉴 → ‘앱 설치’.": "<strong>Add to Home Screen</strong> to use it like an app. iOS: Share → ‘Add to Home Screen’. Android: Menu → ‘Install app’.",
+ "대량 편집·마켓 설정 등 풀기능은 데스크톱에서 더 편해요.": "Bulk editing, market settings and other full features are easier on desktop.",
+ "문의##footer link to the contact page": "Contact",
+ "상품 링크를 붙여넣어 주세요.": "Paste a product link.",
+ "수집 중… 상품 정보를 읽고 있어요": "Collecting… reading the product details",
+ "서버 응답을 읽지 못했어요.": "Could not read the server response.",
+ "수집했어요 — 상품 카드로 갈게요": "Collected — opening the product card",
+ "수집하지 못했어요": "Could not collect",
+ "수집하지 못했어요.": "Could not collect the product.",
+ "요금제 보기": "View plans",
+ "연결이 끊겼어요": "Connection lost",
+ "연결이 끊겼어요 — 네트워크를 확인하고 다시 눌러 주세요.": "Connection lost — check your network and try again.",
+ "담지 못했어요": "Could not save",
+ "담았어요.": "Saved.",
+ "담는 중 서버 오류가 났어요 — 다시 공유해 주세요.": "A server error occurred while saving — share it again.",
+ "세 번 시도했지만 담지 못했어요 — 다시 공유해 주세요.": "Could not save after three tries — share it again.",
+ "올바른 상품 URL이 아닙니다. 상품 상세 페이지에서 다시 시도해주세요.": "That is not a valid product URL. Try again from the product detail page.",
+ "이 페이지에서 상품 정보를 읽지 못했습니다. 상품 상세 페이지인지 확인하거나, 봇 차단 사이트(Temu·Amazon 등)는 PC 크롬 확장(고가수집기)에서 더 정확합니다.": "Could not read product details from this page. Check that it is a product detail page. For sites that block bots (Temu, Amazon and others), the Chrome extension on PC (Goga Collector) is more accurate.",
+ "이미 수집한 상품입니다. 내 계정의 ‘수집 이력’에서 확인·편집할 수 있습니다.": "You already collected this product. You can review and edit it under ‘Collected products’ in your account.",
+ "수집은 됐지만 이력 저장에 실패했습니다. 다시 시도해주세요.": "The product was collected, but saving it failed. Try again.",
+ "수집 이력에 저장했어요. 내 계정의 ‘수집 이력’에서 확인·편집할 수 있습니다.": "Saved to your collected products. You can review and edit it under ‘Collected products’ in your account.",
+ "이번 달 수집 한도({limit}개)를 다 썼어요 — 다음 달 1일에 다시 열려요": {
+  "en": "You have used this month’s collection limit ({limit} products) — it resets on the 1st of next month",
+  "ctx": "plan limit message",
+  "critical": true
+ },
+ "이번 달 {label} 한도(수집 {limit}개)를 다 썼어요 — Plus로 올리거나 다음 달 1일에 풀려요": {
+  "en": "You have used this month’s {label} limit ({limit} collected products) — upgrade to Plus, or wait until it resets on the 1st of next month",
+  "ctx": "plan limit message with an upgrade offer",
+  "critical": true
+ },
+ "이번 달 {label} 한도(수집 {limit}개)를 다 썼어요 — Pro로 올리거나 다음 달 1일에 풀려요": {
+  "en": "You have used this month’s {label} limit ({limit} collected products) — upgrade to Pro, or wait until it resets on the 1st of next month",
+  "ctx": "plan limit message with an upgrade offer",
+  "critical": true
+ }
+}

@@ -53,6 +53,15 @@ auth_bp = Blueprint(
     template_folder="templates",
 )
 
+
+@auth_bp.record_once
+def _install_i18n_globals(state):
+    """로그인 화면 템플릿이 쓰는 문장 도우미(`tx` · `trmsg` · `screen_en`)를 앱의 Jinja 환경에 싣는다 — 콘솔 없이 이 묶음만 올린 앱에서도 그려지게.
+
+    문장만 다룬다(한국어 모드 · 등록 안 된 화면에서는 받은 한국어 그대로 돌려준다). 이미 실려 있으면 같은 값을 다시 싣는다."""
+    from src.seller_console.i18n import install_jinja
+    install_jinja(state.app.jinja_env)
+
 # ---------------------------------------------------------------------------
 # 백그라운드 알림 풀 (OAuth 응답을 블로킹하지 않음)
 # ---------------------------------------------------------------------------
@@ -738,13 +747,14 @@ def _send_verify_mail(email: str, name: str, token: str) -> str:
     try:
         from src.notifications.email_resend import send_email
         verify_url = f"{os.getenv('APP_BASE_URL', 'https://kohganepercentiii.com')}/mail/verify-email?token={token}"
+        from src.seller_console.i18n import mail_tr      # 영어 화면에서 부른 메일은 영어로(한국어 모드는 글자 그대로)
         ok = send_email(
             to=email,
-            subject="[고가브릿지] 이메일 인증",
-            html=f"<p>안녕하세요, {name}님!</p>"
-                 f"<p>아래 링크를 클릭하여 이메일을 인증해주세요:</p>"
-                 f"<p><a href='{verify_url}'>이메일 인증하기</a></p>",
-            text=f"이메일 인증: {verify_url}",
+            subject=mail_tr("[고가브릿지] 이메일 인증"),
+            html=f"<p>{mail_tr('안녕하세요, {name}님!', name=name)}</p>"
+                 f"<p>{mail_tr('아래 링크를 클릭하여 이메일을 인증해주세요:')}</p>"
+                 f"<p><a href='{verify_url}'>{mail_tr('이메일 인증하기')}</a></p>",
+            text=mail_tr("이메일 인증: {url}", url=verify_url),
         )
     except Exception as exc:
         logger.warning("[auth] 인증 메일 발송 예외: %s", exc)
@@ -1154,12 +1164,13 @@ def forgot():
     try:
         from src.notifications.email_resend import send_email
         reset_url = f"{os.getenv('APP_BASE_URL', 'https://kohganepercentiii.com')}/mail/reset?token={token}"
+        from src.seller_console.i18n import mail_tr
         sent = send_email(
             to=email,
-            subject="[고가브릿지] 비밀번호 재설정",
-            html=f"<p>비밀번호 재설정 링크입니다 (1시간 유효):</p>"
-                 f"<p><a href='{reset_url}'>비밀번호 재설정하기</a></p>",
-            text=f"비밀번호 재설정: {reset_url}",
+            subject=mail_tr("[고가브릿지] 비밀번호 재설정"),
+            html=f"<p>{mail_tr('비밀번호 재설정 링크입니다 (1시간 유효):')}</p>"
+                 f"<p><a href='{reset_url}'>{mail_tr('비밀번호 재설정하기')}</a></p>",
+            text=mail_tr("비밀번호 재설정: {url}", url=reset_url),
         )
     except Exception as exc:
         logger.warning("[auth] 재설정 메일 예외: %s", exc)
@@ -1186,14 +1197,16 @@ def _forgot_social(email: str, social: str):
     try:
         from src.notifications.email_resend import send_email
         url = f"{os.getenv('APP_BASE_URL', 'https://kohganepercentiii.com')}/mail/reset?token={token}"
+        from src.seller_console.i18n import mail_tr
+        who = mail_tr(social)                              # 소셜 이름(「구글」) — 영어 메일에서는 Google
         sent = send_email(
             to=email,
-            subject="[고가브릿지] 비밀번호 만들기",
-            html=f"<p>{social}로 가입하신 계정에 비밀번호를 만드는 링크입니다 (1시간 유효).</p>"
-                 f"<p><a href='{url}'>비밀번호 만들기</a></p>"
-                 f"<p>만들고 나면 이 이메일과 비밀번호로도 같은 계정에 로그인할 수 있어요. {social} 로그인은 그대로 됩니다.</p>"
-                 f"<p>요청한 적이 없으면 이 메일을 무시해 주세요 — 아무것도 바뀌지 않습니다.</p>",
-            text=f"비밀번호 만들기(1시간 유효): {url}",
+            subject=mail_tr("[고가브릿지] 비밀번호 만들기"),
+            html=f"<p>{mail_tr('{social}로 가입하신 계정에 비밀번호를 만드는 링크입니다 (1시간 유효).', social=who)}</p>"
+                 f"<p><a href='{url}'>{mail_tr('비밀번호 만들기')}</a></p>"
+                 f"<p>{mail_tr('만들고 나면 이 이메일과 비밀번호로도 같은 계정에 로그인할 수 있어요. {social} 로그인은 그대로 됩니다.', social=who)}</p>"
+                 f"<p>{mail_tr('요청한 적이 없으면 이 메일을 무시해 주세요 — 아무것도 바뀌지 않습니다.')}</p>",
+            text=mail_tr("비밀번호 만들기(1시간 유효): {url}", url=url),
         )
     except Exception as exc:
         logger.warning("[auth] 비밀번호 만들기 메일 예외: %s", exc)

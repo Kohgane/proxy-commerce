@@ -33,6 +33,8 @@ JS_BARE_ALLOWED = {
         "가격[^.]{0,12}(못|실패|없|오류|확인\\s*필요|안\\s*읽|0\\s*입니다|0원)|price[^.]{0,12}(fail|error|missing|invalid|is\\s*0)",
         "이미지[^.]{0,14}(못|실패|없|오류|깨졌|안\\s*올라)|image[^.]{0,14}(fail|error|invalid)",
     ),
+    # 패스키 스크립트(로그인 화면) — 「서버가 준 문장에 한글이 있나」를 보는 정규식 한 줄. 사람 화면에 나오는 글자가 아니다.
+    "seller_console/static/passkey.js": ("[가-힣]",),
 }
 #: 껍데기 인라인 스크립트에 남겨도 되는 한글 글자(개발자 콘솔 로그 — 사람 화면에 안 나온다).
 INLINE_BARE_ALLOWED = {"[SW] 등록 성공", "[SW] 등록 실패"}
@@ -166,7 +168,9 @@ def _seed_plan(app, monkeypatch, endpoint) -> dict:
             "tests/_i18n_seeds.py 에 씨앗을 적거나, 데이터로 그려지는 자리가 정말 없으면 등록부에 no_data=True.")
         return {"sentinels": []}
     plan = dict(seed(app, monkeypatch) or {})
-    assert plan.get("sentinels"), f"{endpoint}: 씨앗이 심은 사용자 데이터(sentinels)를 돌려줘야 한다"
+    plan.setdefault("sentinels", [])
+    # 데이터로 그려지는 자리가 없는 화면(no_data — 로그인)은 씨앗이 JSON 호출만 정한다. 그 밖의 화면은 센티널이 꼭 있어야 한다.
+    assert plan["sentinels"] or entry.get("no_data"), f"{endpoint}: 씨앗이 심은 사용자 데이터(sentinels)를 돌려줘야 한다"
     return plan
 
 
@@ -277,12 +281,13 @@ def test_every_seller_html_screen_is_registered_and_honest(app):
     assert not dishonest, "영어 모드인데 「아직 한국어」라고 말하지 않는 화면:\n  " + "\n  ".join(dishonest)
 
 
-@pytest.mark.parametrize("path", ["/seller/m", "/seller/m?tab=more", "/seller/m?tab=items", "/seller/me/delete",
-                                  "/seller/start", "/seller/bookmarklet/testpage"])
+@pytest.mark.parametrize("path", ["/seller/m?tab=orders", "/seller/me/delete", "/seller/bookmarklet/testpage"])
 def test_own_korean_document_gets_nothing_from_the_catalogs(app, monkeypatch, path):
-    """제 한국어 문서를 그리는 화면(폰 홈·계정 삭제 등)은 영어 모드에서도 사전의 글자를 한 자도 안 받는다.
+    """제 한국어 문서를 그리는 화면(계정 삭제 · 북마클릿 시험 화면 · 폰 홈의 주문 칸)은 영어 모드에서도 사전의 글자를 한 자도 안 받는다.
 
-    탭·버튼 이름만 영어로 바뀌면 안내 없는 반쪽 화면이 된다. 사전을 통째로 비우고 그린 것과 바이트가 같아야 한다."""
+    탭·버튼 이름만 영어로 바뀌면 안내 없는 반쪽 화면이 된다. 사전을 통째로 비우고 그린 것과 바이트가 같아야 한다.
+    폰 홈(/seller/m)과 처음 안내(/seller/start)는 2단계에서 영어로 등록돼 여기서 빠졌다 — 폰 홈의 주문 칸만 아직 한국어다
+    (등록부 `ko_query`)."""
     with_catalogs = _client(app, "en").get(path)
     assert with_catalogs.status_code == 200
     monkeypatch.setattr(i18n, "lookup", lambda *a, **k: None)
@@ -313,8 +318,11 @@ def test_korean_mode_has_no_english_mode_marks(app):
 
 
 def test_english_shell_on_korean_screen(app):
-    """영어 모드의 한국어 화면 — 껍데기는 영어, 본문은 한국어라고 표시, 한국어로 남은 메뉴 줄에는 KO 표."""
-    html = _client(app, "en").get("/seller/dashboard").get_data(as_text=True)
+    """영어 모드의 한국어 화면 — 껍데기는 영어, 본문은 한국어라고 표시, 한국어로 남은 메뉴 줄에는 KO 표.
+
+    보기 화면 = 주문 관리(아직 안 옮긴 화면). 첫 화면(대시보드)은 2단계에서 영어로 등록돼 보기에서 뺐다."""
+    assert i18n_screens.status("seller_console.orders") == "ko"
+    html = _client(app, "en").get("/seller/orders").get_data(as_text=True)
     w = G.walk(html)
     assert w.html_lang == "en" and w.main_lang == "ko"
     assert i18n_screens.NOTICES[""] in html
@@ -424,6 +432,24 @@ def test_html_walker_rules():
     assert G.hangul_in_css('/* "가" */ .a::before{content:"\\ac00"} .b{font-family:"Noto Sans KR"}') == ["가"]
     ok = G.walk(html, [SENTINEL], data_ok=("data-confirm", "hidden:h"))
     assert sorted(t for _w, t in ok.found) == ["가", "사", "자", "파"]
+
+
+def test_data_mark_is_not_an_island_and_cannot_hide_our_own_sentences():
+    """사용자 데이터 자리(`lang="ko" data-i18n-data`)는 섬 예산을 쓰지 않는다 — 그 대신 안의 글자는 그대로 잰다."""
+    html = ('<main><span lang="ko" data-i18n-data>' + SENTINEL + ' 1</span><a lang="ko" data-i18n-data href="/x">' + SENTINEL + ' 2</a>'
+            '<span lang="ko" data-i18n-data>우리 문장</span><span lang="ko">원문</span></main>')
+    w = G.walk(html, [SENTINEL])
+    assert w.data_marks == 3 and w.islands == 1 and [t for _w, t in w.found] == ["우리 문장"]
+
+
+def test_ab_render_skips_only_the_english_dictionary(app):
+    """한국어 견주기에서 빼는 주소는 브라우저 영어 사전 하나다 — 그리고 한국어 화면은 그 파일을 부르지 않는다(뺄 근거)."""
+    from scripts import i18n_ab_render
+    assert i18n_ab_render._EN_ONLY == frozenset({"/seller/i18n/en.js"})
+    for path in ("/seller/dashboard", "/seller/markets", "/seller/m", "/seller/start", "/auth/login", "/no-such-page-ab"):
+        c = app.test_client()
+        c.set_cookie("kgp_lang", "ko")
+        assert "/seller/i18n/en.js" not in c.get(path).get_data(as_text=True), path
 
 
 def test_unclosed_island_does_not_swallow_siblings():
@@ -633,12 +659,15 @@ def test_registered_apis_are_called_as_seeded(app, monkeypatch, fixture_screen):
 
 
 def test_guard_fails_a_real_korean_screen_if_registered_early(app, monkeypatch):
-    """아직 안 옮긴 진짜 화면을 등록만 먼저 하면 가드가 막는다(등록 = 약속이 아니라 검사 대상)."""
-    ep = "seller_console.dashboard"
+    """아직 안 옮긴 진짜 화면을 등록만 먼저 하면 가드가 막는다(등록 = 약속이 아니라 검사 대상).
+
+    보기 화면 = 주문 관리. 예전 보기였던 첫 화면(대시보드)은 2단계에서 실제로 옮겨 등록했다 — 주문 관리를 옮기는 PR이
+    이 보기를 다음 한국어 화면으로 옮긴다."""
+    ep = "seller_console.orders"
     assert i18n_screens.status(ep) == "ko"
     entry = dict(i18n_screens.SCREENS[ep], status="en")
     monkeypatch.setitem(i18n_screens.SCREENS, ep, entry)
-    html = _client(app, "en").get("/seller/dashboard").get_data(as_text=True)
+    html = _client(app, "en").get("/seller/orders").get_data(as_text=True)
     assert len(check_english_screen(html, entry)) >= 5
 
 
@@ -675,11 +704,13 @@ def test_helper_edge_cases(app, fixture_screen):
 
 
 def test_helpers_reach_templates_outside_the_console(app):
-    """도우미는 앱의 Jinja 환경 전역이다 — 로그인·오류 템플릿에서도 불리고, 콘솔 밖에서는 한국어 그대로."""
+    """도우미는 앱의 Jinja 환경 전역이다 — 콘솔 밖 템플릿에서도 불리고, 등록하지 않은 바깥 화면(요금 안내)에서는 한국어 그대로.
+
+    로그인·가입·재설정·오류 화면은 3단계에서 등록부에 올라 영어다(`tests/test_i18n_auth_errors.py`가 잰다)."""
     for name in ("tx", "txn", "sx", "won", "EN", "screen_en", "i18n_notice"):
         assert name in app.jinja_env.globals, name
     assert "_" not in app.jinja_env.globals and "L" not in app.jinja_env.globals
     from flask import render_template_string
-    with app.test_request_context("/auth/login", headers={"Cookie": "kgp_lang=en"}):
+    with app.test_request_context("/pricing", headers={"Cookie": "kgp_lang=en"}):
         out = render_template_string("{{ tx('로그아웃') }}|{{ sx('로그아웃') }}|{{ won(1000) }}|{% if EN %}E{% endif %}{% if screen_en %}S{% endif %}")
     assert out == "로그아웃|로그아웃|1,000원|"

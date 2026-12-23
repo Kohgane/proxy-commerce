@@ -24,6 +24,9 @@ API_FIELDS = ("message", "msg", "error", "errors", "reason", "notice", "detail",
 #: 문장이 아니라 **등록된 이름**이 들어가는 자리(공통 푸터의 상호·대표자) — 한글이어도 번역 누락이 아니다. 섬으로 세지도 않는다.
 DATA_REGIONS = ("site-footer",)
 SHELL_MARK = "data-i18n-shell"
+#: 사용자 데이터(상품 제목)를 담은 `lang="ko"` 자리(`i18n.ko_data`) — 섬으로 세지 않는다. 그 대신 안의 글자는 **그대로 잰다**:
+#: 심어 둔 데이터(센티널)가 아닌 한글이 있으면 번역 누락으로 걸린다(이 표식으로 우리 문장을 숨길 수 없다).
+DATA_MARK = "data-i18n-data"
 _VOID = {"area", "base", "br", "col", "embed", "hr", "img", "input", "link", "meta", "param", "source", "track", "wbr"}
 #: 닫는 태그를 안 적어도 되는 요소 — 여는 태그를 만나면 앞의 어떤 요소가 닫히는가, 어디까지만 거슬러 올라가는가.
 _IMPLIED_END = {
@@ -57,6 +60,7 @@ class _Walker(HTMLParser):
         self.stack: list[tuple[str, bool]] = []            # (태그, 한국어 섬 안인가)
         self.found: list[tuple[str, str]] = []
         self.islands = 0                                    # 화면 몫의 `lang="ko"` 섬(본문 안팎 어디든)
+        self.data_marks = 0                                 # 사용자 데이터 자리(`data-i18n-data`) — 섬이 아니다
         self.shell_islands = 0                              # 껍데기 표식(`data-i18n-shell`)이 붙은 섬
         self.main_lang = None
         self.html_lang = None
@@ -106,6 +110,9 @@ class _Walker(HTMLParser):
         if tag == "main":
             self.main_lang = a.get("lang") or ""
         is_ko = (a.get("lang") or "").lower().startswith("ko")
+        if is_ko and DATA_MARK in a and tag not in ("html", "main"):
+            self.data_marks += 1
+            is_ko = False
         if a.get("data-role") in DATA_REGIONS:               # 사업자 표기 — 번역할 문장이 아니라 등록된 이름이다
             in_ko = True
         elif is_ko and not in_ko and tag not in ("html", "main"):

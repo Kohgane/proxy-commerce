@@ -1,22 +1,22 @@
 <!DOCTYPE html>
-<html lang="ko">
+<html lang="{{ 'en' if screen_en else 'ko' }}">
 <head>
   {% include "auth/_auth_head.html" %}
-  <title>이메일 로그인 — 고가브릿지</title>
+  <title>{{ tx('이메일 로그인 — 고가브릿지') }}</title>
 </head>
 {% import "auth/_auth_macros.html" as am %}
 <body class="auth-page has-cover">
-{{ am.cover('링크 하나로', '건너세요.') }}
+{{ am.cover(tx('링크 하나로'), tx('건너세요.', _ctx='magic link cover')) }}
 <div class="auth-card">
   <div class="card auth-panel border-0">
     <div class="card-body p-4">
-      {{ am.brand('이메일 로그인') }}
-      <p class="text-muted small text-center mb-4" style="margin-top:-1rem;">비밀번호 없이 메일로 받은 링크로 로그인합니다.</p>
+      {{ am.brand(tx('이메일 로그인')) }}
+      <p class="text-muted small text-center mb-4" style="margin-top:-1rem;">{{ tx('비밀번호 없이 메일로 받은 링크로 로그인합니다.') }}</p>
 
       {% with messages = get_flashed_messages(with_categories=true) %}
         {% for cat, msg in messages %}
           {% if cat not in ('auth_email', 'auth_oauth') %}
-          <div class="alert alert-{{ 'danger' if cat in ('danger', 'auth_magic_link_err') else ('success' if cat in ('success', 'auth_magic_link_ok') else cat) }} py-2 small">{{ msg }}</div>
+          <div class="alert alert-{{ 'danger' if cat in ('danger', 'auth_magic_link_err') else ('success' if cat in ('success', 'auth_magic_link_ok') else cat) }} py-2 small">{{ trmsg(msg) }}</div>
           {% endif %}
         {% endfor %}
       {% endwith %}
@@ -24,26 +24,26 @@
       <form method="post" action="/auth/magic-link">
         <input type="hidden" name="next" value="{{ next_url }}">
         <div class="mb-3">
-          <label class="form-label small" for="magic-email">이메일</label>
+          <label class="form-label small" for="magic-email">{{ tx('이메일') }}</label>
           <input id="magic-email" type="email" name="email" class="form-control" placeholder="you@example.com" required autocomplete="email">
         </div>
-        <button type="submit" class="btn btn-primary w-100">로그인 링크 보내기</button>
+        <button type="submit" class="btn btn-primary w-100">{{ tx('로그인 링크 보내기') }}</button>
       </form>
 
       <div class="auth-note mt-3 mb-0 small">
-        <div class="fw-semibold mb-1">보안 메모</div>
+        <div class="fw-semibold mb-1">{{ tx('보안 메모') }}</div>
         <ul class="mb-0 ps-3">
-          <li>링크는 15분 동안만 유효합니다.</li>
-          <li>한 번 사용하면 다시 사용할 수 없습니다.</li>
-          <li>본인이 요청하지 않았다면 메일을 무시하세요.</li>
+          <li>{{ tx('링크는 15분 동안만 유효합니다.') }}</li>
+          <li>{{ tx('한 번 사용하면 다시 사용할 수 없습니다.') }}</li>
+          <li>{{ tx('본인이 요청하지 않았다면 메일을 무시하세요.') }}</li>
         </ul>
       </div>
     </div>
   </div>
   <p class="auth-foot text-center small mt-3 mb-0">
-    <a href="/auth/login" class="text-decoration-none">← 로그인으로 돌아가기</a>
-    <a href="/privacy" class="text-decoration-none">개인정보처리방침</a>
-    <a href="/terms" class="text-decoration-none">이용약관</a>
+    <a href="/auth/login" class="text-decoration-none">{{ tx('← 로그인으로 돌아가기') }}</a>
+    <a href="/privacy" class="text-decoration-none">{{ tx('개인정보처리방침') }}</a>
+    <a href="/terms" class="text-decoration-none">{{ tx('이용약관') }}</a>
   </p>
 </div>
 </body>

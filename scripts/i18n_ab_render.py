@@ -9,6 +9,10 @@
     python scripts/i18n_ab_render.py --base <커밋> --lang ko /seller/orders
 
 같은 트리에서 두 번 그려도 달라지는 화면(시각·난수)은 「흔들림」으로, 압축 파일(zip·xlsx)은 「건너뜀」으로 따로 적고 견주지 않는다.
+브라우저 영어 사전(`/seller/i18n/en.js`)은 「영어 사전」으로 따로 적고 견주지 않는다 — 한국어 화면은 이 파일을 부르지 않고
+(부르는 줄이 한국어 화면에 생기면 그 화면이 「다름」으로 잡힌다), 화면을 영어로 옮길 때마다 문장이 늘어나는 것이 이 파일의 일이다.
+Git Bash에서는 주소 인자가 윈도우 경로로 바뀐다(`/seller/m` → `C:/Program Files/Git/seller/m`) — 그러면 양쪽이 같은 404라
+「같음」으로 나온다. `MSYS_NO_PATHCONV=1`을 붙여 돌린다(이 스크립트는 `/`로 시작하지 않는 주소를 받으면 멈춘다).
 견주는 것은 응답 본문 전체(스크립트 포함)와 상태 코드다.
 끝 코드: 0 = 전부 같음 · 1 = 다른 화면 있음 · 2 = 실행 실패.
 """
@@ -76,6 +80,9 @@ def _git(*args: str) -> bytes:
     return subprocess.check_output(["git", "-C", ROOT, *args])
 
 
+#: 한국어 화면이 아닌 주소 — 영어 모드의 화면만 부르는 브라우저 영어 사전. 한국어 바이트 견주기의 대상이 아니다.
+_EN_ONLY = frozenset({"/seller/i18n/en.js"})
+
 #: 화면에 찍히는 시각(2026-12-23 19:17:38 / 2026-12-23T10:17:39) — 두 트리를 같은 순간에 그릴 수 없어 따로 센다.
 _CLOCK = re.compile(rb"\d{4}-\d\d-\d\d[ T]\d\d:\d\d:\d\d")
 
@@ -102,6 +109,16 @@ def main() -> int:
         return 0
     if not args.routes and not args.all:
         ap.error("주소를 주거나 --all 을 쓰세요")
+    for stream in (sys.stdout, sys.stderr):        # 윈도우 콘솔(cp949)에서도 차이 줄을 찍다 죽지 않게
+        try:
+            stream.reconfigure(encoding="utf-8", errors="replace")
+        except Exception:
+            pass
+    mangled = [r for r in args.routes if not r.startswith("/")]
+    if mangled:
+        print(f"주소가 아니다: {mangled[0]!r} — Git Bash가 `/…` 인자를 윈도우 경로로 바꿨다. `MSYS_NO_PATHCONV=1`을 붙여 다시 돌린다.",
+              file=sys.stderr)
+        return 2
 
     base = args.base or _git("merge-base", "HEAD", "origin/main").decode().strip()
     with tempfile.TemporaryDirectory(prefix="i18n_ab_") as tmp:
@@ -131,10 +148,14 @@ def main() -> int:
             if args.all and name == "head":
                 routes = list(outs["head"][1])          # 기준 트리도 같은 주소 목록으로
 
-        same = diff = shaky = added = binary = clock = 0
+        same = diff = shaky = added = binary = clock = endict = 0
         for path, h in outs["head"][1].items():
             b = outs["base"][1].get(path)
             if b is None:
+                continue
+            if path.partition("?")[0] in _EN_ONLY:
+                endict += 1
+                print(f"영어 사전 {path}  (영어 화면만 부르는 파일 — 한국어 견주기에서 뺀다 · bytes {b['bytes']}→{h['bytes']})")
                 continue
             if not (h["stable"] and b["stable"]):
                 shaky += 1
@@ -162,7 +183,8 @@ def main() -> int:
             diff += 1
             print(f"다름    {path}  status {b['status']}→{h['status']}  bytes {b['bytes']}→{h['bytes']}\n    {_first_diff(bb, hb)}")
         print(f"\n기준 {base[:9]} ↔ 작업 트리 · 언어 {args.lang or '(쿠키 없음)'}{' · 관리자' if args.admin else ''} · "
-              f"같음 {same} · 시각만 다름 {clock} · 다름 {diff} · 흔들림 {shaky} · 새 주소 {added} · 건너뜀 {binary} · 전체 {len(outs['head'][1])}")
+              f"같음 {same} · 시각만 다름 {clock} · 다름 {diff} · 흔들림 {shaky} · 새 주소 {added} · 건너뜀 {binary} · "
+              f"영어 사전 {endict} · 전체 {len(outs['head'][1])}")
         return 1 if diff else 0
 
 

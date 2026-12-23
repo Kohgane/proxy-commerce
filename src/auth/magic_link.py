@@ -19,6 +19,13 @@ logger = logging.getLogger(__name__)
 
 magic_link_bp = Blueprint("magic_link", __name__, template_folder="templates")
 
+
+@magic_link_bp.record_once
+def _install_i18n_globals(state):
+    """메일 링크 화면 템플릿이 쓰는 문장 도우미를 앱의 Jinja 환경에 싣는다(이 묶음만 올린 앱에서도 그려지게). 문장만 다룬다."""
+    from src.seller_console.i18n import install_jinja
+    install_jinja(state.app.jinja_env)
+
 _LOCK = threading.Lock()
 TOKEN_TTL_MINUTES = 15
 
@@ -138,19 +145,20 @@ def magic_link_send():
 
     try:
         from src.messaging.resend_adapter import send_email
+        from src.seller_console.i18n import mail_tr      # 영어 화면에서 부른 메일은 영어로(한국어 모드는 글자 그대로)
 
         sent_ok = send_email(
             to=email,
-            subject="[고가브릿지] 로그인 링크",
+            subject=mail_tr("[고가브릿지] 로그인 링크"),
             html=(
-                "<h2>로그인 링크</h2>"
-                "<p>아래 버튼을 클릭하면 로그인됩니다 (15분 유효, 1회용).</p>"
+                f"<h2>{mail_tr('로그인 링크')}</h2>"
+                f"<p>{mail_tr('아래 버튼을 클릭하면 로그인됩니다 (15분 유효, 1회용).')}</p>"
                 f"<p><a href=\"{link}\" style=\"background:#5850c8;color:#fff;padding:12px 24px;"
-                "border-radius:8px;text-decoration:none\">로그인하기</a></p>"
-                f"<p>또는 링크 복사: {link}</p>"
-                "<hr><p>본인이 요청하지 않았다면 이 메일을 무시하세요.</p>"
+                f"border-radius:8px;text-decoration:none\">{mail_tr('로그인하기')}</a></p>"
+                f"<p>{mail_tr('또는 링크 복사: {link}', link=link)}</p>"
+                f"<hr><p>{mail_tr('본인이 요청하지 않았다면 이 메일을 무시하세요.')}</p>"
             ),
-            text=f"로그인 링크 (15분 유효): {link}",
+            text=mail_tr("로그인 링크 (15분 유효): {link}", link=link),
         )
     except Exception:
         # Provider exceptions may contain the message body and bearer URL.

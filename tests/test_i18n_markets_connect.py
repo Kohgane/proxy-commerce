@@ -89,7 +89,7 @@ def test_json_calls_follow_the_calling_screen(app, monkeypatch):
         headers = {"Referer": referer} if referer else {}
         return _client(app, lang, admin=True).post(url, json=body, headers=headers).get_json()["error"]
     assert ask("en", "/seller/markets/connect") == en and ask("en", "http://localhost/seller/markets/connect/coupang") == en
-    assert ask("en", "") == ko and ask("en", "/seller/dashboard") == ko and ask("en", "https://evil.example/seller/markets/connect") == ko
+    assert ask("en", "") == ko and ask("en", "/seller/orders") == ko and ask("en", "https://evil.example/seller/markets/connect") == ko
     assert ask("ko", "/seller/markets/connect") == ko and ask("", "/seller/markets/connect") == ko
     monkeypatch.setitem(i18n_screens.SCREENS, ALL, dict(i18n_screens.SCREENS[ALL], status="ko"))
     assert ask("en", "/seller/markets/connect") == ko
@@ -113,7 +113,7 @@ def test_ko_lang_marks_only_korean_values_on_english_screens(app):
     with app.test_request_context("/seller/markets/connect", headers={"Cookie": "kgp_lang=en"}):
         assert str(i18n.ko_lang("서울시 강남구")) == ' lang="ko"'
         assert i18n.ko_lang("123 Teheran-ro") == "" and i18n.ko_lang("") == "" and i18n.ko_lang(None) == "" and i18n.ko_lang(5000) == ""
-    for cookie, path in (("ko", "/seller/markets/connect"), ("en", "/seller/dashboard")):   # 한국어 모드 · 미등록 화면 = 아무것도 안 붙인다
+    for cookie, path in (("ko", "/seller/markets/connect"), ("en", "/seller/orders")):   # 한국어 모드 · 미등록 화면 = 아무것도 안 붙인다
         with app.test_request_context(path, headers={"Cookie": f"kgp_lang={cookie}"}):
             assert i18n.ko_lang("서울시 강남구") == ""
 
@@ -197,7 +197,7 @@ def test_untranslated_server_text_is_marked_and_counted(app, monkeypatch):
         assert i18n.message_misses() == {
             ("seller_console.markets_connect", '쿠팡 거부 — stage=GET /x body={"message":"요청하신 업체를 찾을 수 없습니다"}'): 1,
             ("seller_console.markets_connect", "처음 보는 문장입니다"): 1}
-    for cookie, path in (("kgp_lang=ko", "/seller/markets/connect"), ("kgp_lang=en", "/seller/dashboard")):
+    for cookie, path in (("kgp_lang=ko", "/seller/markets/connect"), ("kgp_lang=en", "/seller/orders")):
         with app.test_request_context(path, headers={"Cookie": cookie}):
             assert i18n.trmsg("쿠팡 거부 — x") == "쿠팡 거부 — x" and i18n.trmsg("처음 보는 문장입니다") == "처음 보는 문장입니다"
     assert i18n.trmsg("쿠팡 거부 — x") == "쿠팡 거부 — x"                       # 요청 밖
@@ -205,5 +205,11 @@ def test_untranslated_server_text_is_marked_and_counted(app, monkeypatch):
     assert "var MARK = 'KO \\u00b7 ';" in head and i18n.KO_MARK == "KO \u00b7 " and "kgp-msg-ko" in head
     assert ".kgp-msg-ko {" in (SRC / "static/app.css").read_text(encoding="utf-8")
     cat = i18n.catalog("markets_connect_server")
-    assert all(frame in cat for frame in i18n.MESSAGE_FRAMES)
+    # 틀의 영어는 이 사전에 있다 — 이번 달 수집 한도 세 줄만 그 문장을 보여 주는 폰 홈의 사전에 있다(다른 곳에 흩지 않는다)
+    elsewhere = [frame for frame in i18n.MESSAGE_FRAMES if frame not in cat]
+    # 3단계: 로그인 화면의 틀(소셜 이름 · 저장소 사유가 낀 문장)은 로그인 사전(`auth`)에 있다.
+    auth = i18n.catalog("auth")
+    quota = [frame for frame in elsewhere if frame not in auth]
+    assert len(quota) == 3 and all(frame.startswith("이번 달 ") and frame in i18n.catalog("mobile_home") for frame in quota)
+    assert len(elsewhere) - len(quota) == 11          # 10 + 메일 링크로 들어온 뒤의 환영 한 줄
 

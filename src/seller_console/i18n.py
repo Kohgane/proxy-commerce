@@ -164,7 +164,14 @@ SHELL_CATALOG = "_shell"
 #: 오너·운영자만 보는 껍데기 문장(관리자 도구 이름). 서버에서만 읽는다 — 로그인 없이 받는 브라우저 사전에는 싣지 않는다.
 OWNER_SHELL_CATALOG = "_shell_owner"
 #: 서버에서만 읽는 사전 — 오너 도구 이름, 그리고 서버가 그리는 칸 이름·도움말·오류 문장(브라우저 `kt`가 쓸 일이 없다).
-SERVER_ONLY_CATALOGS = frozenset({OWNER_SHELL_CATALOG, "markets_connect_server"})
+#: 첫 화면(`dashboard` · 관리자 카드 `dashboard_owner`)은 `kt`를 쓰지 않는다 — 스크립트의 문장도 서버가 `tx`로 그려 넣는다.
+#: 폰 홈(`mobile_home`) · 처음 안내(`start`)도 같다 — 제 문서 안 스크립트의 문장까지 서버가 `tx`로 그려 넣는다.
+#: 오류 화면(`errors`)에는 스크립트 문장이 없다. 로그인(`auth`)은 패스키 스크립트가 `kt`로 쓰므로 여기 넣지 않는다.
+#: 메일 문장(`auth_mail`)은 화면에 나가지 않는다 — `mail_tr`만 읽는다.
+SERVER_ONLY_CATALOGS = frozenset({OWNER_SHELL_CATALOG, "markets_connect_server", "dashboard", "dashboard_owner",
+                                  "mobile_home", "start", "errors", "auth_mail"})
+#: 메일 문장을 찾는 사전(앞이 먼저) — 메일 전용 문장, 로그인 화면과 같이 쓰는 말(소셜 이름 · 「비밀번호 만들기」), 마켓 이름.
+MAIL_CATALOGS = ("auth_mail", "auth", "market_names")
 #: 사전이 아닌 파일 — 용어집(사람이 보는 표)과 손으로 가른 영어 블록의 잠금표(`tests/test_i18n_catalog_lint.py`).
 NOT_CATALOGS = frozenset({"glossary", "blocks.lock"})
 CTX_SEP = "##"
@@ -256,30 +263,58 @@ def lang_is_en() -> bool:
     return bool(req is not None and request_lang(req) == "en")
 
 
+def use_page(name: str) -> None:
+    """이 응답은 주소가 없는 화면(오류 화면)을 그린다 — 오류 처리기가 HTML을 그리기 직전에 부른다(`i18n_screens.PAGES`)."""
+    # 요청에 적는다(`g` 아님) — `g`는 앱 문맥에 묶여, 문맥이 겹쳐 남은 자리에서는 다음 요청까지 따라와 엉뚱한 화면을 오류 화면으로 본다.
+    try:
+        from flask import request
+        request.environ["kgp.i18n_page"] = name
+    except Exception:
+        pass
+
+
+def _page():
+    try:
+        from flask import request
+        return request.environ.get("kgp.i18n_page")
+    except Exception:
+        return None
+
+
 def shell_is_en() -> bool:
-    """영어 껍데기를 그리는가 — 영어 모드의 콘솔 주소(/seller…)에서만. 콘솔 밖(오류·공개 화면)은 제 규칙대로 둔다."""
+    """영어 껍데기를 그리는가 — 영어 모드의 콘솔 주소(/seller…), 그리고 콘솔 밖이라도 **영어로 등록한** 화면
+    (로그인 · 가입 · 비밀번호 · 오류 — 등록부 `outside`). 그 밖의 공개 화면은 제 규칙대로 둔다."""
     req = _req()
     if req is None or request_lang(req) != "en":
         return False
+    from . import i18n_screens
+    if i18n_screens.outside(screen_endpoint()):
+        return True
     path = req.path or ""
     if not (path == "/seller" or path.startswith("/seller/")):
         return False
-    from . import i18n_screens
-    return i18n_screens.shell(req.endpoint) != "ko"      # 제 한국어 문서를 통째로 그리는 화면은 껍데기도 한국어 그대로
+    # 제 한국어 문서를 통째로 그리는 화면(주소 값으로 고르는 한국어 칸 포함)은 껍데기도 한국어 그대로
+    return i18n_screens.shell(req.endpoint, req.args) != "ko"
 
 
 def screen_endpoint():
     """본문 언어를 정하는 화면의 엔드포인트 — 화면 요청이면 그 화면, 화면이 부른 JSON 호출이면 **부른 화면**.
 
     JSON 주소(토스트·오류 문장을 돌려주는 곳)는 제 등록이 없다. 그 주소가 부른 화면(`Referer`)의 등록부 `apis`에
-    적혀 있을 때만 그 화면을 따른다. 같은 주소를 한국어 화면이 부르면 한국어 그대로다 — 한국어 화면에 영어 토스트가 뜨지 않는다.
+    적혀 있을 때만 그 화면을 따른다(주소 그대로, 또는 번호가 끼는 주소의 경로 틀). 같은 주소를 한국어 화면이 부르면 한국어 그대로다 — 한국어 화면에 영어 토스트가 뜨지 않는다.
     다른 사이트에서 온 호출·`Referer`가 없는 호출도 한국어 그대로."""
     req = _req()
     if req is None:
         return None
     from . import i18n_screens
-    ep = req.endpoint
-    if ep in i18n_screens.SCREENS:
+    page = _page()
+    if page:                                                 # 오류 화면 — 주소가 아니라 처리기가 고른다
+        return page
+    ep = i18n_screens.SAME_SCREEN.get(req.endpoint, req.endpoint)   # 폼 제출 · 메일 링크는 다시 그리는 그 화면을 따른다
+    own = ep in i18n_screens.SCREENS
+    # 제 등록이 있는 화면은 제 등록을 따른다. 하나만 다르다 — 같은 주소가 `?fmt=json`처럼 **값을 달고 JSON으로도** 불릴 때
+    # (등록부 `apis`에 「주소?이름=값」으로 적힌 주소)는 부른 화면을 따른다. 그 값 없이 연 화면은 언제나 제 등록이다.
+    if own and (req.path or "") not in i18n_screens.QUERY_APIS:
         return ep
     try:
         from urllib.parse import urlsplit
@@ -291,7 +326,24 @@ def screen_endpoint():
     except Exception:
         return ep
     host = i18n_screens.SCREENS.get(host_ep)
-    return host_ep if host and (req.path or "") in (host.get("apis") or ()) else ep
+    if not host:
+        return ep
+    if host.get("ko_query"):                                 # 부른 주소가 그 화면의 한국어 칸(`?tab=orders`)이면 한국어 그대로
+        from urllib.parse import parse_qsl
+        if i18n_screens.shell(host_ep, dict(parse_qsl(ref.query))) == "ko":
+            return ep
+    # 주소에 상품 번호가 끼는 호출(`/seller/collect/<item_id>/discard`)은 등록부에 **경로 틀**(Flask 규칙 글자 그대로)로 적는다.
+    rule = getattr(getattr(req, "url_rule", None), "rule", "") or ""
+    from urllib.parse import parse_qsl as _qsl
+    for api in host.get("apis") or ():
+        base, _, query = api.partition("?")
+        if base != (req.path or "") and not (rule and base == rule):
+            continue
+        if own and not query:                                # 제 등록이 있는 화면은 값이 적힌 줄로만 남의 언어를 따른다
+            continue
+        if all(req.args.get(k) == v for k, v in _qsl(query)):
+            return host_ep
+    return ep
 
 
 def screen_is_en() -> bool:
@@ -333,6 +385,17 @@ def tr(ko: str, /, _ctx: str | None = None, **vars) -> str:
     return _fill(text, vars) if vars else text
 
 
+def mail_tr(ko: str, /, **vars) -> str:
+    """메일로 나가는 문장(제목 · 본문) — 메일을 부른 요청이 영어 모드면 영어, 아니면 받은 글자 그대로.
+
+    메일은 화면이 아니라 화면 등록부를 묻지 않는다(메일을 보내는 주소는 화면을 그리지 않고 돌려보내기만 한다). 영어 화면에서
+    「메일로 링크를 보냈어요」라고 하고 한국어 메일을 보내지 않으려는 것이다. 사전에 없는 문장은 한국어 그대로 나간다."""
+    text = ko
+    if lang_is_en():
+        text = lookup(ko, MAIL_CATALOGS) or ko
+    return _fill(text, vars) if vars else text
+
+
 def trn(ko: str, n, /, _ctx: str | None = None, **vars) -> str:
     """개수가 들어가는 문장 — 영어는 one/other, 한국어는 원문 그대로. `{n}`은 자동으로 채운다."""
     text = ko
@@ -351,7 +414,8 @@ def _markup(text: str, vars: dict):
 #: 아래층(마켓 호출·저장소·올리기)이 **한국어로 만들어 올려 보내는** 문장의 틀 — 화면에 낼 때(`trmsg`) 옮긴다.
 #: 만든 자리는 한국어 그대로 둔다(로그·기록·다른 화면이 같은 값을 읽고, 요청 밖에서도 돈다). 틀의 열쇠는 사전의 열쇠와 같다 —
 #: `{이름}` 자리는 무엇이든 받고, 받은 조각도 다시 이 표를 거친다(「쿠팡 인증 실패 — … (서명 키 = …)」처럼 틀 안에 틀이 있다).
-#: 위에서부터 맞춰 보므로 **좁은 틀이 먼저**다. 영어 문장은 `locale/en/markets_connect_server.json`.
+#: 위에서부터 맞춰 보므로 **좁은 틀이 먼저**다. 영어 문장은 `locale/en/markets_connect_server.json`
+#: (이번 달 수집 한도 세 줄은 폰 홈이 보이는 문장이라 `locale/en/mobile_home.json`).
 MESSAGE_FRAMES = (
     "쿠팡 인증 실패 — {detail} (서명 키 = 무접두 COUPANG_ACCESS_KEY · COUPANG_SECRET_KEY)",
     "쿠팡 인증 실패 — {detail} (서명 키 = {a_env} …{a_tail} ({a_len}자) · {s_env} {s_len}자 — 같은 쌍인지 Wing 「API 키」와 대조)",
@@ -365,14 +429,33 @@ MESSAGE_FRAMES = (
     "저장한 값이 다시 읽히지 않습니다({count}칸: {names})",
     "저장 뒤 확인에 실패했습니다: {cls}",
     "저장소 상태를 확인하지 못했습니다: {cls}",
+    "이번 달 수집 한도({limit}개)를 다 썼어요 — 다음 달 1일에 다시 열려요",
+    "이번 달 {label} 한도(수집 {limit}개)를 다 썼어요 — Plus로 올리거나 다음 달 1일에 풀려요",
+    "이번 달 {label} 한도(수집 {limit}개)를 다 썼어요 — Pro로 올리거나 다음 달 1일에 풀려요",
     "Cloudinary 자격 미설정: {names}",
     "cloudinary 라이브러리 없음: {cls}",
+    # 로그인 · 가입 · 비밀번호 화면(`locale/en/auth.json`) — 인증 코드가 한국어로 만든 한 줄을 화면이 낼 때 옮긴다.
+    # 같은 값이 두 번 끼는 문장은 자리 이름을 둘로 적는다(`{social}` · `{social2}`).
+    "이 이메일은 {social}로 가입돼 있어요 — 위의 「{social2}로 로그인」을 눌러 주세요.",
+    "메일을 보내지 못했어요 — 메일 발송 설정이 꺼져 있거나 거절됐어요. 그동안은 위의 「{social}로 로그인」을 써 주세요.",
+    "{social}로 가입된 계정이에요 — 비밀번호를 만드는 링크를 메일로 보냈어요(1시간 유효). 만들고 나면 이메일로도 로그인할 수 있어요.",
+    "계정 저장소에 연결하지 못했어요 — {why}",
+    "계정을 저장하지 못했어요 — {why}",
+    "비밀번호를 저장하지 못했어요 — {why} · 메일의 링크를 다시 요청해 주세요.",
+    "{provider} 로그인이 설정되지 않았습니다.",
+    "로그인 취소 또는 오류: {error}",
+    "토큰 교환 실패: {error}",
+    "인증 메일을 보내지 못했어요(AUTH-MAIL-FAIL: {error}).",
+    "환영합니다, {email}님! ({role})",
 )
+#: 틀에 끼는 값이 **코드 이름**일 때 영어 문장에 넣는 표기(자리 이름 → 값 → 표기). 한국어 문장은 만든 그대로다.
+SLOT_NAMES = {"provider": {"google": "Google", "kakao": "Kakao", "naver": "Naver", "apple": "Apple"}}
 #: 옮기지 못한 한국어가 남은 문장 앞에 붙이는 표 — 영어 화면에서 「이 줄은 한국어 원문」임을 숨기지 않는다.
 #: 브라우저(`partials/_i18n_kt.html`)가 이 표를 보고 작은 KO 표와 `lang="ko"`로 감싼다.
 KO_MARK = "KO · "
 #: 세척기(`src/utils/redact.scrub_infra`)가 주소·값을 가리고 남기는 표 — 문장 어디에든 낀다. 사전(`_shell.json`)에서 옮긴다.
-SCRUB_MARKS = ("[주소]", "[아이피]", "[호스트]", "[포트]", "[값]")
+#: 「<주소 생략>」은 로그인 화면의 저장소 오류 한 줄(`auth.views._why`)이 접속 주소를 가리고 남기는 표(사전 `auth.json`).
+SCRUB_MARKS = ("[주소]", "[아이피]", "[호스트]", "[포트]", "[값]", "<주소 생략>")
 _frame_res: dict = {}
 _message_misses: dict = {}
 _MISS_KEEP = 200
@@ -405,7 +488,7 @@ def _msg_en(text: str, names, depth: int = 0) -> str:
         en = lookup(frame, names)
         if not en:
             continue
-        return _fill(en, {k: _msg_en(v, names, depth + 1) for k, v in m.groupdict().items()})
+        return _fill(en, {k: SLOT_NAMES.get(k, {}).get(v) or _msg_en(v, names, depth + 1) for k, v in m.groupdict().items()})
     return text
 
 
@@ -479,6 +562,18 @@ def ko_lang(value):
     return Markup(' lang="ko"')
 
 
+def ko_data(value):
+    """**사용자 데이터**(상품 제목)를 담는 태그에 붙이는 ` lang="ko" data-i18n-data` — 등록된 화면의 영어 모드에서, 값에 한글이 있을 때만.
+
+    영어 문서 안의 한국어 제목을 화면 낭독기가 한국어로 읽게 한다. `ko_lang`과 달리 번역 안 된 문장의 섬이 아니다 — 가드는
+    이 표식이 붙은 자리를 섬으로 세지 않고, 그 대신 **안의 글자를 그대로 잰다**(심어 둔 데이터가 아닌 한글이 있으면 걸린다).
+    그래서 우리가 쓴 문장을 이 표식으로 숨길 수 없다. 한국어 모드·미등록 화면·한글 없는 값은 빈 글자다(바이트가 안 바뀐다)."""
+    if not value or not isinstance(value, str) or not _HANGUL.search(value) or not screen_is_en():
+        return ""
+    from markupsafe import Markup
+    return Markup(' lang="ko" data-i18n-data')
+
+
 def tx(ko: str, /, _ctx: str | None = None, **vars):
     """템플릿 본문 문장. 한국어 모드·미등록 화면·사전에 없는 문장 = 받은 한국어 그대로."""
     text = ko
@@ -548,7 +643,7 @@ def notice_text() -> str:
     if not shell_is_en():
         return ""
     from . import i18n_screens
-    if i18n_screens.status(req.endpoint) == "en":
+    if i18n_screens.status(screen_endpoint()) == "en":
         return ""
     return i18n_screens.NOTICES.get(i18n_screens.kind(req.endpoint), i18n_screens.NOTICES[""])
 
@@ -590,7 +685,7 @@ def js_dictionary() -> dict:
 def install_jinja(env) -> None:
     """Jinja 환경 전역으로 싣는다 — 문맥 없이 불러온 매크로(`partials/m_shell.html` 등)에서도 닿는다."""
     env.globals.update(
-        tx=tx, txn=txn, sx=sx, won=won, trl=trl, ko_lang=ko_lang,
+        tx=tx, txn=txn, sx=sx, won=won, trl=trl, ko_lang=ko_lang, ko_data=ko_data, trmsg=trmsg,
         EN=_Flag(shell_is_en), screen_en=_Flag(screen_is_en),
         i18n_notice=notice_text,
     )

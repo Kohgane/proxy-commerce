@@ -1,0 +1,15 @@
+{
+ "이 주소는 바로 열 수 없어요": "This address cannot be opened directly",
+ "페이지를 찾을 수 없어요": "Page not found",
+ "고가브릿지 홈": "gogabridj home",
+ "찾으시는 페이지가 없어요": "We could not find that page",
+ "화면 안의 버튼을 눌러야 열리는 주소예요. 홈에서 다시 찾아보세요.": "This address only opens from a button inside a screen. Start again from home.",
+ "주소가 바뀌었거나 잘못 입력됐을 수 있어요. 홈에서 다시 찾아보세요.": "The address may have changed or been mistyped. Start again from home.",
+ "홈으로": "Go home",
+ "도움말 보기": "View help",
+ "콘솔로 돌아가기": "Back to the console",
+ "500 — 서버 오류": "500 — Server error",
+ "서버에서 오류가 발생했어요": "Something went wrong on the server",
+ "일시적인 문제일 수 있습니다. 잠시 후 다시 시도해 주세요.": "This may be temporary. Try again in a moment.",
+ "시스템 상태 확인": "Check system status"
+}

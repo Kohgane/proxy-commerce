@@ -148,6 +148,17 @@ def register_verify():
 # 인증(Authentication) — 패스키로 로그인
 # ---------------------------------------------------------------------------
 
+def _say(ko: str) -> str:
+    """로그인 화면이 보이는 사유 한 줄 — 영어로 등록한 화면(로그인)이 부른 호출에서만 영어, 그 밖엔 적힌 한국어 그대로.
+
+    문장만 옮긴다(어떤 사유를 언제 돌려주는지는 그대로). 사전 = `seller_console/locale/en/auth.json`."""
+    try:
+        from src.seller_console.i18n import tr
+        return tr(ko)
+    except Exception:
+        return ko
+
+
 @passkey_bp.post("/login/options")
 def login_options():
     try:
@@ -155,7 +166,7 @@ def login_options():
         from webauthn.helpers.structs import UserVerificationRequirement
     except Exception as exc:
         logger.warning("webauthn 로드 실패: %s", exc)
-        return jsonify({"ok": False, "error": "패스키 모듈을 사용할 수 없습니다."}), 503
+        return jsonify({"ok": False, "error": _say("패스키 모듈을 사용할 수 없습니다.")}), 503
     # usernameless(디스커버러블) — allow_credentials 비움. 기기가 자체 자격증명 선택.
     opts = generate_authentication_options(
         rp_id=_rp_id(),
@@ -170,20 +181,20 @@ def login_options():
 def login_verify():
     challenge_b64 = session.pop("_pk_auth_challenge", "")
     if not challenge_b64:
-        return jsonify({"ok": False, "error": "로그인 세션이 만료됐어요. 다시 시도해 주세요."}), 400
+        return jsonify({"ok": False, "error": _say("로그인 세션이 만료됐어요. 다시 시도해 주세요.")}), 400
     try:
         from webauthn import verify_authentication_response
         from . import passkey_store
     except Exception as exc:
         logger.warning("webauthn 로드 실패: %s", exc)
-        return jsonify({"ok": False, "error": "패스키 모듈을 사용할 수 없습니다."}), 503
+        return jsonify({"ok": False, "error": _say("패스키 모듈을 사용할 수 없습니다.")}), 503
 
     data = request.get_json(force=True, silent=True) or {}
     cred = data.get("credential") or {}
     cred_id = cred.get("id") or cred.get("rawId") or ""
     stored = passkey_store.get_by_credential_id(cred_id)
     if not stored:
-        return jsonify({"ok": False, "error": "등록되지 않은 패스키예요. 구글/이메일로 로그인해 주세요."}), 400
+        return jsonify({"ok": False, "error": _say("등록되지 않은 패스키예요. 구글/이메일로 로그인해 주세요.")}), 400
 
     try:
         verification = verify_authentication_response(
@@ -196,7 +207,7 @@ def login_verify():
         )
     except Exception as exc:
         logger.warning("패스키 인증 검증 실패: %s", exc)
-        return jsonify({"ok": False, "error": "패스키 검증에 실패했어요."}), 400
+        return jsonify({"ok": False, "error": _say("패스키 검증에 실패했어요.")}), 400
 
     passkey_store.update_sign_count(cred_id, int(verification.new_sign_count))
 

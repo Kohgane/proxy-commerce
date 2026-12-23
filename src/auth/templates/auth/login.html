@@ -1,46 +1,46 @@
 <!DOCTYPE html>
-<html lang="ko">
+<html lang="{{ 'en' if screen_en else 'ko' }}">
 <head>
   {% include "auth/_auth_head.html" %}
-  <title>로그인 — 고가브릿지</title>
+  <title>{{ tx('로그인 — 고가브릿지') }}</title>
 </head>
 {% import "auth/_auth_macros.html" as am %}
 {% set providers = [('kakao', kakao_status, '카카오'), ('google', google_status, 'Google'), ('naver', naver_status, '네이버'), ('apple', apple_status, 'Apple')] %}
 {% set any_social = kakao_status.is_configured or google_status.is_configured or naver_status.is_configured or apple_status.is_configured %}
 {% set next_qs = '?next=' ~ (next_url|urlencode) %}
 <body class="auth-page has-cover">
-{{ am.cover('이어서', '건너세요.') }}
+{{ am.cover(tx('이어서', _ctx='login cover'), tx('건너세요.', _ctx='login cover')) }}
 <div class="auth-card">
   <div class="card auth-panel border-0">
     <div class="card-body p-4">
-      {{ am.brand('셀러 콘솔 로그인') }}
+      {{ am.brand(tx('셀러 콘솔 로그인')) }}
 
       {% with messages = get_flashed_messages(with_categories=true) %}
         {% for cat, msg in messages %}
-          <div class="alert alert-{{ 'danger' if cat in ('danger', 'auth_email', 'auth_oauth') else ('warning' if cat in ('warning',) else ('success' if cat == 'success' else ('info' if cat == 'info' else cat))) }} py-2 small">{{ msg }}</div>
+          <div class="alert alert-{{ 'danger' if cat in ('danger', 'auth_email', 'auth_oauth') else ('warning' if cat in ('warning',) else ('success' if cat == 'success' else ('info' if cat == 'info' else cat))) }} py-2 small">{{ trmsg(msg) }}</div>
         {% endfor %}
       {% endwith %}
       {# AUTH-1(2026-09-30): POST 실패는 flash가 아니라 **이 응답 안에** 적는다 — 쿠키가 어긋나도 원인이 보인다. #}
       {% if auth_error %}
       <div class="alert alert-danger py-2 small" role="alert" data-role="auth-error" data-code="{{ auth_error_code }}">
-        {{ auth_error }} <span class="d-block opacity-75 mt-1">코드 {{ auth_error_code }}</span>
+        {{ trmsg(auth_error) }} <span class="d-block opacity-75 mt-1">{{ tx('코드 {code}', code=auth_error_code) }}</span>
       </div>
       {% endif %}
       {% if auth_can_make_password %}
       {# 감독 12-09 아침 5b: 소셜로 가입한 이메일 — 비밀번호를 만들어 이메일로도 로그인(같은 계정). 메일 링크로 만든다. #}
       <form method="post" action="/auth/forgot" class="mb-3" data-role="auth-make-password">
         <input type="hidden" name="email" value="{{ auth_email_value }}">
-        <button type="submit" class="btn btn-outline-secondary w-100">비밀번호를 만들어 이메일로도 로그인</button>
-        <span class="d-block small text-muted mt-1">이 이메일로 링크를 보내 드려요 — 같은 계정에 비밀번호만 붙습니다.</span>
+        <button type="submit" class="btn btn-outline-secondary w-100">{{ tx('비밀번호를 만들어 이메일로도 로그인') }}</button>
+        <span class="d-block small text-muted mt-1">{{ tx('이 이메일로 링크를 보내 드려요 — 같은 계정에 비밀번호만 붙습니다.') }}</span>
       </form>
       {% endif %}
       {% if auth_notice %}
-      <div class="alert alert-success py-2 small" role="status" data-role="auth-notice">{{ auth_notice }}</div>
+      <div class="alert alert-success py-2 small" role="status" data-role="auth-notice">{{ trmsg(auth_notice) }}</div>
       {% endif %}
       {% if auth_resend %}
       <form method="post" action="/auth/verify-email/resend" class="mb-3" data-role="auth-resend">
         <input type="hidden" name="email" value="{{ auth_email_value }}">
-        <button type="submit" class="btn btn-outline-secondary btn-sm w-100">인증 메일 다시 보내기</button>
+        <button type="submit" class="btn btn-outline-secondary btn-sm w-100">{{ tx('인증 메일 다시 보내기') }}</button>
       </form>
       {% endif %}
 
@@ -48,13 +48,13 @@
       <div class="form-check check-row gap-2 mb-3">
         <input class="form-check-input mt-0" type="checkbox" id="rememberMe">
         <label class="form-check-label small" for="rememberMe">
-          자동 로그인 <span class="text-muted">(이 기기에서 로그인 유지 — 공용 PC면 끄세요)</span>
+          {{ tx('자동 로그인') }} <span class="text-muted">{{ tx('(이 기기에서 로그인 유지 — 공용 PC면 끄세요)') }}</span>
         </label>
       </div>
 
       <!-- v40-D: 패스키(지문·Face·PIN) 로그인 — 지원 기기에서만 노출 -->
       <button type="button" id="passkeyLoginBtn" class="btn btn-dark w-100 social-btn mb-2" style="display:none;" onclick="kgpPasskeyLogin()">
-        <i class="bi bi-fingerprint me-1" aria-hidden="true"></i> 패스키로 로그인 <span class="small opacity-75 ms-1">(지문·Face·PIN)</span>
+        <i class="bi bi-fingerprint me-1" aria-hidden="true"></i> {{ tx('패스키로 로그인') }} <span class="small opacity-75 ms-1">{{ tx('(지문·Face·PIN)') }}</span>
       </button>
       <div id="passkeyLoginMsg" class="small text-danger mb-2" role="alert" style="display:none;"></div>
 
@@ -62,7 +62,7 @@
       {{ am.social_buttons(providers, '로그인', next_qs, 'social-login-link') }}
 
       {% if any_social %}
-      <div class="divider">또는</div>
+      <div class="divider">{{ tx('또는') }}</div>
       {% endif %}
 
       <!-- 이메일 로그인 폼 -->
@@ -70,20 +70,20 @@
         <input type="hidden" name="next" value="{{ next_url }}">
         <input type="hidden" name="remember" id="emailRemember" value="0">
         <div class="mb-3">
-          <label class="form-label small" for="login-email">이메일</label>
+          <label class="form-label small" for="login-email">{{ tx('이메일') }}</label>
           <input id="login-email" type="email" name="email" class="form-control" placeholder="you@example.com" required
                  autocomplete="email" value="{{ auth_email_value or '' }}">
         </div>
         <div class="mb-3">
-          <label class="form-label small" for="login-password">비밀번호</label>
+          <label class="form-label small" for="login-password">{{ tx('비밀번호') }}</label>
           <input id="login-password" type="password" name="password" class="form-control" placeholder="••••••••" required
                  autocomplete="current-password" {% if auth_email_value and not auth_error %}autofocus{% endif %}>
         </div>
-        <button type="submit" class="btn btn-primary w-100">로그인</button>
+        <button type="submit" class="btn btn-primary w-100">{{ tx('로그인') }}</button>
       </form>
 
       <a href="/auth/magic-link{% if next_url %}?next={{ next_url|urlencode }}{% endif %}"
-         class="btn btn-outline-secondary w-100 mt-2"><i class="bi bi-envelope me-1" aria-hidden="true"></i>메일로 로그인 링크 받기</a>
+         class="btn btn-outline-secondary w-100 mt-2"><i class="bi bi-envelope me-1" aria-hidden="true"></i>{{ tx('메일로 로그인 링크 받기') }}</a>
 
       <script>
         (function () {
@@ -112,17 +112,17 @@
       </script>
 
       <div class="auth-foot text-center mt-3 small">
-        <a href="/auth/signup{% if next_url and next_url != '/seller/dashboard' %}?next={{ next_url|urlencode }}{% endif %}" class="text-decoration-none" data-role="to-signup">회원가입</a>
+        <a href="/auth/signup{% if next_url and next_url != '/seller/dashboard' %}?next={{ next_url|urlencode }}{% endif %}" class="text-decoration-none" data-role="to-signup">{{ tx('회원가입') }}</a>
         <button type="button" class="btn btn-link btn-sm p-0 align-baseline text-decoration-none text-muted"
-                onclick="document.getElementById('forgotForm').style.display='block';">비밀번호 찾기</button>
-        <a href="/privacy" class="text-decoration-none">개인정보처리방침</a>
-        <a href="/terms" class="text-decoration-none">이용약관</a>
-        <a href="/contact" class="text-decoration-none" data-role="login-contact">문의</a>
+                onclick="document.getElementById('forgotForm').style.display='block';">{{ tx('비밀번호 찾기') }}</button>
+        <a href="/privacy" class="text-decoration-none">{{ tx('개인정보처리방침') }}</a>
+        <a href="/terms" class="text-decoration-none">{{ tx('이용약관') }}</a>
+        <a href="/contact" class="text-decoration-none" data-role="login-contact">{{ tx('문의') }}</a>
       </div>
 
-      <!-- 운영자 진단: 미설정 소셜 · redirect_uri / client_id (관리자 세션 또는 ?diag=1 일 때만) -->
+      <!-- 운영자 진단: 미설정 소셜 · redirect_uri / client_id (관리자 세션 또는 ?diag=1 일 때만) -->{# 오너 도구 — 영어 화면에서도 한국어(lang="ko" 섬 하나) #}
       {% if oauth_runtime %}
-      <details class="auth-diag mt-3 pt-3">
+      <details class="auth-diag mt-3 pt-3"{% if screen_en %} lang="ko"{% endif %}>
         <summary class="text-muted small" style="cursor:pointer;"><i class="bi bi-wrench-adjustable me-1" aria-hidden="true"></i>OAuth 콜백 URI / Client ID 확인 (운영자용)</summary>
         <div class="mt-2 small text-muted">
           {{ am.unconfigured_social(providers, '로그인') }}
@@ -160,16 +160,16 @@
       <div id="forgotForm" style="display:none;" class="auth-diag mt-3 pt-3">
         <form method="post" action="/auth/forgot">
           <div class="mb-2">
-            <label class="form-label small" for="forgot-email">가입한 이메일 입력</label>
+            <label class="form-label small" for="forgot-email">{{ tx('가입한 이메일 입력') }}</label>
             <input id="forgot-email" type="email" name="email" class="form-control form-control-sm" placeholder="you@example.com" required>
           </div>
-          <button type="submit" class="btn btn-outline-secondary btn-sm w-100">재설정 메일 발송</button>
+          <button type="submit" class="btn btn-outline-secondary btn-sm w-100">{{ tx('재설정 메일 발송') }}</button>
         </form>
       </div>
     </div>
   </div>
   <p class="auth-foot text-center small mt-3">
-    <a href="/" class="text-decoration-none">← 메인으로</a>
+    <a href="/" class="text-decoration-none">{{ tx('← 메인으로') }}</a>
   </p>
 </div>
 <script src="/seller/static/passkey.js"></script>
@@ -189,7 +189,7 @@ async function kgpPasskeyLogin() {
   } catch (e) {
     // 감독 11-23: 브라우저 영어 원문(e.message)은 그대로 보이지 않는다 — passkey.js가 한국어로 바꾼 문장만.
     var text = (window.kgpPasskey && window.kgpPasskey.friendlyError) ? window.kgpPasskey.friendlyError(e)
-               : '패스키로 마치지 못했어요. 다른 로그인을 쓰세요.';
+               : '{{ tx('패스키로 마치지 못했어요. 다른 로그인을 쓰세요.') }}';
     if (msg) { msg.style.display = ''; msg.textContent = text; }
   }
 }

@@ -1,5 +1,5 @@
 {% extends "_base.html" %}
-{% block title %}대시보드{% endblock %}
+{% block title %}{{ tx('대시보드') }}{% endblock %}
 
 {#  Stage 6-a — 운영 대시보드(오너 G1~G3). 5-f 문법 승계:
       뷰포트 고정(1920×940 스크롤바 0) · 카드 안에 비움 · 카드 밖 공동 0 · 액션은 카드 푸터.
@@ -16,15 +16,15 @@
   {% set a = h.attention or {} %}
   {# V41-2(오너 2026-10-28 「간결·임팩트」): 첫 화면 = 세리프 큰 숫자 하나(오늘 할 일) + 할 일 셋 + 「더보기」. 표는 아래로 접는다. #}
   {% if owner_today %}{# 오너 12-03 추가: 스토어별 「오늘 누를 것」 — 관리자만 · 누르면 그 화면 맨 위 묶음으로 #}
-  <section class="hb-card hb-today" data-role="hb-owner-today" aria-label="오늘 누를 것">
-    <span class="console-kpi-label">오늘 누를 것</span>
+  <section class="hb-card hb-today" data-role="hb-owner-today" aria-label="{{ tx('오늘 누를 것') }}">
+    <span class="console-kpi-label">{{ tx('오늘 누를 것') }}</span>
     <ul class="hb-today-list">{% for o in owner_today %}
       <li><a href="/seller/admin/smartstore-relist?store={{ o.store }}#rl-today" data-role="hb-today-{{ o.store }}" data-store="{{ o.store }}"{% if o.pending or o.stale %} data-wait="1"{% endif %}>
-        <span class="hb-today-name">스마트스토어 — {{ o.label }}</span>
-        {% if o.error %}<span class="hb-meta">{{ o.error }}</span>{% elif o.pending %}<span class="hb-today-n" data-role="hb-today-n"><span class="hb-meta">세는 중</span></span>
-        <span class="hb-meta" data-role="hb-today-meta">처음 세는 중이에요 — 잠시 뒤 숫자가 나와요</span>{% else %}<span class="hb-today-n" data-role="hb-today-n"><b>{{ o.todo_n }}</b>단계{% if o.todo_n %} 중 {{ o.now_n }}단계 바로 가능{% endif %}</span>
-        <span class="hb-meta" data-role="hb-today-meta">{% if o.first %}첫 단계 {{ o.first }} · {% endif %}{{ o.age }} 기준{% if o.stale %} · 다시 세는 중{% endif %}</span>{% endif %}</a></li>{% endfor %}
-      <li><a href="/seller/admin/coupang-sale" data-role="hb-today-coupang"><span class="hb-today-name">쿠팡 값 맞추기</span><span class="hb-meta">두 계정 · 묶음별</span></a></li>
+        <span class="hb-today-name">{{ tx('스마트스토어 — {store}', store=o.label) }}</span>
+        {% if o.error %}<span class="hb-meta">{{ o.error }}</span>{% elif o.pending %}<span class="hb-today-n" data-role="hb-today-n"><span class="hb-meta">{{ tx('세는 중') }}</span></span>
+        <span class="hb-meta" data-role="hb-today-meta">{{ tx('처음 세는 중이에요 — 잠시 뒤 숫자가 나와요') }}</span>{% else %}<span class="hb-today-n" data-role="hb-today-n">{% if o.todo_n %}{{ txn('<b>{n}</b>단계 중 {now}단계 바로 가능', o.todo_n, now=o.now_n) }}{% else %}{{ txn('<b>{n}</b>단계', o.todo_n) }}{% endif %}</span>
+        <span class="hb-meta" data-role="hb-today-meta">{% if o.first %}{{ tx('첫 단계 {first}', first=o.first) }} · {% endif %}{{ tx('{age} 기준', age=o.age) }}{% if o.stale %} · {{ tx('다시 세는 중') }}{% endif %}</span>{% endif %}</a></li>{% endfor %}
+      <li><a href="/seller/admin/coupang-sale" data-role="hb-today-coupang"><span class="hb-today-name">{{ tx('쿠팡 값 맞추기') }}</span><span class="hb-meta">{{ tx('두 계정 · 묶음별') }}</span></a></li>
     </ul>
   </section>
   <script>
@@ -37,9 +37,10 @@
       var a = box.querySelector('[data-store="' + c.store + '"]');
       if (!a || c.pending) return;
       var n = a.querySelector('[data-role="hb-today-n"]'), m = a.querySelector('[data-role="hb-today-meta"]');
-      if (n) { n.textContent = ''; var b = document.createElement('b'); b.textContent = c.todo_n; n.appendChild(b);
+      {% if screen_en %}{# 영어는 어순 · 단복수가 달라 조각을 이어 붙일 수 없다 — 서버가 같은 사전 문장으로 만든 두 줄을 그대로 꽂는다(`home_i18n.cards`). #}if (n && c.count_html) n.innerHTML = c.count_html;
+      if (m && c.meta) m.textContent = c.meta;{% else %}if (n) { n.textContent = ''; var b = document.createElement('b'); b.textContent = c.todo_n; n.appendChild(b);
                n.appendChild(document.createTextNode('단계' + (c.todo_n ? ' 중 ' + c.now_n + '단계 바로 가능' : ''))); }
-      if (m) m.textContent = (c.first ? '첫 단계 ' + c.first + ' · ' : '') + c.age + ' 기준' + (c.stale ? ' · 다시 세는 중' : '');
+      if (m) m.textContent = (c.first ? '첫 단계 ' + c.first + ' · ' : '') + c.age + ' 기준' + (c.stale ? ' · 다시 세는 중' : '');{% endif %}
       if (!c.stale) a.removeAttribute('data-wait');
     }
     function poll() {
@@ -58,46 +59,46 @@
   <section class="hb-card hb-a hb-hero{% if a.n %} is-alert{% endif %}" data-role="hb-attention">
     <div class="hb-hero-head bridge-cover">
       {% include "partials/bridge_print.html" %}
-      <span class="console-kpi-label">오늘 할 일 · {{ lane.name_ko if lane else '' }}</span>
+      <span class="console-kpi-label">{{ tx('오늘 할 일') }} · {{ (lane.name_en if screen_en else lane.name_ko) if lane else '' }}</span>
       <div class="hb-hero-row">
         {% if a.error %}<span class="hb-num hb-num-muted">{{ a.error }}</span>
-        {% elif a.n %}<span class="hb-hero-num" data-role="hb-attention-n">{{ a.n }}</span><span class="hb-hero-unit">건</span>
-        {% else %}<span class="hb-hero-num hb-hero-zero">0</span><span class="hb-hero-unit">건</span><span class="hb-clear-note">오늘은 손댈 게 없어요</span>{% endif %}
+        {% elif a.n %}{{ txn('<span class="hb-hero-num" data-role="hb-attention-n">{n}</span><span class="hb-hero-unit">건</span>', a.n) }}
+        {% else %}{{ txn('<span class="hb-hero-num hb-hero-zero">{n}</span><span class="hb-hero-unit">건</span>', 0) }}<span class="hb-clear-note">{{ tx('오늘은 손댈 게 없어요') }}</span>{% endif %}
       </div>
-      <a class="btn btn-cta hb-hero-cta" href="/seller/manual-collect" data-role="hb-hero-cta"><i class="bi bi-plus-lg"></i> 상품 수집</a>
-      <span class="hb-meta" data-role="hb-last-check">마켓 상태 마지막 조회 {{ h.last_check or '기록 없음' }}</span>
+      <a class="btn btn-cta hb-hero-cta" href="/seller/manual-collect" data-role="hb-hero-cta"><i class="bi bi-plus-lg"></i> {{ tx('상품 수집') }}</a>
+      <span class="hb-meta" data-role="hb-last-check">{% if h.last_check %}{{ tx('마켓 상태 마지막 조회 {when}', when=h.last_check) }}{% else %}{{ tx('마켓 상태 마지막 조회 기록 없음') }}{% endif %}</span>
     </div>
     {% if a.error %}
     {% elif a.n %}
     <ul class="hb-todo{% if (a.todo or [])|length > 3 %} hb-todo-fold{% endif %}" data-role="hb-todo">
       {% for t in a.todo or [] %}
-      <li class="hb-todo-row" data-kind="{{ t.kind }}"><span class="hb-todo-t text-truncate">{{ t.title or '(제목 없음)' }}</span><span class="hb-todo-x">{{ t.text }}</span>
+      <li class="hb-todo-row" data-kind="{{ t.kind }}"><span class="hb-todo-t text-truncate"{{ ko_data(t.title) }}>{{ t.title or tx('(제목 없음)') }}</span><span class="hb-todo-x">{{ t.text }}</span>
         <span class="hb-todo-acts">
           {# Y12-D: 수집 실패 = 「다시 수집」(보강 큐 재투입 · 시도 상한 리셋) · 「버리기」(목록에서 숨김 · 되살리기 가능).
              수집기 안 돎 = 「버리기」만(다시 넣으면 「n일째」만 0이 되고 PC 수집기는 여전히 안 돈다). #}
-          {% if t.kind == 'collect_fail' %}<button type="button" class="hb-todo-go" data-role="hb-recollect" data-id="{{ t.id }}">다시 수집</button>{% endif %}
-          {% if t.kind in ('collect_fail', 'collector_down') %}<button type="button" class="hb-todo-go" data-role="hb-discard" data-id="{{ t.id }}">버리기</button>{% endif %}
-          <a class="hb-todo-go" data-role="hb-todo-go" href="{{ t.url }}">보기</a>
+          {% if t.kind == 'collect_fail' %}<button type="button" class="hb-todo-go" data-role="hb-recollect" data-id="{{ t.id }}">{{ tx('다시 수집') }}</button>{% endif %}
+          {% if t.kind in ('collect_fail', 'collector_down') %}<button type="button" class="hb-todo-go" data-role="hb-discard" data-id="{{ t.id }}">{{ tx('버리기') }}</button>{% endif %}
+          <a class="hb-todo-go" data-role="hb-todo-go" href="{{ t.url }}">{{ tx('보기', _ctx='open this to-do') }}</a>
         </span></li>
       {% endfor %}
-      {% if a.more %}<li class="hb-todo-row hb-more"><a href="/seller/collect/history?attn=1&days=3650">나머지 {{ a.more }}줄 — 손댈 것만 보기</a></li>{% endif %}
+      {% if a.more %}<li class="hb-todo-row hb-more"><a href="/seller/collect/history?attn=1&days=3650">{{ txn('나머지 {n}줄 — 손댈 것만 보기', a.more) }}</a></li>{% endif %}
     </ul>
-    {% if (a.todo or [])|length > 3 %}<button type="button" class="hb-todo-more" data-role="hb-todo-more" aria-expanded="false">할 일 {{ (a.todo or [])|length - 3 }}줄 더 보기</button>{% endif %}
+    {% if (a.todo or [])|length > 3 %}<button type="button" class="hb-todo-more" data-role="hb-todo-more" aria-expanded="false">{{ txn('할 일 {n}줄 더 보기', (a.todo or [])|length - 3) }}</button>{% endif %}
     {% else %}
-    <p class="hb-none visually-hidden" data-role="hb-attention-none">없음</p>
+    <p class="hb-none visually-hidden" data-role="hb-attention-none">{{ tx('없음', _ctx='nothing to do') }}</p>
     {% endif %}
   </section>
 
   <div class="hb-col hb-col-l">
   {% set p = h.products or {} %}
-  <section class="hb-card hb-c" data-role="hb-products" aria-label="상품 현황">
-    <h2 class="hb-title">상품 현황</h2>
+  <section class="hb-card hb-c" data-role="hb-products" aria-label="{{ tx('상품 현황') }}">
+    <h2 class="hb-title">{{ tx('상품 현황') }}</h2>
     {% if p.error %}<span class="hb-num hb-num-muted">{{ p.error }}</span>{% else %}
     <div class="hb-tiles">
-      {% for k, lab, url in (('collected', '수집', '/seller/collect/history?days=3650'),
-                             ('registered', '등록 완료', '/seller/collect/history?reg=done&days=3650'),
-                             ('unregistered', '미등록', '/seller/collect/history?reg=none&days=3650'),
-                             ('attn', '손댈 것', '/seller/collect/history?attn=1&days=3650')) %}
+      {% for k, lab, url in (('collected', tx('수집', _ctx='products tile'), '/seller/collect/history?days=3650'),
+                             ('registered', tx('등록 완료'), '/seller/collect/history?reg=done&days=3650'),
+                             ('unregistered', tx('미등록'), '/seller/collect/history?reg=none&days=3650'),
+                             ('attn', tx('손댈 것'), '/seller/collect/history?attn=1&days=3650')) %}
       <a class="hb-tile{% if k == 'attn' and p[k] %} is-alert{% endif %}" data-role="hb-tile-{{ k }}" href="{{ url }}">
         <span class="hb-tile-k">{{ lab }}</span><b class="hb-tile-v">{{ p[k] }}</b></a>
       {% endfor %}
@@ -107,9 +108,9 @@
 
   {% set r = h.running or {} %}
   {% if r.n or r.error or r.show %}
-  <details class="hb-fold hb-r-fold"><summary class="hb-fold-sum">돌아가는 것{% if r.n %} <b>{{ r.n }}</b>{% endif %}</summary>
+  <details class="hb-fold hb-r-fold"><summary class="hb-fold-sum">{{ tx('돌아가는 것') }}{% if r.n %} <b>{{ r.n }}</b>{% endif %}</summary>
   <section class="hb-card hb-r" data-role="hb-running">
-    <div class="hb-sum"><span class="hb-title">돌아가는 것</span>
+    <div class="hb-sum"><span class="hb-title">{{ tx('돌아가는 것') }}</span>
       {% if r.error %}<span class="hb-num hb-num-muted">{{ r.error }}</span>{% else %}<span class="hb-num">{{ r.n }}</span>{% endif %}</div>
     <ul class="hb-groups">{% for ln in r.lines or [] %}<li>{{ ln }}</li>{% endfor %}</ul>
   </section>
@@ -117,18 +118,18 @@
   {% endif %}
 
   {% set rc = h.recent %}
-  <details class="hb-fold hb-d-fold"><summary class="hb-fold-sum">최근 동작</summary>
+  <details class="hb-fold hb-d-fold"><summary class="hb-fold-sum">{{ tx('최근 동작') }}</summary>
   <section class="hb-card hb-d" data-role="hb-recent">
-    <div class="hb-sum"><span class="hb-title">최근 동작</span></div>
+    <div class="hb-sum"><span class="hb-title">{{ tx('최근 동작') }}</span></div>
     {% if rc is mapping and rc.error %}<span class="hb-num hb-num-muted">{{ rc.error }}</span>
     {% elif rc %}
     <ol class="hb-recent">
       {% for e in rc %}
       <li data-role="hb-recent-row"><time>{{ e.at }}</time><span class="hb-rtext">{{ e.text }}</span>
-        {% if e.id %}<a class="hb-rtitle text-truncate" href="/seller/collect/history?open={{ e.id }}">{{ e.title or '(제목 없음)' }}</a>{% endif %}</li>
+        {% if e.id %}<a class="hb-rtitle text-truncate" href="/seller/collect/history?open={{ e.id }}"{{ ko_data(e.title) }}>{{ e.title or tx('(제목 없음)') }}</a>{% endif %}</li>
       {% endfor %}
     </ol>
-    {% else %}<p class="hb-none">기록 없음</p>{% endif %}
+    {% else %}<p class="hb-none">{{ tx('기록 없음', _ctx='recent activity') }}</p>{% endif %}
   </section>
   </details>
 
@@ -136,11 +137,11 @@
   <div class="hb-col hb-col-r">
   {% set m = h.markets or {} %}
   <section class="hb-card hb-b" data-role="hb-markets">
-    <div class="hb-sum"><span class="hb-title">마켓별 현황</span></div>
+    <div class="hb-sum"><span class="hb-title">{{ tx('마켓별 현황') }}</span></div>
     {% if m.error %}<span class="hb-num hb-num-muted">{{ m.error }}</span>{% else %}
     {# 감독 11-23 V41 마무리(오너 10-28 원칙 2): 마켓별 현황 = 계정 4칸 카드(이름·판매중 큰 숫자·연결 점) — 표 폐기.
        승인대기·반려·마지막 조회는 카드 아래 작은 줄. 숫자를 누르면 그 칸의 상품 목록(0이면 링크 없음, Y12-D 5 그대로). #}
-    {% if not m.rows %}<p class="hb-empty-market">표시할 마켓이 없어요. <a href="/seller/markets/connect">마켓 연결하기 →</a></p>{% endif %}
+    {% if not m.rows %}<p class="hb-empty-market">{{ tx('표시할 마켓이 없어요.') }} <a href="/seller/markets/connect">{{ tx('마켓 연결하기 →') }}</a></p>{% endif %}
     <div class="hb-mcards" role="list">
       {% for r in m.rows or [] %}
       {% set _cells = {'sale': r.sale, 'wait': r.wait, 'rejected': r.rejected} %}
@@ -149,14 +150,14 @@
           <span class="hb-dot{% if r.connected %} is-on{% endif %}" aria-hidden="true"></span>
           <span class="hb-mname text-truncate">{{ r.name }}</span>
         </div>
-        <div class="hb-mkt">{{ r.market_ko }} · {{ '연결' if r.connected else ('미연결' if r.connected is sameas false else '—') }}</div>
-        <div class="hb-mcard-n">{% if r.sale %}<a class="hb-mcell" data-role="hb-mcell" href="/seller/collect/history?mk={{ r.slot|urlencode }}&amp;mst=sale&amp;days=3650">{{ r.sale }}</a>{% else %}{{ r.sale }}{% endif %}<span class="hb-mcard-k">판매중</span></div>
+        <div class="hb-mkt">{{ r.market_ko }} · {{ tx('연결', _ctx='market card') if r.connected else (tx('미연결') if r.connected is sameas false else '—') }}</div>
+        <div class="hb-mcard-n">{% if r.sale %}<a class="hb-mcell" data-role="hb-mcell" href="/seller/collect/history?mk={{ r.slot|urlencode }}&amp;mst=sale&amp;days=3650">{{ r.sale }}</a>{% else %}{{ r.sale }}{% endif %}<span class="hb-mcard-k">{{ tx('판매중') }}</span></div>
         <div class="hb-mcard-sub">
-          {% for col, lab in (('wait', '승인대기'), ('rejected', '반려')) %}{% set n = _cells[col] %}
+          {% for col, lab in (('wait', tx('승인대기', _ctx='market card')), ('rejected', tx('반려'))) %}{% set n = _cells[col] %}
           <span class="{{ 'is-bad' if col == 'rejected' and n }}">{{ lab }} {% if n %}<a class="hb-mcell" data-role="hb-mcell" href="/seller/collect/history?mk={{ r.slot|urlencode }}&amp;mst={{ col }}&amp;days=3650">{{ n }}</a>{% else %}{{ n }}{% endif %}</span>
           {% endfor %}
         </div>
-        <div class="hb-mtime">마지막 조회 {{ r.last_check or '—' }}</div>
+        <div class="hb-mtime">{{ tx('마지막 조회 {when}', when=r.last_check or '—') }}</div>
       </div>
       {% endfor %}
     </div>
@@ -164,14 +165,14 @@
   </section>
 
   {% set t = h.today or {} %}
-  <details class="hb-fold hb-e-fold"><summary class="hb-fold-sum">오늘 쓴 것</summary>
+  <details class="hb-fold hb-e-fold"><summary class="hb-fold-sum">{{ tx('오늘 쓴 것') }}</summary>
   <section class="hb-card hb-e" data-role="hb-today">
-    <div class="hb-sum"><span class="hb-title">오늘 쓴 것</span></div>
+    <div class="hb-sum"><span class="hb-title">{{ tx('오늘 쓴 것') }}</span></div>
     {% if t.error %}<span class="hb-num hb-num-muted">{{ t.error }}</span>
     {% else %}
     <div class="hb-tiles hb-tiles-2">
-      <div class="hb-tile hb-tile-static"><span class="hb-tile-k">이미지 번역</span><b class="hb-tile-v">{{ t.used }}<small>/{{ t.cap }}</small></b></div>
-      <div class="hb-tile hb-tile-static"><span class="hb-tile-k">다듬기</span><b class="hb-tile-v">{{ t.polish_used }}<small>/{{ t.polish_cap }}</small></b></div>
+      <div class="hb-tile hb-tile-static"><span class="hb-tile-k">{{ tx('이미지 번역') }}</span><b class="hb-tile-v">{{ t.used }}<small>/{{ t.cap }}</small></b></div>
+      <div class="hb-tile hb-tile-static"><span class="hb-tile-k">{{ tx('다듬기') }}</span><b class="hb-tile-v">{{ t.polish_used }}<small>/{{ t.polish_cap }}</small></b></div>
     </div>
     {% endif %}
   </section>
@@ -183,7 +184,7 @@
   var more = document.querySelector('[data-role=hb-todo-more]'), list = document.querySelector('[data-role=hb-todo]');
   if (more && list) more.addEventListener('click', function () {
     var open = list.classList.toggle('is-open'); more.setAttribute('aria-expanded', open ? 'true' : 'false');
-    more.textContent = open ? '접기' : more.getAttribute('data-label') || '더 보기';
+    more.textContent = open ? '{{ tx("접기", _ctx="fold the to-do list") }}' : more.getAttribute('data-label') || '{{ tx("더 보기") }}';
   });
   if (more) more.setAttribute('data-label', more.textContent);
 })();
@@ -195,15 +196,15 @@
     var b = ev.target.closest('button[data-role=hb-recollect], button[data-role=hb-discard]');
     if (!b) return;
     var id = b.getAttribute('data-id'), re = b.getAttribute('data-role') === 'hb-recollect', label = b.textContent;
-    b.disabled = true; b.textContent = re ? '넣는 중…' : '버리는 중…';
+    b.disabled = true; b.textContent = re ? '{{ tx("넣는 중…") }}' : '{{ tx("버리는 중…") }}';
     fetch('/seller/collect/' + encodeURIComponent(id) + (re ? '/recollect' : '/discard'),
           {method: 'POST', credentials: 'same-origin', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(re ? {mode: 'queue'} : {})})
-      .then(function (r) { return r.json().catch(function () { return {ok: false, error: '응답을 읽지 못했어요 (HTTP ' + r.status + ')'}; }); })
+      .then(function (r) { return r.json().catch(function () { return {ok: false, error: '{{ tx("응답을 읽지 못했어요 (HTTP ") }}' + r.status + ')'}; }); })
       .then(function (d) {
-        if (d.ok) { toast(d.message || '처리했어요', 'success'); location.reload(); return; }
-        toast(d.error || '처리하지 못했어요', 'danger'); b.disabled = false; b.textContent = label;
+        if (d.ok) { toast(d.message || '{{ tx("처리했어요") }}', 'success'); location.reload(); return; }
+        toast(d.error || '{{ tx("처리하지 못했어요") }}', 'danger'); b.disabled = false; b.textContent = label;
       })
-      .catch(function () { toast('처리하지 못했어요 — 잠시 뒤 다시 눌러 주세요', 'danger'); b.disabled = false; b.textContent = label; });
+      .catch(function () { toast('{{ tx("처리하지 못했어요 — 잠시 뒤 다시 눌러 주세요") }}', 'danger'); b.disabled = false; b.textContent = label; });
   });
 })();
 </script>

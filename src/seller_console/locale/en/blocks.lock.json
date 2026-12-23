@@ -11,6 +11,13 @@
    "at": "이 화면은 <strong>고급 기능</strong>이에요. 메뉴에 두고 "
   }
  ],
+ "seller_console/templates/dashboard.html": [
+  {
+   "ko": "e683a5611bf5",
+   "en": "29db804c2dd1",
+   "at": "{# 영어는 어순 · 단복수가 달라 조각을 이어 붙일 수 없다 — 서버가"
+  }
+ ],
  "seller_console/templates/markets.html": [
   {
    "ko": "b3eea5290cdf",
@@ -80,6 +87,20 @@
    "at": "updateBadge(market, false); pcToast(kt('"
   }
  ],
+ "seller_console/templates/onboarding_wizard.html": [
+  {
+   "ko": "40ca6fb545e7",
+   "en": "aa02ca881647",
+   "at": "'해외 상품을 <b>수집</b> → 한국어로 <b>다듬기</b> → 쿠팡"
+  }
+ ],
+ "seller_console/templates/partials/_share_inbox.html": [
+  {
+   "ko": "9b5f7577a921",
+   "en": "eae00f00bdb9",
+   "at": "'공유로 받은 ' + n + '건을 담는 중이에요 — 잠시 뒤 여기 나타"
+  }
+ ],
  "seller_console/templates/settlement.html": [
   {
    "ko": "34e0305212c8",
@@ -100,6 +121,13 @@
    "ko": "0d852f9d65d8",
    "en": "961cf51d1776",
    "at": "<span class=\"st-empty-t\">{{ month }}에는 합"
+  }
+ ],
+ "templates/errors/500.html": [
+  {
+   "ko": "6cce219c8fba",
+   "en": "3cffeeeca202",
+   "at": "문제가 지속되면 <a href=\"/seller/guide/business"
   }
  ],
  "templates/landing.html": [
