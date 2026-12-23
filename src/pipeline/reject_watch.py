@@ -460,6 +460,18 @@ def scan_rejections(items, *, history_fn, classify_fn=None) -> dict:
             "resale_rejections": len(resale), **state_summary(rows)}
 
 
+def screen_alert(alert: str) -> str:
+    """알림 한 줄을 **화면용**으로 — 뜻은 그대로, 그림 글자만 낱말로.
+
+    `scan["alert"]`는 텔레그램 알림에도 그대로 나가는 글이라 앞머리 표시(경고 · 체크)를 달고 있다.
+    콘솔 화면은 「그림 글자 없음」이 규칙이라, 화면에 그릴 때만 경고 표시를 「주의:」로 바꾸고 체크는 뗀다.
+    """
+    text = str(alert or "")
+    for mark, word in (("\u26a0\ufe0f", "주의:"), ("\u26a0", "주의:"), ("\u2705", "")):
+        text = text.replace(mark + " ", (word + " ") if word else "").replace(mark, word)
+    return text.strip()
+
+
 # W5 — 폴링 큐 졸업 대상. **대장 행은 유지하고 재조회만 중단**한다(기록 삭제 아님).
 #   `unknown`도 actionable=False지만 여기 없다 — '미상'은 아직 아무것도 확정 안 된 상태라
 #   큐에 남아야 한다. 졸업은 "확정됐다"는 뜻이지 "조치 안 한다"는 뜻이 아니다.
