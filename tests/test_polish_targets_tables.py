@@ -19,9 +19,18 @@ def _rule(sel: str) -> str:
 def test_standalone_text_links_get_a_44px_row_without_moving():
     r = _rule(".kgp-tap")
     assert "min-height: var(--touch-min)" in r and "margin-block: calc((1lh - var(--touch-min)) / 2)" in r
+    # flex로 세우면 아이콘 뒤 빈칸이 사라져 글자가 당겨진다 · 뒤에 오는 줄이 44px 상자를 덮지 않게 한 층 올린다
+    assert "display: inline-block" in r and "flex" not in r and "padding-block: calc((var(--touch-min) - 1lh) / 2)" in r
+    assert "position: relative; z-index: 1;" in r
     for name, n in (("sourcing_monitor.html", 1), ("bookmarklet.html", 1), ("mobile_home.html", 1), ("onboarding_wizard.html", 1),
                     ("guide_business.html", 2), ("admin_relist.html", 2), ("ai_listing_create.html", 1)):
-        assert _t(name).count("kgp-tap") == n, name
+        assert len(re.findall(r'class="(?:[^"]* )?kgp-tap"', _t(name))) == n, name
+    # 좁은 폰에서 두 줄로 접히는 링크 한 쌍은 44px 간격으로 한 줄에 하나씩 선다(가운뎃점은 접힐 때만 숨긴다)
+    g = _t("guide_business.html")
+    assert 'class="small mb-1 kgp-tap-pair"' in g and '<span class="kgp-tap-sep"> · </span>' in g
+    narrow = CSS.split("@media (max-width: 374.98px) {\n  .kgp-tap-pair {", 1)[1].split("\n}", 1)[0]
+    assert "flex-direction: column" in narrow and "gap: calc(var(--touch-min) - 1lh)" in narrow
+    assert ".kgp-tap-pair > .kgp-tap-sep { display: none; }" in narrow
     s = _t("market_settings.html")
     assert s.count('<nav class="kgp-tap-list small"') == 1 and 'data-role="naver-notice-link"' in s
     assert "min-height: var(--touch-min)" in _rule(".kgp-tap-list > a")
@@ -39,6 +48,13 @@ def test_market_chip_hit_areas_do_not_overlap_and_chips_keep_their_size():
     assert "width: calc(100% + 2px + var(--mk-gap))" in CSS
     assert ".ch-page .ch-row .mk-badges { --mk-gap: calc(var(--touch-min) - 2rem); gap: var(--mk-gap); }" in CSS   # 폭이 아니라 틈으로 벌린다
     assert ".ch-page .ch-row .mk-badges:has(> :nth-child(6)) { --mk-gap: var(--space-1); }" in CSS   # 여섯 이상은 한 줄을 지킨다
+    # 틈 값(--mk-gap)은 묶음 안에서만 산다 — 묶음 밖 「…남음」 링크까지 걸면 누름 자리 폭이 0이 된다
+    assert ".ch-page .ch-row .mk-badges > .mk-chip::after { left: -1px; width: calc(100% + 2px + var(--mk-gap));" in CSS
+    assert "a.mk-chip::after { left: -1px" not in CSS
+    h = _t("collect_history_rows.html")
+    assert h.index('class="mk-chip mk-chip-left"') > h.index("{% endfor %}\n    </div>", h.index('class="mk-chips mk-badges"'))   # 링크는 묶음 밖
+    # 320px 폰은 다섯 개부터 좁힌다
+    assert "@media (max-width: 359.98px) { .ch-page .ch-row .mk-badges:has(> :nth-child(5)):not(:has(> :nth-child(6))) { --mk-gap: var(--space-2); } }" in CSS
 
 
 def test_order_checkbox_label_sits_above_the_next_cell():
@@ -57,6 +73,7 @@ def test_tables_that_only_scrolled_sideways_use_the_card_grammar():
     assert 'class="table table-hover mb-0 table-cards pccc-table"' in p
     for label in ("이름", "통관고유부호", "연락처", "메모", "등록"):
         assert f'data-label="{label}"' in p
+    assert 'table.table-cards.pccc-table > tbody > tr > td[data-label="연락처"] { flex-basis: 100%; }' in CSS   # 번호가 가운데서 끊기지 않게 한 줄
     assert 'class="cardcell-actions"><button class="btn btn-ghost" onclick="delPccc(' in p   # 삭제는 카드에서도 닿는다
 
 
