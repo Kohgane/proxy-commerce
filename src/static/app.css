@@ -3392,7 +3392,7 @@ a.hb-tile:hover { border-color: var(--teal); }
 .ch-page .ch-title-1 { padding-block: calc((var(--touch-min) - 1em) / 2); }
 .ch-page .ch-reason { padding-block: calc((var(--touch-min) - 1lh) / 2); margin-block: calc(var(--space-1) + (1lh - var(--touch-min)) / 2) calc((1lh - var(--touch-min)) / 2); }
 .ch-page button.mk-chip, .ch-page a.mk-chip { position: relative; }
-.ch-page button.mk-chip::after, .ch-page a.mk-chip::after { content: ""; position: absolute; inset-inline: -2px; top: 50%; height: var(--touch-min); transform: translateY(-50%); }
+.ch-page button.mk-chip::after, .ch-page a.mk-chip::after { content: ""; position: absolute; left: 50%; top: 50%; width: max(100%, var(--touch-min)); height: var(--touch-min); transform: translate(-50%, -50%); }
 @media (max-width: 74.99em) {
   .ch-page .ch-search { flex-basis: 100%; }
   .ch-page .mk-attn-toggle { flex: 1; padding-inline: var(--space-1); }
@@ -3446,7 +3446,6 @@ a.hb-tile:hover { border-color: var(--teal); }
      어절 단위로 꺾는다(「화/이트」). 뱃지는 폭 44px + 제 줄 위아래 9px. */
   .console-content .ch-page .ch-c-title .ch-title-1 { padding-block: var(--space-3) 0; border-bottom: var(--space-3) solid transparent; margin-block: calc(-1 * var(--space-3)); word-break: keep-all; overflow-wrap: anywhere; }
   .ch-page .ch-row .mk-badges { padding-block: 9px; }
-  .ch-page .ch-row button.mk-chip, .ch-page .ch-row a.mk-chip { min-width: var(--touch-min); }
 }
 @media (max-width: 27em), (min-width: 48em) and (max-width: 55em) {
   .console-content .ch-page .ch-table tr.ch-row {
