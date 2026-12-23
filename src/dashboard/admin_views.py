@@ -43,17 +43,17 @@ _ADMIN_TOPNAV_HTML = (
     "{{ session.get('user_email') or session.get('user_name') or '사용자' }}"
     "</button>"
     '<ul class="dropdown-menu dropdown-menu-end">'
-    '<li><a class="dropdown-item" href="/seller/me">👤 마이페이지</a></li>'
+    '<li><a class="dropdown-item" href="/seller/me">마이페이지</a></li>'
     "<li><hr class='dropdown-divider'></li>"
     '<li><form method="post" action="/auth/logout" class="px-2">'
-    '<button type="submit" class="btn btn-outline-secondary btn-sm w-100">🚪 로그아웃</button>'
+    '<button type="submit" class="btn btn-outline-secondary btn-sm w-100">로그아웃</button>'
     "</form></li>"
     "</ul>"
     "</div>"
     "{% else %}"
     '<div class="d-flex gap-2">'
-    '<a href="/auth/login" class="btn btn-outline-light btn-sm">🔐 OAuth 로그인</a>'
-    '<a href="/auth/magic-link" class="btn btn-outline-secondary btn-sm">📧 이메일 로그인</a>'
+    '<a href="/auth/login" class="btn btn-outline-light btn-sm">OAuth 로그인</a>'
+    '<a href="/auth/magic-link" class="btn btn-outline-secondary btn-sm">이메일 로그인</a>'
     "</div>"
     "{% endif %}"
     "</div>"
@@ -99,16 +99,16 @@ _BASE_HTML = (
     + '<div class="container-fluid">'
     '<div class="row">'
     '<nav class="col-md-2 sidebar p-3">'
-    '<h5 class="text-white mb-3">🛒 Admin</h5>'
+    '<h5 class="text-white mb-3">Admin</h5>'
     '<ul class="nav flex-column">'
     '<li class="nav-item"><a class="nav-link" href="/admin/">대시보드</a></li>'
     '<li class="nav-item"><a class="nav-link" href="/admin/products">상품 목록</a></li>'
     '<li class="nav-item"><a class="nav-link" href="/admin/orders">주문 목록</a></li>'
     '<li class="nav-item"><a class="nav-link" href="/admin/inventory">재고 현황</a></li>'
-    '<li class="nav-item"><a class="nav-link" href="/admin/diagnostics">🔧 진단</a></li>'
-    '<li class="nav-item"><a class="nav-link" href="/admin/users">👥 사용자 관리</a></li>'
-    '<li class="nav-item"><a class="nav-link" href="/admin/env">⚙️ 환경변수</a></li>'
-    '<li class="nav-item"><a class="nav-link" href="/admin/logs">📜 로그</a></li>'
+    '<li class="nav-item"><a class="nav-link" href="/admin/diagnostics">진단</a></li>'
+    '<li class="nav-item"><a class="nav-link" href="/admin/users">사용자 관리</a></li>'
+    '<li class="nav-item"><a class="nav-link" href="/admin/env">환경변수</a></li>'
+    '<li class="nav-item"><a class="nav-link" href="/admin/logs">로그</a></li>'
     "</ul>"
     "</nav>"
     '<main class="col-md-10 p-4">'
@@ -153,19 +153,19 @@ def admin_inventory():
 
 @admin_panel_bp.route("/users")
 def admin_users():
-    body = "<h4 class='mb-3'>👥 사용자 관리</h4><div class='alert alert-secondary'>준비 중입니다.</div>"
+    body = "<h4 class='mb-3'>사용자 관리</h4><div class='alert alert-secondary'>준비 중입니다.</div>"
     return _render("사용자 관리", body)
 
 
 @admin_panel_bp.route("/env")
 def admin_env():
-    body = "<h4 class='mb-3'>⚙️ 환경변수</h4><div class='alert alert-secondary'>/admin/diagnostics에서 상세 점검 가능합니다.</div>"
+    body = "<h4 class='mb-3'>환경변수</h4><div class='alert alert-secondary'>/admin/diagnostics에서 상세 점검 가능합니다.</div>"
     return _render("환경변수", body)
 
 
 @admin_panel_bp.route("/logs")
 def admin_logs():
-    body = "<h4 class='mb-3'>📜 로그</h4><div class='alert alert-secondary'>최근 이벤트 로그는 /admin/diagnostics를 참고하세요.</div>"
+    body = "<h4 class='mb-3'>로그</h4><div class='alert alert-secondary'>최근 이벤트 로그는 /admin/diagnostics를 참고하세요.</div>"
     return _render("로그", body)
 
 
@@ -560,7 +560,7 @@ def diagnostics_vapid_generate():
             priv_masked = priv
         else:
             logger.warning("VAPID Private Key가 비정상적으로 짧습니다 (length=%d)", len(priv))
-            priv_masked = "⚠️ 키 생성 오류 — 서버 로그 확인"
+            priv_masked = "키 생성 오류 — 서버 로그 확인"
         already = vapid_configured()
         hint = keys.get("hint", "")
         # Private Key를 서버 로그에만 기록 (운영자가 직접 서버 로그에서 확인)
@@ -568,10 +568,10 @@ def diagnostics_vapid_generate():
         logger.info("VAPID PRIVATE KEY (서버 로그): %s", priv)
         msg = (
             f"<div class='alert alert-{'warning' if already else 'success'}'>"
-            + (f"⚠️ 이미 VAPID 키가 등록되어 있습니다. 교체하면 모든 사용자가 재구독해야 합니다.<br>" if already else "")
+            + (f"주의: 이미 VAPID 키가 등록되어 있습니다. 교체하면 모든 사용자가 재구독해야 합니다.<br>" if already else "")
             + f"<strong>Public Key:</strong> <code>{pub}</code><br>"
             + f"<strong>Private Key (마스킹):</strong> <code>{priv_masked}</code><br>"
-            + "<small class='text-muted'>⚠️ 보안 정책에 따라 Private Key는 서버 로그에서 확인하세요. "
+            + "<small class='text-muted'>주의: 보안 정책에 따라 Private Key는 서버 로그에서 확인하세요. "
             + "Render Dashboard → Logs → 가장 최근 VAPID 생성 로그를 참조하세요.</small><br>"
             + f"<br>Render 환경변수에 추가하세요:<br>"
             + f"<code>WEB_PUSH_VAPID_PUBLIC={pub}</code><br>"
@@ -611,17 +611,17 @@ def admin_oauth_setup():
 
     def _badge(active: bool, ok_text: str, warn_text: str) -> str:
         if active:
-            return f"<span class='badge bg-success ms-2'>✅ {ok_text}</span>"
-        return f"<span class='badge bg-warning text-dark ms-2'>⚠️ {warn_text}</span>"
+            return f"<span class='badge bg-success ms-2'>{ok_text}</span>"
+        return f"<span class='badge bg-warning text-dark ms-2'>{warn_text}</span>"
 
     body = (
-        "<h2>🔐 OAuth 설정 가이드</h2>"
+        "<h2>OAuth 설정 가이드</h2>"
         "<p class='text-muted'>소셜 로그인 외부 콘솔 등록 단계별 가이드</p>"
         "<div class='row g-4 mt-2'>"
         # Google 카드
         "<div class='col-12 col-lg-4'>"
         "<div class='card h-100 border-primary'>"
-        f"<div class='card-header bg-primary text-white'><strong>🔵 Google OAuth</strong>"
+        f"<div class='card-header bg-primary text-white'><strong>Google OAuth</strong>"
         f"{_badge(google_active, '키 설정됨', '키 없음')}</div>"
         "<div class='card-body'>"
         "<p class='small'>Google Cloud Console에서 OAuth 클라이언트를 설정해야 합니다.</p>"
@@ -633,20 +633,20 @@ def admin_oauth_setup():
         "<li>승인된 리디렉션 URI:<br>"
         f"<code class='d-block bg-light p-1 mt-1'>{google_callback}</code>"
         f"<button class='btn btn-outline-secondary btn-sm mt-1' "
-        f"onclick=\"navigator.clipboard.writeText('{google_callback}');alert('복사됨!')\">📋 복사</button>"
+        f"onclick=\"navigator.clipboard.writeText('{google_callback}');alert('복사됨!')\">복사</button>"
         "</li>"
         "<li>OAuth 동의 화면 → \"앱 게시\" 또는 테스트 사용자 추가</li>"
         "</ol>"
-        f"<a href='{base_url}/auth/google/start' class='btn btn-outline-primary btn-sm' target='_blank'>🔑 테스트 로그인</a>"
+        f"<a href='{base_url}/auth/google/start' class='btn btn-outline-primary btn-sm' target='_blank'>테스트 로그인</a>"
         "</div></div></div>"
         # Naver 카드
         "<div class='col-12 col-lg-4'>"
         "<div class='card h-100 border-success'>"
-        f"<div class='card-header bg-success text-white'><strong>🟢 Naver 로그인 OAuth</strong>"
+        f"<div class='card-header bg-success text-white'><strong>Naver 로그인 OAuth</strong>"
         f"{_badge(naver_active, '키 설정됨', '키 없음')}</div>"
         "<div class='card-body'>"
         "<div class='alert alert-warning p-2 small'>"
-        "⚠️ <strong>주의:</strong> <em>Naver Commerce API</em>와 헷갈리지 마세요!<br>"
+        "<strong>주의:</strong> <em>Naver Commerce API</em>와 헷갈리지 마세요!<br>"
         "로그인용은 <strong>Naver Developers</strong>에서 등록합니다.<br>"
         "(apicenter.commerce.naver.com ≠ 로그인 OAuth)"
         "</div>"
@@ -658,15 +658,15 @@ def admin_oauth_setup():
         "<li>Callback URL:<br>"
         f"<code class='d-block bg-light p-1 mt-1'>{naver_callback}</code>"
         f"<button class='btn btn-outline-secondary btn-sm mt-1' "
-        f"onclick=\"navigator.clipboard.writeText('{naver_callback}');alert('복사됨!')\">📋 복사</button>"
+        f"onclick=\"navigator.clipboard.writeText('{naver_callback}');alert('복사됨!')\">복사</button>"
         "</li>"
         "</ol>"
-        f"<a href='{base_url}/auth/naver/start' class='btn btn-outline-success btn-sm' target='_blank'>🔑 테스트 로그인</a>"
+        f"<a href='{base_url}/auth/naver/start' class='btn btn-outline-success btn-sm' target='_blank'>테스트 로그인</a>"
         "</div></div></div>"
         # Kakao 카드
         "<div class='col-12 col-lg-4'>"
         "<div class='card h-100 border-warning'>"
-        f"<div class='card-header bg-warning text-dark'><strong>🟡 Kakao OAuth</strong>"
+        f"<div class='card-header bg-warning text-dark'><strong>Kakao OAuth</strong>"
         f"{_badge(kakao_active, '정상', '키 없음')}</div>"
         "<div class='card-body'>"
         "<ol class='small ps-3'>"
@@ -676,11 +676,11 @@ def admin_oauth_setup():
         "<li>Redirect URI:<br>"
         f"<code class='d-block bg-light p-1 mt-1'>{kakao_callback}</code>"
         f"<button class='btn btn-outline-secondary btn-sm mt-1' "
-        f"onclick=\"navigator.clipboard.writeText('{kakao_callback}');alert('복사됨!')\">📋 복사</button>"
+        f"onclick=\"navigator.clipboard.writeText('{kakao_callback}');alert('복사됨!')\">복사</button>"
         "</li>"
         "<li>동의항목: 이메일(필수), 닉네임</li>"
         "</ol>"
-        f"<a href='{base_url}/auth/kakao/start' class='btn btn-outline-warning btn-sm' target='_blank'>🔑 테스트 로그인</a>"
+        f"<a href='{base_url}/auth/kakao/start' class='btn btn-outline-warning btn-sm' target='_blank'>테스트 로그인</a>"
         "</div></div></div>"
         "</div>"
         "<div class='mt-4'>"
@@ -731,7 +731,7 @@ def diagnostics_ai_cache_clear():
     total_deleted = int(deleted_analysis) + int(deleted_scraper)
     _ai_listing_cache_last_cleared_at = datetime.now(timezone.utc).isoformat(timespec="seconds")
     logger.info("AI listing 캐시 전체 삭제: analysis=%d건, scraper=%d건", deleted_analysis, deleted_scraper)
-    msg = f"🗑️ AI listing 캐시 삭제 완료 — analysis: {deleted_analysis}건, scraper: {deleted_scraper}건"
+    msg = f"AI listing 캐시 삭제 완료 — analysis: {deleted_analysis}건, scraper: {deleted_scraper}건"
     if is_api_request:
         return jsonify(
             {
@@ -813,7 +813,7 @@ def admin_jobs():
         return rows
 
     body = Markup(
-        "<h4 class='mb-3'>⚙️ 잡 큐 관리 (Phase 147)</h4>"
+        "<h4 class='mb-3'>잡 큐 관리 (Phase 147)</h4>"
         "<div class='row mb-3'>"
         f"<div class='col-md-2'><div class='card text-center'><div class='card-body'><h5 class='text-warning'>{summary['queued']}</h5><small>대기 중</small></div></div></div>"
         f"<div class='col-md-2'><div class='card text-center'><div class='card-body'><h5 class='text-primary'>{summary['running']}</h5><small>실행 중</small></div></div></div>"
@@ -3250,17 +3250,17 @@ _DIAGNOSTICS_TEMPLATE = """
 {{ session.get('user_email') or session.get('user_name') or '사용자' }}
 </button>
 <ul class="dropdown-menu dropdown-menu-end">
-<li><a class="dropdown-item" href="/seller/me">👤 마이페이지</a></li>
+<li><a class="dropdown-item" href="/seller/me">마이페이지</a></li>
 <li><hr class="dropdown-divider"></li>
 <li><form method="post" action="/auth/logout" class="px-2">
-<button type="submit" class="btn btn-outline-secondary btn-sm w-100">🚪 로그아웃</button>
+<button type="submit" class="btn btn-outline-secondary btn-sm w-100">로그아웃</button>
 </form></li>
 </ul>
 </div>
 {% else %}
 <div class="d-flex gap-2">
-<a href="/auth/login" class="btn btn-outline-light btn-sm">🔐 OAuth 로그인</a>
-<a href="/auth/magic-link" class="btn btn-outline-secondary btn-sm">📧 이메일 로그인</a>
+<a href="/auth/login" class="btn btn-outline-light btn-sm">OAuth 로그인</a>
+<a href="/auth/magic-link" class="btn btn-outline-secondary btn-sm">이메일 로그인</a>
 </div>
 {% endif %}
 </div>
@@ -3269,16 +3269,16 @@ _DIAGNOSTICS_TEMPLATE = """
 <div class="container-fluid">
 <div class="row">
   <nav class="col-md-2 sidebar p-3">
-    <h5 class="mb-3">🛒 Admin</h5>
+    <h5 class="mb-3">Admin</h5>
     <ul class="nav flex-column">
       <li><a class="nav-link" href="/admin/">대시보드</a></li>
-      <li><a class="nav-link" href="/admin/products">📋 상품 목록</a></li>
-      <li><a class="nav-link" href="/admin/orders">📦 주문 목록</a></li>
-      <li><a class="nav-link" href="/admin/inventory">📊 재고 현황</a></li>
-      <li><a class="nav-link active fw-bold" href="/admin/diagnostics">🔧 진단</a></li>
-      <li><a class="nav-link" href="/admin/users">👥 사용자 관리</a></li>
-      <li><a class="nav-link" href="/admin/env">⚙️ 환경변수</a></li>
-      <li><a class="nav-link" href="/admin/logs">📜 로그</a></li>
+      <li><a class="nav-link" href="/admin/products">상품 목록</a></li>
+      <li><a class="nav-link" href="/admin/orders">주문 목록</a></li>
+      <li><a class="nav-link" href="/admin/inventory">재고 현황</a></li>
+      <li><a class="nav-link active fw-bold" href="/admin/diagnostics">진단</a></li>
+      <li><a class="nav-link" href="/admin/users">사용자 관리</a></li>
+      <li><a class="nav-link" href="/admin/env">환경변수</a></li>
+      <li><a class="nav-link" href="/admin/logs">로그</a></li>
       <li><a class="nav-link" href="/seller/">← 셀러 콘솔</a></li>
     </ul>
   </nav>

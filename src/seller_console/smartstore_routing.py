@@ -175,7 +175,7 @@ def naver_key_report() -> list:
         note = ("자기 키 사용" if own else ("공용 NAVER_COMMERCE_* 사용(실측: 이 스토어 앱)" if owner == st and cid and sec
                                            else "키 없음"))
         if mismatch:
-            note += " · ⚠ NAVER_COMMERCE_*와 값이 다름(같은 앱인데 키가 둘 — 자기 키를 씀)"
+            note += " · 주의: NAVER_COMMERCE_*와 값이 다름(같은 앱인데 키가 둘 — 자기 키를 씀)"
         out.append({"store": st, "label": store_label(st), "own_env": f"{pfx}_CLIENT_ID/_SECRET", "own": own,
                     "common_promoted": (not own) and owner == st and bool(cid and sec), "mismatch": mismatch, "note": note})
     return out

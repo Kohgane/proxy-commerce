@@ -20,6 +20,7 @@
  },
  "아무것도 고르지 않고 저장하면 설정을 비워요 — 저장한 설정이 없으면 지난 등록 기록과 계정의 기본값에 따라 자동으로 선택해요.": "Saving with nothing selected clears the setting. With no saved setting, markets are chosen automatically from your last listing and the account default.",
  "마켓마다 걸리는 보류(배송비 비율·스토어 한도·상표·전압)는 그 마켓만 멈추고 다른 마켓 등록은 그대로 진행돼요.": "A hold on one market (shipping cost ratio, store limit, trademark, voltage) stops only that market. Listing on the other markets continues.",
+ "다른 설정": "Other settings",
  "배송 설정": "Shipping defaults",
  "중국발 발주 경로 기본값": "Default order route from China",
  "네이버 상품정보제공고시 기본값": "Naver product information notice defaults",

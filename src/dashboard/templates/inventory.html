@@ -1,12 +1,12 @@
 {% extends "base.html" %}
 {% block title %}재고 현황{% endblock %}
 {% block content %}
-<h4 class="mb-4">📋 재고 현황</h4>
+<h4 class="mb-4">재고 현황</h4>
 {% if reorder_count %}
-<div class="alert alert-danger">⚠️ 재주문 필요 상품: {{ reorder_count }}개</div>
+<div class="alert alert-danger">재주문 필요 상품: {{ reorder_count }}개</div>
 {% endif %}
 {% if low_stock_count %}
-<div class="alert alert-warning">⚠️ 재고 부족 상품: {{ low_stock_count }}개</div>
+<div class="alert alert-warning">재고 부족 상품: {{ low_stock_count }}개</div>
 {% endif %}
 <table class="table table-hover table-sm">
   <thead><tr><th>SKU</th><th>상품명</th><th>수량</th><th>상태</th></tr></thead>

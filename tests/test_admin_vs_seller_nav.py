@@ -39,6 +39,6 @@ def test_admin_route_uses_admin_sidebar(client):
         sess["user_role"] = "admin"
     resp = client.get("/admin/diagnostics")
     html = resp.get_data(as_text=True)
-    assert "🛒 Admin" in html
+    assert ">Admin</h5>" in html and "🛒" not in html
     assert "/admin/products" in html
     assert "셀러 콘솔 · " not in html

@@ -15350,6 +15350,8 @@ def sourcing_reject_watch():
                 up = CoupangUploader(access_key=ak, secret_key=sk, vendor_id=vid, account=account)
                 items = [{"sid": s, "title": titles.get(s, ""), "account": account} for s in sids]
                 scan = RW.scan_rejections(items, history_fn=lambda sid, acct: up.get_status_histories(sid))
+                # 화면에는 그림 글자 없이(알림 글은 그대로 두고 화면용 한 줄만 바꾼다).
+                scan = {**scan, "alert": RW.screen_alert(scan.get("alert"))}
 
     return render_template("reject_watch.html", page="sourcing", scan=scan, account=account,
                            sids_text=sids_text, approved=approved, kinds=RW.REJECTION_KINDS,

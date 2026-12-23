@@ -8,7 +8,7 @@
   {% if not enabled %}
     <div class="op-strip op-strip-warn">지금은 AI 상품등록을 사용할 수 없어요.</div>
   {% elif not all_markets %}
-    <div class="op-strip">등록할 스토어가 없어요. <a href="/seller/markets/connect">마켓 연결하기</a></div>
+    <div class="op-strip">등록할 스토어가 없어요. <a class="kgp-tap" href="/seller/markets/connect">마켓 연결하기</a></div>
   {% elif sample_only %}
     <div class="op-strip op-strip-warn" role="alert">샘플 분석이에요. AI가 연결되지 않아 상품을 자동으로 작성하거나 등록할 수 없어요.</div>
   {% endif %}

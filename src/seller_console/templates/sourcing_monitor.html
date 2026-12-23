@@ -61,7 +61,7 @@
               </div>
             </td>
             <td class="small text-muted">
-              {% if r.url %}<a href="{{ r.url }}" target="_blank" rel="noopener noreferrer">{{ r.domain or r.url }}</a>{% else %}-{% endif %}
+              {% if r.url %}<a class="kgp-tap" href="{{ r.url }}" target="_blank" rel="noopener noreferrer">{{ r.domain or r.url }}</a>{% else %}-{% endif %}
             </td>
             <td class="small text-nowrap">{{ r.price }} {{ r.currency }}</td>
             <td class="small text-muted text-nowrap mon-checked">{{ r.monitor.checked_at|kst or '미확인' }}</td>

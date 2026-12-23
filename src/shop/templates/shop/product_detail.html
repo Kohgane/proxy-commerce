@@ -28,7 +28,7 @@
            style="object-fit:cover;max-height:480px;">
       {% else %}
       <div class="rounded-3 bg-light d-flex align-items-center justify-content-center" style="height:480px;">
-        <span class="display-1 text-muted">🛍️</span>
+        <span class="display-1 text-muted"><i class="bi bi-bag" aria-hidden="true"></i></span>
       </div>
       {% endif %}
     </div>
@@ -156,7 +156,7 @@
           <img src="{{ rp.thumbnail_url }}" class="card-img-top shop-product-img" alt="{{ rp.title_ko }}" loading="lazy">
           {% else %}
           <div class="shop-product-img-placeholder d-flex align-items-center justify-content-center bg-light rounded-top">
-            <span class="fs-3 text-muted">🛍️</span>
+            <span class="fs-3 text-muted"><i class="bi bi-bag" aria-hidden="true"></i></span>
           </div>
           {% endif %}
           <div class="card-body p-2">
@@ -206,7 +206,7 @@ function addToCart(slug) {
   .then(r => r.json())
   .then(data => {
     if (data.ok) {
-      showToast('장바구니에 담겼습니다! 🛒');
+      showToast('장바구니에 담겼습니다!');
       updateCartBadge(data.cart_count);
     } else {
       alert(data.error || '오류가 발생했습니다.');

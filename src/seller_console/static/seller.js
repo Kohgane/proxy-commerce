@@ -50,7 +50,7 @@ function showToast(message, type = 'info') {
   const title = document.getElementById('toastTitle');
   if (body) body.textContent = message;
   if (title) {
-    title.textContent = type === 'success' ? kt('✅ 성공') : type === 'error' ? kt('❌ 오류') : kt('ℹ️ 알림');
+    title.textContent = type === 'success' ? kt('성공') : type === 'error' ? kt('오류') : kt('알림');
   }
   const toast = new bootstrap.Toast(toastEl, {delay: 4000});
   toast.show();
