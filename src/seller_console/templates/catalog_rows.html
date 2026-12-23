@@ -3,7 +3,7 @@
 {% set first = item.listings[0] %}
 <tr data-fs-key="{{ item.title or '#' }}">
   <td class="cardcell-img">
-    {% for row in item.listings %}<div class="ct-mk">{{ row.store_name }}</div>{% endfor %}
+    {% for row in item.listings %}<div class="ct-mk" title="{{ row.store_name }}">{{ row.store_name }}</div>{% endfor %}
     {% if first.country %}<div class="small text-muted">{{ first.country }}/{{ first.currency }}</div>{% endif %}
   </td>
   <td class="fw-semibold cardcell-title">

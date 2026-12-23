@@ -310,6 +310,7 @@ function updateMarketDiagnosticsSummary() {
 async function runMarketDiagnostic(market) {
   const buttons = document.querySelectorAll('#marketDiagnosticsBtn, [data-market-action]');
   const detail = document.getElementById('marketDiagnosticsDetail');
+  const origin = document.activeElement;   // 누른 자리 — 끝났을 때 초점이 아직 여기(또는 잠겨서 풀린 자리)일 때만 결과로 옮긴다
   buttons.forEach(btn => btn.disabled = true);
   detail.textContent = '마켓 연결을 확인하고 있어요.';
   try {
@@ -332,14 +333,19 @@ async function runMarketDiagnostic(market) {
     updateMarketDiagnosticsSummary();
   } finally {
     buttons.forEach(btn => btn.disabled = false);
-    focusMarketDiagnosticResult(market);
+    focusMarketDiagnosticResult(market, origin);
   }
 }
 
 // 점검이 끝나면 초점을 결과로 옮긴다. 누른 버튼은 점검 중 잠기고(키 필요면 아예 숨는다),
 // 전부 연결됐으면 접히기까지 해서 키보드 위치가 문서 맨 위로 돌아가 버렸다.
 // 한 마켓만 확인했으면 그 카드로, 전체면 결과 묶음으로, 접혔으면 요약 줄로 간다.
-function focusMarketDiagnosticResult(market) {
+// 다만 점검이 도는 사이 **다른 곳으로 옮겨 간 초점은 빼앗지 않는다** — 검색 칸에 치던 글자가 끊기고 화면이 튀었다.
+// 초점이 누른 버튼에 그대로 있거나, 버튼이 잠기며 풀려 문서(body)로 떨어졌을 때만 옮긴다. 끝났다는 말은 상태 줄(aria-live)이 한다.
+function focusMarketDiagnosticResult(market, origin) {
+  const active = document.activeElement;
+  const lost = !active || active === document.body || active === document.documentElement;
+  if (!lost && active !== origin) return;
   const fold = document.getElementById('market-diag');
   const card = market && document.querySelector(`[data-market-card="${market}"]`);
   const target = !fold.open ? fold.querySelector('summary')

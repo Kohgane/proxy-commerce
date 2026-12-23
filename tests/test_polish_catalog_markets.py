@@ -33,13 +33,30 @@ def _token(name):
 
 
 def test_catalog_market_name_stays_on_one_line():
-    assert '<div class="ct-mk">{{ row.store_name }}</div>' in ROWS
+    # 줄여 보일 때도 전체 이름을 잃지 않는다(title)
+    assert '<div class="ct-mk" title="{{ row.store_name }}">{{ row.store_name }}</div>' in ROWS
     # 한 줄 말줄임은 표 문법 한 곳에서 받는다(화면 슬라이스가 다시 정하지 않는다)
     grammar = CSS[CSS.index(".pc-swiss-table > tbody > tr > td.cardcell-title,"):][:400]
     head, body = grammar.split("{", 1)
     assert ".ct-mk" in head and "white-space: nowrap" in body.split("}")[0] and "text-overflow: ellipsis" in body.split("}")[0]
-    assert ".ct-mk { max-width: min(11rem, 100%); }" in CSS
+    # 상한은 길이 값 그대로 — %가 섞이면 칸 폭 계산에서 상한이 빠져 긴 이름이 열을 넓힌다
+    assert "\n.ct-mk { max-width: 11rem; }" in CSS
+    assert "max-width: min(11rem, 100%)" not in CSS
+    # 폰 카드에선 묶지 않는다 — 긴 이름은 카드 안에서 낱말 단위로 접힌다
+    assert "@media (max-width: 767.98px) { .ct-mk { max-width: none; white-space: normal; word-break: keep-all; } }" in CSS
     assert "4.5rem" not in _rule(".ct-col-mk")          # '스마트스토어'를 두 줄로 꺾던 고정 폭
+
+
+def test_tablet_rules_are_scoped_to_catalog_table_and_headers_break_between_words():
+    scope = ".ct-page .pc-swiss-table:has(> #catalogRows)"
+    th = _rule(scope + " > thead th")
+    assert "white-space: normal" in th and "word-break: keep-all" in th     # '상품/번호'로 끊기지 않게
+    assert "min-width: 7rem" in _rule(scope + " > tbody > tr > td.cardcell-title")
+    # 등록 이력도 .ct-page다 — 범위 없는 규칙이 그 표의 제목 줄까지 건드렸다
+    assert ".ct-page .pc-swiss-table > thead th {" not in CSS
+    assert ".ct-page .pc-swiss-table > tbody > tr > td.cardcell-title {" not in CSS
+    assert 'id="catalogRows"' in (TPL / "catalog.html").read_text(encoding="utf-8")
+    assert "catalogRows" not in (TPL / "listing_history.html").read_text(encoding="utf-8")
 
 
 def test_catalog_price_line_does_not_stack_per_character():
@@ -55,8 +72,12 @@ def test_diagnostics_moves_focus_to_result_and_announces():
     assert 'tabindex="-1"' in card
     assert 'id="marketDiagnosticsDetail" role="status" aria-live="polite"' in MARKETS
     run = MARKETS[MARKETS.index("async function runMarketDiagnostic"):]
-    assert "focusMarketDiagnosticResult(market);" in run[:run.index("function focusMarketDiagnosticResult")]
-    assert ".focus()" in MARKETS[MARKETS.index("function focusMarketDiagnosticResult"):][:700]
+    assert "focusMarketDiagnosticResult(market, origin);" in run[:run.index("function focusMarketDiagnosticResult")]
+    fn = MARKETS[MARKETS.index("function focusMarketDiagnosticResult"):][:900]
+    assert ".focus()" in fn
+    # 점검 중 다른 곳으로 옮겨 간 초점은 빼앗지 않는다
+    assert "const origin = document.activeElement;" in run[:400]
+    assert "if (!lost && active !== origin) return;" in fn and fn.index("return;") < fn.index(".focus()")
     # 초점이 간 자리는 보여야 한다
     assert ".mk-diag .mk-grid:focus-visible, .mk-diag .mk-tile:focus-visible { outline: 2px solid var(--teal);" in CSS
 
