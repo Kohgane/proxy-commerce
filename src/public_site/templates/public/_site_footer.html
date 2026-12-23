@@ -1,8 +1,8 @@
 {# L1 공통 푸터 — 랜딩·공개 페이지·셀러 콘솔. env가 빈 칸은 숨긴다(플레이스홀더·env 이름 노출 0). foot_dark=True면 먹 배경용. #}
 {% set _si = site_info or {} %}
-{% set _fe = (page_lang|default('ko', true)) == 'en' %}{# 감독 12-04 저녁 8: 영어판 페이지(/privacy·/contact ?lang=en) 푸터 낱말 #}
+{% set _fe = (foot_lang|default(page_lang|default('ko', true), true)) == 'en' %}{# 감독 12-04 저녁 8: 영어판 페이지(/privacy·/contact ?lang=en) 푸터 낱말 #}
 <div class="site-foot{{ ' is-dark' if foot_dark else '' }}" data-role="site-footer">
-  {% if foot_links is not defined or foot_links %}<nav class="site-foot-links" aria-label="서비스 정보">
+  {% if foot_links is not defined or foot_links %}<nav class="site-foot-links" aria-label="{{ 'Service information' if _fe else '서비스 정보' }}">
     {% if _fe %}{% if not is_app %}<a href="/pricing">Plans</a>{% endif %}<a href="/terms">Terms (Korean)</a><a href="/privacy?lang=en"><strong>Privacy Policy</strong></a><a href="/contact?lang=en">Contact</a>
     {% else %}{% if not is_app %}<a href="/pricing">플랜</a>{% endif %}<a href="/terms">이용약관</a><a href="/privacy"><strong>개인정보처리방침</strong></a><a href="/contact">문의</a>{% endif %}
   </nav>{% endif %}

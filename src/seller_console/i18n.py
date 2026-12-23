@@ -34,6 +34,11 @@ STRINGS: dict[str, dict[str, str]] = {
     "lang.korean": {"ko": "한국어", "en": "한국어"},
     "lang.english": {"ko": "English", "en": "English"},
     "lang.label": {"ko": "언어", "en": "Language"},
+    # 문서 제목·푸터(영어 모드에서 한글로 남던 자리)
+    "title.console": {"ko": "셀러 콘솔", "en": "Seller console"},
+    "title.landing": {"ko": "해외 상품 수집부터 멀티마켓 등록까지", "en": "From overseas sourcing to multi-market listing"},
+    "foot.privacy": {"ko": "개인정보처리방침", "en": "Privacy Policy"},
+    "foot.terms": {"ko": "이용약관", "en": "Terms"},
     # 수집 페이지
     "collect.title": {"ko": "상품 수집 → 등록", "en": "Collect → List products"},
     "collect.what_is": {
@@ -64,6 +69,29 @@ STRINGS: dict[str, dict[str, str]] = {
 def normalize_lang(lang: str | None) -> str:
     lang = (lang or "").strip().lower()
     return lang if lang in SUPPORTED else DEFAULT_LANG
+
+
+def query_lang(req) -> str:
+    """주소의 `?lang=en|ko` — 명시 선택일 때만 값, 아니면 빈 문자열."""
+    try:
+        q = str(req.args.get("lang") or "").strip().lower()
+    except Exception:
+        return ""
+    return q if q in SUPPORTED else ""
+
+
+def request_lang(req) -> str:
+    """이 요청의 화면 언어 — `?lang=`이 먼저, 없으면 `kgp_lang` 쿠키, 기본 한국어.
+
+    랜딩·콘솔·목록 화면이 전부 이 함수 하나로 고른다(쿠키만 보던 자리가 `?lang=en`을 못 들었다).
+    """
+    q = query_lang(req)
+    if q:
+        return q
+    try:
+        return normalize_lang(req.cookies.get("kgp_lang"))
+    except Exception:
+        return DEFAULT_LANG
 
 
 def t(key: str, lang: str | None = None) -> str:

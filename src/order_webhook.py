@@ -1623,9 +1623,10 @@ _EXTERNAL_SHOP_URL = os.getenv("EXTERNAL_SHOP_URL", "https://kohganemultishop.or
 # ---------------------------------------------------------------------------
 
 def _visitor_lang() -> str:
-    """방문자 언어 — kgp_lang 쿠키로 명시 선택했으면 그 값, 아니면 한국어(기본)."""
+    """방문자 언어 — `?lang=`이 먼저, 없으면 kgp_lang 쿠키, 아니면 한국어(기본). 콘솔과 같은 함수."""
     try:
-        return "en" if request.cookies.get("kgp_lang") == "en" else "ko"
+        from src.seller_console.i18n import request_lang
+        return request_lang(request)
     except Exception:
         return "ko"
 
@@ -1638,7 +1639,7 @@ def _show_region_banner() -> bool:
     try:
         if request.cookies.get("kgp_region_dismissed") == "1":
             return False
-        if request.cookies.get("kgp_lang"):
+        if request.cookies.get("kgp_lang") or request.args.get("lang") in ("ko", "en"):
             return False
         al = (request.headers.get("Accept-Language", "") or "").strip().lower()
         return bool(al) and not al.startswith("ko")
@@ -1704,8 +1705,9 @@ def _render_landing():
     except Exception as exc:                         # noqa: BLE001 — 랜딩은 숫자 없이도 뜬다(「—」)
         logger.warning("L1 랜딩 재료 실패: %s", exc)
         l1 = {}
+    lang = _visitor_lang()
     return render_template('landing.html', version=version, current_phase=get_current_phase(),
-                           lang=_visitor_lang(), show_region_banner=_show_region_banner(), **l1)
+                           lang=lang, page_lang=lang, show_region_banner=_show_region_banner(), **l1)
 
 
 @app.get('/i18n/set')

@@ -3,7 +3,7 @@
    · 실데이터(가짜 후기/수치 0) · reduced-motion 존중. i18n(EN/KO)·지역배너·법적 링크·For Beginners 보존. #}
 {% extends "_base_app.html" %}
 
-{% block title %}{{ brand_name|default('gogabridj', true) }} — 해외 상품 수집부터 멀티마켓 등록까지{% endblock %}
+{% block title %}{{ brand_name|default('gogabridj', true) }} — {{ t('title.landing') if t is defined else '해외 상품 수집부터 멀티마켓 등록까지' }}{% endblock %}
 {% block head %}
 <link rel="privacy-policy" href="/privacy">
 <!-- v52 STEP1(전송 최적화): 랜딩 세리프 실사 = 900(hero h1·KPI·scard·sec-head) + 500(plain .serif 상속).

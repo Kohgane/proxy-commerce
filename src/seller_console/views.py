@@ -101,9 +101,9 @@ _ONBOARDING_DISMISS_COOKIE_MAX_AGE = 60 * 60 * 24 * 180
 @bp.app_context_processor
 def inject_seller_template_flags():
     # v15 i18n: kgp_lang 쿠키(ko|en) 기반 현지화. t('key')로 템플릿에서 사용(영어 1급).
-    from .i18n import normalize_lang, t as _t
+    from .i18n import request_lang, t as _t
     try:
-        _lang = normalize_lang(request.cookies.get("kgp_lang"))
+        _lang = request_lang(request)
     except Exception:
         _lang = "ko"
     # F30: 관리자 여부는 **한 곳에서만** 판정한다. 사이드바는 `session['user_role']`만 봤는데,
@@ -3359,6 +3359,23 @@ def _outbound_images(product_data: dict, item_id) -> tuple:
 
 #: Y14-2 — 끝나면 힙을 돌려줄 무거운 요청(마켓 등록 = 사진 받기·축소·업로드 · 본문 다시 보내기)
 _RELEASE_AFTER = {"seller_console.collect_upload", "seller_console.collect_naver_resend_detail"}
+
+
+@bp.after_app_request
+def _remember_query_lang(resp):
+    """`?lang=en|ko`로 연 랜딩·콘솔 화면은 그 언어를 `/i18n/set`과 같은 쿠키로 기억한다(다음 화면도 같은 언어)."""
+    try:
+        from .i18n import query_lang
+        lang = query_lang(request)
+        path = request.path or ""
+        if (lang and request.method == "GET" and resp.status_code == 200 and resp.mimetype == "text/html"
+                and (path == "/" or path == "/seller" or path.startswith("/seller/"))):
+            yr = 60 * 60 * 24 * 365
+            resp.set_cookie("kgp_lang", lang, max_age=yr, samesite="Lax")
+            resp.set_cookie("kgp_region_dismissed", "1", max_age=yr, samesite="Lax")
+    except Exception:
+        pass
+    return resp
 
 
 @bp.after_request
@@ -13301,8 +13318,8 @@ def collect_history():
 
     # v45(6): UI 언어 토글 — 목록 제목을 해당 언어만 표시(원문 폴백 시 '원문' 뱃지).
     try:
-        from .i18n import normalize_lang as _norm_lang
-        _current_lang = _norm_lang(request.cookies.get("kgp_lang"))
+        from .i18n import request_lang as _req_lang
+        _current_lang = _req_lang(request)
     except Exception:
         _current_lang = "ko"
 
@@ -13668,8 +13685,8 @@ def collect_history_since():
     except (TypeError, ValueError):
         days = 30
     try:
-        from .i18n import normalize_lang as _norm_lang
-        _current_lang = _norm_lang(request.cookies.get("kgp_lang"))
+        from .i18n import request_lang as _req_lang
+        _current_lang = _req_lang(request)
     except Exception:
         _current_lang = "ko"
     try:
