@@ -164,7 +164,7 @@ _SAVES = [
      "Could not read the product details. Check that it is a product detail page."),
     ({"url": f"{SHOP}/limit/1", "title": "x"}, 402, LIMIT_KO, LIMIT_EN),
     ({"url": f"{SHOP}/broken/1", "title": "x"}, 200, "수집은 됐지만 이력 저장에 실패했습니다.",
-     "The product was collected, but saving it failed."),
+     "The product was collected, but saving it to Collected products failed."),
 ]
 
 
@@ -332,7 +332,7 @@ def test_extension_page_is_english_and_names_chrome_ui_as_chrome_does(app):
             # 폰에서 연 안내
             '<h1 class="h4">Collect on your phone</h1>', '<h2 class="h5">Collect on iPhone</h2>',
             '<a class="btn btn-ghost" href="/seller/guide/iphone">iPhone shortcut setup guide</a>',
-            '<a class="btn btn-ghost" href="/seller/manual-collect">If sharing does not work, collect by product URL</a>',
+            '<a class="btn btn-ghost" href="/seller/manual-collect">If sharing does not work, collect by product link</a>',
             # 새 버전으로 바꾸기
             "<summary>Update to the new version</summary>", f"Latest extension version <strong>{version}</strong>",
             f'Download the latest extension (<span data-role="zip-name">kgp-ext-{version}.zip</span>)</a>',

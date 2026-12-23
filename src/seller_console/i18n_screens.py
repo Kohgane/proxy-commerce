@@ -248,11 +248,14 @@ SCREENS["seller_console.onboarding_wizard"] = _en(
 #: (수집한 상품 · 편집 서랍)이 부르면 한국어 그대로다. 틀에 없는 문장(마켓이 준 원문 · 위험 항목 이름)은 지어내지 않고 작은 KO 표를 붙인다.
 #: 상품 제목 · 브랜드 · 소싱처 원문 · 주소는 데이터다 — 옮기지 않고 `lang="ko"` + `data-i18n-data`로 표시한다(내 소싱처 칩은 서버가,
 #: 스크립트가 그리는 미리보기 · 여러 개 결과 · 번역 칸은 영어 화면에서만 실리는 작은 스크립트가 붙인다).
+#: `data-country-name` = 아마존 나라 기억의 **저장 값**(브라우저 저장소 `kgp_amazon_country`)이다 — 두 언어가 같은 값을 써야 한국어 화면이
+#: 예전 그대로다(한국어 화면은 저장된 값을 그대로 보인다). 보이는 나라 이름은 옮긴다. 영어 화면은 저장 값을 지우지도 바꾸지도 않는다.
 SCREENS["seller_console.collect"] = _en(
     "3단계 — 상품 수집: 주소로 가져오기 · 미리보기 · 마켓 고르기 · 번역 · 등록 결과 · 여러 개 가져오기 · 소싱처 바로가기까지 영어",
     ("manual_collect", "mobile_home", "market_names"),
     apis=("/seller/collect/preview", "/seller/collect/bulk", "/seller/collect/localize", "/seller/collect/save",
-          "/seller/collect/upload", "/seller/collect/upload/job/<job_id>", "/seller/collect/<item_id>/state"))
+          "/seller/collect/upload", "/seller/collect/upload/job/<job_id>", "/seller/collect/<item_id>/state"),
+    data_ok=("data-country-name",))
 
 #: /seller/collect/receiver — 북마클릿이 새 창으로 여는 받는 화면(수집 중 → 수집 완료 · 어려운 페이지 · 로그인 필요 · 8초 동안 아무것도 안 옴).
 #: 화면 상태는 전부 스크립트가 그린다 — 문장은 서버가 `tx`로 그려 넣고, 개수 둘(이미지 · 리뷰)만 `ktn`이라 사전이 브라우저에도 실린다.

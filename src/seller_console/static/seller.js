@@ -222,8 +222,17 @@ function kgpFriendlyError(raw) {
   for (const [re, friendly] of rules) { if (re.test(msg)) return withDetail(friendly); }
   // 서버가 사람 말로 짧게 준 문장(코드·HTML 아님)은 그대로 — 상태만 붙인다.
   const devLike = wasTrace || !msg || /^(undefined|null)$/i.test(msg) || /<!doctype|<html|traceback|cannot read prop|is not defined/i.test(msg);
-  if (!devLike && msg.length <= 140 && !status && !code) return prefix + msg;
-  if (!devLike && msg.length <= 140) return prefix + [status ? String(status) : '', code, msg].filter(Boolean).join(' ');
+  // 영어 화면: 서버가 영어로 옮겨 준 문장은 같은 뜻의 한국어보다 길다 — 140자에서 자르면 「무엇을 하라」가 떨어져 나간다.
+  //   한글이 없는 문장에 한해 영어 화면에서만 한도를 넓힌다(한국어 화면 · 한국어 문장은 예전 그대로 140자).
+  let pass = 140;
+  try {
+    if (typeof document !== 'undefined' && document.documentElement.lang === 'en') {
+      const C = String.fromCharCode;                                  // 한글 자모 · 음절 범위(글자를 적지 않고 번호로)
+      if (!new RegExp('[' + C(12593) + '-' + C(12686) + C(44032) + '-' + C(55203) + ']').test(msg)) pass = 400;
+    }
+  } catch (e) { /* 문서 없음(시험 하네스) */ }
+  if (!devLike && msg.length <= pass && !status && !code) return prefix + msg;
+  if (!devLike && msg.length <= pass) return prefix + [status ? String(status) : '', code, msg].filter(Boolean).join(' ');
   return prefix + kt('문제가 생겼어요 — ') + (detail || kt('사유 원문 없음(서버가 상태·본문을 주지 않았어요)'));
 }
 

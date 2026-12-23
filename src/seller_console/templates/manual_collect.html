@@ -196,7 +196,7 @@
           <li><span class="dropdown-header">{{ tx('나라 고르기 (통화)') }}</span></li>
           {% for ctry in m.countries %}
           <li><a class="dropdown-item d-flex justify-content-between align-items-center gap-3" href="{{ mk(ctry.url) }}" target="_blank" rel="noopener noreferrer"
-                 data-amazon-country data-country-name="{{ trl(ctry.name) }}">
+                 data-amazon-country data-country-name="{{ ctry.name }}">
             <span>{{ trl(ctry.name) }}</span><span class="text-muted small">{{ ctry.currency }}</span>
           </a></li>
           {% endfor %}
@@ -247,15 +247,25 @@
 
 {% block extra_js %}
 {% if screen_en %}<script>
-// English screen only. Product titles, brand names and text from the supplier site stay in their own language:
+// English screen only. Product titles, brand names and text from the source site stay in their own language:
 // mark them (lang="ko" data-i18n-data) so a screen reader reads them as Korean.
 (function () {
   var C = String.fromCharCode, HAN = new RegExp('[' + C(12593) + '-' + C(12686) + C(44032) + '-' + C(55203) + ']'), KO_MARK = 'KO \u00b7 ';
-  try {   // a country remembered on the Korean screen has no row with that name here
-    var saved = localStorage.getItem('kgp_amazon_country'), known = false;
-    document.querySelectorAll('[data-amazon-country]').forEach(function (a) { if (a.getAttribute('data-country-name') === saved) known = true; });
-    if (saved && !known) localStorage.removeItem('kgp_amazon_country');
-  } catch (e) { /* storage blocked */ }
+  // The remembered Amazon country is stored under one name in both languages (data-country-name, the value the Korean
+  // screen saves and shows as is). Nothing is deleted or rewritten here: only the label on this screen is put in English.
+  function amazonLabel() {
+    try {
+      var dd = document.querySelector('[data-amazon-dropdown]'), saved = localStorage.getItem('kgp_amazon_country');
+      var label = dd && dd.querySelector('[data-amazon-label]'), btn = dd && dd.querySelector('[data-amazon-btn]'), name = '';
+      if (!saved || !label || !btn) return;
+      dd.querySelectorAll('[data-amazon-country]').forEach(function (a) {
+        if (a.getAttribute('data-country-name') === saved) name = (a.querySelector('span') || a).textContent.trim();
+      });
+      var base = btn.getAttribute('data-default-label') || '';
+      label.textContent = name ? base + ' \u00b7 ' + name : base;
+    } catch (e) { /* storage blocked */ }
+  }
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', amazonLabel); else amazonLabel();
   if (!window.MutationObserver) return;
   var SKIP = '[data-i18n-data],[data-ko-msg],script,style';
   function mark(el, on) {

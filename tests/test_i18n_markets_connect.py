@@ -214,5 +214,5 @@ def test_untranslated_server_text_is_marked_and_counted(app, monkeypatch):
     quota = [frame for frame in elsewhere if frame not in auth and frame not in collect]
     assert len(quota) == 3 and all(frame.startswith("이번 달 ") and frame in i18n.catalog("mobile_home") for frame in quota)
     assert len([frame for frame in elsewhere if frame in auth]) == 11          # 10 + 메일 링크로 들어온 뒤의 환영 한 줄
-    assert len(elsewhere) - len(quota) == 11 + 18                              # 로그인 11 + 상품 수집 18
+    assert len(elsewhere) - len(quota) == 11 + 40                              # 로그인 11 + 상품 수집 40(등록 전 가격 관문 · 위험 항목 줄 포함)
 

@@ -473,6 +473,32 @@ MESSAGE_FRAMES = (
     "이 마켓은 옛 등록본이 있어 「새로 등록 → 승인 → 옛 상품 판매중지」(relist) 경로로만 올려요: {markets}",
     "이미 등록된 마켓이 있어요 — 다시 올리면 같은 상품이 하나 더 생겨요: {markets}",
     "위험 항목을 먼저 정해 주세요 — {items}",
+    # 위험 검사가 막은 항목 한 줄(`risk_gate.holds`의 `short`) — 「 · 」로 이어 붙어 위 틀의 `{items}`에 낀다. 걸린 낱말 · 오너
+    # 규칙표의 분류 이름은 데이터라 한국어로 남을 수 있다(그러면 그 줄은 KO 표가 붙는다).
+    "위험({grade}) — {cat}: {found}",
+    "등록 보류: {reason}",
+    "이미지 검사 대기 {count}장",
+    "약 {min}분",
+    "약 {sec}초",
+    # 등록 직전 가격 관문(`price.send_guard` · `upload_dispatcher._price_gate`)이 만든 사유 — 좁은 틀이 먼저다.
+    # 앞머리가 정해진 틀(뒤에 다른 사유가 끼는 줄)이 먼저 — 자리로 시작하는 틀(`{cur} …`)이 앞머리까지 삼키지 않게.
+    "원가를 몰라 손해인지 확인할 수 없어요 — {why}",
+    "판매수수료를 몰라 손해인지 확인할 수 없어요 — {why}",
+    "판매가를 정하지 못해 등록하지 않았습니다 — {why}",
+    "전송 전에 보류했습니다 — {why}",
+    "{cur} 최신 환율을 확인할 수 없어요.",
+    "{cur} 환율이 오래됐거나 확인되지 않았어요. 최신 환율을 확인해 주세요.",
+    "{cur} 환율을 확인할 수 없어요.",
+    "{cur} 환율을 구하지 못했습니다: {cls}",
+    "{cur} 환율이 없습니다(원가 그대로 등록하지 않습니다)",
+    "지원하지 않는 통화: {currency}",
+    "{label} 값이 올바르지 않아 원가를 확인할 수 없어요.",
+    "이 값으로 팔면 1원 미만의 손해라 보내지 않았어요. {floor}원부터 가능해요",
+    "이 값으로 팔면 {loss}원 손해라 보내지 않았어요. {floor}원부터 가능해요",
+    "이 값으로 팔면 {loss}원 손해라 보내지 않았어요.",
+    "남는 비율이 {pct}%로 최소 {least}%보다 낮아요. {floor}원부터 가능해요",
+    "남는 비율이 {pct}%로 최소 {least}%보다 낮아요.",
+    "마켓 연동 › {lbl}에서 키를 입력하고 ‘연결 확인’을 눌러 주세요.",
     "업로드 중 오류: {why}",
     "Shopify 업로드 성공 (ID: {id})",
     "지원하지 않는 마켓: {market}",
@@ -523,12 +549,17 @@ def _msg_en(text: str, names, depth: int = 0) -> str:
 
 
 _NAME_GAP = _re.compile(r"( — | · |, | |\(|\))")
+_LIST_GAP = " · "
 
 
 def _slot_en(value: str, names, depth: int) -> str:
     """틀에 낀 조각 — 문장이면 문장으로(`_msg_en`), 아니면 **이름을 늘어놓은 값**(「쿠팡 12345 · 스마트스토어 — 셰고가」)으로 읽는다.
 
     늘어놓은 값은 조각이 전부 사전에 있을 때만 옮긴다. 하나라도 모르면 받은 그대로 둔다 — 반쯤 옮긴 줄을 만들지 않는다."""
+    if _LIST_GAP in value:                        # 「 · 」로 이은 여러 줄(위험 항목 이름들) — 줄마다 옮긴다.
+        lines = [_msg_en(p, names, depth) for p in value.split(_LIST_GAP)]
+        if any(a != b for a, b in zip(lines, value.split(_LIST_GAP))):   # 못 옮긴 줄(데이터가 낀 줄)은 그 줄만 남는다
+            return _LIST_GAP.join(lines)
     out = _msg_en(value, names, depth)
     if not _HANGUL.search(out):
         return out
