@@ -18,6 +18,8 @@ import pytest
 
 APP = Path("src/static/app.css").read_text(encoding="utf-8")
 CONSOLE = Path("src/seller_console/static/console.css").read_text(encoding="utf-8")
+TEMPLATES = Path("src/seller_console/templates")
+LISTINGS = "".join(re.findall(r"<style>(.*?)</style>", (TEMPLATES / "_market_listings.html").read_text(encoding="utf-8"), re.S))
 
 AA = 4.5
 SURFACES = ("--bg", "--paper", "--surface-warm", "--surface", "--cream")
@@ -179,6 +181,10 @@ BADGES = [
     (APP, ".mk-chip.tone-fail", None, "--orange"),
     (APP, ".mk-badge.kind-bad", None, "--danger"),
     (APP, ".mk-badge.kind-fail", None, "--orange"),
+    (APP, ".mk-badge.kind-done", None, None),          # 채운 원 — 흰 글자 대 채움색(폰·데스크톱 선언 둘 다)
+    (LISTINGS, ".ml-tone-ok", None, "--success"),      # 마켓 등록 목록 조각의 <style> 안 규칙
+    (LISTINGS, ".ml-tone-bad", None, "--danger"),
+    (LISTINGS, ".ml-tone-fail", None, "--orange"),
 ]
 
 
@@ -206,6 +212,7 @@ BARE = [
     (APP, ".mk-sum-v.is-alert", "--danger"),
     (APP, ".hb-mtable .is-bad", "--danger"),
     (CONSOLE, ".hb-mcard-sub .is-bad", "--danger"),
+    (APP, ".hb-grid .console-kpi-label", None),        # 대시보드는 기본 규칙을 덮어쓴다 — 덮어쓴 쪽을 잰다
 ]
 
 
@@ -216,8 +223,92 @@ def test_bare_accent_text_reads_on_every_paper_surface(css, selector, family):
     for ink in inks:
         ratio, where = _worst(ink, "transparent")
         assert ratio >= AA, f"{selector}: {ink} — {where} 위 {ratio:.2f}:1 (< {AA})"
-        diff = abs(_hue(_color(ink)) - _hue(_color(TOKENS[family])))
-        assert min(diff, 360 - diff) <= 12, f"{selector}: 색상각이 {family}에서 {diff:.0f}° 벗어났다"
+        if family:
+            diff = abs(_hue(_color(ink)) - _hue(_color(TOKENS[family])))
+            assert min(diff, 360 - diff) <= 12, f"{selector}: 색상각이 {family}에서 {diff:.0f}° 벗어났다"
+
+
+def test_filled_done_badge_stays_teal_or_green():
+    """채움색을 짙게 했어도 계열은 남는다 — 등록됨 = 청록(폰 카드는 초록) 채움."""
+    fills = _decls(APP, ".mk-badge.kind-done", "background")
+    assert len(fills) == 2, fills
+    for fill in fills:
+        assert 150 <= _hue(_color(fill)) <= 180, (fill, _hue(_color(fill)))
+
+
+# ── 먹색 표지(.bridge-cover) 위: 종이용 먹 글자는 묻힌다 — 표지 전용 글자색이 따로 있어야 한다 ──
+def _badges_inside_covers() -> set:
+    found = set()
+    for tpl in TEMPLATES.rglob("*.html"):
+        text = tpl.read_text(encoding="utf-8")
+        for block in re.findall(r'<header class="[^"]*\bbridge-cover\b[^"]*">(.*?)</header>', text, re.S):
+            found.update(re.findall(r"\bpc-badge-[a-z]+\b", block))
+    return found
+
+
+def test_cover_scan_finds_the_known_badges():
+    assert {"pc-badge-muted", "pc-badge-off"} <= _badges_inside_covers()
+
+
+def test_badges_on_the_ink_cover_read_on_ink():
+    """수정됨(2.38:1)·목업(1.82:1)이 표지에서 안 읽혔다 — 표지 안에 쓰인 변형마다 표지용 글자색이 있고 먹 위에서 읽힌다."""
+    (cover,) = _decls(APP, ".bridge-cover", "background")
+    assert cover == "var(--ink)"
+    base = _color(cover)
+    for variant in sorted(_badges_inside_covers()):
+        inks = _decls(APP, f".bridge-cover .{variant}", "color")
+        assert inks, f".bridge-cover .{variant}: 표지용 글자색이 없다 — 종이용 먹 글자가 먹 바탕에 묻힌다"
+        tints = _decls(APP, f".bridge-cover .{variant}", "background") or _decls(APP, f".{variant}", "background")
+        for ink in inks:
+            for tint in tints:
+                bg = _over(_color(tint), base)
+                ratio = _ratio(_over(_color(ink), bg), bg)
+                assert ratio >= AA, f".bridge-cover .{variant}: {ink} — 먹 위 {ratio:.2f}:1 (< {AA})"
+
+
+def test_link_inside_a_badge_takes_the_badge_ink():
+    """뱃지 안 글자 링크(「빼기」)가 부트스트랩 파랑(3.51:1)으로 남지 않는다 — 뱃지 글자색을 물려받고 밑줄로 링크임을 보인다."""
+    for selector in (".pc-badge .btn-link", ".pc-badge .btn-link:hover", ".pc-badge .btn-link:focus-visible"):
+        assert _decls(APP, selector, "color") == ["inherit"], selector
+        assert _decls(APP, selector, "text-decoration") == ["underline"], selector
+
+
+# ── /dashboard/ 는 제 토큰 묶음을 가진 다른 셸 — 그려진 HTML의 <style>에서 오버라인을 잰다 ──
+def test_admin_dashboard_overline_reads_on_its_paper(mock_env, monkeypatch):
+    from unittest.mock import patch
+    from flask import Flask
+    monkeypatch.setenv("DASHBOARD_WEB_UI_ENABLED", "1")
+    monkeypatch.setenv("GOOGLE_SHEET_ID", "test-sheet-id")
+    from src.dashboard.web_ui import web_ui_bp
+    app = Flask(__name__)
+    app.secret_key = "test-secret-badge"
+    app.config["TESTING"] = True
+    app.register_blueprint(web_ui_bp)
+    with app.test_client() as c:
+        with c.session_transaction() as sess:
+            sess.update(user_id="admin-test", user_role="admin", user_email="admin@example.com")
+        with patch("src.dashboard.web_ui._load_orders", return_value=[]), \
+             patch("src.dashboard.web_ui._load_collected_products", return_value=[]), \
+             patch("src.dashboard.web_ui._get_fx_rates", return_value={}):
+            resp = c.get("/dashboard/")
+    assert resp.status_code == 200
+    html = resp.get_data(as_text=True)
+    assert 'class="kgp-overline"' in html
+    css = "".join(re.findall(r"<style>(.*?)</style>", html, re.S))
+    shell = _root_tokens(css)
+    (ink,) = _decls(css, ".kgp-overline", "color")
+    saved = dict(TOKENS)
+    TOKENS.clear(); TOKENS.update(shell)
+    try:
+        colour = _color(ink)
+        gold = _color(shell["--gold"])
+        for surface in ("--paper", "--hanji", "--surface"):
+            ratio = _ratio(colour, _color(shell[surface]))
+            assert ratio >= AA, f".kgp-overline: {ink} — {surface} 위 {ratio:.2f}:1 (< {AA})"
+    finally:
+        TOKENS.clear(); TOKENS.update(saved)
+    diff = abs(_hue(colour) - _hue(gold))
+    assert min(diff, 360 - diff) <= 12, f".kgp-overline 색상각이 금에서 {diff:.0f}° 벗어났다"
 
 
 # ── 글자 먹 토큰은 기존 토큰에서만 나온다(새 색 발명 0) ──────────────────────

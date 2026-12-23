@@ -253,6 +253,11 @@ a:hover {
 .pc-badge-danger { color: var(--danger-ink); background: color-mix(in srgb, var(--danger, #C0392B) 12%, transparent); border-color: color-mix(in srgb, var(--danger, #C0392B) 32%, transparent); }
 .pc-badge-caution { color: var(--gold-ink-strong); background: color-mix(in srgb, var(--gold) 16%, transparent); border-color: color-mix(in srgb, var(--gold) 42%, transparent); } /* Y7-M 주의(보류 아님) */
 .pc-badge-muted { color: var(--muted-ink); background: color-mix(in srgb, var(--text-muted, #7A726A) 12%, transparent); border-color: color-mix(in srgb, var(--text-muted, #7A726A) 30%, transparent); }
+/* 먹색 표지(.bridge-cover) 위에서는 먹을 섞은 글자가 바탕에 묻힌다(수정됨 2.38:1 · 목업 1.82:1) — 표지에서만 밝은 글자로 뒤집는다. 면·테두리는 그대로. */
+.bridge-cover .pc-badge-muted { color: var(--hanji); }
+.bridge-cover .pc-badge-off { color: var(--orange); }
+/* 뱃지 안의 글자 링크(허용한 이름 「빼기」)는 부트스트랩 파랑(3.51:1) 대신 뱃지 글자색 + 밑줄 */
+.pc-badge .btn-link, .pc-badge .btn-link:hover, .pc-badge .btn-link:focus-visible { color: inherit; text-decoration: underline; }
 
 /* v87-W2-impl 주문 상태 라이프사이클 뱃지 — 계층색(4) + 비색 단서(단계 도트·아이콘).
    색이 9상태를 혼자 지지 못한다(색약·인접붙음) → 색은 '거친 계층'만, 정밀 단계는 비-색 단서로.
@@ -2714,7 +2719,7 @@ a.hb-tile:hover { border-color: var(--teal); }
   .mk-badge { width: 32px; min-width: 32px; height: 32px; min-height: 32px; padding: 0; justify-content: center; border-radius: var(--radius-pill); font-size: var(--small); font-weight: 700; }
   .mk-badge .mk-full { display: none; }
   .mk-badge .mk-short { display: inline; }
-  .mk-badge.kind-done { background: var(--teal); border-color: var(--teal); color: var(--on-accent); }   /* 등록됨 = 청록 채움 */
+  .mk-badge.kind-done { background: var(--teal-ink); border-color: var(--teal-ink); color: var(--on-accent); }   /* 등록됨 = 청록 채움 — 흰 14px 글자가 읽히게 짙은 청록(원색 위 3.48:1 → 6.68:1) */
   .mk-badge.kind-wait { border: 1px solid var(--text-muted); color: var(--text); }                      /* 대기 = 회색 테두리 */
   .mk-badge.kind-none { border: 1px dashed var(--border); color: var(--text-muted); }
   .mk-badge.kind-bad { border: 1px solid var(--danger); color: var(--danger-ink); }                        /* 반려는 신호라 남긴다 */
@@ -2810,7 +2815,7 @@ a.hb-tile:hover { border-color: var(--teal); }
 .hb-grid .hb-card.is-alert, .hb-grid .hb-hero.is-alert { border-left: 0; }
 .hb-grid .hb-hero::before { display: none; }
 .hb-grid .hb-hero { overflow: visible; }
-.hb-grid .console-kpi-label { font-family: var(--font-ui); font-size: var(--small); letter-spacing: .18em; text-transform: uppercase; color: var(--text-muted); }
+.hb-grid .console-kpi-label { font-family: var(--font-ui); font-size: var(--small); letter-spacing: .18em; text-transform: uppercase; color: var(--muted-ink); }
 .hb-grid .hb-hero-num { font-size: clamp(72px, 9vw, 128px); line-height: .9; letter-spacing: -.04em; }
 .hb-grid .hb-hero-unit { font-family: var(--font-display); font-size: var(--h2-size); color: var(--text-strong); }
 .hb-grid .hb-hero-zero + .hb-hero-unit { color: var(--text-muted); font-size: var(--body-lg); font-family: var(--font-ui); }

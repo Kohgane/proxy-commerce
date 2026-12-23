@@ -209,7 +209,7 @@ a:hover{text-decoration:underline;text-underline-offset:3px}
 /* ── 타이포 위계: 세리프 오버사이즈 헤드라인 + 본문 대비 ── */
 .kgp-head{margin-bottom:var(--s4)}
 .kgp-head::after{content:"";display:block;height:1px;background:var(--line);margin-top:var(--s3)}
-.kgp-overline{font-size:.7rem;font-weight:700;letter-spacing:.14em;text-transform:uppercase;color:var(--gold)}
+.kgp-overline{font-size:.7rem;font-weight:700;letter-spacing:.14em;text-transform:uppercase;color:color-mix(in srgb,var(--gold) 55%,var(--ink))}
 .kgp-h1{font-family:var(--font-display);font-weight:700;font-size:clamp(28px,3.6vw,40px);
   letter-spacing:-.03em;line-height:1.2;margin:6px 0 0}
 .kgp-sub{color:var(--muted);font-size:.9rem;margin:var(--s1) 0 0}
