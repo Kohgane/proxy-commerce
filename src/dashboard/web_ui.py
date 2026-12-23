@@ -188,7 +188,7 @@ a:hover{text-decoration:underline;text-underline-offset:3px}
   background:var(--ink);color:var(--hanji);position:sticky;top:0;z-index:40}
 /* v87-S5 로고=홈 링크. anchor 자체는 처음부터 있었는데 hover가 밑줄까지 지워서 **눌리는 것으로
    안 보였다**(오너: '비링크·클릭 무반응'). 커서와 미세 반응으로 누를 수 있음을 먼저 알린다. */
-.kgp-brand{display:inline-flex;align-items:center;gap:10px;flex-shrink:0;color:var(--hanji);
+.kgp-brand{display:inline-flex;align-items:center;justify-content:center;gap:10px;flex-shrink:0;min-width:44px;min-height:44px;color:var(--hanji);
   cursor:pointer;border-radius:var(--r-sm);transition:opacity .15s var(--ease-out)}
 .kgp-brand:hover{text-decoration:none;opacity:.82}
 .kgp-brand:active{opacity:.7}

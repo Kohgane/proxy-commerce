@@ -90,6 +90,7 @@ _BASE_HTML = (
     ".sidebar .nav-link{color:#adb5bd;}"
     ".sidebar .nav-link:hover,.sidebar .nav-link.active{color:#fff;background:rgba(255,255,255,.1);border-radius:6px;}"
     ".card-stat .card-body{padding:1.25rem;}"
+    ".sidebar .nav-link,.navbar .navbar-brand{display:flex;align-items:center;min-height:44px;}.navbar .btn-sm{min-height:44px;}"
     ".badge-warn{background:#ffc107;color:#000;}"
     "</style>"
     "</head>"

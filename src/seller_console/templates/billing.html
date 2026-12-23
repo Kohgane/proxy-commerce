@@ -46,7 +46,7 @@
 
   <div class="row g-3 mt-1">
     {% for code, p in plans.items() %}
-    <div class="col-md-4">
+    <div class="col-lg-4">
       <div class="op-card h-100 {{ 'border-primary' if account.plan == code else '' }}">
         <div class="op-card-body d-flex flex-column text-center">
           {% if account.plan == code %}<span class="pc-badge pc-badge-muted mb-2 align-self-center">현재 플랜</span>{% endif %}

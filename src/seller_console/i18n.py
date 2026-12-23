@@ -62,6 +62,12 @@ STRINGS: dict[str, dict[str, str]] = {
     "title.page:/seller/me/notifications": {"ko": "알림 설정", "en": "Notification settings"},
     "title.page:/seller/me/tokens": {"ko": "연결 키 관리", "en": "API tokens"},
     "title.page:/seller/messaging": {"ko": "고객 메시징 허브", "en": "Customer messaging hub"},
+    # 공개 페이지(/pricing·/terms·/privacy·/contact) 윗줄 메뉴 — 영어 모드에서 한글로 남던 자리
+    "pub.nav.plans": {"ko": "플랜", "en": "Plans"},
+    "pub.nav.terms": {"ko": "약관", "en": "Terms"},
+    "pub.nav.privacy": {"ko": "개인정보", "en": "Privacy"},
+    "pub.nav.contact": {"ko": "문의", "en": "Contact"},
+    "pub.nav.login": {"ko": "로그인", "en": "Log in"},
     "foot.privacy": {"ko": "개인정보처리방침", "en": "Privacy Policy"},
     "foot.terms": {"ko": "이용약관", "en": "Terms"},
     # 수집 페이지
