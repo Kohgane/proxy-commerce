@@ -32,19 +32,19 @@
   <div class="op-card">
     <div class="op-card-body p-0">
       <div class="table-responsive">
-      <table class="table table-hover mb-0">
+      <table class="table table-hover mb-0 table-cards pccc-table">
         <thead class="table-light"><tr class="text-nowrap">
           <th class="ps-3">이름</th><th>통관고유부호</th><th>연락처</th><th>메모</th><th>등록</th><th></th>
         </tr></thead>
         <tbody id="pcTbody">
           {% for r in records %}
           <tr data-id="{{ r.id }}">
-            <td class="ps-3">{{ r.name }}</td>
-            <td><code>{{ r.pccc }}</code></td>
-            <td class="small text-muted">{{ r.phone }}</td>
-            <td class="small text-muted">{{ r.memo }}</td>
-            <td class="small text-muted">{{ r.created_at[:10] if r.created_at else '' }}</td>
-            <td><button class="btn btn-ghost" onclick="delPccc('{{ r.id }}', this)">삭제</button></td>
+            <td data-label="이름">{{ r.name }}</td>
+            <td data-label="통관고유부호"><code>{{ r.pccc }}</code></td>
+            <td class="small text-muted" data-label="연락처">{{ r.phone }}</td>
+            <td class="small text-muted" data-label="메모">{{ r.memo }}</td>
+            <td class="small text-muted" data-label="등록">{{ r.created_at[:10] if r.created_at else '' }}</td>
+            <td class="cardcell-actions"><button class="btn btn-ghost" onclick="delPccc('{{ r.id }}', this)">삭제</button></td>
           </tr>
           {% else %}
           <tr id="pcEmpty"><td colspan="6" class="text-center text-muted py-4">등록된 통관고유부호가 없습니다.</td></tr>

@@ -116,7 +116,7 @@
       {# 0건이면 표를 감춘다 — 값이 없는 열 제목만 남기는 건 정보가 아니라 자리 낭비다.
          지우지 않고 감추는 이유: 무한스크롤·나이아 레일이 `#catalogRows`를 잡는다(훅 보존). #}
       <div class="table-responsive{% if total == 0 and not error_msg %} d-none{% endif %}">
-        <table class="table table-hover mb-0 table-cards pc-swiss-table">
+        <table class="table table-hover mb-0 table-cards table-cards-md pc-swiss-table">
           <thead>
             <tr>
               <th class="ct-col-mk">마켓</th>

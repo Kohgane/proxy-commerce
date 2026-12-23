@@ -4362,3 +4362,69 @@ h1, h2, h3, h4, h5, h6, .h1, .h2, .h3, .h4, .h5, .h6, label, legend, summary, .p
 /* 대시보드 「오늘 누를 것」 — 320px에서 오른쪽 「N단계 중 N단계 바로 가능」이 폭을 다 가져가 스토어 이름이 낱말 안에서 세 줄로 쪼개졌다. 이름은 어절에서만 꺾고, 좁은 폰에서는 단계 수를 이름 아래로 내린다. */
 .hb-today-name { word-break: keep-all; overflow-wrap: anywhere; }
 @media (max-width: 359.98px) { .hb-today-list a { grid-template-columns: minmax(0, 1fr); } }
+
+/* ── 다섯 폭 점검 마무리: 문장 밖 글자 링크의 누름 자리, 옆으로만 밀리던 표 ── */
+/* 문장 밖에 홀로 선 글자 링크는 글자 높이(16~24px)만 눌렸다 — 44px로 세우고 음수 여백으로 줄 높이를 상쇄한다(보이는 자리·모양 그대로). */
+.kgp-tap { display: inline-flex; align-items: center; min-height: var(--touch-min); margin-block: calc((1lh - var(--touch-min)) / 2); }
+/* 위아래로 붙어 선 링크 묶음(설정 화면 아래 세 줄) — 줄 간격이 44px보다 좁으면 누름 자리가 서로 덮인다. 한 줄을 44px로 세운다. */
+.kgp-tap-list { display: flex; flex-direction: column; align-items: flex-start; margin-bottom: var(--space-4); }
+.kgp-tap-list > a { display: inline-flex; align-items: center; min-height: var(--touch-min); }
+/* 폭이 44px에 못 미치는 버튼(「빼기」, 줄 지우기 ×) — 보이는 폭은 그대로, 눌리는 자리만 좌우로 넓힌다. */
+.kgp-hit-x { position: relative; }
+.kgp-hit-x::after { content: ""; position: absolute; inset-block: 0; left: 50%; width: max(100%, var(--touch-min)); transform: translateX(-50%); }
+/* 수집 목록 마켓 뱃지 — 누름 자리(44px)가 이웃 뱃지 위로 겹쳐 「쿠」가 20px만 눌렸다. 뱃지 사이를 벌리고, 누름 자리는 뱃지에서 오른쪽 틈 끝까지만 준다
+   (이웃과 맞닿되 겹치지 않는다 · 줄 맨 앞 뱃지가 칸 왼쪽 밖으로 나가 잘리지도 않는다). 테두리 1px은 `100%`에 들지 않아 따로 더한다. */
+@media (max-width: 74.99em) {
+  .ch-page .ch-row .mk-badges { --mk-gap: calc(var(--touch-min) - 2rem); gap: var(--mk-gap); }
+  .ch-page .ch-row button.mk-chip::after, .ch-page .ch-row a.mk-chip::after { left: -1px; width: calc(100% + 2px + var(--mk-gap)); transform: translateY(-50%); }
+}
+@media (max-width: 767.98px) {
+  .ch-page .ch-row .mk-badges { --mk-gap: calc(var(--touch-min) - 1.625rem); }
+  /* 뱃지가 여섯 이상이면 390px 한 줄에 44px씩 설 자리가 없다 — 한 줄을 지키고 틈만 좁힌다(누름 자리는 겹치지 않되 30px 안팎). */
+  .ch-page .ch-row .mk-badges:has(> :nth-child(6)) { --mk-gap: var(--space-1); }
+}
+/* 주문 줄 체크박스 — 44px 누름 자리(라벨)의 오른쪽 4px을 옆 칸이 덮어 40px만 눌렸다. 라벨을 옆 칸 위로 올린다(보이는 것은 그대로). */
+.od-page .od-chk { position: relative; z-index: 1; }
+/* 마켓 키 발급 안내 — 320px에서 「셀러 센트럴 열기」가 넉 줄(72×94)로 접혔다. 머리줄을 꺾어 버튼이 제 줄로 내려가게 한다. */
+.mg-head { flex-wrap: wrap; row-gap: var(--space-2); }
+.mg-head > .btn { white-space: nowrap; }
+/* 통관고유부호 — 폰 카드에서 비어 있는 연락처·메모는 이름표만 남으므로 줄을 접는다. */
+@media (max-width: 767.98px) { .pccc-table td[data-label]:empty { display: none; } }
+/* 표일 때만 첫 칸을 들여 쓴다 — 카드에선 이름표 줄이 어긋난다. */
+@media (min-width: 768px) { .pccc-table > tbody > tr > td:first-child { padding-left: var(--space-4); } }
+/* 표 → 줄 묶음(사이드바가 붙은 태블릿·좁은 PC). 폰의 `.table-cards` 문법 그대로다 — 머리줄을 접고 값마다 이름표를 붙인다.
+   제목은 맨 위 한 줄, 나머지 값은 두 칸으로 선다. 한 칸에 줄이 여럿이면(마켓이 둘인 상품) 줄 순서를 지켜 아래로 쌓는다.
+   `-md`는 992px 아래(카탈로그), `-lg`는 1200px 아래(배송 중 주문 · 등록 이력)에서 켠다. 두 묶음의 선언은 같다. */
+@media (min-width: 768px) and (max-width: 991.98px) {
+  .table-responsive:has(> table.table-cards-md) { overflow: visible; }
+  table.table-cards-md, table.table-cards-md > tbody { display: block; width: 100%; min-width: 0; }
+  table.table-cards-md > thead { display: none; }
+  table.table-cards-md > tbody > tr { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; gap: var(--space-2) var(--space-5); padding: var(--space-3) var(--space-4); border-top: 1px solid var(--border); }
+  table.table-cards-md > tbody > tr:first-child { border-top: 0; }
+  table.table-cards-md.pc-swiss-table > tbody > tr > td { display: block; min-width: 0; max-width: none; padding: 0; border: 0; white-space: normal; overflow: visible; }
+  table.table-cards-md.pc-swiss-table > tbody > tr > td.cardcell-title { order: -1; grid-column: 1 / -1; }
+  table.table-cards-md.pc-swiss-table > tbody > tr > td[data-label] { display: grid; grid-template-columns: 5.5rem minmax(0, 1fr); column-gap: var(--space-2); align-items: baseline; }
+  table.table-cards-md.pc-swiss-table > tbody > tr > td[data-label]::before { content: attr(data-label); grid-column: 1; grid-row: 1 / span 6; font-size: var(--caption); color: var(--text-muted); white-space: nowrap; text-align: left; }
+  table.table-cards-md.pc-swiss-table > tbody > tr > td[data-label] > * { grid-column: 2; justify-self: start; min-width: 0; }
+  table.table-cards-md.pc-swiss-table > tbody > tr > td.cardcell-actions { grid-column: 1 / -1; }
+}
+@media (min-width: 768px) and (max-width: 1199.98px) {
+  .table-responsive:has(> table.table-cards-lg) { overflow: visible; }
+  table.table-cards-lg, table.table-cards-lg > tbody { display: block; width: 100%; min-width: 0; }
+  table.table-cards-lg > thead { display: none; }
+  table.table-cards-lg > tbody > tr { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; gap: var(--space-2) var(--space-5); padding: var(--space-3) var(--space-4); border-top: 1px solid var(--border); }
+  table.table-cards-lg > tbody > tr:first-child { border-top: 0; }
+  table.table-cards-lg.pc-swiss-table > tbody > tr > td { display: block; min-width: 0; max-width: none; padding: 0; border: 0; white-space: normal; overflow: visible; }
+  table.table-cards-lg.pc-swiss-table > tbody > tr > td.cardcell-title { order: -1; grid-column: 1 / -1; }
+  table.table-cards-lg.pc-swiss-table > tbody > tr > td[data-label] { display: grid; grid-template-columns: 5.5rem minmax(0, 1fr); column-gap: var(--space-2); align-items: baseline; }
+  table.table-cards-lg.pc-swiss-table > tbody > tr > td[data-label]::before { content: attr(data-label); grid-column: 1; grid-row: 1 / span 6; font-size: var(--caption); color: var(--text-muted); white-space: nowrap; text-align: left; }
+  table.table-cards-lg.pc-swiss-table > tbody > tr > td[data-label] > * { grid-column: 2; justify-self: start; min-width: 0; }
+  table.table-cards-lg.pc-swiss-table > tbody > tr > td.cardcell-actions { grid-column: 1 / -1; }
+  table.table-cards-lg .lh-reason { min-width: 0; }
+}
+/* 같은 두 표가 표로 서는 가장 좁은 PC 폭(1200~1439) — 한 줄 말줄임을 고집하면 운송장·상태 열이 옆으로 밀린다. 이 폭에서만 낱말 사이에서 줄을 바꾼다(시각은 한 줄). */
+@media (min-width: 1200px) and (max-width: 1439.98px) {
+  table.table-cards-lg.pc-swiss-table > tbody > tr > td.cardcell-title,
+  table.table-cards-lg.pc-swiss-table > tbody > tr > td[data-label] { max-width: none; white-space: normal; word-break: keep-all; }
+  table.table-cards-lg.pc-swiss-table > tbody > tr > td[data-label$="시각"] { white-space: nowrap; }
+}
