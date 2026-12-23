@@ -48,6 +48,14 @@
   --warning-text: #843D08; --touch-min: 44px;
   --orange-strong: #DA7012; --orange-hover: #F5871F;
   --gold-ink: #8A6D22; --gold-ink-strong: #6F561A;
+  /* 뱃지·오버라인 글자 먹 — 옅은 색면 위 작은 글자가 WCAG AA(4.5:1)를 넘도록 **글자만** 먹을 섞어 내린다.
+     원색(청록=상태·주황=할 일·적=실패·금=악센트)은 면과 테두리에 그대로 남는다. 값은 기존 토큰의 color-mix뿐(새 색 발명 0).
+     한지(--cream)·--bg·--paper·흰 면 위 최저 대비는 tests/test_badge_contrast.py가 CSS에서 계산해 지킨다. */
+  --teal-ink: color-mix(in srgb, var(--teal-strong) 70%, var(--ink));
+  --danger-ink: color-mix(in srgb, var(--danger) 78%, var(--ink));
+  --success-ink: color-mix(in srgb, var(--success) 78%, var(--ink));
+  --return-ink: color-mix(in srgb, var(--st-return) 82%, var(--ink));
+  --muted-ink: color-mix(in srgb, var(--text-muted) 75%, var(--ink));
   /* 주문 되돌림(반품·교환·환불) 톤 — 금먹↔적 사이 브론즈. danger(적)·gold(금) 둘 다와 구분(색약 대비 아이콘 병행). */
   --st-return: #9A5A33;
   --on-accent: #FFFFFF;
@@ -240,11 +248,11 @@ a:hover {
   padding: 0.34em 0.62em; border-radius: 999px;
   border: 1px solid transparent; white-space: nowrap;
 }
-.pc-badge-on { color: var(--teal); background: color-mix(in srgb, var(--teal) 13%, transparent); border-color: color-mix(in srgb, var(--teal) 34%, transparent); }
+.pc-badge-on { color: var(--teal-ink); background: color-mix(in srgb, var(--teal) 13%, transparent); border-color: color-mix(in srgb, var(--teal) 34%, transparent); }
 .pc-badge-off { color: var(--warning-text); background: color-mix(in srgb, var(--orange) 14%, transparent); border-color: color-mix(in srgb, var(--orange) 36%, transparent); }
-.pc-badge-danger { color: var(--danger, #C0392B); background: color-mix(in srgb, var(--danger, #C0392B) 12%, transparent); border-color: color-mix(in srgb, var(--danger, #C0392B) 32%, transparent); }
-.pc-badge-caution { color: var(--gold-ink); background: color-mix(in srgb, var(--gold) 16%, transparent); border-color: color-mix(in srgb, var(--gold) 42%, transparent); } /* Y7-M 주의(보류 아님) */
-.pc-badge-muted { color: var(--text-muted, #7A726A); background: color-mix(in srgb, var(--text-muted, #7A726A) 12%, transparent); border-color: color-mix(in srgb, var(--text-muted, #7A726A) 30%, transparent); }
+.pc-badge-danger { color: var(--danger-ink); background: color-mix(in srgb, var(--danger, #C0392B) 12%, transparent); border-color: color-mix(in srgb, var(--danger, #C0392B) 32%, transparent); }
+.pc-badge-caution { color: var(--gold-ink-strong); background: color-mix(in srgb, var(--gold) 16%, transparent); border-color: color-mix(in srgb, var(--gold) 42%, transparent); } /* Y7-M 주의(보류 아님) */
+.pc-badge-muted { color: var(--muted-ink); background: color-mix(in srgb, var(--text-muted, #7A726A) 12%, transparent); border-color: color-mix(in srgb, var(--text-muted, #7A726A) 30%, transparent); }
 
 /* v87-W2-impl 주문 상태 라이프사이클 뱃지 — 계층색(4) + 비색 단서(단계 도트·아이콘).
    색이 9상태를 혼자 지지 못한다(색약·인접붙음) → 색은 '거친 계층'만, 정밀 단계는 비-색 단서로.
@@ -256,11 +264,11 @@ a:hover {
   padding: 0.34em 0.62em; border-radius: 999px;
   border: 1px solid transparent; white-space: nowrap;
 }
-.pc-lc-progress { color: var(--gold-ink); background: color-mix(in srgb, var(--gold) 14%, transparent); border-color: color-mix(in srgb, var(--gold) 38%, transparent); }
-.pc-lc-done     { color: var(--teal);     background: color-mix(in srgb, var(--teal) 13%, transparent); border-color: color-mix(in srgb, var(--teal) 34%, transparent); }
+.pc-lc-progress { color: var(--gold-ink-strong); background: color-mix(in srgb, var(--gold) 14%, transparent); border-color: color-mix(in srgb, var(--gold) 38%, transparent); }
+.pc-lc-done     { color: var(--teal-ink); background: color-mix(in srgb, var(--teal) 13%, transparent); border-color: color-mix(in srgb, var(--teal) 34%, transparent); }
 .pc-lc-cancel   { color: var(--ink-soft, #3A352E); background: color-mix(in srgb, var(--ink-soft, #3A352E) 9%, transparent); border-color: color-mix(in srgb, var(--ink-soft, #3A352E) 26%, transparent); }
 /* 되돌림 톤 = 금먹↔적 사이 브론즈, danger(적)와도 gold(금)와도 구분 — 색약 대비 되돌림 아이콘이 1차 단서. */
-.pc-lc-return   { color: var(--st-return); background: color-mix(in srgb, var(--st-return) 15%, transparent); border-color: color-mix(in srgb, var(--st-return) 40%, transparent); }
+.pc-lc-return   { color: var(--return-ink); background: color-mix(in srgb, var(--st-return) 15%, transparent); border-color: color-mix(in srgb, var(--st-return) 40%, transparent); }
 .pc-lc-dots { display: inline-flex; gap: 2px; }
 .pc-lc-dot  { width: 5px; height: 5px; border-radius: 50%; border: 1px solid currentColor; box-sizing: border-box; }
 .pc-lc-dot--on { background: currentColor; }
@@ -602,7 +610,7 @@ a:focus-visible { outline: none; box-shadow: 0 0 0 3px rgba(17, 154, 142, .35); 
 .pc-overline {
   font-family: var(--font-ui); text-transform: uppercase;
   letter-spacing: .18em; font-size: var(--caption); font-weight: var(--w-semi);
-  color: var(--gold-ink);
+  color: var(--gold-ink-strong);
 }
 /* 금 헤어라인 디바이더(두꺼운 보더 대신) */
 .pc-hairline { border: 0; border-top: 1px solid var(--hairline-color); margin: var(--space-6) 0; }
@@ -793,7 +801,7 @@ body::before {
 /* 체인지로그 페이지 — 배치 카드 + 다리(게이트 아치) 시그니처 */
 .kgp-cl-wrap{max-width:760px;margin:0 auto;}
 .kgp-cl-head{margin:.5rem 0 1.6rem;}
-.kgp-cl-eyebrow{font-size:.8rem;letter-spacing:.14em;text-transform:uppercase;color:var(--gold-ink);font-weight:700;}
+.kgp-cl-eyebrow{font-size:.8rem;letter-spacing:.14em;text-transform:uppercase;color:var(--gold-ink-strong);font-weight:700;}
 .kgp-cl-title{font-family:var(--font-display);font-weight:700;
   font-size:clamp(1.7rem,4vw,2.4rem);letter-spacing:-.02em;color:var(--ink);margin:.15rem 0 .3rem;}
 .kgp-cl-sub{color:var(--text-muted);font-size:.96rem;}
@@ -802,9 +810,9 @@ body::before {
 .kgp-cl-entry:hover{transform:translateY(-2px);box-shadow:var(--shadow);}
 .kgp-cl-entry.is-latest{border-color:color-mix(in srgb, var(--gold) 55%, var(--line));}
 .kgp-cl-badge{display:inline-flex;align-items:center;gap:.35rem;font-weight:700;font-size:.82rem;
-  color:var(--teal);background:color-mix(in srgb, var(--teal) 10%, transparent);
+  color:var(--teal-ink);background:color-mix(in srgb, var(--teal) 10%, transparent);
   border:1px solid color-mix(in srgb, var(--teal) 30%, transparent);border-radius:999px;padding:.15rem .6rem;}
-.kgp-cl-badge.is-latest{color:var(--orange-strong);background:color-mix(in srgb, var(--orange) 12%, transparent);
+.kgp-cl-badge.is-latest{color:var(--warning-text);background:color-mix(in srgb, var(--orange) 12%, transparent);
   border-color:color-mix(in srgb, var(--orange) 38%, transparent);}
 .kgp-cl-etitle{font-weight:700;color:var(--ink);margin-left:.5rem;}
 .kgp-cl-date{float:right;color:var(--text-muted);font-size:.82rem;}
@@ -1294,7 +1302,7 @@ body.kgp-editor.console-body { background: var(--surface) !important; }
 .kgp-usage-pill { padding: var(--space-1) var(--space-2); border-radius: var(--radius-sm, 6px); }
 .kgp-usage-pill.is-used { background: color-mix(in srgb, var(--teal) 10%, transparent); }
 .kgp-usage-pill.is-idle { background: color-mix(in srgb, var(--danger) 8%, transparent); }
-.kgp-badge-quiet { background: var(--hanji); color: var(--text-muted); border: 1px solid var(--border); }
+.kgp-badge-quiet { background: var(--hanji); color: var(--muted-ink); border: 1px solid var(--border); }
 
 /* 카드 안의 조용한 블록 — 인용한 문의 원문, 부가 설명처럼 "본문보다 한 겹 뒤"인 것.
    부트스트랩 `bg-light`가 서 있던 자리다. **뱃지가 아니다** — 배경이 필요하다고 뱃지 변형을
@@ -1321,7 +1329,7 @@ body.kgp-editor.console-body { background: var(--surface) !important; }
 }
 .ch-badge-src { font-weight: var(--w-semi); background: var(--hanji); color: var(--ink-soft); border: 1px solid var(--border); }
 .ch-badge-warn {
-  cursor: pointer; background: color-mix(in srgb, var(--warn) 14%, transparent); color: var(--warn);
+  cursor: pointer; background: color-mix(in srgb, var(--warn) 14%, transparent); color: var(--warning-text);
   border: 1px solid color-mix(in srgb, var(--warn) 40%, transparent);
 }
 .ch-note-sm { font-size: .7rem; }
@@ -1665,7 +1673,7 @@ main:has(> .rp-shell) > .rp-shell { flex: 1 1 auto; height: auto; min-height: 0;
   font-family: var(--font-display); font-weight: var(--w-semi);
   font-size: 1.35rem; line-height: 1.1; color: var(--text-strong);
 }
-.mk-count-v.is-alert { color: var(--danger); }      /* 오류만 원색 — 신호 1점 */
+.mk-count-v.is-alert { color: var(--danger-ink); }      /* 오류만 원색 — 신호 1점 */
 .mk-count-k { font-size: .68rem; letter-spacing: .1em; text-transform: uppercase; color: var(--text-muted); }
 
 /* 44px 규율 — 6-a가 전 폭에 건 것. **카드 푸터만 걸면 안 된다**: 실측에서 헤더의 ghost
@@ -1720,9 +1728,9 @@ main:has(> .rp-shell) > .rp-shell { flex: 1 1 auto; height: auto; min-height: 0;
 .mc-badge {
   display: inline-flex; align-items: center; gap: var(--space-2);
   font-size: .78rem; font-weight: 700; padding: .34em .74em; border-radius: 999px;
-  background: color-mix(in srgb, var(--text-muted) 14%, transparent); color: var(--text-muted);
+  background: color-mix(in srgb, var(--text-muted) 14%, transparent); color: var(--muted-ink);
 }
-.mc-badge.on { background: color-mix(in srgb, var(--teal) 14%, transparent); color: var(--teal); }
+.mc-badge.on { background: color-mix(in srgb, var(--teal) 14%, transparent); color: var(--teal-ink); }
 /* 마스킹된 연동 값 — 키/값 한 줄(세로 쪼개짐 0). */
 /* X0(2026-10-04): 마켓 연동 › 쿠팡 계정별 카드 */
 .mc-acct-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: var(--space-3); }
@@ -2341,13 +2349,13 @@ main:has(> .rp-shell) > .rp-shell { flex: 1 1 auto; height: auto; min-height: 0;
   font-size: .72rem; font-weight: 600; line-height: 1; white-space: nowrap; cursor: pointer; }
 /* Y7-K: 같은 상품·같은 마켓 2건 이상 — 칩 옆 「중복 n건 — 정리」(주황 = 고칠 것, 누르면 상태 팝업) */
 .mk-chip.mk-chip-dup { background: color-mix(in srgb, var(--orange) 16%, transparent); border-color: color-mix(in srgb, var(--orange) 45%, transparent);
-  color: var(--orange-strong, var(--orange)); font-weight: 600; }
+  color: var(--warning-text); font-weight: 600; }
 /* 오너 11-25 15:56 ③: 반쪽 등록 「쿠팡 남음」 — 할 일이 남았다는 뜻(금 테두리 · 누르면 이어서) */
 .mk-chip.mk-chip-left { background: color-mix(in srgb, var(--gold) 14%, transparent); border-color: color-mix(in srgb, var(--gold) 55%, transparent);
   color: var(--text); text-decoration: none; }
-.mk-chip.tone-ok { background: color-mix(in srgb, var(--success) 16%, transparent); border-color: color-mix(in srgb, var(--success) 40%, transparent); color: var(--success); }
-.mk-chip.tone-bad { background: color-mix(in srgb, var(--danger) 14%, transparent); border-color: color-mix(in srgb, var(--danger) 40%, transparent); color: var(--danger); }
-.mk-chip.tone-fail { background: color-mix(in srgb, var(--orange) 16%, transparent); border-color: color-mix(in srgb, var(--orange) 45%, transparent); color: var(--orange-strong); }
+.mk-chip.tone-ok { background: color-mix(in srgb, var(--success) 16%, transparent); border-color: color-mix(in srgb, var(--success) 40%, transparent); color: var(--success-ink); }
+.mk-chip.tone-bad { background: color-mix(in srgb, var(--danger) 14%, transparent); border-color: color-mix(in srgb, var(--danger) 40%, transparent); color: var(--danger-ink); }
+.mk-chip.tone-fail { background: color-mix(in srgb, var(--orange) 16%, transparent); border-color: color-mix(in srgb, var(--orange) 45%, transparent); color: var(--warning-text); }
 .mk-chip:focus-visible { outline: 2px solid var(--teal); outline-offset: 2px; }
 .mk-dup { font-size: .8rem; color: var(--orange-strong); overflow-wrap: anywhere; }
 .mk-dup-confirm { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 6px 0; padding: 8px 10px;
@@ -2506,8 +2514,8 @@ main:has(> .rp-shell) > .rp-shell { flex: 1 1 auto; height: auto; min-height: 0;
 .mk-badge .mk-short, .ch-when-short { display: none; }
 .mk-badge.kind-done { background: var(--success); border-color: var(--success); color: var(--on-accent); }
 .mk-badge.kind-wait { background: transparent; border: 1px solid var(--text-muted); color: var(--text); }
-.mk-badge.kind-bad { background: transparent; border: 1px solid var(--danger); color: var(--danger); }
-.mk-badge.kind-fail { background: transparent; border: 1px dashed var(--orange); color: var(--orange-strong, var(--orange)); }
+.mk-badge.kind-bad { background: transparent; border: 1px solid var(--danger); color: var(--danger-ink); }
+.mk-badge.kind-fail { background: transparent; border: 1px dashed var(--orange); color: var(--warning-text); }
 
 @media (max-width: 767.98px) {
   /* 390px 한 줄: 체크 · 썸네일 · 상품명(말줄임) · 뱃지 4(약자) · 시각 — 두 줄로 안 꺾인다 */
@@ -2594,7 +2602,7 @@ a.hb-tile:hover { border-color: var(--teal); }
 .hb-mtable tbody th { font-weight: 600; overflow: hidden; }
 .hb-mname { display: block; }
 .hb-mkt { display: block; font-size: .7rem; font-weight: 400; color: var(--text-muted); }
-.hb-mtable .is-bad { color: var(--danger); font-weight: 700; }
+.hb-mtable .is-bad { color: var(--danger-ink); font-weight: 700; }
 .hb-mtable .is-off { color: var(--text-muted); }
 .hb-mtime { font-size: .78rem; color: var(--text-muted); }
 @media (max-width: 575.98px) {
@@ -2709,7 +2717,7 @@ a.hb-tile:hover { border-color: var(--teal); }
   .mk-badge.kind-done { background: var(--teal); border-color: var(--teal); color: var(--on-accent); }   /* 등록됨 = 청록 채움 */
   .mk-badge.kind-wait { border: 1px solid var(--text-muted); color: var(--text); }                      /* 대기 = 회색 테두리 */
   .mk-badge.kind-none { border: 1px dashed var(--border); color: var(--text-muted); }
-  .mk-badge.kind-bad { border: 1px solid var(--danger); color: var(--danger); }                        /* 반려는 신호라 남긴다 */
+  .mk-badge.kind-bad { border: 1px solid var(--danger); color: var(--danger-ink); }                        /* 반려는 신호라 남긴다 */
   .mk-chip.mk-chip-dup { height: 32px; }
   .mk-chip.mk-chip-left { height: 32px; display: inline-flex; align-items: center; }
 }
@@ -3506,7 +3514,7 @@ body.bg-light { background: var(--paper) !important; }
 .mk-sum-cell + .mk-sum-cell { padding-left: var(--space-5); border-left: 1px solid var(--border); }
 .mk-sum-k { display: block; font-size: var(--caption); letter-spacing: .06em; color: var(--text-muted); white-space: nowrap; }
 .mk-sum-v { display: block; margin-top: var(--space-2); font-family: var(--font-display); font-size: var(--display-size); font-weight: 700; line-height: 1; letter-spacing: -.03em; color: var(--text-strong); transition: color var(--dur) var(--ease); }
-.mk-sum-v.is-alert, .mk-page .mk-count-v.is-alert { color: var(--danger); }
+.mk-sum-v.is-alert, .mk-page .mk-count-v.is-alert { color: var(--danger-ink); }
 .mk-sum-cell:hover .mk-sum-v, .mk-page .mk-count:hover .mk-count-v { color: var(--teal-strong); }
 .mk-sum-cell:focus-visible, .mk-page .mk-count:focus-visible, .mk-store-st:focus-visible, .mk-diag > summary:focus-visible { outline: 2px solid var(--teal); outline-offset: 2px; }
 /* 스토어 줄 — 따뜻한 종이 한 장에 스토어마다 한 줄, 줄 사이는 머리카락 선. */
@@ -3617,7 +3625,7 @@ a.mk-store-st { color: var(--text-strong); text-decoration: underline; text-unde
 .mc-steps .console-step::before { content: ""; position: absolute; inset: -1px 0 auto 0; height: 2px; background: transparent; }
 .mc-steps .console-step.active { border: 0; background: transparent; color: var(--text-strong); }
 .mc-steps .console-step.active::before { background: var(--text-strong); }
-.mc-step-n { font-family: var(--font-display); font-size: var(--body-lg); font-weight: 700; line-height: 1; color: var(--gold-ink); }
+.mc-step-n { font-family: var(--font-display); font-size: var(--body-lg); font-weight: 700; line-height: 1; color: var(--gold-ink-strong); }
 
 /* 주소 칸 — 이 화면의 본론. 상자 없이 밑줄 하나, 주황 버튼은 여기 하나뿐이다. */
 .console-content .mc-page .mc-hero, .console-content .mc-page .mc-bulk, .console-content .mc-page .mc-sources { background: transparent; border: 0; border-radius: 0; box-shadow: none; overflow: visible; }

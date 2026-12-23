@@ -163,7 +163,7 @@
   letter-spacing: 0.14em;
   font-size: 0.72rem;
   font-weight: 600;
-  color: var(--gold-ink);
+  color: var(--gold-ink-strong);
 }
 
 .console-status-banner {
@@ -688,7 +688,7 @@ details[open] > .console-nav-adv-summary::after { transform: rotate(180deg); }
 .hb-mcard-n a { color: inherit; text-decoration: none; border-bottom: 1px solid var(--gold); }
 .hb-mcard-k { display: block; font-family: var(--font-ui); font-size: var(--caption); color: var(--text-muted); }
 .hb-mcard-sub { display: flex; flex-wrap: wrap; gap: 2px var(--space-2); margin-top: var(--space-2); font-size: var(--caption); color: var(--text-muted); }
-.hb-mcard-sub .is-bad, .hb-mcard-sub .is-bad a { color: var(--danger); }
+.hb-mcard-sub .is-bad, .hb-mcard-sub .is-bad a { color: var(--danger-ink); }
 .hb-mcard .hb-mtime { font-size: var(--caption); color: var(--text-muted); margin-top: 2px; }
 
 /* 상품등록과 반려 감시의 좁은 화면 조작 영역 */
