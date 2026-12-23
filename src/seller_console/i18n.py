@@ -139,3 +139,458 @@ def t(key: str, lang: str | None = None) -> str:
     if not entry:
         return key
     return entry.get(lng) or entry.get(DEFAULT_LANG) or key
+
+
+# ---------------------------------------------------------------------------
+# 화면 단위 영어(1단계 a) — 한국어 원문이 곧 키다.
+#
+# 규칙 세 가지.
+#   1. 한국어 모드는 **아무것도 바뀌지 않는다** — 아래 도우미는 받은 한국어를 그대로 돌려준다.
+#   2. 화면 본문(`tx`·`txn`·`tr`·`trn`·`won`)은 「영어 모드 + 그 화면이 `i18n_screens`에 en으로 등록 + 사전에 그 문장이 있음」
+#      셋이 다 맞을 때만 영어다. 하나라도 빠지면 한국어 — 반쯤 영어인 화면을 내보내지 않는다.
+#   3. 껍데기(`sx` — 사이드바·상단 바·폰 탭)는 영어 모드의 콘솔 주소(/seller…)면 영어다. 등록 안 된 화면은 영어 껍데기 안에
+#      `<main lang="ko">`와 한 줄 안내로 그려진다(`_base.html`).
+#
+# 사전 = `locale/en/<이름>.json` — {"한국어 원문": "English"} 또는 {"한국어 원문": {"en"|"one"+"other", "ctx", "critical"}}.
+# 같은 한국어를 자리에 따라 다르게 옮길 때는 키를 "원문##자리"로 적고 `tx('원문', _ctx='자리')`로 부른다.
+# ---------------------------------------------------------------------------
+import json as _json
+import os as _os
+import re as _re
+import time as _time
+
+_LOCALE_DIR = _os.path.join(_os.path.dirname(_os.path.abspath(__file__)), "locale", "en")
+SHELL_CATALOG = "_shell"
+#: 오너·운영자만 보는 껍데기 문장(관리자 도구 이름). 서버에서만 읽는다 — 로그인 없이 받는 브라우저 사전에는 싣지 않는다.
+OWNER_SHELL_CATALOG = "_shell_owner"
+#: 서버에서만 읽는 사전 — 오너 도구 이름, 그리고 서버가 그리는 칸 이름·도움말·오류 문장(브라우저 `kt`가 쓸 일이 없다).
+SERVER_ONLY_CATALOGS = frozenset({OWNER_SHELL_CATALOG, "markets_connect_server"})
+#: 사전이 아닌 파일 — 용어집(사람이 보는 표)과 손으로 가른 영어 블록의 잠금표(`tests/test_i18n_catalog_lint.py`).
+NOT_CATALOGS = frozenset({"glossary", "blocks.lock"})
+CTX_SEP = "##"
+#: 사전 파일이 바뀌었는지(mtime)는 이 간격으로만 다시 본다 — 문장마다 파일 시스템을 부르지 않는다.
+_RECHECK_SEC = 5.0
+_catalog_cache: dict[str, tuple[float, dict, float]] = {}
+
+
+def catalog_names() -> list[str]:
+    """사전 파일 이름(확장자 뺌) — 용어집(glossary)은 사람이 보는 표라 뺀다."""
+    try:
+        names = sorted(f[:-5] for f in _os.listdir(_LOCALE_DIR) if f.endswith(".json"))
+    except OSError:
+        return []
+    return [n for n in names if n not in NOT_CATALOGS]
+
+
+def catalog(name: str) -> dict:
+    """사전 한 벌. 파일이 없거나 깨졌으면 빈 사전(= 그 화면은 한국어로 남는다)."""
+    hit = _catalog_cache.get(name)
+    now = _time.monotonic()
+    if hit and now - hit[2] < _RECHECK_SEC:
+        return hit[1]
+    path = _os.path.join(_LOCALE_DIR, f"{name}.json")
+    try:
+        mtime = _os.path.getmtime(path)
+    except OSError:
+        _catalog_cache[name] = (-1.0, {}, now)
+        return {}
+    if hit and hit[0] == mtime:
+        _catalog_cache[name] = (mtime, hit[1], now)
+        return hit[1]
+    try:
+        with open(path, encoding="utf-8") as fh:
+            data = _json.load(fh)
+    except (OSError, ValueError):
+        data = {}
+    if not isinstance(data, dict):
+        data = {}
+    _catalog_cache[name] = (mtime, data, now)
+    return data
+
+
+def _is_one(n) -> bool:
+    """개수가 1인가 — 숫자든 「1」 글자든 같게(브라우저 `ktn`의 `Number(n) === 1`과 같은 규칙)."""
+    try:
+        return float(n) == 1
+    except (TypeError, ValueError):
+        return False
+
+
+def _en_of(entry, n=None):
+    """사전 값 → 영어 문장. 없으면 None."""
+    if isinstance(entry, str):
+        return entry or None
+    if isinstance(entry, dict):
+        if n is not None and ("one" in entry or "other" in entry):
+            form = entry.get("one") if _is_one(n) else entry.get("other")
+            return form or entry.get("en") or None
+        return entry.get("en") or entry.get("other") or None
+    return None
+
+
+def lookup(ko: str, names, ctx: str | None = None, n=None):
+    """사전들에서 영어 문장을 찾는다(앞 사전이 먼저). 없으면 None."""
+    for name in names:
+        cat = catalog(name)
+        if ctx:
+            hit = _en_of(cat.get(f"{ko}{CTX_SEP}{ctx}"), n)
+            if hit:
+                return hit
+        hit = _en_of(cat.get(ko), n)
+        if hit:
+            return hit
+    return None
+
+
+def _req():
+    try:
+        from flask import has_request_context, request
+        return request if has_request_context() else None
+    except Exception:
+        return None
+
+
+def lang_is_en() -> bool:
+    """이 요청이 영어 모드인가(요청 밖이면 아니다)."""
+    req = _req()
+    return bool(req is not None and request_lang(req) == "en")
+
+
+def shell_is_en() -> bool:
+    """영어 껍데기를 그리는가 — 영어 모드의 콘솔 주소(/seller…)에서만. 콘솔 밖(오류·공개 화면)은 제 규칙대로 둔다."""
+    req = _req()
+    if req is None or request_lang(req) != "en":
+        return False
+    path = req.path or ""
+    if not (path == "/seller" or path.startswith("/seller/")):
+        return False
+    from . import i18n_screens
+    return i18n_screens.shell(req.endpoint) != "ko"      # 제 한국어 문서를 통째로 그리는 화면은 껍데기도 한국어 그대로
+
+
+def screen_endpoint():
+    """본문 언어를 정하는 화면의 엔드포인트 — 화면 요청이면 그 화면, 화면이 부른 JSON 호출이면 **부른 화면**.
+
+    JSON 주소(토스트·오류 문장을 돌려주는 곳)는 제 등록이 없다. 그 주소가 부른 화면(`Referer`)의 등록부 `apis`에
+    적혀 있을 때만 그 화면을 따른다. 같은 주소를 한국어 화면이 부르면 한국어 그대로다 — 한국어 화면에 영어 토스트가 뜨지 않는다.
+    다른 사이트에서 온 호출·`Referer`가 없는 호출도 한국어 그대로."""
+    req = _req()
+    if req is None:
+        return None
+    from . import i18n_screens
+    ep = req.endpoint
+    if ep in i18n_screens.SCREENS:
+        return ep
+    try:
+        from urllib.parse import urlsplit
+        from flask import current_app
+        ref = urlsplit(req.headers.get("Referer") or "")
+        if not ref.path or (ref.netloc and ref.netloc != req.host):
+            return ep
+        host_ep, _args = current_app.url_map.bind("").match(ref.path, method="GET")
+    except Exception:
+        return ep
+    host = i18n_screens.SCREENS.get(host_ep)
+    return host_ep if host and (req.path or "") in (host.get("apis") or ()) else ep
+
+
+def screen_is_en() -> bool:
+    """이 요청의 화면이 영어로 등록돼 있고 영어 모드인가 — 본문 도우미가 묻는 단 하나의 조건."""
+    if not shell_is_en():
+        return False
+    from . import i18n_screens
+    return i18n_screens.status(screen_endpoint()) == "en"
+
+
+def _screen_catalogs() -> list[str]:
+    from . import i18n_screens
+    return i18n_screens.catalogs(screen_endpoint()) + [SHELL_CATALOG]
+
+
+_SLOT = _re.compile(r"\{([A-Za-z_][A-Za-z0-9_]*)\}")
+
+
+def _fill(text: str, vars: dict, escape=None) -> str:
+    """`{이름}` 자리에 값을 끼운다 — 넘긴 이름만 바꾸고 그 밖의 중괄호는 글자 그대로 둔다(브라우저 `kt`와 같은 규칙).
+
+    `str.format`을 쓰지 않는다: 문장에 다른 중괄호가 하나만 있어도 양쪽 언어에서 화면이 죽는다."""
+    def one(m):
+        key = m.group(1)
+        if key not in vars:
+            return m.group(0)
+        val = vars[key]
+        return str(escape(val)) if escape else str(val)
+    return _SLOT.sub(one, text)
+
+
+def tr(ko: str, /, _ctx: str | None = None, **vars) -> str:
+    """요청 중에 만드는 파이썬 문장(토스트·JSON 메시지) — 등록된 화면의 영어 모드에서만 영어.
+
+    자리(ctx)는 `_ctx=`로 넘긴다 — `ctx`·`ko`·`n`은 문장에 끼우는 값의 이름으로 쓸 수 있다."""
+    text = ko
+    if screen_is_en():
+        text = lookup(ko, _screen_catalogs(), _ctx) or ko
+    return _fill(text, vars) if vars else text
+
+
+def trn(ko: str, n, /, _ctx: str | None = None, **vars) -> str:
+    """개수가 들어가는 문장 — 영어는 one/other, 한국어는 원문 그대로. `{n}`은 자동으로 채운다."""
+    text = ko
+    if screen_is_en():
+        text = lookup(ko, _screen_catalogs(), _ctx, n=n) or ko
+    return _fill(text, dict(vars, n=n))
+
+
+def _markup(text: str, vars: dict):
+    from markupsafe import Markup, escape
+    # 템플릿에 적혀 있던 글자 그대로(이스케이프 안 함 — 원래도 템플릿 본문이었다). 끼워 넣는 값만 이스케이프된다.
+    # 그래서 첫 인자는 **글자 그대로 적은 문장**이어야 한다(변수를 넘기면 그 값이 HTML로 나간다) — 사전 검사가 템플릿을 본다.
+    return Markup(_fill(text, vars, escape) if vars else text)
+
+
+#: 아래층(마켓 호출·저장소·올리기)이 **한국어로 만들어 올려 보내는** 문장의 틀 — 화면에 낼 때(`trmsg`) 옮긴다.
+#: 만든 자리는 한국어 그대로 둔다(로그·기록·다른 화면이 같은 값을 읽고, 요청 밖에서도 돈다). 틀의 열쇠는 사전의 열쇠와 같다 —
+#: `{이름}` 자리는 무엇이든 받고, 받은 조각도 다시 이 표를 거친다(「쿠팡 인증 실패 — … (서명 키 = …)」처럼 틀 안에 틀이 있다).
+#: 위에서부터 맞춰 보므로 **좁은 틀이 먼저**다. 영어 문장은 `locale/en/markets_connect_server.json`.
+MESSAGE_FRAMES = (
+    "쿠팡 인증 실패 — {detail} (서명 키 = 무접두 COUPANG_ACCESS_KEY · COUPANG_SECRET_KEY)",
+    "쿠팡 인증 실패 — {detail} (서명 키 = {a_env} …{a_tail} ({a_len}자) · {s_env} {s_len}자 — 같은 쌍인지 Wing 「API 키」와 대조)",
+    "쿠팡 인증 실패 — {detail}",
+    "쿠팡 서버 오류 — {detail}",
+    "쿠팡 거부 — {detail}",
+    "쿠팡 릴레이 실패 — {detail}",
+    "쿠팡 요청 실패(최대 {tries}회) — {detail}",
+    "쿠팡 키 사용 안 함 — {why}",
+    "저장한 값이 다시 읽히지 않습니다({count}칸: {names}) — {why}",
+    "저장한 값이 다시 읽히지 않습니다({count}칸: {names})",
+    "저장 뒤 확인에 실패했습니다: {cls}",
+    "저장소 상태를 확인하지 못했습니다: {cls}",
+    "Cloudinary 자격 미설정: {names}",
+    "cloudinary 라이브러리 없음: {cls}",
+)
+#: 옮기지 못한 한국어가 남은 문장 앞에 붙이는 표 — 영어 화면에서 「이 줄은 한국어 원문」임을 숨기지 않는다.
+#: 브라우저(`partials/_i18n_kt.html`)가 이 표를 보고 작은 KO 표와 `lang="ko"`로 감싼다.
+KO_MARK = "KO · "
+#: 세척기(`src/utils/redact.scrub_infra`)가 주소·값을 가리고 남기는 표 — 문장 어디에든 낀다. 사전(`_shell.json`)에서 옮긴다.
+SCRUB_MARKS = ("[주소]", "[아이피]", "[호스트]", "[포트]", "[값]")
+_frame_res: dict = {}
+_message_misses: dict = {}
+_MISS_KEEP = 200
+
+
+def _frame_re(frame: str):
+    hit = _frame_res.get(frame)
+    if hit is None:
+        parts, last = [], 0
+        for m in _SLOT.finditer(frame):
+            parts.append(_re.escape(frame[last:m.start()]))
+            parts.append(f"(?P<{m.group(1)}>.+?)")
+            last = m.end()
+        parts.append(_re.escape(frame[last:]))
+        hit = _frame_res[frame] = _re.compile("".join(parts), _re.S)
+    return hit
+
+
+def _msg_en(text: str, names, depth: int = 0) -> str:
+    """한 문장을 통째로 → 틀로 → 못 찾으면 받은 그대로."""
+    hit = lookup(text, names)
+    if hit:
+        return hit
+    if depth >= 3 or not _HANGUL.search(text):
+        return text
+    for frame in MESSAGE_FRAMES:
+        m = _frame_re(frame).fullmatch(text)
+        if not m:
+            continue
+        en = lookup(frame, names)
+        if not en:
+            continue
+        return _fill(en, {k: _msg_en(v, names, depth + 1) for k, v in m.groupdict().items()})
+    return text
+
+
+def message_misses() -> dict:
+    """영어 화면에 한국어로 나간 아래층 문장 — `{(화면, 문장 앞 80자): 횟수}`. 다음에 사전·틀에 더할 것을 여기서 본다."""
+    return dict(_message_misses)
+
+
+def trmsg(text):
+    """아래층이 올려 보낸 문장을 **화면에 낼 때** 옮긴다 — 등록된 화면의 영어 모드에서만. 그 밖엔 받은 값 그대로.
+
+    사전에 통째로 있으면 그 말, 없으면 틀(`MESSAGE_FRAMES`)로 푼다. 그래도 한글이 남으면(마켓이 준 한국어 원문 · 아직 틀이
+    없는 문장) 지어내지 않는다 — 한국어 그대로 두고 앞에 `KO_MARK`를 붙이고, 놓친 문장으로 센다."""
+    if not text or not isinstance(text, str) or not screen_is_en():
+        return text
+    names = _screen_catalogs()
+    out = _msg_en(text, names)
+    for mark in SCRUB_MARKS:
+        if mark in out:
+            out = out.replace(mark, lookup(mark, names, "scrubbed value") or mark)
+    if not _HANGUL.search(out):
+        return out
+    key = (str(screen_endpoint() or ""), text[:80])
+    if key in _message_misses or len(_message_misses) < _MISS_KEEP:
+        _message_misses[key] = _message_misses.get(key, 0) + 1
+    try:
+        import logging
+        logging.getLogger(__name__).info("[i18n] 영어 화면에 한국어로 나간 문장(%s): %s", key[0], text[:200])
+    except Exception:
+        pass
+    return out if out.startswith(KO_MARK) else KO_MARK + out
+
+
+_LABEL_GAP = _re.compile(r"( — | · | )")
+_LABEL_WON = _re.compile(r"-?\d[\d,]*원")
+
+
+def trl(text):
+    """데이터에서 온 **정해진 이름**(마켓·계정·상태 낱말, 금액 글자)을 화면에 낼 때 — 등록된 화면의 영어 모드에서만 옮긴다.
+
+    통째로 사전에 있으면 그 말, 없으면 「 — 」「 · 」빈칸으로 가른 조각마다 찾는다(「쿠팡 고가네」→「Coupang Gogane」,
+    「12,000원」→「₩12,000」). 모르는 조각은 한국어 그대로 둔다(가드가 잡는다). 한국어 모드·미등록 화면은 받은 값 그대로 —
+    그래서 `{{ trl(x) }}`는 `{{ x }}`와 바이트가 같다. 상품 제목 같은 **사용자 데이터에는 쓰지 않는다**."""
+    if not text or not isinstance(text, str) or not screen_is_en():
+        return text
+    names = _screen_catalogs()
+    hit = lookup(text, names)
+    if hit:
+        return hit
+
+    def one(part):
+        if _LABEL_GAP.fullmatch(part):
+            return part
+        if _LABEL_WON.fullmatch(part):
+            return won(part)
+        return lookup(part, names) or part
+    return "".join(one(p) for p in _LABEL_GAP.split(text))
+
+
+_HANGUL = _re.compile(r"[\u3131-\u318E\uAC00-\uD7A3]")
+
+
+def ko_lang(value):
+    """사람이 넣은 값(주소·담당자 이름)을 담는 태그에 붙이는 ` lang="ko"` — 등록된 화면의 영어 모드에서, 그 값에 한글이 있을 때만.
+
+    한국어 모드·미등록 화면·한글 없는 값은 빈 글자다 — 그래서 `<div{{ ko_lang(x) }}>`는 `<div>`와 바이트가 같다.
+    붙은 자리는 가드가 섬으로 센다(등록부 `islands` 예산 안에서만). 번역할 문장에는 쓰지 않는다."""
+    if not value or not isinstance(value, str) or not _HANGUL.search(value) or not screen_is_en():
+        return ""
+    from markupsafe import Markup
+    return Markup(' lang="ko"')
+
+
+def tx(ko: str, /, _ctx: str | None = None, **vars):
+    """템플릿 본문 문장. 한국어 모드·미등록 화면·사전에 없는 문장 = 받은 한국어 그대로."""
+    text = ko
+    if screen_is_en():
+        text = lookup(ko, _screen_catalogs(), _ctx) or ko
+    return _markup(text, vars)
+
+
+def txn(ko: str, n, /, _ctx: str | None = None, **vars):
+    """템플릿 본문의 개수 문장."""
+    text = ko
+    if screen_is_en():
+        text = lookup(ko, _screen_catalogs(), _ctx, n=n) or ko
+    return _markup(text, dict(vars, n=n))
+
+
+def sx(ko: str, /, _ctx: str | None = None, **vars):
+    """껍데기(사이드바·상단 바·폰 탭) 문장 — 영어 모드면 화면 등록과 무관하게 영어."""
+    text = ko
+    if shell_is_en():
+        text = lookup(ko, [SHELL_CATALOG, OWNER_SHELL_CATALOG], _ctx) or ko
+    return _markup(text, vars)
+
+
+def _amount(value):
+    """금액으로 읽히면 정수, 아니면 None — 「12,000」「12,000원」처럼 쉼표·단위가 붙은 글자도 읽는다."""
+    try:
+        return int(round(float(value)))
+    except (TypeError, ValueError, OverflowError):
+        pass
+    if isinstance(value, str):
+        try:
+            return int(round(float(value.replace(",", "").replace("원", "").replace("₩", "").strip())))
+        except (ValueError, OverflowError):
+            return None
+    return None
+
+
+def won(amount) -> str:
+    """금액. 한국어 = 예전 그대로 「12,000원」, 등록된 화면의 영어 = 「₩12,000」. 못 읽는 값은 지어내지 않고 그대로."""
+    n = _amount(amount)
+    if n is None:
+        return "" if amount is None else str(amount)
+    if not screen_is_en():
+        return f"{n:,}원"
+    return f"-₩{-n:,}" if n < 0 else f"₩{n:,}"
+
+
+class _Flag:
+    """템플릿 전역 깃발 — `{% if EN %}`가 **그 요청의** 언어를 그때 묻는다(값을 미리 넣어 두면 매크로에 안 닿는다)."""
+
+    __slots__ = ("_fn",)
+
+    def __init__(self, fn):
+        self._fn = fn
+
+    def __bool__(self) -> bool:
+        try:
+            return bool(self._fn())
+        except Exception:
+            return False
+
+
+def notice_text() -> str:
+    """영어 모드인데 본문이 한국어인 화면에 띄우는 한 줄. 영어 화면·한국어 모드면 빈 문자열."""
+    req = _req()
+    if not shell_is_en():
+        return ""
+    from . import i18n_screens
+    if i18n_screens.status(req.endpoint) == "en":
+        return ""
+    return i18n_screens.NOTICES.get(i18n_screens.kind(req.endpoint), i18n_screens.NOTICES[""])
+
+
+def tag_nav(tree: list, resolve) -> list:
+    """영어 모드 메뉴 — 가는 화면이 아직 한국어면 그 줄에 `ko=True`(템플릿이 작은 KO 표를 붙인다).
+
+    resolve(path) → 엔드포인트 이름 또는 None. 한국어 모드에서는 부르지 않는다."""
+    from urllib.parse import urlsplit
+    from . import i18n_screens
+    for group in tree:
+        for item in group.get("items", ()):
+            try:
+                endpoint = resolve(urlsplit(item["href"]).path)
+            except Exception:
+                endpoint = None
+            item["ko"] = i18n_screens.status(endpoint) != "en"
+    return tree
+
+
+def js_dictionary() -> dict:
+    """브라우저 사전(`/seller/i18n/en.js`) — 사전을 합친 {한국어: 영어 | {one, other}}. 자리(ctx) 키도 그대로 싣는다.
+
+    로그인 없이 받는 파일이라 서버 전용 사전(오너 도구 이름)은 뺀다."""
+    out: dict = {}
+    for name in [SHELL_CATALOG] + [n for n in catalog_names() if n != SHELL_CATALOG and n not in SERVER_ONLY_CATALOGS]:
+        for ko, entry in catalog(name).items():
+            if ko in out:
+                continue
+            if isinstance(entry, dict) and ("one" in entry or "other" in entry):
+                out[ko] = {"one": entry.get("one") or entry.get("other"), "other": entry.get("other") or entry.get("one")}
+            else:
+                en = _en_of(entry)
+                if en:
+                    out[ko] = en
+    return out
+
+
+def install_jinja(env) -> None:
+    """Jinja 환경 전역으로 싣는다 — 문맥 없이 불러온 매크로(`partials/m_shell.html` 등)에서도 닿는다."""
+    env.globals.update(
+        tx=tx, txn=txn, sx=sx, won=won, trl=trl, ko_lang=ko_lang,
+        EN=_Flag(shell_is_en), screen_en=_Flag(screen_is_en),
+        i18n_notice=notice_text,
+    )

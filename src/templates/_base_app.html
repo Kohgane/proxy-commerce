@@ -1,6 +1,6 @@
 <!doctype html>
 {# 공통 베이스 템플릿 #}
-<html lang="{{ page_lang|default('ko', true) }}"{% if is_app %} class="kgp-app"{% endif %}>
+<html lang="{{ page_lang|default('en' if EN else 'ko', true) }}"{% if is_app %} class="kgp-app"{% endif %}>
 <head>
   {% set _brand_name = brand_name|default('gogabridj', true) %}
   <meta charset="utf-8">
@@ -32,7 +32,11 @@
   <link rel="stylesheet"
         href="/static/vendor/bootstrap-icons-1.11.3/bootstrap-icons.min.css">
   <link rel="stylesheet" href="{{ url_for('static', filename='app.css') }}?v={{ build_sha }}">
-  <link rel="stylesheet" href="{{ url_for('static', filename='m_shell.css') }}?v={{ build_sha }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='m_shell.css') }}?v={{ build_sha }}">{% if EN %}
+  <script>
+{% include "partials/_i18n_kt.html" %}
+  </script>{% endif %}{% if screen_en %}
+  <script src="/seller/i18n/en.js?v={{ build_sha }}" data-role="i18n-dict"></script>{% endif %}
   {% block head %}{% endblock %}
 </head>
 {# 오너 11-23 「앱이 실제 앱처럼」: /seller/* 화면(M5 등록·공유 결과·마켓 설정 등)은 폰·앱 웹뷰에서 공용 셸(partials/m_shell.html).
@@ -46,15 +50,17 @@
                back={'items': '/seller/collect/history', 'orders': '/seller/orders', 'more': '/seller/m?tab=more'}.get(_m_tab, '/seller/m')) }}
   {% endif %}
   {% block topnav %}{% if _m_seller %}<div class="kgp-pc-only">{% include "partials/topnav.html" %}</div>{% else %}{% include "partials/topnav.html" %}{% endif %}{% endblock %}
-  <main class="{% block main_class %}container-fluid py-4{% endblock %}">
-    {% block content %}{% endblock %}
+  <main class="{% block main_class %}container-fluid py-4{% endblock %}"{% if EN and not screen_en %} lang="ko"{% endif %}>{% if EN and not screen_en %}
+    <p class="kgp-i18n-notice" lang="en" data-role="i18n-notice">{{ i18n_notice() }}</p>{% endif %}
+    {% block content %}{% endblock %}{% if EN %}
+    <p class="kgp-i18n-report" lang="en"><a href="/contact?lang=en" data-role="i18n-report">Report a translation issue</a></p>{% endif %}
   </main>
   {% block app_footer %}
   <footer class="container pb-4">
     <div class="text-center small text-muted">
-      <a href="/privacy" class="text-decoration-none">개인정보처리방침</a>
+      <a href="/privacy{% if EN %}?lang=en{% endif %}" class="text-decoration-none">{{ sx('개인정보처리방침') }}</a>
       <span class="mx-1">·</span>
-      <a href="/terms" class="text-decoration-none">이용약관</a>
+      <a href="/terms" class="text-decoration-none">{{ sx('이용약관') }}</a>
     </div>
   </footer>
   {% endblock %}

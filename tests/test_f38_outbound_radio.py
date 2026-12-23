@@ -54,7 +54,13 @@ DATA = {
 
 
 def _render_lookup_source() -> str:
-    src = TPL.read_text(encoding="utf-8")
+    """한국어로 **그린** 화면에서 꺼낸다 — 템플릿 원문의 이 함수에는 영어 갈래(Jinja `tx`·`screen_en`)가 섞여 있어
+    그대로는 JS가 아니다. 한국어 화면의 바이트는 예전 원문과 같다(i18n 1단계 A/B)."""
+    assert "function renderLookup(form, data) {" in TPL.read_text(encoding="utf-8")
+    from src.order_webhook import app
+    client = app.test_client()
+    client.set_cookie("kgp_lang", "ko")
+    src = client.get("/seller/markets/connect").get_data(as_text=True)
     m = re.search(r"function renderLookup\(form, data\) \{.*?\n\}\n", src, re.S)
     assert m, "renderLookup을 못 찾았다 — 계약이 헛것을 잰다"
     return m.group(0)

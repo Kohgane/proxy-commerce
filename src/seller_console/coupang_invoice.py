@@ -39,16 +39,17 @@ def _sniff(data: bytes) -> str:
 
 def upload_invoice(data: bytes, filename: str = "") -> Dict[str, Any]:
     """파일 바이트 → Cloudinary → `{ok, secure_url, error, kind}`. 실패 사유는 문장 그대로."""
+    from .i18n import tr, trmsg                             # 부른 화면이 영어로 등록돼 있을 때만 영어(그 밖엔 이 문장 그대로)
     out: Dict[str, Any] = {"ok": False, "secure_url": "", "error": "", "kind": ""}
     if not data:
-        out["error"] = "파일이 비어 있습니다."
+        out["error"] = tr("파일이 비어 있습니다.")
         return out
     if len(data) > MAX_BYTES:
-        out["error"] = f"파일이 너무 큽니다({len(data) // 1024}KB) — 10MB까지 받습니다."
+        out["error"] = tr("파일이 너무 큽니다({kb}KB) — 10MB까지 받습니다.", kb=len(data) // 1024)
         return out
     kind = _sniff(data)
     if kind not in ALLOWED:
-        out["error"] = "JPG·PNG·PDF만 받습니다(파일 내용이 그 셋 중 하나가 아닙니다)."
+        out["error"] = tr("JPG·PNG·PDF만 받습니다(파일 내용이 그 셋 중 하나가 아닙니다).")
         return out
     out["kind"] = kind
     from src.media.image_pipeline import upload_bytes
@@ -56,7 +57,7 @@ def upload_invoice(data: bytes, filename: str = "") -> Dict[str, Any]:
     res = upload_bytes(data, folder=FOLDER,
                        resource_type="auto" if kind == "application/pdf" else "image")
     if not res.get("ok"):
-        out["error"] = "파일을 올리지 못했습니다 — " + str(res.get("error") or "사유 없음")
+        out["error"] = tr("파일을 올리지 못했습니다 — {why}", why=trmsg(str(res.get("error") or tr("사유 없음"))))
         return out
     out.update(ok=True, secure_url=str(res["secure_url"]))
     return out
@@ -72,5 +73,6 @@ def save_invoice(seller_id: str, data: bytes, filename: str = "") -> Dict[str, A
         mc.save(seller_id, "coupang", {INVOICE_ENV: out["secure_url"]})
     except Exception as exc:
         # 올리긴 했는데 저장을 못 했다 — 「저장됨」이라 하지 않는다. 주소는 돌려준다(다시 붙이게).
-        out.update(ok=False, error=f"파일은 올렸지만 저장하지 못했습니다 — {exc}")
+        from .i18n import tr, trmsg
+        out.update(ok=False, error=tr("파일은 올렸지만 저장하지 못했습니다 — {why}", why=trmsg(str(exc))))
     return out

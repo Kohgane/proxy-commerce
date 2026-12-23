@@ -310,9 +310,9 @@ def save(seller_id: str, market: str, values: Dict[str, str]) -> Dict[str, str]:
     # 보낸 값이 **전부** 이 마켓에 없는 이름이면, 아무것도 안 하고 「저장됨」이라 하지 않는다.
     if (values or {}) and not cleaned:
         bad = unknown_fields(market, values)
-        raise ValueError("저장할 값이 없습니다"
-                         + (f" — 이 마켓에 없는 칸: {', '.join(bad)}" if bad else
-                            " — 보낸 값이 모두 비어 있습니다"))
+        from .i18n import tr                                # 부른 화면이 영어로 등록돼 있을 때만 영어(그 밖엔 이 문장 그대로)
+        raise ValueError(tr("저장할 값이 없습니다 — 이 마켓에 없는 칸: {names}", names=", ".join(bad)) if bad else
+                         tr("저장할 값이 없습니다 — 보낸 값이 모두 비어 있습니다"))
     data = _load_all(seller_id)
     # 병합: 입력한 필드만 갱신하고 나머지(예: 비워둔 비밀값)는 기존 값 유지.
     existing = data.get(market) if isinstance(data.get(market), dict) else {}
@@ -414,7 +414,9 @@ def save_account_profile(seller_id: str, account: str, values: Dict[str, str]) -
                if k in COUPANG_SHIPPING_ENVS and str(v or "").strip()}
     if not cleaned:
         bad = sorted(k for k, v in (values or {}).items() if k not in COUPANG_SHIPPING_ENVS and str(v or "").strip())
-        raise ValueError("저장할 값이 없습니다" + (f" — 배송 칸이 아닌 이름: {', '.join(bad)}" if bad else ""))
+        from .i18n import tr
+        raise ValueError(tr("저장할 값이 없습니다 — 배송 칸이 아닌 이름: {names}", names=", ".join(bad)) if bad else
+                         tr("저장할 값이 없습니다"))
     key = account_profile_key(acct)
     data = _load_all(seller_id)
     merged = {**(data.get(key) if isinstance(data.get(key), dict) else {}), **cleaned}

@@ -32,9 +32,10 @@ def test_orders_table_cards():
 def test_markets_table_cards():
     assert "table-cards" in MARKETS
     assert 'data-label="상품 ID"' not in MARKETS and 'data-label="국가/통화"' not in MARKETS
-    for lbl in ('data-label="SKU"', 'data-label="상태"',
-                'data-label="가격"', 'data-label="마지막 동기화"'):
-        assert lbl in MARKETS, f"{lbl} 누락"
+    assert 'data-label="SKU"' in MARKETS
+    # 2026-12-23 영어 1단계 b — 라벨이 사전(tx)을 거친다. 한국어 모드에서 그려지는 글자는 그대로다.
+    for word in ("상태", "가격", "마지막 동기화"):
+        assert f'data-label="{word}"' in MARKETS or "data-label=\"{{ tx('%s') }}\"" % word in MARKETS, f"{word} 누락"
     assert "cardcell-title" in MARKETS
 
 

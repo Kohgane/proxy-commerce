@@ -1,5 +1,5 @@
 {% extends "_base.html" %}
-{% block title %}마켓 연결{% endblock %}
+{% block title %}{{ tx('마켓 연결') }}{% endblock %}
 
 {% block content %}
 {# v40-C: 2단(좌 마켓 리스트 + 우 상세) + 원클릭 설정 드로어. gogabridj-design 토큰(먹/한지/금/청록).
@@ -7,30 +7,30 @@
 <section class="mb-4">
   <div class="d-flex flex-wrap align-items-start justify-content-between gap-3 mb-3">
     <div>
-      <div class="console-kpi-label">마켓 연동</div>
+      <div class="console-kpi-label">{{ tx('마켓 연동') }}</div>
       {% if single_market and market_statuses %}
-      <h1 class="h4 mb-1 mt-1">{{ market_statuses[0].label }} 연결</h1>
-      <p class="text-muted mb-0"><strong>{{ market_statuses[0].label }}</strong> API 키를 입력하고 ‘연결 확인’을 누르세요. <em>키 발급 페이지는 새 탭에서 열립니다.</em></p>
+      <h1 class="h4 mb-1 mt-1">{{ tx('{label} 연결', label=trl(market_statuses[0].label)) }}</h1>
+      <p class="text-muted mb-0">{{ tx('<strong>{label}</strong> API 키를 입력하고 ‘연결 확인’을 누르세요. <em>키 발급 페이지는 새 탭에서 열립니다.</em>', label=trl(market_statuses[0].label)) }}</p>
       {% else %}
-      <h1 class="h4 mb-1 mt-1">마켓 연결</h1>
-      <p class="text-muted mb-0">마켓을 고르고 <strong>‘계정 설정’</strong>에서 API 키를 입력하세요. <em>키 발급 페이지는 새 탭에서 열립니다.</em></p>
+      <h1 class="h4 mb-1 mt-1">{{ tx('마켓 연결') }}</h1>
+      <p class="text-muted mb-0">{{ tx('마켓을 고르고 <strong>‘계정 설정’</strong>에서 API 키를 입력하세요. <em>키 발급 페이지는 새 탭에서 열립니다.</em>') }}</p>
       {% endif %}
     </div>
     <div class="d-flex gap-2 flex-wrap">
-      <button type="button" class="btn btn-ghost btn-sm" id="mcNewMarket"><i class="bi bi-plus-lg"></i> 신규 마켓 연동</button>
-      <a href="/seller/markets/guide" class="btn btn-ghost btn-sm"><i class="bi bi-book"></i> 연동 가이드</a>
-      <a href="/seller/markets" class="btn btn-ghost btn-sm">← 마켓 현황</a>
+      <button type="button" class="btn btn-ghost btn-sm" id="mcNewMarket"><i class="bi bi-plus-lg"></i> {{ tx('신규 마켓 연동') }}</button>
+      <a href="/seller/markets/guide" class="btn btn-ghost btn-sm"><i class="bi bi-book"></i> {{ tx('연동 가이드') }}</a>
+      <a href="/seller/markets" class="btn btn-ghost btn-sm">← {{ tx('마켓 현황') }}</a>
     </div>
   </div>
 
   {% if single_market %}
-  <a href="/seller/markets/connect" class="btn btn-ghost btn-sm mb-3">← 전체 마켓 보기</a>
+  <a href="/seller/markets/connect" class="btn btn-ghost btn-sm mb-3">← {{ tx('전체 마켓 보기') }}</a>
   {% endif %}
 
   <div class="pc-status pc-status-info small d-flex gap-2 align-items-start mb-3" role="note">
     <i class="bi bi-key"></i>
-    <div>여기에 넣는 건 <strong>‘내 마켓 키’</strong>(쿠팡·네이버 등에서 발급받은 본인 API 키)예요.
-      ‘연결 확인’을 눌러 키가 유효한지 확인한 뒤 저장하세요. 상품은 등록되지 않아요.
+    <div>{{ tx('여기에 넣는 건 <strong>‘내 마켓 키’</strong>(쿠팡·네이버 등에서 발급받은 본인 API 키)예요.') }}
+      {{ tx('‘연결 확인’을 눌러 키가 유효한지 확인한 뒤 저장하세요. 상품은 등록되지 않아요.') }}
     </div>
   </div>
 
@@ -42,21 +42,22 @@
   <div class="pc-status pc-status-warning d-flex flex-column gap-2 mb-3" role="note">
     <div class="d-flex flex-wrap gap-2 align-items-center">
       <i class="bi bi-hdd-network"></i>
-      <span class="small mb-0"><strong>쿠팡 · 스마트스토어</strong>는 아래 <strong>고정 IP 하나</strong>만 허용 목록에 등록하세요:</span>
+      <span class="small mb-0">{{ tx('<strong>쿠팡 · 스마트스토어</strong>는 아래 <strong>고정 IP 하나</strong>만 허용 목록에 등록하세요:') }}</span>
       {% if gated.ips %}
       <code id="serverIp" class="ms-1">{{ gated.ips[0] }}</code>
-      <button type="button" class="btn btn-gold btn-sm py-0" onclick="copyServerIp(this)">복사</button>
+      <button type="button" class="btn btn-gold btn-sm py-0" onclick="copyServerIp(this)">{{ tx('복사', _ctx='copy button') }}</button>
       {% else %}
-      <span class="small text-muted">고정 IP를 아직 확인하지 못했어요 — 등록 전 관리자에게 확인해 주세요.</span>
+      <span class="small text-muted">{{ tx('고정 IP를 아직 확인하지 못했어요 — 등록 전 관리자에게 확인해 주세요.') }}</span>
       {% endif %}
       <span class="pc-help" data-bs-toggle="tooltip"
-            data-bs-title="쿠팡 Wing 'API 호출 허용 IP' / 네이버 커머스 '호출 IP 등록'(최대 3개)에 이 주소를 추가하세요. 이 두 마켓은 고정 IP 중계를 거쳐 나가므로 주소가 바뀌지 않습니다.">?</span>
+            data-bs-title="{{ tx("쿠팡 Wing 'API 호출 허용 IP' / 네이버 커머스 '호출 IP 등록'(최대 3개)에 이 주소를 추가하세요. 이 두 마켓은 고정 IP 중계를 거쳐 나가므로 주소가 바뀌지 않습니다.") }}">?</span>
     </div>
     <div class="small text-muted">
-      <strong>11번가</strong>는 OpenAPI 이용 승인을 먼저 받아 주세요.
-      {% if direct.ips %}허용 목록에는 <span>{% for ip in direct.ips %}<code>{{ ip }}</code> <button type="button" class="btn btn-ghost btn-sm" onclick="copyServerIp(this)">복사</button>{{ " · " if not loop.last }}{% endfor %}</span>를
+      {{ tx('<strong>11번가</strong>는 OpenAPI 이용 승인을 먼저 받아 주세요.') }}
+      {% if screen_en %}{% if direct.ips %}{{ tx('허용 목록에 아래 주소를 <strong>전부</strong> 등록해야 합니다:') }} <span>{% for ip in direct.ips %}<code>{{ ip }}</code> <button type="button" class="btn btn-ghost btn-sm" onclick="copyServerIp(this)">{{ tx('복사', _ctx='copy button') }}</button>{{ " · " if not loop.last }}{% endfor %}</span>{% if not direct.complete %} {{ tx('위 주소는 지금 나간 것 하나뿐일 수 있어요.') }}{% endif %}
+      {% else %}{{ tx('허용 목록에 등록할 주소를 아직 확인하지 못했어요.') }}{% endif %}{% else %}{% if direct.ips %}허용 목록에는 <span>{% for ip in direct.ips %}<code>{{ ip }}</code> <button type="button" class="btn btn-ghost btn-sm" onclick="copyServerIp(this)">복사</button>{{ " · " if not loop.last }}{% endfor %}</span>를
       <strong>전부</strong> 등록해야 합니다{% if not direct.complete %} — 위 주소는 지금 나간 것 하나뿐일 수 있어요{% endif %}.
-      {% else %}허용 목록에 등록할 주소를 아직 확인하지 못했어요.{% endif %}
+      {% else %}허용 목록에 등록할 주소를 아직 확인하지 못했어요.{% endif %}{% endif %}
     </div>
   </div>
   {# server_ip / server_ips는 다른 화면·테스트가 참조하는 값이라 뷰에서 계속 넘긴다(여기선 미표시). #}
@@ -64,14 +65,14 @@
   <!-- 2단: 좌 마켓 리스트 + 우 상세 -->
   <div class="mc-wrap">
     <!-- 좌: 마켓 내비(연동 상태 한눈에) -->
-    <div class="mc-nav" id="mcStepper" role="tablist" aria-label="마켓 목록">
-      <div class="mc-nav-head">마켓 <span class="text-muted fw-normal small">한 마켓씩 골라 연동</span></div>
+    <div class="mc-nav" id="mcStepper" role="tablist" aria-label="{{ tx('마켓 목록') }}">
+      <div class="mc-nav-head">{{ tx('마켓', _ctx='list heading') }} <span class="text-muted fw-normal small">{{ tx('한 마켓씩 골라 연동') }}</span></div>
       {% for m in market_statuses %}
       <button type="button" class="mc-nav-item mc-market-nav" role="tab"
-              data-market="{{ m.market }}" data-label="{{ m.label }}" data-connected="{{ '1' if m.connected else '0' }}">
+              data-market="{{ m.market }}" data-label="{{ trl(m.label) }}" data-connected="{{ '1' if m.connected else '0' }}">
         <span class="mc-dot {{ 'on' if m.connected else 'off' }}"></span>
-        <span class="mc-nm">{{ m.label }}</span>
-        <span class="mc-st">{{ '키 저장됨' if m.connected else '키 필요' }}</span>
+        <span class="mc-nm">{{ trl(m.label) }}</span>
+        <span class="mc-st">{{ tx('키 저장됨') if m.connected else tx('키 필요') }}</span>
       </button>
       {% endfor %}
     </div>
@@ -80,22 +81,22 @@
     <div class="mc-detail" id="mcDetail">
       {% for m in market_statuses %}
       {% set _g = (guide_map or {}).get(m.market) %}
-      <div class="mc-panel mc-market-col" data-market="{{ m.market }}" data-label="{{ m.label }}" data-connected="{{ '1' if m.connected else '0' }}">
+      <div class="mc-panel mc-market-col" data-market="{{ m.market }}" data-label="{{ trl(m.label) }}" data-connected="{{ '1' if m.connected else '0' }}">
         <div class="op-card p-3 p-md-4">
           <div class="d-flex align-items-center justify-content-between gap-2 mb-2 flex-wrap">
-            <h2 class="h5 mb-0">{{ m.label }}</h2>
+            <h2 class="h5 mb-0">{{ trl(m.label) }}</h2>
             <span class="mc-badge {{ 'on' if m.connected else 'off' }}" data-role="status-badge">
-              {% if m.connected %}<span class="mc-dot on"></span> 키 저장됨{% else %}<span class="mc-dot off"></span> 키 필요{% endif %}
+              {% if m.connected %}<span class="mc-dot on"></span> {{ tx('키 저장됨') }}{% else %}<span class="mc-dot off"></span> {{ tx('키 필요') }}{% endif %}
             </span>
           </div>
 
           {% if m.market == 'coupang' %}
           <!-- v45·X0: 쿠팡 정직 안내 — 키는 **쿠팡 판매자 계정마다** 1개(계정이 여럿이면 계정마다 따로) -->
           <div class="mc-note mc-note-coupang mb-3">
-            <div class="small fw-semibold mb-1"><i class="bi bi-info-circle"></i> 쿠팡 연동 전 알아두기</div>
+            <div class="small fw-semibold mb-1"><i class="bi bi-info-circle"></i> {{ tx('쿠팡 연동 전 알아두기') }}</div>
             <ul class="small mb-0 ps-3">
-              <li>쿠팡 API 키는 <strong>쿠팡 판매자 계정마다 1개</strong>예요 — 한 계정의 키를 다른 셀러툴과 <strong>동시 연동하면 안 돼요</strong>. 계정이 여럿이면 <strong>계정마다 따로</strong> 연동돼요.</li>
-              <li>연동 정보 <strong>수정은 주 10회로 제한</strong>되고, 바꾼 값이 <strong>반영되기까지 최대 30분</strong> 걸릴 수 있어요.</li>
+              <li>{{ tx('쿠팡 API 키는 <strong>쿠팡 판매자 계정마다 1개</strong>예요 — 한 계정의 키를 다른 셀러툴과 <strong>동시 연동하면 안 돼요</strong>. 계정이 여럿이면 <strong>계정마다 따로</strong> 연동돼요.') }}</li>
+              <li>{{ tx('연동 정보 <strong>수정은 주 10회로 제한</strong>되고, 바꾼 값이 <strong>반영되기까지 최대 30분</strong> 걸릴 수 있어요.') }}</li>
             </ul>
           </div>
           {% if coupang_accounts %}
@@ -104,19 +105,19 @@
             {% for a in coupang_accounts %}
             <div class="mc-acct" data-role="coupang-account-card" data-account="{{ a.account }}">
               <div class="d-flex align-items-center gap-2 flex-wrap mb-1">
-                <strong>{{ a.label }}</strong><span class="text-muted small">{{ a.vendor_id }}</span>
-                <span class="mc-badge {{ 'on' if a.ready else 'off' }} ms-auto"><span class="mc-dot {{ 'on' if a.ready else 'off' }}"></span> {{ '키 있음' if a.ready else '키 필요' }}</span>
+                <strong>{{ trl(a.label) }}</strong><span class="text-muted small">{{ a.vendor_id }}</span>
+                <span class="mc-badge {{ 'on' if a.ready else 'off' }} ms-auto"><span class="mc-dot {{ 'on' if a.ready else 'off' }}"></span> {{ tx('키 있음') if a.ready else tx('키 필요') }}</span>
               </div>
-              <div class="small text-muted mb-2 mc-acct-break">{{ '서버에 저장된 키 사용 중' if a.ready else '이 계정의 키를 확인해 주세요.' }}</div>
-              {% if a.note %}<div class="small mb-2 mc-acct-warn"><i class="bi bi-exclamation-triangle"></i> 이 계정에 발급된 키와 업체코드가 서로 맞는지 확인해 주세요.</div>{% endif %}
+              <div class="small text-muted mb-2 mc-acct-break">{{ tx('서버에 저장된 키 사용 중') if a.ready else tx('이 계정의 키를 확인해 주세요.') }}</div>
+              {% if a.note %}<div class="small mb-2 mc-acct-warn"><i class="bi bi-exclamation-triangle"></i> {{ tx('이 계정에 발급된 키와 업체코드가 서로 맞는지 확인해 주세요.') }}</div>{% endif %}
               <div class="mc-kv mb-2">
                 {% for f in a.fields %}{% if f.env in ('COUPANG_VENDOR_USER_ID','COUPANG_OUTBOUND_SHIPPING_PLACE_CODE','COUPANG_OVERSEAS_OUTBOUND_SHIPPING_PLACE_CODE','COUPANG_RETURN_CENTER_CODE','COUPANG_RETURN_ADDRESS') %}
-                <div class="kv" data-env="{{ f.env }}"><div class="k">{{ f.label }}</div>
-                  <div class="v">{{ f.value or '미설정' }}{% if f.source %}<div class="small text-muted mc-acct-break">{{ '직접 저장한 값' if f.source == '저장값' else '서버 기본값' }}</div>{% endif %}</div></div>
+                <div class="kv" data-env="{{ f.env }}"><div class="k">{{ trl(f.label) }}</div>
+                  <div class="v"{{ ko_lang(f.value) }}>{{ f.value or tx('미설정') }}{% if f.source %}<div class="small text-muted mc-acct-break">{{ tx('직접 저장한 값') if f.source == '저장값' else tx('서버 기본값') }}</div>{% endif %}</div></div>
                 {% endif %}{% endfor %}
               </div>
               <button type="button" class="btn btn-ghost btn-sm w-100" data-action="acct-lookup" data-account="{{ a.account }}">
-                <i class="bi bi-download"></i> 쿠팡에서 출고지·반품지 불러오기 ({{ a.label }})</button>
+                <i class="bi bi-download"></i> {{ tx('쿠팡에서 출고지·반품지 불러오기 ({label})', label=trl(a.label)) }}</button>
               <div class="small mt-2 d-none" data-role="acct-lookup-out"></div>
             </div>
             {% endfor %}
@@ -127,19 +128,19 @@
           {% if m.market == 'smartstore' and naver_as_rows %}
           {# Y7-L(오너 2026-10-10 19:55): 카드 「A/S 연락처 넣기 →」가 오는 자리 — 스토어별 A/S 전화(셀러 설정 · 비우면 서버 기본값) #}
           <div class="mc-acct mb-3" id="naver-as" data-role="naver-as" tabindex="-1">
-            <div class="fw-semibold mb-1"><i class="bi bi-telephone"></i> A/S 전화번호</div>
-            <div class="small text-muted mb-2">네이버 상품마다 「A/S 안내」로 나가요(필수). 스토어마다 따로 넣을 수 있고, 비우면 서버 기본값을 써요.</div>
+            <div class="fw-semibold mb-1"><i class="bi bi-telephone"></i> {{ tx('A/S 전화번호') }}</div>
+            <div class="small text-muted mb-2">{{ tx('네이버 상품마다 「A/S 안내」로 나가요(필수). 스토어마다 따로 넣을 수 있고, 비우면 서버 기본값을 써요.') }}</div>
             {% for r in naver_as_rows %}
             <label class="d-block mb-2" data-role="naver-as-row" data-account="{{ r.account }}">
               <span class="d-flex align-items-center gap-2 flex-wrap mb-1">
-                <strong class="small">{{ r.label }}</strong>
-                <span class="mc-badge {{ 'on' if r.value else 'off' }} ms-auto" data-role="naver-as-source"><span class="mc-dot {{ 'on' if r.value else 'off' }}"></span> {{ r.source }}</span>
+                <strong class="small">{{ trl(r.label) }}</strong>
+                <span class="mc-badge {{ 'on' if r.value else 'off' }} ms-auto" data-role="naver-as-source"><span class="mc-dot {{ 'on' if r.value else 'off' }}"></span> {{ {'설정': tx('설정', _ctx='as phone source'), '서버 기본값': tx('서버 기본값'), '없음': tx('없음', _ctx='as phone source')}.get(r.source, r.source) }}</span>
               </span>
               <input type="tel" inputmode="tel" class="form-control" data-role="naver-as-input" data-account="{{ r.account }}"
-                     value="{{ r.value if r.source == '설정' else '' }}" placeholder="{{ r.value if r.source == '서버 기본값' else '예: 010-1234-5678' }}" autocomplete="tel">
+                     value="{{ r.value if r.source == '설정' else '' }}" placeholder="{{ r.value if r.source == '서버 기본값' else tx('예: 010-1234-5678') }}" autocomplete="tel">
             </label>
             {% endfor %}
-            <button type="button" class="btn btn-primary btn-sm" data-action="naver-as-save"><i class="bi bi-check2"></i> A/S 전화번호 저장</button>
+            <button type="button" class="btn btn-primary btn-sm" data-action="naver-as-save"><i class="bi bi-check2"></i> {{ tx('A/S 전화번호 저장') }}</button>
             <div class="small mt-2" data-role="naver-as-out" aria-live="polite"></div>
           </div>
           {% endif %}
@@ -149,36 +150,36 @@
           <div class="mc-kv mb-3">
             {% for f in m.fields %}
               {% if f.has_value and not f.section and _shown|length < 4 %}
-              <div class="kv"><div class="k">{{ f.label }}</div><div class="v">{{ '서버에 저장된 키 사용 중' if f.from_global and f.secret else f.display or '설정됨' }}</div></div>
+              <div class="kv"><div class="k">{{ trl(f.label) }}</div><div class="v"{{ ko_lang('' if f.secret else f.display) }}>{{ tx('서버에 저장된 키 사용 중') if f.from_global and f.secret else f.display or tx('설정됨') }}</div></div>
               {% set _ = _shown.append(1) %}
               {% endif %}
             {% endfor %}
             {% if _shown|length == 0 %}
-            <div class="text-muted small">아직 연동 정보가 없어요. ‘계정 설정’을 눌러 API 키를 입력하세요.</div>
+            <div class="text-muted small">{{ tx('아직 연동 정보가 없어요. ‘계정 설정’을 눌러 API 키를 입력하세요.') }}</div>
             {% endif %}
           </div>
 
           <div class="d-flex gap-2 flex-wrap">
             <button type="button" class="btn btn-primary btn-sm mc-open-drawer" data-market="{{ m.market }}">
-              <i class="bi bi-gear"></i> {{ '연동 정보 변경' if m.connected else '계정 설정' }}
+              <i class="bi bi-gear"></i> {{ tx('연동 정보 변경') if m.connected else tx('계정 설정') }}
             </button>
             {% if _g and _g.official_url %}
             <a href="{{ _g.official_url }}" target="_blank" rel="noopener noreferrer" class="btn btn-ghost btn-sm">
-              <i class="bi bi-box-arrow-up-right"></i> {{ _g.official_label or '키 발급 페이지' }}
+              <i class="bi bi-box-arrow-up-right"></i> {{ trl(_g.official_label) or tx('키 발급 페이지') }}
             </a>
             {% endif %}
           </div>
-          <div class="small text-muted mt-2">↑ ‘{{ _g.official_label or '키 발급 페이지' if _g else '키 발급 페이지' }}’ 버튼만 마켓 사이트가 새 탭으로 열려요(로그인 필요). 그 외는 이 화면에서 진행돼요.</div>
+          <div class="small text-muted mt-2">{{ tx('↑ ‘{name}’ 버튼만 마켓 사이트가 새 탭으로 열려요(로그인 필요). 그 외는 이 화면에서 진행돼요.', name=(trl(_g.official_label) or tx('키 발급 페이지') if _g else tx('키 발급 페이지'))) }}</div>
 
           <!-- 배송 프로필 카드(있는 마켓만 — 키-값 한 줄, 세로 쪼개짐 0) -->
           {% set _ship = [] %}
           {% for f in m.fields %}{% if f.section %}{% set _ = _ship.append(f) %}{% endif %}{% endfor %}
           {% if _ship %}
           <div class="mt-3 pt-3 border-top">
-            <div class="fw-semibold small mb-2"><i class="bi bi-truck"></i> 배송 프로필 <span class="text-muted fw-normal">— 이 항목은 {{ m.label }}에만 필요해요</span></div>
+            <div class="fw-semibold small mb-2"><i class="bi bi-truck"></i> {{ tx('배송 프로필') }} <span class="text-muted fw-normal">{{ tx('— 이 항목은 {label}에만 필요해요', label=trl(m.label)) }}</span></div>
             <div class="mc-kv">
               {% for f in _ship %}
-              <div class="kv"><div class="k">{{ f.label }}</div><div class="v">{{ f.display if f.has_value else '미설정' }}</div></div>
+              <div class="kv"><div class="k">{{ trl(f.label) }}</div><div class="v"{{ ko_lang(f.display) }}>{{ f.display if f.has_value else tx('미설정') }}</div></div>
               {% endfor %}
             </div>
           </div>
@@ -192,72 +193,72 @@
 
 <!-- 원클릭 설정 드로어(마켓별 폼) -->
 <div class="mc-drawer-overlay" id="mcDrawerOverlay" onclick="mcCloseDrawer()"></div>
-<aside class="mc-drawer" id="mcDrawer" aria-hidden="true" aria-label="마켓 계정 설정">
+<aside class="mc-drawer" id="mcDrawer" aria-hidden="true" aria-label="{{ tx('마켓 계정 설정') }}">
   <div class="dh">
-    <div><div class="console-kpi-label">계정 설정</div>
-      <div class="fw-bold" id="mcDrawerTitle">마켓 연동</div></div>
-    <button type="button" class="btn btn-ghost btn-sm" onclick="mcCloseDrawer()" aria-label="닫기"><i class="bi bi-x-lg"></i></button>
+    <div><div class="console-kpi-label">{{ tx('계정 설정') }}</div>
+      <div class="fw-bold" id="mcDrawerTitle">{{ tx('마켓 연동') }}</div></div>
+    <button type="button" class="btn btn-ghost btn-sm" onclick="mcCloseDrawer()" aria-label="{{ tx('닫기') }}"><i class="bi bi-x-lg"></i></button>
   </div>
   <div class="db" id="mcDrawerBody">
     {% for m in market_statuses %}
     {% set _g = (guide_map or {}).get(m.market) %}
     <form class="market-connect-form mc-drawer-form" data-market="{{ m.market }}" autocomplete="off" style="display:none;">
-      <div class="small text-muted mb-2">① 키 발급 방법 확인 · ② 발급받은 키 붙여넣기 · ③ 연결 확인. <em>발급 페이지는 새 탭에서 열립니다.</em></div>
+      <div class="small text-muted mb-2">{{ tx('① 키 발급 방법 확인 · ② 발급받은 키 붙여넣기 · ③ 연결 확인. <em>발급 페이지는 새 탭에서 열립니다.</em>') }}</div>
       {% if _g and _g.official_url %}
       <a href="{{ _g.official_url }}" target="_blank" rel="noopener noreferrer" class="btn btn-ghost btn-sm w-100 mb-3">
-        <i class="bi bi-box-arrow-up-right"></i> {{ _g.official_label or '발급 페이지 열기' }}</a>
+        <i class="bi bi-box-arrow-up-right"></i> {{ trl(_g.official_label) or tx('발급 페이지 열기') }}</a>
       {% endif %}
       {% if m.market == 'coupang' %}
       {# F29-4: 배송 7필드를 Wing에서 옮겨 적지 않는다 — 쿠팡이 API로 준다.
          키·업체코드가 먼저 저장돼 있어야 부를 수 있다(없으면 그렇게 말한다). #}
       <button type="button" class="btn btn-ghost btn-sm w-100 mb-2" data-action="coupang-lookup">
-        <i class="bi bi-download"></i> 쿠팡에서 출고지·반품지 불러오기
+        <i class="bi bi-download"></i> {{ tx('쿠팡에서 출고지·반품지 불러오기') }}
       </button>
       <div class="small mb-3 d-none" data-role="coupang-lookup-out"></div>
       {% endif %}
       {% for f in m.fields %}
       {% if f.section %}
       <div class="mt-3 mb-2 pt-2 border-top">
-        <div class="console-kpi-label">{{ f.section }}</div>
-        <div class="small text-muted">이 항목은 <strong>{{ m.label }}</strong>에만 필요해요. (다른 마켓엔 없어요.)</div>
+        <div class="console-kpi-label">{{ trl(f.section) }}</div>
+        <div class="small text-muted">{{ tx('이 항목은 <strong>{label}</strong>에만 필요해요. (다른 마켓엔 없어요.)', label=trl(m.label)) }}</div>
       </div>
       {% endif %}
       <div class="mb-2">
         {% set field_id = 'mc-' ~ m.market ~ '-' ~ loop.index %}
         {% set hint = {
-          'COUPANG_VENDOR_ID': '예: A01234567',
-          'COUPANG_VENDOR_USER_ID': '쿠팡 윙 로그인 아이디',
-          'COUPANG_ACCESS_KEY': '쿠팡 윙에서 복사한 Access Key',
-          'COUPANG_SECRET_KEY': '쿠팡 윙에서 복사한 Secret Key',
-          'SHOPIFY_SHOP': '예: myshop.myshopify.com',
-          'WC_URL': '예: https://shop.example.com'
-        }.get(f.env, f.label ~ ' 입력') %}
-        <label class="form-label small mb-1" for="{{ field_id }}">{{ f.label }}{% if f.required %} <span class="text-danger">*</span>{% endif %}
-          {% if f.from_global %}<span class="pc-badge pc-badge-muted ms-1">서버에 저장된 키 사용 중</span>{% endif %}</label>
+          'COUPANG_VENDOR_ID': tx('예: A01234567'),
+          'COUPANG_VENDOR_USER_ID': tx('쿠팡 윙 로그인 아이디'),
+          'COUPANG_ACCESS_KEY': tx('쿠팡 윙에서 복사한 Access Key'),
+          'COUPANG_SECRET_KEY': tx('쿠팡 윙에서 복사한 Secret Key'),
+          'SHOPIFY_SHOP': tx('예: myshop.myshopify.com'),
+          'WC_URL': tx('예: https://shop.example.com')
+        }.get(f.env, tx('{label} 입력', label=trl(f.label))) %}
+        <label class="form-label small mb-1" for="{{ field_id }}">{{ trl(f.label) }}{% if f.required %} <span class="text-danger">*</span>{% endif %}
+          {% if f.from_global %}<span class="pc-badge pc-badge-muted ms-1">{{ tx('서버에 저장된 키 사용 중') }}</span>{% endif %}</label>
         <input type="{{ 'password' if f.secret else 'text' }}" class="form-control form-control-sm" id="{{ field_id }}" name="{{ f.env }}"
                data-secret="{{ '1' if f.secret else '0' }}"
-               placeholder="{{ '저장됨 · 변경할 때만 입력' if f.has_value and f.secret else hint }}"
-               value="{{ '' if f.secret else (f.display or f.suggest) }}">
+               placeholder="{{ tx('저장됨 · 변경할 때만 입력') if f.has_value and f.secret else hint }}"
+               value="{{ '' if f.secret else (f.display or f.suggest) }}"{{ ko_lang('' if f.secret else (f.display or f.suggest)) }}>
         {% if f.suggest and not f.has_value %}
         {# F29: 아는 값은 미리 채워 두되 **채웠다고 말한다** — 말없이 채우면 사람은 자기가
            넣은 값인 줄 안다. 고치면 고친 값이 저장된다. #}
         <div class="form-text small mt-1" style="color:var(--teal)">
-          <i class="bi bi-magic"></i> 미리 채워 뒀어요 — 다르면 고쳐 주세요.
+          <i class="bi bi-magic"></i> {{ tx('미리 채워 뒀어요 — 다르면 고쳐 주세요.') }}
         </div>
         {% endif %}
-        {% if f.help %}<div class="form-text small text-muted mt-1">{% if f.env == 'COUPANG_OUTBOUND_SHIPPING_PLACE_CODE' %}일반배송에 쓸 국내 출고지 코드를 입력하세요.
-          {% elif f.env == 'COUPANG_OVERSEAS_OUTBOUND_SHIPPING_PLACE_CODE' %}구매대행은 해외 주소로 등록한 출고지만 쓸 수 있어요.
-          {% else %}{{ f.help }}{% endif %}</div>{% endif %}
+        {% if f.help %}<div class="form-text small text-muted mt-1">{% if f.env == 'COUPANG_OUTBOUND_SHIPPING_PLACE_CODE' %}{{ tx('일반배송에 쓸 국내 출고지 코드를 입력하세요.') }}
+          {% elif f.env == 'COUPANG_OVERSEAS_OUTBOUND_SHIPPING_PLACE_CODE' %}{{ tx('구매대행은 해외 주소로 등록한 출고지만 쓸 수 있어요.') }}
+          {% else %}{{ trl(f.help) }}{% endif %}</div>{% endif %}
         {% if f.env == 'COUPANG_INVOICE_DOCUMENT_URL' %}
         {# F48-b — 주소를 복사해 오라고 하지 않는다. 여기서 올리면 서버가 Cloudinary에 올리고
            이 칸에 주소를 저장한다(키는 서버에만). 쿠팡 전용 칸 — 다른 마켓엔 이 칸이 없다. #}
         <div class="pc-inset mt-2" data-role="invoice-box">
-          <div class="small mb-1"><i class="bi bi-receipt"></i> 인보이스영수증 파일 올리기 <span class="text-muted">(JPG·PNG·PDF, 10MB까지)</span></div>
+          <div class="small mb-1"><i class="bi bi-receipt"></i> {{ tx('인보이스영수증 파일 올리기') }} <span class="text-muted">{{ tx('(JPG·PNG·PDF, 10MB까지)') }}</span></div>
           <div class="d-flex flex-wrap gap-2 align-items-center">
             <input type="file" class="form-control form-control-sm w-auto flex-grow-1"
                    accept="image/jpeg,image/png,application/pdf" data-role="invoice-file">
             <button type="button" class="btn btn-ghost btn-sm" data-action="invoice-upload">
-              <i class="bi bi-cloud-arrow-up"></i> 올리고 저장</button>
+              <i class="bi bi-cloud-arrow-up"></i> {{ tx('올리고 저장') }}</button>
           </div>
           <div class="small mt-1" data-role="invoice-result"></div>
         </div>
@@ -265,10 +266,10 @@
       </div>
       {% endfor %}
       <div class="d-flex flex-wrap gap-2 mt-3">
-        <button type="button" class="btn btn-ghost btn-sm" data-action="test"><i class="bi bi-plug"></i> 연결 확인</button>
-        <button type="submit" class="btn btn-primary btn-sm" data-action="save"><i class="bi bi-save"></i> 저장</button>
+        <button type="button" class="btn btn-ghost btn-sm" data-action="test"><i class="bi bi-plug"></i> {{ tx('연결 확인') }}</button>
+        <button type="submit" class="btn btn-primary btn-sm" data-action="save"><i class="bi bi-save"></i> {{ tx('저장') }}</button>
         {% if m.has_seller_credentials %}
-        <button type="button" class="btn btn-ghost btn-sm ms-auto" data-action="disconnect">연결 해제</button>
+        <button type="button" class="btn btn-ghost btn-sm ms-auto" data-action="disconnect">{{ tx('연결 해제') }}</button>
         {% endif %}
       </div>
       <div class="small mt-2 d-none" data-role="test-result"></div>
@@ -286,12 +287,12 @@ document.querySelectorAll('[data-action="acct-lookup"]').forEach(function (btn) 
     const acct = btn.dataset.account;
     const out = btn.parentElement.querySelector('[data-role="acct-lookup-out"]');
     const esc = (t) => String(t == null ? '' : t).replace(/[&<>"]/g, (c) => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;'}[c]));
-    out.classList.remove('d-none'); out.textContent = '쿠팡에 묻는 중…'; btn.disabled = true;
+    out.classList.remove('d-none'); out.textContent = '{{ tx('쿠팡에 묻는 중…') }}'; btn.disabled = true;
     try {
       const r = await fetch(`/seller/markets/connect/coupang/${acct}/lookup`, {method: 'POST', headers: {'Content-Type': 'application/json'}, body: '{}'});
       const d = await r.json();
       btn.disabled = false;
-      if (!d.ok) { out.innerHTML = '<div style="color:var(--danger);word-break:break-word" data-role="acct-lookup-err">불러오지 못했어요 — ' + esc(d.error) + '</div>'; return; }
+      if (!d.ok) { out.innerHTML = '<div style="color:var(--danger);word-break:break-word" data-role="acct-lookup-err">{{ tx('불러오지 못했어요 — ') }}' + esc(d.error) + '</div>'; return; }
       const outs = (d.outbound_places || {}).entries || [];
       const rets = (d.return_centers || {}).entries || [];
       const group = (title, name, rows, codeOf) => rows.length ? '<div class="mc-acct-pick mb-2"><div class="fw-semibold">' + title + '</div>' +
@@ -300,11 +301,11 @@ document.querySelectorAll('[data-action="acct-lookup"]').forEach(function (btn) 
       const ov = outs.filter((e) => (e.values || {}).COUPANG_OVERSEAS_OUTBOUND_SHIPPING_PLACE_CODE);
       const dom = outs.filter((e) => (e.values || {}).COUPANG_OUTBOUND_SHIPPING_PLACE_CODE);
       out.innerHTML = '<div data-role="acct-lookup-list">' +
-        group('구매대행 출고지 (해외)', 'ov', ov, (e) => e.values.COUPANG_OVERSEAS_OUTBOUND_SHIPPING_PLACE_CODE) +
-        group('국내 출고지', 'dom', dom, (e) => e.values.COUPANG_OUTBOUND_SHIPPING_PLACE_CODE) +
-        group('반품지', 'ret', rets, (e) => (e.values || {}).COUPANG_RETURN_CENTER_CODE || '') +
-        (!ov.length ? '<div class="small" style="color:var(--warn)">해외 출고지가 없어요 — 쿠팡 윙에서 해외 주소 출고지를 먼저 만들어 주세요.</div>' : '') +
-        '<button type="button" class="btn btn-primary btn-sm w-100 mt-1" data-action="acct-save">고른 값을 ' + esc(btn.textContent.match(/\(([^)]+)\)/)?.[1] || acct) + ' 계정에 저장</button></div>';
+        group('{{ tx('구매대행 출고지 (해외)') }}', 'ov', ov, (e) => e.values.COUPANG_OVERSEAS_OUTBOUND_SHIPPING_PLACE_CODE) +
+        group('{{ tx('국내 출고지') }}', 'dom', dom, (e) => e.values.COUPANG_OUTBOUND_SHIPPING_PLACE_CODE) +
+        group('{{ tx('반품지') }}', 'ret', rets, (e) => (e.values || {}).COUPANG_RETURN_CENTER_CODE || '') +
+        (!ov.length ? '<div class="small" style="color:var(--warn)">{{ tx('해외 출고지가 없어요 — 쿠팡 윙에서 해외 주소 출고지를 먼저 만들어 주세요.') }}</div>' : '') +
+        {% if screen_en %}'<button type="button" class="btn btn-primary btn-sm w-100 mt-1" data-action="acct-save">' + kt('고른 값을 {acct} 계정에 저장', {acct: esc(btn.textContent.match(/\(([^)]+)\)/)?.[1] || acct)}) + '</button></div>';{% else %}'<button type="button" class="btn btn-primary btn-sm w-100 mt-1" data-action="acct-save">고른 값을 ' + esc(btn.textContent.match(/\(([^)]+)\)/)?.[1] || acct) + ' 계정에 저장</button></div>';{% endif %}
       out.querySelector('[data-action="acct-save"]').addEventListener('click', async function () {
         const pick = (name, rows) => { const el = out.querySelector('input[name="' + name + '-' + acct + '"]:checked'); return el ? rows[+el.value] : null; };
         const values = Object.assign({}, (pick('ret', rets) || {}).values || {});
@@ -312,18 +313,18 @@ document.querySelectorAll('[data-action="acct-lookup"]').forEach(function (btn) 
         const m = pick('dom', dom); if (m) values.COUPANG_OUTBOUND_SHIPPING_PLACE_CODE = m.values.COUPANG_OUTBOUND_SHIPPING_PLACE_CODE;
         const r2 = await fetch(`/seller/markets/connect/coupang/${acct}/profile`, {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({values})});
         const d2 = await r2.json();
-        if (d2.ok) { if (typeof pcToast === 'function') pcToast('저장했어요 — 등록은 이 값을 먼저 씁니다.', 'success'); location.reload(); }
+        if (d2.ok) { if (typeof pcToast === 'function') pcToast('{{ tx('저장했어요 — 등록은 이 값을 먼저 씁니다.') }}', 'success'); location.reload(); }
         else { out.insertAdjacentHTML('beforeend', '<div style="color:var(--danger)">' + esc(d2.error) + '</div>'); }
       });
-    } catch (e) { btn.disabled = false; out.textContent = '네트워크 오류 — ' + (e && e.message || e); }
+    } catch (e) { btn.disabled = false; out.textContent = '{{ tx('네트워크 오류 — ') }}' + (e && e.message || e); }
   });
 });
 async function copyServerIp(btn) {
   try {
     await navigator.clipboard.writeText(btn.previousElementSibling.textContent.trim());
-    pcToast('IP 주소를 복사했어요.', 'success');
+    pcToast('{{ tx('IP 주소를 복사했어요.') }}', 'success');
   } catch {
-    pcToast('복사하지 못했어요. 옆의 주소를 직접 복사해 주세요.', 'warning');
+    pcToast('{{ tx('복사하지 못했어요. 옆의 주소를 직접 복사해 주세요.') }}', 'warning');
   }
 }
 function collectValues(form) {
@@ -342,8 +343,8 @@ async function postJson(url, payload) {
                              body: JSON.stringify(payload || {})});
   } catch (err) {
     // fetch 자체가 실패 = 응답이 **아예 없다**(연결 끊김·워커 종료·CORS). 그렇게 말한다.
-    const e = new Error('서버에 닿지 못했어요 — 응답이 오지 않았습니다 (' +
-                        (err && err.message ? err.message : '원인 미상') + ')');
+    const e = new Error('{{ tx('서버에 닿지 못했어요 — 응답이 오지 않았습니다 (') }}' +
+                        (err && err.message ? err.message : '{{ tx('원인 미상') }}') + ')');
     e.user_message = true;
     throw e;
   }
@@ -353,7 +354,7 @@ async function postJson(url, payload) {
   if (!resp.ok && !data.error) {
     // JSON이 아닌 오류(HTML 500 등) — **응답코드와 본문 앞부분을 그대로** 싣는다.
     data = Object.assign({}, data, {
-      error: '서버가 ' + resp.status + '로 답했어요' +
+      {% if screen_en %}error: kt('서버가 {status}로 답했어요', {status: resp.status}) +{% else %}error: '서버가 ' + resp.status + '로 답했어요' +{% endif %}
              (text ? ' — ' + text.replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 160) : ''),
       user_message: true, status: resp.status,
     });
@@ -366,64 +367,64 @@ function renderTestResult(form, result) {
   box.classList.remove('d-none', 'text-success', 'text-danger', 'text-warning');
   box.innerHTML = '';
   if (result && result.status === 'connected') {
-    box.classList.add('text-success'); box.textContent = '연결됨 · 이 키를 계속 사용하려면 저장하세요.'; return;
+    box.classList.add('text-success'); box.textContent = '{{ tx('연결됨 · 이 키를 계속 사용하려면 저장하세요.') }}'; return;
   }
   box.classList.add('text-warning');
   const reasons = {
-    token_missing: '키 필요 · 필수 입력칸을 채워 주세요.',
-    token_expired: '키가 만료됐어요. 새 키를 발급받아 주세요.',
-    scope_insufficient: '상품 조회와 등록 권한을 확인해 주세요.'
+    token_missing: '{{ tx('키 필요 · 필수 입력칸을 채워 주세요.') }}',
+    token_expired: '{{ tx('키가 만료됐어요. 새 키를 발급받아 주세요.') }}',
+    scope_insufficient: '{{ tx('상품 조회와 등록 권한을 확인해 주세요.') }}'
   };
-  box.textContent = reasons[result?.status] || '연결 확인에 실패했어요. 입력한 키와 허용 IP를 확인해 주세요.';
+  box.textContent = reasons[result?.status] || '{{ tx('연결 확인에 실패했어요. 입력한 키와 허용 IP를 확인해 주세요.') }}';
 }
 function updateBadge(market, connected) {
   document.querySelectorAll('.mc-market-col[data-market="' + market + '"] [data-role="status-badge"]').forEach(function (badge) {
     badge.className = 'mc-badge ' + (connected ? 'on' : 'off');
-    badge.innerHTML = connected ? '<span class="mc-dot on"></span> 키 저장됨' : '<span class="mc-dot off"></span> 키 필요';
+    badge.innerHTML = connected ? '<span class="mc-dot on"></span> {{ tx('키 저장됨') }}' : '<span class="mc-dot off"></span> {{ tx('키 필요') }}';
   });
   const nav = document.querySelector('.mc-market-nav[data-market="' + market + '"]');
   if (nav) {
-    nav.querySelector('.mc-st').textContent = connected ? '키 저장됨' : '키 필요';
+    nav.querySelector('.mc-st').textContent = connected ? '{{ tx('키 저장됨') }}' : '{{ tx('키 필요') }}';
     nav.dataset.connected = connected ? '1' : '0'; const d = nav.querySelector('.mc-dot'); if (d) d.className = 'mc-dot ' + (connected ? 'on' : 'off'); }
 }
 
 // F29-4: 불러온 결과 렌더 — 블록마다 라디오 목록 + 「원문 보기」(우리가 못 고른 칸용).
 function renderLookup(form, data) {
   const blocks = [
-    ['return_centers', '반품지'],
-    ['outbound_places', '출고지'],
+    ['return_centers', '{{ tx('반품지') }}'],
+    ['outbound_places', '{{ tx('출고지') }}'],
   ];
   let html = '';
   blocks.forEach(([key, label]) => {
     const b = data[key] || {};
     if (!b.ok) {
       html += `<div class="pc-status pc-status-warn mb-2"><i class="bi bi-info-circle"></i>
-        ${kgpEscapeForHtml(label)} — ${kgpEscapeForHtml(b.error || '불러오지 못했습니다.')}</div>`;
+        ${kgpEscapeForHtml(label)} — ${kgpEscapeForHtml(b.error || '{{ tx('불러오지 못했습니다.') }}')}</div>`;
       return;
     }
     const list = b.entries || [];
     if (!list.length) {
       html += `<div class="pc-status pc-status-warn mb-2"><i class="bi bi-info-circle"></i>
-        ${kgpEscapeForHtml(label)} — 등록된 것이 없습니다.</div>`;
+        ${kgpEscapeForHtml(label)} — {{ tx('등록된 것이 없습니다.') }}</div>`;
       return;
     }
     // F48-a — 출고지는 **주소 유형으로 두 무리**로 나눈다. 구매대행은 해외 주소지만 받으므로
     //   국내 출고지가 그 칸 후보로 뜨면 안 된다(이번 쿠팡 거부가 그 모양이었다).
     const groups = key === 'outbound_places'
-      ? [['COUPANG_OVERSEAS_OUTBOUND_SHIPPING_PLACE_CODE', '출고지 — 구매대행(해외)'],
-         ['COUPANG_OUTBOUND_SHIPPING_PLACE_CODE', '출고지 — 일반배송(국내)'],
-         ['', '출고지 — 주소 유형을 못 읽음(칸 자동 배정 안 함 · 직접 고르세요)']]
+      ? [['COUPANG_OVERSEAS_OUTBOUND_SHIPPING_PLACE_CODE', '{{ tx('출고지 — 구매대행(해외)') }}'],
+         ['COUPANG_OUTBOUND_SHIPPING_PLACE_CODE', '{{ tx('출고지 — 일반배송(국내)') }}'],
+         ['', '{{ tx('출고지 — 주소 유형을 못 읽음(칸 자동 배정 안 함 · 직접 고르세요)') }}']]
       : [[null, label]];
     groups.forEach(([slot, glabel]) => {
       const rows = list.map((e, i) => [e, i]).filter(([e]) => slot === null || (e.slot || '') === slot);
       if (slot !== null && !rows.length) {
-        if (slot) html += `<div class="small text-muted mt-2">${kgpEscapeForHtml(glabel)} — 없음</div>`;
+        if (slot) html += `<div class="small text-muted mt-2">${kgpEscapeForHtml(glabel)} — {{ tx('없음', _ctx='no entries in this group') }}</div>`;
         return;
       }
-      html += `<div class="console-kpi-label mt-2">${kgpEscapeForHtml(glabel)} ${rows.length}개</div>`;
+      {% if screen_en %}html += `<div class="console-kpi-label mt-2">${kgpEscapeForHtml(glabel)} · ${rows.length}</div>`;{% else %}html += `<div class="console-kpi-label mt-2">${kgpEscapeForHtml(glabel)} ${rows.length}개</div>`;{% endif %}
       rows.forEach(([e, i]) => {
         const code = Object.values(e.values || {})[0] || e.code_unassigned || '';
-        const name = kgpEscapeForHtml(e.label || code || `${i + 1}번째`);
+        {% if screen_en %}const name = kgpEscapeForHtml(e.label || code || kt('{i}번째', {i: i + 1}));{% else %}const name = kgpEscapeForHtml(e.label || code || `${i + 1}번째`);{% endif %}
         const raw = Object.keys(e.raw || {}).map(k =>
           `${kgpEscapeForHtml(k)}: ${kgpEscapeForHtml(String(e.raw[k]))}`).join(' · ');
         // 라디오 이름: 유형을 아는 무리는 **각자** 이름(해외·국내 하나씩 고를 수 있게),
@@ -434,8 +435,8 @@ function renderLookup(form, data) {
           <input type="radio" class="form-check-input" name="${rname}" value="${i}"
                  data-lk-key="${key}" ${rows.length === 1 ? 'checked' : ''}>
           <span class="small flex-grow-1"><strong>${name}</strong> ${kgpEscapeForHtml(code)}
-            ${slot === '' ? '<div class="text-warning">주소 유형을 못 읽어 어느 칸에도 자동으로 넣지 않았어요 — 아래에서 직접 고르세요.</div>' : ''}
-            <details class="mt-1"><summary class="text-muted">원문 보기</summary>
+            ${slot === '' ? '<div class="text-warning">{{ tx('주소 유형을 못 읽어 어느 칸에도 자동으로 넣지 않았어요 — 아래에서 직접 고르세요.') }}</div>' : ''}
+            <details class="mt-1"><summary class="text-muted">{{ tx('원문 보기') }}</summary>
               <div class="text-muted" style="word-break:break-all">${raw}</div></details></span>
         </label>`;
       });
@@ -454,20 +455,20 @@ function renderLookup(form, data) {
       });
     });
     html += `<div class="pc-status pc-status-warn mt-2"><i class="bi bi-info-circle"></i>
-      쿠팡 응답에서 <strong>우리가 못 고른 칸</strong>이 있어요. 아래에서 값을 골라 주세요
-      (한 번 고르면 그 칸에 들어갑니다).</div>`;
+      {{ tx('쿠팡 응답에서 <strong>우리가 못 고른 칸</strong>이 있어요. 아래에서 값을 골라 주세요') }}
+      {{ tx('(한 번 고르면 그 칸에 들어갑니다).') }}</div>`;
     (data.unmapped || []).forEach(env => {
       const opts = rawKeys.map(([bk, i, k, v]) =>
         `<option value="${kgpEscapeForHtml(bk)}|${i}|${kgpEscapeForHtml(k)}">${kgpEscapeForHtml(k)} = ${kgpEscapeForHtml(String(v)).slice(0, 40)}</option>`).join('');
       html += `<label class="pc-inset d-block mb-1">
-        <span class="small text-muted d-block mb-1">${kgpEscapeForHtml(form.elements.namedItem(env)?.labels?.[0]?.textContent.trim() || '배송 정보')}</span>
+        <span class="small text-muted d-block mb-1">${kgpEscapeForHtml(form.elements.namedItem(env)?.labels?.[0]?.textContent.trim() || '{{ tx('배송 정보') }}')}</span>
         <select class="form-select form-select-sm" data-lk-manual="${kgpEscapeForHtml(env)}">
-          <option value="">— 고르지 않음 —</option>${opts}
+          <option value="">{{ tx('— 고르지 않음 —') }}</option>${opts}
         </select></label>`;
     });
   }
   html += `<button type="button" class="btn btn-primary btn-sm w-100 mt-2"
-    data-action="lookup-apply"><i class="bi bi-check-lg"></i> 고른 값으로 칸 채우기</button>`;
+    data-action="lookup-apply"><i class="bi bi-check-lg"></i> {{ tx('고른 값으로 칸 채우기') }}</button>`;
   // 채우기 — **화면의 칸만** 채운다. 저장은 기존 「저장」 버튼이 한다(한 자리에서).
   setTimeout(() => {
     const apply = form.querySelector('[data-action="lookup-apply"]');
@@ -481,7 +482,7 @@ function renderLookup(form, data) {
         const vals = entry.values || {};
         // F38: 고른 항목에 **우리가 고른 값이 하나도 없으면** 그 사실을 말한다.
         //   예전엔 조용히 건너뛰어, 사람은 「채웠다」는 토스트만 보고 빈 칸을 몰랐다.
-        if (!Object.keys(vals).length) missed.push(r.dataset.lkKey === 'outbound_places' ? '출고지' : '반품지');
+        if (!Object.keys(vals).length) missed.push(r.dataset.lkKey === 'outbound_places' ? '{{ tx('출고지') }}' : '{{ tx('반품지') }}');
         Object.keys(vals).forEach(env => {
           const input = form.querySelector(`[name="${env}"]`);
           if (input) { input.value = vals[env]; filled++; }
@@ -496,9 +497,11 @@ function renderLookup(form, data) {
         const input = form.querySelector(`[name="${sel.dataset.lkManual}"]`);
         if (input && v !== undefined && String(v).trim()) { input.value = String(v).trim(); filled++; }
       });
-      const tail = missed.length ? ` (${missed.join('·')}는 우리가 고르지 못했어요 — 위에서 값을 골라 주세요)` : '';
+      {% if screen_en %}const tail = missed.length ? kt(' ({what}는 우리가 고르지 못했어요 — 위에서 값을 골라 주세요)', {what: missed.join(', ')}) : '';
+      pcToast(filled ? ktn('{n}개 칸을 채웠어요 — 확인 후 저장해 주세요.', filled) + tail
+                     : kt('채울 값을 찾지 못했어요.') + tail, filled ? 'success' : 'error');{% else %}const tail = missed.length ? ` (${missed.join('·')}는 우리가 고르지 못했어요 — 위에서 값을 골라 주세요)` : '';
       pcToast(filled ? `${filled}개 칸을 채웠어요 — 확인 후 저장해 주세요.${tail}`
-                     : `채울 값을 찾지 못했어요.${tail}`, filled ? 'success' : 'error');
+                     : `채울 값을 찾지 못했어요.${tail}`, filled ? 'success' : 'error');{% endif %}
     });
   }, 0);
   return html;
@@ -508,7 +511,7 @@ function renderLookup(form, data) {
 document.querySelectorAll('.market-connect-form').forEach(form => {
   const market = form.dataset.market;
   form.querySelector('[data-action="test"]').addEventListener('click', async (e) => {
-    const btn = e.currentTarget; setButtonLoading(btn, true, '연결 확인 중…');
+    const btn = e.currentTarget; setButtonLoading(btn, true, '{{ tx('연결 확인 중…') }}');
     try {
       const {data} = await postJson(`/seller/markets/connect/${market}/test`, {values: collectValues(form)});
       if (!data.ok) { pcToast(kgpFriendlyError(data), 'error'); return; }
@@ -517,12 +520,12 @@ document.querySelectorAll('.market-connect-form').forEach(form => {
   });
   form.addEventListener('submit', async (e) => {
     e.preventDefault();
-    const btn = form.querySelector('[data-action="save"]'); setButtonLoading(btn, true, '저장 중…');
+    const btn = form.querySelector('[data-action="save"]'); setButtonLoading(btn, true, '{{ tx('저장 중…') }}');
     try {
       const {data} = await postJson(`/seller/markets/connect/${market}`, {values: collectValues(form)});
       if (!data.ok) { pcToast(kgpFriendlyError(data), 'error'); return; }
       updateBadge(market, data.status && data.status.connected);
-      pcToast(`${market} 연동 정보를 저장했어요.`, 'success');
+      {% if screen_en %}pcToast(kt('{market} 연동 정보를 저장했어요.', {market: (document.querySelector('.mc-market-nav[data-market="' + market + '"]')?.dataset.label || market)}), 'success');{% else %}pcToast(`${market} 연동 정보를 저장했어요.`, 'success');{% endif %}
     } catch (err) { pcToast(kgpFriendlyError(err), 'error'); } finally { setButtonLoading(btn, false); }
   });
   // F29-4: 쿠팡에서 출고지·반품지 불러오기 → 여러 개면 **라디오로 고르고** 칸을 채운다.
@@ -531,8 +534,8 @@ document.querySelectorAll('.market-connect-form').forEach(form => {
   if (lk) lk.addEventListener('click', async () => {
     const out = form.querySelector('[data-role="coupang-lookup-out"]');
     out.classList.remove('d-none');
-    out.innerHTML = '<span class="text-muted">쿠팡에 물어보는 중…</span>';
-    setButtonLoading(lk, true, '불러오는 중…');
+    out.innerHTML = '<span class="text-muted">{{ tx('쿠팡에 물어보는 중…') }}</span>';
+    setButtonLoading(lk, true, '{{ tx('불러오는 중…') }}');
     try {
       const {data} = await postJson(`/seller/markets/connect/coupang/lookup`, {});
       if (!data.ok) {
@@ -553,30 +556,30 @@ document.querySelectorAll('.market-connect-form').forEach(form => {
     const box = inv.closest('[data-role="invoice-box"]');
     const file = (box.querySelector('[data-role="invoice-file"]').files || [])[0];
     const out = box.querySelector('[data-role="invoice-result"]');
-    if (!file) { out.innerHTML = '<span class="text-warning">먼저 파일을 골라 주세요.</span>'; return; }
+    if (!file) { out.innerHTML = '<span class="text-warning">{{ tx('먼저 파일을 골라 주세요.') }}</span>'; return; }
     const fd = new FormData(); fd.append('file', file);
-    setButtonLoading(inv, true, '올리는 중…');
+    setButtonLoading(inv, true, '{{ tx('올리는 중…') }}');
     try {
       const resp = await fetch('/seller/markets/connect/coupang/invoice', {method: 'POST', body: fd});
-      const data = await resp.json().catch(() => ({ok: false, error: '응답을 읽지 못했습니다.'}));
+      const data = await resp.json().catch(() => ({ok: false, error: '{{ tx('응답을 읽지 못했습니다.') }}'}));
       if (!data.ok) {
-        out.innerHTML = `<span class="text-danger">${kgpEscapeForHtml(data.error || '올리지 못했습니다.')}</span>`;
+        out.innerHTML = `<span class="text-danger">${kgpEscapeForHtml(data.error || '{{ tx('올리지 못했습니다.') }}')}</span>`;
         return;
       }
       const field = form.querySelector('[name="COUPANG_INVOICE_DOCUMENT_URL"]');
       if (field) field.value = data.secure_url;
-      out.innerHTML = `<span style="color:var(--success)"><i class="bi bi-check-lg"></i> 올리고 저장했어요</span>
-        <a href="${kgpEscapeForHtml(data.secure_url)}" target="_blank" rel="noopener noreferrer" class="ms-1">파일 보기</a>`;
+      out.innerHTML = `<span style="color:var(--success)"><i class="bi bi-check-lg"></i> {{ tx('올리고 저장했어요') }}</span>
+        <a href="${kgpEscapeForHtml(data.secure_url)}" target="_blank" rel="noopener noreferrer" class="ms-1">{{ tx('파일 보기') }}</a>`;
     } catch (err) {
       out.innerHTML = `<span class="text-danger">${kgpEscapeForHtml(kgpFriendlyError(err))}</span>`;
     } finally { setButtonLoading(inv, false); }
   });
   const dc = form.querySelector('[data-action="disconnect"]');
   if (dc) dc.addEventListener('click', async () => {
-    if (!(await pcConfirm('직접 저장한 키를 삭제할까요? 서버 기본값은 그대로 남아요.', {title: '연결 해제', confirmLabel: '삭제'}))) return;
+    if (!(await pcConfirm('{{ tx('직접 저장한 키를 삭제할까요? 서버 기본값은 그대로 남아요.') }}', {title: '{{ tx('연결 해제') }}', confirmLabel: '{{ tx('삭제', _ctx='confirm button') }}'}))) return;
     const {data} = await postJson(`/seller/markets/connect/${market}/disconnect`, {});
     if (!data.ok) { pcToast(kgpFriendlyError(data), 'error'); return; }
-    updateBadge(market, false); pcToast(`${market} 연결을 해제했어요.`, 'success'); mcCloseDrawer();
+    {% if screen_en %}updateBadge(market, false); pcToast(kt('{market} 연결을 해제했어요.', {market: (document.querySelector('.mc-market-nav[data-market="' + market + '"]')?.dataset.label || market)}), 'success'); mcCloseDrawer();{% else %}updateBadge(market, false); pcToast(`${market} 연결을 해제했어요.`, 'success'); mcCloseDrawer();{% endif %}
   });
 });
 
@@ -600,7 +603,7 @@ function mcOpenDrawer(market) {
   mcReturnFocus = document.activeElement;
   document.querySelectorAll('.mc-drawer-form').forEach(f => f.style.display = f.dataset.market === market ? '' : 'none');
   const nav = document.querySelector('.mc-market-nav[data-market="' + market + '"]');
-  document.getElementById('mcDrawerTitle').textContent = (nav ? nav.dataset.label : market) + ' 계정 설정';
+  document.getElementById('mcDrawerTitle').textContent = (nav ? nav.dataset.label : market) + '{{ tx(' 계정 설정') }}';
   document.getElementById('mcDrawer').classList.add('open');
   document.getElementById('mcDrawer').setAttribute('aria-hidden', 'false');
   document.getElementById('mcDrawerOverlay').classList.add('open');
@@ -643,7 +646,7 @@ if (mcNew) mcNew.addEventListener('click', () => { const f = mcNavs.find(n => n.
                                        body: JSON.stringify({values: values})})
       .then(function (r) { return r.json(); }).then(function (d) {
         btn.disabled = false;
-        out.textContent = (d && (d.message || d.error)) || '저장하지 못했어요';
+        out.textContent = (d && (d.message || d.error)) || '{{ tx('저장하지 못했어요') }}';
         out.className = 'small mt-2 ' + (d && d.ok ? 'text-success' : 'text-danger');
         (d && d.rows || []).forEach(function (r) {
           var row = box.querySelector('[data-role=naver-as-row][data-account="' + r.account + '"]');
@@ -652,7 +655,7 @@ if (mcNew) mcNew.addEventListener('click', () => { const f = mcNavs.find(n => n.
           b.className = 'mc-badge ms-auto ' + (r.value ? 'on' : 'off');
           b.innerHTML = '<span class="mc-dot ' + (r.value ? 'on' : 'off') + '"></span> ' + r.source;
         });
-      }).catch(function () { btn.disabled = false; out.textContent = '네트워크 오류 — 다시 눌러 주세요'; out.className = 'small mt-2 text-danger'; });
+      }).catch(function () { btn.disabled = false; out.textContent = '{{ tx('네트워크 오류 — 다시 눌러 주세요') }}'; out.className = 'small mt-2 text-danger'; });
   });
 })();
 </script>

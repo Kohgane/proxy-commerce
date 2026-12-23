@@ -22,8 +22,10 @@
       localStorage.setItem('kgp_lang', server);           // 서버 상태를 미러(단일 소스 동기)
       sessionStorage.removeItem('_kgpLangRestore');
     } catch (e) {}
-  })();
-  </script>
+  })();{% if EN %}
+{% include "partials/_i18n_kt.html" %}{% endif %}
+  </script>{% if screen_en %}
+  <script src="/seller/i18n/en.js?v={{ build_sha }}" data-role="i18n-dict"></script>{% endif %}
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   {# 영어 모드 문서 제목 — ① 화면별 영어 제목(i18n "title.page:<주소>") ② 이 화면이 곧 메뉴 줄의 주소일 때 그 메뉴의 영어 이름(nav.py).
      하위 화면이 켜진 메뉴 이름을 빌리면 다른 화면 제목이 된다 — 둘 다 없으면 그 화면 제목 그대로(미번역은 한국어 — i18n.t 규칙). #}
@@ -94,9 +96,9 @@
 {% endif %}
 {% if _show_console_nav and not _m_drawer %}
 <form class="mobile-search d-md-none px-3 pb-2" id="mobileSearch" action="/seller/collect/history" method="get" role="search" hidden>
-  <input name="q" type="search" class="form-control" placeholder="수집 상품 찾기" aria-label="수집 상품 검색" autocomplete="off">
+  <input name="q" type="search" class="form-control" placeholder="{{ sx('수집 상품 찾기') }}" aria-label="{{ sx('수집 상품 검색') }}" autocomplete="off">
   <input type="hidden" name="days" value="3650">
-  <a class="console-order-search" href="/seller/orders">주문에서 찾기</a>
+  <a class="console-order-search" href="/seller/orders">{{ sx('주문에서 찾기') }}</a>
 </form>
 {% endif %}
 <div class="console-shell" data-testid="seller-console-shell">
@@ -106,9 +108,9 @@
     <a href="/" class="console-brand text-decoration-none mb-3" data-role="console-brand">
       <span class="kgp-mt-mark console-brand-mark" aria-hidden="true"></span>
       <span class="console-brand-text">
-        <strong class="console-brand-name">{{ brand_name_ko|default('고가브릿지', true) }}</strong>
-        {% if lane %}<span class="console-brand-lane console-brand-lane-{{ lane.accent or 'road' }}" data-role="brand-lane">{{ lane.name_ko or lane.title_ko }}</span>{% endif %}
-        <span class="visually-hidden">셀러 콘솔 · {{ _brand_name }}</span>
+        <strong class="console-brand-name">{% if EN %}{{ _brand_name }}{% else %}{{ brand_name_ko|default('고가브릿지', true) }}{% endif %}</strong>
+        {% if lane %}<span class="console-brand-lane console-brand-lane-{{ lane.accent or 'road' }}" data-role="brand-lane">{% if EN %}{{ lane.name_en or lane.title_en }}{% else %}{{ lane.name_ko or lane.title_ko }}{% endif %}</span>{% endif %}
+        <span class="visually-hidden">{{ sx('셀러 콘솔') }} · {{ _brand_name }}</span>
       </span>
     </a>
 
@@ -127,35 +129,35 @@
     </script>
     {# 순찰 122b: 고급을 숨긴 사람에겐 켜는 입구 하나만 #}
     {% if advanced_visible is defined and not advanced_visible %}
-    <a class="console-nav-link console-nav-adv-off" href="/seller/me#advancedCard" data-role="nav-advanced-off"><i class="bi bi-sliders2"></i><span>고급 기능 켜기</span></a>
+    <a class="console-nav-link console-nav-adv-off" href="/seller/me#advancedCard" data-role="nav-advanced-off"><i class="bi bi-sliders2"></i><span>{{ sx('고급 기능 켜기') }}</span></a>
     {% endif %}
     {# F26: 설치된 고가수집기가 **옛 버전일 때만** 나타난다(아래 스크립트가 견준다). 처음 설치는 「도움말 › 고가수집기 설치」.
        폴더 내용이 안 바뀌면 새로고침해도 그대로라 — 받는 길과 덮어쓰는 순서를 같은 자리에 둔다. #}
     <div class="kgp-extdl" data-latest="{{ latest_ext_version or '' }}" hidden>
       <a class="console-nav-link" href="/seller/extension/download" id="kgpExtDlLink">
-        <i class="bi bi-download"></i><span>고가수집기 새 버전 받기</span>
+        <i class="bi bi-download"></i><span>{{ sx('고가수집기 새 버전 받기') }}</span>
       </a>
       <div><span class="pc-badge pc-badge-off" id="kgpExtDlBadge"></span></div>
       <div class="kgp-extdl-help d-none" id="kgpExtDlHelp">
         <ol class="mb-1">
-          <li>받은 zip <strong>압축 풀기</strong></li>
-          <li>기존 확장 폴더에 <strong>덮어쓰기</strong></li>
-          <li><code>chrome://extensions</code>에서 <strong>새로고침</strong></li>
+          <li>{{ sx('받은 zip <strong>압축 풀기</strong>') }}</li>
+          <li>{{ sx('기존 확장 폴더에 <strong>덮어쓰기</strong>') }}</li>
+          <li>{{ sx('<code>chrome://extensions</code>에서 <strong>새로고침</strong>') }}</li>
         </ol>
         <button type="button" class="btn btn-ghost btn-sm" id="kgpExtDlCopy">
-          <i class="bi bi-clipboard"></i> chrome://extensions 복사
+          <i class="bi bi-clipboard"></i> {{ sx('chrome://extensions 복사') }}
         </button>
-        <div class="form-text">크롬이 이 주소는 클릭으로 못 열게 막습니다 — 복사해서 붙여넣으세요.</div>
+        <div class="form-text">{{ sx('크롬이 이 주소는 클릭으로 못 열게 막습니다 — 복사해서 붙여넣으세요.') }}</div>
       </div>
     </div>
     {% else %}
     {# 비로그인: 공개 진입점만 안내 #}
     <ul class="nav flex-column gap-1">
-      <li><a class="console-nav-link" href="/seller/about"><i class="bi bi-info-circle"></i><span>고가브릿지란?</span></a></li>
-      <li><a class="console-nav-link" href="/seller/start"><i class="bi bi-play-circle"></i><span>시작 가이드</span></a></li>
-      {% if not is_app %}<li><a class="console-nav-link" href="/seller/billing"><i class="bi bi-credit-card"></i><span>요금 안내</span></a></li>{% endif %}
-      <li><a class="console-nav-link" href="/auth/login"><i class="bi bi-box-arrow-in-right"></i><span>로그인</span></a></li>
-      <li><a class="console-nav-link" href="/auth/signup"><i class="bi bi-person-plus"></i><span>무료 시작</span></a></li>
+      <li><a class="console-nav-link" href="/seller/about"><i class="bi bi-info-circle"></i><span>{{ sx('고가브릿지란?') }}</span></a></li>
+      <li><a class="console-nav-link" href="/seller/start"><i class="bi bi-play-circle"></i><span>{{ sx('시작 가이드') }}</span></a></li>
+      {% if not is_app %}<li><a class="console-nav-link" href="/seller/billing"><i class="bi bi-credit-card"></i><span>{{ sx('요금 안내') }}</span></a></li>{% endif %}
+      <li><a class="console-nav-link" href="/auth/login"><i class="bi bi-box-arrow-in-right"></i><span>{{ sx('로그인') }}</span></a></li>
+      <li><a class="console-nav-link" href="/auth/signup"><i class="bi bi-person-plus"></i><span>{{ sx('무료 시작') }}</span></a></li>
     </ul>
     {% endif %}
     </div>
@@ -163,35 +165,35 @@
     {# V41-1: 계정·언어·앱 설치·로그아웃·관리자·정책·사업자 정보는 **접힌 「계정·더보기」** 안에 — 사이드바 첫 화면은 메뉴만. 요소는 그대로(모바일 로그아웃 F21·사업자 정보 L1·관리자 링크 F30 계약 유지), 자리만 접는다. #}
     <details class="console-sidebar-more mt-2" id="sidebarMore" data-role="sidebar-more">
       <summary class="console-sidebar-more-summary">
-        <span class="console-avatar console-avatar-sm">{{ (_user_name or _user_email or '나')[:1]|upper }}</span>
-        <span class="text-truncate">{{ _user_name or _user_email or '계정' }}</span>
+        <span class="console-avatar console-avatar-sm">{{ (_user_name or _user_email or sx('나'))[:1]|upper }}</span>
+        <span class="text-truncate">{{ _user_name or _user_email or sx('계정') }}</span>
         <i class="bi bi-chevron-up ms-auto"></i>
       </summary>
     {# v34 P0: 개인화 헤더 — "내 작업공간"(로그인 계정·플랜) #}
     {% if _user_email or _user_name %}
-    {% set _plan_label = {'free':'무료','plus':'플러스','pro':'프로'} %}
+    {% set _plan_label = {'free':sx('무료'),'plus':sx('플러스'),'pro':sx('프로')} %}
     <a href="/seller/me" class="console-account text-decoration-none d-flex align-items-center gap-2 mb-3 p-2 rounded-3">
       <span class="console-avatar d-inline-flex align-items-center justify-content-center flex-shrink-0">
-        {{ (_user_name or _user_email or '나')[:1]|upper }}
+        {{ (_user_name or _user_email or sx('나'))[:1]|upper }}
       </span>
       <span class="flex-grow-1 text-truncate">
         <span class="console-account-name d-block text-truncate fw-semibold">{{ _user_name or _user_email }}</span>
-        <span class="console-kpi-label console-account-plan">내 작업공간 · {{ _plan_label.get(account_plan, '무료') }}{% if account_plan in ('plus','pro') %} 활성{% endif %}</span>
+        <span class="console-kpi-label console-account-plan">{{ sx('내 작업공간') }} · {{ _plan_label.get(account_plan, sx('무료')) }}{% if account_plan in ('plus','pro') %} {{ sx('활성') }}{% endif %}</span>
       </span>
       <i class="bi bi-chevron-right text-muted small"></i>
     </a>
     {% endif %}
 
     <div class="kgp-sheet-lang d-flex gap-1 mb-2" role="group" aria-label="{{ t('lang.label') }}">
-              <a href="/i18n/set?lang=ko&next={{ request.full_path|urlencode }}" class="kgp-sheet-lang-pill {{ 'active' if current_lang == 'ko' else '' }}">한국어</a>
+              <a href="/i18n/set?lang=ko&next={{ request.full_path|urlencode }}" class="kgp-sheet-lang-pill {{ 'active' if current_lang == 'ko' else '' }}"{% if EN %} lang="ko" data-i18n-shell="1"{% endif %}>한국어</a>
               <a href="/i18n/set?lang=en&next={{ request.full_path|urlencode }}" class="kgp-sheet-lang-pill {{ 'active' if current_lang == 'en' else '' }}">EN</a>
              </div>
     {# v36 PART B: PWA 설치 — 홈 화면에 앱처럼 추가(안드로이드: beforeinstallprompt, iOS: 공유→홈 화면에 추가 안내) #}
     <button type="button" id="pwaInstallBtn" class="btn btn-cta btn-sm w-100 mt-3 d-none kgp-web-only" onclick="pwaInstall()">
-      <i class="bi bi-phone"></i> 홈 화면에 앱 설치
+      <i class="bi bi-phone"></i> {{ sx('홈 화면에 앱 설치') }}
     </button>
     <div id="pwaIosHint" class="small text-secondary mt-2 d-none kgp-web-only">
-      <i class="bi bi-phone"></i> 앱처럼 쓰기: <strong>공유</strong> → <strong>홈 화면에 추가</strong>
+      <i class="bi bi-phone"></i> {{ sx('앱처럼 쓰기: <strong>공유</strong> → <strong>홈 화면에 추가</strong>') }}
     </div>
 
     {# F21-A: 폰의 로그아웃은 「더보기 › 계정」(mobile_home.html)에 있다. PC는 여기와 상단 계정 메뉴.
@@ -200,7 +202,7 @@
     {% if _user_id %}
     <form method="post" action="/auth/logout" class="mt-3 pt-2 border-top">
       <button type="submit" class="btn btn-ghost btn-sm w-100 text-start">
-        <i class="bi bi-box-arrow-right"></i> 로그아웃{% if _user_email %}
+        <i class="bi bi-box-arrow-right"></i> {{ sx('로그아웃') }}{% if _user_email %}
         <span class="d-block console-kpi-label text-truncate">{{ _user_email }}</span>{% endif %}
       </button>
     </form>
@@ -212,10 +214,10 @@
          자기 진단 화면 링크가 **아예 안 보였다**. #}
       {% if is_admin %}
       {# Y12-A: 「관리자 패널」은 「진단」 화면 안으로 옮겼다(진단 한 곳) #}
-      <a class="d-block text-decoration-none mb-1" href="/seller/admin/identity-audit"><i class="bi bi-person-badge"></i> 정체성 감사</a>
+      <a class="d-block text-decoration-none mb-1" href="/seller/admin/identity-audit"><i class="bi bi-person-badge"></i> {{ sx('정체성 감사') }}</a>
       {# D1: 공급사 품질은 **봐야** 안다 — 관리자만 들어가는 채점 자리. #}
-      <a class="d-block text-decoration-none mb-1" href="/seller/admin/image-translate-bench"><i class="bi bi-translate"></i> 이미지 번역 채점</a>
-      <a class="d-block text-decoration-none mb-1" href="/seller/admin/image-storage"><i class="bi bi-hdd-stack"></i> 이미지 저장소 진단</a>
+      <a class="d-block text-decoration-none mb-1" href="/seller/admin/image-translate-bench"><i class="bi bi-translate"></i> {{ sx('이미지 번역 채점') }}</a>
+      <a class="d-block text-decoration-none mb-1" href="/seller/admin/image-storage"><i class="bi bi-hdd-stack"></i> {{ sx('이미지 저장소 진단') }}</a>
       {% endif %}
       <a href="/privacy{{ '?lang=en' if current_lang == 'en' else '' }}" class="text-decoration-none text-secondary">{{ t('foot.privacy') if t is defined else '개인정보처리방침' }}</a>
       <span class="mx-1">·</span>
@@ -231,73 +233,74 @@
   <div class="console-main">
     <header class="console-topbar">
       <form class="console-search-wrap" action="/seller/collect/history" method="get" role="search">
-        <label for="consoleGlobalSearch" class="visually-hidden">수집 상품 검색</label>
+        <label for="consoleGlobalSearch" class="visually-hidden">{{ sx('수집 상품 검색') }}</label>
         <div class="input-group input-group-sm">
           <span class="input-group-text"><i class="bi bi-search"></i></span>
-          <input id="consoleGlobalSearch" name="q" type="search" class="form-control" placeholder="수집 상품 찾기" aria-label="수집 상품 검색" autocomplete="off">
+          <input id="consoleGlobalSearch" name="q" type="search" class="form-control" placeholder="{{ sx('수집 상품 찾기') }}" aria-label="{{ sx('수집 상품 검색') }}" autocomplete="off">
         </div>
         <input type="hidden" name="days" value="3650">
-        <a class="console-order-search" href="/seller/orders">주문에서 찾기</a>
+        <a class="console-order-search" href="/seller/orders">{{ sx('주문에서 찾기') }}</a>
       </form>
 
       <div class="console-topbar-right">
         {# v18 PART A: 운영 방식(수입형/수출형) 표시 + 전환(설정에서 언제든) #}
         {% if lane %}
-        <a href="/lane" class="btn btn-sm btn-ghost console-lane-switch" title="판매 방식 바꾸기" data-role="lane-switch">
-          판매 방식 {{ lane.name_ko or lane.title_ko }} ▾
+        <a href="/lane" class="btn btn-sm btn-ghost console-lane-switch" title="{{ sx('판매 방식 바꾸기') }}" data-role="lane-switch">
+          {{ sx('판매 방식') }} {% if EN %}{{ lane.name_en or lane.title_en }}{% else %}{{ lane.name_ko or lane.title_ko }}{% endif %} ▾
         </a>
         {% endif %}
         {% if _user_id %}
         <div class="dropdown">
           {# V41-1: 계정 버튼 = 아바타 하나(이메일 노출 0). 언어 토글은 이 메뉴 안으로(탑바 강조 1개 유지). #}
-          <button class="btn btn-ghost btn-sm console-topbar-account" data-bs-toggle="dropdown" aria-expanded="false" aria-label="{{ _user_email or _user_name or '사용자' }}" title="{{ _user_email or _user_name or '사용자' }}">
-            <span class="console-avatar console-avatar-sm">{{ (_user_name or _user_email or '나')[:1]|upper }}</span>
+          <button class="btn btn-ghost btn-sm console-topbar-account" data-bs-toggle="dropdown" aria-expanded="false" aria-label="{{ _user_email or _user_name or sx('사용자') }}" title="{{ _user_email or _user_name or sx('사용자') }}">
+            <span class="console-avatar console-avatar-sm">{{ (_user_name or _user_email or sx('나'))[:1]|upper }}</span>
           </button>
           <ul class="dropdown-menu dropdown-menu-end">
             <li class="px-3 py-1 console-kpi-label text-truncate">{{ _user_email or _user_name }}</li>
             <li><div class="px-3 py-1 d-flex gap-1" role="group" aria-label="{{ t('lang.label') }}">
-              <a href="/i18n/set?lang=ko&next={{ request.full_path|urlencode }}" class="kgp-sheet-lang-pill {{ 'active' if current_lang == 'ko' else '' }}">한국어</a>
+              <a href="/i18n/set?lang=ko&next={{ request.full_path|urlencode }}" class="kgp-sheet-lang-pill {{ 'active' if current_lang == 'ko' else '' }}"{% if EN %} lang="ko" data-i18n-shell="1"{% endif %}>한국어</a>
               <a href="/i18n/set?lang=en&next={{ request.full_path|urlencode }}" class="kgp-sheet-lang-pill {{ 'active' if current_lang == 'en' else '' }}">EN</a>
             </div></li>
             <li><hr class="dropdown-divider"></li>
-            <li><a class="dropdown-item" href="/seller/me"><i class="bi bi-person-circle"></i> 내 프로필</a></li>
-            <li><a class="dropdown-item" href="/seller/notifications"><i class="bi bi-bell"></i> 알림 설정</a></li>
-            <li><a class="dropdown-item" href="/seller/me/tokens"><i class="bi bi-fingerprint"></i> 패스키</a></li>
+            <li><a class="dropdown-item" href="/seller/me"><i class="bi bi-person-circle"></i> {{ sx('내 프로필') }}</a></li>
+            <li><a class="dropdown-item" href="/seller/notifications"><i class="bi bi-bell"></i> {{ sx('알림 설정') }}</a></li>
+            <li><a class="dropdown-item" href="/seller/me/tokens"><i class="bi bi-fingerprint"></i> {{ sx('패스키') }}</a></li>
             <li><hr class="dropdown-divider"></li>
             <li>
               <form method="post" action="/auth/logout" class="px-2">
-                <button type="submit" class="btn btn-ghost btn-sm w-100"><i class="bi bi-box-arrow-right"></i> 로그아웃</button>
+                <button type="submit" class="btn btn-ghost btn-sm w-100"><i class="bi bi-box-arrow-right"></i> {{ sx('로그아웃') }}</button>
               </form>
             </li>
           </ul>
         </div>
         {% else %}
         <div class="d-flex flex-wrap justify-content-end gap-1">
-          <a href="/auth/login" class="btn btn-ghost btn-sm">로그인</a>
+          <a href="/auth/login" class="btn btn-ghost btn-sm">{{ sx('로그인') }}</a>
           {% if diagnostic_reveal_enabled %}
-          <a href="/auth/diagnostic-token/issue?reveal_safe=1&format=html" rel="nofollow" class="btn btn-warning btn-sm"><i class="bi bi-life-preserver"></i> 비상 진입 (운영자)</a>
+          <a href="/auth/diagnostic-token/issue?reveal_safe=1&format=html" rel="nofollow" class="btn btn-warning btn-sm"><i class="bi bi-life-preserver"></i> {{ sx('비상 진입 (운영자)') }}</a>
           {% endif %}
         </div>
         {% endif %}
       </div>
     </header>
 
-    <main class="console-content">
+    <main class="console-content"{% if EN and not screen_en %} lang="ko"{% endif %}>{% if EN and not screen_en %}
+      <p class="kgp-i18n-notice" lang="en" data-role="i18n-notice">{{ i18n_notice() }}</p>{% endif %}
       {# v81 STEP7: '이번 업데이트' 배너 — 체인지로그 단일 소스. 최신 버전 1회만(localStorage dismiss). 이모지 0. #}
       {% if advanced_visible is defined and not advanced_visible and advanced_route is defined and advanced_route and not _quiet_chrome %}
       {# 순찰 122b: 숨긴 고급 화면에 북마크로 들어온 사람 — 막지 않고 한 줄만 #}
       <div class="pc-status pc-status-info mb-3" data-role="advanced-hidden-banner">
-        <i class="bi bi-sliders2"></i> 이 화면은 <strong>고급 기능</strong>이에요. 메뉴에 두고 쓰려면
-        <a href="/seller/me#advancedCard">설정에서 「고급 기능 켜기」</a>를 켜 주세요(Plus·Pro 플랜은 항상 열려 있어요).
+        <i class="bi bi-sliders2"></i> {% if screen_en %}This is an <strong>advanced feature</strong>. To keep it in your menu, turn on <a href="/seller/me#advancedCard">Advanced features</a> in Settings. Plus and Pro plans always include it.{% else %}이 화면은 <strong>고급 기능</strong>이에요. 메뉴에 두고 쓰려면
+        <a href="/seller/me#advancedCard">설정에서 「고급 기능 켜기」</a>를 켜 주세요(Plus·Pro 플랜은 항상 열려 있어요).{% endif %}
       </div>
       {% endif %}
       {% if changelog_banner and changelog_banner.title and not _quiet_chrome and _path != '/seller/changelog' %}
       <div id="kgpUpdateBanner" class="kgp-update-banner" data-ver="{{ changelog_banner.version }}" hidden>
         <span class="kgp-ub-keystone" aria-hidden="true"></span>
-        <span class="kgp-ub-label">이번 업데이트</span>
-        <span class="kgp-ub-items">{{ changelog_banner.title }}</span>
-        <a class="kgp-ub-more" href="/seller/changelog">자세히<i class="bi bi-arrow-right-short"></i></a>
-        <button type="button" class="kgp-ub-x" aria-label="닫기" onclick="kgpDismissUpdateBanner()"><i class="bi bi-x-lg"></i></button>
+        <span class="kgp-ub-label">{{ tx('이번 업데이트') }}</span>
+        <span class="kgp-ub-items"{% if screen_en %} lang="ko" data-i18n-shell="1"{% endif %}>{{ changelog_banner.title }}</span>
+        <a class="kgp-ub-more" href="/seller/changelog">{{ tx('자세히') }}<i class="bi bi-arrow-right-short"></i></a>
+        <button type="button" class="kgp-ub-x" aria-label="{{ tx('닫기') }}" onclick="kgpDismissUpdateBanner()"><i class="bi bi-x-lg"></i></button>
       </div>
       <script>
       (function(){
@@ -313,7 +316,8 @@
       }
       </script>
       {% endif %}
-      {% block content %}{% endblock %}
+      {% block content %}{% endblock %}{% if EN %}
+      <p class="kgp-i18n-report" lang="en"><a href="/contact?lang=en" data-no-swap data-role="i18n-report">Report a translation issue</a></p>{% endif %}
     </main>
   </div>
 </div>
@@ -326,17 +330,17 @@
 <div id="pcToastContainer" class="toast-container position-fixed top-0 end-0 p-3" style="z-index:1090;" aria-live="polite" aria-atomic="true"></div>
 
 <!-- 전역 확인 모달 (pcConfirm) — 네이티브 confirm 다이얼로그 대체 -->
-<div class="modal fade" id="pcConfirmModal" tabindex="-1" aria-labelledby="pcConfirmTitle" aria-hidden="true">
+<div class="modal fade" id="pcConfirmModal" tabindex="-1" aria-labelledby="pcConfirmTitle" aria-hidden="true"{% if EN and not screen_en %} lang="ko"{% endif %}>
   <div class="modal-dialog modal-dialog-centered">
     <div class="modal-content">
       <div class="modal-header">
-        <h5 class="modal-title" id="pcConfirmTitle">확인</h5>
-        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="닫기"></button>
+        <h5 class="modal-title" id="pcConfirmTitle">{{ tx('확인') }}</h5>
+        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="{{ tx('닫기') }}"></button>
       </div>
       <div class="modal-body" id="pcConfirmBody"></div>
       <div class="modal-footer">
-        <button type="button" class="btn btn-ghost" data-bs-dismiss="modal" id="pcConfirmCancel">취소</button>
-        <button type="button" class="btn btn-danger" id="pcConfirmOk">확인</button>
+        <button type="button" class="btn btn-ghost" data-bs-dismiss="modal" id="pcConfirmCancel">{{ tx('취소') }}</button>
+        <button type="button" class="btn btn-danger" id="pcConfirmOk">{{ tx('확인') }}</button>
       </div>
     </div>
   </div>
@@ -348,7 +352,8 @@
      bootstrap/seller.js에 의존하므로 defer 속성은 실행순서를 깨 미사용(placement로 비차단 달성). -->
 <script src="/static/vendor/bootstrap-5.3.3/bootstrap.bundle.min.js"></script>
 <script src="{{ url_for('seller_console.static', filename='seller.js') }}?v={{ build_sha }}"></script>
-<script>
+<script>{% if EN %}
+document.addEventListener('click', function (e) { var a = e.target.closest && e.target.closest('a[href]'); if (a) a.setAttribute('data-no-swap', ''); }, true);{% endif %}
 function toggleMobileSearch() {
   var box = document.getElementById('mobileSearch');
   if (!box) return;
@@ -602,13 +607,13 @@ if ('serviceWorker' in navigator) {
   var copy = document.getElementById('kgpExtDlCopy');
   if (copy) copy.addEventListener('click', function () {
     var txt = 'chrome://extensions';
-    function done() { copy.innerHTML = '<i class="bi bi-check-lg"></i> 복사했어요'; }
+    function done() { copy.innerHTML = '<i class="bi bi-check-lg"></i> {{ sx('복사했어요') }}'; }
     if (navigator.clipboard && navigator.clipboard.writeText) {
       navigator.clipboard.writeText(txt).then(done).catch(function () {
-        copy.textContent = '복사하지 못했어요 — chrome://extensions';
+        copy.textContent = '{{ sx('복사하지 못했어요 — chrome://extensions') }}';
       });
     } else {
-      copy.textContent = '복사하지 못했어요 — chrome://extensions';
+      copy.textContent = '{{ sx('복사하지 못했어요 — chrome://extensions') }}';
     }
   });
 })();
