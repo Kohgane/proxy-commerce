@@ -13,6 +13,7 @@ from pathlib import Path
 import pytest
 
 from src.seller_console import i18n, nav
+from tests import _i18n_guard as G
 
 SRC = Path(__file__).resolve().parents[1] / "src"
 LOCALE = SRC / "seller_console" / "locale" / "en"
@@ -25,10 +26,16 @@ BARE_COUNTERS = {"건", "개", "장", "원"}
 #: 템플릿에 손으로 적은 언어 갈래(`current_lang == 'en'`) 수 — 2026-12-23 실측. 새 문장은 사전 + tx/sx로 간다.
 #: 줄면 이 숫자를 내린다(되돌아가지 못하게).
 LANG_BRANCH_CEILING = 9
+#: 같은 일을 다르게 적은 모양까지(`lang == 'en'`, `current_lang != 'ko'`, `'en' == current_lang` …) 센 수 — origin/main과 같다.
+LANG_COMPARE_CEILING = 19
+#: `{% if EN … %}` · `{% if screen_en … %}` 블록 수 — 껍데기의 표시(lang="ko"·알림·사전 싣기)와 통째로 가른 문장 둘.
+#: 화면 문장은 사전으로 간다. 꼭 통째로 갈라야 하는 문장을 더하면 이 수와 잠금표(blocks.lock.json)를 함께 고친다.
+EN_BLOCK_CEILING = 22
+LOCK_FILE = LOCALE / "blocks.lock.json"
 
 
 def _files():
-    return sorted(LOCALE.glob("*.json"))
+    return sorted(f for f in LOCALE.glob("*.json") if f.name != LOCK_FILE.name)
 
 
 def _entries():
@@ -51,6 +58,8 @@ def test_catalog_files_exist_and_parse():
         data = json.loads(f.read_text(encoding="utf-8"))
         assert isinstance(data, dict) and data, f.name
     assert "glossary" not in i18n.catalog_names(), "용어집은 사람이 보는 표다 — 화면 사전으로 읽히면 안 된다"
+    assert LOCK_FILE.is_file() and "blocks.lock" not in i18n.catalog_names(), "잠금표는 사전이 아니다"
+    assert i18n.OWNER_SHELL_CATALOG in i18n.catalog_names() and i18n.OWNER_SHELL_CATALOG in i18n.SERVER_ONLY_CATALOGS
 
 
 def test_entry_shape():
@@ -209,3 +218,79 @@ def test_no_new_handwritten_language_branches():
         f"손으로 가른 언어 갈래가 늘었다 {total} > {LANG_BRANCH_CEILING}: {counts}\n"
         "문장은 사전(locale/en/*.json)에 적고 tx()/sx()로 부른다.")
     assert total == LANG_BRANCH_CEILING, f"갈래가 {total}로 줄었다 — LANG_BRANCH_CEILING을 {total}로 내린다: {counts}"
+    wide = re.compile(r"""\b(?:current_lang|page_lang|_?lang)\s*(?:==|!=)\s*['"](?:en|ko)['"]"""
+                      r"""|['"](?:en|ko)['"]\s*(?:==|!=)\s*(?:current_lang|page_lang|_?lang)\b""")
+    wide_counts = {f.relative_to(SRC).as_posix(): len(wide.findall(f.read_text(encoding="utf-8"))) for f in sorted(SRC.rglob("*.html"))}
+    wide_total = sum(wide_counts.values())
+    assert wide_total == LANG_COMPARE_CEILING, (
+        f"언어를 견줘 가르는 자리가 {wide_total}곳(기준 {LANG_COMPARE_CEILING}): { {k: v for k, v in wide_counts.items() if v} }")
+
+
+def _templates():
+    return {f.relative_to(SRC).as_posix(): f.read_text(encoding="utf-8") for f in sorted(SRC.rglob("*.html"))}
+
+
+def test_handwritten_english_blocks_are_locked():
+    """`{% if EN %}영어{% else %}한국어{% endif %}`로 통째 가른 문장은 잠금표와 같아야 한다 — 한쪽만 고치면 떨어진다.
+
+    사전을 안 거치는 문장이라 한국어를 고쳐도 영어가 옛 뜻으로 남는다. 두 갈래를 함께 읽고 `python scripts/i18n_blocks.py --write`."""
+    locked = json.loads(LOCK_FILE.read_text(encoding="utf-8"))
+    now, total = {}, 0
+    for name, text in _templates().items():
+        total += len(G.lang_blocks(text))
+        locks = G.block_locks(text)
+        if locks:
+            now[name] = locks
+    diff = sorted(n for n in set(now) | set(locked) if now.get(n) != locked.get(n))
+    assert not diff, ("손으로 가른 영어 블록이 잠금표와 다르다(한국어·영어 두 갈래를 같이 맞춘 뒤 "
+                      "`python scripts/i18n_blocks.py --write`): " + ", ".join(diff))
+    assert total == EN_BLOCK_CEILING, (
+        f"`{{% if EN|screen_en %}}` 블록이 {total}개(기준 {EN_BLOCK_CEILING}) — 화면 문장은 사전 + tx()/sx()로 적는다.")
+
+
+def test_block_finder_rules():
+    text = ("{% if EN %}Hello{% else %}안녕{% endif %} x {% if screen_en %} lang=\"ko\"{% endif %}\n"
+            "{% if EN and not screen_en %}<p>{% if a %}A{% else %}B{% endif %}한글</p>{% endif %}{% if other %}가{% endif %}")
+    blocks = G.lang_blocks(text)
+    assert [(b["cond"], b["first"], b["second"], b["line"]) for b in blocks] == [
+        ("EN", "Hello", "안녕", 1), ("screen_en", ' lang="ko"', "", 1),
+        ("EN and not screen_en", "<p>{% if a %}A{% else %}B{% endif %}한글</p>", "", 2)]
+    locks = G.block_locks(text)
+    assert [l["at"] for l in locks] == ["안녕", "<p>{% if a %}A{% else %}B{% endif %}한글</p>"[:40]]
+    assert G.block_locks(text.replace("안녕", "안녕 ") )[0]["ko"] == locks[0]["ko"]            # 공백만 다르면 같은 글
+    assert G.block_locks(text.replace("안녕", "안녕히"))[0]["ko"] != locks[0]["ko"]
+    assert G.block_locks(text.replace("Hello", "Hi"))[0]["en"] != locks[0]["en"]
+
+
+def test_helper_first_argument_is_a_literal():
+    """`tx`·`txn`·`sx`의 첫 인자는 템플릿에 **글자 그대로 적은 문장**이어야 한다.
+
+    이 도우미들은 첫 인자를 이스케이프하지 않는다(템플릿 본문이던 글자라서). 변수를 넘기면 그 값이 HTML로 나간다."""
+    call = re.compile(r"\b(?:tx|txn|sx)\(")
+    literal = re.compile(r"""\s*(?:'(?:[^'\\\n]|\\.)*'|"(?:[^"\\\n]|\\.)*")\s*[,)]""")
+    bad = []
+    for name, text in _templates().items():
+        for m in call.finditer(text):
+            if not literal.match(text, m.end()):
+                bad.append(f"{name}:{text.count(chr(10), 0, m.start()) + 1}: {text[m.start():m.start() + 50]!r}")
+    assert not bad, "첫 인자가 글자 그대로 적은 문장이 아니다:\n" + "\n".join(bad)
+    assert not literal.match("label)") and not literal.match("'a' ~ x)") and literal.match("'저장', n=1)")
+
+
+def test_lookup_does_not_touch_the_file_system_per_string(tmp_path, monkeypatch):
+    """문장마다 파일 시스템을 부르지 않는다 — 사전 파일이 바뀌었는지는 몇 초에 한 번만 본다."""
+    (tmp_path / "a.json").write_text(json.dumps({"저장": "Save"}, ensure_ascii=False), encoding="utf-8")
+    monkeypatch.setattr(i18n, "_LOCALE_DIR", str(tmp_path))
+    monkeypatch.setattr(i18n, "_catalog_cache", {})
+    calls = []
+    real = i18n._os.path.getmtime
+    monkeypatch.setattr(i18n._os.path, "getmtime", lambda p: calls.append(p) or real(p))
+    for _ in range(200):
+        assert i18n.lookup("저장", ["a", "missing"]) == "Save" and i18n.lookup("없는 말", ["a", "missing"]) is None
+    assert len(calls) == 2, f"파일 시각을 {len(calls)}번 물었다"
+    # 간격이 지나면 다시 보고, 바뀐 파일은 다시 읽는다
+    (tmp_path / "a.json").write_text(json.dumps({"저장": "Store"}, ensure_ascii=False), encoding="utf-8")
+    import os
+    os.utime(tmp_path / "a.json", (1, 1))
+    monkeypatch.setattr(i18n, "_RECHECK_SEC", 0.0)
+    assert i18n.lookup("저장", ["a"]) == "Store"

@@ -152,15 +152,24 @@ def t(key: str, lang: str | None = None) -> str:
 #      `<main lang="ko">`와 한 줄 안내로 그려진다(`_base.html`).
 #
 # 사전 = `locale/en/<이름>.json` — {"한국어 원문": "English"} 또는 {"한국어 원문": {"en"|"one"+"other", "ctx", "critical"}}.
-# 같은 한국어를 자리에 따라 다르게 옮길 때는 키를 "원문##자리"로 적고 `tx('원문', ctx='자리')`로 부른다.
+# 같은 한국어를 자리에 따라 다르게 옮길 때는 키를 "원문##자리"로 적고 `tx('원문', _ctx='자리')`로 부른다.
 # ---------------------------------------------------------------------------
 import json as _json
 import os as _os
+import re as _re
+import time as _time
 
 _LOCALE_DIR = _os.path.join(_os.path.dirname(_os.path.abspath(__file__)), "locale", "en")
 SHELL_CATALOG = "_shell"
+#: 오너·운영자만 보는 껍데기 문장(관리자 도구 이름). 서버에서만 읽는다 — 로그인 없이 받는 브라우저 사전에는 싣지 않는다.
+OWNER_SHELL_CATALOG = "_shell_owner"
+SERVER_ONLY_CATALOGS = frozenset({OWNER_SHELL_CATALOG})
+#: 사전이 아닌 파일 — 용어집(사람이 보는 표)과 손으로 가른 영어 블록의 잠금표(`tests/test_i18n_catalog_lint.py`).
+NOT_CATALOGS = frozenset({"glossary", "blocks.lock"})
 CTX_SEP = "##"
-_catalog_cache: dict[str, tuple[float, dict]] = {}
+#: 사전 파일이 바뀌었는지(mtime)는 이 간격으로만 다시 본다 — 문장마다 파일 시스템을 부르지 않는다.
+_RECHECK_SEC = 5.0
+_catalog_cache: dict[str, tuple[float, dict, float]] = {}
 
 
 def catalog_names() -> list[str]:
@@ -169,18 +178,23 @@ def catalog_names() -> list[str]:
         names = sorted(f[:-5] for f in _os.listdir(_LOCALE_DIR) if f.endswith(".json"))
     except OSError:
         return []
-    return [n for n in names if n != "glossary"]
+    return [n for n in names if n not in NOT_CATALOGS]
 
 
 def catalog(name: str) -> dict:
     """사전 한 벌. 파일이 없거나 깨졌으면 빈 사전(= 그 화면은 한국어로 남는다)."""
+    hit = _catalog_cache.get(name)
+    now = _time.monotonic()
+    if hit and now - hit[2] < _RECHECK_SEC:
+        return hit[1]
     path = _os.path.join(_LOCALE_DIR, f"{name}.json")
     try:
         mtime = _os.path.getmtime(path)
     except OSError:
+        _catalog_cache[name] = (-1.0, {}, now)
         return {}
-    hit = _catalog_cache.get(name)
     if hit and hit[0] == mtime:
+        _catalog_cache[name] = (mtime, hit[1], now)
         return hit[1]
     try:
         with open(path, encoding="utf-8") as fh:
@@ -189,8 +203,16 @@ def catalog(name: str) -> dict:
         data = {}
     if not isinstance(data, dict):
         data = {}
-    _catalog_cache[name] = (mtime, data)
+    _catalog_cache[name] = (mtime, data, now)
     return data
+
+
+def _is_one(n) -> bool:
+    """개수가 1인가 — 숫자든 「1」 글자든 같게(브라우저 `ktn`의 `Number(n) === 1`과 같은 규칙)."""
+    try:
+        return float(n) == 1
+    except (TypeError, ValueError):
+        return False
 
 
 def _en_of(entry, n=None):
@@ -199,7 +221,7 @@ def _en_of(entry, n=None):
         return entry or None
     if isinstance(entry, dict):
         if n is not None and ("one" in entry or "other" in entry):
-            form = entry.get("one") if n == 1 else entry.get("other")
+            form = entry.get("one") if _is_one(n) else entry.get("other")
             return form or entry.get("en") or None
         return entry.get("en") or entry.get("other") or None
     return None
@@ -239,7 +261,10 @@ def shell_is_en() -> bool:
     if req is None or request_lang(req) != "en":
         return False
     path = req.path or ""
-    return path == "/seller" or path.startswith("/seller/")
+    if not (path == "/seller" or path.startswith("/seller/")):
+        return False
+    from . import i18n_screens
+    return i18n_screens.shell(req.endpoint) != "ko"      # 제 한국어 문서를 통째로 그리는 화면은 껍데기도 한국어 그대로
 
 
 def screen_is_en() -> bool:
@@ -257,59 +282,93 @@ def _screen_catalogs() -> list[str]:
     return i18n_screens.catalogs(req.endpoint if req is not None else None) + [SHELL_CATALOG]
 
 
-def tr(ko: str, _ctx: str | None = None, **vars) -> str:
-    """요청 중에 만드는 파이썬 문장(토스트·JSON 메시지) — 등록된 화면의 영어 모드에서만 영어."""
+_SLOT = _re.compile(r"\{([A-Za-z_][A-Za-z0-9_]*)\}")
+
+
+def _fill(text: str, vars: dict, escape=None) -> str:
+    """`{이름}` 자리에 값을 끼운다 — 넘긴 이름만 바꾸고 그 밖의 중괄호는 글자 그대로 둔다(브라우저 `kt`와 같은 규칙).
+
+    `str.format`을 쓰지 않는다: 문장에 다른 중괄호가 하나만 있어도 양쪽 언어에서 화면이 죽는다."""
+    def one(m):
+        key = m.group(1)
+        if key not in vars:
+            return m.group(0)
+        val = vars[key]
+        return str(escape(val)) if escape else str(val)
+    return _SLOT.sub(one, text)
+
+
+def tr(ko: str, /, _ctx: str | None = None, **vars) -> str:
+    """요청 중에 만드는 파이썬 문장(토스트·JSON 메시지) — 등록된 화면의 영어 모드에서만 영어.
+
+    자리(ctx)는 `_ctx=`로 넘긴다 — `ctx`·`ko`·`n`은 문장에 끼우는 값의 이름으로 쓸 수 있다."""
     text = ko
     if screen_is_en():
         text = lookup(ko, _screen_catalogs(), _ctx) or ko
-    return text.format(**vars) if vars else text
+    return _fill(text, vars) if vars else text
 
 
-def trn(ko: str, n, _ctx: str | None = None, **vars) -> str:
+def trn(ko: str, n, /, _ctx: str | None = None, **vars) -> str:
     """개수가 들어가는 문장 — 영어는 one/other, 한국어는 원문 그대로. `{n}`은 자동으로 채운다."""
     text = ko
     if screen_is_en():
         text = lookup(ko, _screen_catalogs(), _ctx, n=n) or ko
-    return text.format(n=n, **vars)
+    return _fill(text, dict(vars, n=n))
 
 
 def _markup(text: str, vars: dict):
-    from markupsafe import Markup
-    out = Markup(text)                      # 템플릿에 적혀 있던 글자 그대로(이스케이프 안 함 — 원래도 템플릿 본문이었다)
-    return out.format(**vars) if vars else out   # 끼워 넣는 값만 이스케이프된다
+    from markupsafe import Markup, escape
+    # 템플릿에 적혀 있던 글자 그대로(이스케이프 안 함 — 원래도 템플릿 본문이었다). 끼워 넣는 값만 이스케이프된다.
+    # 그래서 첫 인자는 **글자 그대로 적은 문장**이어야 한다(변수를 넘기면 그 값이 HTML로 나간다) — 사전 검사가 템플릿을 본다.
+    return Markup(_fill(text, vars, escape) if vars else text)
 
 
-def tx(ko: str, ctx: str | None = None, **vars):
+def tx(ko: str, /, _ctx: str | None = None, **vars):
     """템플릿 본문 문장. 한국어 모드·미등록 화면·사전에 없는 문장 = 받은 한국어 그대로."""
     text = ko
     if screen_is_en():
-        text = lookup(ko, _screen_catalogs(), ctx) or ko
+        text = lookup(ko, _screen_catalogs(), _ctx) or ko
     return _markup(text, vars)
 
 
-def txn(ko: str, n, ctx: str | None = None, **vars):
+def txn(ko: str, n, /, _ctx: str | None = None, **vars):
     """템플릿 본문의 개수 문장."""
     text = ko
     if screen_is_en():
-        text = lookup(ko, _screen_catalogs(), ctx, n=n) or ko
+        text = lookup(ko, _screen_catalogs(), _ctx, n=n) or ko
     return _markup(text, dict(vars, n=n))
 
 
-def sx(ko: str, ctx: str | None = None, **vars):
+def sx(ko: str, /, _ctx: str | None = None, **vars):
     """껍데기(사이드바·상단 바·폰 탭) 문장 — 영어 모드면 화면 등록과 무관하게 영어."""
     text = ko
     if shell_is_en():
-        text = lookup(ko, [SHELL_CATALOG], ctx) or ko
+        text = lookup(ko, [SHELL_CATALOG, OWNER_SHELL_CATALOG], _ctx) or ko
     return _markup(text, vars)
+
+
+def _amount(value):
+    """금액으로 읽히면 정수, 아니면 None — 「12,000」「12,000원」처럼 쉼표·단위가 붙은 글자도 읽는다."""
+    try:
+        return int(round(float(value)))
+    except (TypeError, ValueError, OverflowError):
+        pass
+    if isinstance(value, str):
+        try:
+            return int(round(float(value.replace(",", "").replace("원", "").replace("₩", "").strip())))
+        except (ValueError, OverflowError):
+            return None
+    return None
 
 
 def won(amount) -> str:
     """금액. 한국어 = 예전 그대로 「12,000원」, 등록된 화면의 영어 = 「₩12,000」. 못 읽는 값은 지어내지 않고 그대로."""
-    try:
-        n = int(round(float(amount)))
-    except (TypeError, ValueError):
+    n = _amount(amount)
+    if n is None:
         return "" if amount is None else str(amount)
-    return f"₩{n:,}" if screen_is_en() else f"{n:,}원"
+    if not screen_is_en():
+        return f"{n:,}원"
+    return f"-₩{-n:,}" if n < 0 else f"₩{n:,}"
 
 
 class _Flag:
@@ -355,9 +414,11 @@ def tag_nav(tree: list, resolve) -> list:
 
 
 def js_dictionary() -> dict:
-    """브라우저 사전(`/seller/i18n/en.js`) — 모든 사전을 합친 {한국어: 영어 | {one, other}}. 자리(ctx) 키도 그대로 싣는다."""
+    """브라우저 사전(`/seller/i18n/en.js`) — 사전을 합친 {한국어: 영어 | {one, other}}. 자리(ctx) 키도 그대로 싣는다.
+
+    로그인 없이 받는 파일이라 서버 전용 사전(오너 도구 이름)은 뺀다."""
     out: dict = {}
-    for name in [SHELL_CATALOG] + [n for n in catalog_names() if n != SHELL_CATALOG]:
+    for name in [SHELL_CATALOG] + [n for n in catalog_names() if n != SHELL_CATALOG and n not in SERVER_ONLY_CATALOGS]:
         for ko, entry in catalog(name).items():
             if ko in out:
                 continue

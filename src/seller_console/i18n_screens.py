@@ -7,6 +7,11 @@
   catalogs 그 화면이 읽는 사전 이름들(`locale/en/<이름>.json`). 껍데기 사전(`_shell`)은 늘 뒤에 붙는다.
   scripts  그 화면이 싣는 정적 JS(가드가 한글 문자열을 센다) · apis 그 화면이 부르는 JSON 주소(가드가 메시지 칸을 본다).
   islands  영어 화면 안에 남겨도 되는 `lang="ko"` 섬 개수(원문 자료·법정 고지 등).
+  data_ok  한국어가 **데이터로** 실리는 속성 이름들(`data-status`, 숨은 입력은 `hidden:<name>`) — 가드가 그 자리만 봐준다.
+  no_data  True = 데이터로 그려지는 자리가 없는 화면(씨앗 없이 재도 된다). 그 밖의 영어 화면은 씨앗이 있어야 한다
+           (`tests/_i18n_seeds.py` — 표·배지·상태 글자를 실제로 그려서 잰다).
+  shell    "ko" = 공용 껍데기를 쓰지 않고 제 한국어 문서(`<html lang="ko">`)를 통째로 그리는 화면. 영어 모드에서도
+           껍데기 도우미(`sx`·`EN`)가 한국어로 남는다 — 탭만 영어인 반쪽 화면을 만들지 않는다. 영어로 옮길 때 이 값을 뺀다.
 
 여기에 없는 엔드포인트는 "ko"다. 화면을 영어로 바꾸는 일 = 사전을 채우고, 여기 status를 "en"으로 바꾸고, 가드를 통과시키는 것.
 가드를 못 넘는 화면은 등록하지 않는다 — 영어 모드에서는 영어 껍데기 + `<main lang="ko">` + 한 줄 안내로 나간다.
@@ -118,8 +123,18 @@ _PENDING = (
 )
 
 
+#: 제 한국어 문서를 통째로 그리는 화면(공용 껍데기 밖) — 영어 모드에서도 한 글자도 안 바뀐다.
+_OWN_KOREAN_DOCUMENT = (
+    "seller_console.mobile_home",                          # /seller/m (폰 홈·더보기·상품 탭)
+    "seller_console.account_delete_page",                  # /seller/me/delete
+    "seller_console.onboarding_wizard",                    # /seller/start
+    "seller_console.bookmarklet_testpage",                 # /seller/bookmarklet/testpage
+)
+
+
 def _ko(reason: str, kind: str = "") -> dict:
-    return {"status": "ko", "reason": reason, "kind": kind, "catalogs": (), "scripts": (), "apis": (), "islands": 0}
+    return {"status": "ko", "reason": reason, "kind": kind, "catalogs": (), "scripts": (), "apis": (), "islands": 0,
+            "data_ok": (), "no_data": False, "shell": ""}
 
 
 SCREENS: dict[str, dict] = {}
@@ -129,6 +144,8 @@ for _ep in _GUIDE:
     SCREENS[_ep] = _ko("한국 절차 안내 — 한국어로 둔다(오너 결정)", "guide")
 for _ep in _PENDING:
     SCREENS[_ep] = _ko("아직 영어로 옮기지 않음")
+for _ep in _OWN_KOREAN_DOCUMENT:
+    SCREENS[_ep]["shell"] = "ko"
 del _ep
 
 
@@ -145,6 +162,12 @@ def status(endpoint: str | None) -> str:
 def kind(endpoint: str | None) -> str:
     e = SCREENS.get(endpoint or "")
     return (e or {}).get("kind", "") or ""
+
+
+def shell(endpoint: str | None) -> str:
+    """"ko" = 제 한국어 문서를 그리는 화면(껍데기도 한국어), "" = 공용 껍데기(영어 모드면 영어)."""
+    e = SCREENS.get(endpoint or "")
+    return (e or {}).get("shell", "") or ""
 
 
 def catalogs(endpoint: str | None) -> list[str]:

@@ -32,14 +32,14 @@
 
 {% macro tabbar(active) -%}
 <nav class="kgp-mtab" data-role="m-tabbar" aria-label="{{ sx('주요 메뉴') }}">
-  {% for key, href, icon, icon_on, label in [('home', '/seller/dashboard', 'bi-house', 'bi-house-fill', '홈'),
-                                                ('collect', '/seller/m', 'bi-plus-circle', 'bi-plus-circle-fill', '수집'),
-                                                ('items', '/seller/collect/history', 'bi-grid', 'bi-grid-fill', '상품'),
-                                                ('orders', '/seller/orders', 'bi-receipt', 'bi-receipt-cutoff', '주문'),
-                                                ('more', '/seller/m?tab=more', 'bi-three-dots', 'bi-three-dots', '더보기')] %}
+  {% for key, href, icon, icon_on, label in [('home', '/seller/dashboard', 'bi-house', 'bi-house-fill', sx('홈')),
+                                                ('collect', '/seller/m', 'bi-plus-circle', 'bi-plus-circle-fill', sx('수집')),
+                                                ('items', '/seller/collect/history', 'bi-grid', 'bi-grid-fill', sx('상품')),
+                                                ('orders', '/seller/orders', 'bi-receipt', 'bi-receipt-cutoff', sx('주문')),
+                                                ('more', '/seller/m?tab=more', 'bi-three-dots', 'bi-three-dots', sx('더보기'))] %}
   {% set on = active == key %}
   <a class="kgp-mtab-item{% if on %} active{% endif %}" href="{{ href }}" data-tab="{{ key }}" data-icon="{{ icon }}" data-icon-on="{{ icon_on }}" {% if on %}aria-current="page"{% endif %}>
-    <i class="bi {{ icon_on if on else icon }}" aria-hidden="true"></i><span>{{ sx(label) }}</span>
+    <i class="bi {{ icon_on if on else icon }}" aria-hidden="true"></i><span>{{ label }}</span>
   </a>
   {% endfor %}
 </nav>

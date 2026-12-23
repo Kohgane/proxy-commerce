@@ -42,9 +42,6 @@
  "홈 화면에 앱 설치": "Install the app",
  "앱처럼 쓰기: <strong>공유</strong> → <strong>홈 화면에 추가</strong>": "Use it like an app: <strong>Share</strong> → <strong>Add to Home Screen</strong>",
  "로그아웃": "Log out",
- "정체성 감사": "Identity audit",
- "이미지 번역 채점": "Image translation scoring",
- "이미지 저장소 진단": "Image storage check",
  "판매 방식 바꾸기": "Change selling mode",
  "판매 방식": "Selling mode",
  "사용자": "User",
@@ -52,7 +49,6 @@
  "마이페이지": "My page",
  "알림 설정": "Notification settings",
  "패스키": "Passkeys",
- "비상 진입 (운영자)": "Emergency access (operator)",
  "개인정보처리방침": "Privacy Policy",
  "이용약관": "Terms",
  "뒤로": {
@@ -80,12 +76,6 @@
  },
  "더보기": "More",
  "메뉴 열기": "Open menu",
- "관리자": "Admin",
- "API 문서": {
-  "en": "API docs",
-  "ctx": "top menu link"
- },
- "시스템 상태": "System status",
  "설정": {
   "en": "Settings",
   "ctx": "account menu link"

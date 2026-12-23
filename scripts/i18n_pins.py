@@ -5,8 +5,11 @@
     python scripts/i18n_pins.py src/seller_console/templates/_base.html src/seller_console/static/seller.js
     python scripts/i18n_pins.py --run-list <파일…>      # pytest에 그대로 넘길 한 줄
 
-찾는 법: tests/*.py 본문에 그 파일의 이름(경로 끝 조각 또는 파일 이름)이 글자로 나오면 「읽는다」로 본다.
-넓게 잡는다 — 놓치는 것보다 몇 개 더 돌리는 편이 싸다.
+찾는 법 둘.
+  ① 이름으로 — tests/*.py 본문에 그 파일의 이름(경로 끝 조각 또는 파일 이름)이 글자로 나오면 「읽는다」.
+  ② 폴더를 훑어서 — 파일 이름을 적지 않고 폴더째 읽는 테스트(`rglob`·`glob`·`os.walk`·`listdir`·`iterdir`)가
+     그 파일이 든 폴더 이름(templates·static·locale·scripts …)을 적어 두었으면 「읽을 수 있다」.
+넓게 잡는다 — 놓치는 것보다 몇 개 더 돌리는 편이 싸다. ②를 빼려면 `--no-walkers`.
 """
 from __future__ import annotations
 
@@ -32,8 +35,18 @@ def needles(path: str) -> list[str]:
     return sorted(out, key=len, reverse=True)
 
 
-def readers(path: str) -> list[str]:
+_WALK = re.compile(r"\b(?:rglob|glob|iglob|walk|listdir|scandir|iterdir)\s*\(")
+
+
+def folders(path: str) -> list[str]:
+    """그 파일이 든 폴더 이름들(가까운 것부터, 맨 위 `src`·`scripts`·`tests`까지)."""
+    return [p for p in reversed(path.replace("\\", "/").strip("/").split("/")[:-1]) if p]
+
+
+def readers(path: str, walkers: bool = True) -> list[str]:
     keys = needles(path)
+    dirs = folders(path) if walkers else []
+    ext = "." + path.rsplit(".", 1)[-1] if "." in path else ""
     hits = []
     tests_dir = os.path.join(ROOT, "tests")
     for fn in sorted(os.listdir(tests_dir)):
@@ -46,6 +59,9 @@ def readers(path: str) -> list[str]:
             continue
         if any(k in text for k in keys):
             hits.append(f"tests/{fn}")
+        elif dirs and _WALK.search(text) and (not ext or ext in text) and any(
+                re.search(r"[\"'/\\]%s[\"'/\\]" % re.escape(d), text) for d in dirs):
+            hits.append(f"tests/{fn}")
     return hits
 
 
@@ -53,10 +69,11 @@ def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("files", nargs="+")
     ap.add_argument("--run-list", action="store_true", help="pytest 인자로 쓸 한 줄만 낸다")
+    ap.add_argument("--no-walkers", action="store_true", help="폴더째 훑는 테스트는 빼고 이름으로 찾은 것만")
     args = ap.parse_args()
     union: dict[str, list[str]] = {}
     for f in args.files:
-        for t in readers(f):
+        for t in readers(f, walkers=not args.no_walkers):
             union.setdefault(t, []).append(f)
     if args.run_list:
         print(" ".join(sorted(union)))

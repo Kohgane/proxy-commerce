@@ -12731,14 +12731,36 @@ def _endpoint_of_path(path: str):
     return None
 
 
+@bp.before_request
+def _i18n_full_load_for_language_change():
+    """영어 모드에서는 본문만 갈아 끼우는 화면 전환을 받지 않는다 — 새 문서로 다시 열게 한다.
+
+    영어 화면에서는 브라우저가 전환을 아예 안 쓴다(`_base.html`). 그런데 한국어로 열어 둔 화면에서 언어 쿠키만 영어로 바뀌면
+    (다른 탭) 옛 문서가 영어 본문을 끼워 넣는다 — `<html lang>`도 사전도 안 바뀐 채로. 전환 요청(`X-KGP-Nav`)에 화면 대신
+    빈 응답(204, HTML 아님)을 주면 브라우저는 제 폴백대로 그 주소를 통째로 다시 연다. 한국어 모드는 손대지 않는다."""
+    if request.method != "GET" or request.headers.get("X-KGP-Nav") != "1":
+        return None
+    from .i18n import request_lang
+    if request_lang(request) != "en":
+        return None
+    return Response("", status=204, mimetype="text/plain", headers={"Cache-Control": "no-store"})
+
+
 @bp.get("/i18n/en.js")
 def i18n_en_js():
     """브라우저 영어 사전 — `window.KGP_I18N`. 영어로 등록된 화면이 영어 모드일 때만 `<head>`에서 부른다.
 
-    비밀이 없는 화면 문구뿐이라 로그인 없이 준다(공개 화면도 같은 사전을 쓴다). `?v=<배포 커밋>`으로 부르면 1년 캐시."""
+    비밀이 없는 화면 문구뿐이라 로그인 없이 준다(공개 화면도 같은 사전을 쓴다. 오너 도구 이름은 싣지 않는다).
+    `?v=<배포 커밋>`으로 부르면 1년 캐시, 아니면 5분. 누가 불러도 같은 글이라 쿠키로 가르지 않는다(ETag로 재확인)."""
+    import hashlib
     from .i18n import js_dictionary
     body = "window.KGP_I18N=" + json.dumps(js_dictionary(), ensure_ascii=False, separators=(",", ":")) + ";\n"
-    return Response(body, mimetype="application/javascript; charset=utf-8")
+    resp = Response(body, mimetype="application/javascript; charset=utf-8")
+    resp.headers["Cache-Control"] = ("public, max-age=31536000, immutable" if request.args.get("v")
+                                     else "public, max-age=300")
+    resp.set_etag(hashlib.sha256(body.encode("utf-8")).hexdigest()[:32])
+    session.accessed = False            # 세션과 무관한 응답 — `Vary: Cookie`가 붙으면 쿠키가 바뀔 때마다 다시 받는다
+    return resp.make_conditional(request)
 
 
 @bp.get("/bookmarklet/run.js")

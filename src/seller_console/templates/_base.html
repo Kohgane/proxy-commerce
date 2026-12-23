@@ -185,7 +185,7 @@
     {% endif %}
 
     <div class="kgp-sheet-lang d-flex gap-1 mb-2" role="group" aria-label="{{ t('lang.label') }}">
-              <a href="/i18n/set?lang=ko&next={{ request.full_path|urlencode }}" class="kgp-sheet-lang-pill {{ 'active' if current_lang == 'ko' else '' }}"{% if EN %} lang="ko"{% endif %}>한국어</a>
+              <a href="/i18n/set?lang=ko&next={{ request.full_path|urlencode }}" class="kgp-sheet-lang-pill {{ 'active' if current_lang == 'ko' else '' }}"{% if EN %} lang="ko" data-i18n-shell="1"{% endif %}>한국어</a>
               <a href="/i18n/set?lang=en&next={{ request.full_path|urlencode }}" class="kgp-sheet-lang-pill {{ 'active' if current_lang == 'en' else '' }}">EN</a>
              </div>
     {# v36 PART B: PWA 설치 — 홈 화면에 앱처럼 추가(안드로이드: beforeinstallprompt, iOS: 공유→홈 화면에 추가 안내) #}
@@ -258,7 +258,7 @@
           <ul class="dropdown-menu dropdown-menu-end">
             <li class="px-3 py-1 console-kpi-label text-truncate">{{ _user_email or _user_name }}</li>
             <li><div class="px-3 py-1 d-flex gap-1" role="group" aria-label="{{ t('lang.label') }}">
-              <a href="/i18n/set?lang=ko&next={{ request.full_path|urlencode }}" class="kgp-sheet-lang-pill {{ 'active' if current_lang == 'ko' else '' }}"{% if EN %} lang="ko"{% endif %}>한국어</a>
+              <a href="/i18n/set?lang=ko&next={{ request.full_path|urlencode }}" class="kgp-sheet-lang-pill {{ 'active' if current_lang == 'ko' else '' }}"{% if EN %} lang="ko" data-i18n-shell="1"{% endif %}>한국어</a>
               <a href="/i18n/set?lang=en&next={{ request.full_path|urlencode }}" class="kgp-sheet-lang-pill {{ 'active' if current_lang == 'en' else '' }}">EN</a>
             </div></li>
             <li><hr class="dropdown-divider"></li>

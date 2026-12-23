@@ -1,0 +1,21 @@
+{
+ "seller_console/templates/_base.html": [
+  {
+   "ko": "6c3d5910a847",
+   "en": "3ffe2ee88678",
+   "at": "{{ brand_name_ko|default('고가브릿지', true) "
+  },
+  {
+   "ko": "f4a64cf043d7",
+   "en": "957626e99a98",
+   "at": "이 화면은 <strong>고급 기능</strong>이에요. 메뉴에 두고 "
+  }
+ ],
+ "templates/landing.html": [
+  {
+   "ko": "b2ba550b41e4",
+   "en": "0dffe9c2d82c",
+   "at": "<h1 class=\"serif\"><span class=\"big\">건너세요"
+  }
+ ]
+}

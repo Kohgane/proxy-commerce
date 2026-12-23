@@ -1,0 +1,12 @@
+{
+ "정체성 감사": "Identity audit",
+ "이미지 번역 채점": "Image translation scoring",
+ "이미지 저장소 진단": "Image storage check",
+ "비상 진입 (운영자)": "Emergency access (operator)",
+ "관리자": "Admin",
+ "API 문서": {
+  "en": "API docs",
+  "ctx": "top menu link"
+ },
+ "시스템 상태": "System status"
+}
