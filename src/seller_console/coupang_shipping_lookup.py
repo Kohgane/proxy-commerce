@@ -220,7 +220,8 @@ def fetch(account: str = "") -> dict:
         up = _uploader(acct)
     except Exception as exc:
         logger.warning("[쿠팡 불러오기] 업로더 생성 실패: %s", exc)
-        return {"ok": False, "reason": "쿠팡 자격을 읽지 못했습니다.", "account": acct}
+        from .i18n import tr
+        return {"ok": False, "reason": tr("쿠팡 자격을 읽지 못했습니다."), "account": acct}
 
     vendor_id = str(getattr(up, "vendor_id", "") or "").strip()
     if not (getattr(up, "access_key", "") and getattr(up, "secret_key", "") and vendor_id):
@@ -230,8 +231,9 @@ def fetch(account: str = "") -> dict:
         if acct:
             from src.pipeline.coupang_replicate import account_cred_problem
             why = account_cred_problem(acct)
+        from .i18n import tr                                # 부른 화면이 영어로 등록돼 있을 때만 영어
         return {"ok": False, "account": acct, "vendor_id": vendor_id,
-                "reason": (f"쿠팡 키 사용 안 함 — {why}" if why else "쿠팡 API 키와 업체코드를 먼저 저장해 주세요.")}
+                "reason": (tr("쿠팡 키 사용 안 함 — {why}", why=why) if why else tr("쿠팡 API 키와 업체코드를 먼저 저장해 주세요."))}
 
     ret = _fetch_one(up, RETURN_CENTERS_PATH.format(vendor_id=vendor_id),
                      RETURN_FIELD_CANDIDATES)

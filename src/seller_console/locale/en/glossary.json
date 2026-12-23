@@ -114,5 +114,23 @@
  "묶음": {
   "en": "bundle",
   "ctx": "a fixed set of markets"
- }
+ },
+ "마켓 연동": "Market connection",
+ "키 저장됨": "Key saved",
+ "키 필요": "Key needed",
+ "계정 설정": "Account settings",
+ "연동 정보": "connection details",
+ "출고지": "Ship-from location",
+ "반품지": "Return center",
+ "반품지 주소": "Return address",
+ "구매대행": {
+  "en": "agent buy",
+  "ctx": "Coupang delivery method AGENT_BUY"
+ },
+ "허용 목록": "allowlist",
+ "업체코드": "vendor code",
+ "쿠팡 윙": "Coupang Wing",
+ "A/S 전화번호": "After-sales phone number",
+ "연결 해제": "Disconnect",
+ "내 스토어": "My store"
 }

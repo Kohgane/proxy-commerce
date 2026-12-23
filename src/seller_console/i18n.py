@@ -163,7 +163,8 @@ _LOCALE_DIR = _os.path.join(_os.path.dirname(_os.path.abspath(__file__)), "local
 SHELL_CATALOG = "_shell"
 #: 오너·운영자만 보는 껍데기 문장(관리자 도구 이름). 서버에서만 읽는다 — 로그인 없이 받는 브라우저 사전에는 싣지 않는다.
 OWNER_SHELL_CATALOG = "_shell_owner"
-SERVER_ONLY_CATALOGS = frozenset({OWNER_SHELL_CATALOG})
+#: 서버에서만 읽는 사전 — 오너 도구 이름, 그리고 서버가 그리는 칸 이름·도움말·오류 문장(브라우저 `kt`가 쓸 일이 없다).
+SERVER_ONLY_CATALOGS = frozenset({OWNER_SHELL_CATALOG, "markets_connect_server"})
 #: 사전이 아닌 파일 — 용어집(사람이 보는 표)과 손으로 가른 영어 블록의 잠금표(`tests/test_i18n_catalog_lint.py`).
 NOT_CATALOGS = frozenset({"glossary", "blocks.lock"})
 CTX_SEP = "##"
@@ -373,6 +374,20 @@ def trl(text):
     return "".join(one(p) for p in _LABEL_GAP.split(text))
 
 
+_HANGUL = _re.compile(r"[\u3131-\u318E\uAC00-\uD7A3]")
+
+
+def ko_lang(value):
+    """사람이 넣은 값(주소·담당자 이름)을 담는 태그에 붙이는 ` lang="ko"` — 등록된 화면의 영어 모드에서, 그 값에 한글이 있을 때만.
+
+    한국어 모드·미등록 화면·한글 없는 값은 빈 글자다 — 그래서 `<div{{ ko_lang(x) }}>`는 `<div>`와 바이트가 같다.
+    붙은 자리는 가드가 섬으로 센다(등록부 `islands` 예산 안에서만). 번역할 문장에는 쓰지 않는다."""
+    if not value or not isinstance(value, str) or not _HANGUL.search(value) or not screen_is_en():
+        return ""
+    from markupsafe import Markup
+    return Markup(' lang="ko"')
+
+
 def tx(ko: str, /, _ctx: str | None = None, **vars):
     """템플릿 본문 문장. 한국어 모드·미등록 화면·사전에 없는 문장 = 받은 한국어 그대로."""
     text = ko
@@ -484,7 +499,7 @@ def js_dictionary() -> dict:
 def install_jinja(env) -> None:
     """Jinja 환경 전역으로 싣는다 — 문맥 없이 불러온 매크로(`partials/m_shell.html` 등)에서도 닿는다."""
     env.globals.update(
-        tx=tx, txn=txn, sx=sx, won=won, trl=trl,
+        tx=tx, txn=txn, sx=sx, won=won, trl=trl, ko_lang=ko_lang,
         EN=_Flag(shell_is_en), screen_en=_Flag(screen_is_en),
         i18n_notice=notice_text,
     )

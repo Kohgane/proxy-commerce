@@ -38,6 +38,48 @@
    "at": "summary.textContent = kt('연결됨 {on} · 확인 "
   }
  ],
+ "seller_console/templates/markets_connect.html": [
+  {
+   "ko": "f6c53f6a68af",
+   "en": "c5ba7d8de137",
+   "at": "{% if direct.ips %}{{ tx('허용 목록에 아래 주소를 "
+  },
+  {
+   "ko": "87ae219f4c68",
+   "en": "be179b600cde",
+   "at": "'<button type=\"button\" class=\"btn btn-pr"
+  },
+  {
+   "ko": "caed6219c887",
+   "en": "a5a2a988736b",
+   "at": "error: kt('서버가 {status}로 답했어요', {status:"
+  },
+  {
+   "ko": "24ed9820233a",
+   "en": "29b6795021cb",
+   "at": "html += `<div class=\"console-kpi-label m"
+  },
+  {
+   "ko": "8063a840cbec",
+   "en": "b44a86d7ee4d",
+   "at": "const name = kgpEscapeForHtml(e.label ||"
+  },
+  {
+   "ko": "79ea552a174e",
+   "en": "5a4a351b3d22",
+   "at": "const tail = missed.length ? kt(' ({what"
+  },
+  {
+   "ko": "5b9e3a6e79db",
+   "en": "1a92dad5e697",
+   "at": "pcToast(kt('{market} 연동 정보를 저장했어요.', {ma"
+  },
+  {
+   "ko": "fcbef65555f3",
+   "en": "230d32b4fa51",
+   "at": "updateBadge(market, false); pcToast(kt('"
+  }
+ ],
  "templates/landing.html": [
   {
    "ko": "b2ba550b41e4",

@@ -11032,21 +11032,27 @@ def _naver_as_rows() -> list:
 @bp.post("/markets/naver-as")
 def markets_naver_as_save():
     """Y7-L — 스마트스토어 A/S 전화번호 저장(셀러 설정 · 공유 사용자는 한 벌). 빈 칸은 그 스토어 설정 지움(서버 기본값으로)."""
+    from .i18n import tr
     if not _check_auth():
-        return jsonify({"ok": False, "error": "로그인이 필요합니다."}), 401
+        return jsonify({"ok": False, "error": tr("로그인이 필요합니다.")}), 401
     from src.uploaders import naver_as as _nas
     data = request.get_json(force=True, silent=True) or {}
     shared = _shared_markets()
     allowed = {a for a, _l in _nas.STORES} if shared else {_nas.DEFAULT}
     values = {str(k): str(v or "") for k, v in (data.get("values") or {}).items() if str(k) in allowed}
     if not values:
-        return jsonify({"ok": False, "error": "저장할 스토어가 없어요."}), 400
+        return jsonify({"ok": False, "error": tr("저장할 스토어가 없어요.")}), 400
     try:
         _nas.save(values, seller_id=_seller_id(), shared=shared)
     except ValueError as exc:
-        return jsonify({"ok": False, "error": str(exc)}), 400
+        return jsonify({"ok": False, "error": tr(str(exc))}), 400
     logger.info("[마켓 연동] A/S 전화 저장 seller=%s 스토어=%s", _seller_id()[:12], sorted(values))
-    return jsonify({"ok": True, "rows": _naver_as_rows(), "message": "A/S 전화번호를 저장했어요."})
+    # 줄의 이름·출처 낱말은 화면이 그대로 그린다 — 부른 화면의 언어로 내보낸다(한국어 화면은 받은 값 그대로)
+    from .i18n import trl
+    source = {"설정": tr("설정", _ctx="as phone source"), "없음": tr("없음", _ctx="as phone source")}
+    rows = [dict(r, label=trl(r.get("label")), source=source.get(r.get("source"), tr(r.get("source") or "")))
+            for r in _naver_as_rows()]
+    return jsonify({"ok": True, "rows": rows, "message": tr("A/S 전화번호를 저장했어요.")})
 
 
 def _coupang_account_cards(seller: str) -> list:
@@ -11490,18 +11496,19 @@ def guide_sources():
 @bp.post("/markets/connect/<market>")
 def markets_connect_save(market):
     """셀러 마켓 자격증명 저장 (JSON)."""
+    from .i18n import tr
     if not _check_auth():
-        return jsonify({"ok": False, "error": "로그인이 필요합니다."}), 401
+        return jsonify({"ok": False, "error": tr("로그인이 필요합니다.")}), 401
     from . import market_credentials as mc
 
     market = (market or "").strip().lower()
     if market not in mc.MARKET_CRED_FIELDS:
-        return jsonify({"ok": False, "error": "지원하지 않는 마켓입니다."}), 404
+        return jsonify({"ok": False, "error": tr("지원하지 않는 마켓입니다.")}), 404
 
     data = request.get_json(force=True, silent=True) or {}
     values = data.get("values")
     if not isinstance(values, dict):
-        return jsonify({"ok": False, "error": "values 형식이 올바르지 않습니다."}), 400
+        return jsonify({"ok": False, "error": tr("values 형식이 올바르지 않습니다.")}), 400
 
     try:
         mc.save(_seller_id(), market, values)
@@ -11519,21 +11526,22 @@ def markets_connect_save(market):
         #   (접속 문자열·자격 값은 절대 나가지 않는다 — 예외 **타입과 메시지**만).
         logger.warning("마켓 자격증명 저장 오류 (%s): %s", market, exc)
         return jsonify({"ok": False, "user_message": True,
-                        "error": "저장소에 쓰지 못했어요 — "
+                        "error": tr("저장소에 쓰지 못했어요 — ")
                                  + _scrub_infra(f"{type(exc).__name__}: {exc}")}), 500
 
 
 @bp.post("/markets/connect/<market>/test")
 def markets_connect_test(market):
     """셀러 자격증명(저장값 + 입력 중 값)으로 라이브 연결 테스트."""
+    from .i18n import tr
     if not _check_auth():
-        return jsonify({"ok": False, "error": "로그인이 필요합니다."}), 401
+        return jsonify({"ok": False, "error": tr("로그인이 필요합니다.")}), 401
     from . import market_credentials as mc
     from .market_integration_diagnostics import normalize_market_diagnostic_result, run_market_diagnostic
 
     market = (market or "").strip().lower()
     if market not in mc.MARKET_CRED_FIELDS:
-        return jsonify({"ok": False, "error": "지원하지 않는 마켓입니다."}), 404
+        return jsonify({"ok": False, "error": tr("지원하지 않는 마켓입니다.")}), 404
 
     data = request.get_json(force=True, silent=True) or {}
     pending = data.get("values") if isinstance(data.get("values"), dict) else {}
@@ -11545,22 +11553,23 @@ def markets_connect_test(market):
             result = normalize_market_diagnostic_result(run_market_diagnostic(_diag_market_key(market)))
         return jsonify({"ok": True, "result": result})
     except KeyError:
-        return jsonify({"ok": False, "error": "지원하지 않는 마켓입니다."}), 404
+        return jsonify({"ok": False, "error": tr("지원하지 않는 마켓입니다.")}), 404
     except Exception as exc:
         logger.warning("마켓 연결 테스트 오류 (%s): %s", market, exc)
-        return jsonify({"ok": False, "error": "연결 테스트 중 오류가 발생했습니다."}), 500
+        return jsonify({"ok": False, "error": tr("연결 테스트 중 오류가 발생했습니다.")}), 500
 
 
 @bp.post("/markets/connect/<market>/disconnect")
 def markets_connect_disconnect(market):
     """셀러 마켓 자격증명 삭제(연결 해제)."""
+    from .i18n import tr
     if not _check_auth():
-        return jsonify({"ok": False, "error": "로그인이 필요합니다."}), 401
+        return jsonify({"ok": False, "error": tr("로그인이 필요합니다.")}), 401
     from . import market_credentials as mc
 
     market = (market or "").strip().lower()
     if market not in mc.MARKET_CRED_FIELDS:
-        return jsonify({"ok": False, "error": "지원하지 않는 마켓입니다."}), 404
+        return jsonify({"ok": False, "error": tr("지원하지 않는 마켓입니다.")}), 404
 
     removed = mc.delete(_seller_id(), market)
     return jsonify({"ok": True, "removed": removed, "status": mc.status(_seller_id(), market)})
@@ -18249,15 +18258,16 @@ def coupang_invoice_upload_route():
     키·서명은 서버 env에만 있다(브라우저는 파일만 보낸다). 저장 자리는 쿠팡 자격의 한 칸뿐 —
     다른 마켓으로 샐 경로를 만들지 않는다(`coupang_invoice` 모듈 독스트링).
     """
+    from .i18n import tr
     if not _check_auth():
-        return jsonify({"ok": False, "error": "로그인이 필요합니다."}), 401
+        return jsonify({"ok": False, "error": tr("로그인이 필요합니다.")}), 401
     f = request.files.get("file")
     if f is None:
-        return jsonify({"ok": False, "error": "파일을 골라 주세요.", "user_message": True}), 400
+        return jsonify({"ok": False, "error": tr("파일을 골라 주세요."), "user_message": True}), 400
     from .coupang_invoice import save_invoice
     out = save_invoice(_seller_id(), f.read(), f.filename or "")
     if not out.get("ok"):
-        return jsonify({"ok": False, "error": out.get("error") or "올리지 못했습니다.",
+        return jsonify({"ok": False, "error": out.get("error") or tr("올리지 못했습니다."),
                         "user_message": True}), 502
     return jsonify({"ok": True, "secure_url": out["secure_url"], "kind": out.get("kind", "")})
 
@@ -18265,23 +18275,24 @@ def coupang_invoice_upload_route():
 @bp.post("/markets/connect/coupang/<account>/lookup")
 def coupang_account_lookup_route(account):
     """X0: 그 계정의 키로 출고지·반품지를 불러온다(우주대행 = COUPANG_WOOJOO_* · relay2 경유). 저장은 안 한다."""
+    from .i18n import tr
     if not _check_auth():
-        return jsonify({"ok": False, "error": "로그인이 필요합니다."}), 401
+        return jsonify({"ok": False, "error": tr("로그인이 필요합니다.")}), 401
     from . import market_credentials as mc
     from .coupang_shipping_lookup import fetch
     from .market_cred_view import coupang_account
     acct = str(account or "").strip().lower()
     if acct not in mc.COUPANG_ACCOUNT_PREFIX:
-        return jsonify({"ok": False, "error": f"모르는 쿠팡 계정: {acct}", "user_message": True}), 404
+        return jsonify({"ok": False, "error": tr("모르는 쿠팡 계정: {acct}", acct=acct), "user_message": True}), 404
     try:
         with mc.seller_market_env(_seller_id(), [f"coupang:{acct}"]), coupang_account(acct):
             out = fetch(acct)
     except Exception as exc:
         logger.warning("[쿠팡 불러오기] %s 실패: %s", acct, exc)
-        return jsonify({"ok": False, "error": f"불러오지 못했습니다 — {type(exc).__name__}", "user_message": True}), 502
+        return jsonify({"ok": False, "error": tr("불러오지 못했습니다 — {why}", why=type(exc).__name__), "user_message": True}), 502
     if not out.get("ok"):
         reason = (out.get("reason") or (out.get("return_centers") or {}).get("error")
-                  or (out.get("outbound_places") or {}).get("error") or "불러오지 못했습니다.")
+                  or (out.get("outbound_places") or {}).get("error") or tr("불러오지 못했습니다."))
         return jsonify({"ok": False, "error": reason, "user_message": True, **out}), 409
     return jsonify({"ok": True, **out})
 
@@ -18289,12 +18300,13 @@ def coupang_account_lookup_route(account):
 @bp.post("/markets/connect/coupang/<account>/profile")
 def coupang_account_profile_route(account):
     """X0: 고른 출고지·반품지를 **그 계정** 배송 프로필로 저장(DB, 되읽어 확인). 등록은 DB 우선 → 없으면 env."""
+    from .i18n import tr
     if not _check_auth():
-        return jsonify({"ok": False, "error": "로그인이 필요합니다."}), 401
+        return jsonify({"ok": False, "error": tr("로그인이 필요합니다.")}), 401
     from . import market_credentials as mc
     acct = str(account or "").strip().lower()
     if acct not in mc.COUPANG_ACCOUNT_PREFIX:
-        return jsonify({"ok": False, "error": f"모르는 쿠팡 계정: {acct}", "user_message": True}), 404
+        return jsonify({"ok": False, "error": tr("모르는 쿠팡 계정: {acct}", acct=acct), "user_message": True}), 404
     data = request.get_json(silent=True) or {}
     try:
         saved = mc.save_account_profile(_seller_id(), acct, data.get("values") or {})
@@ -18302,7 +18314,7 @@ def coupang_account_profile_route(account):
         return jsonify({"ok": False, "error": str(exc), "user_message": True}), 400
     except Exception as exc:
         logger.warning("[쿠팡 계정 프로필] %s 저장 실패: %s", acct, exc)
-        return jsonify({"ok": False, "error": f"저장하지 못했습니다 — {exc}", "user_message": True}), 502
+        return jsonify({"ok": False, "error": tr("저장하지 못했습니다 — {why}", why=str(exc)), "user_message": True}), 502
     return jsonify({"ok": True, "account": acct, "saved": saved})
 
 
@@ -18314,8 +18326,9 @@ def coupang_shipping_lookup_route():
     응답 JSON은 **그대로** 실어 보낸다 — 화면이 원문 키를 나열해 우리가 못 고른 칸을
     사람이 고르게 한다. 쿼리 파라미터는 미확인이라 붙이지 않는다(400이면 그 문장 그대로).
     """
+    from .i18n import tr
     if not _check_auth():
-        return jsonify({"ok": False, "error": "로그인이 필요합니다."}), 401
+        return jsonify({"ok": False, "error": tr("로그인이 필요합니다.")}), 401
     from . import market_credentials as mc
     from .coupang_shipping_lookup import fetch
 
@@ -18324,14 +18337,14 @@ def coupang_shipping_lookup_route():
             out = fetch()
     except Exception as exc:
         logger.warning("[쿠팡 불러오기] 실패: %s", exc)
-        return jsonify({"ok": False, "error": "불러오지 못했습니다.",
+        return jsonify({"ok": False, "error": tr("불러오지 못했습니다."),
                         "user_message": True}), 502
     if not out.get("ok"):
         # 사유를 지어내지 않는다 — 자격 미설정이면 그 말, 쿠팡이 거부하면 **그 응답 원문**.
         reason = (out.get("reason")
                   or (out.get("return_centers") or {}).get("error")
                   or (out.get("outbound_places") or {}).get("error")
-                  or "불러오지 못했습니다.")
+                  or tr("불러오지 못했습니다."))
         return jsonify({"ok": False, "error": reason, "user_message": True, **out}), 409
     return jsonify({"ok": True, **out})
 

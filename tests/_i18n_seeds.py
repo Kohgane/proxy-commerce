@@ -97,3 +97,82 @@ def _market_settings(app, monkeypatch):
 
 
 SEEDS["seller_console.settings_markets"] = _market_settings
+
+
+# ── /seller/markets/connect(+/<market>) — 마켓 연결 ──────────────────────────
+def _connect_statuses(real):
+    """실제 상태표(칸 이름·도움말·구역 이름은 진짜 그대로)에 값만 채운다 — 저장된 키·서버 키·미리 채운 값·빈 칸이 다 그려지게."""
+    out = []
+    for st in real:
+        st = dict(st, fields=[dict(f) for f in st["fields"]])
+        if st["market"] == "coupang":
+            st.update(connected=True, has_seller_credentials=True)
+            for f in st["fields"]:
+                f.update(has_value=True, display="A0123" if not f.get("secret") else "ab••••yz")
+                if f["env"] == "COUPANG_SECRET_KEY":
+                    f.update(from_global=True, display="(서버 환경변수)")
+                if f["env"] in ("COUPANG_RETURN_ADDRESS", "COUPANG_RETURN_ADDRESS_DETAIL", "COUPANG_RETURN_CHARGE_NAME"):
+                    f.update(display=SENTINEL)                      # 사람이 넣은 한국어 주소·이름
+                if f["env"] == "COUPANG_RETURN_CHARGE":
+                    f.update(has_value=False, display="", suggest="5000")
+        out.append(st)
+    return out
+
+
+def _connect(path):
+    def seed(app, monkeypatch):
+        """마켓 다섯(쿠팡은 키 저장됨 · 나머지는 키 필요)·쿠팡 계정 카드 둘·네이버 A/S 줄 셋·허용 IP 두 갈래·드로어의 칸 전부가 그려진다."""
+        import io
+        from src.seller_console import market_credentials as mc
+        from src.seller_console import views
+        from src.uploaders import naver_as
+        real_all, real_one = mc.all_status, mc.status
+        monkeypatch.setattr(mc, "all_status", lambda seller: _connect_statuses(real_all(seller)))
+        monkeypatch.setattr(mc, "status", lambda seller, market: _connect_statuses([real_one(seller, market)])[0])
+        labels = {f["env"]: f["label"] for f in mc.MARKET_CRED_FIELDS["coupang"]}
+
+        def card(acct, label, ready, note, source):
+            vals = {"COUPANG_VENDOR_USER_ID": "wing-id", "COUPANG_OUTBOUND_SHIPPING_PLACE_CODE": "",
+                    "COUPANG_OVERSEAS_OUTBOUND_SHIPPING_PLACE_CODE": "2222", "COUPANG_RETURN_CENTER_CODE": "3333",
+                    "COUPANG_RETURN_ADDRESS": SENTINEL}
+            return {"account": acct, "label": label, "vendor_id": "A00000000", "ready": ready, "note": note,
+                    "fields": [{"env": e, "label": labels[e], "value": v, "source": source if v else ""} for e, v in vals.items()]}
+        monkeypatch.setattr(views, "_coupang_account_cards", lambda seller: [
+            card("gogane", "고가네", True, "", "저장값"), card("woojoo", "우주대행", False, "키 확인", "서버 환경변수 X")])
+        rows = [{"account": "chezgoga", "label": "셰고가", "value": "010-1111-2222", "source": "설정"},
+                {"account": "gocosmos", "label": "고코스모스", "value": "02-333-4444", "source": "서버 기본값"},
+                {"account": naver_as.DEFAULT, "label": "내 스토어", "value": "", "source": "없음"}]
+        monkeypatch.setattr(views, "_naver_as_rows", lambda: [dict(r) for r in rows])
+        monkeypatch.setattr(views, "_allowlist_ips", lambda: {
+            "coupang": {"ips": ["203.0.113.7"], "complete": True},
+            "elevenst": {"ips": ["198.51.100.1", "198.51.100.2"], "complete": False}})
+        real_save = naver_as.save
+
+        def as_save(values, **kw):                                   # 형식 검사는 진짜 그대로, 저장소에는 쓰지 않는다
+            for v in values.values():
+                naver_as.normalize(v)
+        monkeypatch.setattr(naver_as, "save", as_save)
+        assert real_save is not as_save
+        post = {"method": "POST", "headers": {"Referer": path}}
+        one = "/seller/markets/connect/coupang"
+        return {"sentinels": [SENTINEL], "path": path, "admin": True, "api_calls": [
+            dict(post, path=one, json={"values": "글자"}),                                   # values 형식
+            dict(post, path=one, json={"values": {"NOT_A_FIELD": "1"}}),                    # 이 마켓에 없는 칸
+            dict(post, path=one, json={"values": {"COUPANG_VENDOR_ID": "  "}}),             # 모두 빈 값
+            dict(post, path="/seller/markets/naver-as", json={"values": {}}),               # 저장할 스토어 없음
+            dict(post, path="/seller/markets/naver-as", json={"values": {"chezgoga": "abc", naver_as.DEFAULT: "abc"}}),
+            dict(post, path="/seller/markets/naver-as", json={"values": {"chezgoga": "", naver_as.DEFAULT: ""}}),  # 저장 → 줄·문장
+            dict(post, path="/seller/markets/connect/coupang/invoice", json={}),            # 파일 없음
+            dict(post, path="/seller/markets/connect/coupang/invoice", data={"file": (io.BytesIO(b""), "a.pdf")},
+                 content_type="multipart/form-data"),                                       # 빈 파일
+            dict(post, path="/seller/markets/connect/coupang/invoice", data={"file": (io.BytesIO(b"plain text"), "a.pdf")},
+                 content_type="multipart/form-data"),                                       # 형식 아님
+            dict(post, path="/seller/markets/connect/coupang/lookup", json={}),             # 키 없음
+            dict(post, path="/seller/markets/connect/coupang/gogane/profile", json={"values": {"NOT_SHIPPING": "1"}}),
+            dict(post, path="/seller/markets/connect/coupang/gogane/profile", json={"values": {}}),
+        ]}
+    return seed
+
+
+SEEDS["seller_console.markets_connect"] = _connect("/seller/markets/connect")
+SEEDS["seller_console.markets_connect_one"] = _connect("/seller/markets/connect/coupang")

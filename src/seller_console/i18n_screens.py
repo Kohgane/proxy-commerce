@@ -90,8 +90,6 @@ _PENDING = (
     "seller_console.word_rules_page",                      # /seller/listing/word-rules
     "seller_console.mobile_home",                          # /seller/m
     "seller_console.mobile_list_flow",                     # /seller/m/item/<item_id>
-    "seller_console.markets_connect",                      # /seller/markets/connect
-    "seller_console.markets_connect_one",                  # /seller/markets/connect/<market>
     "seller_console.my_page",                              # /seller/me
     "seller_console.account_delete_page",                  # /seller/me/delete
     "seller_console.me_notifications",                     # /seller/me/notifications
@@ -160,6 +158,39 @@ SCREENS["seller_console.markets_overview"] = _en(
     ("markets", "market_names"),
     apis=("/seller/markets/sync", "/seller/markets/integration-diagnostics"),
     islands=5)
+#: /seller/markets/connect(+/<market>) — 마켓 키 넣기. 두 주소가 한 템플릿을 그린다(단독 화면은 마켓 하나만).
+#: 부르는 JSON 주소는 경로에 마켓·계정 이름이 들어가 하나씩 적는다(적힌 주소만 이 화면의 언어를 따른다).
+#: 섬 = 사람이 넣은 한국어 값(쿠팡 반품지 주소·상세주소·담당자 이름)이 보이는 자리 — 계정 카드 둘 + 드로어 입력칸 셋 + 요약 하나.
+_CONNECT_APIS = (
+    "/seller/markets/naver-as",
+    "/seller/markets/connect/coupang/lookup",
+    "/seller/markets/connect/coupang/invoice",
+    "/seller/markets/connect/coupang/gogane/lookup",
+    "/seller/markets/connect/coupang/gogane/profile",
+    "/seller/markets/connect/coupang/woojoo/lookup",
+    "/seller/markets/connect/coupang/woojoo/profile",
+    "/seller/markets/connect/coupang",
+    "/seller/markets/connect/coupang/test",
+    "/seller/markets/connect/coupang/disconnect",
+    "/seller/markets/connect/smartstore",
+    "/seller/markets/connect/smartstore/test",
+    "/seller/markets/connect/smartstore/disconnect",
+    "/seller/markets/connect/elevenst",
+    "/seller/markets/connect/elevenst/test",
+    "/seller/markets/connect/elevenst/disconnect",
+    "/seller/markets/connect/shopify",
+    "/seller/markets/connect/shopify/test",
+    "/seller/markets/connect/shopify/disconnect",
+    "/seller/markets/connect/woocommerce",
+    "/seller/markets/connect/woocommerce/test",
+    "/seller/markets/connect/woocommerce/disconnect",
+)
+for _ep in ("seller_console.markets_connect", "seller_console.markets_connect_one"):
+    SCREENS[_ep] = _en(
+        "1단계 b — 마켓 키 넣기·쿠팡 출고지 불러오기·A/S 전화번호까지 영어",
+        ("markets_connect", "markets_connect_server", "market_names"),
+        apis=_CONNECT_APIS,
+        islands=6)
 #: /seller/settings — 기본 등록 마켓. 섬 2 = 공유 계정의 스마트스토어 두 스토어가 승인 대기일 때 네이버가 준 사유 원문.
 SCREENS["seller_console.settings_markets"] = _en(
     "1단계 b — 기본 등록 마켓·위험 검사 허용 이름까지 영어",
