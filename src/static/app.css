@@ -3792,8 +3792,9 @@ a.mk-store-st { color: var(--text-strong); text-decoration: underline; text-unde
 .st-cost > summary { padding-block: calc((var(--touch-min) - 1lh) / 2); margin-block: calc((1lh - var(--touch-min)) / 2); }
 .st-page a:focus-visible, .st-page summary:focus-visible { outline: 2px solid var(--teal); outline-offset: 2px; border-radius: var(--radius-sm); }
 /* 주문이 없는 달 — 사실 한 줄, 다음에 할 일 한 줄. 아래 가는 줄은 바로 밑 내려받기 줄이 대신한다(두 줄이 겹쳐 보였다). */
-.st-empty { max-width: 46rem; margin: var(--space-3) 0 0; padding-top: var(--space-4); border-top: 1px solid var(--border); color: var(--text-muted); word-break: keep-all; }
-.st-empty-t { display: block; font-weight: var(--w-med); color: var(--text); }
+/* 위 가는 줄은 아래 내려받기 줄과 같은 너비로 끝까지 가고, 글줄만 46rem에서 멈춘다(오른쪽 안여백). 좁은 폰에서 한 낱말만 떨어지지 않게 줄을 고르게 나눈다. */
+.st-empty { margin: var(--space-3) 0 0; padding-top: var(--space-4); padding-right: max(0%, calc(100% - 46rem)); border-top: 1px solid var(--border); color: var(--text-muted); word-break: keep-all; text-wrap: pretty; }
+.st-empty-t { display: block; font-weight: var(--w-med); color: var(--text); text-wrap: balance; }
 
 /* 내려받기 · 함께 보기 — 버튼 줄이 아니라 글자 링크 한 줄. */
 .st-links { display: flex; flex-wrap: wrap; gap: 0 var(--space-6); padding-top: var(--space-2); border-top: 1px solid var(--border); font-size: var(--small); }

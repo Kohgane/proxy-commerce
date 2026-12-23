@@ -12714,11 +12714,31 @@ def _chrome_extension_version() -> str:
 _FAV_CACHE: Dict[str, bytes] = {}
 _FAV_CACHE_MAX = 300
 _FAV_DOMAIN_RE = re.compile(r"^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)+$")
-# 아이콘을 못 받은 소싱처에 대신 주는 그림(가게 모양 선 그림, 글씨 보조색). 화면이 404를 내지 않고 칩마다 아이콘 자리가 같다.
-_FAV_FALLBACK_SVG = (
-    b'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" fill="none" stroke="#7A726A" stroke-width="2" '
-    b'stroke-linecap="round" stroke-linejoin="round"><path d="M6 14v12h20V14"/><path d="M4 8h24l-2 6H6z"/>'
-    b'<path d="M13 26v-7h6v7"/></svg>')
+_FAV_FALLBACK: Dict[str, bytes] = {}
+
+
+def _fav_fallback_svg() -> bytes:
+    """아이콘이 **없는** 소싱처에 대신 주는 그림(가게 모양 선 그림). 화면이 404를 내지 않는다.
+    선 색은 여기 적어 두지 않고 app.css 의 글씨 보조색(--text-muted)을 읽어 쓴다 — 토큰이 바뀌면 같이 바뀐다.
+    <img>로 열리는 그림은 화면의 CSS 변수를 못 읽어서, 값을 그림 안에 넣어 준다. 못 읽으면 currentColor."""
+    svg = _FAV_FALLBACK.get("svg")
+    if svg is None:
+        color = "currentColor"
+        try:
+            from pathlib import Path as _P
+            css = (_P(__file__).resolve().parents[1] / "static" / "app.css").read_text(encoding="utf-8")
+            m = re.search(r"--text-muted:\s*(#[0-9A-Fa-f]{3,8})\s*;", css)
+            if m:
+                color = m.group(1)
+        except Exception as exc:                                 # noqa: BLE001 — 색 하나라 화면을 막지 않는다
+            logger.debug("[아이콘] 보조색 못 읽음: %s", exc)
+        svg = ('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" fill="none" stroke="%s" stroke-width="2" '
+               'stroke-linecap="round" stroke-linejoin="round"><path d="M6 14v12h20V14"/><path d="M4 8h24l-2 6H6z"/>'
+               '<path d="M13 26v-7h6v7"/></svg>' % color).encode("utf-8")
+        _FAV_FALLBACK["svg"] = svg
+    return svg
+
+
 # 같은 가게인데 그 주소로는 아이콘이 없는 곳 — 아이콘만 다른 주소에서 찾는다(칩이 여는 주소는 그대로).
 _FAV_LOOKUP_ALIAS = {"qoo10.com": "qoo10.jp"}
 
@@ -12727,8 +12747,9 @@ _FAV_LOOKUP_ALIAS = {"qoo10.com": "qoo10.jp"}
 def site_favicon(domain):
     """순찰 95(오너 2026-10-25): 소싱처 칩 아이콘 — 브라우저가 구글(google.com/s2)에 직접 가지 않게 **우리 서버가 받아 전달**.
     중국에서는 구글 출처가 막혀 칩 아이콘이 빈칸이었다. 도메인 모양만 받고, 받은 그림은 프로세스 안에 둔다(최대 300개).
-    도메인 모양이 아니면 404. 모양은 맞는데 못 받으면 우리 쪽 기본 그림(가게 모양)을 준다 — 화면에 404 요청이 남지 않는다.
-    「아이콘 없음」 답은 기억해 두고(매번 다시 묻지 않는다), 연결 실패는 기억하지 않는다(다음에 다시 받아 본다)."""
+    도메인 모양이 아니면 404. 그 가게에 아이콘이 **없다**는 답이면 우리 쪽 기본 그림(가게 모양)을 준다 — 화면에 404 요청이 남지 않는다.
+    「아이콘 없음」 답은 기억해 두고(매번 다시 묻지 않는다), 연결 실패는 기억하지 않는다(다음에 다시 받아 본다).
+    연결 실패(구글에 못 닿음)는 그림 없이 204 — 칩은 예전처럼 이름만 보인다. 열한 칩이 모두 같은 가게 그림이 되면 아이콘이 아무것도 알려 주지 않는다."""
     dom = str(domain or "").strip().lower()
     if not _FAV_DOMAIN_RE.match(dom):
         abort(404)
@@ -12740,7 +12761,7 @@ def site_favicon(domain):
                              params={"domain": _FAV_LOOKUP_ALIAS.get(dom, dom), "sz": 32}, timeout=4)
         except Exception as exc:                                 # noqa: BLE001 — 아이콘 하나라 화면을 막지 않는다
             logger.debug("[아이콘] %s 못 받음: %s", dom, exc)
-            return Response(_FAV_FALLBACK_SVG, mimetype="image/svg+xml", headers={"Cache-Control": "public, max-age=600"})
+            return Response(status=204, headers={"Cache-Control": "no-store"})
         ok = r.status_code == 200 and r.content and len(r.content) <= 64 * 1024
         body = r.content if ok else b""
         if ok or r.status_code == 404:                           # 빈 값 = 「아이콘 없음」(404)으로 기억. 그 밖의 실패는 다음에 다시 받는다
@@ -12748,7 +12769,7 @@ def site_favicon(domain):
                 _FAV_CACHE.clear()
             _FAV_CACHE[dom] = body
     if not body:
-        return Response(_FAV_FALLBACK_SVG, mimetype="image/svg+xml", headers={"Cache-Control": "public, max-age=86400"})
+        return Response(_fav_fallback_svg(), mimetype="image/svg+xml", headers={"Cache-Control": "public, max-age=86400"})
     return Response(body, mimetype="image/png", headers={"Cache-Control": "public, max-age=604800"})
 
 
