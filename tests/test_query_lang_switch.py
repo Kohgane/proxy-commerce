@@ -231,3 +231,13 @@ def test_query_lang_cookie_survives_gzip(client):
     assert _cookie_set(r, "en")
     r = client.get("/seller/m?lang=en", headers={"Accept-Encoding": "gzip"})
     assert r.status_code == 200 and not _cookie_set(r, "en")
+
+
+# ── 돌아갈 주소는 우리 사이트 안으로만 ─────────────────────────────────────────
+
+@pytest.mark.parametrize("route", ["/i18n/set?lang=en&next=", "/i18n/dismiss?next="])
+@pytest.mark.parametrize("bad", ["//evil.example/x", "/%5Cevil.example", "https://evil.example"])
+def test_next_never_leaves_the_site(client, route, bad):
+    r = client.get(route + bad)
+    assert r.status_code == 302
+    assert r.headers["Location"] in ("/", "http://localhost/")

@@ -1717,7 +1717,7 @@ def i18n_set():
     if lang not in ("ko", "en"):
         lang = "ko"
     nxt = request.args.get("next", "/")
-    if not nxt.startswith("/"):
+    if not nxt.startswith("/") or nxt.startswith(("//", "/\\")):   # //host · /\host 는 남의 사이트로 나간다
         nxt = "/"
     # 돌아갈 주소에 `?lang=`이 남아 있으면 그게 방금 고른 쿠키를 이긴다(토글이 죽는다) — 떼고 돌려보낸다.
     try:
@@ -1737,7 +1737,7 @@ def i18n_set():
 def i18n_dismiss():
     """지역 배너 닫기(쿠키 기억)."""
     nxt = request.args.get("next", "/")
-    if not nxt.startswith("/"):
+    if not nxt.startswith("/") or nxt.startswith(("//", "/\\")):   # //host · /\host 는 남의 사이트로 나간다
         nxt = "/"
     resp = redirect(nxt, code=302)
     resp.set_cookie("kgp_region_dismissed", "1", max_age=60 * 60 * 24 * 365, samesite="Lax")

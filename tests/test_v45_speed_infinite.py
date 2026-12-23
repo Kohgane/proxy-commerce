@@ -44,7 +44,7 @@ def test_catalog_pages_after_grouping_by_product(client, monkeypatch):
         assert response.status_code == 200
         body = response.get_data(as_text=True)
         assert re.findall(r'data-fs-key="([^"]+)"', body) == [f"item{i:03}" for i in range(offset, end)]
-        assert body.count("store-A") == body.count("store-B") == end - offset
+        assert body.count(">store-A</div>") == body.count(">store-B</div>") == end - offset   # 이름이 title에도 한 번 더 나온다
 
 
 def test_bucket_helper():
