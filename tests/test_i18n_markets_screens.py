@@ -119,7 +119,7 @@ def test_json_calls_follow_the_calling_screen(app, monkeypatch):
         headers = {"Referer": referer} if referer else {}
         return _client(app, lang).post(url, json={}, headers=headers).get_json()["error"]
     assert ask("en", "/seller/markets") == en and ask("en", "http://localhost/seller/markets?state=sale") == en
-    assert ask("en", "") == ko and ask("en", "/seller/dashboard") == ko          # 한국어 화면이 부른 호출
+    assert ask("en", "") == ko and ask("en", "/seller/orders") == ko          # 한국어 화면이 부른 호출
     assert ask("en", "/seller/settings") == ko                                   # 영어 화면이어도 제 apis에 없는 주소
     assert ask("en", "https://evil.example/seller/markets") == ko and ask("en", "/no/such/page") == ko
     assert ask("ko", "/seller/markets") == ko and ask("", "/seller/markets") == ko
@@ -148,7 +148,7 @@ def test_trl_rules(app, monkeypatch):
         assert i18n.trl("쿠팡 고가네") == "Coupang Gogane" and i18n.trl("스마트스토어 — 셰고가") == "Naver Smart Store — Chezgoga"
         assert i18n.trl("12,000원") == "₩12,000" and i18n.trl("옛 기록 · 품절") == "Old record · sold out"
         assert i18n.trl("모르는 낱말 쿠팡") == "모르는 낱말 Coupang" and i18n.trl("") == "" and i18n.trl(None) is None
-    for cookie, path in (("ko", "/seller/markets"), ("en", "/seller/dashboard")):   # 한국어 모드·미등록 화면 = 받은 값 그대로
+    for cookie, path in (("ko", "/seller/markets"), ("en", "/seller/orders")):   # 한국어 모드·미등록 화면 = 받은 값 그대로
         with app.test_request_context(path, headers={"Cookie": f"kgp_lang={cookie}"}):
             name = "쿠팡 고가네"
             assert i18n.trl(name) is name and i18n.trl("12,000원") == "12,000원"

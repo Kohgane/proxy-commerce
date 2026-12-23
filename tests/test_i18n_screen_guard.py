@@ -313,8 +313,11 @@ def test_korean_mode_has_no_english_mode_marks(app):
 
 
 def test_english_shell_on_korean_screen(app):
-    """영어 모드의 한국어 화면 — 껍데기는 영어, 본문은 한국어라고 표시, 한국어로 남은 메뉴 줄에는 KO 표."""
-    html = _client(app, "en").get("/seller/dashboard").get_data(as_text=True)
+    """영어 모드의 한국어 화면 — 껍데기는 영어, 본문은 한국어라고 표시, 한국어로 남은 메뉴 줄에는 KO 표.
+
+    보기 화면 = 주문 관리(아직 안 옮긴 화면). 첫 화면(대시보드)은 2단계에서 영어로 등록돼 보기에서 뺐다."""
+    assert i18n_screens.status("seller_console.orders") == "ko"
+    html = _client(app, "en").get("/seller/orders").get_data(as_text=True)
     w = G.walk(html)
     assert w.html_lang == "en" and w.main_lang == "ko"
     assert i18n_screens.NOTICES[""] in html
@@ -633,12 +636,15 @@ def test_registered_apis_are_called_as_seeded(app, monkeypatch, fixture_screen):
 
 
 def test_guard_fails_a_real_korean_screen_if_registered_early(app, monkeypatch):
-    """아직 안 옮긴 진짜 화면을 등록만 먼저 하면 가드가 막는다(등록 = 약속이 아니라 검사 대상)."""
-    ep = "seller_console.dashboard"
+    """아직 안 옮긴 진짜 화면을 등록만 먼저 하면 가드가 막는다(등록 = 약속이 아니라 검사 대상).
+
+    보기 화면 = 주문 관리. 예전 보기였던 첫 화면(대시보드)은 2단계에서 실제로 옮겨 등록했다 — 주문 관리를 옮기는 PR이
+    이 보기를 다음 한국어 화면으로 옮긴다."""
+    ep = "seller_console.orders"
     assert i18n_screens.status(ep) == "ko"
     entry = dict(i18n_screens.SCREENS[ep], status="en")
     monkeypatch.setitem(i18n_screens.SCREENS, ep, entry)
-    html = _client(app, "en").get("/seller/dashboard").get_data(as_text=True)
+    html = _client(app, "en").get("/seller/orders").get_data(as_text=True)
     assert len(check_english_screen(html, entry)) >= 5
 
 

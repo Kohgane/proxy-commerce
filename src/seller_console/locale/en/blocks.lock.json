@@ -11,6 +11,13 @@
    "at": "이 화면은 <strong>고급 기능</strong>이에요. 메뉴에 두고 "
   }
  ],
+ "seller_console/templates/dashboard.html": [
+  {
+   "ko": "e683a5611bf5",
+   "en": "29db804c2dd1",
+   "at": "{# 영어는 어순 · 단복수가 달라 조각을 이어 붙일 수 없다 — 서버가"
+  }
+ ],
  "seller_console/templates/markets.html": [
   {
    "ko": "b3eea5290cdf",

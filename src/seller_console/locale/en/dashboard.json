@@ -1,0 +1,198 @@
+{
+ "대시보드": "Dashboard",
+ "오늘 할 일": "Today",
+ "<span class=\"hb-hero-num\" data-role=\"hb-attention-n\">{n}</span><span class=\"hb-hero-unit\">건</span>": {
+  "one": "<span class=\"hb-hero-num\" data-role=\"hb-attention-n\">{n}</span><span class=\"hb-hero-unit\"> item</span>",
+  "other": "<span class=\"hb-hero-num\" data-role=\"hb-attention-n\">{n}</span><span class=\"hb-hero-unit\"> items</span>"
+ },
+ "<span class=\"hb-hero-num hb-hero-zero\">{n}</span><span class=\"hb-hero-unit\">건</span>": {
+  "one": "<span class=\"hb-hero-num hb-hero-zero\">{n}</span><span class=\"hb-hero-unit\"> item</span>",
+  "other": "<span class=\"hb-hero-num hb-hero-zero\">{n}</span><span class=\"hb-hero-unit\"> items</span>"
+ },
+ "오늘은 손댈 게 없어요": "Nothing needs your attention today",
+ "상품 수집": "Collect products",
+ "마켓 상태 마지막 조회 {when}": "Market status last checked {when}",
+ "마켓 상태 마지막 조회 기록 없음": "Market status last checked: no record",
+ "(제목 없음)": "(No title)",
+ "다시 수집": "Collect again",
+ "버리기": "Discard",
+ "보기##open this to-do": {
+  "en": "View",
+  "ctx": "link on a to-do row that opens the product"
+ },
+ "나머지 {n}줄 — 손댈 것만 보기": {
+  "one": "{n} more row — view only what needs attention",
+  "other": "{n} more rows — view only what needs attention"
+ },
+ "할 일 {n}줄 더 보기": {
+  "one": "Show {n} more row",
+  "other": "Show {n} more rows"
+ },
+ "없음##nothing to do": {
+  "en": "None",
+  "ctx": "screen-reader text when the to-do list is empty"
+ },
+ "상품 현황": "Product status",
+ "수집##products tile": {
+  "en": "Collected",
+  "ctx": "tile label: number of collected products"
+ },
+ "등록 완료": "Listed",
+ "미등록": "Not listed",
+ "손댈 것": "Needs attention",
+ "돌아가는 것": "In progress",
+ "최근 동작": "Recent activity",
+ "기록 없음##recent activity": {
+  "en": "No records",
+  "ctx": "empty recent-activity list"
+ },
+ "마켓별 현황": "Status by market",
+ "표시할 마켓이 없어요.": "No markets to show.",
+ "마켓 연결하기 →": "Connect a market →",
+ "연결##market card": {
+  "en": "Connected",
+  "ctx": "connection state on a market card"
+ },
+ "미연결": "Not connected",
+ "마지막 조회 {when}": "Last checked {when}",
+ "오늘 쓴 것": "Used today",
+ "이미지 번역": "Image translation",
+ "다듬기": "Photo polishing",
+ "접기##fold the to-do list": {
+  "en": "Show less",
+  "ctx": "button that folds the to-do list back"
+ },
+ "더 보기": "Show more",
+ "넣는 중…": "Queuing…",
+ "버리는 중…": "Discarding…",
+ "응답을 읽지 못했어요 (HTTP ": "Could not read the response (HTTP ",
+ "처리했어요": "Done",
+ "처리하지 못했어요": "Could not complete that",
+ "처리하지 못했어요 — 잠시 뒤 다시 눌러 주세요": "Could not complete that — try again in a moment",
+ "로그인이 필요합니다.": "Log in to continue.",
+ "항목을 찾을 수 없습니다.": "Item not found.",
+ "버린 상품이 아니에요.": "This product is not discarded.",
+ "이미 버린 상품이에요.": "This product is already discarded.",
+ "저장하지 못했습니다.": "Could not save.",
+ "목록으로 되살렸어요": "Restored to the list",
+ "버렸어요 — 「버린 상품 보기」에서 되살릴 수 있어요": "Discarded — restore it from “View discarded products”",
+ "원본 주소가 없어 다시 수집할 수 없어요.": "Cannot collect again because there is no source URL.",
+ "아마존 화면을 다시 읽고 있어요 — 30초쯤 뒤 새로 고침하면 사진·옵션이 바뀌어 있어요.": "Collecting again from Amazon — refresh in about 30 seconds to see the updated photos and options.",
+ "이미 다시 읽는 중이에요 — 잠시 뒤 새로 고침해 주세요.": "Already collecting again — refresh in a moment.",
+ "타오바오 상세를 다시 읽고 있어요 — 끝나면 이 자리에 결과가 떠요.": "Collecting again from Taobao — the result appears here when it finishes.",
+ "타오바오 자동 경로가 꺼져 있어요 — PC 확장으로 다시 가져와 주세요.": "Automatic Taobao collection is off — collect again with the PC extension.",
+ "타오바오 자동 경로가 꺼져 있어요": "Automatic Taobao collection is off",
+ "요청을 저장하지 못했어요 — 잠시 뒤 다시 눌러 주세요.": "Could not save the request — try again in a moment.",
+ "PC 확장이 켜지면 자동으로 다시 보강됩니다 (대기 {pos}번째)": "Collects again automatically when the PC extension is on (position {pos} in the queue)",
+ "PC 확장이 켜지면 자동으로 다시 보강됩니다": "Collects again automatically when the PC extension is on",
+ "새 탭에서 고가수집기 버튼을 누르면 이 항목이 갱신됩니다(15분 안).": "Press the Goga Collector button in the new tab to update this item (within 15 minutes).",
+ "확인 못 함": "Could not check",
+ "PC 수집기": "PC collector",
+ "운영 틱": "Scheduler tick",
+ "네이버": "Naver",
+ "아직 확인 안 함": "not checked yet",
+ "조회 낡음": "check is out of date",
+ "{who} 상세 보내기 실패": "Could not send the detail page to {who}",
+ "{who} 본문 보내기 실패": "Could not send the description to {who}",
+ "수집 실패": "Collection failed",
+ "{n}회 시도 후 멈춤": {
+  "one": "stopped after {n} try",
+  "other": "stopped after {n} tries"
+ },
+ "자동 재수집 {n}회를 다 썼어요 — 「원본에서 다시 수집」": {
+  "one": "the {n} automatic retry is used up — use “Collect again from source”",
+  "other": "all {n} automatic retries are used up — use “Collect again from source”"
+ },
+ "가격·갤러리를 못 읽었어요": "could not read the price or gallery",
+ "자동 재수집이 없어요 — 「원본에서 다시 수집」": "no automatic retry — use “Collect again from source”",
+ "수집기 안 돎 — PC에서 콘솔 탭 열기": "Collector is not running — open the console tab on your PC",
+ "PC에서 콘솔 탭 열기 — 재수집 대기 {n}건": {
+  "one": "Open the console tab on your PC — {n} item is waiting to be collected again",
+  "other": "Open the console tab on your PC — {n} items are waiting to be collected again"
+ },
+ "재수집 대기 {n}일째": {
+  "one": "waiting {n} day to be collected again",
+  "other": "waiting {n} days to be collected again"
+ },
+ "재수집 대기 {n}건": {
+  "one": "{n} item waiting to be collected again",
+  "other": "{n} items waiting to be collected again"
+ },
+ "보내는 중 {n}건": {
+  "one": "Sending {n} item",
+  "other": "Sending {n} items"
+ },
+ "다듬는 중 {n}건": {
+  "one": "Polishing {n} item",
+  "other": "Polishing {n} items"
+ },
+ "번역 대기 {n}장": {
+  "one": "{n} image waiting for translation",
+  "other": "{n} images waiting for translation"
+ },
+ "지우기 제안 사진 {n}장": {
+  "one": "{n} photo suggested for removal",
+  "other": "{n} photos suggested for removal"
+ },
+ "등록 보류 — {why}": "Listing on hold — {why}",
+ "서버가 받지 못했어요": "the server did not accept it",
+ "확인 필요 — {name}": "Needs review — {name}",
+ "쿠팡 — {who} 승인반려": "Coupang — {who} rejected",
+ "이미지 규격": "image spec",
+ "상표권(담당자 검토)": "trademark (manual review)",
+ "옵션 단위": "option unit",
+ "옵션값": "option value",
+ "애플 카테고리 사전승인 반려": "Apple category pre-approval rejected",
+ "임시저장(승인요청 누락)": "draft (approval request missing)",
+ "미분류": "unclassified",
+ "신호 기록 없음": "no signal on record",
+ "연결 {when}": "connected {when}",
+ "끊김 {n}시간": {
+  "one": "disconnected for {n} hour",
+  "other": "disconnected for {n} hours"
+ },
+ "끊김 {n}분": {
+  "one": "disconnected for {n} minute",
+  "other": "disconnected for {n} minutes"
+ },
+ "틱 멈춤 {n}분 — 마지막 틱 {when}(KST)": {
+  "one": "Tick stopped for {n} minute — last tick {when} (KST)",
+  "other": "Tick stopped for {n} minutes — last tick {when} (KST)"
+ },
+ "원인 미확인 → Render 메일·/health/deep 먼저": "cause unknown → check the Render email and /health/deep first",
+ "마지막 틱 {when}": "last tick {when}",
+ "{n}분 전": {
+  "one": "{n} minute ago",
+  "other": "{n} minutes ago"
+ },
+ "{n}시간 전": {
+  "one": "{n} hour ago",
+  "other": "{n} hours ago"
+ },
+ "{n}일 전": {
+  "one": "{n} day ago",
+  "other": "{n} days ago"
+ },
+ "방금##how long ago": {
+  "en": "just now",
+  "ctx": "age of a saved count"
+ },
+ "{n}일째": {
+  "one": "for {n} day",
+  "other": "for {n} days"
+ },
+ "{n}장##photos polished": {
+  "one": "{n} photo",
+  "other": "{n} photos",
+  "ctx": "count after Polishing done"
+ },
+ "다듬기 완료": "Polishing done",
+ "{who} 등록": "Listed on {who}",
+ "{who} 상태 조회 → {word}": "{who} status check → {word}",
+ "수집##recent action": {
+  "en": "Collected",
+  "ctx": "recent-activity line: a product was collected"
+ },
+ "네이버 본문 보냄": "Description sent to Naver",
+ "쿠팡 상세 보냄": "Detail page sent to Coupang"
+}

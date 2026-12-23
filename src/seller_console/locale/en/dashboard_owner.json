@@ -1,0 +1,30 @@
+{
+ "오늘 누를 것": "Today’s actions",
+ "스마트스토어 — {store}": "Naver Smart Store — {store}",
+ "세는 중": "Counting",
+ "처음 세는 중이에요 — 잠시 뒤 숫자가 나와요": "Counting for the first time — the numbers appear in a moment",
+ "<b>{n}</b>단계 중 {now}단계 바로 가능": {
+  "one": "<b>{n}</b> step, {now} ready now",
+  "other": "<b>{n}</b> steps, {now} ready now"
+ },
+ "<b>{n}</b>단계": {
+  "one": "<b>{n}</b> step",
+  "other": "<b>{n}</b> steps"
+ },
+ "첫 단계 {first}": "First step: {first}",
+ "{age} 기준": "as of {age}",
+ "다시 세는 중": "recounting",
+ "쿠팡 값 맞추기": "Coupang price matching",
+ "두 계정 · 묶음별": "Two accounts · by bundle",
+ "못 읽음": "Could not read",
+ "관리자만 볼 수 있어요.": "Admins only.",
+ "상품 확인 필요 — 재고 0": "Product check needed — stock 0",
+ "자리 비우기": "Free up slots",
+ "품절 처리": "Mark sold out",
+ "판매중 값 맞추기": "Match prices of live listings",
+ "해외 출고지 맞추기": "Match the overseas ship-from location",
+ "카테고리 고치기": "Fix categories",
+ "판매 재개": "Resume sales",
+ "값 올려 켜기": "Raise the price and turn on",
+ "다시 등록": "List again"
+}

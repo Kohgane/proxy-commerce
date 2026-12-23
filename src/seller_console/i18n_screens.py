@@ -60,7 +60,6 @@ _GUIDE = (
 #: 셀러 화면 — 아직 영어로 옮기지 않았다(단계 1b~10에서 화면마다 옮긴다).
 _PENDING = (
     "seller_console.marketing_campaigns",                  # /seller/marketing/campaigns (로그인해야 열린다)
-    "seller_console.index",                                # /seller/
     "seller_console.about_page",                           # /seller/about
     "seller_console.analytics_dashboard",                  # /seller/analytics
     "seller_console.billing_page",                         # /seller/billing
@@ -80,7 +79,6 @@ _PENDING = (
     "seller_console.cs_sla",                               # /seller/cs/sla
     "seller_console.cs_stats",                             # /seller/cs/stats
     "seller_console.pccc_page",                            # /seller/customs/pccc
-    "seller_console.dashboard",                            # /seller/dashboard
     "seller_console.discovery",                            # /seller/discovery
     "seller_console.discovery_keywords",                   # /seller/discovery/keywords
     "seller_console.extension_install",                    # /seller/extension
@@ -203,6 +201,20 @@ SCREENS["seller_console.settings_markets"] = _en(
 SCREENS["seller_console.settlement_report"] = _en(
     "1단계 b — 숫자 띠·주문별 순이익 표·빠진 이유·빈 달 안내까지 영어",
     ("settlement", "market_names"))
+
+
+#: /seller/dashboard · /seller/ — 첫 화면(두 주소가 같은 화면을 그린다). 줄(오늘 할 일 · 돌아가는 것 · 최근 동작 · 관리자의 「오늘 누를 것」)은
+#: 아래층이 한국어로 만든 값이라 `home_i18n`이 화면에 낼 때 옮긴다(만든 값 · 저장된 값은 한국어 그대로 — 수집 목록 · 폰 홈이 같은 값을 읽는다).
+#: 「다시 수집」「버리기」가 부르는 주소는 상품 번호가 끼어 경로 틀로 적는다. 같은 주소를 한국어 화면(수집 목록)이 부르면 한국어 그대로다.
+#: 섬 = 틀에 끼는 값이 한국어로 남는 자리(마켓이 준 등록 보류 사유 원문 · 확인이 필요한 상표 이름 · 스토어에 붙인 한국어 이름).
+#: `dashboard_owner`는 관리자에게만 보이는 카드의 문장이라 브라우저 사전에 싣지 않는다(`i18n.SERVER_ONLY_CATALOGS`).
+for _ep in ("seller_console.dashboard", "seller_console.index"):
+    SCREENS[_ep] = _en(
+        "2단계 — 첫 화면: 오늘 할 일 · 상품 현황 · 마켓별 현황 · 최근 동작 · 다시 수집/버리기 토스트까지 영어",
+        ("dashboard", "dashboard_owner", "market_names", "markets"),
+        apis=("/seller/admin/today-cards.json", "/seller/collect/<item_id>/recollect", "/seller/collect/<item_id>/discard"),
+        islands=2)
+del _ep
 
 
 def entry(endpoint: str | None) -> dict | None:

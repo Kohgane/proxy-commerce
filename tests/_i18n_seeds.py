@@ -284,3 +284,101 @@ def _settlement(app, monkeypatch):
 
 
 SEEDS["seller_console.settlement_report"] = _settlement
+
+
+# ── /seller/dashboard · /seller/ — 첫 화면 ───────────────────────────────────
+#: 마켓이 준 등록 보류 사유 원문(틀에 끼는 값 — 영어 화면에서도 한국어로 남아 `lang="ko"` 섬이 된다).
+DASHBOARD_HOLD_REASON = "판매자 귀책 사유로 보류되었습니다"
+
+
+def dashboard_rows(now=None):
+    """대시보드가 읽는 상품 줄(`collect_history_store.dashboard_rows` 모양) — 줄을 만드는 코드는 진짜 그대로 돈다.
+
+    손댈 것 일곱 갈래(반려 둘 · 보내기 실패 둘 · 수집 실패 둘 · 수집기 안 돎 · 지우기 제안 · 등록 보류 둘 · 확인 필요),
+    돌아가는 것(재수집 대기), 최근 동작(수집 · 등록 · 보냄/실패 · 다듬기 · 상태 조회)이 다 나오게 고른 것."""
+    from datetime import datetime, timedelta, timezone
+    now = now or datetime.now(timezone.utc)
+
+    def ago(**kw):
+        return (now - timedelta(**kw)).isoformat()
+
+    def up(market, state="approved", raw="", **more):
+        return dict({"market": market, "account": market.partition(":")[2], "product_id": "9" + str(abs(hash(market)) % 1000),
+                     "at": ago(hours=30), "review": {"state": state, "status_raw": raw, "checked_at": ago(minutes=50)}}, **more)
+    extras = [
+        {"uploaded": [up("coupang:gogane", "rejected")]},
+        {"uploaded": [up("smartstore:chezgoga", "rejected", "PROHIBITION")]},
+        {"uploaded": [up("coupang:woojoo")], "coupang_detail_sync": {"coupang:woojoo": {"ok": False, "at": ago(hours=2)}}},
+        {"uploaded": [up("smartstore:gocosmos", "approved", "SALE", detail_sync={"ok": False, "at": ago(hours=3)})]},
+        {"attn": {"fail": "수집 실패 · 3회 시도 후 멈춤 · 자동 재수집 3회를 다 썼어요 — 「원본에서 다시 수집」"}},
+        {"attn": {"fail": "수집 실패 · 가격·갤러리를 못 읽었어요 · 자동 재수집이 없어요 — 「원본에서 다시 수집」"}},
+        {"attn": {"refetch": True, "refetch_since": ago(days=9)}},
+        {"attn": {"erase": 2, "check": [f"{SENTINEL} 상표"]}},
+        {"risk_skip": {"reason": "서버가 받지 못했어요"}},
+        {"risk_skip": {"reason": DASHBOARD_HOLD_REASON}},
+        {"attn": {"refetch": True, "refetch_since": ago(days=2)}},
+        {"uploaded": [up("coupang:gogane"), up("smartstore:chezgoga", "pending", "UNADMISSION"), up("elevenst", ""),
+                      up("smartstore:gocosmos", "approved", "SALE", detail_sync={"ok": True, "at": ago(hours=4)})],
+         "coupang_detail_sync": {"coupang:gogane": {"ok": True, "at": ago(hours=5)}},
+         "_polish_ats": [ago(hours=6), ago(hours=6, minutes=1)]},
+    ]
+    return [{"id": f"dash-{i}", "title": f"{SENTINEL} {i}", "extra": ex, "attn_n": 0 if i >= 10 else 1,
+             "collected_at": ago(days=1, minutes=i), "last_action_at": ago(hours=i + 1)} for i, ex in enumerate(extras)]
+
+
+def _dashboard(path):
+    def seed(app, monkeypatch):
+        """오늘 할 일(종류마다) · 돌아가는 것 네 줄 + PC 수집기 + 틱 · 최근 동작 · 마켓 카드 넷 · 관리자의 「오늘 누를 것」이 그려진다.
+
+        줄을 만드는 코드(`attention` · `home_bundles` · `ext_heartbeat` · `tick_watch` · `today_card`)는 진짜 그대로 돌고,
+        그 아래 저장소 읽기만 심은 값으로 바꾼다(DB · 마켓 · 바깥 호출 없음)."""
+        from datetime import datetime, timedelta, timezone
+        from src.db import image_translate_queue_pg as q
+        from src.pipeline import ops_snapshot
+        from src.pipeline import reject_watch
+        from src.seller_console import home_bundles as HB
+        from src.seller_console import market_pick
+        from src.services import coupang_detail_refresh as cdr
+        from src.services import ext_heartbeat as hb
+        from src.services import naver_detail_refresh as ndr
+        from src.services import tick_watch as tw
+        from src.services import today_card as tc
+        now = datetime.now(timezone.utc)
+        rows = dashboard_rows(now)
+        monkeypatch.setattr(HB, "_rows", lambda _ids: [dict(r) for r in rows])
+        monkeypatch.setattr(market_pick, "session_is_shared", lambda *a, **k: True)
+        words = [k["ko"] if isinstance(k, dict) else str(k) for k in
+                 (reject_watch.REJECTION_KINDS.values() if isinstance(reject_watch.REJECTION_KINDS, dict) else reject_watch.REJECTION_KINDS)]
+        monkeypatch.setattr(HB, "_ledger_rejections", lambda limit=50, seller_ids=None: [
+            {"account": ("gogane", "woojoo")[i % 2], "title": f"{SENTINEL} L{i}", "product_id": str(7000 + i), "kind_word": w,
+             "checked_at": (now - timedelta(days=i * 3)).isoformat() if i else ""} for i, w in enumerate(words)])
+        monkeypatch.setattr(cdr, "queue_rows", lambda *a, **k: [{}])
+        monkeypatch.setattr(ndr, "queue_rows", lambda *a, **k: [{}, {}])
+        monkeypatch.setattr(q, "counts", lambda *a, **k: {"queued": 1, "running": 0})
+        monkeypatch.setattr(q, "day_count", lambda *a, **k: 4)
+        monkeypatch.setattr(ops_snapshot, "account_tiles", lambda: [
+            {"market": "coupang", "account": "gogane", "connected": True}, {"market": "coupang", "account": "woojoo", "connected": False},
+            {"market": "smartstore", "account": "chezgoga", "connected": True}])
+
+        class _Beat:                                                 # PC 수집기 신호: 3시간 전에 끊김(버전 있음)
+            def state_get(self, _key):
+                return {"at": (now - timedelta(hours=3, minutes=5)).isoformat(), "version": "1.5.160"}
+        monkeypatch.setattr(hb, "_st", lambda: _Beat())
+        real_tick = tw.status
+        monkeypatch.setattr(tw, "status", lambda *a, **k: real_tick(leases=[], runs={"web": {tw.TICK: {"last_at": (now - timedelta(minutes=95)).isoformat()}}}))
+        saved = {"chezgoga": {"at": (now - timedelta(minutes=7)).isoformat(), "todo_n": 3, "now_n": 2, "first": "품절 처리"},
+                 "gocosmos": {"at": (now - timedelta(hours=30)).isoformat(), "todo_n": 1, "now_n": 1, "first": "판매 재개"}}
+        monkeypatch.setattr(tc, "get", lambda store: dict(saved.get(store) or {}))
+        monkeypatch.setattr(tc, "refresh_async", lambda *a, **k: None)
+        monkeypatch.setattr(tc, "refreshing", lambda *a, **k: [])
+        call = {"headers": {"Referer": path}}
+        return {"sentinels": [SENTINEL], "path": path, "admin": True, "api_calls": [
+            dict(call, method="GET", path="/seller/admin/today-cards.json"),
+            dict(call, method="POST", path="/seller/collect/no-such-item/recollect", json={"mode": "queue"}),
+            dict(call, method="POST", path="/seller/collect/no-such-item/discard", json={}),
+        ]}
+    return seed
+
+
+SEEDS["seller_console.dashboard"] = _dashboard("/seller/dashboard")
+SEEDS["seller_console.index"] = _dashboard("/seller/")

@@ -1251,13 +1251,17 @@ def _render_dashboard_home_inner():
     _admin = _is_admin_user()
     with _pb("dash_bundles"):
         context["home"] = _bundles(_seller_identities(), ticks=_admin, shared=_shared_markets(), seller_id=_seller_id())
+    # 줄(할 일 · 돌아가는 것 · 최근 동작)은 아래층이 한국어로 만든다(일부는 저장된 값) — 영어로 등록된 화면의 영어 모드에서만
+    # 화면에 낼 때 옮긴다. 그 밖엔 받은 객체 그대로다(`home_i18n` — 한 글자도 안 바뀐다).
+    from . import home_i18n as _hi
+    context["home"] = _hi.display(context["home"])
     # 오너 12-03 추가: 대시보드 첫 화면에 스토어별 「오늘 누를 것 n단계」 카드(관리자만 · 누르면 그 화면).
     # 감독 12-09 아침 1: **요청 안에서 세지 않는다** — 스토어 둘에 판매 재개 화면 재료를 통째로 계산해 대시보드가 17~18초였다.
     #   마지막으로 센 값 + 「n분 전」만 보이고, 묵었거나 없으면 뒤에서 다시 센다(`today_card`). 화면은 조금 뒤 스스로 숫자를 바꾼다.
     context["owner_today"] = []
     if _admin:
         with _pb("dash_today"):
-            context["owner_today"] = _owner_today_cards()
+            context["owner_today"] = _hi.cards(_owner_today_cards())
     return render_template("dashboard.html", widgets=widgets, page="dashboard", **context)
 
 
@@ -1285,13 +1289,16 @@ def _owner_today_cards() -> list:
 @bp.get("/admin/today-cards.json")
 def owner_today_cards_json():
     """대시보드 카드가 스스로 숫자를 바꿀 때 읽는 값(관리자만 · 저장된 값만 — 여기서도 세지 않는다)."""
+    from .i18n import tr
     if not _check_auth():
-        return jsonify({"ok": False, "error": "로그인이 필요합니다."}), 401
+        return jsonify({"ok": False, "error": tr("로그인이 필요합니다.")}), 401
     if not _is_admin_user():
-        return jsonify({"ok": False, "error": "관리자만 볼 수 있어요."}), 403
+        return jsonify({"ok": False, "error": tr("관리자만 볼 수 있어요.")}), 403
     from src.services import today_card as _TC
     from src.seller_console import smartstore_routing as _R
-    return jsonify({"ok": True, "refreshing": _TC.refreshing(), "cards": _TC.cards(_TODAY_STORES, label_of=_R.store_label)})
+    from . import home_i18n as _hi
+    return jsonify({"ok": True, "refreshing": _TC.refreshing(),
+                    "cards": _hi.cards(_TC.cards(_TODAY_STORES, label_of=_R.store_label), paint=True)})
 
 
 @bp.get("/diagnostics")
@@ -7858,11 +7865,12 @@ def collect_ai_review_act(item_id: str):
 
 def _image_edit_item(item_id: str):
     """Y11 공용 — `(item, extra)` 또는 `(None, 오류 응답)`."""
+    from .i18n import tr
     if not _check_auth():
-        return None, (jsonify({"ok": False, "error": "로그인이 필요합니다."}), 401)
+        return None, (jsonify({"ok": False, "error": tr("로그인이 필요합니다.")}), 401)
     item = _get_owned_item(item_id)
     if item is None:
-        return None, (jsonify({"ok": False, "error": "항목을 찾을 수 없습니다."}), 404)
+        return None, (jsonify({"ok": False, "error": tr("항목을 찾을 수 없습니다.")}), 404)
     try:
         return item, json.loads(item.get("extra_json") or "{}") or {}
     except Exception:
@@ -8035,21 +8043,22 @@ def collect_item_discard(item_id: str):
     item, ex = _image_edit_item(item_id)
     if item is None:
         return ex
+    from .i18n import tr
     restore = bool((request.get_json(force=True, silent=True) or {}).get("restore"))
     if restore and not isinstance(ex.get("discarded"), dict):
-        return jsonify({"ok": False, "error": "버린 상품이 아니에요."}), 409
+        return jsonify({"ok": False, "error": tr("버린 상품이 아니에요.")}), 409
     if not restore and isinstance(ex.get("discarded"), dict):
-        return jsonify({"ok": False, "error": "이미 버린 상품이에요."}), 409
+        return jsonify({"ok": False, "error": tr("이미 버린 상품이에요.")}), 409
     if restore:
         ex.pop("discarded", None)
     else:
         ex["discarded"] = {"at": datetime.now(timezone.utc).isoformat(), "by": _seller_id()}
     from . import collect_history_store
     if not collect_history_store.update(item_id, seller_ids=_seller_identities(), extra_json=json.dumps(ex, ensure_ascii=False)):
-        return jsonify({"ok": False, "error": "저장하지 못했습니다."}), 500
+        return jsonify({"ok": False, "error": tr("저장하지 못했습니다.")}), 500
     logger.info("[수집 상품] %s item=%s", "되살림" if restore else "버림", item_id)
     return jsonify({"ok": True, "discarded": not restore,
-                    "message": "목록으로 되살렸어요" if restore else "버렸어요 — 「버린 상품 보기」에서 되살릴 수 있어요"})
+                    "message": tr("목록으로 되살렸어요") if restore else tr("버렸어요 — 「버린 상품 보기」에서 되살릴 수 있어요")})
 
 
 @bp.post("/collect/<item_id>/image-edit/<kind>/<int:idx>/translate")
@@ -18090,11 +18099,12 @@ def collect_item_recollect(item_id: str):
     이 항목에 「다시 수집 요청」 표시(15분)만 남기고 원본 주소를 돌려준다. 새 탭에서 고가수집기로 누르면
     수집 라우트가 그 표시를 보고 **재수집 규칙**(같은 출처 순위도 덮음 · 직접 수정한 필드는 유지)으로 병합한다.
     """
+    from .i18n import tr
     if not _check_auth():
-        return jsonify({"ok": False, "error": "로그인이 필요합니다."}), 401
+        return jsonify({"ok": False, "error": tr("로그인이 필요합니다.")}), 401
     item = _get_owned_item(item_id)
     if item is None:
-        return jsonify({"ok": False, "error": "항목을 찾을 수 없습니다."}), 404
+        return jsonify({"ok": False, "error": tr("항목을 찾을 수 없습니다.")}), 404
     import json as _json
     import datetime as _dt
     try:
@@ -18103,7 +18113,7 @@ def collect_item_recollect(item_id: str):
         ex = {}
     url = str(item.get("url") or ex.get("url") or "").strip()
     if not url.startswith("http"):
-        return jsonify({"ok": False, "error": "원본 주소가 없어 다시 수집할 수 없어요."}), 400
+        return jsonify({"ok": False, "error": tr("원본 주소가 없어 다시 수집할 수 없어요.")}), 400
     # 수집 라우트의 `recollected_at`과 **같은 형식**(UTC isoformat) — 문자열 비교로 선후를 가린다.
     ex["recollect_requested_at"] = _dt.datetime.now(_dt.timezone.utc).isoformat()
     _data = request.get_json(silent=True) or {}
@@ -18116,8 +18126,8 @@ def collect_item_recollect(item_id: str):
         _sids = _seller_identities()
         _started, _st = _bg.start(f"amazon-refetch:{item_id}", lambda: _ar.run(item_id, _sids))
         return jsonify({"ok": True, "item_id": item_id, "queued": False, "started": bool(_started), "server_refetch": True, "kind": "amazon",
-                        "message": ("아마존 화면을 다시 읽고 있어요 — 30초쯤 뒤 새로 고침하면 사진·옵션이 바뀌어 있어요." if _started
-                                    else "이미 다시 읽는 중이에요 — 잠시 뒤 새로 고침해 주세요.")})
+                        "message": (tr("아마존 화면을 다시 읽고 있어요 — 30초쯤 뒤 새로 고침하면 사진·옵션이 바뀌어 있어요.") if _started
+                                    else tr("이미 다시 읽는 중이에요 — 잠시 뒤 새로 고침해 주세요."))})
     if _queue and _server_refetch_kind(url) == "taobao":
         # 오너 11-27 02:07 ①: 타오바오도 자동 경로(온바운드·mtop)가 켜져 있으면 서버가 읽는다 — 줄에 세우고 바로 한 건,
         #   그 스레드가 죽어도 10분 틱(`taobao_auto.drain`)이 줄에서 이어 돈다. 마켓 전송 0.
@@ -18125,9 +18135,9 @@ def collect_item_recollect(item_id: str):
         _owner = str(item.get("seller_id") or _seller_id())
         _ok = _ta.kick(_owner, str(item_id))
         return jsonify({"ok": bool(_ok), "item_id": item_id, "queued": False, "server_refetch": bool(_ok), "kind": "taobao",
-                        "message": ("타오바오 상세를 다시 읽고 있어요 — 끝나면 이 자리에 결과가 떠요." if _ok
-                                    else "타오바오 자동 경로가 꺼져 있어요 — PC 확장으로 다시 가져와 주세요."),
-                        **({} if _ok else {"error": "타오바오 자동 경로가 꺼져 있어요"})})
+                        "message": (tr("타오바오 상세를 다시 읽고 있어요 — 끝나면 이 자리에 결과가 떠요.") if _ok
+                                    else tr("타오바오 자동 경로가 꺼져 있어요 — PC 확장으로 다시 가져와 주세요.")),
+                        **({} if _ok else {"error": tr("타오바오 자동 경로가 꺼져 있어요")})})
     if _queue:
         # Y3(오너 2026-10-04): 폰엔 확장이 없다 — 「새 탭에서 고가수집기를 눌러 주세요」는 할 수 없는 일이다.
         #   **재보강 큐**에 넣는다(R1 백그라운드 보강 = 확장 폴러 `/api/v1/collect/enrich/pending`이 집는 그 큐).
@@ -18139,15 +18149,16 @@ def collect_item_recollect(item_id: str):
     ok = collect_history_store.update(item_id, seller_id=item.get("seller_id") or _seller_id(),
                                       extra_json=_json.dumps(ex, ensure_ascii=False))
     if not ok:
-        return jsonify({"ok": False, "error": "요청을 저장하지 못했어요 — 잠시 뒤 다시 눌러 주세요."}), 502
+        return jsonify({"ok": False, "error": tr("요청을 저장하지 못했어요 — 잠시 뒤 다시 눌러 주세요.")}), 502
     if _queue:
         pos = _enrich_queue_position(item_id)
         return jsonify({"ok": True, "item_id": item_id, "queued": True, "position": pos,
                         "requested_at": ex["recollect_requested_at"],
-                        "message": "PC 확장이 켜지면 자동으로 다시 보강됩니다" + (f" (대기 {pos}번째)" if pos else "")})
+                        "message": (tr("PC 확장이 켜지면 자동으로 다시 보강됩니다 (대기 {pos}번째)", pos=pos) if pos
+                                    else tr("PC 확장이 켜지면 자동으로 다시 보강됩니다"))})
     return jsonify({"ok": True, "item_id": item_id, "open_url": url,
                     "requested_at": ex["recollect_requested_at"],
-                    "message": "새 탭에서 고가수집기 버튼을 누르면 이 항목이 갱신됩니다(15분 안)."})
+                    "message": tr("새 탭에서 고가수집기 버튼을 누르면 이 항목이 갱신됩니다(15분 안).")})
 
 
 #: enrich_axes(collect_status)가 읽는 extra 칸 — 목록을 그 칸만 끌 때(오너 긴급 11-14 전송량)

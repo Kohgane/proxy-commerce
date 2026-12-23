@@ -89,7 +89,7 @@ def test_json_calls_follow_the_calling_screen(app, monkeypatch):
         headers = {"Referer": referer} if referer else {}
         return _client(app, lang, admin=True).post(url, json=body, headers=headers).get_json()["error"]
     assert ask("en", "/seller/markets/connect") == en and ask("en", "http://localhost/seller/markets/connect/coupang") == en
-    assert ask("en", "") == ko and ask("en", "/seller/dashboard") == ko and ask("en", "https://evil.example/seller/markets/connect") == ko
+    assert ask("en", "") == ko and ask("en", "/seller/orders") == ko and ask("en", "https://evil.example/seller/markets/connect") == ko
     assert ask("ko", "/seller/markets/connect") == ko and ask("", "/seller/markets/connect") == ko
     monkeypatch.setitem(i18n_screens.SCREENS, ALL, dict(i18n_screens.SCREENS[ALL], status="ko"))
     assert ask("en", "/seller/markets/connect") == ko
@@ -113,7 +113,7 @@ def test_ko_lang_marks_only_korean_values_on_english_screens(app):
     with app.test_request_context("/seller/markets/connect", headers={"Cookie": "kgp_lang=en"}):
         assert str(i18n.ko_lang("서울시 강남구")) == ' lang="ko"'
         assert i18n.ko_lang("123 Teheran-ro") == "" and i18n.ko_lang("") == "" and i18n.ko_lang(None) == "" and i18n.ko_lang(5000) == ""
-    for cookie, path in (("ko", "/seller/markets/connect"), ("en", "/seller/dashboard")):   # 한국어 모드 · 미등록 화면 = 아무것도 안 붙인다
+    for cookie, path in (("ko", "/seller/markets/connect"), ("en", "/seller/orders")):   # 한국어 모드 · 미등록 화면 = 아무것도 안 붙인다
         with app.test_request_context(path, headers={"Cookie": f"kgp_lang={cookie}"}):
             assert i18n.ko_lang("서울시 강남구") == ""
 
@@ -197,7 +197,7 @@ def test_untranslated_server_text_is_marked_and_counted(app, monkeypatch):
         assert i18n.message_misses() == {
             ("seller_console.markets_connect", '쿠팡 거부 — stage=GET /x body={"message":"요청하신 업체를 찾을 수 없습니다"}'): 1,
             ("seller_console.markets_connect", "처음 보는 문장입니다"): 1}
-    for cookie, path in (("kgp_lang=ko", "/seller/markets/connect"), ("kgp_lang=en", "/seller/dashboard")):
+    for cookie, path in (("kgp_lang=ko", "/seller/markets/connect"), ("kgp_lang=en", "/seller/orders")):
         with app.test_request_context(path, headers={"Cookie": cookie}):
             assert i18n.trmsg("쿠팡 거부 — x") == "쿠팡 거부 — x" and i18n.trmsg("처음 보는 문장입니다") == "처음 보는 문장입니다"
     assert i18n.trmsg("쿠팡 거부 — x") == "쿠팡 거부 — x"                       # 요청 밖

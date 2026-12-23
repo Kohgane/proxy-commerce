@@ -164,7 +164,8 @@ SHELL_CATALOG = "_shell"
 #: 오너·운영자만 보는 껍데기 문장(관리자 도구 이름). 서버에서만 읽는다 — 로그인 없이 받는 브라우저 사전에는 싣지 않는다.
 OWNER_SHELL_CATALOG = "_shell_owner"
 #: 서버에서만 읽는 사전 — 오너 도구 이름, 그리고 서버가 그리는 칸 이름·도움말·오류 문장(브라우저 `kt`가 쓸 일이 없다).
-SERVER_ONLY_CATALOGS = frozenset({OWNER_SHELL_CATALOG, "markets_connect_server"})
+#: 첫 화면(`dashboard` · 관리자 카드 `dashboard_owner`)은 `kt`를 쓰지 않는다 — 스크립트의 문장도 서버가 `tx`로 그려 넣는다.
+SERVER_ONLY_CATALOGS = frozenset({OWNER_SHELL_CATALOG, "markets_connect_server", "dashboard", "dashboard_owner"})
 #: 사전이 아닌 파일 — 용어집(사람이 보는 표)과 손으로 가른 영어 블록의 잠금표(`tests/test_i18n_catalog_lint.py`).
 NOT_CATALOGS = frozenset({"glossary", "blocks.lock"})
 CTX_SEP = "##"
@@ -272,7 +273,7 @@ def screen_endpoint():
     """본문 언어를 정하는 화면의 엔드포인트 — 화면 요청이면 그 화면, 화면이 부른 JSON 호출이면 **부른 화면**.
 
     JSON 주소(토스트·오류 문장을 돌려주는 곳)는 제 등록이 없다. 그 주소가 부른 화면(`Referer`)의 등록부 `apis`에
-    적혀 있을 때만 그 화면을 따른다. 같은 주소를 한국어 화면이 부르면 한국어 그대로다 — 한국어 화면에 영어 토스트가 뜨지 않는다.
+    적혀 있을 때만 그 화면을 따른다(주소 그대로, 또는 번호가 끼는 주소의 경로 틀). 같은 주소를 한국어 화면이 부르면 한국어 그대로다 — 한국어 화면에 영어 토스트가 뜨지 않는다.
     다른 사이트에서 온 호출·`Referer`가 없는 호출도 한국어 그대로."""
     req = _req()
     if req is None:
@@ -291,7 +292,12 @@ def screen_endpoint():
     except Exception:
         return ep
     host = i18n_screens.SCREENS.get(host_ep)
-    return host_ep if host and (req.path or "") in (host.get("apis") or ()) else ep
+    if not host:
+        return ep
+    apis = host.get("apis") or ()
+    # 주소에 상품 번호가 끼는 호출(`/seller/collect/<item_id>/discard`)은 등록부에 **경로 틀**(Flask 규칙 글자 그대로)로 적는다.
+    rule = getattr(getattr(req, "url_rule", None), "rule", "") or ""
+    return host_ep if ((req.path or "") in apis or (rule and rule in apis)) else ep
 
 
 def screen_is_en() -> bool:
