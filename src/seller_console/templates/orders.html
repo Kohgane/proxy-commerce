@@ -197,7 +197,7 @@
         <thead class="table-light">
           <tr>
             <th class="text-center od-check-col">
-              <input type="checkbox" id="ordersSelectAll" title="전체 선택" aria-label="주문 전체 선택">
+              <label class="od-chk"><input type="checkbox" id="ordersSelectAll" title="전체 선택" aria-label="주문 전체 선택"></label>
             </th>
             <th>마켓 · 주문번호 / 주문일시</th>
             <th>상품</th>
@@ -211,7 +211,7 @@
           {% for o in orders %}
           <tr data-order-row="{{ o.marketplace }}::{{ o.order_id }}">
             <td class="text-center cardcell-check">
-              <input
+              <label class="od-chk"><input
                 type="checkbox"
                 {% if o.sync_hold %}disabled{% else %}class="order-row-chk"{% endif %}
                 value="{{ o.order_id }}"
@@ -221,7 +221,7 @@
                 data-store="{{ o.store_name }}"
                 {% if o.tracking_hold %}data-tracking-blocked="1"{% endif %}
                 aria-label="{{ o.order_id }} 주문 선택"
-              >
+              ></label>
             </td>
             <td class="cardcell-title">
               <span class="pc-badge pc-badge-muted">{{ _mp_label.get(o.marketplace, '기타 마켓') }}</span>

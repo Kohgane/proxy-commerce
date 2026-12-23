@@ -24,6 +24,7 @@
         {% for tab in tabs %}<a class="btn btn-ghost btn-sm {{ 'active' if filters.state==tab.code }}" href="{{ tab.url }}">{{ tab.name }} {{ tab.n }}</a>{% endfor %}
       </nav>
       {% if items %}
+      <div class="table-responsive">
       <table class="table table-cards pc-swiss-table">
         <thead><tr><th>등록 시각</th><th>스토어</th><th>상품명</th><th>상품번호</th><th>현재 상태</th></tr></thead>
         <tbody>{% for item in items %}
@@ -33,11 +34,12 @@
             <td class="cardcell-title">{{ item.title }}</td>
             <td data-label="상품번호">{{ item.product_no or '—' }}</td>
             <td data-label="현재 상태"><span class="pc-badge pc-badge-{{ item.tone }}">{{ item.word }}</span>
-              {% if item.reason %}<div class="small">{{ item.reason }}</div>{% endif %}
+              {% if item.reason %}<div class="small lh-reason">{{ item.reason }}</div>{% endif %}
             </td>
           </tr>
         {% endfor %}</tbody>
       </table>
+      </div>
       {% else %}<p>조건에 맞는 등록 기록이 없어요.</p>{% endif %}
       {% endif %}
     </div>

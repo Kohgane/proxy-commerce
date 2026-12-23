@@ -1830,6 +1830,14 @@ main:has(> .rp-shell) > .rp-shell { flex: 1 1 auto; height: auto; min-height: 0;
 /* 표 안 행 액션까지 44px를 강제하면 행이 두 배로 높아진다 — 목록은 밀도가 기능이다.
    그래서 44px는 **카드 밖 조작 요소**에만 건다(6-d가 전 폭에 건 것과 다른 판단, 근거는 밀도). */
 .od-page .op-card-head .btn { min-height: 44px; }
+/* 행 선택 체크(13px) — 보이는 크기는 작게 두고 **라벨이 44px 누름 자리**가 된다. 음수 여백이라 행 높이는 그대로(밀도 유지).
+   판별 실행(#cdRun)은 카드 밖 조작이라 44px. */
+.od-page .od-chk { display: inline-flex; align-items: center; justify-content: center; width: var(--touch-min); height: var(--touch-min);
+  margin: calc((1lh - var(--touch-min)) / 2) calc((1.125rem - var(--touch-min)) / 2); vertical-align: middle; cursor: pointer; }
+.od-page .od-chk > input { width: 1.125rem; height: 1.125rem; margin: 0; accent-color: var(--teal); cursor: pointer; }
+.od-page .od-chk > input:disabled { cursor: not-allowed; }
+.od-page .od-chk:has(> input:focus-visible) { outline: 2px solid var(--teal); outline-offset: -8px; border-radius: var(--radius-sm); }
+.btn#cdRun { min-height: var(--touch-min); }
 
 /* 요약 수치 — 비율 고정 없음(6-c 실측 교훈). 원색은 신호 하나(반품/교환)에만. */
 .od-stats { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--space-4); }
@@ -2083,6 +2091,8 @@ main:has(> .rp-shell) > .rp-shell { flex: 1 1 auto; height: auto; min-height: 0;
 .ct-mk { max-width: 11rem; }
 /* 폰 카드에선 한 줄로 묶지 않는다 — 카드 폭이 곧 상한이라, 긴 이름은 전처럼 두 줄로 접힌다. */
 @media (max-width: 767.98px) { .ct-mk { max-width: none; white-space: normal; word-break: keep-all; } }
+/* 등록 이력 — 반려 사유가 좁은 칸에서 글자 단위로 서며 행을 200px로 키웠다. 표일 때만 칸 하한을 준다(넘치면 래퍼가 가로로 민다). */
+@media (min-width: 768px) { .ct-page .lh-reason { min-width: 16rem; word-break: keep-all; } }
 /* 같은 표의 가격 칸도 같은 병이었다 — 칸 안에 줄(div)이 있으면 표 문법이 줄바꿈을 풀어 주는데,
    그 틈에 열이 한 글자 폭까지 눌려 '확/인/전'으로 섰다. 가격 한 줄은 한 줄이다(표일 때만). */
 @media (min-width: 768px) {
@@ -2830,6 +2840,9 @@ a.hb-tile:hover { border-color: var(--teal); }
 .hb-grid .hb-todo-go { min-height: 44px; padding: 0; border: 0; border-radius: 0; background: transparent; color: var(--text-strong); font-size: var(--body);
   text-decoration: underline; text-underline-offset: 6px; text-decoration-color: var(--border); transition: text-decoration-color var(--dur) var(--ease); }
 .hb-grid .hb-todo-go:hover { text-decoration-color: var(--text-strong); }
+/* 「보기」는 글자 폭 30px — 보이는 모양은 두고 누름 자리만 44px로 넓힌다(배치 이동 0). */
+.hb-grid .hb-todo-go { position: relative; }
+.hb-grid .hb-todo-go::after { content: ""; position: absolute; inset-block: 0; left: 50%; width: max(100%, var(--touch-min)); transform: translateX(-50%); }
 .hb-grid .hb-todo-more { margin-top: var(--space-3); border: 0; border-radius: 0; background: transparent; color: var(--text-muted); font-size: var(--small); letter-spacing: .04em; padding: var(--space-2) 0; text-align: left; }
 .hb-grid .hb-todo-more:hover { color: var(--text-strong); }
 .hb-grid .hb-more a { color: var(--text-muted); font-size: var(--small); }
@@ -3085,10 +3098,36 @@ a.hb-tile:hover { border-color: var(--teal); }
 .ship-set input[type=checkbox], .ship-set input[type=radio] { width: 20px; height: 20px; vertical-align: middle; }
 .ship-set label.d-block, .ship-set label.me-3 { min-height: var(--touch-min); display: flex !important; align-items: center; gap: 8px; }
 
+/* 폭 점검(12-24): 체크·라디오 한 줄 = 44px 터치 줄. 부트스트랩 `.form-check`는 높이 하한이 없어 21~24px였다(다섯 폭 실측).
+   줄 전체가 라벨 영역이다 — 라벨의 `::before`가 줄을 덮고, 입력은 그 위에 선다. 간격은 템플릿의 `gap-2`가 준다. */
+.check-row { position: relative; display: flex; align-items: center; min-height: var(--touch-min); }
+.check-row.form-check-inline { display: inline-flex; }
+.check-row.form-check-inline > .form-check-label { white-space: nowrap; }
+.check-row > .form-check-input { position: relative; z-index: 1; flex: none; margin-top: 0; }
+.check-row > .form-check-label::before { content: ""; position: absolute; inset: 0; }
+.touch-range { height: var(--touch-min); }
+/* 소싱처 안내 표 — 머리글·소싱처 이름은 한 줄, 본문은 어절 단위로 꺾는다(한 글자씩 세로로 서던 자리). 좁으면 래퍼가 가로로 민다. */
+.gs-table > tbody > tr > td { word-break: keep-all; }
+.gs-table > tbody > tr > td:first-child { white-space: nowrap; }
+.gs-table > tbody > tr > td:nth-child(2) { min-width: 9rem; }
+.gs-table > tbody > tr > td:last-child { min-width: 18rem; }
+/* 가격·재고 모니터 — 상품명은 두 줄까지(말줄임 한 줄 22px → 44px 줄), 어절 단위. */
+.mon-prod { min-width: 15rem; max-width: 22rem; }
+.mon-title { flex: 1 1 auto; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; -webkit-box-pack: center; overflow: hidden;
+  min-width: 0; min-height: var(--touch-min); word-break: keep-all; overflow-wrap: anywhere; }
+/* 북마클릿 설치 — 아이콘 미리보기 띠는 카드 폭을 넘지 않고 꺾인다(`width:max-content`가 471px로 카드 밖에 잘렸다). */
+.bm-iconhint { display: flex; align-items: center; gap: var(--space-2); width: fit-content; max-width: 100%; padding: var(--space-2);
+  border: 1px solid var(--hairline-color); border-radius: var(--radius); background: color-mix(in srgb, var(--teal) 8%, transparent); word-break: keep-all; }
+.bm-iconhint-img { flex: none; border-radius: var(--radius-sm); background: var(--surface); }
+.kgp-copy-code.kgp-copy-code-sm { min-height: var(--touch-min); padding: 0 var(--space-2); font-size: .95rem; vertical-align: middle; }
+.bm-sum { display: flex; align-items: center; gap: var(--space-2); min-height: var(--touch-min); cursor: pointer; }
+
 .iphone-guide { max-width: 560px; padding: 0 var(--space-2); }
 .ig-tabs { display: flex; gap: 8px; margin: 8px 0 16px; }
 .ig-tab { flex: 1; text-align: center; padding: 12px 8px; border-radius: 999px; border: 1px solid var(--border);
           color: var(--ink); text-decoration: none; font-weight: 600; min-height: var(--touch-min); }
+.ig-tab { display: flex; align-items: center; justify-content: center; word-break: keep-all; }   /* 「사진·옵/션」처럼 낱말 안에서 꺾이지 않게 */
+@media (max-width: 359.98px) { .ig-tab { padding-inline: var(--space-1); } }
 .ig-tab.is-on { background: var(--ink); color: var(--on-accent); border-color: var(--ink); }
 .ig-title { font-family: var(--font-display); font-weight: 700; font-size: 1.45rem; line-height: 1.35; margin: 4px 0 20px; }
 .ig-sub { font-size: 1.1rem; font-weight: 700; margin: 0 0 8px; }
@@ -3346,12 +3385,19 @@ a.hb-tile:hover { border-color: var(--teal); }
 }
 .ch-page .ch-reason:hover { text-decoration: underline; }
 .ch-page .ch-extra { flex: none; font-weight: 650; }
+/* 누름 자리 44px(폭 점검 12-24) — 글자 줄·뱃지 모양은 두고 누름 자리만 키운다. 행 높이는 그대로다
+   (제목 = 인라인 안쪽 여백 · 사유 = 안쪽 여백을 음수 바깥 여백으로 상쇄 · 뱃지 = `::after`). */
+.ch-page .ch-title-1 { padding-block: calc((var(--touch-min) - 1em) / 2); }
+.ch-page .ch-reason { padding-block: calc((var(--touch-min) - 1lh) / 2); margin-block: calc(var(--space-1) + (1lh - var(--touch-min)) / 2) calc((1lh - var(--touch-min)) / 2); }
+.ch-page button.mk-chip, .ch-page a.mk-chip { position: relative; }
+.ch-page button.mk-chip::after, .ch-page a.mk-chip::after { content: ""; position: absolute; inset-inline: -2px; top: 50%; height: var(--touch-min); transform: translateY(-50%); }
 @media (max-width: 74.99em) {
   .ch-page .ch-search { flex-basis: 100%; }
   .ch-page .mk-attn-toggle { flex: 1; padding-inline: var(--space-1); }
   .ch-page .ch-topbar { margin: 0; }
   .ch-page .ch-reason i { display: none; }
   .ch-page .ch-reason { font-size: var(--caption); min-height: 1.5rem; }
+  .ch-page .ch-reason { min-height: var(--touch-min); padding-block: calc((var(--touch-min) - 1.5rem) / 2); margin-block: calc(var(--space-1) + (1.5rem - var(--touch-min)) / 2) calc((1.5rem - var(--touch-min)) / 2); }
   .ch-page .ch-list > table.ch-table.pc-swiss-table, .ch-page .ch-table tbody {
     display: block;
     width: 100%;
@@ -3388,6 +3434,17 @@ a.hb-tile:hover { border-color: var(--teal); }
     -webkit-line-clamp: 2;
     overflow-wrap: anywhere;
   }
+}
+@media (max-width: 74.99em) {
+  /* 폰·태블릿 격자: 제목 칸이 overflow hidden이라 제목의 누름 여백이 잘린다 — 칸을 위아래로 넓히고 음수 여백으로 상쇄(행 높이 그대로). */
+  .console-content .ch-page .ch-table tr.ch-row > td.ch-c-title { padding-block: var(--space-3); margin-block: calc(-1 * var(--space-3)); }
+}
+@media (max-width: 767.98px) {
+  /* 폰: 제목은 두 줄 상자다 — 아래 안쪽 여백엔 셋째 줄이 비치므로 위는 안쪽 여백, 아래는 투명 테두리로 누름 자리를 만든다(음수 여백으로 상쇄).
+     어절 단위로 꺾는다(「화/이트」). 뱃지는 폭 44px + 제 줄 위아래 9px. */
+  .console-content .ch-page .ch-c-title .ch-title-1 { padding-block: var(--space-3) 0; border-bottom: var(--space-3) solid transparent; margin-block: calc(-1 * var(--space-3)); word-break: keep-all; overflow-wrap: anywhere; }
+  .ch-page .ch-row .mk-badges { padding-block: 9px; }
+  .ch-page .ch-row button.mk-chip, .ch-page .ch-row a.mk-chip { min-width: var(--touch-min); }
 }
 @media (max-width: 27em), (min-width: 48em) and (max-width: 55em) {
   .console-content .ch-page .ch-table tr.ch-row {

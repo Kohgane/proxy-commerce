@@ -24,6 +24,7 @@
 {% else %}
   <div class="op-card">
     <div class="op-card-head">전체 {{ total }}건</div>
+    <div class="table-responsive">
     <table class="table table-cards pc-swiss-table">
       <thead><tr>
         <th>마켓 · 주문번호</th><th>주문 시각</th><th>상품</th><th>상태</th>
@@ -50,6 +51,7 @@
       {% endfor %}
       </tbody>
     </table>
+    </div>
     {% if total > page_size %}
       <nav class="op-card-foot op-actions" aria-label="주문 목록 페이지">
         {% if offset %}<a class="btn btn-ghost" href="?offset={{ offset - page_size }}">이전</a>{% endif %}
