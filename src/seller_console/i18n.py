@@ -348,6 +348,97 @@ def _markup(text: str, vars: dict):
     return Markup(_fill(text, vars, escape) if vars else text)
 
 
+#: 아래층(마켓 호출·저장소·올리기)이 **한국어로 만들어 올려 보내는** 문장의 틀 — 화면에 낼 때(`trmsg`) 옮긴다.
+#: 만든 자리는 한국어 그대로 둔다(로그·기록·다른 화면이 같은 값을 읽고, 요청 밖에서도 돈다). 틀의 열쇠는 사전의 열쇠와 같다 —
+#: `{이름}` 자리는 무엇이든 받고, 받은 조각도 다시 이 표를 거친다(「쿠팡 인증 실패 — … (서명 키 = …)」처럼 틀 안에 틀이 있다).
+#: 위에서부터 맞춰 보므로 **좁은 틀이 먼저**다. 영어 문장은 `locale/en/markets_connect_server.json`.
+MESSAGE_FRAMES = (
+    "쿠팡 인증 실패 — {detail} (서명 키 = 무접두 COUPANG_ACCESS_KEY · COUPANG_SECRET_KEY)",
+    "쿠팡 인증 실패 — {detail} (서명 키 = {a_env} …{a_tail} ({a_len}자) · {s_env} {s_len}자 — 같은 쌍인지 Wing 「API 키」와 대조)",
+    "쿠팡 인증 실패 — {detail}",
+    "쿠팡 서버 오류 — {detail}",
+    "쿠팡 거부 — {detail}",
+    "쿠팡 릴레이 실패 — {detail}",
+    "쿠팡 요청 실패(최대 {tries}회) — {detail}",
+    "쿠팡 키 사용 안 함 — {why}",
+    "저장한 값이 다시 읽히지 않습니다({count}칸: {names}) — {why}",
+    "저장한 값이 다시 읽히지 않습니다({count}칸: {names})",
+    "저장 뒤 확인에 실패했습니다: {cls}",
+    "저장소 상태를 확인하지 못했습니다: {cls}",
+    "Cloudinary 자격 미설정: {names}",
+    "cloudinary 라이브러리 없음: {cls}",
+)
+#: 옮기지 못한 한국어가 남은 문장 앞에 붙이는 표 — 영어 화면에서 「이 줄은 한국어 원문」임을 숨기지 않는다.
+#: 브라우저(`partials/_i18n_kt.html`)가 이 표를 보고 작은 KO 표와 `lang="ko"`로 감싼다.
+KO_MARK = "KO · "
+#: 세척기(`src/utils/redact.scrub_infra`)가 주소·값을 가리고 남기는 표 — 문장 어디에든 낀다. 사전(`_shell.json`)에서 옮긴다.
+SCRUB_MARKS = ("[주소]", "[아이피]", "[호스트]", "[포트]", "[값]")
+_frame_res: dict = {}
+_message_misses: dict = {}
+_MISS_KEEP = 200
+
+
+def _frame_re(frame: str):
+    hit = _frame_res.get(frame)
+    if hit is None:
+        parts, last = [], 0
+        for m in _SLOT.finditer(frame):
+            parts.append(_re.escape(frame[last:m.start()]))
+            parts.append(f"(?P<{m.group(1)}>.+?)")
+            last = m.end()
+        parts.append(_re.escape(frame[last:]))
+        hit = _frame_res[frame] = _re.compile("".join(parts), _re.S)
+    return hit
+
+
+def _msg_en(text: str, names, depth: int = 0) -> str:
+    """한 문장을 통째로 → 틀로 → 못 찾으면 받은 그대로."""
+    hit = lookup(text, names)
+    if hit:
+        return hit
+    if depth >= 3 or not _HANGUL.search(text):
+        return text
+    for frame in MESSAGE_FRAMES:
+        m = _frame_re(frame).fullmatch(text)
+        if not m:
+            continue
+        en = lookup(frame, names)
+        if not en:
+            continue
+        return _fill(en, {k: _msg_en(v, names, depth + 1) for k, v in m.groupdict().items()})
+    return text
+
+
+def message_misses() -> dict:
+    """영어 화면에 한국어로 나간 아래층 문장 — `{(화면, 문장 앞 80자): 횟수}`. 다음에 사전·틀에 더할 것을 여기서 본다."""
+    return dict(_message_misses)
+
+
+def trmsg(text):
+    """아래층이 올려 보낸 문장을 **화면에 낼 때** 옮긴다 — 등록된 화면의 영어 모드에서만. 그 밖엔 받은 값 그대로.
+
+    사전에 통째로 있으면 그 말, 없으면 틀(`MESSAGE_FRAMES`)로 푼다. 그래도 한글이 남으면(마켓이 준 한국어 원문 · 아직 틀이
+    없는 문장) 지어내지 않는다 — 한국어 그대로 두고 앞에 `KO_MARK`를 붙이고, 놓친 문장으로 센다."""
+    if not text or not isinstance(text, str) or not screen_is_en():
+        return text
+    names = _screen_catalogs()
+    out = _msg_en(text, names)
+    for mark in SCRUB_MARKS:
+        if mark in out:
+            out = out.replace(mark, lookup(mark, names, "scrubbed value") or mark)
+    if not _HANGUL.search(out):
+        return out
+    key = (str(screen_endpoint() or ""), text[:80])
+    if key in _message_misses or len(_message_misses) < _MISS_KEEP:
+        _message_misses[key] = _message_misses.get(key, 0) + 1
+    try:
+        import logging
+        logging.getLogger(__name__).info("[i18n] 영어 화면에 한국어로 나간 문장(%s): %s", key[0], text[:200])
+    except Exception:
+        pass
+    return out if out.startswith(KO_MARK) else KO_MARK + out
+
+
 _LABEL_GAP = _re.compile(r"( — | · | )")
 _LABEL_WON = _re.compile(r"-?\d[\d,]*원")
 

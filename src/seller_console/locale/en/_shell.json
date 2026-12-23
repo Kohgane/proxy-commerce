@@ -4,7 +4,7 @@
  "주문에서 찾기": "Search orders",
  "셀러 콘솔": "Seller console",
  "고급 기능 켜기": "Turn on advanced features",
- "고가수집기 새 버전 받기": "Get the new Goga Collector",
+ "고가수집기 새 버전 받기": "Get the new Goga Collector version",
  "받은 zip <strong>압축 풀기</strong>": "<strong>Unzip</strong> the file you downloaded",
  "기존 확장 폴더에 <strong>덮어쓰기</strong>": "<strong>Replace</strong> the files in your extension folder",
  "<code>chrome://extensions</code>에서 <strong>새로고침</strong>": "<strong>Reload</strong> it at <code>chrome://extensions</code>",
@@ -13,7 +13,7 @@
  "복사했어요": "Copied",
  "복사하지 못했어요 — chrome://extensions": "Copy failed — chrome://extensions",
  "고가브릿지란?": "What is gogabridj?",
- "시작 가이드": "First setup",
+ "시작 가이드": "Getting started",
  "요금 안내": "Pricing",
  "로그인": "Log in",
  "무료 시작": "Start free",
@@ -46,7 +46,7 @@
  "판매 방식": "Selling mode",
  "사용자": "User",
  "내 프로필": "My profile",
- "마이페이지": "My page",
+ "마이페이지": "My account",
  "알림 설정": "Notification settings",
  "패스키": "Passkeys",
  "개인정보처리방침": "Privacy Policy",
@@ -114,17 +114,37 @@
  "다시 시도": "Try again",
  "도움말": "Help",
  "처리 중…": "Working…",
- "판매 수수료율을 확인할 수 없어요. 마켓 설정에서 수수료를 확인해 주세요.": "We can’t read the sales commission rate. Check the commission in your market settings.",
+ "판매 수수료율을 확인할 수 없어요. 마켓 설정에서 수수료를 확인해 주세요.": "Could not read the sales fee rate. Check the fee in your market settings.",
  "마켓 연결을 확인해 주세요.": "Check your market connection.",
  "인터넷 연결이 끊겼거나 서버가 답하지 않았어요": "You’re offline, or the server did not answer",
- "로그인 또는 권한이 필요해요 — 다시 로그인하거나 ‘마켓 연동’에서 키를 확인해 주세요": "You need to log in or get access. Log in again, or check your keys in Connect markets",
- "가격을 못 읽었어요 — 다시 수집하거나 가격을 직접 입력해 주세요": "We couldn’t read the price. Collect it again or enter the price yourself",
+ "로그인 또는 권한이 필요해요 — 다시 로그인하거나 ‘마켓 연동’에서 키를 확인해 주세요": "You need to log in or get access. Log in again, or check your keys in “Connect markets”",
+ "가격을 못 읽었어요 — 다시 수집하거나 가격을 직접 입력해 주세요": "Could not read the price. Collect it again or enter the price yourself",
  "이미지 처리에 실패했어요 — 잠시 후 다시 시도해 주세요": "Image processing failed. Try again in a moment",
  "문제가 생겼어요 — ": "Something went wrong — ",
  "사유 원문 없음(서버가 상태·본문을 주지 않았어요)": "no details (the server sent no status or message)",
  "등록 결과를 아직 받지 못했어요 — 판매자센터에서 먼저 확인해 주세요(다시 누르면 중복될 수 있어요)": {
-  "en": "We don’t have the listing result yet. Check the seller center first. Sending again can create a duplicate.",
+  "en": "The listing result has not arrived yet. Check the seller center first. Sending again can create a duplicate.",
   "ctx": "shown when a market listing job times out",
   "critical": true
+ },
+ "[주소]##scrubbed value": {
+  "en": "[address]",
+  "ctx": "placeholder the server leaves where it removed an address or a secret from an error message"
+ },
+ "[아이피]##scrubbed value": {
+  "en": "[IP]",
+  "ctx": "placeholder the server leaves where it removed an address or a secret from an error message"
+ },
+ "[호스트]##scrubbed value": {
+  "en": "[host]",
+  "ctx": "placeholder the server leaves where it removed an address or a secret from an error message"
+ },
+ "[포트]##scrubbed value": {
+  "en": "[port]",
+  "ctx": "placeholder the server leaves where it removed an address or a secret from an error message"
+ },
+ "[값]##scrubbed value": {
+  "en": "[value]",
+  "ctx": "placeholder the server leaves where it removed an address or a secret from an error message"
  }
 }

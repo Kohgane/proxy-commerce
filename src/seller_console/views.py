@@ -11496,7 +11496,7 @@ def guide_sources():
 @bp.post("/markets/connect/<market>")
 def markets_connect_save(market):
     """셀러 마켓 자격증명 저장 (JSON)."""
-    from .i18n import tr
+    from .i18n import tr, trmsg
     if not _check_auth():
         return jsonify({"ok": False, "error": tr("로그인이 필요합니다.")}), 401
     from . import market_credentials as mc
@@ -11518,16 +11518,19 @@ def markets_connect_save(market):
         #   아무것도 안 쓰고 200 「저장했어요」였다 — 셀러는 저장된 줄 알았다.
         logger.warning("마켓 자격증명 저장 거부 (%s): %s", market, exc)
         return jsonify({"ok": False, "user_message": True,
-                        "error": _scrub_infra(str(exc))}), 400
+                        "error": trmsg(_scrub_infra(str(exc)))}), 400
     except Exception as exc:
         # F30-3: 예전엔 「저장 중 오류가 발생했습니다」 한 줄이었고, 화면은 그마저
         #   「인터넷 연결이 불안정했어요」로 덮었다 — **우리 저장소가 죽은 것**과
         #   **인터넷이 끊긴 것**을 셀러가 가릴 수 없었다. 사유 종류를 그대로 싣는다
         #   (접속 문자열·자격 값은 절대 나가지 않는다 — 예외 **타입과 메시지**만).
         logger.warning("마켓 자격증명 저장 오류 (%s): %s", market, exc)
+        # 사유 문장은 저장소(`market_credentials`)가 한국어로 만든다 — 화면에 낼 때 옮긴다(예외 이름은 그대로 둔다).
+        head = f"{type(exc).__name__}: "
+        why = _scrub_infra(f"{head}{exc}")
+        why = head + trmsg(why[len(head):]) if why.startswith(head) else trmsg(why)
         return jsonify({"ok": False, "user_message": True,
-                        "error": tr("저장소에 쓰지 못했어요 — ")
-                                 + _scrub_infra(f"{type(exc).__name__}: {exc}")}), 500
+                        "error": tr("저장소에 쓰지 못했어요 — ") + why}), 500
 
 
 @bp.post("/markets/connect/<market>/test")
@@ -18273,6 +18276,22 @@ def coupang_invoice_upload_route():
     return jsonify({"ok": True, "secure_url": out["secure_url"], "kind": out.get("kind", "")})
 
 
+def _coupang_lookup_display(out: dict) -> dict:
+    """불러오기 결과의 사유 문장을 **화면에 낼 때** 옮긴다 — 영어로 등록된 화면이 불렀을 때만. 그 밖엔 받은 값 그대로.
+
+    쿠팡이 거부하면 업로더가 「쿠팡 인증 실패 — …」처럼 **우리 말로 감싼** 문장을 올려 보낸다(쿠팡 본문은 그 안에 원문 그대로).
+    감싼 말은 옮기고, 본문은 건드리지 않는다. 옮기지 못한 한국어가 남으면 `trmsg`가 KO 표를 붙인다."""
+    from .i18n import trmsg
+    if isinstance(out, dict):
+        if out.get("reason"):
+            out["reason"] = trmsg(out["reason"])
+        for key in ("return_centers", "outbound_places"):
+            block = out.get(key)
+            if isinstance(block, dict) and block.get("error"):
+                block["error"] = trmsg(block["error"])
+    return out
+
+
 @bp.post("/markets/connect/coupang/<account>/lookup")
 def coupang_account_lookup_route(account):
     """X0: 그 계정의 키로 출고지·반품지를 불러온다(우주대행 = COUPANG_WOOJOO_* · relay2 경유). 저장은 안 한다."""
@@ -18291,6 +18310,7 @@ def coupang_account_lookup_route(account):
     except Exception as exc:
         logger.warning("[쿠팡 불러오기] %s 실패: %s", acct, exc)
         return jsonify({"ok": False, "error": tr("불러오지 못했습니다 — {why}", why=type(exc).__name__), "user_message": True}), 502
+    out = _coupang_lookup_display(out)
     if not out.get("ok"):
         reason = (out.get("reason") or (out.get("return_centers") or {}).get("error")
                   or (out.get("outbound_places") or {}).get("error") or tr("불러오지 못했습니다."))
@@ -18301,7 +18321,7 @@ def coupang_account_lookup_route(account):
 @bp.post("/markets/connect/coupang/<account>/profile")
 def coupang_account_profile_route(account):
     """X0: 고른 출고지·반품지를 **그 계정** 배송 프로필로 저장(DB, 되읽어 확인). 등록은 DB 우선 → 없으면 env."""
-    from .i18n import tr
+    from .i18n import tr, trmsg
     if not _check_auth():
         return jsonify({"ok": False, "error": tr("로그인이 필요합니다.")}), 401
     from . import market_credentials as mc
@@ -18315,7 +18335,7 @@ def coupang_account_profile_route(account):
         return jsonify({"ok": False, "error": str(exc), "user_message": True}), 400
     except Exception as exc:
         logger.warning("[쿠팡 계정 프로필] %s 저장 실패: %s", acct, exc)
-        return jsonify({"ok": False, "error": tr("저장하지 못했습니다 — {why}", why=str(exc)), "user_message": True}), 502
+        return jsonify({"ok": False, "error": tr("저장하지 못했습니다 — {why}", why=trmsg(str(exc))), "user_message": True}), 502
     return jsonify({"ok": True, "account": acct, "saved": saved})
 
 
@@ -18340,6 +18360,7 @@ def coupang_shipping_lookup_route():
         logger.warning("[쿠팡 불러오기] 실패: %s", exc)
         return jsonify({"ok": False, "error": tr("불러오지 못했습니다."),
                         "user_message": True}), 502
+    out = _coupang_lookup_display(out)
     if not out.get("ok"):
         # 사유를 지어내지 않는다 — 자격 미설정이면 그 말, 쿠팡이 거부하면 **그 응답 원문**.
         reason = (out.get("reason")

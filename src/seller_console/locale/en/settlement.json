@@ -1,5 +1,5 @@
 {
- "장부 · 정산": "Settlement",
+ "장부 · 정산": "Ledger & settlement",
  "월별 수익 · 주문일 기준": "Monthly profit · by order date",
  "조회할 달": "Month to view",
  "이 달 보기": "Show month",
@@ -27,13 +27,13 @@
  "예상값이라 마켓에서 실제로 정산받는 금액과 다를 수 있습니다.": "These are estimates and can differ from what the market actually pays out.",
  "주문별 순이익": "Net profit by order",
  "도착원가는 상품값 · 해외배송비 · 관부가세를 더한 금액입니다. 국내배송비는 따로 뺍니다.": "Landed cost is goods, overseas shipping, and duties and VAT added together. Domestic shipping is deducted separately.",
- "{month} 주문별 순이익. 원가나 판매가를 모르는 주문은 합계에서 빠져 있습니다.": "Net profit by order for {month}. Orders with an unknown cost or sale price are left out of the totals.",
+ "{month} 주문별 순이익. 원가나 판매가를 모르는 주문은 합계에서 빠져 있습니다.": "Net profit by order for {month}. Orders with an unknown cost or selling price are left out of the totals.",
  "마켓": {
   "en": "Market",
   "ctx": "table column"
  },
  "주문번호": "Order no.",
- "판매가": "Sale price",
+ "판매가": "Selling price",
  "도착원가": "Landed cost",
  "수수료": "Fee",
  "국내배송비": "Domestic shipping",
@@ -59,7 +59,10 @@
   "en": "Loss",
   "ctx": "tag after a negative margin"
  },
- "원, 도착원가 내역 펼치기": ", show landed cost breakdown",
+ "원, 도착원가 내역 펼치기": {
+  "en": ", show landed cost breakdown",
+  "ctx": "screen-reader text right after the landed cost amount — the English amount already carries the currency (₩12,000), so no unit word is added"
+ },
  "상품값 {amount}": "Goods {amount}",
  "해외배송비 {amount}": "Overseas shipping {amount}",
  "관부가세 {amount}": "Duties and VAT {amount}",
@@ -89,7 +92,7 @@
  "주문 수량을 확인하세요": "Check the order quantity",
  "주문에 상품 정보가 없어요": "The order has no product details",
  "상품 {total}개 중 {count}개 — {why}": "{count} of {total} products — {why}",
- "판매가를 몰라요": "Sale price unknown",
+ "판매가를 몰라요": "Selling price unknown",
  "일부 취소된 주문이라 실제 받은 금액을 몰라요": "Partly canceled, so the amount received is unknown",
  "취소·반품·환불 요청으로 집계 제외": "Canceled, returned or refund requested — not counted",
  "분리배송 확인 필요": "Split shipment needs review",

@@ -3080,6 +3080,12 @@ a.hb-tile:hover { border-color: var(--teal); }
   border: 1px solid currentColor; border-radius: var(--radius-sm);
   font-size: 0.75rem; font-weight: 600; line-height: 1.4; letter-spacing: 0.04em; opacity: 0.72;
 }
+/* 영어 화면에 한국어 원문으로 남은 서버 문장 앞의 작은 KO 표(스크립트가 붙인다 — partials/_i18n_kt.html). 메뉴의 KO 표와 같은 모양. */
+.kgp-msg-ko {
+  display: inline-block; padding: 0 var(--space-1);
+  border: 1px solid currentColor; border-radius: var(--radius-sm);
+  font-size: 0.75rem; font-weight: 600; line-height: 1.4; letter-spacing: 0.04em; opacity: 0.72;
+}
 .kgp-i18n-notice {
   margin: 0 0 var(--space-3); padding-inline-start: var(--space-3);
   border-inline-start: 2px solid var(--border);
@@ -3646,6 +3652,14 @@ a.mk-store-st { color: var(--text-strong); text-decoration: underline; text-unde
 .mk-diag .mk-grid:focus-visible, .mk-diag .mk-tile:focus-visible { outline: 2px solid var(--teal); outline-offset: 2px; }
 .mk-diag[open] { padding-bottom: var(--space-4); }
 .mk-diag > summary > .pc-badge { margin-left: auto; }   /* 결과 뱃지는 늘 오른쪽 끝 — 스크립트가 class를 갈아 끼워도 그대로 */
+/* 등록 목록 표 — 영어 이름표가 길어(「Naver Smart Store Chezgoga」 · 「Old record · unknown status」) 표가 한국어보다 훨씬 넓어져
+   가격 · 마지막 동기화 칸이 화면 밖에서 시작했다. 표로 보이는 좁은 폭에서, 영어 화면만: 마켓 · 상태 칸을 한국어 표의 너비에 맞추고
+   이름표는 낱말 사이에서 두 줄로 접는다. 한국어 화면은 그대로다. */
+@media (min-width: 768px) and (max-width: 1319.98px) {
+  .mk-page:lang(en) .mk-list td.cardcell-img { min-width: 10.75rem; }
+  .mk-page:lang(en) .mk-list td.mk-list-status { min-width: 8.75rem; }
+  .mk-page:lang(en) .mk-list :is(td.cardcell-img, td.mk-list-status) .pc-badge { white-space: normal; line-height: 1.3; }
+}
 .mk-diag > summary { flex-wrap: wrap; }   /* 요약 뱃지가 길면(영어 「Connected 0 · Needs attention 5 …」) 다음 줄로 — 제목이 글자 단위로 꺾이지 않게 */
 .mk-diag > .op-card { margin-top: 0; }
 .mk-page .mk-diag > .op-card > .op-card-head, .mk-page .mk-diag > .op-card > .op-card-foot { background: transparent; padding-inline: 0; }
@@ -3932,6 +3946,9 @@ a.mk-store-st { color: var(--text-strong); text-decoration: underline; text-unde
   .st-table.pc-swiss-table > tbody > tr > td.st-m-cost { display: flex; align-items: baseline; gap: 0 var(--space-1); }
   .st-table td.st-m-cost::before { flex: 0 0 auto; }
   .st-cost-list { align-items: flex-start; width: auto; min-width: 0; padding-top: 0; }
+  /* 펼친 내역이 길면(영어 「Overseas shipping ₩8,000」) 원가 칸이 제 너비(37%)를 넘어 커져 마진율을 다음 줄로 밀어냈다 —
+     영어 화면에서만: 칸은 제 너비를 지키고, 내역은 칸 오른쪽 빈자리(마진율 아랫줄)로 넘쳐 한 줄씩 선다. 한국어 화면은 예전 그대로다. */
+  .st-page:lang(en) .st-table.pc-swiss-table > tbody > tr > td.st-m-cost, .st-page:lang(en) .st-cost { min-width: 0; }
   .st-rate { min-width: 0; }
   .st-table .st-pct { order: 5; margin-left: auto; font-size: var(--small); }
   .st-pct-k { position: static; width: auto; height: auto; overflow: visible; clip: auto; font-size: var(--caption); font-weight: var(--w-reg); color: var(--text-muted); }
@@ -3970,6 +3987,8 @@ a.mk-store-st { color: var(--text-strong); text-decoration: underline; text-unde
   /* 원가 펼침 줄 바로 아래에 링크가 오는 주문 — 이 너비에서는 옆으로 비킬 자리가 없어 위아래로 띄운다. */
   .st-wait .st-cost > summary { margin-bottom: 0; }
   .st-wait:has(.st-cost) .st-fix .st-link { margin-top: 0; }
+  /* 영어 내역 — 이 너비에서는 넘칠 자리도 없어 이름과 금액 사이에서 접는다. */
+  .st-page:lang(en) .st-cost-i { white-space: normal; word-break: keep-all; }
 }
 @media (prefers-reduced-motion: no-preference) {
   .st-month .btn { transition: background-color var(--dur) var(--ease), color var(--dur) var(--ease); }

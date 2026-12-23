@@ -49,7 +49,7 @@ def test_empty_account_is_english(app, monkeypatch, admin):
     assert _problems(app, "/seller/markets", MARKETS, admin) == []
     html = _client(app, "en", admin=admin).get("/seller/markets").get_data(as_text=True)
     assert "No listings yet.<br>Once you upload products to a market" in html or "Listings by store" in html
-    assert "No listings match these filters." in html and ">0 items<" in html
+    assert "No listings match these filters." in html and ">0 listings<" in html
     assert _problems(app, "/seller/settings", SETTINGS, admin, [w for w in _allow_names()]) == []
 
 
@@ -88,7 +88,7 @@ def test_seeded_screen_words(app, monkeypatch):
     plan = seeds.SEEDS[MARKETS](app, monkeypatch)
     en = _client(app, "en", admin=True).get(plan["path"]).get_data(as_text=True)
     for text in ("<title>Market status | ", "Coupang Gogane", "Naver Smart Store Chezgoga", "₩32,000", "Old record · price anomaly",
-                 "Rejected for the product name.", "33 items · old records not counted", "Waiting to sell",
+                 "Rejected for the product name.", "33 listings · old records not counted", "Not on sale yet",
                  "ktn('{n}건 확인 중…', checked)", "toLocaleString('sv-SE'", 'data-market-steps="coupang" lang="ko"'):
         assert text in en, text
     ko = _client(app, "ko", admin=True).get(plan["path"]).get_data(as_text=True)

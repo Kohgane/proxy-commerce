@@ -51,7 +51,7 @@ def test_seeded_month_reads_in_english(app, monkeypatch):
     plan = seeds.SEEDS[EP](app, monkeypatch)
     r, html = _get(app, "en")
     assert r.status_code == 200 and check_english_screen(html, i18n_screens.entry(EP), plan["sentinels"]) == []
-    assert "<title>Settlement | " in html and '<h1 class="h4 mb-0 fw-bold">Settlement</h1>' in html
+    assert "<title>Ledger &amp; settlement | " in html and '<h1 class="h4 mb-0 fw-bold">Ledger & settlement</h1>' in html
     # 숫자 띠 — 금액은 ₩가 앞에, 건수는 낱말과 함께
     assert re.search(r'<dt class="st-k">Estimated net profit</dt>\s*<dd class="st-v pc-num">₩[\d,]+</dd>', html)
     assert '<span class="st-todo-n pc-num">10<span class="st-unit"> orders</span></span><span class="st-go">Review below</span>' in html
@@ -66,7 +66,7 @@ def test_seeded_month_reads_in_english(app, monkeypatch):
     # 원가 내역
     assert ('<span class="st-cost-i">Goods ₩27,540</span> <span class="st-cost-i">Overseas shipping ₩9,000</span> '
             '<span class="st-cost-i">Duties and VAT ₩0</span>') in html
-    assert 'data-label="Sale price"' in html and 'data-label="Cost"' in html and 'data-label="Shipping"' in html
+    assert 'data-label="Selling price"' in html and 'data-label="Cost"' in html and 'data-label="Shipping"' in html
     assert '<small class="st-rate">est. 5.0%</small>' in html
     assert "원" not in G._strip(re.search(r"<main\b.*?</main>", html, re.S).group(0), plan["sentinels"])
 
@@ -78,7 +78,7 @@ REASONS = {
     "QTY-1": "Check the order quantity",
     "EMPTY-1": "The order has no product details",
     "SOME-1": "2 of 3 products — No cost on record",
-    "NOSALE-1": "Sale price unknown",
+    "NOSALE-1": "Selling price unknown",
     "PART-1": "Partly canceled, so the amount received is unknown",
     "HOLD-1": "Split shipment needs review · Left out of the totals until it is confirmed.",
     "HOLD-2": "Order account needs review · Left out of the totals until it is confirmed.",
@@ -195,5 +195,5 @@ def test_catalog_covers_what_the_producers_say():
     glossary = json.loads((SRC / "seller_console/locale/en/glossary.json").read_text(encoding="utf-8"))
     for ko in ("순이익", "도착원가", "마진율", "미입력", "수수료", "국내배송비", "해외배송비", "관부가세", "판매가"):
         assert cat[ko] == glossary[ko] if ko in cat else glossary[ko], ko
-    assert cat["장부 · 정산"] == glossary["장부·정산"] == "Settlement"
+    assert cat["장부 · 정산"] == glossary["장부·정산"] == "Ledger & settlement"
     assert set(i18n.catalog("settlement")) == set(cat)

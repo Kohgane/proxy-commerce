@@ -39,7 +39,7 @@ def _sniff(data: bytes) -> str:
 
 def upload_invoice(data: bytes, filename: str = "") -> Dict[str, Any]:
     """파일 바이트 → Cloudinary → `{ok, secure_url, error, kind}`. 실패 사유는 문장 그대로."""
-    from .i18n import tr                                    # 부른 화면이 영어로 등록돼 있을 때만 영어(그 밖엔 이 문장 그대로)
+    from .i18n import tr, trmsg                             # 부른 화면이 영어로 등록돼 있을 때만 영어(그 밖엔 이 문장 그대로)
     out: Dict[str, Any] = {"ok": False, "secure_url": "", "error": "", "kind": ""}
     if not data:
         out["error"] = tr("파일이 비어 있습니다.")
@@ -57,7 +57,7 @@ def upload_invoice(data: bytes, filename: str = "") -> Dict[str, Any]:
     res = upload_bytes(data, folder=FOLDER,
                        resource_type="auto" if kind == "application/pdf" else "image")
     if not res.get("ok"):
-        out["error"] = tr("파일을 올리지 못했습니다 — {why}", why=str(res.get("error") or tr("사유 없음")))
+        out["error"] = tr("파일을 올리지 못했습니다 — {why}", why=trmsg(str(res.get("error") or tr("사유 없음"))))
         return out
     out.update(ok=True, secure_url=str(res["secure_url"]))
     return out
@@ -73,6 +73,6 @@ def save_invoice(seller_id: str, data: bytes, filename: str = "") -> Dict[str, A
         mc.save(seller_id, "coupang", {INVOICE_ENV: out["secure_url"]})
     except Exception as exc:
         # 올리긴 했는데 저장을 못 했다 — 「저장됨」이라 하지 않는다. 주소는 돌려준다(다시 붙이게).
-        from .i18n import tr
-        out.update(ok=False, error=tr("파일은 올렸지만 저장하지 못했습니다 — {why}", why=str(exc)))
+        from .i18n import tr, trmsg
+        out.update(ok=False, error=tr("파일은 올렸지만 저장하지 못했습니다 — {why}", why=trmsg(str(exc))))
     return out

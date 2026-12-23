@@ -153,6 +153,49 @@ def _connect(path):
                 naver_as.normalize(v)
         monkeypatch.setattr(naver_as, "save", as_save)
         assert real_save is not as_save
+        # 쿠팡이 불러오기를 거부하는 자리 — 업로더는 진짜 그대로 돌고, 바깥 호출(`relay_request`)만 401·403·500으로 답한다.
+        #   감싼 말(「쿠팡 인증 실패 — …」)은 우리가 쓴 것이라 영어로 나가야 한다(쿠팡 본문은 영어 원문 그대로).
+        from src.pipeline import coupang_replicate as cr
+        from src.seller_console import coupang_shipping_lookup as lookup
+        from src.uploaders import coupang_uploader as cu
+        # 계정 키 이름·끝 4자·길이(401 문장 끝에 붙는다) — 모양은 `coupang_key_source`가 실제로 주는 그대로.
+        monkeypatch.setattr(cr, "coupang_key_source", lambda acct: {
+            "access_env": "COUPANG_WOOJOO_ACCESS_KEY", "access_tail": "…0001 (20자)",
+            "secret_env": "COUPANG_WOOJOO_SECRET_KEY", "secret_len": 11})
+
+        class _Answer:
+            headers = {"Content-Type": "application/json"}
+
+            def __init__(self, status, body):
+                self.status_code, self.text, self.content = status, body, body.encode()
+
+            def json(self):
+                import json
+                return json.loads(self.text)
+
+            def raise_for_status(self):
+                return None
+
+        def refuse(method, url, **kw):
+            woojoo = str(kw.get("key") or "") == "A00012345" and "fake-access-key-0001" in str(kw.get("headers"))
+            if "returnShippingCenters" in url:
+                return _Answer(401, '{"code":"ERROR","message":"Specified signature is expired."}')
+            return _Answer(403 if woojoo else 500, '{"code":"ERROR","message":"Your ip address is not allowed."}')
+        monkeypatch.setattr(cu, "relay_request", refuse)
+        real_uploader = lookup._uploader
+        fakes = {"": dict(access_key="fake-access-key-0002", secret_key="fake-secret", vendor_id="A00099999"),
+                 "woojoo": dict(access_key="fake-access-key-0001", secret_key="fake-secret", vendor_id="A00012345", account="woojoo")}
+        monkeypatch.setattr(lookup, "_uploader",
+                            lambda acct: cu.CoupangUploader(**fakes[acct]) if acct in fakes else real_uploader(acct))
+        # 저장소가 내려간 자리 — 형식이 맞는 값을 보내면 저장소 상태 문장(진짜 그대로)이 사유로 올라온다.
+        real_state = mc.backend_state()
+        monkeypatch.setattr(mc, "backend_state", lambda: {
+            "backend": "file", "degraded": True,
+            "reason": "DB(Postgres)에 연결하지 못했습니다 — 지금 저장하면 재시작 때 사라지고 다른 워커에는 보이지 않습니다"})
+        assert "degraded" in real_state
+        # 파일 올리기 — 바깥 저장소로 나가지 않게 자격을 비운다(「자격 미설정」 사유가 그대로 올라온다).
+        for name in ("CLOUDINARY_CLOUD_NAME", "CLOUDINARY_API_KEY", "CLOUDINARY_API_SECRET", "CLOUDINARY_URL"):
+            monkeypatch.delenv(name, raising=False)
         post = {"method": "POST", "headers": {"Referer": path}}
         one = "/seller/markets/connect/coupang"
         return {"sentinels": [SENTINEL], "path": path, "admin": True, "api_calls": [
@@ -167,7 +210,14 @@ def _connect(path):
                  content_type="multipart/form-data"),                                       # 빈 파일
             dict(post, path="/seller/markets/connect/coupang/invoice", data={"file": (io.BytesIO(b"plain text"), "a.pdf")},
                  content_type="multipart/form-data"),                                       # 형식 아님
-            dict(post, path="/seller/markets/connect/coupang/lookup", json={}),             # 키 없음
+            dict(post, path="/seller/markets/connect/coupang/lookup", json={}),             # 쿠팡 401(반품지) · 500(출고지)
+            dict(post, path="/seller/markets/connect/coupang/woojoo/lookup", json={}),      # 계정 키 — 401(키 이름 붙음) · 403
+            dict(post, path="/seller/markets/connect/coupang/gogane/lookup", json={}),      # 키 없음
+            dict(post, path="/seller/markets/connect/shopify", json={"values": {"SHOPIFY_SHOP": "demo.myshopify.com"}}),  # 저장소 내려감
+            dict(post, path="/seller/markets/connect/coupang/woojoo/profile",
+                 json={"values": {"COUPANG_RETURN_CENTER_CODE": "3333"}}),                  # 저장소 내려감(계정 프로필)
+            dict(post, path="/seller/markets/connect/coupang/invoice", data={"file": (io.BytesIO(b"%PDF-1.4 demo"), "a.pdf")},
+                 content_type="multipart/form-data"),                                       # 올리기 실패(저장소 자격 없음)
             dict(post, path="/seller/markets/connect/coupang/gogane/profile", json={"values": {"NOT_SHIPPING": "1"}}),
             dict(post, path="/seller/markets/connect/coupang/gogane/profile", json={"values": {}}),
         ]}

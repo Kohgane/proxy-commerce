@@ -13,7 +13,7 @@
  "가족 계정 — 이 묶음으로만 등록해요": "Family account — lists with this bundle only",
  "우주대행 묶음 줄이 아직 준비 안 돼 비워 뒀어요": "The Woojoo bundle is not ready yet, so nothing is checked",
  "키 없음": "no key",
- "승인 대기": "awaiting approval",
+ "승인 대기": "pending approval",
  "저장": {
   "en": "Save",
   "ctx": "form button"
@@ -24,16 +24,16 @@
  "중국발 발주 경로 기본값": "Default order route from China",
  "네이버 상품정보제공고시 기본값": "Naver product information notice defaults",
  "위험 검사에서 빼 줄 이름": "Names to skip in the risk check",
- "「그래도 등록」을 두 번 이상 고른 이름이에요. 허용하면 다음 상품부터 위험 검사에서 빼요.": "You chose List anyway for these names two or more times. Allow a name to skip it in the risk check from the next product.",
+ "「그래도 등록」을 두 번 이상 고른 이름이에요. 허용하면 다음 상품부터 위험 검사에서 빼요.": "You chose “List anyway” for these names two or more times. Allow a name to skip it in the risk check from the next product.",
  "그래도 등록 {n}번": {
-  "one": "List anyway {n} time",
-  "other": "List anyway {n} times"
+  "one": "“List anyway” {n} time",
+  "other": "“List anyway” {n} times"
  },
  "허용": {
   "en": "Allow",
   "ctx": "button"
  },
- "아직 후보가 없어요 — 같은 이름에 「그래도 등록」을 두 번 고르면 여기에 올라와요.": "No candidates yet. A name appears here after you choose List anyway for it twice.",
+ "아직 후보가 없어요 — 같은 이름에 「그래도 등록」을 두 번 고르면 여기에 올라와요.": "No candidates yet. A name appears here after you choose “List anyway” for it twice.",
  "허용한 이름:": "Allowed names:",
  "빼기": {
   "en": "Remove",

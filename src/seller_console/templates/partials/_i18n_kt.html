@@ -9,3 +9,31 @@
     if (vars) for (k in vars) v[k] = vars[k];
     return String(s).replace(/\{(\w+)\}/g, function (m, key) { return (key in v) ? v[key] : m; });
   };
+  // 서버가 옮기지 못한 한국어 원문 앞에 붙여 보내는 표('KO · ', i18n.KO_MARK) — 어느 자리에 뜨든 작은 KO 표와 lang="ko"로 감싼다.
+  if (!window._kgpKoMsg && window.MutationObserver) {
+    window._kgpKoMsg = 1;
+    (function () {
+      var MARK = 'KO \u00b7 ';
+      function wrap(node) {
+        var p = node.parentNode, at = node.data.indexOf(MARK);
+        if (at < 0 || !p || p.nodeType !== 1 || p.closest('script,style,textarea,[data-ko-msg]')) return;
+        var rest = node.splitText(at), chip = document.createElement('small'), body = document.createElement('span');
+        rest.data = rest.data.slice(MARK.length);
+        chip.className = 'kgp-msg-ko'; chip.textContent = 'KO'; chip.title = 'This message is in Korean'; chip.setAttribute('data-ko-msg', '');
+        body.lang = 'ko'; body.setAttribute('data-ko-msg', '');
+        p.insertBefore(chip, rest); p.insertBefore(document.createTextNode(' '), rest); p.insertBefore(body, rest); body.appendChild(rest);
+      }
+      function scan(root) {
+        if (root.nodeType === 3) { wrap(root); return; }
+        if (root.nodeType !== 1) return;
+        var walk = document.createTreeWalker(root, NodeFilter.SHOW_TEXT), found = [], n;
+        while ((n = walk.nextNode())) if (n.data.indexOf(MARK) >= 0) found.push(n);
+        found.forEach(wrap);
+      }
+      new MutationObserver(function (list) {
+        list.forEach(function (m) {
+          if (m.type === 'characterData') wrap(m.target); else Array.prototype.forEach.call(m.addedNodes, scan);
+        });
+      }).observe(document.documentElement, {subtree: true, childList: true, characterData: true});
+    })();
+  }
