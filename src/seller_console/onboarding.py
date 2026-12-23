@@ -59,7 +59,7 @@ def compute_onboarding_state(
         },
         {
             "key": "product",
-            "title": "🎯 첫 마켓 업로드",
+            "title": "첫 마켓 업로드",
             "description": "수집한 상품을 내 마켓에 올리면 끝! (가장 중요한 한 걸음)",
             "href": "/seller/collect/history",
             "cta_label": "수집한 상품 업로드",

@@ -3,7 +3,7 @@
 {% block title %}장바구니 — 코가네멀티샵{% endblock %}
 
 {% block content %}
-<h1 class="fs-4 fw-bold mb-4">🛒 장바구니</h1>
+<h1 class="fs-4 fw-bold mb-4">장바구니</h1>
 
 {% if summary.items %}
 <div class="row g-4">
@@ -19,7 +19,7 @@
             <img src="{{ item.thumbnail_url }}" class="img-fluid rounded" alt="{{ item.title_ko }}" style="object-fit:cover;height:80px;width:80px;">
             {% else %}
             <div class="rounded bg-light d-flex align-items-center justify-content-center" style="height:80px;width:80px;">
-              <span class="fs-4">🛍️</span>
+              <span class="fs-4 text-muted"><i class="bi bi-bag" aria-hidden="true"></i></span>
             </div>
             {% endif %}
           </div>
@@ -52,7 +52,7 @@
       </div>
     </div>
     <div class="mt-2">
-      <button class="btn btn-link btn-sm text-muted" onclick="clearCart()">🗑️ 전체 삭제</button>
+      <button class="btn btn-link btn-sm text-muted" onclick="clearCart()"><i class="bi bi-trash" aria-hidden="true"></i> 전체 삭제</button>
     </div>
   </div>
 
@@ -93,7 +93,7 @@
 
 {% else %}
 <div class="text-center py-5">
-  <div class="fs-1 mb-3">🛒</div>
+  <div class="fs-1 mb-3 text-muted"><i class="bi bi-cart3" aria-hidden="true"></i></div>
   <h4 class="text-muted">장바구니가 비어있습니다</h4>
   <a href="/shop/products" class="btn btn-primary mt-3">상품 보러가기</a>
 </div>

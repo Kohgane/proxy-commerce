@@ -39,7 +39,7 @@ function addSubRow(frm, to) {
     '<div class="col"><input class="form-control form-control-sm sub-from" placeholder="찾을 단어" value="' + (frm ? frm.replace(/"/g,'&quot;') : '') + '"></div>' +
     '<div class="col-auto">→</div>' +
     '<div class="col"><input class="form-control form-control-sm sub-to" placeholder="바꿀 단어(비우면 삭제)" value="' + (to ? to.replace(/"/g,'&quot;') : '') + '"></div>' +
-    '<div class="col-auto"><button type="button" class="btn btn-ghost btn-sm" onclick="this.closest(\'.sub-row\').remove()"><i class="bi bi-x-lg"></i></button></div>';
+    '<div class="col-auto"><button type="button" class="btn btn-ghost btn-sm kgp-hit-x" aria-label="이 줄 지우기" onclick="this.closest(\'.sub-row\').remove()"><i class="bi bi-x-lg" aria-hidden="true"></i></button></div>';
   wrap.appendChild(row);
 }
 (INIT_SUBS && INIT_SUBS.length ? INIT_SUBS : [{}]).forEach(s => addSubRow(s.from, s.to));

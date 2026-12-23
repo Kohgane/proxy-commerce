@@ -16,23 +16,23 @@ _METHOD_BADGE = {
 
 # path prefix → 그룹명 매핑 (순서 중요 — 구체적인 것 먼저)
 _PREFIX_GROUPS = [
-    ("/api/v1/payments",    "💳 결제"),
-    ("/api/v1/cs",          "🎧 고객서비스"),
-    ("/api/v1/products",    "📦 상품"),
-    ("/api/v1/orders",      "🛒 주문"),
-    ("/api/v1/inventory",   "📋 재고"),
-    ("/api/v1/shipping",    "🚚 배송"),
-    ("/api/v1/pricing",     "💰 가격"),
-    ("/api/v1/analytics",   "📊 분석"),
-    ("/api/v1/tenants",     "🏢 테넌트"),
-    ("/api/v1/auth",        "🔑 인증"),
-    ("/api/v1",             "🔌 API v1"),
-    ("/api/docs",           "📚 문서"),
-    ("/api/dashboard",      "🖥 대시보드 API"),
-    ("/admin",              "🛠 관리자"),
-    ("/seller",             "🛒 셀러"),
-    ("/webhook",            "🔔 웹훅"),
-    ("/health",             "💚 헬스체크"),
+    ("/api/v1/payments",    "결제"),
+    ("/api/v1/cs",          "고객서비스"),
+    ("/api/v1/products",    "상품"),
+    ("/api/v1/orders",      "주문"),
+    ("/api/v1/inventory",   "재고"),
+    ("/api/v1/shipping",    "배송"),
+    ("/api/v1/pricing",     "가격"),
+    ("/api/v1/analytics",   "분석"),
+    ("/api/v1/tenants",     "테넌트"),
+    ("/api/v1/auth",        "인증"),
+    ("/api/v1",             "API v1"),
+    ("/api/docs",           "문서"),
+    ("/api/dashboard",      "대시보드 API"),
+    ("/admin",              "관리자"),
+    ("/seller",             "셀러"),
+    ("/webhook",            "웹훅"),
+    ("/health",             "헬스체크"),
 ]
 
 
@@ -40,7 +40,7 @@ def _group_for(path: str) -> str:
     for prefix, name in _PREFIX_GROUPS:
         if path.startswith(prefix):
             return name
-    return "🗂 기타"
+    return "기타"
 
 
 class DocRenderer:
@@ -137,7 +137,7 @@ class DocRenderer:
       <i class="bi bi-bag-check-fill text-success me-1"></i> gogabridj
     </a>
     <div class="d-flex gap-2">
-      <a href="/" class="btn btn-sm btn-outline-light">🏠 홈</a>
+      <a href="/" class="btn btn-sm btn-outline-light">홈</a>
       <a href="/api/docs/openapi.json" class="btn btn-sm btn-outline-light">
         <i class="bi bi-filetype-json"></i> OpenAPI JSON
       </a>

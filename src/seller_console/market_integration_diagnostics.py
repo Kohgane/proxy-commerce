@@ -294,7 +294,7 @@ def build_market_ui_state(result: dict[str, Any]) -> dict[str, Any]:
     return {
         "badge_label": badge["label"],
         "badge_class": badge["class_name"],
-        "badge_text": f'{badge["icon"]} {badge["title"]}',
+        "badge_text": badge["title"],
         "summary": str(result.get("summary") or "").strip(),
         "hint": str(result.get("hint") or "").strip(),
         "cause_text": cause_text,
