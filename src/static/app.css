@@ -3600,8 +3600,8 @@ a.mk-store-st { color: var(--text-strong); text-decoration: underline; text-unde
 .mc-link:hover { color: var(--teal-strong); text-decoration-color: currentColor; }
 .mc-link:focus-visible { outline: 2px solid var(--teal); outline-offset: 2px; border-radius: var(--radius-sm); }
 .mc-head-links .mc-link { display: inline-flex; align-items: center; min-height: var(--touch-min); font-size: var(--small); }
-/* 문장 끝에 홀로 선 링크는 누르는 자리를 44px로 — 위아래 음수 여백으로 줄 간격은 그대로 둔다. 문장 한가운데 링크는 글줄 그대로. */
-.mc-sources .mc-note > div > .mc-link, .mc-preview .op-card-head .mc-link { display: inline-flex; align-items: center; min-height: var(--touch-min); margin-block: calc((1lh - var(--touch-min)) / 2); }
+/* 문장 안 링크도 누르는 자리를 44px로 — 위아래 음수 여백으로 줄 간격은 그대로 둔다. 링크는 줄 가운데서 갈리지 않는다. */
+.mc-sources .mc-note > div > .mc-link, .mc-preview .op-card-head .mc-link, .mc-page .mc-hint .mc-link, .mc-more-list .mc-link { display: inline-flex; align-items: center; min-height: var(--touch-min); margin-block: calc((1lh - var(--touch-min)) / 2); white-space: nowrap; }
 .mc-head-links .mc-link-quiet { color: var(--text-muted); text-decoration-color: transparent; }
 .mc-lede { max-width: 46rem; margin: var(--space-3) 0 0; font-size: var(--small); color: var(--text-muted); }
 .mc-lede strong { font-weight: var(--w-semi); color: var(--text); }
@@ -3791,7 +3791,9 @@ a.mk-store-st { color: var(--text-strong); text-decoration: underline; text-unde
 .st-table .st-link, .st-empty .st-link { display: inline-flex; align-items: center; min-height: var(--touch-min); margin-block: calc((1lh - var(--touch-min)) / 2); white-space: nowrap; }
 .st-cost > summary { padding-block: calc((var(--touch-min) - 1lh) / 2); margin-block: calc((1lh - var(--touch-min)) / 2); }
 .st-page a:focus-visible, .st-page summary:focus-visible { outline: 2px solid var(--teal); outline-offset: 2px; border-radius: var(--radius-sm); }
-.st-empty { max-width: 46rem; margin: var(--space-3) 0 0; padding-block: var(--space-4); border-block: 1px solid var(--border); color: var(--text-muted); word-break: keep-all; }
+/* 주문이 없는 달 — 사실 한 줄, 다음에 할 일 한 줄. 아래 가는 줄은 바로 밑 내려받기 줄이 대신한다(두 줄이 겹쳐 보였다). */
+.st-empty { max-width: 46rem; margin: var(--space-3) 0 0; padding-top: var(--space-4); border-top: 1px solid var(--border); color: var(--text-muted); word-break: keep-all; }
+.st-empty-t { display: block; font-weight: var(--w-med); color: var(--text); }
 
 /* 내려받기 · 함께 보기 — 버튼 줄이 아니라 글자 링크 한 줄. */
 .st-links { display: flex; flex-wrap: wrap; gap: 0 var(--space-6); padding-top: var(--space-2); border-top: 1px solid var(--border); font-size: var(--small); }
@@ -3861,6 +3863,8 @@ a.mk-store-st { color: var(--text-strong); text-decoration: underline; text-unde
   .st-v { font-size: clamp(1.25rem, 6.2vw, var(--h2-size)); }
   .st-links { gap: 0 var(--space-5); }
   .st-links-g { flex: 1 1 100%; }
+  /* 확인을 기다리는 주문 — 이유와 링크를 한 문장으로 이어 320px에서도 세 줄(마켓 · 주문번호 + 두 줄). 이유는 줄이지 않는다. */
+  .st-page .st-table > tbody > tr.st-hold > td.st-fix { display: block; }
 }
 /* 아주 좁은 폰 — 달 고르기 이름표를 윗줄로 올려 달과 버튼이 잘리지 않게, 마진율은 이름표 없이 숫자만. */
 @media (max-width: 374.98px) {
