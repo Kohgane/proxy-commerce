@@ -335,3 +335,18 @@ def test_out_of_scope_public_pages_stay_korean(app):
         en = _client(app, "en").get(path)
         assert ko.status_code == en.status_code == 200
         assert 'data-role="i18n-dict"' not in en.get_data(as_text=True), path
+
+
+def test_error_page_mark_does_not_follow_into_the_next_request():
+    """오류 화면 표시는 그 요청에만 붙는다 — 앱 문맥이 겹쳐 남아 있어도(시험 묶음에서 실제로 그랬다) 다음 화면이 오류 화면 취급을 받지 않는다."""
+    from src.order_webhook import app
+    app.config["TESTING"] = True
+    with app.app_context():                                   # 겹쳐 남은 문맥 — 요청들이 `g`를 같이 쓴다
+        c = app.test_client()
+        c.set_cookie("kgp_lang", "en")
+        assert c.get("/no-such-page-for-i18n-mark").status_code == 404
+        r = c.get("/pricing")
+        assert r.status_code == 200
+        from src.seller_console import i18n
+        with app.test_request_context("/pricing"):
+            assert i18n._page() is None

@@ -265,17 +265,18 @@ def lang_is_en() -> bool:
 
 def use_page(name: str) -> None:
     """이 응답은 주소가 없는 화면(오류 화면)을 그린다 — 오류 처리기가 HTML을 그리기 직전에 부른다(`i18n_screens.PAGES`)."""
+    # 요청에 적는다(`g` 아님) — `g`는 앱 문맥에 묶여, 문맥이 겹쳐 남은 자리에서는 다음 요청까지 따라와 엉뚱한 화면을 오류 화면으로 본다.
     try:
-        from flask import g
-        g._kgp_i18n_page = name
+        from flask import request
+        request.environ["kgp.i18n_page"] = name
     except Exception:
         pass
 
 
 def _page():
     try:
-        from flask import g
-        return getattr(g, "_kgp_i18n_page", None)
+        from flask import request
+        return request.environ.get("kgp.i18n_page")
     except Exception:
         return None
 
