@@ -138,7 +138,7 @@
 
       {% if g.shipping %}
       <!-- 출고지·반품지 (쿠팡 상품 등록 필수) — 그림 + 단계 + 예시 -->
-      <div class="mc-note mb-3">
+      <div class="mc-note mc-note-coupang mb-3">
         <div class="fw-semibold mb-1">{{ g.shipping.title }}</div>
         <p class="mk-tile-sub mb-3">{{ g.shipping.why }}</p>
 
@@ -181,7 +181,7 @@
             <tbody>
               {% for fld in g.shipping.fields %}
               <tr>
-                <td class="fw-semibold">{{ fld.label }}</td>
+                <td class="fw-semibold text-nowrap">{{ fld.label }}</td>
                 <td class="mk-tile-sub">{{ fld.where }}</td>
                 <td class="small"><code>{{ fld.ex }}</code></td>
               </tr>

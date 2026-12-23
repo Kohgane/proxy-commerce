@@ -116,7 +116,7 @@ input[type="tel"] {
 }
 
 /* Phase 147: 모바일 반응형 */
-@media (max-width: 768px) {
+@media (max-width: 767.98px) {
   /* v14 P0: 드로어 오버레이 — 바깥 영역을 실제로 덮어 탭하면 닫히게(기존엔 위치/배경 없어 클릭 안 먹힘) */
   .sidebar-overlay {
     position: fixed;
@@ -153,7 +153,7 @@ input[type="tel"] {
   }
 }
 
-@media (min-width: 769px) {
+@media (min-width: 768px) {
   /* 데스크톱: 모바일 헤더 숨김 */
   .mobile-topbar {
     display: none !important;

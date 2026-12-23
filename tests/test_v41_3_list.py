@@ -52,7 +52,7 @@ def test_badge_is_letter_circle_desktop_only():
 
 
 def test_badge_states_use_tokens_only():
-    assert "var(--teal)" in _rule(".mk-badge.kind-done")                       # 등록 = 청록 채움
+    assert "background: var(--teal-ink)" in _rule(".mk-badge.kind-done")       # 등록 = 청록 채움(흰 글자가 읽히는 짙은 청록)
     assert "var(--danger)" in _rule(".mk-badge.kind-bad")                      # 반려 = 신호 유지
     assert "dashed" in _rule(".mk-badge.kind-none")
     assert not re.search(r"#[0-9a-fA-F]{3,8}\b", BLOCK)                        # 하드코딩 hex 0

@@ -18,7 +18,7 @@ def test_overline_kpi_label_defined_and_used():
     assert ".console-kpi-label" in CSS
     lbl = CSS[CSS.index(".console-kpi-label"):CSS.index(".console-kpi-label") + 220]
     assert "uppercase" in lbl and "letter-spacing" in lbl
-    assert "var(--gold-ink)" in lbl
+    assert "var(--gold-ink-strong)" in lbl      # 금 계열 그대로, --bg 위 4.5:1을 넘는 진한 금먹(tests/test_badge_contrast.py)
     # v3 Stage 6-a 승계: 대시보드 오버라인은 `op-tile-k`(같은 역할·같은 토큰 규약).
     #   `.console-kpi-label` 정의 자체는 다른 화면이 계속 쓰므로 위 CSS 단언은 유지.
     assert "op-tile-k" in DASH                     # 템플릿에서 실제 사용

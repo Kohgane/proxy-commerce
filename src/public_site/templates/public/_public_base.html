@@ -7,11 +7,12 @@
 <style>
   body.bg-light { background: var(--paper) !important; color: var(--ink); margin: 0; line-height: 1.7; }
   .pub-nav { position: sticky; top: 0; z-index: 20; background: var(--ink); border-bottom: 1px solid color-mix(in srgb, var(--gold) 25%, transparent); }
-  .pub-nav .in { max-width: 920px; margin: 0 auto; padding: 0 16px; height: 56px; display: flex; align-items: center; justify-content: space-between; gap: 12px; }
-  .pub-nav .brand { display: flex; align-items: center; gap: 8px; color: var(--cream-on-dark, var(--cream)); text-decoration: none; font-weight: 800; min-height: 2.75rem; }
+  .pub-nav .in { max-width: 920px; margin: 0 auto; padding: 0 16px; min-height: 56px; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0 4px; }
+  .pub-nav .brand { display: flex; align-items: center; gap: 8px; color: var(--cream-on-dark, var(--cream)); text-decoration: none; font-weight: 800; min-height: 2.75rem; flex: none; white-space: nowrap; }
   .pub-nav .brand img { width: 28px; height: 28px; border-radius: 7px; }
-  .pub-nav .links { display: flex; gap: 14px; font-size: .88rem; overflow-x: auto; }
-  .pub-nav .links a { color: color-mix(in srgb, var(--cream-on-dark, var(--cream)) 80%, transparent); text-decoration: none; white-space: nowrap; display: inline-flex; align-items: center; min-height: 2.75rem; }
+  .pub-nav .links { display: flex; min-width: 0; margin: 0 -4px; font-size: .88rem; overflow-x: auto; }
+  .pub-nav .links a { color: color-mix(in srgb, var(--cream-on-dark, var(--cream)) 80%, transparent); text-decoration: none; white-space: nowrap; display: inline-flex; align-items: center; justify-content: center; flex: none; min-width: 2.75rem; min-height: 2.75rem; padding: 0 4px; }
+  @media (max-width: 479.98px) { .pub-nav .brand { gap: 6px; } .pub-nav .brand img { width: 24px; height: 24px; } }
   .pub-nav .links a.on { color: var(--gold-bright, var(--gold)); font-weight: 700; }
   .pub-main { max-width: 920px; margin: 0 auto; padding: var(--space-5, 40px) 16px var(--space-4, 32px); overflow-wrap: anywhere; }
   .pub-main .kick { font-size: .78rem; letter-spacing: .14em; text-transform: uppercase; color: var(--gold); font-weight: 700; }
@@ -22,6 +23,8 @@
   .pub-main ul, .pub-main ol { padding-left: 1.2em; }
   .pub-main table { width: 100%; border-collapse: collapse; font-size: .92rem; }
   .pub-main th, .pub-main td { border-top: 1px solid var(--border); padding: 8px 6px; text-align: left; vertical-align: top; overflow-wrap: anywhere; }
+  .pub-main .pub-plan th { overflow-wrap: normal; word-break: keep-all; }
+  .pub-main .pub-plan td { overflow-wrap: normal; word-break: keep-all; }
   .pub-card { background: var(--surface, #fff); border: 1px solid var(--border); border-radius: var(--radius-lg, 16px); padding: 18px; box-shadow: var(--shadow-sm); }
   .pub-btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 44px; padding: 0 18px; border-radius: var(--radius-pill);
     background: var(--orange); color: var(--on-accent); font-weight: 700; text-decoration: none; }

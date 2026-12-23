@@ -5,7 +5,7 @@
 <h1>플랜</h1>
 <p class="lead" data-role="beta-line">무료 플랜으로 시작할 수 있어요. 플랜별 요금과 사용 한도를 확인해 주세요.</p>
 <div class="pub-card" style="overflow-x:auto">
-<table data-role="plan-table">
+<table class="pub-plan" data-role="plan-table">
   <thead><tr><th>구분</th>{% for p in plans.values() %}<th>{{ p.label }}</th>{% endfor %}</tr></thead>
   <tbody>
     <tr><th>월 요금</th>{% for code, p in plans.items() %}<td data-role="{{ code }}-price">{{ '{:,}원'.format(p.price_krw) if p.price_krw else '무료' }}</td>{% endfor %}</tr>

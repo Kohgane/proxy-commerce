@@ -46,8 +46,11 @@ def test_seller_css_has_mobile_drawer():
     with open("src/seller_console/static/seller.css", encoding="utf-8") as f:
         content = f.read()
     assert ".sidebar.show" in content
-    # max-width 768px (allow whitespace variations)
-    assert re.search(r"max-width\s*:\s*768px", content)
+    # 모바일 셸(m_shell.css)과 같은 경계 767.98px — 768px로 두면 정확히 768px 폭에서
+    # 사이드바는 화면 밖, 모바일 상단바·탭바는 안 뜨는 「내비 0」 구간이 생긴다(다섯 폭 점검 12-24).
+    assert re.search(r"max-width\s*:\s*767\.98px", content)
+    assert not re.search(r"max-width\s*:\s*768px", content)
+    assert re.search(r"min-width\s*:\s*768px", content) and "769px" not in content
 
 
 def test_seller_css_has_min_touch_target():

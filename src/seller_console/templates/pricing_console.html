@@ -59,12 +59,12 @@
         <div class="mb-3">
           <label class="form-label fw-semibold">환율 모드</label>
           <div class="d-flex gap-2 align-items-center">
-            <div class="form-check form-check-inline">
+            <div class="form-check form-check-inline check-row gap-2">
               <input class="form-check-input" type="radio" name="fxMode" id="fxModeRealtime" value="realtime" checked
                      onchange="toggleFxManual()">
               <label class="form-check-label" for="fxModeRealtime">자동</label>
             </div>
-            <div class="form-check form-check-inline">
+            <div class="form-check form-check-inline check-row gap-2">
               <input class="form-check-input" type="radio" name="fxMode" id="fxModeManual" value="manual"
                      onchange="toggleFxManual()">
               <label class="form-check-label" for="fxModeManual">수동 입력</label>
@@ -81,7 +81,7 @@
           <label class="form-label fw-semibold" for="targetMargin">
             목표 마진율: <span id="targetMarginDisplay" class="text-primary fw-bold">{{ default_target_margin }}</span>%
           </label>
-          <input type="range" class="form-range" id="targetMargin"
+          <input type="range" class="form-range touch-range" id="targetMargin"
                  min="5" max="50" value="{{ default_target_margin }}"
                  oninput="document.getElementById('targetMarginDisplay').textContent=this.value; triggerCompare()">
         </div>
@@ -91,7 +91,7 @@
           <label class="form-label fw-semibold">비교 마켓</label>
           <div class="d-flex flex-wrap gap-2">
             {% for mp in all_marketplaces %}
-            <div class="form-check form-check-inline">
+            <div class="form-check form-check-inline check-row gap-2">
               <input class="form-check-input market-check" type="checkbox"
                      id="mp_{{ mp.id }}" value="{{ mp.id }}"
                      {% if mp.id in ['coupang','smartstore','11st','kohganemultishop'] %}checked{% endif %}
