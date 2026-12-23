@@ -4352,8 +4352,8 @@ h1, h2, h3, h4, h5, h6, .h1, .h2, .h3, .h4, .h5, .h6, label, legend, summary, .p
   body .console-topbar-account { min-width: var(--touch-min); }
 }
 /* 글자가 짧아 폭이 44px에 못 미치던 링크(「플랜」「문의」「로그인」) — 보이는 모양·자리는 그대로, 눌리는 자리만 좌우로 넓힌다. */
-.site-foot-links a, .lpfoot a, .lpnav .nav-login, .lpnav .brand, .nf-bar-act, .auth-foot a, .kgp-link-row a { position: relative; }
-.site-foot-links a::after, .lpfoot a::after, .lpnav .nav-login::after, .lpnav .brand::after, .nf-bar-act::after, .auth-foot a::after, .kgp-link-row a::after { content: ""; position: absolute; inset-block: 0; left: 50%; width: max(100%, var(--touch-min)); transform: translateX(-50%); }
+.site-foot-links a, .lpfoot a, .lpnav .nav-links a, .lpnav .nav-login, .lpnav .brand, .nf-bar-act, .auth-foot a, .kgp-link-row a { position: relative; }
+.site-foot-links a::after, .lpfoot a::after, .lpnav .nav-links a::after, .lpnav .nav-login::after, .lpnav .brand::after, .nf-bar-act::after, .auth-foot a::after, .kgp-link-row a::after { content: ""; position: absolute; inset-block: 0; left: 50%; width: max(100%, var(--touch-min)); transform: translateX(-50%); }
 /* 가운뎃점으로 이은 링크 한 줄(계정 삭제 화면 아래) — 줄 높이 16px이던 링크를 44px 줄로. */
 .kgp-link-row { display: flex; flex-wrap: wrap; align-items: center; gap: 0 var(--space-2); }
 .kgp-link-row a { display: inline-flex; align-items: center; min-height: var(--touch-min); }

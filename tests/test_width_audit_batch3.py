@@ -82,6 +82,27 @@ def test_public_page_query_lang_still_sets_no_cookie():
     assert not any(h.startswith("kgp_lang=") for h in r.headers.getlist("Set-Cookie"))
 
 
+@pytest.mark.parametrize("path", ["/pricing", "/terms"])
+def test_english_mode_survives_a_click_between_public_pages(path):
+    # 언어는 주소(?lang=)로만 따라온다(쿠키를 심지 않는다) — 링크가 lang을 안 실으면 한 번 누르면 한글 메뉴로 돌아간다
+    c = _client()
+    html = c.get(path + "?lang=en").get_data(as_text=True)
+    chrome = re.findall(r'<nav class="(?:pub-nav|site-foot-links)".*?</nav>', html, re.S)      # 윗줄 메뉴 + 푸터(본문 링크는 빼고)
+    assert len(chrome) == 2
+    for nav in chrome:
+        for href in ("/pricing", "/terms", "/privacy", "/contact"):
+            assert 'href="%s?lang=en"' % href in nav, href
+            assert 'href="%s"' % href not in nav, href
+    ko = c.get(path).get_data(as_text=True)
+    assert 'href="/pricing"' in ko and 'href="/terms"' in ko and "?lang=en\"" not in ko.split("</nav>")[0].split('class="pub-nav"')[1]
+
+
+def test_landing_top_nav_short_links_grow_only_their_hit_area():
+    # 「요금」「문의」는 26px 폭 — 보이는 상자는 그대로 두고 누름 자리만 44px
+    assert re.search(r"\.lpnav \.nav-links a::after,[^{]*\{[^}]*width: max\(100%, var\(--touch-min\)\)", CSS)
+    assert re.search(r"\.lpnav \.nav-links a,[^{]*\{ position: relative; \}", CSS)
+
+
 # ── 실브라우저 ──────────────────────────────────────────────────────────────
 BROWSER = pytest.mark.skipif(not os.path.exists("/opt/pw-browsers/chromium") and not os.environ.get("KGP_REQUIRE_BROWSER"),
                              reason="브라우저 없음")
@@ -158,3 +179,26 @@ def test_touch_tablet_gets_44px_controls_and_mouse_desktop_keeps_its_density():
     mouse = _browser("/seller/pricing", c, lambda pg: pg.evaluate(js), 1024)
     assert min(touch.values()) >= 44, touch
     assert mouse["search"] < 44, mouse                  # 마우스로 쓰는 PC는 촘촘한 줄 그대로(일부러 둔 것)
+
+
+@BROWSER
+@pytest.mark.parametrize("path,width", [("/privacy", 320), ("/privacy", 390), ("/privacy", 480), ("/privacy?lang=en", 320), ("/privacy?lang=en", 480)])
+def test_privacy_tables_keep_words_whole_on_phones(path, width):
+    hits, over, first = _browser(path, _client(), lambda pg: (
+        pg.evaluate(_MIDWORD, ".pub-main table :is(th, td)"),
+        pg.evaluate("() => document.documentElement.scrollWidth - innerWidth"),
+        pg.evaluate("() => { const t = document.querySelector('.pub-main table'), c = t.querySelector('td'); return Math.round(c.getBoundingClientRect().width) - Math.round(t.getBoundingClientRect().width); }")), width, touch=True)
+    assert hits == [], hits
+    assert over <= 0
+    assert first == 0                                   # 첫 칸이 줄 전체를 쓴다
+
+
+@BROWSER
+@pytest.mark.parametrize("width", [1024, 1440])
+def test_landing_top_nav_links_are_44px_hits(width):
+    from src.order_webhook import app
+    rows = _browser("/", app.test_client(), lambda pg: pg.evaluate("""() => [...document.querySelectorAll('.lpnav .nav-links a')].map(e => { const r = e.getBoundingClientRect();
+        const cx = r.left + r.width / 2, cy = r.top + r.height / 2, at = (x, y) => document.elementFromPoint(x, y) === e;
+        return [e.textContent.trim(), Math.round(r.width), at(cx - 21, cy) && at(cx + 21, cy) && at(cx, cy - 21) && at(cx, cy + 21)]; })"""), width)
+    assert len(rows) == 5 and all(r[2] for r in rows), rows
+    assert min(r[1] for r in rows) < 44, rows           # 보이는 상자는 안 키웠다
