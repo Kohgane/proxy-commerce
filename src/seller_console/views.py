@@ -101,9 +101,9 @@ _ONBOARDING_DISMISS_COOKIE_MAX_AGE = 60 * 60 * 24 * 180
 @bp.app_context_processor
 def inject_seller_template_flags():
     # v15 i18n: kgp_lang 쿠키(ko|en) 기반 현지화. t('key')로 템플릿에서 사용(영어 1급).
-    from .i18n import normalize_lang, t as _t
+    from .i18n import request_lang, t as _t
     try:
-        _lang = normalize_lang(request.cookies.get("kgp_lang"))
+        _lang = request_lang(request)
     except Exception:
         _lang = "ko"
     # F30: 관리자 여부는 **한 곳에서만** 판정한다. 사이드바는 `session['user_role']`만 봤는데,
@@ -3359,6 +3359,36 @@ def _outbound_images(product_data: dict, item_id) -> tuple:
 
 #: Y14-2 — 끝나면 힙을 돌려줄 무거운 요청(마켓 등록 = 사진 받기·축소·업로드 · 본문 다시 보내기)
 _RELEASE_AFTER = {"seller_console.collect_upload", "seller_console.collect_naver_resend_detail"}
+
+
+def _html_head(resp) -> bytes:
+    """응답 본문 앞머리(평문). 앱의 gzip 훅이 먼저 돌아 압축돼 있으면 풀어서 본다."""
+    data = resp.get_data()
+    if (resp.headers.get("Content-Encoding") or "").lower() == "gzip":
+        import gzip
+        data = gzip.decompress(data)
+    return data[:2048]
+
+
+@bp.after_app_request
+def _remember_query_lang(resp):
+    """`?lang=en|ko`로 연 랜딩·콘솔 화면은 그 언어를 `/i18n/set`과 같은 쿠키로 기억한다(다음 화면도 같은 언어)."""
+    try:
+        from .i18n import query_lang
+        lang = query_lang(request)
+        path = request.path or ""
+        if (lang and request.method == "GET" and resp.status_code == 200 and resp.mimetype == "text/html"
+                and (path == "/" or path == "/seller" or path.startswith("/seller/"))
+                # 그 언어로 실제로 그려진 화면만 기억한다 — 한국어로만 있는 화면(`<html lang="ko">`)이
+                #   `?lang=en`을 받았다고 쿠키만 영어로 바꾸면, 화면은 그대로인데 다음 화면이 바뀐다.
+                and not resp.is_streamed and not resp.direct_passthrough
+                and f'<html lang="{lang}"'.encode() in _html_head(resp)):
+            yr = 60 * 60 * 24 * 365
+            resp.set_cookie("kgp_lang", lang, max_age=yr, samesite="Lax")
+            resp.set_cookie("kgp_region_dismissed", "1", max_age=yr, samesite="Lax")
+    except Exception:
+        pass
+    return resp
 
 
 @bp.after_request
@@ -12714,13 +12744,42 @@ def _chrome_extension_version() -> str:
 _FAV_CACHE: Dict[str, bytes] = {}
 _FAV_CACHE_MAX = 300
 _FAV_DOMAIN_RE = re.compile(r"^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)+$")
+_FAV_FALLBACK: Dict[str, bytes] = {}
+
+
+def _fav_fallback_svg() -> bytes:
+    """아이콘이 **없는** 소싱처에 대신 주는 그림(가게 모양 선 그림). 화면이 404를 내지 않는다.
+    선 색은 여기 적어 두지 않고 app.css 의 글씨 보조색(--text-muted)을 읽어 쓴다 — 토큰이 바뀌면 같이 바뀐다.
+    <img>로 열리는 그림은 화면의 CSS 변수를 못 읽어서, 값을 그림 안에 넣어 준다. 못 읽으면 currentColor."""
+    svg = _FAV_FALLBACK.get("svg")
+    if svg is None:
+        color = "currentColor"
+        try:
+            from pathlib import Path as _P
+            css = (_P(__file__).resolve().parents[1] / "static" / "app.css").read_text(encoding="utf-8")
+            m = re.search(r"--text-muted:\s*(#[0-9A-Fa-f]{3,8})\s*;", css)
+            if m:
+                color = m.group(1)
+        except Exception as exc:                                 # noqa: BLE001 — 색 하나라 화면을 막지 않는다
+            logger.debug("[아이콘] 보조색 못 읽음: %s", exc)
+        svg = ('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" fill="none" stroke="%s" stroke-width="2" '
+               'stroke-linecap="round" stroke-linejoin="round"><path d="M6 14v12h20V14"/><path d="M4 8h24l-2 6H6z"/>'
+               '<path d="M13 26v-7h6v7"/></svg>' % color).encode("utf-8")
+        _FAV_FALLBACK["svg"] = svg
+    return svg
+
+
+# 같은 가게인데 그 주소로는 아이콘이 없는 곳 — 아이콘만 다른 주소에서 찾는다(칩이 여는 주소는 그대로).
+_FAV_LOOKUP_ALIAS = {"qoo10.com": "qoo10.jp"}
 
 
 @bp.get("/fav/<domain>.png")
 def site_favicon(domain):
     """순찰 95(오너 2026-10-25): 소싱처 칩 아이콘 — 브라우저가 구글(google.com/s2)에 직접 가지 않게 **우리 서버가 받아 전달**.
     중국에서는 구글 출처가 막혀 칩 아이콘이 빈칸이었다. 도메인 모양만 받고, 받은 그림은 프로세스 안에 둔다(최대 300개).
-    못 받으면 404 — 화면의 onerror가 아이콘만 숨긴다(칩은 그대로)."""
+    도메인 모양이 아니면 404. 그 가게에 아이콘이 **없다**는 답이면 우리 쪽 기본 그림(가게 모양)을 준다 — 화면에 404 요청이 남지 않는다.
+    「아이콘 없음」 답은 기억해 두고(매번 다시 묻지 않는다), 연결 실패는 기억하지 않는다(다음에 다시 받아 본다).
+    연결 실패(구글에 못 닿음)는 그림 없이 204 — 칩은 예전처럼 이름만 보인다. 열한 칩이 모두 같은 가게 그림이 되면 아이콘이 아무것도 알려 주지 않는다."""
     dom = str(domain or "").strip().lower()
     if not _FAV_DOMAIN_RE.match(dom):
         abort(404)
@@ -12728,18 +12787,19 @@ def site_favicon(domain):
     if body is None:
         try:
             import requests
-            r = requests.get("https://www.google.com/s2/favicons", params={"domain": dom, "sz": 32}, timeout=4)
-            if r.status_code != 200 or not r.content or len(r.content) > 64 * 1024:
-                abort(404)
-            body = r.content
+            r = requests.get("https://www.google.com/s2/favicons",
+                             params={"domain": _FAV_LOOKUP_ALIAS.get(dom, dom), "sz": 32}, timeout=4)
         except Exception as exc:                                 # noqa: BLE001 — 아이콘 하나라 화면을 막지 않는다
-            if getattr(exc, "code", None) == 404:
-                raise
             logger.debug("[아이콘] %s 못 받음: %s", dom, exc)
-            abort(404)
-        if len(_FAV_CACHE) >= _FAV_CACHE_MAX:
-            _FAV_CACHE.clear()
-        _FAV_CACHE[dom] = body
+            return Response(status=204, headers={"Cache-Control": "no-store"})
+        ok = r.status_code == 200 and r.content and len(r.content) <= 64 * 1024
+        body = r.content if ok else b""
+        if ok or r.status_code == 404:                           # 빈 값 = 「아이콘 없음」(404)으로 기억. 그 밖의 실패는 다음에 다시 받는다
+            if len(_FAV_CACHE) >= _FAV_CACHE_MAX:
+                _FAV_CACHE.clear()
+            _FAV_CACHE[dom] = body
+    if not body:
+        return Response(_fav_fallback_svg(), mimetype="image/svg+xml", headers={"Cache-Control": "public, max-age=86400"})
     return Response(body, mimetype="image/png", headers={"Cache-Control": "public, max-age=604800"})
 
 
@@ -13271,8 +13331,8 @@ def collect_history():
 
     # v45(6): UI 언어 토글 — 목록 제목을 해당 언어만 표시(원문 폴백 시 '원문' 뱃지).
     try:
-        from .i18n import normalize_lang as _norm_lang
-        _current_lang = _norm_lang(request.cookies.get("kgp_lang"))
+        from .i18n import request_lang as _req_lang
+        _current_lang = _req_lang(request)
     except Exception:
         _current_lang = "ko"
 
@@ -13638,8 +13698,8 @@ def collect_history_since():
     except (TypeError, ValueError):
         days = 30
     try:
-        from .i18n import normalize_lang as _norm_lang
-        _current_lang = _norm_lang(request.cookies.get("kgp_lang"))
+        from .i18n import request_lang as _req_lang
+        _current_lang = _req_lang(request)
     except Exception:
         _current_lang = "ko"
     try:

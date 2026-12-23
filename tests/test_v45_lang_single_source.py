@@ -55,4 +55,9 @@ def test_localstorage_mirror_no_autoswitch():
 
 
 def test_visitor_lang_defaults_ko():
-    assert 'else "ko"' in OW or "else 'ko'" in OW
+    # 동작으로 본다: 쿠키도 `?lang=`도 없으면 한국어, 브라우저 로케일이 영어여도 한국어.
+    from src.order_webhook import _visitor_lang, app
+    with app.test_request_context("/", headers={"Accept-Language": "en-US,en;q=0.9"}):
+        assert _visitor_lang() == "ko"
+    with app.test_request_context("/?lang=xx"):
+        assert _visitor_lang() == "ko"

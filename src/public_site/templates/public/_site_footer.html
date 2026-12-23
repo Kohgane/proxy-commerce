@@ -1,14 +1,14 @@
 {# L1 공통 푸터 — 랜딩·공개 페이지·셀러 콘솔. env가 빈 칸은 숨긴다(플레이스홀더·env 이름 노출 0). foot_dark=True면 먹 배경용. #}
 {% set _si = site_info or {} %}
-{% set _fe = (page_lang|default('ko', true)) == 'en' %}{# 감독 12-04 저녁 8: 영어판 페이지(/privacy·/contact ?lang=en) 푸터 낱말 #}
+{% set _fe = (foot_lang|default(page_lang|default('ko', true), true)) == 'en' %}{# 감독 12-04 저녁 8: 영어판 페이지(/privacy·/contact ?lang=en) 푸터 낱말 #}
 <div class="site-foot{{ ' is-dark' if foot_dark else '' }}" data-role="site-footer">
-  {% if foot_links is not defined or foot_links %}<nav class="site-foot-links" aria-label="서비스 정보">
+  {% if foot_links is not defined or foot_links %}<nav class="site-foot-links" aria-label="{{ 'Service information' if _fe else '서비스 정보' }}">
     {% if _fe %}{% if not is_app %}<a href="/pricing">Plans</a>{% endif %}<a href="/terms">Terms (Korean)</a><a href="/privacy?lang=en"><strong>Privacy Policy</strong></a><a href="/contact?lang=en">Contact</a>
     {% else %}{% if not is_app %}<a href="/pricing">플랜</a>{% endif %}<a href="/terms">이용약관</a><a href="/privacy"><strong>개인정보처리방침</strong></a><a href="/contact">문의</a>{% endif %}
   </nav>{% endif %}
   <p class="site-foot-biz">
-    <span>{{ 'Business name' if _fe else '상호' }} {{ _si.name }}</span><span>{{ 'Representative' if _fe else '대표' }} {{ _si.ceo }}</span><span data-role="biz-reg-no">{{ 'Business registration no.' if _fe else '사업자등록번호' }} {{ _si.reg_no }}</span>
-    {% if _si.mailorder_no %}<span data-role="biz-mailorder">{{ 'Mail-order business no.' if _fe else '통신판매업신고번호' }} {{ _si.mailorder_no }}</span>{% endif %}
+    <span>{{ 'Business name' if _fe else '상호' }} {{ _si.name }}</span><span>{{ 'Representative' if _fe else '대표' }} {{ _si.ceo }}</span><span data-role="biz-reg-no">{{ 'Business registration no.' if _fe else '사업자등록번호' }} {% if _fe %}<span class="site-foot-num">{{ _si.reg_no }}</span>{% else %}{{ _si.reg_no }}{% endif %}</span>
+    {% if _si.mailorder_no %}<span data-role="biz-mailorder">{{ 'Mail-order business no.' if _fe else '통신판매업신고번호' }} {% if _fe %}<span class="site-foot-num">{{ _si.mailorder_no }}</span>{% else %}{{ _si.mailorder_no }}{% endif %}</span>{% endif %}
     {% if _si.address %}<span data-role="biz-address">{{ 'Address' if _fe else '주소' }} {{ _si.address }}</span>{% endif %}
     {% if _si.email %}<span data-role="biz-email">{{ 'Contact' if _fe else '문의' }} <a href="mailto:{{ _si.email }}">{{ _si.email }}</a></span>{% endif %}
   </p>
@@ -21,6 +21,7 @@
   .site-foot-links a { display: inline-flex; align-items: center; min-height: 2.75rem; text-decoration: none; font-weight: 600; }
   .site-foot-links a:hover { color: var(--teal); }
   .site-foot-biz { display: flex; flex-wrap: wrap; gap: 2px 14px; margin: 0; overflow-wrap: anywhere; }
+  .site-foot-num { white-space: nowrap; }  /* 영어 낱말이 길어 줄이 넘어갈 때 번호 중간(하이픈)에서 끊지 않는다 — 한국어 줄은 예전 마크업 그대로 */
   .site-foot-ver { margin: 4px 0 0; }
   .site-foot.is-dark { color: color-mix(in srgb, var(--cream-on-dark, var(--cream)) 60%, transparent); }
   .site-foot.is-dark .site-foot-links a:hover { color: var(--gold-bright, var(--gold)); }

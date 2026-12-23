@@ -34,6 +34,36 @@ STRINGS: dict[str, dict[str, str]] = {
     "lang.korean": {"ko": "한국어", "en": "한국어"},
     "lang.english": {"ko": "English", "en": "English"},
     "lang.label": {"ko": "언어", "en": "Language"},
+    # 문서 제목·푸터(영어 모드에서 한글로 남던 자리)
+    "title.console": {"ko": "셀러 콘솔", "en": "Seller console"},
+    "title.landing": {"ko": "해외 상품 수집부터 멀티마켓 등록까지", "en": "From overseas sourcing to multi-market listing"},
+    # 메뉴 줄이 따로 없는 화면의 영어 문서 제목(`_base.html`이 읽는다) — 키 = "title.page:" + 주소.
+    #   메뉴 이름을 빌려 쓰면 「가격 변동 이력」이 "Price rules"가 된다. 여기 없는 화면은 제 한국어 제목 그대로.
+    "title.page:/seller/collect": {"ko": "상품 수집", "en": "Collect products"},
+    "title.page:/seller/collect/image-audit": {"ko": "이미지 수집 점검", "en": "Image collection check"},
+    "title.page:/seller/collect/translate-audit": {"ko": "번역 정리 점검", "en": "Translation check"},
+    "title.page:/seller/collect/receiver": {"ko": "수집 중…", "en": "Collecting…"},
+    "title.page:/seller/discovery/keywords": {"ko": "찾을 키워드", "en": "Keywords to search"},
+    "title.page:/seller/guide/business": {"ko": "사업자 등록 가이드", "en": "Business registration guide"},
+    "title.page:/seller/guide/sources": {"ko": "기본 지원 소싱처", "en": "Supported sources"},
+    "title.page:/seller/guide/iphone": {"ko": "아이폰으로 상품 담기", "en": "Collect with iPhone"},
+    "title.page:/seller/guide/iphone/use": {"ko": "상품 담는 법", "en": "How to collect products"},
+    "title.page:/seller/guide/iphone/photos": {"ko": "폰에서 사진·옵션 넣기", "en": "Add photos and options on your phone"},
+    "title.page:/seller/markets/guide": {"ko": "API 키 발급 가이드", "en": "API key guide"},
+    "title.page:/seller/pricing": {"ko": "마진 계산기", "en": "Margin calculator"},
+    "title.page:/seller/pricing/history": {"ko": "가격 변동 이력", "en": "Price change history"},
+    "title.page:/seller/settings/naver-notice": {"ko": "네이버 상품정보제공고시", "en": "Naver product information notice"},
+    "title.page:/seller/settings/ship-route": {"ko": "발주 경로 기본값", "en": "Default order route"},
+    "title.page:/seller/cs/faq": {"ko": "CS FAQ", "en": "CS FAQ"},
+    "title.page:/seller/cs/sla": {"ko": "CS SLA", "en": "CS SLA"},
+    "title.page:/seller/cs/stats": {"ko": "CS 통계", "en": "CS stats"},
+    "title.page:/seller/cs/quality": {"ko": "CS 품질", "en": "CS quality"},
+    "title.page:/seller/cs/mobile": {"ko": "CS Mobile", "en": "CS Mobile"},
+    "title.page:/seller/me/notifications": {"ko": "알림 설정", "en": "Notification settings"},
+    "title.page:/seller/me/tokens": {"ko": "연결 키 관리", "en": "API tokens"},
+    "title.page:/seller/messaging": {"ko": "고객 메시징 허브", "en": "Customer messaging hub"},
+    "foot.privacy": {"ko": "개인정보처리방침", "en": "Privacy Policy"},
+    "foot.terms": {"ko": "이용약관", "en": "Terms"},
     # 수집 페이지
     "collect.title": {"ko": "상품 수집 → 등록", "en": "Collect → List products"},
     "collect.what_is": {
@@ -64,6 +94,29 @@ STRINGS: dict[str, dict[str, str]] = {
 def normalize_lang(lang: str | None) -> str:
     lang = (lang or "").strip().lower()
     return lang if lang in SUPPORTED else DEFAULT_LANG
+
+
+def query_lang(req) -> str:
+    """주소의 `?lang=en|ko` — 명시 선택일 때만 값, 아니면 빈 문자열."""
+    try:
+        q = str(req.args.get("lang") or "").strip().lower()
+    except Exception:
+        return ""
+    return q if q in SUPPORTED else ""
+
+
+def request_lang(req) -> str:
+    """이 요청의 화면 언어 — `?lang=`이 먼저, 없으면 `kgp_lang` 쿠키, 기본 한국어.
+
+    랜딩·콘솔·목록 화면이 전부 이 함수 하나로 고른다(쿠키만 보던 자리가 `?lang=en`을 못 들었다).
+    """
+    q = query_lang(req)
+    if q:
+        return q
+    try:
+        return normalize_lang(req.cookies.get("kgp_lang"))
+    except Exception:
+        return DEFAULT_LANG
 
 
 def t(key: str, lang: str | None = None) -> str:

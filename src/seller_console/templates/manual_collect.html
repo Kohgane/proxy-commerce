@@ -232,7 +232,7 @@
         <details class="mc-more">
           <summary>자세히 보기</summary>
           <ul class="mc-more-list">
-            <li>상품 상세 페이지에서는 <b>고가수집기</b> 버튼을 한 번 누르면 담겨요.</li>
+            <li>상품 상세 페이지에서는 <b>고가수집기</b> 버튼을 한 번 누르면 가져와요.</li>
             <li>검색·목록 페이지에서는 상품마다 뜨는 ‘수집’ 표시를 누르거나, 위쪽 막대에서 여러 상품을 한꺼번에 가져올 수 있어요.</li>
             <li>확장을 설치하기 어렵다면 <a href="/seller/bookmarklet" class="mc-link">북마클릿으로 가져오기</a>도 돼요.</li>
           </ul>
@@ -390,7 +390,7 @@ async function bulkCollect() {
         const left = (r.uncollected || []).map(f => ({price:'가격', images:'이미지',
           options:'옵션', description:'상세설명'}[f] || f)).join('·');
         const note = draft
-          ? `<div class="small text-muted mt-1">초안으로 저장했어요 — 제목은 담겼어요${r.price ? ' · 가격 ' + escapeHtml(r.price) + ' ' + escapeHtml(r.currency || '') : ''}${left ? ' · 아직 없는 정보: ' + escapeHtml(left) + ' (PC 크롬 확장으로 채울 수 있어요)' : ''}</div>`
+          ? `<div class="small text-muted mt-1">초안으로 저장했어요 — 제목은 가져왔어요${r.price ? ' · 가격 ' + escapeHtml(r.price) + ' ' + escapeHtml(r.currency || '') : ''}${left ? ' · 아직 없는 정보: ' + escapeHtml(left) + ' (PC 크롬 확장으로 채울 수 있어요)' : ''}</div>`
           : '';
         // F49-T — 타오바오 계열 초안이면 「확장으로 열기」 + 채워지는 상태를 그 자리에서 보여 준다.
         const ext = !r.open_url ? ''
@@ -590,7 +590,7 @@ const KGP_DESKTOP_CHROME = (() => {
     || /Android|iPhone|iPad|iPod|Mobile|CriOS/i.test(ua);
   return !mobile && /Chrome\//.test(ua);
 })();
-const KGP_EXT_MOBILE_NOTE = '지금은 일부 정보만 담았어요. PC 크롬 확장으로 열면 나머지가 채워져요.';
+const KGP_EXT_MOBILE_NOTE = '지금은 일부 정보만 가져왔어요. PC 크롬 확장으로 열면 나머지가 채워져요.';
 //   서버는 타오바오·티몰 상품 페이지를 못 연다(로그인 벽). 새 탭에서 열면 PC 확장이 채우고,
 //   이 화면은 그 초안의 **상태만** 들여다본다(4초 간격 · 최대 10분 · 채워지거나 막히면 멈춘다).
 function kgpShowExtOpen(data) {
@@ -773,7 +773,7 @@ function saveToSheets() {
     .then((r) => r.json())
     .then((data) => {
       if (!data.ok) throw new Error(data.error || '저장하지 못했어요');
-      showToast('저장했어요', '내 상품에 담았어요.');
+      showToast('저장했어요', '내 상품에 저장했어요.');
     })
     .catch((err) => showToast('오류', kgpFriendlyError(err), 'danger'))
     .finally(() => {

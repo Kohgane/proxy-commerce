@@ -1623,9 +1623,10 @@ _EXTERNAL_SHOP_URL = os.getenv("EXTERNAL_SHOP_URL", "https://kohganemultishop.or
 # ---------------------------------------------------------------------------
 
 def _visitor_lang() -> str:
-    """방문자 언어 — kgp_lang 쿠키로 명시 선택했으면 그 값, 아니면 한국어(기본)."""
+    """방문자 언어 — `?lang=`이 먼저, 없으면 kgp_lang 쿠키, 아니면 한국어(기본). 콘솔과 같은 함수."""
     try:
-        return "en" if request.cookies.get("kgp_lang") == "en" else "ko"
+        from src.seller_console.i18n import request_lang
+        return request_lang(request)
     except Exception:
         return "ko"
 
@@ -1638,7 +1639,7 @@ def _show_region_banner() -> bool:
     try:
         if request.cookies.get("kgp_region_dismissed") == "1":
             return False
-        if request.cookies.get("kgp_lang"):
+        if request.cookies.get("kgp_lang") or request.args.get("lang") in ("ko", "en"):
             return False
         al = (request.headers.get("Accept-Language", "") or "").strip().lower()
         return bool(al) and not al.startswith("ko")
@@ -1704,8 +1705,9 @@ def _render_landing():
     except Exception as exc:                         # noqa: BLE001 — 랜딩은 숫자 없이도 뜬다(「—」)
         logger.warning("L1 랜딩 재료 실패: %s", exc)
         l1 = {}
+    lang = _visitor_lang()
     return render_template('landing.html', version=version, current_phase=get_current_phase(),
-                           lang=_visitor_lang(), show_region_banner=_show_region_banner(), **l1)
+                           lang=lang, page_lang=lang, show_region_banner=_show_region_banner(), **l1)
 
 
 @app.get('/i18n/set')
@@ -1715,8 +1717,16 @@ def i18n_set():
     if lang not in ("ko", "en"):
         lang = "ko"
     nxt = request.args.get("next", "/")
-    if not nxt.startswith("/"):
+    if not nxt.startswith("/") or nxt.startswith(("//", "/\\")):   # //host · /\host 는 남의 사이트로 나간다
         nxt = "/"
+    # 돌아갈 주소에 `?lang=`이 남아 있으면 그게 방금 고른 쿠키를 이긴다(토글이 죽는다) — 떼고 돌려보낸다.
+    try:
+        from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
+        u = urlsplit(nxt)
+        kept = [(k, v) for k, v in parse_qsl(u.query, keep_blank_values=True) if k != "lang"]
+        nxt = urlunsplit(("", "", u.path or "/", urlencode(kept), u.fragment)) if not u.netloc else nxt
+    except Exception:
+        pass
     resp = redirect(nxt, code=302)
     resp.set_cookie("kgp_lang", lang, max_age=60 * 60 * 24 * 365, samesite="Lax")
     resp.set_cookie("kgp_region_dismissed", "1", max_age=60 * 60 * 24 * 365, samesite="Lax")
@@ -1727,7 +1737,7 @@ def i18n_set():
 def i18n_dismiss():
     """지역 배너 닫기(쿠키 기억)."""
     nxt = request.args.get("next", "/")
-    if not nxt.startswith("/"):
+    if not nxt.startswith("/") or nxt.startswith(("//", "/\\")):   # //host · /\host 는 남의 사이트로 나간다
         nxt = "/"
     resp = redirect(nxt, code=302)
     resp.set_cookie("kgp_region_dismissed", "1", max_age=60 * 60 * 24 * 365, samesite="Lax")
@@ -1812,7 +1822,10 @@ def root():
     if session.get("user_id"):
         try:
             from .seller_console.views import bp as _seller_bp  # noqa: F401
-            return redirect('/seller/', code=302)
+            # `/?lang=en`으로 온 로그인 사용자 — 고른 언어를 콘솔까지 들고 간다(302에서 떨어지면 한국어로 열린다).
+            from .seller_console.i18n import query_lang as _query_lang
+            _q = _query_lang(request)
+            return redirect('/seller/' + (f'?lang={_q}' if _q else ''), code=302)
         except Exception:
             pass
     return _render_landing()
