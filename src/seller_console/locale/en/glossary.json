@@ -132,5 +132,18 @@
  "쿠팡 윙": "Coupang Wing",
  "A/S 전화번호": "After-sales phone number",
  "연결 해제": "Disconnect",
- "내 스토어": "My store"
+ "내 스토어": "My store",
+ "장부": {
+  "en": "ledger",
+  "ctx": "the monthly profit sheet"
+ },
+ "순이익": "Net profit",
+ "도착원가": "Landed cost",
+ "마진율": "Margin",
+ "미입력": "Missing",
+ "수수료": "Fee",
+ "국내배송비": "Domestic shipping",
+ "해외배송비": "Overseas shipping",
+ "관부가세": "Duties and VAT",
+ "판매가": "Sale price"
 }

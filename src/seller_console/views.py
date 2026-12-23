@@ -16445,22 +16445,23 @@ def _monthly_settlement(fmt):
     if not _check_auth():
         return redirect(url_for("auth.login", next=request.url))
     from .orders.monthly import month_range, export
-    from .net_profit import net_profit_summary
+    from .net_profit import net_profit_summary, display_reason
+    from .i18n import tr                       # 영어로 등록된 화면(/seller/settlement)의 영어 모드에서만 영어 — 내려받기 주소는 한국어 그대로
     try:
         month, filters = month_range(request.args.get("month"))
     except (ValueError, OverflowError):
-        return Response("정산 월을 연도와 월로 입력하세요.", status=400)
+        return Response(tr("정산 월을 연도와 월로 입력하세요."), status=400)
     try:
         orders = _filtered_orders(_get_order_sync_service(), filters)
         summary = net_profit_summary([o.to_dict() for o in orders])
     except Exception:
         logger.exception("장부 주문 조회 실패")
-        return Response("장부를 불러오지 못했습니다. 잠시 후 다시 시도하세요.", status=503)
+        return Response(tr("장부를 불러오지 못했습니다. 잠시 후 다시 시도하세요."), status=503)
     if fmt:
         data, mime = export(summary, fmt)
         return Response(data, mimetype=mime, headers={
             "Content-Disposition": f"attachment; filename=settlement-{month}.{fmt}"})
-    return render_template("settlement.html", page="settlement", month=month, summary=summary)
+    return render_template("settlement.html", page="settlement", month=month, summary=summary, reason_text=display_reason)
 
 
 @bp.get("/settlement")

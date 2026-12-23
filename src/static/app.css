@@ -3861,6 +3861,12 @@ a.mk-store-st { color: var(--text-strong); text-decoration: underline; text-unde
 .st-cost > summary::marker { color: var(--text-muted); }
 /* 수수료 칸은 금액 뒤에 수수료율이 붙는다 — 머리글을 금액 끝에 맞추려고 그만큼 오른쪽을 비운다. */
 .st-page .st-table > thead > tr > th.st-th-fee { padding-right: calc(var(--space-4) + var(--st-rate-w) + var(--space-1)); }
+/* 머리글이 두 낱말이면(영어 「Landed cost」 · 「Domestic shipping」) 낱말 사이에서 두 줄로 선다 — 한 낱말짜리 한글 머리글은 그대로 한 줄.
+   묶음 제목 줄은 문장이라 대문자로 바꾸지 않는다(seller.css `.table th` 대문자 규칙 예외). */
+.st-page .st-table > thead > tr > th { white-space: normal; word-break: keep-all; }
+.st-page .st-table > tbody > tr.st-sub > th { text-transform: none; }
+/* 표로 보이는 폭 가운데 좁은 쪽(1200~1320px)에서 마켓 이름이 여러 낱말이면(「Naver Smart Store」) 자리가 모자랄 때만 낱말 사이에서 접힌다 — 표가 옆으로 밀리는 것보다 낫다. */
+@media (min-width: 1200px) and (max-width: 1319.98px) { .st-table .st-mk { white-space: normal; word-break: keep-all; } }
 /* 원가 내역은 열 너비 계산에 끼지 않는다(너비 0 · 최소 100%) — 펼쳐도 다른 열이 움직이지 않고 그 줄만 길어진다. */
 .st-cost-list { display: flex; flex-direction: column; align-items: flex-end; width: 0; min-width: 100%; padding-top: var(--space-1); font-size: var(--caption); line-height: var(--caption-lh); color: var(--text-muted); }
 .st-cost-i { white-space: nowrap; }

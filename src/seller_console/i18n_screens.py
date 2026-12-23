@@ -108,7 +108,6 @@ _PENDING = (
     "seller_console.settings_naver_notice",                # /seller/settings/naver-notice
     "seller_console.settings_ship_route",                  # /seller/settings/ship-route
     "seller_console.settings_shipping",                    # /seller/settings/shipping
-    "seller_console.settlement_report",                    # /seller/settlement
     "seller_console.shipping_tracking",                    # /seller/shipping/tracking
     "seller_console.sourcing_hub",                         # /seller/sourcing
     "seller_console.sourcing_candidates",                  # /seller/sourcing/candidates
@@ -197,6 +196,13 @@ SCREENS["seller_console.settings_markets"] = _en(
     ("market_settings", "market_names"),
     apis=("/seller/settings/risk-allow",),
     islands=2)
+
+#: /seller/settlement — 장부 · 정산. 스크립트도 JSON 호출도 없다. 금액은 `won()`(₩12,000), 줄마다 적는 빠진 이유는
+#: `net_profit.display_reason`이 화면에 낼 때 옮긴다(만든 값은 한국어 그대로 — 내려받는 CSV·Excel은 한국어 시트다).
+#: 내려받기 주소(`export.csv`·`export.xlsx`)는 이 화면의 본문이 아니라 등록하지 않는다 — 그쪽 오류 한 줄은 한국어로 남는다.
+SCREENS["seller_console.settlement_report"] = _en(
+    "1단계 b — 숫자 띠·주문별 순이익 표·빠진 이유·빈 달 안내까지 영어",
+    ("settlement", "market_names"))
 
 
 def entry(endpoint: str | None) -> dict | None:

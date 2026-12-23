@@ -176,3 +176,61 @@ def _connect(path):
 
 SEEDS["seller_console.markets_connect"] = _connect("/seller/markets/connect")
 SEEDS["seller_console.markets_connect_one"] = _connect("/seller/markets/connect/coupang")
+
+
+# ── /seller/settlement — 장부 · 정산 ─────────────────────────────────────────
+def settlement_orders():
+    """빠진 이유의 갈래 전부 + 계산한 줄 넷(직접 적은 원가 · 내역 있는 원가 · 손실 · 모르는 마켓) + 합계에서 뺀 취소 한 건."""
+    def order(oid, status="paid", total="50000", landed=None, items=None, market="coupang"):
+        d = {"order_id": oid, "marketplace": market, "status": status, "total_krw": total, "shipping_fee_krw": "0",
+             "landed_cost_krw": landed, "items": [{"sku": "NOLINK", "qty": 1, "title": SENTINEL}] if items is None else items}
+        return type("SeedOrder", (), {"to_dict": lambda self: dict(d)})()
+
+    def item(sku, qty=1, **opts):
+        return {"sku": sku, "qty": qty, "title": SENTINEL, "options": opts}
+    return [
+        order(f"{SENTINEL} 1", landed="30000"),                                    # 계산한 줄 — 직접 적은 원가
+        order("DONE-2", items=[item("KNOWN")], market="smartstore"),               # 원가 내역(상품값 · 해외배송비 · 관부가세)
+        order("LOSS-1", total="20000", landed="30000", market="11st"),             # 손실
+        order("DONE-4", landed="10000", market="woocommerce"),
+        order("DONE-5", landed="10000", market="shopify"),
+        order("DONE-6", landed="10000", market=""),                                # 마켓을 모르는 주문 — 「미입력」
+        order("NOCOST-1"),                                                         # 원가 없음
+        order("KRW-1", items=[item("DOMESTIC")]),                                  # 국내 가게 상품
+        order("NOFX-1", items=[item("NOFX")]),                                     # 환율 없음
+        order("QTY-1", items=[item("KNOWN", qty=0)]),                              # 수량 확인
+        order("EMPTY-1", items=[]),                                                # 상품 정보 없음
+        order("SOME-1", items=[item("KNOWN"), item("NOLINK"), item("NOFX")]),      # 상품 3개 중 2개 — …
+        order("NOSALE-1", total="0", items=[item("KNOWN")]),                       # 판매가 모름
+        order("PART-1", landed="30000", items=[item("KNOWN", cancel_count=1)]),    # 일부 취소
+        order("HOLD-1", status="split_hold", landed="30000"),                      # 확인 보류 둘
+        order("HOLD-2", status="account_hold", landed="30000"),
+        order("GONE-1", status="canceled", landed="30000"),                        # 취소 — 합계에서 뺀 줄(목록에는 없다)
+    ]
+
+
+def settlement_find(_market, item):
+    sku = (item or {}).get("sku")
+    if sku == "KNOWN":
+        return {"buy_price": 20, "buy_currency": "USD", "ship_krw": 9000, "duty_krw": None, "source": "수집 상품"}
+    if sku == "DOMESTIC":
+        return {"buy_price": 15000, "buy_currency": "KRW"}
+    if sku == "NOFX":
+        return {"buy_price": 20, "buy_currency": "XQZ"}
+    return {}
+
+
+def patch_settlement(monkeypatch, orders):
+    from src.seller_console import net_profit
+    from src.seller_console.orders import sync_service
+    monkeypatch.setenv("FX_USE_LIVE", "0")
+    monkeypatch.setattr(net_profit, "_default_find", lambda: settlement_find)
+    monkeypatch.setattr(sync_service.OrderSyncService, "list_orders", lambda self, filters=None, limit=50, offset=0: list(orders))
+
+
+def _settlement(app, monkeypatch):
+    patch_settlement(monkeypatch, settlement_orders())
+    return {"sentinels": [SENTINEL], "path": "/seller/settlement?month=2026-12"}
+
+
+SEEDS["seller_console.settlement_report"] = _settlement

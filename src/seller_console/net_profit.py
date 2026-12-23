@@ -224,3 +224,30 @@ def net_profit_summary(orders, *, lookup_fn=None, find=None) -> dict:
         # 합계 순이익 ÷ 합계 매출(비율끼리 평균 내면 싼 주문이 크게 잡힌다). 낼 주문이 없으면 None.
         "avg_margin_pct": round(total_net / total_sales * 100, 1) if total_sales else None,
     }
+
+
+_REASON_SOME = None
+
+
+def display_reason(reason) -> str:
+    """빠진 이유를 **화면에 낼 때** 옮긴다 — 영어로 등록된 화면의 영어 모드에서만 영어, 그 밖엔 받은 글자 그대로.
+
+    위 함수들이 돌려주는 `reason`은 한국어 그대로 둔다(요청 밖에서도 돌고, 내려받는 파일·다른 화면이 같은 값을 읽는다).
+    값이 끼는 두 모양(「USD 환율 없음」·「상품 3개 중 2개 — …」)만 풀어서 찾고, 나머지는 문장째 찾는다."""
+    global _REASON_SOME
+    text = str(reason or "")
+    if not text:
+        return text
+    from .i18n import screen_is_en, tr
+    if not screen_is_en():
+        return text
+    import re
+    if _REASON_SOME is None:
+        _REASON_SOME = (re.compile(r"상품 (\d+)개 중 (\d+)개 — (.+)"), re.compile(r"([A-Za-z]{2,5}) 환율 없음"))
+    m = _REASON_SOME[0].fullmatch(text)
+    if m:
+        return tr("상품 {total}개 중 {count}개 — {why}", total=m.group(1), count=m.group(2), why=display_reason(m.group(3)))
+    m = _REASON_SOME[1].fullmatch(text)
+    if m:
+        return tr("{currency} 환율 없음", currency=m.group(1))
+    return tr(text)
