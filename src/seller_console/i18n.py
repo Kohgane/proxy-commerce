@@ -169,8 +169,11 @@ OWNER_SHELL_CATALOG = "_shell_owner"
 #: 오류 화면(`errors`)에는 스크립트 문장이 없다. 로그인(`auth`)은 패스키 스크립트가 `kt`로 쓰므로 여기 넣지 않는다.
 #: 메일 문장(`auth_mail`)은 화면에 나가지 않는다 — `mail_tr`만 읽는다.
 #: 상품 수집(`manual_collect`)도 같다 — 스크립트의 문장은 서버가 `tx`로 그려 넣고, API 사유는 서버가 내보낼 때 옮긴다.
+#: 북마클릿 수집 결과(`collect_quick_result`) · 고가수집기 설치(`extension_install`)도 서버가 `tx`로만 그린다. 북마클릿 받는 화면
+#: (`collect_receiver`)은 개수 문장 둘을 스크립트가 `ktn`으로 세므로 여기 넣지 않는다.
 SERVER_ONLY_CATALOGS = frozenset({OWNER_SHELL_CATALOG, "markets_connect_server", "dashboard", "dashboard_owner",
-                                  "mobile_home", "start", "errors", "auth_mail", "manual_collect"})
+                                  "mobile_home", "start", "errors", "auth_mail", "manual_collect",
+                                  "collect_quick_result", "extension_install"})
 #: 메일 문장을 찾는 사전(앞이 먼저) — 메일 전용 문장, 로그인 화면과 같이 쓰는 말(소셜 이름 · 「비밀번호 만들기」), 마켓 이름.
 MAIL_CATALOGS = ("auth_mail", "auth", "market_names")
 #: 사전이 아닌 파일 — 용어집(사람이 보는 표)과 손으로 가른 영어 블록의 잠금표(`tests/test_i18n_catalog_lint.py`).
@@ -317,6 +320,14 @@ def screen_endpoint():
     # (등록부 `apis`에 「주소?이름=값」으로 적힌 주소)는 부른 화면을 따른다. 그 값 없이 연 화면은 언제나 제 등록이다.
     if own and (req.path or "") not in i18n_screens.QUERY_APIS:
         return ep
+    from urllib.parse import parse_qsl as _qsl
+    # 제 등록이 있는 화면 주소가 **그 값을 달고**(`?fmt=json`) 불렸으면 화면이 아니라 JSON 호출이다 — 제 등록을 따르지 않는다.
+    # 부른 화면이 등록부에 그 줄을 적었을 때만 그 화면의 언어이고, 그 밖(한국어 화면 · 다른 사이트 · `Referer` 없음)은 한국어 그대로다.
+    # (이 주소의 화면이 영어로 등록돼도, 한국어 화면이 받는 JSON 한 줄이 영어로 바뀌지 않는다.)
+    if own and any(base == req.path and query and all(req.args.get(k) == v for k, v in _qsl(query))
+                   for e in i18n_screens.SCREENS.values() for api in e.get("apis") or ()
+                   for base, _sep, query in (api.partition("?"),)):
+        ep = None
     try:
         from urllib.parse import urlsplit
         from flask import current_app
@@ -330,12 +341,10 @@ def screen_endpoint():
     if not host:
         return ep
     if host.get("ko_query"):                                 # 부른 주소가 그 화면의 한국어 칸(`?tab=orders`)이면 한국어 그대로
-        from urllib.parse import parse_qsl
-        if i18n_screens.shell(host_ep, dict(parse_qsl(ref.query))) == "ko":
+        if i18n_screens.shell(host_ep, dict(_qsl(ref.query))) == "ko":
             return ep
     # 주소에 상품 번호가 끼는 호출(`/seller/collect/<item_id>/discard`)은 등록부에 **경로 틀**(Flask 규칙 글자 그대로)로 적는다.
     rule = getattr(getattr(req, "url_rule", None), "rule", "") or ""
-    from urllib.parse import parse_qsl as _qsl
     for api in host.get("apis") or ():
         base, _, query = api.partition("?")
         if base != (req.path or "") and not (rule and base == rule):

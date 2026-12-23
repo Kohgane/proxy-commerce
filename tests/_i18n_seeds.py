@@ -523,6 +523,65 @@ def _collect(app, monkeypatch):
 SEEDS["seller_console.collect"] = _collect
 
 
+# ── 북마클릿 받는 화면 · 북마클릿 수집 결과(3단계) ────────────────────────────
+URL_SENTINEL = "센티널주소"                              # 주소에 든 한글 — 상품 주소는 데이터다(옮기지 않는다)
+
+
+def stub_collect_entry(monkeypatch):
+    """북마클릿 두 화면이 닿는 바깥 자리(페이지 읽기 · 번역 · 저장소 · 발굴 후보 등록)를 심은 값으로 바꾼다 — 바깥 호출 0.
+
+    주소의 낱말로 갈래를 고른다: `full` 읽힘 · `dup` 이미 수집함 · `limit` 이번 달 한도 · `broken` 저장 실패 · 그 밖 = 못 읽음."""
+    from src.seller_console import collect_history_store as store
+    from src.seller_console import usage_meter
+    from src.seller_console import views
+
+    def _draft(url, **_k):
+        if any(w in url for w in ("full", "limit", "broken", "dup")):
+            return {"title": f"{SENTINEL} 1", "title_ko": f"{SENTINEL} 1", "images": ["https://img.example/a.jpg"],
+                    "price": "12.50", "currency": "USD", "source": "jsonld", "warnings": []}
+        return None
+
+    def _append(*_a, **k):
+        url = str(k.get("url") or "")
+        if "limit" in url:
+            raise usage_meter.UsageLimitReached("collect", 30, 30, "free")
+        if "broken" in url:
+            raise RuntimeError("stubbed store error")
+        return "c-1"
+    monkeypatch.setattr(views, "_collect_real_draft", _draft)
+    monkeypatch.setattr(views, "_translate_draft", lambda draft: draft)
+    monkeypatch.setattr(views, "_register_discovery_candidate_from_collection", lambda *a, **k: None)
+    monkeypatch.setattr(store, "append", _append)
+    monkeypatch.setattr(store, "find_by_product_key", lambda url, **k: {"id": "c-1"} if "dup" in url else None)
+
+
+def _collect_receiver(app, monkeypatch):
+    """받는 화면에는 서버가 그리는 데이터가 없다(no_data — 상태는 전부 스크립트가 그린다). 저장 주소의 사유 다섯 갈래만 잰다."""
+    stub_collect_entry(monkeypatch)
+    path = "/seller/collect/receiver"
+    post = {"method": "POST", "path": "/seller/collect/receive", "headers": {"Referer": path}}
+    shop = "https://shop.example"
+    return {"sentinels": [], "path": path, "api_calls": [
+        dict(post, json={}),                                                        # 주소가 없다
+        dict(post, json={"url": f"{shop}/p/1"}),                                    # 제목도 사진도 못 읽음
+        dict(post, json={"url": f"{shop}/limit/1", "title": "x"}),                  # 이번 달 한도
+        dict(post, json={"url": f"{shop}/broken/1", "title": "x"}),                 # 저장 실패
+        dict(post, json={"url": f"{shop}/full/1", "title": "x", "images": [f"{shop}/a.jpg"]}),   # 수집됨
+    ]}
+
+
+SEEDS["seller_console.collect_receiver"] = _collect_receiver
+
+
+def _collect_quick(app, monkeypatch):
+    """못 읽은 페이지의 결과 화면 — 사유 한 줄 · 한글이 든 상품 주소(데이터) · 단추 셋 · 확장 안내가 그려진다."""
+    stub_collect_entry(monkeypatch)
+    return {"sentinels": [URL_SENTINEL], "path": f"/seller/collect/quick?u=https://shop.example/p/{URL_SENTINEL}"}
+
+
+SEEDS["seller_console.collect_quick"] = _collect_quick
+
+
 # ── 로그인(3단계) ────────────────────────────────────────────────────────────
 def _login(app, monkeypatch):
     """로그인 화면에는 데이터로 그려지는 자리가 없다(no_data) — 패스키 단추가 부르는 JSON 둘의 실패 사유만 잰다.

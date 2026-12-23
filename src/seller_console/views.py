@@ -3440,7 +3440,8 @@ def _release_after_heavy(resp):
 _COLLECT_SAY = frozenset({
     "seller_console.collect_preview", "seller_console.collect_bulk", "seller_console.collect_localize",
     "seller_console.collect_save", "seller_console.collect_upload", "seller_console.collect_upload_job",
-    "seller_console.collect_item_state"})
+    "seller_console.collect_item_state",
+    "seller_console.collect_receive"})                       # 북마클릿 받는 화면(/seller/collect/receiver)의 저장 주소
 #: 사람이 읽는 칸(문장) · 정해진 이름이 드는 칸(마켓 · 항목 이름). 상품 제목 · 주소 · 초안은 데이터라 손대지 않는다.
 _SAY_TEXT = ("error", "message", "reason", "hint", "carry", "save_error")
 _SAY_NAME = ("market_label", "label")

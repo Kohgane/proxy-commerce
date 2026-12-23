@@ -79,8 +79,6 @@ _PENDING = (
     "seller_console.collect_naver_category",               # /seller/collect/<item_id>/naver-category
     "seller_console.collect_history",                      # /seller/collect/history
     "seller_console.collect_preview_by_id",                # /seller/collect/preview/<item_id>
-    "seller_console.collect_quick",                        # /seller/collect/quick
-    "seller_console.collect_receiver",                     # /seller/collect/receiver
     "seller_console.collect_share",                        # /seller/collect/share
     "seller_console.cs_faq",                               # /seller/cs/faq
     "seller_console.cs_inbox",                             # /seller/cs/inbox
@@ -91,7 +89,6 @@ _PENDING = (
     "seller_console.pccc_page",                            # /seller/customs/pccc
     "seller_console.discovery",                            # /seller/discovery
     "seller_console.discovery_keywords",                   # /seller/discovery/keywords
-    "seller_console.extension_install",                    # /seller/extension
     "seller_console.keyword_trends",                       # /seller/keywords
     "ai_listing.ai_listing_create",                        # /seller/listing/ai-create
     "seller_console.listing_history",                      # /seller/listing/history
@@ -256,6 +253,30 @@ SCREENS["seller_console.collect"] = _en(
     ("manual_collect", "mobile_home", "market_names"),
     apis=("/seller/collect/preview", "/seller/collect/bulk", "/seller/collect/localize", "/seller/collect/save",
           "/seller/collect/upload", "/seller/collect/upload/job/<job_id>", "/seller/collect/<item_id>/state"))
+
+#: /seller/collect/receiver — 북마클릿이 새 창으로 여는 받는 화면(수집 중 → 수집 완료 · 어려운 페이지 · 로그인 필요 · 8초 동안 아무것도 안 옴).
+#: 화면 상태는 전부 스크립트가 그린다 — 문장은 서버가 `tx`로 그려 넣고, 개수 둘(이미지 · 리뷰)만 `ktn`이라 사전이 브라우저에도 실린다.
+#: 저장 주소(`collect/receive`)의 사유 한 줄은 내보낼 때 옮긴다(`views._collect_say` — 확장 · 한국어 화면이 부르면 한국어 그대로).
+#: 서버가 그리는 데이터는 없다(수집한 제목은 스크립트가 받아 그린다 — 한글이면 `lang="ko" data-i18n-data`를 붙인다).
+SCREENS["seller_console.collect_receiver"] = _en(
+    "3단계 — 북마클릿 받는 화면: 수집 중 · 수집 완료 · 어려운 페이지 · 로그인 안내 · 저장 사유까지 영어",
+    ("collect_receiver", "manual_collect", "mobile_home"),
+    apis=("/seller/collect/receive",),
+    no_data=True)
+#: /seller/collect/quick — 북마클릿 · 공유가 새 탭으로 여는 결과 화면(수집 완료 · 이번 달 한도 · 어려운 페이지). 사유 한 줄은 수집 코어가
+#: 한국어로 만든다 — 화면이 낼 때 `trmsg`가 옮긴다(폰 홈이 `?fmt=json`으로 부르는 같은 문장이라 사전 `mobile_home`을 같이 읽는다).
+#: 그려지는 데이터는 상품 주소 하나(한글이 든 주소면 `lang="ko" data-i18n-data`). `?fmt=json` 호출은 예전대로 부른 화면(폰 홈)을 따른다.
+SCREENS["seller_console.collect_quick"] = _en(
+    "3단계 — 북마클릿 수집 결과: 수집 완료 · 이번 달 한도 · 어려운 페이지 · 사유 한 줄까지 영어",
+    ("collect_quick_result", "collect_receiver", "mobile_home", "manual_collect"))
+#: /seller/extension — 고가수집기(크롬 확장) 설치 안내: 폰에서 연 안내 · 새 버전으로 바꾸기 · 처음 설치 일곱 단계(스크립트가 그린다 —
+#: 문장은 서버가 `tx`로 그려 넣는다). 크롬의 메뉴 이름은 영어 크롬의 제 글자(Developer mode · Load unpacked · Options · Remove · Reload)로 적는다.
+#: 화면 그림(스크린샷)은 없다. 확장 자신의 팝업 · 옵션 화면 문장은 이 화면의 몫이 아니다(확장 묶음은 한 바이트도 안 바뀐다).
+#: 데이터는 확장 버전 숫자뿐이다. 부르는 JSON도 없다.
+SCREENS["seller_console.extension_install"] = _en(
+    "3단계 — 고가수집기 설치: 폰 안내 · 새 버전으로 바꾸기 · 처음 설치 일곱 단계 · 복사 토스트까지 영어",
+    ("extension_install", "mobile_home"),
+    no_data=True)
 
 
 # ── 콘솔 밖 — 로그인 · 가입 · 비밀번호 · 오류 화면(3단계) ───────────────────────
