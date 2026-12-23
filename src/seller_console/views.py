@@ -73,6 +73,16 @@ def _run_fails_global(rec):
     return run_fails(rec if isinstance(rec, dict) else {})
 
 
+@bp.record_once
+def _install_i18n_globals(state):
+    """화면 단위 영어 도우미(`tx`·`txn`·`sx`·`won`·`EN`·`screen_en`)를 앱의 Jinja 환경 전역으로 싣는다.
+
+    문맥 처리기 값은 문맥 없이 불러온 매크로(`partials/m_shell.html`·`_nav_tree.html`)에 닿지 않는다 — 환경 전역이어야 한다.
+    앱이 하나의 환경을 쓰므로 로그인(`src/auth`)·오류 화면(`src/templates/errors`)에서도 같은 이름으로 닿는다."""
+    from .i18n import install_jinja
+    install_jinja(state.app.jinja_env)
+
+
 @bp.app_template_filter("kst")
 def _kst_filter(value) -> str:
     """Y1(오너 2026-10-04): 화면 시각은 **KST**로. 저장값은 UTC ISO(「16:05」가 실제론 01:05였다).
@@ -174,9 +184,13 @@ def inject_seller_template_flags():
     def nav_tree():
         from .nav import tree
         from src.utils.app_shell import is_app_request
-        return tree(request.path, request.query_string.decode("utf-8", errors="replace"),
+        rows = tree(request.path, request.query_string.decode("utf-8", errors="replace"),
                     is_admin=_is_admin, owner_ok=owner_ok, shared=_adv and _viewer_shared(),
                     advanced=_adv, is_app=is_app_request(request), lang=_lang)
+        if _lang == "en":           # 영어 모드: 가는 화면이 아직 한국어인 줄에 작은 KO 표(한국어 모드는 손대지 않는다)
+            from .i18n import tag_nav
+            tag_nav(rows, _endpoint_of_path)
+        return rows
 
     return {
         "advanced_visible": _adv,       # 순찰 122b: 사이드바 고급 접이식·숨김 URL 배너가 이 값 하나만 본다
@@ -12699,6 +12713,32 @@ def bookmarklet_code():
     server = request.host_url.rstrip("/")
     code = _bookmarklet_js(server, raw, translate)
     return jsonify({"ok": True, "code": code})
+
+
+def _endpoint_of_path(path: str):
+    """주소 → 그 화면의 엔드포인트 이름(없거나 다른 데로 넘기는 주소면 넘겨진 곳을 한 번 따라간다)."""
+    from urllib.parse import urlsplit
+    from flask import current_app
+    from werkzeug.routing import RequestRedirect
+    adapter = current_app.url_map.bind("localhost")
+    for _ in range(2):
+        try:
+            return adapter.match(path, method="GET")[0]
+        except RequestRedirect as exc:
+            path = urlsplit(exc.new_url).path
+        except Exception:
+            return None
+    return None
+
+
+@bp.get("/i18n/en.js")
+def i18n_en_js():
+    """브라우저 영어 사전 — `window.KGP_I18N`. 영어로 등록된 화면이 영어 모드일 때만 `<head>`에서 부른다.
+
+    비밀이 없는 화면 문구뿐이라 로그인 없이 준다(공개 화면도 같은 사전을 쓴다). `?v=<배포 커밋>`으로 부르면 1년 캐시."""
+    from .i18n import js_dictionary
+    body = "window.KGP_I18N=" + json.dumps(js_dictionary(), ensure_ascii=False, separators=(",", ":")) + ";\n"
+    return Response(body, mimetype="application/javascript; charset=utf-8")
 
 
 @bp.get("/bookmarklet/run.js")

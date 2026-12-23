@@ -1,4 +1,19 @@
 /* src/seller_console/static/seller.js — 셀러 콘솔 공통 스크립트 (Phase 122) */
+/* 화면 단위 영어 — `kt('한국어')`는 영어 사전(`window.KGP_I18N`, 영어로 등록된 화면의 영어 모드에서만 실린다)에
+ * 그 문장이 있으면 영어를, 없으면 받은 한국어를 그대로 돌려준다. 한국어 모드에선 사전이 없어 늘 그대로다.
+ * `ktn('{n}개', n)`은 개수 문장(영어 one/other). 돌려주는 값은 평문이다 — innerHTML에 넣을 땐 끼우는 값을 따로 이스케이프한다.
+ * 영어 모드에선 `<head>`가 같은 함수를 먼저 정의한다(본문 안 스크립트가 이 파일보다 먼저 돌아서). */
+var kt = (typeof kt === 'function') ? kt : function (ko, vars) {
+  var d = (typeof window !== 'undefined') ? window.KGP_I18N : null, s = (d && Object.prototype.hasOwnProperty.call(d, ko)) ? d[ko] : ko;
+  if (s && typeof s === 'object') s = s.other || ko;
+  return vars ? String(s).replace(/\{(\w+)\}/g, function (m, k) { return (k in vars) ? vars[k] : m; }) : s;
+};
+var ktn = (typeof ktn === 'function') ? ktn : function (ko, n, vars) {
+  var d = (typeof window !== 'undefined') ? window.KGP_I18N : null, s = (d && Object.prototype.hasOwnProperty.call(d, ko)) ? d[ko] : ko, v = { n: n }, k;
+  if (s && typeof s === 'object') s = (Number(n) === 1 ? s.one : s.other) || ko;
+  if (vars) for (k in vars) v[k] = vars[k];
+  return String(s).replace(/\{(\w+)\}/g, function (m, key) { return (key in v) ? v[key] : m; });
+};
 
 /**
  * 숫자를 한국식 단위로 포맷 (1234567 → "123.5만")
@@ -28,13 +43,14 @@ function formatDate(isoStr) {
  * @param {string} type - 'success' | 'error' | 'info'
  */
 function showToast(message, type = 'info') {
+  var kt = (typeof window !== 'undefined' && window.kt) || function (s) { return s; };   // 이 함수만 떼어 돌려도(시험 하네스) 한국어 그대로
   const toastEl = document.getElementById('uploadToast');
   if (!toastEl) return;
   const body = document.getElementById('toastBody');
   const title = document.getElementById('toastTitle');
   if (body) body.textContent = message;
   if (title) {
-    title.textContent = type === 'success' ? '✅ 성공' : type === 'error' ? '❌ 오류' : 'ℹ️ 알림';
+    title.textContent = type === 'success' ? kt('✅ 성공') : type === 'error' ? kt('❌ 오류') : kt('ℹ️ 알림');
   }
   const toast = new bootstrap.Toast(toastEl, {delay: 4000});
   toast.show();
@@ -69,6 +85,7 @@ function showGlobalToast(message, type = 'info', options = {}) {
  * @param {string} type - 'success' | 'error' | 'danger' | 'warning' | 'info'
  */
 function pcToast(message, type = 'info') {
+  var kt = (typeof window !== 'undefined' && window.kt) || function (s) { return s; };   // 이 함수만 떼어 돌려도(시험 하네스) 한국어 그대로
   let container = document.getElementById('pcToastContainer');
   if (!container) {
     container = document.createElement('div');
@@ -100,7 +117,7 @@ function pcToast(message, type = 'info') {
   const closeBtn = document.createElement('button');
   closeBtn.type = 'button';
   closeBtn.className = 'pc-toast-x';
-  closeBtn.setAttribute('aria-label', '닫기');
+  closeBtn.setAttribute('aria-label', kt('닫기'));
   closeBtn.innerHTML = '<i class="bi bi-x-lg" aria-hidden="true"></i>';
 
   toastEl.appendChild(ic);
@@ -136,13 +153,15 @@ function kgpEscapeForHtml(s) {
 
 // 수수료·연동 설정 진단은 설정 이름과 값을 노출하지 않는다.
 function kgpMarketMessage(value) {
+  var kt = (typeof window !== 'undefined' && window.kt) || function (s) { return s; };   // 이 함수만 떼어 돌려도(시험 하네스) 한국어 그대로
   const text = String(value ?? '');
-  if (/MARKET_COMMISSION_PCT_/i.test(text)) return '판매 수수료율을 확인할 수 없어요. 마켓 설정에서 수수료를 확인해 주세요.';
-  if (/NAVER_COMMERCE_|COUPANG_(?:ACCESS|SECRET)_KEY/i.test(text)) return '마켓 연결을 확인해 주세요.';
+  if (/MARKET_COMMISSION_PCT_/i.test(text)) return kt('판매 수수료율을 확인할 수 없어요. 마켓 설정에서 수수료를 확인해 주세요.');
+  if (/NAVER_COMMERCE_|COUPANG_(?:ACCESS|SECRET)_KEY/i.test(text)) return kt('마켓 연결을 확인해 주세요.');
   return text;
 }
 
 function kgpFriendlyError(raw) {
+  var kt = (typeof window !== 'undefined' && window.kt) || function (s) { return s; };   // 이 함수만 떼어 돌려도(시험 하네스) 한국어 그대로
   // 선택: 어느 단계에서 실패했나(「사전검증 시작 실패」). `.map(kgpFriendlyError)`의 두 번째 인자(번호)는 단계가 아니다.
   const stage = (arguments.length > 1 && typeof arguments[1] === 'string') ? arguments[1] : '';
   // Y6-C C1(오너 2026-10-07): **숨기는 일반 문구 금지.** 「문제가 생겼어요 — 잠시 후 다시」만 띄우던 자리에
@@ -190,14 +209,14 @@ function kgpFriendlyError(raw) {
   const withDetail = function (lead) { return prefix + lead + (detail ? ' — ' + detail : ''); };
   // 쉬운 문장(무엇+다음 행동) — 앞에 두고, 원문은 뒤에 그대로.
   const rules = [
-    [/failed to fetch|networkerror|load failed|네트워크|연결이 불안정/i, '인터넷 연결이 끊겼거나 서버가 답하지 않았어요'],
+    [/failed to fetch|networkerror|load failed|네트워크|연결이 불안정/i, kt('인터넷 연결이 끊겼거나 서버가 답하지 않았어요')],
     [/\b401\b|\b403\b|unauthor|forbidden|로그인이 필요|token.*(missing|없|필요)/i,
-      '로그인 또는 권한이 필요해요 — 다시 로그인하거나 ‘마켓 연동’에서 키를 확인해 주세요'],
+      kt('로그인 또는 권한이 필요해요 — 다시 로그인하거나 ‘마켓 연동’에서 키를 확인해 주세요')],
     [/가격[^.]{0,12}(못|실패|없|오류|확인\s*필요|안\s*읽|0\s*입니다|0원)|price[^.]{0,12}(fail|error|missing|invalid|is\s*0)/i,
-      '가격을 못 읽었어요 — 다시 수집하거나 가격을 직접 입력해 주세요'],
+      kt('가격을 못 읽었어요 — 다시 수집하거나 가격을 직접 입력해 주세요')],
     // F28: 「이미지」 낱말만으로는 안 바꾼다 — 실패 어형일 때만.
     [/이미지[^.]{0,14}(못|실패|없|오류|깨졌|안\s*올라)|image[^.]{0,14}(fail|error|invalid)/i,
-      '이미지 처리에 실패했어요 — 잠시 후 다시 시도해 주세요'],
+      kt('이미지 처리에 실패했어요 — 잠시 후 다시 시도해 주세요')],
   ];
   if (status === 401 || status === 403) return withDetail(rules[1][1]);
   for (const [re, friendly] of rules) { if (re.test(msg)) return withDetail(friendly); }
@@ -205,7 +224,7 @@ function kgpFriendlyError(raw) {
   const devLike = wasTrace || !msg || /^(undefined|null)$/i.test(msg) || /<!doctype|<html|traceback|cannot read prop|is not defined/i.test(msg);
   if (!devLike && msg.length <= 140 && !status && !code) return prefix + msg;
   if (!devLike && msg.length <= 140) return prefix + [status ? String(status) : '', code, msg].filter(Boolean).join(' ');
-  return prefix + '문제가 생겼어요 — ' + (detail || '사유 원문 없음(서버가 상태·본문을 주지 않았어요)');
+  return prefix + kt('문제가 생겼어요 — ') + (detail || kt('사유 원문 없음(서버가 상태·본문을 주지 않았어요)'));
 }
 
 /** Y6-C C1: 실패한 응답을 적어 둔다 — 호출부가 `resp.json()`에서 죽어도(502 HTML) 토스트가 상태·본문 첫 줄을 싣는다. */
@@ -235,6 +254,7 @@ function kgpFriendlyError(raw) {
  * @param {object} [opts] - { retry: fn, help: url }
  */
 function kgpInlineError(el, raw, opts) {
+  var kt = (typeof window !== 'undefined' && window.kt) || function (s) { return s; };   // 이 함수만 떼어 돌려도(시험 하네스) 한국어 그대로
   opts = opts || {};
   if (typeof el === 'string') el = document.getElementById(el);
   const msg = kgpFriendlyError(raw);
@@ -247,12 +267,12 @@ function kgpInlineError(el, raw, opts) {
   wrap.appendChild(ic); wrap.appendChild(span);
   if (opts.retry) {
     const b = document.createElement('button');
-    b.type = 'button'; b.className = 'btn btn-sm btn-outline-primary'; b.textContent = '다시 시도';
+    b.type = 'button'; b.className = 'btn btn-sm btn-outline-primary'; b.textContent = kt('다시 시도');
     b.addEventListener('click', opts.retry);
     wrap.appendChild(b);
   }
   const help = document.createElement('a');
-  help.href = opts.help || '/seller/about'; help.className = 'small text-decoration-none'; help.textContent = '도움말';
+  help.href = opts.help || '/seller/about'; help.className = 'small text-decoration-none'; help.textContent = kt('도움말');
   wrap.appendChild(help);
   el.innerHTML = '';
   el.appendChild(wrap);
@@ -268,6 +288,7 @@ function kgpInlineError(el, raw, opts) {
  * @returns {Promise<boolean>}
  */
 function pcConfirm(message, options = {}) {
+  var kt = (typeof window !== 'undefined' && window.kt) || function (s) { return s; };   // 이 함수만 떼어 돌려도(시험 하네스) 한국어 그대로
   return new Promise((resolve) => {
     const modalEl = document.getElementById('pcConfirmModal');
     if (!modalEl || typeof bootstrap === 'undefined' || !bootstrap.Modal) {
@@ -282,7 +303,7 @@ function pcConfirm(message, options = {}) {
     const okBtn = document.getElementById('pcConfirmOk');
     const cancelBtn = document.getElementById('pcConfirmCancel');
 
-    if (titleEl) titleEl.textContent = options.title || '확인';
+    if (titleEl) titleEl.textContent = options.title || kt('확인');
     // 개행을 보존하면서 XSS 없이 삽입
     if (bodyEl) {
       bodyEl.textContent = '';
@@ -292,10 +313,10 @@ function pcConfirm(message, options = {}) {
       });
     }
     if (okBtn) {
-      okBtn.textContent = options.confirmLabel || '확인';
+      okBtn.textContent = options.confirmLabel || kt('확인');
       okBtn.className = 'btn btn-' + (options.danger === false ? 'primary' : 'danger');
     }
-    if (cancelBtn) cancelBtn.textContent = options.cancelLabel || '취소';
+    if (cancelBtn) cancelBtn.textContent = options.cancelLabel || kt('취소');
 
     const modal = bootstrap.Modal.getOrCreateInstance(modalEl);
     let approved = false;
@@ -319,7 +340,9 @@ function pcConfirm(message, options = {}) {
   });
 }
 
-function setButtonLoading(button, isLoading, loadingText = '처리 중…') {
+function setButtonLoading(button, isLoading, loadingText) {
+  var kt = (typeof window !== 'undefined' && window.kt) || function (s) { return s; };   // 이 함수만 떼어 돌려도(시험 하네스) 한국어 그대로
+  if (loadingText === undefined) loadingText = kt('처리 중…');
   if (!button) return;
   if (isLoading) {
     button.dataset.originalText = button.innerHTML;
@@ -367,9 +390,10 @@ document.addEventListener('DOMContentLoaded', function () {
 //   끝나면 예전 동기 응답과 **같은 JSON**(needs_dup_confirm·needs_confirm·result…)을 돌려줘서 결과 화면·배지·재시도는 그대로.
 //   등록이 요청 스레드를 25~30초 붙잡지 않게(01:21~01:48 요청 0건 26분 — 순찰 73).
 window.kgpUploadJob = async function (body, opts) {
+  var kt = (typeof window !== 'undefined' && window.kt) || function (s) { return s; };   // 이 함수만 떼어 돌려도(시험 하네스) 한국어 그대로
   opts = opts || {};
   const unknown = () => ({ok: false, error_code: 'registration_unknown',
-    error: '등록 결과를 아직 받지 못했어요 — 판매자센터에서 먼저 확인해 주세요(다시 누르면 중복될 수 있어요)'});
+    error: kt('등록 결과를 아직 받지 못했어요 — 판매자센터에서 먼저 확인해 주세요(다시 누르면 중복될 수 있어요)')});
   const waitMs = (s) => new Promise((res) => setTimeout(res, s));
   const scopeHeaders = opts.bulk && opts.scope ? {'X-Bulk-Scope':opts.scope} : {};
   let r, d;

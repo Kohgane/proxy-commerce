@@ -17,21 +17,21 @@
 {% macro topbar(title, back=None, right=None) -%}
 <header class="kgp-mtop" data-role="m-topbar">
   {% if back %}
-  <a class="kgp-mtop-btn" href="{{ back }}" data-role="m-back" data-fallback="{{ back }}" aria-label="뒤로"><i class="bi bi-chevron-left" aria-hidden="true"></i></a>
+  <a class="kgp-mtop-btn" href="{{ back }}" data-role="m-back" data-fallback="{{ back }}" aria-label="{{ sx('뒤로') }}"><i class="bi bi-chevron-left" aria-hidden="true"></i></a>
   {% else %}
-  <a href="/" class="kgp-mtop-mark" aria-label="고가브릿지 첫 화면"></a>
+  <a href="/" class="kgp-mtop-mark" aria-label="{{ sx('고가브릿지 첫 화면') }}"></a>
   {% endif %}
-  <h1 class="kgp-mtop-title" data-role="m-title">{{ title }}</h1>
+  <h1 class="kgp-mtop-title" data-role="m-title"{% if EN and not screen_en %} lang="ko"{% endif %}>{{ title }}</h1>
   <span class="kgp-mtop-right">{{ right or '' }}</span>
 </header>
 {%- endmacro %}
 
 {% macro search_button() -%}
-<button type="button" class="kgp-mtop-btn" data-role="m-search" aria-label="상품 검색" aria-controls="mobileSearch" aria-expanded="false" onclick="toggleMobileSearch()"><i class="bi bi-search" aria-hidden="true"></i></button>
+<button type="button" class="kgp-mtop-btn" data-role="m-search" aria-label="{{ sx('상품 검색') }}" aria-controls="mobileSearch" aria-expanded="false" onclick="toggleMobileSearch()"><i class="bi bi-search" aria-hidden="true"></i></button>
 {%- endmacro %}
 
 {% macro tabbar(active) -%}
-<nav class="kgp-mtab" data-role="m-tabbar" aria-label="주요 메뉴">
+<nav class="kgp-mtab" data-role="m-tabbar" aria-label="{{ sx('주요 메뉴') }}">
   {% for key, href, icon, icon_on, label in [('home', '/seller/dashboard', 'bi-house', 'bi-house-fill', '홈'),
                                                 ('collect', '/seller/m', 'bi-plus-circle', 'bi-plus-circle-fill', '수집'),
                                                 ('items', '/seller/collect/history', 'bi-grid', 'bi-grid-fill', '상품'),
@@ -39,7 +39,7 @@
                                                 ('more', '/seller/m?tab=more', 'bi-three-dots', 'bi-three-dots', '더보기')] %}
   {% set on = active == key %}
   <a class="kgp-mtab-item{% if on %} active{% endif %}" href="{{ href }}" data-tab="{{ key }}" data-icon="{{ icon }}" data-icon-on="{{ icon_on }}" {% if on %}aria-current="page"{% endif %}>
-    <i class="bi {{ icon_on if on else icon }}" aria-hidden="true"></i><span>{{ label }}</span>
+    <i class="bi {{ icon_on if on else icon }}" aria-hidden="true"></i><span>{{ sx(label) }}</span>
   </a>
   {% endfor %}
 </nav>

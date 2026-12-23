@@ -1,0 +1,11 @@
+  window.kt = window.kt || function (ko, vars) {
+    var d = window.KGP_I18N, s = (d && Object.prototype.hasOwnProperty.call(d, ko)) ? d[ko] : ko;
+    if (s && typeof s === 'object') s = s.other || ko;
+    return vars ? String(s).replace(/\{(\w+)\}/g, function (m, k) { return (k in vars) ? vars[k] : m; }) : s;
+  };
+  window.ktn = window.ktn || function (ko, n, vars) {
+    var d = window.KGP_I18N, s = (d && Object.prototype.hasOwnProperty.call(d, ko)) ? d[ko] : ko, v = { n: n }, k;
+    if (s && typeof s === 'object') s = (Number(n) === 1 ? s.one : s.other) || ko;
+    if (vars) for (k in vars) v[k] = vars[k];
+    return String(s).replace(/\{(\w+)\}/g, function (m, key) { return (key in v) ? v[key] : m; });
+  };

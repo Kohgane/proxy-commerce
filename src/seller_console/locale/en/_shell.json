@@ -1,0 +1,140 @@
+{
+ "수집 상품 찾기": "Find a collected product",
+ "수집 상품 검색": "Search collected products",
+ "주문에서 찾기": "Search orders",
+ "셀러 콘솔": "Seller console",
+ "고급 기능 켜기": "Turn on advanced features",
+ "고가수집기 새 버전 받기": "Get the new Goga Collector",
+ "받은 zip <strong>압축 풀기</strong>": "<strong>Unzip</strong> the file you downloaded",
+ "기존 확장 폴더에 <strong>덮어쓰기</strong>": "<strong>Replace</strong> the files in your extension folder",
+ "<code>chrome://extensions</code>에서 <strong>새로고침</strong>": "<strong>Reload</strong> it at <code>chrome://extensions</code>",
+ "chrome://extensions 복사": "Copy chrome://extensions",
+ "크롬이 이 주소는 클릭으로 못 열게 막습니다 — 복사해서 붙여넣으세요.": "Chrome blocks links to this address. Copy it and paste it into the address bar.",
+ "복사했어요": "Copied",
+ "복사하지 못했어요 — chrome://extensions": "Copy failed — chrome://extensions",
+ "고가브릿지란?": "What is gogabridj?",
+ "시작 가이드": "First setup",
+ "요금 안내": "Pricing",
+ "로그인": "Log in",
+ "무료 시작": "Start free",
+ "나": {
+  "en": "Me",
+  "ctx": "account avatar — only the first letter shows when the name is unknown"
+ },
+ "계정": {
+  "en": "Account",
+  "ctx": "sidebar account row when the name is unknown"
+ },
+ "무료": {
+  "en": "Free",
+  "ctx": "plan name"
+ },
+ "플러스": "Plus",
+ "프로": {
+  "en": "Pro",
+  "ctx": "plan name"
+ },
+ "내 작업공간": "My workspace",
+ "활성": {
+  "en": "active",
+  "ctx": "after a paid plan name, lower case"
+ },
+ "홈 화면에 앱 설치": "Install the app",
+ "앱처럼 쓰기: <strong>공유</strong> → <strong>홈 화면에 추가</strong>": "Use it like an app: <strong>Share</strong> → <strong>Add to Home Screen</strong>",
+ "로그아웃": "Log out",
+ "정체성 감사": "Identity audit",
+ "이미지 번역 채점": "Image translation scoring",
+ "이미지 저장소 진단": "Image storage check",
+ "판매 방식 바꾸기": "Change selling mode",
+ "판매 방식": "Selling mode",
+ "사용자": "User",
+ "내 프로필": "My profile",
+ "마이페이지": "My page",
+ "알림 설정": "Notification settings",
+ "패스키": "Passkeys",
+ "비상 진입 (운영자)": "Emergency access (operator)",
+ "개인정보처리방침": "Privacy Policy",
+ "이용약관": "Terms",
+ "뒤로": {
+  "en": "Back",
+  "ctx": "phone top bar button"
+ },
+ "고가브릿지 첫 화면": "gogabridj home",
+ "상품 검색": "Search products",
+ "주요 메뉴": "Main menu",
+ "홈": {
+  "en": "Home",
+  "ctx": "phone tab"
+ },
+ "수집": {
+  "en": "Collect",
+  "ctx": "phone tab"
+ },
+ "상품": {
+  "en": "Products",
+  "ctx": "phone tab"
+ },
+ "주문": {
+  "en": "Orders",
+  "ctx": "phone tab"
+ },
+ "더보기": "More",
+ "메뉴 열기": "Open menu",
+ "관리자": "Admin",
+ "API 문서": {
+  "en": "API docs",
+  "ctx": "top menu link"
+ },
+ "시스템 상태": "System status",
+ "설정": {
+  "en": "Settings",
+  "ctx": "account menu link"
+ },
+ "이메일 로그인": "Email login",
+ "가입": {
+  "en": "Sign up",
+  "ctx": "top menu button"
+ },
+ "이번 업데이트": "What’s new",
+ "자세히": "Details",
+ "닫기": {
+  "en": "Close",
+  "ctx": "button label and aria-label"
+ },
+ "확인": {
+  "en": "Confirm",
+  "ctx": "confirm dialog title and OK button"
+ },
+ "취소": {
+  "en": "Cancel",
+  "ctx": "confirm dialog button"
+ },
+ "✅ 성공": {
+  "en": "Success",
+  "ctx": "toast title"
+ },
+ "❌ 오류": {
+  "en": "Error",
+  "ctx": "toast title"
+ },
+ "ℹ️ 알림": {
+  "en": "Notice",
+  "ctx": "toast title"
+ },
+ "다시 시도": "Try again",
+ "도움말": "Help",
+ "처리 중…": "Working…",
+ "판매 수수료율을 확인할 수 없어요. 마켓 설정에서 수수료를 확인해 주세요.": "We can’t read the sales commission rate. Check the commission in your market settings.",
+ "마켓 연결을 확인해 주세요.": "Check your market connection.",
+ "인터넷 연결이 끊겼거나 서버가 답하지 않았어요": "You’re offline, or the server did not answer",
+ "로그인 또는 권한이 필요해요 — 다시 로그인하거나 ‘마켓 연동’에서 키를 확인해 주세요": "You need to log in or get access. Log in again, or check your keys in Connect markets",
+ "가격을 못 읽었어요 — 다시 수집하거나 가격을 직접 입력해 주세요": "We couldn’t read the price. Collect it again or enter the price yourself",
+ "이미지 처리에 실패했어요 — 잠시 후 다시 시도해 주세요": "Image processing failed. Try again in a moment",
+ "문제가 생겼어요 — ": "Something went wrong — ",
+ "사유 원문 없음(서버가 상태·본문을 주지 않았어요)": "no details (the server sent no status or message)",
+ "등록 결과를 아직 받지 못했어요 — 판매자센터에서 먼저 확인해 주세요(다시 누르면 중복될 수 있어요)": {
+  "en": "We don’t have the listing result yet. Check the seller center first. Sending again can create a duplicate.",
+  "ctx": "shown when a market listing job times out",
+  "critical": true
+ }
+}

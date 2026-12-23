@@ -3073,6 +3073,24 @@ a.hb-tile:hover { border-color: var(--teal); }
 .kgp-nav-group[open] > .kgp-nav-sum .kgp-nav-chev { transform: rotate(180deg); }
 .kgp-nav-group[data-current] > .kgp-nav-sum { font-weight: 700; color: var(--teal); }
 .kgp-nav-items { padding: 0; margin: 0 0 var(--space-2) var(--space-4); list-style: none; }
+/* 영어 모드 — 본문이 아직 한국어인 화면의 표시: 메뉴 줄의 작은 KO 표 · 본문 맨 위 한 줄 · 번역 제보 링크.
+   보조 글씨는 한지 바탕에서도 읽히게 있는 토큰 둘을 섞어 쓴다(새 색 없음). */
+.kgp-nav-ko {
+  flex: none; margin-inline-start: var(--space-2); padding: 0 var(--space-1);
+  border: 1px solid currentColor; border-radius: var(--radius-sm);
+  font-size: 0.75rem; font-weight: 600; line-height: 1.4; letter-spacing: 0.04em; opacity: 0.72;
+}
+.kgp-i18n-notice {
+  margin: 0 0 var(--space-3); padding-inline-start: var(--space-3);
+  border-inline-start: 2px solid var(--border);
+  color: color-mix(in srgb, var(--text) 45%, var(--muted)); font-size: 0.875rem; line-height: var(--caption-lh);
+}
+.kgp-i18n-report { margin: var(--space-5) 0 0; font-size: 0.875rem; }
+.kgp-i18n-report a {
+  display: inline-flex; align-items: center; min-height: var(--touch-min);
+  color: color-mix(in srgb, var(--text) 45%, var(--muted)); text-decoration: underline; text-underline-offset: 0.2em;
+}
+.kgp-i18n-report a:hover, .kgp-i18n-report a:focus-visible { color: var(--text); }
 .kgp-mnav-group { border-bottom: 1px solid var(--pc-color-border); }
 .kgp-mnav-title { display: flex; align-items: center; gap: var(--space-3); list-style: none;
   min-height: 3rem; cursor: pointer; font-weight: 600; }

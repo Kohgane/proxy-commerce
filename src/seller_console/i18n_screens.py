@@ -1,0 +1,156 @@
+"""src/seller_console/i18n_screens.py — 어느 화면이 영어로 나가는가(화면 단위 스위치).
+
+`SCREENS[엔드포인트] = {status, reason, kind, catalogs, scripts, apis, islands}`
+  status   "en" = 본문까지 영어(가드 `tests/test_i18n_screen_guard.py` 통과한 화면만) · "ko" = 본문은 한국어(기본값).
+  reason   왜 그 상태인가(사람이 읽는 한 줄).
+  kind     한국어로 남는 까닭의 종류 — "" 아직 안 옮김 · "owner" 오너 도구(계속 한국어) · "guide" 한국 절차 안내(계속 한국어).
+  catalogs 그 화면이 읽는 사전 이름들(`locale/en/<이름>.json`). 껍데기 사전(`_shell`)은 늘 뒤에 붙는다.
+  scripts  그 화면이 싣는 정적 JS(가드가 한글 문자열을 센다) · apis 그 화면이 부르는 JSON 주소(가드가 메시지 칸을 본다).
+  islands  영어 화면 안에 남겨도 되는 `lang="ko"` 섬 개수(원문 자료·법정 고지 등).
+
+여기에 없는 엔드포인트는 "ko"다. 화면을 영어로 바꾸는 일 = 사전을 채우고, 여기 status를 "en"으로 바꾸고, 가드를 통과시키는 것.
+가드를 못 넘는 화면은 등록하지 않는다 — 영어 모드에서는 영어 껍데기 + `<main lang="ko">` + 한 줄 안내로 나간다.
+"""
+from __future__ import annotations
+
+#: 영어 모드에서 본문이 한국어인 화면 맨 위에 띄우는 한 줄(영어로만 보인다).
+NOTICES = {
+    "": "This screen is still in Korean.",
+    "owner": "Owner tools are Korean only.",
+    "guide": "This guide covers Korea-specific steps and is Korean only.",
+}
+
+#: 오너·관리자 도구 — 오너 결정: 계속 한국어.
+_OWNER = (
+    "seller_console.admin_account_deletes",                # /seller/admin/account-deletes
+    "seller_console.admin_coupang_sale",                   # /seller/admin/coupang-sale
+    "seller_console.discovery_status_home",                # /seller/admin/discovery
+    "seller_console.identity_audit",                       # /seller/admin/identity-audit
+    "seller_console.image_storage_diag",                   # /seller/admin/image-storage
+    "seller_console.image_translate_bench",                # /seller/admin/image-translate-bench
+    "seller_console.admin_ko_polish",                      # /seller/admin/ko-polish
+    "seller_console.admin_smartstore_relist",              # /seller/admin/smartstore-relist
+    "seller_console.api_status",                           # /seller/api-status
+    "seller_console.collect_image_audit",                  # /seller/collect/image-audit
+    "seller_console.collect_link_diag_page",               # /seller/collect/link-diag
+    "seller_console.collect_translate_audit",              # /seller/collect/translate-audit
+    "seller_console.diagnostics_home",                     # /seller/diagnostics
+    "seller_console.media_queue",                          # /seller/media/queue
+    "seller_console.sourcing_register_pipe",               # /seller/sourcing/register-pipe
+)
+
+#: 한국 절차 안내(사업자 등록·아이폰 단축어·마켓 키 발급·북마클릿) — 오너 결정: 계속 한국어.
+_GUIDE = (
+    "seller_console.bookmarklet",                          # /seller/bookmarklet
+    "seller_console.bookmarklet_testpage",                 # /seller/bookmarklet/testpage
+    "seller_console.guide_business",                       # /seller/guide/business
+    "seller_console.guide_iphone",                         # /seller/guide/iphone
+    "seller_console.guide_iphone_make",                    # /seller/guide/iphone/make
+    "seller_console.guide_iphone_photos",                  # /seller/guide/iphone/photos
+    "seller_console.guide_iphone_use",                     # /seller/guide/iphone/use
+    "seller_console.guide_sources",                        # /seller/guide/sources
+    "seller_console.markets_guide",                        # /seller/markets/guide
+)
+
+#: 셀러 화면 — 아직 영어로 옮기지 않았다(단계 1b~10에서 화면마다 옮긴다).
+_PENDING = (
+    "seller_console.marketing_campaigns",                  # /seller/marketing/campaigns (로그인해야 열린다)
+    "seller_console.index",                                # /seller/
+    "seller_console.about_page",                           # /seller/about
+    "seller_console.analytics_dashboard",                  # /seller/analytics
+    "seller_console.billing_page",                         # /seller/billing
+    "seller_console.catalog",                              # /seller/catalog
+    "seller_console.changelog",                            # /seller/changelog
+    "seller_console.collect",                              # /seller/collect
+    "seller_console.collect_naver_category",               # /seller/collect/<item_id>/naver-category
+    "seller_console.collect_history",                      # /seller/collect/history
+    "seller_console.collect_preview_by_id",                # /seller/collect/preview/<item_id>
+    "seller_console.collect_quick",                        # /seller/collect/quick
+    "seller_console.collect_receiver",                     # /seller/collect/receiver
+    "seller_console.collect_share",                        # /seller/collect/share
+    "seller_console.cs_faq",                               # /seller/cs/faq
+    "seller_console.cs_inbox",                             # /seller/cs/inbox
+    "seller_console.cs_mobile",                            # /seller/cs/mobile
+    "seller_console.cs_quality",                           # /seller/cs/quality
+    "seller_console.cs_sla",                               # /seller/cs/sla
+    "seller_console.cs_stats",                             # /seller/cs/stats
+    "seller_console.pccc_page",                            # /seller/customs/pccc
+    "seller_console.dashboard",                            # /seller/dashboard
+    "seller_console.discovery",                            # /seller/discovery
+    "seller_console.discovery_keywords",                   # /seller/discovery/keywords
+    "seller_console.extension_install",                    # /seller/extension
+    "seller_console.keyword_trends",                       # /seller/keywords
+    "ai_listing.ai_listing_create",                        # /seller/listing/ai-create
+    "seller_console.listing_history",                      # /seller/listing/history
+    "seller_console.word_rules_page",                      # /seller/listing/word-rules
+    "seller_console.mobile_home",                          # /seller/m
+    "seller_console.mobile_list_flow",                     # /seller/m/item/<item_id>
+    "seller_console.markets_overview",                     # /seller/markets
+    "seller_console.markets_connect",                      # /seller/markets/connect
+    "seller_console.markets_connect_one",                  # /seller/markets/connect/<market>
+    "seller_console.my_page",                              # /seller/me
+    "seller_console.account_delete_page",                  # /seller/me/delete
+    "seller_console.me_notifications",                     # /seller/me/notifications
+    "seller_console.personal_tokens",                      # /seller/me/tokens
+    "seller_console.messaging",                            # /seller/messaging
+    "seller_console.notifications",                        # /seller/notifications
+    "seller_console.orders",                               # /seller/orders
+    "seller_console.order_detail",                         # /seller/orders/<marketplace>/<order_id>
+    "seller_console.po_card",                              # /seller/po/<token>
+    "seller_console.pricing",                              # /seller/pricing
+    "seller_console.pricing_competitors",                  # /seller/pricing/competitors
+    "seller_console.pricing_fx_impact",                    # /seller/pricing/fx-impact
+    "seller_console.pricing_history",                      # /seller/pricing/history
+    "seller_console.pricing_rules",                        # /seller/pricing/rules
+    "seller_console.returns_inbox",                        # /seller/returns/inbox
+    "seller_console.settings_markets",                     # /seller/settings
+    "seller_console.settings_naver_notice",                # /seller/settings/naver-notice
+    "seller_console.settings_ship_route",                  # /seller/settings/ship-route
+    "seller_console.settings_shipping",                    # /seller/settings/shipping
+    "seller_console.settlement_report",                    # /seller/settlement
+    "seller_console.shipping_tracking",                    # /seller/shipping/tracking
+    "seller_console.sourcing_hub",                         # /seller/sourcing
+    "seller_console.sourcing_candidates",                  # /seller/sourcing/candidates
+    "seller_console.sourcing_monitor",                     # /seller/sourcing/monitor
+    "seller_console.sourcing_reject_watch",                # /seller/sourcing/reject-watch
+    "seller_console.sourcing_watches",                     # /seller/sourcing/watches
+    "seller_console.onboarding_wizard",                    # /seller/start
+)
+
+
+def _ko(reason: str, kind: str = "") -> dict:
+    return {"status": "ko", "reason": reason, "kind": kind, "catalogs": (), "scripts": (), "apis": (), "islands": 0}
+
+
+SCREENS: dict[str, dict] = {}
+for _ep in _OWNER:
+    SCREENS[_ep] = _ko("오너·관리자 도구 — 한국어로 둔다(오너 결정)", "owner")
+for _ep in _GUIDE:
+    SCREENS[_ep] = _ko("한국 절차 안내 — 한국어로 둔다(오너 결정)", "guide")
+for _ep in _PENDING:
+    SCREENS[_ep] = _ko("아직 영어로 옮기지 않음")
+del _ep
+
+
+def entry(endpoint: str | None) -> dict | None:
+    return SCREENS.get(endpoint or "")
+
+
+def status(endpoint: str | None) -> str:
+    """"en" 또는 "ko" — 등록이 없으면 "ko"."""
+    e = SCREENS.get(endpoint or "")
+    return "en" if e and e.get("status") == "en" else "ko"
+
+
+def kind(endpoint: str | None) -> str:
+    e = SCREENS.get(endpoint or "")
+    return (e or {}).get("kind", "") or ""
+
+
+def catalogs(endpoint: str | None) -> list[str]:
+    e = SCREENS.get(endpoint or "")
+    return list((e or {}).get("catalogs") or ())
+
+
+def english_screens() -> list[str]:
+    return sorted(ep for ep, e in SCREENS.items() if e.get("status") == "en")
