@@ -13,7 +13,11 @@
  "데스크톱 전체 콘솔": "Full desktop console",
  "아이폰에서 수집하기": "Collect on iPhone",
  "계정##section heading above log out and delete account": "Account",
- "계정 삭제": "Delete account",
+ "계정 삭제": {
+  "en": "Delete account",
+  "ctx": "link to the account deletion screen",
+  "critical": true
+ },
  "<strong>홈 화면에 추가</strong>하면 앱처럼 쓸 수 있어요. iOS: 공유 → ‘홈 화면에 추가’, 안드로이드: 메뉴 → ‘앱 설치’.": "<strong>Add to Home Screen</strong> to use it like an app. iOS: Share → ‘Add to Home Screen’. Android: Menu → ‘Install app’.",
  "대량 편집·마켓 설정 등 풀기능은 데스크톱에서 더 편해요.": "Bulk editing, market settings and other full features are easier on desktop.",
  "문의##footer link to the contact page": "Contact",
@@ -35,7 +39,19 @@
  "이미 수집한 상품입니다. 내 계정의 ‘수집 이력’에서 확인·편집할 수 있습니다.": "You already collected this product. You can review and edit it under ‘Collected products’ in your account.",
  "수집은 됐지만 이력 저장에 실패했습니다. 다시 시도해주세요.": "The product was collected, but saving it failed. Try again.",
  "수집 이력에 저장했어요. 내 계정의 ‘수집 이력’에서 확인·편집할 수 있습니다.": "Saved to your collected products. You can review and edit it under ‘Collected products’ in your account.",
- "이번 달 수집 한도({limit}개)를 다 썼어요 — 다음 달 1일에 다시 열려요": "You have used this month’s collection limit ({limit} products) — it reopens on the 1st of next month",
- "이번 달 {label} 한도(수집 {limit}개)를 다 썼어요 — Plus로 올리거나 다음 달 1일에 풀려요": "You have used this month’s {label} limit ({limit} collected products) — upgrade to Plus, or it resets on the 1st of next month",
- "이번 달 {label} 한도(수집 {limit}개)를 다 썼어요 — Pro로 올리거나 다음 달 1일에 풀려요": "You have used this month’s {label} limit ({limit} collected products) — upgrade to Pro, or it resets on the 1st of next month"
+ "이번 달 수집 한도({limit}개)를 다 썼어요 — 다음 달 1일에 다시 열려요": {
+  "en": "You have used this month’s collection limit ({limit} products) — it resets on the 1st of next month",
+  "ctx": "plan limit message",
+  "critical": true
+ },
+ "이번 달 {label} 한도(수집 {limit}개)를 다 썼어요 — Plus로 올리거나 다음 달 1일에 풀려요": {
+  "en": "You have used this month’s {label} limit ({limit} collected products) — upgrade to Plus, or wait until it resets on the 1st of next month",
+  "ctx": "plan limit message with an upgrade offer",
+  "critical": true
+ },
+ "이번 달 {label} 한도(수집 {limit}개)를 다 썼어요 — Pro로 올리거나 다음 달 1일에 풀려요": {
+  "en": "You have used this month’s {label} limit ({limit} collected products) — upgrade to Pro, or wait until it resets on the 1st of next month",
+  "ctx": "plan limit message with an upgrade offer",
+  "critical": true
+ }
 }

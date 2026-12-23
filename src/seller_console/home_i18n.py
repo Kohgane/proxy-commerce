@@ -34,7 +34,7 @@ _FRAME_SRC = (
     (rf"(?P<who>.+) 상태 조회 → (?P<word>.+)", "{who} 상태 조회 → {word}", "", ""),
     (rf"(?P<who>.+) 상세 보내기 실패", "{who} 상세 보내기 실패", "", ""),
     (rf"(?P<who>.+) 본문 보내기 실패", "{who} 본문 보내기 실패", "", ""),
-    (rf"(?P<who>.+) (?P<word>{_STATE})", "", "", ""),            # 이름 + 상태 낱말 — 문장이 아니라 낱말 둘이다(둘 다 사전에서)
+    (rf"(?P<who>.+) (?P<word>{_STATE})", "", "", ""),            # 이름 + 상태 낱말 — 문장이 아니라 낱말 둘이다(둘 다 사전에서, `_PAIR`로 잇는다)
     (rf"(?P<who>.+) 등록", "{who} 등록", "", ""),
     (rf"마지막 조회 (?P<when>{_MDHM})", "마지막 조회 {when}", "", ""),
     (r"(?P<n>\d+)회 시도 후 멈춤", "{n}회 시도 후 멈춤", "n", ""),
@@ -60,6 +60,8 @@ _FRAME_SRC = (
     (r"(?P<n>\d+)시간 전", "{n}시간 전", "n", ""),
     (r"(?P<n>\d+)일 전", "{n}일 전", "n", ""),
 )
+#: 열쇠가 빈 틀(이름 + 상태 낱말)을 잇는 모양 — 영어는 빈칸만 두면 한 덩어리로 읽힌다(「Coupang Gogane Rejected」).
+_PAIR = "{who}: {word}"
 FRAMES = tuple((re.compile(pat, re.S), key, count, ctx) for pat, key, count, ctx in _FRAME_SRC)
 _AGAIN = ("who", "word", "why")                                   # 다시 옮기는 조각
 #: 낱말만으로는 뜻이 갈리는 짧은 조각의 자리 — 사전 열쇠 「원문##자리」.
@@ -93,7 +95,7 @@ def _piece(text: str, names, depth: int = 0) -> str:
         if not m:
             continue
         got = m.groupdict()
-        en = lookup(key, names, ctx or None, n=got[count] if count else None) if key else " ".join("{%s}" % k for k in got)
+        en = lookup(key, names, ctx or None, n=got[count] if count else None) if key else _PAIR
         if not en:
             continue
         vals = {}

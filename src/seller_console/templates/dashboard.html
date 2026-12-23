@@ -72,7 +72,7 @@
     {% elif a.n %}
     <ul class="hb-todo{% if (a.todo or [])|length > 3 %} hb-todo-fold{% endif %}" data-role="hb-todo">
       {% for t in a.todo or [] %}
-      <li class="hb-todo-row" data-kind="{{ t.kind }}"><span class="hb-todo-t text-truncate">{{ t.title or tx('(제목 없음)') }}</span><span class="hb-todo-x">{{ t.text }}</span>
+      <li class="hb-todo-row" data-kind="{{ t.kind }}"><span class="hb-todo-t text-truncate"{{ ko_data(t.title) }}>{{ t.title or tx('(제목 없음)') }}</span><span class="hb-todo-x">{{ t.text }}</span>
         <span class="hb-todo-acts">
           {# Y12-D: 수집 실패 = 「다시 수집」(보강 큐 재투입 · 시도 상한 리셋) · 「버리기」(목록에서 숨김 · 되살리기 가능).
              수집기 안 돎 = 「버리기」만(다시 넣으면 「n일째」만 0이 되고 PC 수집기는 여전히 안 돈다). #}
@@ -126,7 +126,7 @@
     <ol class="hb-recent">
       {% for e in rc %}
       <li data-role="hb-recent-row"><time>{{ e.at }}</time><span class="hb-rtext">{{ e.text }}</span>
-        {% if e.id %}<a class="hb-rtitle text-truncate" href="/seller/collect/history?open={{ e.id }}">{{ e.title or tx('(제목 없음)') }}</a>{% endif %}</li>
+        {% if e.id %}<a class="hb-rtitle text-truncate" href="/seller/collect/history?open={{ e.id }}"{{ ko_data(e.title) }}>{{ e.title or tx('(제목 없음)') }}</a>{% endif %}</li>
       {% endfor %}
     </ol>
     {% else %}<p class="hb-none">{{ tx('기록 없음', _ctx='recent activity') }}</p>{% endif %}
@@ -153,7 +153,7 @@
         <div class="hb-mkt">{{ r.market_ko }} · {{ tx('연결', _ctx='market card') if r.connected else (tx('미연결') if r.connected is sameas false else '—') }}</div>
         <div class="hb-mcard-n">{% if r.sale %}<a class="hb-mcell" data-role="hb-mcell" href="/seller/collect/history?mk={{ r.slot|urlencode }}&amp;mst=sale&amp;days=3650">{{ r.sale }}</a>{% else %}{{ r.sale }}{% endif %}<span class="hb-mcard-k">{{ tx('판매중') }}</span></div>
         <div class="hb-mcard-sub">
-          {% for col, lab in (('wait', tx('승인대기')), ('rejected', tx('반려'))) %}{% set n = _cells[col] %}
+          {% for col, lab in (('wait', tx('승인대기', _ctx='market card')), ('rejected', tx('반려'))) %}{% set n = _cells[col] %}
           <span class="{{ 'is-bad' if col == 'rejected' and n }}">{{ lab }} {% if n %}<a class="hb-mcell" data-role="hb-mcell" href="/seller/collect/history?mk={{ r.slot|urlencode }}&amp;mst={{ col }}&amp;days=3650">{{ n }}</a>{% else %}{{ n }}{% endif %}</span>
           {% endfor %}
         </div>

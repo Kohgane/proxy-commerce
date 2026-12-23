@@ -134,7 +134,7 @@ def test_error_pages_are_english(app, monkeypatch):
         entry = dict(i18n_screens.entry("errors.not_found"), islands=1 if path.startswith("/seller/") else 0)
         problems = check_english_screen(html, entry)
         assert not problems, f"{path}:\n  " + "\n  ".join(problems)
-        assert "We could not find that page" in html and "Go to home" in html
+        assert "We could not find that page" in html and "Go home" in html
     r = _client(app, "en").open("/auth/login", method="DELETE")
     html = r.get_data(as_text=True)
     assert r.status_code == 405 and "This address cannot be opened directly" in html
@@ -213,7 +213,11 @@ def test_server_lines_with_values_are_translated_at_display(app):
             "We could not connect to the account store — OperationalError: could not connect to [address hidden]",
         "비밀번호를 저장하지 못했어요 — TimeoutError · 메일의 링크를 다시 요청해 주세요.":
             "We could not save the password — TimeoutError · Request the email link again.",
-        "google 로그인이 설정되지 않았습니다.": "google login is not set up.",
+        "google 로그인이 설정되지 않았습니다.": "Google login is not set up.",
+        "kakao 로그인이 설정되지 않았습니다.": "Kakao login is not set up.",
+        "naver 로그인이 설정되지 않았습니다.": "Naver login is not set up.",
+        "apple 로그인이 설정되지 않았습니다.": "Apple login is not set up.",
+        "환영합니다, seller1@example.com님! (seller)": "Welcome, seller1@example.com. (seller)",
         "로그인 취소 또는 오류: access_denied": "Login canceled or failed: access_denied",
         "로그인 취소 또는 오류: 알 수 없는 오류": "Login canceled or failed: unknown error",
         "토큰 교환 실패: invalid_grant": "Token exchange failed: invalid_grant",
@@ -234,6 +238,66 @@ def test_server_lines_with_values_are_translated_at_display(app):
     with app.test_request_context("/pricing", headers={"Cookie": "kgp_lang=en"}):      # 등록하지 않은 화면 = 그대로
         for ko in lines:
             assert i18n.trmsg(ko) == ko
+
+
+def test_mails_follow_the_language_of_the_screen_that_sent_them(app, monkeypatch, tmp_path):
+    """영어 화면이 「메일로 링크를 보냈어요」라고 하면 그 메일도 영어다 — 한국어 모드의 메일은 예전 글자 그대로."""
+    import src.messaging.resend_adapter as resend_adapter
+    import src.notifications.email_resend as email_resend
+    from src.auth import pw_link, views as auth_views
+    sent = []
+
+    def fake_send(to, subject, html, text=None, **_kw):
+        sent.append({"to": to, "subject": subject, "html": html, "text": text})
+        return True
+    monkeypatch.setattr(resend_adapter, "send_email", fake_send)
+    monkeypatch.setattr(email_resend, "send_email", fake_send)
+    monkeypatch.setattr(pw_link, "start", lambda _email: "tok-1")
+    monkeypatch.setenv("MAGIC_LINK_TOKENS_PATH", str(tmp_path / "magic.jsonl"))
+    monkeypatch.setenv("APP_BASE_URL", "https://app.example")
+
+    def mails(lang):
+        del sent[:]
+        r = _client(app, lang).post("/auth/magic-link", data={"email": "seller1@example.com"})
+        assert r.status_code == 302
+        with app.test_request_context("/auth/signup", method="POST", headers={"Cookie": f"kgp_lang={lang}"}):
+            auth_views._send_verify_mail("a@example.com", "Kim", "tok-2")
+        with app.test_request_context("/auth/forgot", method="POST", headers={"Cookie": f"kgp_lang={lang}"}):
+            auth_views._forgot_social("a@example.com", "구글")
+        assert len(sent) == 3
+        return [dict(m) for m in sent]
+
+    magic, verify, create = mails("en")
+    for m in (magic, verify, create):
+        assert not G.HANGUL.search(m["subject"] + m["html"] + (m["text"] or "")), m["subject"]
+    link = re.search(r'href="([^"]+)"', magic["html"]).group(1)
+    assert magic["subject"] == "[gogabridj] Your login link" and magic["text"] == f"Login link (valid for 15 minutes): {link}"
+    assert "<h2>Login link</h2><p>Select the button below to log in (valid for 15 minutes, single use).</p>" in magic["html"]
+    assert f">Log in</a></p><p>Or copy this link: {link}</p><hr><p>If you did not request this, ignore this email.</p>" in magic["html"]
+    assert verify["subject"] == "[gogabridj] Verify your email" and verify["text"] == "Verify your email: https://app.example/mail/verify-email?token=tok-2"
+    assert verify["html"].startswith("<p>Hello, Kim.</p><p>Select the link below to verify your email:</p>") and ">Verify email</a>" in verify["html"]
+    assert create["subject"] == "[gogabridj] Create a password" and ">Create a password</a>" in create["html"]
+    assert "created with Google (valid for 1 hour)." in create["html"] and "Google login keeps working." in create["html"]
+    assert create["text"] == "Create a password (valid for 1 hour): https://app.example/mail/reset?token=tok-1"
+
+    magic, verify, create = mails("ko")
+    link = re.search(r'href="([^"]+)"', magic["html"]).group(1)
+    assert magic["subject"] == "[고가브릿지] 로그인 링크" and magic["text"] == f"로그인 링크 (15분 유효): {link}"
+    assert magic["html"] == ("<h2>로그인 링크</h2><p>아래 버튼을 클릭하면 로그인됩니다 (15분 유효, 1회용).</p>"
+                             f'<p><a href="{link}" style="background:#5850c8;color:#fff;padding:12px 24px;'
+                             'border-radius:8px;text-decoration:none">로그인하기</a></p>'
+                             f"<p>또는 링크 복사: {link}</p><hr><p>본인이 요청하지 않았다면 이 메일을 무시하세요.</p>")
+    url = "https://app.example/mail/verify-email?token=tok-2"
+    assert verify == {"to": "a@example.com", "subject": "[고가브릿지] 이메일 인증", "text": f"이메일 인증: {url}",
+                      "html": f"<p>안녕하세요, Kim님!</p><p>아래 링크를 클릭하여 이메일을 인증해주세요:</p><p><a href='{url}'>이메일 인증하기</a></p>"}
+    url = "https://app.example/mail/reset?token=tok-1"
+    assert create == {"to": "a@example.com", "subject": "[고가브릿지] 비밀번호 만들기", "text": f"비밀번호 만들기(1시간 유효): {url}",
+                      "html": "<p>구글로 가입하신 계정에 비밀번호를 만드는 링크입니다 (1시간 유효).</p>"
+                              f"<p><a href='{url}'>비밀번호 만들기</a></p>"
+                              "<p>만들고 나면 이 이메일과 비밀번호로도 같은 계정에 로그인할 수 있어요. 구글 로그인은 그대로 됩니다.</p>"
+                              "<p>요청한 적이 없으면 이 메일을 무시해 주세요 — 아무것도 바뀌지 않습니다.</p>"}
+    # 메일 문장은 서버에서만 읽는다 — 로그인 없이 받는 브라우저 사전에 싣지 않는다
+    assert "auth_mail" in i18n.SERVER_ONLY_CATALOGS and "[고가브릿지] 로그인 링크" not in i18n.js_dictionary()
 
 
 def test_passkey_login_reasons_follow_the_login_screen(app):

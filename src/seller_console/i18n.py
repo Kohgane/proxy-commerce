@@ -167,8 +167,11 @@ OWNER_SHELL_CATALOG = "_shell_owner"
 #: 첫 화면(`dashboard` · 관리자 카드 `dashboard_owner`)은 `kt`를 쓰지 않는다 — 스크립트의 문장도 서버가 `tx`로 그려 넣는다.
 #: 폰 홈(`mobile_home`) · 처음 안내(`start`)도 같다 — 제 문서 안 스크립트의 문장까지 서버가 `tx`로 그려 넣는다.
 #: 오류 화면(`errors`)에는 스크립트 문장이 없다. 로그인(`auth`)은 패스키 스크립트가 `kt`로 쓰므로 여기 넣지 않는다.
+#: 메일 문장(`auth_mail`)은 화면에 나가지 않는다 — `mail_tr`만 읽는다.
 SERVER_ONLY_CATALOGS = frozenset({OWNER_SHELL_CATALOG, "markets_connect_server", "dashboard", "dashboard_owner",
-                                  "mobile_home", "start", "errors"})
+                                  "mobile_home", "start", "errors", "auth_mail"})
+#: 메일 문장을 찾는 사전(앞이 먼저) — 메일 전용 문장, 로그인 화면과 같이 쓰는 말(소셜 이름 · 「비밀번호 만들기」), 마켓 이름.
+MAIL_CATALOGS = ("auth_mail", "auth", "market_names")
 #: 사전이 아닌 파일 — 용어집(사람이 보는 표)과 손으로 가른 영어 블록의 잠금표(`tests/test_i18n_catalog_lint.py`).
 NOT_CATALOGS = frozenset({"glossary", "blocks.lock"})
 CTX_SEP = "##"
@@ -381,6 +384,17 @@ def tr(ko: str, /, _ctx: str | None = None, **vars) -> str:
     return _fill(text, vars) if vars else text
 
 
+def mail_tr(ko: str, /, **vars) -> str:
+    """메일로 나가는 문장(제목 · 본문) — 메일을 부른 요청이 영어 모드면 영어, 아니면 받은 글자 그대로.
+
+    메일은 화면이 아니라 화면 등록부를 묻지 않는다(메일을 보내는 주소는 화면을 그리지 않고 돌려보내기만 한다). 영어 화면에서
+    「메일로 링크를 보냈어요」라고 하고 한국어 메일을 보내지 않으려는 것이다. 사전에 없는 문장은 한국어 그대로 나간다."""
+    text = ko
+    if lang_is_en():
+        text = lookup(ko, MAIL_CATALOGS) or ko
+    return _fill(text, vars) if vars else text
+
+
 def trn(ko: str, n, /, _ctx: str | None = None, **vars) -> str:
     """개수가 들어가는 문장 — 영어는 one/other, 한국어는 원문 그대로. `{n}`은 자동으로 채운다."""
     text = ko
@@ -431,7 +445,10 @@ MESSAGE_FRAMES = (
     "로그인 취소 또는 오류: {error}",
     "토큰 교환 실패: {error}",
     "인증 메일을 보내지 못했어요(AUTH-MAIL-FAIL: {error}).",
+    "환영합니다, {email}님! ({role})",
 )
+#: 틀에 끼는 값이 **코드 이름**일 때 영어 문장에 넣는 표기(자리 이름 → 값 → 표기). 한국어 문장은 만든 그대로다.
+SLOT_NAMES = {"provider": {"google": "Google", "kakao": "Kakao", "naver": "Naver", "apple": "Apple"}}
 #: 옮기지 못한 한국어가 남은 문장 앞에 붙이는 표 — 영어 화면에서 「이 줄은 한국어 원문」임을 숨기지 않는다.
 #: 브라우저(`partials/_i18n_kt.html`)가 이 표를 보고 작은 KO 표와 `lang="ko"`로 감싼다.
 KO_MARK = "KO · "
@@ -470,7 +487,7 @@ def _msg_en(text: str, names, depth: int = 0) -> str:
         en = lookup(frame, names)
         if not en:
             continue
-        return _fill(en, {k: _msg_en(v, names, depth + 1) for k, v in m.groupdict().items()})
+        return _fill(en, {k: SLOT_NAMES.get(k, {}).get(v) or _msg_en(v, names, depth + 1) for k, v in m.groupdict().items()})
     return text
 
 
@@ -542,6 +559,18 @@ def ko_lang(value):
         return ""
     from markupsafe import Markup
     return Markup(' lang="ko"')
+
+
+def ko_data(value):
+    """**사용자 데이터**(상품 제목)를 담는 태그에 붙이는 ` lang="ko" data-i18n-data` — 등록된 화면의 영어 모드에서, 값에 한글이 있을 때만.
+
+    영어 문서 안의 한국어 제목을 화면 낭독기가 한국어로 읽게 한다. `ko_lang`과 달리 번역 안 된 문장의 섬이 아니다 — 가드는
+    이 표식이 붙은 자리를 섬으로 세지 않고, 그 대신 **안의 글자를 그대로 잰다**(심어 둔 데이터가 아닌 한글이 있으면 걸린다).
+    그래서 우리가 쓴 문장을 이 표식으로 숨길 수 없다. 한국어 모드·미등록 화면·한글 없는 값은 빈 글자다(바이트가 안 바뀐다)."""
+    if not value or not isinstance(value, str) or not _HANGUL.search(value) or not screen_is_en():
+        return ""
+    from markupsafe import Markup
+    return Markup(' lang="ko" data-i18n-data')
 
 
 def tx(ko: str, /, _ctx: str | None = None, **vars):
@@ -655,7 +684,7 @@ def js_dictionary() -> dict:
 def install_jinja(env) -> None:
     """Jinja 환경 전역으로 싣는다 — 문맥 없이 불러온 매크로(`partials/m_shell.html` 등)에서도 닿는다."""
     env.globals.update(
-        tx=tx, txn=txn, sx=sx, won=won, trl=trl, ko_lang=ko_lang, trmsg=trmsg,
+        tx=tx, txn=txn, sx=sx, won=won, trl=trl, ko_lang=ko_lang, ko_data=ko_data, trmsg=trmsg,
         EN=_Flag(shell_is_en), screen_en=_Flag(screen_is_en),
         i18n_notice=notice_text,
     )

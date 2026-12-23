@@ -105,6 +105,16 @@ def test_phone_home_is_english_on_every_english_address(app, monkeypatch, path):
     assert 'aria-label="Main menu"' in html and 'aria-label="gogabridj home"' in html
 
 
+def test_recent_product_titles_are_marked_as_korean_data(app, monkeypatch):
+    """최근 수집 줄의 상품 제목(사용자 데이터)은 영어 문서 안에서 `lang="ko"`로 읽힌다 — 섬 예산은 그대로, 한국어 모드는 표식이 없다."""
+    plan = seeds.SEEDS[HOME](app, monkeypatch)
+    html = _html(app, "en", "/seller/m", session=USER)
+    w = G.walk(html, plan["sentinels"])
+    assert w.data_marks >= 1 and w.islands <= i18n_screens.entry(HOME)["islands"] and not w.found
+    assert re.search(r'<span class="d-block text-truncate fw-semibold" lang="ko" data-i18n-data>[^<]+</span>', html)
+    assert "data-i18n-data" not in _html(app, "ko", "/seller/m", session=USER)
+
+
 def test_phone_home_title_follows_the_open_pane(app):
     def title(path):
         return re.search(r'data-role="m-title"[^>]*>([^<]*)<', _html(app, "en", path)).group(1)
@@ -239,9 +249,9 @@ def test_monthly_limit_frames_cover_every_plan_wording(app):
     assert len(frames) == 3 and all(f in cat for f in frames)
     with app.test_request_context("/seller/m", headers={"Cookie": "kgp_lang=en"}):
         assert i18n.trmsg("이번 달 수집 한도(30개)를 다 썼어요 — 다음 달 1일에 다시 열려요") == \
-            "You have used this month’s collection limit (30 products) — it reopens on the 1st of next month"
+            "You have used this month’s collection limit (30 products) — it resets on the 1st of next month"
         assert i18n.trmsg("이번 달 Plus 한도(수집 500개)를 다 썼어요 — Pro로 올리거나 다음 달 1일에 풀려요") == \
-            "You have used this month’s Plus limit (500 collected products) — upgrade to Pro, or it resets on the 1st of next month"
+            "You have used this month’s Plus limit (500 collected products) — upgrade to Pro, or wait until it resets on the 1st of next month"
     with app.test_request_context("/seller/m", headers={"Cookie": "kgp_lang=ko"}):
         assert i18n.trmsg("이번 달 수집 한도(30개)를 다 썼어요 — 다음 달 1일에 다시 열려요").startswith("이번 달")
 

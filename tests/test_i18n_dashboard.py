@@ -117,21 +117,21 @@ def test_account_with_todos_reads_in_english(app, monkeypatch):
     entry = i18n_screens.entry(EP)
     assert r.status_code == 200 and check_english_screen(html, entry, plan["sentinels"]) == []
     assert re.search(r'<span class="hb-hero-num" data-role="hb-attention-n">\d+</span><span class="hb-hero-unit"> items</span>', html)
-    rows = dict(re.findall(r'<span class="hb-todo-t text-truncate">([^<]*)</span><span class="hb-todo-x">(.*?)</span>\s*<span class="hb-todo-acts">',
+    rows = dict(re.findall(r'<span class="hb-todo-t text-truncate"(?: lang="ko" data-i18n-data)?>([^<]*)</span><span class="hb-todo-x">(.*?)</span>\s*<span class="hb-todo-acts">',
                            html, re.S))
     # 줄마다 — 상품 제목(사용자 데이터)은 그대로, 줄은 영어
     want = {
-        f"{SENTINEL} 0": "Coupang·Gogane Rejected · Last checked ",
-        f"{SENTINEL} 1": "Chezgoga Sales banned · Last checked ",
+        f"{SENTINEL} 0": "Coupang·Gogane: Rejected · Last checked ",
+        f"{SENTINEL} 1": "Chezgoga: Sales banned · Last checked ",
         f"{SENTINEL} 2": "Could not send the detail page to Coupang·Woojoo",
         f"{SENTINEL} 3": "Could not send the description to Gocosmos",
-        f"{SENTINEL} 4": "Collection failed · stopped after 3 tries · all 3 automatic retries are used up — use “Collect again from source”",
-        f"{SENTINEL} 5": "Collection failed · could not read the price or gallery · no automatic retry — use “Collect again from source”",
-        f"{SENTINEL} 6": "Collector is not running — open the console tab on your PC · waiting 10 days to be collected again",
+        f"{SENTINEL} 4": "Collection failed · stopped after 3 tries · all 3 automatic retries are used up — open the product and collect it again from the source",
+        f"{SENTINEL} 5": "Collection failed · could not read the price or gallery · no automatic retry — open the product and collect it again from the source",
+        f"{SENTINEL} 6": "Collector is not running — open the console tab on your PC · waiting to be collected again for 10 days",
         f"{SENTINEL} 8": "Listing on hold — the server did not accept it",
         f"{SENTINEL} 9": f'Listing on hold — <span lang="ko">{seeds.DASHBOARD_HOLD_REASON}</span>',
-        f"{SENTINEL} L0": "Coupang — Gogane rejected · image spec · not checked yet",
-        f"{SENTINEL} L1": "Coupang — Woojoo rejected · trademark (manual review) · Last checked ",
+        f"{SENTINEL} L0": "Coupang (Gogane) — approval rejected · image spec · not checked yet",
+        f"{SENTINEL} L1": "Coupang (Woojoo) — approval rejected · trademark (manual review) · Last checked ",
         "PC collector": "Open the console tab on your PC — 1 item is waiting to be collected again · disconnected for 3 hours · v1.5.160",
         "Scheduler tick": "Tick stopped for 95 minutes — last tick ",
     }
@@ -159,7 +159,7 @@ def test_account_with_todos_reads_in_english(app, monkeypatch):
     for name, line in (("Gogane", "Coupang · Connected"), ("Woojoo", "Coupang · Not connected"), ("Chezgoga", "Naver Smart Store · Connected"),
                        ("Gocosmos", "Naver Smart Store · —")):
         assert re.search(rf'<span class="hb-mname text-truncate">{name}</span>\s*</div>\s*<div class="hb-mkt">{line}</div>', html), name
-    assert '<span class="hb-mcard-k">Live</span>' in html and "Pending approval " in html and re.search(r"Last checked \d\d:\d\d</div>", html)
+    assert '<span class="hb-mcard-k">Live</span>' in html and re.search(r'<span class="[^"]*">Pending (?:<a |\d)', html) and re.search(r"Last checked \d\d:\d\d</div>", html)
     assert re.search(r">Market status last checked \d\d:\d\d</span>", html)
     # 관리자의 「오늘 누를 것」
     assert 'aria-label="Today’s actions"' in html and '<span class="hb-today-name">Naver Smart Store — Chezgoga</span>' in html
@@ -216,7 +216,7 @@ def test_account_with_products_and_nothing_to_do(app, monkeypatch):
     monkeypatch.setattr(HB, "_rows", lambda _ids: [dict(r) for r in one])
     _r, html = _get(app, "en")
     assert '<span class="hb-hero-num" data-role="hb-attention-n">1</span><span class="hb-hero-unit"> item</span>' in html
-    assert "Collection failed · stopped after 1 try · the 1 automatic retry is used up — use “Collect again from source”" in html
+    assert "Collection failed · stopped after 1 try · the only automatic retry is used up — open the product and collect it again from the source" in html
 
 
 def test_failed_bundles_say_so_in_english(app, monkeypatch):
@@ -230,6 +230,24 @@ def test_failed_bundles_say_so_in_english(app, monkeypatch):
     assert html.count('<span class="hb-num hb-num-muted">Could not check</span>') >= 4
     _r, html = _get(app, "ko")
     assert html.count('<span class="hb-num hb-num-muted">확인 못 함</span>') >= 4
+
+
+def test_korean_product_titles_are_marked_as_korean_data(app, monkeypatch):
+    """영어 문서 안의 상품 제목(사용자 데이터)은 `lang="ko"`로 읽힌다 — 섬 예산은 그대로, 한국어 모드는 표식이 없다."""
+    plan = seeds.SEEDS[EP](app, monkeypatch)
+    r, html = _get(app, "en", admin=True)
+    w = G.walk(html, plan["sentinels"])
+    assert r.status_code == 200 and w.data_marks >= 2 and w.islands <= i18n_screens.entry(EP)["islands"]
+    assert re.search(rf'<span class="hb-todo-t text-truncate" lang="ko" data-i18n-data>{SENTINEL} 0</span>', html)
+    assert re.search(rf'<a class="hb-rtitle text-truncate" href="[^"]+" lang="ko" data-i18n-data>{SENTINEL}', html)
+    # 우리가 붙인 제목(수집기 · 틱)은 영어라 표식이 없다
+    assert '<span class="hb-todo-t text-truncate">PC collector</span>' in html
+    _r, ko = _get(app, "ko", admin=True)
+    assert "data-i18n-data" not in ko and f'<span class="hb-todo-t text-truncate">{SENTINEL} 0</span>' in ko
+    with _en_ctx(app):
+        assert str(i18n.ko_data("가방")) == ' lang="ko" data-i18n-data' and i18n.ko_data("Backpack") == "" and i18n.ko_data(None) == ""
+    with app.test_request_context("/seller/orders", headers={"Cookie": "kgp_lang=en"}):      # 등록하지 않은 화면 = 빈 글자
+        assert i18n.ko_data("가방") == ""
 
 
 def test_lines_are_translated_only_when_shown_on_the_english_screen(app):
@@ -247,7 +265,7 @@ def test_lines_are_translated_only_when_shown_on_the_english_screen(app):
         out = home_i18n.display(home)
         assert out is not home and home["attention"]["todo"][0]["text"] == stored                # 받은 객체는 안 건드린다
         todo = out["attention"]["todo"][0]
-        assert str(todo["text"]) == "Collection failed · stopped after 3 tries · all 3 automatic retries are used up — use “Collect again from source”"
+        assert str(todo["text"]) == "Collection failed · stopped after 3 tries · all 3 automatic retries are used up — open the product and collect it again from the source"
         assert todo["title"] == "제목"                                                           # 상품 제목은 사용자 데이터
         assert [str(x) for x in out["running"]["lines"]] == ["Sending 1 item"] and str(out["recent"][0]["text"]) == "Collected"
         assert out["markets"]["rows"][0]["name"] == "Gogane" and out["markets"]["rows"][0]["market_ko"] == "Coupang"
@@ -285,7 +303,7 @@ def test_api_messages_follow_the_calling_screen(app, monkeypatch):
     item["extra_json"] = "{}"
     from src.seller_console import collect_history_store
     monkeypatch.setattr(collect_history_store, "update", lambda *a, **k: True)
-    assert c.post("/seller/collect/it1/discard", json={}, headers=en).get_json()["message"] == "Discarded — restore it from “View discarded products”"
+    assert c.post("/seller/collect/it1/discard", json={}, headers=en).get_json()["message"] == "Discarded — you can restore it from the discarded products list in Collected products"
     assert c.post("/seller/collect/it1/discard", json={}, headers=ko).get_json()["message"] == "버렸어요 — 「버린 상품 보기」에서 되살릴 수 있어요"
     item["url"] = "https://example.com/p/1"
     monkeypatch.setattr(views, "_enrich_queue_position", lambda item_id: 3)

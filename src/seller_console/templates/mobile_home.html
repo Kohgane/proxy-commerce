@@ -64,7 +64,7 @@
       <span class="m-noimg" data-role="ch-thumb-failed" aria-label="{{ tx('사진을 불러오지 못했어요') }}" hidden><i class="bi bi-image"></i></span>
       {% else %}<span class="m-noimg" aria-label="{{ tx('이미지 없음') }}"><i class="bi bi-image"></i></span>{% endif %}
       <span class="flex-grow-1 text-truncate">
-        <span class="d-block text-truncate fw-semibold">{{ it.title }}</span>
+        <span class="d-block text-truncate fw-semibold"{{ ko_data(it.title) }}>{{ it.title }}</span>
         <span class="small text-muted">{% if it.price %}{{ it.price }} {{ it.currency }}{% else %}{{ it.domain }}{% endif %}</span>
       </span>
       <i class="bi bi-chevron-right text-muted" aria-hidden="true"></i>

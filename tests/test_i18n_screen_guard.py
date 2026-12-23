@@ -434,6 +434,24 @@ def test_html_walker_rules():
     assert sorted(t for _w, t in ok.found) == ["가", "사", "자", "파"]
 
 
+def test_data_mark_is_not_an_island_and_cannot_hide_our_own_sentences():
+    """사용자 데이터 자리(`lang="ko" data-i18n-data`)는 섬 예산을 쓰지 않는다 — 그 대신 안의 글자는 그대로 잰다."""
+    html = ('<main><span lang="ko" data-i18n-data>' + SENTINEL + ' 1</span><a lang="ko" data-i18n-data href="/x">' + SENTINEL + ' 2</a>'
+            '<span lang="ko" data-i18n-data>우리 문장</span><span lang="ko">원문</span></main>')
+    w = G.walk(html, [SENTINEL])
+    assert w.data_marks == 3 and w.islands == 1 and [t for _w, t in w.found] == ["우리 문장"]
+
+
+def test_ab_render_skips_only_the_english_dictionary(app):
+    """한국어 견주기에서 빼는 주소는 브라우저 영어 사전 하나다 — 그리고 한국어 화면은 그 파일을 부르지 않는다(뺄 근거)."""
+    from scripts import i18n_ab_render
+    assert i18n_ab_render._EN_ONLY == frozenset({"/seller/i18n/en.js"})
+    for path in ("/seller/dashboard", "/seller/markets", "/seller/m", "/seller/start", "/auth/login", "/no-such-page-ab"):
+        c = app.test_client()
+        c.set_cookie("kgp_lang", "ko")
+        assert "/seller/i18n/en.js" not in c.get(path).get_data(as_text=True), path
+
+
 def test_unclosed_island_does_not_swallow_siblings():
     """닫는 태그 없는 `<li lang="ko">`·`<td lang="ko">`가 뒤 형제까지 섬으로 삼키지 않는다."""
     html = ('<main><ul><li lang="ko">원문<li>번역 안 된 줄</ul>'
