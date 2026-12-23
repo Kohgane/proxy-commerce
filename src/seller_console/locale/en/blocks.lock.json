@@ -87,6 +87,20 @@
    "at": "updateBadge(market, false); pcToast(kt('"
   }
  ],
+ "seller_console/templates/onboarding_wizard.html": [
+  {
+   "ko": "40ca6fb545e7",
+   "en": "aa02ca881647",
+   "at": "'해외 상품을 <b>수집</b> → 한국어로 <b>다듬기</b> → 쿠팡"
+  }
+ ],
+ "seller_console/templates/partials/_share_inbox.html": [
+  {
+   "ko": "9b5f7577a921",
+   "en": "eae00f00bdb9",
+   "at": "'공유로 받은 ' + n + '건을 담는 중이에요 — 잠시 뒤 여기 나타"
+  }
+ ],
  "seller_console/templates/settlement.html": [
   {
    "ko": "34e0305212c8",

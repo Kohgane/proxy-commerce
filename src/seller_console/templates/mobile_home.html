@@ -1,9 +1,9 @@
 <!DOCTYPE html>
-<html lang="ko"{% if is_app %} class="kgp-app"{% endif %}>
+<html lang="{{ 'en' if screen_en else 'ko' }}"{% if is_app %} class="kgp-app"{% endif %}>
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <title>고가브릿지 · 모바일</title>
+  <title>{{ tx("고가브릿지 · 모바일") }}</title>
   <link rel="icon" type="image/svg+xml" href="/seller/static/favicon.svg?v=183">
   <link rel="manifest" href="/seller/static/manifest.webmanifest?v=183">
   <meta name="theme-color" content="#1a1714">
@@ -23,33 +23,36 @@
     .m-row img, .m-row .m-noimg { width: 52px; height: 52px; object-fit: cover; border-radius: var(--radius-sm); background: color-mix(in srgb, var(--ink) 5%, transparent); flex: none; }
     .m-noimg { display: inline-flex; align-items: center; justify-content: center; color: var(--text-muted, var(--muted)); }
     .m-noimg[hidden] { display: none !important; }
-  </style>
+  </style>{% if screen_en %}
+  <script>{% include "partials/_i18n_kt.html" %}
+  </script>
+  <script src="/seller/i18n/en.js?v={{ build_sha }}" data-role="i18n-dict"></script>{% endif %}
 </head>
 {% import "partials/m_shell.html" as ms %}
 {% set _pane = request.args.get('tab') if request.args.get('tab') in ('orders', 'more') else 'collect' %}
 <body data-mshell="1">
-{{ ms.topbar({'collect': '상품 수집', 'orders': '주문', 'more': '더보기'}[_pane],
+{{ ms.topbar({'collect': tx('상품 수집'), 'orders': '주문', 'more': tx('더보기')}[_pane],
              right='<span class="m-beta kgp-web-only">BETA</span>'|safe) }}
 
 {# 감독 12-09 아침 2: 수집·더보기 칸은 한 응답에 같이 싣는다 — 탭을 넘길 때 서버를 다시 부르지 않는다(아래 스크립트가 칸만 바꾼다). #}
 {% if _pane != 'orders' %}
-<section class="m-pane" id="pane-collect" data-pane="collect" data-title="상품 수집"{% if _pane != 'collect' %} hidden{% endif %}>
+<section class="m-pane" id="pane-collect" data-pane="collect" data-title="{{ tx('상품 수집') }}"{% if _pane != 'collect' %} hidden{% endif %}>
   <div class="bridge-cover">
     {% include "partials/bridge_print.html" %}
-    <h1>링크로<br>시작하기</h1>
+    <h1>{{ tx("링크로<br>시작하기") }}</h1>
   </div>
   <form action="/seller/collect/quick" method="get" class="m-card p-3 mb-3" data-role="m-collect-form" novalidate>
-    <label class="form-label fw-semibold" for="mUrl">상품 링크</label>
+    <label class="form-label fw-semibold" for="mUrl">{{ tx("상품 링크") }}</label>
     <input id="mUrl" name="u" type="url" class="form-control mb-2" placeholder="https://..." required inputmode="url" autocomplete="off">
-    <button type="submit" class="btn btn-cta w-100" data-role="m-collect-go"><i class="bi bi-download" aria-hidden="true"></i> 수집하기</button>
-    <p class="small text-muted mt-3 mb-0">쇼핑 앱에서는 <strong>공유 → 고가브릿지</strong>로 보내세요.</p>
+    <button type="submit" class="btn btn-cta w-100" data-role="m-collect-go"><i class="bi bi-download" aria-hidden="true"></i> {{ tx("수집하기") }}</button>
+    <p class="small text-muted mt-3 mb-0">{{ tx("쇼핑 앱에서는 <strong>공유 → 고가브릿지</strong>로 보내세요.") }}</p>
     {# 실패는 그 자리에 한국어 사유 + 다음 행동 하나 #}
     <div class="mt-2" data-role="m-collect-result" role="alert" hidden></div>
   </form>
   {% include "partials/_share_inbox.html" %}
   <div class="d-flex justify-content-between align-items-center mb-2">
-    <h2 class="h6 fw-bold mb-0">최근 수집</h2>
-    <a href="/seller/collect/history" class="text-decoration-none kgp-tap">전체 보기 →</a>
+    <h2 class="h6 fw-bold mb-0">{{ tx("최근 수집") }}</h2>
+    <a href="/seller/collect/history" class="text-decoration-none kgp-tap">{{ tx("전체 보기 →") }}</a>
   </div>
   {% if recent %}
   <div class="vstack gap-2">
@@ -58,8 +61,8 @@
       {% if it.thumb %}<img src="{{ it.thumb }}" alt="" loading="lazy" referrerpolicy="no-referrer" data-role="ch-thumb" data-alts="{{ it.thumb_alts|join(' ') }}"
            onload="if(this.naturalWidth<=2)this.onerror()"
            onerror="var a=(this.getAttribute('data-alts')||'').split(' ').filter(Boolean);if(a.length){this.setAttribute('data-alts',a.slice(1).join(' '));this.src=a[0];}else{this.style.display='none';var n=this.nextElementSibling;if(n)n.hidden=false;}">
-      <span class="m-noimg" data-role="ch-thumb-failed" aria-label="사진을 불러오지 못했어요" hidden><i class="bi bi-image"></i></span>
-      {% else %}<span class="m-noimg" aria-label="이미지 없음"><i class="bi bi-image"></i></span>{% endif %}
+      <span class="m-noimg" data-role="ch-thumb-failed" aria-label="{{ tx('사진을 불러오지 못했어요') }}" hidden><i class="bi bi-image"></i></span>
+      {% else %}<span class="m-noimg" aria-label="{{ tx('이미지 없음') }}"><i class="bi bi-image"></i></span>{% endif %}
       <span class="flex-grow-1 text-truncate">
         <span class="d-block text-truncate fw-semibold">{{ it.title }}</span>
         <span class="small text-muted">{% if it.price %}{{ it.price }} {{ it.currency }}{% else %}{{ it.domain }}{% endif %}</span>
@@ -69,7 +72,7 @@
     {% endfor %}
   </div>
   {% else %}
-  <div class="m-card p-4 text-center text-muted">아직 수집한 상품이 없어요. 위에 링크를 붙여넣어 보세요.</div>
+  <div class="m-card p-4 text-center text-muted">{{ tx("아직 수집한 상품이 없어요. 위에 링크를 붙여넣어 보세요.") }}</div>
   {% endif %}
 </section>
 {% endif %}
@@ -145,34 +148,34 @@
   {% endif %}
 </section>
 {% else %}
-<section class="m-pane" id="pane-more" data-pane="more" data-title="더보기"{% if _pane != 'more' %} hidden{% endif %}>
-  <button id="installBtn" class="btn btn-cta w-100 mb-2 d-none kgp-web-only" onclick="installApp()"><i class="bi bi-phone"></i> 고가브릿지 앱 설치</button>
+<section class="m-pane" id="pane-more" data-pane="more" data-title="{{ tx('더보기') }}"{% if _pane != 'more' %} hidden{% endif %}>
+  <button id="installBtn" class="btn btn-cta w-100 mb-2 d-none kgp-web-only" onclick="installApp()"><i class="bi bi-phone"></i> {{ tx("고가브릿지 앱 설치") }}</button>
   {% if nav_tree is defined and _show_console_nav %}
   {% import "partials/_nav_tree.html" as nt %}
   {{ nt.phone(nav_tree()) }}
-  {% if not advanced_visible %}<a class="kgp-mnav-item" href="/seller/me#advancedCard">고급 기능 켜기</a>{% endif %}
+  {% if not advanced_visible %}<a class="kgp-mnav-item" href="/seller/me#advancedCard">{{ tx("고급 기능 켜기") }}</a>{% endif %}
   {% endif %}
-  <a href="/seller/dashboard" class="m-card d-block p-3 mt-3 text-decoration-none text-dark kgp-web-only"><i class="bi bi-display"></i> 데스크톱 전체 콘솔</a>
-  <a href="/seller/guide/iphone" class="m-card d-block mt-3 p-3 text-decoration-none text-dark kgp-web-only" data-role="phone-guide-link"><i class="bi bi-phone"></i> 아이폰에서 수집하기</a>
+  <a href="/seller/dashboard" class="m-card d-block p-3 mt-3 text-decoration-none text-dark kgp-web-only"><i class="bi bi-display"></i> {{ tx("데스크톱 전체 콘솔") }}</a>
+  <a href="/seller/guide/iphone" class="m-card d-block mt-3 p-3 text-decoration-none text-dark kgp-web-only" data-role="phone-guide-link"><i class="bi bi-phone"></i> {{ tx("아이폰에서 수집하기") }}</a>
   <div class="kgp-sheet-lang d-flex gap-2 my-3" role="group" aria-label="{{ t('lang.label') }}">
-    <a href="/i18n/set?lang=ko&next={{ request.full_path|urlencode }}" class="btn btn-ghost kgp-sheet-lang-pill {{ 'active' if current_lang == 'ko' else '' }}">한국어</a>
+    <a href="/i18n/set?lang=ko&next={{ request.full_path|urlencode }}" class="btn btn-ghost kgp-sheet-lang-pill {{ 'active' if current_lang == 'ko' else '' }}"{{ ko_lang('한국어') }}>한국어</a>
     <a href="/i18n/set?lang=en&next={{ request.full_path|urlencode }}" class="btn btn-ghost kgp-sheet-lang-pill {{ 'active' if current_lang == 'en' else '' }}">EN</a>
   </div>
   {% if session.get('user_id') %}
   {# 오너 11-26 감독 3a·3c: 더보기 › 계정 — 로그아웃 · 계정 삭제 · 약관·개인정보·문의(앱 안에서 연다) #}
-  <div class="m-legend small text-muted mt-3 mb-1" data-role="more-account">계정</div>
+  <div class="m-legend small text-muted mt-3 mb-1" data-role="more-account">{{ tx("계정", _ctx="section heading above log out and delete account") }}</div>
   <div class="vstack gap-2">
     <form method="post" action="/auth/logout">
-      <button type="submit" class="btn btn-ghost w-100"><i class="bi bi-box-arrow-right"></i> 로그아웃</button>
+      <button type="submit" class="btn btn-ghost w-100"><i class="bi bi-box-arrow-right"></i> {{ tx("로그아웃") }}</button>
     </form>
-    <a href="/seller/me/delete" class="m-card p-3 text-decoration-none text-dark" data-role="account-delete-link"><i class="bi bi-person-x"></i> 계정 삭제</a>
+    <a href="/seller/me/delete" class="m-card p-3 text-decoration-none text-dark" data-role="account-delete-link"><i class="bi bi-person-x"></i> {{ tx("계정 삭제") }}</a>
   </div>
   {% endif %}
   <div class="m-card p-3 mt-3 small text-muted kgp-web-only">
-    <i class="bi bi-phone"></i> <strong>홈 화면에 추가</strong>하면 앱처럼 쓸 수 있어요. iOS: 공유 → ‘홈 화면에 추가’, 안드로이드: 메뉴 → ‘앱 설치’.
-    <br>대량 편집·마켓 설정 등 풀기능은 데스크톱에서 더 편해요.
+    <i class="bi bi-phone"></i> {{ tx("<strong>홈 화면에 추가</strong>하면 앱처럼 쓸 수 있어요. iOS: 공유 → ‘홈 화면에 추가’, 안드로이드: 메뉴 → ‘앱 설치’.") }}
+    <br>{{ tx("대량 편집·마켓 설정 등 풀기능은 데스크톱에서 더 편해요.") }}
   </div>
-  <p class="small text-muted mt-3 mb-0" data-role="more-legal"><a href="/privacy" class="text-muted">개인정보처리방침</a> · <a href="/terms" class="text-muted">이용약관</a> · <a href="/contact" class="text-muted">문의</a></p>
+  <p class="small text-muted mt-3 mb-0" data-role="more-legal"><a href="/privacy" class="text-muted">{{ tx("개인정보처리방침") }}</a> · <a href="/terms" class="text-muted">{{ tx("이용약관") }}</a> · <a href="/contact" class="text-muted">{{ tx("문의", _ctx="footer link to the contact page") }}</a></p>
 </section>
 {% endif %}
 
@@ -242,31 +245,31 @@ if ('serviceWorker' in navigator) {
     e.preventDefault();
     var u = (inp.value || '').trim();
     box.hidden = true;
-    if (!u) { say('<div class="pc-status pc-status-warning">상품 링크를 붙여넣어 주세요.</div>'); inp.focus(); return; }
+    if (!u) { say('<div class="pc-status pc-status-warning">{{ tx("상품 링크를 붙여넣어 주세요.") }}</div>'); inp.focus(); return; }
     go.disabled = true;
-    if (window.kgpJobLine) window.kgpJobLine.show('수집 중… 상품 정보를 읽고 있어요');
+    if (window.kgpJobLine) window.kgpJobLine.show('{{ tx("수집 중… 상품 정보를 읽고 있어요") }}');
     fetch('/seller/collect/quick?fmt=json&u=' + encodeURIComponent(u), { credentials: 'same-origin', headers: { 'Accept': 'application/json' } })
       .then(function (r) {
         if (r.status === 401 || r.redirected && /\/auth\/login/.test(r.url)) { location.href = '/auth/login?next=' + encodeURIComponent('/seller/m'); return null; }
-        return r.json().catch(function () { return { ok: false, message: '서버 응답을 읽지 못했어요.' }; });
+        return r.json().catch(function () { return { ok: false, message: '{{ tx("서버 응답을 읽지 못했어요.") }}' }; });
       })
       .then(function (d) {
         if (!d) return;
         go.disabled = false;
         if (d.ok && d.next) {
-          if (window.kgpJobLine) window.kgpJobLine.done('수집했어요 — 상품 카드로 갈게요');
+          if (window.kgpJobLine) window.kgpJobLine.done('{{ tx("수집했어요 — 상품 카드로 갈게요") }}');
           location.href = d.next; return;
         }
-        if (window.kgpJobLine) window.kgpJobLine.fail('수집하지 못했어요');
-        var act = d.limit_reached ? {% if is_app %}''{% else %}'<a class="btn btn-ghost w-100 mt-2" href="/seller/billing">요금제 보기</a>'{% endif %}
-                                  : '<button type="button" class="btn btn-ghost w-100 mt-2" data-role="m-collect-retry">다시 수집</button>';
-        say('<div class="pc-status pc-status-danger">' + esc(d.message || '수집하지 못했어요.') + '</div>' + act);
+        if (window.kgpJobLine) window.kgpJobLine.fail('{{ tx("수집하지 못했어요") }}');
+        var act = d.limit_reached ? {% if is_app %}''{% else %}'<a class="btn btn-ghost w-100 mt-2" href="/seller/billing">{{ tx("요금제 보기") }}</a>'{% endif %}
+                                  : '<button type="button" class="btn btn-ghost w-100 mt-2" data-role="m-collect-retry">{{ tx("다시 수집") }}</button>';
+        say('<div class="pc-status pc-status-danger">' + esc(d.message || '{{ tx("수집하지 못했어요.") }}') + '</div>' + act);
       })
       .catch(function () {
         go.disabled = false;
-        if (window.kgpJobLine) window.kgpJobLine.fail('연결이 끊겼어요');
-        say('<div class="pc-status pc-status-danger">연결이 끊겼어요 — 네트워크를 확인하고 다시 눌러 주세요.</div>' +
-            '<button type="button" class="btn btn-ghost w-100 mt-2" data-role="m-collect-retry">다시 수집</button>');
+        if (window.kgpJobLine) window.kgpJobLine.fail('{{ tx("연결이 끊겼어요") }}');
+        say('<div class="pc-status pc-status-danger">{{ tx("연결이 끊겼어요 — 네트워크를 확인하고 다시 눌러 주세요.") }}</div>' +
+            '<button type="button" class="btn btn-ghost w-100 mt-2" data-role="m-collect-retry">{{ tx("다시 수집") }}</button>');
       });
   });
   box.addEventListener('click', function (e) { if (e.target.closest('[data-role="m-collect-retry"]')) f.requestSubmit ? f.requestSubmit() : f.submit(); });

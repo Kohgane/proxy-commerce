@@ -6,12 +6,17 @@
   kind     한국어로 남는 까닭의 종류 — "" 아직 안 옮김 · "owner" 오너 도구(계속 한국어) · "guide" 한국 절차 안내(계속 한국어).
   catalogs 그 화면이 읽는 사전 이름들(`locale/en/<이름>.json`). 껍데기 사전(`_shell`)은 늘 뒤에 붙는다.
   scripts  그 화면이 싣는 정적 JS(가드가 한글 문자열을 센다) · apis 그 화면이 부르는 JSON 주소(가드가 메시지 칸을 본다).
+           화면 주소가 값을 달고 JSON으로도 불리면 「주소?이름=값」으로 적는다(`/seller/collect/quick?fmt=json`) —
+           그 값이 붙은 호출만 부른 화면의 언어를 따르고, 값 없이 연 그 화면은 제 등록 그대로다.
   islands  영어 화면 안에 남겨도 되는 `lang="ko"` 섬 개수(원문 자료·법정 고지 등).
   data_ok  한국어가 **데이터로** 실리는 속성 이름들(`data-status`, 숨은 입력은 `hidden:<name>`) — 가드가 그 자리만 봐준다.
   no_data  True = 데이터로 그려지는 자리가 없는 화면(씨앗 없이 재도 된다). 그 밖의 영어 화면은 씨앗이 있어야 한다
            (`tests/_i18n_seeds.py` — 표·배지·상태 글자를 실제로 그려서 잰다).
   shell    "ko" = 공용 껍데기를 쓰지 않고 제 한국어 문서(`<html lang="ko">`)를 통째로 그리는 화면. 영어 모드에서도
            껍데기 도우미(`sx`·`EN`)가 한국어로 남는다 — 탭만 영어인 반쪽 화면을 만들지 않는다. 영어로 옮길 때 이 값을 뺀다.
+           제 문서를 그리는 화면이 영어로 등록되면 그 문서가 스스로 `<html lang="en">`과 영어 본문을 낸다(폰 홈 · 처음 안내).
+  ko_query 영어로 등록한 화면인데 **주소 값으로 고르는 칸 하나가 아직 한국어**일 때 — `{"tab": ("orders",)}`처럼 적는다.
+           그 주소로 열면 예전 그대로 제 한국어 문서(`shell: "ko"`와 같은 대접 — 껍데기도 한국어, 쿠키도 안 바뀐다)다.
 
 여기에 없는 엔드포인트는 "ko"다. 화면을 영어로 바꾸는 일 = 사전을 채우고, 여기 status를 "en"으로 바꾸고, 가드를 통과시키는 것.
 가드를 못 넘는 화면은 등록하지 않는다 — 영어 모드에서는 영어 껍데기 + `<main lang="ko">` + 한 줄 안내로 나간다.
@@ -86,7 +91,6 @@ _PENDING = (
     "ai_listing.ai_listing_create",                        # /seller/listing/ai-create
     "seller_console.listing_history",                      # /seller/listing/history
     "seller_console.word_rules_page",                      # /seller/listing/word-rules
-    "seller_console.mobile_home",                          # /seller/m
     "seller_console.mobile_list_flow",                     # /seller/m/item/<item_id>
     "seller_console.my_page",                              # /seller/me
     "seller_console.account_delete_page",                  # /seller/me/delete
@@ -112,22 +116,19 @@ _PENDING = (
     "seller_console.sourcing_monitor",                     # /seller/sourcing/monitor
     "seller_console.sourcing_reject_watch",                # /seller/sourcing/reject-watch
     "seller_console.sourcing_watches",                     # /seller/sourcing/watches
-    "seller_console.onboarding_wizard",                    # /seller/start
 )
 
 
 #: 제 한국어 문서를 통째로 그리는 화면(공용 껍데기 밖) — 영어 모드에서도 한 글자도 안 바뀐다.
 _OWN_KOREAN_DOCUMENT = (
-    "seller_console.mobile_home",                          # /seller/m (폰 홈·더보기·상품 탭)
     "seller_console.account_delete_page",                  # /seller/me/delete
-    "seller_console.onboarding_wizard",                    # /seller/start
     "seller_console.bookmarklet_testpage",                 # /seller/bookmarklet/testpage
 )
 
 
 def _ko(reason: str, kind: str = "") -> dict:
     return {"status": "ko", "reason": reason, "kind": kind, "catalogs": (), "scripts": (), "apis": (), "islands": 0,
-            "data_ok": (), "no_data": False, "shell": ""}
+            "data_ok": (), "no_data": False, "shell": "", "ko_query": {}}
 
 
 SCREENS: dict[str, dict] = {}
@@ -142,9 +143,11 @@ for _ep in _OWN_KOREAN_DOCUMENT:
 del _ep
 
 
-def _en(reason: str, catalogs, *, scripts=(), apis=(), islands: int = 0, data_ok=(), no_data: bool = False) -> dict:
+def _en(reason: str, catalogs, *, scripts=(), apis=(), islands: int = 0, data_ok=(), no_data: bool = False,
+        ko_query=None) -> dict:
     return {"status": "en", "reason": reason, "kind": "", "catalogs": tuple(catalogs), "scripts": tuple(scripts),
-            "apis": tuple(apis), "islands": islands, "data_ok": tuple(data_ok), "no_data": no_data, "shell": ""}
+            "apis": tuple(apis), "islands": islands, "data_ok": tuple(data_ok), "no_data": no_data, "shell": "",
+            "ko_query": {k: tuple(v) for k, v in (ko_query or {}).items()}}
 
 
 # ── 영어로 나가는 화면(가드 통과) ────────────────────────────────────────────
@@ -216,6 +219,30 @@ for _ep in ("seller_console.dashboard", "seller_console.index"):
         islands=2)
 del _ep
 
+#: /seller/m — 폰 홈(수집 칸 + 더보기 칸이 한 응답에 같이 실린다). 공용 껍데기 밖의 제 문서라 `<html lang>`도 스스로 고른다.
+#: 스크립트의 문장(수집 진행 한 줄 · 실패 안내 · 공유로 받은 줄)은 서버가 `tx`로 그려 넣는다(사전 `mobile_home`은 서버 전용).
+#: 부르는 JSON = 링크 수집(`collect/quick?fmt=json` — 실패 사유를 `trmsg`가 옮긴다) · 공유로 받은 줄(담지 못한 사유) · 그 줄 닫기.
+#: 섬 1 = 언어 고르기의 「한국어」(그 언어의 제 이름).
+#: ★ 주문 칸(`?tab=orders`)은 아직 한국어다 — 주문 화면의 스크립트(`orders.js` — 문장 백여 줄)와 송장 · 동기화 JSON을
+#:   함께 옮겨야 영어가 된다(주문 관리 화면을 옮기는 단계의 일). 그 주소는 예전 그대로 제 한국어 문서로 나간다.
+#:   폰 아래 탭의 「주문」은 이 칸이 아니라 /seller/orders 로 간다(영어 껍데기 + 「아직 한국어」 한 줄).
+SCREENS["seller_console.mobile_home"] = _en(
+    "2단계 — 폰 홈: 링크로 수집 · 최근 수집 · 공유로 받은 줄 · 더보기(메뉴 · 계정 · 언어)까지 영어. 주문 칸은 한국어",
+    ("mobile_home", "dashboard"),
+    apis=("/seller/collect/quick?fmt=json", "/seller/collect/share/inbox.json", "/seller/collect/share/inbox/<job_id>/dismiss"),
+    islands=1,
+    ko_query={"tab": ("orders",)})
+#: /seller/start — 처음 안내(일곱 단계). 제 문서 하나에 단계 글이 전부 스크립트로 들어 있다 — 서버가 `tx`로 그려 넣는다.
+#: 데이터로 그려지는 자리가 없다(로그인 여부 · 연결한 마켓 수는 단계의 체크만 바꾼다). 부르는 JSON도 없다.
+SCREENS["seller_console.onboarding_wizard"] = _en(
+    "2단계 — 처음 안내: 일곱 단계의 제목 · 설명 · 버튼 · 소셜 로그인 버튼까지 영어",
+    ("start",),
+    no_data=True)
+
+
+#: 값을 달고 JSON으로도 불리는 화면 주소들(`apis`에 「주소?이름=값」으로 적힌 줄의 주소) — `i18n.screen_endpoint`가 본다.
+QUERY_APIS = frozenset(api.partition("?")[0] for _e in SCREENS.values() for api in _e.get("apis") or () if "?" in api)
+
 
 def entry(endpoint: str | None) -> dict | None:
     return SCREENS.get(endpoint or "")
@@ -232,10 +259,21 @@ def kind(endpoint: str | None) -> str:
     return (e or {}).get("kind", "") or ""
 
 
-def shell(endpoint: str | None) -> str:
-    """"ko" = 제 한국어 문서를 그리는 화면(껍데기도 한국어), "" = 공용 껍데기(영어 모드면 영어)."""
-    e = SCREENS.get(endpoint or "")
-    return (e or {}).get("shell", "") or ""
+def shell(endpoint: str | None, args=None) -> str:
+    """"ko" = 제 한국어 문서를 그리는 화면(껍데기도 한국어), "" = 공용 껍데기(영어 모드면 영어).
+
+    args = 그 요청의 주소 값. 등록부가 「이 값이면 아직 한국어 칸」(`ko_query`)이라고 적은 주소도 "ko"다."""
+    e = SCREENS.get(endpoint or "") or {}
+    if e.get("shell"):
+        return e["shell"]
+    if args is not None:
+        for key, values in (e.get("ko_query") or {}).items():
+            try:
+                if args.get(key) in values:
+                    return "ko"
+            except Exception:
+                continue
+    return ""
 
 
 def catalogs(endpoint: str | None) -> list[str]:

@@ -382,3 +382,55 @@ def _dashboard(path):
 
 SEEDS["seller_console.dashboard"] = _dashboard("/seller/dashboard")
 SEEDS["seller_console.index"] = _dashboard("/seller/")
+
+
+# ── /seller/m — 폰 홈(수집 칸 + 더보기 칸) ───────────────────────────────────
+#: 공유로 받은 줄이 담기지 못한 사유(저장된 한국어) — 아는 문장 둘과, 사유가 비어 있을 때의 기본 문장.
+MOBILE_SHARE_ERRORS = ("담는 중 서버 오류가 났어요 — 다시 공유해 주세요.", "세 번 시도했지만 담지 못했어요 — 다시 공유해 주세요.", "")
+
+
+def mobile_recent_rows():
+    """폰 홈 「최근 수집」이 읽는 줄(`collect_history_store.list_items(lean=True)` 모양) — 사진 있는 줄 · 없는 줄 · 제목 없는 줄."""
+    return [
+        {"id": "m-1", "title": f"{SENTINEL} 1", "price": "12.50", "currency": "USD", "domain": "shop.example",
+         "image_url": "https://img.example/a.jpg", "extra_json": "{}"},
+        {"id": "m-2", "title": f"{SENTINEL} 2", "price": "", "currency": "", "domain": "store.example", "image_url": "", "extra_json": "{}"},
+        {"id": "m-3", "title": "", "price": "3000", "currency": "JPY", "domain": "mall.example", "image_url": "", "extra_json": "not json"},
+    ]
+
+
+def _mobile_home(app, monkeypatch):
+    """최근 수집 세 줄(제목 없는 줄 포함) · 더보기의 메뉴 · 계정 칸(로그인 세션)이 그려지고, 이 화면이 부르는 JSON이 사유를 돌려준다.
+
+    줄을 만드는 코드(`_mobile_recent` · `_quick_collect` · `collect_share_inbox`)는 진짜 그대로 돈다 — 그 아래 저장소 읽기 ·
+    페이지 읽기(바깥 호출)만 심은 값으로 바꾼다. 한도는 「이번 달 수집 30개를 다 쓴 Free 계정」으로 심는다."""
+    from src.seller_console import collect_history_store as store
+    from src.seller_console import usage_meter
+    from src.seller_console import views
+    from src.services import share_inbox as SI
+    monkeypatch.setattr(store, "list_items", lambda *a, **k: mobile_recent_rows())
+    monkeypatch.setattr(store, "find_by_product_key", lambda url, **k: {"id": "m-1"} if "dup" in url else None)
+    monkeypatch.setattr(views, "_collect_real_draft", lambda url, **k: {"title": "x", "images": []} if ("full" in url or "dup" in url) else None)
+
+    def _limit(*a, **k):
+        raise usage_meter.UsageLimitReached("collect", 30, 30, "free")
+    monkeypatch.setattr(store, "append", _limit)
+    monkeypatch.setattr(SI, "for_user", lambda _ids: {
+        "pending": [{"id": "p1", "host": "shop.example", "at": "2026-12-24T01:00:00+00:00"}],
+        "failed": [{"id": f"f{i}", "host": "shop.example", "error": e or "담지 못했어요", "at": "2026-12-24T00:00:00+00:00"}
+                   for i, e in enumerate(MOBILE_SHARE_ERRORS)],
+        "recent_done": 0})
+    monkeypatch.setattr(SI, "dismiss", lambda *a, **k: False)
+    path = "/seller/m"
+    call = {"headers": {"Referer": path}, "method": "GET"}
+    return {"sentinels": [SENTINEL], "path": path, "session": {"user_id": "u1", "user_email": "demo@goga.kr"}, "api_calls": [
+        dict(call, path="/seller/collect/quick?fmt=json&u=not-a-link"),
+        dict(call, path="/seller/collect/quick?fmt=json&u=https%3A%2F%2Fshop.example%2Fp%2F1"),
+        dict(call, path="/seller/collect/quick?fmt=json&u=https%3A%2F%2Fshop.example%2Fdup%2F1"),
+        dict(call, path="/seller/collect/quick?fmt=json&u=https%3A%2F%2Fshop.example%2Ffull%2F1"),
+        dict(call, path="/seller/collect/share/inbox.json"),
+        dict(call, method="POST", path="/seller/collect/share/inbox/no-such-row/dismiss"),
+    ]}
+
+
+SEEDS["seller_console.mobile_home"] = _mobile_home

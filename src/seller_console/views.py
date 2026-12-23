@@ -1738,7 +1738,8 @@ def collect_quick():
     # 오너 11-23 B: 폰 수집 탭은 같은 화면에서 진행을 보이고 끝나면 그 상품 카드(M5)로 — JSON으로 받는다(북마클릿 화면은 그대로).
     if request.args.get("fmt") == "json":
         iid = res.get("item_id") or ""
-        return jsonify({"ok": bool(res["ok"]), "message": res.get("message") or "", "item_id": iid,
+        from .i18n import trmsg                                  # 폰 홈이 영어로 부른 호출만 옮긴다(그 밖엔 받은 값 그대로)
+        return jsonify({"ok": bool(res["ok"]), "message": trmsg(res.get("message") or ""), "item_id": iid,
                         "limit_reached": bool(res.get("limit_reached")),
                         "next": (f"/seller/m/item/{iid}" if res["ok"] and iid else "")}), res["status"]
     # 북마클릿은 편집 페이지로 바로 안 보내고 '수집됨'만 표시(오너 결정, Phase 219).
@@ -2089,15 +2090,21 @@ def collect_share_inbox():
     """목록 화면이 읽는 「담는 중 · 담지 못한 줄」(자기 것만 · 공유 글 원문은 싣지 않는다)."""
     _auth_err = _share_bearer_auth()
     if _auth_err or not _check_auth():
-        return jsonify({"ok": False, "error": _auth_err or "로그인이 필요합니다."}), 401
+        from .i18n import tr, trmsg
+        return jsonify({"ok": False, "error": trmsg(_auth_err) or tr("로그인이 필요합니다.")}), 401
     from src.services import share_inbox as SI
-    return jsonify({"ok": True, **SI.for_user(_seller_identities())})
+    from .i18n import trmsg
+    box = SI.for_user(_seller_identities())
+    # 담지 못한 사유는 한국어로 저장돼 있다 — 영어로 등록된 화면이 부를 때만 옮긴다(저장된 값 · 한국어 화면은 그대로)
+    box["failed"] = [dict(f, error=trmsg(f.get("error"))) for f in box.get("failed") or []]
+    return jsonify({"ok": True, **box})
 
 
 @bp.post("/collect/share/inbox/<job_id>/dismiss")
 def collect_share_inbox_dismiss(job_id: str):
     if not _check_auth():
-        return jsonify({"ok": False, "error": "로그인이 필요합니다."}), 401
+        from .i18n import tr
+        return jsonify({"ok": False, "error": tr("로그인이 필요합니다.")}), 401
     from src.services import share_inbox as SI
     return jsonify({"ok": bool(SI.dismiss(job_id, _seller_identities()))})
 
@@ -11239,6 +11246,7 @@ def _mobile_recent() -> list:
     recent = []
     try:
         from .collect_history_store import list_items
+        from .i18n import tr
         # 오너 11-23: 최근 8장만 · 쓰는 칸만(전엔 14일치 extra_json째) · 썸네일은 목록과 같은 순서(저장본 우선)
         items = list_items(days=14, seller_ids=_seller_identities(), limit=8, lean=True)[:8]
         for it in items:
@@ -11247,7 +11255,7 @@ def _mobile_recent() -> list:
             except Exception:
                 ex = {}
             thumb, alts = thumb_candidates(it.get("image_url"), ex)
-            recent.append({"id": it.get("id"), "title": it.get("title") or "(제목 없음)",
+            recent.append({"id": it.get("id"), "title": it.get("title") or tr("(제목 없음)"),
                            "price": it.get("price"), "currency": it.get("currency"),
                            "thumb": thumb, "thumb_alts": alts, "domain": it.get("domain")})
     except Exception as exc:

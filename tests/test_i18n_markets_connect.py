@@ -205,5 +205,7 @@ def test_untranslated_server_text_is_marked_and_counted(app, monkeypatch):
     assert "var MARK = 'KO \\u00b7 ';" in head and i18n.KO_MARK == "KO \u00b7 " and "kgp-msg-ko" in head
     assert ".kgp-msg-ko {" in (SRC / "static/app.css").read_text(encoding="utf-8")
     cat = i18n.catalog("markets_connect_server")
-    assert all(frame in cat for frame in i18n.MESSAGE_FRAMES)
+    # 틀의 영어는 이 사전에 있다 — 이번 달 수집 한도 세 줄만 그 문장을 보여 주는 폰 홈의 사전에 있다(다른 곳에 흩지 않는다)
+    elsewhere = [frame for frame in i18n.MESSAGE_FRAMES if frame not in cat]
+    assert len(elsewhere) == 3 and all(frame.startswith("이번 달 ") and frame in i18n.catalog("mobile_home") for frame in elsewhere)
 

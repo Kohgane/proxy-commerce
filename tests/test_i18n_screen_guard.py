@@ -277,12 +277,13 @@ def test_every_seller_html_screen_is_registered_and_honest(app):
     assert not dishonest, "영어 모드인데 「아직 한국어」라고 말하지 않는 화면:\n  " + "\n  ".join(dishonest)
 
 
-@pytest.mark.parametrize("path", ["/seller/m", "/seller/m?tab=more", "/seller/m?tab=items", "/seller/me/delete",
-                                  "/seller/start", "/seller/bookmarklet/testpage"])
+@pytest.mark.parametrize("path", ["/seller/m?tab=orders", "/seller/me/delete", "/seller/bookmarklet/testpage"])
 def test_own_korean_document_gets_nothing_from_the_catalogs(app, monkeypatch, path):
-    """제 한국어 문서를 그리는 화면(폰 홈·계정 삭제 등)은 영어 모드에서도 사전의 글자를 한 자도 안 받는다.
+    """제 한국어 문서를 그리는 화면(계정 삭제 · 북마클릿 시험 화면 · 폰 홈의 주문 칸)은 영어 모드에서도 사전의 글자를 한 자도 안 받는다.
 
-    탭·버튼 이름만 영어로 바뀌면 안내 없는 반쪽 화면이 된다. 사전을 통째로 비우고 그린 것과 바이트가 같아야 한다."""
+    탭·버튼 이름만 영어로 바뀌면 안내 없는 반쪽 화면이 된다. 사전을 통째로 비우고 그린 것과 바이트가 같아야 한다.
+    폰 홈(/seller/m)과 처음 안내(/seller/start)는 2단계에서 영어로 등록돼 여기서 빠졌다 — 폰 홈의 주문 칸만 아직 한국어다
+    (등록부 `ko_query`)."""
     with_catalogs = _client(app, "en").get(path)
     assert with_catalogs.status_code == 200
     monkeypatch.setattr(i18n, "lookup", lambda *a, **k: None)

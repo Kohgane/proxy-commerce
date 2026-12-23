@@ -1,9 +1,9 @@
 <!DOCTYPE html>
-<html lang="ko">
+<html lang="{{ 'en' if screen_en else 'ko' }}">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>처음이신가요? · 고가브릿지</title>
+  <title>{{ tx("처음이신가요? · 고가브릿지") }}</title>
   <link rel="icon" type="image/svg+xml" href="/seller/static/favicon.svg?v=183">
   <meta name="theme-color" content="#1a1714">
   <link rel="stylesheet" href="/static/vendor/bootstrap-5.3.3/bootstrap.min.css">
@@ -27,7 +27,10 @@
     .ob-actions .btn { padding: .7rem 1.6rem; font-size: 1.05rem; }
     .ob-skip { color: var(--pc-color-text-muted); }
     @media (max-width: 767.98px) { .ob-steps { display: none; } }
-  </style>
+  </style>{% if screen_en %}
+  <script>{% include "partials/_i18n_kt.html" %}
+  </script>
+  <script src="/seller/i18n/en.js?v={{ build_sha }}" data-role="i18n-dict"></script>{% endif %}
 </head>
 <body>
 {% set _logged_in = 'true' if logged_in else 'false' %}
@@ -35,11 +38,11 @@
 <div class="ob-shell">
   <!-- 좌측 스텝퍼 -->
   <aside class="ob-steps">
-    <div class="ob-brand mb-4"><i class="bi bi-shop"></i> 고가브릿지</div>
-    <div class="small text-uppercase" style="letter-spacing:.1em;color:#8a7f6c;">시작하기</div>
+    <div class="ob-brand mb-4"><i class="bi bi-shop"></i> {{ tx("고가브릿지") }}</div>
+    <div class="small text-uppercase" style="letter-spacing:.1em;color:#8a7f6c;">{{ tx("시작하기") }}</div>
     <div id="stepper" class="mt-2"></div>
     <div class="mt-4 pt-3" style="border-top:1px solid #38322a;">
-      <a href="/seller/dashboard" class="ob-skip small text-decoration-none kgp-tap">나중에 하기 · 대시보드로 →</a>
+      <a href="/seller/dashboard" class="ob-skip small text-decoration-none kgp-tap">{{ tx("나중에 하기 · 대시보드로 →") }}</a>
     </div>
   </aside>
 
@@ -53,39 +56,41 @@
 const LOGGED_IN = {{ _logged_in }};
 const MARKETS = {{ _markets }};
 const STEPS = [
-  { key: 'intro', title: '고가브릿지에 오신 걸 환영해요', icon: 'bi-shop',
-    lead: '해외 상품을 <b>수집</b> → 한국어로 <b>다듬기</b> → 쿠팡·스마트스토어 같은 우리 마켓에 <b>등록</b>까지 한 곳에서 해요.<br><br>' +
+  { key: 'intro', title: '{{ tx("고가브릿지에 오신 걸 환영해요") }}', icon: 'bi-shop',
+    lead: {% if screen_en %}'<b>Collect</b> overseas products, <b>polish</b> them in Korean and <b>list</b> them on Korean markets such as Coupang and Naver Smart Store, all in one place.<br><br>' +
+          '<b>What is a ‘market connection’?</b> It links gogabridj to the store you sell on (Coupang, Naver and others). Once it is linked, the products you collect ' +
+          'can be <b>listed on that store automatically</b>. That is why you need to connect once. We will go through it step by step.'{% else %}'해외 상품을 <b>수집</b> → 한국어로 <b>다듬기</b> → 쿠팡·스마트스토어 같은 우리 마켓에 <b>등록</b>까지 한 곳에서 해요.<br><br>' +
           '<b>‘마켓 연동’이란?</b> 내가 파는 쇼핑몰(쿠팡·네이버 등)에 고가브릿지를 연결하는 거예요. 연결해 두면 수집한 상품을 ' +
-          '그 쇼핑몰에 <b>자동으로 올릴 수</b> 있어요. 그래서 꼭 한 번은 연결이 필요해요 — 차근차근 같이 해봐요.',
-    primary: { label: '시작하기', cls: 'btn-cta', act: 'next' } },
-  { key: 'business', title: '사업자 등록부터', icon: 'bi-person-badge',
-    lead: '구매대행은 보통 사업자등록 → 통신판매업 신고가 필요해요. 가이드를 보고 천천히 준비하세요.',
-    primary: { label: '사업자 가이드 보기', cls: 'btn-primary', href: '/seller/guide/business' },
-    secondary: { label: '나중에 · 다음', cls: 'btn-ghost', act: 'next' } },
-  { key: 'google', title: '소셜 계정으로 시작', icon: 'bi-key',
-    lead: '구글·네이버·카카오·애플 중 편한 걸로 1초 로그인하세요. 내 수집·마켓·주문이 안전하게 개인화됩니다.',
+          '그 쇼핑몰에 <b>자동으로 올릴 수</b> 있어요. 그래서 꼭 한 번은 연결이 필요해요 — 차근차근 같이 해봐요.'{% endif %},
+    primary: { label: '{{ tx("시작하기") }}', cls: 'btn-cta', act: 'next' } },
+  { key: 'business', title: '{{ tx("사업자 등록부터") }}', icon: 'bi-person-badge',
+    lead: '{{ tx("구매대행은 보통 사업자등록 → 통신판매업 신고가 필요해요. 가이드를 보고 천천히 준비하세요.") }}',
+    primary: { label: '{{ tx("사업자 가이드 보기") }}', cls: 'btn-primary', href: '/seller/guide/business' },
+    secondary: { label: '{{ tx("나중에 · 다음") }}', cls: 'btn-ghost', act: 'next' } },
+  { key: 'google', title: '{{ tx("소셜 계정으로 시작") }}', icon: 'bi-key',
+    lead: '{{ tx("구글·네이버·카카오·애플 중 편한 걸로 1초 로그인하세요. 내 수집·마켓·주문이 안전하게 개인화됩니다.") }}',
     social: !LOGGED_IN,
-    primary: LOGGED_IN ? { label: '로그인 완료 · 다음', cls: 'btn-primary', act: 'next' } : null,
+    primary: LOGGED_IN ? { label: '{{ tx("로그인 완료 · 다음") }}', cls: 'btn-primary', act: 'next' } : null,
     autoDone: LOGGED_IN },
-  { key: 'market', title: '마켓 연동하기', icon: 'bi-shop',
-    lead: '쿠팡·스마트스토어·11번가 등 판매할 마켓을 연결하세요. 키를 붙여넣고 연결 테스트까지 한 번에. <b>연결을 마치면 이 단계가 자동으로 체크됩니다.</b>',
-    primary: { label: '마켓 연결하러 가기', cls: 'btn-cta', href: '/seller/markets/connect' },
-    secondary: { label: '다음', cls: 'btn-ghost', act: 'next' },
+  { key: 'market', title: '{{ tx("마켓 연동하기") }}', icon: 'bi-shop',
+    lead: '{{ tx("쿠팡·스마트스토어·11번가 등 판매할 마켓을 연결하세요. 키를 붙여넣고 연결 테스트까지 한 번에. <b>연결을 마치면 이 단계가 자동으로 체크됩니다.</b>") }}',
+    primary: { label: '{{ tx("마켓 연결하러 가기") }}', cls: 'btn-cta', href: '/seller/markets/connect' },
+    secondary: { label: '{{ tx("다음", _ctx="onboarding step button") }}', cls: 'btn-ghost', act: 'next' },
     autoDone: MARKETS > 0 },
-  { key: 'extension', title: '크롬 확장 설치', icon: 'bi-puzzle',
-    lead: '상품 페이지에서 버튼 한 번으로 수집되는 확장을 설치하세요. 모바일은 공유로 수집해요.',
-    primary: { label: '확장 설치 안내 보기', cls: 'btn-primary', href: '/seller/extension' },
-    secondary: { label: '다음', cls: 'btn-ghost', act: 'next' } },
+  { key: 'extension', title: '{{ tx("크롬 확장 설치") }}', icon: 'bi-puzzle',
+    lead: '{{ tx("상품 페이지에서 버튼 한 번으로 수집되는 확장을 설치하세요. 모바일은 공유로 수집해요.") }}',
+    primary: { label: '{{ tx("확장 설치 안내 보기") }}', cls: 'btn-primary', href: '/seller/extension' },
+    secondary: { label: '{{ tx("다음", _ctx="onboarding step button") }}', cls: 'btn-ghost', act: 'next' } },
   // C-F18: 폰 수집은 **기본 경로**다(단축어는 선택). 같은 3줄을 토큰 화면·가이드와 함께 쓴다 —
   //   세 곳이 제각각 설명하면 사람이 어느 게 맞는지 모른다.
-  { key: 'phone', title: '폰에서 수집하기', icon: 'bi-telegram',
-    lead: '① 텔레그램에서 <b>@gogaBridz_bot</b> 검색 → ② <code>/link 토큰</code> 1회 → ③ 타오바오 공유 글을 그대로 붙여넣기. 중국에서는 VPN을 켜고 보내 주세요.',
-    primary: { label: 'API 토큰 발급하러 가기', cls: 'btn-primary', href: '/seller/me/tokens' },
-    secondary: { label: '다음', cls: 'btn-ghost', act: 'next' } },
-  { key: 'first', title: '첫 상품 수집하기', icon: 'bi-cloud-download',
-    lead: '이제 상품을 수집해 보세요. 수집 → 편집 → 마켓 등록까지, 여기서 다 됩니다.',
-    primary: { label: '상품 수집 시작', cls: 'btn-cta', href: '/seller/manual-collect' },
-    secondary: { label: '대시보드로', cls: 'btn-ghost', href: '/seller/dashboard' } },
+  { key: 'phone', title: '{{ tx("폰에서 수집하기") }}', icon: 'bi-telegram',
+    lead: '{{ tx("① 텔레그램에서 <b>@gogaBridz_bot</b> 검색 → ② <code>/link 토큰</code> 1회 → ③ 타오바오 공유 글을 그대로 붙여넣기. 중국에서는 VPN을 켜고 보내 주세요.") }}',
+    primary: { label: '{{ tx("API 토큰 발급하러 가기") }}', cls: 'btn-primary', href: '/seller/me/tokens' },
+    secondary: { label: '{{ tx("다음", _ctx="onboarding step button") }}', cls: 'btn-ghost', act: 'next' } },
+  { key: 'first', title: '{{ tx("첫 상품 수집하기") }}', icon: 'bi-cloud-download',
+    lead: '{{ tx("이제 상품을 수집해 보세요. 수집 → 편집 → 마켓 등록까지, 여기서 다 됩니다.") }}',
+    primary: { label: '{{ tx("상품 수집 시작") }}', cls: 'btn-cta', href: '/seller/manual-collect' },
+    secondary: { label: '{{ tx("대시보드로") }}', cls: 'btn-ghost', href: '/seller/dashboard' } },
 ];
 
 const KEY = 'kgp_onboarding_done_v2';   // v14: 옛 가짜-완료(localStorage) 폐기 → 정직 상태로 초기화
@@ -114,10 +119,10 @@ function btnHtml(b, role) {
 
 // v14: 소셜 로그인 4종(구글·네이버·카카오·애플) — 각 실제 /auth/<provider>/start 로 동작.
 const SOCIAL = [
-  { href: '/auth/google/start?next=/seller/start', label: '구글로 시작', style: 'background:#fff;color:#222;border:1px solid #ddd;' },
-  { href: '/auth/naver/start?next=/seller/start',  label: '네이버로 시작', style: 'background:#03C75A;color:#fff;border:none;' },
-  { href: '/auth/kakao/start?next=/seller/start',  label: '카카오로 시작', style: 'background:#FEE500;color:#191600;border:none;' },
-  { href: '/auth/apple/start?next=/seller/start',  label: 'Apple로 시작', style: 'background:#000;color:#fff;border:none;' },
+  { href: '/auth/google/start?next=/seller/start', label: '{{ tx("구글로 시작") }}', style: 'background:#fff;color:#222;border:1px solid #ddd;' },
+  { href: '/auth/naver/start?next=/seller/start',  label: '{{ tx("네이버로 시작") }}', style: 'background:#03C75A;color:#fff;border:none;' },
+  { href: '/auth/kakao/start?next=/seller/start',  label: '{{ tx("카카오로 시작") }}', style: 'background:#FEE500;color:#191600;border:none;' },
+  { href: '/auth/apple/start?next=/seller/start',  label: '{{ tx("Apple로 시작") }}', style: 'background:#000;color:#fff;border:none;' },
 ];
 function socialHtml() {
   return '<div class="d-grid gap-2 pc-narrow">' +

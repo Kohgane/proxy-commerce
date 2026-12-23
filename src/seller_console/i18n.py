@@ -165,7 +165,9 @@ SHELL_CATALOG = "_shell"
 OWNER_SHELL_CATALOG = "_shell_owner"
 #: 서버에서만 읽는 사전 — 오너 도구 이름, 그리고 서버가 그리는 칸 이름·도움말·오류 문장(브라우저 `kt`가 쓸 일이 없다).
 #: 첫 화면(`dashboard` · 관리자 카드 `dashboard_owner`)은 `kt`를 쓰지 않는다 — 스크립트의 문장도 서버가 `tx`로 그려 넣는다.
-SERVER_ONLY_CATALOGS = frozenset({OWNER_SHELL_CATALOG, "markets_connect_server", "dashboard", "dashboard_owner"})
+#: 폰 홈(`mobile_home`) · 처음 안내(`start`)도 같다 — 제 문서 안 스크립트의 문장까지 서버가 `tx`로 그려 넣는다.
+SERVER_ONLY_CATALOGS = frozenset({OWNER_SHELL_CATALOG, "markets_connect_server", "dashboard", "dashboard_owner",
+                                  "mobile_home", "start"})
 #: 사전이 아닌 파일 — 용어집(사람이 보는 표)과 손으로 가른 영어 블록의 잠금표(`tests/test_i18n_catalog_lint.py`).
 NOT_CATALOGS = frozenset({"glossary", "blocks.lock"})
 CTX_SEP = "##"
@@ -266,7 +268,8 @@ def shell_is_en() -> bool:
     if not (path == "/seller" or path.startswith("/seller/")):
         return False
     from . import i18n_screens
-    return i18n_screens.shell(req.endpoint) != "ko"      # 제 한국어 문서를 통째로 그리는 화면은 껍데기도 한국어 그대로
+    # 제 한국어 문서를 통째로 그리는 화면(주소 값으로 고르는 한국어 칸 포함)은 껍데기도 한국어 그대로
+    return i18n_screens.shell(req.endpoint, req.args) != "ko"
 
 
 def screen_endpoint():
@@ -280,7 +283,10 @@ def screen_endpoint():
         return None
     from . import i18n_screens
     ep = req.endpoint
-    if ep in i18n_screens.SCREENS:
+    own = ep in i18n_screens.SCREENS
+    # 제 등록이 있는 화면은 제 등록을 따른다. 하나만 다르다 — 같은 주소가 `?fmt=json`처럼 **값을 달고 JSON으로도** 불릴 때
+    # (등록부 `apis`에 「주소?이름=값」으로 적힌 주소)는 부른 화면을 따른다. 그 값 없이 연 화면은 언제나 제 등록이다.
+    if own and (req.path or "") not in i18n_screens.QUERY_APIS:
         return ep
     try:
         from urllib.parse import urlsplit
@@ -294,10 +300,22 @@ def screen_endpoint():
     host = i18n_screens.SCREENS.get(host_ep)
     if not host:
         return ep
-    apis = host.get("apis") or ()
+    if host.get("ko_query"):                                 # 부른 주소가 그 화면의 한국어 칸(`?tab=orders`)이면 한국어 그대로
+        from urllib.parse import parse_qsl
+        if i18n_screens.shell(host_ep, dict(parse_qsl(ref.query))) == "ko":
+            return ep
     # 주소에 상품 번호가 끼는 호출(`/seller/collect/<item_id>/discard`)은 등록부에 **경로 틀**(Flask 규칙 글자 그대로)로 적는다.
     rule = getattr(getattr(req, "url_rule", None), "rule", "") or ""
-    return host_ep if ((req.path or "") in apis or (rule and rule in apis)) else ep
+    from urllib.parse import parse_qsl as _qsl
+    for api in host.get("apis") or ():
+        base, _, query = api.partition("?")
+        if base != (req.path or "") and not (rule and base == rule):
+            continue
+        if own and not query:                                # 제 등록이 있는 화면은 값이 적힌 줄로만 남의 언어를 따른다
+            continue
+        if all(req.args.get(k) == v for k, v in _qsl(query)):
+            return host_ep
+    return ep
 
 
 def screen_is_en() -> bool:
@@ -357,7 +375,8 @@ def _markup(text: str, vars: dict):
 #: 아래층(마켓 호출·저장소·올리기)이 **한국어로 만들어 올려 보내는** 문장의 틀 — 화면에 낼 때(`trmsg`) 옮긴다.
 #: 만든 자리는 한국어 그대로 둔다(로그·기록·다른 화면이 같은 값을 읽고, 요청 밖에서도 돈다). 틀의 열쇠는 사전의 열쇠와 같다 —
 #: `{이름}` 자리는 무엇이든 받고, 받은 조각도 다시 이 표를 거친다(「쿠팡 인증 실패 — … (서명 키 = …)」처럼 틀 안에 틀이 있다).
-#: 위에서부터 맞춰 보므로 **좁은 틀이 먼저**다. 영어 문장은 `locale/en/markets_connect_server.json`.
+#: 위에서부터 맞춰 보므로 **좁은 틀이 먼저**다. 영어 문장은 `locale/en/markets_connect_server.json`
+#: (이번 달 수집 한도 세 줄은 폰 홈이 보이는 문장이라 `locale/en/mobile_home.json`).
 MESSAGE_FRAMES = (
     "쿠팡 인증 실패 — {detail} (서명 키 = 무접두 COUPANG_ACCESS_KEY · COUPANG_SECRET_KEY)",
     "쿠팡 인증 실패 — {detail} (서명 키 = {a_env} …{a_tail} ({a_len}자) · {s_env} {s_len}자 — 같은 쌍인지 Wing 「API 키」와 대조)",
@@ -371,6 +390,9 @@ MESSAGE_FRAMES = (
     "저장한 값이 다시 읽히지 않습니다({count}칸: {names})",
     "저장 뒤 확인에 실패했습니다: {cls}",
     "저장소 상태를 확인하지 못했습니다: {cls}",
+    "이번 달 수집 한도({limit}개)를 다 썼어요 — 다음 달 1일에 다시 열려요",
+    "이번 달 {label} 한도(수집 {limit}개)를 다 썼어요 — Plus로 올리거나 다음 달 1일에 풀려요",
+    "이번 달 {label} 한도(수집 {limit}개)를 다 썼어요 — Pro로 올리거나 다음 달 1일에 풀려요",
     "Cloudinary 자격 미설정: {names}",
     "cloudinary 라이브러리 없음: {cls}",
 )

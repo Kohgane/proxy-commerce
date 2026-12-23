@@ -209,12 +209,30 @@ def test_console_english_titles_are_distinct_per_page(client):
 
 
 def test_korean_only_console_page_does_not_flip_the_cookie(client):
-    """한국어로만 있는 화면은 `?lang=en`을 받아도 화면이 그대로 — 쿠키만 바꾸지 않는다."""
-    for path in ("/seller/start", "/seller/m"):
-        r = client.get(path + "?lang=en")
-        assert _lang_attr(_html(r)) == "ko"
+    """한국어로만 있는 화면은 `?lang=en`을 받아도 화면이 그대로 — 쿠키만 바꾸지 않는다.
+
+    보기 = 아직 영어로 등록하지 않은 제 한국어 문서 둘(계정 삭제 · 북마클릿 시험 화면)과, 영어로 등록된 폰 홈의 **주문 칸**
+    (그 칸만 아직 한국어다). 폰 홈 · 처음 안내는 영어로 등록돼 아래 시험으로 옮겨 갔다."""
+    for path in ("/seller/me/delete?lang=en", "/seller/bookmarklet/testpage?lang=en", "/seller/m?tab=orders&lang=en"):
+        r = client.get(path)
+        assert r.status_code == 200, path
+        assert _lang_attr(_html(r)) == "ko", path
         assert not _cookie_set(r, "en"), path
     assert _lang_attr(_html(client.get("/seller/dashboard"))) == "ko"
+
+
+def test_registered_standalone_page_speaks_english_and_remembers_it(client):
+    """제 문서를 통째로 그리는 화면도 영어로 등록되면 `?lang=en`에 `<html lang="en">`로 답하고 쿠키로 기억한다 — 한국어는 그대로."""
+    for path in ("/seller/m", "/seller/m?tab=more", "/seller/start"):
+        sep = "&" if "?" in path else "?"
+        r = client.get(path + sep + "lang=en")
+        assert _lang_attr(_html(r)) == "en", path
+        assert _cookie_set(r, "en"), path
+    assert _lang_attr(_html(client.get("/seller/m"))) == "en"            # 다음 화면도 쿠키대로
+    r = client.get("/seller/m?lang=ko")
+    assert _lang_attr(_html(r)) == "ko" and _cookie_set(r, "ko")
+    for path in ("/seller/m", "/seller/start"):
+        assert _lang_attr(_html(client.get(path))) == "ko", path
 
 
 def test_footer_registration_number_is_one_unbreakable_piece(client):
@@ -229,8 +247,10 @@ def test_query_lang_cookie_survives_gzip(client):
     r = client.get("/seller/dashboard?lang=en", headers={"Accept-Encoding": "gzip"})
     assert r.status_code == 200 and r.headers.get("Content-Encoding") == "gzip"
     assert _cookie_set(r, "en")
-    r = client.get("/seller/m?lang=en", headers={"Accept-Encoding": "gzip"})
+    r = client.get("/seller/me/delete?lang=en", headers={"Accept-Encoding": "gzip"})
     assert r.status_code == 200 and not _cookie_set(r, "en")
+    r = client.get("/seller/m?lang=en", headers={"Accept-Encoding": "gzip"})          # 영어로 등록된 제 문서는 기억한다
+    assert r.status_code == 200 and r.headers.get("Content-Encoding") == "gzip" and _cookie_set(r, "en")
 
 
 # ── 돌아갈 주소는 우리 사이트 안으로만 ─────────────────────────────────────────

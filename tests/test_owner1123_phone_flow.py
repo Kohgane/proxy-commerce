@@ -57,7 +57,7 @@ def test_quick_collect_html_unchanged_without_fmt(client, monkeypatch):
 def test_collect_tab_stays_and_goes_to_card():
     html = Path("src/seller_console/templates/mobile_home.html").read_text(encoding="utf-8")
     assert "fetch('/seller/collect/quick?fmt=json&u=' + encodeURIComponent(u)" in html
-    assert "location.href = d.next" in html and "window.kgpJobLine.show('수집 중" in html
+    assert "location.href = d.next" in html and "window.kgpJobLine.show('{{ tx(\"수집 중" in html
     assert 'data-role="m-collect-result"' in html and 'data-role="m-collect-retry"' in html
     assert 'action="/seller/collect/quick" method="get"' in html                 # JS 없으면 예전 흐름
 
