@@ -123,6 +123,13 @@
    "at": "<span class=\"st-empty-t\">{{ month }}에는 합"
   }
  ],
+ "templates/errors/500.html": [
+  {
+   "ko": "6cce219c8fba",
+   "en": "3cffeeeca202",
+   "at": "문제가 지속되면 <a href=\"/seller/guide/business"
+  }
+ ],
  "templates/landing.html": [
   {
    "ko": "b2ba550b41e4",

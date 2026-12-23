@@ -1886,11 +1886,21 @@ def _wants_json_error() -> bool:
         return False
 
 
+def _i18n_page(name: str) -> None:
+    """오류 화면(HTML)을 그리기 직전 — 이 응답이 어느 화면인지 영어 사전 장치에 알린다(등록부 `i18n_screens.PAGES`)."""
+    try:
+        from .seller_console.i18n import use_page
+        use_page(name)
+    except Exception:
+        pass
+
+
 @app.errorhandler(404)
 def not_found(e):
     """404 — API 경로는 JSON, 그 외 커스텀 HTML 페이지."""
     if _wants_json_error():
         return jsonify({"ok": False, "error": "not_found", "path": request.path}), 404
+    _i18n_page("errors.not_found")
     return render_template('errors/404.html'), 404
 
 
@@ -1898,6 +1908,7 @@ def not_found(e):
 def method_not_allowed(e):
     if _wants_json_error():
         return jsonify({"ok": False, "error": "method_not_allowed"}), 405
+    _i18n_page("errors.not_found")
     return render_template('errors/404.html', nf_code=405), 405
 
 
@@ -1907,6 +1918,7 @@ def server_error(e):
     logger.exception("서버 500 오류: path=%s", getattr(request, "path", "?"))
     if _wants_json_error():
         return jsonify({"ok": False, "error": "서버 오류가 발생했습니다. 잠시 후 다시 시도하세요."}), 500
+    _i18n_page("errors.server_error")
     return render_template('errors/500.html'), 500
 
 

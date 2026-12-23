@@ -434,3 +434,18 @@ def _mobile_home(app, monkeypatch):
 
 
 SEEDS["seller_console.mobile_home"] = _mobile_home
+
+
+# ── 로그인(3단계) ────────────────────────────────────────────────────────────
+def _login(app, monkeypatch):
+    """로그인 화면에는 데이터로 그려지는 자리가 없다(no_data) — 패스키 단추가 부르는 JSON 둘의 실패 사유만 잰다.
+
+    기기도 패스키 서버도 없이 부른다: 옵션은 모듈이 없으면 503 사유, 있으면 옵션(사람용 글자 없음). 확인은 세션에 시도가 없어 400 사유."""
+    return {"sentinels": [], "path": "/auth/login", "api_calls": [
+        {"method": "POST", "path": "/auth/passkey/login/verify", "json": {}},
+        {"method": "POST", "path": "/auth/passkey/login/options", "json": {}},
+        {"method": "POST", "path": "/auth/passkey/login/verify", "json": {"credential": {"id": "no-such-credential"}}},
+    ]}
+
+
+SEEDS["auth.login"] = _login

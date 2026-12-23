@@ -3400,13 +3400,13 @@ def _html_head(resp) -> bytes:
 
 @bp.after_app_request
 def _remember_query_lang(resp):
-    """`?lang=en|ko`로 연 랜딩·콘솔 화면은 그 언어를 `/i18n/set`과 같은 쿠키로 기억한다(다음 화면도 같은 언어)."""
+    """`?lang=en|ko`로 연 랜딩·콘솔·로그인 화면은 그 언어를 `/i18n/set`과 같은 쿠키로 기억한다(다음 화면도 같은 언어)."""
     try:
         from .i18n import query_lang
         lang = query_lang(request)
         path = request.path or ""
         if (lang and request.method == "GET" and resp.status_code == 200 and resp.mimetype == "text/html"
-                and (path == "/" or path == "/seller" or path.startswith("/seller/"))
+                and (path == "/" or path == "/seller" or path.startswith("/seller/") or path.startswith("/auth/"))
                 # 그 언어로 실제로 그려진 화면만 기억한다 — 한국어로만 있는 화면(`<html lang="ko">`)이
                 #   `?lang=en`을 받았다고 쿠키만 영어로 바꾸면, 화면은 그대로인데 다음 화면이 바뀐다.
                 and not resp.is_streamed and not resp.direct_passthrough

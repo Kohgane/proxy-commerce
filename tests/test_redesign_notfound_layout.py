@@ -71,7 +71,7 @@ def test_title_is_the_brand_serif_at_page_title_size():
     b = _body()
     assert b.count("<h1") == 1
     assert re.search(r'<div class="ch-head">\s*<p class="nf-code">\{\{ \'405\' if wrong_way else \'404\' \}\}</p>\s*<h1 class="h4 mb-0 fw-bold nf-title" id="nfTitle">', b)
-    assert "'이 주소는 바로 열 수 없어요' if wrong_way else '찾으시는 페이지가 없어요'" in b
+    assert "tx('이 주소는 바로 열 수 없어요') if wrong_way else tx('찾으시는 페이지가 없어요')" in b
     # 크기 · 서체는 주문 · 마켓 · 정산과 같은 한 줄에서 받는다(폰 크기, 콘솔 틀 안의 되찾기 규칙 포함) — 여기서 다시 정하지 않는다.
     css = _css()
     assert ".ch-head .h4 { font-family: var(--font-display); font-weight: 700; font-size: var(--display-size);" in css
@@ -99,8 +99,8 @@ def test_bridge_is_a_hairline_svg_drawn_in_the_current_colour():
 def test_one_orange_action_and_quiet_links():
     b = _body()
     assert b.count("btn-cta") == 1 and b.count("btn ") == 1, "채운 버튼은 「홈으로」 하나"
-    assert 'class="btn btn-cta nf-home"><i class="bi bi-house" aria-hidden="true"></i> 홈으로</a>' in b
-    assert '''<a href="{{ '/seller/guide/business' if console_open else '/seller/start' }}" class="nf-link"><i class="bi bi-question-circle" aria-hidden="true"></i> 도움말 보기</a>''' in b
+    assert """class="btn btn-cta nf-home"><i class="bi bi-house" aria-hidden="true"></i> {{ tx('홈으로') }}</a>""" in b
+    assert '''<a href="{{ '/seller/guide/business' if console_open else '/seller/start' }}" class="nf-link"><i class="bi bi-question-circle" aria-hidden="true"></i> {{ tx('도움말 보기') }}</a>''' in b
     block = _block()
     assert "min-height: 52px" in block and "background: var(--orange); border-color: var(--orange); color: var(--on-accent); box-shadow: none;" in block
     assert ".nf-link { display: inline-flex; align-items: center; gap: var(--space-2); min-height: var(--touch-min); color: var(--teal-strong);" in block

@@ -207,5 +207,9 @@ def test_untranslated_server_text_is_marked_and_counted(app, monkeypatch):
     cat = i18n.catalog("markets_connect_server")
     # 틀의 영어는 이 사전에 있다 — 이번 달 수집 한도 세 줄만 그 문장을 보여 주는 폰 홈의 사전에 있다(다른 곳에 흩지 않는다)
     elsewhere = [frame for frame in i18n.MESSAGE_FRAMES if frame not in cat]
-    assert len(elsewhere) == 3 and all(frame.startswith("이번 달 ") and frame in i18n.catalog("mobile_home") for frame in elsewhere)
+    # 3단계: 로그인 화면의 틀(소셜 이름 · 저장소 사유가 낀 문장)은 로그인 사전(`auth`)에 있다.
+    auth = i18n.catalog("auth")
+    quota = [frame for frame in elsewhere if frame not in auth]
+    assert len(quota) == 3 and all(frame.startswith("이번 달 ") and frame in i18n.catalog("mobile_home") for frame in quota)
+    assert len(elsewhere) - len(quota) == 10
 

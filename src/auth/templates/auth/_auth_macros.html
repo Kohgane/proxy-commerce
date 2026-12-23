@@ -1,7 +1,7 @@
 {# 감독 11-23 — 로그인·가입 공용: 브랜드 머리(다리 마크) · 설정된 소셜 버튼 · 미설정 소셜은 운영자 진단 안에만. #}
 
 {% macro brand(sub) -%}
-<h4 class="auth-brand fw-bold mb-1"><img src="/seller/static/favicon.svg?v=183" alt="" aria-hidden="true">고가브릿지</h4>
+<h4 class="auth-brand fw-bold mb-1"><img src="/seller/static/favicon.svg?v=183" alt="" aria-hidden="true">{{ tx('고가브릿지') }}</h4>
 <p class="auth-sub text-center small mb-4">{{ sub }}</p>
 {%- endmacro %}
 
@@ -22,19 +22,20 @@
 </svg>
 {%- endmacro %}
 
-{# providers: [(key, status, label)] · verb: 「로그인」/「가입」 · qs: 시작 URL 꼬리 · link_class: 추가 클래스 #}
+{# providers: [(key, status, label)] · verb: 「로그인」/「가입」 · qs: 시작 URL 꼬리 · link_class: 추가 클래스
+   버튼 글자는 문장째 사전에 있다(영어는 어순이 달라 「Log in with Kakao」) — verb는 두 값 중 하나다. #}
 {% macro social_buttons(providers, verb, qs='', link_class='') -%}
 {% for key, st, label in providers if st.is_configured %}
   {% if key == 'kakao' %}
   <a href="/auth/kakao/start{{ qs }}" class="btn w-100 social-btn mb-2 {{ link_class }}" style="background:#FEE500;color:#000;border:none;">
-    <img src="https://developers.kakao.com/assets/img/about/logos/kakaolink/kakaolink_btn_medium.png" height="20" class="me-2" alt="">카카오로 {{ verb }}
+    <img src="https://developers.kakao.com/assets/img/about/logos/kakaolink/kakaolink_btn_medium.png" height="20" class="me-2" alt="">{% if verb == '가입' %}{{ tx('카카오로 가입') }}{% else %}{{ tx('카카오로 로그인') }}{% endif %}
   </a>
   {% elif key == 'google' %}
-  <a href="/auth/google/start{{ qs }}" class="btn btn-outline-danger w-100 social-btn mb-2 {{ link_class }}">{{ google_g() }}Google로 {{ verb }}</a>
+  <a href="/auth/google/start{{ qs }}" class="btn btn-outline-danger w-100 social-btn mb-2 {{ link_class }}">{{ google_g() }}{% if verb == '가입' %}{{ tx('Google로 가입') }}{% else %}{{ tx('Google로 로그인') }}{% endif %}</a>
   {% elif key == 'naver' %}
-  <a href="/auth/naver/start{{ qs }}" class="btn w-100 social-btn mb-2 {{ link_class }}" style="background:#03C75A;color:#fff;border:none;"><strong>N</strong>&nbsp;네이버로 {{ verb }}</a>
+  <a href="/auth/naver/start{{ qs }}" class="btn w-100 social-btn mb-2 {{ link_class }}" style="background:#03C75A;color:#fff;border:none;"><strong>N</strong>&nbsp;{% if verb == '가입' %}{{ tx('네이버로 가입') }}{% else %}{{ tx('네이버로 로그인') }}{% endif %}</a>
   {% elif key == 'apple' %}
-  <a href="/auth/apple/start{{ qs }}" class="btn w-100 social-btn mb-2 {{ link_class }}" style="background:#000;color:#fff;border:none;">Apple로 {{ verb }}</a>
+  <a href="/auth/apple/start{{ qs }}" class="btn w-100 social-btn mb-2 {{ link_class }}" style="background:#000;color:#fff;border:none;">{% if verb == '가입' %}{{ tx('Apple로 가입') }}{% else %}{{ tx('Apple로 로그인') }}{% endif %}</a>
   {% endif %}
 {% endfor %}
 {%- endmacro %}

@@ -53,6 +53,15 @@ auth_bp = Blueprint(
     template_folder="templates",
 )
 
+
+@auth_bp.record_once
+def _install_i18n_globals(state):
+    """로그인 화면 템플릿이 쓰는 문장 도우미(`tx` · `trmsg` · `screen_en`)를 앱의 Jinja 환경에 싣는다 — 콘솔 없이 이 묶음만 올린 앱에서도 그려지게.
+
+    문장만 다룬다(한국어 모드 · 등록 안 된 화면에서는 받은 한국어 그대로 돌려준다). 이미 실려 있으면 같은 값을 다시 싣는다."""
+    from src.seller_console.i18n import install_jinja
+    install_jinja(state.app.jinja_env)
+
 # ---------------------------------------------------------------------------
 # 백그라운드 알림 풀 (OAuth 응답을 블로킹하지 않음)
 # ---------------------------------------------------------------------------

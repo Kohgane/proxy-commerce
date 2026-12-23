@@ -18,6 +18,12 @@
   ko_query 영어로 등록한 화면인데 **주소 값으로 고르는 칸 하나가 아직 한국어**일 때 — `{"tab": ("orders",)}`처럼 적는다.
            그 주소로 열면 예전 그대로 제 한국어 문서(`shell: "ko"`와 같은 대접 — 껍데기도 한국어, 쿠키도 안 바뀐다)다.
 
+  outside  True = 콘솔(/seller) 밖의 화면(로그인 · 가입 · 비밀번호 · 오류 화면). 콘솔 화면은 주소가 /seller 아래여야 영어지만,
+           이 값이 붙은 화면은 등록만으로 영어다 — 제 문서가 스스로 `<html lang>`을 고르거나(로그인), 바깥 틀이 고른다(오류).
+
+`SAME_SCREEN[엔드포인트] = 화면 엔드포인트` — 같은 화면을 **다시 그려 돌려주는** 다른 주소(폼 제출 · 메일 링크). 그 응답도 그 화면의 언어다.
+`PAGES[이름]` — 주소가 없는 화면(오류 화면). 오류 처리기가 `i18n.use_page(이름)`으로 고른다. 모양은 `SCREENS`와 같다.
+
 여기에 없는 엔드포인트는 "ko"다. 화면을 영어로 바꾸는 일 = 사전을 채우고, 여기 status를 "en"으로 바꾸고, 가드를 통과시키는 것.
 가드를 못 넘는 화면은 등록하지 않는다 — 영어 모드에서는 영어 껍데기 + `<main lang="ko">` + 한 줄 안내로 나간다.
 """
@@ -128,7 +134,7 @@ _OWN_KOREAN_DOCUMENT = (
 
 def _ko(reason: str, kind: str = "") -> dict:
     return {"status": "ko", "reason": reason, "kind": kind, "catalogs": (), "scripts": (), "apis": (), "islands": 0,
-            "data_ok": (), "no_data": False, "shell": "", "ko_query": {}}
+            "data_ok": (), "no_data": False, "shell": "", "ko_query": {}, "outside": False}
 
 
 SCREENS: dict[str, dict] = {}
@@ -144,10 +150,10 @@ del _ep
 
 
 def _en(reason: str, catalogs, *, scripts=(), apis=(), islands: int = 0, data_ok=(), no_data: bool = False,
-        ko_query=None) -> dict:
+        ko_query=None, outside: bool = False) -> dict:
     return {"status": "en", "reason": reason, "kind": "", "catalogs": tuple(catalogs), "scripts": tuple(scripts),
             "apis": tuple(apis), "islands": islands, "data_ok": tuple(data_ok), "no_data": no_data, "shell": "",
-            "ko_query": {k: tuple(v) for k, v in (ko_query or {}).items()}}
+            "ko_query": {k: tuple(v) for k, v in (ko_query or {}).items()}, "outside": outside}
 
 
 # ── 영어로 나가는 화면(가드 통과) ────────────────────────────────────────────
@@ -240,17 +246,65 @@ SCREENS["seller_console.onboarding_wizard"] = _en(
     no_data=True)
 
 
+# ── 콘솔 밖 — 로그인 · 가입 · 비밀번호 · 오류 화면(3단계) ───────────────────────
+#: /auth/login · /auth/signup · /auth/reset · /auth/magic-link — 제 문서를 통째로 그리는 화면 넷(사전 `auth` 하나를 같이 읽는다).
+#: 문장은 템플릿이 `tx`로, 서버가 한국어로 만든 오류 · 안내 · 플래시 한 줄은 **화면에 낼 때** `trmsg`가 옮긴다 — 인증 코드는
+#: 한 줄도 안 바뀐다(어떤 오류를 보이는지 · 어디로 보내는지 · 횟수 제한 그대로). 틀에 없는 문장은 지어내지 않고 작은 KO 표를 붙인다.
+#: 데이터로 그려지는 자리는 없다(오류 갈래는 `tests/test_i18n_auth_errors.py`가 하나씩 그려서 잰다).
+#: 로그인 화면이 부르는 JSON = 패스키 로그인 둘(사유 문장을 서버가 `tr`로 만든다 — 같은 주소를 한국어 화면이 부르면 한국어 그대로).
+#: 섬 1 = 운영자 진단(`?diag=1` · 관리자 세션에서만 보이는 OAuth 설정 점검 — 오너 도구라 한국어).
+_AUTH = ("auth", "market_names")
+SCREENS["auth.login"] = _en(
+    "3단계 — 로그인: 이메일 · 소셜 · 패스키 · 비밀번호 찾기 · 오류와 안내 한 줄까지 영어",
+    _AUTH, apis=("/auth/passkey/login/options", "/auth/passkey/login/verify"), islands=1, no_data=True, outside=True)
+SCREENS["auth.signup"] = _en(
+    "3단계 — 회원가입: 이메일 · 소셜 가입 · 오류 한 줄까지 영어", _AUTH, islands=1, no_data=True, outside=True)
+SCREENS["auth.reset"] = _en(
+    "3단계 — 비밀번호 재설정 · 만들기(만료된 링크의 다시 요청 포함)까지 영어", _AUTH, no_data=True, outside=True)
+SCREENS["magic_link.magic_link_request"] = _en(
+    "3단계 — 메일로 로그인 링크 받기까지 영어", _AUTH, no_data=True, outside=True)
+#: /auth/diagnostic-token/issue — 운영자 비상 진입 링크(오너 도구). 제 한국어 문서 그대로.
+SCREENS["diagnostic_token.issue_token"] = _ko("운영자 비상 진입 — 한국어로 둔다(오너 도구)", "owner")
+SCREENS["diagnostic_token.issue_token"]["shell"] = "ko"
+
+#: 같은 화면을 다시 그려 돌려주는 주소 — 폼 제출(오류가 그 응답 안에 적힌다)과 메일 링크. 넘겨 보내기만 하는 주소
+#: (로그아웃 · 소셜 콜백 · 메일 링크 로그인)는 적지 않는다: 그쪽이 남긴 한 줄은 도착한 화면이 낼 때 옮긴다.
+SAME_SCREEN = {
+    "auth.login_post": "auth.login",
+    "auth.forgot": "auth.login",
+    "auth.verify_email": "auth.login",
+    "auth.verify_email_resend": "auth.login",
+    "auth_mail_verify_email": "auth.login",
+    "auth.reset_post": "auth.login",
+    "auth_mail_reset": "auth.reset",
+    "auth.signup_post": "auth.signup",
+}
+
+#: 주소가 없는 화면 — 오류 화면 둘. 404 템플릿은 405도 그린다. /seller 아래에서는 콘솔 틀 안에, 그 밖에서는 바깥 틀에 그려진다.
+#: JSON으로 답하는 오류(API 주소 · fetch)는 이 화면을 안 그리므로 그대로다.
+PAGES: dict[str, dict] = {
+    "errors.not_found": _en("3단계 — 없는 주소(404) · 바로 열 수 없는 주소(405) 화면", ("errors",), no_data=True, outside=True),
+    "errors.server_error": _en("3단계 — 서버 오류(500) 화면", ("errors",), no_data=True, outside=True),
+}
+
+
 #: 값을 달고 JSON으로도 불리는 화면 주소들(`apis`에 「주소?이름=값」으로 적힌 줄의 주소) — `i18n.screen_endpoint`가 본다.
 QUERY_APIS = frozenset(api.partition("?")[0] for _e in SCREENS.values() for api in _e.get("apis") or () if "?" in api)
 
 
 def entry(endpoint: str | None) -> dict | None:
-    return SCREENS.get(endpoint or "")
+    return SCREENS.get(endpoint or "") or PAGES.get(endpoint or "")
+
+
+def outside(endpoint: str | None) -> bool:
+    """콘솔(/seller) 밖의 화면으로 **영어 등록**돼 있는가 — 로그인 · 가입 · 비밀번호 · 오류 화면."""
+    e = entry(endpoint)
+    return bool(e and e.get("status") == "en" and e.get("outside"))
 
 
 def status(endpoint: str | None) -> str:
     """"en" 또는 "ko" — 등록이 없으면 "ko"."""
-    e = SCREENS.get(endpoint or "")
+    e = entry(endpoint)
     return "en" if e and e.get("status") == "en" else "ko"
 
 
@@ -277,7 +331,7 @@ def shell(endpoint: str | None, args=None) -> str:
 
 
 def catalogs(endpoint: str | None) -> list[str]:
-    e = SCREENS.get(endpoint or "")
+    e = entry(endpoint)
     return list((e or {}).get("catalogs") or ())
 
 

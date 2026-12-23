@@ -1,4 +1,5 @@
-{# 감독 11-23 — /auth/* 공용 머리: 아이콘·테마색·스타일(먹색 vault는 app.css auth 블록 한 곳). #}
+{# 감독 11-23 — /auth/* 공용 머리: 아이콘·테마색·스타일(먹색 vault는 app.css auth 블록 한 곳).
+   영어로 등록한 화면(로그인·가입·비밀번호)은 여기서 브라우저 사전(kt · 작은 KO 표)을 싣는다 — 한국어 모드는 한 글자도 안 바뀐다. #}
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <link rel="icon" type="image/svg+xml" href="/seller/static/favicon.svg?v=183">
@@ -8,4 +9,8 @@
   <meta name="theme-color" content="#1a1714">
   <link rel="stylesheet" href="/static/vendor/bootstrap-5.3.3/bootstrap.min.css">
   <link rel="stylesheet" href="/static/vendor/bootstrap-icons-1.11.3/bootstrap-icons.min.css">
-  <link rel="stylesheet" href="{{ url_for('static', filename='app.css') }}?v={{ build_sha }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='app.css') }}?v={{ build_sha }}">{% if screen_en %}
+  <script>
+{% include "partials/_i18n_kt.html" %}
+  </script>
+  <script src="/seller/i18n/en.js?v={{ build_sha }}" data-role="i18n-dict"></script>{% endif %}

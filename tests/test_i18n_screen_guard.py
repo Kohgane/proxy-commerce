@@ -33,6 +33,8 @@ JS_BARE_ALLOWED = {
         "가격[^.]{0,12}(못|실패|없|오류|확인\\s*필요|안\\s*읽|0\\s*입니다|0원)|price[^.]{0,12}(fail|error|missing|invalid|is\\s*0)",
         "이미지[^.]{0,14}(못|실패|없|오류|깨졌|안\\s*올라)|image[^.]{0,14}(fail|error|invalid)",
     ),
+    # 패스키 스크립트(로그인 화면) — 「서버가 준 문장에 한글이 있나」를 보는 정규식 한 줄. 사람 화면에 나오는 글자가 아니다.
+    "seller_console/static/passkey.js": ("[가-힣]",),
 }
 #: 껍데기 인라인 스크립트에 남겨도 되는 한글 글자(개발자 콘솔 로그 — 사람 화면에 안 나온다).
 INLINE_BARE_ALLOWED = {"[SW] 등록 성공", "[SW] 등록 실패"}
@@ -166,7 +168,9 @@ def _seed_plan(app, monkeypatch, endpoint) -> dict:
             "tests/_i18n_seeds.py 에 씨앗을 적거나, 데이터로 그려지는 자리가 정말 없으면 등록부에 no_data=True.")
         return {"sentinels": []}
     plan = dict(seed(app, monkeypatch) or {})
-    assert plan.get("sentinels"), f"{endpoint}: 씨앗이 심은 사용자 데이터(sentinels)를 돌려줘야 한다"
+    plan.setdefault("sentinels", [])
+    # 데이터로 그려지는 자리가 없는 화면(no_data — 로그인)은 씨앗이 JSON 호출만 정한다. 그 밖의 화면은 센티널이 꼭 있어야 한다.
+    assert plan["sentinels"] or entry.get("no_data"), f"{endpoint}: 씨앗이 심은 사용자 데이터(sentinels)를 돌려줘야 한다"
     return plan
 
 
@@ -682,11 +686,13 @@ def test_helper_edge_cases(app, fixture_screen):
 
 
 def test_helpers_reach_templates_outside_the_console(app):
-    """도우미는 앱의 Jinja 환경 전역이다 — 로그인·오류 템플릿에서도 불리고, 콘솔 밖에서는 한국어 그대로."""
+    """도우미는 앱의 Jinja 환경 전역이다 — 콘솔 밖 템플릿에서도 불리고, 등록하지 않은 바깥 화면(요금 안내)에서는 한국어 그대로.
+
+    로그인·가입·재설정·오류 화면은 3단계에서 등록부에 올라 영어다(`tests/test_i18n_auth_errors.py`가 잰다)."""
     for name in ("tx", "txn", "sx", "won", "EN", "screen_en", "i18n_notice"):
         assert name in app.jinja_env.globals, name
     assert "_" not in app.jinja_env.globals and "L" not in app.jinja_env.globals
     from flask import render_template_string
-    with app.test_request_context("/auth/login", headers={"Cookie": "kgp_lang=en"}):
+    with app.test_request_context("/pricing", headers={"Cookie": "kgp_lang=en"}):
         out = render_template_string("{{ tx('로그아웃') }}|{{ sx('로그아웃') }}|{{ won(1000) }}|{% if EN %}E{% endif %}{% if screen_en %}S{% endif %}")
     assert out == "로그아웃|로그아웃|1,000원|"

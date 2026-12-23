@@ -19,6 +19,13 @@ logger = logging.getLogger(__name__)
 
 magic_link_bp = Blueprint("magic_link", __name__, template_folder="templates")
 
+
+@magic_link_bp.record_once
+def _install_i18n_globals(state):
+    """메일 링크 화면 템플릿이 쓰는 문장 도우미를 앱의 Jinja 환경에 싣는다(이 묶음만 올린 앱에서도 그려지게). 문장만 다룬다."""
+    from src.seller_console.i18n import install_jinja
+    install_jinja(state.app.jinja_env)
+
 _LOCK = threading.Lock()
 TOKEN_TTL_MINUTES = 15
 
