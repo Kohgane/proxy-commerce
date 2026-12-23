@@ -3646,6 +3646,7 @@ a.mk-store-st { color: var(--text-strong); text-decoration: underline; text-unde
 .mk-diag .mk-grid:focus-visible, .mk-diag .mk-tile:focus-visible { outline: 2px solid var(--teal); outline-offset: 2px; }
 .mk-diag[open] { padding-bottom: var(--space-4); }
 .mk-diag > summary > .pc-badge { margin-left: auto; }   /* 결과 뱃지는 늘 오른쪽 끝 — 스크립트가 class를 갈아 끼워도 그대로 */
+.mk-diag > summary { flex-wrap: wrap; }   /* 요약 뱃지가 길면(영어 「Connected 0 · Needs attention 5 …」) 다음 줄로 — 제목이 글자 단위로 꺾이지 않게 */
 .mk-diag > .op-card { margin-top: 0; }
 .mk-page .mk-diag > .op-card > .op-card-head, .mk-page .mk-diag > .op-card > .op-card-foot { background: transparent; padding-inline: 0; }
 .mk-page .mk-diag > .op-card > .op-card-head { border: 0; padding-top: 0; }

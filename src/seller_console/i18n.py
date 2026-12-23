@@ -267,19 +267,43 @@ def shell_is_en() -> bool:
     return i18n_screens.shell(req.endpoint) != "ko"      # 제 한국어 문서를 통째로 그리는 화면은 껍데기도 한국어 그대로
 
 
+def screen_endpoint():
+    """본문 언어를 정하는 화면의 엔드포인트 — 화면 요청이면 그 화면, 화면이 부른 JSON 호출이면 **부른 화면**.
+
+    JSON 주소(토스트·오류 문장을 돌려주는 곳)는 제 등록이 없다. 그 주소가 부른 화면(`Referer`)의 등록부 `apis`에
+    적혀 있을 때만 그 화면을 따른다. 같은 주소를 한국어 화면이 부르면 한국어 그대로다 — 한국어 화면에 영어 토스트가 뜨지 않는다.
+    다른 사이트에서 온 호출·`Referer`가 없는 호출도 한국어 그대로."""
+    req = _req()
+    if req is None:
+        return None
+    from . import i18n_screens
+    ep = req.endpoint
+    if ep in i18n_screens.SCREENS:
+        return ep
+    try:
+        from urllib.parse import urlsplit
+        from flask import current_app
+        ref = urlsplit(req.headers.get("Referer") or "")
+        if not ref.path or (ref.netloc and ref.netloc != req.host):
+            return ep
+        host_ep, _args = current_app.url_map.bind("").match(ref.path, method="GET")
+    except Exception:
+        return ep
+    host = i18n_screens.SCREENS.get(host_ep)
+    return host_ep if host and (req.path or "") in (host.get("apis") or ()) else ep
+
+
 def screen_is_en() -> bool:
     """이 요청의 화면이 영어로 등록돼 있고 영어 모드인가 — 본문 도우미가 묻는 단 하나의 조건."""
-    req = _req()
     if not shell_is_en():
         return False
     from . import i18n_screens
-    return i18n_screens.status(req.endpoint) == "en"
+    return i18n_screens.status(screen_endpoint()) == "en"
 
 
 def _screen_catalogs() -> list[str]:
-    req = _req()
     from . import i18n_screens
-    return i18n_screens.catalogs(req.endpoint if req is not None else None) + [SHELL_CATALOG]
+    return i18n_screens.catalogs(screen_endpoint()) + [SHELL_CATALOG]
 
 
 _SLOT = _re.compile(r"\{([A-Za-z_][A-Za-z0-9_]*)\}")
@@ -321,6 +345,32 @@ def _markup(text: str, vars: dict):
     # 템플릿에 적혀 있던 글자 그대로(이스케이프 안 함 — 원래도 템플릿 본문이었다). 끼워 넣는 값만 이스케이프된다.
     # 그래서 첫 인자는 **글자 그대로 적은 문장**이어야 한다(변수를 넘기면 그 값이 HTML로 나간다) — 사전 검사가 템플릿을 본다.
     return Markup(_fill(text, vars, escape) if vars else text)
+
+
+_LABEL_GAP = _re.compile(r"( — | · | )")
+_LABEL_WON = _re.compile(r"-?\d[\d,]*원")
+
+
+def trl(text):
+    """데이터에서 온 **정해진 이름**(마켓·계정·상태 낱말, 금액 글자)을 화면에 낼 때 — 등록된 화면의 영어 모드에서만 옮긴다.
+
+    통째로 사전에 있으면 그 말, 없으면 「 — 」「 · 」빈칸으로 가른 조각마다 찾는다(「쿠팡 고가네」→「Coupang Gogane」,
+    「12,000원」→「₩12,000」). 모르는 조각은 한국어 그대로 둔다(가드가 잡는다). 한국어 모드·미등록 화면은 받은 값 그대로 —
+    그래서 `{{ trl(x) }}`는 `{{ x }}`와 바이트가 같다. 상품 제목 같은 **사용자 데이터에는 쓰지 않는다**."""
+    if not text or not isinstance(text, str) or not screen_is_en():
+        return text
+    names = _screen_catalogs()
+    hit = lookup(text, names)
+    if hit:
+        return hit
+
+    def one(part):
+        if _LABEL_GAP.fullmatch(part):
+            return part
+        if _LABEL_WON.fullmatch(part):
+            return won(part)
+        return lookup(part, names) or part
+    return "".join(one(p) for p in _LABEL_GAP.split(text))
 
 
 def tx(ko: str, /, _ctx: str | None = None, **vars):
@@ -434,7 +484,7 @@ def js_dictionary() -> dict:
 def install_jinja(env) -> None:
     """Jinja 환경 전역으로 싣는다 — 문맥 없이 불러온 매크로(`partials/m_shell.html` 등)에서도 닿는다."""
     env.globals.update(
-        tx=tx, txn=txn, sx=sx, won=won,
+        tx=tx, txn=txn, sx=sx, won=won, trl=trl,
         EN=_Flag(shell_is_en), screen_en=_Flag(screen_is_en),
         i18n_notice=notice_text,
     )

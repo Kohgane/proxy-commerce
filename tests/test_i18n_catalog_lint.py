@@ -25,12 +25,15 @@ BARE_COUNTERS = {"건", "개", "장", "원"}
 
 #: 템플릿에 손으로 적은 언어 갈래(`current_lang == 'en'`) 수 — 2026-12-23 실측. 새 문장은 사전 + tx/sx로 간다.
 #: 줄면 이 숫자를 내린다(되돌아가지 못하게).
-LANG_BRANCH_CEILING = 9
-#: 같은 일을 다르게 적은 모양까지(`lang == 'en'`, `current_lang != 'ko'`, `'en' == current_lang` …) 센 수 — origin/main과 같다.
-LANG_COMPARE_CEILING = 19
+LANG_BRANCH_CEILING = 7
+#: 같은 일을 다르게 적은 모양까지(`lang == 'en'`, `current_lang != 'ko'`, `'en' == current_lang` …) 센 수 —
+#: origin/main의 19에서 마켓 현황(`markets.html`)의 둘(`L(ko, en)` 매크로와 빈 목록 문장)이 사전으로 옮겨 가 17.
+LANG_COMPARE_CEILING = 17
 #: `{% if EN … %}` · `{% if screen_en … %}` 블록 수 — 껍데기의 표시(lang="ko"·알림·사전 싣기)와 통째로 가른 문장 둘.
 #: 화면 문장은 사전으로 간다. 꼭 통째로 갈라야 하는 문장을 더하면 이 수와 잠금표(blocks.lock.json)를 함께 고친다.
-EN_BLOCK_CEILING = 22
+#: 1단계 b(+7): 마켓 현황 6 — 스크립트의 어순이 바뀌는 문장 다섯(개수·실패 수·점검 시각·요약 줄)과 관리자 진단 원문 목록의 lang="ko",
+#: 기본 등록 마켓 1 — 네이버가 준 승인 대기 사유 원문의 lang="ko".
+EN_BLOCK_CEILING = 29
 LOCK_FILE = LOCALE / "blocks.lock.json"
 
 

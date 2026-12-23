@@ -90,7 +90,6 @@ _PENDING = (
     "seller_console.word_rules_page",                      # /seller/listing/word-rules
     "seller_console.mobile_home",                          # /seller/m
     "seller_console.mobile_list_flow",                     # /seller/m/item/<item_id>
-    "seller_console.markets_overview",                     # /seller/markets
     "seller_console.markets_connect",                      # /seller/markets/connect
     "seller_console.markets_connect_one",                  # /seller/markets/connect/<market>
     "seller_console.my_page",                              # /seller/me
@@ -108,7 +107,6 @@ _PENDING = (
     "seller_console.pricing_history",                      # /seller/pricing/history
     "seller_console.pricing_rules",                        # /seller/pricing/rules
     "seller_console.returns_inbox",                        # /seller/returns/inbox
-    "seller_console.settings_markets",                     # /seller/settings
     "seller_console.settings_naver_notice",                # /seller/settings/naver-notice
     "seller_console.settings_ship_route",                  # /seller/settings/ship-route
     "seller_console.settings_shipping",                    # /seller/settings/shipping
@@ -147,6 +145,27 @@ for _ep in _PENDING:
 for _ep in _OWN_KOREAN_DOCUMENT:
     SCREENS[_ep]["shell"] = "ko"
 del _ep
+
+
+def _en(reason: str, catalogs, *, scripts=(), apis=(), islands: int = 0, data_ok=(), no_data: bool = False) -> dict:
+    return {"status": "en", "reason": reason, "kind": "", "catalogs": tuple(catalogs), "scripts": tuple(scripts),
+            "apis": tuple(apis), "islands": islands, "data_ok": tuple(data_ok), "no_data": no_data, "shell": ""}
+
+
+# ── 영어로 나가는 화면(가드 통과) ────────────────────────────────────────────
+#: /seller/markets — 마켓 현황. 섬 5 = 관리자에게만 보이는 「자세히」 진단 원문 목록(마켓 카드마다 하나, 오너 도구라 한국어).
+#:   진단 JSON(`integration-diagnostics`)의 hint·detail은 그 목록에만 쓰인다 — 셀러에게 보이는 문장은 화면이 제 말로 적는다.
+SCREENS["seller_console.markets_overview"] = _en(
+    "1단계 b — 스토어별 건수·등록 목록·연결 점검까지 영어",
+    ("markets", "market_names"),
+    apis=("/seller/markets/sync", "/seller/markets/integration-diagnostics"),
+    islands=5)
+#: /seller/settings — 기본 등록 마켓. 섬 2 = 공유 계정의 스마트스토어 두 스토어가 승인 대기일 때 네이버가 준 사유 원문.
+SCREENS["seller_console.settings_markets"] = _en(
+    "1단계 b — 기본 등록 마켓·위험 검사 허용 이름까지 영어",
+    ("market_settings", "market_names"),
+    apis=("/seller/settings/risk-allow",),
+    islands=2)
 
 
 def entry(endpoint: str | None) -> dict | None:

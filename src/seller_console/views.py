@@ -6404,7 +6404,8 @@ def settings_markets():
         allowed = {m["code"] for m in _market_rows(base)[0]}
         codes = [c for c in request.form.getlist("codes") if c in allowed]
         _mp.save_default(sc, codes, by=str(session.get("email") or _seller_id()))
-        msg = "저장했어요 — 다음 카드부터 이 마켓이 처음 체크돼요." if codes else "설정을 비웠어요."
+        from .i18n import tr
+        msg = tr("저장했어요 — 다음 카드부터 이 마켓이 처음 체크돼요.") if codes else tr("설정을 비웠어요.")
     rows, pick = _market_rows(base)
     names = {m["code"]: m["label"] for m in rows}
     from src.services import risk_gate as _rg
@@ -6413,10 +6414,11 @@ def settings_markets():
     except Exception:                                            # noqa: BLE001
         _rc, _ra = [], []
     saved = _mp.get_default(sc)
+    from .i18n import trl as _trl                               # 영어로 등록된 화면의 영어 모드에서만 옮긴다(그 밖엔 받은 값 그대로)
     label = "자동 선택" if not saved and pick["codes"] else pick["label"]
     return render_template("market_settings.html", rows=rows, selected=saved or pick["codes"], msg=msg,
                            pick_label=label, pick_codes=pick["codes"],
-                           pick_names=[names.get(c, c) for c in pick["codes"]], risk_candidates=_rc, risk_allow=_ra)
+                           pick_names=[_trl(names.get(c, c)) for c in pick["codes"]], risk_candidates=_rc, risk_allow=_ra)
 
 
 @bp.route("/settings/naver-notice", methods=["GET", "POST"])
@@ -8146,7 +8148,8 @@ def settings_risk_allow():
     body = request.get_json(force=True, silent=True) or {}
     label = str(body.get("label") or "").strip()[:40]
     if not label:
-        return jsonify({"ok": False, "error": "허용할 이름이 없어요."}), 400
+        from .i18n import tr
+        return jsonify({"ok": False, "error": tr("허용할 이름이 없어요.")}), 400
     from src.services import risk_gate as _rg
     return jsonify({"ok": True, "allow": _rg.confirm_allow(label, bool(body.get("on", True))),
                     "candidates": _rg.allow_candidates()})
@@ -10742,7 +10745,8 @@ def markets_overview():
         rows = _my_listings()
     except Exception as exc:
         logger.warning("마켓 현황 읽기 실패: %s", exc)
-        error_msg = "등록 기록을 읽지 못했어요. 잠시 뒤 새로고침해 주세요."
+        from .i18n import tr
+        error_msg = tr("등록 기록을 읽지 못했어요. 잠시 뒤 새로고침해 주세요.")
 
     country = (request.args.get("country") or "").strip().upper()
     scoped = ML.pick(rows, store=store, q=search)
@@ -10818,13 +10822,33 @@ def markets_sync():
         for r, x in zip(batch, res):
             k = r["store"] if store == "all" else store
             results[k] = results.get(k, 0) + (1 if x["ok"] else 0)
+        from .i18n import screen_is_en
+        if screen_is_en():                                       # 영어 화면이 부른 호출만 — 사람용 칸을 사전으로 옮긴다(값은 그대로)
+            res = [_sync_row_en(r, x) for r, x in zip(batch, res)]
         bad = [x for x in res if not x["ok"]]
         done = len(res) - len(bad)
         return jsonify({"ok": bool(done or not bad), "since": since, "checked": done, "changed": sum(1 for x in res if x.get("changed")),
                         "failed": bad, "remaining": len(todo) - len(batch), "results": results, "rows": res})
     except Exception as exc:
         logger.warning("markets_sync API 오류: %s", exc)
-        return jsonify({"ok": False, "error": "마켓 상태를 확인하지 못했어요. 잠시 뒤 다시 눌러 주세요."}), 500
+        from .i18n import tr
+        return jsonify({"ok": False, "error": tr("마켓 상태를 확인하지 못했어요. 잠시 뒤 다시 눌러 주세요.")}), 500
+
+
+def _sync_row_en(row: dict, out: dict) -> dict:
+    """상태 확인 결과 한 줄의 사람용 칸(스토어·상태 낱말·사유·확인 문장)을 영어로 — 영어로 등록된 화면이 불렀을 때만 쓴다.
+
+    한국어 문장은 만든 자리(`my_listings.check_rows`)에 그대로 두고, 여기서 보여 줄 때만 사전으로 옮긴다."""
+    from .i18n import tr, trl, won
+    x = dict(out)
+    for k in ("word", "reason", "store_name"):
+        if x.get(k):
+            x[k] = trl(x[k])
+    if x.get("ok") and x.get("message"):
+        who, word = trl(row.get("store_name") or ""), x.get("word") or ""
+        x["message"] = (tr("{who} · {word} · {price}으로 확인했어요", who=who, word=word, price=won(x["price"])) if x.get("price")
+                        else tr("{who} · {word}으로 확인했어요", who=who, word=word))
+    return x
 
 
 @bp.post("/markets/shopify/check-connection")
@@ -10866,7 +10890,8 @@ def markets_integration_diagnostics():
         return jsonify({"ok": True, "results": results}), 200
     except Exception as exc:
         logger.warning("markets_integration_diagnostics API 오류: %s", exc)
-        return jsonify({"ok": False, "error": "마켓 연동 진단 중 오류가 발생했습니다."}), 500
+        from .i18n import tr
+        return jsonify({"ok": False, "error": tr("마켓 연동 진단 중 오류가 발생했습니다.")}), 500
 
 
 @bp.post("/markets/integration-diagnostics")
@@ -10878,7 +10903,8 @@ def markets_integration_diagnostics_refresh():
     data = request.get_json(force=True, silent=True) or {}
     market = str(data.get("market") or "").strip().lower()
     if not market:
-        return jsonify({"ok": False, "error": "market 값이 필요합니다."}), 400
+        from .i18n import tr
+        return jsonify({"ok": False, "error": tr("market 값이 필요합니다.")}), 400
 
     try:
         from .market_integration_diagnostics import normalize_market_diagnostic_result, run_market_diagnostic
@@ -10888,10 +10914,12 @@ def markets_integration_diagnostics_refresh():
             result = normalize_market_diagnostic_result(run_market_diagnostic(market))
         return jsonify({"ok": True, "result": result}), 200
     except KeyError:
-        return jsonify({"ok": False, "error": "지원하지 않는 마켓입니다."}), 404
+        from .i18n import tr
+        return jsonify({"ok": False, "error": tr("지원하지 않는 마켓입니다.")}), 404
     except Exception as exc:
         logger.warning("markets_integration_diagnostics_refresh API 오류 (%s): %s", market, exc)
-        return jsonify({"ok": False, "error": "마켓 연동 진단 중 오류가 발생했습니다."}), 500
+        from .i18n import tr
+        return jsonify({"ok": False, "error": tr("마켓 연동 진단 중 오류가 발생했습니다.")}), 500
 
 
 # ---------------------------------------------------------------------------
