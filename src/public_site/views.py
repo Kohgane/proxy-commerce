@@ -26,6 +26,14 @@ def _inject_site_info():
         return {"site_info": {}}
 
 
+@bp.context_processor
+def _inject_public_lang():
+    """공개 페이지 윗줄 메뉴·푸터의 언어 — 콘솔과 같은 함수(`?lang=`이 먼저, 없으면 `kgp_lang` 쿠키, 기본 한국어)."""
+    from src.seller_console.i18n import request_lang, t
+    lang = request_lang(request)
+    return {"pub_lang": lang, "pub_t": lambda key, lng=lang: t(key, lng)}
+
+
 def landing_context() -> dict:
     """랜딩(`/`)에 넣는 L1 재료 — 실측 숫자 3개 · 연동/준비 중 마켓."""
     from . import stats

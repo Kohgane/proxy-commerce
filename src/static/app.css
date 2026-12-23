@@ -4339,3 +4339,26 @@ a.ac-row-link:hover .ac-go { text-decoration-color: currentColor; }
 @media (prefers-reduced-motion: no-preference) {
   .nf-link, .nf-bar-act { transition: color var(--dur) var(--ease), text-decoration-color var(--dur) var(--ease); }
 }
+
+/* ── 폭 점검 3차(12-24): 낱말 안에서 꺾이던 글, 44px 못 채우던 줄 ─────────────────────────
+   제목·입력 이름·접이 줄·안내 상자는 어절 사이에서만 꺾는다. 화면마다 하나씩 붙이던 `keep-all`의 뿌리 규칙이다.
+   `overflow-wrap: anywhere`가 안전판 — 주소·상품 번호처럼 띄어쓰기 없는 긴 낱말은 칸 안에서 꺾이고, 칸의 최소 폭도 예전 그대로다. */
+h1, h2, h3, h4, h5, h6, .h1, .h2, .h3, .h4, .h5, .h6, label, legend, summary, .pc-status { word-break: keep-all; overflow-wrap: anywhere; }
+/* 꾸밈 없는 접이 줄(`<summary>`)은 19~24px였다 — 줄 높이를 44px부터로 하고 글은 가운데 둔다(두 줄로 꺾인 줄은 제 높이 그대로). 제 모양을 가진 접이 줄(클래스로 그린 것)은 건드리지 않는다. */
+:where(summary:not([class]), summary.small, summary.text-muted, summary.fw-semibold, summary.rl-sub) { min-height: var(--touch-min); align-content: center; cursor: pointer; }
+/* 손가락으로 쓰는 넓은 화면(태블릿): 폰과 같은 44px 줄. 마우스로 쓰는 PC는 촘촘한 줄 그대로 둔다. */
+@media (pointer: coarse) and (min-width: 768px) {
+  body .btn, body .btn.btn-sm, body .form-control, body .form-select, body .console-nav-link { min-height: var(--touch-min); }
+  body .console-topbar-account { min-width: var(--touch-min); }
+}
+/* 글자가 짧아 폭이 44px에 못 미치던 링크(「플랜」「문의」「로그인」) — 보이는 모양·자리는 그대로, 눌리는 자리만 좌우로 넓힌다. */
+.site-foot-links a, .lpfoot a, .lpnav .nav-login, .lpnav .brand, .nf-bar-act, .auth-foot a, .kgp-link-row a { position: relative; }
+.site-foot-links a::after, .lpfoot a::after, .lpnav .nav-login::after, .lpnav .brand::after, .nf-bar-act::after, .auth-foot a::after, .kgp-link-row a::after { content: ""; position: absolute; inset-block: 0; left: 50%; width: max(100%, var(--touch-min)); transform: translateX(-50%); }
+/* 가운뎃점으로 이은 링크 한 줄(계정 삭제 화면 아래) — 줄 높이 16px이던 링크를 44px 줄로. */
+.kgp-link-row { display: flex; flex-wrap: wrap; align-items: center; gap: 0 var(--space-2); }
+.kgp-link-row a { display: inline-flex; align-items: center; min-height: var(--touch-min); }
+/* 소싱처 발굴 상태 탭 — 320px에서 넷째 탭이 3px만 보인 채 옆으로 밀려 있었다(밀 수 있다는 단서 없음). 좁은 폰에서는 두 줄로 접는다. */
+@media (max-width: 359.98px) { .ad-tabs { flex-wrap: wrap; } }
+/* 대시보드 「오늘 누를 것」 — 320px에서 오른쪽 「N단계 중 N단계 바로 가능」이 폭을 다 가져가 스토어 이름이 낱말 안에서 세 줄로 쪼개졌다. 이름은 어절에서만 꺾고, 좁은 폰에서는 단계 수를 이름 아래로 내린다. */
+.hb-today-name { word-break: keep-all; overflow-wrap: anywhere; }
+@media (max-width: 359.98px) { .hb-today-list a { grid-template-columns: minmax(0, 1fr); } }

@@ -23,6 +23,9 @@
   .pub-main ul, .pub-main ol { padding-left: 1.2em; }
   .pub-main table { width: 100%; border-collapse: collapse; font-size: .92rem; }
   .pub-main th, .pub-main td { border-top: 1px solid var(--border); padding: 8px 6px; text-align: left; vertical-align: top; overflow-wrap: anywhere; }
+  /* 문서 표(개인정보처리방침): 어절 사이에서만 꺾고, 폰에서는 세 칸을 같은 폭으로 — 첫 칸이 70px로 눌려 낱말이 쪼개지던 자리 */
+  .pub-main table:not(.pub-plan) :is(th, td) { word-break: keep-all; }
+  @media (max-width: 479.98px) { .pub-main table:not(.pub-plan) { table-layout: fixed; } }
   .pub-main .pub-plan th { overflow-wrap: normal; word-break: keep-all; }
   .pub-main .pub-plan td { overflow-wrap: normal; word-break: keep-all; }
   .pub-card { background: var(--surface, #fff); border: 1px solid var(--border); border-radius: var(--radius-lg, 16px); padding: 18px; box-shadow: var(--shadow-sm); }
@@ -40,18 +43,18 @@
 {% block app_footer %}{% endblock %}
 {% block content %}
 <nav class="pub-nav"><div class="in">
-  <a class="brand" href="/"><img src="/seller/static/favicon.svg?v=183" alt="">{{ brand_name|default('gogabridj', true) if page_lang == 'en' else brand_name_ko|default('고가브릿지', true) }}</a>
-  {% set _en = (page_lang == 'en') %}
+  {% set _lang = page_lang|default(pub_lang|default('ko', true), true) %}{% set _en = (_lang == 'en') %}
+  <a class="brand" href="/"><img src="/seller/static/favicon.svg?v=183" alt="">{{ brand_name|default('gogabridj', true) if _en else brand_name_ko|default('고가브릿지', true) }}</a>
   <div class="links">
-    {% if not is_app %}<a href="/pricing" class="{{ 'on' if page == 'pricing' }}">{{ 'Plans' if _en else '플랜' }}</a>{% endif %}
-    <a href="/terms" class="{{ 'on' if page == 'terms' }}">{{ 'Terms' if _en else '약관' }}</a>
-    <a href="/privacy{{ '?lang=en' if _en }}" class="{{ 'on' if page == 'privacy' }}">{{ 'Privacy' if _en else '개인정보' }}</a>
-    <a href="/contact{{ '?lang=en' if _en }}" class="{{ 'on' if page == 'contact' }}">{{ 'Contact' if _en else '문의' }}</a>
-    <a href="/auth/login">{{ 'Log in' if _en else '로그인' }}</a>
+    {% if not is_app %}<a href="/pricing" class="{{ 'on' if page == 'pricing' }}">{{ pub_t('pub.nav.plans', _lang) }}</a>{% endif %}
+    <a href="/terms" class="{{ 'on' if page == 'terms' }}">{{ pub_t('pub.nav.terms', _lang) }}</a>
+    <a href="/privacy{{ '?lang=en' if _en }}" class="{{ 'on' if page == 'privacy' }}">{{ pub_t('pub.nav.privacy', _lang) }}</a>
+    <a href="/contact{{ '?lang=en' if _en }}" class="{{ 'on' if page == 'contact' }}">{{ pub_t('pub.nav.contact', _lang) }}</a>
+    <a href="/auth/login">{{ pub_t('pub.nav.login', _lang) }}</a>
   </div>
 </div></nav>
 <main class="pub-main" data-role="public-{{ page }}">
   {% if lang_switch %}<p class="pub-lang" data-role="lang-switch">{% if page_lang == 'en' %}<a href="/{{ page }}?lang=ko" hreflang="ko" lang="ko">한국어</a> · <strong>English</strong>{% else %}<strong>한국어</strong> · <a href="/{{ page }}?lang=en" hreflang="en" lang="en">English</a>{% endif %}</p>{% endif %}
   {% block page %}{% endblock %}</main>
-<footer class="pub-foot"><div class="in">{% set foot_dark = False %}{% include "public/_site_footer.html" %}</div></footer>
+<footer class="pub-foot"><div class="in">{% set foot_dark = False %}{% set foot_lang = _lang %}{% include "public/_site_footer.html" %}</div></footer>
 {% endblock %}

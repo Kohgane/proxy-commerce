@@ -96,3 +96,6 @@ html.kgp-app body[data-mshell] .toast-container.bottom-0, body[data-mshell] .pc-
 /* 오너 11-23 B: M5 실패 줄의 「원문」(영어 원문·예외 코드)은 접어 둔다 — 본문은 한국어 사유 */
 .m5-raw { margin-top: 4px; font-size: var(--caption); color: var(--text-muted); word-break: break-all; }
 .m5-raw summary { cursor: pointer; }
+/* 폭 점검 3차(12-24): 첫 화면 표식은 26px 그림 그대로, 눌리는 자리만 44px(옆 버튼과 같은 크기). */
+.kgp-mtop-mark { position: relative; }
+.kgp-mtop-mark::after { content: ""; position: absolute; left: 50%; top: 50%; width: var(--touch-min, 44px); height: var(--touch-min, 44px); transform: translate(-50%, -50%); }
