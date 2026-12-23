@@ -17,6 +17,10 @@
  "아직 등록된 상품이 없어요.<br>상품을 마켓에 업로드하면 여기에 마켓별 등록·동기화 현황이 표시돼요.": "No listings yet.<br>Once you upload products to a market, listing and sync status for each market appears here.",
  "판매중": "Live",
  "승인대기": "Pending approval",
+ "승인대기##store row": {
+  "en": "Pending",
+  "ctx": "narrow column header in a store row; the wide summary above says Pending approval"
+ },
  "반려": {
   "en": "Rejected",
   "ctx": "listing status"
