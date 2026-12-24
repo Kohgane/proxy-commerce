@@ -1,65 +1,65 @@
 {% extends "_base.html" %}
-{% block title %}크롬 확장 설치{% endblock %}
+{% block title %}{{ tx('크롬 확장 설치', _ctx='page title') }}{% endblock %}
 {% block content %}
 <section class="d-md-none">
-  <h1 class="h4">폰에서 수집하기</h1>
-  <p>고가수집기 확장은 PC 크롬에서 설치할 수 있어요.</p>
+  <h1 class="h4">{{ tx('폰에서 수집하기') }}</h1>
+  <p>{{ tx('고가수집기 확장은 PC 크롬에서 설치할 수 있어요.') }}</p>
   <article class="op-card mb-3">
     <div class="op-card-body">
-      <h2 class="h5">아이폰에서 수집하기</h2>
-      <p>단축어를 설치하면 공유 메뉴에서 상품을 보낼 수 있어요.</p>
-      <a class="btn btn-ghost" href="/seller/guide/iphone">아이폰 단축어 설치 안내</a>
+      <h2 class="h5">{{ tx('아이폰에서 수집하기') }}</h2>
+      <p>{{ tx('단축어를 설치하면 공유 메뉴에서 상품을 보낼 수 있어요.') }}</p>
+      <a class="btn btn-ghost" href="/seller/guide/iphone">{{ tx('아이폰 단축어 설치 안내') }}</a>
     </div>
   </article>
   <article class="op-card">
     <div class="op-card-body">
-      <h2 class="h5">안드로이드에서 공유로 수집하기</h2>
-      <p>크롬 메뉴에서 고가브릿지를 홈 화면에 추가하세요. 쇼핑 앱의 공유 메뉴에서 고가브릿지를 선택하세요.</p>
-      <a class="btn btn-ghost" href="/seller/manual-collect">공유가 안 되면 상품 주소로 수집하기</a>
+      <h2 class="h5">{{ tx('안드로이드에서 공유로 수집하기') }}</h2>
+      <p>{{ tx('크롬 메뉴에서 고가브릿지를 홈 화면에 추가하세요. 쇼핑 앱의 공유 메뉴에서 고가브릿지를 선택하세요.') }}</p>
+      <a class="btn btn-ghost" href="/seller/manual-collect">{{ tx('공유가 안 되면 상품 주소로 수집하기') }}</a>
     </div>
   </article>
 </section>
 <div class="container-fluid py-3 d-none d-md-block">
   <div class="text-center mb-3">
-    <h1 class="h4 mb-1">고가수집기 설치하기</h1>
-    <p class="text-muted mb-0">설치하면 쇼핑몰에서 <b>버튼 한 번</b>으로 상품이 담겨요. 한 단계씩 따라오면 1~2분이면 끝나요.</p>
+    <h1 class="h4 mb-1">{{ tx('고가수집기 설치하기') }}</h1>
+    <p class="text-muted mb-0">{{ tx('설치하면 쇼핑몰에서 <b>버튼 한 번</b>으로 상품이 담겨요. 한 단계씩 따라오면 1~2분이면 끝나요.') }}</p>
   </div>
 
   <details id="extUpdate" class="mb-3">
-    <summary>새 버전으로 바꾸기</summary>
+    <summary>{{ tx('새 버전으로 바꾸기') }}</summary>
   {# v87-W7 item5 → F50: 최신 버전·zip 이름(버전 박힘)·설치 3줄. 웹스토어 게시 전까지 수동 로드. #}
   <div class="pc-status pc-status-info small mb-3" data-role="ext-update-guide">
     <div class="d-flex flex-wrap align-items-center gap-2 mb-1">
-      <span><i class="bi bi-arrow-repeat"></i> 최신 확장 버전 <strong>{{ version or '—' }}</strong></span>
+      <span><i class="bi bi-arrow-repeat"></i> {{ tx('최신 확장 버전') }} <strong>{{ version or '—' }}</strong></span>
       <span class="text-muted">·</span>
       <a href="/seller/extension/download" class="fw-semibold text-decoration-none"><i class="bi bi-download"></i>
-        최신 확장 내려받기(<span data-role="zip-name">kgp-ext-{{ version }}.zip</span>)</a>
+        {{ tx('최신 확장 내려받기(<span data-role="zip-name">kgp-ext-{version}.zip</span>)', version=version) }}</a>
     </div>
     <ol class="mb-0 ps-3">
-      <li>받은 zip을 <b>압축 풀어, 지금 쓰는 고가수집기 폴더에 덮어쓰기</b></li>
-      <li><code>chrome://extensions</code>에서 고가수집기 <b>새로고침(↻)</b> — 열려 있던 쇼핑몰 탭도 새로고침</li>
-      <li>그래도 옛 버전이면 <b>삭제 후 ‘압축해제된 확장 프로그램 로드’로 새 폴더를 다시 불러오기</b></li>
+      <li>{{ tx('받은 zip을 <b>압축 풀어, 지금 쓰는 고가수집기 폴더에 덮어쓰기</b>') }}</li>
+      <li>{{ tx('<code>chrome://extensions</code>에서 고가수집기 <b>새로고침(↻)</b> — 열려 있던 쇼핑몰 탭도 새로고침') }}</li>
+      <li>{{ tx('그래도 옛 버전이면 <b>삭제 후 ‘압축해제된 확장 프로그램 로드’로 새 폴더를 다시 불러오기</b>') }}</li>
     </ol>
-    <div class="text-muted mt-1">덮어쓰지 않고 새로고침만 하면 <b>그대로예요</b> — 폴더 내용이 안 바뀌어서요.</div>
+    <div class="text-muted mt-1">{{ tx('덮어쓰지 않고 새로고침만 하면 <b>그대로예요</b> — 폴더 내용이 안 바뀌어서요.') }}</div>
   </div>
 
   </details>
   <details id="extInstall" open>
-  <summary>처음 설치</summary>
+  <summary>{{ tx('처음 설치') }}</summary>
   <!-- v15: 아무것도 모르는 유저를 위한 '왜 설치 / 왜 토큰' 초친절 비유 -->
   <div class="row g-2 mb-3">
     <div class="col-md-6">
       <div class="op-card console-card h-100"><div class="op-card-body py-3">
-        <div class="fw-semibold mb-1"><i class="bi bi-box-seam"></i> 고가수집기가 뭐예요?</div>
-        <div class="small text-muted">쇼핑몰 상품 페이지에서 <b>제목·가격·이미지를 한 번에 가져오는 도우미</b>예요.
-          하나하나 복사할 필요 없이 버튼 한 번이면 끝나요.</div>
+        <div class="fw-semibold mb-1"><i class="bi bi-box-seam"></i> {{ tx('고가수집기가 뭐예요?') }}</div>
+        <div class="small text-muted">{{ tx('쇼핑몰 상품 페이지에서 <b>제목·가격·이미지를 한 번에 가져오는 도우미</b>예요.') }}
+          {{ tx('하나하나 복사할 필요 없이 버튼 한 번이면 끝나요.') }}</div>
       </div></div>
     </div>
     <div class="col-md-6">
       <div class="op-card console-card h-100"><div class="op-card-body py-3">
-        <div class="fw-semibold mb-1"><i class="bi bi-key"></i> 토큰은 왜 넣어요?</div>
-        <div class="small text-muted">토큰은 <b>“이 수집기가 내 계정 것”임을 알려주는 열쇠</b>예요.
-          딱 <b>한 번만</b> 넣으면, 가져온 상품이 내 계정으로 쏙 들어와요.</div>
+        <div class="fw-semibold mb-1"><i class="bi bi-key"></i> {{ tx('토큰은 왜 넣어요?') }}</div>
+        <div class="small text-muted">{{ tx('토큰은 <b>“이 수집기가 내 계정 것”임을 알려주는 열쇠</b>예요.') }}
+          {{ tx('딱 <b>한 번만</b> 넣으면, 가져온 상품이 내 계정으로 쏙 들어와요.') }}</div>
       </div></div>
     </div>
   </div>
@@ -74,17 +74,18 @@
       <div id="extPanel"></div>
     </div>
     <div class="op-card-foot d-flex justify-content-between align-items-center bg-transparent">
-      <button type="button" class="btn btn-ghost btn-sm" id="extPrev">← 이전</button>
+      <button type="button" class="btn btn-ghost btn-sm" id="extPrev">{{ tx('← 이전') }}</button>
       <span class="small text-muted" id="extStepNo"></span>
-      <button type="button" class="btn btn-ghost btn-sm" id="extNext">다음 →</button>
+      <button type="button" class="btn btn-ghost btn-sm" id="extNext">{{ tx('다음 →') }}</button>
     </div>
   </div>
 
   <details class="mt-3">
-    <summary class="text-muted small" style="cursor:pointer">잘 안 되나요? (자세한 도움말)</summary>
+    <summary class="text-muted small" style="cursor:pointer">{{ tx('잘 안 되나요? (자세한 도움말)') }}</summary>
     <div class="small text-muted mt-2">
-      버튼이 안 보이면: ① 확장이 <b>켜져 있는지</b> ② 확장 관리 화면에서 <b>새로고침(↻)</b>
-      ③ 지정 소싱처의 상품/목록 페이지인지 ④ 확장 <b>옵션</b>에 토큰이 들어갔는지 확인하세요.
+      {% if screen_en %}If you do not see the button, check that ① the extension is <b>turned on</b>, ② you clicked <b>Reload (↻)</b> on the extensions page,
+      ③ you are on a product or list page of a supported source site, and ④ the token is saved in the extension’s <b>Options</b>.{% else %}버튼이 안 보이면: ① 확장이 <b>켜져 있는지</b> ② 확장 관리 화면에서 <b>새로고침(↻)</b>
+      ③ 지정 소싱처의 상품/목록 페이지인지 ④ 확장 <b>옵션</b>에 토큰이 들어갔는지 확인하세요.{% endif %}
     </div>
   </details>
   </details>
@@ -98,30 +99,30 @@ const MANAGE_URL = "chrome://extensions";
 
 // 각 단계: 한 화면 = 한 메시지 + 버튼 1개(주 행동). 다음/이전은 하단 고정.
 const STEPS = [
-  { icon: "bi-download", title: "1) 고가수집기 받기",
-    body: "먼저 <b>고가수집기</b> 파일을 내려받아요(<b>kgp-ext-{{ version }}.zip</b>). 받은 파일은 <b>압축을 풀어</b> 두세요.",
-    btn: { label: "고가수집기 다운로드", href: DL } },
-  { icon: "bi-file-zip", title: "2) 압축 풀기",
-    body: "받은 zip 파일을 <b>마우스 오른쪽 → 압축 풀기</b> 하세요. 폴더 하나가 만들어져요.",
-    btn: { label: "압축 풀었어요 · 다음", act: "next" } },
-  { icon: "bi-compass", title: "3) 확장 관리 화면 열기",
-    body: "크롬 주소창에 아래 주소를 붙여넣고 엔터를 누르세요. (복사 버튼을 쓰면 편해요.)",
+  { icon: "bi-download", title: "{{ tx('1) 고가수집기 받기') }}",
+    body: "{{ tx('먼저 <b>고가수집기</b> 파일을 내려받아요(<b>kgp-ext-{version}.zip</b>). 받은 파일은 <b>압축을 풀어</b> 두세요.', version=version) }}",
+    btn: { label: "{{ tx('고가수집기 다운로드') }}", href: DL } },
+  { icon: "bi-file-zip", title: "{{ tx('2) 압축 풀기') }}",
+    body: "{{ tx('받은 zip 파일을 <b>마우스 오른쪽 → 압축 풀기</b> 하세요. 폴더 하나가 만들어져요.') }}",
+    btn: { label: "{{ tx('압축 풀었어요 · 다음') }}", act: "next" } },
+  { icon: "bi-compass", title: "{{ tx('3) 확장 관리 화면 열기') }}",
+    body: "{{ tx('크롬 주소창에 아래 주소를 붙여넣고 엔터를 누르세요. (복사 버튼을 쓰면 편해요.)') }}",
     code: MANAGE_URL,
-    btn: { label: "주소 복사하기", act: "copy", value: MANAGE_URL } },
-  { icon: "bi-tools", title: "4) ‘개발자 모드’ 켜기",
-    body: "확장 관리 화면 <b>오른쪽 위</b>의 <b>‘개발자 모드’</b> 스위치를 <b>켜기</b>로 바꾸세요.",
-    btn: { label: "켰어요 · 다음", act: "next" } },
-  { icon: "bi-folder2-open", title: "5) 압축 푼 폴더 불러오기",
-    body: "왼쪽 위 <b>‘압축해제된 확장 프로그램 로드’</b>를 누르고, 방금 <b>압축 푼 폴더</b>를 고르세요. " +
-          "‘고가수집기’가 목록에 뜨면 설치 완료예요.",
-    btn: { label: "설치됐어요 · 다음", act: "next" } },
-  { icon: "bi-key", title: "6) 토큰 한 번 넣기",
-    body: "확장이 내 계정과 연결되도록 <b>토큰</b>을 한 번만 넣어요. 토큰을 발급받아 확장 <b>옵션</b>에 붙여넣으세요. " +
-          "<span class='pc-help' data-bs-toggle='tooltip' data-bs-title='확장 아이콘을 오른쪽 클릭 → 옵션 → 서버 주소와 토큰을 붙여넣기. 서버 주소는 자동으로 채워져 있어요.'>?</span>",
-    btn: { label: "토큰 발급받기", href: TOKENS } },
-  { icon: "bi-check-circle", title: "7) 다 됐어요!",
-    body: "이제 지정 소싱처(타오바오·아마존 등) 상품 페이지에서 <b>고가수집기</b> 버튼이, 목록 페이지엔 카드마다 <b>수집 배지</b>가 떠요.",
-    btn: { label: "상품 수집하러 가기", href: COLLECT } },
+    btn: { label: "{{ tx('주소 복사하기') }}", act: "copy", value: MANAGE_URL } },
+  { icon: "bi-tools", title: "{{ tx('4) ‘개발자 모드’ 켜기') }}",
+    body: "{{ tx('확장 관리 화면 <b>오른쪽 위</b>의 <b>‘개발자 모드’</b> 스위치를 <b>켜기</b>로 바꾸세요.') }}",
+    btn: { label: "{{ tx('켰어요 · 다음') }}", act: "next" } },
+  { icon: "bi-folder2-open", title: "{{ tx('5) 압축 푼 폴더 불러오기') }}",
+    body: "{{ tx('왼쪽 위 <b>‘압축해제된 확장 프로그램 로드’</b>를 누르고, 방금 <b>압축 푼 폴더</b>를 고르세요.') }} " +
+          "{{ tx('‘고가수집기’가 목록에 뜨면 설치 완료예요.') }}",
+    btn: { label: "{{ tx('설치됐어요 · 다음') }}", act: "next" } },
+  { icon: "bi-key", title: "{{ tx('6) 토큰 한 번 넣기') }}",
+    body: "{{ tx('확장이 내 계정과 연결되도록 <b>토큰</b>을 한 번만 넣어요. 토큰을 발급받아 확장 <b>옵션</b>에 붙여넣으세요.') }} " +
+          "<span class='pc-help' data-bs-toggle='tooltip' data-bs-title='{{ tx('확장 아이콘을 오른쪽 클릭 → 옵션 → 서버 주소와 토큰을 붙여넣기. 서버 주소는 자동으로 채워져 있어요.') }}'>?</span>",
+    btn: { label: "{{ tx('토큰 발급받기') }}", href: TOKENS } },
+  { icon: "bi-check-circle", title: "{{ tx('7) 다 됐어요!') }}",
+    body: "{{ tx('이제 지정 소싱처(타오바오·아마존 등) 상품 페이지에서 <b>고가수집기</b> 버튼이, 목록 페이지엔 카드마다 <b>수집 배지</b>가 떠요.') }}",
+    btn: { label: "{{ tx('상품 수집하러 가기') }}", href: COLLECT } },
 ];
 
 const stepKey = 'collector.install.step';
@@ -150,7 +151,7 @@ function render() {
     url.searchParams.set('step', cur + 1);
     history.replaceState(null, '', url);
   }
-  document.getElementById("extProgress").textContent = `설치 단계 ${cur + 1} / ${STEPS.length}`;
+  document.getElementById("extProgress").textContent = `{{ tx('설치 단계') }} ${cur + 1} / ${STEPS.length}`;
   document.getElementById("extProgressBar").style.width = Math.round((cur + 1) / STEPS.length * 100) + "%";
   document.getElementById("extStepNo").textContent = `${cur + 1} / ${STEPS.length}`;
   let html = `<div style="font-size:3rem"><i class="bi ${s.icon}"></i></div><h2 class="h5 mt-2">${s.title}</h2>` +
@@ -168,8 +169,8 @@ function render() {
 function handle(btn) {
   if (btn.act === "copy") {
     navigator.clipboard.writeText(btn.value).then(
-      () => { if (window.pcToast) pcToast("주소를 복사했어요. 크롬 주소창에 붙여넣고 엔터!", "success"); next(); },
-      () => { if (window.pcToast) pcToast("복사가 안 됐어요. 주소를 직접 입력해 주세요: " + btn.value, "warning"); }
+      () => { if (window.pcToast) pcToast("{{ tx('주소를 복사했어요. 크롬 주소창에 붙여넣고 엔터!') }}", "success"); next(); },
+      () => { if (window.pcToast) pcToast("{{ tx('복사가 안 됐어요. 주소를 직접 입력해 주세요:') }} " + btn.value, "warning"); }
     );
     return;
   }

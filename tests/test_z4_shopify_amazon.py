@@ -91,7 +91,7 @@ def test_bulk_ten_amazon_links_counts_and_skips_404(monkeypatch):
 def test_bulk_ui_shows_amazon_counts():
     from pathlib import Path
     h = Path("src/seller_console/templates/manual_collect.html").read_text(encoding="utf-8")
-    assert 'data-role="amazon-check"' in h and "존재하지 않는 상품 ${data.amazon.not_found}" in h
+    assert 'data-role="amazon-check"' in h and "<strong>존재하지 않는 상품 {gone}</strong>" in h and "gone='${data.amazon.not_found}'" in h
 
 
 def test_taobao_mtop_probe_page_numbers_only(monkeypatch):

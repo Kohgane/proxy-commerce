@@ -123,6 +123,17 @@ def test_desktop_edit_actions_and_adjacent_items():
 
 
 MANUAL = (TPL / "manual_collect.html").read_text(encoding="utf-8")
+_TX = re.compile(r"""\{\{ tx\('((?:[^'\\]|\\.)*)'((?:, \w+=(?:'[^']*'|"[^"]*")(?:\|safe)?)*)\) \}\}""")
+
+
+def _ko_script(js: str) -> str:
+    """템플릿의 스크립트 조각을 한국어 화면에 나가는 그대로 — `{{ tx('문장', 이름='값') }}` 자리에 문장을 넣는다(node로 돌리려고)."""
+    def said(m):
+        text = m.group(1)
+        for name, a, b in re.findall(r""", (\w+)=(?:'([^']*)'|"([^"]*)")""", m.group(2)):
+            text = text.replace("{%s}" % name, a or b)
+        return text
+    return _TX.sub(said, js)
 
 
 def run_node(script):
@@ -369,7 +380,7 @@ def test_bulk_retry_keeps_receipts_and_checks_product_and_market():
 
 
 def test_bulk_collect_chunks_by_products_not_lines():
-    js = MANUAL[MANUAL.index("function collectionBlocks("):MANUAL.index("function extractProduct(")]
+    js = _ko_script(MANUAL[MANUAL.index("function collectionBlocks("):MANUAL.index("function extractProduct(")])
     result = run_node(js + r"""
     const raw = Array.from({length:12}, (_,i) => 'https://shop.test/'+i+'\n상품 제목 '+i).join('\n');
     const calls = [], progress = [];

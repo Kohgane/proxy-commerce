@@ -168,8 +168,12 @@ OWNER_SHELL_CATALOG = "_shell_owner"
 #: 폰 홈(`mobile_home`) · 처음 안내(`start`)도 같다 — 제 문서 안 스크립트의 문장까지 서버가 `tx`로 그려 넣는다.
 #: 오류 화면(`errors`)에는 스크립트 문장이 없다. 로그인(`auth`)은 패스키 스크립트가 `kt`로 쓰므로 여기 넣지 않는다.
 #: 메일 문장(`auth_mail`)은 화면에 나가지 않는다 — `mail_tr`만 읽는다.
+#: 상품 수집(`manual_collect`)도 같다 — 스크립트의 문장은 서버가 `tx`로 그려 넣고, API 사유는 서버가 내보낼 때 옮긴다.
+#: 북마클릿 수집 결과(`collect_quick_result`) · 고가수집기 설치(`extension_install`)도 서버가 `tx`로만 그린다. 북마클릿 받는 화면
+#: (`collect_receiver`)은 개수 문장 둘을 스크립트가 `ktn`으로 세므로 여기 넣지 않는다.
 SERVER_ONLY_CATALOGS = frozenset({OWNER_SHELL_CATALOG, "markets_connect_server", "dashboard", "dashboard_owner",
-                                  "mobile_home", "start", "errors", "auth_mail"})
+                                  "mobile_home", "start", "errors", "auth_mail", "manual_collect",
+                                  "collect_quick_result", "extension_install"})
 #: 메일 문장을 찾는 사전(앞이 먼저) — 메일 전용 문장, 로그인 화면과 같이 쓰는 말(소셜 이름 · 「비밀번호 만들기」), 마켓 이름.
 MAIL_CATALOGS = ("auth_mail", "auth", "market_names")
 #: 사전이 아닌 파일 — 용어집(사람이 보는 표)과 손으로 가른 영어 블록의 잠금표(`tests/test_i18n_catalog_lint.py`).
@@ -316,6 +320,14 @@ def screen_endpoint():
     # (등록부 `apis`에 「주소?이름=값」으로 적힌 주소)는 부른 화면을 따른다. 그 값 없이 연 화면은 언제나 제 등록이다.
     if own and (req.path or "") not in i18n_screens.QUERY_APIS:
         return ep
+    from urllib.parse import parse_qsl as _qsl
+    # 제 등록이 있는 화면 주소가 **그 값을 달고**(`?fmt=json`) 불렸으면 화면이 아니라 JSON 호출이다 — 제 등록을 따르지 않는다.
+    # 부른 화면이 등록부에 그 줄을 적었을 때만 그 화면의 언어이고, 그 밖(한국어 화면 · 다른 사이트 · `Referer` 없음)은 한국어 그대로다.
+    # (이 주소의 화면이 영어로 등록돼도, 한국어 화면이 받는 JSON 한 줄이 영어로 바뀌지 않는다.)
+    if own and any(base == req.path and query and all(req.args.get(k) == v for k, v in _qsl(query))
+                   for e in i18n_screens.SCREENS.values() for api in e.get("apis") or ()
+                   for base, _sep, query in (api.partition("?"),)):
+        ep = None
     try:
         from urllib.parse import urlsplit
         from flask import current_app
@@ -329,12 +341,10 @@ def screen_endpoint():
     if not host:
         return ep
     if host.get("ko_query"):                                 # 부른 주소가 그 화면의 한국어 칸(`?tab=orders`)이면 한국어 그대로
-        from urllib.parse import parse_qsl
-        if i18n_screens.shell(host_ep, dict(parse_qsl(ref.query))) == "ko":
+        if i18n_screens.shell(host_ep, dict(_qsl(ref.query))) == "ko":
             return ep
     # 주소에 상품 번호가 끼는 호출(`/seller/collect/<item_id>/discard`)은 등록부에 **경로 틀**(Flask 규칙 글자 그대로)로 적는다.
     rule = getattr(getattr(req, "url_rule", None), "rule", "") or ""
-    from urllib.parse import parse_qsl as _qsl
     for api in host.get("apis") or ():
         base, _, query = api.partition("?")
         if base != (req.path or "") and not (rule and base == rule):
@@ -415,7 +425,7 @@ def _markup(text: str, vars: dict):
 #: 만든 자리는 한국어 그대로 둔다(로그·기록·다른 화면이 같은 값을 읽고, 요청 밖에서도 돈다). 틀의 열쇠는 사전의 열쇠와 같다 —
 #: `{이름}` 자리는 무엇이든 받고, 받은 조각도 다시 이 표를 거친다(「쿠팡 인증 실패 — … (서명 키 = …)」처럼 틀 안에 틀이 있다).
 #: 위에서부터 맞춰 보므로 **좁은 틀이 먼저**다. 영어 문장은 `locale/en/markets_connect_server.json`
-#: (이번 달 수집 한도 세 줄은 폰 홈이 보이는 문장이라 `locale/en/mobile_home.json`).
+#: (이번 달 수집 한도 세 줄은 폰 홈이 보이는 문장이라 `locale/en/mobile_home.json`, 상품 수집 화면의 사유는 `locale/en/manual_collect.json`).
 MESSAGE_FRAMES = (
     "쿠팡 인증 실패 — {detail} (서명 키 = 무접두 COUPANG_ACCESS_KEY · COUPANG_SECRET_KEY)",
     "쿠팡 인증 실패 — {detail} (서명 키 = {a_env} …{a_tail} ({a_len}자) · {s_env} {s_len}자 — 같은 쌍인지 Wing 「API 키」와 대조)",
@@ -447,6 +457,52 @@ MESSAGE_FRAMES = (
     "토큰 교환 실패: {error}",
     "인증 메일을 보내지 못했어요(AUTH-MAIL-FAIL: {error}).",
     "환영합니다, {email}님! ({role})",
+    # 상품 수집 화면(`locale/en/manual_collect.json`) — 수집 코어 · 등록 몸통이 한국어로 만든 사유 한 줄. 화면에 낼 때만 옮긴다
+    # (같은 값을 폰 알림 · 텔레그램 회신 · 수집 목록이 읽는다). 틀은 이 사전을 읽는 화면에서만 맞는다.
+    "{host}를 읽다가 오류가 났어요 — 다시 눌러 주세요. 같은 오류가 반복되면 PC 고가수집기로 담아 주세요.",
+    "{who}는 서버에서 상품 페이지를 읽을 수 없어요(봇 차단) — 그 페이지를 PC 크롬에서 열고 고가수집기로 담아 주세요.",
+    "{who}에서 상품 정보를 읽지 못했어요 — 로그인·봇 차단이거나 상품 정보(메타)가 없는 페이지예요. 제목·가격·이미지를 직접 넣거나 PC 고가수집기로 담아 주세요.",
+    "주소만 담았어요 — 상품 주소는 읽었어요({url}). 사진·가격·옵션은 PC 확장이나 「다시 가져오기」로 채워요.",
+    "받은 것이 링크가 아니라 타오바오 앱 전용 코드입니다(淘口令, 길이 {len}자). 서버에서는 이 코드를 열 수 없어요 — 앱에서 공유할 때 「링크 복사」를 고르시면 링크가 옵니다.",
+    "링크처럼 보이는 조각은 있는데 주소를 읽지 못했습니다(길이 {len}자). 주소가 중간에 잘렸거나 줄바꿈이 섞인 경우입니다 — 공유 글을 통째로 다시 붙여넣어 주세요.",
+    "받은 내용에 상품 링크가 없습니다(길이 {len}자, 링크 조각 0). 앱에서 「공유 → 링크 복사」로 받은 글을 통째로 보내 주세요.",
+    "로그인 필요 — {wall}",
+    "lazy 미로딩 — 아직 안 불러온 이미지 {count}장(스크롤 후 다시 수집)",
+    "셀렉터 없음 — 이 페이지에 알려진 {grp} 자리가 0개",
+    "자리는 있음({grp} {count}개) — 추출이 읽지 못했습니다",
+    "이 마켓은 옛 등록본이 있어 「새로 등록 → 승인 → 옛 상품 판매중지」(relist) 경로로만 올려요: {markets}",
+    "이미 등록된 마켓이 있어요 — 다시 올리면 같은 상품이 하나 더 생겨요: {markets}",
+    "위험 항목을 먼저 정해 주세요 — {items}",
+    # 위험 검사가 막은 항목 한 줄(`risk_gate.holds`의 `short`) — 「 · 」로 이어 붙어 위 틀의 `{items}`에 낀다. 걸린 낱말 · 오너
+    # 규칙표의 분류 이름은 데이터라 한국어로 남을 수 있다(그러면 그 줄은 KO 표가 붙는다).
+    "위험({grade}) — {cat}: {found}",
+    "등록 보류: {reason}",
+    "이미지 검사 대기 {count}장",
+    "약 {min}분",
+    "약 {sec}초",
+    # 등록 직전 가격 관문(`price.send_guard` · `upload_dispatcher._price_gate`)이 만든 사유 — 좁은 틀이 먼저다.
+    # 앞머리가 정해진 틀(뒤에 다른 사유가 끼는 줄)이 먼저 — 자리로 시작하는 틀(`{cur} …`)이 앞머리까지 삼키지 않게.
+    "원가를 몰라 손해인지 확인할 수 없어요 — {why}",
+    "판매수수료를 몰라 손해인지 확인할 수 없어요 — {why}",
+    "판매가를 정하지 못해 등록하지 않았습니다 — {why}",
+    "전송 전에 보류했습니다 — {why}",
+    "{cur} 최신 환율을 확인할 수 없어요.",
+    "{cur} 환율이 오래됐거나 확인되지 않았어요. 최신 환율을 확인해 주세요.",
+    "{cur} 환율을 확인할 수 없어요.",
+    "{cur} 환율을 구하지 못했습니다: {cls}",
+    "{cur} 환율이 없습니다(원가 그대로 등록하지 않습니다)",
+    "지원하지 않는 통화: {currency}",
+    "{label} 값이 올바르지 않아 원가를 확인할 수 없어요.",
+    "이 값으로 팔면 1원 미만의 손해라 보내지 않았어요. {floor}원부터 가능해요",
+    "이 값으로 팔면 {loss}원 손해라 보내지 않았어요. {floor}원부터 가능해요",
+    "이 값으로 팔면 {loss}원 손해라 보내지 않았어요.",
+    "남는 비율이 {pct}%로 최소 {least}%보다 낮아요. {floor}원부터 가능해요",
+    "남는 비율이 {pct}%로 최소 {least}%보다 낮아요.",
+    "마켓 연동 › {lbl}에서 키를 입력하고 ‘연결 확인’을 눌러 주세요.",
+    "업로드 중 오류: {why}",
+    "Shopify 업로드 성공 (ID: {id})",
+    "지원하지 않는 마켓: {market}",
+    "오류: {why}",
 )
 #: 틀에 끼는 값이 **코드 이름**일 때 영어 문장에 넣는 표기(자리 이름 → 값 → 표기). 한국어 문장은 만든 그대로다.
 SLOT_NAMES = {"provider": {"google": "Google", "kakao": "Kakao", "naver": "Naver", "apple": "Apple"}}
@@ -488,8 +544,29 @@ def _msg_en(text: str, names, depth: int = 0) -> str:
         en = lookup(frame, names)
         if not en:
             continue
-        return _fill(en, {k: SLOT_NAMES.get(k, {}).get(v) or _msg_en(v, names, depth + 1) for k, v in m.groupdict().items()})
+        return _fill(en, {k: SLOT_NAMES.get(k, {}).get(v) or _slot_en(v, names, depth + 1) for k, v in m.groupdict().items()})
     return text
+
+
+_NAME_GAP = _re.compile(r"( — | · |, | |\(|\))")
+_LIST_GAP = " · "
+
+
+def _slot_en(value: str, names, depth: int) -> str:
+    """틀에 낀 조각 — 문장이면 문장으로(`_msg_en`), 아니면 **이름을 늘어놓은 값**(「쿠팡 12345 · 스마트스토어 — 셰고가」)으로 읽는다.
+
+    늘어놓은 값은 조각이 전부 사전에 있을 때만 옮긴다. 하나라도 모르면 받은 그대로 둔다 — 반쯤 옮긴 줄을 만들지 않는다."""
+    if _LIST_GAP in value:                        # 「 · 」로 이은 여러 줄(위험 항목 이름들) — 줄마다 옮긴다.
+        lines = [_msg_en(p, names, depth) for p in value.split(_LIST_GAP)]
+        if any(a != b for a, b in zip(lines, value.split(_LIST_GAP))):   # 못 옮긴 줄(데이터가 낀 줄)은 그 줄만 남는다
+            return _LIST_GAP.join(lines)
+    out = _msg_en(value, names, depth)
+    if not _HANGUL.search(out):
+        return out
+    parts = [p if _NAME_GAP.fullmatch(p) or not _HANGUL.search(p) else lookup(p, names) for p in _NAME_GAP.split(value)]
+    if not all(p is not None for p in parts):
+        return out
+    return "".join(parts).replace("(", " (").replace("  (", " (").strip()     # 「테무(temu.com)」 → 「Temu (temu.com)」
 
 
 def message_misses() -> dict:

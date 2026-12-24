@@ -231,15 +231,16 @@ def test_link_collect_answers_in_the_callers_language(app, monkeypatch):
 
 
 def test_link_collect_result_screen_keeps_its_own_registration(app, monkeypatch):
-    """`fmt=json` 값 없이 연 수집 결과 화면은 폰 홈에서 넘어왔어도 제 등록(아직 한국어) 그대로다 — 영어 껍데기 + 한 줄 안내."""
+    """`fmt=json` 값 없이 연 수집 결과 화면은 어디서 넘어왔든 제 등록 그대로다 — 영어 3단계부터 영어 화면이다(한국어 안내 줄 없음)."""
     seeds.SEEDS[HOME](app, monkeypatch)
-    assert i18n_screens.status("seller_console.collect_quick") == "ko"
-    r = _client(app, "en", session=USER).get("/seller/collect/quick?u=not-a-link", headers={"Referer": "/seller/m"})
-    html = r.get_data(as_text=True)
-    assert "올바른 상품 URL이 아닙니다." in html and "That is not a valid product URL." not in html
-    assert 'data-role="i18n-dict"' not in html
-    if G.walk(html).html_lang == "en":
-        assert i18n_screens.NOTICES[""] in html
+    assert i18n_screens.status("seller_console.collect_quick") == "en"
+    for referer in ("/seller/m", "/seller/collect/history"):
+        r = _client(app, "en", session=USER).get("/seller/collect/quick?u=not-a-link", headers={"Referer": referer})
+        html = r.get_data(as_text=True)
+        assert "That is not a valid product URL." in html and "올바른 상품 URL이 아닙니다." not in html
+        assert G.walk(html).html_lang == "en" and i18n_screens.NOTICES[""] not in html
+    r = _client(app, "ko", session=USER).get("/seller/collect/quick?u=not-a-link", headers={"Referer": "/seller/m"})
+    assert "올바른 상품 URL이 아닙니다." in r.get_data(as_text=True)
 
 
 def test_monthly_limit_frames_cover_every_plan_wording(app):
