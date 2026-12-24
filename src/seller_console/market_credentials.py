@@ -617,12 +617,31 @@ def _session_identity() -> str:
     return str(session.get("user_id") or session.get("user_email") or session.get("email") or "")
 
 
+#: 로그인 게이트(`views.console_login_gate`)를 지나는 블루프린트 — 셀러 콘솔과 `/seller/listing/*`.
+_CONSOLE_BLUEPRINTS = ("seller_console", "ai_listing")
+
+
+def _console_gate_would_block() -> bool:
+    """신원 없는 이 요청을 로그인 게이트가 막는 자리인가 — 인증 ON 콘솔이고, 로그인 없이 여는 입구 표에 없는 곳."""
+    if not _console_request_without_login():
+        return False
+    try:
+        from flask import request
+        from . import views
+        ep = request.endpoint or ""
+        return ep not in views.CONSOLE_PUBLIC_ENDPOINTS and ep not in views.CONSOLE_SELF_AUTH_ENDPOINTS
+    except Exception:                                          # noqa: BLE001 — 못 가리면 닫는다
+        return True
+
+
 def _console_request_without_login() -> bool:
     """로그인을 강제하는 셀러 콘솔(`/seller/*`, 인증 ON) 요청인가 — 신원 없는 요청이 여기까지 오면 게이트가 뚫린 것이다.
 
-    `/cron/*` 같은 서버 내부 요청·인증 꺼진 개발은 False(예전 그대로). 판정이 깨지면 닫는다."""
+    `/cron/*` 같은 서버 내부 요청·인증 꺼진 개발은 False(예전 그대로). 판정이 깨지면 닫는다.
+    콘솔인지는 **블루프린트**로 가른다(`/seller` 처럼 끝 빗금 없는 주소도 콘솔이다) — 주소 앞부분은 라우트를 못 찾은 요청용 겹."""
     from flask import request
-    if not str(request.path or "").startswith("/seller/"):
+    path = str(request.path or "")
+    if (request.blueprint or "") not in _CONSOLE_BLUEPRINTS and path != "/seller" and not path.startswith("/seller/"):
         return False
     try:
         from . import views
@@ -901,7 +920,11 @@ def request_isolation_begin():
         if request.path.startswith(_REQ_SKIP) or "/static/" in request.path:
             return None
         ident = _session_identity()
-        if not ident or seller_is_shared(ident):
+        if not ident:
+            # 신원 없는 요청은 서버 자신(크론 · 인증 꺼진 개발)이라 격리하지 않는다. 다만 **로그인 게이트가 막아야 하는 콘솔 요청**이
+            #   여기 왔으면 빈 겹으로 닫는다 — 게이트가 뚫려도 뷰가 os.environ에서 오너 마켓 키를 읽지 못한다.
+            return _ENV_OVERLAY.set({}) if _console_gate_would_block() else None
+        if seller_is_shared(ident):
             return None
         # 빈 겹 — 요청마다 저장값을 읽지 않는다(페이지 쿼리 예산). 그 셀러 키가 필요한 길은 `seller_market_env`가 저장값을 얹는다.
         return _ENV_OVERLAY.set({})

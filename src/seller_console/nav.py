@@ -15,7 +15,7 @@ def _i(ko: str, en: str, href: str, icon: str, also=(), **flags) -> Dict:
     return {"ko": ko, "en": en, "href": href, "icon": icon, "also": tuple(also), **flags}
 
 
-#: admin = 관리자만 · owner = 오너 풀(공유 사용자)만 · web = 앱 안에서는 숨김 · role = data-role 이름
+#: admin = 관리자만 · owner = 오너 풀(공유 사용자)만 · store = 오너 한 벌짜리 저장소 화면(인증 ON에서 공유 사용자만) · web = 앱 안에서는 숨김 · role = data-role 이름
 GROUPS = (
     {"key": "home", "ko": "홈(대시보드)", "en": "Home (Dashboard)", "icon": "bi-house", "items": (
         _i("홈(대시보드)", "Home (Dashboard)", "/seller/dashboard", "bi-house"),)},
@@ -26,14 +26,14 @@ GROUPS = (
     {"key": "collect", "ko": "상품 수집", "en": "Collect", "icon": "bi-cloud-download", "items": (
         _i("상품 수집", "Collect products", "/seller/manual-collect", "bi-cloud-download", ("/seller/collect", "/seller/collect/quick")),
         _i("AI 소싱·등록", "AI sourcing & listing", "/seller/sourcing", "bi-stars", ("/seller/listing/ai-create", "/seller/guide/sources")),
-        _i("관심 상품", "Watchlist", "/seller/sourcing/watches", "bi-bookmark-heart"),
-        _i("수집 대기", "Waiting to collect", "/seller/sourcing/candidates", "bi-hourglass-split"),
+        _i("관심 상품", "Watchlist", "/seller/sourcing/watches", "bi-bookmark-heart", store=True),
+        _i("수집 대기", "Waiting to collect", "/seller/sourcing/candidates", "bi-hourglass-split", store=True),
         _i("소싱처 가격·품절 변동", "Source price & stock changes", "/seller/sourcing/monitor", "bi-broadcast"),
         _i("검색어 흐름", "Keyword trends", "/seller/keywords", "bi-graph-up", ("/seller/discovery",)),
-        _i("소싱처 등록", "Add source", "/seller/sourcing#registryDomainInput", "bi-plus-circle", advanced=True),
+        _i("소싱처 등록", "Add source", "/seller/sourcing#registryDomainInput", "bi-plus-circle", advanced=True, store=True),
         _i("등록 전 검수", "Pre-listing review", "/seller/sourcing/register-pipe", "bi-clipboard-check", shared=True),
         _i("AI 상품 설명 작성", "AI listing editor", "/seller/listing/ai-create", "bi-stars"),
-        _i("소싱처 발굴", "Discover sources", "/seller/discovery", "bi-compass"),)},
+        _i("소싱처 발굴", "Discover sources", "/seller/discovery", "bi-compass", store=True),)},
     {"key": "products", "ko": "상품 관리", "en": "Products", "icon": "bi-box-seam", "items": (
         _i("수집한 상품", "Collected products", "/seller/collect/history", "bi-grid", ("/seller/collect-history", "/seller/collect/preview", "/seller/m/item")),
         _i("마켓에 올린 상품", "Listed products", "/seller/catalog", "bi-shop-window"),
@@ -51,12 +51,12 @@ GROUPS = (
         _i("자동 답변", "Auto replies", "/seller/cs/autoreply", "bi-envelope", owner=True),)},
     {"key": "money", "ko": "가격·정산", "en": "Pricing & settlement", "icon": "bi-cash-coin", "items": (
         _i("마진 계산기", "Margin calculator", "/seller/margin", "bi-calculator", ("/seller/pricing",)),
-        _i("가격 규칙", "Price rules", "/seller/pricing/rules", "bi-sliders", ("/seller/pricing/history",)),
-        _i("경쟁 가격", "Competitor prices", "/seller/pricing/competitors", "bi-people"),
-        _i("환율 영향", "FX impact", "/seller/pricing/fx-impact", "bi-currency-exchange"),
+        _i("가격 규칙", "Price rules", "/seller/pricing/rules", "bi-sliders", ("/seller/pricing/history",), store=True),
+        _i("경쟁 가격", "Competitor prices", "/seller/pricing/competitors", "bi-people", store=True),
+        _i("환율 영향", "FX impact", "/seller/pricing/fx-impact", "bi-currency-exchange", store=True),
         _i("장부·정산", "Ledger & settlement", "/seller/settlement", "bi-cash-coin"),
         _i("판매 분석", "Analytics", "/seller/analytics", "bi-bar-chart"),
-        _i("할인가 미리보기", "Discount preview", "/seller/marketing/campaigns", "bi-tag"),)},
+        _i("할인가 미리보기", "Discount preview", "/seller/marketing/campaigns", "bi-tag", store=True),)},
     {"key": "settings", "ko": "내 정보·설정", "en": "Account & settings", "icon": "bi-gear", "items": (
         _i("마켓 현황", "Market status", "/seller/markets", "bi-shop", ("/seller/market-status",)),
         _i("마켓 연결", "Connect markets", "/seller/markets/connect", "bi-plug", ("/seller/markets/guide",)),
@@ -97,7 +97,8 @@ def _match_len(item: Dict, path: str, query: Dict) -> int:
     return best
 
 
-def tree(path: str = "", query_string: str = "", *, is_admin: bool = False, owner_ok: bool = False, shared: bool = False,
+def tree(path: str = "", query_string: str = "", *, is_admin: bool = False, owner_ok: bool = False, store_ok: bool = True,
+         shared: bool = False,
          advanced: bool = True, is_app: bool = False, lang: str = "ko") -> List[Dict]:
     """이 사람에게 보일 메뉴 — `[{key, label, icon, open, items: [{label, href, icon, role, active}]}]`. 빈 묶음은 뺀다."""
     path = "/seller/dashboard" if path.rstrip("/") in ("/seller", "/seller/dashboard") else (path.rstrip("/") or "/")
@@ -109,6 +110,7 @@ def tree(path: str = "", query_string: str = "", *, is_admin: bool = False, owne
         for it in g["items"]:
             if ((it.get("advanced") and not advanced) or (it.get("shared") and not shared)
                     or (it.get("admin") and not is_admin) or (it.get("owner") and not owner_ok)
+                    or (it.get("store") and not store_ok)
                     or (it.get("web") and is_app) or (not advanced and is_advanced_path(urlsplit(it["href"]).path))):
                 continue
             row = {"label": it["en"] if en else it["ko"], "href": it["href"], "icon": it["icon"], "role": it.get("role", ""), "active": False}

@@ -7,6 +7,14 @@ from urllib.parse import urlencode
 import requests
 
 
+def _flag(value):
+    """프로바이더의 확인 표시 → True / False / None(표시 없음). 문자열 "false"도 False."""
+    if isinstance(value, bool):
+        return value
+    text = str(value or "").strip().lower()
+    return True if text == "true" else (False if text == "false" else None)
+
+
 class GoogleProvider:
     """Google 로그인 OAuth 2.0 프로바이더."""
 
@@ -85,6 +93,7 @@ class GoogleProvider:
             return {
                 "provider_user_id": raw.get("sub", ""),
                 "email": raw.get("email", ""),
+                "email_verified": _flag(raw.get("email_verified")),     # 구글이 미확인이라고 한 주소는 확인된 주소가 아니다
                 "name": raw.get("name", ""),
                 "avatar_url": raw.get("picture", ""),
                 "provider": "google",

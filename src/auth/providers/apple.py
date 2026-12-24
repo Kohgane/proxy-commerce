@@ -117,6 +117,7 @@ class AppleProvider:
             return {
                 "provider_user_id": claims.get("sub", ""),
                 "email": claims.get("email", ""),
+                "email_verified": (False if str(claims.get("email_verified")).strip().lower() == "false" else None),
                 "name": "",
                 "avatar_url": "",
                 "provider": "apple",

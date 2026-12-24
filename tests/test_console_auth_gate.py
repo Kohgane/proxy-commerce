@@ -11,6 +11,7 @@
 5. 게이트가 뚫려도(겹): 신원 없는 등록은 디스패처·오너 자격에 닿지 않는다.
 """
 import os
+from datetime import datetime, timezone
 import socket
 from urllib.parse import parse_qs, urlsplit
 
@@ -28,6 +29,10 @@ def no_net(monkeypatch):
         raise OSError("network blocked in test")
     monkeypatch.setattr(socket.socket, "connect", _blocked)
     monkeypatch.setattr(socket, "create_connection", _blocked)
+
+    def _no_dns(host, *_a, **_k):                                # 이름 풀이도 밖으로 나가는 요청이다
+        raise socket.gaierror(f"dns blocked in test: {host}")
+    monkeypatch.setattr(socket, "getaddrinfo", _no_dns)
 
 
 @pytest.fixture
@@ -120,7 +125,10 @@ def test_every_seller_route_is_denied_by_default_for_anonymous(app, auth_on, mon
             c = app.test_client()
             if method in ("GET", "HEAD"):
                 page = c.open(path, method=method)
-                if not _is_login_redirect(page):
+                if rule.endpoint in auth_on.CONSOLE_JSON_GET_ENDPOINTS:      # 화면이 fetch로 읽는 JSON — 헤더와 상관없이 401
+                    if page.status_code != 401 or not page.is_json:
+                        wrong.append((method, rule.rule, "json", page.status_code))
+                elif not _is_login_redirect(page):
                     wrong.append((method, rule.rule, "page", page.status_code))
                 elif parse_qs(urlsplit(page.headers["Location"]).query).get("next") != [path]:
                     wrong.append((method, rule.rule, "next", page.headers["Location"]))
@@ -161,9 +169,58 @@ def test_refusal_shapes(app, auth_on):
         assert r.status_code == 401 and r.is_json, hdr
         assert r.get_json() == {"ok": False, "error": "로그인이 필요합니다.", "login": "/auth/login"}
     # 쓰기 → 401 JSON. 브라우저 **양식 제출**(화면 이동)만 로그인 화면으로
-    r = c.post("/seller/settings", data={"x": "1"})
+    r = c.post("/seller/collect/upload", data={"x": "1"})
+    assert r.status_code == 401 and r.get_json()["ok"] is False
+    r = c.post("/seller/settings", data={"x": "1"}, headers={"Sec-Fetch-Dest": "empty", "Sec-Fetch-Mode": "cors"})
     assert r.status_code == 401 and r.get_json()["ok"] is False
     assert _is_login_redirect(c.post("/seller/settings", data={"x": "1"}, headers={"Sec-Fetch-Mode": "navigate"}))
+
+
+def test_answer_tables_name_real_routes(app, V):
+    endpoints = {r.endpoint: r for r in _seller_rules(app)}
+    assert len(V.CONSOLE_JSON_GET_ENDPOINTS) >= 30 and len(V.CONSOLE_FORM_POST_ENDPOINTS) >= 15
+    for ep in V.CONSOLE_JSON_GET_ENDPOINTS:
+        assert ep in endpoints and "GET" in endpoints[ep].methods, ep
+    for ep in V.CONSOLE_FORM_POST_ENDPOINTS:
+        assert ep in endpoints and endpoints[ep].methods - {"GET", "HEAD", "OPTIONS"}, ep
+    assert not (V.CONSOLE_JSON_GET_ENDPOINTS | V.CONSOLE_FORM_POST_ENDPOINTS) & _allowed(V)
+
+
+def test_browsers_without_fetch_metadata_get_the_answers_they_got_before(app, auth_on):
+    """`Sec-Fetch-*`를 안 보내는 브라우저(iOS 16.4 이전 사파리·앱 웹뷰) — 폴링 fetch는 401 JSON, 양식 제출은 로그인 화면.
+
+    게이트가 헤더만 보고 가르면 이 브라우저의 폴링이 로그인 화면 HTML(200)을 받아 JSON 해석이 조용히 죽는다."""
+    c = app.test_client()
+    old_fetch = {"Accept": "*/*"}
+    for path in ("/seller/collect/upload/job/" + "a" * 32, "/seller/collect/history/since?after=x",
+                 "/seller/collect/translate/status", "/seller/markets/status", "/seller/catalog/count"):
+        for hdr in (old_fetch, {}):
+            r = c.get(path, headers=hdr)
+            assert r.status_code == 401 and r.is_json and r.get_json()["login"] == "/auth/login", (path, hdr, r.status_code)
+    # 화면은 여전히 로그인 화면으로
+    assert _is_login_redirect(c.get("/seller/orders", headers={"Accept": "text/html,application/xhtml+xml,*/*;q=0.8"}))
+    old_form = {"Accept": "text/html,application/xhtml+xml,*/*;q=0.8", "Content-Type": "application/x-www-form-urlencoded"}
+    for path in ("/seller/settings", "/seller/settings/shipping", "/seller/settings/ship-route", "/seller/sourcing/watches"):
+        r = c.post(path, data="x=1", headers=old_form)
+        assert _is_login_redirect(r), (path, r.status_code)
+    # 양식 입구가 아닌 쓰기는 이 브라우저에서도 401 JSON(화면의 fetch)
+    r = c.post("/seller/collect/preview", data="x=1", headers=old_form)
+    assert r.status_code == 401 and r.is_json
+
+
+def test_form_post_comes_back_to_the_form_page_after_login(app, auth_on):
+    """양식 제출을 로그인으로 돌려보낼 때 돌아올 곳은 **그 양식이 있던 화면**이다 — POST 전용 주소로 돌아가면 405 막다른 길."""
+    c = app.test_client()
+    nav = {"Sec-Fetch-Mode": "navigate", "Sec-Fetch-Dest": "document"}
+    r = c.post("/seller/bookmarklet/file", data={"x": "1"}, headers={**nav, "Referer": "http://localhost/seller/bookmarklet?from=guide"})
+    assert _is_login_redirect(r)
+    nxt = parse_qs(urlsplit(r.headers["Location"]).query)["next"][0]
+    assert nxt == "/seller/bookmarklet?from=guide"
+    assert c.get(nxt).status_code == 200                                  # 돌아온 곳은 열리는 화면이다
+    # 남의 사이트·콘솔 밖 주소는 돌아올 곳이 되지 않는다
+    for ref in ("https://evil.example/seller/bookmarklet", "http://localhost/auth/logout", "", "//evil.example/seller/x"):
+        r = c.post("/seller/bookmarklet/file", data={"x": "1"}, headers={**nav, "Referer": ref})
+        assert parse_qs(urlsplit(r.headers["Location"]).query)["next"] == ["/seller/"], ref
 
 
 def test_options_preflight_is_untouched(app, auth_on, monkeypatch):
@@ -225,12 +282,12 @@ def test_self_auth_endpoints_still_refuse_anonymous(app, auth_on):
 # ── 4. 로그인한 셀러는 그대로 ─────────────────────────────────────────────────
 
 #: origin/main(d800dd8e)에서 잰 값 — 로그인한 남(공유 아님) 셀러, 네트워크 0, 빈 JSON 본문.
-#: 두 줄만 그 뒤에 바뀌었다 — 오너 시트 저장(`collect/save`)과 오너 소싱처 장부 추가(`my-sources/add`)는
-#: 오너 한 사람의 저장소라 남 셀러에게 400이 아니라 403이다(tests/test_console_owner_scope.py).
+#: 세 줄만 그 뒤에 바뀌었다 — 오너 시트 저장(`collect/save`) · 오너 소싱처 장부 추가(`my-sources/add`) · 서버 AI 지출 장부(`ai-budget`)는
+#: 오너 한 사람의 저장소라 남 셀러에게 400·200이 아니라 403이다(tests/test_console_owner_scope.py).
 _LOGGED_IN_BASELINE = [
     ("GET", "/seller/about", 200), ("GET", "/seller/start", 200), ("GET", "/seller/health", 200),
     ("GET", "/seller/changelog", 200), ("GET", "/seller/bookmarklet", 200), ("GET", "/seller/bookmarklet/testpage", 200),
-    ("GET", "/seller/ai-budget", 200), ("GET", "/seller/me/tokens", 200), ("GET", "/seller/guide/business", 200),
+    ("GET", "/seller/ai-budget", 403), ("GET", "/seller/me/tokens", 200), ("GET", "/seller/guide/business", 200),
     ("GET", "/seller/catalog/count", 200), ("GET", "/seller/collect/history/count", 200),
     ("GET", "/seller/collect/share/inbox.json", 200), ("GET", "/seller/listing/ai-create", 200),
     ("GET", "/seller/ads/campaigns", 302), ("GET", "/seller/margin", 302), ("GET", "/seller/billing/fail", 302),
@@ -483,6 +540,69 @@ def test_owner_credentials_closed_for_identityless_console_request(app, auth_on,
     with app.test_request_context("/cron/tick", method="POST"):
         assert mc.fallback_reason() == "no_identity" and mc.env_fallback_allowed() is True
     assert mc.fallback_reason() == "no_request" and mc.env_fallback_allowed() is True
+
+
+def test_identityless_console_request_cannot_read_owner_keys_from_the_environment(app, auth_on, monkeypatch):
+    """겹 — 게이트가 뚫려 뷰가 돌아도, 신원 없는 콘솔 요청은 격리 안이라 `os.getenv`로 오너 마켓 키를 읽지 못한다."""
+    from src.seller_console import market_credentials as mc
+    monkeypatch.setenv("COUPANG_ACCESS_KEY", "FAKE_OWNER_KEY")
+    seen = {}
+
+    def _view(**_kw):
+        seen["key"] = os.getenv("COUPANG_ACCESS_KEY")
+        seen["isolated"] = mc.isolation_active()
+        seen["fallback"] = mc.env_fallback_allowed()
+        return "", 204
+
+    for name, funcs in app.before_request_funcs.items():         # 등록된 게이트를 빼서 「뚫린」 상태를 만든다
+        kept = [fn for fn in funcs if getattr(fn, "__name__", "") not in ("console_login_gate", "_console_login_gate")]
+        monkeypatch.setitem(app.before_request_funcs, name, kept)
+    for ep, path, method in (("seller_console.pricing_calc", "/seller/pricing/calc", "POST"),
+                             ("seller_console.index", "/seller", "GET"),
+                             ("ai_listing.ai_listing_create", "/seller/listing/ai-create", "GET")):
+        seen.clear()
+        monkeypatch.setitem(app.view_functions, ep, _view)
+        assert app.test_client().open(path, method=method, follow_redirects=True).status_code == 204, path
+        assert seen == {"key": None, "isolated": True, "fallback": False}, (path, seen)
+    # 로그인 없이 여는 입구 · 서버 내부 요청은 예전 그대로(격리 없음)
+    with app.test_request_context("/seller/health"):
+        assert mc.request_isolation_begin() is None
+    with app.test_request_context("/cron/tick", method="POST"):
+        assert mc.request_isolation_begin() is None
+
+
+def test_path_without_trailing_slash_is_the_console_too(app, auth_on):
+    from src.seller_console import market_credentials as mc
+    with app.test_request_context("/seller", method="POST"):
+        assert mc.fallback_reason() == "console_anonymous" and mc.env_fallback_allowed() is False
+
+
+def test_owner_stores_are_closed_when_the_gate_is_bypassed(app, auth_on, monkeypatch):
+    """겹 — 신원 없는 요청이 오너 저장소 입구에 닿으면(게이트가 뚫린 상태) 뷰 전에 403."""
+    monkeypatch.setitem(auth_on.CONSOLE_PUBLIC_ENDPOINTS, "seller_console.pricing_rules", "테스트 — 게이트를 일부러 연다")
+    monkeypatch.setitem(auth_on.CONSOLE_PUBLIC_ENDPOINTS, "seller_console.ai_budget", "테스트 — 게이트를 일부러 연다")
+    reached = []
+    for ep in ("seller_console.pricing_rules", "seller_console.ai_budget"):
+        monkeypatch.setitem(app.view_functions, ep, lambda _ep=ep, **_kw: (reached.append(_ep), ("", 204))[1])
+    c = app.test_client()
+    assert c.get("/seller/pricing/rules").status_code == 403
+    assert c.get("/seller/ai-budget").status_code == 403
+    assert reached == []
+
+
+def test_share_in_limit_does_not_trust_the_forwarded_header_alone(app, auth_on, monkeypatch):
+    """단축어 입구의 분당 상한 — `X-Forwarded-For`를 바꿔 가며 보내도 접속 IP 상한에서 멈춘다."""
+    from src.seller_console import share_tickets as T
+    monkeypatch.setattr(T, "PEER_PER_MIN", 12)
+    monkeypatch.setattr(T, "_now", lambda: datetime(2026, 12, 24, 3, 4, 5, tzinfo=timezone.utc))
+    from src.db import option_translate_queue_pg as q
+    monkeypatch.setattr(q, "_MEM_DAY", {})
+    kinds = []
+    for i in range(20):
+        r = app.test_client().post("/seller/collect/share-in", data={"text": "https://item.taobao.com/item.htm?id=%d" % i},
+                                   headers={"X-Forwarded-For": "10.9.%d.1, 203.0.113.9" % i})   # 앞 값 = 보낸 쪽이 적은 것, 끝 값 = 프록시가 붙인 접속 IP
+        kinds.append("t" if "&t=" in r.get_data(as_text=True) else "rate" if "err=rate" in r.get_data(as_text=True) else "?")
+    assert kinds == ["t"] * 12 + ["rate"] * 8
 
 
 def test_bearer_identity_decides_owner_fallback(app, auth_on):

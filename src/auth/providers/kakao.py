@@ -86,6 +86,10 @@ class KakaoProvider:
             return {
                 "provider_user_id": str(raw.get("id", "")),
                 "email": account.get("email", ""),
+                # 카카오가 「유효하지 않음 · 인증 안 됨」이라고 한 주소는 확인된 주소가 아니다(표시가 없으면 None = 모름)
+                "email_verified": (False if (account.get("is_email_valid") is False
+                                             or account.get("is_email_verified") is False) else
+                                   (True if account.get("is_email_verified") is True else None)),
                 "name": profile.get("nickname", ""),
                 "avatar_url": profile.get("profile_image_url", ""),
                 "provider": "kakao",

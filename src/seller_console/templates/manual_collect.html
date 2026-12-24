@@ -147,7 +147,7 @@
     </div>
     <div class="op-card-foot">
       <button type="button" class="btn btn-primary" id="uploadBtn" onclick="uploadProduct()">고른 마켓에 등록</button>
-      <button type="button" class="btn btn-ghost" id="saveBtn" onclick="saveToSheets()">내 상품에 저장</button>
+      {% if owner_store_ok %}<button type="button" class="btn btn-ghost" id="saveBtn" onclick="saveToSheets()">내 상품에 저장</button>{% endif %}
     </div>
   </section>
 </div>
@@ -212,7 +212,7 @@
       <a href="{{ mk(s.url) }}" target="_blank" rel="noopener noreferrer"
          class="mc-chip oneclick-market my-source-chip">{{ favicon(s.domain) }}{{ s.name }}<span class="visually-hidden"> (내 소싱처, 새 창)</span></a>
       {% endfor %}
-      <a href="/seller/sourcing#registryDomainInput" class="mc-chip mc-chip-add oneclick-market"><span aria-hidden="true">＋</span> 소싱처 추가</a>
+      {% if owner_store_ok %}<a href="/seller/sourcing#registryDomainInput" class="mc-chip mc-chip-add oneclick-market"><span aria-hidden="true">＋</span> 소싱처 추가</a>{% endif %}
     </div>
     <div class="mc-note mt-3">
       {# 다리 시그니처 — 게이트 아치 + 데크 2줄 + 키스톤. 정본 지오메트리는 확장 팝업과 같다.

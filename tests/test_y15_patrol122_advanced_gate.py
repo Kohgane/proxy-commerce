@@ -41,10 +41,15 @@ def _client(role="seller", uid="u-free"):
     return c
 
 
-def _assert_advanced_links(html, visible):
+#: 가격 규칙은 고급 메뉴이면서 **오너 한 벌짜리 장부**다(셀러 칸 없음) — 공유 사용자(오너 · 가족)에게만 줄이 보인다.
+OWNER_STORE = ("/seller/pricing/rules",)
+
+
+def _assert_advanced_links(html, visible, shared=False):
     # 추가 도구 그룹은 폐기됐다. 각 그룹에 남은 고급 메뉴의 실제 노출을 검사한다.
     for path in ADV_SAMPLE:
-        assert (f'href="{path}"' in html) == visible, path
+        want = visible and (shared or path not in OWNER_STORE)
+        assert (f'href="{path}"' in html) == want, path
     assert 'data-nav-group="extra"' not in html
 
 
@@ -106,8 +111,31 @@ def test_toggle_requires_login(auth_on):
     assert r.status_code in (401, 302)
 
 
-# 가격 규칙은 오너 한 사람의 장부라 남 셀러에게는 403이다(tests/test_console_owner_scope.py) — 여기서는 뺀다.
-@pytest.mark.parametrize("path", [p for p in ADV_SAMPLE if p != "/seller/pricing/rules"])
+@pytest.mark.parametrize("plan", ["free", "plus"])
+def test_owner_store_screen_is_neither_offered_nor_opened_for_a_seller(auth_on, plan):
+    """가격 규칙은 오너 한 사람의 장부다 — 유료 셀러에게도 메뉴 줄이 없고(죽은 링크 금지) 주소로 들어오면 403 안내다."""
+    G._TEST_PLAN = plan
+    c = _client(uid="u-store-" + plan)
+    for path in OWNER_STORE:
+        assert f'href="{path}"' not in c.get("/seller/dashboard").get_data(as_text=True)
+        r = c.get(path, headers={"Accept": "text/html"})
+        assert r.status_code == 403 and 'data-role="forbidden"' in r.get_data(as_text=True)
+
+
+def test_owner_sees_and_opens_the_owner_store_screen(auth_on):
+    from src.auth.identity import OWNER_USER_ID
+    G._TEST_PLAN = "plus"
+    c = app.test_client()
+    with c.session_transaction() as s:
+        s["user_id"] = OWNER_USER_ID
+        s["user_role"] = "admin"
+    html = c.get("/seller/dashboard").get_data(as_text=True)
+    for path in OWNER_STORE:
+        assert f'href="{path}"' in html
+        assert c.get(path).status_code == 200
+
+
+@pytest.mark.parametrize("path", [p for p in ADV_SAMPLE if p not in OWNER_STORE])
 def test_hidden_route_still_200_with_banner(auth_on, path):
     r = _client().get(path)
     assert r.status_code == 200, (path, r.status_code)                # 막지 않는다
@@ -143,7 +171,7 @@ def test_dev_mode_auth_off_shows_everything(monkeypatch):
     """SELLER_CONSOLE_AUTH=0(개발·테스트)은 예전 그대로 전부 보인다 — 수백 개 내비 테스트의 전제."""
     monkeypatch.setattr(V, "_AUTH_ENABLED", False)
     html = app.test_client().get("/seller/dashboard").get_data(as_text=True)
-    _assert_advanced_links(html, True)
+    _assert_advanced_links(html, True, shared=True)
 
 
 def test_no_dev_markup_in_hidden_banner():

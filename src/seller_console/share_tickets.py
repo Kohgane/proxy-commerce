@@ -22,6 +22,7 @@ from urllib.parse import unquote
 
 TTL_MIN = 10
 RATE_PER_MIN = 10
+PEER_PER_MIN = 60          # 접속 IP(프록시가 확인한 주소) 한 곳의 분당 상한 — `X-Forwarded-For`를 바꿔 가며 보내도 여기서 멈춘다
 _PREFIX = "share_ticket:"
 _RL_PREFIX = "share_in_rl:"
 _TICKET_RE = re.compile(r"^[A-Za-z0-9_-]{12,40}$")
@@ -70,11 +71,11 @@ class RateLimited(Exception):
     pass
 
 
-def _rate_take(ip: str) -> bool:
+def _rate_take(ip: str, *, cap: int = RATE_PER_MIN, kind: str = "") -> bool:
     """이 IP의 이번 분 몫을 1 올린다(원자적) — 상한이면 False."""
     from src.db import option_translate_queue_pg as q
-    key = f"{_RL_PREFIX}{ip or '-'}:{_now().strftime('%Y%m%d%H%M')}"
-    granted, _n = q.take_n(key, RATE_PER_MIN, 1)
+    key = f"{_RL_PREFIX}{kind}{ip or '-'}:{_now().strftime('%Y%m%d%H%M')}"
+    granted, _n = q.take_n(key, cap, 1)
     return bool(granted)
 
 
@@ -95,11 +96,16 @@ def prune() -> None:
                 st._MEM_STATE.pop(k, None)
 
 
-def create(text: str, *, ip: str = "") -> str:
-    """원문 → 티켓(ASCII 16자). 빈 글이면 ValueError, 레이트 상한이면 RateLimited."""
+def create(text: str, *, ip: str = "", peer: str = "") -> str:
+    """원문 → 티켓(ASCII 16자). 빈 글이면 ValueError, 레이트 상한이면 RateLimited.
+
+    `ip`는 요청이 적어 보낸 주소(`X-Forwarded-For` 첫 값 — 보내는 쪽이 바꿀 수 있다), `peer`는 서버가 본 접속 주소다.
+    `peer`를 주면 그 주소의 상한(`PEER_PER_MIN`)도 함께 센다."""
     t = str(text or "").strip()
     if not t:
         raise ValueError("empty")
+    if peer and not _rate_take(peer, cap=PEER_PER_MIN, kind="peer:"):
+        raise RateLimited(peer)
     if not _rate_take(ip):
         raise RateLimited(ip)
     try:

@@ -619,6 +619,12 @@ def signup():
     return _signup_page(next_url=_safe_next_url(request.args.get("next", "")))
 
 
+#: 「이미 가입된 이메일」 — 권한이 걸린 주소의 가입 거절도 **같은 문구**다(밖에서 가를 수 없게). 비밀번호 계정이 없는 사람
+#:   (소셜로만 들어오던 사람 · 권한 주소의 주인)이 갈 길도 함께 적는다.
+_SIGNUP_EXISTS_MSG = ("이미 가입된 이메일입니다 — 아래에서 비밀번호로 로그인해 주세요. "
+                      "구글·카카오·네이버로 쓰던 계정이면 위의 로그인 버튼으로 들어와 주세요.")
+
+
 @auth_bp.post("/signup")
 def signup_post():
     """이메일 + 비밀번호 회원가입 → **바로 로그인**(오너 결정 ㊼, 2026-09-30).
@@ -653,8 +659,7 @@ def signup_post():
     if refused:
         logger.warning("[auth] signup refused: 권한이 걸린 주소로 비밀번호 가입 시도")
     if existing or refused:
-        return _login_page(status=409, error_code="AUTH-SIGNUP-EXISTS", email=email, next_url=next_url,
-                           error="이미 가입된 이메일입니다 — 아래에서 비밀번호로 로그인해 주세요.")
+        return _login_page(status=409, error_code="AUTH-SIGNUP-EXISTS", email=email, next_url=next_url, error=_SIGNUP_EXISTS_MSG)
     social = _social_provider_for(email)
     if social:
         return _login_page(status=409, error_code="AUTH-SIGNUP-SOCIAL", email=email, next_url=next_url,
@@ -687,8 +692,7 @@ def signup_post():
         acct = accounts.create(user_id=user.user_id, email=email, password_hash=_hash_password(password),
                                name=name, role=role, verify_token=verify_token)
     except accounts.AccountExists:
-        return _login_page(status=409, error_code="AUTH-SIGNUP-EXISTS", email=email, next_url=next_url,
-                           error="이미 가입된 이메일입니다 — 아래에서 비밀번호로 로그인해 주세요.")
+        return _login_page(status=409, error_code="AUTH-SIGNUP-EXISTS", email=email, next_url=next_url, error=_SIGNUP_EXISTS_MSG)
     except Exception as exc:
         logger.warning("[auth] signup 저장 실패: %s", exc)
         return _signup_page(status=503, error_code="AUTH-SIGNUP-SAVE",
@@ -819,6 +823,8 @@ def login_post():
     if role == "admin" or _is_admin_email(email):                # 이메일로 주는 관리자 — 확인된 주소일 때만(`email_proof`)
         from .email_proof import email_proven
         role = "admin" if email_proven(email) else "seller"
+        if role != "admin":                                      # 오너가 로그에서 알 수 있게 — 풀 길은 「비밀번호 찾기」(메일함 확인)
+            logger.warning("[auth] login: 관리자 목록 주소지만 이메일 확인 전 — 일반 셀러로 로그인(비밀번호 재설정으로 확인하면 열린다)")
     remember = str(request.form.get("remember", "")).lower() in ("1", "on", "true", "yes")
     # 감독 12-09 아침 5c: 아이폰 앱 안에서는 「자동 로그인」을 켠 것으로 본다(소셜 로그인의 앱 길 `/auth/app/exchange`와 같게).
     #   체크 상자 기본값이 꺼짐(공용 PC 보호)이라 앱에서 이메일로 로그인하면 세션 쿠키가 「브라우저 세션」짜리였고,
@@ -952,6 +958,12 @@ def oauth_callback(provider: str):
 
         provider_user_id = user_info.get("provider_user_id", "")
         email = user_info.get("email", "")
+        # 프로바이더가 「확인 안 된 주소」라고 표시했으면 그 주소는 **없는 것**으로 본다 — 계정 찾기(이메일 연결) · 정체성 표 ·
+        #   권한(role · 가족 공유) · 세션 어디에도 싣지 않는다. 확인 표시가 없거나 참이면 예전 그대로.
+        email_unverified = bool(email) and user_info.get("email_verified") is False
+        if email_unverified:
+            logger.warning("oauth_callback provider=%s — 프로바이더가 미확인이라고 한 이메일은 쓰지 않는다", provider)
+            email = ""
         name = user_info.get("name", "") or (email.split("@")[0] if email else provider_user_id)
         avatar_url = user_info.get("avatar_url", "")
 
@@ -1034,7 +1046,9 @@ def oauth_callback(provider: str):
                     pass
 
         role = _resolve_user_role(email, provider=provider, provider_user_id=provider_user_id)
-        if not email:
+        if email_unverified:
+            flash("확인되지 않은 이메일이라 일반 셀러 권한으로 로그인됩니다.", "warning")
+        elif not email:
             flash("이메일 동의가 없어 일반 셀러 권한으로 로그인됩니다.", "warning")
         if user.role != role:
             user.role = role
