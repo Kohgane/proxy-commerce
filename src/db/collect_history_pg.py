@@ -431,7 +431,8 @@ def registered_rows(*, seller_ids=None) -> list:
     def _arr(k):
         return f"(CASE WHEN jsonb_typeof(extra_json->'{k}')='array' THEN extra_json->'{k}' ELSE '[]'::jsonb END)"
     sql = ("SELECT id::text, title, image_url, jsonb_build_object("
-           "'title_ko', extra_json->'title_ko', 'upload_fails', extra_json->'upload_fails', "
+           "'title_ko', extra_json->'title_ko', 'upload_fails', extra_json->'upload_fails', 'prepared', extra_json->'prepared', "
+           "'hand_listed', extra_json->'hand_listed', "
            f"'images_stored', jsonb_build_array({_arr('images_stored')}->0), 'images', jsonb_build_array({_arr('images')}->0), "
            "'uploaded', (SELECT COALESCE(jsonb_agg(jsonb_build_object("
            "'market', u->'market', 'market_label', u->'market_label', 'product_id', u->'product_id', "
@@ -440,7 +441,8 @@ def registered_rows(*, seller_ids=None) -> list:
            "'review', CASE WHEN jsonb_typeof(u->'review')='object' THEN (u->'review') - 'live'::text ELSE '{}'::jsonb END)), '[]'::jsonb) "
            f"FROM jsonb_array_elements({_arr('uploaded')}) u WHERE jsonb_typeof(u)='object')) "
            f"FROM collect_history WHERE deleted_at IS NULL AND NOT (extra_json ? 'discarded') AND {sc} "
-           f"AND (jsonb_array_length({_arr('uploaded')}) > 0 OR jsonb_array_length({_arr('upload_fails')}) > 0)")
+           f"AND (jsonb_array_length({_arr('uploaded')}) > 0 OR jsonb_array_length({_arr('upload_fails')}) > 0 "
+           f"OR jsonb_array_length({_arr('prepared')}) > 0 OR jsonb_array_length({_arr('hand_listed')}) > 0)")
     with pg.query() as cur:
         cur.execute(sql, params)
         rows = cur.fetchall()

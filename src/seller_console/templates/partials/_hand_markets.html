@@ -1,0 +1,21 @@
+{# 자동 등록이 안 되는 마켓(등록부 `review` · `manual`) — 「연결됨」 배지도 키 칸도 없다. 등록부에 그런 마켓이 있을 때만 그린다. #}
+<section class="op-card hm-card" data-role="hand-markets" aria-labelledby="hmTitle">
+  <div class="op-card-head">
+    <h2 class="pc-h3 mb-0" id="hmTitle">{{ tx('자동 등록이 아직 안 되는 마켓') }}</h2>
+    <span class="mk-tile-sub">{{ tx('연결된 마켓 수와 판매중 건수에 넣지 않아요.') }}</span>
+  </div>
+  <div class="op-card-body">
+    <ul class="hm-list">
+      {% for h in hand_markets %}
+      <li class="hm-row" data-hand-market="{{ h.market }}">
+        <div class="hm-row-main">
+          <div class="hm-row-title"><strong{{ ko_lang(trl(h.label)) }}>{{ trl(h.label) }}</strong>
+            <span class="pc-badge pc-badge-off" data-role="hand-state">{{ tx('자동 등록 불가') }}</span></div>
+          <p class="mk-tile-sub mb-0">{{ h.state_line }}{% if h.why %} <span{{ ko_lang(trl(h.why)) }}>{{ trl(h.why) }}</span>{% endif %}</p>
+        </div>
+        <a class="btn btn-ghost" href="{{ h.url }}">{{ tx('직접 올리는 방법 보기') }}</a>
+      </li>
+      {% endfor %}
+    </ul>
+  </div>
+</section>

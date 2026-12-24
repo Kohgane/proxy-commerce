@@ -78,6 +78,11 @@ STRINGS: dict[str, dict[str, str]] = {
         "ko": "지마켓·옥션과 카카오 톡스토어는 마켓의 API 승인이 나야 자동 등록을 할 수 있어 아직 지원하지 않습니다.",
         "en": "Gmarket, Auction and Kakao TalkStore need the market's API approval before automatic listing is possible, so they are not supported yet.",
     },
+    # 지마켓·옥션 — 승인 전에도 콘솔에서 등록 시트를 열 수 있다(자동 등록이 아니다. 수수료율은 셀러가 확인한다)
+    "pub.market.hand_sheet_note": {
+        "ko": "지마켓·옥션은 승인 전에도 등록 시트로 입력값을 점검한 뒤 ESM PLUS에서 직접 등록할 수 있습니다. 자동 등록이 아니며, 판매수수료율은 직접 확인해야 합니다.",
+        "en": "For Gmarket and Auction, a checked listing sheet is available before approval, and you enter the values yourself in ESM PLUS. This is not automatic listing, and you need to check the selling fee rate yourself.",
+    },
     "pub.step.orders_soon": {"ko": "준비 중 · 지금은 판매자센터에서", "en": "Coming · seller center for now"},
     "pub.pricing.beta": {
         "ko": "지금은 무료 베타예요. 유료 플랜(Plus·Pro) 결제는 아직 열지 않았고, 가입하면 Free 한도가 적용됩니다.",

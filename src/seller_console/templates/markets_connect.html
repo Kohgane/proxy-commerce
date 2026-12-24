@@ -189,7 +189,8 @@
       {% endfor %}
     </div>
   </div>
-</section>
+</section>{% if hand_markets %}
+<div class="mb-4">{% include "partials/_hand_markets.html" %}</div>{% endif %}
 
 <!-- 원클릭 설정 드로어(마켓별 폼) -->
 <div class="mc-drawer-overlay" id="mcDrawerOverlay" onclick="mcCloseDrawer()"></div>

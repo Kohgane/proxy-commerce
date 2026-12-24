@@ -3906,8 +3906,8 @@ BULK_UPLOAD_MAX = 100
 
 
 def _bulk_market_line(market: str, state: str, message: str, **more) -> dict:
-    from .upload_dispatcher import MARKET_LABELS
-    return {"market": market, "market_label": MARKET_LABELS.get(market, market), "state": state, "message": message, **more}
+    from .upload_dispatcher import MARKET_LABELS, hand_label
+    return {"market": market, "market_label": MARKET_LABELS.get(market) or hand_label(market), "state": state, "message": message, **more}
 
 
 def _bulk_upload_one(item_id: str, markets: list, margin) -> dict:
@@ -3926,9 +3926,14 @@ def _bulk_upload_one(item_id: str, markets: list, margin) -> dict:
         extra = {}
     row = {"id": item_id, "title": str(extra.get("title_ko") or item.get("title") or "(제목 없음)"), "lines": []}
     rest = []
+    hand_only = 0
+    from .upload_dispatcher import hand_market as _hand_market
     for m in markets:
         dup = _already_registered(item, [m])
-        if _relist_only(item, [m]):
+        if _hand_market(m) is not None:
+            hand_only += 1
+            row["lines"].append(_bulk_market_line(m, "skipped", "자동 등록이 아직 안 되는 마켓이라 보내지 않았어요 — 마켓 연동 화면에서 준비해 주세요"))
+        elif _relist_only(item, [m]):
             row["lines"].append(_bulk_market_line(m, "skipped", "예전에 올린 상품이 있어 새로 올리지 않았어요"))
         elif dup:
             no = str(dup[0].get("shown_no") or "")
@@ -3936,6 +3941,9 @@ def _bulk_upload_one(item_id: str, markets: list, margin) -> dict:
         else:
             rest.append(m)
     if not rest:
+        if hand_only and hand_only == len(row["lines"]):          # 등록된 곳이 없는데 「이미 등록」이라고 하지 않는다
+            return {**row, "ok": False, "state": "skipped",
+                    "error": "자동 등록이 아직 안 되는 마켓만 골랐어요 — 마켓 연동 화면에서 준비해 주세요"}
         return {**row, "ok": False, "state": "skipped", "error": "고른 마켓에는 이미 등록돼 있어요"}
     # 마진: 상품에 따로 저장한 값이 먼저, 없으면 이번에 고른 값(편집창과 같은 순서)
     saved = extra.get("target_margin_pct")
@@ -4149,7 +4157,10 @@ def _collect_upload_run(data: dict):
         # Z5 후속: 이번 등록에서 고른 마켓을 기억 → 다음 카드의 처음 체크(계정 단위)
         try:
             from . import market_pick as _mp
-            _mp.save_last(_mp.scope(_seller_id(), _shared_markets()), markets)
+            from .upload_dispatcher import hand_market as _hand_market
+            _picked = [m for m in markets if _hand_market(m) is None]   # 준비만 하는 마켓은 「지난 등록 마켓」이 아니다
+            if _picked:
+                _mp.save_last(_mp.scope(_seller_id(), _shared_markets()), _picked)
         except Exception as _mpe:
             logger.warning("[마켓 선택] 지난 선택 기억 실패(등록은 진행): %s", _mpe)
         from . import registration_attempt as attempts
@@ -4303,6 +4314,11 @@ def _persist_upload_status(item_id, result_dict) -> None:
         note_failures(item_id, (result_dict or {}).get("results"), _seller_identities())
     except Exception as exc:                                     # noqa: BLE001 — 실패 기록이 성공 저장을 막지 않는다
         logger.warning("[등록 이력] 실패 기록 저장 못 함 item=%s: %s", item_id, exc)
+    try:
+        from .my_listings import note_prepared                   # 자동 등록이 안 되는 마켓 — `uploaded`가 아닌 `prepared` 칸에만
+        note_prepared(item_id, (result_dict or {}).get("results"), _seller_identities())
+    except Exception as exc:                                     # noqa: BLE001
+        logger.warning("[준비] 준비 기록 저장 못 함 item=%s: %s", item_id, exc)
     try:
         item = _get_owned_item(str(item_id))
         if not item:
@@ -11055,6 +11071,7 @@ def markets_overview():
                          total=sum(x["total"] for x in matching), active=sum(x["n"]["sale"] for x in matching)))
     return render_template(
         "markets.html", market_hub_cards=hubs, country_filters=sorted({x["country"] for x in hubs if x["country"]}), page="market_status", stores=stores, items=picked[(page_num - 1) * 50:page_num * 50],
+        hand_markets=_hand_market_cards(),
         tabs=tabs, filters=filters, total=len(picked), error_msg=error_msg, last_checked=ML.last_checked(rows),
         sheet_count=sum(1 for r in rows if r["origin"] == "sheet"), page_num=page_num, pages=pages,
         prev_url=_query_url("/seller/markets", filters, page=page_num - 1) + "#list" if page_num > 1 else "",
@@ -11299,6 +11316,7 @@ def markets_connect():
     chips = [{"market": s["market"], "label": s["label"], "connected": s["connected"]} for s in statuses]
     return render_template(
         "markets_connect.html", page="markets",
+        hand_markets=_hand_market_cards(),
         market_statuses=statuses, market_chips=chips, single_market=None, guide_entry=None,
         guide_map=guide_map(not _owner_store_denied()), coupang_accounts=_coupang_account_cards(seller), naver_as_rows=_naver_as_rows(),
         **_connect_ip_ctx(),
@@ -11492,6 +11510,8 @@ def markets_connect_one(market):
     from .market_guide import get_guide, guide_map
 
     market = _connect_market_key(market)
+    if _hand_entry(market) is not None:                # 자동 등록이 안 되는 마켓 — 키 칸 없는 제 화면
+        return _render_hand_market(market)
     if market not in mc.MARKET_CRED_FIELDS:
         return redirect(url_for("seller_console.markets_connect"))
 
@@ -11506,6 +11526,332 @@ def markets_connect_one(market):
         naver_as_rows=(_naver_as_rows() if market == "smartstore" else []),
         **_connect_ip_ctx(),
     )
+
+
+# ── 자동 등록이 안 되는 마켓(등록부 `review` · `manual`) ────────────────────────────────────────────
+#   「연결됨」이 아니다. 키 칸이 없다(등록부가 비밀 아닌 칸을 적었을 때만 그 칸). 등록 요청은 「준비됨 · 아직 등록 안 됨」으로
+#   끝나고, 셀러가 마켓에 직접 올린 뒤 상품번호를 적으면 「직접 등록」이 된다.
+def _hand_entry(market):
+    from .upload_dispatcher import hand_market
+    return hand_market(str(market or "").strip().lower())
+
+
+def _hand_state_line(entry) -> str:
+    from .i18n import tr
+    from src.markets import registry as _reg
+    return (tr("마켓의 API 이용 승인을 기다리는 중이에요.") if entry.state == _reg.STATE_REVIEW
+            else tr("이 마켓은 자동 등록용 API가 없어요."))
+
+
+def _hand_market_cards() -> list:
+    """마켓 현황 · 마켓 연동에 보일 「자동 등록 불가」 카드. 등록부에 그런 마켓이 없으면 빈 목록(화면에 아무것도 안 그린다)."""
+    from src.markets import registry as _reg
+    out = []
+    for m in _reg.hand_only():
+        if _hand_entry(m.id) is None:
+            continue
+        out.append({"market": m.id, "label": m.label, "state_line": _hand_state_line(m), "why": m.why,
+                    "url": f"/seller/markets/connect/{m.id}"})
+    return out
+
+
+def _hand_fee_known(market: str) -> bool:
+    from src.price import commission_pct
+    try:
+        return commission_pct(market)[0] is not None
+    except Exception:                                            # noqa: BLE001 — 모르면 모른다고 보인다
+        return False
+
+
+def _render_hand_market(market: str, note=None, status: int = 200):
+    from . import collect_history_store as store
+    from . import market_credentials as mc
+    from . import my_listings as ML
+    from .i18n import tr
+    entry = _hand_entry(market)
+    ids = _seller_identities()
+    rows, error_msg, items = {"prepared": [], "listed": []}, "", []
+    try:
+        rows = ML.hand_rows(ids, entry.id)
+        taken = {r["item_id"] for r in rows["prepared"]} | {r["item_id"] for r in rows["listed"]}
+        for it in store.list_items(seller_ids=ids, days=90, limit=50, lean=True, discarded=False):
+            if str(it.get("id")) not in taken:
+                items.append({"id": str(it.get("id")), "title": str(it.get("title") or "").strip() or tr("(제목 없음)")})
+    except Exception as exc:                                     # noqa: BLE001 — 빈 목록으로 숨기지 않는다
+        logger.warning("[직접 올리는 마켓] 목록 읽기 실패 %s: %s", market, type(exc).__name__)
+        error_msg = tr("목록을 읽지 못했어요. 잠시 뒤 새로고침해 주세요.")
+    saved = {}
+    if entry.public_fields:
+        try:
+            saved = mc.hand_fields(_seller_id(), entry.id)
+        except Exception as exc:                                 # noqa: BLE001
+            logger.warning("[직접 올리는 마켓] 저장값 읽기 실패 %s: %s", market, type(exc).__name__)
+    manual_url = entry.manual_url if str(entry.manual_url).startswith("https://") else ""
+    return render_template(
+        "markets_hand.html", page="markets", hm=entry, state_line=_hand_state_line(entry), manual_url=manual_url,
+        fee_known=_hand_fee_known(entry.id), rows=rows, items=items, error_msg=error_msg, note=note,
+        fields=[{"name": n, "label": lbl, "value": saved.get(n, "")} for n, lbl in entry.public_fields],
+        sheet_url=_hand_sheet_url(entry.id),
+        product_no_max=ML.PRODUCT_NO_MAX), status
+
+
+def _hand_sheet_module(market: str):
+    """그 마켓의 등록 시트를 만드는 모듈 — 없으면 None(시트 버튼을 그리지 않는다)."""
+    from src.markets import esm_sheet
+    return esm_sheet if market in esm_sheet.MARKETS else None
+
+
+def _hand_sheet_url(market: str) -> str:
+    return f"/seller/markets/hand/{market}/sheet" if _hand_sheet_module(market) is not None else ""
+
+
+def _hand_sheet_product(item: dict) -> dict:
+    """등록 요청과 **같은 빌더**로 만든 몸통(저장된 값 그대로 · 마켓에도 밖에도 아무것도 보내지 않는다)."""
+    from .product_builder import build_product
+    from .upload_dispatcher import build_dispatch_payload
+    return build_dispatch_payload(build_product(item, seller_id=_seller_id()), item)
+
+
+def _hand_hold_note(code: str, details=None, raw: str = "") -> dict:
+    """준비가 보류된 까닭 → 화면에 보일 한 줄(사전을 지난다). 디스패처의 한국어 문장을 그대로 내보내지 않는다 —
+    코드가 낯설 때만 원문을 `detail`(한국어 섬)으로 붙인다."""
+    from .i18n import tr
+    lines = {
+        "commission_unknown": tr("이 마켓의 판매수수료율을 몰라 준비하지 않았어요. 손해가 날 수 있는 값으로 올리게 두지 않아요."),
+        "fee_unknown": tr("이 마켓의 판매수수료율을 몰라 준비하지 않았어요. 손해가 날 수 있는 값으로 올리게 두지 않아요."),
+        "cost_unknown": tr("매입 원가를 알 수 없어 준비하지 않았어요. 원가의 통화와 실제 매입가를 확인해 주세요."),
+        "loss_price": tr("이 판매가로는 손해라서 준비하지 않았어요. 매입가 · 배송비와 가격 정책을 확인해 주세요."),
+        "below_min": tr("가격 정책의 최소 마진에 못 미쳐 준비하지 않았어요. 매입가 · 배송비와 가격 정책을 확인해 주세요."),
+        "policy_unknown": tr("가격 정책을 읽지 못해 준비하지 않았어요. 가격 정책을 확인한 뒤 다시 준비해 주세요."),
+        "bad_price": tr("판매가를 계산하지 못해 준비하지 않았어요. 원가와 통화를 확인해 주세요."),
+        "child_product": tr("어린이제품으로 표시된 상품이라 준비하지 않았어요. 표시가 풀리기 전에는 준비할 수 없어요."),
+        "ad_claim_risk": tr("표시광고 위험 문구가 있어 준비하지 않았어요. 아래 문구를 고친 뒤 다시 준비해 주세요."),
+        "option_cost_missing": tr("옵션 가운데 원가가 없는 것이 있어 준비하지 않았어요. 옵션마다 원가를 확인해 주세요."),
+        "option_price_unknown": tr("판매가를 내지 못한 옵션이 있어 준비하지 않았어요. 그 옵션의 원가와 통화를 확인해 주세요."),
+        "options_changed": tr("준비한 뒤 상품의 옵션이 바뀌었어요. 다시 준비해 주세요."),
+    }
+    names = [str(d) for d in (details or []) if str(d).strip()][:5]
+    if code in lines:
+        detail = ""
+        if names:
+            head = tr("걸린 문구") if code in ("ad_claim_risk", "child_product") else tr("해당 옵션")
+            detail = head + ": " + " · ".join(names)
+        return {"tone": "warning", "line": lines[code], "detail": detail}
+    return {"tone": "warning", "line": tr("준비하지 못했어요."), "detail": str(raw or "")[:300]}
+
+
+def _hand_recheck(item: dict, entry, row: dict):
+    """준비해 둔 판매가를 **지금** 수수료율 · 환율 · 원가로 다시 잰다 → `(보류 코드, 걸린 옵션들)`. 지나면 `("", [])`.
+    다시 재지 못하면(계산 오류) 지난 것으로 치지 않는다 — `recheck_failed`."""
+    from .upload_dispatcher import UploadDispatcher
+    try:
+        hold = UploadDispatcher.recheck_prepared(_hand_sheet_product(item), entry.id, row.get("price"), row.get("options"))
+    except Exception as exc:                                     # noqa: BLE001
+        logger.warning("[직접 올리는 마켓] 판매가 다시 확인 실패 %s: %s", entry.id, type(exc).__name__)
+        return "recheck_failed", []
+    if hold is None:
+        return "", []
+    return str(hold.error_code or "recheck_failed"), list(hold.details or [])
+
+
+@bp.get("/markets/hand/<market>/sheet")
+def markets_hand_sheet(market):
+    """등록 시트 — 셀러가 마켓 판매자 화면에 직접 넣을 값과 점검 결과. 읽기 전용이고, 마켓에 아무것도 보내지 않는다.
+    판매가는 「준비하기」(판매가 관문)를 지난 값만 보인다. 준비해 둔 값은 열 때마다 지금 요율·환율·원가로 다시 잰다 —
+    지나지 못하면 값을 보이지 않고 「다시 준비」라고 말한다. 수수료율을 모르면 시트는 보류라고 말한다."""
+    if _no_seller_identity():
+        return redirect(url_for("auth.login", next=f"/seller/markets/connect/{market}"))
+    entry = _hand_entry(market)
+    if entry is None:
+        return redirect(url_for("seller_console.markets_connect"))
+    mod = _hand_sheet_module(entry.id)
+    if mod is None:
+        return redirect(f"/seller/markets/connect/{entry.id}")
+    from . import my_listings as ML
+    from .i18n import tr
+    item_id = str(request.args.get("item_id") or "").strip()
+    item = _get_owned_item(item_id) if item_id else None
+    if not item:
+        return _render_hand_market(entry.id, {"tone": "warning", "line": tr("등록 시트를 볼 상품을 골라 주세요.")}, 404)
+    prepared = listed = None
+    try:
+        rows = ML.hand_rows(_seller_identities(), entry.id)
+        prepared = next((r for r in rows["prepared"] if r["item_id"] == item_id), None)
+        listed = next((r for r in rows["listed"] if r["item_id"] == item_id), None)
+        product = _hand_sheet_product(item)
+    except Exception as exc:                                     # noqa: BLE001 — 반쯤 그린 시트를 보이지 않는다
+        logger.warning("[등록 시트] 만들기 실패 %s: %s", market, type(exc).__name__)
+        return _render_hand_market(entry.id, {"tone": "warning", "line": tr("등록 시트를 만들지 못했어요. 잠시 뒤 다시 시도해 주세요.")}, 500)
+    fee_known = _hand_fee_known(entry.id)
+    # 수수료율을 모르는 동안에는 예전에 준비한 판매가도 보이지 않는다(지금은 손해인지 알 수 없는 값이다).
+    kept = (prepared or listed or {}) if fee_known else {}
+    stale_code = _hand_recheck(item, entry, kept)[0] if kept else ""
+    sheet = mod.build(product, entry.id, price_krw=kept.get("price") or None, fee_known=fee_known,
+                      options=kept.get("options"), stale=bool(stale_code),
+                      prepared_at=kept.get("prepared_kst") or (kept.get("at_kst") if kept is prepared else "") or "")
+    for row in sheet["rows"]:
+        row["label_t"] = tr(row["label"])
+        row["notes_t"] = [tr(n["text"], **n["params"]) for n in row["notes"]]
+        row["warning_t"] = tr(row["warning"]) if row.get("warning") else ""
+        if row["check"] is not None:
+            row["check"]["word_t"] = tr(row["check"]["word"])
+            row["check"]["line"] = tr(row["check"]["text"], **row["check"]["params"])
+    return render_template(
+        "markets_hand_sheet.html", page="markets", hm=entry, sheet=sheet, item_id=item_id,
+        item_title=str(product.get("title_ko") or product.get("title") or "").strip() or tr("(제목 없음)"),
+        prepared=prepared, listed=listed, back_url=f"/seller/markets/connect/{entry.id}")
+
+
+def _hand_post_entry(market):
+    """폼 제출 공통 — 로그인 신원과 마켓을 확인한다. (응답, None) 또는 (None, 마켓 줄)."""
+    if _no_seller_identity():
+        return redirect(url_for("auth.login", next=f"/seller/markets/connect/{market}")), None
+    entry = _hand_entry(market)
+    if entry is None:
+        return redirect(url_for("seller_console.markets_connect")), None
+    return None, entry
+
+
+@bp.post("/markets/hand/<market>/prepare")
+def markets_hand_prepare(market):
+    """상품 하나를 이 마켓용으로 준비한다 — 낱개 등록과 같은 몸통(같은 검사)을 지나고, 마켓에는 아무것도 보내지 않는다.
+    이미 준비한 상품을 다시 보내면 판매가와 시각을 새로 잰다(「다시 준비하기」)."""
+    resp, entry = _hand_post_entry(market)
+    if resp is not None:
+        return resp
+    from . import my_listings as ML
+    from .i18n import tr
+    from .upload_dispatcher import PREPARED_CODE
+    item_id = str(request.form.get("item_id") or "").strip()
+    item = _get_owned_item(item_id) if item_id else None
+    if not item:
+        return _render_hand_market(entry.id, {"tone": "warning", "line": tr("준비할 상품을 골라 주세요.")}, 400)
+    try:
+        extra = json.loads(item.get("extra_json") or "{}") or {}
+    except (TypeError, ValueError):
+        extra = {}
+    if any(isinstance(u, dict) and u.get("market") == entry.id for u in extra.get(ML.HAND_LISTED_KEY) or []):
+        return _render_hand_market(entry.id, {"tone": "warning", "line": tr(
+            "이 상품은 이 마켓에 이미 직접 등록한 기록이 있어요. 번호가 틀렸으면 아래 「직접 등록한 상품」에서 고치거나 기록을 빼 주세요.")}, 409)
+    price = extra.get("price") or item.get("price")
+    saved = extra.get("target_margin_pct")
+    body, _code = _resp_parts(_collect_upload_run({
+        "item_id": item_id, "product": {"item_id": item_id, **({"price": price} if price else {})},
+        "markets": [entry.id], **({"target_margin_pct": saved} if saved not in (None, "") else {})}))
+    res = next(iter(((body.get("result") or {}).get("results") or [])), {}) if body.get("ok") else {}
+    if res.get("prepared") and res.get("error_code") == PREPARED_CODE and not res.get("success"):
+        note = {"tone": "info", "line": tr("준비했어요. 아직 마켓에 등록된 것은 아니에요 — 마켓에 직접 올린 뒤 아래에서 상품번호를 적어 주세요.")}
+        return _render_hand_market(entry.id, note)
+    if body.get("enrich_required"):
+        note = {"tone": "warning", "line": tr("가격이 없는 상품이라 준비할 수 없어요. 먼저 가격을 채워 주세요."), "detail": ""}
+    elif body.get("risk"):
+        note = {"tone": "warning", "line": tr("위험 항목을 먼저 정해야 준비할 수 있어요. 상품 화면에서 위험 검사 결과를 확인해 주세요."), "detail": ""}
+    else:
+        note = _hand_hold_note(str(res.get("error_code") or ""), res.get("details"), str(res.get("message") or body.get("error") or ""))
+    return _render_hand_market(entry.id, note, 409)
+
+
+@bp.post("/markets/hand/<market>/listed")
+def markets_hand_listed(market):
+    """「직접 올렸어요」 — 셀러가 마켓에 직접 올린 상품의 번호를 적는다. 마켓에 묻지 않고, 적은 그대로 「직접 등록」으로 남긴다.
+    적기 전에 준비해 둔 판매가를 지금 요율·환율·원가로 다시 잰다 — 지나지 못하면 적지 않고 「다시 준비」라고 말한다."""
+    resp, entry = _hand_post_entry(market)
+    if resp is not None:
+        return resp
+    from . import my_listings as ML
+    from .i18n import tr
+    item_id = str(request.form.get("item_id") or "").strip()
+    item = _get_owned_item(item_id) if item_id else None
+    why = "not_prepared"
+    if item:
+        try:
+            row = next((r for r in ML.hand_rows(_seller_identities(), entry.id)["prepared"] if r["item_id"] == item_id), None)
+            if row is not None and not ML.clean_product_no(request.form.get("product_no")):
+                why = "bad_no"
+            elif row is not None:
+                stale, _names = _hand_recheck(item, entry, row)
+                if stale:
+                    return _render_hand_market(entry.id, {"tone": "warning", "line": tr(
+                        "준비해 둔 판매가가 지금 수수료율 · 환율 · 원가로는 손해 검사를 지나지 못해 적지 않았어요. 「다시 준비하기」를 누른 뒤, "
+                        "마켓에 올린 값이 새 판매가보다 낮지 않은지 확인하고 적어 주세요.")}, 409)
+                why = ML.mark_listed_by_hand(item_id, entry.id, request.form.get("product_no"), _seller_identities())
+        except Exception as exc:                                 # noqa: BLE001
+            logger.warning("[직접 등록] 저장 실패 %s: %s", market, type(exc).__name__)
+            why = "save_failed"
+    if not why:
+        return _render_hand_market(entry.id, {"tone": "success", "line": tr("직접 등록으로 적었어요. 마켓에서 확인한 값은 아니에요.")})
+    line = {"bad_no": tr("마켓 상품번호는 글자·숫자와 - _ . 만, {max}자까지 적어 주세요.", max=ML.PRODUCT_NO_MAX),
+            "not_prepared": tr("준비된 상품에서만 적을 수 있어요. 먼저 준비해 주세요.")}.get(
+                why, tr("저장하지 못했어요. 잠시 뒤 다시 시도해 주세요."))
+    return _render_hand_market(entry.id, {"tone": "warning", "line": line}, 400 if why != "save_failed" else 500)
+
+
+@bp.post("/markets/hand/<market>/number")
+def markets_hand_number(market):
+    """「직접 등록」 줄의 상품번호를 고친다(잘못 적은 번호). 마켓에 묻지 않는다 — 여전히 셀러가 적은 값이다."""
+    resp, entry = _hand_post_entry(market)
+    if resp is not None:
+        return resp
+    from . import my_listings as ML
+    from .i18n import tr
+    item_id = str(request.form.get("item_id") or "").strip()
+    why = "not_listed"
+    if item_id and _get_owned_item(item_id):
+        try:
+            why = ML.change_hand_no(item_id, entry.id, request.form.get("product_no"), _seller_identities())
+        except Exception as exc:                                 # noqa: BLE001
+            logger.warning("[직접 등록] 번호 고치기 실패 %s: %s", market, type(exc).__name__)
+            why = "save_failed"
+    if not why:
+        return _render_hand_market(entry.id, {"tone": "success", "line": tr("상품번호를 고쳤어요. 마켓에서 확인한 값은 아니에요.")})
+    line = {"bad_no": tr("마켓 상품번호는 글자·숫자와 - _ . 만, {max}자까지 적어 주세요.", max=ML.PRODUCT_NO_MAX),
+            "not_listed": tr("직접 등록한 기록이 없는 상품이에요.")}.get(why, tr("저장하지 못했어요. 잠시 뒤 다시 시도해 주세요."))
+    return _render_hand_market(entry.id, {"tone": "warning", "line": line}, 400 if why != "save_failed" else 500)
+
+
+@bp.post("/markets/hand/<market>/remove")
+def markets_hand_remove(market):
+    """준비 줄이나 「직접 등록」 줄을 뺀다. 우리 기록만 지운다 — 마켓에 올린 상품은 그대로다(마켓에 아무것도 보내지 않는다)."""
+    resp, entry = _hand_post_entry(market)
+    if resp is not None:
+        return resp
+    from . import my_listings as ML
+    from .i18n import tr
+    item_id = str(request.form.get("item_id") or "").strip()
+    kind = str(request.form.get("kind") or "").strip()
+    why = "not_found"
+    if item_id and _get_owned_item(item_id):
+        try:
+            why = ML.remove_hand_row(item_id, entry.id, kind, _seller_identities())
+        except Exception as exc:                                 # noqa: BLE001
+            logger.warning("[직접 등록] 기록 빼기 실패 %s: %s", market, type(exc).__name__)
+            why = "save_failed"
+    if not why:
+        line = (tr("직접 등록 기록을 뺐어요. 마켓에 올린 상품은 그대로예요 — 마켓에서 내리려면 마켓 판매자 화면에서 직접 내려 주세요.")
+                if kind == "listed" else tr("준비해 둔 것을 뺐어요."))
+        return _render_hand_market(entry.id, {"tone": "success", "line": line})
+    line = tr("뺄 기록을 찾지 못했어요.") if why == "not_found" else tr("저장하지 못했어요. 잠시 뒤 다시 시도해 주세요.")
+    return _render_hand_market(entry.id, {"tone": "warning", "line": line}, 400 if why != "save_failed" else 500)
+
+
+@bp.post("/markets/hand/<market>/fields")
+def markets_hand_fields(market):
+    """등록부가 적은 **비밀 아닌** 칸만 저장한다(판매자 ID 등). 저장해도 「연결됨」이 아니다."""
+    resp, entry = _hand_post_entry(market)
+    if resp is not None:
+        return resp
+    from . import market_credentials as mc
+    from .i18n import tr
+    if not entry.public_fields:
+        return _render_hand_market(entry.id, {"tone": "warning", "line": tr("이 마켓에는 넣을 칸이 없어요.")}, 400)
+    try:
+        mc.save_hand_fields(_seller_id(), entry.id, {n: request.form.get(n, "") for n, _l in entry.public_fields})
+    except ValueError as exc:
+        return _render_hand_market(entry.id, {"tone": "warning", "line": str(exc)}, 400)
+    except Exception as exc:                                     # noqa: BLE001
+        logger.warning("[직접 올리는 마켓] 칸 저장 실패 %s: %s", market, type(exc).__name__)
+        return _render_hand_market(entry.id, {"tone": "warning", "line": tr("저장하지 못했어요. 잠시 뒤 다시 시도해 주세요.")}, 500)
+    return _render_hand_market(entry.id, {"tone": "success", "line": tr("저장했어요. 자동 등록이 열린 것은 아니에요.")})
 
 
 @bp.get("/markets/guide")

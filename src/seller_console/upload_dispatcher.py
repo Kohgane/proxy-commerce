@@ -838,7 +838,68 @@ ACCOUNT_MARKET_CODES = COUPANG_ACCOUNT_CODES + SMARTSTORE_STORE_CODES
 
 
 def _market_code_ok(code: str) -> bool:
-    return code in SUPPORTED_MARKETS or code in ACCOUNT_MARKET_CODES
+    return code in SUPPORTED_MARKETS or code in ACCOUNT_MARKET_CODES or hand_market(code) is not None
+
+
+#: 자동 등록이 안 되는 마켓(등록부 `review`·`manual`)의 결과 코드 — 성공도 실패도 아니다.
+PREPARED_CODE = "prepared_not_registered"
+PREPARED_WORD = "준비됨 · 아직 등록 안 됨"
+
+
+def hand_market(code: str):
+    """등록부에서 자동 등록 불가로 적힌 마켓이면 그 줄, 아니면 None(등록 분기가 있는 마켓은 늘 None)."""
+    from src.markets import registry
+    m = registry.hand_market(code)
+    return m if (m is not None and m.id not in SUPPORTED_MARKETS) else None
+
+
+def hand_label(code: str) -> str:
+    """자동 등록 불가 마켓이면 등록부 이름, 아니면 코드 그대로(다른 마켓의 표시는 바꾸지 않는다)."""
+    entry = hand_market(code)
+    return entry.label if entry is not None else code
+
+
+def hand_page_url(market: str) -> str:
+    return f"/seller/markets/connect/{market}"
+
+
+#: 준비 보류 코드 — 옵션에 제 원가가 있는 상품에서만 난다.
+OPTION_COST_MISSING = "option_cost_missing"
+OPTION_PRICE_UNKNOWN = "option_price_unknown"
+OPTIONS_CHANGED = "options_changed"
+
+
+def _hand_option_label(sku: Dict[str, Any], index: int) -> str:
+    spec = sku.get("spec")
+    if isinstance(spec, list) and any(str(x).strip() for x in spec):
+        return " / ".join(str(x).strip() for x in spec if str(x).strip())[:120]
+    for key in ("option", "name", "title", "sku_id", "sku"):
+        if str(sku.get(key) or "").strip():
+            return str(sku[key]).strip()[:120]
+    return f"옵션 {index}"
+
+
+def hand_option_costs(product_data: Dict[str, Any]):
+    """옵션마다 **제 원가**가 실린 상품의 옵션 줄 → `(줄들, 보류 코드)`.
+
+    - 옵션이 없거나 어느 옵션에도 제 원가가 없으면 `([], "")` — 상품 원가 하나로 판매가 하나를 낸다.
+    - 일부 옵션에만 원가가 있으면 `([], OPTION_COST_MISSING)` — 모르는 옵션을 싼 옵션 값으로 채우지 않는다.
+    줄 = `{label, sku}`. 옵션이 아닌 문구(보증·안내)는 등록과 같은 판정으로 뺀다.
+    """
+    from src.uploaders.coupang_options import non_option_sku
+    skus = [k for k in (product_data or {}).get("skus") or [] if isinstance(k, dict) and not non_option_sku(k)]
+
+    def _has_cost(k):
+        try:
+            return float(k.get("price")) > 0
+        except (TypeError, ValueError):
+            return False
+    own = [k for k in skus if _has_cost(k)]
+    if not own:
+        return [], ""
+    if len(own) != len(skus):
+        return [], OPTION_COST_MISSING
+    return [{"label": _hand_option_label(k, i), "sku": k} for i, k in enumerate(skus, 1)], ""
 
 
 def _for_market(code: str):
@@ -903,6 +964,8 @@ class UploadResult:
     split_products: List[Dict[str, Any]] = field(default_factory=list)
     split_failures: List[str] = field(default_factory=list)
     sent: Dict[str, Any] = field(default_factory=dict)     # Y11-Q — 실제로 나간 몸통 요약(상세 줄·이미지·옵션·카테고리)
+    # 자동 등록이 안 되는 마켓 — 마켓에 보낸 것이 없다. `success`는 늘 False이고, 등록·판매중 어디에도 세지 않는다.
+    prepared: bool = False
 
 
 #: Y7-F — 다시 눌러 볼 만한 실패(통신·일시 오류)만. 400 입력값 거부·전송 전 보류는 다시 해도 같은 답 — 「재시도」를 보이지 않는다.
@@ -919,6 +982,7 @@ class DispatchResult:
     succeeded: int = 0
     queued: int = 0
     failed: int = 0
+    prepared: int = 0          # 「준비됨 · 아직 등록 안 됨」 — succeeded·failed 어느 쪽에도 넣지 않는다
 
     def to_dict(self) -> Dict[str, Any]:
         """JSON 직렬화용 딕셔너리 반환."""
@@ -928,10 +992,12 @@ class DispatchResult:
             "succeeded": self.succeeded,
             "queued": self.queued,
             "failed": self.failed,
+            # 준비만 된 마켓이 있을 때만 싣는다(등록 분기가 있는 마켓의 응답 모양은 예전 그대로).
+            **({"prepared": self.prepared} if self.prepared else {}),
             "results": [
                 {
                     "market": r.market,
-                    "market_label": MARKET_LABELS.get(r.market, r.market),
+                    "market_label": MARKET_LABELS.get(r.market) or hand_label(r.market),
                     "success": r.success,
                     "message": r.message,
                     "queued": r.queued,
@@ -949,6 +1015,7 @@ class DispatchResult:
                     "action_url": r.action_url or "",
                     "action_label": r.action_label or "",
                     "retryable": (not r.success and not r.queued and (r.error_code or "") in RETRYABLE_CODES),
+                    **({"prepared": True} if r.prepared else {}),
                 }
                 for r in self.results
             ],
@@ -1584,6 +1651,14 @@ class UploadDispatcher:
             logger.warning("[사전검증] 나갈 글자 정리 실패(원래 값): %s", exc)
         product_data = apply_outbound_options(product_data)           # Y13-A: 나갈 옵션도 등록과 같은 함수로
         for market in markets:
+            _hand = hand_market(market)
+            if _hand is not None:
+                # 자동 등록이 안 되는 마켓 — 「통과」라고 하지 않는다(등록될 것처럼 읽힌다). 준비까지만 된다고 말한다.
+                results.append(PrevalidationResult(
+                    market=market, ok=False, hold=True, error_code="manual_only",
+                    message=f"{_hand.label}은(는) 아직 자동 등록이 안 돼요 — 준비까지만 하고, 마켓에는 직접 올려요.",
+                    hint=_hand.why, action_url=hand_page_url(_hand.id), action_label="직접 올리는 방법 보기"))
+                continue
             base, ctx = _for_market(market)
             if base != market and market not in ACCOUNT_MARKET_CODES:
                 base, ctx = market, _for_market("")[1]          # 모르는 계정 → 아래에서 「지원하지 않는 마켓」
@@ -2338,13 +2413,20 @@ class UploadDispatcher:
                 )
                 result.failed += 1
                 continue
-            market, _acct_ctx = _for_market(code)
-            with _acct_ctx:
-                r = self._dispatch_one(product_data, market)
+            _hand = hand_market(code)
+            if _hand is not None:
+                code = _hand.id                                  # 대문자 등으로 들어와도 등록부 코드로 적는다(그 마켓 화면이 읽는 이름)
+                r = self._prepare_one(product_data, code)
+            else:
+                market, _acct_ctx = _for_market(code)
+                with _acct_ctx:
+                    r = self._dispatch_one(product_data, market)
             r.market = code
             result.results.append(r)
             if r.success:
                 result.succeeded += 1
+            elif r.prepared:
+                result.prepared += 1
             elif r.queued:
                 result.queued += 1
             else:
@@ -2352,6 +2434,116 @@ class UploadDispatcher:
 
         result.total = len(markets)
         return result
+
+    def _prepare_one(self, product_data: Dict[str, Any], market: str) -> "UploadResult":
+        """자동 등록이 안 되는 마켓 — 마켓에 아무것도 보내지 않는다. 등록과 **같은 검사**(어린이제품 · 표시광고 · 판매가 관문)를
+        지난 상품만 「준비됨 · 아직 등록 안 됨」으로 끝난다. 판매수수료율을 모르면 준비도 하지 않는다(손해 가격으로 직접 올리게 두지 않는다)."""
+        entry = hand_market(market)
+        label = entry.label if entry is not None else market
+        _child = str((product_data or {}).get("child_product") or "").strip()
+        if _child:
+            return UploadResult(market=market, success=False, error_code="child_product",
+                                message="어린이제품으로 표시된 상품이라 준비하지 않았어요.",
+                                details=[_child[:40]], hint="어린이제품 표시가 풀리기 전에는 준비하지 않아요")
+        _ad = self._ad_claim_hits(product_data, market)
+        if _ad:
+            return UploadResult(market=market, success=False, error_code="ad_claim_risk",
+                                message="표시광고 위험 문구가 있어 준비하지 않았어요.", details=_ad)
+        enriched = self._ensure_sell_price_krw(product_data, market)
+        hold = self._price_gate(enriched, market)
+        if hold is not None:
+            return hold
+        # 옵션마다 원가가 다르면 옵션마다 제 판매가를 내고 **하나씩** 손해 검사를 한다(자동 등록 마켓의 `with_sku_prices`와 같은 식).
+        #   판매가 한 값만 내면 셀러가 그 값을 모든 옵션에 넣고, 비싼 옵션은 손해로 팔린다.
+        options, held = self._hand_option_prices(enriched, market)
+        if held is not None:
+            return held
+        res = UploadResult(
+            market=market, success=False, prepared=True, error_code=PREPARED_CODE,
+            message=f"{PREPARED_WORD} — {label}에는 아무것도 보내지 않았어요.",
+            hint="마켓 화면에 직접 올린 뒤 「직접 올렸어요」에서 마켓 상품번호를 적어 주세요.",
+            action_url=hand_page_url(market), action_label="직접 올리는 방법 보기")
+        try:
+            res.price = price_snapshot(enriched, market)
+        except Exception as exc:                                 # noqa: BLE001 — 기록 한 줄이라 결과를 바꾸지 않는다
+            logger.warning("[준비] 판매가 기록 실패: %s", exc)
+            res.price = {}
+        # 기록하는 판매가는 **손해 검사를 지난 바로 그 값**이다(구성 줄의 계산값과 다를 수 있다 — 셀러가 직접 적은 판매가 등).
+        from src.channel_sync._channel_bridge import to_collected
+        if options:
+            res.price["sell_krw"] = min(o["sell_krw"] for o in options)
+            res.price["options"] = options
+        else:
+            res.price["sell_krw"] = int(to_collected(enriched)["sell_price_krw"])
+        return res
+
+    def _hand_option_prices(self, enriched: Dict[str, Any], market: str):
+        """옵션별 판매가 `([{label, sell_krw}], None)` 또는 `([], 보류 결과)`. 옵션에 제 원가가 없으면 `([], None)`."""
+        rows, why = hand_option_costs(enriched)
+        if why:
+            return [], UploadResult(market=market, success=False, error_code=why,
+                                    message="옵션 가운데 원가가 없는 것이 있어 준비하지 않았어요.",
+                                    hint="옵션마다 원가를 확인한 뒤 다시 준비해 주세요.")
+        if not rows:
+            return [], None
+        from src.channel_sync.coupang_uploader import with_sku_prices
+        priced = with_sku_prices({**enriched, "skus": [r["sku"] for r in rows]}, market=market).get("skus") or []
+        out = []
+        for row, sku in zip(rows, priced):
+            try:
+                value = int(float(sku.get("sell_price_krw") or 0))
+            except (TypeError, ValueError):
+                value = 0
+            if sku.get("price_why") or value <= 0:
+                return [], UploadResult(market=market, success=False, error_code=OPTION_PRICE_UNKNOWN,
+                                        message=f"옵션 「{row['label']}」의 판매가를 내지 못해 준비하지 않았어요.",
+                                        details=[row["label"]], hint=str(sku.get("price_why") or ""))
+            value = -(-value // 10) * 10                         # 10원 단위 올림(올림은 판매가를 낮추지 않는다)
+            hold = self._option_gate(enriched, sku, value, market)
+            if hold is not None:
+                hold.details = [row["label"]]
+                return [], hold
+            out.append({"label": row["label"], "sell_krw": value})
+        return out, None
+
+    @staticmethod
+    def _option_gate(product_data: Dict[str, Any], sku: Dict[str, Any], sell_krw: int, market: str):
+        """옵션 하나 — 그 옵션의 원가로 그 판매가를 검사한다(`checked_sku_prices`와 같은 몸통)."""
+        payload = {**product_data, "price_original": sku.get("price"), "price": sku.get("price"),
+                   "currency": sku.get("currency") or product_data.get("currency"), "sell_price_krw": int(sell_krw)}
+        return UploadDispatcher._price_gate(payload, market)
+
+    @staticmethod
+    def recheck_prepared(product_data: Dict[str, Any], market: str, price, options=None):
+        """준비해 둔 판매가가 **지금** 수수료율 · 환율 · 원가로도 손해 검사를 지나는가. 지나면 None, 아니면 보류 결과.
+
+        준비는 한 번의 검사다. 그 뒤 요율이나 환율이 움직이면 같은 값이 손해가 될 수 있다 — 시트를 열 때와
+        「직접 올렸어요」를 적을 때 이 함수로 다시 잰다. 마켓에도 밖에도 아무것도 보내지 않는다."""
+        rows, why = hand_option_costs(product_data)
+        stored = [o for o in (options or []) if isinstance(o, dict)]
+        if why:
+            return UploadResult(market=market, success=False, error_code=why,
+                                message="옵션 가운데 원가가 없는 것이 있어요.")
+        if [r["label"] for r in rows] != [str(o.get("label") or "") for o in stored]:
+            return UploadResult(market=market, success=False, error_code=OPTIONS_CHANGED,
+                                message="준비한 뒤 상품의 옵션이 바뀌었어요.")
+        if rows:
+            for row, o in zip(rows, stored):
+                hold = UploadDispatcher._option_gate(product_data, row["sku"], o.get("sell_krw") or 0, market)
+                if hold is not None:
+                    hold.details = [row["label"]]
+                    return hold
+            return None
+        try:
+            value = int(float(price or 0))
+        except (TypeError, ValueError):
+            value = 0
+        if value <= 0:
+            return UploadResult(market=market, success=False, error_code="bad_price", message="준비한 판매가가 없어요.")
+        payload = {k: v for k, v in (product_data or {}).items()
+                   if k not in ("recommended_price_krw", "recommended_price", "price_krw")}
+        payload["sell_price_krw"] = value
+        return UploadDispatcher._price_gate(payload, market)
 
     def _dispatch_one(self, product_data: Dict[str, Any], market: str) -> "UploadResult":
         """한 마켓 — 표시광고 게이트 → 마켓별 판매가 → 업로드. (U0: 계정 컨텍스트 안에서 불린다)"""

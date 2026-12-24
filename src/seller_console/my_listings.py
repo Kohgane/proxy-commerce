@@ -229,7 +229,11 @@ def failures(seller_ids, *, shared: bool) -> List[Dict]:
 
 def note_failures(item_id, results, seller_ids) -> None:
     """마켓이 거절한 등록 시도를 상품 기록에 남긴다(최근 10건) — 등록 이력의 「등록 실패」 재료."""
-    bad = [r for r in results or [] if isinstance(r, dict) and r.get("market") and not r.get("success")]
+    # 「준비됨 · 아직 등록 안 됨」은 마켓이 거절한 것이 아니다 — 등록 실패로 적지 않는다. 자동 등록이 안 되는 마켓은
+    # 준비가 보류돼도 마켓에 아무것도 보내지 않았다(그 사유는 그 마켓 화면이 바로 보인다) — 스토어 줄을 만들지 않는다.
+    from src.markets import registry as _reg
+    bad = [r for r in results or [] if isinstance(r, dict) and r.get("market") and not r.get("success")
+           and not r.get("prepared") and _reg.hand_market(str(r["market"])) is None]
     for r in results or []:
         if isinstance(r, dict) and r.get("success") and r.get("market"):
             bad.extend({"market": r["market"], "message": label} for label in r.get("split_failures") or [])
@@ -244,6 +248,155 @@ def note_failures(item_id, results, seller_ids) -> None:
         old = ex.get("upload_fails") if isinstance(ex.get("upload_fails"), list) else []
         ex["upload_fails"] = (new + old)[:10]
     store.merge_extra(str(item_id), _apply, seller_ids=seller_ids)
+
+
+# ── 자동 등록이 안 되는 마켓: 준비 · 직접 등록 ─────────────────────────────────────────────────────
+#   `extra.prepared[]`(준비)와 `extra.hand_listed[]`(셀러가 적은 상품번호)는 등록 기록(`uploaded`)과 **다른 칸**이다.
+#   `uploaded`를 읽는 화면(수집 목록 칩 · 홈 「등록 완료」 · 마켓 현황 건수 · 등록 이력 · 내 상품 · 상태 조회)은 이 둘을 보지 않는다 —
+#   마켓이 확인해 준 적 없는 번호가 「등록됨」으로 읽히는 길이 없다. 그 마켓 화면만 「직접 등록」이라고 보인다.
+PRODUCT_NO_MAX = 64
+#: 셀러가 마켓 화면에 직접 올리고 상품번호를 적은 기록의 낱말 — API로 올린 「등록됨」과 다른 말.
+BY_HAND_WORD = "직접 등록"
+PREPARED_KEY = "prepared"
+HAND_LISTED_KEY = "hand_listed"
+
+
+def clean_product_no(value) -> str:
+    """셀러가 적은 마켓 상품번호 — 글자·숫자·`-_.`만, 64자까지. 맞지 않으면 빈 글자(저장하지 않는다)."""
+    import re
+    s = str(value or "").strip()
+    return s if re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._\-]{0,%d}" % (PRODUCT_NO_MAX - 1), s) else ""
+
+
+def _dict_rows(ex: dict, key: str) -> List[Dict]:
+    return [p for p in (ex.get(key) if isinstance(ex.get(key), list) else []) if isinstance(p, dict) and p.get("market")]
+
+
+def _clean_options(options) -> List[Dict]:
+    """옵션별 판매가 — `[{label, sell_krw}]`. 이름과 양수 판매가가 둘 다 있는 줄만."""
+    out = []
+    for o in options if isinstance(options, list) else []:
+        if isinstance(o, dict) and str(o.get("label") or "").strip() and _int(o.get("sell_krw")) > 0:
+            out.append({"label": str(o["label"]).strip()[:120], "sell_krw": _int(o["sell_krw"])})
+    return out
+
+
+def note_prepared(item_id, results, seller_ids) -> int:
+    """「준비됨」 결과를 상품 기록 `prepared[]`에 남긴다(마켓당 한 줄 · 다시 준비하면 시각·가격만 새로). 적은 줄 수.
+    옵션마다 판매가가 다른 상품은 옵션별 판매가(`options`)를 함께 남긴다 — 판매가 한 값만 남기지 않는다."""
+    rows = [r for r in results or [] if isinstance(r, dict) and r.get("market") and r.get("prepared")
+            and not r.get("success")]
+    if not (item_id and rows):
+        return 0
+    now = datetime.now(timezone.utc).isoformat()
+    from . import collect_history_store as store
+
+    def _apply(ex):
+        old = _dict_rows(ex, PREPARED_KEY)
+        for r in rows:
+            code = str(r["market"]).strip().lower()
+            old = [p for p in old if p.get("market") != code]
+            price = r.get("price") if isinstance(r.get("price"), dict) else {}
+            old.append({"market": code, "at": now, "price": {"sell_krw": price.get("sell_krw")},
+                        "options": _clean_options(price.get("options"))})
+        ex[PREPARED_KEY] = old
+    return len(rows) if store.merge_extra(str(item_id), _apply, seller_ids=seller_ids) else 0
+
+
+def mark_listed_by_hand(item_id, market: str, product_no: str, seller_ids) -> str:
+    """준비된 줄을 「직접 등록」(`hand_listed[]`)으로 옮긴다 → "" 성공 · 그 밖은 까닭 코드(`bad_no` · `not_prepared` · `save_failed`).
+    준비된 줄이 있을 때만 받는다(판매가 관문을 지난 상품만). 마켓에 묻지 않는다 — 셀러가 적은 번호 그대로 「직접 등록」이라 적는다.
+    등록 기록(`uploaded`)에는 넣지 않는다."""
+    no = clean_product_no(product_no)
+    if not no:
+        return "bad_no"
+    from . import collect_history_store as store
+    state = {"why": "not_prepared"}
+
+    def _apply(ex):
+        prep = _dict_rows(ex, PREPARED_KEY)
+        hit = next((p for p in prep if p.get("market") == market), None)
+        if hit is None:
+            return
+        ex[PREPARED_KEY] = [p for p in prep if p is not hit]
+        done = [u for u in _dict_rows(ex, HAND_LISTED_KEY) if u.get("market") != market]
+        done.append({"market": market, "product_no": no, "at": datetime.now(timezone.utc).isoformat(),
+                     "prepared_at": str(hit.get("at") or ""),
+                     "price": hit.get("price") if isinstance(hit.get("price"), dict) else {},
+                     "options": _clean_options(hit.get("options"))})
+        ex[HAND_LISTED_KEY] = done
+        state["why"] = ""
+    if not store.merge_extra(str(item_id), _apply, seller_ids=seller_ids):
+        return "save_failed" if not state["why"] else state["why"]
+    return state["why"]
+
+
+def change_hand_no(item_id, market: str, product_no: str, seller_ids) -> str:
+    """「직접 등록」 줄의 상품번호를 고친다 → "" 성공 · `bad_no` · `not_listed` · `save_failed`."""
+    no = clean_product_no(product_no)
+    if not no:
+        return "bad_no"
+    from . import collect_history_store as store
+    state = {"why": "not_listed"}
+
+    def _apply(ex):
+        for u in _dict_rows(ex, HAND_LISTED_KEY):
+            if u.get("market") == market:
+                u["product_no"] = no
+                u["changed_at"] = datetime.now(timezone.utc).isoformat()
+                state["why"] = ""
+    if not store.merge_extra(str(item_id), _apply, seller_ids=seller_ids):
+        return "save_failed" if not state["why"] else state["why"]
+    return state["why"]
+
+
+def remove_hand_row(item_id, market: str, kind: str, seller_ids) -> str:
+    """준비 줄(`kind="prepared"`)이나 「직접 등록」 줄(`kind="listed"`)을 뺀다 → "" 성공 · `not_found` · `save_failed`.
+    우리 기록만 지운다 — 마켓에 올린 상품은 그대로다(마켓에 아무것도 보내지 않는다)."""
+    key = {"prepared": PREPARED_KEY, "listed": HAND_LISTED_KEY}.get(kind)
+    if key is None:
+        return "not_found"
+    from . import collect_history_store as store
+    state = {"why": "not_found"}
+
+    def _apply(ex):
+        rows = _dict_rows(ex, key)
+        keep = [p for p in rows if p.get("market") != market]
+        if len(keep) != len(rows):
+            ex[key] = keep
+            state["why"] = ""
+    if not store.merge_extra(str(item_id), _apply, seller_ids=seller_ids):
+        return "save_failed" if not state["why"] else state["why"]
+    return state["why"]
+
+
+def _hand_price(p: dict) -> Dict:
+    options = _clean_options(p.get("options"))
+    prices = [o["sell_krw"] for o in options]
+    return {"price": _int((p.get("price") or {}).get("sell_krw")) if isinstance(p.get("price"), dict) else 0,
+            "options": options, "price_min": min(prices) if prices else 0, "price_max": max(prices) if prices else 0}
+
+
+def hand_rows(seller_ids, market: str) -> Dict[str, List[Dict]]:
+    """자동 등록 불가 마켓 한 곳의 줄 — `{"prepared": [...], "listed": [...]}`(최근 먼저). 건수 집계에는 쓰지 않는다."""
+    from . import collect_history_store as store
+    out: Dict[str, List[Dict]] = {"prepared": [], "listed": []}
+    for r in store.registered_rows(seller_ids=seller_ids):
+        ex = r.get("extra") or {}
+        title, thumb = _title(r), _thumb(r)
+        for p in _dict_rows(ex, PREPARED_KEY):
+            if p.get("market") == market:
+                out["prepared"].append({"item_id": str(r["id"]), "title": title, "thumb": thumb, "at": str(p.get("at") or ""),
+                                        "at_kst": kst(p.get("at")), **_hand_price(p)})
+        for u in _dict_rows(ex, HAND_LISTED_KEY):
+            if u.get("market") == market:
+                out["listed"].append({"item_id": str(r["id"]), "title": title, "thumb": thumb, "at": str(u.get("at") or ""),
+                                      "at_kst": kst(u.get("at")), "product_no": str(u.get("product_no") or ""),
+                                      "prepared_at": str(u.get("prepared_at") or ""), "prepared_kst": kst(u.get("prepared_at")),
+                                      **_hand_price(u)})
+    for rows in out.values():
+        rows.sort(key=lambda x: x["at"], reverse=True)
+    return out
 
 
 # ── 거르기 · 묶기 · 세기 ────────────────────────────────────────────────────────────────────────────

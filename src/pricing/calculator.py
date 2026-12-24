@@ -53,17 +53,6 @@ def _customs_pct(category: str) -> float:
     return _env_float("PRICING_CUSTOMS_DEFAULT", 0.08)
 
 
-def _market_fee(market: str) -> float:
-    m = (market or "").strip().lower()
-    defaults = {
-        "coupang": _env_float("PRICING_FEE_COUPANG", 0.108),
-        "smartstore": _env_float("PRICING_FEE_SMARTSTORE", 0.0585),
-        "11st": _env_float("PRICING_FEE_11ST", 0.12),
-        "gmarket": _env_float("PRICING_FEE_GMARKET", 0.12),
-    }
-    return float(defaults.get(m, defaults["coupang"]))
-
-
 @dataclass
 class PriceBreakdown:
     cost_krw: float

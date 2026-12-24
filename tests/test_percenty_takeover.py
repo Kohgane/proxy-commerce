@@ -99,8 +99,12 @@ class CoreTests(unittest.TestCase):
         self.assertEqual(len(result["held"]), 1)
 
     def test_27_percent_net_of_each_market_fee(self):
+        # Gmarket/Auction have no rate in code; the test supplies one the way the owner would (env).
+        import os
+        from unittest.mock import patch
+        env = {"MARKET_COMMISSION_PCT_GMARKET": "13", "MARKET_COMMISSION_PCT_AUCTION": "13"}
         for market, fee in (("naver", .06), ("coupang", .108), ("gmarket", .13), ("auction", .13)):
-            with self.subTest(market=market):
+            with self.subTest(market=market), patch.dict(os.environ, env):
                 p = plan_one(*inputs(market), now=NOW)
                 self.assertEqual(p["action"], "price")
                 price = p["target_buyer_price"]

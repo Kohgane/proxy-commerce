@@ -1,0 +1,123 @@
+{% extends "_base.html" %}
+{% block title %}{{ tx('{label} 등록 시트', label=trl(hm.label)) }}{% endblock %}
+
+{% block content %}
+{# 등록 시트 — 셀러가 마켓 판매자 화면에 **직접 넣을 값**과 점검 결과. 읽기 전용이고 마켓에 아무것도 보내지 않는다.
+   정직: 시트는 등록이 아니다(맨 위에 그렇게 적는다) · 모르는 값은 「확인 필요」(통과라고 하지 않는다) ·
+   수수료율을 모르면 판매가 줄에 그 말이 붙고 자동 판단은 보류다 · 판매가는 「준비하기」(손해 검사)를 지난 값만. #}
+<div class="mk-page hm-page hs-page" data-role="hand-sheet" data-hand-market="{{ hm.id }}" data-item="{{ item_id }}"
+     data-ready="{{ '1' if sheet.ready else '0' }}" data-hold="{{ sheet.hold }}">
+
+  <div class="ch-head">
+    <div class="console-kpi-label mb-1">{{ tx('마켓 연동') }}</div>
+    <h1 class="h4 mb-0 fw-bold">{{ tx('{label} 등록 시트', label=trl(hm.label)) }}
+      {% if listed %}<span class="pc-badge pc-badge-on" data-role="sheet-state">{{ tx('직접 등록') }}</span>
+      {% else %}<span class="pc-badge pc-badge-off" data-role="sheet-state">{{ tx('아직 등록 안 됨') }}</span>{% endif %}</h1>
+    <hr class="pc-hairline mb-0">
+  </div>
+
+  {% if listed %}
+  <div class="pc-status pc-status-info" role="status" data-role="sheet-listed">{{ tx('내가 직접 등록했다고 적은 상품이에요. 마켓에서 확인한 값은 아니에요.') }}
+    <span class="hm-note-detail">{{ tx('마켓 상품번호') }} <span class="hm-no">{{ listed.product_no }}</span></span></div>
+  {% else %}
+  <div class="pc-status pc-status-warning" role="status" data-role="sheet-not-uploaded">{{ tx('아직 올라가지 않았습니다 — ESM PLUS에서 직접 등록') }}
+    <span class="hm-note-detail">{{ tx('이 화면은 넣을 값을 모아 점검한 것이에요. 마켓에는 아무것도 보내지 않았어요.') }}</span></div>
+  {% endif %}
+  {% if sheet.stale %}
+  <div class="pc-status pc-status-warning" role="status" data-role="sheet-stale">{{ tx('준비해 둔 판매가가 지금은 손해 검사를 지나지 못해요') }}
+    <span class="hm-note-detail">{{ tx('준비한 뒤 수수료율 · 환율 · 원가가 바뀌었어요. 예전 판매가는 보이지 않아요 — 돌아가서 「다시 준비하기」를 눌러 주세요.') }}</span></div>
+  {% endif %}
+  {% if not sheet.fee_known %}
+  <div class="pc-status pc-status-warning" role="status" data-role="sheet-fee-unknown">{{ tx('수수료율 미정 — 판매가를 확정하기 전에 수수료를 확인하세요') }}
+    <span class="hm-note-detail">{{ tx('수수료율을 모르는 동안에는 판매가를 자동으로 정하지 않아요. 다른 마켓의 수수료율로 대신 계산하지 않아요.') }}</span></div>
+  {% endif %}
+
+  <section class="op-card" aria-labelledby="hsValuesTitle">
+    <div class="op-card-head"><h2 class="pc-h3 mb-0" id="hsValuesTitle">{{ tx('ESM PLUS에 넣을 값') }}</h2>
+      <span class="mk-tile-sub"{{ ko_data(item_title) }}>{{ item_title }}</span></div>
+    <div class="op-card-body">
+      <ul class="hm-list hs-list" data-role="sheet-rows">
+        {% for row in sheet.rows %}
+        <li class="hs-row" data-sheet-row="{{ row.key }}"{% if row.check %} data-check="{{ row.check.status }}"{% endif %}>
+          <div class="hs-row-head">
+            <strong class="hs-label">{{ row.label_t }}</strong>
+            {% if row.check %}<span class="pc-badge {% if row.check.status == 'pass' %}pc-badge-on{% elif row.check.status == 'fail' %}pc-badge-danger{% else %}pc-badge-caution{% endif %}" data-role="sheet-check">{{ row.check.word_t }}</span>{% endif %}
+            {% if row.value %}<button class="btn btn-ghost hs-copy" type="button" data-copy-from="hsValue-{{ row.key }}"
+                    aria-label="{{ tx('{label} 복사', label=row.label_t) }}">{{ tx('복사') }}</button>
+            <span class="hs-copy-note" role="status" aria-live="polite" data-copy-note="hsValue-{{ row.key }}"></span>{% endif %}
+          </div>
+          {% if row.value %}
+          <pre class="hs-value{% if row.multiline %} hs-value-long{% endif %}" id="hsValue-{{ row.key }}" tabindex="0"{{ ko_data(row.value) }}>{{ row.value }}</pre>
+          {% if row.key == 'price' and row.amount %}<p class="mk-tile-sub mb-0">{{ won(row.amount) }}</p>{% endif %}
+          {% else %}
+          <p class="hs-empty mb-0" data-role="sheet-empty">{{ tx('값 없음') }}</p>
+          {% endif %}
+          {% if row.warning_t %}<p class="hs-warn mb-0" data-role="sheet-fee-warning">{{ row.warning_t }}</p>{% endif %}
+          {% if row.check %}<p class="mk-tile-sub mb-0" data-role="sheet-check-line">{{ row.check.line }}</p>{% endif %}
+          {% for note in row.notes_t %}<p class="mk-tile-sub mb-0">{{ note }}</p>{% endfor %}
+        </li>
+        {% endfor %}
+      </ul>
+    </div>
+    <div class="op-card-foot hs-foot">
+      <p class="mk-tile-sub mb-0" data-role="sheet-summary">{{ tx('통과 {passed} · 고쳐야 해요 {failed} · 확인 필요 {unknown}', passed=sheet.counts.pass, failed=sheet.counts.fail, unknown=sheet.counts.unknown) }}
+        — {% if sheet.hold == 'stale_price' %}{{ tx('판매가를 다시 준비해야 해요.') }}{% elif sheet.hold %}{{ tx('수수료율을 몰라 자동 판단은 보류예요.') }}{% elif sheet.ready %}{{ tx('점검한 항목은 모두 통과예요. 그래도 아직 올라간 것은 아니에요.') }}{% else %}{{ tx('남은 항목을 직접 확인한 뒤 등록해 주세요.') }}{% endif %}</p>
+      <a class="btn btn-ghost" href="{{ sheet.manual_url }}" target="_blank" rel="noopener noreferrer" data-role="sheet-manual-link">{{ tx('ESM PLUS 열기 (새 탭)') }}</a>
+    </div>
+  </section>
+
+  <section class="op-card" aria-labelledby="hsRulesTitle">
+    <div class="op-card-head"><h2 class="pc-h3 mb-0" id="hsRulesTitle">{{ tx('점검한 규칙') }}</h2>
+      <span class="mk-tile-sub">{{ tx('상품 자료에 실린 값만 점검해요. 알 수 없는 값은 통과로 치지 않아요.') }}</span></div>
+    <div class="op-card-body">
+      <ul class="hm-steps hs-rules{% if not sheet.check_by_hand %} mb-0{% endif %}">
+        <li>{{ tx('판매가는 10원 이상 10억 원 미만, 10원 단위예요.') }}</li>
+        <li>{{ tx('재고 수량은 1~99,999예요. 0은 넣을 수 없어요.') }}</li>
+        <li>{{ tx('대표 이미지는 600×600 이상, 2MB 이하예요.') }}</li>
+        <li>{{ tx('상세 설명에는 iframe · script · max-width를 쓸 수 없어요.') }}</li>
+      </ul>
+      {% if sheet.check_by_hand %}
+      <p class="mk-tile-sub mb-0" data-role="sheet-by-hand">{{ tx('재고 수량과 이미지 크기 · 용량은 상품 자료에 실려 있지 않아서 여기서 점검하지 못했어요. 그 두 규칙은 ESM PLUS에 넣을 때 직접 확인해 주세요.') }}</p>
+      {% endif %}
+    </div>
+  </section>
+
+  <nav class="hm-back" aria-label="{{ tx('마켓 화면') }}">
+    <a class="btn btn-ghost" href="{{ back_url }}">{% if prepared %}{{ tx('등록했으면 돌아가서 「직접 올렸어요」 적기') }}{% else %}{{ tx('{label} 화면으로 돌아가기', label=trl(hm.label)) }}{% endif %}</a>
+  </nav>
+  <span hidden data-role="sheet-copy-words" data-done="{{ tx('복사했어요') }}" data-manual="{{ tx('값을 선택했어요. Ctrl+C로 복사해 주세요.') }}"></span>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+// 복사 버튼 — 클립보드에 넣지 못하면 값을 선택해 두고 그렇게 말한다(눌러도 아무 일 없는 버튼을 두지 않는다).
+(function () {
+  var words = document.querySelector('[data-role="sheet-copy-words"]');
+  function say(id, text) {
+    var note = document.querySelector('[data-copy-note="' + id + '"]');
+    if (note) { note.textContent = text; }
+  }
+  function selectAll(el) {
+    var range = document.createRange();
+    range.selectNodeContents(el);
+    var sel = window.getSelection();
+    sel.removeAllRanges();
+    sel.addRange(range);
+  }
+  document.querySelectorAll('[data-copy-from]').forEach(function (btn) {
+    btn.addEventListener('click', function () {
+      var id = btn.getAttribute('data-copy-from');
+      var el = document.getElementById(id);
+      if (!el || !words) { return; }
+      var fallback = function () { selectAll(el); el.focus(); say(id, words.dataset.manual); };
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(el.textContent).then(function () { say(id, words.dataset.done); }, fallback);
+      } else {
+        fallback();
+      }
+    });
+  });
+})();
+</script>
+{% endblock %}

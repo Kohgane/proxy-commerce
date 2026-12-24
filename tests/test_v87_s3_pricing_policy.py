@@ -71,10 +71,16 @@ def test_default_policy_equals_legacy_constants():
     assert p["fees"]["market_pct"]["coupang"] == pytest.approx(10.8)
     assert p["fees"]["market_pct"]["smartstore"] == pytest.approx(5.85)
     assert p["fees"]["market_pct"]["11st"] == pytest.approx(12.0)
-    assert p["fees"]["market_pct"]["gmarket"] == pytest.approx(12.0)
+    # 지마켓은 코드에 0.12와 0.13이 따로 적혀 있던 값이다(출처 없음) — 기본 줄을 만들지 않는다.
+    assert "gmarket" not in p["fees"]["market_pct"]
 
 
-@pytest.mark.parametrize("market", ["coupang", "smartstore", "11st", "gmarket", "unknown"])
+# 이관 전 마켓 수수료 경로(`calculator._market_fee`)가 쓰던 상수. 그 함수는 모르는 마켓을 쿠팡 값으로
+# 계산해서 없앴다 — 살아 있는 마켓 줄의 값은 여기 그대로 남겨 견준다.
+_LEGACY_MARKET_FEE = {"coupang": 0.108, "smartstore": 0.0585, "11st": 0.12}
+
+
+@pytest.mark.parametrize("market", ["coupang", "smartstore", "11st"])
 @pytest.mark.parametrize("category", ["의류", "전자", "식품", "뷰티", "기타"])
 def test_no_policy_reproduces_legacy_numbers(market, category):
     """정책 미저장(policy=None) 결과가 이관 전 수식·상수 결과와 동일한지 **독립 재계산**으로 대조.
@@ -91,7 +97,7 @@ def test_no_policy_reproduces_legacy_numbers(market, category):
     customs = (cost + shipping) * calculator._customs_pct(category)
     landed = cost + shipping + customs
     total_landed = landed + landed * 0.10
-    legacy_fee = calculator._market_fee(market)          # 이관 전 마켓 수수료 경로
+    legacy_fee = _LEGACY_MARKET_FEE[market]              # 이관 전 마켓 수수료 경로
     deduction = legacy_fee + 0.033 + (5.0 / 100.0)
     expected = total_landed * (1.0 + 30.0 / 100.0) / max(1.0 - deduction, 0.01)
 
@@ -125,8 +131,14 @@ def test_merge_keeps_defaults_for_absent_keys():
     assert merged["shipping"]["default_weight_kg"] == 0.5
 
 
-def test_unknown_market_falls_back_to_coupang():
-    assert market_fee_pct(default_policy(), "no-such") == pytest.approx(10.8)
+@pytest.mark.parametrize("market", ["no-such", "gmarket", "auction", "talkstore", ""])
+def test_unknown_market_is_held_not_priced_with_coupang(market):
+    """모르는 마켓을 쿠팡 수수료율로 계산하지 않는다 — 판매가를 내지 않고 보류한다."""
+    with pytest.raises(ValueError):
+        market_fee_pct(default_policy(), market)
+    with pytest.raises(ValueError):
+        calculator.calculate_listing_price(
+            source_price=25.0, source_currency="USD", weight_kg=0.4, market=market, category="의류")
 
 
 def test_round_up_units():

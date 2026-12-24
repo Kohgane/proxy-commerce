@@ -24,6 +24,8 @@ import time
 from contextlib import contextmanager
 from typing import Any, Dict, List, Optional
 
+from src.markets import registry as _registry
+
 logger = logging.getLogger(__name__)
 
 _DATA_DIR = os.getenv("MARKET_CRED_DIR") or os.path.join("data", "market_credentials")
@@ -110,22 +112,16 @@ MARKET_CRED_FIELDS: Dict[str, List[Dict[str, Any]]] = {
     ],
 }
 
-# 마켓 표시명
-MARKET_LABELS = {
-    "coupang": "쿠팡",
-    "smartstore": "스마트스토어",
-    "elevenst": "11번가",
-    "shopify": "Shopify",
-    "woocommerce": "WooCommerce",
-}
+# 마켓 표시명 — 등록부(`src/markets/registry.py`)에서 읽는다. 연동 칸이 있는 마켓만.
+MARKET_LABELS = {m: lbl for m, lbl in _registry.labels().items() if m in MARKET_CRED_FIELDS}
 
 SUPPORTED_MARKETS = list(MARKET_CRED_FIELDS.keys())
 
 # S1 — 화면마다 다른 마켓 코드를 쓰던 것을 여기서 흡수한다.
 #   실측: `/seller/markets`는 `11st`, `/markets/connect`는 `elevenst`를 썼고, 같은 마켓인데
 #   판정이 갈렸다(11번가 키가 있어도 한쪽은 False). 표준은 **elevenst**, 나머지는 별칭.
-MARKET_ALIASES = {"11st": "elevenst", "eleven": "elevenst", "naver": "smartstore",
-                  "naver_commerce": "smartstore", "woo": "woocommerce", "wc": "woocommerce"}
+#   별칭 표는 등록부(`src/markets/registry.py`) 한 곳에 있다.
+MARKET_ALIASES = _registry.aliases()
 
 
 def canonical_market(market: str) -> str:
@@ -481,6 +477,57 @@ def save_account_profile(seller_id: str, account: str, values: Dict[str, str]) -
     return account_profile(seller_id, acct)
 
 
+# ── 자동 등록이 안 되는 마켓의 **비밀이 아닌** 칸(등록부 `public_fields`) ────────────────────────────
+#   키·비밀번호가 아니다(판매자 ID 같은 값). 저장해도 그 마켓은 「연결됨」이 아니다 — `is_connected`·`all_status`에 들어가지 않는다.
+HAND_FIELD_MAX = 100
+#: 이 머리로 시작하는 저장 줄은 **연결이 아니다** — 연결 수를 세는 곳(`public_site.stats`)이 이 머리를 보고 뺀다.
+HAND_KEY_PREFIX = _registry.HAND_KEY_PREFIX
+
+
+def hand_fields_key(market: str) -> str:
+    return f"{HAND_KEY_PREFIX}{str(market or '').strip().lower()}"
+
+
+def _hand_field_names(market: str) -> List[str]:
+    entry = _registry.hand_market(market)
+    return [name for name, _label in (entry.public_fields if entry is not None else ())]
+
+
+def hand_fields(seller_id: str, market: str) -> Dict[str, str]:
+    """그 마켓에 저장한 비밀 아닌 값(등록부에 적힌 이름만)."""
+    names = _hand_field_names(market)
+    raw = _load_all(seller_id).get(hand_fields_key(market)) or {} if names else {}
+    return {k: str(v) for k, v in raw.items() if k in names and str(v or "").strip()}
+
+
+def save_hand_fields(seller_id: str, market: str, values: Dict[str, str]) -> Dict[str, str]:
+    """등록부에 적힌 칸만 받고, 되읽어서 확인한다(F34-1과 같은 규율). 빈 칸은 그 값을 지운다."""
+    names = _hand_field_names(market)
+    if not names:
+        raise KeyError(market)
+    from .i18n import tr
+    sent = {k: str(v or "").strip() for k, v in (values or {}).items() if k in names}
+    for v in sent.values():
+        if len(v) > HAND_FIELD_MAX or _NOT_PLAIN.search(v):
+            raise ValueError(tr("글자·숫자만 {max}자까지 넣을 수 있어요.", max=HAND_FIELD_MAX))
+    key = hand_fields_key(market)
+    data = _load_all(seller_id)
+    merged = {**(data.get(key) if isinstance(data.get(key), dict) else {}), **sent}
+    merged = {k: v for k, v in merged.items() if v}
+    _b = _pg_links()
+    if _b is not None:
+        _b.save(seller_id, key, merged)
+    else:
+        _bs = backend_state()
+        if _bs.get("degraded"):
+            raise RuntimeError(_bs.get("reason") or "자격 저장소에 연결하지 못했습니다")
+        data[key] = merged
+        _save_all(seller_id, data)
+    if hand_fields(seller_id, market) != merged:
+        raise RuntimeError(tr("저장한 값을 다시 읽지 못했어요. 잠시 뒤 다시 시도해 주세요."))
+    return merged
+
+
 def account_env(seller_id: str, account: str) -> Dict[str, str]:
     """저장된 계정 프로필을 **그 계정 접두 이름**으로 — 업로더가 env보다 먼저 보게 주입한다(DB 우선)."""
     pfx = COUPANG_ACCOUNT_PREFIX.get(str(account or "").strip().lower())
@@ -519,8 +566,8 @@ def all_credential_env(seller_id: str) -> Dict[str, str]:
 #   격리는 **그 요청의 스레드(컨텍스트) 안에서만** 오너의 마켓 환경변수를 가린다. os.environ 자체를
 #   지우면 같은 순간 오너의 다른 요청·크론이 키를 잃고, 동시 요청끼리 복원이 꼬이면 오너 키가 영영
 #   사라진다. 그래서 os.environ에 컨텍스트별 겹(overlay)을 씌운다 — 업로더가 os.getenv로 읽는 그대로.
-MARKET_ENV_PREFIXES = ("COUPANG_", "NAVER_", "SMARTSTORE_", "ELEVENST_", "SHOPIFY_",
-                       "WC_", "WOO_", "WOOCOMMERCE_", "SHOPEE_")
+#   접두는 등록부(`src/markets/registry.py`)에서 읽는다 — 마켓 줄을 적으면 그 마켓 이름도 함께 가려진다.
+MARKET_ENV_PREFIXES = _registry.env_prefixes()
 # 마켓 등록 자격이 아닌 같은 접두 이름(네이버 검색·검색광고 키 = 소싱 화면용, 등록과 무관).
 _MARKET_ENV_KEEP = ("NAVER_SEARCH_", "NAVER_SEARCHAD_")
 

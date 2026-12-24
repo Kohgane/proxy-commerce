@@ -16,5 +16,10 @@
  "우주대행": "Woojoo",
  "셰고가": "Chezgoga",
  "고코스모스": "Gocosmos",
- "내 스토어": "My store"
+ "내 스토어": "My store",
+ "지마켓": "Gmarket",
+ "옥션": {
+  "en": "Auction",
+  "ctx": "market name"
+ }
 }
