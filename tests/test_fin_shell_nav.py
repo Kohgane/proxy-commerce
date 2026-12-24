@@ -24,6 +24,8 @@ def test_access_flags_do_not_leak_to_phone_or_desktop():
     items = links(owner_ok=False, advanced=False, is_app=True)
     paths = {i["href"] for i in items}
     assert "/seller/orders" in paths and "/seller/manual-collect" in paths
+    assert "/seller/usage" in paths                                              # 앱의 「요금제」는 결제 화면이 아니라 사용 한도 화면으로
+    assert "/seller/billing" in {i["href"] for i in links(is_app=False)}
     assert not paths.intersection({"/seller/billing", "/seller/cs/inbox", "/seller/admin/coupang-sale",
                                    "/seller/pricing/rules", "/seller/sourcing/register-pipe"})
     paths = {i["href"] for i in links(owner_ok=False, advanced=True, shared=False)}
