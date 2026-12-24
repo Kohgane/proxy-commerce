@@ -1,0 +1,34 @@
+{% extends "public/_public_base.html" %}
+{% block title %}Delete your account{% endblock %}{% block page_title %}Delete your account{% endblock %}
+{% block page %}
+{% set _si = site_info or {} %}
+<div class="kick">Account</div>
+<h1>Delete your gogabridj account</h1>
+<p class="lead">You can request deletion yourself in the app or on the web. We delete the account within 7 days of the request.</p>
+<div class="pub-card" data-role="delete-steps">
+  <ol>
+    <li>Log in to gogabridj (고가브릿지).</li>
+    <li>Open More (My account on the web) and choose Delete account.</li>
+    <li>Check what will be deleted, type 「{{ confirm_word }}」 in the confirmation box and send the request.</li>
+  </ol>
+  <p>If you change your mind, log in again before the account is deleted and withdraw the request.</p>
+  <a class="pub-btn" href="/seller/me/delete" data-role="delete-start">Request account deletion</a>
+</div>
+
+<h2>What is deleted</h2>
+<ul>
+  <li>Your login account (email and social connections; if you signed up with Apple, we also revoke that connection)</li>
+  <li>Products you collected and your edits</li>
+  <li>Marketplace API keys you connected</li>
+  <li>Collector tokens you created</li>
+</ul>
+<h2>What is kept</h2>
+<ul>
+  <li>Order and settlement records: kept for 5 years under Korean e-commerce law, then deleted</li>
+  <li>Products already listed on a marketplace: please take them down in that marketplace's seller center</li>
+</ul>
+
+<h2>If you cannot log in</h2>
+<p>Write to us from the email you signed up with, via the <a href="/contact?lang=en">contact page</a>{% if _si.email %} (<a href="mailto:{{ _si.email }}">{{ _si.email }}</a>){% endif %}. We confirm that the account is yours and tell you the result within 10 days. Use the same address to have only part of your data deleted while keeping the account.</p>
+<p class="meta">Operator: {{ _si.name }}. Details are in our <a href="/privacy?lang=en">Privacy Policy</a>.</p>
+{% endblock %}

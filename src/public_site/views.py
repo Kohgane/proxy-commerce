@@ -79,10 +79,10 @@ def page_lang() -> str:
     return "en" if str(request.cookies.get("kgp_lang") or "").strip().lower() == "en" else "ko"
 
 
-def _bilingual(name: str, page: str):
+def _bilingual(name: str, page: str, **ctx):
     lang = page_lang()
     tpl = f"public/{name}_en.html" if lang == "en" else f"public/{name}.html"
-    return render_template(tpl, page=page, page_lang=lang, lang_switch=True)
+    return render_template(tpl, page=page, page_lang=lang, lang_switch=True, **ctx)
 
 
 @bp.get("/privacy")
@@ -93,3 +93,11 @@ def privacy():
 @bp.get("/contact")
 def contact():
     return _bilingual("contact", "contact")
+
+
+@bp.get("/account-deletion")
+def account_deletion():
+    """로그인 없이 보는 계정 삭제 안내(구글 플레이 데이터 보안 양식이 요구하는 공개 주소) — 삭제 요청은 콘솔 `/seller/me/delete`가 받는다."""
+    from src.services import account_delete as AD
+    return _bilingual("account_deletion", "account-deletion", scope_delete=AD.SCOPE_DELETE, scope_keep=AD.SCOPE_KEEP,
+                      confirm_word=AD.CONFIRM_WORD)
