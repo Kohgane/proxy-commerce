@@ -48,7 +48,7 @@ def test_app_detection_query_cookie_and_ua(client):
 
 def test_web_only_hints_marked(client):
     home = client.get("/seller/m").get_data(as_text=True)
-    assert 'class="m-beta kgp-web-only"' in home
+    assert "BETA" not in home
     more = client.get("/seller/m?tab=more").get_data(as_text=True)
     for marker in ("데스크톱 전체 콘솔", "홈 화면에 추가", "고가브릿지 앱 설치"):
         assert re.search(r'class="[^"]*kgp-web-only[^"]*"[^>]*>(?:(?!</a>|</div>|</button>).){0,200}?' + re.escape(marker), more, re.S), marker

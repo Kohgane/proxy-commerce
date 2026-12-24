@@ -28,7 +28,7 @@ def _clear():
 
 def test_mobile_home_renders_tabs(client):
     html = client.get("/seller/m").get_data(as_text=True)
-    assert "BETA" in html and 'class="m-beta kgp-web-only"' in html      # 오너 11-23: 앱·설치형 안에선 숨김
+    assert "BETA" not in html                                          # 웹과 앱이 같은 이름으로 보인다
     # 오너 11-23: 공용 셸 하단 4탭(수집·목록·주문·더보기) — 칸은 ?tab= 으로 서버가 고른다
     for href in ("/seller/m", "/seller/collect/history", "/seller/orders", "/seller/m?tab=more"):
         assert f'href="{href}"' in html
