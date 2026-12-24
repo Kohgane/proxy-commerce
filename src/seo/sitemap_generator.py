@@ -59,6 +59,7 @@ class SitemapGenerator:
             {"loc": self.base_url + "/categories", "changefreq": "weekly", "priority": 0.8, "lastmod": today},
             {"loc": self.base_url + "/about", "changefreq": "monthly", "priority": 0.5, "lastmod": today},
             {"loc": self.base_url + "/contact", "changefreq": "monthly", "priority": 0.5, "lastmod": today},
+            {"loc": self.base_url + "/account-deletion", "changefreq": "monthly", "priority": 0.3, "lastmod": today},
         ]
 
     def _product_entries(self, products: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
