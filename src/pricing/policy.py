@@ -92,8 +92,34 @@ def default_policy() -> dict:
     }
 
 
+#: 예전 코드가 **출처 없이** 기본값으로 넣어 두던 마켓 수수료율(%). 예전 저장 화면은 기본값이 얹힌 정책을 통째로
+#: 저장했으므로, 이 값은 셀러가 넣은 적이 없어도 저장 정책에 남아 있다. 셀러가 확인했다는 표시
+#: (`fees.market_pct_confirmed`)가 없으면 읽을 때 뺀다 — 그 마켓은 「수수료율 미정」이다.
+LEGACY_UNSOURCED_PCT = {"gmarket": 12.0}
+#: 셀러가 가격 정책 화면에서 직접 넣은(확인한) 마켓 줄 이름들.
+CONFIRMED_KEY = "market_pct_confirmed"
+
+
+def _drop_unsourced_rows(policy: dict) -> dict:
+    fees = policy.get("fees") if isinstance(policy.get("fees"), dict) else {}
+    table = fees.get("market_pct") if isinstance(fees.get("market_pct"), dict) else {}
+    confirmed = fees.get(CONFIRMED_KEY) if isinstance(fees.get(CONFIRMED_KEY), list) else []
+    from_env = _fees.policy_table_from_env()
+    for row, old in LEGACY_UNSOURCED_PCT.items():
+        if row not in table or row in confirmed or row in from_env:
+            continue
+        try:
+            same = float(table[row]) == old
+        except (TypeError, ValueError):
+            same = False
+        if same:
+            del table[row]
+    return policy
+
+
 def merge_policy(stored: dict | None) -> dict:
-    """저장 정책을 디폴트 위에 얹는다. 없는 키는 디폴트 유지(부분 저장 안전)."""
+    """저장 정책을 디폴트 위에 얹는다. 없는 키는 디폴트 유지(부분 저장 안전).
+    출처 없는 옛 기본 수수료율(`LEGACY_UNSOURCED_PCT`)이 저장 정책에 남아 있으면 뺀다."""
     base = default_policy()
     if not isinstance(stored, dict):
         return base
@@ -106,7 +132,7 @@ def merge_policy(stored: dict | None) -> dict:
                 dst[k] = v
         return dst
 
-    return _deep(base, copy.deepcopy(stored))
+    return _drop_unsourced_rows(_deep(base, copy.deepcopy(stored)))
 
 
 def seller_pricing_policy() -> dict | None:

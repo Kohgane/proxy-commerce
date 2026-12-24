@@ -196,5 +196,22 @@
  "등록했으면 돌아가서 「직접 올렸어요」 적기": "Listed it? Go back and record it under “I listed it myself”",
  "{label} 화면으로 돌아가기": "Back to the {label} page",
  "복사했어요": "Copied",
- "값을 선택했어요. Ctrl+C로 복사해 주세요.": "The value is selected. Press Ctrl+C to copy."
+ "값을 선택했어요. Ctrl+C로 복사해 주세요.": "The value is selected. Press Ctrl+C to copy.",
+ "그동안에도 등록 시트는 볼 수 있어요. 상품명 · 대표 이미지 · 상세 설명을 복사해 마켓 판매자 화면에 직접 올릴 수 있고, 판매가는 시트에 나오지 않아요.": "You can still open the listing sheet. Copy the product name, main image and description into the marketplace seller screen yourself. The sheet shows no price.",
+ "기록 빼기": "Remove record",
+ "기록을 빼도 마켓에 올린 상품은 그대로예요. 우리 쪽 기록만 지워요.": "Removing a record does not touch the product on the marketplace. It only deletes our record.",
+ "다시 준비하기": "Prepare again",
+ "등록 시트는 마켓 판매자 화면에 복사해 넣을 값을 모은 것이에요. 판매가 형식과 상세 설명은 점검하고, 재고 수량과 이미지 크기 · 용량은 직접 확인해야 해요. 시트를 열어도 마켓에는 아무것도 보내지 않아요.": "The listing sheet collects the values to copy into the marketplace seller screen. It checks the price format and the description. You check the stock quantity and the image dimensions and file size yourself. Opening the sheet sends nothing to the marketplace.",
+ "번호 고치기": "Change number",
+ "상품번호 고치기": "Correct the product number",
+ "옵션별 판매가": "Price per option",
+ "운영자가 이 마켓의 판매수수료율을 아직 정하지 않았어요. 이 값은 서버에서 정하는 값이라 이 화면에서 넣을 수 없어요. 정해질 때까지 「준비하기」와 「직접 올렸어요」는 쓸 수 없어요 — 다른 마켓의 수수료율로 대신 계산하지 않아요.": "The operator has not set the selling fee rate for this marketplace yet. It is a server setting, so you cannot enter it on this screen. Until it is set, “Prepare” and “I listed it” are not available. We never calculate with another marketplace’s fee rate instead.",
+ "이 화면에만 보여요. 등록 건수와 판매중 건수에 넣지 않고, 다른 화면의 등록 표시에도 나오지 않아요.": "They appear only on this screen. They are not counted as listings or as on sale, and no other screen shows them as registered.",
+ "재고 수량과 이미지 크기 · 용량은 상품 자료에 실려 있지 않아서 여기서 점검하지 못했어요. 그 두 규칙은 ESM PLUS에 넣을 때 직접 확인해 주세요.": "The product data has no stock quantity and no image dimensions or file size, so those two rules were not checked here. Check them yourself when you enter the product in ESM PLUS.",
+ "준비 빼기": "Remove preparation",
+ "준비한 뒤 수수료율 · 환율 · 원가가 바뀌었어요. 예전 판매가는 보이지 않아요 — 돌아가서 「다시 준비하기」를 눌러 주세요.": "The fee rate, exchange rate or cost changed after you prepared this product. The old price is hidden. Go back and select “Prepare again”.",
+ "준비한 때": "Prepared",
+ "준비해 둔 판매가가 지금은 손해 검사를 지나지 못해요": "The prepared price no longer passes the loss check",
+ "판매가는 준비한 때의 수수료율 · 환율 · 원가로 잰 값이에요. 시트를 열 때와 상품번호를 적을 때 다시 확인해요.": "The price was checked with the fee rate, exchange rate and cost at the time you prepared it. We check it again when you open the sheet and when you enter the product number.",
+ "판매가를 다시 준비해야 해요.": "The price needs to be prepared again."
 }

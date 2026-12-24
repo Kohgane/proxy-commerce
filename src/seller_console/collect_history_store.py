@@ -614,10 +614,10 @@ def registered_rows(*, seller_ids: Optional[set] = None) -> list:
             ex = json.loads(row.get("extra_json") or "{}") or {}
         except Exception:
             continue
-        if isinstance(ex.get("discarded"), dict) or not (ex.get("uploaded") or ex.get("upload_fails") or ex.get("prepared")):
+        if isinstance(ex.get("discarded"), dict) or not (ex.get("uploaded") or ex.get("upload_fails") or ex.get("prepared") or ex.get("hand_listed")):
             continue
         out.append({"id": row.get("id"), "title": row.get("title") or "", "image_url": row.get("image_url") or "",
-                    "extra": {k: ex.get(k) for k in ("title_ko", "uploaded", "upload_fails", "prepared",
+                    "extra": {k: ex.get(k) for k in ("title_ko", "uploaded", "upload_fails", "prepared", "hand_listed",
                                                      "images_stored", "images")}})
     return out
 

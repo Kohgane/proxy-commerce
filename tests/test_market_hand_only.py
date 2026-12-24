@@ -188,14 +188,30 @@ def test_prepared_rows_live_apart_from_registrations(hand, store):
     assert ML.mark_listed_by_hand(item_id, "coupang", "A-1", ids) == "not_prepared"
     assert ML.mark_listed_by_hand(item_id, MID, "TM-2026-0001", ids) == ""
     assert ML.mark_listed_by_hand(item_id, MID, "TM-2026-0002", ids) == "not_prepared"     # 준비된 줄이 없으면 받지 않는다
+    # 「직접 등록」은 등록 기록(`uploaded`)과 다른 칸이다 — 등록 목록 · 탭 · 스토어 건수 어디에도 줄이 생기지 않는다
+    extra = __import__("json").loads(store.get(item_id, seller_ids=ids)["extra_json"])
+    assert not extra.get("uploaded") and [u["market"] for u in extra[ML.HAND_LISTED_KEY]] == [MID]
+    assert LS.records(extra) == []
     rows = ML.load(ids, shared=False, sheet=False)
-    assert len(rows) == 1
-    row = rows[0]
-    assert row["by_hand"] is True and row["word"] == LS.BY_HAND_WORD and row["bucket"] != "sale"
-    assert str(row["product_no"] or row.get("product_id")) == "TM-2026-0001"
-    assert {t["code"]: t["n"] for t in ML.tabs(rows)}["sale"] == 0
+    assert rows == []
+    assert {t["code"]: t["n"] for t in ML.tabs(rows)} == {t["code"]: 0 for t in ML.tabs([])}
+    assert not [s for s in ML.stores(rows, shared=False, seller_id=SELLER) if s["total"]]
     hand_rows = ML.hand_rows(ids, MID)
     assert hand_rows["prepared"] == [] and [r["product_no"] for r in hand_rows["listed"]] == ["TM-2026-0001"]
+    assert ML.BY_HAND_WORD == "직접 등록"
+
+    # 잘못 적은 번호는 고칠 수 있고, 기록은 뺄 수 있다
+    assert ML.change_hand_no(item_id, MID, "nope!", ids) == "bad_no"
+    assert ML.change_hand_no(item_id, "coupang", "A-1", ids) == "not_listed"
+    assert ML.change_hand_no(item_id, MID, "TM-2026-0009", ids) == ""
+    assert [r["product_no"] for r in ML.hand_rows(ids, MID)["listed"]] == ["TM-2026-0009"]
+    assert ML.remove_hand_row(item_id, MID, "prepared", ids) == "not_found"
+    assert ML.remove_hand_row(item_id, MID, "nonsense", ids) == "not_found"
+    assert ML.remove_hand_row(item_id, MID, "listed", ids) == ""
+    assert ML.hand_rows(ids, MID) == {"prepared": [], "listed": []}
+    ML.note_prepared(item_id, results, ids)
+    assert ML.remove_hand_row(item_id, MID, "prepared", ids) == ""
+    assert ML.hand_rows(ids, MID) == {"prepared": [], "listed": []}
 
 
 def test_a_held_preparation_is_not_filed_as_a_market_rejection(hand, store):
@@ -270,7 +286,7 @@ def test_prepare_then_listed_by_hand(app, hand, fee, store):
     assert f'<option value="{item_id}"' not in main                    # 이미 준비한 상품은 다시 고르지 않는다
     # 모든 버튼이 폼 안에 있고, 폼 · 링크는 실제 주소로 간다
     assert main.count("<button") == sum(inner.count("<button") for _a, inner in forms)
-    assert {a for a, _i in forms} == {f"/seller/markets/hand/{MID}/listed"}
+    assert {a for a, _i in forms} == {f"/seller/markets/hand/{MID}/{name}" for name in ("listed", "prepare", "remove")}
     for h in hrefs:
         assert _resolves(app, h, "GET"), h
     for action, _inner in forms:
@@ -297,19 +313,46 @@ def test_prepare_then_listed_by_hand(app, hand, fee, store):
     done = _links_and_forms(ok.get_data(as_text=True))[0]
     assert 'data-role="hand-listed"' in done and "TM-2026-0001" in done and "직접 등록" in done
     assert 'data-role="hand-prepared-empty"' in done and "마켓에서 확인한 값은 아니에요" in done
+    # 「직접 등록」은 그 마켓 화면에만 보인다 — 등록 목록 · 스토어 건수 · 수집 목록 어디에도 등록으로 나오지 않는다
     rows = ML.load(ids, shared=False, sheet=False)
-    assert len(rows) == 1 and rows[0]["by_hand"] is True and rows[0]["bucket"] != "sale" and rows[0]["word"] == "직접 등록"
+    assert rows == [] and not [m for m in ML.stores(rows, shared=False, seller_id=SELLER) if m["total"]]
     listing = c.get("/seller/markets").get_data(as_text=True)
-    table = listing[listing.index('id="productTableBody"'):listing.index("</tbody>", listing.index('id="productTableBody"'))]
-    assert table.count("<tr") == 1 and TITLE in table and ">직접 등록<" in table and "판매중" not in table
-    store_rows = ML.stores(rows, shared=False, seller_id=SELLER)
-    mine = [m for m in store_rows if m["total"]]
-    assert len(mine) == 1 and not mine[0]["connected"] and mine[0]["n"]["sale"] == 0 and mine[0]["total"] == 1
+    assert "TM-2026-0001" not in listing
     assert 'data-market-state="connected"' not in listing[listing.index('class="op-card mk-lead"'):listing.index('class="op-card mk-list"')]
+    assert c.get("/seller/markets/status").get_json()["summaries"] == []
+    assert "TM-2026-0001" not in c.get("/seller/collect/history").get_data(as_text=True)
     assert MID not in {s["market"] for s in mc.all_status(SELLER)}
 
     again = c.post(f"/seller/markets/hand/{MID}/listed", data={"item_id": item_id, "product_no": "TM-2026-0002"})
     assert again.status_code == 400 and "준비된 상품에서만" in again.get_data(as_text=True)
+    # 이미 적은 상품은 다시 준비하지 않는다 — 번호를 고치거나 기록을 빼는 길을 말해 준다
+    dup = c.post(f"/seller/markets/hand/{MID}/prepare", data={"item_id": item_id})
+    assert dup.status_code == 409 and "고치거나 기록을 빼 주세요" in dup.get_data(as_text=True)
+
+    # 잘못 적은 번호를 이 화면에서 고친다
+    bad_no = c.post(f"/seller/markets/hand/{MID}/number", data={"item_id": item_id, "product_no": "<b>"})
+    assert bad_no.status_code == 400 and [r["product_no"] for r in ML.hand_rows(ids, MID)["listed"]] == ["TM-2026-0001"]
+    fixed = c.post(f"/seller/markets/hand/{MID}/number", data={"item_id": item_id, "product_no": "TM-2026-0007"})
+    fixed_main, fixed_hrefs, fixed_forms = _links_and_forms(fixed.get_data(as_text=True))
+    assert fixed.status_code == 200 and "TM-2026-0007" in fixed_main and "상품번호를 고쳤어요" in fixed_main
+    assert [r["product_no"] for r in ML.hand_rows(ids, MID)["listed"]] == ["TM-2026-0007"]
+    assert fixed_main.count("<button") == sum(inner.count("<button") for _a, inner in fixed_forms)
+    for action, _inner in fixed_forms:
+        assert _resolves(app, action, "POST"), action
+
+    # 기록을 빼면 다시 고를 수 있다(마켓에는 아무것도 보내지 않는다 — 소켓은 막혀 있다)
+    gone = c.post(f"/seller/markets/hand/{MID}/remove", data={"item_id": item_id, "kind": "listed"})
+    gone_main = _links_and_forms(gone.get_data(as_text=True))[0]
+    assert gone.status_code == 200 and "마켓에 올린 상품은 그대로예요" in gone_main and 'data-role="hand-listed-empty"' in gone_main
+    assert f'<option value="{item_id}"' in gone_main and ML.hand_rows(ids, MID) == {"prepared": [], "listed": []}
+    assert c.post(f"/seller/markets/hand/{MID}/remove", data={"item_id": item_id, "kind": "listed"}).status_code == 400
+
+    # 준비해 둔 줄도 뺄 수 있다
+    assert c.post(f"/seller/markets/hand/{MID}/prepare", data={"item_id": item_id}).status_code == 200
+    assert [r["item_id"] for r in ML.hand_rows(ids, MID)["prepared"]] == [item_id]
+    cut = c.post(f"/seller/markets/hand/{MID}/remove", data={"item_id": item_id, "kind": "prepared"})
+    assert cut.status_code == 200 and "준비해 둔 것을 뺐어요" in cut.get_data(as_text=True)
+    assert ML.hand_rows(ids, MID) == {"prepared": [], "listed": []}
 
 
 def test_unknown_fee_blocks_preparation_on_the_page(app, hand, store):
@@ -317,8 +360,10 @@ def test_unknown_fee_blocks_preparation_on_the_page(app, hand, store):
     item_id = _item(store)
     c = _seller(app)
     page = c.get(f"/seller/markets/connect/{MID}").get_data(as_text=True)
-    assert 'data-role="hand-fee-unknown"' in page
-    assert "disabled" in page[page.index('data-role="hand-prepare"'):page.index("준비하기</button>")]
+    # 수수료율은 운영자(서버)가 정한다고 말하고, 쓸 수 없는 단계(준비 · 「직접 올렸어요」)와 누를 수 없는 버튼을 그리지 않는다
+    assert 'data-role="hand-fee-unknown"' in page and "운영자가 이 마켓의 판매수수료율을 아직 정하지 않았어요" in page
+    assert 'data-role="hand-steps"' not in page and 'data-role="hand-prepare-btn"' not in page
+    assert 'data-role="hand-listed-form"' not in page and " disabled" not in _links_and_forms(page)[0]
     r = c.post(f"/seller/markets/hand/{MID}/prepare", data={"item_id": item_id})
     assert r.status_code == 409
     html = r.get_data(as_text=True)

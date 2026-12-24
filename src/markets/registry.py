@@ -34,6 +34,10 @@ CAP_UPLOAD = "upload"
 CAP_DIAGNOSTICS = "diagnostics"
 CAPABILITIES: Tuple[str, ...] = (CAP_CREDENTIALS, CAP_UPLOAD, CAP_DIAGNOSTICS)
 
+#: 자동 등록이 안 되는 마켓의 **비밀 아닌 칸**을 자격 저장소에 적을 때 쓰는 줄 이름의 머리(`hand@gmarket`).
+#: 이 머리로 시작하는 줄은 연결이 아니다 — 「연동한 마켓 수」를 세는 곳은 이 머리를 보고 뺀다.
+HAND_KEY_PREFIX = "hand@"
+
 #: 판매수수료율 환경변수 이름의 머리(`src/price.commission_pct`가 읽는 이름과 같다).
 FEE_ENV_HEAD = "MARKET_COMMISSION_PCT_"
 

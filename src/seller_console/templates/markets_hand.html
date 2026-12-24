@@ -4,7 +4,8 @@
 {% block content %}
 {# 자동 등록이 안 되는 마켓 한 곳(등록부 `review` · `manual`).
    정직: 「연결됨」이 아니다 · 키 칸이 없다(등록부가 비밀 아닌 칸을 적었을 때만 그 칸) · 준비는 등록이 아니다 ·
-   「직접 등록」은 셀러가 적은 값이다(마켓에서 확인한 값이 아니다). 건수는 판매중 · 연결 수에 들어가지 않는다. #}
+   「직접 등록」은 셀러가 적은 값이다(마켓에서 확인한 값이 아니다) — 등록 기록(`uploaded`)과 다른 칸이라 이 화면에만 보이고,
+   등록 건수 · 판매중 · 연결 수 어디에도 들어가지 않는다. 수수료율을 모르면 준비 · 「직접 올렸어요」 자리를 그리지 않는다. #}
 <div class="mk-page hm-page" data-role="hand-market" data-hand-market="{{ hm.id }}">
 
   <div class="ch-head">
@@ -24,13 +25,15 @@
     <div class="op-card-head"><h2 class="pc-h3 mb-0" id="hmWhyTitle">{{ tx('아직 자동으로 올릴 수 없어요') }}</h2></div>
     <div class="op-card-body">
       <p class="mb-2" data-role="hand-why">{{ state_line }}{% if hm.why %} <span{{ ko_lang(trl(hm.why)) }}>{{ trl(hm.why) }}</span>{% endif %}</p>
-      <ol class="hm-steps">
+      {% if fee_known %}
+      <ol class="hm-steps" data-role="hand-steps">
         <li>{{ tx('아래에서 상품을 준비해요. 판매가와 손해 여부를 여기서 먼저 확인하고, 마켓에는 아무것도 보내지 않아요.') }}</li>
         <li>{{ tx('마켓 판매자 화면에서 그 상품을 직접 등록해요.') }}</li>
         <li>{{ tx('등록이 끝나면 「직접 올렸어요」에 마켓 상품번호를 적어요.') }}</li>
       </ol>
-      {% if not fee_known %}
-      <p class="pc-status pc-status-warning mb-0" data-role="hand-fee-unknown">{{ tx('이 마켓의 판매수수료율이 아직 없어요. 수수료율을 모르는 동안에는 준비도 보류해요 — 다른 마켓의 수수료율로 대신 계산하지 않아요.') }}</p>
+      {% else %}
+      <p class="pc-status pc-status-warning mb-2" data-role="hand-fee-unknown">{{ tx('운영자가 이 마켓의 판매수수료율을 아직 정하지 않았어요. 이 값은 서버에서 정하는 값이라 이 화면에서 넣을 수 없어요. 정해질 때까지 「준비하기」와 「직접 올렸어요」는 쓸 수 없어요 — 다른 마켓의 수수료율로 대신 계산하지 않아요.') }}</p>
+      <p class="mb-0" data-role="hand-fee-unknown-can">{{ tx('그동안에도 등록 시트는 볼 수 있어요. 상품명 · 대표 이미지 · 상세 설명을 복사해 마켓 판매자 화면에 직접 올릴 수 있고, 판매가는 시트에 나오지 않아요.') }}</p>
       {% endif %}
     </div>
     {% if manual_url %}
@@ -66,11 +69,11 @@
           <select class="form-select" name="item_id" required>
             {% for it in items %}<option value="{{ it.id }}"{{ ko_data(it.title) }}>{{ it.title }}</option>{% endfor %}
           </select></label>
-        <button class="btn btn-primary" type="submit"{% if not fee_known %} disabled aria-describedby="hmFeeWhy"{% endif %}>{{ tx('준비하기') }}</button>
+        {% if fee_known %}<button class="btn btn-primary" type="submit" data-role="hand-prepare-btn">{{ tx('준비하기') }}</button>{% endif %}
         {% if sheet_url %}<button class="btn btn-ghost" type="submit" formmethod="get" formaction="{{ sheet_url }}" data-role="hand-sheet-open">{{ tx('등록 시트 보기') }}</button>{% endif %}
       </form>
       {% if not fee_known %}<p class="mk-tile-sub mt-2 mb-0" id="hmFeeWhy">{{ tx('판매수수료율이 정해지면 준비할 수 있어요.') }}</p>{% endif %}
-      {% if sheet_url %}<p class="mk-tile-sub mt-2 mb-0" data-role="hand-sheet-why">{{ tx('등록 시트는 마켓 판매자 화면에 넣을 값을 모아 점검한 것이에요. 시트를 열어도 마켓에는 아무것도 보내지 않아요.') }}</p>{% endif %}
+      {% if sheet_url %}<p class="mk-tile-sub mt-2 mb-0" data-role="hand-sheet-why">{{ tx('등록 시트는 마켓 판매자 화면에 복사해 넣을 값을 모은 것이에요. 판매가 형식과 상세 설명은 점검하고, 재고 수량과 이미지 크기 · 용량은 직접 확인해야 해요. 시트를 열어도 마켓에는 아무것도 보내지 않아요.') }}</p>{% endif %}
       {% else %}
       <p class="mk-tile-sub mb-0" data-role="hand-no-items">{{ tx('준비할 수 있는 상품이 없어요. 먼저 상품을 가져와 주세요.') }}
         <a href="/seller/collect">{{ tx('상품 가져오기') }}</a></p>
@@ -80,7 +83,7 @@
 
   <section class="op-card" aria-labelledby="hmReadyTitle">
     <div class="op-card-head"><h2 class="pc-h3 mb-0" id="hmReadyTitle">{{ tx('준비됨 · 아직 등록 안 됨') }}</h2>
-      <span class="mk-tile-sub">{{ tx('마켓에 올라간 상품이 아니에요. 판매중 건수에 넣지 않아요.') }}</span></div>
+      <span class="mk-tile-sub">{{ tx('마켓에 올라간 상품이 아니에요. 판매중 건수에 넣지 않아요.') }} {{ tx('판매가는 준비한 때의 수수료율 · 환율 · 원가로 잰 값이에요. 시트를 열 때와 상품번호를 적을 때 다시 확인해요.') }}</span></div>
     <div class="op-card-body">
       {% if rows.prepared %}
       <ul class="hm-list" data-role="hand-prepared">
@@ -89,14 +92,24 @@
           <div class="hm-row-main">
             <div class="hm-row-title"><span{{ ko_data(r.title) }}>{{ r.title }}</span>
               <span class="pc-badge pc-badge-off">{{ tx('준비됨 · 아직 등록 안 됨') }}</span></div>
-            <p class="mk-tile-sub mb-0">{% if r.price %}{{ tx('준비한 판매가') }} {{ won(r.price) }} · {% endif %}{{ r.at_kst }}</p>
+            <p class="mk-tile-sub mb-0" data-role="hand-prepared-price">{% if r.price_max and r.price_max != r.price_min %}{{ tx('옵션별 판매가') }} {{ won(r.price_min) }} ~ {{ won(r.price_max) }} · {% elif r.price %}{{ tx('준비한 판매가') }} {{ won(r.price) }} · {% endif %}{{ tx('준비한 때') }} {{ r.at_kst }}</p>
           </div>
           {% if sheet_url %}<a class="btn btn-ghost" href="{{ sheet_url }}?item_id={{ r.item_id }}" data-role="hand-sheet-link">{{ tx('등록 시트 보기') }}</a>{% endif %}
+          {% if fee_known %}
+          <form method="post" action="/seller/markets/hand/{{ hm.id }}/prepare" class="hm-form" data-role="hand-reprepare-form">
+            <input type="hidden" name="item_id" value="{{ r.item_id }}">
+            <button class="btn btn-ghost" type="submit">{{ tx('다시 준비하기') }}</button>
+          </form>
           <form method="post" action="/seller/markets/hand/{{ hm.id }}/listed" class="hm-form" data-role="hand-listed-form">
             <input type="hidden" name="item_id" value="{{ r.item_id }}">
             <label class="hm-field"><span>{{ tx('마켓 상품번호') }}</span>
               <input class="form-control" type="text" name="product_no" required maxlength="{{ product_no_max }}" autocomplete="off"></label>
             <button class="btn btn-ghost" type="submit">{{ tx('직접 올렸어요') }}</button>
+          </form>
+          {% endif %}
+          <form method="post" action="/seller/markets/hand/{{ hm.id }}/remove" class="hm-form" data-role="hand-remove-prepared">
+            <input type="hidden" name="item_id" value="{{ r.item_id }}"><input type="hidden" name="kind" value="prepared">
+            <button class="btn btn-ghost" type="submit">{{ tx('준비 빼기') }}</button>
           </form>
         </li>
         {% endfor %}
@@ -109,7 +122,7 @@
 
   <section class="op-card" aria-labelledby="hmDoneTitle">
     <div class="op-card-head"><h2 class="pc-h3 mb-0" id="hmDoneTitle">{{ tx('직접 등록한 상품') }}</h2>
-      <span class="mk-tile-sub">{{ tx('내가 적은 상품번호예요. 마켓에서 확인한 값이 아니라서 판매 상태는 알 수 없어요.') }}</span></div>
+      <span class="mk-tile-sub">{{ tx('내가 적은 상품번호예요. 마켓에서 확인한 값이 아니라서 판매 상태는 알 수 없어요.') }} {{ tx('이 화면에만 보여요. 등록 건수와 판매중 건수에 넣지 않고, 다른 화면의 등록 표시에도 나오지 않아요.') }}</span></div>
     <div class="op-card-body">
       {% if rows.listed %}
       <ul class="hm-list" data-role="hand-listed">
@@ -121,9 +134,20 @@
             <p class="mk-tile-sub mb-0">{{ tx('마켓 상품번호') }} <span class="hm-no">{{ r.product_no }}</span> · {{ r.at_kst }}</p>
           </div>
           {% if sheet_url %}<a class="btn btn-ghost" href="{{ sheet_url }}?item_id={{ r.item_id }}" data-role="hand-sheet-link">{{ tx('등록 시트 보기') }}</a>{% endif %}
+          <form method="post" action="/seller/markets/hand/{{ hm.id }}/number" class="hm-form" data-role="hand-number-form">
+            <input type="hidden" name="item_id" value="{{ r.item_id }}">
+            <label class="hm-field"><span>{{ tx('상품번호 고치기') }}</span>
+              <input class="form-control" type="text" name="product_no" value="{{ r.product_no }}" required maxlength="{{ product_no_max }}" autocomplete="off"></label>
+            <button class="btn btn-ghost" type="submit">{{ tx('번호 고치기') }}</button>
+          </form>
+          <form method="post" action="/seller/markets/hand/{{ hm.id }}/remove" class="hm-form" data-role="hand-remove-listed">
+            <input type="hidden" name="item_id" value="{{ r.item_id }}"><input type="hidden" name="kind" value="listed">
+            <button class="btn btn-ghost" type="submit">{{ tx('기록 빼기') }}</button>
+          </form>
         </li>
         {% endfor %}
       </ul>
+      <p class="mk-tile-sub mt-2 mb-0" data-role="hand-remove-why">{{ tx('기록을 빼도 마켓에 올린 상품은 그대로예요. 우리 쪽 기록만 지워요.') }}</p>
       {% else %}
       <p class="mk-tile-sub mb-0" data-role="hand-listed-empty">{{ tx('아직 없어요.') }}</p>
       {% endif %}

@@ -14,6 +14,12 @@
   `FEE_WARNING`이 붙는다. 다른 마켓의 수수료율로 대신 계산하지 않는다.
 - 판매가는 **손해 검사(판매가 관문)를 지난 값**만 받는다(`price_krw`). 이 모듈이 판매가를 새로 만들지 않는다 —
   10원 단위 올림만 한다(올림은 판매가를 낮추지 않는다).
+- 옵션마다 판매가가 다르면(`options`) 판매가 줄은 「통과」가 아니라 「확인 필요」이고, 옵션별 판매가 줄이 따로 나온다 —
+  판매가 한 값을 모든 옵션에 넣으면 비싼 옵션이 손해로 팔린다.
+- 준비한 뒤 수수료율 · 환율 · 원가가 바뀌어 그 판매가가 더는 손해 검사를 지나지 못하면(`stale`) 판매가를 보이지 않고
+  「다시 준비」라고 말한다.
+- 재고 수량과 이미지 크기 · 용량은 지금 상품 자료에 실리지 않는다. 그 두 줄은 실제 상품에서 늘 「확인 필요」이고,
+  그래서 `ready`도 실제 상품에서는 True가 되지 않는다(시트는 「복사해 넣을 값」이지 「등록해도 된다」는 판정이 아니다).
 
 문장은 한국어 원문(자리표시 `{이름}`)으로 돌려준다. 화면이 그 문장을 사전 열쇠로 써서 옮긴다.
 """
@@ -32,6 +38,11 @@ ESM_PLUS_URL = "https://www.esmplus.com"
 NOT_UPLOADED = "아직 올라가지 않았습니다 — ESM PLUS에서 직접 등록"
 #: 판매수수료율을 모를 때 판매가 줄에 붙는 말.
 FEE_WARNING = "수수료율 미정 — 판매가를 확정하기 전에 수수료를 확인하세요"
+#: 준비해 둔 판매가가 지금은 손해 검사를 지나지 못할 때 판매가 줄에 붙는 말.
+STALE_PRICE = "다시 준비해 주세요 — 준비한 뒤 수수료율 · 환율 · 원가가 바뀌어, 준비해 둔 판매가가 지금은 손해 검사를 지나지 못해요."
+#: 옵션마다 판매가가 다를 때 판매가 줄에 붙는 말.
+OPTION_PRICES_DIFFER = ("확인 필요 — 옵션마다 판매가가 달라요. 이 값은 가장 싼 옵션의 판매가예요. "
+                        "이 값 하나를 모든 옵션에 넣으면 비싼 옵션은 손해로 팔려요. 아래 옵션별 판매가대로 넣어 주세요.")
 
 PASS, FAIL, UNKNOWN = "pass", "fail", "unknown"
 #: 점검 결과 낱말(배지).
@@ -172,10 +183,38 @@ def _image_meta(product: Mapping[str, Any], url: str) -> Mapping[str, Any]:
     return {}
 
 
-def build(product: Optional[Mapping[str, Any]], market: str, *, price_krw: Any = None, fee_known: bool = False) -> Dict[str, Any]:
+def option_prices(options: Any) -> List[Dict[str, Any]]:
+    """옵션별 판매가(손해 검사를 지난 값) → `[{label, price}]`. 이름과 양수 판매가가 있는 줄만, 10원 단위 올림."""
+    out: List[Dict[str, Any]] = []
+    for o in options if isinstance(options, (list, tuple)) else ():
+        if not isinstance(o, Mapping):
+            continue
+        label, n = str(o.get("label") or "").strip(), _whole(o.get("sell_krw"))
+        if label and n is not None and n > 0:
+            out.append({"label": label, "price": ceil_to_unit(n)})
+    return out
+
+
+def _options_row(opts: List[Dict[str, Any]]) -> Dict[str, Any]:
+    bad = [o["label"] for o in opts if check_price(o["price"])["status"] != PASS]
+    if bad:
+        check = _check("option_prices", FAIL, "옵션 「{label}」의 판매가가 규칙에 맞지 않아요(10원 이상 10억 원 미만 · 10원 단위).",
+                       label=bad[0])
+    else:
+        check = _check("option_prices", PASS, "옵션 {count}개 모두 손해 검사를 지난 값이에요 · 10원 단위예요.", count=len(opts))
+    return {"key": "option_prices", "label": "옵션별 판매가", "multiline": True, "notes": [], "check": check,
+            "value": "\n".join(f"{o['label']}\t{o['price']}" for o in opts), "options": opts}
+
+
+def build(product: Optional[Mapping[str, Any]], market: str, *, price_krw: Any = None, fee_known: bool = False,
+          options: Any = None, stale: bool = False, prepared_at: str = "") -> Dict[str, Any]:
     """상품 하나의 등록 시트.
 
     - `price_krw` : 판매가 관문(손해 검사)을 지난 원화 판매가. 없으면 None — 시트는 판매가를 만들지 않는다.
+    - `options`   : 옵션별 판매가 `[{label, sell_krw}]`(옵션마다 제 원가로 손해 검사를 지난 값). 값이 서로 다르면
+      판매가 줄은 「확인 필요」이고 옵션별 판매가 줄이 나온다.
+    - `stale`     : 준비해 둔 판매가가 **지금은** 손해 검사를 지나지 못한다. 판매가와 옵션별 판매가를 보이지 않는다.
+    - `prepared_at` : 판매가를 준비한 시각(화면에 그대로 보일 글자). 판매가 줄에 붙는다.
     - `fee_known` : 그 마켓의 판매수수료율이 정해져 있는가. False면 `hold="fee_unknown"`, `ready=False`,
       판매가 줄에 `FEE_WARNING`.
     - `ready`는 「셀러가 그대로 넣어도 되는가」의 자동 판단이다 — 수수료율을 알고, 모든 점검이 통과일 때만 True.
@@ -186,17 +225,32 @@ def build(product: Optional[Mapping[str, Any]], market: str, *, price_krw: Any =
         raise KeyError(market)
     pd: Mapping[str, Any] = product if isinstance(product, Mapping) else {}
     title = str(pd.get("title_ko") or pd.get("title") or "").strip()
-    raw_price = _whole(price_krw)
+    stale = bool(stale)
+    opts = [] if stale else option_prices(options)
+    differ = len({o["price"] for o in opts}) > 1
+    raw_price = None if stale else _whole(price_krw)
+    if differ:
+        raw_price = min(o["price"] for o in opts)                # 판매가 줄 = 가장 싼 옵션(「통과」라고 하지 않는다)
     price = ceil_to_unit(raw_price) if (raw_price is not None and raw_price > 0) else None
     image = _main_image(pd)
     stock = pd.get("stock")
     detail = str(pd.get("description_html") or "").strip() or str(pd.get("description_ko") or pd.get("description") or "").strip()
 
+    price_check = check_price(price)
+    if stale:
+        price_check = _check("price", UNKNOWN, STALE_PRICE)
+    elif differ and price_check["status"] == PASS:
+        price_check = _check("price", UNKNOWN, OPTION_PRICES_DIFFER)
     price_row: Dict[str, Any] = {"key": "price", "label": "판매가", "value": "" if price is None else str(price),
-                                 "amount": price, "multiline": False, "check": check_price(price), "notes": []}
+                                 "amount": price, "multiline": False, "check": price_check, "notes": []}
     if price is not None and raw_price != price:
         price_row["notes"].append({"text": "준비한 판매가 {raw}원을 10원 단위로 올렸어요.", "params": {"raw": f"{raw_price:,}"}})
-    if price is None and fee_known:
+    if price is not None and len(opts) > 1 and not differ:
+        price_row["notes"].append({"text": "옵션 {count}개의 판매가가 모두 같아요.", "params": {"count": len(opts)}})
+    if price is not None and str(prepared_at or "").strip():
+        price_row["notes"].append({"text": "{when}에 준비한 값이에요. 이 화면을 열 때 지금 수수료율 · 환율 · 원가로 다시 확인했어요.",
+                                   "params": {"when": str(prepared_at).strip()}})
+    if price is None and fee_known and not stale:
         price_row["notes"].append({"text": "「준비하기」에서 손해 검사를 지난 판매가만 여기에 보여요.", "params": {}})
     if not fee_known:
         price_row["warning"] = FEE_WARNING
@@ -205,6 +259,10 @@ def build(product: Optional[Mapping[str, Any]], market: str, *, price_krw: Any =
         {"key": "title", "label": "상품명", "value": title, "multiline": False, "notes": [],
          "check": None if title else _check("title", FAIL, "상품명이 비어 있어요.")},
         price_row,
+    ]
+    if differ:
+        rows.append(_options_row(opts))
+    rows += [
         {"key": "stock", "label": "재고 수량", "value": "" if _whole(stock) is None else str(_whole(stock)),
          "multiline": False, "notes": [], "check": check_stock(stock)},
         {"key": "main_image", "label": "대표 이미지 주소", "value": image, "multiline": False, "notes": [],
@@ -216,10 +274,13 @@ def build(product: Optional[Mapping[str, Any]], market: str, *, price_krw: Any =
     for row in rows:
         if row["check"] is not None:
             counts[row["check"]["status"]] += 1
-    hold = "fee_unknown" if not fee_known else ""
+    hold = "fee_unknown" if not fee_known else ("stale_price" if stale else "")
+    #: 상품 자료에 값이 실리지 않아 자동으로 점검하지 못한 줄(재고 · 이미지) — 화면이 「직접 확인」이라고 말한다.
+    by_hand = [r["key"] for r in rows if r["key"] in ("stock", "main_image") and r["check"]["status"] == UNKNOWN]
     return {
         "market": code, "not_uploaded": True, "banner": NOT_UPLOADED, "manual_url": ESM_PLUS_URL,
         "fee_known": bool(fee_known), "fee_warning": "" if fee_known else FEE_WARNING, "hold": hold,
-        "ready": bool(fee_known) and counts[FAIL] == 0 and counts[UNKNOWN] == 0,
+        "stale": stale, "options_differ": differ, "check_by_hand": by_hand,
+        "ready": bool(fee_known) and not stale and counts[FAIL] == 0 and counts[UNKNOWN] == 0,
         "rows": rows, "counts": counts,
     }

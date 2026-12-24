@@ -19,6 +19,13 @@ def fixture():
 
 
 class EsmTests(unittest.TestCase):
+    def setUp(self):
+        # No Gmarket rate lives in code; the fixture supplies one the way the owner would (env).
+        import os
+        env = patch.dict(os.environ, {"MARKET_COMMISSION_PCT_GMARKET": "13"})
+        env.start()
+        self.addCleanup(env.stop)
+
     def test_verified_price(self):
         plans, audits = fixture()
         self.assertEqual(price_rows(plans, audits, now=NOW), [('123', plans[0]['target_buyer_price'])])

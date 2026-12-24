@@ -1381,6 +1381,11 @@ def _policy_from_form(form) -> dict:
         out["fees"]["card_pct"] = v
     if markets:
         out["fees"]["market_pct"] = markets
+        # 기본값이 없는 마켓 줄(지마켓)에 값이 들어왔으면 셀러가 직접 넣은 값이다 — 출처 없는 옛 기본값과 구분해 둔다.
+        from src.pricing.policy import CONFIRMED_KEY, LEGACY_UNSOURCED_PCT
+        confirmed = sorted(m for m in markets if m in LEGACY_UNSOURCED_PCT)
+        if confirmed:
+            out["fees"][CONFIRMED_KEY] = confirmed
     v = f("discount_pct")
     if v is not None:
         out["display"]["discount_pct"] = v
@@ -1670,7 +1675,8 @@ def _policy_section() -> str:
         """마켓 수수료 칸. 그 마켓 줄에 값이 없으면 0이나 남의 값 대신 **빈칸**과 「수수료율 미정」을 보인다."""
         if row in fees:
             return num(name, fees[row], label, "0.01")
-        return num(name, "", label, "0.01", UNKNOWN_LABEL + " — 실제 수수료율을 넣으면 계산됩니다")
+        return num(name, "", label, "0.01", UNKNOWN_LABEL + " — 실제 수수료율을 넣으면 이 화면의 가격 미리보기가 계산됩니다. "
+                   "마켓 화면의 「준비하기」는 이 값이 아니라 서버에 정해 둔 수수료율로만 열립니다")
 
     def num(name, value, label, step="0.01", hint=""):
         return ('<label class="kgp-field"><span class="kgp-label">%s</span>'

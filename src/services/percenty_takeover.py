@@ -12,7 +12,13 @@ import json
 from decimal import Decimal, InvalidOperation, ROUND_CEILING
 from urllib.parse import urlsplit, urlunsplit
 
-FEES = {"coupang": "0.108", "naver": "0.06", "gmarket": "0.13", "auction": "0.13"}
+# Measured/owner-set fee rates only. Gmarket and Auction have no rate in code: the
+# 0.13 that used to sit here had no source. Their rate is read from the one fee
+# lookup (src.markets.fees.commission -> MARKET_COMMISSION_PCT_<MARKET>), and an
+# unknown rate is a Hold, never another market's rate.
+FEES = {"coupang": "0.108", "naver": "0.06"}
+LOOKUP_FEE_MARKETS = ("gmarket", "auction")
+MARKETS = tuple(FEES) + LOOKUP_FEE_MARKETS
 SOURCE_ALIASES = {"amz_us": "amazon", "amz_jp": "amazon", "direct": "direct",
                   "amz_it": "amazon", "amz_de": "amazon", "amz_uk": "amazon",
                   "amz_fr": "amazon", "amz_ca": "amazon", "amz_es": "amazon",
@@ -23,6 +29,18 @@ SOURCE_ALIASES = {"amz_us": "amazon", "amz_jp": "amazon", "direct": "direct",
 
 class Hold(ValueError):
     """Insufficient or conflicting evidence: no outbound change."""
+
+
+def fee_rate(market):
+    """Fee as a ratio (Decimal). Raises Hold("fee_rate_unknown") when nobody set it."""
+    if market in FEES:
+        return Decimal(FEES[market])
+    if market in LOOKUP_FEE_MARKETS:
+        from src.markets.fees import commission
+        pct, _why = commission(market)
+        if pct is not None:
+            return Decimal(str(pct)) / 100
+    raise Hold("fee_rate_unknown")
 
 
 def number(value, *, positive=False):
@@ -55,7 +73,7 @@ def source_url(value):
 
 def listing_key(row):
     fields = [str(row.get(k) or "").strip() for k in ("market", "account", "listing_id")]
-    if not all(fields) or fields[0] not in FEES:
+    if not all(fields) or fields[0] not in MARKETS:
         raise Hold("missing_market_account_listing")
     return json.dumps(fields, ensure_ascii=False, separators=(",", ":"))
 
@@ -164,7 +182,7 @@ def plan_one(listing, mapping, quote, costs, *, now):
             cost = landed_cost(quote, costs, now=now)
             landed = Decimal(cost["landed_krw"])
             pay = number(listing.get("buyer_price"), positive=True)
-            fee = Decimal(FEES[listing["market"]])
+            fee = fee_rate(listing["market"])
             result.update(cost=cost, fee=str(fee), target_margin="0.27")
             if pay * (1 - fee) >= landed:
                 result.update(action="keep", reason="not_loss")

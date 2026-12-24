@@ -2,7 +2,9 @@
 
 - 누적 수집 건수: collect_history(삭제 안 된 행, 전체 셀러)
 - 등록 성공 건수: market_registrations(마켓이 등록을 받아 준 행 — 나중에 반려된 것은 뺀다)
-- 연동 마켓 수: market_links(셀러가 키를 연결해 둔 마켓 종류, 계정 접미사는 한 마켓으로)
+- 연동 마켓 수: market_links(셀러가 키를 연결해 둔 마켓 종류, 계정 접미사는 한 마켓으로).
+  같은 표에는 **연결이 아닌 줄**도 있다 — 자동 등록이 안 되는 마켓의 비밀 아닌 칸(`hand@<마켓>`)은 세지 않고,
+  계정 프로필 줄(`<마켓>@<계정>`)은 그 마켓 한 곳으로 센다.
 공개 페이지라 5분 캐시(방문마다 DB를 치지 않는다).
 """
 from __future__ import annotations
@@ -47,7 +49,25 @@ def _markets() -> Optional[int]:
     with pg.query() as cur:
         cur.execute("SELECT DISTINCT market FROM market_links WHERE deleted_at IS NULL")
         rows = [str(r[0] or "") for r in cur.fetchall()]
-    return len({m.split("_")[0] for m in rows if m})
+    return len(connected_market_codes(rows))
+
+
+def connected_market_codes(keys) -> set:
+    """`market_links.market` 값들 → 실제로 키를 연결한 마켓 코드 집합.
+
+    - `hand@<마켓>` : 자동 등록이 안 되는 마켓에 적어 둔 판매자 ID(비밀 아님). 연결이 아니다 — 세지 않는다.
+    - `<마켓>@<계정>` · `<마켓>_<계정>` : 같은 마켓의 다른 계정. 마켓 한 곳으로 센다.
+    """
+    from src.markets.registry import HAND_KEY_PREFIX
+    out = set()
+    for key in keys or ():
+        key = str(key or "").strip()
+        if not key or key.startswith(HAND_KEY_PREFIX):
+            continue
+        code = key.split("@", 1)[0].split("_")[0]
+        if code:
+            out.add(code)
+    return out
 
 
 def live(now: Optional[float] = None) -> Dict[str, Optional[int]]:

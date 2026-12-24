@@ -480,10 +480,12 @@ def save_account_profile(seller_id: str, account: str, values: Dict[str, str]) -
 # ── 자동 등록이 안 되는 마켓의 **비밀이 아닌** 칸(등록부 `public_fields`) ────────────────────────────
 #   키·비밀번호가 아니다(판매자 ID 같은 값). 저장해도 그 마켓은 「연결됨」이 아니다 — `is_connected`·`all_status`에 들어가지 않는다.
 HAND_FIELD_MAX = 100
+#: 이 머리로 시작하는 저장 줄은 **연결이 아니다** — 연결 수를 세는 곳(`public_site.stats`)이 이 머리를 보고 뺀다.
+HAND_KEY_PREFIX = _registry.HAND_KEY_PREFIX
 
 
 def hand_fields_key(market: str) -> str:
-    return f"hand@{str(market or '').strip().lower()}"
+    return f"{HAND_KEY_PREFIX}{str(market or '').strip().lower()}"
 
 
 def _hand_field_names(market: str) -> List[str]:

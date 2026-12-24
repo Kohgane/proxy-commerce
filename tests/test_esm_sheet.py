@@ -309,8 +309,10 @@ def test_new_seller_reaches_the_sheet_without_a_fee_rate(app, store, no_net):
     form = page[page.index('data-role="hand-prepare"'):]
     form = form[:form.index("</form>")]
     assert f'<option value="{item_id}"' in form
-    prepare = form[form.index("<button"):form.index("준비하기</button>")]
-    assert "disabled" in prepare                                               # 손해 관문은 그대로 보류
+    # 손해 관문은 그대로 보류 — 누를 수 없는 「준비하기」를 그리지 않고, 수수료율은 운영자가 정한다고 말한다
+    assert "준비하기</button>" not in form and " disabled" not in page
+    assert "운영자가 이 마켓의 판매수수료율을 아직 정하지 않았어요" in page and 'data-role="hand-steps"' not in page
+    assert 'data-role="hand-listed-form"' not in page
     opener = form[form.rindex("<button", 0, form.index('data-role="hand-sheet-open"')):form.index("등록 시트 보기</button>")]
     assert 'formaction="/seller/markets/hand/gmarket/sheet"' in opener
     assert 'formmethod="get"' in opener and "disabled" not in opener
@@ -388,14 +390,16 @@ def test_prepare_sheet_then_listed_by_hand_on_gmarket(app, fee, store, no_net):
     shown = int(re.search(r'id="hsValue-price"[^>]*>(\d+)</pre>', price).group(1))
     assert shown == ES.ceil_to_unit(prepared[0]["price"]) and shown >= prepared[0]["price"]
     assert 'data-check="pass"' in price and 'data-copy-from="hsValue-price"' in price
+    assert prepared[0]["at_kst"] and prepared[0]["at_kst"] in price           # 언제 준비한 값인지 판매가 줄에 적는다
+    assert 'data-role="sheet-by-hand"' in main                                # 재고 · 이미지는 여기서 점검하지 못했다고 말한다
     assert ">아직 등록 안 됨<" in main and "직접 올렸어요" in main
 
     ok = c.post("/seller/markets/hand/gmarket/listed", data={"item_id": item_id, "product_no": "4012345678"})
     assert ok.status_code == 200
     after = _main(ok.get_data(as_text=True))
     assert 'data-role="hand-listed"' in after and "4012345678" in after and "마켓에서 확인한 값은 아니에요" in after
-    rows = ML.load(ids, shared=False, sheet=False)
-    assert len(rows) == 1 and rows[0]["by_hand"] is True and rows[0]["word"] == "직접 등록" and rows[0]["bucket"] != "sale"
+    assert ML.load(ids, shared=False, sheet=False) == []                      # 「직접 등록」은 등록 목록의 줄이 아니다
+    assert [r["product_no"] for r in ML.hand_rows(ids, "gmarket")["listed"]] == ["4012345678"]
     assert "gmarket" not in {s["market"] for s in mc.all_status(SELLER)}
     listed = _main(c.get(f"/seller/markets/hand/gmarket/sheet?item_id={item_id}").get_data(as_text=True))
     assert 'data-role="sheet-listed"' in listed and "4012345678" in listed and "판매중" not in listed

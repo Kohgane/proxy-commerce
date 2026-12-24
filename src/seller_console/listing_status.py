@@ -54,17 +54,8 @@ CHIP_TONE = {"approved": "ok", "pending": "wait", "saved": "wait", "rejected": "
              "unknown": "fail", "unsupported": "wait", "reviewing": "wait", "": "wait"}
 
 
-#: `uploaded[].by` — 셀러가 마켓 화면에 직접 올리고 상품번호를 적은 기록(자동 등록이 안 되는 마켓).
-BY_HAND = "manual"
-BY_HAND_WORD = "직접 등록"
-
-
 def chip_label(market: str) -> str:
-    if market in _CHIP:
-        return _CHIP[market]
-    from src.markets import registry          # 칩 표에 없는 마켓(자동 등록 불가 마켓)은 등록부 이름으로
-    entry = registry.hand_market(market)
-    return entry.label if entry is not None else market
+    return _CHIP.get(market) or market
 
 
 # ── Y12-A(오너 2026-10-17): 상태 낱말 하나 · 뱃지 이름·약자 ─────────────────────────────────────────────────────
@@ -209,10 +200,7 @@ def records(extra: dict) -> List[Dict]:
                     "sent": u.get("sent") if isinstance(u.get("sent"), dict) else {},      # Y11-S: 실제로 나간 판매가·이름
                     "name_fix": u.get("name_fix") if isinstance(u.get("name_fix"), dict) else {},   # Y11-S: 상품명 고침 결과
                     "tone": CHIP_TONE.get(str(rv.get("state") or ""), "wait"),
-                    # 셀러가 마켓에 직접 올리고 번호를 적은 기록은 「직접 등록」 — API로 올린 「등록됨」과 다른 말
-                    "by": str(u.get("by") or ""),
-                    "state_label": state_word(m, rv.get("state"), rv.get("status_raw"))
-                                   or (BY_HAND_WORD if u.get("by") == BY_HAND else "등록됨"),
+                    "state_label": state_word(m, rv.get("state"), rv.get("status_raw")) or "등록됨",
                     "name": BADGE_NAMES.get(m) or chip_label(m), "short": BADGE_SHORT.get(m) or chip_label(m)[:1],
                     "send_fail": send_failed(extra, m)})
         out[-1]["kind"] = badge_kind(rv.get("state"), out[-1]["send_fail"])

@@ -314,10 +314,12 @@ SAME_SCREEN = {
     "auth.reset_post": "auth.login",
     "auth_mail_reset": "auth.reset",
     "auth.signup_post": "auth.signup",
-    # 자동 등록이 안 되는 마켓 화면 — 폼 셋(준비 · 직접 올렸어요 · 판매자 정보)이 같은 화면을 다시 그린다
+    # 자동 등록이 안 되는 마켓 화면 — 폼들(준비 · 직접 올렸어요 · 번호 고치기 · 기록 빼기 · 판매자 정보)이 같은 화면을 다시 그린다
     "seller_console.markets_hand_prepare": "seller_console.markets_connect_one",
     "seller_console.markets_hand_listed": "seller_console.markets_connect_one",
     "seller_console.markets_hand_fields": "seller_console.markets_connect_one",
+    "seller_console.markets_hand_number": "seller_console.markets_connect_one",
+    "seller_console.markets_hand_remove": "seller_console.markets_connect_one",
     # 등록 시트(자동 등록이 안 되는 마켓의 한 상품) — 같은 마켓 화면의 한 장이다(같은 사전 · 같은 언어)
     "seller_console.markets_hand_sheet": "seller_console.markets_connect_one",
 }
