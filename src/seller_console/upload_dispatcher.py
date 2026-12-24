@@ -1327,6 +1327,10 @@ def naver_payload_holds(pd: Dict[str, Any], iid: str = "", market: str = "smarts
         elif f in ("shippingAddressId", "returnAddressId"):
             url, label = "/seller/markets/connect/smartstore", "주소 불러오기 →"
             why = "출고지·반품지 주소 ID가 비어 있어요 — 스마트스토어 연동 화면에서 주소록을 불러와 주세요"
+            from .market_credentials import isolation_active as _iso_on
+            if _iso_on():                                        # 남의 셀러: 그 화면엔 「불러오기」가 없고 번호 칸이 있다 — 있는 것만 말한다
+                label = "주소록 번호 넣기 →"
+                why = "출고지·반품지 주소록 번호가 비어 있어요 — 스마트스토어 연동 화면의 계정 설정에서 넣어 주세요"
         elif f in ("afterServiceDirector", "afterServiceTelephoneNumber"):
             # Y7-L: 연동 화면의 「A/S 전화번호」 칸으로 바로(예전엔 그 화면에 칸이 없었다)
             url, label = "/seller/markets/connect/smartstore#naver-as", "A/S 연락처 넣기 →"
@@ -2124,6 +2128,17 @@ class UploadDispatcher:
                     market=market, ok=False, hold=True, error_code="coupang_importer_missing",
                     message=um.coupang_importer_missing(), action_url=um.connect_url("coupang"),
                     missing_envs=["COUPANG_IMPORTER_NAME"])
+
+        # 스마트스토어 출고지·반품지 — 오너·공유가 아닌 셀러가 자기 주소록 번호를 안 넣었으면 보류(오너 스토어 주소로 내지 않는다). 등록과 같은 판정.
+        if market == "smartstore":
+            from src.uploaders.naver_uploader import NaverSmartStoreUploader as _NvU
+            _am = _NvU.address_missing()
+            if _am:
+                from src.seller_console import user_messages as um
+                return PrevalidationResult(
+                    market=market, ok=False, hold=True, error_code="smartstore_address_missing",
+                    message=um.smartstore_address_missing(), action_url=um.connect_url("smartstore"),
+                    missing_envs=list(_am))
 
         # 필수 필드 검증
         title = str(product_data.get("title") or product_data.get("title_ko") or "").strip()
