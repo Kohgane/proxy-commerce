@@ -1649,6 +1649,7 @@ def _policy_section() -> str:
 
     블랙박스 금지: 식을 그대로 적어 두고, 정책을 만지면 샘플 1건의 판매가가 즉시 다시 계산된다.
     """
+    from src.markets.fees import UNKNOWN_LABEL
     from src.pricing.policy import FORMULA_TEXT
 
     ctx = _policy_ctx()
@@ -1664,6 +1665,12 @@ def _policy_section() -> str:
     elif saved:
         notice = ('<div class="kgp-note" style="border-left-color:var(--teal)">'
                   '정책을 저장했습니다. 다음 등록·마진 계산부터 반영됩니다.</div>')
+
+    def fee_num(name, row, label):
+        """마켓 수수료 칸. 그 마켓 줄에 값이 없으면 0이나 남의 값 대신 **빈칸**과 「수수료율 미정」을 보인다."""
+        if row in fees:
+            return num(name, fees[row], label, "0.01")
+        return num(name, "", label, "0.01", UNKNOWN_LABEL + " — 실제 수수료율을 넣으면 계산됩니다")
 
     def num(name, value, label, step="0.01", hint=""):
         return ('<label class="kgp-field"><span class="kgp-label">%s</span>'
@@ -1719,7 +1726,7 @@ def _policy_section() -> str:
         + num("fee_coupang", fees.get("coupang", 0), "쿠팡(%)", "0.01")
         + num("fee_smartstore", fees.get("smartstore", 0), "스마트스토어(%)", "0.01")
         + num("fee_11st", fees.get("11st", 0), "11번가(%)", "0.01")
-        + num("fee_gmarket", fees.get("gmarket", 0), "지마켓(%)", "0.01")
+        + fee_num("fee_gmarket", "gmarket", "지마켓(%)")
         + '</div>'
         + '<h3 class="kgp-h3">표기</h3><div class="kgp-filter">'
         + num("discount_pct", dp["discount_pct"], "마켓 표기 할인율(%)", "0.1")
@@ -1773,7 +1780,10 @@ _POLICY_PREVIEW_JS = """
     }
     var b = d.before, a = d.after;
     var diff = (a.sell_price || 0) - (b.sell_price || 0);
-    var sub = '저장된 정책 ' + window.kgpWon(b.sell_price)
+    // 저장된 정책으로는 계산이 안 되는 마켓(수수료율 미정)이면 0원을 적지 않는다 — 없는 값이다.
+    var sub = (!b || b.ok === false)
+      ? '저장된 정책: ' + ((b && b.reason) || '계산할 수 없음')
+      : '저장된 정책 ' + window.kgpWon(b.sell_price)
       + (diff ? ' \\u2192 ' + (diff > 0 ? '+' : '') + window.kgpWon(diff) : ' (변화 없음)');
     window.kgpBreakdown(out, a, { label: '샘플 1건 판매가', sub: sub });
   }

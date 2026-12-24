@@ -255,30 +255,21 @@ class PricingError(ValueError):
 
 # ── 마켓 판매수수료 (%) ──────────────────────────────────────────────────────
 #
-# ★ **실측값만 적는다.** 짐작한 수수료로 가격을 매기면 틀린 값으로 파는 것이다.
-#   쿠팡 10.8% = 볼트 [[가격 정책 — 실마진 기준]] 실측(2026-09-04).
-#   나머지 마켓은 **비어 있는 게 맞다** — 오너가 실측해 env로 넣으면 그때 등록된다.
+# ★ 수수료율을 찾는 곳은 `src/markets/fees.py` **하나**다. 여기는 그 결과를 그대로 돌려준다
+#   (이 모듈의 이름으로 부르던 호출부·시험이 그대로 돌도록 이름만 남긴다).
+#   실측값만 쓴다 — 모르면 None이고, None이면 등록은 보류다. 다른 마켓 값으로 대신하지 않는다.
 #
 #   ※ `src/channels/percenty.py`의 `MARKET_PRICE_POLICY`에도 수수료 숫자가 있지만
 #     (smartstore 5.0·11st 12.0) **출처가 적혀 있지 않다.** 실측이라는 근거가 없는 값을
 #     판매가 산정에 끌어다 쓰지 않는다 — 그게 「숫자가 있으니 맞겠지」의 시작이다.
-MEASURED_COMMISSION_PCT = {
-    "coupang": Decimal("10.8"),
-}
+from src.markets import fees as _fees  # noqa: E402
+
+MEASURED_COMMISSION_PCT = _fees.MEASURED_COMMISSION_PCT
 
 # 마켓별 코드 별칭 — 한 마켓이 두 이름으로 불리면 한쪽만 고쳐진다.
-_MARKET_ALIASES = {
-    "11st": "elevenst",
-    "naver": "smartstore",
-    "naver_commerce": "smartstore",
-    "kohganemultishop": "woocommerce",
-    "woo": "woocommerce",
-}
+_MARKET_ALIASES = _fees.COMMISSION_ALIASES
 
-
-def _market_key(market) -> str:
-    key = str(market or "").strip().lower()
-    return _MARKET_ALIASES.get(key, key)
+_market_key = _fees.market_key
 
 
 def commission_pct(market):
@@ -287,23 +278,7 @@ def commission_pct(market):
     우선순위: `MARKET_COMMISSION_PCT_<마켓>` 환경변수 → 실측 상수.
     **기본값은 없다.** 모르는 채로 0%를 쓰면 수수료만큼 그대로 손해다.
     """
-    key = _market_key(market)
-    if not key:
-        return None, "마켓을 알 수 없어 판매수수료를 적용하지 못했습니다"
-    env = os.getenv(f"MARKET_COMMISSION_PCT_{key.upper()}")
-    if env is not None and str(env).strip() != "":
-        try:
-            pct = Decimal(str(env).strip())
-            if not pct.is_finite() or not 0 <= pct < 100:
-                return None, "판매수수료율은 0% 이상 100% 미만이어야 합니다"
-            return pct, ""
-        except Exception:
-            return None, f"MARKET_COMMISSION_PCT_{key.upper()} 값을 숫자로 읽지 못했습니다: {env!r}"
-    if key in MEASURED_COMMISSION_PCT:
-        return MEASURED_COMMISSION_PCT[key], ""
-    return None, (f"{key} 판매수수료율이 없습니다 — 실측값을 "
-                  f"MARKET_COMMISSION_PCT_{key.upper()}에 넣어 주세요"
-                  " (짐작한 수수료로 가격을 매기지 않습니다)")
+    return _fees.commission(market)
 
 
 def domestic_shipping_krw(market=None) -> Decimal:

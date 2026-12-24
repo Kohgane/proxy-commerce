@@ -780,9 +780,13 @@ class TestPh110PlatformFeeCalculator:
         fee = calc.get_platform_fee('internal', 10000, pg_method='toss')
         assert fee == pytest.approx(320.0)
 
-    def test_unknown_channel_zero(self):
+    def test_unknown_channel_is_not_free(self):
+        """모르는 채널을 수수료 0원으로 치지 않는다 — 그만큼 남는 것처럼 보이기 때문이다."""
         calc = self._make()
-        assert calc.get_platform_fee('unknown', 10000) == 0.0
+        with pytest.raises(ValueError):
+            calc.get_platform_fee('unknown', 10000)
+        with pytest.raises(ValueError):
+            calc.get_platform_fee_rate('gmarket')
 
     def test_get_fee_structure_coupang(self):
         calc = self._make()

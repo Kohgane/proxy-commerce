@@ -21,13 +21,10 @@ from decimal import Decimal
 # ── 소싱국별 기본 해외배송비(원). 오너 지정 범위 11,000~15,000 안에서 거리·요율 순.
 _DEFAULT_INTL_SHIP_KRW = {"US": 15000, "JP": 11000, "CN": 11000, "EU": 15000}
 
-# 마켓 수수료 기본값 = 각 마켓 공표 수수료(현행 calculator._market_fee와 동일 소스).
-_MARKET_FEE_ENV = {
-    "coupang": ("PRICING_FEE_COUPANG", 0.108),
-    "smartstore": ("PRICING_FEE_SMARTSTORE", 0.0585),
-    "11st": ("PRICING_FEE_11ST", 0.12),
-    "gmarket": ("PRICING_FEE_GMARKET", 0.12),
-}
+# 마켓 수수료 줄과 기본값은 `src/markets/fees.py` 한 곳에 있다(수수료율을 찾는 곳은 거기 하나).
+#   기본값이 없는 마켓 줄은 값이 들어와야만 표에 생긴다 — 숫자를 지어내지 않는다.
+from src.markets import fees as _fees  # noqa: E402
+from src.markets.fees import FeeRateUnknown  # noqa: E402,F401 — 호출부가 여기서 가져다 쓴다
 
 # 화면에 그대로 노출하는 식(블랙박스 금지). 코드와 표기가 갈라지지 않게 여기 한 곳에서만 쓴다.
 FORMULA_TEXT = (
@@ -76,7 +73,7 @@ def default_policy() -> dict:
         },
         "fees": {
             "card_pct": _env_percent("PRICING_PAYMENT_FEE", 0.033),
-            "market_pct": {k: _env_percent(env, d) for k, (env, d) in _MARKET_FEE_ENV.items()},
+            "market_pct": _fees.policy_table_from_env(),
         },
         "display": {
             "discount_pct": 0.0,            # 마켓 표기 할인율
@@ -153,12 +150,17 @@ def registration_terms(policy, market, commission):
 
 
 def market_fee_pct(policy: dict, market: str) -> float:
-    """마켓 수수료(%). 모르는 마켓은 쿠팡 기준 — 현행 _market_fee와 같은 폴백."""
+    """마켓 수수료(%). 그 마켓의 수수료율이 정해져 있지 않으면 `FeeRateUnknown`(ValueError).
+
+    **다른 마켓의 수수료율로 대신하지 않는다.** 예전에는 모르는 마켓을 쿠팡 줄로 계산했다 —
+    수수료가 더 높은 마켓이면 그 차이만큼 손해를 보고 판다. 호출부는 이 오류를 보류로 다룬다.
+    지금 등록이 도는 마켓의 결과는 그대로다(`src/markets/fees.py`).
+    """
     table = ((policy or {}).get("fees") or {}).get("market_pct") or {}
-    m = (market or "").strip().lower()
-    if m in table:
-        return float(table[m])
-    return float(table.get("coupang", default_policy()["fees"]["market_pct"]["coupang"]))
+    pct = _fees.policy_pct(table, market)
+    if pct is None:
+        raise FeeRateUnknown(str(market or ""))
+    return pct
 
 
 def intl_ship_krw(policy: dict, country: str) -> float:
@@ -227,7 +229,12 @@ def compute_sell_price(policy: dict, *, source_price: float, fx_rate: float,
     numerator = cost_krw + ship + plus
 
     pct = float(mg.get("percent_margin", 0) or 0) / 100.0
-    mfee = market_fee_pct(p, market) / 100.0
+    try:
+        mfee = market_fee_pct(p, market) / 100.0
+    except FeeRateUnknown as exc:
+        # 수수료율을 모르는 마켓은 숫자를 내지 않는다(다른 마켓 값으로 계산한 판매가는 거짓이다).
+        return {"ok": False, "reason": str(exc), "fee_unknown": True,
+                "formula": FORMULA_TEXT, "steps": [], "sell_price": None}
     card = float(fe.get("card_pct", 0) or 0) / 100.0
     denominator = 1.0 - pct - mfee - card
 

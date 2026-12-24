@@ -7,6 +7,8 @@ from __future__ import annotations
 import logging
 from typing import Any, Dict, Optional
 
+from src.markets.fees import FeeRateUnknown
+
 logger = logging.getLogger(__name__)
 
 # ── 쿠팡 카테고리별 수수료율 (%) ──────────────────────────────────────────────
@@ -71,8 +73,9 @@ class PlatformFeeCalculator:
             return self._calc_naver_fee(selling_price)
         if channel == 'internal':
             return self._calc_internal_fee(selling_price, pg_method)
+        # 수수료율을 모르는 채널을 0원으로 치면 그만큼 남는 것처럼 보인다 — 숫자를 내지 않는다.
         logger.warning("알 수 없는 채널: %s", channel)
-        return 0.0
+        raise FeeRateUnknown(channel)
 
     def get_platform_fee_rate(
         self,
@@ -97,7 +100,7 @@ class PlatformFeeCalculator:
             )
         if channel == 'internal':
             return self._internal_fees.get(pg_method, self._internal_fees['default'])
-        return 0.0
+        raise FeeRateUnknown(channel)
 
     def get_fee_structure(self, channel: str) -> Dict[str, Any]:
         """채널별 수수료 구조 설명."""
