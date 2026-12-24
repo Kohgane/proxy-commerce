@@ -10863,7 +10863,7 @@ def account_delete_page():
     uid = str(session.get("user_id") or "")
     return render_template("me_delete.html", pending=AD.pending_for(uid) if uid else None,
                            scope_delete=AD.SCOPE_DELETE, scope_keep=AD.SCOPE_KEEP, confirm_word=AD.CONFIRM_WORD,
-                           email=str(session.get("email") or ""))
+                           email=str(session.get("user_email") or session.get("email") or ""))
 
 
 @bp.post("/me/delete")
@@ -10910,7 +10910,7 @@ def admin_account_delete_execute(req_id):
     if str(data.get("confirm") or "") != req_id:
         return jsonify({"ok": False, "error": "확인 값이 요청 번호와 달라요."}), 400
     from src.services import account_delete as AD
-    out = AD.execute(req_id, by=str(session.get("email") or session.get("user_id") or ""))
+    out = AD.execute(req_id, by=str(session.get("user_email") or session.get("email") or session.get("user_id") or ""))
     return jsonify(out), (200 if out.get("ok") else (400 if "error" in out else 207))
 
 

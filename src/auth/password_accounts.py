@@ -100,6 +100,11 @@ def by_token(kind: str, token: str) -> dict | None:
         raise StoreDown(str(exc)) from exc
 
 
+def mark_deleted(user_id: str) -> int:
+    """계정 삭제 실행용 — 이 user_id의 비밀번호 계정에 삭제 표시. 표시한 수(없으면 0), 저장 실패는 예외 그대로."""
+    return store.mark_deleted(user_id)
+
+
 def touch_login(email: str) -> None:
     store.touch_login(email)
 

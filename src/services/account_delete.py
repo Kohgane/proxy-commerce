@@ -119,9 +119,10 @@ def execute(req_id: str, by: str) -> Dict:
         if user:
             user.active = False
             store.update(user)
-            steps["account"] = "비활성(로그인 불가)"
-        else:
-            steps["account"] = "계정 없음(이미 지워짐)"
+        # 이메일+비밀번호 계정은 다른 표에 산다 — 거기에도 삭제 표시를 해야 같은 비밀번호로 다시 못 들어온다.
+        from src.auth import password_accounts as _pw
+        marked = _pw.mark_deleted(uid)
+        steps["account"] = "비활성(로그인 불가)" if (user or marked) else "계정 없음(이미 지워짐)"
     except Exception as exc:                                    # noqa: BLE001
         steps["account"] = f"실패: {type(exc).__name__}: {str(exc)[:120]}"
 

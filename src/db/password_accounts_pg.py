@@ -161,6 +161,27 @@ def update(email: str, **fields) -> bool:
         return cur.rowcount > 0
 
 
+def mark_deleted(user_id: str) -> int:
+    """이 user_id의 비밀번호 계정에 삭제 표시(`deleted_at`) — 그 뒤로는 찾기 · 로그인에 나오지 않는다. 표시한 행 수.
+
+    남의 계정은 건드리지 않는다(user_id 한 값으로만 거른다). 행은 지우지 않는다 — 실패는 예외 그대로.
+    """
+    uid = str(user_id or "").strip()
+    if not uid:
+        return 0
+    if not _enabled():
+        with _LOCK:
+            mails = [m for m, r in _MEM.items() if r.get("user_id") == uid]
+            for m in mails:
+                _MEM.pop(m, None)
+                _MEM_CREATED.pop(m, None)
+        return len(mails)
+    with pg.tx() as cur:
+        cur.execute("UPDATE password_accounts SET deleted_at = now(), updated_at = now() "
+                    "WHERE user_id = %s AND deleted_at IS NULL", (uid,))
+        return int(cur.rowcount or 0)
+
+
 def touch_login(email: str) -> None:
     mail = norm_email(email)
     if not mail or not _enabled():
