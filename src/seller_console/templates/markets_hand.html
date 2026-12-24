@@ -35,6 +35,7 @@
         <li>{{ tx('마켓 판매자 화면에서 그 상품을 직접 등록해요.') }}</li>
         <li>{{ tx('등록이 끝나면 「직접 올렸어요」에 마켓 상품번호를 적어요.') }}</li>
       </ol>
+      {% if hm.fee_note %}<p class="pc-status pc-status-info mb-0" data-role="hand-fee-note"{{ ko_lang(trl(hm.fee_note)) }}>{{ trl(hm.fee_note) }}</p>{% endif %}
       {% else %}
       <p class="pc-status pc-status-warning mb-2" data-role="hand-fee-unknown">{{ tx('운영자가 이 마켓의 판매수수료율을 아직 정하지 않았어요. 이 값은 서버에서 정하는 값이라 이 화면에서 넣을 수 없어요. 정해질 때까지 「준비하기」와 「직접 올렸어요」는 쓸 수 없어요 — 다른 마켓의 수수료율로 대신 계산하지 않아요.') }}</p>
       <p class="mb-0" data-role="hand-fee-unknown-can">{{ tx('그동안에도 등록 시트는 볼 수 있어요. 상품명 · 대표 이미지 · 상세 설명을 복사해 마켓 판매자 화면에 직접 올릴 수 있고, 판매가는 시트에 나오지 않아요.') }}</p>

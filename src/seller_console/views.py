@@ -11539,6 +11539,8 @@ def _hand_entry(market):
 def _hand_state_line(entry) -> str:
     from .i18n import tr
     from src.markets import registry as _reg
+    if entry.state_line:                                         # 그 마켓이 제 문장을 적었으면 그 문장(아는 만큼만 말한다)
+        return tr(entry.state_line)
     return (tr("마켓의 API 이용 승인을 기다리는 중이에요.") if entry.state == _reg.STATE_REVIEW
             else tr("이 마켓은 자동 등록용 API가 없어요."))
 

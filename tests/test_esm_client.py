@@ -191,7 +191,7 @@ def test_only_get_to_allow_listed_paths(on, monkeypatch):
     wire = _Wire(monkeypatch)
     got = esm.check_connection(MASTER, SELLERS)
 
-    assert got["enabled"] and got["ok"]
+    assert got["enabled"] and got["ok"] is False        # 응답 모양 대조 전 — 부르기는 하되 연결됨이라 하지 않는다
     assert len(wire.calls) == len(esm.READ_PATHS) * 2
     base = urlsplit(esm.BASE_URL)
     assert base.scheme == "https" and base.netloc == "sa2.esmplus.com"
@@ -261,12 +261,51 @@ def test_write_verbs_are_never_sent(on, monkeypatch, verb):
 
 # ── 연결 확인 결과 ─────────────────────────────────────────────────────────
 
-def test_result_says_what_exists_per_site(on, monkeypatch):
+#: 대조가 끝난 뒤의 모습을 흉내 내는 **시험용** 칸 이름(실제 ESM 응답의 이름이 아니다).
+_FAKE_KEYS = {"address": "fakeAddresses", "shipping_place": "fakePlaces",
+              "bundle_policy": "fakePolicies", "dispatch_policy": "fakeDispatch"}
+
+
+@pytest.fixture
+def confirmed(monkeypatch):
+    monkeypatch.setattr(esm, "LIST_KEYS", dict(_FAKE_KEYS))
+
+
+def test_response_shapes_are_not_confirmed_yet():
+    """응답 모양은 아직 대조 전이다 — 칸 이름이 하나도 적혀 있지 않아야 한다(짐작으로 채우지 않는다)."""
+    assert dict(esm.LIST_KEYS) == {}
+    with pytest.raises(TypeError):
+        esm.LIST_KEYS["address"] = "x"
+
+
+#: 200으로 오는 응답 — 오류 봉투도, 그럴듯한 목록도 섞여 있다. 대조 전에는 어느 것도 「있음」이 아니다.
+_BODIES_200 = [
+    {"resultCode": 4001, "message": "invalid token", "errors": ["invalid token"]},
+    {"resultCode": "E401", "message": "permission denied", "errors": [{"code": "NO_AUTH"}]},
+    {"errors": ["invalid token"]},
+    {"resultCode": 1000, "data": None, "warnings": ["deprecated"]},
+    [None], {"data": [{}]}, [{"addrNo": 1}], {"data": [{"addrNo": 1}]}, [], {"data": []}, {}, "text", 7, None,
+]
+
+
+@pytest.mark.parametrize("body", _BODIES_200)
+def test_a_200_is_never_read_as_exists_before_the_shape_is_confirmed(on, monkeypatch, body):
+    wire = _Wire(monkeypatch, lambda m, url, kw: _Resp(200, json.dumps(body)))
+    got = esm.check_connection(MASTER, SELLERS)
+
+    assert got["enabled"] and got["ok"] is False, "거절된 토큰을 연결됨으로 읽지 않는다"
+    assert len(wire.calls) == 2 * len(esm.READ_PATHS)
+    for site in got["sites"].values():
+        for check in site["checks"].values():
+            assert check == {"state": esm.STATE_UNKNOWN, "error": "", "http_status": 200}
+
+
+def test_result_says_what_exists_per_site_once_confirmed(on, confirmed, monkeypatch):
     bodies = {
-        esm.READ_PATHS["address"]: json.dumps([{"addrNo": 1}, {"addrNo": 2}]),
-        esm.READ_PATHS["shipping_place"]: json.dumps([]),
-        esm.READ_PATHS["bundle_policy"]: json.dumps({"resultCode": 0, "policies": [{"policyNo": 9}]}),
-        esm.READ_PATHS["dispatch_policy"]: json.dumps({"resultCode": 0, "message": "ok"}),
+        esm.READ_PATHS["address"]: json.dumps({"fakeAddresses": [{"addrNo": 1}, {"addrNo": 2}]}),
+        esm.READ_PATHS["shipping_place"]: json.dumps({"fakePlaces": []}),
+        esm.READ_PATHS["bundle_policy"]: json.dumps({"resultCode": 0, "fakePolicies": [{"policyNo": 9}]}),
+        esm.READ_PATHS["dispatch_policy"]: json.dumps({"resultCode": 0, "message": "ok", "errors": ["x"]}),
     }
     _Wire(monkeypatch, lambda m, url, kw: _Resp(200, bodies[urlsplit(url).path]))
     got = esm.check_connection(MASTER, {"gmarket": "s1"})
@@ -278,15 +317,81 @@ def test_result_says_what_exists_per_site(on, monkeypatch):
     assert (checks["address"]["state"], checks["address"]["count"]) == (esm.STATE_EXISTS, 2)
     assert (checks["shipping_place"]["state"], checks["shipping_place"]["count"]) == (esm.STATE_MISSING, 0)
     assert checks["bundle_policy"]["state"] == esm.STATE_EXISTS
-    assert checks["dispatch_policy"]["state"] == esm.STATE_UNKNOWN, "모양을 못 알아보면 있다고 하지 않는다"
+    assert checks["dispatch_policy"]["state"] == esm.STATE_UNKNOWN, "대조한 칸이 없으면 다른 목록을 대신 세지 않는다"
+
+
+def test_ok_needs_every_check_to_exist(on, confirmed, monkeypatch):
+    def _answer(_m, url, _kw):
+        check = next(k for k, v in esm.READ_PATHS.items() if v == urlsplit(url).path)
+        return _Resp(200, json.dumps({_FAKE_KEYS[check]: [{"no": 1}]}))
+    _Wire(monkeypatch, _answer)
+    assert esm.check_connection(MASTER, SELLERS)["ok"] is True
+
+    def _one_unknown(m, url, kw):
+        return _Resp(200, "{}") if urlsplit(url).path == esm.READ_PATHS["dispatch_policy"] else _answer(m, url, kw)
+    _Wire(monkeypatch, _one_unknown)
+    assert esm.check_connection(MASTER, SELLERS)["ok"] is False, "하나라도 unknown이면 ok가 아니다"
 
 
 @pytest.mark.parametrize("data,count", [
-    ([], 0), ([1, 2, 3], 3), ({"a": [1]}, 1), ({"a": [], "n": 1}, 0),
-    ({"a": [1], "b": [2]}, None), ({}, None), ("text", None), (None, None), (7, None), ({"a": {"b": [1]}}, None),
+    ({"fakeAddresses": []}, 0), ({"fakeAddresses": [{"a": 1}, {"a": 2}], "errors": ["x"]}, 2),
+    ({"errors": ["invalid token"]}, None), ({"a": [1]}, None), ([{"a": 1}], None), ([], None),      # 다른 목록 · 맨 목록
+    ({"fakeAddresses": [None]}, None), ({"fakeAddresses": [{}]}, None), ({"fakeAddresses": [1]}, None),   # 줄이 아닌 것
+    ({"fakeAddresses": {"b": [1]}}, None), ({"fakeAddresses": None}, None),
+    ({}, None), ("text", None), (None, None), (7, None),
 ])
-def test_count_is_never_guessed(data, count):
-    assert esm._count_items(data) == count
+def test_count_is_never_guessed(confirmed, data, count):
+    assert esm._count_items("address", data) == count
+    assert esm._count_items("not_a_check", data) is None
+
+
+def test_count_is_none_for_everything_while_unconfirmed():
+    for data in ([{"a": 1}], {"a": [{"b": 1}]}, {"fakeAddresses": [{"a": 1}]}, []):
+        for check in esm.READ_PATHS:
+            assert esm._count_items(check, data) is None
+
+
+# ── 토큰 수명 · 비밀 값 ────────────────────────────────────────────────────
+
+def test_every_request_carries_a_fresh_token(on, monkeypatch):
+    """조회 하나가 20초 넘게 걸려도, 다음 조회는 수명이 다한 토큰으로 나가지 않는다."""
+    clock = {"t": 1_800_000_000.0}
+    monkeypatch.setattr(esm.time, "time", lambda: clock["t"])
+    left = []
+
+    def _slow(_m, _url, kw):
+        claims = json.loads(_unb64(kw["headers"]["Authorization"].split(" ", 1)[1].split(".")[1]))
+        left.append(claims["exp"] - clock["t"])
+        clock["t"] += 21
+        return _Resp(200, "[]")
+    wire = _Wire(monkeypatch, _slow)
+    esm.check_connection(MASTER, {"gmarket": "s1"})
+
+    assert len(left) == len(esm.READ_PATHS) and all(s == esm.TOKEN_TTL_SEC for s in left), left
+    assert len(set(wire.tokens())) == len(esm.READ_PATHS)
+
+
+def test_unencodable_secret_does_not_leak(monkeypatch, caplog):
+    bad = "FAKEsecretZZZ\udc80tail"
+    real = esm.os.getenv
+    monkeypatch.setenv(esm.ENABLE_ENV, "1")
+    monkeypatch.setattr(esm.os, "getenv", lambda name, *a: bad if name == esm.SECRET_ENV else real(name, *a))
+    wire = _Wire(monkeypatch)
+
+    with caplog.at_level(logging.DEBUG):
+        got = esm.check_connection(MASTER, SELLERS)
+    assert got == {"enabled": True, "reason": "bad_secret", "ok": False, "sites": {}} and wire.calls == []
+    with pytest.raises(esm.EsmError) as caught:
+        esm.sign_token(MASTER, "gmarket", "s1")
+    exc = caught.value
+    assert str(exc) == "bad_secret" and exc.__cause__ is None and exc.__suppress_context__
+    text = repr(got) + str(exc) + repr(exc) + repr(exc.args) + caplog.text
+    assert "FAKEsecretZZZ" not in text
+
+
+def test_client_does_not_claim_to_keep_the_http_library_unloaded():
+    """모듈을 불러온다고 통신이 나가지는 않지만, 「통신 라이브러리를 안 불러온다」고 약속하지는 않는다(이미 불려 있을 수 있다)."""
+    assert "불러오지도 않는다" not in (esm.__doc__ or "")
 
 
 def test_no_seller_ids_or_master_id(on, monkeypatch):
@@ -362,7 +467,9 @@ def test_transport_error_does_not_leak(on, monkeypatch, caplog):
 
 
 def test_success_logs_and_result_carry_no_secret(on, monkeypatch, caplog):
-    got, wire, text = _run_and_collect(caplog, monkeypatch, None)
+    monkeypatch.setattr(esm, "LIST_KEYS", {k: "fakeItems" for k in esm.READ_PATHS})
+    got, wire, text = _run_and_collect(caplog, monkeypatch,
+                                       lambda m, u, kw: _Resp(200, json.dumps({"fakeItems": [{"no": 1}]})))
     assert got["ok"] is True
     assert not _leaks(text, SECRET, *wire.tokens())
     assert not _leaks(repr(vars(esm)), SECRET, *wire.tokens()), "모듈이 비밀 값 · 토큰을 보관하지 않는다"

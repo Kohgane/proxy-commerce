@@ -151,9 +151,14 @@ FULL = {"format": "jpg", "bytes": 500_000, "width": 750, "height": 1000}
     (URL, {"mime": "image/jpeg", "bytes": 1000, "width": 600, "height": 800}, TS.PASS),
     ("", FULL, TS.FAIL),                                                         # 이미지가 없다
     (URL, dict(FULL, format="webp"), TS.FAIL), (URL, {"format": "gif"}, TS.FAIL),          # jpg/png만
-    (URL, dict(FULL, bytes=10_000_001), TS.FAIL), (URL, {"bytes": 20_000_000}, TS.FAIL),   # 10MB 초과
+    (URL, dict(FULL, bytes=10 * 1024 * 1024 + 1), TS.FAIL), (URL, {"bytes": 20_000_000}, TS.FAIL),   # 어떻게 재도 10MB 초과
+    (URL, dict(FULL, bytes=10_000_001), TS.UNKNOWN), (URL, dict(FULL, bytes=10_400_000), TS.UNKNOWN),   # 십진으로만 초과 — 단정하지 않는다
+    (URL, dict(FULL, bytes=10 * 1024 * 1024), TS.UNKNOWN),
     (URL, dict(FULL, width=374, height=374), TS.FAIL),                           # 두 변 다 375 미만
-    (URL, dict(FULL, width=800, height=600 + 1), TS.FAIL),                       # 1:1도 3:4도 아니다
+    (URL, dict(FULL, width=800, height=650), TS.FAIL), (URL, dict(FULL, width=1000, height=1300), TS.FAIL),   # 1:1도 3:4도 아니다
+    (URL, dict(FULL, width=1000, height=1333), TS.UNKNOWN),                      # 반올림된 3:4 — 「고쳐야 해요」가 아니다
+    (URL, dict(FULL, width=1000, height=1334), TS.UNKNOWN), (URL, dict(FULL, width=1000, height=1001), TS.UNKNOWN),
+    (URL, dict(FULL, width=800, height=600 + 1), TS.UNKNOWN),                    # 거의 4:3 — 가로로 긴 쪽도 단정하지 않는다
     (URL, dict(FULL, width=1000, height=500), TS.FAIL),
     (URL, None, TS.UNKNOWN), (URL, {}, TS.UNKNOWN),                              # 아무것도 모른다
     (URL, {"width": 750, "height": 1000}, TS.UNKNOWN),                           # 형식 · 용량을 모른다
@@ -207,8 +212,9 @@ def test_required_blocks_are_a_checklist_that_never_passes_by_itself():
     assert by["price"]["value"] == "41240" and by["main_image"]["check"]["status"] == TS.PASS
     for key in ("origin", "notice", "delivery", "option", "category", "fee"):    # 상품 자료로는 점검하지 못한다
         assert by[key]["check"]["status"] == TS.UNKNOWN, key
-    for key in ("origin", "notice", "delivery", "option"):
-        assert "필수 항목" in by[key]["check"]["text"], key
+    for key in ("origin", "notice", "delivery"):                                # 어디서 온 규칙인지 적는다
+        assert "카카오 쇼핑 API 문서 기준으로 필수 항목" in by[key]["check"]["text"], key
+    assert "필수" not in by["option"]["check"]["text"] and "옵션이 없어요" in by["option"]["check"]["text"]
     assert by["origin"]["value"] == "미국" and by["notice"]["value"] == "" and by["category"]["value"] == ""
     assert by["detail_html"]["check"] is None and by["detail_html"]["value"] == DETAIL
     assert sheet["counts"] == {TS.PASS: 3, TS.FAIL: 0, TS.UNKNOWN: 6}
@@ -308,6 +314,7 @@ def test_card_has_no_connected_badge_and_is_not_counted(app, store, path):
     row = card[card.index(f'data-hand-market="{MID}"'):]
     row = row[:row.index("</li>")]
     assert LABEL in row and "자동 등록 불가" in row and "연동대행사로 승인" in row and "아직 승인 전" in row
+    assert "카카오의 API 이용 승인이 아직 없어요." in row and "기다리는 중" not in row and "심사" not in row
     assert f'href="/seller/markets/connect/{MID}"' in row
     assert "연결됨" not in card and "pc-badge-on" not in card and "<input" not in card and "kakao.com" not in card
     rest = html.replace(card, "")
@@ -323,7 +330,9 @@ def test_market_page_states_the_prerequisites_and_has_no_field(app, store):
     assert 'data-role="hand-fields"' not in main and "/fields" not in main      # 키 칸도 ID 칸도 없다
     assert 'type="password"' not in main and 'type="file"' not in main
     assert "연결됨" not in main and "연결 확인" not in main and "pc-badge-on" not in main and "btn-cta" not in main
-    assert "API 이용 승인을 기다리는 중" in main and "연동대행사로 승인" in main
+    assert "카카오의 API 이용 승인이 아직 없어요." in main and "연동대행사로 승인" in main
+    assert "기다리는 중" not in main and "심사" not in main                    # 신청을 냈는지는 확인된 바 없다
+    assert 'data-role="hand-fee-note"' not in main                              # 수수료율을 모를 때는 그 말이 없다
     notes = main[main.index('data-role="hand-notes"'):]
     notes = notes[:notes.index("</ul>")]
     assert notes.count("<li") == 3
@@ -441,6 +450,10 @@ def test_prepare_sheet_listed_then_edit_and_remove_the_number(app, fee, store, n
     shown = int(re.search(r'id="hsValue-price"[^>]*>(\d+)</pre>', price).group(1))
     assert shown == TS.ceil_to_unit(prepared[0]["price"]) and shown >= prepared[0]["price"] and shown % 10 == 0
     assert 'data-check="pass"' in price and prepared[0]["at_kst"] in price
+    # 「통과」가 무엇을 확인한 것인지 — 운영자가 넣은 한 값(10%)이고, 노출수수료까지 합친 값이어야 하며, 톡딜은 맡지 않는다.
+    assert "수수료율 10% 한 값" in price and "기본수수료와 노출수수료를 합친 값" in price and "톡딜 수수료는 들어 있지 않아요" in price
+    note = ready[ready.index('data-role="hand-fee-note"'):][:600]
+    assert "기본수수료와 노출수수료를 합친 값" in note and "톡딜" in note and "%" not in note
     assert ">아직 등록 안 됨<" in main and "직접 올렸어요" in main
 
     ok = c.post(f"/seller/markets/hand/{MID}/listed", data={"item_id": item_id, "product_no": "5012345678"})
@@ -511,6 +524,7 @@ def test_english_screens_stay_english(app, fee, store):
     first = c.get(f"/seller/markets/connect/{MID}").get_data(as_text=True)
     assert check_english_screen(first, entry, [TITLE]) == []
     assert "Kakao TalkStore" in first and "integration agency" in first and "View listing sheet" in first
+    assert "Kakao has not approved API access yet." in first and "base fee and the exposure fee combined" in first
     assert "only sellers with a business registered in Korea" in first and "separate permission from Kakao" in first
     assert c.post(f"/seller/markets/hand/{MID}/prepare", data={"item_id": item_id}).status_code == 200
     sheet = c.get(f"/seller/markets/hand/{MID}/sheet?item_id={item_id}").get_data(as_text=True)
@@ -518,6 +532,8 @@ def test_english_screens_stay_english(app, fee, store):
     assert "Kakao TalkStore listing sheet" in sheet and "Not uploaded yet — list it yourself in the TalkStore seller center" in sheet
     assert "Needs review" in sheet and "Passed" in sheet and "₩" in sheet and "at most 70 characters" in sheet
     assert "Choose the category yourself in the seller center after the 2026-12-30 category change" in sheet
+    assert "single fee rate the operator set, 10%" in sheet and "does not include the TalkDeal fee" in sheet
+    assert "confirmed from the Kakao Shopping API documentation" in sheet and "has no options" in sheet
     for path, ep in (("/seller/markets/connect", "seller_console.markets_connect"), ("/seller/markets", "seller_console.markets_overview")):
         page = c.get(path).get_data(as_text=True)
         assert check_english_screen(page, i18n_screens.entry(ep), [TITLE] if TITLE in page else []) == [], path
@@ -530,3 +546,56 @@ def test_english_sheet_without_a_fee_rate(app, store):
     assert check_english_screen(page, i18n_screens.entry(ONE), [TITLE, DETAIL]) == []
     assert "Fee rate not set — check the fee before you fix the selling price" in page
     assert "base fee plus an exposure fee" in page and "Open the TalkStore seller center (new tab)" in page
+
+
+# ── 검수에서 나온 결함 ────────────────────────────────────────────────────────────────────────────
+def test_state_line_says_only_what_is_known_in_both_languages(app, store):
+    """톡스토어는 「승인이 없다」까지만 — 한국어와 영어가 같은 말을 한다. 지마켓의 문장은 그대로다."""
+    m = registry.get(MID)
+    assert m.state_line == "카카오의 API 이용 승인이 아직 없어요." and "기다리" not in m.state_line + m.why
+    assert registry.get("gmarket").state_line == "" and registry.get("auction").state_line == ""
+    for path in ("/seller/markets", "/seller/markets/connect", f"/seller/markets/connect/{MID}"):
+        ko = _seller(app).get(path).get_data(as_text=True)
+        en = _seller(app, "en").get(path).get_data(as_text=True)
+        assert "카카오의 API 이용 승인이 아직 없어요." in ko and "Kakao has not approved API access yet." in en, path
+    gmarket = _main(_seller(app).get("/seller/markets/connect/gmarket").get_data(as_text=True))
+    assert "마켓의 API 이용 승인을 기다리는 중이에요." in gmarket and 'data-role="hand-fee-note"' not in gmarket
+
+
+def test_known_fee_says_what_the_single_rate_must_cover(monkeypatch):
+    opts = [{"label": "빨강", "sell_krw": 41240}, {"label": "파랑", "sell_krw": 52000}]
+    for env, want in (("13", "13"), ("10.50", "10.5"), ("20", "20")):
+        monkeypatch.setenv(FEE_ENV, env)
+        note = TS.build(_product(), MID, price_krw=41240, fee_known=True)["rows"][1]["notes"][-1]
+        assert "기본수수료와 노출수수료를 합친 값" in note["text"] and "톡딜 수수료는 들어 있지 않아요" in note["text"]
+        assert note["params"] == {"pct": want}, env
+        both = TS.build(_product(), MID, price_krw=41240, fee_known=True, options=opts)["rows"]
+        assert both[2]["key"] == "option_prices" and both[1]["notes"][-1]["params"] == {"pct": want}   # 옵션별 값일 때도
+    monkeypatch.delenv(FEE_ENV)                                                 # 값을 못 읽으면 숫자를 지어내지 않는다
+    note = TS.build(_product(), MID, price_krw=41240, fee_known=True)["rows"][1]["notes"][-1]
+    assert note["params"] == {} and "%" not in note["text"] and "합친 값" in note["text"]
+    for sheet in (TS.build(_product(), MID, price_krw=41240, fee_known=False),           # 모를 때 · 값이 안 보일 때는 없다
+                  TS.build(_product(), MID, price_krw=41240, fee_known=True, stale=True),
+                  TS.build(_product(), MID, fee_known=True)):
+        assert not any("합친 값" in n["text"] for n in sheet["rows"][1]["notes"])
+
+
+def test_rules_say_where_they_come_from_and_options_are_not_forced():
+    assert "카카오 쇼핑 API 문서" in TS.RULES[0] and "확인 필요" in TS.RULES[0]
+    assert not any(line.endswith("필수 항목이에요.") for line in TS.RULES)
+    assert "카카오 쇼핑 API 문서" in next(line for line in TS.RULES if "필수" in line)
+    none = {r["key"]: r for r in TS.build(_product(), MID, fee_known=True)["rows"]}["option"]["check"]
+    assert none["status"] == TS.UNKNOWN and none["text"].startswith("확인 필요") and "필수" not in none["text"]
+    for empty in ([], None, "x", [None, "빨강"]):
+        got = {r["key"]: r for r in TS.build(_product(options=empty), MID, fee_known=True)["rows"]}["option"]["check"]
+        assert "필수" not in got["text"], empty
+    has = {r["key"]: r for r in TS.build(_product(options=[{"label": "빨강"}]), MID, fee_known=True)["rows"]}["option"]["check"]
+    assert has["status"] == TS.UNKNOWN and "카카오 쇼핑 API 문서 기준으로 필수 항목" in has["text"]
+
+
+def test_sheet_page_for_a_product_without_options(app, fee, store):
+    item_id = _item(store)
+    main = _main(_seller(app).get(f"/seller/markets/hand/{MID}/sheet?item_id={item_id}").get_data(as_text=True))
+    option = _row(main, "option")
+    assert "확인 필요" in option and "필수" not in option and "옵션이 없어요" in option
+    assert "카카오 쇼핑 API 문서에서 확인한 것이에요" in main and "옵션은 필수 항목이에요" not in main

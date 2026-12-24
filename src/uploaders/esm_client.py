@@ -4,7 +4,7 @@
 온 날 바로 「연결 확인」을 돌릴 수 있게 미리 둔 것이고, 그 전에는 **어느 화면도 이 모듈을 부르지 않는다.**
 
 - **꺼짐이 기본.** `ESM_API_ENABLED=1` 이고 `ESM_SECRET_KEY` 가 있어야만 움직인다. 하나라도 없으면 토큰을 만들지 않고,
-  통신 라이브러리를 불러오지도 않는다. 두 이름 모두 등록부의 `ESM_` 접두라 격리 중인 셀러에게는 보이지 않는다
+  밖으로 아무것도 보내지 않는다. 두 이름 모두 등록부의 `ESM_` 접두라 격리 중인 셀러에게는 보이지 않는다
   (오너 서버 값으로 남의 셀러 요청이 나가지 않는다).
 - **읽기만.** 밖으로 나가는 길은 `_get_json` 하나이고, 그 길은 GET만 보낸다. 부르는 쪽은 주소가 아니라
   `READ_PATHS` 의 **이름**만 넘긴다 — 방식 · 주소 · 본문을 고르는 인자가 없다. 등록 · 수정 · 삭제 주소는 이 모듈에 없다.
@@ -53,7 +53,7 @@ TOKEN_TTL_SEC = 60
 # 확인 필요: 비밀 값을 글자 그대로(UTF-8) 서명 키로 쓰는지, 다른 풀이(예: 16진)가 필요한지.
 
 #: 연결 확인이 보는 네 가지(사이트마다 ESM PLUS에 미리 만들어 둬야 하는 것) → 조회 주소.
-# 확인 필요: 네 조회 주소와 응답 모양. 대조 전이라, 응답에서 목록 하나를 분명히 찾지 못하면 「있음」이라 하지 않는다.
+# 확인 필요: 네 조회 주소와 응답 모양. 대조 전이라 **어떤 200 응답도 「있음」 · 「없음」으로 읽지 않는다**(아래 `LIST_KEYS`).
 READ_PATHS: Mapping[str, str] = MappingProxyType({
     "address": "/item/v1/sellers/address",                       # 판매자 주소록
     "shipping_place": "/item/v1/shipping/places",                # 출하지
@@ -67,13 +67,18 @@ CHECK_LABELS: Mapping[str, str] = MappingProxyType({
     "dispatch_policy": "발송정책",
 })
 
+# 확인 필요: 조회마다 목록이 실리는 응답 칸의 이름. 공식 문서에서 대조한 조회만 여기에 `조회 이름 → 칸 이름`으로 적는다.
+#   **지금은 비어 있다** — 그래서 200 응답은 전부 `unknown`이고 `ok`는 True가 되지 않는다. 오류 봉투(`errors` 목록 등)를
+#   「한 건 있음」으로 읽는 일을 막는 자리다. 칸 이름을 짐작해서 채우지 않는다.
+LIST_KEYS: Mapping[str, str] = MappingProxyType({})
+
 #: (연결, 응답) 대기 상한(초). 전역 상한(`src/utils/http_timeouts`)이 더 짧으면 그쪽이 이긴다.
 TIMEOUT: Tuple[float, float] = (5.0, 15.0)
 
 # 결과 낱말 — 화면 문장이 아니다(화면은 나중에 제 말로 적는다).
 STATE_EXISTS = "exists"          # 조회됨 · 한 건 이상
 STATE_MISSING = "missing"        # 조회됨 · 0건 → 셀러가 ESM PLUS에서 만들어야 한다
-STATE_UNKNOWN = "unknown"        # 응답은 왔지만 모양을 알아보지 못함 → 확인 필요(있다고 하지 않는다)
+STATE_UNKNOWN = "unknown"        # 응답은 왔지만 모양을 대조하지 못함 → 확인 필요(있다고도 없다고도 하지 않는다)
 STATE_ERROR = "error"            # 조회 실패
 STATE_SKIPPED = "skipped"        # 앞선 인증 실패로 부르지 않음
 
@@ -116,6 +121,14 @@ def _clean_id(value: Any) -> str:
     return text if _ID_OK.fullmatch(text) else ""
 
 
+def _secret_bytes() -> bytes:
+    """서명 키. 글자로 옮기지 못하는 값이면 `EsmError("bad_secret")` — 원래 예외는 값을 품고 있어 버린다."""
+    try:
+        return (os.getenv(SECRET_ENV) or "").strip().encode("utf-8")
+    except UnicodeError:
+        raise EsmError("bad_secret") from None
+
+
 def sign_token(master_id: str, site: str, seller_id: str, *, now: Optional[float] = None) -> str:
     """그 사이트 판매자 한 명을 가리키는 HS256 토큰. 꺼져 있으면 `EsmDisabled`.
 
@@ -135,8 +148,7 @@ def sign_token(master_id: str, site: str, seller_id: str, *, now: Optional[float
               "iat": issued, "exp": issued + TOKEN_TTL_SEC}
     signing_input = ".".join(_b64url(json.dumps(part, separators=(",", ":"), ensure_ascii=False).encode("utf-8"))
                              for part in (header, claims))
-    digest = hmac.new((os.getenv(SECRET_ENV) or "").strip().encode("utf-8"),
-                      signing_input.encode("ascii"), hashlib.sha256).digest()
+    digest = hmac.new(_secret_bytes(), signing_input.encode("ascii"), hashlib.sha256).digest()
     return f"{signing_input}.{_b64url(digest)}"
 
 
@@ -151,8 +163,9 @@ def _get_json(check: str, token: str) -> Dict[str, Any]:
         raise EsmNotAllowed("not_allowed")
     if not enabled():
         raise EsmDisabled(disabled_reason())
-    import requests          # 켜져 있을 때만 불러온다
+    import requests          # 함수 안에서 부를 뿐이다 — 이 패키지의 다른 모듈이 이미 불러와 있을 수 있다
 
+    # 확인 필요: 토큰을 싣는 머리말 이름과 꼴(`Authorization: Bearer …`). 공식 문서에서 대조한 값이 아니다.
     try:
         resp = requests.get(BASE_URL + path, timeout=TIMEOUT, allow_redirects=False,
                             headers={"Authorization": f"Bearer {token}", "Accept": "application/json"})
@@ -172,22 +185,31 @@ def _get_json(check: str, token: str) -> Dict[str, Any]:
     return {"http_status": status, "data": data, "error": ""}
 
 
-def _count_items(answer: Any) -> Optional[int]:
-    """응답에서 목록 하나를 **분명히** 찾았을 때만 그 길이. 못 찾으면 None(추측하지 않는다)."""
-    if isinstance(answer, list):
-        return len(answer)
-    if isinstance(answer, dict):
-        lists = [v for v in answer.values() if isinstance(v, list)]
-        if len(lists) == 1:
-            return len(lists[0])
-    return None
+def _real_item(item: Any) -> bool:
+    """목록의 한 줄로 셀 수 있는 것 — 내용이 있는 객체만. `null` · 빈 객체 · 글자 · 숫자는 세지 않는다."""
+    return isinstance(item, dict) and bool(item)
 
 
-def _check_one(check: str, token: str) -> Dict[str, Any]:
-    got = _get_json(check, token)
+def _count_items(check: str, answer: Any) -> Optional[int]:
+    """그 조회의 목록 칸(`LIST_KEYS[check]`)이 대조돼 있고, 응답이 그 모양일 때만 건수. 아니면 None(추측하지 않는다).
+
+    목록이 하나뿐이라는 이유로 그것을 목록으로 읽지 않는다 — 오류 봉투의 `errors` 도 목록이다.
+    """
+    key = LIST_KEYS.get(check)
+    if not key or not isinstance(answer, dict):
+        return None
+    items = answer.get(key)
+    if not isinstance(items, list) or not all(_real_item(i) for i in items):
+        return None
+    return len(items)
+
+
+def _check_one(check: str, master_id: str, site: str, seller_id: str) -> Dict[str, Any]:
+    """조회 한 건. 토큰은 **요청마다 새로** 서명한다 — 앞선 조회가 느려도 다음 조회가 수명이 다한 토큰으로 나가지 않는다."""
+    got = _get_json(check, sign_token(master_id, site, seller_id))
     if got["error"]:
         return {"state": STATE_ERROR, "error": got["error"], "http_status": got["http_status"]}
-    count = _count_items(got["data"])
+    count = _count_items(check, got["data"])
     if count is None:
         return {"state": STATE_UNKNOWN, "error": "", "http_status": got["http_status"]}
     return {"state": STATE_EXISTS if count > 0 else STATE_MISSING, "count": count, "error": "",
@@ -202,26 +224,31 @@ def check_connection(master_id: str, seller_ids: Mapping[str, str]) -> Dict[str,
 
     결과: `{"enabled", "reason", "ok", "sites": {사이트: {"seller_id_set", "checks": {이름: {"state", …}}}}}`.
     `ok` 는 판매자 ID가 있는 사이트가 한 곳 이상이고 그 사이트들의 네 가지가 모두 `exists` 일 때만 True다.
+    응답 모양을 대조하기 전(`LIST_KEYS` 가 빈 동안)에는 `exists` 가 나오지 않으므로 `ok` 도 True가 되지 않는다.
+    비밀 값을 서명 키로 쓰지 못하면 아무 데도 부르지 않고 `reason: "bad_secret"` 이다.
     """
     why = disabled_reason()
     if why:
         return {"enabled": False, "reason": why, "ok": False, "sites": {}}
     if not _clean_id(master_id):
         return {"enabled": True, "reason": "master_id_missing", "ok": False, "sites": {}}
+    try:
+        _secret_bytes()
+    except EsmError:
+        return {"enabled": True, "reason": "bad_secret", "ok": False, "sites": {}}
     sites: Dict[str, Any] = {}
     for site in SITE_CODES:
         seller = _clean_id((seller_ids or {}).get(site))
         if not seller:
             sites[site] = {"seller_id_set": False, "checks": {}}
             continue
-        token = sign_token(master_id, site, seller)
         checks: Dict[str, Any] = {}
         auth_failed = False
         for check in READ_PATHS:
-            if auth_failed:      # 인증이 막혔으면 같은 토큰으로 더 두드리지 않는다
+            if auth_failed:      # 인증이 막혔으면 더 두드리지 않는다
                 checks[check] = {"state": STATE_SKIPPED, "error": "", "http_status": 0}
                 continue
-            checks[check] = _check_one(check, token)
+            checks[check] = _check_one(check, master_id, site, seller)
             auth_failed = checks[check]["http_status"] in _AUTH_FAIL
         sites[site] = {"seller_id_set": True, "checks": checks}
     asked = [s for s in sites.values() if s["seller_id_set"]]
