@@ -1,0 +1,36 @@
+{% extends "_base.html" %}
+{% block title %}{{ tx('요금제와 사용 한도') }}{% endblock %}
+
+{% block content %}
+{# 요금제와 사용 한도 — 지금 요금제 · 결제 여부 · 이번에 쓴 양을 그대로 적는다. 앱에서 요금제 메뉴를 누르면 여기로 온다.
+   이 화면에는 결제 버튼도, 결제하러 가는 길도 없다. 숫자는 usage_meter.summary가 센 값 그대로다(못 세면 「확인하지 못했어요」). #}
+<div class="ac-page" data-role="usage-limits">
+  <div class="ch-head">
+    <div class="console-kpi-label mb-1">{{ tx('내 계정') }}</div>
+    <h1 class="h4 mb-0 fw-bold">{{ tx('요금제와 사용 한도') }}</h1>
+    <hr class="pc-hairline mt-0 mb-0" aria-hidden="true">
+  </div>
+  <section class="ac-state" aria-label="{{ tx('결제 안내') }}">
+    <p class="ac-state-d" data-role="usage-beta">{% if pay_ready %}{{ tx('이 화면에서는 결제를 받지 않아요. 아래 한도 안에서 쓸 수 있어요.') }}{% else %}{{ tx('지금은 무료 베타예요. 결제를 받지 않고, 아래 한도 안에서 쓸 수 있어요.') }}{% endif %}</p>
+  </section>
+  <section class="ac-sec" aria-labelledby="ulTitle">
+    <h2 class="ac-h2" id="ulTitle">{{ tx('지금 한도') }}</h2>
+    <ul class="ac-rows">
+      <li class="ac-row"><div class="ac-row-link">
+        <span class="ac-k">{{ tx('내 요금제') }}</span>
+        <span class="ac-v"><span class="ac-v-n" data-role="usage-plan">{{ plan_label }}</span></span>
+      </div></li>
+      {% for r in usage.rows %}
+      <li class="ac-row" data-role="usage-{{ r.kind }}"><div class="ac-row-link">
+        <span class="ac-k">{% if r.kind == 'collect' %}{{ tx('수집한 상품 수') }}{% elif r.kind == 'translate' %}{{ tx('번역 횟수') }}{% else %}{{ tx('사전검증 횟수') }}{% endif %}</span>
+        <span class="ac-v">
+          <span class="ac-v-n">{% if r.used is none %}—{% else %}{{ '{:,}'.format(r.used) }}{% endif %}</span>
+          <span class="ac-v-of">/ {% if r.limit is none %}{{ tx('무제한') }}{% else %}{{ '{:,}'.format(r.limit) }}{% endif %}</span>
+          <small class="ac-v-sub">{% if r.used is none %}{{ tx('쓴 양을 지금 확인하지 못했어요.') }}{% elif r.monthly %}{{ tx('이번 달에 쓴 양이에요. 다음 달 1일에 다시 시작해요.') }}{% else %}{{ tx('지금까지 쓴 양이에요. 달마다 다시 시작하지 않아요.') }}{% endif %}</small>
+        </span>
+      </div></li>
+      {% endfor %}
+    </ul>
+  </section>
+</div>
+{% endblock %}

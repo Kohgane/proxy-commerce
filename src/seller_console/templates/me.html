@@ -82,12 +82,12 @@
     <h2 class="ac-h2" id="acFactsTitle">지금 쓰고 있는 것</h2>
     <ul class="ac-rows">
       <li class="ac-row">
-        {% if not is_app %}<a class="ac-row-link" href="/seller/billing" data-role="billing-link">{% else %}<div class="ac-row-link">{% endif %}
+        <a class="ac-row-link" href="/seller/billing" data-role="billing-link">
           <span class="ac-k">내 요금제</span>
           <span class="ac-v"><span class="ac-v-n">{{ plan_meta.label }}</span>{% if plan in ('plus','pro') %} <span class="pc-badge pc-badge-on">활성</span>{% endif %}
             <small class="ac-v-sub">{{ plan_meta.desc }}</small></span>
-          {% if not is_app %}<span class="ac-go">{% if plan == 'free' %}업그레이드{% else %}요금제 관리{% endif %}</span>{% endif %}
-        {% if not is_app %}</a>{% else %}</div>{% endif %}
+          <span class="ac-go">{% if is_app %}한도 보기{% elif plan == 'free' %}업그레이드{% else %}요금제 관리{% endif %}</span>
+        </a>
       </li>
       <li class="ac-row">
         {% if not is_app %}<a class="ac-row-link" href="/seller/billing" data-role="balance-link">{% else %}<div class="ac-row-link">{% endif %}
@@ -417,7 +417,7 @@
     <span class="ac-foot-k">서비스 정보</span>
     <a class="ac-link ac-link-quiet" href="/terms">이용약관</a>
     <a class="ac-link ac-link-quiet" href="/privacy">개인정보처리방침</a>
-    {% if not is_app %}<a class="ac-link ac-link-quiet" href="/pricing" data-role="billing-link">플랜</a>{% endif %}
+    <a class="ac-link ac-link-quiet" href="/pricing" data-role="billing-link">플랜</a>
     <a class="ac-link ac-link-quiet" href="/contact">문의</a>
   </footer>
 </div>

@@ -92,7 +92,7 @@ ADVANCED_PREFIXES = (
     "/seller/me/subscriptions", "/seller/media/", "/seller/orders/auto", "/seller/pricing/", "/seller/settlement",
     "/seller/sourcing/", "/seller/subscriptions", "/seller/wholesale/",
 )
-BASIC_PATHS = ("/seller/markets/connect", "/seller/billing", "/seller/me", "/seller/me/notifications",
+BASIC_PATHS = ("/seller/markets/connect", "/seller/billing", "/seller/usage", "/seller/me", "/seller/me/notifications",
                "/seller/notifications", "/seller/about", "/seller/bookmarklet")
 
 

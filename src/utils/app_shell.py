@@ -23,13 +23,14 @@ def is_app_request(req) -> bool:
         return False
 
 
-# 오너 11-26 감독 3e — 앱스토어 심사(3.1.1): 앱 안에서는 결제·요금제·가격 유도 화면을 열지 않는다(웹은 그대로).
-APP_HIDDEN_PREFIXES = ("/seller/billing", "/pricing", "/billing")
+# 오너 12-25 — 앱에서는 결제를 받지 않는다. 그렇다고 요금제 화면을 막지도 않는다: 결제 화면 대신 「요금제와 사용 한도」를 연다.
+APP_PAYMENT_PREFIX = "/seller/billing"
+APP_PLAN_URL = "/seller/usage"
 
 
-def app_hidden(path: str) -> bool:
+def is_payment_path(path: str) -> bool:
     p = str(path or "")
-    return any(p == x or p.startswith(x + "/") or p.startswith(x + "?") for x in APP_HIDDEN_PREFIXES)
+    return p == APP_PAYMENT_PREFIX or p.startswith(APP_PAYMENT_PREFIX + "/")
 
 
 def remember_app(req, response):

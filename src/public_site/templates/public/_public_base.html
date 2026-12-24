@@ -52,7 +52,7 @@
   {% set _lang = page_lang|default(pub_lang|default('ko', true), true) %}{% set _en = (_lang == 'en') %}
   <a class="brand" href="/"><img src="/seller/static/favicon.svg?v=183" alt="">{{ brand_name|default('gogabridj', true) if _en else brand_name_ko|default('고가브릿지', true) }}</a>
   <div class="links">
-    {% if not is_app %}<a href="/pricing{{ '?lang=en' if _en }}" class="{{ 'on' if page == 'pricing' }}">{{ pub_t('pub.nav.plans', _lang) }}</a>{% endif %}
+    <a href="/pricing{{ '?lang=en' if _en }}" class="{{ 'on' if page == 'pricing' }}">{{ pub_t('pub.nav.plans', _lang) }}</a>
     <a href="/terms{{ '?lang=en' if _en }}" class="{{ 'on' if page == 'terms' }}">{{ pub_t('pub.nav.terms', _lang) }}</a>
     <a href="/privacy{{ '?lang=en' if _en }}" class="{{ 'on' if page == 'privacy' }}">{{ pub_t('pub.nav.privacy', _lang) }}</a>
     <a href="/contact{{ '?lang=en' if _en }}" class="{{ 'on' if page == 'contact' }}">{{ pub_t('pub.nav.contact', _lang) }}</a>

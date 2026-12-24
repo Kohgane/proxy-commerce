@@ -7,6 +7,8 @@ from __future__ import annotations
 from typing import Dict, List
 from urllib.parse import parse_qs, urlsplit
 
+from src.utils.app_shell import APP_PLAN_URL
+
 from .advanced_gate import is_advanced_path
 
 
@@ -15,7 +17,7 @@ def _i(ko: str, en: str, href: str, icon: str, also=(), **flags) -> Dict:
     return {"ko": ko, "en": en, "href": href, "icon": icon, "also": tuple(also), **flags}
 
 
-#: admin = 관리자만 · owner = 오너 풀(공유 사용자)만 · store = 오너 한 벌짜리 저장소 화면(인증 ON에서 공유 사용자만) · web = 앱 안에서는 숨김 · role = data-role 이름
+#: admin = 관리자만 · owner = 오너 풀(공유 사용자)만 · store = 오너 한 벌짜리 저장소 화면(인증 ON에서 공유 사용자만) · web = 앱 안에서는 숨김 · app = 앱 안에서 대신 여는 주소 · role = data-role 이름
 GROUPS = (
     {"key": "home", "ko": "홈(대시보드)", "en": "Home (Dashboard)", "icon": "bi-house", "items": (
         _i("홈(대시보드)", "Home (Dashboard)", "/seller/dashboard", "bi-house"),)},
@@ -63,7 +65,7 @@ GROUPS = (
         _i("기본 등록 마켓", "Default markets", "/seller/settings", "bi-check2-square"),
         _i("배송 설정", "Shipping defaults", "/seller/settings/shipping", "bi-truck"),
         _i("알림 설정", "Notification settings", "/seller/notifications", "bi-bell", ("/seller/me/notifications",)),
-        _i("요금제", "Plans", "/seller/billing", "bi-credit-card", web=True),
+        _i("요금제", "Plans", "/seller/billing", "bi-credit-card", ("/seller/usage",), app=APP_PLAN_URL),
         _i("내 정보", "My account", "/seller/me", "bi-person-circle", ("/seller/api/tokens", "/seller/billing")),
         _i("연결 상태", "Connection status", "/seller/api/status", "bi-key", admin=True),
         _i("API 토큰", "API tokens", "/seller/api/tokens", "bi-key", ("/seller/me/tokens",)),)},
@@ -113,7 +115,7 @@ def tree(path: str = "", query_string: str = "", *, is_admin: bool = False, owne
                     or (it.get("store") and not store_ok)
                     or (it.get("web") and is_app) or (not advanced and is_advanced_path(urlsplit(it["href"]).path))):
                 continue
-            row = {"label": it["en"] if en else it["ko"], "href": it["href"], "icon": it["icon"], "role": it.get("role", ""), "active": False}
+            row = {"label": it["en"] if en else it["ko"], "href": (is_app and it.get("app")) or it["href"], "icon": it["icon"], "role": it.get("role", ""), "active": False}
             n = _match_len(it, path, query)
             if n > best or (n and n == best and not urlsplit(it["href"]).fragment and urlsplit(it["href"]).path == path):
                 best, best_item = n, row
