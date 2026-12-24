@@ -183,5 +183,6 @@
  "직접 올리는 방법 보기": "See how to list it yourself",
  "마켓의 API 이용 승인을 기다리는 중이에요.": "The marketplace has not approved API access yet.",
  "이 마켓은 자동 등록용 API가 없어요.": "This marketplace has no API for automatic listing.",
- "직접 등록": "Listed by hand"
+ "직접 등록": "Listed by hand",
+ "ESM Trading API 이용 심사가 아직 끝나지 않았어요. 그동안은 등록 시트를 보고 ESM PLUS에서 직접 등록해요.": "The ESM Trading API review is not finished yet. Until then, use the listing sheet and list the product yourself in ESM PLUS."
 }

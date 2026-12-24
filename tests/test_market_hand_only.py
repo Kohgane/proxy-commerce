@@ -1,6 +1,6 @@
 """자동 등록이 안 되는 마켓(등록부 상태 `review` · `manual`) — 정직하게 보이고, 정직하게 끝난다.
 
-등록부에 그런 마켓을 **싣지 않는다**. 여기서는 가짜 심사 중 마켓 한 곳을 등록부에 끼워(monkeypatch) 등록부 상태만으로
+등록부의 실제 줄(지마켓 · 옥션)은 `tests/test_esm_sheet.py`가 잰다. 여기서는 가짜 심사 중 마켓 한 곳을 등록부에 끼워(monkeypatch) 등록부 상태만으로
 다음이 서는지 잰다 — 화면을 실제로 그려서(Flask 테스트 클라이언트) 본다.
 
 - 카드 · 단독 화면: 「자동 등록 불가」와 그 이유 · 직접 올리는 길. 「연결됨」 배지 없음, 키 칸 없음(등록부가 비밀 아닌 칸을 적었을 때만 그 칸).
@@ -208,11 +208,11 @@ def test_a_held_preparation_is_not_filed_as_a_market_rejection(hand, store):
 
 
 # ── 화면 ────────────────────────────────────────────────────────────────────────────────────────
-def test_without_a_hand_market_nothing_is_drawn(app, store):
+def test_market_off_the_registry_is_not_drawn(app, store):
     c = _seller(app)
     for path in ("/seller/markets", "/seller/markets/connect"):
         r = c.get(path)
-        assert r.status_code == 200 and 'data-role="hand-markets"' not in r.get_data(as_text=True), path
+        assert r.status_code == 200 and f'data-hand-market="{MID}"' not in r.get_data(as_text=True), path
     assert c.get(f"/seller/markets/connect/{MID}").status_code == 302
     for tail in ("prepare", "listed", "fields"):
         assert c.post(f"/seller/markets/hand/{MID}/{tail}", data={}).status_code == 302

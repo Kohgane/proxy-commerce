@@ -74,6 +74,10 @@ class Market:
 
 _ALL_CAPS = frozenset(CAPABILITIES)
 
+#: 지마켓 · 옥션 카드에 그대로 보이는 한 문장 · 셀러가 직접 등록하는 공식 화면.
+_ESM_WHY = "ESM Trading API 이용 심사가 아직 끝나지 않았어요. 그동안은 등록 시트를 보고 ESM PLUS에서 직접 등록해요."
+_ESM_PLUS_URL = "https://www.esmplus.com"
+
 # 순서 = 「마켓 연동」 화면에 나오는 순서. 새 마켓은 끝에 붙인다.
 _MARKETS: Tuple[Market, ...] = (
     Market(id="coupang", label="쿠팡", state=STATE_LIVE,
@@ -88,13 +92,22 @@ _MARKETS: Tuple[Market, ...] = (
            env_prefixes=("SHOPIFY_",), capabilities=_ALL_CAPS),
     Market(id="woocommerce", label="WooCommerce", state=STATE_LIVE,
            env_prefixes=("WC_", "WOO_", "WOOCOMMERCE_"), aliases=("woo", "wc"), capabilities=_ALL_CAPS),
+    # 지마켓 · 옥션(ESM PLUS): ESM Trading API는 마켓의 이용 승인이 있어야 쓴다 — 승인 전에는 자동 등록이 없다.
+    #   그동안은 등록 시트(`src/markets/esm_sheet.py`)를 보고 셀러가 ESM PLUS에 직접 올린다. 받는 칸은 비밀이 아닌 ID뿐이다.
+    #   ESM+ 마스터 ID는 두 사이트가 함께 쓰는 값이라 지마켓 줄 한 곳에서만 받는다. 수수료율은 적지 않는다(모르면 보류).
+    Market(id="gmarket", label="지마켓", state=STATE_REVIEW, env_prefixes=("GMARKET_", "ESM_"),
+           public_label="지마켓·옥션(ESM)", why=_ESM_WHY, manual_url=_ESM_PLUS_URL,
+           public_fields=(("ESM_MASTER_ID", "ESM+ 마스터 ID (지마켓·옥션 공통)"), ("GMARKET_SELLER_ID", "지마켓 판매자 ID"))),
+    Market(id="auction", label="옥션", state=STATE_REVIEW, env_prefixes=("AUCTION_",),
+           public_label="지마켓·옥션(ESM)", why=_ESM_WHY, manual_url=_ESM_PLUS_URL,
+           public_fields=(("AUCTION_SELLER_ID", "옥션 판매자 ID"),)),
 )
 
 #: 등록부에 마켓 줄은 없지만 격리가 예전부터 가려 온 접두(콘솔 마켓이 아닌 옛 어댑터의 자격 이름).
 LEGACY_HIDDEN_ENV_PREFIXES: Tuple[str, ...] = ("SHOPEE_",)
 
 #: 공개 페이지가 이름만 알리는 곳 — 아직 등록부 줄이 없다(코드 길이 없다). 줄이 생기면 여기서 뺀다.
-PUBLIC_ANNOUNCED_ONLY: Tuple[str, ...] = ("지마켓·옥션(ESM)", "카카오 톡스토어", "롯데온")
+PUBLIC_ANNOUNCED_ONLY: Tuple[str, ...] = ("카카오 톡스토어", "롯데온")
 
 
 def _build_index() -> Dict[str, Market]:

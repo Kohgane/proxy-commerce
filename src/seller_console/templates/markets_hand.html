@@ -67,8 +67,10 @@
             {% for it in items %}<option value="{{ it.id }}"{{ ko_data(it.title) }}>{{ it.title }}</option>{% endfor %}
           </select></label>
         <button class="btn btn-primary" type="submit"{% if not fee_known %} disabled aria-describedby="hmFeeWhy"{% endif %}>{{ tx('준비하기') }}</button>
+        {% if sheet_url %}<button class="btn btn-ghost" type="submit" formmethod="get" formaction="{{ sheet_url }}" data-role="hand-sheet-open">{{ tx('등록 시트 보기') }}</button>{% endif %}
       </form>
       {% if not fee_known %}<p class="mk-tile-sub mt-2 mb-0" id="hmFeeWhy">{{ tx('판매수수료율이 정해지면 준비할 수 있어요.') }}</p>{% endif %}
+      {% if sheet_url %}<p class="mk-tile-sub mt-2 mb-0" data-role="hand-sheet-why">{{ tx('등록 시트는 마켓 판매자 화면에 넣을 값을 모아 점검한 것이에요. 시트를 열어도 마켓에는 아무것도 보내지 않아요.') }}</p>{% endif %}
       {% else %}
       <p class="mk-tile-sub mb-0" data-role="hand-no-items">{{ tx('준비할 수 있는 상품이 없어요. 먼저 상품을 가져와 주세요.') }}
         <a href="/seller/collect">{{ tx('상품 가져오기') }}</a></p>
@@ -89,6 +91,7 @@
               <span class="pc-badge pc-badge-off">{{ tx('준비됨 · 아직 등록 안 됨') }}</span></div>
             <p class="mk-tile-sub mb-0">{% if r.price %}{{ tx('준비한 판매가') }} {{ won(r.price) }} · {% endif %}{{ r.at_kst }}</p>
           </div>
+          {% if sheet_url %}<a class="btn btn-ghost" href="{{ sheet_url }}?item_id={{ r.item_id }}" data-role="hand-sheet-link">{{ tx('등록 시트 보기') }}</a>{% endif %}
           <form method="post" action="/seller/markets/hand/{{ hm.id }}/listed" class="hm-form" data-role="hand-listed-form">
             <input type="hidden" name="item_id" value="{{ r.item_id }}">
             <label class="hm-field"><span>{{ tx('마켓 상품번호') }}</span>
@@ -117,6 +120,7 @@
               <span class="pc-badge pc-badge-on">{{ tx('직접 등록') }}</span></div>
             <p class="mk-tile-sub mb-0">{{ tx('마켓 상품번호') }} <span class="hm-no">{{ r.product_no }}</span> · {{ r.at_kst }}</p>
           </div>
+          {% if sheet_url %}<a class="btn btn-ghost" href="{{ sheet_url }}?item_id={{ r.item_id }}" data-role="hand-sheet-link">{{ tx('등록 시트 보기') }}</a>{% endif %}
         </li>
         {% endfor %}
       </ul>

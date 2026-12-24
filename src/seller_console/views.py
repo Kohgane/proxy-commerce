@@ -11586,7 +11586,67 @@ def _render_hand_market(market: str, note=None, status: int = 200):
         "markets_hand.html", page="markets", hm=entry, state_line=_hand_state_line(entry), manual_url=manual_url,
         fee_known=_hand_fee_known(entry.id), rows=rows, items=items, error_msg=error_msg, note=note,
         fields=[{"name": n, "label": lbl, "value": saved.get(n, "")} for n, lbl in entry.public_fields],
+        sheet_url=_hand_sheet_url(entry.id),
         product_no_max=ML.PRODUCT_NO_MAX), status
+
+
+def _hand_sheet_module(market: str):
+    """그 마켓의 등록 시트를 만드는 모듈 — 없으면 None(시트 버튼을 그리지 않는다)."""
+    from src.markets import esm_sheet
+    return esm_sheet if market in esm_sheet.MARKETS else None
+
+
+def _hand_sheet_url(market: str) -> str:
+    return f"/seller/markets/hand/{market}/sheet" if _hand_sheet_module(market) is not None else ""
+
+
+def _hand_sheet_product(item: dict) -> dict:
+    """등록 요청과 **같은 빌더**로 만든 몸통(저장된 값 그대로 · 마켓에도 밖에도 아무것도 보내지 않는다)."""
+    from .product_builder import build_product
+    from .upload_dispatcher import build_dispatch_payload
+    return build_dispatch_payload(build_product(item, seller_id=_seller_id()), item)
+
+
+@bp.get("/markets/hand/<market>/sheet")
+def markets_hand_sheet(market):
+    """등록 시트 — 셀러가 마켓 판매자 화면에 직접 넣을 값과 점검 결과. 읽기 전용이고, 마켓에 아무것도 보내지 않는다.
+    판매가는 「준비하기」(판매가 관문)를 지난 값만 보인다. 수수료율을 모르면 시트는 보류라고 말한다."""
+    if _no_seller_identity():
+        return redirect(url_for("auth.login", next=f"/seller/markets/connect/{market}"))
+    entry = _hand_entry(market)
+    if entry is None:
+        return redirect(url_for("seller_console.markets_connect"))
+    mod = _hand_sheet_module(entry.id)
+    if mod is None:
+        return redirect(f"/seller/markets/connect/{entry.id}")
+    from . import my_listings as ML
+    from .i18n import tr
+    item_id = str(request.args.get("item_id") or "").strip()
+    item = _get_owned_item(item_id) if item_id else None
+    if not item:
+        return _render_hand_market(entry.id, {"tone": "warning", "line": tr("등록 시트를 볼 상품을 골라 주세요.")}, 404)
+    prepared = listed = None
+    try:
+        rows = ML.hand_rows(_seller_identities(), entry.id)
+        prepared = next((r for r in rows["prepared"] if r["item_id"] == item_id), None)
+        listed = next((r for r in rows["listed"] if r["item_id"] == item_id), None)
+        product = _hand_sheet_product(item)
+    except Exception as exc:                                     # noqa: BLE001 — 반쯤 그린 시트를 보이지 않는다
+        logger.warning("[등록 시트] 만들기 실패 %s: %s", market, type(exc).__name__)
+        return _render_hand_market(entry.id, {"tone": "warning", "line": tr("등록 시트를 만들지 못했어요. 잠시 뒤 다시 시도해 주세요.")}, 500)
+    price = (prepared or listed or {}).get("price") or None
+    sheet = mod.build(product, entry.id, price_krw=price, fee_known=_hand_fee_known(entry.id))
+    for row in sheet["rows"]:
+        row["label_t"] = tr(row["label"])
+        row["notes_t"] = [tr(n["text"], **n["params"]) for n in row["notes"]]
+        row["warning_t"] = tr(row["warning"]) if row.get("warning") else ""
+        if row["check"] is not None:
+            row["check"]["word_t"] = tr(row["check"]["word"])
+            row["check"]["line"] = tr(row["check"]["text"], **row["check"]["params"])
+    return render_template(
+        "markets_hand_sheet.html", page="markets", hm=entry, sheet=sheet, item_id=item_id,
+        item_title=str(product.get("title_ko") or product.get("title") or "").strip() or tr("(제목 없음)"),
+        prepared=prepared, listed=listed, back_url=f"/seller/markets/connect/{entry.id}")
 
 
 def _hand_post_entry(market):

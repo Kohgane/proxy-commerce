@@ -318,6 +318,8 @@ SAME_SCREEN = {
     "seller_console.markets_hand_prepare": "seller_console.markets_connect_one",
     "seller_console.markets_hand_listed": "seller_console.markets_connect_one",
     "seller_console.markets_hand_fields": "seller_console.markets_connect_one",
+    # 등록 시트(자동 등록이 안 되는 마켓의 한 상품) — 같은 마켓 화면의 한 장이다(같은 사전 · 같은 언어)
+    "seller_console.markets_hand_sheet": "seller_console.markets_connect_one",
 }
 
 #: 주소가 없는 화면 — 오류 화면 둘. 404 템플릿은 405도 그린다. /seller 아래에서는 콘솔 틀 안에, 그 밖에서는 바깥 틀에 그려진다.

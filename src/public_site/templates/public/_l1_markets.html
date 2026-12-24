@@ -11,6 +11,7 @@
   <ul class="l1-live serif">{% for m in l1_live %}<li data-role="market-live">{{ _nm.get(m, m) }}</li>{% endfor %}</ul>
   <ul class="l1-soon">{% for m in l1_soon %}<li data-role="market-soon">{{ _nm.get(m, m) }} <span>{% if m in (l1_need_api or ()) %}{{ pub_t('pub.market.need_api', lang) }}{% else %}{{ 'coming' if _en else '준비 중' }}{% endif %}</span></li>{% endfor %}</ul>
   {% if l1_need_api %}<p class="l1-scope" data-role="l1-need-api">{{ pub_t('pub.market.need_api_note', lang) }}</p>{% endif %}
+  {% if l1_hand_sheet %}<p class="l1-scope" data-role="l1-hand-sheet">{{ pub_t('pub.market.hand_sheet_note', lang) }}</p>{% endif %}
 </div></section>
 <style>
   #connect { padding-top: 0; }

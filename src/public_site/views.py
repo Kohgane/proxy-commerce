@@ -21,6 +21,14 @@ MARKETS_SOON = ("지마켓·옥션(ESM)", "카카오 톡스토어", "11번가", 
 MARKETS_NEED_API = ("지마켓·옥션(ESM)", "카카오 톡스토어")
 
 
+def markets_hand_sheet() -> tuple:
+    """NEED_API 가운데, 가입한 셀러가 콘솔에서 **등록 시트**(직접 넣을 값 점검)를 실제로 열 수 있는 곳.
+    등록부에 자동 등록 불가 마켓으로 올라 있고 시트 모듈이 그 마켓을 맡을 때만 — 그 길이 없으면 빈 값(문장을 그리지 않는다)."""
+    from src.markets import esm_sheet, registry
+    names = {m.public_name for m in registry.hand_only() if m.id in esm_sheet.MARKETS}
+    return tuple(n for n in MARKETS_NEED_API if n in names)
+
+
 @bp.app_context_processor
 def _inject_site_info():
     out = {"pub_t": _pub_t}                              # 랜딩(`/`)은 이 blueprint 밖에서 그려진다 — 공개 문장(`pub.*`)을 거기서도 읽게
@@ -49,7 +57,7 @@ def landing_context() -> dict:
     """랜딩(`/`)에 넣는 L1 재료 — 실측 숫자 3개 · 연동/준비 중 마켓."""
     from . import stats
     return {"l1_stats": stats.live(), "l1_live": MARKETS_LIVE, "l1_soon": MARKETS_SOON,
-            "l1_need_api": MARKETS_NEED_API}
+            "l1_need_api": MARKETS_NEED_API, "l1_hand_sheet": markets_hand_sheet()}
 
 
 @bp.get("/pricing")
