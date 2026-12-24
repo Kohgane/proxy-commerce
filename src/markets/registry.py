@@ -82,8 +82,10 @@ class Market:
 _ALL_CAPS = frozenset(CAPABILITIES)
 
 #: 지마켓 · 옥션 카드에 그대로 보이는 한 문장 · 셀러가 직접 등록하는 공식 화면.
-_ESM_WHY = "ESM Trading API 이용 심사가 아직 끝나지 않았어요. 그동안은 등록 시트를 보고 ESM PLUS에서 직접 등록해요."
+_ESM_WHY = "ESM Trading API 이용 승인이 아직 없어요. 그동안은 등록 시트를 보고 ESM PLUS에서 직접 등록해요."
 _ESM_PLUS_URL = "https://www.esmplus.com"
+#: 카드 첫 문장 — 「승인이 없다」까지만 말한다. 신청을 냈는지는 확인된 바 없어 「기다리는 중」이라 하지 않는다.
+_ESM_STATE_LINE = "지마켓 · 옥션(ESM)의 API 이용 승인이 아직 없어요."
 
 #: 카카오 톡스토어 카드에 그대로 보이는 한 문장 · 셀러가 직접 등록하는 화면(이 주소만 — 옛 판매자센터 주소는 2027-01-01부터 막힌다).
 _TALKSTORE_WHY = ("자동 등록은 카카오가 이 서비스를 연동대행사로 승인해야 할 수 있는데, 아직 승인 전이에요. "
@@ -121,10 +123,10 @@ _MARKETS: Tuple[Market, ...] = (
     #   그동안은 등록 시트(`src/markets/esm_sheet.py`)를 보고 셀러가 ESM PLUS에 직접 올린다. 받는 칸은 비밀이 아닌 ID뿐이다.
     #   ESM+ 마스터 ID는 두 사이트가 함께 쓰는 값이라 지마켓 줄 한 곳에서만 받는다. 수수료율은 적지 않는다(모르면 보류).
     Market(id="gmarket", label="지마켓", state=STATE_REVIEW, env_prefixes=("GMARKET_", "ESM_"),
-           public_label="지마켓·옥션(ESM)", why=_ESM_WHY, manual_url=_ESM_PLUS_URL,
+           public_label="지마켓·옥션(ESM)", why=_ESM_WHY, manual_url=_ESM_PLUS_URL, state_line=_ESM_STATE_LINE,
            public_fields=(("ESM_MASTER_ID", "ESM+ 마스터 ID (지마켓·옥션 공통)"), ("GMARKET_SELLER_ID", "지마켓 판매자 ID"))),
     Market(id="auction", label="옥션", state=STATE_REVIEW, env_prefixes=("AUCTION_",),
-           public_label="지마켓·옥션(ESM)", why=_ESM_WHY, manual_url=_ESM_PLUS_URL,
+           public_label="지마켓·옥션(ESM)", why=_ESM_WHY, manual_url=_ESM_PLUS_URL, state_line=_ESM_STATE_LINE,
            public_fields=(("AUCTION_SELLER_ID", "옥션 판매자 ID"),)),
     # 카카오 톡스토어: 카카오 쇼핑 API는 카카오가 승인한 연동대행사만 부를 수 있다 — 승인 전에는 자동 등록이 없다.
     #   그동안은 등록 시트(`src/markets/talkstore_sheet.py`)를 보고 셀러가 판매자센터에 직접 올린다. 받는 칸이 없다(키도 ID도).

@@ -550,16 +550,16 @@ def test_english_sheet_without_a_fee_rate(app, store):
 
 # ── 검수에서 나온 결함 ────────────────────────────────────────────────────────────────────────────
 def test_state_line_says_only_what_is_known_in_both_languages(app, store):
-    """톡스토어는 「승인이 없다」까지만 — 한국어와 영어가 같은 말을 한다. 지마켓의 문장은 그대로다."""
+    """톡스토어는 「승인이 없다」까지만 — 한국어와 영어가 같은 말을 한다. 지마켓 · 옥션도 같은 식으로 말한다."""
     m = registry.get(MID)
     assert m.state_line == "카카오의 API 이용 승인이 아직 없어요." and "기다리" not in m.state_line + m.why
-    assert registry.get("gmarket").state_line == "" and registry.get("auction").state_line == ""
+    assert registry.get("gmarket").state_line == registry.get("auction").state_line == "지마켓 · 옥션(ESM)의 API 이용 승인이 아직 없어요."
     for path in ("/seller/markets", "/seller/markets/connect", f"/seller/markets/connect/{MID}"):
         ko = _seller(app).get(path).get_data(as_text=True)
         en = _seller(app, "en").get(path).get_data(as_text=True)
         assert "카카오의 API 이용 승인이 아직 없어요." in ko and "Kakao has not approved API access yet." in en, path
     gmarket = _main(_seller(app).get("/seller/markets/connect/gmarket").get_data(as_text=True))
-    assert "마켓의 API 이용 승인을 기다리는 중이에요." in gmarket and 'data-role="hand-fee-note"' not in gmarket
+    assert "지마켓 · 옥션(ESM)의 API 이용 승인이 아직 없어요." in gmarket and "기다리는 중" not in gmarket and 'data-role="hand-fee-note"' not in gmarket
 
 
 def test_known_fee_says_what_the_single_rate_must_cover(monkeypatch):

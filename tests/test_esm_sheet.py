@@ -247,7 +247,7 @@ def test_registry_entries_are_review_and_ask_for_no_secret(monkeypatch):
     for mid, label in (("gmarket", "지마켓"), ("auction", "옥션")):
         m = registry.get(mid)
         assert m.label == label and m.state == registry.STATE_REVIEW and m.hand_only and not m.capabilities
-        assert m.manual_url == "https://www.esmplus.com" and "ESM" in m.why and "심사" in m.why
+        assert m.manual_url == "https://www.esmplus.com" and "ESM" in m.why and "심사" not in m.why and "기다리" not in m.state_line + m.why
         assert UD.hand_market(mid) is m and mid not in UD.SUPPORTED_MARKETS
         assert mid not in mc.MARKET_CRED_FIELDS and mid not in mc.SUPPORTED_MARKETS
         assert mid in ES.MARKETS
@@ -274,7 +274,7 @@ def test_review_card_has_no_connected_badge(app, store, path):
     for mid, label in (("gmarket", "지마켓"), ("auction", "옥션")):
         row = card[card.index(f'data-hand-market="{mid}"'):]
         row = row[:row.index("</li>")]
-        assert label in row and "자동 등록 불가" in row and "ESM Trading API 이용 심사" in row
+        assert label in row and "자동 등록 불가" in row and "ESM Trading API 이용 승인이 아직 없어요" in row
         assert f'href="/seller/markets/connect/{mid}"' in row
     assert "연결됨" not in card and "pc-badge-on" not in card and "<input" not in card
     rest = html.replace(card, "")
@@ -294,7 +294,7 @@ def test_market_page_asks_only_for_ids_and_links_only_to_esm_plus(app, store):
         assert re.findall(r'<input\b[^>]*\bname="([^"]+)"', form) == names
         assert 'type="password"' not in main and 'type="file"' not in main
         assert "연결됨" not in main and "연결 확인" not in main and "pc-badge-on" not in main
-        assert "API 이용 승인을 기다리는 중" in main and "ESM Trading API 이용 심사" in main
+        assert "기다리는 중" not in main and "ESM Trading API 이용 승인이 아직 없어요" in main
         assert 'data-role="hand-fee-unknown"' in main                          # 수수료율을 모른다고 말한다
         assert re.findall(r'href="(https?://[^"]+)"', main) == ["https://www.esmplus.com"]
         assert "btn-cta" not in main
@@ -457,7 +457,7 @@ def test_english_screens_stay_english(app, fee, store):
     for path, ep in (("/seller/markets/connect", "seller_console.markets_connect"), ("/seller/markets", "seller_console.markets_overview")):
         page = c.get(path).get_data(as_text=True)
         assert check_english_screen(page, i18n_screens.entry(ep), [TITLE] if TITLE in page else []) == [], path
-        assert "Gmarket" in page and "Auction" in page and "The ESM Trading API review is not finished yet." in page
+        assert "Gmarket" in page and "Auction" in page and "ESM has not approved Trading API access yet." in page
 
 
 def test_english_sheet_without_a_fee_rate(app, store):
