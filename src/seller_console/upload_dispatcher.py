@@ -2115,6 +2115,16 @@ class UploadDispatcher:
                 missing_envs=list(missing),
             )
 
+        # 쿠팡 고시정보 「수입자」 — 오너·공유가 아닌 셀러가 자기 상호를 안 넣었으면 보류(오너 상호로 내지 않는다). 등록과 같은 판정.
+        if market == "coupang":
+            from src.uploaders.coupang_uploader import CoupangUploader as _CpU
+            if _CpU.importer_missing():
+                from src.seller_console import user_messages as um
+                return PrevalidationResult(
+                    market=market, ok=False, hold=True, error_code="coupang_importer_missing",
+                    message=um.coupang_importer_missing(), action_url=um.connect_url("coupang"),
+                    missing_envs=["COUPANG_IMPORTER_NAME"])
+
         # 필수 필드 검증
         title = str(product_data.get("title") or product_data.get("title_ko") or "").strip()
         if not title:

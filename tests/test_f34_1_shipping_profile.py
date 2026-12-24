@@ -111,9 +111,10 @@ def test_six_saved_fields_leave_exactly_one_missing(file_store):
 
 
 def test_the_seventh_field_completes_it(file_store):
-    """일곱 번째를 채우면 통과한다 — 게이트가 살아 있고, 조건도 이 일곱뿐이다."""
+    """일곱 번째를 채우면 통과한다 — 게이트가 살아 있고, 배송 조건은 이 일곱뿐이다.
+    (오너·공유가 아닌 셀러는 여기에 고시정보 「수입자」 상호 한 칸이 더 든다 — test_launch_coupang_importer.)"""
     mc = file_store
-    mc.save("seller-f34b", "coupang", {**OWNER_SIX, MISSING_ONE: "7437895"})
+    mc.save("seller-f34b", "coupang", {**OWNER_SIX, MISSING_ONE: "7437895", "COUPANG_IMPORTER_NAME": "셀러상회"})
     assert _precheck(mc, "seller-f34b").ok is True
 
 

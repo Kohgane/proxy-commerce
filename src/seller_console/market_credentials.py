@@ -41,6 +41,12 @@ MARKET_CRED_FIELDS: Dict[str, List[Dict[str, Any]]] = {
         {"env": "COUPANG_ACCESS_KEY", "label": "Access Key", "secret": True, "required": True},
         {"env": "COUPANG_SECRET_KEY", "label": "Secret Key", "secret": True, "required": True},
         {"env": "COUPANG_VENDOR_ID", "label": "Vendor ID", "secret": False, "required": True},
+        # 상품정보제공고시 「수입자」에 나가는 **그 셀러의 상호**. `seller_only` = 오너·공유(서버 자격을 쓰는 사람)에겐 칸을
+        #   안 보인다 — 그쪽은 계정별 상호(고가네·우주대행)가 예전 그대로 나간다. 그 밖의 셀러는 비면 쿠팡 등록이 보류된다.
+        {"env": "COUPANG_IMPORTER_NAME", "label": "수입자 상호 (상품정보제공고시)", "secret": False, "required": False,
+         "seller_only": True,
+         "help": "쿠팡 상품정보제공고시의 ‘수입자’ 칸에 그대로 나가는 내 상호(사업자등록증의 상호). "
+                 "비어 있으면 쿠팡 등록은 전송 전에 보류됩니다."},
         # 📦 출고지·반품지 — 상품 등록 시 쿠팡이 필수로 요구(없으면 등록 거부). 한 번만 입력하면 됨.
         {"env": "COUPANG_VENDOR_USER_ID", "label": "Wing 로그인 ID", "secret": False, "required": False,
          "section": "출고지·반품지 정보 — 상품 등록에 필수 (한 번만 입력하면 모든 등록에 자동 사용)",
@@ -391,7 +397,8 @@ def read_state(seller_id: str = "") -> Dict[str, Any]:
 #   API 키는 여기 담지 않는다(서버 환경변수 · W0 규칙). 출고지·반품지·Wing ID·인보이스만.
 COUPANG_ACCOUNT_PREFIX = {"gogane": "COUPANG_GOGANE", "woojoo": "COUPANG_WOOJOO"}
 _COUPANG_KEY_ENVS = ("COUPANG_ACCESS_KEY", "COUPANG_SECRET_KEY", "COUPANG_VENDOR_ID")
-COUPANG_SHIPPING_ENVS = tuple(f["env"] for f in MARKET_CRED_FIELDS["coupang"] if f["env"] not in _COUPANG_KEY_ENVS)
+COUPANG_SHIPPING_ENVS = tuple(f["env"] for f in MARKET_CRED_FIELDS["coupang"]
+                              if f["env"] not in _COUPANG_KEY_ENVS and not f.get("seller_only"))
 
 
 def account_profile_key(account: str) -> str:
@@ -784,6 +791,8 @@ def status(seller_id: str, market: str) -> Dict[str, Any]:
     allow_env = env_fallback_allowed()     # Z6: 남에게 오너 서버 값(상점 도메인·업체코드·반품지 주소)을 보이지 않는다
     fields = []
     for field in MARKET_CRED_FIELDS.get(market, []):
+        if field.get("seller_only") and allow_env:   # 오너·공유에겐 없는 칸(서버 쪽 값이 예전 그대로 쓰인다)
+            continue
         env = field["env"]
         stored_val = stored.get(env, "")
         global_val = _global_env(env) if allow_env else ""

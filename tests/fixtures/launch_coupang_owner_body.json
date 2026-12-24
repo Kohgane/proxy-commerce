@@ -1,0 +1,332 @@
+{
+ "gogane": {
+  "brand": "",
+  "companyContactNumber": "02-123-4567",
+  "deliveryCharge": 0,
+  "deliveryChargeOnReturn": 5000,
+  "deliveryChargeType": "FREE",
+  "deliveryCompanyCode": "CJGLS",
+  "deliveryMethod": "AGENT_BUY",
+  "description": "<p>상세</p>",
+  "displayCategoryCode": 1001,
+  "displayProductName": "수행방패 휴대용 방패",
+  "freeShipOverAmount": 0,
+  "generalProductName": "수행방패 휴대용 방패",
+  "items": [
+   {
+    "adultOnly": "EVERYONE",
+    "attributes": [],
+    "certifications": [
+     {
+      "certificationCode": "",
+      "certificationType": "NOT_REQUIRED"
+     }
+    ],
+    "contents": [
+     {
+      "contentDetails": [
+       {
+        "content": "<p>상세</p>",
+        "detailType": "TEXT"
+       }
+      ],
+      "contentsType": "TEXT"
+     }
+    ],
+    "emptyBarcode": true,
+    "emptyBarcodeReason": "구매대행상품 바코드없음",
+    "externalVendorSku": "617129397971",
+    "images": [
+     {
+      "imageOrder": 0,
+      "imageType": "REPRESENTATION",
+      "vendorPath": "https://img.example.invalid/1.jpg"
+     }
+    ],
+    "itemName": "617129397971",
+    "maximumBuyCount": 3,
+    "maximumBuyForPerson": 0,
+    "maximumBuyForPersonPeriod": 1,
+    "notices": [
+     {
+      "content": "수행방패 휴대용 방패",
+      "noticeCategoryDetailName": "품명 및 모델명",
+      "noticeCategoryName": "기타 재화"
+     },
+     {
+      "content": "TORRAS / 고가네",
+      "noticeCategoryDetailName": "제조자/수입자",
+      "noticeCategoryName": "기타 재화"
+     },
+     {
+      "content": "고가네",
+      "noticeCategoryDetailName": "수입자",
+      "noticeCategoryName": "기타 재화"
+     },
+     {
+      "content": "중국",
+      "noticeCategoryDetailName": "제조국(원산지)",
+      "noticeCategoryName": "기타 재화"
+     },
+     {
+      "content": "02-123-4567",
+      "noticeCategoryDetailName": "A/S 책임자와 전화번호",
+      "noticeCategoryName": "기타 재화"
+     }
+    ],
+    "originalPrice": 27600,
+    "outboundShippingTimeDay": 7,
+    "overseasPurchased": "OVERSEAS_PURCHASED",
+    "parallelImported": "NOT_PARALLEL_IMPORTED",
+    "pccNeeded": true,
+    "salePrice": 24000,
+    "searchTags": [
+     "TORRAS",
+     "해외직구"
+    ],
+    "taxType": "TAX",
+    "unitCount": 1
+   }
+  ],
+  "manufacture": "TORRAS",
+  "mediumCategoryType": 1001,
+  "outboundShippingPlaceCode": 25099966,
+  "productGroup": "TORRAS",
+  "remoteAreaDeliverable": "N",
+  "remoteAreaDeliveryCharge": 0,
+  "requested": true,
+  "returnAddress": "서울특별시 강남구 테헤란로 123",
+  "returnAddressDetail": "서울특별시 강남구 테헤란로 123",
+  "returnCenterCode": "1000",
+  "returnCharge": 5000,
+  "returnChargeName": "CS",
+  "returnZipCode": "06236",
+  "saleEndedAt": "2099-01-01T23:59:59",
+  "saleStartedAt": "2026-12-24T00:00:00",
+  "sellerProductName": "수행방패 휴대용 방패",
+  "underPriceGuarantee": false,
+  "unionDeliveryType": "NOT_UNION_DELIVERY",
+  "vendorId": "A0001",
+  "vendorUserId": "wing"
+ },
+ "none": {
+  "brand": "",
+  "companyContactNumber": "02-123-4567",
+  "deliveryCharge": 0,
+  "deliveryChargeOnReturn": 5000,
+  "deliveryChargeType": "FREE",
+  "deliveryCompanyCode": "CJGLS",
+  "deliveryMethod": "AGENT_BUY",
+  "description": "<p>상세</p>",
+  "displayCategoryCode": 1001,
+  "displayProductName": "수행방패 휴대용 방패",
+  "freeShipOverAmount": 0,
+  "generalProductName": "수행방패 휴대용 방패",
+  "items": [
+   {
+    "adultOnly": "EVERYONE",
+    "attributes": [],
+    "certifications": [
+     {
+      "certificationCode": "",
+      "certificationType": "NOT_REQUIRED"
+     }
+    ],
+    "contents": [
+     {
+      "contentDetails": [
+       {
+        "content": "<p>상세</p>",
+        "detailType": "TEXT"
+       }
+      ],
+      "contentsType": "TEXT"
+     }
+    ],
+    "emptyBarcode": true,
+    "emptyBarcodeReason": "구매대행상품 바코드없음",
+    "externalVendorSku": "617129397971",
+    "images": [
+     {
+      "imageOrder": 0,
+      "imageType": "REPRESENTATION",
+      "vendorPath": "https://img.example.invalid/1.jpg"
+     }
+    ],
+    "itemName": "617129397971",
+    "maximumBuyCount": 3,
+    "maximumBuyForPerson": 0,
+    "maximumBuyForPersonPeriod": 1,
+    "notices": [
+     {
+      "content": "수행방패 휴대용 방패",
+      "noticeCategoryDetailName": "품명 및 모델명",
+      "noticeCategoryName": "기타 재화"
+     },
+     {
+      "content": "TORRAS / 고가네",
+      "noticeCategoryDetailName": "제조자/수입자",
+      "noticeCategoryName": "기타 재화"
+     },
+     {
+      "content": "고가네",
+      "noticeCategoryDetailName": "수입자",
+      "noticeCategoryName": "기타 재화"
+     },
+     {
+      "content": "중국",
+      "noticeCategoryDetailName": "제조국(원산지)",
+      "noticeCategoryName": "기타 재화"
+     },
+     {
+      "content": "02-123-4567",
+      "noticeCategoryDetailName": "A/S 책임자와 전화번호",
+      "noticeCategoryName": "기타 재화"
+     }
+    ],
+    "originalPrice": 27600,
+    "outboundShippingTimeDay": 7,
+    "overseasPurchased": "OVERSEAS_PURCHASED",
+    "parallelImported": "NOT_PARALLEL_IMPORTED",
+    "pccNeeded": true,
+    "salePrice": 24000,
+    "searchTags": [
+     "TORRAS",
+     "해외직구"
+    ],
+    "taxType": "TAX",
+    "unitCount": 1
+   }
+  ],
+  "manufacture": "TORRAS",
+  "mediumCategoryType": 1001,
+  "outboundShippingPlaceCode": 25099966,
+  "productGroup": "TORRAS",
+  "remoteAreaDeliverable": "N",
+  "remoteAreaDeliveryCharge": 0,
+  "requested": true,
+  "returnAddress": "서울특별시 강남구 테헤란로 123",
+  "returnAddressDetail": "서울특별시 강남구 테헤란로 123",
+  "returnCenterCode": "1000",
+  "returnCharge": 5000,
+  "returnChargeName": "CS",
+  "returnZipCode": "06236",
+  "saleEndedAt": "2099-01-01T23:59:59",
+  "saleStartedAt": "2026-12-24T00:00:00",
+  "sellerProductName": "수행방패 휴대용 방패",
+  "underPriceGuarantee": false,
+  "unionDeliveryType": "NOT_UNION_DELIVERY",
+  "vendorId": "A0001",
+  "vendorUserId": "wing"
+ },
+ "woojoo": {
+  "brand": "",
+  "companyContactNumber": "02-123-4567",
+  "deliveryCharge": 0,
+  "deliveryChargeOnReturn": 5000,
+  "deliveryChargeType": "FREE",
+  "deliveryCompanyCode": "CJGLS",
+  "deliveryMethod": "AGENT_BUY",
+  "description": "<p>상세</p>",
+  "displayCategoryCode": 1001,
+  "displayProductName": "수행방패 휴대용 방패",
+  "freeShipOverAmount": 0,
+  "generalProductName": "수행방패 휴대용 방패",
+  "items": [
+   {
+    "adultOnly": "EVERYONE",
+    "attributes": [],
+    "certifications": [
+     {
+      "certificationCode": "",
+      "certificationType": "NOT_REQUIRED"
+     }
+    ],
+    "contents": [
+     {
+      "contentDetails": [
+       {
+        "content": "<p>상세</p>",
+        "detailType": "TEXT"
+       }
+      ],
+      "contentsType": "TEXT"
+     }
+    ],
+    "emptyBarcode": true,
+    "emptyBarcodeReason": "구매대행상품 바코드없음",
+    "externalVendorSku": "617129397971",
+    "images": [
+     {
+      "imageOrder": 0,
+      "imageType": "REPRESENTATION",
+      "vendorPath": "https://img.example.invalid/1.jpg"
+     }
+    ],
+    "itemName": "617129397971",
+    "maximumBuyCount": 3,
+    "maximumBuyForPerson": 0,
+    "maximumBuyForPersonPeriod": 1,
+    "notices": [
+     {
+      "content": "수행방패 휴대용 방패",
+      "noticeCategoryDetailName": "품명 및 모델명",
+      "noticeCategoryName": "기타 재화"
+     },
+     {
+      "content": "TORRAS / 우주대행",
+      "noticeCategoryDetailName": "제조자/수입자",
+      "noticeCategoryName": "기타 재화"
+     },
+     {
+      "content": "우주대행",
+      "noticeCategoryDetailName": "수입자",
+      "noticeCategoryName": "기타 재화"
+     },
+     {
+      "content": "중국",
+      "noticeCategoryDetailName": "제조국(원산지)",
+      "noticeCategoryName": "기타 재화"
+     },
+     {
+      "content": "02-123-4567",
+      "noticeCategoryDetailName": "A/S 책임자와 전화번호",
+      "noticeCategoryName": "기타 재화"
+     }
+    ],
+    "originalPrice": 27600,
+    "outboundShippingTimeDay": 7,
+    "overseasPurchased": "OVERSEAS_PURCHASED",
+    "parallelImported": "NOT_PARALLEL_IMPORTED",
+    "pccNeeded": true,
+    "salePrice": 24000,
+    "searchTags": [
+     "TORRAS",
+     "해외직구"
+    ],
+    "taxType": "TAX",
+    "unitCount": 1
+   }
+  ],
+  "manufacture": "TORRAS",
+  "mediumCategoryType": 1001,
+  "outboundShippingPlaceCode": 25099966,
+  "productGroup": "TORRAS",
+  "remoteAreaDeliverable": "N",
+  "remoteAreaDeliveryCharge": 0,
+  "requested": true,
+  "returnAddress": "서울특별시 강남구 테헤란로 123",
+  "returnAddressDetail": "서울특별시 강남구 테헤란로 123",
+  "returnCenterCode": "1000",
+  "returnCharge": 5000,
+  "returnChargeName": "CS",
+  "returnZipCode": "06236",
+  "saleEndedAt": "2099-01-01T23:59:59",
+  "saleStartedAt": "2026-12-24T00:00:00",
+  "sellerProductName": "수행방패 휴대용 방패",
+  "underPriceGuarantee": false,
+  "unionDeliveryType": "NOT_UNION_DELIVERY",
+  "vendorId": "A0001",
+  "vendorUserId": "wing"
+ }
+}

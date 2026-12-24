@@ -1,6 +1,8 @@
 {
  "고정 IP를 아직 확인하지 못했어요 — 등록 전 관리자에게 확인해 주세요.": "The fixed IP is not confirmed yet. Ask the admin before you add it.",
  "Wing 로그인 ID": "Wing login ID",
+ "수입자 상호 (상품정보제공고시)": "Importer business name (product information notice)",
+ "쿠팡 상품정보제공고시의 ‘수입자’ 칸에 그대로 나가는 내 상호(사업자등록증의 상호). 비어 있으면 쿠팡 등록은 전송 전에 보류됩니다.": "Your business name as it appears on your business registration. It is sent as the “importer” in Coupang’s product information notice. If this is empty, Coupang listings are held before sending.",
  "출고지·반품지 정보 — 상품 등록에 필수 (한 번만 입력하면 모든 등록에 자동 사용)": "Ship-from location and return center — required to list products (enter once, used for every listing)",
  "쿠팡 윙에 로그인할 때 쓰는 아이디(이메일/ID). Vendor ID(A+숫자)와 다릅니다.": "The ID (email or ID) you log in to Coupang Wing with. Not the Vendor ID (A plus digits).",
  "출고지 코드 (국내 · 일반배송)": "Ship-from code (domestic · standard delivery)",
