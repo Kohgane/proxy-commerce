@@ -119,8 +119,8 @@ def execute(req_id: str, by: str) -> Dict:
             for em in (_ident.emails_for(uid) or ()):
                 if em and str(em).strip():
                     emails.add(str(em).strip().lower())
-        except Exception:                                       # noqa: BLE001
-            pass
+        except Exception as exc:                                # noqa: BLE001 — 나머지는 그대로 하되, 못 찾은 것을 숨기지 않는다
+            steps["emails"] = f"실패: {type(exc).__name__}: {str(exc)[:120]}"
         from src.auth.user_store import get_store
         store = get_store()
         seen_uids = set()
