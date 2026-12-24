@@ -73,8 +73,11 @@ def test_since_requires_auth(monkeypatch):
     try:
         from src.order_webhook import app as flask_app
         flask_app.config["TESTING"] = True
-        r = flask_app.test_client().get("/seller/collect/history/since?after=x")
+        # 화면이 부르는 그대로(fetch) — 콘솔 로그인 게이트는 fetch·XHR엔 401 JSON, 화면 이동엔 로그인 화면으로 답한다
+        r = flask_app.test_client().get("/seller/collect/history/since?after=x", headers={"Sec-Fetch-Dest": "empty"})
         assert r.status_code == 401
+        nav = flask_app.test_client().get("/seller/collect/history/since?after=x")
+        assert nav.status_code == 302 and "/auth/login" in nav.headers["Location"]
     finally:
         monkeypatch.setenv("SELLER_CONSOLE_AUTH", "0")
         importlib.reload(v)

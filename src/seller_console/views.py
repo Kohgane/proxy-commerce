@@ -291,6 +291,70 @@ def _current_user_id() -> str | None:
         return None
 
 
+# ---------------------------------------------------------------------------
+# 콘솔 로그인 게이트 — `/seller/*`는 **기본이 「로그인 필요」**다(인증 ON일 때). 아래 두 표에 이름이 있는 입구만 예외.
+#   새 라우트는 아무것도 안 해도 닫힌다. 뷰 안의 `_check_auth()`는 그대로 둔다(겹).
+# ---------------------------------------------------------------------------
+#: 로그인 없이 여는 입구 — 엔드포인트 → 이유 한 줄. 셀러 데이터를 보이거나 돈·AI를 쓰는 화면은 여기 올리지 않는다.
+CONSOLE_PUBLIC_ENDPOINTS = {
+    "seller_console.static": "CSS·JS·아이콘·manifest·sw.js — 로그인 화면이 이 파일들로 그려진다",
+    "seller_console.i18n_en_js": "화면 문구 사전(비밀 없음) — 공개 화면도 같은 사전을 부른다",
+    "seller_console.bookmarklet_run_js": "임의 쇼핑몰이 <script>로 싣는 추출기(쿠키·토큰 없음, 저장은 /api/v1/collect/* 가 토큰으로 확인)",
+    "seller_console.health": "헬스체크 JSON — 상태와 키 개수뿐(값·셀러 데이터 없음)",
+    "seller_console.about_page": "소개 글(정적) — 공개 랜딩이 건다",
+    "seller_console.onboarding_wizard": "/seller/start — 공개 랜딩이 걸고 첫 단계가 로그인이다(마켓 연결 수는 로그인했을 때만 읽는다)",
+    "seller_console.guide_iphone": "아이폰 설치 안내 — 가입·설치 전에 읽는 화면(정적 + 공개 단축어 링크)",
+    "seller_console.guide_iphone_use": "아이폰 사용 안내(정적)",
+    "seller_console.guide_iphone_photos": "폰에서 사진·옵션 넣기 안내(정적)",
+    "seller_console.guide_phone": "옛 주소 → /seller/guide/iphone 이동뿐",
+    "seller_console.bookmarklet": "북마클릿 설치 안내(정적) — 공개 단축 주소 /bm/install·수집기 401의 재발급 주소가 여기로 온다. 파일·코드 발급 POST는 닫혀 있다",
+    "seller_console.collect_receiver": "북마클릿 수신 화면 — 로그인 여부만 그린다(로그인 화면으로 튕기면 받은 상품이 사라진다). 저장 POST는 닫혀 있다",
+    "seller_console.collect_share_in": "아이폰 단축어(쿠키·토큰 없음) — 봉인된 티켓만 만든다(IP 분당 상한). 상품 저장은 로그인 뒤 티켓을 열 때",
+}
+#: 게이트는 지나가지만 **뷰가 직접** 신원을 확인하는 입구 — 세션 또는 `Authorization: Bearer <개인 토큰>`
+#:   (`_share_bearer_auth` → `extension_api._require_token(collect.write)`). 신원이 없으면 뷰가 401/로그인으로 답한다.
+CONSOLE_SELF_AUTH_ENDPOINTS = {
+    "seller_console.collect_share": "앱 공유 확장·공유 시트 — 미로그인은 받은 글을 next(티켓)에 실어 로그인으로, 앱(JSON)은 401",
+    "seller_console.collect_share_inbox": "앱이 읽는 「담는 중」 목록 — 같은 토큰 확인, 없으면 401 JSON",
+}
+
+
+def _gate_wants_json() -> bool:
+    """막을 때 무엇으로 답할까 — 화면 이동이면 로그인 화면, 그 밖(fetch·XHR·JSON·양식 아닌 쓰기)은 401 JSON."""
+    h = request.headers
+    if request.method not in ("GET", "HEAD"):
+        return h.get("Sec-Fetch-Mode", "") != "navigate"       # 브라우저 양식 제출(화면 이동)만 로그인 화면으로
+    if h.get("X-KGP-Nav") == "1":                                # 본문만 갈아 끼우는 화면 전환 — 화면이다
+        return False
+    accept = str(h.get("Accept", "") or "").lower()
+    return bool(request.is_json or h.get("X-Requested-With", "") == "XMLHttpRequest"
+                or h.get("Sec-Fetch-Dest", "") == "empty"
+                or ("application/json" in accept and "text/html" not in accept))
+
+
+def console_login_gate():
+    """인증 ON인데 신원(세션)이 없는 `/seller/*` 요청을 뷰에 닿기 전에 돌려보낸다. 통과면 None."""
+    if not _AUTH_ENABLED or request.method == "OPTIONS":         # 인증 OFF(개발·테스트)·preflight는 예전 그대로
+        return None
+    ep = request.endpoint or ""
+    if ep in CONSOLE_PUBLIC_ENDPOINTS or ep in CONSOLE_SELF_AUTH_ENDPOINTS:
+        return None
+    if _check_auth():
+        return None
+    if _gate_wants_json():
+        from .i18n import tr
+        return jsonify({"ok": False, "error": tr("로그인이 필요합니다."), "login": "/auth/login"}), 401
+    return redirect(url_for("auth.login", next=request.full_path.rstrip("?")))
+
+
+bp.before_request(console_login_gate)
+
+
+def _no_seller_identity() -> bool:
+    """인증 ON인데 셀러 신원이 없다(`_seller_id()`가 서버 기본값) — 오너 서버 자격으로 흘러가면 안 되는 상태."""
+    return bool(_AUTH_ENABLED) and _seller_id() in ("", "default")
+
+
 def _cs_role_allowed() -> bool:
     role = (session.get("user_role") or "").strip().lower()
     if role and role not in {"admin", "seller"}:
@@ -3446,6 +3510,8 @@ def collect_upload():
     잡 스레드에서, 결과는 `GET /collect/upload/job/<id>`(끝나면 이 함수가 돌려줬을 **같은 JSON·상태 코드**). 등록 한 건이 네이버 CDN 업로드·
     쿠팡 SKU 호출로 25~30초 요청 스레드를 붙잡던 것을 없앤다. 일회성 줄(`oneshot_ops.register`)·`async` 없는 호출은 예전처럼 끝까지 동기.
     """
+    if _no_seller_identity():                                    # 게이트 뒤의 겹 — 신원 없이 등록 잡·디스패처로 가지 않는다
+        return jsonify({"ok": False, "error": "로그인이 필요합니다.", "login": "/auth/login"}), 401
     data = request.get_json(force=True, silent=True) or {}
     if data.get("async"):
         from src.services.oneshot_ops import current_row as _oneshot_row
@@ -3751,6 +3817,8 @@ def _bulk_upload_run(data: dict, job_id: str = ""):
 
 def _collect_upload_run(data: dict):
     """등록 몸통 — 동기 호출과 등록 잡이 같은 함수를 지난다(게이트·중복·위험·도달성·보강 확인 그대로)."""
+    if _no_seller_identity():                                    # 신원 없는 등록은 오너 서버 자격으로 나간다 — 여기서 멈춘다
+        return jsonify({"ok": False, "error": "로그인이 필요합니다.", "login": "/auth/login"}), 401
     product_data = data.get("product") or {}
     markets = list(dict.fromkeys(data.get("markets") or []))
 
