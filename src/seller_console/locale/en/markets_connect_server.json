@@ -87,5 +87,20 @@
  "「{label}」에는 숫자만 넣어 주세요": "“{label}” takes digits only",
  "「{label}」은 {max}자 이내로 넣어 주세요": "Keep “{label}” within {max} characters",
  "「{label}」에는 꺾쇠 기호를 넣을 수 없어요": "“{label}” cannot contain angle brackets",
- "「{label}」에는 사업자등록증에 적힌 내 상호를 넣어 주세요": "Enter your own business name, as on your business registration, in “{label}”"
+ "「{label}」에는 사업자등록증에 적힌 내 상호를 넣어 주세요": "Enter your own business name, as on your business registration, in “{label}”",
+ "글자·숫자만 {max}자까지 넣을 수 있어요.": "Use letters and numbers only, up to {max} characters.",
+ "저장한 값을 다시 읽지 못했어요. 잠시 뒤 다시 시도해 주세요.": "The saved value could not be read back. Try again in a moment.",
+ "(제목 없음)": "(No title)",
+ "목록을 읽지 못했어요. 잠시 뒤 새로고침해 주세요.": "The list could not be loaded. Refresh in a moment.",
+ "준비할 상품을 골라 주세요.": "Choose a product to prepare.",
+ "준비했어요. 아직 마켓에 등록된 것은 아니에요 — 마켓에 직접 올린 뒤 아래에서 상품번호를 적어 주세요.": "Prepared. It is not listed on the marketplace yet. List it yourself, then enter the product number below.",
+ "이 마켓의 판매수수료율을 몰라 준비하지 않았어요. 손해가 날 수 있는 값으로 올리게 두지 않아요.": "Not prepared, because the selling fee rate for this marketplace is unknown. A price that could sell at a loss is not allowed.",
+ "이 상품은 이 마켓에 이미 직접 등록한 기록이 있어요.": "This product already has a listed-by-hand record for this marketplace.",
+ "준비하지 못했어요.": "Could not prepare the product.",
+ "직접 등록으로 적었어요. 마켓에서 확인한 값은 아니에요.": "Recorded as listed by hand. This was not checked with the marketplace.",
+ "마켓 상품번호는 글자·숫자와 - _ . 만, {max}자까지 적어 주세요.": "Use only letters, numbers and - _ . in the product number, up to {max} characters.",
+ "준비된 상품에서만 적을 수 있어요. 먼저 준비해 주세요.": "Only prepared products can be recorded. Prepare the product first.",
+ "저장하지 못했어요. 잠시 뒤 다시 시도해 주세요.": "Could not save. Try again in a moment.",
+ "이 마켓에는 넣을 칸이 없어요.": "This marketplace has no fields to fill in.",
+ "저장했어요. 자동 등록이 열린 것은 아니에요.": "Saved. This does not turn on automatic listing."
 }

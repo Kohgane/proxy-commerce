@@ -191,7 +191,9 @@ def test_same_screen_aliases_are_real_and_point_at_english_screens(app):
     known = {r.endpoint for r in app.url_map.iter_rules()}
     for alias, screen in i18n_screens.SAME_SCREEN.items():
         assert alias in known, alias
-        assert i18n_screens.status(screen) == "en" and i18n_screens.outside(screen), (alias, screen)
+        assert i18n_screens.status(screen) == "en", (alias, screen)
+        # 로그인 · 가입의 다른 주소는 콘솔 밖 화면을 따른다. 콘솔 안의 폼 주소(자동 등록이 안 되는 마켓 화면)는 콘솔 안 화면을 따른다.
+        assert i18n_screens.outside(screen) == (not alias.startswith("seller_console.")), (alias, screen)
     for name, entry in i18n_screens.PAGES.items():
         assert name not in known and entry["status"] == "en" and entry["outside"]
         for cat in entry["catalogs"]:

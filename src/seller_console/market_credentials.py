@@ -477,6 +477,55 @@ def save_account_profile(seller_id: str, account: str, values: Dict[str, str]) -
     return account_profile(seller_id, acct)
 
 
+# ── 자동 등록이 안 되는 마켓의 **비밀이 아닌** 칸(등록부 `public_fields`) ────────────────────────────
+#   키·비밀번호가 아니다(판매자 ID 같은 값). 저장해도 그 마켓은 「연결됨」이 아니다 — `is_connected`·`all_status`에 들어가지 않는다.
+HAND_FIELD_MAX = 100
+
+
+def hand_fields_key(market: str) -> str:
+    return f"hand@{str(market or '').strip().lower()}"
+
+
+def _hand_field_names(market: str) -> List[str]:
+    entry = _registry.hand_market(market)
+    return [name for name, _label in (entry.public_fields if entry is not None else ())]
+
+
+def hand_fields(seller_id: str, market: str) -> Dict[str, str]:
+    """그 마켓에 저장한 비밀 아닌 값(등록부에 적힌 이름만)."""
+    names = _hand_field_names(market)
+    raw = _load_all(seller_id).get(hand_fields_key(market)) or {} if names else {}
+    return {k: str(v) for k, v in raw.items() if k in names and str(v or "").strip()}
+
+
+def save_hand_fields(seller_id: str, market: str, values: Dict[str, str]) -> Dict[str, str]:
+    """등록부에 적힌 칸만 받고, 되읽어서 확인한다(F34-1과 같은 규율). 빈 칸은 그 값을 지운다."""
+    names = _hand_field_names(market)
+    if not names:
+        raise KeyError(market)
+    from .i18n import tr
+    sent = {k: str(v or "").strip() for k, v in (values or {}).items() if k in names}
+    for v in sent.values():
+        if len(v) > HAND_FIELD_MAX or _NOT_PLAIN.search(v):
+            raise ValueError(tr("글자·숫자만 {max}자까지 넣을 수 있어요.", max=HAND_FIELD_MAX))
+    key = hand_fields_key(market)
+    data = _load_all(seller_id)
+    merged = {**(data.get(key) if isinstance(data.get(key), dict) else {}), **sent}
+    merged = {k: v for k, v in merged.items() if v}
+    _b = _pg_links()
+    if _b is not None:
+        _b.save(seller_id, key, merged)
+    else:
+        _bs = backend_state()
+        if _bs.get("degraded"):
+            raise RuntimeError(_bs.get("reason") or "자격 저장소에 연결하지 못했습니다")
+        data[key] = merged
+        _save_all(seller_id, data)
+    if hand_fields(seller_id, market) != merged:
+        raise RuntimeError(tr("저장한 값을 다시 읽지 못했어요. 잠시 뒤 다시 시도해 주세요."))
+    return merged
+
+
 def account_env(seller_id: str, account: str) -> Dict[str, str]:
     """저장된 계정 프로필을 **그 계정 접두 이름**으로 — 업로더가 env보다 먼저 보게 주입한다(DB 우선)."""
     pfx = COUPANG_ACCOUNT_PREFIX.get(str(account or "").strip().lower())

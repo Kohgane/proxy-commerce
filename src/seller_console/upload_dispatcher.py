@@ -838,7 +838,23 @@ ACCOUNT_MARKET_CODES = COUPANG_ACCOUNT_CODES + SMARTSTORE_STORE_CODES
 
 
 def _market_code_ok(code: str) -> bool:
-    return code in SUPPORTED_MARKETS or code in ACCOUNT_MARKET_CODES
+    return code in SUPPORTED_MARKETS or code in ACCOUNT_MARKET_CODES or hand_market(code) is not None
+
+
+#: 자동 등록이 안 되는 마켓(등록부 `review`·`manual`)의 결과 코드 — 성공도 실패도 아니다.
+PREPARED_CODE = "prepared_not_registered"
+PREPARED_WORD = "준비됨 · 아직 등록 안 됨"
+
+
+def hand_market(code: str):
+    """등록부에서 자동 등록 불가로 적힌 마켓이면 그 줄, 아니면 None(등록 분기가 있는 마켓은 늘 None)."""
+    from src.markets import registry
+    m = registry.hand_market(code)
+    return m if (m is not None and m.id not in SUPPORTED_MARKETS) else None
+
+
+def hand_page_url(market: str) -> str:
+    return f"/seller/markets/connect/{market}"
 
 
 def _for_market(code: str):
@@ -903,6 +919,8 @@ class UploadResult:
     split_products: List[Dict[str, Any]] = field(default_factory=list)
     split_failures: List[str] = field(default_factory=list)
     sent: Dict[str, Any] = field(default_factory=dict)     # Y11-Q — 실제로 나간 몸통 요약(상세 줄·이미지·옵션·카테고리)
+    # 자동 등록이 안 되는 마켓 — 마켓에 보낸 것이 없다. `success`는 늘 False이고, 등록·판매중 어디에도 세지 않는다.
+    prepared: bool = False
 
 
 #: Y7-F — 다시 눌러 볼 만한 실패(통신·일시 오류)만. 400 입력값 거부·전송 전 보류는 다시 해도 같은 답 — 「재시도」를 보이지 않는다.
@@ -919,6 +937,7 @@ class DispatchResult:
     succeeded: int = 0
     queued: int = 0
     failed: int = 0
+    prepared: int = 0          # 「준비됨 · 아직 등록 안 됨」 — succeeded·failed 어느 쪽에도 넣지 않는다
 
     def to_dict(self) -> Dict[str, Any]:
         """JSON 직렬화용 딕셔너리 반환."""
@@ -928,6 +947,8 @@ class DispatchResult:
             "succeeded": self.succeeded,
             "queued": self.queued,
             "failed": self.failed,
+            # 준비만 된 마켓이 있을 때만 싣는다(등록 분기가 있는 마켓의 응답 모양은 예전 그대로).
+            **({"prepared": self.prepared} if self.prepared else {}),
             "results": [
                 {
                     "market": r.market,
@@ -949,6 +970,7 @@ class DispatchResult:
                     "action_url": r.action_url or "",
                     "action_label": r.action_label or "",
                     "retryable": (not r.success and not r.queued and (r.error_code or "") in RETRYABLE_CODES),
+                    **({"prepared": True} if r.prepared else {}),
                 }
                 for r in self.results
             ],
@@ -1584,6 +1606,14 @@ class UploadDispatcher:
             logger.warning("[사전검증] 나갈 글자 정리 실패(원래 값): %s", exc)
         product_data = apply_outbound_options(product_data)           # Y13-A: 나갈 옵션도 등록과 같은 함수로
         for market in markets:
+            _hand = hand_market(market)
+            if _hand is not None:
+                # 자동 등록이 안 되는 마켓 — 「통과」라고 하지 않는다(등록될 것처럼 읽힌다). 준비까지만 된다고 말한다.
+                results.append(PrevalidationResult(
+                    market=market, ok=False, hold=True, error_code="manual_only",
+                    message=f"{_hand.label}은(는) 아직 자동 등록이 안 돼요 — 준비까지만 하고, 마켓에는 직접 올려요.",
+                    hint=_hand.why, action_url=hand_page_url(_hand.id), action_label="직접 올리는 방법 보기"))
+                continue
             base, ctx = _for_market(market)
             if base != market and market not in ACCOUNT_MARKET_CODES:
                 base, ctx = market, _for_market("")[1]          # 모르는 계정 → 아래에서 「지원하지 않는 마켓」
@@ -2338,13 +2368,18 @@ class UploadDispatcher:
                 )
                 result.failed += 1
                 continue
-            market, _acct_ctx = _for_market(code)
-            with _acct_ctx:
-                r = self._dispatch_one(product_data, market)
+            if hand_market(code) is not None:
+                r = self._prepare_one(product_data, code)
+            else:
+                market, _acct_ctx = _for_market(code)
+                with _acct_ctx:
+                    r = self._dispatch_one(product_data, market)
             r.market = code
             result.results.append(r)
             if r.success:
                 result.succeeded += 1
+            elif r.prepared:
+                result.prepared += 1
             elif r.queued:
                 result.queued += 1
             else:
@@ -2352,6 +2387,35 @@ class UploadDispatcher:
 
         result.total = len(markets)
         return result
+
+    def _prepare_one(self, product_data: Dict[str, Any], market: str) -> "UploadResult":
+        """자동 등록이 안 되는 마켓 — 마켓에 아무것도 보내지 않는다. 등록과 **같은 검사**(어린이제품 · 표시광고 · 판매가 관문)를
+        지난 상품만 「준비됨 · 아직 등록 안 됨」으로 끝난다. 판매수수료율을 모르면 준비도 하지 않는다(손해 가격으로 직접 올리게 두지 않는다)."""
+        entry = hand_market(market)
+        label = entry.label if entry is not None else market
+        _child = str((product_data or {}).get("child_product") or "").strip()
+        if _child:
+            return UploadResult(market=market, success=False, error_code="child_product",
+                                message=f"준비하지 않았어요 — 어린이제품 — 오너 확인(「{_child[:40]}」)",
+                                hint="오너가 확인하고 표시를 풀 때까지 준비하지 않아요")
+        _ad = self._ad_claim_hits(product_data, market)
+        if _ad:
+            return UploadResult(market=market, success=False, error_code="ad_claim_risk",
+                                message="표시광고 위험 문구가 있어 준비하지 않았어요.", details=_ad)
+        enriched = self._ensure_sell_price_krw(product_data, market)
+        hold = self._price_gate(enriched, market)
+        if hold is not None:
+            return hold
+        res = UploadResult(
+            market=market, success=False, prepared=True, error_code=PREPARED_CODE,
+            message=f"{PREPARED_WORD} — {label}에는 아무것도 보내지 않았어요.",
+            hint="마켓 화면에 직접 올린 뒤 「직접 올렸어요」에서 마켓 상품번호를 적어 주세요.",
+            action_url=hand_page_url(market), action_label="직접 올리는 방법 보기")
+        try:
+            res.price = price_snapshot(enriched, market)
+        except Exception as exc:                                 # noqa: BLE001 — 기록 한 줄이라 결과를 바꾸지 않는다
+            logger.warning("[준비] 판매가 기록 실패: %s", exc)
+        return res
 
     def _dispatch_one(self, product_data: Dict[str, Any], market: str) -> "UploadResult":
         """한 마켓 — 표시광고 게이트 → 마켓별 판매가 → 업로드. (U0: 계정 컨텍스트 안에서 불린다)"""

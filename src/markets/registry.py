@@ -23,6 +23,8 @@ STATE_MANUAL = "manual"
 #: 코드 길은 있거나 준비 중이지만 공개 페이지가 아직 「준비 중」으로 말하는 마켓.
 STATE_SOON = "soon"
 STATES: Tuple[str, ...] = (STATE_LIVE, STATE_REVIEW, STATE_MANUAL, STATE_SOON)
+#: 자동 등록이 안 되는 상태 — 등록 요청은 「준비됨 · 아직 등록 안 됨」으로 끝난다(성공 아님).
+HAND_ONLY_STATES: Tuple[str, ...] = (STATE_REVIEW, STATE_MANUAL)
 
 #: 「마켓 연동」에 키 입력 칸이 있다(`market_credentials.MARKET_CRED_FIELDS`).
 CAP_CREDENTIALS = "credentials"
@@ -47,6 +49,15 @@ class Market:
     aliases: Tuple[str, ...] = ()        # 같은 마켓의 다른 코드(옛 화면·외부 표기)
     capabilities: FrozenSet[str] = frozenset()
     public_label: str = ""               # 공개 페이지 표기(비면 label)
+    # ── 자동 등록이 안 되는 마켓(review · manual)만 쓰는 칸 ──
+    why: str = ""                        # 왜 아직 자동 등록이 안 되나(카드에 그대로 보이는 한 문장)
+    manual_url: str = ""                 # 셀러가 직접 올리는 마켓 화면 주소(https) — 없으면 링크를 그리지 않는다
+    public_fields: Tuple[Tuple[str, str], ...] = ()   # 비밀이 아닌 입력 칸 (이름, 표시 이름) — 키·비밀번호는 여기 적지 않는다
+
+    @property
+    def hand_only(self) -> bool:
+        """자동 등록 불가 — 「준비」까지만 하고 셀러가 마켓에 직접 올린다. 「연결됨」·등록 성공으로 세지 않는다."""
+        return self.state in HAND_ONLY_STATES
 
     @property
     def fee_env(self) -> str:
@@ -145,3 +156,15 @@ def with_capability(capability: str) -> Tuple[str, ...]:
 
 def in_state(state: str) -> Tuple[Market, ...]:
     return tuple(m for m in _MARKETS if m.state == state)
+
+
+def hand_only() -> Tuple[Market, ...]:
+    """자동 등록이 안 되는 마켓(심사 중 · API 없음). 셀러가 직접 올리고 상품번호를 적는 길만 있다."""
+    return tuple(m for m in _MARKETS if m.hand_only)
+
+
+def hand_market(code: str) -> Optional[Market]:
+    """표준 코드가 자동 등록 불가 마켓이면 그 마켓. 계정 코드(`x:y`)·별칭·그 밖은 None."""
+    key = str(code or "").strip().lower()
+    m = _BY_CODE.get(key)
+    return m if (m is not None and m.id == key and m.hand_only) else None

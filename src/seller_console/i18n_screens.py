@@ -314,6 +314,10 @@ SAME_SCREEN = {
     "auth.reset_post": "auth.login",
     "auth_mail_reset": "auth.reset",
     "auth.signup_post": "auth.signup",
+    # 자동 등록이 안 되는 마켓 화면 — 폼 셋(준비 · 직접 올렸어요 · 판매자 정보)이 같은 화면을 다시 그린다
+    "seller_console.markets_hand_prepare": "seller_console.markets_connect_one",
+    "seller_console.markets_hand_listed": "seller_console.markets_connect_one",
+    "seller_console.markets_hand_fields": "seller_console.markets_connect_one",
 }
 
 #: 주소가 없는 화면 — 오류 화면 둘. 404 템플릿은 405도 그린다. /seller 아래에서는 콘솔 틀 안에, 그 밖에서는 바깥 틀에 그려진다.

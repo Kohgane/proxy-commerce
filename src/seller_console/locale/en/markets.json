@@ -176,5 +176,12 @@
  "마켓 응답을 확인하지 못했어요. 잠시 뒤 다시 시도해 주세요.": "Could not read the market response. Try again in a moment.",
  "등록 기록에서 상품번호를 찾지 못했어요": "No product number in the listing record",
  "쿠팡이 바뀐 내용을 심사하는 동안 조회를 막았어요. 심사가 끝나면 확인돼요": "Coupang blocks lookups while it reviews your changes. You can check once the review ends",
- "확인한 값을 저장하지 못했어요": "Could not save the checked status"
+ "확인한 값을 저장하지 못했어요": "Could not save the checked status",
+ "자동 등록이 아직 안 되는 마켓": "Markets without automatic listing yet",
+ "연결된 마켓 수와 판매중 건수에 넣지 않아요.": "These are not counted as connected markets or as on-sale listings.",
+ "자동 등록 불가": "Automatic listing not available",
+ "직접 올리는 방법 보기": "See how to list it yourself",
+ "마켓의 API 이용 승인을 기다리는 중이에요.": "The marketplace has not approved API access yet.",
+ "이 마켓은 자동 등록용 API가 없어요.": "This marketplace has no API for automatic listing.",
+ "직접 등록": "Listed by hand"
 }

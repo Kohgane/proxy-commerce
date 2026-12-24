@@ -24,7 +24,8 @@
     <hr class="pc-hairline mt-0 mb-0">
   </div>
 
-  {% if error_msg %}<div class="pc-status pc-status-warning" role="alert">{{ error_msg }}</div>{% endif %}
+  {% if error_msg %}<div class="pc-status pc-status-warning" role="alert">{{ error_msg }}</div>{% endif %}{% if hand_markets %}
+  {% include "partials/_hand_markets.html" %}{% endif %}
 
   <!-- 마켓별 상품 등록·동기화 현황 — 스토어별 등록 숫자, 이 화면에서 가장 먼저 읽는 자리 -->
   {% set bucket_cols = [('sale', tx('판매중')), ('wait', tx('승인대기', _ctx='store row')), ('rejected', tx('반려')), ('', tx('전체'))] %}

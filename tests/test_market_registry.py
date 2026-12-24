@@ -193,3 +193,20 @@ def test_public_page_lists_match_registry_state():
     assert not set(pub.MARKETS_LIVE) & set(pub.MARKETS_SOON)
     for name in reg.PUBLIC_ANNOUNCED_ONLY:
         assert name not in {m.public_name for m in reg.all_markets()}, f"{name}: 등록부 줄이 생겼으면 목록에서 뺀다"
+
+
+def test_hand_only_markets_are_honest_about_what_they_cannot_do():
+    """자동 등록이 안 되는 마켓(심사 중 · API 없음) — 키 칸 · 등록 분기가 없고, 이유를 적어야 하며, 받는 칸은 비밀이 아니어야 한다."""
+    secretish = ("KEY", "SECRET", "TOKEN", "PASSWORD", "PASSWD", "PW")
+    for m in reg.all_markets():
+        if not m.hand_only:
+            assert not m.why and not m.manual_url and not m.public_fields, m.id
+            continue
+        assert not m.has(reg.CAP_CREDENTIALS) and not m.has(reg.CAP_UPLOAD), m.id
+        assert m.why.strip(), f"{m.id}: 왜 자동 등록이 안 되는지 적어야 한다"
+        assert not m.manual_url or m.manual_url.startswith("https://"), m.id
+        for name, label in m.public_fields:
+            assert name == name.upper() and name.startswith(m.env_prefixes) and label.strip(), (m.id, name)
+            assert not any(part in secretish for part in name.split("_")), f"{m.id}: {name} — 비밀 값은 이 칸으로 받지 않는다"
+    assert reg.hand_market("coupang") is None and reg.hand_market("") is None
+    assert all(reg.hand_market(m.id) is m for m in reg.hand_only())

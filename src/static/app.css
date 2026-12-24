@@ -1439,7 +1439,7 @@ body.kgp-editor.console-body { background: var(--surface) !important; }
   font-size: .7rem; font-weight: 700; letter-spacing: .14em; text-transform: uppercase;
   color: var(--text-muted);
 }
-.rp-stat-unit { font-family: var(--font-ui); font-size: .78rem; color: var(--text-muted); }
+.rp-stat-unit { font-family: var(--font-ui); font-size: var(--caption); color: var(--text-muted); }
 .rp-label {                                      /* 폼 라벨(옛 .rp-kpi-label 역할) */
   font-size: .7rem; font-weight: 700; letter-spacing: .14em; text-transform: uppercase;
   color: var(--text-muted);
@@ -1693,7 +1693,7 @@ main:has(> .rp-shell) > .rp-shell { flex: 1 1 auto; height: auto; min-height: 0;
 .mk-tile > span, .mk-tile > .mk-ref { align-self: flex-start; }
 .mk-filter { display: flex; gap: var(--space-3); align-items: center; flex-wrap: wrap; }
 .mk-filter .form-select, .mk-filter .form-control { width: auto; min-width: 9rem; }
-.mk-filter-count { margin-left: auto; font-size: .78rem; color: var(--text-muted); }
+.mk-filter-count { margin-left: auto; font-size: var(--caption); color: var(--text-muted); }
 
 @media (max-width: 1199.98px) { .mk-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 @media (max-width: 575.98px) {
@@ -2031,7 +2031,7 @@ main:has(> .rp-shell) > .rp-shell { flex: 1 1 auto; height: auto; min-height: 0;
   padding: var(--space-3); border-radius: var(--radius);
   background: color-mix(in srgb, var(--ink) 3%, var(--surface));
 }
-.mc-hint { font-size: .78rem; color: var(--text-muted); }
+.mc-hint { font-size: var(--caption); color: var(--text-muted); }
 
 @media (max-width: 1199.98px) { .mc-markets { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 @media (max-width: 575.98px) { .mc-markets { grid-template-columns: minmax(0, 1fr); } }
@@ -2350,7 +2350,7 @@ main:has(> .rp-shell) > .rp-shell { flex: 1 1 auto; height: auto; min-height: 0;
 .cpx-tile { flex: 0 0 104px; margin: 0; display: flex; flex-direction: column; gap: 4px; }
 .cpx-tile img { width: 104px; height: 104px; object-fit: cover; border-radius: var(--radius-sm); border: 1px solid var(--border); background: var(--bg); }
 .cpx-tile.is-rep img { border: 2px solid var(--teal); }
-.cpx-tile figcaption { display: flex; gap: 4px; align-items: center; font-size: .78rem; color: var(--text-muted); }
+.cpx-tile figcaption { display: flex; gap: 4px; align-items: center; font-size: var(--caption); color: var(--text-muted); }
 .cpx-badge { background: var(--teal); color: var(--on-accent); border-radius: 999px; padding: 0 8px; font-weight: 700; }
 .cpx-src { color: var(--gold-ink); }
 .cpx-act { min-height: 44px; border: 1px solid var(--border); background: var(--surface); border-radius: var(--radius-sm); font-size: .78rem; color: var(--text); padding: 0 4px; white-space: nowrap; }
@@ -2505,7 +2505,7 @@ main:has(> .rp-shell) > .rp-shell { flex: 1 1 auto; height: auto; min-height: 0;
 .hb-groups, .hb-items { list-style: none; margin: 0 0 8px; padding: 0; }
 .hb-groups li { display: flex; justify-content: space-between; gap: 8px; padding: 2px 0; }
 .hb-items li { padding: 4px 0; border-top: 1px solid var(--border); overflow-wrap: anywhere; }
-.hb-why { display: block; font-size: .78rem; color: var(--text-muted); }
+.hb-why { display: block; font-size: var(--caption); color: var(--text-muted); }
 
 .ch-topbar { display: flex; align-items: center; gap: 8px; margin: 8px 0; }
 .ch-search { flex: 1 1 auto; min-width: 0; }
@@ -2619,7 +2619,7 @@ a.hb-tile:hover { border-color: var(--teal); }
 .hb-mkt { display: block; font-size: .7rem; font-weight: 400; color: var(--text-muted); }
 .hb-mtable .is-bad { color: var(--danger-ink); font-weight: 700; }
 .hb-mtable .is-off { color: var(--text-muted); }
-.hb-mtime { font-size: .78rem; color: var(--text-muted); }
+.hb-mtime { font-size: var(--caption); color: var(--text-muted); }
 @media (max-width: 575.98px) {
   .hb-mtable { font-size: .78rem; }
   .hb-mtable col.c-name { width: 24%; } .hb-mtable col.c-n { width: 12%; } .hb-mtable col.c-on { width: 15%; } .hb-mtable col.c-t { width: 25%; }
@@ -4490,3 +4490,27 @@ h1, h2, h3, h4, h5, h6, .h1, .h2, .h3, .h4, .h5, .h6, label, legend, summary, .p
   table.table-cards-lg.pc-swiss-table > tbody > tr > td[data-label] { max-width: none; white-space: normal; word-break: keep-all; }
   table.table-cards-lg.pc-swiss-table > tbody > tr > td[data-label$="시각"] { white-space: nowrap; }
 }
+
+/* ── 자동 등록이 안 되는 마켓(등록부 review · manual) — 준비 · 직접 등록 목록 ─────────────────────────
+   상태는 배지 하나(주황 = 아직 등록 안 됨, 청록 = 직접 등록). 화면의 주 행동은 「준비하기」 하나다. */
+.hm-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
+.hm-row {
+  display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-3);
+  padding: var(--space-3) 0; border-bottom: 1px solid var(--border);
+}
+.hm-row:first-child { padding-top: 0; }
+.hm-row:last-child { border-bottom: 0; padding-bottom: 0; }
+.hm-row-main { flex: 1 1 16rem; min-width: 0; }
+.hm-row-title { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); color: var(--text-strong); }
+.hm-row .btn, .hm-form .btn, .hm-back .btn, .hm-card .btn { min-height: 44px; display: inline-flex; align-items: center; }
+.hm-form { display: flex; flex-wrap: wrap; align-items: flex-end; gap: var(--space-3); margin: 0; }
+.hm-field { display: flex; flex-direction: column; gap: var(--space-1); margin: 0; font-size: var(--caption); color: var(--text-muted); }
+.hm-field .form-control, .hm-field .form-select { min-height: 44px; min-width: 12rem; }
+.hm-field-wide { flex: 1 1 18rem; }
+.hm-steps { margin: 0 0 var(--space-3); padding-left: 1.3em; color: var(--text-strong); }
+.hm-steps > li + li { margin-top: var(--space-1); }
+.hm-note-detail { display: block; margin-top: var(--space-1); color: var(--text-muted); overflow-wrap: anywhere; }
+.hm-no { color: var(--text-strong); font-weight: var(--w-semi); overflow-wrap: anywhere; }
+.hm-back { display: flex; flex-wrap: wrap; gap: var(--space-2); }
+.hm-page .op-card-head { flex-wrap: wrap; gap: var(--space-2); }
+.hm-card .op-card-head { flex-wrap: wrap; gap: var(--space-2); }
