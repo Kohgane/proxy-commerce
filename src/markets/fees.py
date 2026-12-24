@@ -32,8 +32,8 @@ class FeeRateUnknown(ValueError):
         super().__init__(unknown_reason(self.market))
 
 
-#: 「수수료율 미정」 앞에 붙이는 마켓 이름(등록부에 아직 줄이 없는 마켓 — 이름일 뿐 수수료와 무관하다).
-_UNREGISTERED_LABELS: Dict[str, str] = {"talkstore": "톡스토어"}
+#: 「수수료율 미정」 앞에 붙이는 마켓 이름(등록부에 아직 줄이 없는 마켓 — 이름일 뿐 수수료와 무관하다). 지금은 없다.
+_UNREGISTERED_LABELS: Dict[str, str] = {}
 
 
 def _label(market: str) -> str:

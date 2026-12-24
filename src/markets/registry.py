@@ -57,6 +57,7 @@ class Market:
     why: str = ""                        # 왜 아직 자동 등록이 안 되나(카드에 그대로 보이는 한 문장)
     manual_url: str = ""                 # 셀러가 직접 올리는 마켓 화면 주소(https) — 없으면 링크를 그리지 않는다
     public_fields: Tuple[Tuple[str, str], ...] = ()   # 비밀이 아닌 입력 칸 (이름, 표시 이름) — 키·비밀번호는 여기 적지 않는다
+    notes: Tuple[str, ...] = ()          # 셀러가 먼저 알아야 할 조건(그 마켓 화면에 그대로 보이는 문장들) — 확인된 사실만
 
     @property
     def hand_only(self) -> bool:
@@ -82,6 +83,17 @@ _ALL_CAPS = frozenset(CAPABILITIES)
 _ESM_WHY = "ESM Trading API 이용 심사가 아직 끝나지 않았어요. 그동안은 등록 시트를 보고 ESM PLUS에서 직접 등록해요."
 _ESM_PLUS_URL = "https://www.esmplus.com"
 
+#: 카카오 톡스토어 카드에 그대로 보이는 한 문장 · 셀러가 직접 등록하는 화면(이 주소만 — 옛 판매자센터 주소는 2027-01-01부터 막힌다).
+_TALKSTORE_WHY = ("자동 등록은 카카오가 이 서비스를 연동대행사로 승인해야 할 수 있는데, 아직 승인 전이에요. "
+                  "그동안은 등록 시트를 보고 톡스토어 판매자센터에서 직접 등록해요.")
+_TALKSTORE_URL = "https://shopping-seller.kakao.com"
+#: 톡스토어 화면에 보이는 조건 — 카카오 공식 안내에서 확인된 것만. 수수료는 구조만(요율 숫자는 적지 않는다).
+_TALKSTORE_NOTES: Tuple[str, ...] = (
+    "톡스토어는 국내에 사업자등록을 한 판매자만 입점할 수 있어요.",
+    "해외배송 상품을 팔려면 판매자마다 카카오의 권한을 따로 받아야 해요. 받는 방법은 확인 필요예요.",
+    "수수료는 기본수수료 + 노출수수료이고, 톡딜 수수료는 따로예요. 요율은 확인 필요예요.",
+)
+
 # 순서 = 「마켓 연동」 화면에 나오는 순서. 새 마켓은 끝에 붙인다.
 _MARKETS: Tuple[Market, ...] = (
     Market(id="coupang", label="쿠팡", state=STATE_LIVE,
@@ -105,13 +117,18 @@ _MARKETS: Tuple[Market, ...] = (
     Market(id="auction", label="옥션", state=STATE_REVIEW, env_prefixes=("AUCTION_",),
            public_label="지마켓·옥션(ESM)", why=_ESM_WHY, manual_url=_ESM_PLUS_URL,
            public_fields=(("AUCTION_SELLER_ID", "옥션 판매자 ID"),)),
+    # 카카오 톡스토어: 카카오 쇼핑 API는 카카오가 승인한 연동대행사만 부를 수 있다 — 승인 전에는 자동 등록이 없다.
+    #   그동안은 등록 시트(`src/markets/talkstore_sheet.py`)를 보고 셀러가 판매자센터에 직접 올린다. 받는 칸이 없다(키도 ID도).
+    #   카테고리 표는 두지 않는다(2026-12-30 개편). 수수료율은 적지 않는다(모르면 보류).
+    Market(id="talkstore", label="카카오 톡스토어", state=STATE_REVIEW, env_prefixes=("TALKSTORE_",),
+           why=_TALKSTORE_WHY, manual_url=_TALKSTORE_URL, notes=_TALKSTORE_NOTES),
 )
 
 #: 등록부에 마켓 줄은 없지만 격리가 예전부터 가려 온 접두(콘솔 마켓이 아닌 옛 어댑터의 자격 이름).
 LEGACY_HIDDEN_ENV_PREFIXES: Tuple[str, ...] = ("SHOPEE_",)
 
 #: 공개 페이지가 이름만 알리는 곳 — 아직 등록부 줄이 없다(코드 길이 없다). 줄이 생기면 여기서 뺀다.
-PUBLIC_ANNOUNCED_ONLY: Tuple[str, ...] = ("카카오 톡스토어", "롯데온")
+PUBLIC_ANNOUNCED_ONLY: Tuple[str, ...] = ("롯데온",)
 
 
 def _build_index() -> Dict[str, Market]:

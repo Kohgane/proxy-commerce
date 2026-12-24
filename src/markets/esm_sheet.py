@@ -28,6 +28,8 @@ from __future__ import annotations
 import re
 from typing import Any, Dict, List, Mapping, Optional, Tuple
 
+from src.markets import sheet_common as C
+
 #: 이 시트를 쓰는 마켓(등록부 코드). ESM PLUS 한 화면에서 두 사이트를 함께 등록한다.
 MARKETS: Tuple[str, ...] = ("gmarket", "auction")
 
@@ -36,17 +38,26 @@ ESM_PLUS_URL = "https://www.esmplus.com"
 
 #: 시트 맨 위에 늘 붙는 말 — 시트는 등록이 아니다.
 NOT_UPLOADED = "아직 올라가지 않았습니다 — ESM PLUS에서 직접 등록"
-#: 판매수수료율을 모를 때 판매가 줄에 붙는 말.
-FEE_WARNING = "수수료율 미정 — 판매가를 확정하기 전에 수수료를 확인하세요"
-#: 준비해 둔 판매가가 지금은 손해 검사를 지나지 못할 때 판매가 줄에 붙는 말.
-STALE_PRICE = "다시 준비해 주세요 — 준비한 뒤 수수료율 · 환율 · 원가가 바뀌어, 준비해 둔 판매가가 지금은 손해 검사를 지나지 못해요."
-#: 옵션마다 판매가가 다를 때 판매가 줄에 붙는 말.
-OPTION_PRICES_DIFFER = ("확인 필요 — 옵션마다 판매가가 달라요. 이 값은 가장 싼 옵션의 판매가예요. "
-                        "이 값 하나를 모든 옵션에 넣으면 비싼 옵션은 손해로 팔려요. 아래 옵션별 판매가대로 넣어 주세요.")
+# 점검 결과의 모양 · 판매가 줄에 붙는 말은 시트 공통(`sheet_common`)이다 — 여기서는 같은 이름으로 다시 내보낸다.
+FEE_WARNING = C.FEE_WARNING
+STALE_PRICE = C.STALE_PRICE
+OPTION_PRICES_DIFFER = C.OPTION_PRICES_DIFFER
+PASS, FAIL, UNKNOWN = C.PASS, C.FAIL, C.UNKNOWN
+STATUS_WORDS: Dict[str, str] = C.STATUS_WORDS
 
-PASS, FAIL, UNKNOWN = "pass", "fail", "unknown"
-#: 점검 결과 낱말(배지).
-STATUS_WORDS: Dict[str, str] = {PASS: "통과", FAIL: "고쳐야 해요", UNKNOWN: "확인 필요"}
+#: 화면이 이 시트에 붙이는 말(한국어 원문 — 화면이 사전을 지나 옮긴다).
+VALUES_TITLE = "ESM PLUS에 넣을 값"
+OPEN_LABEL = "ESM PLUS 열기 (새 탭)"
+RULES: Tuple[str, ...] = (
+    "판매가는 10원 이상 10억 원 미만, 10원 단위예요.",
+    "재고 수량은 1~99,999예요. 0은 넣을 수 없어요.",
+    "대표 이미지는 600×600 이상, 2MB 이하예요.",
+    "상세 설명에는 iframe · script · max-width를 쓸 수 없어요.",
+)
+BY_HAND_NOTE = "재고 수량과 이미지 크기 · 용량은 상품 자료에 실려 있지 않아서 여기서 점검하지 못했어요. 그 두 규칙은 ESM PLUS에 넣을 때 직접 확인해 주세요."
+#: 마켓 화면에서 「등록 시트 보기」 아래에 붙는 설명.
+SHEET_WHY = ("등록 시트는 마켓 판매자 화면에 복사해 넣을 값을 모은 것이에요. 판매가 형식과 상세 설명은 점검하고, "
+             "재고 수량과 이미지 크기 · 용량은 직접 확인해야 해요. 시트를 열어도 마켓에는 아무것도 보내지 않아요.")
 
 PRICE_MIN = 10
 PRICE_BELOW = 1_000_000_000          # 10억 원 **미만**
@@ -64,25 +75,12 @@ _BANNED_HTML: Tuple[Tuple[str, "re.Pattern[str]"], ...] = (
 )
 
 
-def _check(rule: str, status: str, text: str, **params: Any) -> Dict[str, Any]:
-    return {"rule": rule, "status": status, "word": STATUS_WORDS[status], "text": text, "params": params}
-
-
-def _whole(value: Any) -> Optional[int]:
-    """정수로 읽히는 값만 정수로. 불리언 · 소수 · 글자는 None(지어내지 않는다)."""
-    if isinstance(value, bool) or value is None:
-        return None
-    if isinstance(value, int):
-        return value
-    if isinstance(value, float):
-        return int(value) if value == int(value) else None
-    s = str(value).strip().replace(",", "")
-    return int(s) if re.fullmatch(r"-?\d+", s) else None
-
-
-def ceil_to_unit(price: int) -> int:
-    """10원 단위로 **올림**. 올림은 판매가를 낮추지 않으므로 손해 검사를 지난 값이 손해로 바뀌지 않는다."""
-    return -(-int(price) // PRICE_UNIT) * PRICE_UNIT
+_check = C.check
+_whole = C.whole
+ceil_to_unit = C.ceil_to_unit
+option_prices = C.option_prices
+_main_image = C.main_image
+_image_meta = C.image_meta
 
 
 def check_price(value: Any) -> Dict[str, Any]:
@@ -159,51 +157,7 @@ def check_detail_html(html: Any) -> Dict[str, Any]:
     return _check("detail_html", PASS, "iframe · script · max-width가 없어요.")
 
 
-def _main_image(product: Mapping[str, Any]) -> str:
-    for key in ("thumbnail",):
-        if str(product.get(key) or "").strip():
-            return str(product[key]).strip()
-    for key in ("images_effective", "images"):
-        urls = product.get(key)
-        if isinstance(urls, (list, tuple)):
-            for u in urls:
-                if isinstance(u, str) and u.strip():
-                    return u.strip()
-    return ""
-
-
-def _image_meta(product: Mapping[str, Any], url: str) -> Mapping[str, Any]:
-    """상품 자료에 실린 대표 이미지 크기 · 용량(있을 때만). 없으면 빈 값 — 재러 나가지 않는다."""
-    meta = product.get("main_image_meta")
-    if isinstance(meta, Mapping):
-        return meta
-    table = product.get("image_meta")
-    if isinstance(table, Mapping) and isinstance(table.get(url), Mapping):
-        return table[url]
-    return {}
-
-
-def option_prices(options: Any) -> List[Dict[str, Any]]:
-    """옵션별 판매가(손해 검사를 지난 값) → `[{label, price}]`. 이름과 양수 판매가가 있는 줄만, 10원 단위 올림."""
-    out: List[Dict[str, Any]] = []
-    for o in options if isinstance(options, (list, tuple)) else ():
-        if not isinstance(o, Mapping):
-            continue
-        label, n = str(o.get("label") or "").strip(), _whole(o.get("sell_krw"))
-        if label and n is not None and n > 0:
-            out.append({"label": label, "price": ceil_to_unit(n)})
-    return out
-
-
-def _options_row(opts: List[Dict[str, Any]]) -> Dict[str, Any]:
-    bad = [o["label"] for o in opts if check_price(o["price"])["status"] != PASS]
-    if bad:
-        check = _check("option_prices", FAIL, "옵션 「{label}」의 판매가가 규칙에 맞지 않아요(10원 이상 10억 원 미만 · 10원 단위).",
-                       label=bad[0])
-    else:
-        check = _check("option_prices", PASS, "옵션 {count}개 모두 손해 검사를 지난 값이에요 · 10원 단위예요.", count=len(opts))
-    return {"key": "option_prices", "label": "옵션별 판매가", "multiline": True, "notes": [], "check": check,
-            "value": "\n".join(f"{o['label']}\t{o['price']}" for o in opts), "options": opts}
+_OPTION_PRICE_FAIL = "옵션 「{label}」의 판매가가 규칙에 맞지 않아요(10원 이상 10억 원 미만 · 10원 단위)."
 
 
 def build(product: Optional[Mapping[str, Any]], market: str, *, price_krw: Any = None, fee_known: bool = False,
@@ -226,43 +180,16 @@ def build(product: Optional[Mapping[str, Any]], market: str, *, price_krw: Any =
     pd: Mapping[str, Any] = product if isinstance(product, Mapping) else {}
     title = str(pd.get("title_ko") or pd.get("title") or "").strip()
     stale = bool(stale)
-    opts = [] if stale else option_prices(options)
-    differ = len({o["price"] for o in opts}) > 1
-    raw_price = None if stale else _whole(price_krw)
-    if differ:
-        raw_price = min(o["price"] for o in opts)                # 판매가 줄 = 가장 싼 옵션(「통과」라고 하지 않는다)
-    price = ceil_to_unit(raw_price) if (raw_price is not None and raw_price > 0) else None
     image = _main_image(pd)
     stock = pd.get("stock")
     detail = str(pd.get("description_html") or "").strip() or str(pd.get("description_ko") or pd.get("description") or "").strip()
-
-    price_check = check_price(price)
-    if stale:
-        price_check = _check("price", UNKNOWN, STALE_PRICE)
-    elif differ and price_check["status"] == PASS:
-        price_check = _check("price", UNKNOWN, OPTION_PRICES_DIFFER)
-    price_row: Dict[str, Any] = {"key": "price", "label": "판매가", "value": "" if price is None else str(price),
-                                 "amount": price, "multiline": False, "check": price_check, "notes": []}
-    if price is not None and raw_price != price:
-        price_row["notes"].append({"text": "준비한 판매가 {raw}원을 10원 단위로 올렸어요.", "params": {"raw": f"{raw_price:,}"}})
-    if price is not None and len(opts) > 1 and not differ:
-        price_row["notes"].append({"text": "옵션 {count}개의 판매가가 모두 같아요.", "params": {"count": len(opts)}})
-    if price is not None and str(prepared_at or "").strip():
-        price_row["notes"].append({"text": "{when}에 준비한 값이에요. 이 화면을 열 때 지금 수수료율 · 환율 · 원가로 다시 확인했어요.",
-                                   "params": {"when": str(prepared_at).strip()}})
-    if price is None and fee_known and not stale:
-        price_row["notes"].append({"text": "「준비하기」에서 손해 검사를 지난 판매가만 여기에 보여요.", "params": {}})
-    if not fee_known:
-        price_row["warning"] = FEE_WARNING
+    price_rows, differ = C.price_rows(price_krw, options, stale=stale, prepared_at=prepared_at, fee_known=bool(fee_known),
+                                      check_price=check_price, option_fail_text=_OPTION_PRICE_FAIL)
 
     rows: List[Dict[str, Any]] = [
         {"key": "title", "label": "상품명", "value": title, "multiline": False, "notes": [],
          "check": None if title else _check("title", FAIL, "상품명이 비어 있어요.")},
-        price_row,
-    ]
-    if differ:
-        rows.append(_options_row(opts))
-    rows += [
+        *price_rows,
         {"key": "stock", "label": "재고 수량", "value": "" if _whole(stock) is None else str(_whole(stock)),
          "multiline": False, "notes": [], "check": check_stock(stock)},
         {"key": "main_image", "label": "대표 이미지 주소", "value": image, "multiline": False, "notes": [],
@@ -270,11 +197,8 @@ def build(product: Optional[Mapping[str, Any]], market: str, *, price_krw: Any =
         {"key": "detail_html", "label": "상세 설명", "value": detail, "multiline": True, "notes": [],
          "check": check_detail_html(detail)},
     ]
-    counts = {PASS: 0, FAIL: 0, UNKNOWN: 0}
-    for row in rows:
-        if row["check"] is not None:
-            counts[row["check"]["status"]] += 1
-    hold = "fee_unknown" if not fee_known else ("stale_price" if stale else "")
+    counts = C.count_checks(rows)
+    hold = C.hold_code(bool(fee_known), stale)
     #: 상품 자료에 값이 실리지 않아 자동으로 점검하지 못한 줄(재고 · 이미지) — 화면이 「직접 확인」이라고 말한다.
     by_hand = [r["key"] for r in rows if r["key"] in ("stock", "main_image") and r["check"]["status"] == UNKNOWN]
     return {

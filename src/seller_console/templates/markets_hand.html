@@ -25,7 +25,11 @@
     <div class="op-card-head"><h2 class="pc-h3 mb-0" id="hmWhyTitle">{{ tx('아직 자동으로 올릴 수 없어요') }}</h2></div>
     <div class="op-card-body">
       <p class="mb-2" data-role="hand-why">{{ state_line }}{% if hm.why %} <span{{ ko_lang(trl(hm.why)) }}>{{ trl(hm.why) }}</span>{% endif %}</p>
-      {% if fee_known %}
+      {% if hm.notes %}<ul class="hm-steps" data-role="hand-notes">
+        {% for n in hm.notes %}<li{{ ko_lang(trl(n)) }}>{{ trl(n) }}</li>
+        {% endfor %}
+      </ul>
+      {% endif %}{% if fee_known %}
       <ol class="hm-steps" data-role="hand-steps">
         <li>{{ tx('아래에서 상품을 준비해요. 판매가와 손해 여부를 여기서 먼저 확인하고, 마켓에는 아무것도 보내지 않아요.') }}</li>
         <li>{{ tx('마켓 판매자 화면에서 그 상품을 직접 등록해요.') }}</li>
@@ -73,7 +77,7 @@
         {% if sheet_url %}<button class="btn btn-ghost" type="submit" formmethod="get" formaction="{{ sheet_url }}" data-role="hand-sheet-open">{{ tx('등록 시트 보기') }}</button>{% endif %}
       </form>
       {% if not fee_known %}<p class="mk-tile-sub mt-2 mb-0" id="hmFeeWhy">{{ tx('판매수수료율이 정해지면 준비할 수 있어요.') }}</p>{% endif %}
-      {% if sheet_url %}<p class="mk-tile-sub mt-2 mb-0" data-role="hand-sheet-why">{{ tx('등록 시트는 마켓 판매자 화면에 복사해 넣을 값을 모은 것이에요. 판매가 형식과 상세 설명은 점검하고, 재고 수량과 이미지 크기 · 용량은 직접 확인해야 해요. 시트를 열어도 마켓에는 아무것도 보내지 않아요.') }}</p>{% endif %}
+      {% if sheet_url %}<p class="mk-tile-sub mt-2 mb-0" data-role="hand-sheet-why">{{ sheet_why }}</p>{% endif %}
       {% else %}
       <p class="mk-tile-sub mb-0" data-role="hand-no-items">{{ tx('준비할 수 있는 상품이 없어요. 먼저 상품을 가져와 주세요.') }}
         <a href="/seller/collect">{{ tx('상품 가져오기') }}</a></p>

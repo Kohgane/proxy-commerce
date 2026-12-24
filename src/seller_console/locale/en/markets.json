@@ -184,5 +184,6 @@
  "마켓의 API 이용 승인을 기다리는 중이에요.": "The marketplace has not approved API access yet.",
  "이 마켓은 자동 등록용 API가 없어요.": "This marketplace has no API for automatic listing.",
  "직접 등록": "Listed by hand",
- "ESM Trading API 이용 심사가 아직 끝나지 않았어요. 그동안은 등록 시트를 보고 ESM PLUS에서 직접 등록해요.": "The ESM Trading API review is not finished yet. Until then, use the listing sheet and list the product yourself in ESM PLUS."
+ "ESM Trading API 이용 심사가 아직 끝나지 않았어요. 그동안은 등록 시트를 보고 ESM PLUS에서 직접 등록해요.": "The ESM Trading API review is not finished yet. Until then, use the listing sheet and list the product yourself in ESM PLUS.",
+ "자동 등록은 카카오가 이 서비스를 연동대행사로 승인해야 할 수 있는데, 아직 승인 전이에요. 그동안은 등록 시트를 보고 톡스토어 판매자센터에서 직접 등록해요.": "Automatic listing needs Kakao to approve this service as an integration agency, and that approval has not been given yet. Until then, use the listing sheet and list the product yourself in the TalkStore seller center."
 }
