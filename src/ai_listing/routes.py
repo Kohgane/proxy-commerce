@@ -38,6 +38,13 @@ _PROMPT_VERSION = os.getenv("AI_LISTING_PROMPT_VERSION", "v2_explicit_fields")
 
 bp = Blueprint("ai_listing", __name__, url_prefix="/seller/listing")
 
+
+@bp.before_request
+def _console_login_gate():
+    """`/seller/listing/*`도 콘솔이다 — 셀러 콘솔과 **같은** 로그인 게이트(예외 표도 그쪽 하나)를 지난다."""
+    from src.seller_console.views import console_login_gate
+    return console_login_gate()
+
 # 사용자별 일일 사용량 카운터 (인메모리)
 _daily_usage: Dict[str, Dict[str, Any]] = {}
 _analyze_events: list[Dict[str, Any]] = []

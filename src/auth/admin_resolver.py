@@ -86,8 +86,9 @@ def is_admin_session(sess: dict) -> Tuple[bool, str]:
         return True, "session_role"
 
     # 세션 이메일로 ADMIN_EMAILS 체크 (세션 role이 outdated일 수 있음)
+    #   이메일은 **확인된 주소일 때만** 열쇠다 — 가입 양식에 적기만 한 주소로는 관리자가 되지 않는다(`email_proof`).
     email = (sess.get("user_email", "") or "").strip().lower()
-    if email and email in _env_list("ADMIN_EMAILS"):
+    if email and email in _env_list("ADMIN_EMAILS") and _email_proven(email):
         return True, "ADMIN_EMAILS"
 
     # F30-0: **판정 기준은 정본 user_id다** — 이메일 문자열이 아니다.
@@ -103,10 +104,20 @@ def is_admin_session(sess: dict) -> Tuple[bool, str]:
         return True, "ADMIN_USER_IDS"
     if email:
         canonical = _canonical_of(email)
-        if canonical and _user_id_is_admin(canonical):
+        if canonical and _user_id_is_admin(canonical) and _email_proven(email):
             return True, "ADMIN_USER_IDS(정체성)"
 
     return False, ""
+
+
+def _email_proven(email: str) -> bool:
+    """이 주소로 권한을 줘도 되는가 — 판정이 깨지면 닫는다."""
+    try:
+        from .email_proof import email_proven
+        return bool(email_proven(email))
+    except Exception as exc:
+        logger.warning("[관리자 판정] 이메일 확인 실패 — 닫음: %s", type(exc).__name__)
+        return False
 
 
 def _canonical_of(email: str) -> str:

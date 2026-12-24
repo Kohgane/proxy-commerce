@@ -588,8 +588,11 @@ def seller_shared_reason(seller_id) -> str:
                     mails |= {str(m).strip().lower() for m in user_identities_pg.emails_for(sid)}
                 except Exception as exc:                       # noqa: BLE001 — 표를 못 읽으면 아는 것만으로(닫는 쪽)
                     logger.debug("[공유 판정] 정체성 표 조회 실패: %s", exc)
-            if mails & fam:
-                reason = "FAMILY_EMAILS"
+            hit = sorted(mails & fam)
+            if hit:                                            # 가족 주소는 **확인된 주소일 때만** — 가입 양식에 적기만 한 주소는 아니다
+                from src.auth.email_proof import email_proven
+                if any(email_proven(m) for m in hit):
+                    reason = "FAMILY_EMAILS"
     except Exception as exc:                                   # noqa: BLE001
         logger.warning("[공유 판정] 실패 — 닫음: %s", exc)
         return ""
@@ -605,17 +608,53 @@ def seller_is_shared(seller_id) -> bool:
 
 def _session_identity() -> str:
     """요청 세션의 정본 신원(user_id, 없으면 이메일) — 요청 밖이면 None."""
-    from flask import has_request_context, session
+    from flask import has_request_context, request, session
     if not has_request_context():
         return None
+    bearer = str(request.environ.get("kgp.bearer_uid") or "")   # 개인 토큰으로 확인된 요청(공유 확장) — 그 토큰 주인이 신원이다
+    if bearer:
+        return bearer
     return str(session.get("user_id") or session.get("user_email") or session.get("email") or "")
+
+
+#: 로그인 게이트(`views.console_login_gate`)를 지나는 블루프린트 — 셀러 콘솔과 `/seller/listing/*`.
+_CONSOLE_BLUEPRINTS = ("seller_console", "ai_listing")
+
+
+def _console_gate_would_block() -> bool:
+    """신원 없는 이 요청을 로그인 게이트가 막는 자리인가 — 인증 ON 콘솔이고, 로그인 없이 여는 입구 표에 없는 곳."""
+    if not _console_request_without_login():
+        return False
+    try:
+        from flask import request
+        from . import views
+        ep = request.endpoint or ""
+        return ep not in views.CONSOLE_PUBLIC_ENDPOINTS and ep not in views.CONSOLE_SELF_AUTH_ENDPOINTS
+    except Exception:                                          # noqa: BLE001 — 못 가리면 닫는다
+        return True
+
+
+def _console_request_without_login() -> bool:
+    """로그인을 강제하는 셀러 콘솔(`/seller/*`, 인증 ON) 요청인가 — 신원 없는 요청이 여기까지 오면 게이트가 뚫린 것이다.
+
+    `/cron/*` 같은 서버 내부 요청·인증 꺼진 개발은 False(예전 그대로). 판정이 깨지면 닫는다.
+    콘솔인지는 **블루프린트**로 가른다(`/seller` 처럼 끝 빗금 없는 주소도 콘솔이다) — 주소 앞부분은 라우트를 못 찾은 요청용 겹."""
+    from flask import request
+    path = str(request.path or "")
+    if (request.blueprint or "") not in _CONSOLE_BLUEPRINTS and path != "/seller" and not path.startswith("/seller/"):
+        return False
+    try:
+        from . import views
+        return bool(views._AUTH_ENABLED)
+    except Exception:                                          # noqa: BLE001
+        return True
 
 
 def fallback_reason() -> str:
     """`env_fallback_allowed()`가 고른 갈래(값 없음) — 사전검증 잡 기록 `shared_reason`용.
 
     `overlay`(격리 중 → 아니오) · `no_request`(요청 밖 = 서버 자신 → 예) · `no_identity`(신원 없는 요청 → 예) ·
-    `shared:<이유>`(→ 예) · `not_shared`(→ 아니오) · `error`(→ 아니오)."""
+    `console_anonymous`(인증 ON 콘솔인데 신원 없음 → 아니오) · `shared:<이유>`(→ 예) · `not_shared`(→ 아니오) · `error`(→ 아니오)."""
     if _ENV_OVERLAY.get() is not None:
         return "overlay"
     try:
@@ -623,7 +662,7 @@ def fallback_reason() -> str:
         if ident is None:
             return "no_request"
         if not ident:
-            return "no_identity"
+            return "console_anonymous" if _console_request_without_login() else "no_identity"
         why = seller_shared_reason(ident)
         return f"shared:{why}" if why else "not_shared"
     except Exception:                                          # noqa: BLE001
@@ -636,7 +675,8 @@ def env_fallback_allowed() -> bool:
     - 격리 컨텍스트 안: 아니오.
     - 요청 밖(크론·부팅·스크립트 = 오너 서버 자신): 예 — 남의 상품을 다루는 잡은 `job_market_env`로 감싼다.
     - 로그인한 사람의 요청: 그 **user_id**가 공유 목록(`seller_shared_reason`)에 있을 때만 예 — 세션 role은 안 본다.
-    - 로그인 신원이 없는 요청(`/cron/*` 등 서버 내부 · 인증 꺼진 개발): 예 — 셀러 콘솔은 인증이 막는다.
+    - 로그인 신원이 없는 요청(`/cron/*` 등 서버 내부 · 인증 꺼진 개발): 예.
+    - 인증 ON인 셀러 콘솔(`/seller/*`)에 신원 없이 온 요청: 아니오 — 로그인 게이트가 먼저 막지만, 뚫려도 오너 자격은 닫는다.
     """
     r = fallback_reason()
     if r in ("no_request", "no_identity") or r.startswith("shared:"):
@@ -880,7 +920,11 @@ def request_isolation_begin():
         if request.path.startswith(_REQ_SKIP) or "/static/" in request.path:
             return None
         ident = _session_identity()
-        if not ident or seller_is_shared(ident):
+        if not ident:
+            # 신원 없는 요청은 서버 자신(크론 · 인증 꺼진 개발)이라 격리하지 않는다. 다만 **로그인 게이트가 막아야 하는 콘솔 요청**이
+            #   여기 왔으면 빈 겹으로 닫는다 — 게이트가 뚫려도 뷰가 os.environ에서 오너 마켓 키를 읽지 못한다.
+            return _ENV_OVERLAY.set({}) if _console_gate_would_block() else None
+        if seller_is_shared(ident):
             return None
         # 빈 겹 — 요청마다 저장값을 읽지 않는다(페이지 쿼리 예산). 그 셀러 키가 필요한 길은 `seller_market_env`가 저장값을 얹는다.
         return _ENV_OVERLAY.set({})

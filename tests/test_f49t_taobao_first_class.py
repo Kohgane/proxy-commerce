@@ -322,6 +322,8 @@ def test_saving_without_a_currency_invents_neither_krw_nor_a_krw_price(monkeypat
             return True
 
     monkeypatch.setattr("src.seller_console.market_status_sheets.MarketStatusSheetsAdapter", lambda: _A())
+    # 이 저장은 오너 시트에 쓴다 — 오너·공유 계정만 닿는다(tests/test_console_owner_scope.py).
+    monkeypatch.setattr("src.seller_console.views._owner_pool_denied", lambda: False)
     with app.test_client() as c:
         with c.session_transaction() as s:
             s["user_id"] = "u-f49-save"

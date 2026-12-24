@@ -190,7 +190,8 @@
   {# 여기부터는 가끔 쓰는 것 — 접어 둔 줄 셋. 접혀 있어도 줄 이름과 한 줄 설명은 보인다. #}
   <div class="sh-folds">
 
-    {# 내 소싱처 — 옆 메뉴 「소싱처 등록」이 `#registryDomainInput`으로 들어온다. 그때와 등록·삭제 직후에는 펼쳐서 보여 준다. #}
+    {# 내 소싱처 — 옆 메뉴 「소싱처 등록」이 `#registryDomainInput`으로 들어온다. 그때와 등록·삭제 직후에는 펼쳐서 보여 준다.
+       오너 한 벌짜리 등록소라 공유 사용자만 본다(`owner_store_ok`) — 닫힌 사람에게 403뿐인 양식을 보이지 않는다. #}{% if owner_store_ok %}
     <details class="sh-fold" id="shSources"{% if notice %} open{% endif %}>
       <summary class="sh-fold-sum">
         <i class="bi bi-chevron-right sh-caret" aria-hidden="true"></i>
@@ -288,7 +289,7 @@
         </div>
         {% endif %}
       </div>
-    </details>
+    </details>{% endif %}
 
     {# 상품 주소로 바로 수집 — 「상품 수집」 화면과 같은 일이다. `?url=`로 들어오면 여기서 바로 수집을 시작하므로 남겨 두고, 그때만 펼친다. #}
     <details class="sh-fold" id="shQuick"{% if collect_url %} open{% endif %}>
@@ -392,7 +393,7 @@ function renderQuickResult(data, url) {
       <div class="d-flex flex-wrap gap-2 mt-3">
         <a class="btn btn-sm btn-primary" href="${editHref}"><i class="bi bi-pencil-square"></i> 확인·수정·등록</a>
         <a class="btn btn-sm btn-ghost" href="/seller/collect/history"><i class="bi bi-clock-history"></i> 수집 이력에서 보기</a>
-        <button type="button" class="btn btn-sm btn-ghost" id="saveToRegistryBtn" data-domain="${escapeHtml(domain)}" data-url="${escapeHtml(url)}">+ 소싱처로 저장</button>
+        {% if owner_store_ok %}<button type="button" class="btn btn-sm btn-ghost" id="saveToRegistryBtn" data-domain="${escapeHtml(domain)}" data-url="${escapeHtml(url)}">+ 소싱처로 저장</button>{% endif %}
         <button type="button" class="btn btn-sm btn-link text-muted" onclick="this.closest('#quickCollectResult').classList.add('d-none')">닫기</button>
       </div>
       <div id="saveToRegistryResult" class="mt-2 d-none"></div>

@@ -180,12 +180,13 @@ def inject_seller_template_flags():
     except Exception:
         _adv_route = False
     owner_ok = not _owner_pool_denied()
+    store_ok = not _owner_store_denied()                         # 오너 한 벌짜리 저장소 화면(가격 규칙·소싱처 등록소 …) — 인증 OFF는 늘 True
 
     def nav_tree():
         from .nav import tree
         from src.utils.app_shell import is_app_request
         rows = tree(request.path, request.query_string.decode("utf-8", errors="replace"),
-                    is_admin=_is_admin, owner_ok=owner_ok, shared=_adv and _viewer_shared(),
+                    is_admin=_is_admin, owner_ok=owner_ok, store_ok=store_ok, shared=_adv and _viewer_shared(),
                     advanced=_adv, is_app=is_app_request(request), lang=_lang)
         if _lang == "en":           # 영어 모드: 가는 화면이 아직 한국어인 줄에 작은 KO 표(한국어 모드는 손대지 않는다)
             from .i18n import tag_nav
@@ -198,6 +199,8 @@ def inject_seller_template_flags():
         "is_admin": _is_admin,          # F30: 화면은 이 값 하나만 본다(판정기 셋 금지)
         # Z9: 오너 풀 화면(CS·메시징·B2B·정기구독) 링크 — 막힌 사람에게 403뿐인 죽은 버튼을 보이지 않는다
         "owner_pool_ok": owner_ok,
+        # 오너 한 벌짜리 저장소의 버튼·양식·링크 — 닫힌 사람에게 403뿐인 죽은 버튼을 보이지 않는다(`CONSOLE_OWNER_STORE_ENDPOINTS`)
+        "owner_store_ok": store_ok,
         "nav_tree": nav_tree,
         # 순찰 43: 오너 도구(등록 파이프) 링크 — 그 화면 입구와 **같은 판정**(정체성 규칙). 부를 때만 잰다(요청 격리가 이미 데운 60초 캐시)
         "viewer_shared": _viewer_shared,
@@ -289,6 +292,203 @@ def _current_user_id() -> str | None:
         return session.get("user_id") or session.get("user_email") or None
     except Exception:
         return None
+
+
+# ---------------------------------------------------------------------------
+# 콘솔 로그인 게이트 — `/seller/*`는 **기본이 「로그인 필요」**다(인증 ON일 때). 아래 두 표에 이름이 있는 입구만 예외.
+#   새 라우트는 아무것도 안 해도 닫힌다. 뷰 안의 `_check_auth()`는 그대로 둔다(겹).
+# ---------------------------------------------------------------------------
+#: 로그인 없이 여는 입구 — 엔드포인트 → 이유 한 줄. 셀러 데이터를 보이거나 돈·AI를 쓰는 화면은 여기 올리지 않는다.
+CONSOLE_PUBLIC_ENDPOINTS = {
+    "seller_console.static": "CSS·JS·아이콘·manifest·sw.js — 로그인 화면이 이 파일들로 그려진다",
+    "seller_console.i18n_en_js": "화면 문구 사전(비밀 없음) — 공개 화면도 같은 사전을 부른다",
+    "seller_console.bookmarklet_run_js": "임의 쇼핑몰이 <script>로 싣는 추출기(쿠키·토큰 없음, 저장은 /api/v1/collect/* 가 토큰으로 확인)",
+    "seller_console.health": "헬스체크 JSON — 상태와 키 개수뿐(값·셀러 데이터 없음)",
+    "seller_console.about_page": "소개 글(정적) — 공개 랜딩이 건다",
+    "seller_console.onboarding_wizard": "/seller/start — 공개 랜딩이 걸고 첫 단계가 로그인이다(마켓 연결 수는 로그인했을 때만 읽는다)",
+    "seller_console.guide_iphone": "아이폰 설치 안내 — 가입·설치 전에 읽는 화면(정적 + 공개 단축어 링크)",
+    "seller_console.guide_iphone_use": "아이폰 사용 안내(정적)",
+    "seller_console.guide_iphone_photos": "폰에서 사진·옵션 넣기 안내(정적)",
+    "seller_console.guide_phone": "옛 주소 → /seller/guide/iphone 이동뿐",
+    "seller_console.bookmarklet": "북마클릿 설치 안내(정적) — 공개 단축 주소 /bm/install·수집기 401의 재발급 주소가 여기로 온다. 파일·코드 발급 POST는 닫혀 있다",
+    "seller_console.collect_receiver": "북마클릿 수신 화면 — 로그인 여부만 그린다(로그인 화면으로 튕기면 받은 상품이 사라진다). 저장 POST는 닫혀 있다",
+    "seller_console.collect_share_in": "아이폰 단축어(쿠키·토큰 없음) — 봉인된 티켓만 만든다(분당 상한 — 적어 보낸 IP와 접속 IP 두 겹). 상품 저장은 로그인 뒤 티켓을 열 때",
+}
+#: 게이트는 지나가지만 **뷰가 직접** 신원을 확인하는 입구 — 세션 또는 `Authorization: Bearer <개인 토큰>`
+#:   (`_share_bearer_auth` → `extension_api._require_token(collect.write)`). 신원이 없으면 뷰가 401/로그인으로 답한다.
+CONSOLE_SELF_AUTH_ENDPOINTS = {
+    "seller_console.collect_share": "앱 공유 확장·공유 시트 — 미로그인은 받은 글을 next(티켓)에 실어 로그인으로, 앱(JSON)은 401",
+    "seller_console.collect_share_inbox": "앱이 읽는 「담는 중」 목록 — 같은 토큰 확인, 없으면 401 JSON",
+}
+
+
+#: 화면이 fetch로 읽는 **JSON GET** 입구 — 게이트 이전에도 미로그인에게 JSON으로 답하던 곳(2026-12-24 origin/main 실측).
+#:   `Sec-Fetch-*`를 안 보내는 브라우저(iOS 16.4 이전 사파리·앱 웹뷰)의 폴링이 로그인 화면 HTML을 받지 않게, 헤더와 상관없이 401 JSON.
+#:   여기 없는 새 JSON 입구는 아래 헤더 판정으로 간다(최신 브라우저는 그대로 401 JSON).
+CONSOLE_JSON_GET_ENDPOINTS = frozenset("seller_console." + n for n in (
+    "catalog_count", "collect_auto_enrich_state", "collect_coupang_detail_refresh_poll", "collect_coupang_exposure",
+    "collect_coupang_exposure_check", "collect_coupang_name", "collect_detail_plan", "collect_field_loss",
+    "collect_history_count", "collect_history_since", "collect_history_upload_markets", "collect_image_audit",
+    "collect_image_polish", "collect_images_ko_status", "collect_item_state", "collect_item_timeline",
+    "collect_live_fix", "collect_market_status", "collect_ocr_recheck", "collect_photo_fix_bundle",
+    "collect_prevalidate_job", "collect_refetch_result", "collect_rep_candidates", "collect_review_status",
+    "collect_translate_audit", "collect_translate_status", "collect_upload_job", "glossary_candidates",
+    "image_translate_auto_status", "markets_integration_diagnostics", "markets_status", "messaging_log",
+    "mobile_coupang_preview", "mobile_item_product", "order_detail", "owner_today_cards_json",
+))
+#: 화면의 **양식 제출**이 닿는 쓰기 입구 — 게이트 이전에 미로그인을 로그인 화면으로 보내던 곳(같은 실측).
+#:   `Sec-Fetch-*`가 없는 브라우저의 양식 제출도 401 JSON 본문이 아니라 로그인 화면으로 간다.
+CONSOLE_FORM_POST_ENDPOINTS = frozenset("seller_console." + n for n in (
+    "admin_ko_polish", "collect_link_diag_page", "collect_naver_category", "cs_faq", "cs_inbox_respond", "cs_quality",
+    "guide_iphone_make", "identity_audit_restore", "image_storage_backfill_now", "settings_markets",
+    "settings_naver_notice", "settings_ship_route", "settings_shipping", "sourcing_candidate_approve",
+    "sourcing_candidate_publish", "sourcing_candidate_reject", "sourcing_candidates_bulk_approve",
+    "sourcing_my_sources", "sourcing_register_pipe", "sourcing_reject_watch", "sourcing_watches_add",
+    "sourcing_watches_delete", "sourcing_watches_run",
+))
+
+
+def _gate_wants_json() -> bool:
+    """막을 때 무엇으로 답할까 — 화면 이동이면 로그인 화면, 그 밖(fetch·XHR·JSON·양식 아닌 쓰기)은 401 JSON."""
+    h = request.headers
+    ep = request.endpoint or ""
+    scripted = bool(request.is_json or h.get("X-Requested-With", "") == "XMLHttpRequest")
+    if request.method not in ("GET", "HEAD"):
+        if h.get("Sec-Fetch-Mode", "") == "navigate":           # 브라우저 양식 제출(화면 이동)은 로그인 화면으로
+            return False
+        if h.get("Sec-Fetch-Mode") or h.get("Sec-Fetch-Dest") or scripted:
+            return True
+        return ep not in CONSOLE_FORM_POST_ENDPOINTS             # Sec-Fetch 없는 브라우저 — 양식 입구만 로그인 화면으로
+    if h.get("X-KGP-Nav") == "1":                                # 본문만 갈아 끼우는 화면 전환 — 화면이다
+        return False
+    if ep in CONSOLE_JSON_GET_ENDPOINTS:
+        return True
+    accept = str(h.get("Accept", "") or "").lower()
+    return bool(scripted or h.get("Sec-Fetch-Dest", "") == "empty"
+                or ("application/json" in accept and "text/html" not in accept))
+
+
+def _gate_login_next() -> str:
+    """로그인한 뒤 돌아올 곳. 화면(GET)은 그 주소, 양식 제출은 **그 양식이 있던 화면** — POST 전용 주소로 돌아가면 405다."""
+    if request.method in ("GET", "HEAD"):
+        return request.full_path.rstrip("?")
+    try:
+        ref = urlparse(request.referrer or "")
+        if ref.path.startswith("/seller/") and (not ref.netloc or ref.netloc == request.host):
+            return ref.path + (("?" + ref.query) if ref.query else "")
+    except ValueError:
+        pass
+    return "/seller/"
+
+
+def console_login_gate():
+    """인증 ON인데 신원(세션)이 없는 `/seller/*` 요청을 뷰에 닿기 전에 돌려보낸다. 통과면 None."""
+    if not _AUTH_ENABLED or request.method == "OPTIONS":         # 인증 OFF(개발·테스트)·preflight는 예전 그대로
+        return None
+    ep = request.endpoint or ""
+    if ep in CONSOLE_PUBLIC_ENDPOINTS or ep in CONSOLE_SELF_AUTH_ENDPOINTS:
+        return None
+    if _check_auth():
+        return None
+    if _gate_wants_json():
+        from .i18n import tr
+        return jsonify({"ok": False, "error": tr("로그인이 필요합니다."), "login": "/auth/login"}), 401
+    return redirect(url_for("auth.login", next=_gate_login_next()))
+
+
+bp.before_request(console_login_gate)
+
+
+#: 오너 한 사람의 저장소(셀러 번호 칸이 없는 시트·파일 한 벌)를 읽거나 쓰는 입구 — 공유 사용자(오너·관리자 계정 번호·가족)만.
+#:   셀러별 저장소가 생기기 전까지 다른 셀러에게는 닫는다(화면 = 「이 화면은 열 수 없어요」 403, fetch·쓰기 = 403 JSON).
+#:   신원 없는 요청(인증 꺼진 개발·서버 자신)은 예전 그대로 지나간다 — `_owner_pool_denied()`와 같은 판정.
+_OWNER_STORE_MY_SOURCES = "소싱처 등록소 — 시트 `my_sources` 한 벌(셀러 칸 없음)"
+_OWNER_STORE_PRICING = "가격 규칙·이력·환율 영향 — 시트 `pricing_rules`·가격 이력 한 벌, 오너 카탈로그를 계산한다"
+_OWNER_STORE_COMPETITOR = "경쟁 가격 — 시트 `competitor_prices` 한 벌(셀러 칸 없음)"
+_OWNER_STORE_DISCOVERY = "소싱처 발굴 — 시트 `discovery_keywords`·`discovery_candidates` 한 벌(셀러 칸 없음)"
+_OWNER_STORE_WATCH = "관심 상품·수집 대기 — 시트 `sourcing_watches` 한 벌과 서버 한 벌짜리 후보 줄(셀러 칸 없음)"
+_OWNER_STORE_CAMPAIGN = "할인가 미리보기 — 오너 재고 시트(SKU·상품명·판매가·마진)를 계산한다"
+CONSOLE_OWNER_STORE_ENDPOINTS = {
+    "seller_console.sourcing_my_sources": _OWNER_STORE_MY_SOURCES,
+    "seller_console.sourcing_registry_add": _OWNER_STORE_MY_SOURCES,
+    "seller_console.sourcing_registry_recollect": _OWNER_STORE_MY_SOURCES,
+    "seller_console.sourcing_my_sources_add": _OWNER_STORE_MY_SOURCES,
+    "seller_console.sourcing_my_sources_diagnose": _OWNER_STORE_MY_SOURCES,
+    "seller_console.sourcing_my_sources_remove": _OWNER_STORE_MY_SOURCES,
+    "seller_console.pricing_rules": _OWNER_STORE_PRICING,
+    "seller_console.pricing_rules_create": _OWNER_STORE_PRICING,
+    "seller_console.pricing_rules_edit": _OWNER_STORE_PRICING,
+    "seller_console.pricing_rules_delete": _OWNER_STORE_PRICING,
+    "seller_console.pricing_rules_toggle": _OWNER_STORE_PRICING,
+    "seller_console.pricing_rules_reorder": _OWNER_STORE_PRICING,
+    "seller_console.pricing_simulate": _OWNER_STORE_PRICING,
+    "seller_console.pricing_run_now": _OWNER_STORE_PRICING,
+    "seller_console.pricing_fx_impact": _OWNER_STORE_PRICING,
+    "seller_console.pricing_fx_impact_reprice": _OWNER_STORE_PRICING,
+    "seller_console.pricing_history": _OWNER_STORE_PRICING,
+    "seller_console.pricing_history_rollback": _OWNER_STORE_PRICING,
+    "seller_console.pricing_competitors": _OWNER_STORE_COMPETITOR,
+    "seller_console.pricing_competitors_create": _OWNER_STORE_COMPETITOR,
+    "seller_console.pricing_competitors_edit": _OWNER_STORE_COMPETITOR,
+    "seller_console.pricing_competitors_delete": _OWNER_STORE_COMPETITOR,
+    "seller_console.pricing_competitors_monitor_now": _OWNER_STORE_COMPETITOR,
+    "seller_console.discovery": _OWNER_STORE_DISCOVERY,
+    "seller_console.discovery_run": _OWNER_STORE_DISCOVERY,
+    "seller_console.discovery_approve": _OWNER_STORE_DISCOVERY,
+    "seller_console.discovery_reject": _OWNER_STORE_DISCOVERY,
+    "seller_console.discovery_keywords": _OWNER_STORE_DISCOVERY,
+    "seller_console.discovery_keywords_add": _OWNER_STORE_DISCOVERY,
+    "seller_console.discovery_keywords_remove": _OWNER_STORE_DISCOVERY,
+    "seller_console.sourcing_watches": _OWNER_STORE_WATCH,
+    "seller_console.sourcing_watches_add": _OWNER_STORE_WATCH,
+    "seller_console.sourcing_watches_delete": _OWNER_STORE_WATCH,
+    "seller_console.sourcing_watches_run": _OWNER_STORE_WATCH,
+    "seller_console.sourcing_candidates": _OWNER_STORE_WATCH,
+    "seller_console.sourcing_candidate_approve": _OWNER_STORE_WATCH,
+    "seller_console.sourcing_candidate_reject": _OWNER_STORE_WATCH,
+    "seller_console.sourcing_candidates_bulk_approve": _OWNER_STORE_WATCH,
+    "seller_console.sourcing_candidate_publish": _OWNER_STORE_WATCH,
+    "seller_console.marketing_campaigns": _OWNER_STORE_CAMPAIGN,
+    "seller_console.marketing_campaigns_approve": _OWNER_STORE_CAMPAIGN,
+    "seller_console.ai_budget": "서버 한 벌짜리 AI 지출 장부(시트 `ai_spend`) — 오너의 지출이다",
+    "seller_console.collect_save": "수집 결과를 오너 카탈로그 시트에 적는다(셀러 칸 없음) — 셀러의 저장은 수집 이력(`/collect/preview` save)이 한다",
+}
+
+
+def console_owner_store_gate():
+    """오너 저장소 입구(위 표)에 공유 사용자가 아닌 로그인 셀러가 오면 뷰에 닿기 전에 403. 통과면 None."""
+    if (request.endpoint or "") not in CONSOLE_OWNER_STORE_ENDPOINTS or not _owner_store_denied():
+        return None
+    if _gate_wants_json():
+        return jsonify({"ok": False, "error": "이 계정에서는 쓸 수 없는 기능이에요.", "hint": _forbidden_hint()}), 403
+    abort(403)
+
+
+bp.before_request(console_owner_store_gate)
+
+
+def _owner_store_denied() -> bool:
+    """오너 한 벌짜리 저장소(위 표)를 이 요청에 닫을까.
+
+    - 인증 OFF(개발·테스트·화면 비교): 아니오 — 이 닫힘은 인증 ON에서만 산다(예전 그대로).
+    - 인증 ON인데 신원이 없다: 예 — 로그인 게이트가 먼저 막지만, 뚫려도 오너 저장소는 닫는다.
+    - 로그인한 사람: 공유 사용자(오너·관리자 계정 번호·가족)가 아니면 예(`_owner_pool_denied()`와 같은 판정).
+    """
+    if not _AUTH_ENABLED:
+        return False
+    if not _check_auth():
+        return True
+    return _owner_pool_denied()
+
+
+def _owner_store_rows(read):
+    """오너 저장소 목록을 화면에 끼워 넣을 때 — 공유 사용자가 아니면 읽지 않고 빈 목록."""
+    return [] if _owner_store_denied() else read()
+
+
+def _no_seller_identity() -> bool:
+    """인증 ON인데 셀러 신원이 없다(`_seller_id()`가 서버 기본값) — 오너 서버 자격으로 흘러가면 안 되는 상태."""
+    return bool(_AUTH_ENABLED) and _seller_id() in ("", "default")
 
 
 def _cs_role_allowed() -> bool:
@@ -1014,7 +1214,7 @@ def _build_dashboard_home_context(widgets: list[dict[str, Any]], dismissed: bool
     source_count = 0
     try:
         from src.seller_console import my_sources_store as _mss
-        source_count = _mss.count_view()       # 감독 12-09 아침 1: 화면마다 시트를 읽지 않는다(기억한 수)
+        source_count = 0 if _owner_store_denied() else _mss.count_view()   # 감독 12-09 아침 1: 화면마다 시트를 읽지 않는다(기억한 수) · 오너 저장소라 공유 사용자만
     except Exception as exc:
         logger.debug("온보딩 소싱처 수 조회 스킵: %s", exc)
 
@@ -1310,12 +1510,15 @@ def diagnostics_home():
     from src.pipeline import ops_snapshot
     ops = ops_snapshot.build(_seller_identities(), seller_id=_seller_id())
     queues = {}
-    try:
-        from src.db import image_translate_queue_pg as _st
-        for k in ("coupang_detail_refresh:last", "naver_detail_refresh:last", "ops:oneshot:last"):
-            queues[k] = _st.state_get(k) or {}
-    except Exception as exc:                                     # noqa: BLE001
-        logger.warning("[진단] 큐 기록 읽기 실패: %s", exc)
+    if _owner_store_denied():                                    # 오너 4계정 타일(가게 이름)·서버 큐 기록은 공유 사용자만 본다
+        ops["accounts"] = []
+    else:
+        try:
+            from src.db import image_translate_queue_pg as _st
+            for k in ("coupang_detail_refresh:last", "naver_detail_refresh:last", "ops:oneshot:last"):
+                queues[k] = _st.state_get(k) or {}
+        except Exception as exc:                                 # noqa: BLE001
+            logger.warning("[진단] 큐 기록 읽기 실패: %s", exc)
     return render_template("diagnostics_home.html", page="diagnostics", ops=ops, queues=queues)
 
 
@@ -1457,7 +1660,7 @@ def collect():
     try:
         # 감독 12-09 밤 2: 화면이 열릴 때마다 시트를 통째로 읽지 않는다(2.1초) — 기억한 목록(5분 · 추가·삭제가 지움).
         from src.seller_console.my_sources_store import list_sources_view as _list_my_sources
-        for s in _list_my_sources():
+        for s in _owner_store_rows(_list_my_sources):            # 오너 저장소 — 공유 사용자가 아니면 칩 없음
             dom = (s.get("domain") or "").strip()
             if dom:
                 my_sources.append({"name": s.get("label") or dom, "domain": dom,
@@ -1887,7 +2090,7 @@ def collect_share_in():
                ((_js or {}).get("text") if isinstance(_js, dict) else "") or
                (request.get_data(as_text=True) if (request.mimetype or "") == "text/plain" else "") or "")
     try:
-        ticket = create(text, ip=ip)
+        ticket = create(text, ip=ip, peer=str(request.remote_addr or ""))
         logger.info("[share-in] 티켓 발급 len=%d", len(text.strip()))      # 원문은 남기지 않는다(tk 봉인)
         return Response(base + "t=" + ticket + "\n", mimetype="text/plain")
     except RateLimited:
@@ -3505,6 +3708,8 @@ def collect_upload():
     잡 스레드에서, 결과는 `GET /collect/upload/job/<id>`(끝나면 이 함수가 돌려줬을 **같은 JSON·상태 코드**). 등록 한 건이 네이버 CDN 업로드·
     쿠팡 SKU 호출로 25~30초 요청 스레드를 붙잡던 것을 없앤다. 일회성 줄(`oneshot_ops.register`)·`async` 없는 호출은 예전처럼 끝까지 동기.
     """
+    if _no_seller_identity():                                    # 게이트 뒤의 겹 — 신원 없이 등록 잡·디스패처로 가지 않는다
+        return jsonify({"ok": False, "error": "로그인이 필요합니다.", "login": "/auth/login"}), 401
     data = request.get_json(force=True, silent=True) or {}
     if data.get("async"):
         from src.services.oneshot_ops import current_row as _oneshot_row
@@ -3810,6 +4015,8 @@ def _bulk_upload_run(data: dict, job_id: str = ""):
 
 def _collect_upload_run(data: dict):
     """등록 몸통 — 동기 호출과 등록 잡이 같은 함수를 지난다(게이트·중복·위험·도달성·보강 확인 그대로)."""
+    if _no_seller_identity():                                    # 신원 없는 등록은 오너 서버 자격으로 나간다 — 여기서 멈춘다
+        return jsonify({"ok": False, "error": "로그인이 필요합니다.", "login": "/auth/login"}), 401
     product_data = data.get("product") or {}
     markets = list(dict.fromkeys(data.get("markets") or []))
 
@@ -10496,7 +10703,7 @@ def my_page():
     sources_count = 0
     try:
         from .my_sources_store import list_sources as _list_my_sources
-        sources_count = len(_list_my_sources())
+        sources_count = len(_owner_store_rows(_list_my_sources))
     except Exception:
         pass
     collected_count = 0
@@ -10653,7 +10860,7 @@ def account_delete_request():
     if str(data.get("confirm") or "").strip() != AD.CONFIRM_WORD:
         return jsonify({"ok": False, "error": f"확인 칸에 「{AD.CONFIRM_WORD}」를 적어 주세요."}), 400
     try:
-        rec = AD.request(uid, str(session.get("email") or ""), str(data.get("reason") or ""))
+        rec = AD.request(uid, str(session.get("user_email") or session.get("email") or ""), str(data.get("reason") or ""))
     except Exception as exc:                                     # noqa: BLE001 — 거짓 접수 금지
         logger.warning("[계정 삭제] 요청 저장 실패: %s", exc)
         return jsonify({"ok": False, "error": "요청을 저장하지 못했어요 — 잠시 뒤 다시 눌러 주세요."}), 502
@@ -10950,6 +11157,20 @@ def markets_shopify_check_connection():
         ), 500
 
 
+#: 진단 안내 문구에 박혀 있는 오너 자체몰 주소 — 다른 셀러에게는 「내 쇼핑몰」로 읽혀야 한다.
+_OWNER_SHOP_HOST = "kohganemultishop.org"
+
+
+def _without_owner_shop(payload):
+    """공유 사용자가 아니면 진단 결과 문구의 오너 자체몰 주소를 「내 쇼핑몰」로 바꾼다(공유 사용자·서버는 그대로)."""
+    if not _owner_store_denied():
+        return payload
+    try:
+        return json.loads(json.dumps(payload, ensure_ascii=False).replace(_OWNER_SHOP_HOST, "내 쇼핑몰"))
+    except (TypeError, ValueError):                              # 못 바꾸면 보내지 않는다(닫는 쪽)
+        return [] if isinstance(payload, list) else {}
+
+
 @bp.get("/markets/integration-diagnostics")
 def markets_integration_diagnostics():
     """JSON: 마켓 실연동 smoke 진단."""
@@ -10962,7 +11183,7 @@ def markets_integration_diagnostics():
 
         with mc.temp_env(mc.all_credential_env(_seller_id())):
             results = [normalize_market_diagnostic_result(item) for item in run_all_market_diagnostics()]
-        return jsonify({"ok": True, "results": results}), 200
+        return jsonify({"ok": True, "results": _without_owner_shop(results)}), 200
     except Exception as exc:
         logger.warning("markets_integration_diagnostics API 오류: %s", exc)
         from .i18n import tr
@@ -10987,7 +11208,7 @@ def markets_integration_diagnostics_refresh():
 
         with mc.temp_env(mc.all_credential_env(_seller_id())):
             result = normalize_market_diagnostic_result(run_market_diagnostic(market))
-        return jsonify({"ok": True, "result": result}), 200
+        return jsonify({"ok": True, "result": _without_owner_shop(result)}), 200
     except KeyError:
         from .i18n import tr
         return jsonify({"ok": False, "error": tr("지원하지 않는 마켓입니다.")}), 404
@@ -14962,14 +15183,14 @@ def sourcing_hub():
     discovery_candidates: list[dict[str, Any]] = []
     try:
         from src.discovery.scout import DiscoveryScout
-        discovery_candidates = DiscoveryScout().get_candidates(status=None)
+        discovery_candidates = _owner_store_rows(lambda: DiscoveryScout().get_candidates(status=None))   # 오너 저장소
     except Exception as exc:
         logger.debug("Discovery 후보 조회 스킵: %s", exc)
 
     queue_candidates = []
     try:
         from src.sourcing.pipeline import get_candidate_queue
-        queue_candidates = get_candidate_queue().list_all(status=None)
+        queue_candidates = _owner_store_rows(lambda: get_candidate_queue().list_all(status=None))        # 오너 저장소
     except Exception as exc:
         logger.debug("후보 큐 조회 스킵: %s", exc)
 
@@ -14984,7 +15205,7 @@ def sourcing_hub():
     registry_sources = []
     try:
         from src.seller_console.my_sources_store import list_sources
-        registry_sources = list_sources()
+        registry_sources = _owner_store_rows(list_sources)       # 오너 저장소 — 공유 사용자가 아니면 빈 등록소
         # v75 STEP2: 자가진단 결과(diag_json) 파싱해 카드에 부착(필드별 ○/× 표시용).
         for _s in registry_sources:
             _dj = (_s.get("diag_json") or "").strip()
@@ -16900,6 +17121,8 @@ def sourcing_my_sources_list():
                 _anchor="registryDomainInput",
             )
         )
+    if _owner_store_denied():                                    # 오너 저장소 — 공유 사용자가 아니면 목록을 주지 않는다
+        return jsonify({"ok": False, "error": "이 계정에서는 쓸 수 없는 기능이에요.", "hint": _forbidden_hint()}), 403
     try:
         from src.seller_console.my_sources_store import MySourcesStore
         entries = [e.to_dict() for e in MySourcesStore().list()]

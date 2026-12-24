@@ -103,13 +103,13 @@
           <span class="ac-go">마켓 연결</span>
         </a>
       </li>
-      <li class="ac-row">
+      {% if owner_store_ok %}<li class="ac-row">
         <a class="ac-row-link" href="/seller/sourcing#registryDomainInput">
           <span class="ac-k">내 소싱처</span>
           <span class="ac-v"><span class="ac-v-n">{{ sources_count }}</span><span class="ac-v-of">곳</span></span>
           <span class="ac-go">소싱처 관리</span>
         </a>
-      </li>
+      </li>{% endif %}
       <li class="ac-row">
         <a class="ac-row-link" href="/seller/collect/history">
           <span class="ac-k">수집 상품</span>
