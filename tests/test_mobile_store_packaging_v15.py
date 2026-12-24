@@ -29,12 +29,12 @@ def test_assetlinks_empty_when_unset(client, monkeypatch):
 
 
 def test_assetlinks_populated_when_env_set(client, monkeypatch):
-    monkeypatch.setenv("TWA_PACKAGE_NAME", "com.kohgane.collector")
+    monkeypatch.setenv("TWA_PACKAGE_NAME", "com.kohgane.gogabridj")
     monkeypatch.setenv("TWA_SHA256_FINGERPRINTS", "AA:BB:CC, DD:EE:FF")
     data = json.loads(client.get("/.well-known/assetlinks.json").get_data(as_text=True))
     assert len(data) == 1
     tgt = data[0]["target"]
-    assert tgt["package_name"] == "com.kohgane.collector"
+    assert tgt["package_name"] == "com.kohgane.gogabridj"
     assert tgt["sha256_cert_fingerprints"] == ["AA:BB:CC", "DD:EE:FF"]
 
 
@@ -54,6 +54,8 @@ def test_packaging_configs_exist():
     base = Path("mobile")
     assert (base / "README.md").exists()
     twa = json.loads((base / "twa-manifest.json").read_text(encoding="utf-8"))
+    assert twa["packageId"] == "com.kohgane.gogabridj"
+    assert twa["shareTarget"]["action"] == "/seller/collect/share"
     assert twa["webManifestUrl"].endswith("manifest.webmanifest")
     cap = json.loads((base / "capacitor.config.json").read_text(encoding="utf-8"))
     assert cap["server"]["url"].startswith("https://")

@@ -1,22 +1,24 @@
 {
-  "_comment": "고가브릿지 구글 플레이 TWA 패키징 설정 템플릿(Bubblewrap/PWABuilder 참고용). 실제 패키지명/지문은 빌드 시 확정.",
-  "packageId": "com.kohgane.collector",
+  "_comment": "고가브릿지 구글 플레이 TWA 패키징 설정(Bubblewrap). 패키지명 com.kohgane.gogabridj 확정.",
+  "packageId": "com.kohgane.gogabridj",
   "host": "kohganepercentiii.com",
   "name": "고가브릿지",
   "launcherName": "고가브릿지",
   "display": "standalone",
   "themeColor": "#1a1714",
   "navigationColor": "#1a1714",
-  "backgroundColor": "#1a1714",
+  "backgroundColor": "#f5efe3",
   "startUrl": "/seller/m",
   "iconUrl": "https://kohganepercentiii.com/seller/static/icon-512.png",
   "maskableIconUrl": "https://kohganepercentiii.com/seller/static/icon-512.png",
   "webManifestUrl": "https://kohganepercentiii.com/seller/static/manifest.webmanifest",
   "shareTarget": {
-    "action": "/seller/collect/quick",
-    "method": "GET",
-    "params": { "title": "title", "text": "text", "url": "u" }
+    "action": "/seller/collect/share",
+    "method": "POST",
+    "enctype": "application/x-www-form-urlencoded",
+    "params": { "title": "title", "text": "text", "url": "url" }
   },
+  "orientation": "default",
   "fallbackType": "customtabs",
   "defaultLocale": "ko"
 }

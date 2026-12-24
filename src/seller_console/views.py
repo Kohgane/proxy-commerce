@@ -10838,22 +10838,6 @@ def deactivate_account():
         return jsonify({"ok": False, "error": "계정 비활성화 중 오류가 발생했습니다."}), 500
 
 
-# 오너 11-26 감독 3d: 심사 계정이 마켓으로 보내는 입구(등록·일괄 등록·내리기·스스 다시 보내기·후보 발행)를 한 곳에서 막는다.
-_REVIEW_BLOCKED_POST = re.compile(r"^/seller/(collect/upload|collect/bulk-upload|collect/[^/]+/(take-down|naver-resend-detail|naver-resend-photos)"
-                                  r"|sourcing/candidates/[^/]+/publish)$")
-
-
-@bp.before_request
-def _review_account_gate():
-    if request.method != "POST" or not _REVIEW_BLOCKED_POST.match(request.path or ""):
-        return None
-    from src.utils.test_accounts import REVIEW_BLOCK_MESSAGE, review_session
-    if not review_session():
-        return None
-    logger.warning("[심사 계정] 마켓 전송 입구 막음 path=%s", request.path)
-    return jsonify({"ok": False, "error": REVIEW_BLOCK_MESSAGE, "review_account": True}), 403
-
-
 # ── 오너 11-26 감독 3a: 앱 안 「계정 삭제」 — 요청은 유저가, 실제 삭제는 오너가 관리자 화면에서 누를 때만 ──────────────
 @bp.get("/me/delete")
 def account_delete_page():
@@ -10863,7 +10847,7 @@ def account_delete_page():
     uid = str(session.get("user_id") or "")
     return render_template("me_delete.html", pending=AD.pending_for(uid) if uid else None,
                            scope_delete=AD.SCOPE_DELETE, scope_keep=AD.SCOPE_KEEP, confirm_word=AD.CONFIRM_WORD,
-                           email=str(session.get("email") or ""))
+                           email=str(session.get("user_email") or session.get("email") or ""))
 
 
 @bp.post("/me/delete")
@@ -10910,7 +10894,7 @@ def admin_account_delete_execute(req_id):
     if str(data.get("confirm") or "") != req_id:
         return jsonify({"ok": False, "error": "확인 값이 요청 번호와 달라요."}), 400
     from src.services import account_delete as AD
-    out = AD.execute(req_id, by=str(session.get("email") or session.get("user_id") or ""))
+    out = AD.execute(req_id, by=str(session.get("user_email") or session.get("email") or session.get("user_id") or ""))
     return jsonify(out), (200 if out.get("ok") else (400 if "error" in out else 207))
 
 

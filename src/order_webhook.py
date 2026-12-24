@@ -1320,7 +1320,8 @@ def _market_env_isolation_begin():
 @app.teardown_request
 def _market_env_isolation_end(exc):
     from flask import g
-    from src.seller_console.market_credentials import request_isolation_end
+    from src.seller_console.market_credentials import request_isolation_end, token_isolation_end
+    token_isolation_end()                                        # 개인 토큰 요청이 뷰 안에서 연 겹 — 나중에 열었으니 먼저 닫는다
     request_isolation_end(g.pop("_kgp_env_iso", None))
 
 

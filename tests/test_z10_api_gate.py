@@ -87,9 +87,10 @@ def test_every_api_get_rule_is_closed_except_open_set(closed):
     assert seen > 300 and leaks == []
 
 
-def test_open_set_is_exactly_three():
+def test_open_set_is_exactly_these():
+    # app_api: 앱 입구 둘 — 로그인 세션·같은 출처를 뷰가 직접 검사한다(tests/test_launch_app_token.py)
     from src.api.api_gate import OPEN_BLUEPRINTS
-    assert OPEN_BLUEPRINTS == {"extension_api", "monitoring", "api_docs"}
+    assert OPEN_BLUEPRINTS == {"extension_api", "monitoring", "api_docs", "app_api"}
 
 
 def test_500_page_no_raw_api_link():

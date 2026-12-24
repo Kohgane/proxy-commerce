@@ -159,7 +159,7 @@ def test_account_with_todos_reads_in_english(app, monkeypatch):
     for name, line in (("Gogane", "Coupang · Connected"), ("Woojoo", "Coupang · Not connected"), ("Chezgoga", "Naver Smart Store · Connected"),
                        ("Gocosmos", "Naver Smart Store · —")):
         assert re.search(rf'<span class="hb-mname text-truncate">{name}</span>\s*</div>\s*<div class="hb-mkt">{line}</div>', html), name
-    assert '<span class="hb-mcard-k">Live</span>' in html and re.search(r'<span class="[^"]*">Pending (?:<a |\d)', html) and re.search(r"Last checked \d\d:\d\d</div>", html)
+    assert '<span class="hb-mcard-k">Live</span>' in html and re.search(r'<span class="[^"]*">Pending (?:<a |\d)', html) and re.search(r"Last checked (?:\d\d-\d\d )?\d\d:\d\d</div>", html)   # 자정 직후엔 어제 시각이라 날짜가 붙는다
     assert re.search(r">Market status last checked \d\d:\d\d</span>", html)
     # 관리자의 「오늘 누를 것」
     assert 'aria-label="Today’s actions"' in html and '<span class="hb-today-name">Naver Smart Store — Chezgoga</span>' in html

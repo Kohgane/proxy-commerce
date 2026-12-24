@@ -10,6 +10,7 @@ cross-site·same-site면 403 — 앱 웹뷰의 같은 출처 fetch는 `same-orig
 from __future__ import annotations
 
 import logging
+from urllib.parse import urlparse
 
 from flask import Blueprint, jsonify, request, session
 
@@ -26,8 +27,16 @@ def _uid() -> str:
 
 
 def _guard():
-    if request.headers.get("Sec-Fetch-Site", "") in ("cross-site", "same-site"):
+    sfs = request.headers.get("Sec-Fetch-Site", "")
+    if sfs in ("cross-site", "same-site"):
         return jsonify({"ok": False, "error": "다른 사이트에서 보낸 요청은 받지 않아요."}), 403
+    if not sfs:
+        src = (request.headers.get("Origin") or request.headers.get("Referer") or "").strip()
+        if src:
+            src_host = (urlparse(src).netloc or "").strip().lower()
+            req_host = (request.host or "").strip().lower()
+            if not src_host or src_host != req_host:
+                return jsonify({"ok": False, "error": "다른 사이트에서 보낸 요청은 받지 않아요."}), 403
     if not _uid():
         return jsonify({"ok": False, "error": "로그인이 필요해요.", "login": "/auth/login"}), 401
     return None
@@ -56,7 +65,9 @@ def apns_register():
     bad = _guard()
     if bad:
         return bad
-    body = request.get_json(force=True, silent=True) or {}
+    if not request.is_json:
+        return jsonify({"ok": False, "error": "JSON 본문이 필요해요."}), 415
+    body = request.get_json(silent=True) or {}
     from src.notifications.apns import register
     res = register(_uid(), str(body.get("token") or ""), env=str(body.get("env") or "production"),
                    bundle=str(body.get("bundle") or ""))

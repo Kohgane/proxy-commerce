@@ -141,22 +141,48 @@ def test_limit_message_in_app_does_not_upsell(client):
         assert "Plus로 올리거나" in U.message("collect", "free", 30)
 
 
-# ── d 심사 계정 ─────────────────────────────────────────────────────────────
+# ── d 심사 계정 전용 분기 없음 (Guideline 5.6: 모든 비공유 셀러와 동일 경로) ──────────────
 
-def test_review_account_cannot_send_to_markets(client, monkeypatch):
+def test_no_special_review_account_gate_all_non_shared_sellers_use_same_path(client, monkeypatch):
+    """심사 계정만 따로 403으로 막지 않는다 — 모든 일반/초대 셀러는 본인 마켓 자격 격리로 동일하게 동작한다."""
+    from src.utils import test_accounts
+    assert not hasattr(test_accounts, "review_session")
+    assert not hasattr(test_accounts, "is_review_account")
     monkeypatch.setenv("REVIEW_ACCOUNT_EMAILS", "review@gogabridj.test")
     _login(client, uid="u-review", email="Review@gogabridj.test")
     for path in ("/seller/collect/upload", "/seller/collect/bulk-upload", "/seller/collect/abc/take-down",
                  "/seller/collect/abc/naver-resend-photos", "/seller/sourcing/candidates/c1/publish"):
         r = client.post(path, json={})
-        assert r.status_code == 403 and r.get_json()["review_account"], path
-    # 등록기 안에서도(다른 입구로 와도) 막힌다
-    from src.seller_console.upload_dispatcher import UploadDispatcher
-    with client.application.test_request_context("/x"):
-        from flask import session
-        session["user_id"], session["email"] = "u-review", "review@gogabridj.test"
-        res = UploadDispatcher().dispatch({"title": "t", "price": 1}, ["coupang", "smartstore"])
-    assert res.failed == 2 and res.succeeded == 0 and all("심사용" in x.message for x in res.results)
+        body = r.get_json(silent=True) or {}
+        assert not body.get("review_account"), path
+        assert "심사용" not in str(body.get("error") or ""), path
+
+
+def test_review_like_non_shared_seller_cannot_see_server_market_keys(monkeypatch):
+    import os
+    from flask import session
+    from src.order_webhook import app
+    from src.seller_console import market_credentials as mc, views as V
+    for k in ("ADMIN_EMAILS", "ADMIN_BOOTSTRAP_EMAIL", "FAMILY_EMAILS", "ADMIN_USER_IDS"):
+        monkeypatch.delenv(k, raising=False)
+    monkeypatch.setenv("COUPANG_ACCESS_KEY", "SERVER-SENTINEL-1126")
+    monkeypatch.setattr(V, "_AUTH_ENABLED", True)
+    mc._shared_cache.clear()
+    try:
+        with app.test_request_context("/seller/collect/upload", method="POST"):
+            session["user_id"], session["user_email"], session["user_role"] = "u-review", "review@gogabridj.test", "seller"
+            app.preprocess_request()
+            try:
+                assert mc.isolation_active() is True
+                assert os.environ.get("COUPANG_ACCESS_KEY") is None
+                with mc.job_market_env("u-review"):
+                    assert mc.isolation_active() is True
+                    assert os.environ.get("COUPANG_ACCESS_KEY") is None
+            finally:
+                app.do_teardown_request()
+        assert os.environ.get("COUPANG_ACCESS_KEY") == "SERVER-SENTINEL-1126"
+    finally:
+        mc._shared_cache.clear()
 
 
 def test_normal_account_is_not_blocked(client, monkeypatch):
