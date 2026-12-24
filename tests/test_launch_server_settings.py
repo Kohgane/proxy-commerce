@@ -88,8 +88,9 @@ def store(monkeypatch, tmp_path):
         monkeypatch.setenv(k, v)
     from src.seller_console.market_adapters import smartstore_adapter as sa
     monkeypatch.setattr(sa, "_naver_signature", lambda *a: "sig")
-    from src.uploaders import naver_as
-    monkeypatch.setattr(naver_as, "saved", lambda *a, **k: "")            # 설정 저장소(DB) 없음 — 테스트가 필요할 때 채운다
+    # 설정 저장소는 DB 없이 메모리 — 진짜 저장·읽기를 그대로 탄다(읽는 쪽을 목으로 바꾸면 범위가 어긋나도 안 보인다)
+    from src.db import image_translate_queue_pg as st
+    monkeypatch.setattr(st, "_MEM_STATE", {})
     mc._shared_cache.clear()
     with patch.object(mc, "_pg_links", return_value=None):
         yield mc
@@ -207,7 +208,7 @@ def test_isolated_seller_upload_goes_through_the_relay_exactly_like_the_owners(s
 
     calls.clear()
     store.save("plain-1", "smartstore", {**MY_KEYS, **MY_ADDR})
-    monkeypatch.setattr(naver_as, "saved", lambda *a, **k: "010-1234-5678")  # 그 셀러가 연동 화면에 넣은 A/S 전화
+    naver_as.save({"default": "010-1234-5678"}, seller_id="plain-1", shared=False)   # 그 셀러가 연동 화면에 넣은 A/S 전화
     with store.seller_market_env("plain-1", ["smartstore"]):
         assert store.isolation_active() and NaverSmartStoreUploader.address_missing() == []
         mine_up = NaverSmartStoreUploader()
@@ -359,3 +360,136 @@ def test_relay_failure_text_does_not_carry_the_secret(store, monkeypatch):
             text = json.dumps(res, ensure_ascii=False, default=str) + str(up.token_error)
         assert res.get("success") is not True
         assert RELAY_KEY not in text and RELAY_URL not in text, text
+
+
+# ── 셀러별 설정(A/S 전화·고시 기본값): 저장한 범위를 읽는다 — 진짜 저장 길로 ───────────────
+
+AS_SAVE = "/seller/markets/naver-as"
+PLANTED = "010-0000-9999"                                   # `default` 한 벌에 남아 있던 번호(단일 사용자 시절 — 오너 것일 수 있다)
+
+
+def _as_phone_sent(calls):
+    body = json.loads([c for c in calls if c["url"].endswith("/v2/products")][-1]["body"])
+    op = body["originProduct"]
+    return op["detailAttribute"]["afterServiceInfo"]["afterServiceTelephoneNumber"], json.dumps(body, ensure_ascii=False)
+
+
+def test_seller_as_phone_saved_on_the_connect_page_is_shown_and_used(client, store, monkeypatch):
+    """화면에서 저장한 A/S 전화가 화면에 다시 보이고, 그 셀러의 등록(요청 안 · 요청 밖 잡)에 실린다."""
+    from src.seller_console import upload_dispatcher as ud
+    from src.uploaders import naver_as
+    me, phone = "u_launch_settings", "031-555-0101"
+    store.save(me, "smartstore", {**MY_KEYS, **MY_ADDR})
+    monkeypatch.setattr(ud, "smartstore_approved", lambda *a, **k: True)
+    item = {"title": "테스트 상품 머그컵", "price": 30000, "images": ["/seller/static/icon-512.png"]}
+    with store.seller_market_env(me, ["smartstore"]):                        # 저장 전: A/S 전화가 없어 보류된다
+        before = ud.UploadDispatcher().prevalidate(dict(item), ["smartstore"])[0]
+    assert before.hold is True and "A/S" in before.message and before.action_url == CONNECT + "#naver-as"
+
+    r = client.post(AS_SAVE, json={"values": {"default": phone}})
+    assert r.status_code == 200 and r.get_json()["ok"] is True, r.get_data(as_text=True)
+    assert [(x["account"], x["value"]) for x in r.get_json()["rows"]] == [("default", phone)]
+    assert f'value="{phone}"' in client.get(CONNECT).get_data(as_text=True)
+    assert naver_as.get_all(me, False) == {"default": phone}
+
+    calls = _relay_stub(monkeypatch)
+    for ctx in (store.seller_market_env(me, ["smartstore"]), store.job_market_env(me)):
+        with ctx:
+            assert NaverSmartStoreUploader().as_phone() == phone
+            after = ud.UploadDispatcher().prevalidate(dict(item), ["smartstore"])[0]
+            assert "A/S" not in (after.message or ""), after
+            assert NaverSmartStoreUploader().upload_product(dict(PRODUCT)).get("success")
+        sent, _body = _as_phone_sent(calls)
+        assert sent == phone
+    with client:                                                             # 그 셀러의 요청 안(자격 컨텍스트 밖)에서도 자기 번호
+        client.get("/seller/markets")
+        assert NaverSmartStoreUploader().as_phone() == phone
+
+
+def test_one_sellers_listing_never_carries_a_number_from_the_unscoped_record(store, monkeypatch):
+    """`naver_as:default`·`naver_notice:default`에 무엇이 남아 있든 다른 셀러 등록에는 실리지 않는다."""
+    from src.auth.identity import OWNER_USER_ID
+    from src.db import image_translate_queue_pg as st
+    from src.uploaders import naver_as, naver_notice
+    st.state_set("naver_as:default", {"default": PLANTED})
+    st.state_set("naver_notice:default", {"manufacturer": "OWNER-TRADE-NAME"})
+    for sid in ("u_a", "u_b"):
+        store.save(sid, "smartstore", {**MY_KEYS, **MY_ADDR})
+    naver_as.save({"default": "070-1111-2222"}, seller_id="u_a", shared=False)
+    naver_notice.save_settings("u_a", {"manufacturer": "A-MAKER"}, shared=False)
+    calls = _relay_stub(monkeypatch)
+
+    with store.job_market_env("u_a"):
+        assert NaverSmartStoreUploader().as_phone() == "070-1111-2222"
+        assert naver_notice.get_settings()["manufacturer"] == "A-MAKER"
+        assert NaverSmartStoreUploader().upload_product(dict(PRODUCT)).get("success")
+    sent, body = _as_phone_sent(calls)
+    assert sent == "070-1111-2222" and PLANTED not in body and "OWNER-TRADE-NAME" not in body
+
+    with store.job_market_env("u_b"):                                        # 자기 번호가 없는 셀러 — 남의 번호 대신 「없음」
+        assert NaverSmartStoreUploader().as_phone() == ""
+        assert naver_notice.get_settings()["manufacturer"] == naver_notice.DEFAULTS["manufacturer"]
+        notice = json.dumps(naver_notice.build(dict(PRODUCT), as_phone=NaverSmartStoreUploader().as_phone()), ensure_ascii=False)
+    assert PLANTED not in notice and "070-1111-2222" not in notice and "OWNER-TRADE-NAME" not in notice
+    with store.isolated_market_env({}):                                      # 격리 중인데 주인을 모르는 컨텍스트도 닫는다
+        assert naver_as.saved() == ""
+
+    # 오너·서버 자신은 예전 그대로 — 주인 없는 컨텍스트와 오너 잡은 `default` 한 벌을 읽는다
+    assert naver_as.saved() == PLANTED
+    assert naver_notice.get_settings()["manufacturer"] == "OWNER-TRADE-NAME"
+    with store.job_market_env(OWNER_USER_ID), store.seller_market_env(OWNER_USER_ID, ["smartstore"]):
+        assert not store.isolation_active() and naver_as.saved() == PLANTED
+
+
+# ── 새 칸의 값 모양: 마켓에 그대로 나가는 값이라 저장할 때 본다 ──────────────────────
+
+@pytest.mark.parametrize("env,bad", [(SHIP, "abc-주소"), (SHIP, "<script>alert(1)</script>"), (SHIP, "9" * 400), (RET, "-5")])
+def test_address_book_number_takes_digits_only(client, store, env, bad):
+    ok = {**MY_KEYS, **MY_ADDR}
+    r = client.post(CONNECT, json={"values": {**ok, env: bad}})
+    assert r.status_code == 400 and r.get_json()["ok"] is False, r.get_data(as_text=True)
+    assert "숫자만" in r.get_json()["error"] and "NAVER_" not in r.get_json()["error"]
+    assert store.get("u_launch_settings", "smartstore") == {}                 # 틀린 값이 섞이면 아무것도 저장하지 않는다
+    assert client.post(CONNECT, json={"values": ok}).get_json()["ok"] is True
+
+    client.set_cookie("kgp_lang", "en")
+    en = client.post(CONNECT, json={"values": {env: bad}}, headers={"Referer": "http://localhost/seller/markets/connect"}).get_json()
+    assert en["ok"] is False and "takes digits only" in en["error"] and not re.search(r"[가-힣]", en["error"]), en
+
+
+@pytest.mark.parametrize("bad,word", [("가" * 600, "50자 이내"), ("<b>별</b><img src=x onerror=alert(1)>", "꺾쇠"),
+                                      ("고가네", "내 상호"), (" 우주 대행 ", "내 상호")])
+def test_importer_name_is_short_plain_text_and_not_the_owners(client, store, bad, word):
+    url = "/seller/markets/connect/coupang"
+    r = client.post(url, json={"values": {"COUPANG_IMPORTER_NAME": bad}})
+    assert r.status_code == 400 and word in r.get_json()["error"], r.get_data(as_text=True)
+    assert "COUPANG_IMPORTER_NAME" not in store.get("u_launch_settings", "coupang")
+    assert client.post(url, json={"values": {"COUPANG_IMPORTER_NAME": "별빛상사 (주)"}}).get_json()["ok"] is True
+    assert store.get("u_launch_settings", "coupang")["COUPANG_IMPORTER_NAME"] == "별빛상사 (주)"
+    # 오너·공유는 새 검사에 걸리지 않는다(자기 상호를 그대로 쓴다)
+    assert store.save("", "coupang", {"COUPANG_IMPORTER_NAME": "고가네"})["COUPANG_IMPORTER_NAME"] == "고가네"
+
+
+def test_new_hold_sentences_have_english(store):
+    """새 보류 두 문장은 수집 화면(영어)에서 영어로 나간다 — 사전에 통째로 있다."""
+    from src.seller_console import i18n, user_messages as um
+    for ko in (um.smartstore_address_missing(), um.coupang_importer_missing()):
+        en = i18n.lookup(ko, ["manual_collect"])
+        assert en and not re.search(r"[가-힣]", en), ko
+
+
+# ── 오너 자체몰 주소는 다른 셀러의 화면·요청에 없다 ───────────────────────────
+
+def test_owner_shop_address_is_not_shown_or_sent_for_other_sellers(client, store, monkeypatch):
+    from src.seller_console import market_guide
+    from src.seller_console.market_adapters import woocommerce_adapter as wa
+    owner_shop = "kohganemultishop.org"
+    for path in ("/seller/markets/connect", "/seller/markets/connect/woocommerce", "/seller/markets/guide"):
+        page = client.get(path)
+        assert page.status_code == 200 and owner_shop not in page.get_data(as_text=True), path
+    with store.isolated_market_env({}):
+        assert owner_shop not in wa._request_headers()["User-Agent"] and wa._request_headers()["User-Agent"]
+    # 오너·공유·인증 꺼진 화면은 예전 그대로
+    assert owner_shop in wa._request_headers()["User-Agent"]
+    assert market_guide.guide_map()["woocommerce"]["official_url"].endswith(owner_shop + "/wp-admin")
+    assert market_guide.get_guide() is market_guide.MARKET_GUIDE

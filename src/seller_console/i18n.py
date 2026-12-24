@@ -85,6 +85,23 @@ STRINGS: dict[str, dict[str, str]] = {
     },
     "pub.pricing.orders_label": {"ko": "주문 가져오기 · 송장 전송", "en": "Order sync · tracking upload"},
     "pub.pricing.orders_value": {"ko": "준비 중 (모든 플랜)", "en": "Coming (all plans)"},
+    "pub.pricing.lead_paid": {
+        "ko": "무료 플랜으로 시작할 수 있어요. 플랜별 요금과 사용 한도를 확인해 주세요.",
+        "en": "You can start on the Free plan. Check each plan's price and usage limits.",
+    },
+    "pub.pricing.col": {"ko": "구분", "en": "Plan"},
+    "pub.pricing.price": {"ko": "월 요금", "en": "Monthly price"},
+    "pub.pricing.free": {"ko": "무료", "en": "Free"},
+    "pub.pricing.collect": {"ko": "월 수집", "en": "Products collected per month"},
+    "pub.pricing.translate": {"ko": "번역", "en": "Translations"},
+    "pub.pricing.precheck": {"ko": "사전검증", "en": "Pre-checks"},
+    "pub.pricing.unlimited": {"ko": "무제한", "en": "Unlimited"},
+    "pub.pricing.markets": {"ko": "등록 가능한 마켓", "en": "Markets you can list on"},
+    "pub.pricing.note": {
+        "ko": "수집과 사전검증은 매월, 번역은 누적 사용량을 기준으로 해요.",
+        "en": "Collection and pre-check limits count per month. The translation limit counts total use.",
+    },
+    "pub.pricing.start": {"ko": "무료로 시작", "en": "Start free"},
     "foot.privacy": {"ko": "개인정보처리방침", "en": "Privacy Policy"},
     "foot.terms": {"ko": "이용약관", "en": "Terms"},
     # 수집 페이지

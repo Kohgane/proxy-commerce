@@ -303,6 +303,35 @@ def unknown_fields(market: str, values: Dict[str, str]) -> List[str]:
                   if k not in allowed and str(v or "").strip())
 
 
+#: 마켓에 **그대로 나가는** 셀러 사업 값의 모양 — 저장할 때 본다(틀린 값이 등록 몸통까지 가서 마켓 거절로 돌아오지 않게).
+_DIGIT_ONLY_ENVS = ("NAVER_SHIP_ADDRESS_ID", "NAVER_RETURN_ADDRESS_ID")
+_DIGITS = re.compile(r"[0-9]{1,15}")
+IMPORTER_NAME_MAX = 50
+_NOT_PLAIN = re.compile(r"[<>\x00-\x1f\x7f]")
+
+
+def _check_business_values(seller_id: str, market: str, cleaned: Dict[str, str]) -> None:
+    """주소록 번호는 숫자만, 수입자 상호는 짧은 보통 글자만 — 어긋나면 `ValueError`(화면이 그 문장을 그대로 보인다)."""
+    from .i18n import tr
+    labels = {f["env"]: f["label"] for f in MARKET_CRED_FIELDS.get(market, [])}
+    for env in _DIGIT_ONLY_ENVS:
+        if env in cleaned and not _DIGITS.fullmatch(cleaned[env]):
+            raise ValueError(tr("「{label}」에는 숫자만 넣어 주세요", label=tr(labels.get(env, env))))
+    name = cleaned.get("COUPANG_IMPORTER_NAME")
+    if name is None:
+        return
+    label = tr(labels.get("COUPANG_IMPORTER_NAME", ""))
+    if len(name) > IMPORTER_NAME_MAX:
+        raise ValueError(tr("「{label}」은 {max}자 이내로 넣어 주세요", label=label, max=IMPORTER_NAME_MAX))
+    if _NOT_PLAIN.search(name):
+        raise ValueError(tr("「{label}」에는 꺾쇠 기호를 넣을 수 없어요", label=label))
+    if not seller_is_shared(seller_id):
+        from src.uploaders.coupang_uploader import CoupangUploader
+        taken = {re.sub(r"\s+", "", str(v)) for v in CoupangUploader._IMPORTER_NAMES.values()} | {"고가네"}
+        if re.sub(r"\s+", "", name) in taken:
+            raise ValueError(tr("「{label}」에는 사업자등록증에 적힌 내 상호를 넣어 주세요", label=label))
+
+
 def save(seller_id: str, market: str, values: Dict[str, str]) -> Dict[str, str]:
     """알려진 필드만 추려 저장한다. 빈 값은 제외. 저장된 값 반환.
 
@@ -324,10 +353,11 @@ def save(seller_id: str, market: str, values: Dict[str, str]) -> Dict[str, str]:
         for env, val in (values or {}).items()
         if env in allowed and str(val).strip()
     }
+    from .i18n import tr                                    # 부른 화면이 영어로 등록돼 있을 때만 영어(그 밖엔 이 문장 그대로)
+    _check_business_values(seller_id, market, cleaned)
     # 보낸 값이 **전부** 이 마켓에 없는 이름이면, 아무것도 안 하고 「저장됨」이라 하지 않는다.
     if (values or {}) and not cleaned:
         bad = unknown_fields(market, values)
-        from .i18n import tr                                # 부른 화면이 영어로 등록돼 있을 때만 영어(그 밖엔 이 문장 그대로)
         raise ValueError(tr("저장할 값이 없습니다 — 이 마켓에 없는 칸: {names}", names=", ".join(bad)) if bad else
                          tr("저장할 값이 없습니다 — 보낸 값이 모두 비어 있습니다"))
     data = _load_all(seller_id)
@@ -550,6 +580,26 @@ SERVER_ONLY_SECRET_ENVS = frozenset({"NAVER_API_RELAY_KEY"})
 
 _ENV_OVERLAY: "contextvars.ContextVar[Optional[Dict[str, Optional[str]]]]" = contextvars.ContextVar(
     "kgp_market_env_overlay", default=None)
+
+
+#: 지금 컨텍스트가 **누구의 일**인가(`seller_market_env`·`job_market_env`가 적는다) — 셀러별 설정(A/S 전화·고시 기본값)을
+#:   읽는 쪽이 세션이 아니라 잡 주인으로 범위를 고르게 한다. 요청 밖 잡에는 세션이 없다.
+_ENV_SELLER: "contextvars.ContextVar[Optional[str]]" = contextvars.ContextVar("kgp_market_env_seller", default=None)
+
+
+@contextmanager
+def _working_for(seller_id: str):
+    token = _ENV_SELLER.set(str(seller_id or ""))
+    try:
+        yield
+    finally:
+        _ENV_SELLER.reset(token)
+
+
+def env_seller() -> str:
+    """이 컨텍스트가 **공유가 아닌** 셀러의 일이면 그 셀러 id, 아니면 ""(오너·가족·서버 자신·컨텍스트 없음 — 예전 그대로)."""
+    sid = str(_ENV_SELLER.get() or "")
+    return sid if sid and not seller_is_shared(sid) else ""
 
 
 def _is_market_env(name: str) -> bool:
@@ -946,6 +996,13 @@ def seller_market_env(seller_id: str, markets, extra: Optional[Dict[str, str]] =
     자기 저장값뿐이다 — 없으면 업로더·사전검증이 「키 없음」이라고 정직하게 말한다.
     `extra`로 입력 중(미저장) 값을 추가 주입할 수 있다. 종료 시 원래 값으로 복원.
     """
+    with _working_for(seller_id):
+        with _seller_market_env(seller_id, markets, extra):
+            yield
+
+
+@contextmanager
+def _seller_market_env(seller_id: str, markets, extra: Optional[Dict[str, str]] = None):
     if isinstance(markets, str):
         markets = [markets]
     updates: Dict[str, str] = {}
@@ -979,7 +1036,7 @@ def job_market_env(seller_id: str):
     if seller_is_shared(seller_id) and _ENV_OVERLAY.get() is None:
         yield
         return
-    with isolated_market_env(_commerce_aliases(all_credential_env(str(seller_id or "")))):
+    with _working_for(seller_id), isolated_market_env(_commerce_aliases(all_credential_env(str(seller_id or "")))):
         yield
 
 

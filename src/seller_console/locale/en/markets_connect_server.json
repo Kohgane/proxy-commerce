@@ -83,5 +83,9 @@
  "IMAGE_CDN_UPLOAD_ENABLED=0 — 업로드가 꺼져 있습니다": "IMAGE_CDN_UPLOAD_ENABLED=0 — uploads are turned off",
  "Cloudinary 자격 미설정: {names}": "Cloudinary credentials are not set: {names}",
  "ADAPTER_DRY_RUN=1 — 실제 업로드를 막았습니다": "ADAPTER_DRY_RUN=1 — real uploads are blocked",
- "cloudinary 라이브러리 없음: {cls}": "The cloudinary library is missing: {cls}"
+ "cloudinary 라이브러리 없음: {cls}": "The cloudinary library is missing: {cls}",
+ "「{label}」에는 숫자만 넣어 주세요": "“{label}” takes digits only",
+ "「{label}」은 {max}자 이내로 넣어 주세요": "Keep “{label}” within {max} characters",
+ "「{label}」에는 꺾쇠 기호를 넣을 수 없어요": "“{label}” cannot contain angle brackets",
+ "「{label}」에는 사업자등록증에 적힌 내 상호를 넣어 주세요": "Enter your own business name, as on your business registration, in “{label}”"
 }

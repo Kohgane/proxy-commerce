@@ -132,6 +132,27 @@ def test_pricing_says_free_beta_and_listing_only(client, monkeypatch):
     monkeypatch.setenv("TOSS_SECRET_KEY", "test_sk")
     h = _h(client, "/pricing")[1]
     assert "지금은 무료 베타예요" not in h and "무료 플랜으로 시작할 수 있어요" in h
+    en = _h(client, "/pricing?lang=en")[1]                                # 결제가 열린 영어 화면의 첫 줄도 영어
+    assert "You can start on the Free plan." in en and "무료 플랜으로" not in en
+
+
+def test_pricing_in_english_is_english_all_the_way(client, monkeypatch):
+    """영어 /pricing 본문(제목 · 표 · 값 · 안내 · 버튼)에 한글이 남지 않는다 — 한국어 화면의 글자는 그대로."""
+    import re
+    for k in ("TOSS_CLIENT_KEY", "TOSS_SECRET_KEY"):
+        monkeypatch.delenv(k, raising=False)
+    en = _h(client, "/pricing?lang=en")[1]
+    body = re.sub(r"<[^>]+>", " ", en[en.index('class="kick"'):en.index("<footer")])
+    assert not re.search(r"[가-힣]", body), re.findall(r"[가-힣]+", body)
+    for word in ("Monthly price", "₩19,000", "₩49,000", "Unlimited", "Markets you can list on",
+                 "Coupang · Naver SmartStore · Shopify · WooCommerce", "Start free"):
+        assert word in body, word
+    assert 'data-role="free-items">30<' in en
+    ko = _h(client, "/pricing")[1]
+    for word in ("<h1>플랜</h1>", "<th>구분</th>", "<th>월 요금</th>", "<th>월 수집</th>", "<th>등록 가능한 마켓</th>",
+                 "쿠팡 · 네이버 스마트스토어 · Shopify · WooCommerce", "수집과 사전검증은 매월, 번역은 누적 사용량을 기준으로 해요.",
+                 '>무료로 시작</a><a class="pub-btn ghost" href="/contact">문의</a>'):
+        assert word in ko, word
 
 
 def test_orders_screen_tells_other_sellers_listing_only(monkeypatch):

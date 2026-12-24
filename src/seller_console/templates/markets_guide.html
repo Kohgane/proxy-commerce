@@ -82,9 +82,9 @@
       {% if g.status == 'planned' %}
       <span class="pc-badge pc-badge-off">연동 준비 중</span>
       {% endif %}
-      <a href="{{ g.official_url }}" target="_blank" rel="noopener noreferrer" class="btn btn-ghost btn-sm ms-auto">
+      {% if g.official_url %}<a href="{{ g.official_url }}" target="_blank" rel="noopener noreferrer" class="btn btn-ghost btn-sm ms-auto">
         <i class="bi bi-box-arrow-up-right"></i> {{ g.official_label }}
-      </a>
+      </a>{% endif %}
     </div>
     <div class="op-card-body">
       {% if g.status == 'planned' %}

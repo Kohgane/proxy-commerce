@@ -11300,7 +11300,7 @@ def markets_connect():
     return render_template(
         "markets_connect.html", page="markets",
         market_statuses=statuses, market_chips=chips, single_market=None, guide_entry=None,
-        guide_map=guide_map(), coupang_accounts=_coupang_account_cards(seller), naver_as_rows=_naver_as_rows(),
+        guide_map=guide_map(not _owner_store_denied()), coupang_accounts=_coupang_account_cards(seller), naver_as_rows=_naver_as_rows(),
         **_connect_ip_ctx(),
     )
 
@@ -11319,7 +11319,7 @@ def _naver_as_rows() -> list:
             if not allow_env:
                 return ""
             return NaverSmartStoreUploader(account=acct or None)._acct_env("NAVER_AS_PHONE")
-        return _nas.rows(shared, _env)
+        return _nas.rows(shared, _env, seller_id=_seller_id())
     except Exception as exc:                                       # noqa: BLE001 — 칸이 없으면 화면만 덜 그린다
         logger.warning("[마켓 연동] A/S 전화 줄 실패: %s", exc)
         return []
@@ -11497,12 +11497,12 @@ def markets_connect_one(market):
 
     seller = _seller_id()
     chips = [{"market": s["market"], "label": s["label"], "connected": s["connected"]} for s in mc.all_status(seller)]
-    guide_entry = next((g for g in get_guide() if g.get("key") == market), None)
+    guide_entry = next((g for g in get_guide(not _owner_store_denied()) if g.get("key") == market), None)
     return render_template(
         "markets_connect.html", page="markets",
         market_statuses=[mc.status(seller, market)], market_chips=chips,
         single_market=market, guide_entry=guide_entry,
-        guide_map=guide_map(), coupang_accounts=(_coupang_account_cards(seller) if market == "coupang" else []),
+        guide_map=guide_map(not _owner_store_denied()), coupang_accounts=(_coupang_account_cards(seller) if market == "coupang" else []),
         naver_as_rows=(_naver_as_rows() if market == "smartstore" else []),
         **_connect_ip_ctx(),
     )
@@ -11517,7 +11517,7 @@ def markets_guide():
 
     # 허용 IP 안내는 연결 화면과 **같은 소스**로만 만든다(_connect_ip_ctx).
     # 여기서 따로 만들면 화면마다 다른 IP를 안내하게 된다 — S2-b가 잡은 결함 유형 그대로다.
-    return render_template("markets_guide.html", page="markets", guide=get_guide(),
+    return render_template("markets_guide.html", page="markets", guide=get_guide(not _owner_store_denied()),
                            **_connect_ip_ctx())
 
 

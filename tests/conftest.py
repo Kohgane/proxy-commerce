@@ -19,6 +19,24 @@ import pytest
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..'))
 
+# 테스트는 마켓 API 서버를 부르지 않는다 — 목을 빠뜨린 테스트가 가짜 키로 진짜 쿠팡·네이버·11번가에 닿던 길을 이름 풀이에서 막는다
+#   (네트워크가 없는 곳에서 돌 때와 같은 실패다). 다른 주소·루프백은 건드리지 않는다. 마켓 응답을 재는 테스트는 HTTP 층을 목으로 바꾼다.
+import socket as _socket
+
+_MARKET_API_HOSTS = ("coupang.com", "commerce.naver.com", "11st.co.kr")
+_real_getaddrinfo = _socket.getaddrinfo
+
+
+def _no_market_lookup(host, *args, **kwargs):
+    name = host.decode("ascii", "replace") if isinstance(host, bytes) else str(host or "")
+    name = name.lower().rstrip(".")
+    if any(name == h or name.endswith("." + h) for h in _MARKET_API_HOSTS):
+        raise _socket.gaierror(f"tests must not call a marketplace: {name}")
+    return _real_getaddrinfo(host, *args, **kwargs)
+
+
+_socket.getaddrinfo = _no_market_lookup
+
 # 셀러 콘솔 인증 강제는 운영 기본 ON(SELLER_CONSOLE_AUTH 미설정 시 "1"). 단 테스트는
 # 세션 없이 페이지를 직접 호출하므로 OFF로 고정한다(모듈 로드 전에 설정해야 반영됨).
 os.environ.setdefault("SELLER_CONSOLE_AUTH", "0")
