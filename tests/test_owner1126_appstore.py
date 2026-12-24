@@ -129,7 +129,7 @@ def test_app_billing_opens_plan_and_limits_without_payment(client):
         r = client.get(path, headers=APP_UA)
         assert r.status_code == 302 and r.headers["Location"].endswith("/seller/usage"), path
     m = _main(client.get("/seller/usage", headers=APP_UA).get_data(as_text=True))
-    assert 'data-role="usage-limits"' in m and "무료 베타" in m and "결제를 받지 않" in m
+    assert 'data-role="usage-limits"' in m and "지금은 무료" in m and "결제를 받지 않" in m
     for kind in ("collect", "translate", "precheck"):
         assert f'data-role="usage-{kind}"' in m
     assert not any(p in m for p in PRICES) and "/seller/billing" not in m
@@ -156,10 +156,10 @@ def test_usage_page_says_so_when_usage_cannot_be_read(client, monkeypatch):
     assert m.count("쓴 양을 지금 확인하지 못했어요") == 3
 
 
-@pytest.mark.parametrize("lang,beta", [("ko", "무료 베타"), ("en", "free beta")])
-def test_app_pricing_shows_free_limits_only(client, lang, beta):
+@pytest.mark.parametrize("lang,free", [("ko", "지금은 무료"), ("en", "free for now")])
+def test_app_pricing_shows_free_limits_only(client, lang, free):
     h = _main(client.get(f"/pricing?lang={lang}", headers=APP_UA).get_data(as_text=True))
-    assert 'data-role="plan-table"' in h and beta in h and 'data-role="free-items"' in h
+    assert 'data-role="plan-table"' in h and free in h and 'data-role="free-items"' in h
     assert "Plus" not in h and "Pro<" not in h and not any(p in h for p in PRICES)
     w = _main(client.get(f"/pricing?lang={lang}").get_data(as_text=True))
     assert "19,000" in w and "Plus" in w

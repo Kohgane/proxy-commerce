@@ -11,7 +11,7 @@
     <hr class="pc-hairline mt-0 mb-0" aria-hidden="true">
   </div>
   <section class="ac-state" aria-label="{{ tx('결제 안내') }}">
-    <p class="ac-state-d" data-role="usage-beta">{% if pay_ready %}{{ tx('이 화면에서는 결제를 받지 않아요. 아래 한도 안에서 쓸 수 있어요.') }}{% else %}{{ tx('지금은 무료 베타예요. 결제를 받지 않고, 아래 한도 안에서 쓸 수 있어요.') }}{% endif %}</p>
+    <p class="ac-state-d" data-role="usage-free">{% if pay_ready %}{{ tx('이 화면에서는 결제를 받지 않아요. 아래 한도 안에서 쓸 수 있어요.') }}{% else %}{{ tx('지금은 무료로 쓸 수 있어요. 결제를 받지 않고, 아래 한도가 적용돼요.') }}{% endif %}</p>
   </section>
   <section class="ac-sec" aria-labelledby="ulTitle">
     <h2 class="ac-h2" id="ulTitle">{{ tx('지금 한도') }}</h2>

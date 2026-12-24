@@ -124,14 +124,14 @@ def test_pricing_says_free_beta_and_listing_only(client, monkeypatch):
     for k in ("TOSS_CLIENT_KEY", "TOSS_SECRET_KEY"):
         monkeypatch.delenv(k, raising=False)
     h = _h(client, "/pricing")[1]
-    assert "지금은 무료 베타예요" in h and "결제는 아직 열지 않았고" in h
+    assert "지금은 무료로 쓸 수 있어요" in h and "결제는 아직 열지 않았고" in h
     assert 'data-role="orders-scope"' in h and "주문 가져오기 · 송장 전송" in h and "준비 중 (모든 플랜)" in h
     en = _h(client, "/pricing?lang=en")[1]
-    assert "This is a free beta." in en and "Order sync · tracking upload" in en and "Coming (all plans)" in en
+    assert "The service is free for now." in en and "Order sync · tracking upload" in en and "Coming (all plans)" in en
     monkeypatch.setenv("TOSS_CLIENT_KEY", "test_ck")                      # 결제가 열리면 「아직 열지 않았다」고 하지 않는다
     monkeypatch.setenv("TOSS_SECRET_KEY", "test_sk")
     h = _h(client, "/pricing")[1]
-    assert "지금은 무료 베타예요" not in h and "무료 플랜으로 시작할 수 있어요" in h
+    assert "지금은 무료로 쓸 수 있어요" not in h and "무료 플랜으로 시작할 수 있어요" in h
     en = _h(client, "/pricing?lang=en")[1]                                # 결제가 열린 영어 화면의 첫 줄도 영어
     assert "You can start on the Free plan." in en and "무료 플랜으로" not in en
 
