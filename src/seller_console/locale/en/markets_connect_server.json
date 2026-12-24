@@ -169,7 +169,7 @@
  "표시광고 위험 문구가 있어 준비하지 않았어요. 아래 문구를 고친 뒤 다시 준비해 주세요.": "Not prepared: the product text contains a risky advertising claim. Fix the text below and prepare again.",
  "해당 옵션": "Option",
  "확인 필요 — 옵션마다 판매가가 달라요. 이 값은 가장 싼 옵션의 판매가예요. 이 값 하나를 모든 옵션에 넣으면 비싼 옵션은 손해로 팔려요. 아래 옵션별 판매가대로 넣어 주세요.": "Check needed. Options have different prices. This value is the price of the cheapest option. If you enter this one value for every option, the dearer options sell at a loss. Enter the prices per option shown below.",
- "자동 등록은 카카오가 이 서비스를 연동대행사로 승인해야 할 수 있는데, 아직 승인 전이에요. 그동안은 등록 시트를 보고 톡스토어 판매자센터에서 직접 등록해요.": "Automatic listing needs Kakao to approve this service as an integration agency, and that approval has not been given yet. Until then, use the listing sheet and list the product yourself in the TalkStore seller center.",
+ "자동 등록은 카카오가 이 서비스를 연동대행사로 승인해야 할 수 있는데, 아직 승인 전이에요. 그동안은 등록 시트를 보고 톡스토어 판매자센터에서 직접 등록해요.": "Automatic listing may need Kakao to approve this service as an integration agency, and that approval has not been given yet. Until then, use the listing sheet and list the product yourself in the TalkStore seller center.",
  "톡스토어는 국내에 사업자등록을 한 판매자만 입점할 수 있어요.": "TalkStore accepts only sellers with a business registered in Korea.",
  "해외배송 상품을 팔려면 판매자마다 카카오의 권한을 따로 받아야 해요. 받는 방법은 확인 필요예요.": "To sell products shipped from overseas, each seller needs a separate permission from Kakao. How to get it still needs review.",
  "수수료는 기본수수료 + 노출수수료이고, 톡딜 수수료는 따로예요. 요율은 확인 필요예요.": "The fee is a base fee plus an exposure fee, and the TalkDeal fee is separate. The rates still need review.",
