@@ -64,11 +64,11 @@ def save(values: Dict[str, str], seller_id: str = "", shared: Optional[bool] = N
     return cur
 
 
-def rows(shared: bool, env_lookup) -> List[Dict[str, str]]:
+def rows(shared: bool, env_lookup, seller_id: str = "") -> List[Dict[str, str]]:
     """연동 화면 줄 — `[{account, label, value, source}]`. source: 설정 / 서버 기본값 / 없음(env 이름은 쓰지 않는다).
     `env_lookup(account)` = 그 스토어의 서버 환경변수 값(업로더 `_acct_env`)."""
     stores = list(STORES) if shared else [(DEFAULT, "내 스토어")]
-    cur = get_all(shared=shared)
+    cur = get_all(seller_id, shared)                               # 저장(`save`)과 같은 범위 — 셀러는 자기 것
     out = []
     for acct, label in stores:
         mine = cur.get(acct, "")

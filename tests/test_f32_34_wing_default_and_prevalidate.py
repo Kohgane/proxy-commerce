@@ -147,7 +147,8 @@ def test_saved_credentials_make_the_coupang_precheck_pass(clean_env, tmp_path):
     clean_env.setattr(mc, "_DATA_DIR", str(tmp_path), raising=False)
 
     with patch.object(mc, "_pg_links", return_value=None):   # 파일 저장소로 고정
-        mc.save("seller-1", "coupang", dict(FULL_COUPANG))
+        # 오너·공유가 아닌 셀러는 고시정보 「수입자」에 나갈 자기 상호도 넣어야 한다(없으면 보류 — test_launch_coupang_importer).
+        mc.save("seller-1", "coupang", {**FULL_COUPANG, "COUPANG_IMPORTER_NAME": "셀러원상회"})
         # 저장 전에는 막힌다 — 게이트가 살아 있다는 뜻이다.
         blocked = UploadDispatcher().prevalidate({"title": "수행방패", "price": 9900, "images": ["/seller/static/icon-512.png"]},
                                                  ["coupang"])[0]

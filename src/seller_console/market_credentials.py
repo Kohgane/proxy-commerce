@@ -41,6 +41,12 @@ MARKET_CRED_FIELDS: Dict[str, List[Dict[str, Any]]] = {
         {"env": "COUPANG_ACCESS_KEY", "label": "Access Key", "secret": True, "required": True},
         {"env": "COUPANG_SECRET_KEY", "label": "Secret Key", "secret": True, "required": True},
         {"env": "COUPANG_VENDOR_ID", "label": "Vendor ID", "secret": False, "required": True},
+        # 상품정보제공고시 「수입자」에 나가는 **그 셀러의 상호**. `seller_only` = 오너·공유(서버 자격을 쓰는 사람)에겐 칸을
+        #   안 보인다 — 그쪽은 계정별 상호(고가네·우주대행)가 예전 그대로 나간다. 그 밖의 셀러는 비면 쿠팡 등록이 보류된다.
+        {"env": "COUPANG_IMPORTER_NAME", "label": "수입자 상호 (상품정보제공고시)", "secret": False, "required": False,
+         "seller_only": True,
+         "help": "쿠팡 상품정보제공고시의 ‘수입자’ 칸에 그대로 나가는 내 상호(사업자등록증의 상호). "
+                 "비어 있으면 쿠팡 등록은 전송 전에 보류됩니다."},
         # 📦 출고지·반품지 — 상품 등록 시 쿠팡이 필수로 요구(없으면 등록 거부). 한 번만 입력하면 됨.
         {"env": "COUPANG_VENDOR_USER_ID", "label": "Wing 로그인 ID", "secret": False, "required": False,
          "section": "출고지·반품지 정보 — 상품 등록에 필수 (한 번만 입력하면 모든 등록에 자동 사용)",
@@ -75,6 +81,17 @@ MARKET_CRED_FIELDS: Dict[str, List[Dict[str, Any]]] = {
         {"env": "NAVER_CLIENT_ID", "label": "Client ID", "secret": False, "required": True},
         {"env": "NAVER_CLIENT_SECRET", "label": "Client Secret", "secret": True, "required": True},
         {"env": "NAVER_CHANNEL_ID", "label": "Channel ID (선택)", "secret": False, "required": False},
+        # 출고지·반품지 주소록 번호 — **그 셀러의 스토어 주소록**에 있는 번호라 서버 값(오너 스토어)을 물려줄 수 없다.
+        #   `seller_only` = 오너·공유에겐 칸이 없다(스토어별 서버 값이 예전 그대로). 그 밖의 셀러는 비면 스마트스토어 등록이 보류된다.
+        {"env": "NAVER_SHIP_ADDRESS_ID", "label": "출고지 주소록 번호", "secret": False, "required": False,
+         "seller_only": True,
+         "section": "출고지·반품지 주소 — 스마트스토어 상품 등록에 필수 (한 번만 입력하면 모든 등록에 자동 사용)",
+         "help": "내 스마트스토어 주소록에 등록된 출고지의 주소록 번호(숫자). "
+                 "비어 있으면 스마트스토어 등록은 전송 전에 보류됩니다."},
+        {"env": "NAVER_RETURN_ADDRESS_ID", "label": "반품·교환지 주소록 번호", "secret": False, "required": False,
+         "seller_only": True,
+         "help": "내 스마트스토어 주소록에 등록된 반품·교환지의 주소록 번호(숫자). "
+                 "비어 있으면 스마트스토어 등록은 전송 전에 보류됩니다."},
     ],
     "elevenst": [
         {"env": "ELEVENST_API_KEY", "label": "API Key", "secret": True, "required": True},
@@ -286,6 +303,35 @@ def unknown_fields(market: str, values: Dict[str, str]) -> List[str]:
                   if k not in allowed and str(v or "").strip())
 
 
+#: 마켓에 **그대로 나가는** 셀러 사업 값의 모양 — 저장할 때 본다(틀린 값이 등록 몸통까지 가서 마켓 거절로 돌아오지 않게).
+_DIGIT_ONLY_ENVS = ("NAVER_SHIP_ADDRESS_ID", "NAVER_RETURN_ADDRESS_ID")
+_DIGITS = re.compile(r"[0-9]{1,15}")
+IMPORTER_NAME_MAX = 50
+_NOT_PLAIN = re.compile(r"[<>\x00-\x1f\x7f]")
+
+
+def _check_business_values(seller_id: str, market: str, cleaned: Dict[str, str]) -> None:
+    """주소록 번호는 숫자만, 수입자 상호는 짧은 보통 글자만 — 어긋나면 `ValueError`(화면이 그 문장을 그대로 보인다)."""
+    from .i18n import tr
+    labels = {f["env"]: f["label"] for f in MARKET_CRED_FIELDS.get(market, [])}
+    for env in _DIGIT_ONLY_ENVS:
+        if env in cleaned and not _DIGITS.fullmatch(cleaned[env]):
+            raise ValueError(tr("「{label}」에는 숫자만 넣어 주세요", label=tr(labels.get(env, env))))
+    name = cleaned.get("COUPANG_IMPORTER_NAME")
+    if name is None:
+        return
+    label = tr(labels.get("COUPANG_IMPORTER_NAME", ""))
+    if len(name) > IMPORTER_NAME_MAX:
+        raise ValueError(tr("「{label}」은 {max}자 이내로 넣어 주세요", label=label, max=IMPORTER_NAME_MAX))
+    if _NOT_PLAIN.search(name):
+        raise ValueError(tr("「{label}」에는 꺾쇠 기호를 넣을 수 없어요", label=label))
+    if not seller_is_shared(seller_id):
+        from src.uploaders.coupang_uploader import CoupangUploader
+        taken = {re.sub(r"\s+", "", str(v)) for v in CoupangUploader._IMPORTER_NAMES.values()} | {"고가네"}
+        if re.sub(r"\s+", "", name) in taken:
+            raise ValueError(tr("「{label}」에는 사업자등록증에 적힌 내 상호를 넣어 주세요", label=label))
+
+
 def save(seller_id: str, market: str, values: Dict[str, str]) -> Dict[str, str]:
     """알려진 필드만 추려 저장한다. 빈 값은 제외. 저장된 값 반환.
 
@@ -307,10 +353,11 @@ def save(seller_id: str, market: str, values: Dict[str, str]) -> Dict[str, str]:
         for env, val in (values or {}).items()
         if env in allowed and str(val).strip()
     }
+    from .i18n import tr                                    # 부른 화면이 영어로 등록돼 있을 때만 영어(그 밖엔 이 문장 그대로)
+    _check_business_values(seller_id, market, cleaned)
     # 보낸 값이 **전부** 이 마켓에 없는 이름이면, 아무것도 안 하고 「저장됨」이라 하지 않는다.
     if (values or {}) and not cleaned:
         bad = unknown_fields(market, values)
-        from .i18n import tr                                # 부른 화면이 영어로 등록돼 있을 때만 영어(그 밖엔 이 문장 그대로)
         raise ValueError(tr("저장할 값이 없습니다 — 이 마켓에 없는 칸: {names}", names=", ".join(bad)) if bad else
                          tr("저장할 값이 없습니다 — 보낸 값이 모두 비어 있습니다"))
     data = _load_all(seller_id)
@@ -391,7 +438,8 @@ def read_state(seller_id: str = "") -> Dict[str, Any]:
 #   API 키는 여기 담지 않는다(서버 환경변수 · W0 규칙). 출고지·반품지·Wing ID·인보이스만.
 COUPANG_ACCOUNT_PREFIX = {"gogane": "COUPANG_GOGANE", "woojoo": "COUPANG_WOOJOO"}
 _COUPANG_KEY_ENVS = ("COUPANG_ACCESS_KEY", "COUPANG_SECRET_KEY", "COUPANG_VENDOR_ID")
-COUPANG_SHIPPING_ENVS = tuple(f["env"] for f in MARKET_CRED_FIELDS["coupang"] if f["env"] not in _COUPANG_KEY_ENVS)
+COUPANG_SHIPPING_ENVS = tuple(f["env"] for f in MARKET_CRED_FIELDS["coupang"]
+                              if f["env"] not in _COUPANG_KEY_ENVS and not f.get("seller_only"))
 
 
 def account_profile_key(account: str) -> str:
@@ -476,12 +524,88 @@ MARKET_ENV_PREFIXES = ("COUPANG_", "NAVER_", "SMARTSTORE_", "ELEVENST_", "SHOPIF
 # 마켓 등록 자격이 아닌 같은 접두 이름(네이버 검색·검색광고 키 = 소싱 화면용, 등록과 무관).
 _MARKET_ENV_KEEP = ("NAVER_SEARCH_", "NAVER_SEARCHAD_")
 
+
+# ── 격리 중에도 **보이는** 서버 설정(허용 목록) ─────────────────────────────────────────────────
+#   격리는 마켓 접두 이름을 통째로 가린다. 그런데 그 접두엔 자격이 아닌 **서버 배선**도 있다 — 고정 IP 릴레이 주소,
+#   API 주소·버전, 대기 시간, 기능 스위치. 이게 가려지면 남의 셀러 요청은 오너가 검증한 길(릴레이 경유·검증된 스위치)이
+#   아니라 코드 기본값으로 나간다. 그래서 **이름을 하나씩** 적어 연다. 여기 없는 마켓 접두 이름은 전부 가려진 그대로다.
+#   올리는 기준(셋 다): ① 마켓 자격·오너 신원(키·상점·업체코드·계정 접두)이 아니다 ② 셀러마다 달라야 하는 사업 값
+#   (주소·전화·상호·택배사·가격·통화)이 아니다 ③ 「마켓 연동」 칸이 아니다(셀러가 자기 값을 넣는 이름은 겹에서만 읽는다).
+#   일부러 **안 올린** 것: 택배사·배송 방식(`COUPANG_DELIVERY_*`·`NAVER_DELIVERY_COMPANY` — 코드 기본값이 검증값),
+#   표시 할인율·마진·수수료(`COUPANG_LIST_MARKUP`·`*_MARGIN_ADJUST`·`SHOPIFY_FEE_RATE`·`SHOPEE_FEE_PCT`),
+#   오너 상점 속성(`SHOPIFY_*_CURRENCY`·`SHOPIFY_SHOP_LOCALE`·`SHOPIFY_LOCATION_ID`·`NAVER_STORE_SLUG`),
+#   오너 파이프 자료(`COUPANG_BLACKLIST85*`), 주문 폴링 스위치(`NAVER_ORDER_POLL` — 주문 동기화는 오너 전용).
+#   `SMARTSTORE_LIVE_PROBE` 도 넣지 않는다 — 꺼져 있을 때 나가는 문구에 변수 이름이 들어 있어 셀러 화면에 그대로 뜬다.
+SERVER_SETTING_ENVS: Dict[str, str] = {
+    # 고정 IP 릴레이 — 네이버는 앱에 등록된 IP에서 온 요청만 받는다. 공통 릴레이(`MARKET_API_RELAY_*`)는 마켓 접두가 아니라 원래 보인다.
+    "NAVER_API_RELAY_URL": "네이버 전용 고정 IP 릴레이 주소 — 가려지면 남의 셀러의 네이버 호출만 「릴레이 설정 없음」으로 멈춘다(배포) · 직결로 샌다(그 밖)",
+    "NAVER_API_RELAY_KEY": "그 릴레이의 공유 키(서버가 릴레이 봉투 헤더에만 싣는다 · 화면·응답에 싣지 않는다)",
+    # API 주소·버전
+    "NAVER_COMMERCE_API_BASE": "네이버 커머스 API 주소",
+    "COUPANG_IMAGE_CDN_BASE": "쿠팡 이미지 CDN 주소",
+    "SHOPIFY_API_VERSION": "Shopify Admin API 버전(오너가 검증한 버전으로 부른다)",
+    "SHOPIFY_ADMIN_API_VERSION": "Shopify Admin API 버전의 옛 이름",
+    "WOO_API_VERSION": "WooCommerce REST API 버전",
+    "WOO_USER_AGENT": "WooCommerce 호출 User-Agent(호스팅 방화벽 406 회피)",
+    # 대기 시간·재시도·캐시·상한
+    "SHOPIFY_TIMEOUT_SEC": "Shopify 호출 대기 시간",
+    "SHOPIFY_RETRY_MAX": "Shopify 재시도 횟수",
+    "COUPANG_META_CACHE_SEC": "쿠팡 카테고리 메타 캐시 수명(모듈 상수 — 누가 먼저 불러도 같은 값이어야 한다)",
+    "NAVER_CDN_CACHE_DAYS": "네이버 CDN 올린 이미지 캐시 수명",
+    "COUPANG_IMAGE_CHECK_CONCURRENCY": "쿠팡 이미지 글자 검사 동시 실행 수(서버 메모리 보호)",
+    "COUPANG_REFRESH_DAILY_ITEMS": "쿠팡 상세 갱신 하루 상한",
+    "NAVER_OPTION_COMBO_LIMIT": "네이버 조합형 옵션 상한(마켓 규칙)",
+    # 기능 스위치·검증된 문구(오너가 실측으로 맞춘 등록 모양)
+    "COUPANG_ORIGIN_FALLBACK": "쿠팡 원산지 미확인 때 쓰는 문구(쿠팡이 받는 문구로 맞춰 둔 값)",
+    "COUPANG_CERT_NONE_TEXT": "쿠팡 KC 비대상 표준 문구",
+    "COUPANG_OVERSEAS_PURCHASED": "쿠팡 해외구매대행 표기 기본 스위치",
+    "COUPANG_BRAND_GENERIC": "쿠팡 브랜드 없는 상품 규칙 스위치",
+    "COUPANG_BRAND_TABLE": "쿠팡 브랜드 표 파일 경로",
+    "COUPANG_IMAGE_SCREEN": "쿠팡 이미지 규격 사전 검사 스위치",
+    "COUPANG_IMAGE_CHECK": "쿠팡 이미지 글자 검사 스위치",
+    "COUPANG_TEXT_MINOR_AREA": "쿠팡 이미지 글자 검사 기준(면적)",
+    "COUPANG_TEXT_MINOR_CONF": "쿠팡 이미지 글자 검사 기준(신뢰도)",
+    "COUPANG_DETAIL_IMAGES": "쿠팡 상세 이미지 블록 스위치",
+    "COUPANG_DETAIL_IMAGE_CONTENTS_TYPE": "쿠팡 상세 이미지 블록 형식",
+    "NAVER_IMAGE_UPLOAD": "네이버 CDN 이미지 올리기 스위치",
+    "NAVER_CATEGORY_AUTO_MIN": "네이버 카테고리 자동 선택 기준",
+    "NAVER_CATEGORY_SOLE_MIN": "네이버 카테고리 자동 선택 기준(단독 후보)",
+    "NAVER_CATEGORY_AUTO_MARGIN": "네이버 카테고리 자동 선택 기준(격차)",
+    "NAVER_TEMPLATE_EXAMPLE_TOKENS": "네이버 템플릿 예시값 유출 검사에 더할 낱말",
+    "ELEVENST_SELL_METHOD": "11번가 판매 방식 코드",
+    "WC_REGISTER_STATUS": "WooCommerce 등록 상태(초안/공개) 스위치",
+}
+#: 허용 목록 가운데 **값이 비밀인** 이름 — 서버 코드만 읽는다. 화면·API 응답·로그·오류 문장 어디에도 값을 싣지 않는다(테스트가 지킨다).
+SERVER_ONLY_SECRET_ENVS = frozenset({"NAVER_API_RELAY_KEY"})
+
 _ENV_OVERLAY: "contextvars.ContextVar[Optional[Dict[str, Optional[str]]]]" = contextvars.ContextVar(
     "kgp_market_env_overlay", default=None)
 
 
+#: 지금 컨텍스트가 **누구의 일**인가(`seller_market_env`·`job_market_env`가 적는다) — 셀러별 설정(A/S 전화·고시 기본값)을
+#:   읽는 쪽이 세션이 아니라 잡 주인으로 범위를 고르게 한다. 요청 밖 잡에는 세션이 없다.
+_ENV_SELLER: "contextvars.ContextVar[Optional[str]]" = contextvars.ContextVar("kgp_market_env_seller", default=None)
+
+
+@contextmanager
+def _working_for(seller_id: str):
+    token = _ENV_SELLER.set(str(seller_id or ""))
+    try:
+        yield
+    finally:
+        _ENV_SELLER.reset(token)
+
+
+def env_seller() -> str:
+    """이 컨텍스트가 **공유가 아닌** 셀러의 일이면 그 셀러 id, 아니면 ""(오너·가족·서버 자신·컨텍스트 없음 — 예전 그대로)."""
+    sid = str(_ENV_SELLER.get() or "")
+    return sid if sid and not seller_is_shared(sid) else ""
+
+
 def _is_market_env(name: str) -> bool:
-    return isinstance(name, str) and name.startswith(MARKET_ENV_PREFIXES) and not name.startswith(_MARKET_ENV_KEEP)
+    """격리 겹이 가리는 이름인가 — 마켓 접두이고, 소싱용 검색 키도 서버 설정 허용 목록도 아닌 이름."""
+    return (isinstance(name, str) and name.startswith(MARKET_ENV_PREFIXES) and not name.startswith(_MARKET_ENV_KEEP)
+            and name not in SERVER_SETTING_ENVS)
 
 
 class _OverlayEnviron(getattr(os, "_Environ", type(os.environ))):   # 모듈 재로드에도 겹이 겹겹이 쌓이지 않게 원형 기준
@@ -784,6 +908,8 @@ def status(seller_id: str, market: str) -> Dict[str, Any]:
     allow_env = env_fallback_allowed()     # Z6: 남에게 오너 서버 값(상점 도메인·업체코드·반품지 주소)을 보이지 않는다
     fields = []
     for field in MARKET_CRED_FIELDS.get(market, []):
+        if field.get("seller_only") and allow_env:   # 오너·공유에겐 없는 칸(서버 쪽 값이 예전 그대로 쓰인다)
+            continue
         env = field["env"]
         stored_val = stored.get(env, "")
         global_val = _global_env(env) if allow_env else ""
@@ -870,6 +996,13 @@ def seller_market_env(seller_id: str, markets, extra: Optional[Dict[str, str]] =
     자기 저장값뿐이다 — 없으면 업로더·사전검증이 「키 없음」이라고 정직하게 말한다.
     `extra`로 입력 중(미저장) 값을 추가 주입할 수 있다. 종료 시 원래 값으로 복원.
     """
+    with _working_for(seller_id):
+        with _seller_market_env(seller_id, markets, extra):
+            yield
+
+
+@contextmanager
+def _seller_market_env(seller_id: str, markets, extra: Optional[Dict[str, str]] = None):
     if isinstance(markets, str):
         markets = [markets]
     updates: Dict[str, str] = {}
@@ -903,7 +1036,7 @@ def job_market_env(seller_id: str):
     if seller_is_shared(seller_id) and _ENV_OVERLAY.get() is None:
         yield
         return
-    with isolated_market_env(_commerce_aliases(all_credential_env(str(seller_id or "")))):
+    with _working_for(seller_id), isolated_market_env(_commerce_aliases(all_credential_env(str(seller_id or "")))):
         yield
 
 

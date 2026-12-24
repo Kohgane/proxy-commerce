@@ -578,5 +578,7 @@
  "이 마켓은 아직 준비 중": {
   "en": "This market is not ready yet",
   "critical": true
- }
+ },
+ "스마트스토어 출고지·반품지 주소가 비어 있어요 → 마켓 연동 › 스마트스토어에서 「출고지 주소록 번호」와 「반품·교환지 주소록 번호」를 입력해 주세요": "Your SmartStore ship-from and return addresses are empty → enter “Ship-from address book number” and “Return and exchange address book number” in Market connection › SmartStore",
+ "쿠팡 상품정보제공고시의 수입자(상호)가 비어 있어요 → 마켓 연동 › 쿠팡에서 「수입자 상호 (상품정보제공고시)」을 입력해 주세요": "The importer (business name) for the Coupang product information notice is empty → enter “Importer business name (product information notice)” in Market connection › Coupang"
 }

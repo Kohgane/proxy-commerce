@@ -75,3 +75,15 @@ def credentials_missing(market_label: str, envs: Iterable[str]) -> str:
 def coupang_courier_missing() -> str:
     """쿠팡 택배사 코드가 정해지지 않았다(쿠팡 목록에 있는 코드만 보낸다)."""
     return "쿠팡 택배사가 정해지지 않았어요 → 마켓 연동 › 쿠팡에서 택배사를 확인해 주세요"
+
+
+def smartstore_address_missing() -> str:
+    """스마트스토어 출고지·반품지 주소록 번호가 비었다(오너·공유가 아닌 셀러 — 남의 스토어 주소로 내지 않는다)."""
+    return (f"스마트스토어 출고지·반품지 주소가 비어 있어요 → 마켓 연동 › 스마트스토어에서 "
+            f"「{label_for('NAVER_SHIP_ADDRESS_ID')}」와 「{label_for('NAVER_RETURN_ADDRESS_ID')}」를 입력해 주세요")
+
+
+def coupang_importer_missing() -> str:
+    """쿠팡 고시정보 「수입자」에 실을 내 상호가 비었다(오너·공유가 아닌 셀러 — 남의 상호로 내지 않는다)."""
+    return (f"쿠팡 상품정보제공고시의 수입자(상호)가 비어 있어요 → 마켓 연동 › 쿠팡에서 "
+            f"「{label_for('COUPANG_IMPORTER_NAME')}」을 입력해 주세요")

@@ -245,12 +245,15 @@ MARKET_GUIDE: List[Dict[str, Any]] = [
 ]
 
 
-def get_guide() -> List[Dict[str, Any]]:
-    return MARKET_GUIDE
+def get_guide(owner_shop: bool = True) -> List[Dict[str, Any]]:
+    """`owner_shop=False`(오너·공유가 아닌 셀러): 오너 자체몰 관리자 주소로 가는 버튼을 뺀다 — 그 셀러의 쇼핑몰 주소는 우리가 모른다."""
+    if owner_shop:
+        return MARKET_GUIDE
+    return [dict(g, official_url="") if "kohganemultishop.org" in str(g.get("official_url") or "") else g for g in MARKET_GUIDE]
 
 
-def guide_map():
+def guide_map(owner_shop: bool = True):
     """key → {official_url, official_label} 빠른 조회(연동 카드 딥링크용)."""
     return {g.get("key"): {"official_url": g.get("official_url", ""),
                             "official_label": g.get("official_label", "발급 페이지 열기")}
-            for g in MARKET_GUIDE}
+            for g in get_guide(owner_shop)}

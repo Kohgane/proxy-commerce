@@ -27,8 +27,14 @@ def test_root_anonymous_is_landing_with_l1_sections(client):
     assert 'data-role="cta-signup"' in h and 'href="/auth/signup"' in h and 'href="/contact"' in h
     for m in ("쿠팡", "네이버 스마트스토어", "Shopify", "WooCommerce"):
         assert f'data-role="market-live">{m}<' in h
-    for m in ("지마켓·옥션(ESM)", "카카오 톡스토어", "11번가", "롯데온"):
+    for m in ("11번가", "롯데온"):
         assert f'data-role="market-soon">{m} <span>준비 중</span>' in h
+    for m in ("지마켓·옥션(ESM)", "카카오 톡스토어"):                  # 마켓 API 승인 전에는 자동 등록 불가 — 「준비 중」과 다른 말
+        assert f'data-role="market-soon">{m} <span>마켓 API 승인 필요</span>' in h
+    assert 'data-role="l1-need-api"' in h and "아직 지원하지 않습니다" in h
+    # 지금 되는 것 = 상품 등록까지(주문 가져오기·송장 전송은 오너 계정만 — 공개 문장이 그 이상을 약속하지 않는다)
+    assert 'data-role="l1-scope"' in h and "지금은 상품 등록까지 됩니다" in h and "주문 가져오기와 송장 전송은 준비 중" in h
+    assert "한 곳에서 처리" not in h and "준비 중 · 지금은 판매자센터에서" in h
     assert 'data-role="site-footer"' in h and "사업자등록번호 217-21-25749" in h and "대표 고우진" in h
     # 가짜 KPI 목업(총 수집 128 · 오늘 12) 제거 — 숫자는 DB 실측만
     assert '<div class="v">128</div>' not in h and "Amazon" not in h
@@ -90,9 +96,101 @@ def test_stats_failure_shows_dash(client, monkeypatch):
 def test_terms_skeleton(client):
     _c, h = _h(client, "/terms")
     for must in ("제1조 서비스", "상품 등록 · 등록한 상품의 수정 · 주문 조회", "셀러가 검수 화면에서 확인하고 결정",
-                 "타인의 마켓 API 키", "지식재산권을 침해하는 상품", "베타 기간으로 전 기능이 무료", "적용 30일 전",
+                 "타인의 마켓 API 키", "지식재산권을 침해하는 상품", "무료(Free) 플랜을 다음 사용 한도 안에서 요금 없이", "적용 30일 전",
                  "해지", "데이터", "마켓의 정책·카테고리·API 규격이 바뀌어", "API의 장애", "대한민국 법"):
         assert must in h, must
+
+
+def test_terms_fee_clause_states_the_enforced_free_limits(client, monkeypatch):
+    """제5조는 집행되는 Free 한도(`billing_store.PLANS`)를 그대로 적는다 — 「전 기능이 무료」는 한도 집행과 어긋났다."""
+    from src.seller_console.billing_store import PLANS
+    h = _h(client, "/terms")[1]
+    assert "전 기능이 무료" not in h
+    lim = PLANS["free"]["limits"]
+    assert f"월 수집 {lim['collect']:,}건 · 번역 누적 {lim['translate']:,}회 · 사전검증 월 {lim['precheck']:,}회" in h
+    monkeypatch.setitem(PLANS["free"]["limits"], "collect", 1234)
+    assert "월 수집 1,234건" in _h(client, "/terms")[1]
+    assert "사용 한도" in _h(client, "/terms.txt")[1] and "베타 무료," not in _h(client, "/terms.txt")[1]
+
+
+def test_landing_scope_in_english(client):
+    h = _h(client, "/?lang=en")[1]
+    assert "Listing works today. Order sync and tracking-number upload are coming" in h
+    assert "Handle in one place" not in h and "Coming · seller center for now" in h
+    assert "Kakao TalkStore <span>needs the market&#39;s API approval</span>" in h and "11st <span>coming</span>" in h
+
+
+def test_pricing_says_free_beta_and_listing_only(client, monkeypatch):
+    for k in ("TOSS_CLIENT_KEY", "TOSS_SECRET_KEY"):
+        monkeypatch.delenv(k, raising=False)
+    h = _h(client, "/pricing")[1]
+    assert "지금은 무료 베타예요" in h and "결제는 아직 열지 않았고" in h
+    assert 'data-role="orders-scope"' in h and "주문 가져오기 · 송장 전송" in h and "준비 중 (모든 플랜)" in h
+    en = _h(client, "/pricing?lang=en")[1]
+    assert "This is a free beta." in en and "Order sync · tracking upload" in en and "Coming (all plans)" in en
+    monkeypatch.setenv("TOSS_CLIENT_KEY", "test_ck")                      # 결제가 열리면 「아직 열지 않았다」고 하지 않는다
+    monkeypatch.setenv("TOSS_SECRET_KEY", "test_sk")
+    h = _h(client, "/pricing")[1]
+    assert "지금은 무료 베타예요" not in h and "무료 플랜으로 시작할 수 있어요" in h
+    en = _h(client, "/pricing?lang=en")[1]                                # 결제가 열린 영어 화면의 첫 줄도 영어
+    assert "You can start on the Free plan." in en and "무료 플랜으로" not in en
+
+
+def test_pricing_in_english_is_english_all_the_way(client, monkeypatch):
+    """영어 /pricing 본문(제목 · 표 · 값 · 안내 · 버튼)에 한글이 남지 않는다 — 한국어 화면의 글자는 그대로."""
+    import re
+    for k in ("TOSS_CLIENT_KEY", "TOSS_SECRET_KEY"):
+        monkeypatch.delenv(k, raising=False)
+    en = _h(client, "/pricing?lang=en")[1]
+    body = re.sub(r"<[^>]+>", " ", en[en.index('class="kick"'):en.index("<footer")])
+    assert not re.search(r"[가-힣]", body), re.findall(r"[가-힣]+", body)
+    for word in ("Monthly price", "₩19,000", "₩49,000", "Unlimited", "Markets you can list on",
+                 "Coupang · Naver SmartStore · Shopify · WooCommerce", "Start free"):
+        assert word in body, word
+    assert 'data-role="free-items">30<' in en
+    ko = _h(client, "/pricing")[1]
+    for word in ("<h1>플랜</h1>", "<th>구분</th>", "<th>월 요금</th>", "<th>월 수집</th>", "<th>등록 가능한 마켓</th>",
+                 "쿠팡 · 네이버 스마트스토어 · Shopify · WooCommerce", "수집과 사전검증은 매월, 번역은 누적 사용량을 기준으로 해요.",
+                 '>무료로 시작</a><a class="pub-btn ghost" href="/contact">문의</a>'):
+        assert word in ko, word
+
+
+def test_orders_screen_tells_other_sellers_listing_only(monkeypatch):
+    """오너·공유가 아닌 셀러의 주문 화면 맨 위: 지금은 등록까지 — 오너·공유 계정 화면에는 그 줄이 없다."""
+    from src.order_webhook import app
+    monkeypatch.setenv("FAMILY_EMAILS", "mom@example.com")
+    monkeypatch.setenv("ADMIN_EMAILS", "owner@example.com")
+    monkeypatch.setenv("ADMIN_USER_IDS", "owner-1")
+
+    def _page(uid, email):
+        c = app.test_client()
+        with c.session_transaction() as s:
+            s["user_id"], s["user_email"], s["user_role"] = uid, email, "seller"
+        r = c.get("/seller/orders")
+        assert r.status_code == 200
+        return r.get_data(as_text=True)
+
+    other = _page("l1-stranger", "l1-stranger@example.com")
+    assert 'data-role="orders-listing-only"' in other and "지금은 상품 등록까지 됩니다" in other
+    assert "주문 가져오기와 송장 전송은 준비 중" in other and 'id="ordersSyncButton"' not in other
+    shared = _page("mom-1", "mom@example.com")
+    assert 'data-role="orders-listing-only"' not in shared and 'id="ordersSyncButton"' in shared
+    owner = _page("owner-1", "owner@example.com")
+    assert 'data-role="orders-listing-only"' not in owner and 'id="ordersSyncButton"' in owner
+
+
+def test_privacy_lists_google_sheets_in_both_languages(client):
+    ko, en = _h(client, "/privacy")[1], _h(client, "/privacy?lang=en")[1]
+    assert "<td>Google(Google Sheets)</td>" in ko and "2026-12-24 보완" in ko
+    assert "<td>Google (Google Sheets)</td>" in en and "Updated 2026-12-24" in en
+    assert "Google Sheets" in _h(client, "/privacy.txt")[1]
+
+
+def test_footer_has_no_invented_phone_or_hosting_slot(client):
+    """고객센터 전화·호스팅 제공자 값은 설정에 아직 없다 — 지어낸 값도 빈 칸도 내지 않는다."""
+    h = _h(client, "/terms")[1]
+    foot = h[h.index('data-role="site-footer"'):]
+    assert "전화" not in foot and "호스팅" not in foot
 
 
 def test_privacy_skeleton(client):

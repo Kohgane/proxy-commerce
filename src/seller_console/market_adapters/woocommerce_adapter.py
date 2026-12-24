@@ -61,8 +61,15 @@ def _request_headers() -> dict:
 
     User-Agent/Accept 미지정 시 일부 WordPress 호스트가 HTTP 406을 반환한다.
     """
+    ua = "ProxyCommerce/1.0 (+https://kohganemultishop.org)"
+    try:                                                       # 남의 셀러(격리 중)의 쇼핑몰로 가는 요청에는 오너 자체몰 주소를 싣지 않는다
+        from src.seller_console import market_credentials as _mc
+        if _mc.isolation_active():
+            ua = "ProxyCommerce/1.0"
+    except Exception:                                          # noqa: BLE001 — 판정이 깨지면 주소 없는 쪽
+        ua = "ProxyCommerce/1.0"
     return {
-        "User-Agent": "ProxyCommerce/1.0 (+https://kohganemultishop.org)",
+        "User-Agent": ua,
         "Accept": "application/json",
     }
 

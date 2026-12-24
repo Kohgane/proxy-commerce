@@ -50,13 +50,41 @@ _CN_HOSTS = re.compile(r"(taobao|tmall|1688|alicdn|aliexpress|jd\.com|pinduoduo|
 # ── 설정(공유 마켓 사용자는 한 벌, 그 밖은 셀러별 — 배송 설정과 같은 범위) ─────────────────────────────
 
 def _scope(seller_id: str = "", shared: Optional[bool] = None) -> str:
+    """저장 범위 — 공유 마켓 사용자(오너·가족)는 `shared`, 그 밖의 셀러는 **자기 id**.
+
+    셀러 id를 안 넘기고 읽는 길(업로더·사전검증·잡)도 화면이 저장한 범위를 읽어야 한다: 잡 주인(`env_seller`) → 로그인한 사람.
+    예전엔 이 길이 전부 `default` 한 벌로 가서, 셀러가 넣은 값은 안 읽히고 `default`에 든 값이 모든 셀러 등록에 실렸다.
+    `default`는 주인 없는 컨텍스트(크론·인증 꺼진 단일 사용자)에만 남는다 — 오너 쪽은 그대로."""
+    sid = str(seller_id or "")
+    mc = None
+    try:
+        from src.seller_console import market_credentials as mc
+        if not sid:
+            job = mc.env_seller()
+            if job:
+                return job
+    except Exception:                                              # noqa: BLE001 — 판정이 깨지면 아래 세션 판정으로
+        mc = None
     if shared is None:
         try:
             from src.seller_console.shipping_ratio import _session_shared
             shared = _session_shared()
         except Exception:
             shared = False
-    return "shared" if shared else str(seller_id or "default")
+    if shared:
+        return "shared"
+    if sid:
+        return sid
+    if mc is not None:
+        try:
+            me = str(mc._session_identity() or "")
+            if me:
+                return me
+            if mc.isolation_active():
+                return "isolated"                                  # 격리 중인데 누구인지 모른다 — 남의 한 벌을 읽지 않는다
+        except Exception:                                          # noqa: BLE001
+            return "isolated"
+    return "default"
 
 
 def get_settings(seller_id: str = "", shared: Optional[bool] = None) -> Dict[str, str]:

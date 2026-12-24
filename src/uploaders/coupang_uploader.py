@@ -182,8 +182,10 @@ class CoupangUploader(BaseUploader):
                 os.getenv('COUPANG_OVERSEAS_PURCHASED', '0')
             ).lower() in ('1', 'true', 'yes')
         # 고시정보 실값(발명 금지) — 수입자=계정별 상호, 인증=KC 비대상 표준 문구(오너 실측 확인 후 env 조정).
+        #   남의 셀러(격리 중)는 자기가 「마켓 연동 › 쿠팡」에 넣은 상호만 — 비면 빈 값(=보류). 오너 상호로 내려가지 않는다.
         self.importer_name = (os.getenv('COUPANG_IMPORTER_NAME', '').strip()
-                              or self._IMPORTER_NAMES.get(self.account, '고가네'))
+                              or ('' if self._seller_isolated()
+                                  else self._IMPORTER_NAMES.get(self.account, '고가네')))
         self.cert_none_text = os.getenv('COUPANG_CERT_NONE_TEXT', '').strip() or '인증 대상 아님'
         # 원산지 폴백(오너 지시: 미확인 = 등록 보류 폐기). 빈 문자열로 명시하면 폴백 끔(=보류 복귀).
         #   쿠팡이 어느 문구를 받는지는 카나리 응답이 실측 — 거부되면 응답 원문 허용 문구로 env 교체.
@@ -216,6 +218,29 @@ class CoupangUploader(BaseUploader):
             logger.warning('COUPANG_SECRET_KEY is not set')
         if not self.vendor_id:
             logger.warning('COUPANG_VENDOR_ID is not set')
+
+    @staticmethod
+    def _seller_isolated() -> bool:
+        """지금 **오너·공유가 아닌 셀러**의 격리 안인가(`market_credentials.isolation_active`). 못 물으면 닫는다(True)."""
+        try:
+            from src.seller_console.market_credentials import isolation_active
+            return bool(isolation_active())
+        except Exception as exc:                          # noqa: BLE001 — 모르면 오너 상호를 싣지 않는 쪽
+            logger.warning('쿠팡 수입자 — 셀러 격리 판정 실패(닫음): %s', exc)
+            return True
+
+    @classmethod
+    def importer_missing(cls) -> bool:
+        """격리 중인 셀러가 수입자(상호)를 안 넣었나 — 업로더를 만들지 않고 묻는다(사전검증용). 오너·공유는 늘 False."""
+        return not os.getenv('COUPANG_IMPORTER_NAME', '').strip() and cls._seller_isolated()
+
+    def importer_hold(self) -> str:
+        """수입자(상호)가 비어 고시정보를 채울 수 없으면 보류 문장, 아니면 ''. 문장은 `user_messages` 한 곳."""
+        name = getattr(self, 'importer_name', None)      # 생성자를 안 거친 객체(None)는 판정하지 않는다
+        if name is None or str(name).strip():
+            return ''
+        from src.seller_console.user_messages import coupang_importer_missing
+        return coupang_importer_missing()
 
     def _ship_env(self, base_env: str, default: str = '') -> str:
         """배송 env를 계정 접두 우선으로 읽는다.
@@ -350,6 +375,13 @@ class CoupangUploader(BaseUploader):
                     'action_url': connect_url('coupang'),
                     'sku': product.get('sku', ''),
                 }
+            # 수입자(상호) 미입력 — 오너·공유가 아닌 셀러만 해당. 남의 상호(오너)로 고시정보를 내지 않는다.
+            _ih = self.importer_hold()
+            if _ih:
+                from src.seller_console.user_messages import connect_url
+                return {'success': False, 'held': True, 'sku': product.get('sku', ''),
+                        'error': _ih, 'error_code': 'coupang_importer_missing',
+                        'action_url': connect_url('coupang')}
             # 택배사 코드 미확정 → 등록 전 정직 실패(카나리 6차 거부 재발 방지). 유효 코드는 쿠팡 목록이 정본.
             if not self.resolve_delivery_company_code():
                 pfx = self.ACCOUNT_PREFIXES.get(self.account or '') or 'COUPANG'
@@ -1214,6 +1246,9 @@ class CoupangUploader(BaseUploader):
                'attributes': [], 'outbound_code': '', 'documents': [], 'search_extra': [],
                'items_plan': []}
 
+        _ih = self.importer_hold()                     # 수입자(상호) — 격리 중인 셀러가 안 넣었으면 보류(오너 상호 폴백 없음)
+        if _ih:
+            holds.append(_ih)
         # a) 배송 — 방법에 맞는 출고지, 그리고 AGENT_BUY면 **정말 해외인가**.
         code, hold = self.outbound_for_delivery()
         out['outbound_code'] = code

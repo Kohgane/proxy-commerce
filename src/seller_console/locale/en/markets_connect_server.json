@@ -1,6 +1,8 @@
 {
  "고정 IP를 아직 확인하지 못했어요 — 등록 전 관리자에게 확인해 주세요.": "The fixed IP is not confirmed yet. Ask the admin before you add it.",
  "Wing 로그인 ID": "Wing login ID",
+ "수입자 상호 (상품정보제공고시)": "Importer business name (product information notice)",
+ "쿠팡 상품정보제공고시의 ‘수입자’ 칸에 그대로 나가는 내 상호(사업자등록증의 상호). 비어 있으면 쿠팡 등록은 전송 전에 보류됩니다.": "Your business name as it appears on your business registration. It is sent as the “importer” in Coupang’s product information notice. If this is empty, Coupang listings are held before sending.",
  "출고지·반품지 정보 — 상품 등록에 필수 (한 번만 입력하면 모든 등록에 자동 사용)": "Ship-from location and return center — required to list products (enter once, used for every listing)",
  "쿠팡 윙에 로그인할 때 쓰는 아이디(이메일/ID). Vendor ID(A+숫자)와 다릅니다.": "The ID (email or ID) you log in to Coupang Wing with. Not the Vendor ID (A plus digits).",
  "출고지 코드 (국내 · 일반배송)": "Ship-from code (domestic · standard delivery)",
@@ -23,6 +25,11 @@
  "인보이스(영수증) 파일 URL (구매대행)": "Invoice or receipt file URL (purchasing agent)",
  "카테고리가 ‘인보이스영수증(해외구매대행 선택시)’ 서류를 요구하면 등록에 함께 나갑니다. 비어 있으면 그 카테고리는 전송 전에 보류됩니다.": "Sent with the listing when the category requires the invoice or receipt document for overseas purchasing-agent sales. If this is empty, listings in that category are held and not sent.",
  "Channel ID (선택)": "Channel ID (optional)",
+ "출고지 주소록 번호": "Ship-from address book number",
+ "출고지·반품지 주소 — 스마트스토어 상품 등록에 필수 (한 번만 입력하면 모든 등록에 자동 사용)": "Ship-from and return addresses — required to list products on SmartStore (enter once, used for every listing)",
+ "내 스마트스토어 주소록에 등록된 출고지의 주소록 번호(숫자). 비어 있으면 스마트스토어 등록은 전송 전에 보류됩니다.": "The address book number (digits) of the ship-from address saved in your SmartStore address book. If empty, SmartStore listings are held before sending.",
+ "반품·교환지 주소록 번호": "Return and exchange address book number",
+ "내 스마트스토어 주소록에 등록된 반품·교환지의 주소록 번호(숫자). 비어 있으면 스마트스토어 등록은 전송 전에 보류됩니다.": "The address book number (digits) of the return and exchange address saved in your SmartStore address book. If empty, SmartStore listings are held before sending.",
  "기본 카테고리 번호 (선택)": "Default category number (optional)",
  "상점 도메인 (xxx.myshopify.com)": "Shop domain (xxx.myshopify.com)",
  "직접 토큰 (shpat_, 선택)": "Direct token (shpat_, optional)",
@@ -76,5 +83,9 @@
  "IMAGE_CDN_UPLOAD_ENABLED=0 — 업로드가 꺼져 있습니다": "IMAGE_CDN_UPLOAD_ENABLED=0 — uploads are turned off",
  "Cloudinary 자격 미설정: {names}": "Cloudinary credentials are not set: {names}",
  "ADAPTER_DRY_RUN=1 — 실제 업로드를 막았습니다": "ADAPTER_DRY_RUN=1 — real uploads are blocked",
- "cloudinary 라이브러리 없음: {cls}": "The cloudinary library is missing: {cls}"
+ "cloudinary 라이브러리 없음: {cls}": "The cloudinary library is missing: {cls}",
+ "「{label}」에는 숫자만 넣어 주세요": "“{label}” takes digits only",
+ "「{label}」은 {max}자 이내로 넣어 주세요": "Keep “{label}” within {max} characters",
+ "「{label}」에는 꺾쇠 기호를 넣을 수 없어요": "“{label}” cannot contain angle brackets",
+ "「{label}」에는 사업자등록증에 적힌 내 상호를 넣어 주세요": "Enter your own business name, as on your business registration, in “{label}”"
 }

@@ -304,7 +304,8 @@ class NaverSmartStoreUploader(BaseUploader):
             self.client_secret = os.getenv('NAVER_COMMERCE_CLIENT_SECRET', '').strip()
         self.channel_id = self._acct_env('NAVER_CHANNEL_ID')
         # 출고지/반품지 주소 ID — env 우선, 미설정이면 정본 실증값(계정별).
-        _addr = self.DEFAULT_ADDRESS_IDS.get(self.account or '', {})
+        #   남의 셀러(격리 중)는 자기가 「마켓 연동 › 스마트스토어」에 넣은 번호만 — 오너 스토어의 실증값으로 내려가지 않는다(비면 보류).
+        _addr = {} if self._seller_isolated() else self.DEFAULT_ADDRESS_IDS.get(self.account or '', {})
         self.ship_address_id = self._acct_env('NAVER_SHIP_ADDRESS_ID', _addr.get('ship', ''))
         self.return_address_id = self._acct_env('NAVER_RETURN_ADDRESS_ID', _addr.get('return', ''))
         if not self.client_id:
@@ -318,6 +319,38 @@ class NaverSmartStoreUploader(BaseUploader):
         self._access_token = None
         self._token_expires = 0
         self.token_error = ''          # 발급 실패 원문(조용한 실패 금지 — 호출부가 그대로 노출)
+
+    ADDRESS_ENVS = ('NAVER_SHIP_ADDRESS_ID', 'NAVER_RETURN_ADDRESS_ID')
+
+    @staticmethod
+    def _seller_isolated() -> bool:
+        """지금 **오너·공유가 아닌 셀러**의 격리 안인가(`market_credentials.isolation_active`). 못 물으면 닫는다(True)."""
+        try:
+            import sys
+            #   격리 겹은 그 모듈이 올라와 있을 때만 있을 수 있다 — 안 올라온 프로세스(오너 스크립트·크론)에 콘솔 패키지를 끌어오지 않는다.
+            _mc = sys.modules.get('src.seller_console.market_credentials')
+            return bool(_mc is not None and _mc.isolation_active())
+        except Exception as exc:                          # noqa: BLE001 — 모르면 오너 주소로 내지 않는 쪽
+            logger.warning('네이버 출고지·반품지 — 셀러 격리 판정 실패(닫음): %s', exc)
+            return True
+
+    @classmethod
+    def address_missing(cls) -> list:
+        """격리 중인 셀러가 안 넣은 출고지·반품지 주소록 번호(칸 이름 = env) — 업로더를 만들지 않고 묻는다(사전검증용).
+        오너·공유는 늘 [] (스토어별 서버 값·실증값이 예전 그대로 쓰인다)."""
+        if not cls._seller_isolated():
+            return []
+        return [e for e in cls.ADDRESS_ENVS if not os.getenv(e, '').strip()]
+
+    def address_hold(self) -> str:
+        """격리 중인 셀러의 출고지·반품지 주소록 번호가 비었으면 보류 문장, 아니면 ''. 문장은 `user_messages` 한 곳."""
+        ship, ret = getattr(self, 'ship_address_id', None), getattr(self, 'return_address_id', None)
+        if ship is None or ret is None:                   # 생성자를 안 거친 객체는 판정하지 않는다
+            return ''
+        if (str(ship).strip() and str(ret).strip()) or not self._seller_isolated():
+            return ''
+        from src.seller_console.user_messages import smartstore_address_missing
+        return smartstore_address_missing()
 
     def _acct_env(self, base_env: str, default: str = '') -> str:
         """계정 접두 우선 env 읽기 — 쿠팡 `_ship_env`와 동형 규약(계정 간 혼입 방지).
@@ -345,6 +378,13 @@ class NaverSmartStoreUploader(BaseUploader):
             실패: {'success': False, 'error': '...'}
         """
         try:
+            # 출고지·반품지 — 격리 중인 셀러가 자기 주소록 번호를 안 넣었으면 **아무것도 보내기 전에** 보류(오너 주소로 내지 않는다).
+            _ah = self.address_hold()
+            if _ah:
+                from src.seller_console.user_messages import connect_url as _curl
+                return {'success': False, 'held': True, 'sku': product.get('sku', ''),
+                        'reason_code': 'smartstore_address_missing', 'error': _ah, 'error_lines': [_ah],
+                        'action_url': _curl('smartstore'), 'action_label': '주소록 번호 넣기 →'}
             # 이미지 정본: 외부 URL을 **네이버 CDN으로 업로드**한 뒤 그 URL로 등록한다.
             #   0장이면 등록 차단(정본의 raise와 같은 철학 — 이미지 없는 상품 공개 금지).
             if self.image_upload_enabled and product.get('images'):
