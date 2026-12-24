@@ -158,7 +158,7 @@ def test_manual_collect_title_uses_the_shared_page_title_size():
     css = _css()
     tpl = Path("src/seller_console/templates/manual_collect.html").read_text(encoding="utf-8")
     assert '<div class="ch-head mc-head">' in tpl
-    assert '<h1 class="h4 mb-0 fw-bold">해외 상품, 한 번에 담기</h1>' in tpl
+    assert """<h1 class="h4 mb-0 fw-bold">{{ tx('해외 상품, 한 번에 담기') }}</h1>""" in tpl
     # 주문 · 마켓 · 정산과 같은 한 줄(`.ch-head .h4` = --display-size)을 받고, 이 화면만의 축소 규칙은 없다.
     assert ".ch-head .h4 { font-family: var(--font-display); font-weight: 700; font-size: var(--display-size);" in css
     assert not re.search(r"\.mc-page \.ch-head \.h4 \{[^}]*font-size", css)

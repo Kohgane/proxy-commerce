@@ -11,11 +11,32 @@
    "at": "이 화면은 <strong>고급 기능</strong>이에요. 메뉴에 두고 "
   }
  ],
+ "seller_console/templates/collect_quick_result.html": [
+  {
+   "ko": "5dadf33e1e78",
+   "en": "306237347572",
+   "at": "<i class=\"bi bi-lightbulb\"></i> <strong>"
+  }
+ ],
+ "seller_console/templates/collect_receiver.html": [
+  {
+   "ko": "3eb3e310d26d",
+   "en": "0131bf06be21",
+   "at": "// English screen: counts follow English"
+  }
+ ],
  "seller_console/templates/dashboard.html": [
   {
    "ko": "e683a5611bf5",
    "en": "29db804c2dd1",
    "at": "{# 영어는 어순 · 단복수가 달라 조각을 이어 붙일 수 없다 — 서버가"
+  }
+ ],
+ "seller_console/templates/extension_install.html": [
+  {
+   "ko": "167f4b084b0f",
+   "en": "5d78920bd378",
+   "at": "버튼이 안 보이면: ① 확장이 <b>켜져 있는지</b> ② 확장 관리 화"
   }
  ],
  "seller_console/templates/markets.html": [

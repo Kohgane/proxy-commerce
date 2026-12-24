@@ -1,0 +1,76 @@
+{
+ "크롬 확장 설치##page title": "Chrome extension setup",
+ "폰에서 수집하기": "Collect on your phone",
+ "고가수집기 확장은 PC 크롬에서 설치할 수 있어요.": "The Goga Collector extension installs in Chrome on a computer.",
+ "단축어를 설치하면 공유 메뉴에서 상품을 보낼 수 있어요.": "Install the shortcut to send products from the share menu.",
+ "아이폰 단축어 설치 안내": "iPhone shortcut setup guide",
+ "안드로이드에서 공유로 수집하기": "Collect by sharing on Android",
+ "크롬 메뉴에서 고가브릿지를 홈 화면에 추가하세요. 쇼핑 앱의 공유 메뉴에서 고가브릿지를 선택하세요.": "Add gogabridj to your home screen from the Chrome menu. Then choose gogabridj in the share menu of your shopping app.",
+ "공유가 안 되면 상품 주소로 수집하기": "If sharing does not work, collect by product link",
+ "고가수집기 설치하기": "Install Goga Collector",
+ "설치하면 쇼핑몰에서 <b>버튼 한 번</b>으로 상품이 담겨요. 한 단계씩 따라오면 1~2분이면 끝나요.": "Once installed, <b>one click</b> on a shopping site saves the product. Follow the steps one at a time and you are done in 1–2 minutes.",
+ "새 버전으로 바꾸기": "Update to the new version",
+ "최신 확장 버전": "Latest extension version",
+ "최신 확장 내려받기(<span data-role=\"zip-name\">kgp-ext-{version}.zip</span>)": "Download the latest extension (<span data-role=\"zip-name\">kgp-ext-{version}.zip</span>)",
+ "받은 zip을 <b>압축 풀어, 지금 쓰는 고가수집기 폴더에 덮어쓰기</b>": "<b>Unzip the downloaded file over the Goga Collector folder you use now</b>, replacing its files",
+ "<code>chrome://extensions</code>에서 고가수집기 <b>새로고침(↻)</b> — 열려 있던 쇼핑몰 탭도 새로고침": "On <code>chrome://extensions</code>, click <b>Reload (↻)</b> on Goga Collector — then reload any shopping tabs you had open",
+ "그래도 옛 버전이면 <b>삭제 후 ‘압축해제된 확장 프로그램 로드’로 새 폴더를 다시 불러오기</b>": "If it still shows the old version, <b>click Remove, then load the new folder again with ‘Load unpacked’</b>",
+ "덮어쓰지 않고 새로고침만 하면 <b>그대로예요</b> — 폴더 내용이 안 바뀌어서요.": "If you only reload without replacing the files, <b>nothing changes</b> — the folder still has the old files.",
+ "처음 설치": "First-time install",
+ "고가수집기가 뭐예요?": "What is Goga Collector?",
+ "쇼핑몰 상품 페이지에서 <b>제목·가격·이미지를 한 번에 가져오는 도우미</b>예요.": "It is <b>a helper that gets the title, price and images in one go</b> from a product page on a shopping site.",
+ "하나하나 복사할 필요 없이 버튼 한 번이면 끝나요.": "No copying one field at a time. One click does it.",
+ "토큰은 왜 넣어요?": {
+  "en": "Why does it need a token?",
+  "critical": true
+ },
+ "토큰은 <b>“이 수집기가 내 계정 것”임을 알려주는 열쇠</b>예요.": {
+  "en": "The token is <b>the key that tells us “this collector belongs to my account”</b>.",
+  "critical": true
+ },
+ "딱 <b>한 번만</b> 넣으면, 가져온 상품이 내 계정으로 쏙 들어와요.": "Enter it <b>just once</b> and the products you collect go straight into your account.",
+ "← 이전": {
+  "en": "← Back",
+  "ctx": "install steps — go to the previous step"
+ },
+ "다음 →": {
+  "en": "Next →",
+  "ctx": "install steps — go to the next step"
+ },
+ "잘 안 되나요? (자세한 도움말)": "Not working? (More help)",
+ "1) 고가수집기 받기": "1) Download Goga Collector",
+ "먼저 <b>고가수집기</b> 파일을 내려받아요(<b>kgp-ext-{version}.zip</b>). 받은 파일은 <b>압축을 풀어</b> 두세요.": "First download the <b>Goga Collector</b> file (<b>kgp-ext-{version}.zip</b>). Then <b>unzip</b> the file.",
+ "고가수집기 다운로드": "Download Goga Collector",
+ "2) 압축 풀기": "2) Unzip the file",
+ "받은 zip 파일을 <b>마우스 오른쪽 → 압축 풀기</b> 하세요. 폴더 하나가 만들어져요.": "<b>Right-click the zip file → Extract All</b>. This creates one folder.",
+ "압축 풀었어요 · 다음": "Unzipped · Next",
+ "3) 확장 관리 화면 열기": "3) Open the Extensions page",
+ "크롬 주소창에 아래 주소를 붙여넣고 엔터를 누르세요. (복사 버튼을 쓰면 편해요.)": "Paste the address below into the Chrome address bar and press Enter. (The copy button makes it easy.)",
+ "주소 복사하기": "Copy address",
+ "4) ‘개발자 모드’ 켜기": "4) Turn on ‘Developer mode’",
+ "확장 관리 화면 <b>오른쪽 위</b>의 <b>‘개발자 모드’</b> 스위치를 <b>켜기</b>로 바꾸세요.": "At the <b>top right</b> of the Extensions page, switch <b>‘Developer mode’</b> to <b>on</b>.",
+ "켰어요 · 다음": "Turned on · Next",
+ "5) 압축 푼 폴더 불러오기": "5) Load the unzipped folder",
+ "왼쪽 위 <b>‘압축해제된 확장 프로그램 로드’</b>를 누르고, 방금 <b>압축 푼 폴더</b>를 고르세요.": "At the top left, click <b>‘Load unpacked’</b> and choose the <b>folder you just unzipped</b>.",
+ "‘고가수집기’가 목록에 뜨면 설치 완료예요.": "When ‘Goga Collector’ appears in the list, it is installed.",
+ "설치됐어요 · 다음": "Installed · Next",
+ "6) 토큰 한 번 넣기": {
+  "en": "6) Enter the token once",
+  "critical": true
+ },
+ "확장이 내 계정과 연결되도록 <b>토큰</b>을 한 번만 넣어요. 토큰을 발급받아 확장 <b>옵션</b>에 붙여넣으세요.": {
+  "en": "Enter the <b>token</b> once so the extension is linked to your account. Create a token and paste it into the extension’s <b>Options</b>.",
+  "critical": true
+ },
+ "확장 아이콘을 오른쪽 클릭 → 옵션 → 서버 주소와 토큰을 붙여넣기. 서버 주소는 자동으로 채워져 있어요.": {
+  "en": "Right-click the extension icon → Options → paste the server address and the token. The server address is already filled in.",
+  "critical": true
+ },
+ "토큰 발급받기": "Create a token",
+ "7) 다 됐어요!": "7) All set",
+ "이제 지정 소싱처(타오바오·아마존 등) 상품 페이지에서 <b>고가수집기</b> 버튼이, 목록 페이지엔 카드마다 <b>수집 배지</b>가 떠요.": "From now on, product pages on supported source sites (Taobao, Amazon and others) show a <b>Goga Collector</b> button, and list pages show a <b>collect badge</b> on each card.",
+ "상품 수집하러 가기": "Go collect products",
+ "설치 단계": "Setup step",
+ "주소를 복사했어요. 크롬 주소창에 붙여넣고 엔터!": "Address copied. Paste it into the Chrome address bar and press Enter.",
+ "복사가 안 됐어요. 주소를 직접 입력해 주세요:": "Could not copy. Type the address yourself:"
+}

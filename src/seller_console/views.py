@@ -3435,6 +3435,65 @@ def _release_after_heavy(resp):
     return resp
 
 
+#: 상품 수집 화면(`/seller/collect`)이 부르는 JSON 주소 — 사유 한 줄은 아래층(수집 코어 · 등록 몸통 · 마켓)이 한국어로 만든다.
+#: 만든 자리는 그대로 둔다(같은 값을 등록 잡 기록 · 폰 알림 · 텔레그램 회신 · 수집 목록이 읽는다) — **내보낼 때** 옮긴다.
+_COLLECT_SAY = frozenset({
+    "seller_console.collect_preview", "seller_console.collect_bulk", "seller_console.collect_localize",
+    "seller_console.collect_save", "seller_console.collect_upload", "seller_console.collect_upload_job",
+    "seller_console.collect_item_state",
+    "seller_console.collect_receive"})                       # 북마클릿 받는 화면(/seller/collect/receiver)의 저장 주소
+#: 사람이 읽는 칸(문장) · 정해진 이름이 드는 칸(마켓 · 항목 이름). 상품 제목 · 주소 · 초안은 데이터라 손대지 않는다.
+_SAY_TEXT = ("error", "message", "reason", "hint", "carry", "save_error")
+_SAY_NAME = ("market_label", "label")
+
+
+def _collect_say_row(row: dict) -> None:
+    from .i18n import tr, trl, trmsg
+    for key in _SAY_TEXT:
+        if isinstance(row.get(key), str) and row[key]:
+            row[key] = trmsg(row[key])
+    for key in _SAY_NAME:
+        if isinstance(row.get(key), str) and row[key]:
+            row[key] = trmsg(trl(row[key]))
+    if row.get("title") == "(제목 없음)":                       # 제목을 못 읽은 줄에 서버가 채운 말 — 상품 제목이 아니다
+        row["title"] = tr("(제목 없음)")
+
+
+def _collect_say_body(body: dict) -> None:
+    """수집 화면 JSON의 사람용 칸을 옮긴다 — 맨 위 · 줄 목록(`results` · `missing`) · 등록 결과(`result.results`) · 잡 본문(`body`)."""
+    _collect_say_row(body)
+    for key in ("results", "missing"):
+        for row in body.get(key) or ():
+            if isinstance(row, dict):
+                _collect_say_row(row)
+    result = body.get("result")
+    if isinstance(result, dict):
+        for row in result.get("results") or ():
+            if isinstance(row, dict):
+                _collect_say_row(row)
+    if isinstance(body.get("body"), dict):
+        _collect_say_body(body["body"])
+
+
+@bp.after_request
+def _collect_say(resp):
+    """영어로 등록된 화면이 부른 수집 JSON만 옮긴다 — 한국어 화면 · 한국어 모드의 답은 한 바이트도 안 바뀐다."""
+    if request.endpoint not in _COLLECT_SAY:
+        return resp
+    try:
+        from flask import current_app
+        from .i18n import screen_is_en
+        if not screen_is_en() or not resp.is_json:
+            return resp
+        body = resp.get_json(silent=True)
+        if isinstance(body, dict):
+            _collect_say_body(body)
+            resp.set_data(current_app.json.dumps(body))
+    except Exception as exc:                                    # noqa: BLE001 — 옮기다 넘어져도 답은 나간다(한국어 그대로)
+        logger.warning("[i18n] 수집 화면 응답 옮기기 실패: %s", exc)
+    return resp
+
+
 @bp.post("/collect/upload")
 def collect_upload():
     """마켓 업로드 트리거 (JSON).
@@ -12772,6 +12831,10 @@ def bookmarklet_code():
     return jsonify({"ok": True, "code": code})
 
 
+#: 화면 없이 다른 화면으로 넘기기만 하는 주소(뷰 안에서 redirect) — 메뉴의 KO 표는 넘겨진 화면의 말을 따른다.
+_REDIRECT_ONLY = {"seller_console.manual_collect_alias": "seller_console.collect"}
+
+
 def _endpoint_of_path(path: str):
     """주소 → 그 화면의 엔드포인트 이름(없거나 다른 데로 넘기는 주소면 넘겨진 곳을 한 번 따라간다)."""
     from urllib.parse import urlsplit
@@ -12780,7 +12843,8 @@ def _endpoint_of_path(path: str):
     adapter = current_app.url_map.bind("localhost")
     for _ in range(2):
         try:
-            return adapter.match(path, method="GET")[0]
+            endpoint = adapter.match(path, method="GET")[0]
+            return _REDIRECT_ONLY.get(endpoint, endpoint)
         except RequestRedirect as exc:
             path = urlsplit(exc.new_url).path
         except Exception:

@@ -659,6 +659,8 @@ details[open] > .console-nav-adv-summary::after { transform: rotate(180deg); }
 @keyframes kgp-more-in { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }
 @media (prefers-reduced-motion: reduce) { .console-sidebar-more[open] > :not(summary) { animation: none; } }
 .console-nav-link > span:not(.pc-badge) { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+/* 영어 메뉴 이름은 길다(「Source price & stock changes」) — 말줄임 대신 두 줄로 접는다. 한국어 메뉴는 예전 그대로 한 줄. */
+.console-nav-link:lang(en) > span:not(.pc-badge) { white-space: normal; overflow: visible; text-overflow: clip; min-width: 0; line-height: 1.25; }
 
 /* ===== V41-5 콘솔 셸 에디토리얼(오너 2026-10-28 18:14 「애플처럼」) — 사이드바 = 글자만, 활성 = 먹 글자 + 금 선 · 탑바 = 밑줄 검색 ===== */
 .console-sidebar { background: var(--bg); }

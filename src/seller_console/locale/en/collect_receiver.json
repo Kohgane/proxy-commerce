@@ -1,0 +1,33 @@
+{
+ "수집 중…": "Collecting…",
+ "상품을 수집하고 있어요…": "Collecting the product…",
+ "잠시만 기다려주세요. 이미지·상세설명·리뷰를 가져오는 중입니다.": "One moment. Getting the images, description and reviews.",
+ "이미지 {n}장": {
+  "one": "{n} image",
+  "other": "{n} images"
+ },
+ "리뷰 {n}개": {
+  "one": "{n} review",
+  "other": "{n} reviews"
+ },
+ "한국어 번역 포함": "Korean translation included",
+ "원문##collected without translation": {
+  "en": "Original text",
+  "ctx": "the product was saved in its source language, not translated to Korean"
+ },
+ "수집 완료!": "Collected",
+ "내 계정의 <strong>수집 이력</strong>에서 확인·편집할 수 있어요.": "You can review and edit it under <strong>Collected products</strong> in your account.",
+ "수집 이력에서 보기": "View in Collected products",
+ "바로 편집": "Edit now",
+ "창 닫기": "Close window",
+ "자동 수집이 어려운 페이지예요": "This page is hard to collect automatically",
+ "상품 정보를 읽지 못했습니다.": "Could not read the product details.",
+ "직접 입력으로 등록": "Add it manually",
+ "고가브릿지 로그인이 필요해요": "Log in to gogabridj first",
+ "로그인 후 다시 상품 페이지에서 북마클릿을 누르면 바로 수집됩니다.": "After you log in, click the bookmarklet on the product page again and the product is collected right away.",
+ "로그인하기": "Log in",
+ "저장 중 오류가 발생했습니다:": "Something went wrong while saving:",
+ "상품 페이지에서 북마클릿(고가수집기)을 눌러 실행해주세요.": "Open a product page and click the bookmarklet (Goga Collector) to run it.",
+ "올바른 상품 URL이 아닙니다.": "That is not a valid product URL.",
+ "상품 정보를 읽지 못했습니다. 상품 상세 페이지인지 확인하세요.": "Could not read the product details. Check that it is a product detail page."
+}
