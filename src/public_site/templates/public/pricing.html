@@ -3,7 +3,7 @@
 {% block page %}
 <div class="kick">Pricing</div>
 {% set _en = (pub_lang == 'en') %}{% set _nm = {'쿠팡': 'Coupang', '네이버 스마트스토어': 'Naver SmartStore'} if _en else {} %}<h1>{{ pub_t('pub.nav.plans') }}</h1>
-<p class="lead" data-role="beta-line">{% if pay_ready %}{{ pub_t('pub.pricing.lead_paid') }}{% else %}{{ pub_t('pub.pricing.beta') }}{% endif %}</p>
+<p class="lead" data-role="beta-line">{% if is_app %}{{ pub_t('pub.pricing.app_paid' if pay_ready else 'pub.pricing.app') }}{% elif pay_ready %}{{ pub_t('pub.pricing.lead_paid') }}{% else %}{{ pub_t('pub.pricing.beta') }}{% endif %}</p>
 <div class="pub-card" style="overflow-x:auto">
 <table class="pub-plan" data-role="plan-table">
   <thead><tr><th>{{ pub_t('pub.pricing.col') }}</th>{% for p in plans.values() %}<th>{{ p.label }}</th>{% endfor %}</tr></thead>

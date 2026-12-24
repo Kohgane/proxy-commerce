@@ -88,6 +88,14 @@ STRINGS: dict[str, dict[str, str]] = {
         "ko": "지금은 무료 베타예요. 유료 플랜(Plus·Pro) 결제는 아직 열지 않았고, 가입하면 Free 한도가 적용됩니다.",
         "en": "This is a free beta. Paid plans (Plus, Pro) are not open for purchase yet, and new accounts get the Free limits.",
     },
+    "pub.pricing.app": {
+        "ko": "지금은 무료 베타예요. 앱에서는 결제를 받지 않고, 가입하면 아래 한도 안에서 쓸 수 있어요.",
+        "en": "This is a free beta. The app takes no payments, and new accounts can use the service within the limits below.",
+    },
+    "pub.pricing.app_paid": {
+        "ko": "앱에서는 결제를 받지 않아요. 가입하면 아래 한도 안에서 쓸 수 있어요.",
+        "en": "The app takes no payments. New accounts can use the service within the limits below.",
+    },
     "pub.pricing.orders_label": {"ko": "주문 가져오기 · 송장 전송", "en": "Order sync · tracking upload"},
     "pub.pricing.orders_value": {"ko": "준비 중 (모든 플랜)", "en": "Coming (all plans)"},
     "pub.pricing.lead_paid": {

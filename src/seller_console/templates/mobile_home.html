@@ -261,7 +261,7 @@ if ('serviceWorker' in navigator) {
           location.href = d.next; return;
         }
         if (window.kgpJobLine) window.kgpJobLine.fail('{{ tx("수집하지 못했어요") }}');
-        var act = d.limit_reached ? {% if is_app %}''{% else %}'<a class="btn btn-ghost w-100 mt-2" href="/seller/billing">{{ tx("요금제 보기") }}</a>'{% endif %}
+        var act = d.limit_reached ? '<a class="btn btn-ghost w-100 mt-2" href="/seller/billing">{{ tx("요금제 보기") }}</a>'
                                   : '<button type="button" class="btn btn-ghost w-100 mt-2" data-role="m-collect-retry">{{ tx("다시 수집") }}</button>';
         say('<div class="pc-status pc-status-danger">' + esc(d.message || '{{ tx("수집하지 못했어요.") }}') + '</div>' + act);
       })

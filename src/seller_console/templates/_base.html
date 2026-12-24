@@ -155,7 +155,7 @@
     <ul class="nav flex-column gap-1">
       <li><a class="console-nav-link" href="/seller/about"><i class="bi bi-info-circle"></i><span>{{ sx('고가브릿지란?') }}</span></a></li>
       <li><a class="console-nav-link" href="/seller/start"><i class="bi bi-play-circle"></i><span>{{ sx('시작 가이드') }}</span></a></li>
-      {% if not is_app %}<li><a class="console-nav-link" href="/seller/billing"><i class="bi bi-credit-card"></i><span>{{ sx('요금 안내') }}</span></a></li>{% endif %}
+      <li><a class="console-nav-link" href="{{ '/pricing' if is_app else '/seller/billing' }}"><i class="bi bi-credit-card"></i><span>{{ sx('요금 안내') }}</span></a></li>
       <li><a class="console-nav-link" href="/auth/login"><i class="bi bi-box-arrow-in-right"></i><span>{{ sx('로그인') }}</span></a></li>
       <li><a class="console-nav-link" href="/auth/signup"><i class="bi bi-person-plus"></i><span>{{ sx('무료 시작') }}</span></a></li>
     </ul>

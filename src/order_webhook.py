@@ -1278,13 +1278,14 @@ _NAVER_TREE_BOOT = {"pid": None}
 
 
 @app.before_request
-def _app_hidden_gate():
-    """오너 11-26 감독 3e — 앱스토어 심사(3.1.1): 앱(웹뷰) 안에서는 결제·요금제 화면을 열지 않는다. 웹 요청은 그대로."""
-    from src.utils.app_shell import app_hidden, is_app_request
-    if not app_hidden(request.path) or not is_app_request(request):
+def _app_plan_gate():
+    """앱(웹뷰)에서는 결제를 받지 않는다 — 결제 화면 대신 요금제·사용 한도 화면으로 보낸다. 웹 요청은 그대로."""
+    from src.utils.app_shell import APP_PLAN_URL, is_app_request, is_payment_path
+    if not is_payment_path(request.path) or not is_app_request(request):
         return None
-    from flask import render_template as _rt
-    return _rt("app_hidden.html"), 200
+    if request.method not in ("GET", "HEAD"):
+        return jsonify({"ok": False, "error": "앱에서는 결제를 받지 않아요."}), 403
+    return redirect(APP_PLAN_URL)
 
 
 @app.before_request

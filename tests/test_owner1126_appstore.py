@@ -3,7 +3,7 @@
 a 앱 안 계정 삭제: 더보기 › 계정 › 「계정 삭제」 → 두 번 확인(체크 → 「삭제」 적기) → **요청**만(줄) · 실제 삭제는 오너 탭
 c 약관·개인정보·문의: 로그인 화면·더보기에서 같은 창으로(새 창 이탈 0)
 d 심사 계정: 마켓 전송 입구 전부 403 + 등록기 안에서도 막힘 · 사전검증은 그대로
-e 앱(UA gogabridjApp) 안: 결제·요금제 화면을 열지 않고 링크도 안 그린다 · 한도 문구가 요금제로 이끌지 않는다
+e 앱(UA gogabridjApp) 안: 결제는 받지 않고, 요금제를 누르면 지금 한도를 보인다 · 한도 문구가 요금제로 이끌지 않는다
 """
 from __future__ import annotations
 
@@ -115,21 +115,63 @@ def test_execute_removes_collected_tokens_and_keys(store):
 
 # ── e 앱 안 결제·요금제 ─────────────────────────────────────────────────────
 
-@pytest.mark.parametrize("path", ["/seller/billing", "/pricing"])
-def test_app_does_not_open_billing(client, path):
-    _login(client)
-    r = client.get(path, headers=APP_UA)
-    h = r.get_data(as_text=True)
-    assert r.status_code == 200 and 'data-role="app-hidden"' in h and "/seller/billing" not in h.split('data-role="app-hidden"')[1][:600]
-    assert 'data-role="app-hidden"' not in client.get(path).get_data(as_text=True)          # 웹은 그대로
+PRICES = ("19,000", "49,000", "₩")
 
 
-def test_app_pages_draw_no_billing_links(client):
+def _main(h):
+    return h.split("<main", 1)[1].split("</main>", 1)[0]
+
+
+def test_app_billing_opens_plan_and_limits_without_payment(client):
+    """앱에서 요금제를 누르면 막힌 화면이 아니라 지금 한도가 열린다 — 결제 버튼도 유료 가격도 없다."""
     _login(client)
-    for path in ("/seller/me", "/seller/m?tab=more"):
-        app_h = client.get(path, headers=APP_UA).get_data(as_text=True)
-        assert 'data-role="billing-link"' not in app_h and not re.search(r'href="/seller/billing"', app_h), path
-    assert 'data-role="billing-link"' in client.get("/seller/me").get_data(as_text=True)
+    for path in ("/seller/billing", "/seller/billing/fail", "/seller/billing/success"):
+        r = client.get(path, headers=APP_UA)
+        assert r.status_code == 302 and r.headers["Location"].endswith("/seller/usage"), path
+    m = _main(client.get("/seller/usage", headers=APP_UA).get_data(as_text=True))
+    assert 'data-role="usage-limits"' in m and "무료 베타" in m and "결제를 받지 않" in m
+    for kind in ("collect", "translate", "precheck"):
+        assert f'data-role="usage-{kind}"' in m
+    assert not any(p in m for p in PRICES) and "/seller/billing" not in m
+    r = client.post("/seller/billing/select", json={"plan": "plus"}, headers=APP_UA)
+    assert r.status_code == 403 and r.get_json()["ok"] is False
+    web = client.get("/seller/billing")
+    assert web.status_code == 200 and "19,000" in web.get_data(as_text=True)                # 웹은 그대로
+
+
+def test_usage_page_is_the_same_on_web_and_app(client):
+    _login(client)
+    assert _main(client.get("/seller/usage").get_data(as_text=True)) == \
+        _main(client.get("/seller/usage", headers=APP_UA).get_data(as_text=True))
+
+
+def test_usage_page_says_so_when_usage_cannot_be_read(client, monkeypatch):
+    from src.seller_console import usage_meter as U
+    _login(client)
+
+    def _boom(*_a, **_k):
+        raise RuntimeError("no store")
+    monkeypatch.setattr(U, "used", _boom)
+    m = _main(client.get("/seller/usage").get_data(as_text=True))
+    assert m.count("쓴 양을 지금 확인하지 못했어요") == 3
+
+
+@pytest.mark.parametrize("lang,beta", [("ko", "무료 베타"), ("en", "free beta")])
+def test_app_pricing_shows_free_limits_only(client, lang, beta):
+    h = _main(client.get(f"/pricing?lang={lang}", headers=APP_UA).get_data(as_text=True))
+    assert 'data-role="plan-table"' in h and beta in h and 'data-role="free-items"' in h
+    assert "Plus" not in h and "Pro<" not in h and not any(p in h for p in PRICES)
+    w = _main(client.get(f"/pricing?lang={lang}").get_data(as_text=True))
+    assert "19,000" in w and "Plus" in w
+
+
+def test_plan_links_are_in_the_app_too(client):
+    """요금제로 가는 길을 앱에서만 지우지 않는다."""
+    _login(client)
+    for ua in (APP_UA, {}):
+        assert 'data-role="billing-link"' in client.get("/seller/me", headers=ua).get_data(as_text=True)
+        assert 'href="/seller/billing"' in client.get("/seller/m?tab=more", headers=ua).get_data(as_text=True)
+        assert 'href="/pricing' in client.get("/terms", headers=ua).get_data(as_text=True)
 
 
 def test_limit_message_in_app_does_not_upsell(client):

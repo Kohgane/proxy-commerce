@@ -62,7 +62,11 @@ def landing_context() -> dict:
 
 @bp.get("/pricing")
 def pricing():
-    return render_template("public/pricing.html", plans=site_info.plans(),
+    from src.utils.app_shell import is_app_request
+    plans = site_info.plans()
+    if is_app_request(request):                          # 앱에서는 결제를 받지 않는다 — 쓸 수 있는 무료 한도만 적는다
+        plans = {"free": plans["free"]}
+    return render_template("public/pricing.html", plans=plans,
                            live=MARKETS_LIVE, page="pricing", pay_ready=site_info.pay_ready())
 
 

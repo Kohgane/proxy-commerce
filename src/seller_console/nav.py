@@ -63,7 +63,7 @@ GROUPS = (
         _i("기본 등록 마켓", "Default markets", "/seller/settings", "bi-check2-square"),
         _i("배송 설정", "Shipping defaults", "/seller/settings/shipping", "bi-truck"),
         _i("알림 설정", "Notification settings", "/seller/notifications", "bi-bell", ("/seller/me/notifications",)),
-        _i("요금제", "Plans", "/seller/billing", "bi-credit-card", web=True),
+        _i("요금제", "Plans", "/seller/billing", "bi-credit-card", ("/seller/usage",)),
         _i("내 정보", "My account", "/seller/me", "bi-person-circle", ("/seller/api/tokens", "/seller/billing")),
         _i("연결 상태", "Connection status", "/seller/api/status", "bi-key", admin=True),
         _i("API 토큰", "API tokens", "/seller/api/tokens", "bi-key", ("/seller/me/tokens",)),)},

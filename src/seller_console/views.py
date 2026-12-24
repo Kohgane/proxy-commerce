@@ -11973,6 +11973,19 @@ def billing_page():
                            free_limit=translation_usage.free_limit())
 
 
+@bp.get("/usage")
+def usage_limits_page():
+    """요금제와 사용 한도 — 지금 요금제와 쓴 양만 보인다(결제 없음). 앱의 요금제 메뉴가 여는 화면."""
+    if not _check_auth():
+        return redirect(url_for("auth.login", next=request.url))
+    from src.public_site import site_info
+    from . import billing_store, usage_meter
+    sid = _seller_id()
+    usage = usage_meter.summary(sid, str(session.get("user_email") or ""))
+    return render_template("usage_limits.html", usage=usage, pay_ready=site_info.pay_ready(),
+                           plan_label=billing_store.PLANS[usage["plan"]]["label"])
+
+
 @bp.post("/billing/select")
 def billing_select():
     """플랜 선택. free=즉시 적용. 유료=결제 연동 시에만 활성(가짜 활성 금지)."""

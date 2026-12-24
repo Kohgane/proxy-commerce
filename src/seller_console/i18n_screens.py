@@ -234,6 +234,11 @@ SCREENS["seller_console.mobile_home"] = _en(
     apis=("/seller/collect/quick?fmt=json", "/seller/collect/share/inbox.json", "/seller/collect/share/inbox/<job_id>/dismiss"),
     islands=1,
     ko_query={"tab": ("orders",)})
+#: /seller/usage — 요금제와 사용 한도(앱의 요금제 메뉴가 여는 화면). 데이터는 숫자와 요금제 이름(Free · Plus · Pro)뿐이다.
+SCREENS["seller_console.usage_limits_page"] = _en(
+    "요금제와 사용 한도 — 결제 안내 · 지금 한도 · 쓴 양까지 영어",
+    ("usage_limits",),
+    no_data=True)
 #: /seller/start — 처음 안내(일곱 단계). 제 문서 하나에 단계 글이 전부 스크립트로 들어 있다 — 서버가 `tx`로 그려 넣는다.
 #: 데이터로 그려지는 자리가 없다(로그인 여부 · 연결한 마켓 수는 단계의 체크만 바꾼다). 부르는 JSON도 없다.
 SCREENS["seller_console.onboarding_wizard"] = _en(

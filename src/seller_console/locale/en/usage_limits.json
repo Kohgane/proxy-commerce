@@ -1,0 +1,16 @@
+{
+ "요금제와 사용 한도": "Plan and usage limits",
+ "내 계정": "My account",
+ "결제 안내": "Payment information",
+ "이 화면에서는 결제를 받지 않아요. 아래 한도 안에서 쓸 수 있어요.": "No payment is taken on this screen. You can use the service within the limits below.",
+ "지금은 무료 베타예요. 결제를 받지 않고, 아래 한도 안에서 쓸 수 있어요.": "This is a free beta. No payment is taken, and you can use the service within the limits below.",
+ "지금 한도": "Current limits",
+ "내 요금제": "My plan",
+ "수집한 상품 수": "Products collected",
+ "번역 횟수": "Translations",
+ "사전검증 횟수": "Pre-checks",
+ "무제한": "Unlimited",
+ "쓴 양을 지금 확인하지 못했어요.": "We could not check your usage right now.",
+ "이번 달에 쓴 양이에요. 다음 달 1일에 다시 시작해요.": "Used this month. Resets on the 1st of next month.",
+ "지금까지 쓴 양이에요. 달마다 다시 시작하지 않아요.": "Total used so far. This does not reset each month."
+}
