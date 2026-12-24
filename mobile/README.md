@@ -52,7 +52,7 @@ npx cap open ios      # Xcode 열림 → 서명(Apple Developer 계정) → Arch
 
 | 환경변수 | 용도 | 예 |
 |---|---|---|
-| `TWA_PACKAGE_NAME` | 플레이 TWA 패키지명 | `com.kohgane.collector` |
+| `TWA_PACKAGE_NAME` | 플레이 TWA 패키지명 | `com.kohgane.gogabridj` |
 | `TWA_SHA256_FINGERPRINTS` | TWA 서명 SHA-256(콤마로 다중) | `AA:BB:...:FF` |
 | `IOS_APP_ID` | iOS 앱 식별자(TeamID.BundleID) | `ABCDE12345.com.kohgane.app` |
 

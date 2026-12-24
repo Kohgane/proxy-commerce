@@ -1116,6 +1116,43 @@ def request_isolation_begin():
             return None
 
 
+#: 개인 토큰으로 확인된 요청이 연 격리 겹의 되돌릴 토큰을 싣는 자리(이 요청의 environ — 요청이 끝나면 `token_isolation_end`가 닫는다).
+_TOKEN_ISO_KEY = "kgp.env_iso_token"
+
+
+def token_isolation_begin(user_id) -> None:
+    """개인 토큰(`Authorization: Bearer`)으로 신원이 확인된 요청 — 토큰 주인이 **공유 사용자가 아니면** 이 요청의 나머지를 격리한다.
+
+    토큰 요청은 세션이 없어 `request_isolation_begin`(요청 시작)이 누구인지 모른 채 지나간다. 신원이 확인된 그 자리에서
+    로그인 세션과 같은 판정을 한 번 더 한다. 공유 사용자(오너 · 가족)의 토큰 · 이미 격리된 요청 · 요청 밖은 그대로.
+    """
+    try:
+        from flask import has_request_context, request
+        if not has_request_context() or _ENV_OVERLAY.get() is not None:
+            return
+        sid = str(user_id or "")
+        if not sid:
+            return
+        try:
+            if seller_is_shared(sid):
+                return
+        except Exception as exc:                               # noqa: BLE001 — 판정이 깨지면 닫는다(빈 겹)
+            logger.warning("[격리] 토큰 요청 공유 판정 실패 — 빈 겹으로 닫음: %s", exc)
+        request.environ[_TOKEN_ISO_KEY] = _ENV_OVERLAY.set({})
+    except Exception as exc:                                   # noqa: BLE001
+        logger.warning("[격리] 토큰 요청 격리 실패: %s", exc)
+
+
+def token_isolation_end() -> None:
+    """요청 끝 — `token_isolation_begin`이 연 겹을 닫는다(`request_isolation_end`보다 먼저 부른다: 나중에 연 겹이 먼저 닫힌다)."""
+    try:
+        from flask import has_request_context, request
+        if has_request_context():
+            request_isolation_end(request.environ.pop(_TOKEN_ISO_KEY, None))
+    except Exception:                                          # noqa: BLE001
+        pass
+
+
 def request_isolation_end(token) -> None:
     if token is None:
         return

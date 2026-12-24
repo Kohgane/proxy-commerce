@@ -58,10 +58,12 @@ def find(email: str) -> dict | None:
         return None
     try:
         row = store.get_by_email(mail)
+        if row:
+            return row
+        if store.is_deleted_email(mail):
+            return None
     except Exception as exc:
         raise StoreDown(str(exc)) from exc
-    if row:
-        return row
     legacy = _legacy_sheet_account(mail)
     if not legacy:
         return None
@@ -100,9 +102,9 @@ def by_token(kind: str, token: str) -> dict | None:
         raise StoreDown(str(exc)) from exc
 
 
-def mark_deleted(user_id: str) -> int:
-    """계정 삭제 실행용 — 이 user_id의 비밀번호 계정에 삭제 표시. 표시한 수(없으면 0), 저장 실패는 예외 그대로."""
-    return store.mark_deleted(user_id)
+def mark_deleted(user_id: str, emails=()) -> int:
+    """계정 삭제 실행용 — 이 user_id(및 이메일)의 비밀번호 계정에 삭제 표시. 표시한 수(없으면 0), 저장 실패는 예외 그대로."""
+    return store.mark_deleted(user_id, emails=emails)
 
 
 def touch_login(email: str) -> None:

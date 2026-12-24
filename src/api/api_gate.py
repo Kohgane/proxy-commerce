@@ -23,6 +23,8 @@ OPEN_BLUEPRINTS = frozenset({
     "extension_api",   # /api/v1/collect/* — 개인 토큰(Bearer) 자체 검사
     "monitoring",      # /api/v1/health · /api/v1/metrics
     "api_docs",        # /api/docs — 엔드포인트 목록(데이터 없음)
+    "app_api",         # /api/app/token · /api/push/apns/register — 로그인 세션 필수 + 다른 사이트 요청 거부를 뷰가 직접 검사하고,
+                       #   세션 주인 자신의 토큰·기기만 만든다(남의 것·서버 자격에 닿지 않는다). 초대받은 셀러의 앱이 쓰는 입구.
 })
 
 

@@ -109,7 +109,12 @@ def _require_token(scopes: list = None) -> Optional[dict]:
 
     try:
         from src.auth.personal_tokens import validate_token
-        return validate_token(raw_token, required_scopes=scopes)
+        user = validate_token(raw_token, required_scopes=scopes)
+        if user:
+            # 토큰 주인이 공유 사용자가 아니면 이 요청에서 서버의 마켓 자격을 가린다(로그인 세션과 같은 격리 — 토큰 요청은 세션이 없다).
+            from src.seller_console.market_credentials import token_isolation_begin
+            token_isolation_begin(user.get("user_id"))
+        return user
     except ImportError:
         logger.debug("personal_tokens 모듈 미설치 — 토큰 검증 스킵 (개발 모드)")
         if raw_token:

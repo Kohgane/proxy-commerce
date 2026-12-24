@@ -113,16 +113,35 @@ def execute(req_id: str, by: str) -> Dict:
     except Exception as exc:                                       # noqa: BLE001
         steps["apple"] = f"실패: {type(exc).__name__}: {str(exc)[:120]}"
     try:
+        emails = {email.strip().lower()} if email and email.strip() else set()
+        try:
+            from src.db import user_identities_pg as _ident
+            for em in (_ident.emails_for(uid) or ()):
+                if em and str(em).strip():
+                    emails.add(str(em).strip().lower())
+        except Exception:                                       # noqa: BLE001
+            pass
         from src.auth.user_store import get_store
         store = get_store()
-        user = store.find_by_id(uid)
-        if user:
+        seen_uids = set()
+        deactivated = False
+        candidates = [store.find_by_id(uid)]
+        for em in sorted(emails):
+            candidates.append(store.find_by_email(em))
+        for user in candidates:
+            if not user:
+                continue
+            u_id = getattr(user, "user_id", "")
+            if u_id in seen_uids:
+                continue
+            seen_uids.add(u_id)
             user.active = False
             store.update(user)
+            deactivated = True
         # 이메일+비밀번호 계정은 다른 표에 산다 — 거기에도 삭제 표시를 해야 같은 비밀번호로 다시 못 들어온다.
         from src.auth import password_accounts as _pw
-        marked = _pw.mark_deleted(uid)
-        steps["account"] = "비활성(로그인 불가)" if (user or marked) else "계정 없음(이미 지워짐)"
+        marked = _pw.mark_deleted(uid, emails=sorted(emails))
+        steps["account"] = "비활성(로그인 불가)" if (deactivated or marked) else "계정 없음(이미 지워짐)"
     except Exception as exc:                                    # noqa: BLE001
         steps["account"] = f"실패: {type(exc).__name__}: {str(exc)[:120]}"
 

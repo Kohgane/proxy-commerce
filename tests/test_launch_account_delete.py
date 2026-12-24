@@ -86,6 +86,7 @@ def env(monkeypatch, tmp_path):
     monkeypatch.setattr(V, "_AUTH_ENABLED", True)
     users = _MemUsers()
     monkeypatch.setattr(user_store, "_store", users)
+    orig_legacy = accounts._legacy_sheet_account
     monkeypatch.setattr(accounts, "_legacy_sheet_account", lambda email: None)
     state = {}
     monkeypatch.setattr(st, "state_get", lambda k: state.get(k))
@@ -96,7 +97,7 @@ def env(monkeypatch, tmp_path):
     monkeypatch.setattr("src.auth.apple_tokens.revoke", lambda uid: {"step": "해당 없음"})
     accounts.reset_for_tests()
     ident.reset_for_tests()
-    yield {"app": app, "users": users, "keys": keys, "state": state}
+    yield {"app": app, "users": users, "keys": keys, "state": state, "orig_legacy": orig_legacy}
     accounts.reset_for_tests()
     ident.reset_for_tests()
 
@@ -222,3 +223,38 @@ def test_execute_reports_no_account_when_there_is_none(env):
     rec = AD.request("u_never_signed_up", "ghost@example.test")
     out = AD.execute(rec["id"], by="admin@example.test")
     assert out["ok"] is True and out["steps"]["account"] == "계정 없음(이미 지워짐)"
+
+
+def test_legacy_sheet_account_with_different_uuid_does_not_resurrect_after_delete(env, monkeypatch):
+    from src.auth import password_accounts as accounts
+    from src.auth.models import User
+    from src.auth.views import _hash_password
+    from src.db import user_identities_pg as ident
+    from src.services import account_delete as AD
+    app = env["app"]
+    monkeypatch.setattr(accounts, "_legacy_sheet_account", env["orig_legacy"])
+    email = "legacy@example.test"
+    env["users"].create(User(
+        user_id="sheet-uuid-legacy-1",
+        email=email,
+        name="옛셀러",
+        role="seller",
+        password_hash=_hash_password(_PW),
+        email_verified=True,
+        active=True,
+    ))
+    ident.register("password", email, "canon-uid-legacy-1", is_primary=True)
+
+    c = app.test_client()
+    assert c.post("/auth/login", data={"email": email, "password": _PW}).status_code == 302
+    assert _session(c)["user_id"] == "canon-uid-legacy-1"
+
+    rid = c.post("/seller/me/delete", json={"confirm": AD.CONFIRM_WORD}).get_json()["id"]
+    out = _admin(app).post(f"/seller/admin/account-deletes/{rid}/execute", json={"confirm": rid})
+    assert out.status_code == 200 and out.get_json()["ok"] is True
+    assert env["users"].rows["sheet-uuid-legacy-1"].active is False
+
+    # 시트 쓰기 무음 실패로 옛 행이 다시 활성으로 남아 있어도 삭제 표시된 이메일은 되살아나지 않는다.
+    env["users"].rows["sheet-uuid-legacy-1"].active = True
+    retry = app.test_client().post("/auth/login", data={"email": email, "password": _PW})
+    assert retry.status_code == 401
