@@ -30,18 +30,25 @@ def client():
 
 
 def test_signal_row_market_codes_all_resolve():
-    """★ 신호줄이 내보내는 코드가 **전부** 진단 레지스트리로 풀린다(11번가 포함)."""
-    from src.seller_console import market_credentials as mc
-    from src.seller_console.market_integration_diagnostics import resolve_market_key
+    """★ 신호줄이 내보내는 코드가 **전부** 진단 레지스트리로 풀린다(11번가 포함).
 
-    for s in mc.all_status("u1"):
-        market = s["market"]
-        try:
-            resolve_market_key(market)
-        except KeyError:
-            from src.pipeline.register_adapters import TalkStoreAdapter
-            # 진단 대상이 아닌 마켓(대행사 심사 전 톡스토어)만 예외로 허용한다.
-            assert market == TalkStoreAdapter.market, f"신호줄 코드가 진단에 안 풀린다: {market}"
+    진단 줄이 없는 마켓은 마켓 등록부(`src/markets/registry.py`)가 「진단 없음」이라고 적은 곳뿐이다 —
+    그런 마켓은 `KeyError`로 떨어져야 하고(조용히 다른 마켓 진단을 돌리지 않는다), 그 밖의 코드는 반드시 풀린다.
+    """
+    from src.markets import registry
+    from src.seller_console import market_credentials as mc
+    from src.seller_console.market_integration_diagnostics import MARKET_GUIDES, resolve_market_key
+
+    markets = [s["market"] for s in mc.all_status("u1")]
+    assert "elevenst" in markets                       # 부검의 그 마켓이 신호줄에 실제로 있다
+    for market in markets:
+        entry = registry.get(market)
+        assert entry is not None, f"신호줄 코드가 마켓 등록부에 없다: {market}"
+        if entry.has(registry.CAP_DIAGNOSTICS):
+            assert resolve_market_key(market) in MARKET_GUIDES, f"신호줄 코드가 진단에 안 풀린다: {market}"
+        else:
+            with pytest.raises(KeyError):
+                resolve_market_key(market)
 
 
 @pytest.mark.parametrize("alias,expected", [

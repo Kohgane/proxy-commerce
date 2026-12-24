@@ -24,6 +24,8 @@ import time
 from contextlib import contextmanager
 from typing import Any, Dict, List, Optional
 
+from src.markets import registry as _registry
+
 logger = logging.getLogger(__name__)
 
 _DATA_DIR = os.getenv("MARKET_CRED_DIR") or os.path.join("data", "market_credentials")
@@ -110,22 +112,16 @@ MARKET_CRED_FIELDS: Dict[str, List[Dict[str, Any]]] = {
     ],
 }
 
-# 마켓 표시명
-MARKET_LABELS = {
-    "coupang": "쿠팡",
-    "smartstore": "스마트스토어",
-    "elevenst": "11번가",
-    "shopify": "Shopify",
-    "woocommerce": "WooCommerce",
-}
+# 마켓 표시명 — 등록부(`src/markets/registry.py`)에서 읽는다. 연동 칸이 있는 마켓만.
+MARKET_LABELS = {m: lbl for m, lbl in _registry.labels().items() if m in MARKET_CRED_FIELDS}
 
 SUPPORTED_MARKETS = list(MARKET_CRED_FIELDS.keys())
 
 # S1 — 화면마다 다른 마켓 코드를 쓰던 것을 여기서 흡수한다.
 #   실측: `/seller/markets`는 `11st`, `/markets/connect`는 `elevenst`를 썼고, 같은 마켓인데
 #   판정이 갈렸다(11번가 키가 있어도 한쪽은 False). 표준은 **elevenst**, 나머지는 별칭.
-MARKET_ALIASES = {"11st": "elevenst", "eleven": "elevenst", "naver": "smartstore",
-                  "naver_commerce": "smartstore", "woo": "woocommerce", "wc": "woocommerce"}
+#   별칭 표는 등록부(`src/markets/registry.py`) 한 곳에 있다.
+MARKET_ALIASES = _registry.aliases()
 
 
 def canonical_market(market: str) -> str:
@@ -519,8 +515,8 @@ def all_credential_env(seller_id: str) -> Dict[str, str]:
 #   격리는 **그 요청의 스레드(컨텍스트) 안에서만** 오너의 마켓 환경변수를 가린다. os.environ 자체를
 #   지우면 같은 순간 오너의 다른 요청·크론이 키를 잃고, 동시 요청끼리 복원이 꼬이면 오너 키가 영영
 #   사라진다. 그래서 os.environ에 컨텍스트별 겹(overlay)을 씌운다 — 업로더가 os.getenv로 읽는 그대로.
-MARKET_ENV_PREFIXES = ("COUPANG_", "NAVER_", "SMARTSTORE_", "ELEVENST_", "SHOPIFY_",
-                       "WC_", "WOO_", "WOOCOMMERCE_", "SHOPEE_")
+#   접두는 등록부(`src/markets/registry.py`)에서 읽는다 — 마켓 줄을 적으면 그 마켓 이름도 함께 가려진다.
+MARKET_ENV_PREFIXES = _registry.env_prefixes()
 # 마켓 등록 자격이 아닌 같은 접두 이름(네이버 검색·검색광고 키 = 소싱 화면용, 등록과 무관).
 _MARKET_ENV_KEEP = ("NAVER_SEARCH_", "NAVER_SEARCHAD_")
 
