@@ -32,8 +32,8 @@ class FeeRateUnknown(ValueError):
         super().__init__(unknown_reason(self.market))
 
 
-#: 「수수료율 미정」 앞에 붙이는 마켓 이름(등록부에 아직 줄이 없는 마켓 — 이름일 뿐 수수료와 무관하다).
-_UNREGISTERED_LABELS: Dict[str, str] = {"talkstore": "톡스토어"}
+#: 「수수료율 미정」 앞에 붙이는 마켓 이름(등록부에 아직 줄이 없는 마켓 — 이름일 뿐 수수료와 무관하다). 지금은 없다.
+_UNREGISTERED_LABELS: Dict[str, str] = {}
 
 
 def _label(market: str) -> str:
@@ -58,6 +58,8 @@ def unknown_reason(market: str = "") -> str:
 # ★ **실측값만 적는다.** 짐작한 수수료로 가격을 매기면 틀린 값으로 파는 것이다.
 #   쿠팡 10.8% = 실측(2026-09-04). 나머지 마켓은 **비어 있는 게 맞다** —
 #   실측해 환경변수로 넣으면 그때 등록된다.
+#   ※ 수수료가 여러 부분인 마켓은 **합친 값**을 넣는다. 카카오 톡스토어(`MARKET_COMMISSION_PCT_TALKSTORE`)는
+#     기본수수료 + 노출수수료를 합친 값이어야 한다 — 손해 검사는 이 한 값만 본다. 톡딜 수수료는 따로라 이 값이 맡지 않는다.
 MEASURED_COMMISSION_PCT: Dict[str, Decimal] = {
     "coupang": Decimal("10.8"),
 }

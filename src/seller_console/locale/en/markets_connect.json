@@ -134,6 +134,8 @@
  "자동 등록 불가": "Automatic listing not available",
  "직접 올리는 방법 보기": "See how to list it yourself",
  "마켓의 API 이용 승인을 기다리는 중이에요.": "The marketplace has not approved API access yet.",
+ "카카오의 API 이용 승인이 아직 없어요.": "Kakao has not approved API access yet.",
+ "지마켓 · 옥션(ESM)의 API 이용 승인이 아직 없어요.": "ESM (Gmarket · Auction) has not approved API access yet.",
  "이 마켓은 자동 등록용 API가 없어요.": "This marketplace has no API for automatic listing.",
  "{label} 직접 올리기": "List on {label} yourself",
  "아직 자동으로 올릴 수 없어요": "Automatic listing is not possible yet",

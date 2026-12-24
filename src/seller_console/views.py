@@ -11539,6 +11539,8 @@ def _hand_entry(market):
 def _hand_state_line(entry) -> str:
     from .i18n import tr
     from src.markets import registry as _reg
+    if entry.state_line:                                         # 그 마켓이 제 문장을 적었으면 그 문장(아는 만큼만 말한다)
+        return tr(entry.state_line)
     return (tr("마켓의 API 이용 승인을 기다리는 중이에요.") if entry.state == _reg.STATE_REVIEW
             else tr("이 마켓은 자동 등록용 API가 없어요."))
 
@@ -11591,14 +11593,21 @@ def _render_hand_market(market: str, note=None, status: int = 200):
         "markets_hand.html", page="markets", hm=entry, state_line=_hand_state_line(entry), manual_url=manual_url,
         fee_known=_hand_fee_known(entry.id), rows=rows, items=items, error_msg=error_msg, note=note,
         fields=[{"name": n, "label": lbl, "value": saved.get(n, "")} for n, lbl in entry.public_fields],
-        sheet_url=_hand_sheet_url(entry.id),
+        sheet_url=_hand_sheet_url(entry.id), sheet_why=_hand_sheet_why(entry.id),
         product_no_max=ML.PRODUCT_NO_MAX), status
 
 
 def _hand_sheet_module(market: str):
     """그 마켓의 등록 시트를 만드는 모듈 — 없으면 None(시트 버튼을 그리지 않는다)."""
-    from src.markets import esm_sheet
-    return esm_sheet if market in esm_sheet.MARKETS else None
+    from src.markets import esm_sheet, talkstore_sheet
+    return next((mod for mod in (esm_sheet, talkstore_sheet) if market in mod.MARKETS), None)
+
+
+def _hand_sheet_why(market: str) -> str:
+    """마켓 화면의 「등록 시트 보기」 아래에 붙는 설명 — 그 마켓 시트가 무엇을 점검하는지(시트 모듈이 적어 둔 문장)."""
+    from .i18n import tr
+    mod = _hand_sheet_module(market)
+    return tr(mod.SHEET_WHY) if mod is not None else ""
 
 
 def _hand_sheet_url(market: str) -> str:
@@ -11696,8 +11705,10 @@ def markets_hand_sheet(market):
         if row["check"] is not None:
             row["check"]["word_t"] = tr(row["check"]["word"])
             row["check"]["line"] = tr(row["check"]["text"], **row["check"]["params"])
+    words = {"banner": tr(sheet["banner"]), "values_title": tr(mod.VALUES_TITLE), "open_label": tr(mod.OPEN_LABEL),
+             "rules": [tr(line) for line in mod.RULES], "by_hand": tr(mod.BY_HAND_NOTE)}
     return render_template(
-        "markets_hand_sheet.html", page="markets", hm=entry, sheet=sheet, item_id=item_id,
+        "markets_hand_sheet.html", page="markets", hm=entry, sheet=sheet, words=words, item_id=item_id,
         item_title=str(product.get("title_ko") or product.get("title") or "").strip() or tr("(제목 없음)"),
         prepared=prepared, listed=listed, back_url=f"/seller/markets/connect/{entry.id}")
 
