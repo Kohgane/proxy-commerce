@@ -225,6 +225,8 @@ def test_self_auth_endpoints_still_refuse_anonymous(app, auth_on):
 # ── 4. 로그인한 셀러는 그대로 ─────────────────────────────────────────────────
 
 #: origin/main(d800dd8e)에서 잰 값 — 로그인한 남(공유 아님) 셀러, 네트워크 0, 빈 JSON 본문.
+#: 두 줄만 그 뒤에 바뀌었다 — 오너 시트 저장(`collect/save`)과 오너 소싱처 장부 추가(`my-sources/add`)는
+#: 오너 한 사람의 저장소라 남 셀러에게 400이 아니라 403이다(tests/test_console_owner_scope.py).
 _LOGGED_IN_BASELINE = [
     ("GET", "/seller/about", 200), ("GET", "/seller/start", 200), ("GET", "/seller/health", 200),
     ("GET", "/seller/changelog", 200), ("GET", "/seller/bookmarklet", 200), ("GET", "/seller/bookmarklet/testpage", 200),
@@ -234,10 +236,10 @@ _LOGGED_IN_BASELINE = [
     ("GET", "/seller/ads/campaigns", 302), ("GET", "/seller/margin", 302), ("GET", "/seller/billing/fail", 302),
     ("GET", "/seller/me/subscriptions", 302), ("GET", "/seller/collect-history", 302),
     ("GET", "/seller/admin/diag/stores", 403), ("GET", "/seller/cs/inbox", 403), ("GET", "/seller/api-status/json", 403),
-    ("POST", "/seller/collect/upload", 400), ("POST", "/seller/collect/preview", 400), ("POST", "/seller/collect/save", 400),
+    ("POST", "/seller/collect/upload", 400), ("POST", "/seller/collect/preview", 400), ("POST", "/seller/collect/save", 403),
     ("POST", "/seller/collect/prevalidate", 400), ("POST", "/seller/collect/receive", 400),
     ("POST", "/seller/pricing/calc", 400), ("POST", "/seller/returns/bulk-approve", 400),
-    ("POST", "/seller/sourcing/my-sources/add", 400), ("POST", "/seller/collect/classify", 200),
+    ("POST", "/seller/sourcing/my-sources/add", 403), ("POST", "/seller/collect/classify", 200),
     ("POST", "/seller/orders/auto/process", 410), ("POST", "/seller/admin/courier-detect", 403),
 ]
 
@@ -260,11 +262,16 @@ def test_logged_in_seller_never_meets_the_gate(app, auth_on, monkeypatch):
         monkeypatch.setitem(app.view_functions, ep, lambda *_a, **_k: ("VIEW", 200))
     c = app.test_client()
     _login(c)
+    from src.seller_console import views as _v
+    owner_store = set(_v.CONSOLE_OWNER_STORE_ENDPOINTS)
     for rule in _seller_rules(app):
         if rule.endpoint == "seller_console.static":
             continue
         for method in sorted(rule.methods - {"OPTIONS", "HEAD"}):
             r = c.open(_path(rule), method=method)
+            if rule.endpoint in owner_store:                     # 로그인 문이 아니라 오너 저장소 문 — 403이지 로그인 이동이 아니다
+                assert r.status_code == 403 and not _is_login_redirect(r), (method, rule.rule, r.status_code)
+                continue
             assert r.status_code == 200 and r.get_data(as_text=True) == "VIEW", (method, rule.rule, r.status_code)
 
 

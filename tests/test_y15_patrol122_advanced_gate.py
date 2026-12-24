@@ -106,7 +106,8 @@ def test_toggle_requires_login(auth_on):
     assert r.status_code in (401, 302)
 
 
-@pytest.mark.parametrize("path", ADV_SAMPLE)
+# 가격 규칙은 오너 한 사람의 장부라 남 셀러에게는 403이다(tests/test_console_owner_scope.py) — 여기서는 뺀다.
+@pytest.mark.parametrize("path", [p for p in ADV_SAMPLE if p != "/seller/pricing/rules"])
 def test_hidden_route_still_200_with_banner(auth_on, path):
     r = _client().get(path)
     assert r.status_code == 200, (path, r.status_code)                # 막지 않는다

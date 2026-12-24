@@ -588,8 +588,11 @@ def seller_shared_reason(seller_id) -> str:
                     mails |= {str(m).strip().lower() for m in user_identities_pg.emails_for(sid)}
                 except Exception as exc:                       # noqa: BLE001 — 표를 못 읽으면 아는 것만으로(닫는 쪽)
                     logger.debug("[공유 판정] 정체성 표 조회 실패: %s", exc)
-            if mails & fam:
-                reason = "FAMILY_EMAILS"
+            hit = sorted(mails & fam)
+            if hit:                                            # 가족 주소는 **확인된 주소일 때만** — 가입 양식에 적기만 한 주소는 아니다
+                from src.auth.email_proof import email_proven
+                if any(email_proven(m) for m in hit):
+                    reason = "FAMILY_EMAILS"
     except Exception as exc:                                   # noqa: BLE001
         logger.warning("[공유 판정] 실패 — 닫음: %s", exc)
         return ""

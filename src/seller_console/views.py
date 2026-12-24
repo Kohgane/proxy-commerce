@@ -350,6 +350,57 @@ def console_login_gate():
 bp.before_request(console_login_gate)
 
 
+#: 오너 한 사람의 저장소(셀러 번호 칸이 없는 시트·파일 한 벌)를 읽거나 쓰는 입구 — 공유 사용자(오너·관리자 계정 번호·가족)만.
+#:   셀러별 저장소가 생기기 전까지 다른 셀러에게는 닫는다(화면 = 「이 화면은 열 수 없어요」 403, fetch·쓰기 = 403 JSON).
+#:   신원 없는 요청(인증 꺼진 개발·서버 자신)은 예전 그대로 지나간다 — `_owner_pool_denied()`와 같은 판정.
+_OWNER_STORE_MY_SOURCES = "소싱처 등록소 — 시트 `my_sources` 한 벌(셀러 칸 없음)"
+_OWNER_STORE_PRICING = "가격 규칙·이력·환율 영향 — 시트 `pricing_rules`·가격 이력 한 벌, 오너 카탈로그를 계산한다"
+_OWNER_STORE_COMPETITOR = "경쟁 가격 — 시트 `competitor_prices` 한 벌(셀러 칸 없음)"
+CONSOLE_OWNER_STORE_ENDPOINTS = {
+    "seller_console.sourcing_my_sources": _OWNER_STORE_MY_SOURCES,
+    "seller_console.sourcing_registry_add": _OWNER_STORE_MY_SOURCES,
+    "seller_console.sourcing_registry_recollect": _OWNER_STORE_MY_SOURCES,
+    "seller_console.sourcing_my_sources_add": _OWNER_STORE_MY_SOURCES,
+    "seller_console.sourcing_my_sources_diagnose": _OWNER_STORE_MY_SOURCES,
+    "seller_console.sourcing_my_sources_remove": _OWNER_STORE_MY_SOURCES,
+    "seller_console.pricing_rules": _OWNER_STORE_PRICING,
+    "seller_console.pricing_rules_create": _OWNER_STORE_PRICING,
+    "seller_console.pricing_rules_edit": _OWNER_STORE_PRICING,
+    "seller_console.pricing_rules_delete": _OWNER_STORE_PRICING,
+    "seller_console.pricing_rules_toggle": _OWNER_STORE_PRICING,
+    "seller_console.pricing_rules_reorder": _OWNER_STORE_PRICING,
+    "seller_console.pricing_simulate": _OWNER_STORE_PRICING,
+    "seller_console.pricing_run_now": _OWNER_STORE_PRICING,
+    "seller_console.pricing_fx_impact": _OWNER_STORE_PRICING,
+    "seller_console.pricing_fx_impact_reprice": _OWNER_STORE_PRICING,
+    "seller_console.pricing_history": _OWNER_STORE_PRICING,
+    "seller_console.pricing_history_rollback": _OWNER_STORE_PRICING,
+    "seller_console.pricing_competitors": _OWNER_STORE_COMPETITOR,
+    "seller_console.pricing_competitors_create": _OWNER_STORE_COMPETITOR,
+    "seller_console.pricing_competitors_edit": _OWNER_STORE_COMPETITOR,
+    "seller_console.pricing_competitors_delete": _OWNER_STORE_COMPETITOR,
+    "seller_console.pricing_competitors_monitor_now": _OWNER_STORE_COMPETITOR,
+    "seller_console.collect_save": "수집 결과를 오너 카탈로그 시트에 적는다(셀러 칸 없음) — 셀러의 저장은 수집 이력(`/collect/preview` save)이 한다",
+}
+
+
+def console_owner_store_gate():
+    """오너 저장소 입구(위 표)에 공유 사용자가 아닌 로그인 셀러가 오면 뷰에 닿기 전에 403. 통과면 None."""
+    if (request.endpoint or "") not in CONSOLE_OWNER_STORE_ENDPOINTS or not _owner_pool_denied():
+        return None
+    if _gate_wants_json():
+        return jsonify({"ok": False, "error": "이 계정에서는 쓸 수 없는 기능이에요.", "hint": _forbidden_hint()}), 403
+    abort(403)
+
+
+bp.before_request(console_owner_store_gate)
+
+
+def _owner_store_rows(read):
+    """오너 저장소 목록을 화면에 끼워 넣을 때 — 공유 사용자가 아니면 읽지 않고 빈 목록."""
+    return [] if _owner_pool_denied() else read()
+
+
 def _no_seller_identity() -> bool:
     """인증 ON인데 셀러 신원이 없다(`_seller_id()`가 서버 기본값) — 오너 서버 자격으로 흘러가면 안 되는 상태."""
     return bool(_AUTH_ENABLED) and _seller_id() in ("", "default")
@@ -1078,7 +1129,7 @@ def _build_dashboard_home_context(widgets: list[dict[str, Any]], dismissed: bool
     source_count = 0
     try:
         from src.seller_console import my_sources_store as _mss
-        source_count = _mss.count_view()       # 감독 12-09 아침 1: 화면마다 시트를 읽지 않는다(기억한 수)
+        source_count = 0 if _owner_pool_denied() else _mss.count_view()   # 감독 12-09 아침 1: 화면마다 시트를 읽지 않는다(기억한 수) · 오너 저장소라 공유 사용자만
     except Exception as exc:
         logger.debug("온보딩 소싱처 수 조회 스킵: %s", exc)
 
@@ -1374,12 +1425,15 @@ def diagnostics_home():
     from src.pipeline import ops_snapshot
     ops = ops_snapshot.build(_seller_identities(), seller_id=_seller_id())
     queues = {}
-    try:
-        from src.db import image_translate_queue_pg as _st
-        for k in ("coupang_detail_refresh:last", "naver_detail_refresh:last", "ops:oneshot:last"):
-            queues[k] = _st.state_get(k) or {}
-    except Exception as exc:                                     # noqa: BLE001
-        logger.warning("[진단] 큐 기록 읽기 실패: %s", exc)
+    if _owner_pool_denied():                                     # 오너 4계정 타일(가게 이름)·서버 큐 기록은 공유 사용자만 본다
+        ops["accounts"] = []
+    else:
+        try:
+            from src.db import image_translate_queue_pg as _st
+            for k in ("coupang_detail_refresh:last", "naver_detail_refresh:last", "ops:oneshot:last"):
+                queues[k] = _st.state_get(k) or {}
+        except Exception as exc:                                 # noqa: BLE001
+            logger.warning("[진단] 큐 기록 읽기 실패: %s", exc)
     return render_template("diagnostics_home.html", page="diagnostics", ops=ops, queues=queues)
 
 
@@ -1521,7 +1575,7 @@ def collect():
     try:
         # 감독 12-09 밤 2: 화면이 열릴 때마다 시트를 통째로 읽지 않는다(2.1초) — 기억한 목록(5분 · 추가·삭제가 지움).
         from src.seller_console.my_sources_store import list_sources_view as _list_my_sources
-        for s in _list_my_sources():
+        for s in _owner_store_rows(_list_my_sources):            # 오너 저장소 — 공유 사용자가 아니면 칩 없음
             dom = (s.get("domain") or "").strip()
             if dom:
                 my_sources.append({"name": s.get("label") or dom, "domain": dom,
@@ -10505,7 +10559,7 @@ def my_page():
     sources_count = 0
     try:
         from .my_sources_store import list_sources as _list_my_sources
-        sources_count = len(_list_my_sources())
+        sources_count = len(_owner_store_rows(_list_my_sources))
     except Exception:
         pass
     collected_count = 0
@@ -10649,7 +10703,7 @@ def account_delete_page():
     uid = str(session.get("user_id") or "")
     return render_template("me_delete.html", pending=AD.pending_for(uid) if uid else None,
                            scope_delete=AD.SCOPE_DELETE, scope_keep=AD.SCOPE_KEEP, confirm_word=AD.CONFIRM_WORD,
-                           email=str(session.get("email") or ""))
+                           email=str(session.get("user_email") or session.get("email") or ""))
 
 
 @bp.post("/me/delete")
@@ -10662,7 +10716,7 @@ def account_delete_request():
     if str(data.get("confirm") or "").strip() != AD.CONFIRM_WORD:
         return jsonify({"ok": False, "error": f"확인 칸에 「{AD.CONFIRM_WORD}」를 적어 주세요."}), 400
     try:
-        rec = AD.request(uid, str(session.get("email") or ""), str(data.get("reason") or ""))
+        rec = AD.request(uid, str(session.get("user_email") or session.get("email") or ""), str(data.get("reason") or ""))
     except Exception as exc:                                     # noqa: BLE001 — 거짓 접수 금지
         logger.warning("[계정 삭제] 요청 저장 실패: %s", exc)
         return jsonify({"ok": False, "error": "요청을 저장하지 못했어요 — 잠시 뒤 다시 눌러 주세요."}), 502
@@ -10959,6 +11013,20 @@ def markets_shopify_check_connection():
         ), 500
 
 
+#: 진단 안내 문구에 박혀 있는 오너 자체몰 주소 — 다른 셀러에게는 「내 쇼핑몰」로 읽혀야 한다.
+_OWNER_SHOP_HOST = "kohganemultishop.org"
+
+
+def _without_owner_shop(payload):
+    """공유 사용자가 아니면 진단 결과 문구의 오너 자체몰 주소를 「내 쇼핑몰」로 바꾼다(공유 사용자·서버는 그대로)."""
+    if not _owner_pool_denied():
+        return payload
+    try:
+        return json.loads(json.dumps(payload, ensure_ascii=False).replace(_OWNER_SHOP_HOST, "내 쇼핑몰"))
+    except (TypeError, ValueError):                              # 못 바꾸면 보내지 않는다(닫는 쪽)
+        return [] if isinstance(payload, list) else {}
+
+
 @bp.get("/markets/integration-diagnostics")
 def markets_integration_diagnostics():
     """JSON: 마켓 실연동 smoke 진단."""
@@ -10971,7 +11039,7 @@ def markets_integration_diagnostics():
 
         with mc.temp_env(mc.all_credential_env(_seller_id())):
             results = [normalize_market_diagnostic_result(item) for item in run_all_market_diagnostics()]
-        return jsonify({"ok": True, "results": results}), 200
+        return jsonify({"ok": True, "results": _without_owner_shop(results)}), 200
     except Exception as exc:
         logger.warning("markets_integration_diagnostics API 오류: %s", exc)
         from .i18n import tr
@@ -10996,7 +11064,7 @@ def markets_integration_diagnostics_refresh():
 
         with mc.temp_env(mc.all_credential_env(_seller_id())):
             result = normalize_market_diagnostic_result(run_market_diagnostic(market))
-        return jsonify({"ok": True, "result": result}), 200
+        return jsonify({"ok": True, "result": _without_owner_shop(result)}), 200
     except KeyError:
         from .i18n import tr
         return jsonify({"ok": False, "error": tr("지원하지 않는 마켓입니다.")}), 404
@@ -14988,7 +15056,7 @@ def sourcing_hub():
     registry_sources = []
     try:
         from src.seller_console.my_sources_store import list_sources
-        registry_sources = list_sources()
+        registry_sources = _owner_store_rows(list_sources)       # 오너 저장소 — 공유 사용자가 아니면 빈 등록소
         # v75 STEP2: 자가진단 결과(diag_json) 파싱해 카드에 부착(필드별 ○/× 표시용).
         for _s in registry_sources:
             _dj = (_s.get("diag_json") or "").strip()
@@ -16904,6 +16972,8 @@ def sourcing_my_sources_list():
                 _anchor="registryDomainInput",
             )
         )
+    if _owner_pool_denied():                                     # 오너 저장소 — 공유 사용자가 아니면 목록을 주지 않는다
+        return jsonify({"ok": False, "error": "이 계정에서는 쓸 수 없는 기능이에요.", "hint": _forbidden_hint()}), 403
     try:
         from src.seller_console.my_sources_store import MySourcesStore
         entries = [e.to_dict() for e in MySourcesStore().list()]

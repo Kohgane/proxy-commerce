@@ -20,6 +20,7 @@ logger = logging.getLogger(__name__)
 _FIELDS = ("user_id", "email", "name", "role", "password_hash", "email_verified",
            "verify_token", "reset_token", "reset_token_exp", "source")
 _MEM: dict[str, dict] = {}          # email → row
+_MEM_CREATED: dict[str, datetime] = {}   # email → 만든 시각(인메모리 — PG는 `created_at` 열)
 _LOCK = threading.Lock()
 
 
@@ -37,6 +38,7 @@ def _enabled() -> bool:
 def reset_for_tests() -> None:
     with _LOCK:
         _MEM.clear()
+        _MEM_CREATED.clear()
 
 
 def norm_email(email) -> str:
@@ -73,6 +75,20 @@ def get_by_email(email: str) -> dict | None:
     return _row(rec) if rec else None
 
 
+def created_at(email: str) -> datetime | None:
+    """이 계정을 만든 시각. 계정이 없으면 None. (이메일 확인 규칙 `auth.email_proof`가 「규칙 이전 계정」을 가를 때 쓴다.)"""
+    mail = norm_email(email)
+    if not mail:
+        return None
+    if not _enabled():
+        with _LOCK:
+            return _MEM_CREATED.get(mail) if mail in _MEM else None
+    with pg.query() as cur:
+        cur.execute("SELECT created_at FROM password_accounts WHERE email = %s AND deleted_at IS NULL", (mail,))
+        rec = cur.fetchone()
+    return rec[0] if rec else None
+
+
 def get_by_token(kind: str, token: str) -> dict | None:
     """kind = verify | reset."""
     col = {"verify": "verify_token", "reset": "reset_token"}.get(kind)
@@ -104,6 +120,7 @@ def create(*, user_id: str, email: str, password_hash: str, name: str = "", role
             if mail in _MEM:
                 raise AccountExists(mail)
             _MEM[mail] = row
+            _MEM_CREATED[mail] = datetime.now(timezone.utc)
         return dict(row)
     try:
         with pg.tx() as cur:

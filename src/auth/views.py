@@ -646,7 +646,13 @@ def signup_post():
         logger.warning("[auth] signup store-down: %s", exc)
         return _signup_page(status=503, error_code="AUTH-STORE-DOWN",
                             error=f"계정 저장소에 연결하지 못했어요 — {_why(exc)}", **page)
-    if existing:
+    # 권한이 걸린 주소(관리자·가족 목록·오너 로그인)는 비밀번호 가입으로 만들지 않는다 — 가입 양식은 주소 소유를 확인하지 않는다.
+    #   응답은 「이미 가입된 이메일」과 **같다**(목록에 있는 주소인지 밖에서 가를 수 없게). 그 주소의 주인은 소셜 로그인으로 들어온다.
+    from .email_proof import listed as _listed
+    refused = (not existing) and _listed(email)
+    if refused:
+        logger.warning("[auth] signup refused: 권한이 걸린 주소로 비밀번호 가입 시도")
+    if existing or refused:
         return _login_page(status=409, error_code="AUTH-SIGNUP-EXISTS", email=email, next_url=next_url,
                            error="이미 가입된 이메일입니다 — 아래에서 비밀번호로 로그인해 주세요.")
     social = _social_provider_for(email)
@@ -672,7 +678,7 @@ def signup_post():
             user_id = prior
     except Exception as exc:
         logger.warning("[auth] signup 정체성 확인 실패(새 계정으로 진행): %s", exc)
-    role = "admin" if _is_admin_email(email) else "seller"
+    role = "seller"                                              # 가입 양식의 주소는 권한을 주지 않는다(`email_proof`)
     user = User.new(email=email, name=name, role=role)
     if user_id:
         user.user_id = user_id
@@ -809,7 +815,10 @@ def login_post():
         pass
     user = User(user_id=uid, email=email, name=acct.get("name", ""), role=acct.get("role") or "seller",
                 email_verified=bool(acct.get("email_verified")))
-    role = "admin" if (acct.get("role") == "admin" or _is_admin_email(email)) else (acct.get("role") or "seller")
+    role = acct.get("role") or "seller"
+    if role == "admin" or _is_admin_email(email):                # 이메일로 주는 관리자 — 확인된 주소일 때만(`email_proof`)
+        from .email_proof import email_proven
+        role = "admin" if email_proven(email) else "seller"
     remember = str(request.form.get("remember", "")).lower() in ("1", "on", "true", "yes")
     # 감독 12-09 아침 5c: 아이폰 앱 안에서는 「자동 로그인」을 켠 것으로 본다(소셜 로그인의 앱 길 `/auth/app/exchange`와 같게).
     #   체크 상자 기본값이 꺼짐(공용 PC 보호)이라 앱에서 이메일로 로그인하면 세션 쿠키가 「브라우저 세션」짜리였고,
@@ -1299,7 +1308,9 @@ def reset_post():
                                error="링크가 만료되었습니다(1시간) — 다시 요청해 주세요.")
     except ValueError:
         pass
-    accounts.update(acct["email"], password_hash=_hash_password(password), reset_token="", reset_token_exp="")
+    # 메일로 받은 링크를 눌렀다 = 그 메일함의 주인이다 → 이메일 확인됨(`email_proof` — 가족·관리자 주소가 권한을 얻는 길).
+    accounts.update(acct["email"], password_hash=_hash_password(password), reset_token="", reset_token_exp="",
+                    email_verified=True)
     return _login_page(email=acct["email"], notice="비밀번호가 변경되었습니다. 로그인해 주세요.")
 
 
