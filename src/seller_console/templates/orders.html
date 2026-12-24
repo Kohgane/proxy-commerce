@@ -39,7 +39,12 @@
     <hr class="pc-hairline mt-0 mb-0">
   </div>
 
-  {# 라우트 진단은 **문제일 때만** 띄운다. 정상일 때 '정상입니다' 줄이 상시로 있으면
+  {% if can_sync is defined and not can_sync %}{# 오너·공유가 아닌 셀러: 지금은 상품 등록까지만 된다 — 주문이 한 건도 없을 때만이 아니라 늘 화면 맨 위에 적는다. 오너·공유 화면은 한 바이트도 안 바뀌게 이 줄에 붙여 쓴다. #}<section class="pc-status pc-status-info small" data-role="orders-listing-only">
+    <div class="fw-semibold mb-1">지금은 상품 등록까지 됩니다</div>
+    <div>내 마켓 주문 가져오기와 송장 전송은 준비 중이에요. 그동안 주문 확인과 송장 등록은 각 마켓 판매자센터에서 해 주세요.</div>
+  </section>
+
+  {% endif %}{# 라우트 진단은 **문제일 때만** 띄운다. 정상일 때 '정상입니다' 줄이 상시로 있으면
      화면이 그 줄에 익숙해져 진짜 503일 때도 안 읽힌다(경보 피로). #}
   {% if not ops_health.service_available %}
   <section class="pc-status pc-status-warning small">

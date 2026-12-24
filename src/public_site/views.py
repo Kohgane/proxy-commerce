@@ -13,17 +13,28 @@ from . import site_info
 bp = Blueprint("public_site", __name__, template_folder="templates", static_folder="static",
                static_url_path="/public-static")
 
-# 연동 상태(정직): live = 지금 등록·주문이 실제로 도는 마켓, soon = 준비 중(신청·심사 단계)
+# 연동 상태(정직): live = 지금 **상품 등록**이 셀러 본인 키로 도는 마켓(주문 가져오기·송장 전송은 아직 오너 계정만 —
+#   `orders/sync_service.OrderSyncService.can_sync`), soon = 아직 안 되는 마켓.
+#   NEED_API = soon 가운데 마켓의 API 승인이 있어야 자동 등록이 되는 곳(그 전에는 자동 등록 불가 — 「준비 중」과 다른 말로 적는다).
 MARKETS_LIVE = ("쿠팡", "네이버 스마트스토어", "Shopify", "WooCommerce")
 MARKETS_SOON = ("지마켓·옥션(ESM)", "카카오 톡스토어", "11번가", "롯데온")
+MARKETS_NEED_API = ("지마켓·옥션(ESM)", "카카오 톡스토어")
 
 
 @bp.app_context_processor
 def _inject_site_info():
+    out = {"pub_t": _pub_t}                              # 랜딩(`/`)은 이 blueprint 밖에서 그려진다 — 공개 문장(`pub.*`)을 거기서도 읽게
     try:
-        return {"site_info": site_info.info()}
+        out["site_info"] = site_info.info()
     except Exception:                                    # noqa: BLE001 — 푸터가 페이지를 깨지 않게
-        return {"site_info": {}}
+        out["site_info"] = {}
+    return out
+
+
+def _pub_t(key: str, lng: str | None = None) -> str:
+    """공개 페이지 문장(`pub.*`, 한국어·영어 한 벌) — 언어를 안 주면 이 요청의 언어."""
+    from src.seller_console.i18n import request_lang, t
+    return t(key, lng or request_lang(request))
 
 
 @bp.context_processor
@@ -37,18 +48,19 @@ def _inject_public_lang():
 def landing_context() -> dict:
     """랜딩(`/`)에 넣는 L1 재료 — 실측 숫자 3개 · 연동/준비 중 마켓."""
     from . import stats
-    return {"l1_stats": stats.live(), "l1_live": MARKETS_LIVE, "l1_soon": MARKETS_SOON}
+    return {"l1_stats": stats.live(), "l1_live": MARKETS_LIVE, "l1_soon": MARKETS_SOON,
+            "l1_need_api": MARKETS_NEED_API}
 
 
 @bp.get("/pricing")
 def pricing():
     return render_template("public/pricing.html", plans=site_info.plans(),
-                           live=MARKETS_LIVE, page="pricing")
+                           live=MARKETS_LIVE, page="pricing", pay_ready=site_info.pay_ready())
 
 
 @bp.get("/terms")
 def terms():
-    return render_template("public/terms.html", page="terms")
+    return render_template("public/terms.html", page="terms", free_limits=site_info.plans()["free"]["limits"])
 
 
 def page_lang() -> str:

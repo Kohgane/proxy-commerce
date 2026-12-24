@@ -34,6 +34,11 @@ def plans() -> dict:
     return PLANS
 
 
+def pay_ready() -> bool:
+    """유료 플랜 결제가 열려 있는가 — 요금제 화면(`/seller/billing`)의 결제 버튼과 같은 조건(결제 키 둘 다)."""
+    return bool(_env("TOSS_CLIENT_KEY")) and bool(_env("TOSS_SECRET_KEY"))
+
+
 def plan_free_items() -> int | None:
     return plans()["free"]["limits"]["collect"]
 

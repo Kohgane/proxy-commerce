@@ -25,7 +25,7 @@ def privacy_txt():
         f"분석·광고·크래시 수집 도구 없음 · 추적 없음\n"
         f"보유 기간: 해지 후 30일 안에 파기(마켓 API 키는 삭제·해지 즉시)\n"
         f"처리 위탁·제3자: 연동 마켓 API, 소셜 로그인(구글·카카오·네이버·애플), Apple APNs, MyMemory, 네이버 파파고, DeepL, Azure, OpenAI, Anthropic,\n"
-        f"  텐센트 클라우드, Cloudinary, 온바운드, 네이버 쇼핑 검색, Resend, Telegram, Render, Supabase\n"
+        f"  텐센트 클라우드, Cloudinary, 온바운드, 네이버 쇼핑 검색, Resend, Telegram, Render, Supabase, Google Sheets\n"
         f"국외 이전: Render·Supabase(싱가포르), 텐센트 클라우드·온바운드(중국), OpenAI·Anthropic·Cloudinary·Resend·Apple(미국 등), DeepL·MyMemory(독일·이탈리아 등)\n"
         f"개인정보 보호책임자: {si['privacy_officer']}{(' <' + si['email'] + '>') if si['email'] else ''}\n"
         f"전문: /privacy\n"
@@ -43,7 +43,7 @@ def terms_txt():
         f"시행일: {si['effective_date']}\n\n"
         f"해외 상품 수집·번역·검수·다마켓 등록 SaaS. 등록 책임은 검수 후 등록하는 셀러에게 있습니다.\n"
         f"마켓 API 키 위임 범위: 상품 등록·수정·주문 조회. 타인 키 사용·지재권 침해 상품 등록 금지.\n"
-        f"요금: 베타 무료, 변경 시 30일 전 고지. 준거법: 대한민국.\n"
+        f"요금: 베타 기간 무료(Free) 플랜은 사용 한도 안에서 무료, 변경 시 30일 전 고지. 준거법: 대한민국.\n"
         f"운영: {si['name']} · 대표 {si['ceo']} · 사업자등록번호 {si['reg_no']}\n"
         f"전문: /terms\n"
     )

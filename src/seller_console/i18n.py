@@ -68,6 +68,23 @@ STRINGS: dict[str, dict[str, str]] = {
     "pub.nav.privacy": {"ko": "개인정보", "en": "Privacy"},
     "pub.nav.contact": {"ko": "문의", "en": "Contact"},
     "pub.nav.login": {"ko": "로그인", "en": "Log in"},
+    # 공개 페이지 — 지금 되는 것만 적는다(상품 등록은 셀러 본인 키로, 주문 가져오기·송장 전송은 아직)
+    "pub.scope.listing_only": {
+        "ko": "지금은 상품 등록까지 됩니다. 주문 가져오기와 송장 전송은 준비 중이라, 그동안 주문은 각 마켓 판매자센터에서 처리해 주세요.",
+        "en": "Listing works today. Order sync and tracking-number upload are coming, so for now you handle orders in each market's seller center.",
+    },
+    "pub.market.need_api": {"ko": "마켓 API 승인 필요", "en": "needs the market's API approval"},
+    "pub.market.need_api_note": {
+        "ko": "지마켓·옥션과 카카오 톡스토어는 마켓의 API 승인이 나야 자동 등록을 할 수 있어 아직 지원하지 않습니다.",
+        "en": "Gmarket, Auction and Kakao TalkStore need the market's API approval before automatic listing is possible, so they are not supported yet.",
+    },
+    "pub.step.orders_soon": {"ko": "준비 중 · 지금은 판매자센터에서", "en": "Coming · seller center for now"},
+    "pub.pricing.beta": {
+        "ko": "지금은 무료 베타예요. 유료 플랜(Plus·Pro) 결제는 아직 열지 않았고, 가입하면 Free 한도가 적용됩니다.",
+        "en": "This is a free beta. Paid plans (Plus, Pro) are not open for purchase yet, and new accounts get the Free limits.",
+    },
+    "pub.pricing.orders_label": {"ko": "주문 가져오기 · 송장 전송", "en": "Order sync · tracking upload"},
+    "pub.pricing.orders_value": {"ko": "준비 중 (모든 플랜)", "en": "Coming (all plans)"},
     "foot.privacy": {"ko": "개인정보처리방침", "en": "Privacy Policy"},
     "foot.terms": {"ko": "이용약관", "en": "Terms"},
     # 수집 페이지
