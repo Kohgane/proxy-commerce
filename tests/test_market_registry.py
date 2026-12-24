@@ -116,6 +116,22 @@ def test_server_setting_and_account_envs_use_registered_prefixes():
         assert pfx.startswith(reg.get("coupang").env_prefixes), pfx
 
 
+def test_esm_client_envs_sit_under_a_registered_prefix():
+    """ESM 클라이언트의 스위치 · 비밀 값 이름 — 등록부 접두 안에 있어야 격리가 가린다(오너 서버 값으로 남의 셀러 요청이 나가지 않게)."""
+    from src.seller_console import market_credentials as mc
+    from src.uploaders import esm_client as esm
+
+    owner = reg.get("gmarket")
+    assert "ESM_" in owner.env_prefixes and "ESM_" in reg.env_prefixes()
+    for name in (esm.ENABLE_ENV, esm.SECRET_ENV):
+        assert name.startswith(owner.env_prefixes), name
+        assert mc._is_market_env(name), f"{name}: 격리가 가리지 않는다"
+        assert name not in mc.SERVER_SETTING_ENVS, f"{name}: 격리 중에도 보이는 목록에 올리지 않는다"
+        assert name not in {f for f, _label in owner.public_fields}, f"{name}: 화면 칸으로 받지 않는다"
+    # 연결 확인이 보는 사이트 = 등록부의 직접 등록 마켓 줄
+    assert set(esm.SITE_CODES) == {"gmarket", "auction"} and all(reg.hand_market(s) is not None for s in esm.SITE_CODES)
+
+
 def test_isolation_keeps_hiding_every_prefix_it_hid_before():
     """등록부로 옮기기 전에 가리던 접두 — 하나라도 빠지면 그 이름의 서버 값이 남의 셀러에게 보인다."""
     before = {"COUPANG_", "NAVER_", "SMARTSTORE_", "ELEVENST_", "SHOPIFY_", "WC_", "WOO_", "WOOCOMMERCE_", "SHOPEE_"}
