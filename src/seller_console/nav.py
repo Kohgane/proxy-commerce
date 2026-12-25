@@ -32,7 +32,7 @@ GROUPS = (
         _i("수집 대기", "Waiting to collect", "/seller/sourcing/candidates", "bi-hourglass-split", store=True),
         _i("소싱처 가격·품절 변동", "Source price & stock changes", "/seller/sourcing/monitor", "bi-broadcast"),
         _i("검색어 흐름", "Keyword trends", "/seller/keywords", "bi-graph-up", ("/seller/discovery",)),
-        _i("소싱처 등록", "Add source", "/seller/sourcing#registryDomainInput", "bi-plus-circle", advanced=True, store=True),
+        _i("소싱처 등록", "Add source", "/seller/sourcing#registryDomainInput", "bi-plus-circle", advanced=True),
         _i("등록 전 검수", "Pre-listing review", "/seller/sourcing/register-pipe", "bi-clipboard-check", shared=True),
         _i("AI 상품 설명 작성", "AI listing editor", "/seller/listing/ai-create", "bi-stars"),
         _i("소싱처 발굴", "Discover sources", "/seller/discovery", "bi-compass", store=True),)},

@@ -107,6 +107,11 @@ def execute(req_id: str, by: str) -> Dict:
         steps["collected"] = f"삭제 {len(gone)}/{len(items)}"
     except Exception as exc:                                    # noqa: BLE001
         steps["collected"] = f"실패: {type(exc).__name__}: {str(exc)[:120]}"
+    try:
+        from src.seller_console import own_sources
+        steps["sources"] = f"삭제 {sum(own_sources.forget(sid) for sid in ids if sid)}"
+    except Exception as exc:                                    # noqa: BLE001
+        steps["sources"] = f"실패: {type(exc).__name__}: {str(exc)[:120]}"
     try:                                                           # 오너 11-26 오후 ④: 애플 로그인 계정이면 애플 쪽 토큰도 폐기
         from src.auth.apple_tokens import revoke as _apple_revoke
         steps["apple"] = _apple_revoke(uid)["step"]
