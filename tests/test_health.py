@@ -153,7 +153,9 @@ class TestDeepHealthResponseFormat:
             assert 'detail' in check
 
     def test_deep_health_google_sheets_fail_has_hint(self, client):
-        """google_sheets fail 케이스에서 hint 필드가 노출되어야 한다."""
+        """google_sheets fail 케이스에서 hint 필드가 노출되어야 한다 (관리자 화면)."""
+        with client.session_transaction() as sess:
+            sess.update(user_id="health-admin", user_role="admin")
         from unittest.mock import patch, MagicMock
         mock_loader = MagicMock()
         mock_loader.load.return_value = {
@@ -218,7 +220,9 @@ class TestDeepHealthResponseFormat:
         assert sheets_check['status'] == 'skip'
 
     def test_deep_health_credentials_ok_shows_source(self, client):
-        """google_credentials ok 시 source 필드가 노출되어야 한다."""
+        """google_credentials ok 시 source 필드가 노출되어야 한다 (관리자 화면)."""
+        with client.session_transaction() as sess:
+            sess.update(user_id="health-admin", user_role="admin")
         from unittest.mock import patch, MagicMock
         mock_loader = MagicMock()
         mock_loader.load.return_value = {

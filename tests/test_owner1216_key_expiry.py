@@ -42,6 +42,10 @@ def test_ops_row_and_env_override_the_table(store, monkeypatch):
 def test_deep_health_carries_keys_line(store, monkeypatch):
     from src.order_webhook import app
     app.config["TESTING"] = True
-    d = app.test_client().get("/health/deep").get_json()
+    c = app.test_client()
+    assert c.get("/health/deep").get_json()["keys"].keys() == {"level"}      # 로그인 없이는 임박 여부만(이름·날짜 0)
+    with c.session_transaction() as s:
+        s.update(user_id="health-admin", user_role="admin")
+    d = c.get("/health/deep").get_json()
     assert "keys" in d and d["keys"]["level"] in ("ok", "soon", "urgent", "expired", "unknown")
     assert "coupang:gogane" in json.dumps(d["keys"])

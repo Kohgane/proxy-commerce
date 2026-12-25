@@ -2143,6 +2143,7 @@ def deep_health():
     """Deep healthcheck + Y15 운영 틱 나이(`ticks`) — 틱 기록 공백이 인스턴스 응답 불능의 유일한 신호였다(10-21)."""
     resp = _deep_health_body()
     body, code = (resp if isinstance(resp, tuple) else (resp, 200))
+    data = {}
     try:
         data = body.get_json() or {}
         data["ticks"] = _deep_health_ticks()
@@ -2157,10 +2158,49 @@ def deep_health():
             data["keys"] = _ke.status()
         except Exception as _kexc:                               # noqa: BLE001
             data["keys"] = {"level": "unknown", "error": type(_kexc).__name__}
-        return jsonify(data), code
+        return jsonify(data if _deep_health_full() else _deep_health_public(data)), code
     except Exception as exc:                                     # noqa: BLE001 — 틱 기록이 헬스체크를 깨지 않는다
         logger.warning("Deep health: 틱 기록 첨부 실패: %s", exc)
-        return resp
+        return jsonify(data if _deep_health_full() else _deep_health_public(data)), code
+
+
+#: 로그인 없이 볼 때 점검 한 줄에 적는 말 — 원래 사유에는 주소 · 바깥 서비스의 답이 섞일 수 있어 상태만 옮긴다
+_PUBLIC_CHECK_TEXT = {"ok": "정상", "fail": "확인 필요", "warn": "주의", "skip": "건너뜀", "degraded": "주의"}
+#: 정해진 문구만 내는 점검 — 운영 기록이 이 한 줄을 읽는다
+_PUBLIC_CHECK_DETAIL = ("resend", "seventeentrack")
+
+
+def _deep_health_full() -> bool:
+    """자세한 진단(연결 목록 · 설정 안내)은 로그인한 관리자에게만."""
+    try:
+        from flask import session
+        from .auth.admin_resolver import is_admin_session
+        return bool(is_admin_session(session)[0])
+    except Exception:                                            # noqa: BLE001 — 모르면 줄인 쪽
+        return False
+
+
+def _deep_health_public(data: dict) -> dict:
+    """로그인 없이 보는 상태 — 무엇이 살아 있고 무엇이 멈췄는지(이름 · 상태 · 사유 한 줄)만.
+
+    보여 줄 칸을 **고른다**(뺄 칸을 적지 않는다) — 진단에 새 칸이 생겨도 저절로 밖에 나가지 않게."""
+    import re
+    from .utils.redact import scrub_infra
+
+    def _line(text) -> str:
+        out = re.sub(r"[\w.+-]+@[\w-]+(?:\.[\w-]+)+", "[이메일]", str(text or ""))
+        out = re.sub(r"\b[A-Z][A-Z0-9]*(?:_[A-Z0-9]+)+\b", "[설정]", out)
+        return scrub_infra(out)
+
+    out = {k: data[k] for k in ("status", "timestamp", "uptime_seconds", "version", "ticks", "instance") if k in data}
+    if isinstance(data.get("link_probe"), dict):
+        out["link_probe"] = {k: data["link_probe"][k] for k in ("measured", "ok", "at") if k in data["link_probe"]}
+    out["checks"] = [{"name": c.get("name"), "status": c.get("status"),
+                      "detail": (_line(c.get("detail")) if c.get("name") in _PUBLIC_CHECK_DETAIL
+                                 else _PUBLIC_CHECK_TEXT.get(str(c.get("status")), "확인 필요"))}
+                     for c in (data.get("checks") or []) if isinstance(c, dict)]
+    out["keys"] = {"level": (data.get("keys") or {}).get("level", "unknown")}
+    return out
 
 
 def _deep_health_instance() -> dict:

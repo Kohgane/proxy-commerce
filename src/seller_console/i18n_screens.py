@@ -319,6 +319,7 @@ SAME_SCREEN = {
     "auth.reset_post": "auth.login",
     "auth_mail_reset": "auth.reset",
     "auth.signup_post": "auth.signup",
+    "magic_link.magic_link_send": "magic_link.magic_link_request",
     # 자동 등록이 안 되는 마켓 화면 — 폼들(준비 · 직접 올렸어요 · 번호 고치기 · 기록 빼기 · 판매자 정보)이 같은 화면을 다시 그린다
     "seller_console.markets_hand_prepare": "seller_console.markets_connect_one",
     "seller_console.markets_hand_listed": "seller_console.markets_connect_one",
