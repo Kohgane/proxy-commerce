@@ -28,8 +28,6 @@ GROUPS = (
     {"key": "collect", "ko": "상품 수집", "en": "Collect", "icon": "bi-cloud-download", "items": (
         _i("상품 수집", "Collect products", "/seller/manual-collect", "bi-cloud-download", ("/seller/collect", "/seller/collect/quick")),
         _i("AI 소싱·등록", "AI sourcing & listing", "/seller/sourcing", "bi-stars", ("/seller/listing/ai-create", "/seller/guide/sources")),
-        _i("관심 상품", "Watchlist", "/seller/sourcing/watches", "bi-bookmark-heart", store=True),
-        _i("수집 대기", "Waiting to collect", "/seller/sourcing/candidates", "bi-hourglass-split", store=True),
         _i("소싱처 가격·품절 변동", "Source price & stock changes", "/seller/sourcing/monitor", "bi-broadcast"),
         _i("검색어 흐름", "Keyword trends", "/seller/keywords", "bi-graph-up", ("/seller/discovery",)),
         _i("소싱처 등록", "Add source", "/seller/sourcing#registryDomainInput", "bi-plus-circle", advanced=True),

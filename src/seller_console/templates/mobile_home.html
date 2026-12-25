@@ -95,7 +95,8 @@
     <small>마지막 동기화 {{ last_order_sync }}</small>
     <button type="button" class="btn btn-ghost py-3" id="ordersSyncButton" onclick="syncNow()">지금 동기화</button>
   </div>
-  <p class="small text-muted mt-2">최근 7일 주문을 읽어 옵니다.{% if own_auto_sync %} 한 번 가져온 뒤에는 30분쯤마다 자동으로도 가져와요.{% endif %} 송장 전송은 준비 중이라, 송장은 각 마켓 판매자센터에서 등록해 주세요.</p>
+  <p class="small text-muted mt-2">최근 7일 주문을 읽어 옵니다.{% if own_auto_sync %} 한 번 가져온 뒤에는 30분쯤마다 자동으로도 가져와요.{% endif %}{% if track_markets %} 송장도 여기서 바로 보낼 수 있어요.{% elif own_track_open %} 송장을 보내려면 마켓 연동에서 저장한 키를 확인해 주세요.{% else %} 송장 전송은 준비 중이라, 송장은 각 마켓 판매자센터에서 등록해 주세요.{% endif %}</p>
+  {% if track_markets %}<a href="/seller/orders?tracking_hold=1" class="btn btn-ghost w-100 mt-2">송장 전송 보류 모아보기 →</a>{% endif %}
   <div id="mobileOrderNotice" role="status"></div>
   {% endif %}
   {% if orders %}
@@ -106,7 +107,7 @@
         <span class="small text-muted">{{ order_status_ko.get(o.get('status'), '상태 확인 필요') if current_lang != 'en' else (o.get('status') or '') }}</span></div>
       <div class="small text-muted">{% set market = o.get('marketplace') or o.get('channel') %}{% set label = order_market_ko.get(market, '기타 마켓') %}
         {{ label }}{% if o.store_name %} · {{ o.store_name }}{% endif %} · {{ o.order_id }}</div>
-      {% if can_sync and not o.tracking_no and not o.sync_hold and (o.tracking_hold or o.status in ('paid','preparing')) %}
+      {% if track_markets and not o.tracking_no and not o.sync_hold and (o.tracking_hold or o.status in ('paid','preparing')) %}
         {% if o.tracking_hold %}
         <div class="mt-2" role="status" data-tracking-hold>
           <span class="pc-badge pc-badge-caution">전송 보류</span>
@@ -118,7 +119,7 @@
         </div>
         {% elif market == 'coupang' and o.status != 'preparing' %}
         <small>쿠팡에서 상품 준비 중으로 변경한 뒤 동기화해 주세요.</small>
-        {% elif market in ('coupang','smartstore','shopify') %}
+        {% elif market in track_markets %}
         <button type="button" class="btn btn-ghost py-3 w-100" data-mobile-track="{{ market }}"
                 data-label="{{ label }} · {{ o.store_name or '' }} {{ o.order_id }}"
                 data-endpoint="{{ url_for('seller_console.order_tracking', marketplace=market, order_id=o.order_id) }}">송장 입력</button>
@@ -134,11 +135,11 @@
   <div class="m-card p-4 text-center text-muted">표시할 주문이 없어요. 「지금 동기화」를 누르면 최근 7일 주문을 가져와요.</div>
   {% else %}
   {# 자기 키로 읽어 올 수 있는 마켓은 두 곳뿐 — 「마켓을 연동하면 모여요」라고 뭉뚱그리지 않는다. #}
-  <div class="m-card p-4 text-center text-muted">표시할 주문이 없어요. 쿠팡이나 스마트스토어 키를 넣으면 최근 7일 주문을 가져올 수 있어요. 송장 전송은 준비 중이에요.<br><a href="/seller/markets/connect">마켓 연동하기 →</a></div>
+  <div class="m-card p-4 text-center text-muted">표시할 주문이 없어요. 쿠팡이나 스마트스토어 키를 넣으면 최근 7일 주문을 가져올 수 있어요.{% if not own_track_open %} 송장 전송은 준비 중이에요.{% endif %}<br><a href="/seller/markets/connect">마켓 연동하기 →</a></div>
   {% endif %}
   {% endif %}
   <a href="/seller/orders" class="btn btn-ghost w-100 mt-2">주문 전체 관리 →</a>
-  {% if can_sync %}
+  {% if track_markets %}
   <dialog id="mobileTracking" class="mt-auto mb-0 w-100 rounded-top border-0 p-3" aria-labelledby="mobileTrackingTitle">
     <form class="d-grid gap-2">
       <h2 class="h5" id="mobileTrackingTitle">송장 입력</h2>

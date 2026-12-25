@@ -29,8 +29,6 @@ SELLER_MENU_LINKS = [
     "/seller/analytics",
     "/seller/returns/inbox",
     "/seller/marketing/campaigns",
-    "/seller/sourcing/watches",
-    "/seller/sourcing/candidates",
     "/seller/listing/history",
     "/seller/media/queue",
 ]

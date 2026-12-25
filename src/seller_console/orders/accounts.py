@@ -79,6 +79,11 @@ def own_markets(seller_id):
     return [market for market in OWN_MARKETS if _own_keys(seller_id, market) is not None]
 
 
+def own_ready_markets(seller_id):
+    """키를 빠짐없이 읽은 마켓만 — 송장은 이 마켓으로만 보낸다."""
+    return [market for market in OWN_MARKETS if _own_keys(seller_id, market)]
+
+
 def own_taken(marketplace, own, key, orders, existing):
     """이 가게를 다른 계정이 이미 가져오고 있는가 — 먼저 가져온 쪽의 주문을 빼앗거나 막지 않는다."""
     ids = {order.order_id for order in orders} if marketplace == "smartstore" else set()   # 네이버 앱 번호는 가게가 아니라 앱마다 다르다
@@ -87,7 +92,7 @@ def own_taken(marketplace, own, key, orders, existing):
 
 
 def own_linked(seller_id, market):
-    """셀러 본인 키로 만든 **읽기용** 어댑터 — `linked()`와 같은 모양 `(이름, 계정 표시, 어댑터)`."""
+    """셀러 본인 키로 만든 어댑터(주문 읽기 · 송장) — `linked()`와 같은 모양 `(이름, 계정 표시, 어댑터)`."""
     keys = _own_keys(seller_id, market)
     if not keys:
         return
@@ -106,6 +111,14 @@ def own_linked(seller_id, market):
         ident = keys[0]
     adapter.is_active = True
     yield "내 가게", tag(market, ident), adapter
+
+
+def own_store_labels(seller_id, market):
+    """셀러 본인 가게의 `{계정 표시: 이름}`. 키를 못 읽으면 빈 값(가게를 추측하지 않는다)."""
+    try:
+        return {key: name for name, key, _adapter in own_linked(seller_id, market)}
+    except Exception:
+        return {}
 
 
 def store_labels(market):

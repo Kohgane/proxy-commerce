@@ -154,7 +154,7 @@ def test_app_shell_reads_only_what_the_visible_pane_needs(mem, monkeypatch):
     import src.seller_console.views as V
     calls = []
     monkeypatch.setattr(V, "_mobile_recent", lambda: calls.append("recent") or [])
-    monkeypatch.setattr(V, "_mobile_orders", lambda kpi: calls.append("orders") or (kpi, [], True, ""))
+    monkeypatch.setattr(V, "_mobile_orders", lambda kpi: calls.append("orders") or (kpi, [], True, "", ()))
     c = _dash(monkeypatch, admin=False)
     for q, want in (("", ["recent"]), ("?tab=more", ["recent"]), ("?tab=orders", ["orders"])):
         calls.clear()

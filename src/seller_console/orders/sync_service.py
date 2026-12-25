@@ -84,7 +84,15 @@ SYNC_NOT_READY = "지금은 동기화를 시작하지 못했어요. 잠시 뒤 �
 OWN_SYNC_GAP_SEC = 60
 _OWN_KEYS_BROKEN = "저장된 키를 읽지 못했어요. 마켓 연동에서 키를 다시 저장해 주세요."
 _OWN_TAKEN = "이 가게의 주문은 이미 다른 고가브릿지 계정에서 가져오고 있어요. 그 계정에서 확인해 주세요."
+TRACK_NOT_OPEN = "송장 전송은 준비 중이에요. 마켓 판매자센터에서 등록해 주세요."
+TRACK_NO_KEYS = "송장을 보내지 않았어요. 마켓 연동에서 이 마켓의 내 키를 확인해 주세요. 급하면 마켓 판매자센터에서 등록해 주세요."
 _OWN_READ_FAILED = "주문을 읽지 못했어요. 마켓 연동에서 키와 허용 IP를 확인해 주세요."
+
+
+def own_tracking_open() -> bool:
+    """셀러가 자기 키로 송장을 보내는 기능 — 기본은 닫힘. 여는 값은 `SELLER_TRACKING_SEND_ENABLED=1`."""
+    import os
+    return os.getenv("SELLER_TRACKING_SEND_ENABLED") == "1"
 
 
 class OrderSyncService:
@@ -139,6 +147,18 @@ class OrderSyncService:
             # 못 읽은 것을 「연동 안 함」이라고 하지 않는다 — 동기화를 누르면 사유가 나온다.
             logger.warning("셀러 마켓 연결 확인 실패: %s", type(exc).__name__)
             return True
+
+    @property
+    def own_track_markets(self) -> tuple:
+        """셀러가 **자기 키로** 송장을 보낼 수 있는 마켓(닫혀 있거나 키가 없으면 빈 값)."""
+        if not own_tracking_open() or not self.own_seller:
+            return ()
+        from .accounts import own_ready_markets
+        try:
+            return tuple(own_ready_markets(self.own_seller))
+        except Exception as exc:
+            logger.warning("셀러 송장 연결 확인 실패: %s", type(exc).__name__)
+            return ()                       # 확인하지 못하면 보내지 않는다
 
     def owns(self, order_id: str, marketplace: str) -> bool:
         """이 사람이 이 주문을 만져도 되는가(범위 밖 = 없는 주문과 같다). 서버 자신은 종전 그대로 통과.
@@ -353,8 +373,8 @@ class OrderSyncService:
         if dry_run:
             logger.info("ADAPTER_DRY_RUN=1 — update_tracking 차단됨 (%s, %s)", marketplace, order_id)
             return {**result, "error": "시험 모드라 전송하지 않았습니다"}
-        if not self.can_sync:
-            return {**result, "error": "송장 전송은 준비 중이에요. 마켓 판매자센터에서 등록해 주세요."}
+        if not self.can_sync and marketplace not in self.own_track_markets:
+            return {**result, "error": TRACK_NO_KEYS if own_tracking_open() else TRACK_NOT_OPEN}
         if marketplace in ("woocommerce", "kohganemultishop"):
             return {**result, "market_supported": False, "error": "자체몰은 주문 메모만 지원합니다. 자체몰에서 운송장을 등록하세요."}
 
@@ -381,14 +401,16 @@ class OrderSyncService:
         adapter = self.adapters.get(marketplace)
         row = None
         if marketplace in ("coupang", "smartstore"):
-            from .accounts import linked, saved_account
+            from .accounts import linked, own_linked, saved_account
+            own = self.own_seller           # 빈 값 = 오너 가게(공유 사용자·서버) · 있으면 그 셀러의 키로만 보낸다
             row = self.sheets.find_row(order_id, marketplace, viewer=getattr(self, "viewer", None))
             from .models import SYNC_HOLDS
             if row and row.get("status") in SYNC_HOLDS:
                 return {**result, "error": SYNC_HOLDS[row["status"]] + ". 마켓에서 확인하세요."}
-            key = saved_account(row) if row and not row.get("user_id") else None
+            key = saved_account(row) if row and (row.get("user_id") or "") == own else None
             try:
-                matches = [a for _, tag, a in linked(marketplace) if tag == key] if key else []
+                sources = own_linked(own, marketplace) if own else linked(marketplace)
+                matches = [a for _, tag, a in sources if tag == key] if key else []
             except Exception:
                 matches = []
             if len(matches) != 1 or not isinstance(key, str) or not key:
@@ -582,7 +604,8 @@ class OrderSyncService:
             viewer = getattr(self, "viewer", None)
             if viewer is None:
                 return self.sheets.query(filters=filters or {}, limit=limit, offset=offset)
-            return self.sheets.query(filters=filters or {}, limit=limit, offset=offset, viewer=viewer)
+            own = {"own_track": self.own_track_markets} if self.own_track_markets else {}
+            return self.sheets.query(filters=filters or {}, limit=limit, offset=offset, viewer=viewer, **own)
         except Exception as exc:
             self.list_failed = True
             logger.warning("list_orders 실패: %s", exc)
