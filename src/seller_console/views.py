@@ -14093,7 +14093,9 @@ def collect_history():
     source = request.args.get("source", "").strip()
     q = request.args.get("q", "").strip()
     # 검색과 전체 기간은 서비스 시작 전까지 포함한다. 비정상 기간은 기본값으로.
-    period = request.args.get("days", "30")
+    #   할 일 필터(손댈 것 · 반려 · 남은 마켓)도 기간을 따로 고르지 않았으면 전체 — 한 달 지난 반려가 조용히 빠지지 않게.
+    todo = any(request.args.get(k, "").strip() == "1" for k in ("attn", "rej", "left"))
+    period = request.args.get("days") or ("all" if todo else "30")
     if q or period == "all":
         period, days = "all", 36500
     else:
@@ -14334,7 +14336,8 @@ def collect_history():
         hygiene_mode=(hygiene_f == "cleanup"),
         # M7: 「미등록만 · 등록됨만」 — 다른 필터는 그대로 두고 reg만 바꾼 주소(페이지는 1로)
         reg_urls={k: history_url(reg=k) for k in ("", "none", "done")},
-        toggle_urls={k: history_url(**{k: "" if args.get(k) == "1" else "1"}) for k in ("attn", "rej", "left")},
+        # 켤 때는 보던 기간을 떼고 전체에서 찾는다(켠 뒤에 기간을 고르면 그 기간)
+        toggle_urls={k: history_url(**({k: ""} if args.get(k) == "1" else {k: "1", "days": ""})) for k in ("attn", "rej", "left")},
         cleanup_count=(total_filtered if hygiene_f == "cleanup" else None),
         pagination={"page": page, "per_page": per_page, "total": total_filtered,
                     "total_pages": total_pages},
