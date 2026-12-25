@@ -90,6 +90,13 @@
   </div>
   <a href="/seller/orders?tracking_hold=1" class="btn btn-ghost w-100 mt-2">송장 전송 보류 모아보기 →</a>
   <div id="mobileOrderNotice" role="status"></div>
+  {% elif can_sync_own %}
+  <div class="op-actions">
+    <small>마지막 동기화 {{ last_order_sync }}</small>
+    <button type="button" class="btn btn-ghost py-3" id="ordersSyncButton" onclick="syncNow()">지금 동기화</button>
+  </div>
+  <p class="small text-muted mt-2">최근 7일 주문을 읽어 옵니다. 송장 전송은 준비 중이라, 송장은 각 마켓 판매자센터에서 등록해 주세요.</p>
+  <div id="mobileOrderNotice" role="status"></div>
   {% endif %}
   {% if orders %}
   <div class="vstack gap-2">
@@ -123,9 +130,11 @@
   {% else %}
   {% if can_sync is not defined or can_sync %}
   <div class="m-card p-4 text-center text-muted">표시할 주문이 없어요. 마켓을 연동하면 주문이 모여요.<br><a href="/seller/markets/connect">마켓 연동하기 →</a></div>
+  {% elif can_sync_own %}
+  <div class="m-card p-4 text-center text-muted">표시할 주문이 없어요. 「지금 동기화」를 누르면 최근 7일 주문을 가져와요.</div>
   {% else %}
-  {# Z7: 이 계정은 주문 동기화가 아직 없다 — 「연동하면 모여요」는 거짓 약속이 된다. #}
-  <div class="m-card p-4 text-center text-muted">표시할 주문이 없어요. 내 마켓 주문을 가져오는 기능은 준비 중이에요 — 그동안 각 마켓 판매자 센터에서 확인해 주세요.</div>
+  {# 자기 키로 읽어 올 수 있는 마켓은 두 곳뿐 — 「마켓을 연동하면 모여요」라고 뭉뚱그리지 않는다. #}
+  <div class="m-card p-4 text-center text-muted">표시할 주문이 없어요. 쿠팡이나 스마트스토어 키를 넣으면 최근 7일 주문을 가져올 수 있어요. 송장 전송은 준비 중이에요.<br><a href="/seller/markets/connect">마켓 연동하기 →</a></div>
   {% endif %}
   {% endif %}
   <a href="/seller/orders" class="btn btn-ghost w-100 mt-2">주문 전체 관리 →</a>
@@ -141,6 +150,8 @@
       <button type="button" class="btn btn-ghost py-3" onclick="this.closest('dialog').close()">닫기</button>
     </form>
   </dialog>
+  {% endif %}
+  {% if can_sync or can_sync_own %}
   <script id="tm-courier-catalog" type="application/json">{{ courier_catalog|tojson }}</script>
   <script src="/seller/static/orders.js?v={{ build_sha }}"></script>
   {% endif %}

@@ -13,7 +13,7 @@ from . import site_info
 bp = Blueprint("public_site", __name__, template_folder="templates", static_folder="static",
                static_url_path="/public-static")
 
-# 연동 상태(정직): live = 지금 **상품 등록**이 셀러 본인 키로 도는 마켓(주문 가져오기·송장 전송은 아직 오너 계정만 —
+# 연동 상태(정직): live = 지금 **상품 등록**이 셀러 본인 키로 도는 마켓(주문은 쿠팡·스마트스토어만 자기 키로 읽어 오고, 송장 전송은 아직 오너 계정만 —
 #   `orders/sync_service.OrderSyncService.can_sync`), soon = 아직 안 되는 마켓.
 #   NEED_API = soon 가운데 마켓의 API 승인이 있어야 자동 등록이 되는 곳(그 전에는 자동 등록 불가 — 「준비 중」과 다른 말로 적는다).
 MARKETS_LIVE = ("쿠팡", "네이버 스마트스토어", "Shopify", "WooCommerce")

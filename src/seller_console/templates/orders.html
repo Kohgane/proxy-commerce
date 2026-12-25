@@ -29,7 +29,7 @@
         {% if last_order_sync %}<small class="text-muted">마지막 동기화 {{ last_order_sync }}</small>{% endif %}
       </div>
       {# Z7: 동기화는 공유 마켓 계정만 — 그 밖의 계정엔 누르면 거절만 나는 버튼을 두지 않는다. #}
-      {% if can_sync is not defined or can_sync %}
+      {% if can_sync is not defined or can_sync or can_sync_own %}
       <button id="ordersSyncButton" class="btn btn-primary btn-sm" onclick="syncNow()" aria-label="주문 즉시 동기화">
         <span id="sync-spinner" class="spinner-border spinner-border-sm d-none" role="status"></span>
         <i class="bi bi-arrow-clockwise"></i> 지금 동기화
@@ -39,9 +39,11 @@
     <hr class="pc-hairline mt-0 mb-0">
   </div>
 
-  {% if can_sync is defined and not can_sync %}{# 오너·공유가 아닌 셀러: 지금은 상품 등록까지만 된다 — 주문이 한 건도 없을 때만이 아니라 늘 화면 맨 위에 적는다. 오너·공유 화면은 한 바이트도 안 바뀌게 이 줄에 붙여 쓴다. #}<section class="pc-status pc-status-info small" data-role="orders-listing-only">
-    <div class="fw-semibold mb-1">지금은 상품 등록까지 됩니다</div>
-    <div>내 마켓 주문 가져오기와 송장 전송은 준비 중이에요. 그동안 주문 확인과 송장 등록은 각 마켓 판매자센터에서 해 주세요.</div>
+  {% if can_sync is defined and not can_sync %}{# 오너·공유가 아닌 셀러: 주문은 자기 키로 읽기만 된다(송장 전송은 아직) — 주문이 한 건도 없을 때만이 아니라 늘 화면 맨 위에 적는다. 오너·공유 화면은 한 바이트도 안 바뀌게 이 줄에 붙여 쓴다. #}<section class="pc-status pc-status-info small" data-role="orders-listing-only">
+    {% if can_sync_own %}<div class="fw-semibold mb-1">내 쿠팡·스마트스토어 주문을 읽어 옵니다</div>
+    <div>「지금 동기화」를 누르면 최근 7일 주문을 가져와요. 송장 전송은 준비 중이라, 송장은 각 마켓 판매자센터에서 등록해 주세요.</div>
+    {% else %}<div class="fw-semibold mb-1">마켓을 연동하면 내 주문을 볼 수 있어요</div>
+    <div>쿠팡이나 스마트스토어 키를 넣으면 최근 7일 주문을 가져와요. 송장 전송은 준비 중이라, 송장은 각 마켓 판매자센터에서 등록해 주세요. <a href="/seller/markets/connect">마켓 연동하기</a></div>{% endif %}
   </section>
 
   {% endif %}{# 라우트 진단은 **문제일 때만** 띄운다. 정상일 때 '정상입니다' 줄이 상시로 있으면
@@ -247,7 +249,9 @@
             <td class="cardcell-actions is-note"><small>
               {% if o.status == 'split_hold' %}마켓에서 박스별로 배송을 처리하세요.
               {% else %}연결된 스토어의 주문번호와 판매 계정을 확인하세요.{% endif %}
-              {% if can_sync is not defined or can_sync %}모든 계정을 동기화해 단일 주문으로 확인되면 보류가 풀립니다.
+              {% if can_sync_own and o.status == 'split_hold' %}다음 동기화에서 단일 주문으로 확인되면 보류가 풀립니다.
+              {% elif can_sync_own %}연동한 판매자 계정이 바뀌어 잠근 주문이에요. 마켓 판매자센터에서 확인해 주세요.
+              {% elif can_sync is not defined or can_sync %}모든 계정을 동기화해 단일 주문으로 확인되면 보류가 풀립니다.
               {% else %}담당자에게 전체 계정 동기화를 요청하세요.{% endif %}
             </small></td>
             {% else %}
@@ -324,10 +328,10 @@
       <div class="fw-semibold mb-1">{% if filters %}조건에 맞는 주문이 없습니다. <a href="/seller/orders">필터 초기화</a>{% else %}아직 주문이 없습니다.{% endif %}</div>
       <div class="small mb-1"><strong>무엇을:</strong> 먼저 마켓 연동과 첫 상품 등록을 완료하세요.</div>
       <div class="small mb-1"><strong>왜:</strong> 주문 데이터가 있어야 자동 처리/CS/정산이 활성화됩니다.</div>
-      {% if can_sync is not defined or can_sync %}
+      {% if can_sync is not defined or can_sync or can_sync_own %}
       <div class="small"><strong>어떻게:</strong> 연동 후 상품을 등록하고 주문 동기화를 실행하면 됩니다.</div>
       {% else %}
-      <div class="small"><strong>어떻게:</strong> 내 마켓 주문을 이 화면으로 가져오는 기능은 준비 중이에요. 그동안 주문은 각 마켓 판매자 센터에서 확인해 주세요.</div>
+      <div class="small"><strong>어떻게:</strong> 쿠팡이나 스마트스토어 키를 연동한 뒤 「지금 동기화」를 누르면 최근 7일 주문이 들어옵니다.</div>
       {% endif %}
       <div class="console-empty-state-actions">
         <a href="/seller/markets" class="btn btn-sm btn-ghost">마켓 연동하기</a>

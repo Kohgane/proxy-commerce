@@ -66,9 +66,9 @@ def all_row_dicts() -> list:
 def mark_sync_hold(row: dict, status: str) -> bool:
     with pg.tx() as cur:
         cur.execute("UPDATE orders SET status=%s WHERE order_id=%s AND marketplace=%s "
-                    "AND COALESCE(user_id, '')='' AND deleted_at IS NULL "
+                    "AND COALESCE(user_id, '')=%s AND deleted_at IS NULL "
                     "AND items_json IS NOT DISTINCT FROM %s RETURNING id",
-                    (status, row["order_id"], row["marketplace"], row.get("items_json")))
+                    (status, row["order_id"], row["marketplace"], row.get("user_id") or "", row.get("items_json")))
         return cur.fetchone() is not None
 
 

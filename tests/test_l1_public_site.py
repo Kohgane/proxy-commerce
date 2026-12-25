@@ -33,8 +33,8 @@ def test_root_anonymous_is_landing_with_l1_sections(client):
         assert f'data-role="market-soon">{m} <span>마켓 API 승인 필요</span>' in h
     assert 'data-role="l1-need-api"' in h and "아직 지원하지 않습니다" in h
     # 지금 되는 것 = 상품 등록까지(주문 가져오기·송장 전송은 오너 계정만 — 공개 문장이 그 이상을 약속하지 않는다)
-    assert 'data-role="l1-scope"' in h and "지금은 상품 등록까지 됩니다" in h and "주문 가져오기와 송장 전송은 준비 중" in h
-    assert "한 곳에서 처리" not in h and "준비 중 · 지금은 판매자센터에서" in h
+    assert 'data-role="l1-scope"' in h and "지금은 상품 등록과 쿠팡·스마트스토어 주문 가져오기까지 됩니다" in h and "송장 전송은 준비 중" in h
+    assert "한 곳에서 처리" not in h and "쿠팡·스마트스토어 주문 확인 · 송장은 판매자센터에서" in h
     assert 'data-role="site-footer"' in h and "사업자등록번호 217-21-25749" in h and "대표 고우진" in h
     # 가짜 KPI 목업(총 수집 128 · 오늘 12) 제거 — 숫자는 DB 실측만
     assert '<div class="v">128</div>' not in h and "Amazon" not in h
@@ -115,8 +115,8 @@ def test_terms_fee_clause_states_the_enforced_free_limits(client, monkeypatch):
 
 def test_landing_scope_in_english(client):
     h = _h(client, "/?lang=en")[1]
-    assert "Listing works today. Order sync and tracking-number upload are coming" in h
-    assert "Handle in one place" not in h and "Coming · seller center for now" in h
+    assert "Listing works today, and you can pull in your Coupang and SmartStore orders. Tracking-number upload is coming" in h
+    assert "Handle in one place" not in h and "View Coupang and SmartStore orders · tracking in the seller center" in h
     assert "Kakao TalkStore <span>needs the market&#39;s API approval</span>" in h and "11st <span>coming</span>" in h
 
 
@@ -125,9 +125,9 @@ def test_pricing_says_free_beta_and_listing_only(client, monkeypatch):
         monkeypatch.delenv(k, raising=False)
     h = _h(client, "/pricing")[1]
     assert "지금은 무료로 쓸 수 있어요" in h and "결제는 아직 열지 않았고" in h
-    assert 'data-role="orders-scope"' in h and "주문 가져오기 · 송장 전송" in h and "준비 중 (모든 플랜)" in h
+    assert 'data-role="orders-scope"' in h and "주문 가져오기 · 송장 전송" in h and "송장 전송은 준비 중 (모든 플랜)" in h
     en = _h(client, "/pricing?lang=en")[1]
-    assert "The service is free for now." in en and "Order sync · tracking upload" in en and "Coming (all plans)" in en
+    assert "The service is free for now." in en and "Order sync · tracking upload" in en and "tracking upload is coming (all plans)" in en
     monkeypatch.setenv("TOSS_CLIENT_KEY", "test_ck")                      # 결제가 열리면 「아직 열지 않았다」고 하지 않는다
     monkeypatch.setenv("TOSS_SECRET_KEY", "test_sk")
     h = _h(client, "/pricing")[1]
@@ -171,8 +171,8 @@ def test_orders_screen_tells_other_sellers_listing_only(monkeypatch):
         return r.get_data(as_text=True)
 
     other = _page("l1-stranger", "l1-stranger@example.com")
-    assert 'data-role="orders-listing-only"' in other and "지금은 상품 등록까지 됩니다" in other
-    assert "주문 가져오기와 송장 전송은 준비 중" in other and 'id="ordersSyncButton"' not in other
+    assert 'data-role="orders-listing-only"' in other and "마켓을 연동하면 내 주문을 볼 수 있어요" in other
+    assert "송장 전송은 준비 중" in other and 'id="ordersSyncButton"' not in other
     shared = _page("mom-1", "mom@example.com")
     assert 'data-role="orders-listing-only"' not in shared and 'id="ordersSyncButton"' in shared
     owner = _page("owner-1", "owner@example.com")

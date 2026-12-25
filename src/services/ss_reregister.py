@@ -353,7 +353,8 @@ def orders_cover() -> Dict:
     try:
         from src.seller_console.orders.sheets_adapter import _order_backend
         ds = sorted(str(o.get("placed_at") or "")[:10] for o in _order_backend().all_row_dicts() or []
-                    if str(o.get("marketplace") or "").lower().startswith(("smartstore", "naver")) and o.get("placed_at"))
+                    if not o.get("user_id") and str(o.get("marketplace") or "").lower().startswith(("smartstore", "naver"))
+                    and o.get("placed_at"))
     except Exception as exc:                                       # noqa: BLE001
         return {"n": None, "covers": False, "line": f"주문 기록을 못 읽었어요({type(exc).__name__}) — 판매 수 미확인"}
     covers = bool(ds) and ds[0] <= REG_FROM

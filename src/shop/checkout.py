@@ -263,7 +263,7 @@ class CheckoutService:
             adapter = self._get_sheets_adapter()
             orders = adapter.get_all_rows()
             for row in orders:
-                if str(row.get("order_id", "")) == order_id:
+                if str(row.get("order_id", "")) == order_id and not row.get("user_id"):
                     return row
         except Exception as exc:
             logger.warning("_get_order 실패 (%s): %s", order_id, exc)

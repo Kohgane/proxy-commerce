@@ -76,7 +76,8 @@ class _InMemoryOrders:
     def mark_sync_hold(self, row, status):
         with self._lock:
             current = self._find(row["order_id"], row["marketplace"])
-            if not current or current.get("user_id") or current.get("items_json") != row.get("items_json"):
+            if (not current or (current.get("user_id") or "") != (row.get("user_id") or "")
+                    or current.get("items_json") != row.get("items_json")):
                 return False
             current["status"] = status
             return True
@@ -234,6 +235,8 @@ class OrderSheetsAdapter:
         for row, order in zip(rows, orders or []):
             if (order.raw or {}).get("_release_hold"):
                 row["_release_hold"] = order.raw["_release_hold"]
+            if (order.raw or {}).get("_owner"):
+                row["user_id"] = order.raw["_owner"]
         return _b.upsert_rows(rows)
 
     @staticmethod

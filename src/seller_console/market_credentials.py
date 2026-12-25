@@ -292,6 +292,11 @@ def get(seller_id: str, market: str) -> Dict[str, str]:
     return dict(_load_all(seller_id).get(market, {}))
 
 
+def saved_links(seller_id: str) -> Dict[str, Dict[str, str]]:
+    """셀러가 저장한 전부(마켓 → 값). 저장은 돼 있는데 못 읽은 마켓은 **빈 dict로 남는다** — 없는 것과 구분된다."""
+    return {market: dict(values or {}) for market, values in _load_all(seller_id).items()}
+
+
 def unknown_fields(market: str, values: Dict[str, str]) -> List[str]:
     """이 마켓에 **없는 칸 이름** — 조용히 버리지 않고 이름을 돌려준다 (F34-1)."""
     allowed = {f["env"] for f in MARKET_CRED_FIELDS.get(canonical_market(market), [])}

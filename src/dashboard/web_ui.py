@@ -662,6 +662,8 @@ def _pg_order_rows() -> list:
 
     out = []
     for r in orders_pg.all_row_dicts() or []:
+        if r.get("user_id"):            # 다른 셀러가 자기 키로 가져온 주문 — 운영자 화면에 섞지 않는다
+            continue
         items = []
         raw = r.get("items_json") or ""
         if raw:

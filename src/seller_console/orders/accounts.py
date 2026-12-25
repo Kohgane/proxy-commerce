@@ -50,6 +50,64 @@ def linked(market):
                 yield label, tag(market, store.client_id), adapter
 
 
+#: 셀러가 자기 키로 주문을 읽어 올 수 있는 마켓. 주문번호가 마켓 전체에서 겹치지 않는 곳만
+#: (Shopify·자체몰은 가게마다 1001번부터라 다른 셀러의 주문과 번호가 겹친다).
+OWN_MARKETS = {"coupang": "쿠팡", "smartstore": "스마트스토어"}
+_OWN_KEYS = {"coupang": ("COUPANG_ACCESS_KEY", "COUPANG_SECRET_KEY", "COUPANG_VENDOR_ID"),
+             "smartstore": ("NAVER_CLIENT_ID", "NAVER_CLIENT_SECRET")}
+
+
+def _own_keys(seller_id, market):
+    """셀러가 「마켓 연동」에 저장한 값만 — 서버 환경변수로 채우지 않는다.
+
+    `None` = 연동한 적 없음 · `()` = 저장은 했는데 못 읽었거나 칸이 빔(조용히 건너뛰지 않고 실패로 알린다).
+    """
+    if not seller_id or market not in _OWN_KEYS:
+        return None
+    from ..market_credentials import saved_links
+    saved = saved_links(seller_id).get(market)
+    if saved is None:
+        return None
+    keys = tuple(str(saved.get(name) or "").strip() for name in _OWN_KEYS[market])
+    if saved and not any(keys):          # 배송 칸만 적어 둔 경우 — 아직 연동 전이다
+        return None
+    return keys if all(keys) else ()
+
+
+def own_markets(seller_id):
+    """이 셀러가 키를 넣어 둔 마켓 코드 목록(못 읽는 키도 포함 — 동기화 결과에서 사유를 말한다)."""
+    return [market for market in OWN_MARKETS if _own_keys(seller_id, market) is not None]
+
+
+def own_taken(marketplace, own, key, orders, existing):
+    """이 가게를 다른 계정이 이미 가져오고 있는가 — 먼저 가져온 쪽의 주문을 빼앗거나 막지 않는다."""
+    ids = {order.order_id for order in orders} if marketplace == "smartstore" else set()   # 네이버 앱 번호는 가게가 아니라 앱마다 다르다
+    return any((row.get("user_id") or "") != own and (saved_account(row) == key or oid in ids)
+               for oid, row in existing.items())
+
+
+def own_linked(seller_id, market):
+    """셀러 본인 키로 만든 **읽기용** 어댑터 — `linked()`와 같은 모양 `(이름, 계정 표시, 어댑터)`."""
+    keys = _own_keys(seller_id, market)
+    if not keys:
+        return
+    if market == "coupang":
+        from ..market_adapters.coupang_adapter import CoupangAdapter
+        adapter = CoupangAdapter()
+        adapter.order_credentials = keys
+        ident = keys[2]
+    else:
+        from src.uploaders.naver_uploader import NaverSmartStoreUploader
+        from ..market_adapters.smartstore_adapter import SmartStoreAdapter
+        store = NaverSmartStoreUploader()
+        store.client_id, store.client_secret = keys
+        adapter = SmartStoreAdapter()
+        adapter.order_store = store
+        ident = keys[0]
+    adapter.is_active = True
+    yield "내 가게", tag(market, ident), adapter
+
+
 def store_labels(market):
     """같은 계정으로 연결한 두 가게 중 하나를 임의로 고르지 않는다."""
     labels = {}

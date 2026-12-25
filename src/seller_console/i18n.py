@@ -68,10 +68,10 @@ STRINGS: dict[str, dict[str, str]] = {
     "pub.nav.privacy": {"ko": "개인정보", "en": "Privacy"},
     "pub.nav.contact": {"ko": "문의", "en": "Contact"},
     "pub.nav.login": {"ko": "로그인", "en": "Log in"},
-    # 공개 페이지 — 지금 되는 것만 적는다(상품 등록은 셀러 본인 키로, 주문 가져오기·송장 전송은 아직)
+    # 공개 페이지 — 지금 되는 것만 적는다(상품 등록은 셀러 본인 키로, 주문은 쿠팡·스마트스토어만 읽어 오고, 송장 전송은 아직)
     "pub.scope.listing_only": {
-        "ko": "지금은 상품 등록까지 됩니다. 주문 가져오기와 송장 전송은 준비 중이라, 그동안 주문은 각 마켓 판매자센터에서 처리해 주세요.",
-        "en": "Listing works today. Order sync and tracking-number upload are coming, so for now you handle orders in each market's seller center.",
+        "ko": "지금은 상품 등록과 쿠팡·스마트스토어 주문 가져오기까지 됩니다. 송장 전송은 준비 중이라, 송장은 각 마켓 판매자센터에서 등록해 주세요.",
+        "en": "Listing works today, and you can pull in your Coupang and SmartStore orders. Tracking-number upload is coming, so for now you enter tracking numbers in each market's seller center.",
     },
     "pub.market.need_api": {"ko": "마켓 API 승인 필요", "en": "needs the market's API approval"},
     "pub.market.need_api_note": {
@@ -83,7 +83,7 @@ STRINGS: dict[str, dict[str, str]] = {
         "ko": "지마켓·옥션은 승인 전에도 등록 시트로 입력값을 점검한 뒤 ESM PLUS에서 직접 등록할 수 있습니다. 자동 등록이 아니며, 판매수수료율은 직접 확인해야 합니다.",
         "en": "For Gmarket and Auction, a checked listing sheet is available before approval, and you enter the values yourself in ESM PLUS. This is not automatic listing, and you need to check the selling fee rate yourself.",
     },
-    "pub.step.orders_soon": {"ko": "준비 중 · 지금은 판매자센터에서", "en": "Coming · seller center for now"},
+    "pub.step.orders_soon": {"ko": "쿠팡·스마트스토어 주문 확인 · 송장은 판매자센터에서", "en": "View Coupang and SmartStore orders · tracking in the seller center"},
     "pub.pricing.beta": {
         "ko": "지금은 무료로 쓸 수 있어요. 유료 플랜(Plus·Pro) 결제는 아직 열지 않았고, 가입하면 Free 한도가 적용됩니다.",
         "en": "The service is free for now. Paid plans (Plus, Pro) are not open for purchase yet, and new accounts get the Free limits.",
@@ -97,7 +97,7 @@ STRINGS: dict[str, dict[str, str]] = {
         "en": "The app takes no payments. New accounts can use the service within the limits below.",
     },
     "pub.pricing.orders_label": {"ko": "주문 가져오기 · 송장 전송", "en": "Order sync · tracking upload"},
-    "pub.pricing.orders_value": {"ko": "준비 중 (모든 플랜)", "en": "Coming (all plans)"},
+    "pub.pricing.orders_value": {"ko": "주문은 쿠팡·스마트스토어만, 송장 전송은 준비 중 (모든 플랜)", "en": "Orders from Coupang and SmartStore only; tracking upload is coming (all plans)"},
     "pub.pricing.lead_paid": {
         "ko": "무료 플랜으로 시작할 수 있어요. 플랜별 요금과 사용 한도를 확인해 주세요.",
         "en": "You can start on the Free plan. Check each plan's price and usage limits.",
