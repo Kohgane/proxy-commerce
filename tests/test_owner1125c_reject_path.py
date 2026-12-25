@@ -8,6 +8,7 @@
 """
 from __future__ import annotations
 
+from datetime import datetime, timedelta, timezone
 import json
 from pathlib import Path
 
@@ -52,7 +53,9 @@ def _item(**extra):
     return iid
 
 
-_REJ = {"market": "coupang:gogane", "market_label": "쿠팡 — 고가네", "product_id": "13892554342", "at": "2026-11-25T07:00:00+00:00",
+#: 목록 기본 기간(30일) 안의 날 — 못 박은 날짜는 한 달 뒤에 목록에서 빠진다
+_RECENT = (datetime.now(timezone.utc) - timedelta(days=1)).isoformat(timespec="seconds")
+_REJ = {"market": "coupang:gogane", "market_label": "쿠팡 — 고가네", "product_id": "13892554342", "at": _RECENT,
         "review": {"state": "rejected", "comment": "노출상품명에 금지어(최고급)가 포함되어 있습니다. 수정 후 재요청 바랍니다."}}
 
 
