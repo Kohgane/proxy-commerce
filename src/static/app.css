@@ -682,7 +682,9 @@ body::before {
 .pc-toast .pc-toast-ic { color: var(--teal); font-size: 1.05rem; line-height: 1.35; flex-shrink: 0; }
 .pc-toast .pc-toast-msg { flex: 1; font-size: .9rem; line-height: 1.45; }
 .pc-toast .pc-toast-x {
-  background: none; border: 0; cursor: pointer; padding: 0 .15rem; line-height: 1;
+  display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0;
+  width: var(--touch-min); height: var(--touch-min); margin: -.7rem -.85rem -.7rem -.8rem;
+  background: none; border: 0; cursor: pointer; padding: 0; line-height: 1;
   color: color-mix(in srgb, var(--cream) 65%, transparent); font-size: 1rem;
 }
 .pc-toast .pc-toast-x:hover { color: var(--cream); }
