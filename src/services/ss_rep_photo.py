@@ -112,7 +112,8 @@ def fetch_raw(url: str, *, get=None) -> Dict:
     from src.collectors.image_norm import image_head
     if get is None:
         import requests
-        get = lambda u: requests.get(u, timeout=25, headers={"User-Agent": "Mozilla/5.0", "Accept": "image/jpeg,image/png,image/gif;q=0.9,*/*;q=0.1"})  # noqa: E731
+        from src.utils.safe_fetch import guarded
+        get = lambda u: guarded(requests.get, u, timeout=25, headers={"User-Agent": "Mozilla/5.0", "Accept": "image/jpeg,image/png,image/gif;q=0.9,*/*;q=0.1"})  # noqa: E731
     try:
         r = get(url)
     except Exception as exc:                                       # noqa: BLE001

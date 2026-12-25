@@ -23,6 +23,7 @@ from urllib.parse import parse_qs, urlparse
 
 import requests
 
+from src.utils.safe_fetch import guarded
 from .base_collector import BaseCollector
 
 logger = logging.getLogger(__name__)
@@ -674,7 +675,7 @@ class TaobaoCollector(BaseCollector):
 
         for attempt in range(self.max_retries):
             try:
-                resp = requests.get(url, headers=headers, proxies=proxies, timeout=self.timeout)
+                resp = guarded(requests.get, url, headers=headers, proxies=proxies, timeout=self.timeout)
                 resp.raise_for_status()
                 return resp.text
             except requests.exceptions.Timeout:

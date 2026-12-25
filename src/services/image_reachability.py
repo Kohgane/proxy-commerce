@@ -70,6 +70,7 @@ def check_one(url: str) -> dict:
 
     try:
         import requests
+        from src.utils.safe_fetch import guarded
     except Exception as exc:                                   # pragma: no cover
         out["reason"] = f"확인 불가: {type(exc).__name__}"
         return out
@@ -78,12 +79,12 @@ def check_one(url: str) -> dict:
     sess = requests.Session()
     sess.cookies.clear()
     try:
-        r = sess.head(url, timeout=TIMEOUT_SEC, allow_redirects=True)
+        r = guarded(sess.head, url, timeout=TIMEOUT_SEC, allow_redirects=True)
         # **HEAD 미지원 표준 응답일 때만** GET으로 다시 본다(405 Method Not Allowed ·
         #   501 Not Implemented). 다른 4xx·5xx는 GET으로도 같은 답이 오므로 왕복만 늘어난다 —
         #   그 서버가 HEAD에만 다르게 답한다는 실측이 생기면 그때 넓힌다(지금은 근거가 없다).
         if r.status_code in (405, 501):
-            r = sess.get(url, timeout=TIMEOUT_SEC, allow_redirects=True, stream=True)
+            r = guarded(sess.get, url, timeout=TIMEOUT_SEC, allow_redirects=True, stream=True)
             r.close()
         out["status"] = int(r.status_code)
         out["content_type"] = str(r.headers.get("Content-Type") or "").split(";")[0].strip()

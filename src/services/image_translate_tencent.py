@@ -162,17 +162,18 @@ def region() -> str:
 
 def _download(url: str, proxies=None) -> bytes:
     """원본 바이트 — base64는 원본의 4/3이라 원본 단계에서 미리 끊어 9M 상한을 넘기지 않게. `proxies`가 있으면 그 프록시로."""
+    from src.utils.safe_fetch import guarded
     limit = int(MAX_BASE64_BYTES * 3 / 4) + 1
     if proxies:
         import requests
         # Y15: stream=True 응답은 다 읽지 않으면 연결을 쥔 채 남는다 — 닫는다
-        with requests.get(url, headers={"User-Agent": "gogabridj/1.0"}, proxies=proxies, timeout=DOWNLOAD_TIMEOUT_SEC,
+        with guarded(requests.get, url, headers={"User-Agent": "gogabridj/1.0"}, proxies=proxies, timeout=DOWNLOAD_TIMEOUT_SEC,
                           stream=True) as r:
             r.raise_for_status()
             return r.raw.read(limit)
     import urllib.request
     req = urllib.request.Request(url, headers={"User-Agent": "gogabridj/1.0"})
-    with urllib.request.urlopen(req, timeout=DOWNLOAD_TIMEOUT_SEC) as resp:
+    with guarded(urllib.request.urlopen, req, timeout=DOWNLOAD_TIMEOUT_SEC) as resp:
         return resp.read(limit)
 
 

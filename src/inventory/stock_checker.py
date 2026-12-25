@@ -8,6 +8,8 @@ from decimal import Decimal, InvalidOperation
 
 import requests
 
+from src.utils.safe_fetch import guarded
+
 logger = logging.getLogger(__name__)
 
 STOCK_CHECK_DELAY = float(os.getenv('STOCK_CHECK_DELAY', '2'))
@@ -164,7 +166,7 @@ class StockChecker:
     def _fetch_html(self, url: str) -> str | None:
         """URL에서 HTML을 가져온다. 실패 시 None."""
         try:
-            resp = self._session.get(url, timeout=INVENTORY_CHECK_TIMEOUT)
+            resp = guarded(self._session.get, url, timeout=INVENTORY_CHECK_TIMEOUT)
             resp.raise_for_status()
             return resp.text
         except Exception as exc:

@@ -50,8 +50,9 @@ def _fetch_shopify_json(json_url: str) -> Optional[dict]:
         return None
     try:
         import requests
-        resp = requests.get(
-            json_url,
+        from src.utils.safe_fetch import guarded
+        resp = guarded(
+            requests.get, json_url,
             headers={"User-Agent": "KohganePercentiii/1.0"},
             timeout=_TIMEOUT,
         )

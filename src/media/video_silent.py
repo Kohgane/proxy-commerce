@@ -127,8 +127,9 @@ def make_silent(src: str, dst: str) -> Dict[str, Any]:
 
 def _download(url: str, dst: str) -> Optional[str]:
     import requests
+    from src.utils.safe_fetch import guarded
     try:
-        with requests.get(url, stream=True, timeout=DOWNLOAD_TIMEOUT_SEC,
+        with guarded(requests.get, url, stream=True, timeout=DOWNLOAD_TIMEOUT_SEC,
                           headers={"User-Agent": "gogabridj/1.0", "Referer": "https://item.taobao.com/"}) as r:
             if r.status_code != 200:
                 return f"HTTP {r.status_code}"

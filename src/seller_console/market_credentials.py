@@ -25,6 +25,7 @@ from contextlib import contextmanager
 from typing import Any, Dict, List, Optional
 
 from src.markets import registry as _registry
+from src.utils import safe_fetch
 
 logger = logging.getLogger(__name__)
 
@@ -638,6 +639,9 @@ SERVER_ONLY_SECRET_ENVS = frozenset({"NAVER_API_RELAY_KEY"})
 
 _ENV_OVERLAY: "contextvars.ContextVar[Optional[Dict[str, Optional[str]]]]" = contextvars.ContextVar(
     "kgp_market_env_overlay", default=None)
+
+#: 격리 안(공유 사용자가 아닌 셀러의 요청·작업)에서 여는 연결은 공개 인터넷 주소로만 — 마켓 연결의 사이트 주소는 셀러가 적는다.
+safe_fetch.also_when(lambda: _ENV_OVERLAY.get() is not None)
 
 
 #: 지금 컨텍스트가 **누구의 일**인가(`seller_market_env`·`job_market_env`가 적는다) — 셀러별 설정(A/S 전화·고시 기본값)을

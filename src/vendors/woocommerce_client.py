@@ -7,6 +7,8 @@ import time
 
 import requests
 
+from src.utils.safe_fetch import guarded
+
 logger = logging.getLogger(__name__)
 
 WOO_WEBHOOK_SECRET = os.getenv('WOO_WEBHOOK_SECRET', '')
@@ -392,7 +394,7 @@ def sideload_image_to_media(url: str, *, index: int = 0, sku: str = "") -> dict:
     if not base:
         return {"ok": False, "reason": "WC base URL 미설정"}
     try:
-        resp = requests.get(url, headers=_WOO_HEADERS, timeout=30)
+        resp = guarded(requests.get, url, headers=_WOO_HEADERS, timeout=30)
         resp.raise_for_status()
         data = resp.content
     except Exception as exc:

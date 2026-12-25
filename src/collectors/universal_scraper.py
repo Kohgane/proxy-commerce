@@ -37,13 +37,6 @@ _MAX_HTML_BYTES_AMAZON = int(os.getenv("AMAZON_MAX_HTML_BYTES", str(4_000_000)))
 _TIMEOUT = int(os.getenv("SCRAPER_TIMEOUT_SEC", "15"))
 _DRY_RUN = os.getenv("ADAPTER_DRY_RUN", "0") == "1"
 
-# 허용 URL 스키마 (SSRF 방지)
-_ALLOWED_SCHEMES = frozenset({"http", "https"})
-_PRIVATE_HOST_RE = re.compile(
-    r"^(localhost|127\.|10\.|172\.(1[6-9]|2\d|3[01])\.|192\.168\.|::1|0\.0\.0\.0)",
-    re.IGNORECASE,
-)
-
 # 가격 통화 심볼 → ISO 코드
 _CURRENCY_SYMBOLS: dict = {
     "$": "USD",
@@ -106,17 +99,8 @@ class ScrapedProduct:
 
 def _is_safe_url(url: str) -> bool:
     """SSRF 방지: http/https 스키마, 내부 IP 차단."""
-    try:
-        parsed = urlparse(url)
-        if parsed.scheme not in _ALLOWED_SCHEMES:
-            return False
-        host = parsed.hostname or ""
-        if _PRIVATE_HOST_RE.match(host):
-            logger.warning("내부 호스트 차단 (SSRF 방지): %s", host)
-            return False
-        return True
-    except Exception:
-        return False
+    from src.utils.safe_fetch import looks_public
+    return looks_public(url)
 
 
 def _fetch_html(url: str, timeout: int = _TIMEOUT) -> Optional[str]:
@@ -129,6 +113,7 @@ def _fetch_html(url: str, timeout: int = _TIMEOUT) -> Optional[str]:
         return None
     try:
         import requests
+        from src.utils.safe_fetch import guarded
         headers = {
             "User-Agent": _USER_AGENT,
             "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
@@ -140,7 +125,7 @@ def _fetch_html(url: str, timeout: int = _TIMEOUT) -> Optional[str]:
             # 오라클 실측(10-07, vault scripts/amz_http.py): Accept-Encoding까지 갖춘 요청은 70/70 열렸다 · en-US로 읽는다
             headers.update({"Accept-Language": "en-US,en;q=0.9", "Accept-Encoding": "gzip, deflate"})
         cap = _MAX_HTML_BYTES_AMAZON if amazon else _MAX_HTML_BYTES
-        resp = requests.get(url, headers=headers, timeout=timeout, stream=True)
+        resp = guarded(requests.get, url, headers=headers, timeout=timeout, stream=True)
         resp.raise_for_status()
         # 상한 이상 다운로드 방지(아마존은 더 길게 — 사진 데이터가 뒤에 있다)
         content = b""
