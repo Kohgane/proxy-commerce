@@ -282,7 +282,7 @@ def test_self_auth_endpoints_still_refuse_anonymous(app, auth_on):
 # ── 4. 로그인한 셀러는 그대로 ─────────────────────────────────────────────────
 
 #: origin/main(d800dd8e)에서 잰 값 — 로그인한 남(공유 아님) 셀러, 네트워크 0, 빈 JSON 본문.
-#: 세 줄만 그 뒤에 바뀌었다 — 오너 시트 저장(`collect/save`) · 오너 소싱처 장부 추가(`my-sources/add`) · 서버 AI 지출 장부(`ai-budget`)는
+#: 세 줄만 그 뒤에 바뀌었다 — 오너 시트 저장(`collect/save`) · 소싱처 추가(`my-sources/add` — 셀러 자기 목록이 생겨 빈 주소는 400) · 서버 AI 지출 장부(`ai-budget`)는
 #: 오너 한 사람의 저장소라 남 셀러에게 400·200이 아니라 403이다(tests/test_console_owner_scope.py).
 _LOGGED_IN_BASELINE = [
     ("GET", "/seller/about", 200), ("GET", "/seller/start", 200), ("GET", "/seller/health", 200),
@@ -296,7 +296,7 @@ _LOGGED_IN_BASELINE = [
     ("POST", "/seller/collect/upload", 400), ("POST", "/seller/collect/preview", 400), ("POST", "/seller/collect/save", 403),
     ("POST", "/seller/collect/prevalidate", 400), ("POST", "/seller/collect/receive", 400),
     ("POST", "/seller/pricing/calc", 400), ("POST", "/seller/returns/bulk-approve", 400),
-    ("POST", "/seller/sourcing/my-sources/add", 403), ("POST", "/seller/collect/classify", 200),
+    ("POST", "/seller/sourcing/my-sources/add", 400), ("POST", "/seller/collect/classify", 200),
     ("POST", "/seller/orders/auto/process", 410), ("POST", "/seller/admin/courier-detect", 403),
 ]
 

@@ -191,12 +191,12 @@
   <div class="sh-folds">
 
     {# 내 소싱처 — 옆 메뉴 「소싱처 등록」이 `#registryDomainInput`으로 들어온다. 그때와 등록·삭제 직후에는 펼쳐서 보여 준다.
-       오너 한 벌짜리 등록소라 공유 사용자만 본다(`owner_store_ok`) — 닫힌 사람에게 403뿐인 양식을 보이지 않는다. #}{% if owner_store_ok %}
+       공유 사용자는 오너 등록소, 그 밖의 셀러는 자기 목록(`own_sources`)이다. 「재수집·자가진단」은 오너 등록소에만 있다. #}
     <details class="sh-fold" id="shSources"{% if notice %} open{% endif %}>
       <summary class="sh-fold-sum">
         <i class="bi bi-chevron-right sh-caret" aria-hidden="true"></i>
         <strong class="sh-fold-t">내 소싱처</strong>
-        <span class="pc-badge">{{ registry_sources|length }}개</span>
+        {% if not registry_error %}<span class="pc-badge">{{ registry_sources|length }}개</span>{% endif %}
         <span class="sh-fold-d">자주 수집하는 쇼핑몰을 등록해 두는 곳</span>
       </summary>
       <div class="sh-fold-body">
@@ -268,8 +268,12 @@
             </div>
             <div class="sh-reg-act">
               <button type="button" class="sh-act registry-detail-btn" aria-expanded="false"><span data-act-text>자세히</span><span class="visually-hidden"> — {{ source.label or source.domain }}</span></button>
+              {% if owner_store_ok %}
               <button type="button" class="sh-act registry-recollect-btn" data-domain="{{ source.domain }}"><span data-act-text>재수집</span><span class="visually-hidden"> — {{ source.label or source.domain }}</span></button>
               <button type="button" class="sh-act registry-diag-btn" data-domain="{{ source.domain }}" title="상품 페이지 주소로 항목별 수집 가능 여부를 점검합니다"><span data-act-text>자가진단</span><span class="visually-hidden"> — {{ source.label or source.domain }}</span></button>
+              {% else %}
+              <a class="sh-act" href="https://{{ source.domain }}" target="_blank" rel="noopener noreferrer">쇼핑몰 열기<span class="visually-hidden"> — {{ source.label or source.domain }} (새 창)</span></a>
+              {% endif %}
               <form method="post" action="/seller/sourcing/my-sources" class="d-inline">
                 <input type="hidden" name="action" value="remove">
                 <input type="hidden" name="keyword" value="{{ keyword }}">
@@ -280,16 +284,21 @@
           </li>
           {% endfor %}
         </ul>
+        {% elif registry_error %}
+        <div class="sh-empty sh-empty-in">
+          <p class="sh-empty-t">소싱처 목록을 불러오지 못했어요.</p>
+          <p class="sh-empty-d">등록해 둔 소싱처는 그대로 있습니다. 잠시 후 이 화면을 다시 열어 주세요.</p>
+        </div>
         {% else %}
         <div class="sh-empty sh-empty-in">
           <p class="sh-empty-t">등록된 소싱처가 없습니다.</p>
           <p class="sh-empty-d"><strong>무엇을:</strong> 자주 수집하는 브랜드몰·자사몰 한 곳을 먼저 등록해 보세요.</p>
-          <p class="sh-empty-d"><strong>왜:</strong> 등록해 두면 이 목록에서 바로 다시 수집하고, 수집이 되는 쇼핑몰인지도 확인할 수 있습니다.</p>
+          <p class="sh-empty-d"><strong>왜:</strong> 등록해 두면 상품 수집 화면에서 바로 열 수 있고, 수집이 되는 쇼핑몰인지도 확인할 수 있습니다.</p>
           <p class="sh-empty-d"><strong>어떻게:</strong> 위 칸에 쇼핑몰 주소를 적고 등록을 누르면 됩니다.</p>
         </div>
         {% endif %}
       </div>
-    </details>{% endif %}
+    </details>
 
     {# 상품 주소로 바로 수집 — 「상품 수집」 화면과 같은 일이다. `?url=`로 들어오면 여기서 바로 수집을 시작하므로 남겨 두고, 그때만 펼친다. #}
     <details class="sh-fold" id="shQuick"{% if collect_url %} open{% endif %}>
@@ -393,7 +402,7 @@ function renderQuickResult(data, url) {
       <div class="d-flex flex-wrap gap-2 mt-3">
         <a class="btn btn-sm btn-primary" href="${editHref}"><i class="bi bi-pencil-square"></i> 확인·수정·등록</a>
         <a class="btn btn-sm btn-ghost" href="/seller/collect/history"><i class="bi bi-clock-history"></i> 수집 이력에서 보기</a>
-        {% if owner_store_ok %}<button type="button" class="btn btn-sm btn-ghost" id="saveToRegistryBtn" data-domain="${escapeHtml(domain)}" data-url="${escapeHtml(url)}">+ 소싱처로 저장</button>{% endif %}
+        <button type="button" class="btn btn-sm btn-ghost" id="saveToRegistryBtn" data-domain="${escapeHtml(domain)}" data-url="${escapeHtml(url)}">+ 소싱처로 저장</button>
         <button type="button" class="btn btn-sm btn-link text-muted" onclick="this.closest('#quickCollectResult').classList.add('d-none')">닫기</button>
       </div>
       <div id="saveToRegistryResult" class="mt-2 d-none"></div>
@@ -448,7 +457,7 @@ async function saveToRegistry(e) {
       const badges = {'open':'<span class="pc-badge pc-badge-on">수집 가능</span>','partial':'<span class="pc-badge pc-badge-off">부분 수집</span>','restricted':'<span class="pc-badge pc-badge-danger">수집 어려움</span>'};
       const badge = badges[data.openness_status] || '';
       resultEl.classList.remove('d-none');
-      resultEl.innerHTML = `<div class="text-success small">소싱처로 저장됨: <strong>${data.domain}</strong> ${badge} — <a class="sh-link" id="savedSourceLink" data-no-swap href="${SH_SOURCES_HREF}">내 소싱처에서 보기</a></div>`;
+      resultEl.innerHTML = `<div class="text-success small">소싱처로 저장됨: <strong>${escapeHtml(data.domain)}</strong> ${badge} — <a class="sh-link" id="savedSourceLink" data-no-swap href="${SH_SOURCES_HREF}">내 소싱처에서 보기</a></div>`;
       // 방금 저장한 줄은 서버가 그린다 — 목록을 새로 받아 「내 소싱처」를 펼쳐 보여 준다(주소가 같아도 다시 받는다).
       document.getElementById('savedSourceLink')?.addEventListener('click', (ev) => {
         const to = new URL(SH_SOURCES_HREF, location.href);
@@ -463,7 +472,7 @@ async function saveToRegistry(e) {
     }
   } catch(err) {
     resultEl.classList.remove('d-none');
-    resultEl.innerHTML = `<div class="text-danger small">${err.message}</div>`;
+    resultEl.innerHTML = `<div class="text-danger small">${escapeHtml(err.message)}</div>`;
     btn.disabled = false;
     btn.textContent = '+ 소싱처로 저장';
   }

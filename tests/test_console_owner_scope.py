@@ -302,7 +302,7 @@ def test_owner_store_table_names_real_routes_with_reasons(app, V):
         assert ep in endpoints, f"표에 없는 라우트 이름: {ep}"
         assert isinstance(reason, str) and len(reason.strip()) >= 8
     assert not set(V.CONSOLE_OWNER_STORE_ENDPOINTS) & (set(V.CONSOLE_PUBLIC_ENDPOINTS) | set(V.CONSOLE_SELF_AUTH_ENDPOINTS))
-    for ep in ("sourcing_my_sources_add", "sourcing_my_sources_remove", "sourcing_registry_add", "pricing_rules",
+    for ep in ("sourcing_registry_recollect", "sourcing_my_sources_diagnose", "pricing_rules",
                "pricing_rules_create", "pricing_rules_reorder", "pricing_competitors", "pricing_competitors_create",
                "pricing_competitors_monitor_now", "pricing_history_rollback", "collect_save",
                "discovery", "discovery_run", "discovery_approve", "discovery_reject", "discovery_keywords",
@@ -334,8 +334,8 @@ def test_fresh_seller_page_request_gets_the_existing_forbidden_page(app, auth_on
     _as(c, _STRANGER, "fresh@seller.invalid")
     r = c.get("/seller/pricing/rules", headers={"Accept": "text/html"})
     assert r.status_code == 403 and 'data-role="forbidden"' in r.get_data(as_text=True)
-    r = c.get("/seller/sourcing/my-sources?format=json")
-    assert r.status_code == 403 and r.get_json()["ok"] is False
+    r = c.get("/seller/sourcing/my-sources?format=json")                  # 소싱처는 셀러 자기 목록이 있다(아직 비어 있다)
+    assert r.status_code == 200 and r.get_json() == {"ok": True, "sources": []}
 
 
 def test_owner_reaches_every_owner_store_view(app, auth_on, monkeypatch):
@@ -362,12 +362,17 @@ def test_fresh_seller_cannot_write_the_owner_source_registry(app, auth_on, monke
         monkeypatch.setattr(mss, name, lambda *a, _n=name, **k: wrote.append(_n) or {})
     monkeypatch.setattr(mss.MySourcesStore, "add", lambda self, *a, **k: wrote.append("add"))
     monkeypatch.setattr(mss.MySourcesStore, "remove", lambda self, *a, **k: wrote.append("remove") or True)
+    from src.seller_console import own_sources
+    monkeypatch.setattr(own_sources, "probe_collectability", lambda v: {"status": "open", "adapter_name": "generic_og"})
+    monkeypatch.setattr(auth_on, "_register_discovery_candidate_from_collection", lambda *a, **k: wrote.append("candidate"))
     c = app.test_client()
     _as(c, _STRANGER, "fresh@seller.invalid")
-    assert c.post("/seller/sourcing/my-sources/add", json={"domain": "mine.invalid"}).status_code == 403
-    assert c.post("/seller/sourcing/my-sources/remove", json={"domain": "owner-shop.invalid"}).status_code == 403
-    assert c.post("/seller/sourcing/my-sources", data={"action": "remove", "domain": "owner-shop.invalid"}).status_code == 403
-    assert c.post("/seller/sourcing/registry/add", json={"url": "mine.invalid"}).status_code == 403
+    assert c.post("/seller/sourcing/my-sources/add", json={"domain": "mine.invalid"}).status_code == 200
+    assert c.post("/seller/sourcing/my-sources/remove", json={"domain": "owner-shop.invalid"}).get_json() == {"ok": False}
+    for action in ("remove", "touch", "add", "other"):
+        assert c.post("/seller/sourcing/my-sources", data={"action": action, "domain": "owner-shop.invalid"}).status_code == 302
+    assert c.post("/seller/sourcing/registry/add", json={"url": "mine.invalid"}).status_code == 200
+    assert c.post("/seller/sourcing/registry/mine.invalid/recollect").status_code == 403
     assert c.post("/seller/sourcing/my-sources/diagnose", json={"domain": "owner-shop.invalid", "scraped": {}}).status_code == 403
     assert wrote == []
 
@@ -642,7 +647,8 @@ def test_menu_does_not_offer_owner_store_screens_to_a_paying_seller(app, auth_on
     _as(c, "u_paid_seller_1224", "paid@seller.invalid")
     html = c.get("/seller/dashboard").get_data(as_text=True)
     assert 'href="/seller/settlement"' in html                           # 고급 메뉴는 열려 있다(유료)
-    for href in _STORE_MENU + ("/seller/sourcing#registryDomainInput",):
+    assert 'href="/seller/sourcing#registryDomainInput"' in html          # 소싱처 등록은 셀러 자기 목록으로 열린다
+    for href in _STORE_MENU:
         assert f'href="{href}"' not in html, href
         if "#" not in href:
             assert c.get(href, headers={"Accept": "text/html"}).status_code == 403, href
@@ -675,10 +681,10 @@ def test_collect_and_sourcing_screens_do_not_offer_owner_store_controls_to_a_fre
     _as(c, _STRANGER, "fresh@seller.invalid")
     collect = c.get("/seller/collect").get_data(as_text=True)
     assert 'id="saveBtn"' not in collect and 'id="uploadBtn"' in collect  # 등록 버튼은 그대로
-    assert 'href="/seller/sourcing#registryDomainInput"' not in collect
+    assert 'href="/seller/sourcing#registryDomainInput"' in collect        # 자기 소싱처 목록이 있다
     hub = c.get("/seller/sourcing").get_data(as_text=True)
-    assert 'action="/seller/sourcing/my-sources"' not in hub and 'id="registryDomainInput"' not in hub
-    assert 'id="saveToRegistryBtn"' not in hub and 'id="shSources"' not in hub
+    assert 'action="/seller/sourcing/my-sources"' in hub and 'id="saveToRegistryBtn"' in hub
+    assert 'class="sh-act registry-recollect-btn"' not in hub and 'class="sh-act registry-diag-btn"' not in hub
     assert 'id="shQuick"' in hub                                          # 주소로 바로 수집은 그대로
 
     _as(c, _owner_uid(), "", "admin")

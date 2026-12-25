@@ -212,7 +212,7 @@
       <a href="{{ mk(s.url) }}" target="_blank" rel="noopener noreferrer"
          class="mc-chip oneclick-market my-source-chip"{{ ko_data(s.name) }}>{{ favicon(s.domain) }}{{ s.name }}<span class="visually-hidden"> {{ tx('(내 소싱처, 새 창)') }}</span></a>
       {% endfor %}
-      {% if owner_store_ok %}<a href="/seller/sourcing#registryDomainInput" class="mc-chip mc-chip-add oneclick-market"><span aria-hidden="true">＋</span> {{ tx('소싱처 추가') }}</a>{% endif %}
+      <a href="/seller/sourcing#registryDomainInput" class="mc-chip mc-chip-add oneclick-market"><span aria-hidden="true">＋</span> {{ tx('소싱처 추가') }}</a>
     </div>
     <div class="mc-note mt-3">
       {# 다리 시그니처 — 게이트 아치 + 데크 2줄 + 키스톤. 정본 지오메트리는 확장 팝업과 같다.

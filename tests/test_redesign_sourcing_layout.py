@@ -117,7 +117,7 @@ def test_text_buttons_announce_their_state():
     """보이는 글자(자세히/접기 · 수집 중… · 저장됨)가 상태다 — 고정 aria-label이 그 글자를 덮으면 안 들린다."""
     raw = TPL.read_text(encoding="utf-8")
     row = raw[raw.index('class="sh-reg-act"'):raw.index("{% endfor %}", raw.index('class="sh-reg-act"'))]
-    assert "aria-label" not in row and row.count("visually-hidden") == 4
+    assert "aria-label" not in row and row.count("visually-hidden") == 5   # 셀러 줄의 「쇼핑몰 열기」 포함
     assert 'registry-detail-btn" aria-expanded="false"' in row and row.count("data-act-text") == 3
     js = raw.split("{% block extra_js %}")[1]
     assert "setAttribute('aria-expanded'" in js

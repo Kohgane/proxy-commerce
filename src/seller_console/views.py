@@ -20,6 +20,7 @@
 """
 from __future__ import annotations
 
+import functools
 import json
 import logging
 import os
@@ -409,12 +410,8 @@ _OWNER_STORE_DISCOVERY = "소싱처 발굴 — 시트 `discovery_keywords`·`dis
 _OWNER_STORE_WATCH = "관심 상품·수집 대기 — 시트 `sourcing_watches` 한 벌과 서버 한 벌짜리 후보 줄(셀러 칸 없음)"
 _OWNER_STORE_CAMPAIGN = "할인가 미리보기 — 오너 재고 시트(SKU·상품명·판매가·마진)를 계산한다"
 CONSOLE_OWNER_STORE_ENDPOINTS = {
-    "seller_console.sourcing_my_sources": _OWNER_STORE_MY_SOURCES,
-    "seller_console.sourcing_registry_add": _OWNER_STORE_MY_SOURCES,
     "seller_console.sourcing_registry_recollect": _OWNER_STORE_MY_SOURCES,
-    "seller_console.sourcing_my_sources_add": _OWNER_STORE_MY_SOURCES,
     "seller_console.sourcing_my_sources_diagnose": _OWNER_STORE_MY_SOURCES,
-    "seller_console.sourcing_my_sources_remove": _OWNER_STORE_MY_SOURCES,
     "seller_console.pricing_rules": _OWNER_STORE_PRICING,
     "seller_console.pricing_rules_create": _OWNER_STORE_PRICING,
     "seller_console.pricing_rules_edit": _OWNER_STORE_PRICING,
@@ -484,6 +481,24 @@ def _owner_store_denied() -> bool:
 def _owner_store_rows(read):
     """오너 저장소 목록을 화면에 끼워 넣을 때 — 공유 사용자가 아니면 읽지 않고 빈 목록."""
     return [] if _owner_store_denied() else read()
+
+
+def _own_sources_owner() -> str:
+    """「내 소싱처」를 셀러 자기 목록(`own_sources`)으로 다룰 사람의 번호. 공유 사용자·인증 OFF면 빈 값(= 오너 등록소)."""
+    if not _owner_store_denied():
+        return ""
+    if _no_seller_identity():
+        abort(403)
+    return _seller_id()
+
+
+def _my_source_rows(read_owner):
+    """화면에 보일 소싱처 줄 — 공유 사용자는 오너 등록소, 그 밖의 셀러는 자기 목록만."""
+    owner = _own_sources_owner()
+    if not owner:
+        return read_owner()
+    from . import own_sources
+    return own_sources.rows(owner)
 
 
 def _no_seller_identity() -> bool:
@@ -1214,7 +1229,8 @@ def _build_dashboard_home_context(widgets: list[dict[str, Any]], dismissed: bool
     source_count = 0
     try:
         from src.seller_console import my_sources_store as _mss
-        source_count = 0 if _owner_store_denied() else _mss.count_view()   # 감독 12-09 아침 1: 화면마다 시트를 읽지 않는다(기억한 수) · 오너 저장소라 공유 사용자만
+        # 감독 12-09 아침 1: 화면마다 시트를 읽지 않는다(기억한 수) · 셀러는 자기 목록의 수
+        source_count = len(_my_source_rows(list)) if _owner_store_denied() else _mss.count_view()
     except Exception as exc:
         logger.debug("온보딩 소싱처 수 조회 스킵: %s", exc)
 
@@ -1660,7 +1676,7 @@ def collect():
     try:
         # 감독 12-09 밤 2: 화면이 열릴 때마다 시트를 통째로 읽지 않는다(2.1초) — 기억한 목록(5분 · 추가·삭제가 지움).
         from src.seller_console.my_sources_store import list_sources_view as _list_my_sources
-        for s in _owner_store_rows(_list_my_sources):            # 오너 저장소 — 공유 사용자가 아니면 칩 없음
+        for s in _my_source_rows(_list_my_sources):
             dom = (s.get("domain") or "").strip()
             if dom:
                 my_sources.append({"name": s.get("label") or dom, "domain": dom,
@@ -10728,7 +10744,7 @@ def my_page():
     sources_count = 0
     try:
         from .my_sources_store import list_sources as _list_my_sources
-        sources_count = len(_owner_store_rows(_list_my_sources))
+        sources_count = len(_my_source_rows(_list_my_sources))
     except Exception:
         pass
     collected_count = 0
@@ -15573,9 +15589,10 @@ def sourcing_hub():
 
     # 소싱처 등록소 — 알파벳순 정렬 (Phase 162)
     registry_sources = []
+    registry_error = False
     try:
         from src.seller_console.my_sources_store import list_sources
-        registry_sources = _owner_store_rows(list_sources)       # 오너 저장소 — 공유 사용자가 아니면 빈 등록소
+        registry_sources = _my_source_rows(list_sources)
         # v75 STEP2: 자가진단 결과(diag_json) 파싱해 카드에 부착(필드별 ○/× 표시용).
         for _s in registry_sources:
             _dj = (_s.get("diag_json") or "").strip()
@@ -15585,7 +15602,8 @@ def sourcing_hub():
                 except Exception:
                     _s["diag"] = None
     except Exception as exc:
-        logger.debug("My Sources 조회 스킵: %s", exc)
+        registry_error = True                                    # 못 읽은 것을 「0개」로 보이지 않는다
+        logger.warning("소싱처 목록 조회 실패: %s", type(exc).__name__)
 
     # v12: 국내 베스트셀러(네이버 쇼핑 실데이터) + 소싱처 검색 딥링크 + 분석(실데이터/없으면 '데이터 없음')
     domestic_products: list[dict[str, Any]] = []
@@ -15612,6 +15630,7 @@ def sourcing_hub():
         recommendations=recommendations,
         my_sources=registry_sources,
         registry_sources=registry_sources,
+        registry_error=registry_error,
         domestic_products=domestic_products,
         domestic_enabled=domestic_enabled,
         sourcing_search_links=_sourcing_search_links(keyword),
@@ -16040,8 +16059,14 @@ def sourcing_my_sources():
     keyword = (request.form.get("keyword") or "").strip()
     domain = (request.form.get("domain") or request.form.get("url") or "").strip()
     notice = ""
+    own = _own_sources_owner()
     try:
         from src.seller_console.my_sources_store import add_source, remove_source, touch_source
+        if own:
+            from . import own_sources
+            touch_source = lambda _v: False                      # noqa: E731 — 셀러 목록에는 사용 시각이 없다
+            remove_source = functools.partial(own_sources.remove, own)
+            add_source = functools.partial(own_sources.add, own)
         if action == "remove":
             ok = remove_source(domain)
             notice = "소싱처를 삭제했습니다." if ok else "삭제할 소싱처를 찾지 못했습니다."
@@ -16054,7 +16079,8 @@ def sourcing_my_sources():
                 label=(request.form.get("label") or "").strip(),
                 note=(request.form.get("note") or "").strip(),
             )
-            _register_discovery_candidate_from_collection(item.get("domain", ""), keyword_hint=keyword)
+            if not own:                                          # 발굴 후보 시트는 오너 것이다
+                _register_discovery_candidate_from_collection(item.get("domain", ""), keyword_hint=keyword)
             status = item.get("openness_status", "partial")
             if status == "restricted":
                 notice = "소싱처로 저장했습니다. 다만 접근을 막아 둔 쇼핑몰이라 자동 수집이 어려울 수 있습니다."
@@ -16095,7 +16121,13 @@ def sourcing_registry_add():
     if not value:
         return jsonify({"ok": False, "error": "URL 또는 도메인을 입력해 주세요."}), 400
 
+    own = _own_sources_owner()
     try:
+        if own:
+            from . import own_sources
+            entry = own_sources.add(own, value, label=label, note=note)
+            return jsonify({"ok": True, **{k: entry[k] for k in ("domain", "label", "openness_status", "adapter_name",
+                                                                "probe_detail", "is_large_platform")}})
         from src.seller_console.my_sources_store import add_source, probe_collectability, normalize_domain
         domain = normalize_domain(value)
         if not domain:
@@ -16125,7 +16157,7 @@ def sourcing_registry_add():
         })
     except ValueError as exc:
         logger.debug("소싱처 등록 입력 오류: %s", exc)
-        return jsonify({"ok": False, "error": "올바른 도메인 또는 URL을 입력해주세요."}), 400
+        return jsonify({"ok": False, "error": str(exc) if own else "올바른 도메인 또는 URL을 입력해주세요."}), 400
     except Exception as exc:
         logger.warning("소싱처 등록 실패: %s", exc)
         return jsonify({"ok": False, "error": "소싱처 등록 중 오류가 발생했습니다."}), 500
@@ -17422,10 +17454,17 @@ def sourcing_my_sources_add():
     url_example = (data.get("url_example") or "").strip()
     if not domain:
         return jsonify({"ok": False, "error": "domain이 필요합니다."}), 400
+    own = _own_sources_owner()
     try:
+        if own:
+            from . import own_sources
+            mine = own_sources.add(own, domain, label=label)
+            return jsonify({"ok": True, "domain": mine["domain"], "label": mine["label"]})
         from src.seller_console.my_sources_store import MySourcesStore
         entry = MySourcesStore().add(domain=domain, label=label, url_example=url_example)
         return jsonify({"ok": True, "domain": entry.domain, "label": entry.label})
+    except ValueError as exc:
+        return jsonify({"ok": False, "error": str(exc)}), 400
     except Exception as exc:
         logger.warning("My Sources 추가 실패: %s", exc)
         return jsonify({"ok": False, "error": "즐겨찾기 추가 중 오류가 발생했습니다."}), 500
@@ -17470,7 +17509,11 @@ def sourcing_my_sources_remove():
     domain = (data.get("domain") or "").strip()
     if not domain:
         return jsonify({"ok": False, "error": "domain이 필요합니다."}), 400
+    own = _own_sources_owner()
     try:
+        if own:
+            from . import own_sources
+            return jsonify({"ok": own_sources.remove(own, domain)})
         from src.seller_console.my_sources_store import MySourcesStore
         ok = MySourcesStore().remove(domain)
         return jsonify({"ok": ok})
@@ -17491,9 +17534,11 @@ def sourcing_my_sources_list():
                 _anchor="registryDomainInput",
             )
         )
-    if _owner_store_denied():                                    # 오너 저장소 — 공유 사용자가 아니면 목록을 주지 않는다
-        return jsonify({"ok": False, "error": "이 계정에서는 쓸 수 없는 기능이에요.", "hint": _forbidden_hint()}), 403
+    own = _own_sources_owner()
     try:
+        if own:
+            from . import own_sources
+            return jsonify({"ok": True, "sources": own_sources.rows(own)})
         from src.seller_console.my_sources_store import MySourcesStore
         entries = [e.to_dict() for e in MySourcesStore().list()]
         return jsonify({"ok": True, "sources": entries})
