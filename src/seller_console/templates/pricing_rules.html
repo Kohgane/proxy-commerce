@@ -8,18 +8,24 @@
     <small class="text-muted">규칙으로 가격을 미리 계산해요. 마켓 판매가는 바뀌지 않아요.</small>
   </div>
   <div class="op-actions">
+    {% if is_admin %}
     <a href="/seller/admin/smartstore-relist" class="btn btn-ghost btn-sm">스마트스토어 값 맞추기</a>
     <a href="/seller/admin/coupang-sale" class="btn btn-ghost btn-sm">쿠팡 값 맞추기</a>
+    {% endif %}
+    {% if owner_store_ok %}
     <a href="/seller/pricing/competitors" class="btn btn-ghost btn-sm"><i class="bi bi-people"></i> 경쟁사</a>
     <a href="/seller/pricing/fx-impact" class="btn btn-ghost btn-sm"><i class="bi bi-currency-exchange"></i> 환율 영향</a>
     <a href="/seller/pricing/history" class="btn btn-ghost btn-sm"><i class="bi bi-clock-history"></i> 변동 이력</a>
+    {% endif %}
     <button class="btn btn-ghost btn-sm" id="btnSimulate"><i class="bi bi-search"></i> 미리보기</button>
     <button class="btn btn-primary btn-sm" data-bs-toggle="modal" data-bs-target="#modalCreate">+ 새 규칙</button>
   </div>
 </div>
 
 <!-- 룰 목록 -->
-{% if rules %}
+{% if load_error %}
+<div class="pc-status pc-status-danger mb-3" role="alert" data-role="rules-load-error">{{ load_error }}</div>
+{% elif rules %}
 <div id="rulesList">
   {% for rule in rules %}
   <div class="op-card mb-3 rule-card {% if not rule.enabled %}opacity-50{% endif %}"
@@ -121,7 +127,7 @@
               <label class="form-label">트리거 (JSON 배열)</label>
               <textarea class="form-control font-monospace" name="triggers" rows="3"
                         placeholder='[{"kind": "min_margin_pct", "op": "<", "value": 15}]'></textarea>
-              <small class="text-muted">트리거 미설정 시 항상 실행. 예시: min_margin_pct / fx_change_pct / stock_qty / weekday / days_since_listing</small>
+              <small class="text-muted">트리거 미설정 시 항상 실행. 예시: min_margin_pct{% if owner_store_ok %} / fx_change_pct{% endif %} / stock_qty / weekday / days_since_listing</small>
             </div>
             <div class="col-md-4">
               <label class="form-label">액션 종류</label>
@@ -129,9 +135,13 @@
                 <option value="set_margin">목표 마진율 (%)</option>
                 <option value="multiply">현재 가격에 곱하기</option>
                 <option value="add">현재 가격에 더하기 (원)</option>
+                {% if owner_store_ok %}
                 <option value="match_competitor">경쟁사 최저가에 더하기 (원)</option>
+                {% endif %}
                 <option value="landed_cost_margin">도착원가 기준 목표 마진율 (%)</option>
+                {% if owner_store_ok %}
                 <option value="competitor_minus_pct">경쟁사 최저가에서 빼기 (%)</option>
+                {% endif %}
                 <option value="notify_only">가격 유지</option>
               </select>
             </div>
@@ -219,9 +229,13 @@
                 <option value="set_margin">목표 마진율 (%)</option>
                 <option value="multiply">현재 가격에 곱하기</option>
                 <option value="add">현재 가격에 더하기 (원)</option>
+                {% if owner_store_ok %}
                 <option value="match_competitor">경쟁사 최저가에 더하기 (원)</option>
+                {% endif %}
                 <option value="landed_cost_margin">도착원가 기준 목표 마진율 (%)</option>
+                {% if owner_store_ok %}
                 <option value="competitor_minus_pct">경쟁사 최저가에서 빼기 (%)</option>
+                {% endif %}
                 <option value="notify_only">가격 유지</option>
               </select>
             </div>

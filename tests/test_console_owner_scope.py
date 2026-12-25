@@ -302,8 +302,8 @@ def test_owner_store_table_names_real_routes_with_reasons(app, V):
         assert ep in endpoints, f"표에 없는 라우트 이름: {ep}"
         assert isinstance(reason, str) and len(reason.strip()) >= 8
     assert not set(V.CONSOLE_OWNER_STORE_ENDPOINTS) & (set(V.CONSOLE_PUBLIC_ENDPOINTS) | set(V.CONSOLE_SELF_AUTH_ENDPOINTS))
-    for ep in ("sourcing_registry_recollect", "sourcing_my_sources_diagnose", "pricing_rules",
-               "pricing_rules_create", "pricing_rules_reorder", "pricing_competitors", "pricing_competitors_create",
+    for ep in ("sourcing_registry_recollect", "sourcing_my_sources_diagnose", "pricing_fx_impact",
+               "pricing_history", "pricing_competitors", "pricing_competitors_create",
                "pricing_competitors_monitor_now", "pricing_history_rollback", "collect_save",
                "discovery", "discovery_run", "discovery_approve", "discovery_reject", "discovery_keywords",
                "discovery_keywords_add", "discovery_keywords_remove", "sourcing_watches", "sourcing_watches_add",
@@ -332,8 +332,10 @@ def test_fresh_seller_never_reaches_an_owner_store_view(app, auth_on, monkeypatc
 def test_fresh_seller_page_request_gets_the_existing_forbidden_page(app, auth_on):
     c = app.test_client()
     _as(c, _STRANGER, "fresh@seller.invalid")
-    r = c.get("/seller/pricing/rules", headers={"Accept": "text/html"})
+    r = c.get("/seller/pricing/fx-impact", headers={"Accept": "text/html"})
     assert r.status_code == 403 and 'data-role="forbidden"' in r.get_data(as_text=True)
+    r = c.get("/seller/pricing/rules", headers={"Accept": "text/html"})
+    assert r.status_code == 200
     r = c.get("/seller/sourcing/my-sources?format=json")                  # 소싱처는 셀러 자기 목록이 있다(아직 비어 있다)
     assert r.status_code == 200 and r.get_json() == {"ok": True, "sources": []}
 
@@ -628,7 +630,7 @@ def test_no_console_request_of_a_fresh_seller_opens_an_owner_only_sheet(app, aut
 
 # ── 7. 닫힌 사람에게 죽은 버튼을 보이지 않는다 ──────────────────────────────────
 
-_STORE_MENU = ("/seller/pricing/rules", "/seller/pricing/competitors", "/seller/pricing/fx-impact", "/seller/discovery",
+_STORE_MENU = ("/seller/pricing/competitors", "/seller/pricing/fx-impact", "/seller/discovery",
                "/seller/marketing/campaigns")
 
 
@@ -648,6 +650,7 @@ def test_menu_does_not_offer_owner_store_screens_to_a_paying_seller(app, auth_on
     html = c.get("/seller/dashboard").get_data(as_text=True)
     assert 'href="/seller/settlement"' in html                           # 고급 메뉴는 열려 있다(유료)
     assert 'href="/seller/sourcing#registryDomainInput"' in html          # 소싱처 등록은 셀러 자기 목록으로 열린다
+    assert 'href="/seller/pricing/rules"' in html                         # 가격 규칙은 셀러 자기 저장소로 열린다
     for href in _STORE_MENU:
         assert f'href="{href}"' not in html, href
         if "#" not in href:
@@ -743,7 +746,7 @@ def test_social_login_with_an_address_the_provider_marks_unverified_gets_nothing
     sess = _sess(c)
     assert sess["user_role"] == "seller" and sess.get("user_email", "") == ""
     assert not _admin(sess) and _shared(sess["user_id"]) == ""
-    assert c.get("/seller/pricing/rules", headers={"Accept": "text/html"}).status_code == 403
+    assert c.get("/seller/pricing/fx-impact", headers={"Accept": "text/html"}).status_code == 403
 
     # 프로바이더가 확인했다고 한(또는 표시가 없는) 주소는 예전 그대로
     for flag in (True, None):

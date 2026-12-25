@@ -30,8 +30,18 @@ class PricingEngine:
     4) 판매 계정·상품 연결이 확인되지 않는 장부에서는 미리보기만 제공
     """
 
-    def __init__(self):
-        pass
+    def __init__(
+        self,
+        *,
+        store=None,
+        rows=None,
+        allow_competitors: bool = True,
+        allow_owner_sheets: bool = True,
+    ):
+        self._store = store
+        self._rows = rows
+        self._allow_competitors = bool(allow_competitors)
+        self._allow_owner_sheets = bool(allow_owner_sheets)
 
     # ── 공개 API ────────────────────────────────────────────────────────────
 
@@ -45,13 +55,17 @@ class PricingEngine:
             "run_at": datetime.now(tz=timezone.utc).isoformat(),
         }
         try:
-            store = PricingRuleStore()
+            store = self._store if self._store is not None else PricingRuleStore()
             rules = store.active_sorted()
             if store.broken():
                 result["errors"].append("읽을 수 없는 규칙을 제외했어요. 조건을 확인해 주세요.")
             if not rules or (product_filter is not None and not product_filter):
                 return result
-            rows = self._get_catalog_rows()
+            rows = (
+                (self._rows() if callable(self._rows) else list(self._rows))
+                if self._rows is not None
+                else self._get_catalog_rows()
+            )
             fx_rates = self._get_fx_rates()
         except Exception:
             logger.exception("가격 규칙 또는 상품 조회 실패")
@@ -171,6 +185,12 @@ class PricingEngine:
 
         if kind == "min_margin_pct":
             margin_pct = self._parse_price(sku_row.get("margin_pct"))
+            if margin_pct is None and self._rows is not None:
+                self_price = self._parse_price(sku_row.get("sell_price_krw"))
+                if self_price is not None and self_price > 0:
+                    net = self._guard(sku_row, self_price, Decimal(0), fx_rates).get("net_pct")
+                    if net is not None:
+                        margin_pct = self._parse_price(net)
             if margin_pct is None:
                 return False
             return self._compare(margin_pct, trigger)
@@ -221,6 +241,8 @@ class PricingEngine:
             return (not start or today >= start) and (not end or today <= end)
 
         elif kind == "competitor_min_lt_self":
+            if not self._allow_competitors:
+                return False
             # 경쟁사 최저가 < 자사가 데이터 (competitor_prices 시트)
             competitor_price = self._get_competitor_min_price(sku_row.get("sku", ""))
             if competitor_price is None:
@@ -271,6 +293,8 @@ class PricingEngine:
         val = rule.action_value
 
         if action == "match_lowest":
+            if not self._allow_competitors:
+                return current_price
             from src.pricing.competitor_monitor import CompetitorMonitor
             lowest = CompetitorMonitor().get_lowest_price(str(sku_row.get("sku") or ""))
             if lowest and lowest > 0:
@@ -317,6 +341,8 @@ class PricingEngine:
 
     def _get_base_fx_rate(self, currency: str) -> Optional[Decimal]:
         """7일 전 기준 환율 (FX 히스토리에서 조회)."""
+        if not self._allow_owner_sheets:
+            return None
         try:
             from src.fx.history import FXHistory
             history = FXHistory()
@@ -329,6 +355,8 @@ class PricingEngine:
 
     def _get_competitor_min_price(self, sku: str) -> Optional[Decimal]:
         """경쟁사 최저가 조회 (competitor_prices 시트)."""
+        if not self._allow_competitors:
+            return None
         try:
             from src.utils.sheets import get_worksheet
             ws = get_worksheet("competitor_prices")
