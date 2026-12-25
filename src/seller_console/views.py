@@ -12785,7 +12785,11 @@ def changelog():
 
 @bp.get("/health")
 def health():
-    """셀러 콘솔 헬스체크."""
+    """셀러 콘솔 헬스체크 — 살아 있는지와 배포 판만. 연결 개수는 관리자에게만 보인다."""
+    from src.utils.build_info import get_build_sha
+    body = {"ok": True, "service": "seller_console", "phase": 128, "build": get_build_sha(), "auth_enabled": _AUTH_ENABLED}
+    if not _is_admin_user():
+        return jsonify(body)
     try:
         from src.utils.env_catalog import get_api_status
         _api_data = get_api_status()
@@ -12797,17 +12801,8 @@ def health():
         active_count = 0
         missing_count = 0
 
-    return jsonify({
-        "ok": True,
-        "service": "seller_console",
-        "phase": 128,
-        "auth_enabled": _AUTH_ENABLED,
-        "api_keys": {
-            "active": active_count,
-            "missing": missing_count,
-            "total": len(api_statuses),
-        },
-    })
+    body["api_keys"] = {"active": active_count, "missing": missing_count, "total": len(api_statuses)}
+    return jsonify(body)
 
 
 # ---------------------------------------------------------------------------

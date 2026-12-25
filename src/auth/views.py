@@ -603,6 +603,28 @@ def _social_provider_for(email: str) -> str:
     return ""
 
 
+#: 너무 잦은 시도에 보이는 말 — 있는 계정이든 없는 계정이든 같다.
+_SLOW_LOGIN = "로그인을 여러 번 틀려서 잠시 멈췄어요 — 10분쯤 뒤에 다시 해 주세요."
+_SLOW_ASK = "요청이 너무 잦아요 — 10분쯤 뒤에 다시 해 주세요. 이미 보낸 메일이 있는지 메일함도 확인해 주세요."
+
+
+def _slow(page, wait: int):
+    """429 + `Retry-After` — 화면은 그대로 쓸 수 있는 로그인·가입 화면이다."""
+    from flask import make_response
+    resp = make_response(page)
+    resp.headers["Retry-After"] = str(int(wait))
+    return resp
+
+
+def _mail_slow(email: str):
+    """메일을 부르는 길의 공통 문 — 계정을 찾기 **전에** 센다(막힌 응답으로 가입 여부를 알 수 없게)."""
+    from . import throttle
+    wait = throttle.take_mail(email, throttle.client_address(request))
+    if not wait:
+        return None
+    return _slow(_login_page(status=429, error_code="AUTH-MAIL-SLOW", email=email, error=_SLOW_ASK), wait)
+
+
 @auth_bp.get("/login")
 def login():
     """로그인 페이지."""
@@ -645,6 +667,11 @@ def signup_post():
     if len(password) < 8:
         return _signup_page(status=400, error_code="AUTH-SIGNUP-SHORT",
                             error="비밀번호는 8자 이상이어야 합니다.", **page)
+
+    from . import throttle
+    wait = throttle.take_signup(throttle.client_address(request))
+    if wait:
+        return _slow(_signup_page(status=429, error_code="AUTH-SIGNUP-SLOW", error=_SLOW_ASK, **page), wait)
 
     try:
         existing = accounts.find(email)
@@ -789,6 +816,12 @@ def login_post():
     if not email or not password:
         return _login_page(status=400, error_code="AUTH-LOGIN-EMPTY", email=email, next_url=next_url,
                            error="이메일과 비밀번호를 입력해 주세요.")
+    from . import throttle
+    address = throttle.client_address(request)
+    wait = throttle.login_wait(email, address)
+    if wait:
+        return _slow(_login_page(status=429, error_code="AUTH-LOGIN-SLOW", email=email, next_url=next_url,
+                                 error=_SLOW_LOGIN), wait)
     try:
         acct = accounts.find(email)
     except accounts.StoreDown as exc:
@@ -796,6 +829,7 @@ def login_post():
         return _login_page(status=503, error_code="AUTH-STORE-DOWN", email=email, next_url=next_url,
                            error=f"계정 저장소에 연결하지 못했어요 — {_why(exc)}")
     if not acct:
+        throttle.login_failed(email, address)
         social = _social_provider_for(email)
         if social:
             return _login_page(status=401, error_code="AUTH-LOGIN-SOCIAL", email=email, next_url=next_url,
@@ -803,11 +837,13 @@ def login_post():
         return _login_page(status=401, error_code="AUTH-LOGIN-NO-ACCOUNT", email=email, next_url=next_url,
                            error="등록되지 않은 이메일입니다 — 아래 「회원가입」에서 먼저 가입해 주세요.")
     if not _verify_password(password, acct.get("password_hash", "")):
+        throttle.login_failed(email, address)
         return _login_page(status=401, error_code="AUTH-LOGIN-BAD-PASSWORD", email=email, next_url=next_url,
                            error="비밀번호가 틀립니다 — 잊으셨으면 아래 「비밀번호 재설정」을 눌러 주세요.")
     if accounts.require_email_verify() and not acct.get("email_verified"):
         return _login_page(status=403, error_code="AUTH-LOGIN-UNVERIFIED", email=email, next_url=next_url,
                            resend=True, error="이메일 인증이 필요합니다 — 받은 메일의 링크를 눌러 주세요.")
+    throttle.login_ok(email, address)
 
     from .models import User
     # 정본 user_id는 정체성 표 먼저(C-F19) — 계정 행의 값과 다르면 표가 이긴다.
@@ -842,6 +878,9 @@ def verify_email_resend():
     """인증 메일 다시 보내기 — 플래그가 켜진 경우에만 로그인 화면이 이 버튼을 보인다."""
     from . import password_accounts as accounts
     email = request.form.get("email", "").strip().lower()
+    slow = _mail_slow(email)
+    if slow is not None:
+        return slow
     try:
         acct = accounts.find(email)
     except accounts.StoreDown as exc:
@@ -1168,6 +1207,9 @@ def forgot():
     email = request.form.get("email", "").strip().lower()
     if not email:
         return _login_page(status=400, error_code="AUTH-FORGOT-EMPTY", error="이메일을 입력해 주세요.")
+    slow = _mail_slow(email)
+    if slow is not None:
+        return slow
     try:
         acct = accounts.find(email)
     except accounts.StoreDown as exc:
@@ -1276,6 +1318,8 @@ def _make_password_for_social(token: str, password: str):
         register_login("password", email, uid, display_name=name)   # 다음 로그인이 같은 사람으로 풀리게
     except Exception as exc:                                       # noqa: BLE001
         logger.warning("[auth] 정체성 등록 실패(계정 행의 user_id로 로그인된다): %s", type(exc).__name__)
+    from . import throttle
+    throttle.password_reset(email, throttle.client_address(request))
     logger.info("[auth] 소셜 계정에 비밀번호 로그인 붙임 uid=%s…", uid[:8])
     return _login_page(email=email, notice="비밀번호를 만들었어요 — 이제 이 이메일과 비밀번호로도 로그인할 수 있어요.")
 
@@ -1325,6 +1369,8 @@ def reset_post():
     # 메일로 받은 링크를 눌렀다 = 그 메일함의 주인이다 → 이메일 확인됨(`email_proof` — 가족·관리자 주소가 권한을 얻는 길).
     accounts.update(acct["email"], password_hash=_hash_password(password), reset_token="", reset_token_exp="",
                     email_verified=True)
+    from . import throttle
+    throttle.password_reset(acct["email"], throttle.client_address(request))
     return _login_page(email=acct["email"], notice="비밀번호가 변경되었습니다. 로그인해 주세요.")
 
 

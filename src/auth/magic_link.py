@@ -5,6 +5,7 @@ import hashlib
 import json
 import logging
 import os
+import re
 import secrets
 import threading
 from datetime import datetime, timedelta, timezone
@@ -136,9 +137,14 @@ def magic_link_send():
     """이메일에 1회용 로그인 링크 발송."""
     email = (request.form.get("email") or "").strip().lower()
     next_url = _safe_next_url(request.form.get("next", ""))
-    if not email or "@" not in email:
+    if len(email) > 254 or not re.fullmatch(r"[^@\s,;<>\"]+@[^@\s,;<>\"]+\.[^@\s,;<>\".]+", email):   # 주소 하나만
         flash("올바른 이메일을 입력하세요.", "danger")
         return redirect(url_for("magic_link.magic_link_request", next=next_url))
+    from . import throttle
+    wait = throttle.take_mail(email, throttle.client_address(request))
+    if wait:
+        flash("요청이 너무 잦아요 — 10분쯤 뒤에 다시 해 주세요. 이미 보낸 메일이 있는지 메일함도 확인해 주세요.", "danger")
+        return render_template("auth/magic_link_request.html", next_url=next_url), 429, {"Retry-After": str(int(wait))}
 
     link = issue_magic_link(email=email, next_url=next_url)
     sent_ok = False

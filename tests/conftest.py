@@ -460,6 +460,15 @@ def _fx_extra_no_network(monkeypatch):
 
 
 @pytest.fixture(autouse=True)
+def _auth_throttle_reset():
+    """로그인·가입·메일 횟수는 프로세스 메모리에 쌓인다 — 앞 테스트의 실패가 다음 테스트를 막지 않게 비운다."""
+    from src.auth import throttle
+    throttle.reset()
+    yield
+    throttle.reset()
+
+
+@pytest.fixture(autouse=True)
 def reset_order_validator():
     """각 테스트 후 OrderValidator 중복 감지 캐시를 초기화한다.
 

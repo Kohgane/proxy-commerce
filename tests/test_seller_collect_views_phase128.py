@@ -263,6 +263,8 @@ def test_api_status_json_schema(client):
 
 def test_health_deep_has_external_apis(client):
     """/health/deep 응답에 external_apis 필드 포함 (Phase 130: dict or list)."""
+    with client.session_transaction() as s:
+        s.update(user_id="health-admin", user_role="admin")
     resp = client.get("/health/deep")
     assert resp.status_code == 200
     data = json.loads(resp.data)

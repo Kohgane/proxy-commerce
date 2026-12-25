@@ -74,7 +74,11 @@ def test_health_deep_carries_link_probe(store, monkeypatch):
     store["link_selfprobe:last"] = {"build": "x", "at": "2026-11-26T00:00:00+00:00", "url": "https://a.co/d/00RG5ThB", "ok": True,
                                     "canonical_url": "https://www.amazon.com/dp/B0C38WV1F6", "reason": "ok",
                                     "hops": [{"status": 301, "host": "a.co"}], "elapsed_ms": 120}
-    d = app.test_client().get("/health/deep").get_json()
+    c = app.test_client()
+    assert c.get("/health/deep").get_json()["link_probe"] == {"measured": True, "ok": True, "at": "2026-11-26T00:00:00+00:00"}
+    with c.session_transaction() as s:
+        s.update(user_id="health-admin", user_role="admin")      # 한 줄 전문은 관리자에게만
+    d = c.get("/health/deep").get_json()
     assert d["link_probe"]["measured"] and "a.co 301" in d["link_probe"]["line"]
 
 

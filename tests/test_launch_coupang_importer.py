@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import socket
 from pathlib import Path
 from unittest.mock import patch
@@ -135,7 +136,11 @@ def store(clean, tmp_path):
 
 def test_owner_request_body_is_identical_to_the_start_commit(clean):
     bodies = owner_bodies(clean.setenv, lambda k: clean.delenv(k, raising=False))
-    assert bodies == json.loads(GOLDEN.read_text(encoding="utf-8"))
+    golden = json.loads(GOLDEN.read_text(encoding="utf-8"))
+    for name, body in bodies.items():                       # 판매 시작일은 「올린 날 0시」라 날마다 다르다 — 모양만 보고 맞춘다
+        assert re.fullmatch(r"\d{4}-\d\d-\d\dT00:00:00", body["saleStartedAt"])
+        golden[name]["saleStartedAt"] = body["saleStartedAt"]
+    assert bodies == golden
     assert _notices(bodies["none"])["수입자"] == "고가네" and _notices(bodies["gogane"])["수입자"] == "고가네"
     assert _notices(bodies["woojoo"])["수입자"] == "우주대행"
     assert _notices(bodies["woojoo"])[NOTICE] == "TORRAS / 우주대행"
