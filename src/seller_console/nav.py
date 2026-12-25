@@ -51,7 +51,7 @@ GROUPS = (
         _i("자동 답변", "Auto replies", "/seller/cs/autoreply", "bi-envelope", owner=True),)},
     {"key": "money", "ko": "가격·정산", "en": "Pricing & settlement", "icon": "bi-cash-coin", "items": (
         _i("마진 계산기", "Margin calculator", "/seller/margin", "bi-calculator", ("/seller/pricing",)),
-        _i("가격 규칙", "Price rules", "/seller/pricing/rules", "bi-sliders", ("/seller/pricing/history",), store=True),
+        _i("가격 규칙", "Price rules", "/seller/pricing/rules", "bi-sliders", ("/seller/pricing/history",)),
         _i("경쟁 가격", "Competitor prices", "/seller/pricing/competitors", "bi-people", store=True),
         _i("환율 영향", "FX impact", "/seller/pricing/fx-impact", "bi-currency-exchange", store=True),
         _i("장부·정산", "Ledger & settlement", "/seller/settlement", "bi-cash-coin"),

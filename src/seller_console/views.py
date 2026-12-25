@@ -404,7 +404,7 @@ bp.before_request(console_login_gate)
 #:   셀러별 저장소가 생기기 전까지 다른 셀러에게는 닫는다(화면 = 「이 화면은 열 수 없어요」 403, fetch·쓰기 = 403 JSON).
 #:   신원 없는 요청(인증 꺼진 개발·서버 자신)은 예전 그대로 지나간다 — `_owner_pool_denied()`와 같은 판정.
 _OWNER_STORE_MY_SOURCES = "소싱처 등록소 — 시트 `my_sources` 한 벌(셀러 칸 없음)"
-_OWNER_STORE_PRICING = "가격 규칙·이력·환율 영향 — 시트 `pricing_rules`·가격 이력 한 벌, 오너 카탈로그를 계산한다"
+_OWNER_STORE_PRICING = "가격 변동 이력·환율 영향 — 시트 가격 이력 한 벌, 오너 카탈로그를 계산한다"
 _OWNER_STORE_COMPETITOR = "경쟁 가격 — 시트 `competitor_prices` 한 벌(셀러 칸 없음)"
 _OWNER_STORE_DISCOVERY = "소싱처 발굴 — 시트 `discovery_keywords`·`discovery_candidates` 한 벌(셀러 칸 없음)"
 _OWNER_STORE_WATCH = "관심 상품·수집 대기 — 시트 `sourcing_watches` 한 벌과 서버 한 벌짜리 후보 줄(셀러 칸 없음)"
@@ -412,14 +412,6 @@ _OWNER_STORE_CAMPAIGN = "할인가 미리보기 — 오너 재고 시트(SKU·�
 CONSOLE_OWNER_STORE_ENDPOINTS = {
     "seller_console.sourcing_registry_recollect": _OWNER_STORE_MY_SOURCES,
     "seller_console.sourcing_my_sources_diagnose": _OWNER_STORE_MY_SOURCES,
-    "seller_console.pricing_rules": _OWNER_STORE_PRICING,
-    "seller_console.pricing_rules_create": _OWNER_STORE_PRICING,
-    "seller_console.pricing_rules_edit": _OWNER_STORE_PRICING,
-    "seller_console.pricing_rules_delete": _OWNER_STORE_PRICING,
-    "seller_console.pricing_rules_toggle": _OWNER_STORE_PRICING,
-    "seller_console.pricing_rules_reorder": _OWNER_STORE_PRICING,
-    "seller_console.pricing_simulate": _OWNER_STORE_PRICING,
-    "seller_console.pricing_run_now": _OWNER_STORE_PRICING,
     "seller_console.pricing_fx_impact": _OWNER_STORE_PRICING,
     "seller_console.pricing_fx_impact_reprice": _OWNER_STORE_PRICING,
     "seller_console.pricing_history": _OWNER_STORE_PRICING,
@@ -485,6 +477,15 @@ def _owner_store_rows(read):
 
 def _own_sources_owner() -> str:
     """「내 소싱처」를 셀러 자기 목록(`own_sources`)으로 다룰 사람의 번호. 공유 사용자·인증 OFF면 빈 값(= 오너 등록소)."""
+    if not _owner_store_denied():
+        return ""
+    if _no_seller_identity():
+        abort(403)
+    return _seller_id()
+
+
+def _own_pricing_rules_owner() -> str:
+    """「가격 규칙」을 셀러 자기 저장소(`own_pricing_rules`)로 다룰 사람의 번호. 공유 사용자·인증 OFF면 빈 값(= 오너 시트)."""
     if not _owner_store_denied():
         return ""
     if _no_seller_identity():
@@ -15098,6 +15099,10 @@ def collect_preview_save(item_id: str):
 # ---------------------------------------------------------------------------
 
 def _get_pricing_rule_store():
+    owner = _own_pricing_rules_owner()
+    if owner:
+        from . import own_pricing_rules
+        return own_pricing_rules.OwnPricingRuleStore(owner)
     try:
         from src.pricing.rule import PricingRuleStore
         return PricingRuleStore()
@@ -15132,11 +15137,15 @@ def pricing_rules():
 
     store = _get_pricing_rule_store()
     rules = []
+    load_error = ""
     if store:
         try:
             rules = [r.to_dict() for r in store.list_all()]
         except Exception as exc:
             logger.warning("룰 목록 로드 실패: %s", exc)
+            load_error = "가격 규칙을 불러오지 못했어요. 잠시 뒤 새로고침해 주세요."
+    else:
+        load_error = "가격 규칙 저장소를 준비하지 못했어요."
 
     dry_run_active = True
 
@@ -15144,6 +15153,7 @@ def pricing_rules():
         "pricing_rules.html",
         page="pricing_rules",
         rules=rules,
+        load_error=load_error,
         dry_run_active=dry_run_active,
     )
 
@@ -15160,7 +15170,11 @@ def pricing_rules_create():
     if session.get("user_role") not in ("seller", "admin"):
         return jsonify({"ok": False, "error": "권한이 없습니다."}), 403
 
+    own_owner = _own_pricing_rules_owner()
     data = request.get_json(force=True, silent=True) or {}
+    if own_owner and isinstance(data, dict):
+        data = dict(data)
+        data.pop("rule_id", None)
     if not data.get("name"):
         return jsonify({"ok": False, "error": "룰 이름이 필요합니다."}), 400
 
@@ -15168,51 +15182,64 @@ def pricing_rules_create():
     if store is None:
         return jsonify({"ok": False, "error": "가격 엔진 준비 중입니다."}), 503
 
+    from . import own_pricing_rules as _opr
     try:
-        from src.pricing.rule import PricingRule
+        from src.pricing.rule import PricingRule, check_rule
         rule = PricingRule.from_dict(data)
-        from src.pricing.rule import check_rule
-        why = check_rule(rule)
+        why = _opr.check_own_rule(rule) if own_owner else check_rule(rule)
         if why:
             return jsonify(ok=False, error=why), 400
         rule.dry_run = True
         rule = store.create(rule)
         return jsonify({"ok": True, "rule": rule.to_dict()}), 201
+    except _opr.LimitReached as exc:
+        return jsonify(ok=False, error=str(exc)), 400
     except (ValueError, ArithmeticError, TypeError):
         return jsonify(ok=False, error="조건과 숫자를 확인해 주세요."), 400
     except Exception as exc:
         logger.warning("룰 생성 실패: %s", exc)
+        if own_owner:
+            return jsonify({"ok": False, "error": "가격 규칙 저장소에 연결하지 못했어요. 잠시 뒤 다시 시도해 주세요."}), 503
         return jsonify({"ok": False, "error": "룰 생성 중 오류가 발생했습니다."}), 500
 
 
 @bp.post("/pricing/rules/<rule_id>/edit")
 def pricing_rules_edit(rule_id: str):
     """가격 룰 수정 (Phase 136)."""
+    own_owner = _own_pricing_rules_owner()
     data = request.get_json(force=True, silent=True) or {}
     store = _get_pricing_rule_store()
     if store is None:
         return jsonify({"ok": False, "error": "가격 엔진 준비 중입니다."}), 503
 
-    rule = store.get(rule_id)
+    try:
+        rule = store.get(rule_id)
+    except Exception as exc:
+        logger.warning("룰 조회 실패: %s", exc)
+        return jsonify({"ok": False, "error": "가격 규칙 저장소에 연결하지 못했어요. 잠시 뒤 다시 시도해 주세요."}), 503
     if not rule:
         return jsonify({"ok": False, "error": "룰을 찾을 수 없습니다."}), 404
 
     try:
-        from src.pricing.rule import PricingRule
+        from src.pricing.rule import PricingRule, check_rule
+        from . import own_pricing_rules as _opr
         data["rule_id"] = rule_id
         updated_rule = PricingRule.from_dict({**rule.to_dict(), **data})
-        from src.pricing.rule import check_rule
-        why = check_rule(updated_rule)
+        why = _opr.check_own_rule(updated_rule) if own_owner else check_rule(updated_rule)
         if why:
             return jsonify(ok=False, error=why), 400
         updated_rule.dry_run = True
         ok = store.update(updated_rule)
-        return jsonify({"ok": ok, "rule": updated_rule.to_dict()})
+        if not ok:
+            return jsonify({"ok": False, "error": "룰을 찾을 수 없습니다."}), 404
+        return jsonify({"ok": True, "rule": updated_rule.to_dict()})
     except (ValueError, ArithmeticError, TypeError):
         return jsonify(ok=False, error="조건과 숫자를 확인해 주세요."), 400
     except Exception as exc:
         logger.warning("룰 수정 실패: %s", exc)
-        return jsonify({"ok": False, "error": "룰 수정 중 오류가 발생했습니다."}), 500
+        if own_owner:
+            return jsonify({"ok": False, "error": "가격 규칙 저장소에 연결하지 못했어요. 잠시 뒤 다시 시도해 주세요."}), 503
+        return jsonify(ok=False, error="룰 수정 중 오류가 발생했습니다."), 500
 
 
 @bp.post("/pricing/rules/<rule_id>/delete")
@@ -15222,7 +15249,11 @@ def pricing_rules_delete(rule_id: str):
     if store is None:
         return jsonify({"ok": False, "error": "가격 엔진 준비 중입니다."}), 503
 
-    ok = store.delete(rule_id)
+    try:
+        ok = store.delete(rule_id)
+    except Exception as exc:
+        logger.warning("룰 삭제 실패: %s", exc)
+        return jsonify({"ok": False, "error": "가격 규칙 저장소에 연결하지 못했어요. 잠시 뒤 다시 시도해 주세요."}), 503
     if not ok:
         return jsonify({"ok": False, "error": "룰을 찾을 수 없습니다."}), 404
     return jsonify({"ok": True})
@@ -15235,7 +15266,13 @@ def pricing_rules_toggle(rule_id: str):
     if store is None:
         return jsonify({"ok": False, "error": "가격 엔진 준비 중입니다."}), 503
 
-    new_state = store.toggle(rule_id)
+    try:
+        new_state = store.toggle(rule_id)
+    except (ValueError, ArithmeticError, TypeError):
+        return jsonify({"ok": False, "error": "저장된 규칙 값을 읽을 수 없어요. 삭제하고 다시 만들어 주세요."}), 400
+    except Exception as exc:
+        logger.warning("룰 토글 실패: %s", exc)
+        return jsonify({"ok": False, "error": "가격 규칙 저장소에 연결하지 못했어요. 잠시 뒤 다시 시도해 주세요."}), 503
     if new_state is None:
         return jsonify({"ok": False, "error": "룰을 찾을 수 없습니다."}), 404
     return jsonify({"ok": True, "enabled": new_state})
@@ -15261,16 +15298,27 @@ def pricing_rules_reorder():
         return jsonify({"ok": True})
     except Exception as exc:
         logger.warning("룰 재정렬 실패: %s", exc)
-        return jsonify({"ok": False, "error": "재정렬 중 오류가 발생했습니다."}), 500
+        return jsonify({"ok": False, "error": "가격 규칙 저장소에 연결하지 못했어요. 잠시 뒤 다시 시도해 주세요."}), 503
 
 
 @bp.post("/pricing/simulate")
 def pricing_simulate():
     if not _check_auth():
         return jsonify(ok=False, error="로그인이 필요해요."), 401
+    own_owner = _own_pricing_rules_owner()
     try:
         from src.pricing.engine import PricingEngine, preview_result
-        return jsonify(preview_result(PricingEngine().evaluate(dry_run=True)))
+        if own_owner:
+            from . import own_pricing_rules as _opr
+            engine = PricingEngine(
+                store=_opr.OwnPricingRuleStore(own_owner),
+                rows=lambda: _opr.catalog_rows_for_seller(_seller_identities()),
+                allow_competitors=False,
+                allow_owner_sheets=False,
+            )
+        else:
+            engine = PricingEngine()
+        return jsonify(preview_result(engine.evaluate(dry_run=True)))
     except Exception:
         logger.exception("규칙 미리보기 실패")
         return jsonify(ok=False, error="규칙을 계산하지 못했어요."), 500

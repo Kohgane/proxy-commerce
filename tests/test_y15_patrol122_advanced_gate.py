@@ -41,8 +41,8 @@ def _client(role="seller", uid="u-free"):
     return c
 
 
-#: 가격 규칙은 고급 메뉴이면서 **오너 한 벌짜리 장부**다(셀러 칸 없음) — 공유 사용자(오너 · 가족)에게만 줄이 보인다.
-OWNER_STORE = ("/seller/pricing/rules",)
+#: 가격 규칙은 이제 셀러 자기 저장소(`own_pricing_rules`)가 있어 고급 메뉴가 열린 모든 셀러에게 보인다.
+OWNER_STORE = ()
 
 
 def _assert_advanced_links(html, visible, shared=False):
