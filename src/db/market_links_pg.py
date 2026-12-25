@@ -86,6 +86,14 @@ def load_all(seller_id: str) -> dict:
     return out
 
 
+def linked_sellers(markets) -> list:
+    """이 마켓들 중 하나라도 저장해 둔 셀러 신원 목록(값은 읽지 않는다)."""
+    with pg.query() as cur:
+        cur.execute("SELECT DISTINCT user_id FROM market_links WHERE market = ANY(%s) AND deleted_at IS NULL AND user_id <> '' ORDER BY user_id",
+                    (list(markets),))
+        return [r[0] for r in cur.fetchall()]
+
+
 def get(seller_id: str, market: str) -> dict:
     _clear_read_error()
     with pg.query() as cur:

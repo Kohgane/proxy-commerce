@@ -86,6 +86,11 @@ class _InMemoryOrders:
         with self._lock:
             return [dict(r) for r in self.rows]
 
+    def sync_rows(self, marketplace, order_ids, account) -> list:
+        ids = set(order_ids)
+        return [r for r in self.all_row_dicts() if r.get("marketplace") == marketplace
+                and (r.get("order_id") in ids or account in str(r.get("items_json") or ""))]
+
     def update_tracking(self, order_id, marketplace, courier, tracking_no, shipped_status, *, expected=None) -> bool:
         with self._lock:
             r = self._find(order_id, marketplace)
@@ -246,6 +251,10 @@ class OrderSheetsAdapter:
         if viewer is None:
             return rows
         return [r for r in rows if viewer.can_see(r.get("user_id"))]
+
+    def sync_rows(self, marketplace, order_ids, account) -> list:
+        """이번에 읽은 주문번호의 행 + 같은 가게 표시가 붙은 행(주인 무관) — 셀러마다 대장 전체를 읽지 않는다."""
+        return _order_backend().sync_rows(marketplace, order_ids, account)
 
     def mark_sync_hold(self, row, status):
         return _order_backend().mark_sync_hold(row, status)
