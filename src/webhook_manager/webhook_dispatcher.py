@@ -6,6 +6,7 @@ import urllib.error
 import urllib.request
 from typing import Optional
 
+from src.utils.safe_fetch import guarded
 from .delivery_log import DeliveryLog
 from .retry_scheduler import RetryScheduler
 from .webhook_registry import WebhookRegistry
@@ -60,7 +61,7 @@ class WebhookDispatcher:
         try:
             body_bytes = signed["body"].encode()
             req = urllib.request.Request(url, data=body_bytes, headers=headers, method="POST")
-            with urllib.request.urlopen(req, timeout=self.timeout) as resp:
+            with guarded(urllib.request.urlopen, req, timeout=self.timeout) as resp:
                 response_code = resp.getcode()
                 response_body = resp.read(500).decode(errors="replace")
             record = self.log.record(

@@ -29,6 +29,7 @@ import time
 from typing import Any, Dict, List, Optional, Set
 from urllib.parse import urljoin, urlparse
 
+from src.utils.safe_fetch import guarded, looks_public
 from src.ai_listing.jsonld_parser import (
     convert_to_krw,
     extract_material,
@@ -113,49 +114,8 @@ def _validate_public_url(url: str) -> str | None:
     if not url or not url.startswith(("http://", "https://")):
         return "유효하지 않은 URL"
 
-    try:
-        parsed = urlparse(url)
-        hostname = parsed.hostname or ""
-        if not hostname:
-            return "유효하지 않은 URL (호스트 없음)"
-        blocked_hosts = (
-            "localhost",
-            "127.",
-            "0.",
-            "10.",
-            "172.16.",
-            "172.17.",
-            "172.18.",
-            "172.19.",
-            "172.20.",
-            "172.21.",
-            "172.22.",
-            "172.23.",
-            "172.24.",
-            "172.25.",
-            "172.26.",
-            "172.27.",
-            "172.28.",
-            "172.29.",
-            "172.30.",
-            "172.31.",
-            "192.168.",
-            "::1",
-            "[::1]",
-            "0.0.0.0",
-            "169.254.",
-            "fd",
-        )
-        hostname_lower = hostname.lower()
-        if any(
-            hostname_lower == blocked or hostname_lower.startswith(blocked)
-            for blocked in blocked_hosts
-        ):
-            return f"내부 네트워크 URL 접근 차단: {hostname}"
-        if hostname_lower in ("metadata.google.internal", "169.254.169.254"):
-            return "메타데이터 URL 접근 차단"
-    except Exception:
-        return "URL 파싱 실패"
+    if not looks_public(url):
+        return "공개 인터넷 주소가 아니어서 열 수 없어요"
     return None
 
 
@@ -175,8 +135,8 @@ def head_check_url(url: str, timeout_sec: int | None = None) -> Dict[str, Any]:
     # 브라우저 UA + Accept 헤더로 프로브하고, HEAD가 막히면 GET으로 재확인한다.
     head_status: Optional[int] = None
     try:
-        resp = requests.head(
-            url,
+        resp = guarded(
+            requests.head, url,
             timeout=timeout,
             headers=_PROBE_HEADERS,
             allow_redirects=True,
@@ -190,8 +150,8 @@ def head_check_url(url: str, timeout_sec: int | None = None) -> Dict[str, Any]:
     # HEAD가 실패/4xx/5xx → 실제 수집과 동일한 GET으로 재확인(많은 사이트가 GET만 허용)
     if _HEAD_GET_FALLBACK:
         try:
-            resp = requests.get(
-                url,
+            resp = guarded(
+                requests.get, url,
                 timeout=timeout,
                 headers={**_PROBE_HEADERS, "Range": "bytes=0-2048"},
                 allow_redirects=True,
@@ -521,8 +481,8 @@ def scrape_product_page(url: str, force_refresh: bool = False) -> Dict[str, Any]
     try:
         # 수집기(universal_scraper)와 동일한 브라우저 헤더 사용 — 봇 UA를 막는
         # 사이트(yoshidakaban 등)에서 500/403을 피하고 실제 수집과 동작을 일치시킨다.
-        resp = requests.get(
-            url,
+        resp = guarded(
+            requests.get, url,
             timeout=_TIMEOUT_SEC,
             headers=_PROBE_HEADERS,
             allow_redirects=True,

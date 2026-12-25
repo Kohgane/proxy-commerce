@@ -32,7 +32,8 @@ def check(url: str, *, get=None) -> dict:
         return {"state": "unknown", "status": None, "asin": a, "why": "dry-run — 확인 안 함"}
     if get is None:
         import requests
-        get = lambda u, headers, timeout: requests.get(u, headers=headers, timeout=timeout, allow_redirects=True)  # noqa: E731
+        from src.utils.safe_fetch import guarded
+        get = lambda u, headers, timeout: guarded(requests.get, u, headers=headers, timeout=timeout, allow_redirects=True)  # noqa: E731
     try:
         r = get(url, {"User-Agent": _UA, "Accept-Language": "en-US,en;q=0.9"}, 15)
     except Exception as exc:                                  # noqa: BLE001

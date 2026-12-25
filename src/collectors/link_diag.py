@@ -47,6 +47,8 @@ import re
 import time
 from urllib.parse import urljoin, urlparse
 
+from src.utils.safe_fetch import guarded
+
 logger = logging.getLogger(__name__)
 
 MAX_HOPS = 8
@@ -331,7 +333,7 @@ def _resolve_share_link(url: str, *, timeout: int = RESOLVE_TIMEOUT_SEC) -> dict
             if not _under(_host_of(cur), _HOP_SUFFIXES[market]):
                 out["reason"] = f"off_host:{_host_of(cur)}"          # 마켓 밖으로 보내면 따라가지 않는다
                 break
-            resp = requests.get(cur, headers=headers, allow_redirects=False,
+            resp = guarded(requests.get, cur, headers=headers, allow_redirects=False,
                                 timeout=(min(CONNECT_TIMEOUT_SEC, left), left), stream=True)
             loc = resp.headers.get("Location", "") or ""
             out["hops"].append({"status": int(resp.status_code), "host": _host_of(cur)})
@@ -405,7 +407,7 @@ def share_diag(url: str) -> dict:
             if not _under(_host_of(cur), _HOP_SUFFIXES[market]):
                 page["host"] = _host_of(cur); page["off_host"] = True
                 break
-            resp = requests.get(cur, headers={"User-Agent": _IOS_SAFARI_UA, "Accept-Language": "ko-KR,ko;q=0.9,en;q=0.8"},
+            resp = guarded(requests.get, cur, headers={"User-Agent": _IOS_SAFARI_UA, "Accept-Language": "ko-KR,ko;q=0.9,en;q=0.8"},
                                 allow_redirects=False, timeout=(CONNECT_TIMEOUT_SEC, TIMEOUT_SEC))
             page.update({"status": int(resp.status_code), "host": _host_of(cur), "hops": _n + 1})
             loc = resp.headers.get("Location", "") or ""
@@ -468,7 +470,7 @@ def _probe(url: str, *, ua_label: str, user_agent: str,
                 hop_timeout = (min(CONNECT_TIMEOUT_SEC, left), left)
             else:
                 hop_timeout = (min(CONNECT_TIMEOUT_SEC, timeout), timeout)
-            resp = requests.get(cur, headers=headers, allow_redirects=False,
+            resp = guarded(requests.get, cur, headers=headers, allow_redirects=False,
                                 timeout=hop_timeout, stream=True)
             loc = resp.headers.get("Location", "") or ""
             out["hops"].append({"n": n, "status": int(resp.status_code),

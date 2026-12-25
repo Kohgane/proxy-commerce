@@ -18,6 +18,8 @@ import time
 from typing import Dict, Optional
 from urllib.parse import urlencode, urlparse
 
+from src.utils.safe_fetch import guarded
+
 logger = logging.getLogger(__name__)
 
 UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36"
@@ -59,7 +61,7 @@ def _raw(s, url: str, extra: Optional[dict] = None, timeout: int = 30):
     if w > 0:
         time.sleep(w)                                              # 손님 한 명이 화면을 넘기는 간격
     _LAST["t"] = time.time()
-    r = s.get(url, headers=extra or None, timeout=timeout, allow_redirects=True)
+    r = guarded(s.get, url, headers=extra or None, timeout=timeout, allow_redirects=True)
     return r.status_code, r.text or ""
 
 

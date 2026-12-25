@@ -518,10 +518,11 @@ def head_size(url: str, *, first: int = HEAD_BYTES, timeout: float = 8.0) -> Dic
     if not str(u or "").startswith(("http://", "https://")):
         return {"why": "읽을 수 없는 주소예요"}
     import requests
+    from src.utils.safe_fetch import guarded
     got = b""
     for n in (first, first * 4):
         try:
-            with requests.get(u, headers={"User-Agent": "gogabridj/1.0", "Range": f"bytes=0-{n - 1}"}, timeout=timeout,
+            with guarded(requests.get, u, headers={"User-Agent": "gogabridj/1.0", "Range": f"bytes=0-{n - 1}"}, timeout=timeout,
                               stream=True) as r:
                 if r.status_code not in (200, 206):
                     return {"why": f"HTTP {r.status_code}"}

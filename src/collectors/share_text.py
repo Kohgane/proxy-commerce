@@ -100,8 +100,7 @@ def is_taobao_family(url: str) -> bool:
     host = (urlparse(url).hostname or "").lower() if url else ""
     if not host:
         return False
-    fam = ("taobao.", "tmall.", "tb.cn")
-    return any(host == h.rstrip(".") or host.endswith("." + h.rstrip(".")) or h in host for h in fam)
+    return bool(re.search(r"(?:^|\.)(?:(?:taobao|tmall)\.[a-z]{2,6}(?:\.[a-z]{2})?|tb\.cn)$", host))
 
 
 def finalize_title(title: str, *, url: str = "") -> str:

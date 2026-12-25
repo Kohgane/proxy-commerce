@@ -2285,8 +2285,9 @@ class UploadDispatcher:
             if first_img.startswith("http"):
                 try:
                     import urllib.request
+                    from src.utils.safe_fetch import guarded
                     req = urllib.request.Request(first_img, method="HEAD")
-                    with urllib.request.urlopen(req, timeout=3):
+                    with guarded(urllib.request.urlopen, req, timeout=3):
                         pass
                 except Exception as img_exc:
                     logger.debug("이미지 HEAD 체크 실패(%s): %s", first_img, img_exc)

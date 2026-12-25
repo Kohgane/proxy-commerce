@@ -566,10 +566,11 @@ def process_image(
         return ImageProcessResult(original_url=image_url, processed_url=image_url, success=True)
 
     import urllib.request
+    from src.utils.safe_fetch import guarded
     image_bytes: Optional[bytes] = None
     try:
         req = urllib.request.Request(image_url, headers={"User-Agent": "proxy-commerce/1.0"})
-        with urllib.request.urlopen(req, timeout=10) as resp:
+        with guarded(urllib.request.urlopen, req, timeout=10) as resp:
             image_bytes = resp.read()
     except Exception as exc:
         logger.debug("이미지 다운로드 실패: url=%s error=%s", image_url, exc)

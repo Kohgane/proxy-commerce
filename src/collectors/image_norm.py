@@ -96,7 +96,8 @@ def probe_image_size(url: str, *, fetch_fn=None, timeout: float = 6.0):
     else:
         try:
             import requests
-            resp = requests.get(url, timeout=timeout, stream=True,
+            from src.utils.safe_fetch import guarded
+            resp = guarded(requests.get, url, timeout=timeout, stream=True,
                                 headers={"User-Agent": "Mozilla/5.0"})
             if resp.status_code != 200:
                 return None
@@ -294,7 +295,8 @@ def fetch_image_bytes(url: str, *, min_bytes: int = FETCH_MIN_BYTES, timeout: fl
         return _skip(on_skip, str(url or ''), 'URL 없음')
     try:
         import requests
-        resp = requests.get(u, timeout=timeout, headers={"User-Agent": _FETCH_UA})
+        from src.utils.safe_fetch import guarded
+        resp = guarded(requests.get, u, timeout=timeout, headers={"User-Agent": _FETCH_UA})
         resp.raise_for_status()
     except Exception as exc:
         return _skip(on_skip, u, f'다운로드 실패({type(exc).__name__}): {str(exc)[:120]}')

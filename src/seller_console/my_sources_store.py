@@ -3,7 +3,6 @@ from __future__ import annotations
 
 import logging
 import os
-import re
 from datetime import datetime, timezone
 from urllib.parse import urlparse, urlunparse
 
@@ -33,11 +32,6 @@ _LARGE_PLATFORMS: frozenset[str] = frozenset({
     "lotteon.com", "ssg.com",
 })
 
-# SSRF 방지: 사설 IP/로컬호스트
-_PRIVATE_HOST_RE = re.compile(
-    r"^(localhost|127\.|10\.|172\.(1[6-9]|2\d|3[01])\.|192\.168\.|::1|0\.0\.0\.0)",
-    re.IGNORECASE,
-)
 _PROBE_USER_AGENT = "Mozilla/5.0 (compatible; KohganeBot/1.0; +https://kohganepercentiii.com)"
 
 
@@ -60,16 +54,8 @@ def normalize_domain(value: str) -> str:
 
 def _is_safe_probe_url(url: str) -> bool:
     """SSRF 방지: http/https, 사설 IP/로컬호스트 차단."""
-    try:
-        parsed = urlparse(url)
-        if parsed.scheme not in ("http", "https"):
-            return False
-        host = parsed.hostname or ""
-        if _PRIVATE_HOST_RE.match(host):
-            return False
-        return bool(host)
-    except Exception:
-        return False
+    from src.utils.safe_fetch import looks_public
+    return looks_public(url)
 
 
 def _detect_adapter_name(domain: str) -> str:
@@ -122,12 +108,13 @@ def probe_collectability(domain_or_url: str, timeout: float = 5.0) -> dict:
 
     try:
         import requests as req
+        from src.utils.safe_fetch import guarded
         headers = {"User-Agent": _PROBE_USER_AGENT}
 
         # 1단계: HEAD 요청
         head_status = None
         try:
-            r = req.head(safe_url, headers=headers, timeout=timeout, allow_redirects=True)
+            r = guarded(req.head, safe_url, headers=headers, timeout=timeout, allow_redirects=True)
             head_status = r.status_code
         except Exception:
             head_status = None
@@ -151,7 +138,7 @@ def probe_collectability(domain_or_url: str, timeout: float = 5.0) -> dict:
 
         # 2단계: GET으로 OG/JSON-LD 탐지
         try:
-            rg = req.get(safe_url, headers=headers, timeout=timeout, allow_redirects=True)
+            rg = guarded(req.get, safe_url, headers=headers, timeout=timeout, allow_redirects=True)
             html = rg.text[:200_000]
             has_og = 'property="og:title"' in html or "property='og:title'" in html
             has_og = has_og or 'og:title' in html

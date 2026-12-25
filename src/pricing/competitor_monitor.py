@@ -293,8 +293,9 @@ class CompetitorMonitor:
         try:
             import requests
 
-            res = requests.get(
-                url,
+            from src.utils.safe_fetch import guarded
+            res = guarded(
+                requests.get, url,
                 timeout=10,
                 headers={
                     "User-Agent": os.getenv(

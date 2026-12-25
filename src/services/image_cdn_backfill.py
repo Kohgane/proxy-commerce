@@ -130,11 +130,12 @@ def fetch_original(url: str, *, timeout: int = 15, base_url: str = "") -> tuple:
                      "(상대 경로인데 그 상품의 소스 페이지 주소도 없습니다)")
     try:
         import requests
+        from src.utils.safe_fetch import guarded
     except Exception as exc:                                   # pragma: no cover
         return b"", f"확인 불가: {type(exc).__name__}"
     try:
         # 공급사가 핫링크를 막는 경우가 있어 리퍼러를 보내지 않는다(우리 화면도 같은 규약).
-        r = requests.get(direct, timeout=timeout,
+        r = guarded(requests.get, direct, timeout=timeout,
                          headers={"User-Agent": "gogabridj-imagefetch/1.0",
                                   "Referer": "", "Accept": "image/*,*/*"})
     except Exception as exc:

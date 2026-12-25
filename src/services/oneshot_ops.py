@@ -857,6 +857,7 @@ def _thumb_probe(item_id: str) -> Dict:
     """대표 사진(목록 썸네일) + 갤러리 앞 2장을 리퍼러 없이 받아 본다 — 「주소 없음 / 만료(404) / 차단(403) / 너무 큼」을 사실로 가른다."""
     import json
     import requests
+    from src.utils.safe_fetch import guarded
     from src.services import ocr_compare_diag as D
     item, _uid = D._item(item_id)
     if not item:
@@ -872,7 +873,7 @@ def _thumb_probe(item_id: str) -> Dict:
     rows = []
     for u in [x for x in urls if x]:
         try:
-            r = requests.get(u, timeout=15, stream=True, headers={"User-Agent": "Mozilla/5.0", "Accept": "image/*"})
+            r = guarded(requests.get, u, timeout=15, stream=True, headers={"User-Agent": "Mozilla/5.0", "Accept": "image/*"})
             size = int(r.headers.get("Content-Length") or 0)
             rows.append({"url": u[:200], "status": r.status_code, "type": str(r.headers.get("Content-Type") or "")[:40],
                          "bytes": size})

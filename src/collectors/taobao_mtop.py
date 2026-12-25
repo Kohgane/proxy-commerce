@@ -205,7 +205,8 @@ def item_id_from(arg: str, s=None) -> tuple:
         return m.group(1), pre + "주소의 id="
     s = s or _session()
     try:
-        r = s.get(arg, timeout=15, allow_redirects=True)
+        from src.utils.safe_fetch import guarded
+        r = guarded(s.get, arg, timeout=15, allow_redirects=True)
         body = r.text[:200000]
     except Exception as exc:                                    # noqa: BLE001
         return "", f"{pre}단축 링크 열기 실패 {type(exc).__name__}"

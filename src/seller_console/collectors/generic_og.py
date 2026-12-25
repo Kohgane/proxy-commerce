@@ -12,7 +12,6 @@ import os
 import re
 from decimal import Decimal, InvalidOperation
 from typing import Optional
-from urllib.parse import urljoin, urlparse
 
 from .base import BaseCollector, CollectorResult
 
@@ -25,28 +24,11 @@ _USER_AGENT = os.getenv(
 # HTML 파싱 최대 길이 (ReDoS 및 메모리 과다 사용 방지)
 _MAX_HTML_LENGTH = 500_000
 
-# 허용 URL 스키마 (SSRF 방지)
-_ALLOWED_SCHEMES = frozenset({"http", "https"})
-# 내부 IP 블록 방지를 위한 프라이빗 IP 패턴
-_PRIVATE_HOST_RE = re.compile(
-    r"^(localhost|127\.|10\.|172\.(1[6-9]|2\d|3[01])\.|192\.168\.|::1|0\.0\.0\.0)",
-    re.IGNORECASE,
-)
-
 
 def _is_safe_url(url: str) -> bool:
     """SSRF 방지: http/https 스키마, 내부 IP 차단."""
-    try:
-        parsed = urlparse(url)
-        if parsed.scheme not in _ALLOWED_SCHEMES:
-            return False
-        host = parsed.hostname or ""
-        if _PRIVATE_HOST_RE.match(host):
-            logger.warning("내부 호스트 차단 (SSRF 방지): %s", host)
-            return False
-        return True
-    except Exception:
-        return False
+    from src.utils.safe_fetch import looks_public
+    return looks_public(url)
 
 
 def _fetch_html(url: str, timeout: float = 10.0) -> Optional[str]:
@@ -59,7 +41,8 @@ def _fetch_html(url: str, timeout: float = 10.0) -> Optional[str]:
         return None
     try:
         import requests
-        resp = requests.get(url, headers={"User-Agent": _USER_AGENT}, timeout=timeout, allow_redirects=True)
+        from src.utils.safe_fetch import guarded
+        resp = guarded(requests.get, url, headers={"User-Agent": _USER_AGENT}, timeout=timeout, allow_redirects=True)
         resp.raise_for_status()
         return resp.text
     except Exception as exc:
