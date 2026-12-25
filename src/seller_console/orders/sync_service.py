@@ -78,7 +78,13 @@ def _market_tracking_result(raw) -> tuple:
 
 _FROM_REQUEST = object()
 _NOT_YOURS = "주문을 찾을 수 없습니다."
-SYNC_NOT_SHARED = "이 계정에서는 아직 마켓 주문을 가져올 수 없어요. 내 마켓 주문 연동은 준비 중입니다."
+SYNC_NOT_SHARED = "마켓 연동에서 쿠팡이나 스마트스토어 키를 넣으면 내 주문을 가져올 수 있어요."
+SYNC_TOO_SOON = "방금 동기화했어요. 1분 뒤에 다시 눌러 주세요."
+SYNC_NOT_READY = "지금은 동기화를 시작하지 못했어요. 잠시 뒤 다시 눌러 주세요."
+OWN_SYNC_GAP_SEC = 60
+_OWN_KEYS_BROKEN = "저장된 키를 읽지 못했어요. 마켓 연동에서 키를 다시 저장해 주세요."
+_OWN_TAKEN = "이 가게의 주문은 이미 다른 고가브릿지 계정에서 가져오고 있어요. 그 계정에서 확인해 주세요."
+_OWN_READ_FAILED = "주문을 읽지 못했어요. 마켓 연동에서 키와 허용 IP를 확인해 주세요."
 
 
 class OrderSyncService:
@@ -115,6 +121,25 @@ class OrderSyncService:
         viewer = getattr(self, "viewer", None)
         return viewer is None or viewer.shared
 
+    @property
+    def own_seller(self) -> str:
+        """자기 키로 자기 주문만 읽는 셀러의 신원. 공유 사용자·서버 자신은 빈 값(위 `can_sync` 길)."""
+        viewer = getattr(self, "viewer", None)
+        return "" if self.can_sync else str(getattr(viewer, "owner", "") or "")
+
+    @property
+    def can_sync_own(self) -> bool:
+        """이 셀러가 쿠팡·스마트스토어 키를 저장해 두어 자기 주문을 읽어 올 수 있는가(읽기만 — 송장 전송은 아니다)."""
+        if not self.own_seller:
+            return False
+        from .accounts import own_markets
+        try:
+            return bool(own_markets(self.own_seller))
+        except Exception as exc:
+            # 못 읽은 것을 「연동 안 함」이라고 하지 않는다 — 동기화를 누르면 사유가 나온다.
+            logger.warning("셀러 마켓 연결 확인 실패: %s", type(exc).__name__)
+            return True
+
     def owns(self, order_id: str, marketplace: str) -> bool:
         """이 사람이 이 주문을 만져도 되는가(범위 밖 = 없는 주문과 같다). 서버 자신은 종전 그대로 통과.
 
@@ -131,24 +156,37 @@ class OrderSyncService:
 
     def sync_all(self, since: datetime = None) -> dict:
         """모든 마켓 주문 동기화."""
-        if not self.can_sync:
+        own = self.own_seller
+        if not self.can_sync and not self.can_sync_own:
             return {"_scope": {"status": "fail", "error": SYNC_NOT_SHARED}}
+        names = list(self.adapters)
+        if own:
+            from .accounts import own_markets
+            try:
+                names, claimed = own_markets(own), _claim_own_sync(own)
+            except Exception as exc:
+                logger.warning("셀러 동기화 준비 실패: %s", type(exc).__name__)
+                return {"_scope": {"status": "fail", "error": SYNC_NOT_READY, "code": 503}}
+            if not claimed:
+                return {"_scope": {"status": "fail", "error": SYNC_TOO_SOON, "code": 429}}
         if since is None:
             since = datetime.utcnow() - timedelta(days=7)
 
         results = {}
-        for name in self.adapters:
+        for name in names:
             result = self.sync_one(name, since=since)
             if result.get("accounts"):
                 results.update({f"{name} · {label}": info for label, info in result["accounts"].items()})
             else:
                 results[name] = result
-        record_sync(results)
+        record_sync(results, own)
         return results
 
     def sync_one(self, marketplace: str, since: datetime = None) -> dict:
         """한 마켓의 주문을 계정별로 읽고, 서로 다른 계정의 같은 주문번호는 덮어쓰지 않는다."""
-        if not self.can_sync:
+        own = self.own_seller
+        from .accounts import OWN_MARKETS, own_linked, own_taken
+        if not self.can_sync and (not own or marketplace not in OWN_MARKETS):
             return {"status": "fail", "error": SYNC_NOT_SHARED}
         if since is None:
             since = datetime.utcnow() - timedelta(days=7)
@@ -158,7 +196,9 @@ class OrderSyncService:
         from .models import SYNC_HOLDS, OrderStatus
         from .accounts import LABELS, linked, saved_account
         try:
-            accounts = list(linked(marketplace))
+            accounts = list(own_linked(own, marketplace) if own else linked(marketplace))
+            if own and not accounts:
+                return {"status": "fail", "error": _OWN_KEYS_BROKEN}
             if not accounts:
                 # 기존 공용 자격은 읽기 전용이다. 계정이 확인되지 않으면 배송을 보내지 않는다.
                 orders = adapter.fetch_orders_unified(since=since)
@@ -184,7 +224,7 @@ class OrderSyncService:
 
             existing = {r["order_id"]: r for r in self.sheets._visible_rows() if r.get("marketplace") == marketplace}
             details = {label: {"status": "fail", "error": "연결 계정을 확인할 수 없습니다."}
-                       for label in LABELS.get(marketplace, ()) if label not in {a[0] for a in accounts}}
+                       for label in (() if own else LABELS.get(marketplace, ())) if label not in {a[0] for a in accounts}}
             batches, seen, conflicts = {}, set(), set()
             for label, key, source in accounts:
                 try:
@@ -196,19 +236,24 @@ class OrderSyncService:
                     batches[label] = key, orders, split
                 except Exception:
                     logger.warning("주문 조회 실패 [%s]", label)
-                    details[label] = {"status": "fail", "error": "주문 조회 실패. 연결과 권한을 확인하세요."}
+                    details[label] = {"status": "fail", "error": _OWN_READ_FAILED if own else "주문 조회 실패. 연결과 권한을 확인하세요."}
+            if own and any(own_taken(marketplace, own, key, orders, existing) for key, orders, _ in batches.values()):
+                return {"status": "fail", "error": _OWN_TAKEN}
             # 지난 동기화에서 단일 주문이었더라도 이번에 모호해지면 기존 행부터 잠근다.
             all_read = not details
             holds = {oid: OrderStatus.SPLIT_HOLD.value for _, _, split in batches.values() for oid in split}
             for key, orders, _ in batches.values():
                 for order in orders:
+                    # 셀러가 네이버 앱을 새로 만들면 표시만 바뀐다 — 같은 주문번호를 읽었으니 같은 가게다.
+                    if own and marketplace == "smartstore":
+                        continue
                     if saved_account(existing.get(order.order_id, {})) not in (None, key):
                         conflicts.add(order.order_id)
             holds.update(dict.fromkeys(conflicts, OrderStatus.ACCOUNT_HOLD.value))
             hold_failed = False
             for oid, status in holds.items():
                 row = existing.get(oid)
-                if not row or row.get("user_id"):
+                if not row or (row.get("user_id") or "") != own:      # 남의 행은 잠그지도 덮지도 않는다
                     continue
                 try:
                     if not self.sheets.mark_sync_hold(row, status):
@@ -223,12 +268,14 @@ class OrderSyncService:
                 for order in orders:
                     previous = existing.get(order.order_id)
                     if order.order_id in holds or (previous and (
-                            previous.get("user_id") or (not all_read and previous.get("status") in SYNC_HOLDS))):
+                            (previous.get("user_id") or "") != own or (not all_read and previous.get("status") in SYNC_HOLDS))):
                         continue
                     order.raw.pop("_release_hold", None)
                     if previous and previous.get("status") in SYNC_HOLDS:
                         order.raw["_release_hold"] = previous["status"]
                     order.raw["order_account"] = key
+                    if own:
+                        order.raw["_owner"] = own
                     valid.append(order)
                 try:
                     saved = self.sheets.bulk_upsert(valid) if valid else 0
@@ -294,7 +341,7 @@ class OrderSyncService:
             logger.info("ADAPTER_DRY_RUN=1 — update_tracking 차단됨 (%s, %s)", marketplace, order_id)
             return {**result, "error": "시험 모드라 전송하지 않았습니다"}
         if not self.can_sync:
-            return {**result, "error": "마켓에 연결된 계정에서만 송장을 등록할 수 있어요."}
+            return {**result, "error": "송장 전송은 준비 중이에요. 마켓 판매자센터에서 등록해 주세요."}
         if marketplace in ("woocommerce", "kohganemultishop"):
             return {**result, "market_supported": False, "error": "자체몰은 주문 메모만 지원합니다. 자체몰에서 운송장을 등록하세요."}
 
@@ -482,7 +529,8 @@ class OrderSyncService:
         row = self.sheets.find_row(order_id, marketplace)
         if row and row.get("status") in SYNC_HOLDS:
             return {"ok": False, "error": SYNC_HOLDS[row["status"]]}
-        adapter = self.adapters.get(marketplace)
+        # 셀러 행은 우리 기록만 바꾼다 — `self.adapters`는 서버(오너) 자격이라 남의 주문에 쓰지 않는다.
+        adapter = None if (row or {}).get("user_id") else self.adapters.get(marketplace)
         adapter_result = {"applied": False, "simulated": True}
 
         if adapter and hasattr(adapter, "update_status"):
@@ -546,26 +594,51 @@ class OrderSyncService:
 _SYNC_KEY = "orders:last_sync"
 
 
-def record_sync(results):
+def _sync_key(owner=""):
+    """동기화 시각은 셀러마다 따로. 신원은 저장 키에 그대로 적지 않는다."""
+    from .accounts import tag
+    return f"{_SYNC_KEY}:{tag('seller', owner)}" if owner else _SYNC_KEY
+
+
+def _claim_own_sync(owner) -> bool:
+    """셀러 동기화는 1분에 한 번 — 연속으로 눌러 마켓 호출 한도와 서버를 쓰지 않게."""
+    from datetime import timezone
+    from src.db import image_translate_queue_pg as state
+    now, ok = datetime.now(timezone.utc), []
+
+    def mark(previous):
+        try:
+            last = datetime.fromisoformat((previous or {}).get("tried") or "")
+        except ValueError:
+            last = None
+        ok[:] = [last is None or (now - last).total_seconds() >= OWN_SYNC_GAP_SEC]
+        return {**(previous or {}), "tried": now.isoformat()} if ok[0] else dict(previous or {})
+    state.state_update(_sync_key(owner), mark)
+    return bool(ok and ok[0])
+
+
+def record_sync(results, owner=""):
     """계정 식별자나 오류 원문은 남기지 않고, 일부만 끝난 경우를 구분한다."""
     from datetime import timezone
     from src.db import image_translate_queue_pg as state
     try:
         statuses = [value.get("status") for value in results.values()]
         if not any(s in ("ok", "partial") for s in statuses):
-            state.state_update(_SYNC_KEY, lambda previous: {**previous, "failed": True})
+            state.state_update(_sync_key(owner), lambda previous: {**previous, "failed": True})
             return
-        state.state_set(_SYNC_KEY, {"at": datetime.now(timezone.utc).isoformat(),
-                                    "partial": any(s != "ok" for s in statuses)})
+        done = {"at": datetime.now(timezone.utc).isoformat(), "partial": any(s != "ok" for s in statuses)}
+        if owner:
+            done["tried"] = done["at"]
+        state.state_set(_sync_key(owner), done)
     except Exception:
         logger.warning("주문 동기화 시각을 저장하지 못했습니다.")
 
 
-def last_sync_label():
+def last_sync_label(owner=""):
     from datetime import timezone
     from src.db import image_translate_queue_pg as state
     try:
-        info = state.state_get(_SYNC_KEY)
+        info = state.state_get(_sync_key(owner))
         if not info.get("at"):
             return "최근 동기화 실패" if info.get("failed") else "기록 없음"
         elapsed = datetime.now(timezone.utc) - datetime.fromisoformat(info["at"])

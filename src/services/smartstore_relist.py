@@ -334,6 +334,8 @@ def _sales_index(ours: Dict[str, Dict]) -> Dict[str, Dict[str, int]]:
     ss: Dict[str, int] = {}
     cp_sku: Dict[str, int] = {}
     for o in _order_backend().all_row_dicts() or []:
+        if o.get("user_id"):                                        # 다른 셀러의 판매는 우리 판매 건수가 아니다
+            continue
         mk = str(o.get("marketplace") or "").lower()
         try:
             items = json.loads(str(o.get("items_json") or "[]"))

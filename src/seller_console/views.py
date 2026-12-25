@@ -9953,7 +9953,12 @@ def _order_transition_error(current_status, next_status):
     return f"‘{current}’에서 ‘{target}’ 상태로 바로 변경할 수 없습니다."
 
 
-def _order_labels(can_sync):
+def _own_sync_seller(svc) -> str:
+    """자기 키로 주문을 읽어 올 수 있는 셀러의 신원(공유 사용자·연동 전 셀러는 빈 값)."""
+    return str(svc.own_seller) if getattr(svc, "can_sync_own", False) is True else ""
+
+
+def _order_labels(can_sync, own=""):
     from .orders.accounts import LABELS
     from .orders.sync_service import last_sync_label
     woo = _woo_label()
@@ -9962,7 +9967,7 @@ def _order_labels(can_sync):
                                 "elevenst": "11번가", "shopify": "쇼피파이", "kohganemultishop": woo,
                                 "woocommerce": woo, "woo": woo},
             "store_names": [name for names in LABELS.values() for name in names] if can_sync else [],
-            "last_order_sync": last_sync_label() if can_sync else ""}
+            "last_order_sync": last_sync_label() if can_sync else last_sync_label(own) if own else ""}
 
 
 def _order_filters():
@@ -10045,7 +10050,8 @@ def orders():
         order_list = matches[offset:offset + limit]
         kpi = svc.kpi_summary()
 
-    # Z7: 동기화는 오너 서버 마켓 자격으로 끌어온다 — 공유 사용자만. 남에겐 누르면 403뿐인 버튼을 두지 않는다.
+    # Z7: 오너 가게 동기화·송장 전송은 공유 사용자만(`can_sync`). 그 밖의 셀러는 자기 키를 넣었을 때 자기 주문을 읽기만 한다(`own_sync`).
+    own_sync = _own_sync_seller(svc)
     can_sync = bool(svc) and bool(getattr(svc, "can_sync", False))
     from .orders.courier_catalog import get_courier_catalog
     order_dicts = [o.to_dict() for o in order_list]
@@ -10072,12 +10078,12 @@ def orders():
         limit=limit,
         offset=offset,
         ops_health=ops_health,
-        can_sync=can_sync,
+        can_sync=can_sync, can_sync_own=bool(own_sync),
         courier_catalog=get_courier_catalog(include_dynamic=True),
         # F44-p: 택배사 판별 프로브는 **관리자만** 본다(셀러 화면에 진단 도구를 띄우지 않는다).
         is_admin=_is_admin_user(),
         detect_targets=[n for n, _k in _detect_targets()],
-        **_order_labels(can_sync),
+        **_order_labels(can_sync, own_sync),
     )
 
 
@@ -10120,13 +10126,15 @@ def orders_sync():
     if svc is None:
         _log_order_op("warning", "orders_sync", reason="service_unavailable")
         return jsonify({"ok": False, "error": "OrderSyncService 준비 중입니다."}), 503
-    if not getattr(svc, "can_sync", True):
+    if not getattr(svc, "can_sync", True) and not _own_sync_seller(svc):
         from .orders.sync_service import SYNC_NOT_SHARED
         _log_order_op("warning", "orders_sync", reason="not_shared_user")
         return jsonify({"ok": False, "error": SYNC_NOT_SHARED}), 403
 
     try:
         results = svc.sync_all()
+        if "_scope" in results:                               # 마켓을 부르지 않고 돌아온 경우(간격·권한)
+            return jsonify({"ok": False, "results": {}, "error": results["_scope"]["error"]}), results["_scope"].get("code", 403)
         completed = bool(results) and all(
             isinstance(value, dict) and value.get("status") == "ok"
             for value in results.values()
@@ -11885,13 +11893,15 @@ def _mobile_recent() -> list:
 
 
 def _mobile_orders(kpi: dict) -> tuple:
-    """앱 「주문」 칸 — 요약 4수 + 최근 10건. `(kpi, orders, can_sync)`."""
+    """앱 「주문」 칸 — 요약 4수 + 최근 10건. `(kpi, orders, can_sync, own_sync)`."""
     orders = []
+    own_sync = ""
     can_sync = True
     try:
         from .orders.sync_service import OrderSyncService
         svc = OrderSyncService()
         can_sync = svc.can_sync
+        own_sync = _own_sync_seller(svc)
         k = svc.kpi_summary() or {}
         for key in kpi:
             kpi[key] = int(k.get(key, 0) or 0)
@@ -11908,7 +11918,7 @@ def _mobile_orders(kpi: dict) -> tuple:
     except Exception as exc:
         orders = []
         logger.debug("모바일 주문 조회 실패: %s", exc)
-    return kpi, orders, can_sync
+    return kpi, orders, can_sync, own_sync
 
 
 @bp.get("/m")
@@ -11932,11 +11942,12 @@ def mobile_home():
     can_sync = True
     if pane == "orders":
         with _pb("m_orders"):
-            kpi, orders, can_sync = _mobile_orders(kpi)
+            kpi, orders, can_sync, own_sync = _mobile_orders(kpi)
     context = {}
     if pane == "orders":
         from .orders.courier_catalog import get_courier_catalog
-        context = _order_labels(can_sync)
+        context = _order_labels(can_sync, own_sync)
+        context["can_sync_own"] = bool(own_sync)
         context["courier_catalog"] = get_courier_catalog(include_dynamic=False) if can_sync and orders else []
     return render_template("mobile_home.html", recent=recent, kpi=kpi, orders=orders, can_sync=can_sync, **context)
 

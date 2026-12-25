@@ -36,7 +36,7 @@ _TABLES = {
         "deleted_at", "created_at", "updated_at",
     ],
     "orders": [
-        "id", "order_id", "marketplace", "status", "placed_at", "paid_at",
+        "id", "user_id", "order_id", "marketplace", "status", "placed_at", "paid_at",
         "buyer_name_masked", "buyer_phone_masked", "buyer_address_masked",
         "total_krw", "shipping_fee_krw", "items_json", "courier", "tracking_no",
         "shipped_at", "landed_cost_krw", "margin_krw", "margin_pct",

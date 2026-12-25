@@ -25,6 +25,8 @@ logger = logging.getLogger(__name__)
 class OrderViewer:
     shared: bool
     ids: FrozenSet[str] = field(default_factory=frozenset)
+    #: 마켓 키를 저장할 때 쓴 신원 그대로(`views._seller_id`와 같은 순서) — 이 셀러가 가져온 주문 행의 주인으로 적는다.
+    owner: str = ""
 
     def can_see(self, row_user_id) -> bool:
         uid = str(row_user_id or "").strip()
@@ -58,7 +60,8 @@ def current_viewer() -> Optional[OrderViewer]:
         ids = frozenset(str(v).strip().casefold() for v in raw if v and str(v).strip())
         if not ids:
             return None
-        return OrderViewer(shared=_session_shared(session), ids=ids)
+        owner = str(session.get("user_id") or session.get("user_email") or "").strip()
+        return OrderViewer(shared=_session_shared(session), ids=ids, owner=owner)
     except Exception as exc:
         # 판정이 깨졌으면 **닫는다** — 신원은 있는데 범위를 모르면 오너 풀을 내주지 않는다.
         logger.warning("주문 범위 판정 실패 — 본인 행으로 제한: %s", exc)
