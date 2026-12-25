@@ -199,6 +199,12 @@ def test_deep_health_shows_only_chosen_fields():
                               {"name": "resend", "status": "fail", "detail": "[설정] 미설정 · [이메일] 권한 없음"}]}
 
 
+def test_deep_health_words_match_the_status():
+    from src import order_webhook as wh
+    rows = wh._deep_health_public({"checks": [{"name": "kakao_login", "status": s, "detail": "x"} for s in ("active", "missing", "ok", "new")]})
+    assert [c["detail"] for c in rows["checks"]] == ["정상", "설정 안 됨", "정상", "확인 필요"]
+
+
 def test_deep_health_stays_filtered_when_a_part_breaks(client, monkeypatch):
     from src import order_webhook as wh
 

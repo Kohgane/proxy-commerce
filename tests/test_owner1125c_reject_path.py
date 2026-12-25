@@ -141,6 +141,22 @@ def test_list_filters_rejected_and_left(client):
     assert 'href="/seller/m/item/{{ it.id }}?resume=1"' in ROWS
 
 
+def test_old_rejected_item_is_still_listed_unless_a_period_is_chosen(client):
+    import html
+    import re
+    from src.seller_console import collect_history_store as S
+    old = _item(uploaded=[_REJ])
+    row = next(r for r in S._in_memory if r["id"] == old)
+    row["collected_at"] = row["last_action_at"] = (datetime.now(timezone.utc) - timedelta(days=45)).isoformat()
+
+    def page(q):
+        return client.get("/seller/collect/history" + q).get_data(as_text=True)
+    assert old not in page("") and old in page("?rej=1") and "전체 기간" in page("?rej=1")
+    assert old not in page("?rej=1&days=30")                                    # 고른 기간은 그대로
+    link = re.search(r'href="([^"]*[?&](?:amp;)?rej=1[^"]*)"', page("?days=7")).group(1)
+    assert "days=" not in html.unescape(link)
+
+
 # ── 지켜보기 · 푸시 ─────────────────────────────────────────────────────────
 
 def test_review_watch_pushes_once_on_rejection(monkeypatch):

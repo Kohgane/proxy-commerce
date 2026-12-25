@@ -2165,7 +2165,7 @@ def deep_health():
 
 
 #: 로그인 없이 볼 때 점검 한 줄에 적는 말 — 원래 사유에는 주소 · 바깥 서비스의 답이 섞일 수 있어 상태만 옮긴다
-_PUBLIC_CHECK_TEXT = {"ok": "정상", "fail": "확인 필요", "warn": "주의", "skip": "건너뜀", "degraded": "주의"}
+_PUBLIC_CHECK_TEXT = {"ok": "정상", "active": "정상", "missing": "설정 안 됨", "fail": "확인 필요", "warn": "주의", "skip": "건너뜀", "degraded": "주의"}
 #: 정해진 문구만 내는 점검 — 운영 기록이 이 한 줄을 읽는다
 _PUBLIC_CHECK_DETAIL = ("resend", "seventeentrack")
 
