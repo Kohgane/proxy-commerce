@@ -91,7 +91,7 @@ def test_hub_renders_unified_ai_and_honest_data(client):
 def test_nav_intuitive_labels():
     from tests.console_nav_helpers import sidebar_markup
     html = sidebar_markup()
-    for label in ["AI 소싱·등록", "관심 상품", "수집 대기", "이미지 처리 대기",
+    for label in ["AI 소싱·등록", "이미지 처리 대기",
                   "금지어·단어 바꾸기", "가격 규칙", "환율 영향",
                   "마켓 연결", "통관번호 확인", "고객 문의"]:
         assert label in html, f"직관 라벨 누락: {label}"

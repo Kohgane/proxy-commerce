@@ -1,7 +1,7 @@
 """마켓 호출 없이 선택한 주문과 송장 자료를 대조한다."""
 import re
 
-from .accounts import LABELS, saved_account, store_labels
+from .accounts import LABELS, own_store_labels, saved_account, store_labels
 from .courier_catalog import get_courier_catalog
 from .sync_service import courier_code_hold
 
@@ -17,8 +17,8 @@ def _courier_codes(market):
     return codes
 
 
-def preview(items, rows):
-    """한 건이라도 모호하면 전체 전송을 보류한다. 번호는 문자열로 유지한다."""
+def preview(items, rows, own=""):
+    """한 건이라도 모호하면 전체 전송을 보류한다. 번호는 문자열로 유지한다. `own` = 자기 키로 보내는 셀러."""
     orders = {(row.get("marketplace"), row.get("order_id")): row for row in rows}
     seen, numbers, result, stores, codes = set(), set(), [], {}, {}
     for index, item in enumerate(items, 1):
@@ -32,7 +32,7 @@ def preview(items, rows):
         if oid in seen:
             raise ValueError(f"{oid} 주문번호가 중복됐어요. 마켓별로 나눠 선택하세요.")
         seen.add(oid)
-        if market not in (*LABELS, "shopify"):
+        if market not in (LABELS if own else (*LABELS, "shopify")):
             raise ValueError(f"{oid} 주문은 마켓 판매자센터에서 송장을 등록하세요.")
         if row.get("tracking_no") or row.get("status") not in ("paid", "preparing"):
             raise ValueError(f"{oid} 주문은 미발송 상태가 아니에요. 주문 상태를 확인하세요.")
@@ -43,10 +43,10 @@ def preview(items, rows):
         store = ""
         if market in LABELS:
             if market not in stores:
-                stores[market] = store_labels(market)
+                stores[market] = own_store_labels(own, market) if own else store_labels(market)
                 codes[market] = _courier_codes(market)
             key = saved_account(row)
-            store = stores[market].get(key) if isinstance(key, str) and not row.get("user_id") else ""
+            store = stores[market].get(key) if isinstance(key, str) and (row.get("user_id") or "") == own else ""
             if not store:
                 raise ValueError(f"{oid} 가게를 확인하지 못했어요. 다시 동기화하세요.")
             matches = codes[market].get(courier.casefold(), set())

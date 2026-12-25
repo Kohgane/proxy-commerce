@@ -29,7 +29,6 @@ def test_seller_route_uses_seller_sidebar(client):
     html = resp.get_data(as_text=True)
     assert "셀러 콘솔" in html and 'data-testid="seller-sidebar"' in html
     assert 'data-nav-group="settings"' in html and 'href="/seller/markets"' in html
-    assert "/seller/sourcing/watches" in html
     assert "/admin/products" not in html
 
 

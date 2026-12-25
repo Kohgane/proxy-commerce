@@ -9974,9 +9974,19 @@ def _own_sync_seller(svc) -> str:
     return str(svc.own_seller) if getattr(svc, "can_sync_own", False) is True else ""
 
 
+def _track_markets(svc) -> tuple:
+    """지금 이 사람이 송장을 보낼 수 있는 마켓 — 화면의 송장 버튼과 보류 조회가 이 하나를 본다."""
+    if not svc:
+        return ()
+    if getattr(svc, "can_sync", False):
+        return ("coupang", "smartstore", "shopify")
+    own = getattr(svc, "own_track_markets", ())
+    return own if isinstance(own, tuple) else ()
+
+
 def _order_labels(can_sync, own=""):
     from .orders.accounts import LABELS
-    from .orders.sync_service import last_sync_label, own_auto_on
+    from .orders.sync_service import last_sync_label, own_auto_on, own_tracking_open
     woo = _woo_label()
     return {"order_status_ko": _ORDER_STATUS_KO,
             "order_market_ko": {"coupang": "쿠팡", "smartstore": "스마트스토어", "11st": "11번가",
@@ -9984,7 +9994,7 @@ def _order_labels(can_sync, own=""):
                                 "woocommerce": woo, "woo": woo},
             "store_names": [name for names in LABELS.values() for name in names] if can_sync else [],
             "last_order_sync": last_sync_label() if can_sync else last_sync_label(own) if own else "",
-            "own_auto_sync": bool(own) and own_auto_on(own)}
+            "own_auto_sync": bool(own) and own_auto_on(own), "own_track_open": own_tracking_open()}
 
 
 def _order_filters():
@@ -10013,7 +10023,7 @@ def _order_selection(svc, filters):
     """페이지와 CSV 모두 권한 범위 안에서 페이지 분할 전에 보류를 판정한다."""
     if not filters.get("tracking_hold"):
         return _filtered_orders(svc, filters), None
-    if not getattr(svc, "can_sync", False):
+    if not _track_markets(svc):
         raise PermissionError
     from .orders.tracking_claim import order_tracking_snapshot, tracking_candidate
     rows = _filtered_orders(svc, {k: v for k, v in filters.items() if k != "tracking_hold"})
@@ -10067,12 +10077,13 @@ def orders():
         order_list = matches[offset:offset + limit]
         kpi = svc.kpi_summary()
 
-    # Z7: 오너 가게 동기화·송장 전송은 공유 사용자만(`can_sync`). 그 밖의 셀러는 자기 키를 넣었을 때 자기 주문을 읽기만 한다(`own_sync`).
+    # Z7: 오너 가게 동기화·송장 전송은 공유 사용자만(`can_sync`). 그 밖의 셀러는 자기 키로 자기 주문을 읽고(`own_sync`), 송장은 열어 둔 때만 자기 키로 보낸다(`track_markets`).
     own_sync = _own_sync_seller(svc)
     can_sync = bool(svc) and bool(getattr(svc, "can_sync", False))
     from .orders.courier_catalog import get_courier_catalog
     order_dicts = [o.to_dict() for o in order_list]
-    if can_sync:
+    track_markets = _track_markets(svc)
+    if track_markets:
         from .orders.tracking_claim import apply_tracking_holds, order_tracking_snapshot
         apply_tracking_holds(order_dicts, *(snapshot or order_tracking_snapshot(order_list)))
     from .net_profit import _default_find
@@ -10095,7 +10106,7 @@ def orders():
         limit=limit,
         offset=offset,
         ops_health=ops_health,
-        can_sync=can_sync, can_sync_own=bool(own_sync),
+        can_sync=can_sync, can_sync_own=bool(own_sync), track_markets=track_markets,
         courier_catalog=get_courier_catalog(include_dynamic=True),
         # F44-p: 택배사 판별 프로브는 **관리자만** 본다(셀러 화면에 진단 도구를 띄우지 않는다).
         is_admin=_is_admin_user(),
@@ -10250,7 +10261,7 @@ def order_tracking_recheck(marketplace, order_id):
     if not isinstance(request.get_json(silent=True), dict):
         return jsonify(ok=False, error="잘못된 요청입니다."), 400
     svc = _get_order_sync_service()
-    if not svc or not svc.can_sync:
+    if not _track_markets(svc):
         return jsonify(ok=False, error="주문 조회 권한을 확인하세요."), 403
     from .orders.tracking_recheck import recheck, ReviewRequired
     try:
@@ -10372,7 +10383,7 @@ def orders_tracking_preview():
     if not _check_auth():
         return jsonify(ok=False, error="로그인이 필요합니다."), 401
     svc = _get_order_sync_service()
-    if not svc or not svc.can_sync:
+    if not _track_markets(svc):
         return jsonify(ok=False, error="마켓에 연결된 계정에서 송장을 등록하세요."), 403
     data = request.get_json(silent=True)
     items = data.get("items") if isinstance(data, dict) else None
@@ -10380,7 +10391,7 @@ def orders_tracking_preview():
         return jsonify(ok=False, error="주문을 1~200건 선택하세요."), 400
     from .orders.tracking_preview import preview
     try:
-        return jsonify(ok=True, items=preview(items, svc.sheets._visible_rows(svc.viewer)))
+        return jsonify(ok=True, items=preview(items, svc.sheets._visible_rows(svc.viewer), own="" if svc.can_sync else svc.own_seller))
     except ValueError as exc:
         return jsonify(ok=False, error=str(exc)), 400
     except Exception:
@@ -11910,15 +11921,17 @@ def _mobile_recent() -> list:
 
 
 def _mobile_orders(kpi: dict) -> tuple:
-    """앱 「주문」 칸 — 요약 4수 + 최근 10건. `(kpi, orders, can_sync, own_sync)`."""
+    """앱 「주문」 칸 — 요약 4수 + 최근 10건. `(kpi, orders, can_sync, own_sync, track_markets)`."""
     orders = []
     own_sync = ""
     can_sync = True
+    track_markets = ()
     try:
         from .orders.sync_service import OrderSyncService
         svc = OrderSyncService()
         can_sync = svc.can_sync
         own_sync = _own_sync_seller(svc)
+        track_markets = _track_markets(svc)
         k = svc.kpi_summary() or {}
         for key in kpi:
             kpi[key] = int(k.get(key, 0) or 0)
@@ -11929,13 +11942,13 @@ def _mobile_orders(kpi: dict) -> tuple:
             d["store_name"] = (o.raw or {}).get("store_name") if can_sync and isinstance(getattr(o, "raw", None), dict) else ""
             d["product_name"] = next((it.get("title") for it in d.get("items") or [] if it.get("title")), "")
             orders.append(d)
-        if can_sync:
+        if track_markets:
             from .orders.tracking_claim import apply_tracking_holds, order_tracking_snapshot
             apply_tracking_holds(orders, *order_tracking_snapshot(recent_orders))
     except Exception as exc:
         orders = []
         logger.debug("모바일 주문 조회 실패: %s", exc)
-    return kpi, orders, can_sync, own_sync
+    return kpi, orders, can_sync, own_sync, track_markets
 
 
 @bp.get("/m")
@@ -11959,13 +11972,14 @@ def mobile_home():
     can_sync = True
     if pane == "orders":
         with _pb("m_orders"):
-            kpi, orders, can_sync, own_sync = _mobile_orders(kpi)
+            kpi, orders, can_sync, own_sync, track_markets = _mobile_orders(kpi)
     context = {}
     if pane == "orders":
         from .orders.courier_catalog import get_courier_catalog
         context = _order_labels(can_sync, own_sync)
         context["can_sync_own"] = bool(own_sync)
-        context["courier_catalog"] = get_courier_catalog(include_dynamic=False) if can_sync and orders else []
+        context["track_markets"] = track_markets
+        context["courier_catalog"] = get_courier_catalog(include_dynamic=False) if track_markets and orders else []
     return render_template("mobile_home.html", recent=recent, kpi=kpi, orders=orders, can_sync=can_sync, **context)
 
 

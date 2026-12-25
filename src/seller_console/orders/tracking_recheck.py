@@ -14,10 +14,11 @@ class ReviewRequired(Exception):
 
 
 def recheck(svc, market, oid):
-    if not svc.can_sync or (market not in accounts.LABELS and market != "shopify"):
+    own = svc.own_seller
+    if market not in ((*accounts.LABELS, "shopify") if svc.can_sync else svc.own_track_markets):
         raise ReviewRequired("조회할 수 없는 마켓입니다.")
     row = svc.sheets.find_row(oid, market, viewer=svc.viewer)
-    if not row or row.get("user_id") or row.get("tracking_no") or not tracking_candidate(market, row.get("status")):
+    if not row or (row.get("user_id") or "") != own or row.get("tracking_no") or not tracking_candidate(market, row.get("status")):
         raise ReviewRequired("주문 상태가 바뀌었습니다. 주문 목록을 새로고침하세요.")
     key = _key(market, oid)
     claim = state_get(key)
@@ -52,9 +53,10 @@ def _read_market(svc, market, oid, row, key, claim):
     owner = accounts.saved_account(row)
     if not claim.get("account") or (market == "coupang" and not claim.get("box")):
         raise ReviewRequired("전송 당시 계정 또는 배송 상자 기록이 없습니다. 판매자센터에서 직접 확인하세요.")
-    sources = list(accounts.linked(market))
-    if (not owner or claim.get("account") != owner
-            or sorted(label for label, _, _ in sources) != sorted(accounts.LABELS[market])
+    own = svc.own_seller
+    sources = list(accounts.own_linked(own, market) if own else accounts.linked(market))
+    if (not owner or claim.get("account") != owner or not sources
+            or (not own and sorted(label for label, _, _ in sources) != sorted(accounts.LABELS[market]))
             or len({tag for _, tag, _ in sources}) != len(sources)):
         raise ReviewRequired("마켓 계정 연결을 확인하세요. 보류를 유지합니다.")
 

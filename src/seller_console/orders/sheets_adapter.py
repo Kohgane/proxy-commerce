@@ -266,14 +266,14 @@ class OrderSheetsAdapter:
                 return r
         return None
 
-    def query(self, filters: dict = None, limit: int = 50, offset: int = 0, viewer=None) -> List[UnifiedOrder]:
-        """필터/정렬/페이지네이션으로 주문 조회."""
+    def query(self, filters: dict = None, limit: int = 50, offset: int = 0, viewer=None, own_track=()) -> List[UnifiedOrder]:
+        """필터/정렬/페이지네이션으로 주문 조회. `own_track` = 이 셀러가 자기 키로 송장을 보낼 수 있는 마켓."""
         filters = filters or {}
         rows = self._visible_rows(viewer)
         if filters.get("date_from") or filters.get("date_to"):
             # 날짜가 깨진 행을 이번 달 주문으로 보지 않는다.
             rows = [r for r in rows if _parse_dt(r.get("placed_at"))]
-        from .accounts import LABELS, saved_account, store_labels
+        from .accounts import LABELS, own_store_labels, saved_account, store_labels
         stores = {}
         orders = []
         for row in rows:
@@ -295,6 +295,12 @@ class OrderSheetsAdapter:
                     # 재조회에 필요한 모든 가게가 구분될 때만 서버 내부 대조용 키를 남긴다.
                     if order.raw["store_name"] and sorted(stores[market].values()) == sorted(LABELS[market]):
                         order.raw["_recheck_account"] = key
+            if market in own_track and viewer is not None and row.get("user_id") == viewer.owner:
+                if market not in stores:
+                    stores[market] = own_store_labels(viewer.owner, market)
+                key = saved_account(row)
+                if isinstance(key, str) and key in stores[market] and order.status != OrderStatus.ACCOUNT_HOLD:
+                    order.raw["_recheck_account"] = key
             if not filters.get("store") or filters["store"] == order.raw.get("store_name"):
                 orders.append(order)
 

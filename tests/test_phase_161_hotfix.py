@@ -181,10 +181,6 @@ class TestSidebarNoDuplicate:
             f"'/seller/sourcing' href가 {count}번 나타남 — 중복 제거 필요"
         )
 
-    def test_sourcing_watches_present(self, sidebar_html):
-        """'소싱 watches' 메뉴가 사이드바에 존재한다."""
-        assert "/seller/sourcing/watches" in sidebar_html
-
-    def test_candidate_queue_present(self, sidebar_html):
-        """'후보 큐' 메뉴가 사이드바에 존재한다."""
-        assert "/seller/sourcing/candidates" in sidebar_html
+    def test_unconnected_watch_screens_are_not_offered(self, sidebar_html):
+        """상품 자동 찾기가 연결돼 있지 않아 늘 비어 있는 두 화면은 메뉴에 두지 않는다."""
+        assert "/seller/sourcing/watches" not in sidebar_html and "/seller/sourcing/candidates" not in sidebar_html

@@ -629,7 +629,7 @@ def test_no_console_request_of_a_fresh_seller_opens_an_owner_only_sheet(app, aut
 # ── 7. 닫힌 사람에게 죽은 버튼을 보이지 않는다 ──────────────────────────────────
 
 _STORE_MENU = ("/seller/pricing/rules", "/seller/pricing/competitors", "/seller/pricing/fx-impact", "/seller/discovery",
-               "/seller/sourcing/watches", "/seller/sourcing/candidates", "/seller/marketing/campaigns")
+               "/seller/marketing/campaigns")
 
 
 def _paid(monkeypatch):

@@ -6,8 +6,6 @@ import pytest
 
 
 SIDEBAR_LINKS = [
-    ("/seller/sourcing/watches", "소싱"),
-    ("/seller/sourcing/candidates", "후보"),
     ("/seller/listing/history", "등록 이력"),
     ("/seller/media/queue", "이미지"),
     ("/seller/returns/inbox", "반품"),
@@ -45,12 +43,6 @@ class TestSidebarLinksPresent:
         assert url in sidebar_html, (
             f"사이드바에 '{url}' 링크 누락 — _base.html에 메뉴 추가 필요"
         )
-
-    def test_sourcing_watches_in_sidebar(self, sidebar_html):
-        assert "/seller/sourcing/watches" in sidebar_html
-
-    def test_sourcing_candidates_in_sidebar(self, sidebar_html):
-        assert "/seller/sourcing/candidates" in sidebar_html
 
     def test_listing_history_in_sidebar(self, sidebar_html):
         assert "/seller/listing/history" in sidebar_html
