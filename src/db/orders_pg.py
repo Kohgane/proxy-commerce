@@ -56,6 +56,18 @@ def upsert_rows(rows: list) -> int:
     return n
 
 
+def sync_rows(marketplace, order_ids, account) -> list:
+    """이번에 읽은 주문번호의 행 + 같은 가게 표시(`account`)가 붙은 다른 주인의 행 하나씩. 주인은 가리지 않는다(남의 행인지 봐야 하므로)."""
+    cols = ", ".join(_INSERT_COLS)
+    with pg.query() as cur:
+        cur.execute(f"SELECT {cols} FROM orders WHERE marketplace=%s AND deleted_at IS NULL AND order_id = ANY(%s) "
+                    f"UNION SELECT * FROM (SELECT DISTINCT ON (COALESCE(user_id, '')) {cols} FROM orders "
+                    "WHERE marketplace=%s AND deleted_at IS NULL AND strpos(items_json, %s) > 0 "
+                    "ORDER BY COALESCE(user_id, '')) same_store",
+                    (marketplace, list(order_ids), marketplace, account))
+        return [dict(zip(_INSERT_COLS, ["" if v is None else v for v in r])) for r in cur.fetchall()]
+
+
 def all_row_dicts() -> list:
     """활성 주문 전부를 ORDERS_HEADERS 키 dict(+ `user_id`)로 반환 — 어댑터가 범위·필터·정렬·KPI에 재사용."""
     with pg.query() as cur:

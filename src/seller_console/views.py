@@ -9960,14 +9960,15 @@ def _own_sync_seller(svc) -> str:
 
 def _order_labels(can_sync, own=""):
     from .orders.accounts import LABELS
-    from .orders.sync_service import last_sync_label
+    from .orders.sync_service import last_sync_label, own_auto_on
     woo = _woo_label()
     return {"order_status_ko": _ORDER_STATUS_KO,
             "order_market_ko": {"coupang": "쿠팡", "smartstore": "스마트스토어", "11st": "11번가",
                                 "elevenst": "11번가", "shopify": "쇼피파이", "kohganemultishop": woo,
                                 "woocommerce": woo, "woo": woo},
             "store_names": [name for names in LABELS.values() for name in names] if can_sync else [],
-            "last_order_sync": last_sync_label() if can_sync else last_sync_label(own) if own else ""}
+            "last_order_sync": last_sync_label() if can_sync else last_sync_label(own) if own else "",
+            "own_auto_sync": bool(own) and own_auto_on(own)}
 
 
 def _order_filters():
@@ -12237,6 +12238,12 @@ def markets_connect_disconnect(market):
         return jsonify({"ok": False, "error": tr("지원하지 않는 마켓입니다.")}), 404
 
     removed = mc.delete(_seller_id(), market)
+    if removed and market in ("coupang", "smartstore"):
+        try:
+            from .orders.sync_service import stop_auto
+            stop_auto(_seller_id())
+        except Exception as exc:
+            logger.warning("자동 동기화 멈춤 실패: %s", type(exc).__name__)
     return jsonify({"ok": True, "removed": removed, "status": mc.status(_seller_id(), market)})
 
 

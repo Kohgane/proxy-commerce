@@ -297,6 +297,12 @@ def saved_links(seller_id: str) -> Dict[str, Dict[str, str]]:
     return {market: dict(values or {}) for market, values in _load_all(seller_id).items()}
 
 
+def linked_sellers(markets) -> List[str]:
+    """이 마켓들을 연동해 둔 셀러 신원 목록 — 영속 저장소에서만(파일 폴백은 개발용이라 빈 목록)."""
+    backend = _pg_links()
+    return backend.linked_sellers(markets) if backend is not None else []
+
+
 def unknown_fields(market: str, values: Dict[str, str]) -> List[str]:
     """이 마켓에 **없는 칸 이름** — 조용히 버리지 않고 이름을 돌려준다 (F34-1)."""
     allowed = {f["env"] for f in MARKET_CRED_FIELDS.get(canonical_market(market), [])}

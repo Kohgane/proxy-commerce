@@ -95,7 +95,7 @@
     <small>마지막 동기화 {{ last_order_sync }}</small>
     <button type="button" class="btn btn-ghost py-3" id="ordersSyncButton" onclick="syncNow()">지금 동기화</button>
   </div>
-  <p class="small text-muted mt-2">최근 7일 주문을 읽어 옵니다. 송장 전송은 준비 중이라, 송장은 각 마켓 판매자센터에서 등록해 주세요.</p>
+  <p class="small text-muted mt-2">최근 7일 주문을 읽어 옵니다.{% if own_auto_sync %} 한 번 가져온 뒤에는 30분쯤마다 자동으로도 가져와요.{% endif %} 송장 전송은 준비 중이라, 송장은 각 마켓 판매자센터에서 등록해 주세요.</p>
   <div id="mobileOrderNotice" role="status"></div>
   {% endif %}
   {% if orders %}

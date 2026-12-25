@@ -56,6 +56,16 @@ def test_scope_isolation_and_delete(pgclean):
     assert mc.get("u1", "smartstore") == {}
 
 
+def test_linked_sellers_lists_only_active_links(pgclean):
+    from src.seller_console import market_credentials as mc
+    mc.save("u1", "coupang", {"COUPANG_ACCESS_KEY": "AK"})
+    mc.save("u1", "smartstore", {"NAVER_CLIENT_ID": "cid"})
+    mc.save("u2", "shopify", {"SHOPIFY_CLIENT_ID": "x"})
+    mc.save("u3", "smartstore", {"NAVER_CLIENT_ID": "cid"})
+    mc.delete("u3", "smartstore")
+    assert mc.linked_sellers({"coupang": "쿠팡", "smartstore": "스마트스토어"}) == ["u1"]
+
+
 def test_merge_keeps_existing_fields(pgclean):
     from src.seller_console import market_credentials as mc
     mc.save("u1", "coupang", {"COUPANG_ACCESS_KEY": "AK", "COUPANG_SECRET_KEY": "SK"})

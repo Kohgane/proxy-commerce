@@ -68,6 +68,26 @@ def test_option_discovery_commits_cursor_with_record_and_restarts(adapter):
         assert state['cursor'] == 2 and seen == {'11','22'}
 
 
+def test_seller_rows_are_written_and_held_only_by_their_owner(adapter):
+    a, _pg = adapter
+    mine, pool = _order("OWN1", "coupang", "paid"), _order("OWN1", "coupang", "canceled")
+    mine.raw["_owner"] = "seller-7"
+    assert a.bulk_upsert([mine]) == 1 and a.bulk_upsert([pool]) == 0      # 오너 동기화가 셀러 행을 덮지 못한다
+    row = a.find_row("OWN1", "coupang")
+    assert (row["user_id"], row["status"]) == ("seller-7", "paid")
+    from src.seller_console.orders.models import OrderLineItem
+    line = OrderLineItem(sku="S", title="t", qty=1, unit_price_krw=Decimal("1"), options={})
+    for oid in ("TAG1", "TAG2"):
+        tagged = _order(oid, "coupang", "paid", items=[line])
+        tagged.raw["order_account"] = "store-tag"
+        assert a.bulk_upsert([tagged]) == 1
+    a.bulk_upsert([_order("OWN1", "smartstore", "paid"), _order("ELSE", "coupang", "paid")])
+    got = a.sync_rows("coupang", {"OWN1", "NONE"}, "store-tag")
+    assert len(got) == 2 and ("OWN1", "seller-7") in {(r["order_id"], r["user_id"]) for r in got}      # 같은 가게 행은 주인마다 하나면 된다
+    assert not a.mark_sync_hold({**row, "user_id": ""}, "split_hold")
+    assert a.mark_sync_hold(row, "split_hold") and a.find_row("OWN1", "coupang")["status"] == "split_hold"
+
+
 def test_upsert_dedup_and_persist(adapter):
     a, pg = adapter
     from src.seller_console.orders.models import OrderLineItem

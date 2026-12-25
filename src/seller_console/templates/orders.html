@@ -41,7 +41,7 @@
 
   {% if can_sync is defined and not can_sync %}{# 오너·공유가 아닌 셀러: 주문은 자기 키로 읽기만 된다(송장 전송은 아직) — 주문이 한 건도 없을 때만이 아니라 늘 화면 맨 위에 적는다. 오너·공유 화면은 한 바이트도 안 바뀌게 이 줄에 붙여 쓴다. #}<section class="pc-status pc-status-info small" data-role="orders-listing-only">
     {% if can_sync_own %}<div class="fw-semibold mb-1">내 쿠팡·스마트스토어 주문을 읽어 옵니다</div>
-    <div>「지금 동기화」를 누르면 최근 7일 주문을 가져와요. 송장 전송은 준비 중이라, 송장은 각 마켓 판매자센터에서 등록해 주세요.</div>
+    <div>「지금 동기화」를 누르면 최근 7일 주문을 가져와요.{% if own_auto_sync %} 한 번 가져온 뒤에는 30분쯤마다 자동으로도 가져옵니다.{% endif %} 송장 전송은 준비 중이라, 송장은 각 마켓 판매자센터에서 등록해 주세요.</div>
     {% else %}<div class="fw-semibold mb-1">마켓을 연동하면 내 주문을 볼 수 있어요</div>
     <div>쿠팡이나 스마트스토어 키를 넣으면 최근 7일 주문을 가져와요. 송장 전송은 준비 중이라, 송장은 각 마켓 판매자센터에서 등록해 주세요. <a href="/seller/markets/connect">마켓 연동하기</a></div>{% endif %}
   </section>
