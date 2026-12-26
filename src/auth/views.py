@@ -990,7 +990,10 @@ def oauth_callback(provider: str):
             return redirect(url_for("auth.login"))
 
         access_token = token_data.get("access_token", "")
-        user_info = p.get_user_info(access_token)
+        if provider == "apple":
+            user_info = p.get_user_info(access_token, state=state_stored)
+        else:
+            user_info = p.get_user_info(access_token)
         if "error" in user_info:
             flash("사용자 정보 조회 실패", "auth_oauth")
             return redirect(url_for("auth.login"))
