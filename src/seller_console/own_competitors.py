@@ -285,6 +285,10 @@ class OwnCompetitorMonitor:
             targets = [t for t in targets if t.competitor_id == cid]
         targets = targets[:MAX_MONITOR_PER_RUN]
 
+        if targets:
+            from .scan_guard import reserve
+            reserve(self._storage_key)
+
         captured_rows: List[tuple[str, dict]] = []
         skipped = 0
         deadline = time.monotonic() + RUN_BUDGET_SEC

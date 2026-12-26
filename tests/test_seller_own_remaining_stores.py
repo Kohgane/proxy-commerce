@@ -186,6 +186,9 @@ def test_competitors_monitor_now_respects_safe_fetch_and_out_of_stock(env, monke
     assert res.status_code == 200, res.get_json()
     assert res.get_json()["result"]["captured"] == 1
     assert res.get_json()["result"]["alerts"] == 0
+    repeat = a.post("/seller/pricing/competitors/monitor-now", json={})
+    assert repeat.status_code == 429
+    assert 0 < int(repeat.headers["Retry-After"]) == repeat.get_json()["retry_after"] <= 60
     html = a.get("/seller/pricing/competitors").get_data(as_text=True)
     assert "32,000원" in html and "품절" in html
     assert env["owner_calls"] == []
@@ -392,6 +395,9 @@ def test_discovery_isolation_limits_run_and_sourcing_hub(env, monkeypatch):
     )
     run = a.post("/seller/discovery/run")
     assert run.status_code == 200 and run.get_json()["discovered"] == 1
+    repeat = a.post("/seller/discovery/run", json={})
+    assert repeat.status_code == 429
+    assert 0 < int(repeat.headers["Retry-After"]) == repeat.get_json()["retry_after"] <= 60
     assert "brand-new-a.example" in a.get("/seller/discovery").get_data(as_text=True)
     assert "brand-new-a.example" not in b.get("/seller/discovery").get_data(as_text=True)
     assert b.post("/seller/discovery/approve", json={"domain": "brand-new-a.example"}).status_code == 409
@@ -465,3 +471,40 @@ def test_account_delete_cleans_competitors_and_discovery_only_for_target_seller(
     assert [t.name for t in oc.OwnCompetitorMonitor(_B).list_targets()] == ["B"]
     assert od.OwnDiscoveryScout(_A).own_keywords() == []
     assert od.OwnDiscoveryScout(_B).own_keywords() == ["kw-b"]
+
+
+def test_scan_guard_isolated_and_expires(env, monkeypatch):
+    from types import SimpleNamespace
+    from src.seller_console import scan_guard
+
+    now = [1000]
+    monkeypatch.setattr(scan_guard, "time", SimpleNamespace(time=lambda: now[0]))
+    key = f"own_discovery:{_A}"
+    env["st"].state_set(key, {"keywords": ["watch"]})
+    scan_guard.reserve(key)
+    scan_guard.reserve(f"own_discovery:{_B}")
+    scan_guard.reserve(f"own_competitors:{_A}")
+    now[0] += 59.5
+    with pytest.raises(scan_guard.ScanCooldown) as caught:
+        scan_guard.reserve(key)
+    assert caught.value.seconds == 1
+    now[0] += 0.5
+    scan_guard.reserve(key)
+    assert env["st"].state_get(key)["keywords"] == ["watch"]
+
+
+def test_sourcing_discovery_error_is_not_empty(env, monkeypatch):
+    a = _login(env["app"], _A)
+    get = env["st"].state_get
+
+    def read(key, *args, **kwargs):
+        if key == f"own_discovery:{_A}":
+            raise RuntimeError("private-db-error")
+        return get(key, *args, **kwargs)
+
+    monkeypatch.setattr(env["st"], "state_get", read)
+    response = a.get("/seller/sourcing")
+    assert response.status_code == 200
+    html = response.get_data(as_text=True)
+    assert 'data-role="candidate-load-failed"' in html and "발굴 목록을" in html
+    assert "아직 보여 드릴 추천" not in html and "private-db-error" not in html

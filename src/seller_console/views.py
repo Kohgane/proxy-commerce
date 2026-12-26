@@ -13663,11 +13663,16 @@ def discovery():
     )
 
 
+def _scan_cooldown_response(exc):
+    return jsonify(ok=False, error=str(exc), retry_after=exc.seconds), 429, {"Retry-After": str(exc.seconds)}
+
+
 @bp.post("/discovery/run")
 def discovery_run():
     """「지금 찾아보기」 — 로그인한 콘솔에서만(예전엔 아무나 부를 수 있는 /cron/discovery 를 화면이 직접 불렀다)."""
     if not _check_auth():
         return jsonify({"ok": False, "error": "로그인이 필요해요."}), 401
+    from .scan_guard import ScanCooldown
     own_owner = _own_store_owner()
     try:
         scout = _get_discovery_scout()
@@ -13679,6 +13684,8 @@ def discovery_run():
         if not found and getattr(scout, "limit_reached", False):
             return jsonify({"ok": False, "error": "후보 목록이 가득 차 새로 저장하지 못했어요. 확인할 곳을 승인하거나 거부해 정리한 뒤 다시 눌러 주세요."}), 409
         return jsonify({"ok": True, "discovered": len(found)})
+    except ScanCooldown as exc:
+        return _scan_cooldown_response(exc)
     except Exception as exc:
         logger.warning("소싱처 발굴 실행 실패: %s", exc)
         if own_owner:
@@ -15477,6 +15484,7 @@ def pricing_competitors_delete(competitor_id: str):
 def pricing_competitors_monitor_now():
     if not _check_auth():
         return jsonify({"ok": False, "error": "로그인이 필요합니다."}), 401
+    from .scan_guard import ScanCooldown
     own_owner = _own_store_owner()
     monitor = _get_competitor_monitor()
     if monitor is None:
@@ -15486,6 +15494,8 @@ def pricing_competitors_monitor_now():
     try:
         result = monitor.monitor_now(competitor_id=competitor_id)
         return jsonify({"ok": True, "result": result})
+    except ScanCooldown as exc:
+        return _scan_cooldown_response(exc)
     except Exception as exc:
         logger.warning("경쟁사 모니터링 실패: %s", exc)
         if own_owner:
@@ -15768,24 +15778,24 @@ def sourcing_hub():
     keyword_terms = _parse_keywords(keyword)
     keyword_context = _keyword_context(keyword_terms, include_shopping=False)
 
-    discovery_candidates: list[dict[str, Any]] = []
+    discovery_candidates = []
+    discovery_error = queue_error = False
     try:
-        if _owner_store_denied():
-            if not _no_seller_identity():
-                from . import own_discovery
-                discovery_candidates = own_discovery.OwnDiscoveryScout(_seller_id()).get_candidates(status=None)
-        else:
-            from src.discovery.scout import DiscoveryScout
-            discovery_candidates = _owner_store_rows(lambda: DiscoveryScout().get_candidates(status=None))   # 오너 저장소
+        if not _owner_store_denied() or not _no_seller_identity():
+            scout = _get_discovery_scout()
+            discovery_candidates = scout.get_candidates(status=None)
+            discovery_error = bool(getattr(scout, "load_failed", False))
     except Exception as exc:
-        logger.debug("Discovery 후보 조회 스킵: %s", exc)
+        discovery_error = True
+        logger.warning("발굴 후보 조회 실패: %s", type(exc).__name__)
 
     queue_candidates = []
     try:
         from src.sourcing.pipeline import get_candidate_queue
-        queue_candidates = _owner_store_rows(lambda: get_candidate_queue().list_all(status=None))        # 오너 저장소
+        queue_candidates = _owner_store_rows(lambda: get_candidate_queue().list_all(status=None))
     except Exception as exc:
-        logger.debug("후보 큐 조회 스킵: %s", exc)
+        queue_error = True
+        logger.warning("후보 큐 조회 실패: %s", type(exc).__name__)
 
     recommendations = _build_sourcing_recommendations(
         keyword=keyword,
@@ -15837,6 +15847,8 @@ def sourcing_hub():
         recommendations=recommendations,
         my_sources=registry_sources,
         registry_sources=registry_sources,
+        discovery_error=discovery_error,
+        queue_error=queue_error,
         registry_error=registry_error,
         domestic_products=domestic_products,
         domestic_enabled=domestic_enabled,
