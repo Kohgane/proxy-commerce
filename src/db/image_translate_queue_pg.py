@@ -339,6 +339,12 @@ def _scope_drop(key: str) -> None:
         c.pop(key, None)
 
 
+def state_get_fresh(key: str) -> dict:
+    """외부 호출 사이 다른 요청이 바꾼 상태를 다시 읽는다."""
+    _scope_drop(key)
+    return state_get(key)
+
+
 def state_get(key: str) -> dict:
     c = _READ_SCOPE.get()
     if c is not None:
