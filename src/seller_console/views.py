@@ -13642,6 +13642,8 @@ def discovery():
     if status not in ("pending", "approved", "rejected"):
         status = ""                                              # 「전체」 — 예전엔 빈 값이 pending으로 떨어져 전체 탭이 대기 중만 보였다
     counts = {"pending": 0, "approved": 0, "rejected": 0}
+    from .scan_guard import remaining
+    scout = None
     ready, failed, rows = False, False, []
     try:
         scout = _get_discovery_scout()
@@ -13655,12 +13657,20 @@ def discovery():
         counts[r["status"]] += 1
 
     return render_template(
-        "discovery.html",
+        "discovery.html", scan_wait=remaining(scout),
         page="discovery",
         candidates=[r for r in rows if not status or r["status"] == status],
         status_filter=status, counts=counts, total=len(rows),
         storage_ready=ready, load_failed=failed,
     )
+
+
+def _scan_result(scanner, **fields):
+    from .scan_guard import remaining
+    seconds = remaining(scanner)
+    if seconds:
+        fields["retry_after"] = seconds
+    return jsonify(fields)
 
 
 def _scan_cooldown_response(exc):
@@ -13674,23 +13684,24 @@ def discovery_run():
         return jsonify({"ok": False, "error": "로그인이 필요해요."}), 401
     from .scan_guard import ScanCooldown
     own_owner = _own_store_owner()
+    scout = None
     try:
         scout = _get_discovery_scout()
         if not scout.storage_ready:
-            return jsonify({"ok": False, "error": "찾은 곳을 저장할 시트가 연결되지 않았어요. 연결한 뒤 다시 눌러 주세요."}), 409
+            return _scan_result(scout, ok=False, error="찾은 곳을 저장할 시트가 연결되지 않았어요. 연결한 뒤 다시 눌러 주세요."), 409
         found = scout.run_once()
         if getattr(scout, "search_failed", False):
-            return jsonify({"ok": False, "error": "검색 사이트가 응답하지 않아 찾지 못했어요. 잠시 뒤 다시 눌러 주세요."}), 502
+            return _scan_result(scout, ok=False, error="검색 사이트가 응답하지 않아 찾지 못했어요. 잠시 뒤 다시 눌러 주세요."), 502
         if not found and getattr(scout, "limit_reached", False):
-            return jsonify({"ok": False, "error": "후보 목록이 가득 차 새로 저장하지 못했어요. 확인할 곳을 승인하거나 거부해 정리한 뒤 다시 눌러 주세요."}), 409
-        return jsonify({"ok": True, "discovered": len(found)})
+            return _scan_result(scout, ok=False, error="후보 목록이 가득 차 새로 저장하지 못했어요. 확인할 곳을 승인하거나 거부해 정리한 뒤 다시 눌러 주세요."), 409
+        return _scan_result(scout, ok=True, discovered=len(found))
     except ScanCooldown as exc:
         return _scan_cooldown_response(exc)
     except Exception as exc:
         logger.warning("소싱처 발굴 실행 실패: %s", exc)
         if own_owner:
-            return jsonify({"ok": False, "error": "발굴 목록 저장소에 연결하지 못했어요. 잠시 뒤 다시 시도해 주세요."}), 503
-        return jsonify({"ok": False, "error": "찾는 중 오류가 났어요. 잠시 뒤 다시 눌러 주세요."}), 500
+            return _scan_result(scout, ok=False, error="발굴 목록 저장소에 연결하지 못했어요. 잠시 뒤 다시 시도해 주세요."), 503
+        return _scan_result(scout, ok=False, error="찾는 중 오류가 났어요. 잠시 뒤 다시 눌러 주세요."), 500
 
 
 @bp.post("/discovery/approve")
@@ -15374,6 +15385,7 @@ def pricing_competitors():
     if not _check_auth():
         return redirect(url_for("seller_console.index"))
 
+    from .scan_guard import remaining
     monitor = _get_competitor_monitor()
     targets = []
     trend_map: Dict[str, list] = {}
@@ -15403,7 +15415,7 @@ def pricing_competitors():
             seller_skus = []
 
     return render_template(
-        "pricing_competitors.html",
+        "pricing_competitors.html", scan_wait=remaining(monitor),
         page="pricing_competitors",
         targets=targets,
         trend_map=trend_map,
@@ -15488,19 +15500,19 @@ def pricing_competitors_monitor_now():
     own_owner = _own_store_owner()
     monitor = _get_competitor_monitor()
     if monitor is None:
-        return jsonify({"ok": False, "error": "경쟁사 모니터 모듈 준비 중입니다."}), 503
+        return _scan_result(monitor, ok=False, error="경쟁사 모니터 모듈 준비 중입니다."), 503
     payload = request.get_json(force=True, silent=True) or {}
     competitor_id = payload.get("competitor_id")
     try:
         result = monitor.monitor_now(competitor_id=competitor_id)
-        return jsonify({"ok": True, "result": result})
+        return _scan_result(monitor, ok=True, result=result)
     except ScanCooldown as exc:
         return _scan_cooldown_response(exc)
     except Exception as exc:
         logger.warning("경쟁사 모니터링 실패: %s", exc)
         if own_owner:
-            return jsonify({"ok": False, "error": "경쟁 가격 저장소에 연결하지 못했어요. 잠시 뒤 다시 시도해 주세요."}), 503
-        return jsonify({"ok": False, "error": "모니터링 중 오류가 발생했습니다."}), 500
+            return _scan_result(monitor, ok=False, error="경쟁 가격 저장소에 연결하지 못했어요. 잠시 뒤 다시 시도해 주세요."), 503
+        return _scan_result(monitor, ok=False, error="모니터링 중 오류가 발생했습니다."), 500
 
 
 @bp.get("/pricing/fx-impact")

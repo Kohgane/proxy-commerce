@@ -71,6 +71,7 @@ class OwnDiscoveryScout:
 
     def _raw(self) -> dict:
         data = state.state_get(self._storage_key)
+        self.scan_until = data.get("scan_until", 0) if isinstance(data, dict) else 0
         return dict(data) if isinstance(data, dict) else {}
 
     def own_keywords(self) -> List[str]:
@@ -209,7 +210,7 @@ class OwnDiscoveryScout:
 
         if keywords:
             from .scan_guard import reserve
-            reserve(self._storage_key)
+            self.scan_until = reserve(self._storage_key)
 
         discovered: List[dict] = []
         searched = 0

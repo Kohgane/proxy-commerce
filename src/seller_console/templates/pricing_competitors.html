@@ -2,17 +2,18 @@
 {% block title %}경쟁사 모니터링{% endblock %}
 
 {% block content %}
-<div class="d-flex justify-content-between align-items-center mb-4">
+<div class="d-flex flex-wrap gap-2 justify-content-between align-items-center mb-4">
   <div>
     <h4 class="mb-1"><i class="bi bi-binoculars"></i> 경쟁사 가격 모니터링</h4>
-    <small class="text-muted">본사 상품과 경쟁사 URL을 1:N으로 연결해 가격/재고/배송비를 추적합니다.</small>
+    <small class="text-muted">내 상품에 경쟁사 상품 주소를 추가하면 가격과 재고를 비교할 수 있어요.</small>
   </div>
   <div class="op-actions">
-    <button class="btn btn-ghost btn-sm" onclick="monitorNow()"><i class="bi bi-arrow-repeat" aria-hidden="true"></i> 지금 즉시 모니터링</button>
+    <button class="btn btn-ghost btn-sm" data-scan onclick="monitorNow()"><i class="bi bi-arrow-repeat" aria-hidden="true"></i> 전체 가격 조회</button>
     <button class="btn btn-primary btn-sm" data-bs-toggle="modal" data-bs-target="#createModal">+ 경쟁사 추가</button>
   </div>
 </div>
 
+{% include "_scan_wait.html" %}
 {% if load_error %}
 <div class="pc-status pc-status-danger mb-3" role="alert" data-role="competitors-load-error">{{ load_error }}</div>
 {% endif %}
@@ -20,22 +21,30 @@
 <div class="op-card mb-4">
   <div class="op-card-body p-0">
     <table class="table table-sm table-hover mb-0">
-      <thead><tr><th>본사 SKU</th><th>이름</th><th>사이트</th><th>URL</th><th>액션</th></tr></thead>
+      <thead><tr><th scope="col">상품명 · SKU</th><th scope="col" class="text-nowrap">경쟁사</th><th scope="col">관리</th></tr></thead>
       <tbody>
       {% if targets %}
         {% for t in targets %}
         <tr>
-          <td>{{ t.product_id or '-' }}</td>
-          <td>{{ t.name or '-' }}</td>
-          <td>{{ t.site }}</td>
-          <td><a href="{{ t.url }}" target="_blank" rel="noopener">링크</a></td>
-          <td>
-            <button class="btn btn-ghost btn-sm" onclick='monitorNow({{ t.competitor_id | tojson }})'>체크</button>
+          <td class="align-middle text-break">
+            <strong>{{ t.name or '이름 미등록' }}</strong>
+            {% if t.product_id %}<small class="d-block text-muted">{{ t.product_id }}</small>{% endif %}
+          </td>
+          <td class="align-middle">
+            <a href="{{ t.url }}" target="_blank" rel="noopener" class="d-inline-flex align-items-center gap-1 text-nowrap">
+              {{ t.site if t.site and t.site != 'unknown' else '상품 보기' }}<i class="bi bi-box-arrow-up-right" aria-hidden="true"></i>
+              <span class="visually-hidden">{{ t.name }} 새 창에서 열기</span>
+            </a>
+          </td>
+          <td class="align-middle">
+            <div class="d-flex flex-wrap gap-1">
+            <button class="btn btn-ghost btn-sm" data-scan onclick='monitorNow({{ t.competitor_id | tojson }})'>가격 조회</button>
             <button class="btn btn-ghost btn-sm" onclick='removeTarget({{ t.competitor_id | tojson }})'>삭제</button>
+            </div>
           </td>
         </tr>
         <tr>
-          <td colspan="5">
+          <td colspan="3">
             {% set trend = trend_map.get(t.competitor_id) or [] %}
             <div class="pc-inset">
               <small class="text-muted d-block mb-2">가격 추이 (최근 {{ trend|length }}회 확인)</small>
@@ -56,7 +65,7 @@
         </tr>
         {% endfor %}
       {% else %}
-        <tr><td colspan="5" class="text-center text-muted py-4">등록된 경쟁사 대상이 없습니다.</td></tr>
+        <tr><td colspan="3" class="text-center text-muted py-4">등록된 경쟁사 대상이 없습니다.</td></tr>
       {% endif %}
       </tbody>
     </table>
@@ -111,12 +120,23 @@ async function removeTarget(id) {
 }
 
 async function monitorNow(id) {
-  const body = id ? {competitor_id: id} : {};
-  const res = await fetch('/seller/pricing/competitors/monitor-now', {
-    method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(body)
-  });
-  const d = await res.json();
-  if (d.ok) {
+  if (!scanGate.begin()) return;
+  let d, res;
+  try {
+    res = await fetch('/seller/pricing/competitors/monitor-now', {
+      method: 'POST', headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify(id ? {competitor_id: id} : {})
+    });
+    d = await res.json();
+    if (!d || (d.ok && !d.result)) throw new Error();
+  } catch {
+    pcToast('조회 결과를 받지 못했어요. 새로고침해 확인해 주세요.', 'error');
+    return;
+  } finally {
+    scanGate.finish(d && d.retry_after);
+  }
+  if (res.status === 429 && d.retry_after) return;
+  if (res.ok && d.ok === true) {
     const cap = d.result.captured || 0, skip = d.result.skipped || 0;
     const isOwner = {{ owner_store_ok | tojson }};
     if (cap === 0 && skip > 0) {

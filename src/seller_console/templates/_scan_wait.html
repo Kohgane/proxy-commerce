@@ -1,0 +1,55 @@
+<div id="scanWait" class="pc-status pc-status-info small mb-3" data-seconds="{{ scan_wait|default(0) }}" hidden>
+  <span role="status" id="scanState"></span>
+  <strong role="timer" class="ms-2" id="scanClock"></strong>
+</div>
+<script>
+const scanGate = (() => {
+  const box = document.getElementById('scanWait');
+  const state = document.getElementById('scanState');
+  const clock = document.getElementById('scanClock');
+  let locked = false;
+  function lock(value) {
+    locked = value;
+    document.querySelectorAll('[data-scan]').forEach(button => {
+      button.disabled = value || button.hasAttribute('data-unavailable');
+    });
+  }
+  function finish(seconds) {
+    if (!Number.isInteger(seconds) || seconds <= 0) {
+      lock(false);
+      box.hidden = true;
+      return;
+    }
+    const end = Date.now() + seconds * 1000;
+    function tick() {
+      const left = Math.ceil((end - Date.now()) / 1000);
+      if (left <= 0) {
+        lock(false);
+        box.hidden = true;
+        clock.textContent = '';
+        return;
+      }
+      clock.textContent = left + '초';
+      setTimeout(tick, Math.min(1000, end - Date.now()));
+    }
+    lock(true);
+    state.textContent = '다음 조회까지';
+    box.hidden = false;
+    tick();
+  }
+  // 개별 상품 버튼까지 렌더링된 뒤 최초 대기 시간을 적용한다.
+  document.addEventListener('DOMContentLoaded', () => {
+    if (!locked && Number(box.dataset.seconds) > 0) finish(Number(box.dataset.seconds));
+  });
+  return {
+    begin() {
+      if (locked) return false;
+      lock(true);
+      state.textContent = '조회 중…';
+      box.hidden = false;
+      return true;
+    },
+    finish
+  };
+})();
+</script>

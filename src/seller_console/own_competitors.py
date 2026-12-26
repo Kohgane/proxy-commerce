@@ -116,6 +116,7 @@ class OwnCompetitorMonitor:
     def _raw(self) -> dict:
         if self._cached_raw is None:
             data = state.state_get(self._storage_key)
+            self.scan_until = data.get("scan_until", 0) if isinstance(data, dict) else 0
             self._cached_raw = dict(data) if isinstance(data, dict) else {}
         return dict(self._cached_raw)
 
@@ -287,7 +288,7 @@ class OwnCompetitorMonitor:
 
         if targets:
             from .scan_guard import reserve
-            reserve(self._storage_key)
+            self.scan_until = reserve(self._storage_key)
 
         captured_rows: List[tuple[str, dict]] = []
         skipped = 0

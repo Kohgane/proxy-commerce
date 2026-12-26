@@ -184,6 +184,7 @@ def test_competitors_monitor_now_respects_safe_fetch_and_out_of_stock(env, monke
 
     res = a.post("/seller/pricing/competitors/monitor-now", json={"competitor_id": cid})
     assert res.status_code == 200, res.get_json()
+    assert 0 < res.get_json()["retry_after"] <= 60
     assert res.get_json()["result"]["captured"] == 1
     assert res.get_json()["result"]["alerts"] == 0
     repeat = a.post("/seller/pricing/competitors/monitor-now", json={})
@@ -395,6 +396,7 @@ def test_discovery_isolation_limits_run_and_sourcing_hub(env, monkeypatch):
     )
     run = a.post("/seller/discovery/run")
     assert run.status_code == 200 and run.get_json()["discovered"] == 1
+    assert 0 < run.get_json()["retry_after"] <= 60
     repeat = a.post("/seller/discovery/run", json={})
     assert repeat.status_code == 429
     assert 0 < int(repeat.headers["Retry-After"]) == repeat.get_json()["retry_after"] <= 60
@@ -508,3 +510,67 @@ def test_sourcing_discovery_error_is_not_empty(env, monkeypatch):
     html = response.get_data(as_text=True)
     assert 'data-role="candidate-load-failed"' in html and "발굴 목록을" in html
     assert "아직 보여 드릴 추천" not in html and "private-db-error" not in html
+
+
+def test_scan_wait_visible_only_for_matching_seller_and_feature(env, monkeypatch):
+    from types import SimpleNamespace
+    from src.seller_console import scan_guard
+
+    monkeypatch.setattr(scan_guard, "time", SimpleNamespace(time=lambda: 1000))
+    a, b = _login(env["app"], _A), _login(env["app"], _B)
+    for feature, route in (("own_discovery", "discovery"), ("own_competitors", "pricing/competitors")):
+        env["st"].state_set(f"{feature}:{_A}", {"scan_until": 1023.1})
+        assert 'data-seconds="24"' in a.get(f"/seller/{route}").get_data(as_text=True)
+        assert 'data-seconds="0"' in b.get(f"/seller/{route}").get_data(as_text=True)
+        env["st"].state_set(f"{feature}:{_A}", {"scan_until": 999})
+        assert 'data-seconds="0"' in a.get(f"/seller/{route}").get_data(as_text=True)
+
+
+@pytest.fixture
+def scan_browser():
+    # Playwright의 로컬 이벤트 루프는 env의 네트워크 차단 전에 만든다.
+    from pathlib import Path
+    pw = pytest.importorskip("playwright.sync_api")
+    with pw.sync_playwright() as playwright:
+        exe = Path("/opt/pw-browsers/chromium")
+        browser = playwright.chromium.launch(executable_path=str(exe) if exe.exists() else None)
+        yield browser
+        browser.close()
+
+
+def test_scan_buttons_wait_and_recover_without_auto_post(scan_browser, env):
+    browser = scan_browser
+    a = _login(env["app"], _A)
+    assert a.post("/seller/pricing/competitors", json={
+        "name": "가격 비교", "url": "https://shop.example/p1",
+    }).status_code == 201
+    for route, count in (("discovery", 1), ("pricing/competitors", 2)):
+        page = browser.new_page()
+        page.route("**/*", lambda r: r.abort())
+        page.clock.install()
+        page.set_content(a.get(f"/seller/{route}").get_data(as_text=True))
+        page.evaluate("""() => {
+            window.pcToast = () => {};
+            window.calls = [];
+            window.fetch = url => {
+                calls.push(url);
+                return new Promise(resolve => window.finishScan = () => resolve(
+                    new Response(JSON.stringify({ok:false, retry_after:4}), {status:429})));
+            };
+        }""")
+        buttons = page.locator("[data-scan]")
+        assert buttons.count() == count
+        buttons.last.click()
+        assert page.locator("[data-scan]:disabled").count() == count
+        page.evaluate("finishScan()")
+        page.wait_for_function("document.getElementById('scanClock').textContent === '4초'")
+        assert page.locator("[data-scan]:disabled").count() == count
+        page.clock.fast_forward(5000)
+        assert page.locator("#scanWait").is_hidden()
+        assert page.locator("[data-scan]:enabled").count() == count
+        assert page.evaluate("calls.length") == 1
+        page.evaluate("""() => { window.fetch = () => Promise.reject(new Error("offline")); }""")
+        buttons.first.click()
+        page.wait_for_function("!document.querySelector('[data-scan]:disabled')")
+        assert page.locator("#scanWait").is_hidden()
+        page.close()
