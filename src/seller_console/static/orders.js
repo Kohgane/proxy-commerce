@@ -430,7 +430,10 @@ async function syncNow() {
     const failed = results.filter(([, value]) => !value || value.status !== "ok");
     const marketName = name => name.replace(/^coupang/, "쿠팡").replace(/^smartstore/, "스마트스토어")
       .replace(/^11st/, "11번가").replace(/^woocommerce/, "자체몰").replace(/^shopify/, "쇼피파이");
-    const counts = completed.map(([name, value]) => `${marketName(name)}: ${value.fetched ?? "?"}건`).join(", ");
+    const counts = completed.map(([name, value]) => {
+      const total = `${marketName(name)}: ${value.fetched ?? "?"}건`;
+      return value.protected ? `${total} 중 기존 발송 유지 ${value.protected}건` : total;
+    }).join(", ");
     if (data.ok && results.length > 0 && failed.length === 0) {
       showToast(`동기화 완료 — ${counts}`);
     } else {

@@ -33,12 +33,23 @@ _OWNER_COL = "user_id"
 _INSERT_COLS = [_OWNER_COL] + _COLS
 
 
-def upsert_rows(rows: list) -> int:
+def upsert_rows(rows: list, *, protected=None) -> int:
     """행 dict(ORDERS_HEADERS 키) 목록을 (order_id, marketplace)로 upsert. 처리 건수 반환."""
     n = 0
     with pg.tx() as cur:
         for r in rows or []:
-            n += upsert_order(cur, r)
+            saved = upsert_order(cur, r)
+            n += saved
+            if not saved and protected is not None and pending_sync(r):
+                # ON CONFLICT가 잠근 행을 같은 트랜잭션에서 대조한다.
+                from src.seller_console.orders.accounts import protected_shipment
+                cur.execute("SELECT user_id, status, tracking_no, items_json FROM orders "
+                            "WHERE order_id=%s AND marketplace=%s AND deleted_at IS NULL "
+                            "AND COALESCE(user_id, '')=%s",
+                            (r["order_id"], r["marketplace"], r.get("user_id") or ""))
+                row = cur.fetchone()
+                if row and protected_shipment(r, dict(zip(("user_id", "status", "tracking_no", "items_json"), row))):
+                    protected.append(r["order_id"])
     return n
 
 

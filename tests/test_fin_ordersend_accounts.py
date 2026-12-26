@@ -314,3 +314,49 @@ def test_market_approval_with_failed_local_save_blocks_immediate_retry(pair, mon
     retry = svc.update_tracking("one", "smartstore", "CJGLS", "123")
     assert not retry["ok"] and "동기화" in retry["error"]
     a.update_tracking.assert_called_once()
+
+
+def test_late_read_preserves_shipping_without_reporting_failure(pair):
+    svc, storage, sources, a, b = pair
+    assert svc.sync_one("smartstore")["upserted"] == 2
+    assert svc.update_tracking("two", "smartstore", "CJGLS", "123")["ok"]
+    result = svc.sync_one("smartstore")
+    assert result["status"] == "ok" and result["protected"] == 1
+    assert result["fetched"] == 2 and result["upserted"] == 1
+    assert result["accounts"]["고코스모스"]["protected"] == 1
+    assert storage.rows[1]["tracking_no"] == "123"
+    b.split_ids = {"split"}
+    result = svc.sync_one("smartstore")
+    assert result["status"] == "fail"
+    receipt = result["accounts"]["고코스모스"]
+    assert receipt["status"] == "partial" and "1건 보류" in receipt["error"]
+    assert b.update_tracking.call_count == 1
+
+
+@pytest.mark.parametrize("change", ["none", "box", "seller", "account", "tracking", "hold", "cancel"])
+def test_only_same_shipment_is_protected(change):
+    db = sheets_adapter._InMemoryOrders()
+    def items(tag, box, cancel=0):
+        return json.dumps([{"order_account": tag, "options": {
+            "shipment_box_id": box, "cancel_count": cancel, "hold_count_for_cancel": 0}}])
+    shipped = dict(marketplace="coupang", order_id="1", user_id="seller", status="shipped",
+                   items_json=items("account", 12), tracking_no="001")
+    pending = dict(shipped, tracking_no="", status="preparing")
+    if change == "box":
+        pending["items_json"] = items("account", 13)
+    elif change == "cancel":
+        pending["items_json"] = items("account", 12, 1)
+    elif change == "account":
+        pending["items_json"] = items("other", 12)
+    elif change == "seller":
+        pending["user_id"] = "other"
+    elif change == "tracking":
+        pending["tracking_no"] = "002"
+    elif change == "hold":
+        shipped["status"] = "split_hold"
+        pending["_release_hold"] = "split_hold"
+    db.upsert_rows([shipped])
+    protected = []
+    assert db.upsert_rows([pending], protected=protected) == 0
+    assert protected == (["1"] if change == "none" else [])
+    assert db.rows == [shipped]
