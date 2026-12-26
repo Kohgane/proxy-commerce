@@ -170,3 +170,19 @@ def test_hold_blocks_stale_writes_until_verified_sync(adapter):
     pg.reset_state()
     row = a.find_row("BOX", "coupang")
     assert row["status"] == "preparing" and row["landed_cost_krw"] == "7000"
+
+
+@pytest.mark.parametrize("market", ["coupang", "smartstore"])
+def test_late_pending_snapshot_does_not_erase_shipping(adapter, market):
+    a, _ = adapter
+    pending = _order("LATE", market, "preparing")
+    assert a.bulk_upsert([pending]) == 1
+    assert a.update_tracking("LATE", market, "CJ", "001")
+    assert a.bulk_upsert([pending]) == 0
+    assert a.query()[0].tracking_no == "001"
+    delivered = _order("LATE", market, "delivered")
+    assert a.bulk_upsert([delivered]) == 1
+    assert a.query()[0].tracking_no == "001"
+    delivered.tracking_no = "002"
+    assert a.bulk_upsert([delivered]) == 1
+    assert a.query()[0].tracking_no == "002"

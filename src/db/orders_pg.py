@@ -9,7 +9,7 @@ from __future__ import annotations
 import logging
 
 from . import pg
-from src.seller_console.orders.models import local_fields_for, SYNC_HOLDS
+from src.seller_console.orders.models import SHIPPED_STATUSES, local_fields_for, pending_sync, SYNC_HOLDS
 
 logger = logging.getLogger(__name__)
 
@@ -38,22 +38,32 @@ def upsert_rows(rows: list) -> int:
     n = 0
     with pg.tx() as cur:
         for r in rows or []:
-            vals = [str(r.get(c, "") if r.get(c) is not None else "") for c in _INSERT_COLS]
-            local = local_fields_for(r.get("marketplace"))
-            set_clause = ", ".join(
-                f"{c}=COALESCE(NULLIF(orders.{c}, ''), EXCLUDED.{c})" if c in local
-                else f"{c}=EXCLUDED.{c}"
-                for c in _COLS if c not in ("order_id", "marketplace"))
-            cur.execute(
-                f"""INSERT INTO orders ({', '.join(_INSERT_COLS)})
-                    VALUES ({', '.join(['%s'] * len(_INSERT_COLS))})
-                    ON CONFLICT (order_id, marketplace) WHERE deleted_at IS NULL
-                    DO UPDATE SET {set_clause}
-                    WHERE (orders.status <> ALL(%s) OR orders.status = %s)
-                      AND COALESCE(orders.user_id, '') = COALESCE(EXCLUDED.user_id, '')""",
-                vals + [list(SYNC_HOLDS), r.get("_release_hold")])
-            n += cur.rowcount
+            n += upsert_order(cur, r)
     return n
+
+
+def upsert_order(cur, r: dict) -> int:
+    vals = [str(r.get(c, "") if r.get(c) is not None else "") for c in _INSERT_COLS]
+    local = local_fields_for(r.get("marketplace"), r)
+    set_clause = ", ".join(
+        f"{c}=COALESCE(NULLIF(orders.{c}, ''), EXCLUDED.{c})" if c in local
+        else f"{c}=EXCLUDED.{c}"
+        for c in _COLS if c not in ("order_id", "marketplace"))
+    # 조회 시점이 아닌 충돌 행을 잠근 시점의 발송 상태로 판정한다.
+    guard = ""
+    args = vals + [list(SYNC_HOLDS), r.get("_release_hold")]
+    if pending_sync(r):
+        guard = " AND COALESCE(orders.status, '') <> ALL(%s) AND COALESCE(orders.tracking_no, '') = ''"
+        args.append(list(SHIPPED_STATUSES))
+    cur.execute(
+        f"""INSERT INTO orders ({', '.join(_INSERT_COLS)})
+            VALUES ({', '.join(['%s'] * len(_INSERT_COLS))})
+            ON CONFLICT (order_id, marketplace) WHERE deleted_at IS NULL
+            DO UPDATE SET {set_clause}
+            WHERE (orders.status <> ALL(%s) OR orders.status = %s)
+              AND COALESCE(orders.user_id, '') = COALESCE(EXCLUDED.user_id, ''){guard}""",
+        args)
+    return cur.rowcount
 
 
 def sync_rows(marketplace, order_ids, account) -> list:

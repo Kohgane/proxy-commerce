@@ -23,9 +23,21 @@ LOCAL_ORDER_FIELDS = frozenset({
 })
 
 
-def local_fields_for(market):
+TRACKING_MARKETS = ("coupang", "smartstore")
+SHIPPED_STATUSES = ("shipped", "delivered")
+
+
+def pending_sync(row):
+    """발송 전 조회한 주문이 송장 등록 뒤 늦게 도착할 수 있다."""
+    return row.get("marketplace") in TRACKING_MARKETS and row.get("status") in ("new", "paid", "preparing")
+
+
+def local_fields_for(market, incoming=None):
     # 자체몰 주문 조회는 송장 필드를 내려주지 않는다.
     if market in ("shopify", "woocommerce"):
+        return LOCAL_ORDER_FIELDS | {"tracking_no", "courier", "shipped_at"}
+    # 송장 없는 배송 상태도 온다. 실제 정정 번호가 들어오면 마켓 값을 반영한다.
+    if market in TRACKING_MARKETS and incoming and not str(incoming.get("tracking_no") or "").strip():
         return LOCAL_ORDER_FIELDS | {"tracking_no", "courier", "shipped_at"}
     return LOCAL_ORDER_FIELDS
 
