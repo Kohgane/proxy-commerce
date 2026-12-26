@@ -302,14 +302,17 @@ def test_owner_store_table_names_real_routes_with_reasons(app, V):
         assert ep in endpoints, f"표에 없는 라우트 이름: {ep}"
         assert isinstance(reason, str) and len(reason.strip()) >= 8
     assert not set(V.CONSOLE_OWNER_STORE_ENDPOINTS) & (set(V.CONSOLE_PUBLIC_ENDPOINTS) | set(V.CONSOLE_SELF_AUTH_ENDPOINTS))
-    for ep in ("sourcing_registry_recollect", "sourcing_my_sources_diagnose", "pricing_fx_impact",
-               "pricing_history", "pricing_competitors", "pricing_competitors_create",
-               "pricing_competitors_monitor_now", "pricing_history_rollback", "collect_save",
-               "discovery", "discovery_run", "discovery_approve", "discovery_reject", "discovery_keywords",
-               "discovery_keywords_add", "discovery_keywords_remove", "sourcing_watches", "sourcing_watches_add",
-               "sourcing_watches_delete", "sourcing_watches_run", "sourcing_candidates", "sourcing_candidate_publish",
-               "marketing_campaigns", "marketing_campaigns_approve", "ai_budget"):
+    for ep in ("sourcing_registry_recollect", "sourcing_my_sources_diagnose", "pricing_history",
+               "pricing_history_rollback", "sourcing_watches", "sourcing_watches_add",
+               "sourcing_watches_delete", "sourcing_watches_run", "sourcing_candidates",
+               "sourcing_candidate_approve", "sourcing_candidate_reject",
+               "sourcing_candidates_bulk_approve", "sourcing_candidate_publish",
+               "ai_budget", "collect_save"):
         assert "seller_console." + ep in V.CONSOLE_OWNER_STORE_ENDPOINTS
+    for ep in ("pricing_rules", "pricing_fx_impact", "pricing_fx_impact_reprice", "pricing_competitors",
+               "pricing_competitors_create", "discovery", "discovery_run", "discovery_keywords",
+               "marketing_campaigns", "marketing_campaigns_approve"):
+        assert "seller_console." + ep not in V.CONSOLE_OWNER_STORE_ENDPOINTS
 
 
 def test_fresh_seller_never_reaches_an_owner_store_view(app, auth_on, monkeypatch):
@@ -332,10 +335,11 @@ def test_fresh_seller_never_reaches_an_owner_store_view(app, auth_on, monkeypatc
 def test_fresh_seller_page_request_gets_the_existing_forbidden_page(app, auth_on):
     c = app.test_client()
     _as(c, _STRANGER, "fresh@seller.invalid")
-    r = c.get("/seller/pricing/fx-impact", headers={"Accept": "text/html"})
+    r = c.get("/seller/pricing/history", headers={"Accept": "text/html"})
     assert r.status_code == 403 and 'data-role="forbidden"' in r.get_data(as_text=True)
-    r = c.get("/seller/pricing/rules", headers={"Accept": "text/html"})
-    assert r.status_code == 200
+    for path in ("/seller/pricing/rules", "/seller/pricing/competitors", "/seller/pricing/fx-impact",
+                 "/seller/discovery", "/seller/marketing/campaigns"):
+        assert c.get(path, headers={"Accept": "text/html"}).status_code == 200, path
     r = c.get("/seller/sourcing/my-sources?format=json")                  # 소싱처는 셀러 자기 목록이 있다(아직 비어 있다)
     assert r.status_code == 200 and r.get_json() == {"ok": True, "sources": []}
 
@@ -476,7 +480,7 @@ def test_account_delete_request_carries_the_login_email(app, auth_on, monkeypatc
 
 #: 오너 한 벌짜리 시트(셀러 칸 없음) — 공유 사용자가 아닌 셀러의 요청이 이 이름을 열면 안 된다.
 _OWNER_ONLY_SHEETS = {"discovery_keywords", "discovery_candidates", "my_sources", "pricing_rules", "price_history",
-                      "competitor_prices", "competitor_targets", "sourcing_watches", "ai_spend"}
+                      "competitor_prices", "competitor_targets", "sourcing_watches", "ai_spend", "fx_history"}
 _SENTINEL = "OWNERROWZQ"
 
 
@@ -580,13 +584,27 @@ _DISCOVERY_CALLS = [
 ]
 
 
-def test_fresh_seller_cannot_read_or_write_the_owner_discovery_sheets(app, auth_on, owner_sheets):
-    """P0(2026-12-24 검수) — 발굴 키워드 · 후보 시트는 셀러 칸이 없는 오너 한 벌인데 새 셀러가 읽고 · 더하고 · 지웠다."""
+def test_fresh_seller_cannot_read_or_write_the_owner_discovery_sheets(app, auth_on, owner_sheets, monkeypatch):
+    """발굴 키워드 · 후보 시트는 셀러 칸이 없는 오너 한 벌 — 새 셀러는 자기 `own_discovery`만 쓰고 오너 시트는 열지 않는다."""
+    monkeypatch.setenv("ADAPTER_DRY_RUN", "0")
+    from src.db import image_translate_queue_pg as st
+    mem = {}
+    monkeypatch.setattr(st, "state_get", lambda k: mem.get(k))
+    monkeypatch.setattr(st, "state_update", lambda k, fn: (mem.__setitem__(k, fn(mem.get(k) or {})), mem[k])[1])
     c = app.test_client()
     _as(c, _STRANGER, "fresh@seller.invalid")
+    expected = {
+        ("GET", "/seller/discovery"): 200,
+        ("GET", "/seller/discovery/keywords"): 200,
+        ("POST", "/seller/discovery/keywords/add"): 200,
+        ("POST", "/seller/discovery/keywords/remove"): 409,
+        ("POST", "/seller/discovery/approve"): 409,
+        ("POST", "/seller/discovery/reject"): 409,
+        ("POST", "/seller/discovery/run"): 502,
+    }
     for method, path, body in _DISCOVERY_CALLS:
         r = c.open(path, method=method, **({} if body is None else {"json": body}))
-        assert r.status_code == 403, (method, path, r.status_code)
+        assert r.status_code == expected[(method, path)], (method, path, r.status_code)
         assert _SENTINEL not in r.get_data(as_text=True)
     assert owner_sheets == []                                             # 시트를 열지도 않았다
 
@@ -630,8 +648,15 @@ def test_no_console_request_of_a_fresh_seller_opens_an_owner_only_sheet(app, aut
 
 # ── 7. 닫힌 사람에게 죽은 버튼을 보이지 않는다 ──────────────────────────────────
 
-_STORE_MENU = ("/seller/pricing/competitors", "/seller/pricing/fx-impact", "/seller/discovery",
-               "/seller/marketing/campaigns")
+_STORE_MENU = ()
+_OWN_SELLER_MENU = (
+    "/seller/sourcing#registryDomainInput",
+    "/seller/pricing/rules",
+    "/seller/pricing/competitors",
+    "/seller/pricing/fx-impact",
+    "/seller/discovery",
+    "/seller/marketing/campaigns",
+)
 
 
 def _paid(monkeypatch):
@@ -643,22 +668,20 @@ def _paid(monkeypatch):
 
 
 def test_menu_does_not_offer_owner_store_screens_to_a_paying_seller(app, auth_on, monkeypatch):
-    """P1 — 유료 셀러의 메뉴에 가격 규칙 · 경쟁 가격 · 환율 영향이 보였는데 누르면 전부 403이었다."""
+    """유료 셀러에게는 셀러별 저장소로 분리된 메뉴 6개가 모두 보이고 200으로 열린다."""
     _paid(monkeypatch)
     c = app.test_client()
     _as(c, "u_paid_seller_1224", "paid@seller.invalid")
     html = c.get("/seller/dashboard").get_data(as_text=True)
     assert 'href="/seller/settlement"' in html                           # 고급 메뉴는 열려 있다(유료)
-    assert 'href="/seller/sourcing#registryDomainInput"' in html          # 소싱처 등록은 셀러 자기 목록으로 열린다
-    assert 'href="/seller/pricing/rules"' in html                         # 가격 규칙은 셀러 자기 저장소로 열린다
-    for href in _STORE_MENU:
-        assert f'href="{href}"' not in html, href
+    for href in _OWN_SELLER_MENU:
+        assert f'href="{href}"' in html, href
         if "#" not in href:
-            assert c.get(href, headers={"Accept": "text/html"}).status_code == 403, href
+            assert c.get(href, headers={"Accept": "text/html"}).status_code == 200, href
 
     _as(c, _owner_uid(), "", "admin")
     html = c.get("/seller/dashboard").get_data(as_text=True)
-    for href in _STORE_MENU:
+    for href in _OWN_SELLER_MENU:
         assert f'href="{href}"' in html, href
 
 
@@ -672,9 +695,8 @@ def test_every_menu_entry_of_an_owner_store_screen_is_marked(app, V):
             endpoint = adapter.match(path, method="GET")[0]
             if endpoint in V.CONSOLE_OWNER_STORE_ENDPOINTS:
                 assert item.get("store") or item.get("owner") or item.get("admin"), item["href"]
-    hidden = {i["href"] for g in nav.tree("/seller/dashboard", store_ok=False, owner_ok=True, is_admin=True, shared=True) for i in g["items"]}
-    assert not hidden & set(_STORE_MENU)
-    assert set(_STORE_MENU) <= {i["href"] for g in nav.tree("/seller/dashboard", owner_ok=True, is_admin=True, shared=True) for i in g["items"]}
+    seller_hrefs = {i["href"] for g in nav.tree("/seller/dashboard", owner_ok=False, is_admin=False, shared=False, advanced=True) for i in g["items"]}
+    assert set(_OWN_SELLER_MENU) <= seller_hrefs
 
 
 def test_collect_and_sourcing_screens_do_not_offer_owner_store_controls_to_a_fresh_seller(app, auth_on, monkeypatch):
@@ -746,7 +768,7 @@ def test_social_login_with_an_address_the_provider_marks_unverified_gets_nothing
     sess = _sess(c)
     assert sess["user_role"] == "seller" and sess.get("user_email", "") == ""
     assert not _admin(sess) and _shared(sess["user_id"]) == ""
-    assert c.get("/seller/pricing/fx-impact", headers={"Accept": "text/html"}).status_code == 403
+    assert c.get("/seller/pricing/history", headers={"Accept": "text/html"}).status_code == 403
 
     # 프로바이더가 확인했다고 한(또는 표시가 없는) 주소는 예전 그대로
     for flag in (True, None):

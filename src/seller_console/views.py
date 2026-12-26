@@ -404,30 +404,13 @@ bp.before_request(console_login_gate)
 #:   셀러별 저장소가 생기기 전까지 다른 셀러에게는 닫는다(화면 = 「이 화면은 열 수 없어요」 403, fetch·쓰기 = 403 JSON).
 #:   신원 없는 요청(인증 꺼진 개발·서버 자신)은 예전 그대로 지나간다 — `_owner_pool_denied()`와 같은 판정.
 _OWNER_STORE_MY_SOURCES = "소싱처 등록소 — 시트 `my_sources` 한 벌(셀러 칸 없음)"
-_OWNER_STORE_PRICING = "가격 변동 이력·환율 영향 — 시트 가격 이력 한 벌, 오너 카탈로그를 계산한다"
-_OWNER_STORE_COMPETITOR = "경쟁 가격 — 시트 `competitor_prices` 한 벌(셀러 칸 없음)"
-_OWNER_STORE_DISCOVERY = "소싱처 발굴 — 시트 `discovery_keywords`·`discovery_candidates` 한 벌(셀러 칸 없음)"
+_OWNER_STORE_PRICING = "가격 변동 이력 — 시트 가격 이력 한 벌"
 _OWNER_STORE_WATCH = "관심 상품·수집 대기 — 시트 `sourcing_watches` 한 벌과 서버 한 벌짜리 후보 줄(셀러 칸 없음)"
-_OWNER_STORE_CAMPAIGN = "할인가 미리보기 — 오너 재고 시트(SKU·상품명·판매가·마진)를 계산한다"
 CONSOLE_OWNER_STORE_ENDPOINTS = {
     "seller_console.sourcing_registry_recollect": _OWNER_STORE_MY_SOURCES,
     "seller_console.sourcing_my_sources_diagnose": _OWNER_STORE_MY_SOURCES,
-    "seller_console.pricing_fx_impact": _OWNER_STORE_PRICING,
-    "seller_console.pricing_fx_impact_reprice": _OWNER_STORE_PRICING,
     "seller_console.pricing_history": _OWNER_STORE_PRICING,
     "seller_console.pricing_history_rollback": _OWNER_STORE_PRICING,
-    "seller_console.pricing_competitors": _OWNER_STORE_COMPETITOR,
-    "seller_console.pricing_competitors_create": _OWNER_STORE_COMPETITOR,
-    "seller_console.pricing_competitors_edit": _OWNER_STORE_COMPETITOR,
-    "seller_console.pricing_competitors_delete": _OWNER_STORE_COMPETITOR,
-    "seller_console.pricing_competitors_monitor_now": _OWNER_STORE_COMPETITOR,
-    "seller_console.discovery": _OWNER_STORE_DISCOVERY,
-    "seller_console.discovery_run": _OWNER_STORE_DISCOVERY,
-    "seller_console.discovery_approve": _OWNER_STORE_DISCOVERY,
-    "seller_console.discovery_reject": _OWNER_STORE_DISCOVERY,
-    "seller_console.discovery_keywords": _OWNER_STORE_DISCOVERY,
-    "seller_console.discovery_keywords_add": _OWNER_STORE_DISCOVERY,
-    "seller_console.discovery_keywords_remove": _OWNER_STORE_DISCOVERY,
     "seller_console.sourcing_watches": _OWNER_STORE_WATCH,
     "seller_console.sourcing_watches_add": _OWNER_STORE_WATCH,
     "seller_console.sourcing_watches_delete": _OWNER_STORE_WATCH,
@@ -437,8 +420,6 @@ CONSOLE_OWNER_STORE_ENDPOINTS = {
     "seller_console.sourcing_candidate_reject": _OWNER_STORE_WATCH,
     "seller_console.sourcing_candidates_bulk_approve": _OWNER_STORE_WATCH,
     "seller_console.sourcing_candidate_publish": _OWNER_STORE_WATCH,
-    "seller_console.marketing_campaigns": _OWNER_STORE_CAMPAIGN,
-    "seller_console.marketing_campaigns_approve": _OWNER_STORE_CAMPAIGN,
     "seller_console.ai_budget": "서버 한 벌짜리 AI 지출 장부(시트 `ai_spend`) — 오너의 지출이다",
     "seller_console.collect_save": "수집 결과를 오너 카탈로그 시트에 적는다(셀러 칸 없음) — 셀러의 저장은 수집 이력(`/collect/preview` save)이 한다",
 }
@@ -475,8 +456,8 @@ def _owner_store_rows(read):
     return [] if _owner_store_denied() else read()
 
 
-def _own_sources_owner() -> str:
-    """「내 소싱처」를 셀러 자기 목록(`own_sources`)으로 다룰 사람의 번호. 공유 사용자·인증 OFF면 빈 값(= 오너 등록소)."""
+def _own_store_owner() -> str:
+    """셀러 자기 저장소를 다룰 사람의 번호. 공유 사용자·인증 OFF면 빈 값(= 오너 시트)."""
     if not _owner_store_denied():
         return ""
     if _no_seller_identity():
@@ -484,13 +465,8 @@ def _own_sources_owner() -> str:
     return _seller_id()
 
 
-def _own_pricing_rules_owner() -> str:
-    """「가격 규칙」을 셀러 자기 저장소(`own_pricing_rules`)로 다룰 사람의 번호. 공유 사용자·인증 OFF면 빈 값(= 오너 시트)."""
-    if not _owner_store_denied():
-        return ""
-    if _no_seller_identity():
-        abort(403)
-    return _seller_id()
+_own_sources_owner = _own_store_owner
+_own_pricing_rules_owner = _own_store_owner
 
 
 def _my_source_rows(read_owner):
@@ -1048,6 +1024,15 @@ def _build_sourcing_recommendations(
 
 def _register_discovery_candidate_from_collection(url: str, keyword_hint: str = "") -> None:
     try:
+        from flask import has_request_context
+        if has_request_context() and _owner_store_denied():
+            if _no_seller_identity():
+                return
+            from . import own_discovery
+            own_discovery.OwnDiscoveryScout(_seller_id()).add_candidate(
+                url, source_keyword=keyword_hint, source="manual_collect",
+            )
+            return
         from src.discovery.scout import register_collected_domain_candidate
         register_collected_domain_candidate(
             url,
@@ -13638,6 +13623,15 @@ def extension_download():
 # Phase 135: Discovery 봇
 # ---------------------------------------------------------------------------
 
+def _get_discovery_scout():
+    owner = _own_store_owner()
+    if owner:
+        from . import own_discovery
+        return own_discovery.OwnDiscoveryScout(owner)
+    from src.discovery.scout import DiscoveryScout
+    return DiscoveryScout()
+
+
 @bp.get("/discovery")
 def discovery():
     """소싱처 발굴 후보 목록 (Phase 135)."""
@@ -13650,8 +13644,7 @@ def discovery():
     counts = {"pending": 0, "approved": 0, "rejected": 0}
     ready, failed, rows = False, False, []
     try:
-        from src.discovery.scout import DiscoveryScout
-        scout = DiscoveryScout()
+        scout = _get_discovery_scout()
         rows = scout.get_candidates(status=None)
         ready, failed = bool(scout.storage_ready), bool(scout.load_failed)
     except Exception as exc:
@@ -13675,17 +13668,21 @@ def discovery_run():
     """「지금 찾아보기」 — 로그인한 콘솔에서만(예전엔 아무나 부를 수 있는 /cron/discovery 를 화면이 직접 불렀다)."""
     if not _check_auth():
         return jsonify({"ok": False, "error": "로그인이 필요해요."}), 401
+    own_owner = _own_store_owner()
     try:
-        from src.discovery.scout import DiscoveryScout
-        scout = DiscoveryScout()
+        scout = _get_discovery_scout()
         if not scout.storage_ready:
             return jsonify({"ok": False, "error": "찾은 곳을 저장할 시트가 연결되지 않았어요. 연결한 뒤 다시 눌러 주세요."}), 409
         found = scout.run_once()
         if getattr(scout, "search_failed", False):
             return jsonify({"ok": False, "error": "검색 사이트가 응답하지 않아 찾지 못했어요. 잠시 뒤 다시 눌러 주세요."}), 502
+        if not found and getattr(scout, "limit_reached", False):
+            return jsonify({"ok": False, "error": "후보 목록이 가득 차 새로 저장하지 못했어요. 확인할 곳을 승인하거나 거부해 정리한 뒤 다시 눌러 주세요."}), 409
         return jsonify({"ok": True, "discovered": len(found)})
     except Exception as exc:
         logger.warning("소싱처 발굴 실행 실패: %s", exc)
+        if own_owner:
+            return jsonify({"ok": False, "error": "발굴 목록 저장소에 연결하지 못했어요. 잠시 뒤 다시 시도해 주세요."}), 503
         return jsonify({"ok": False, "error": "찾는 중 오류가 났어요. 잠시 뒤 다시 눌러 주세요."}), 500
 
 
@@ -13703,12 +13700,16 @@ def discovery_approve():
     if not domain:
         return jsonify({"ok": False, "error": "어느 소싱처인지 알 수 없어요."}), 400
 
+    own_owner = _own_store_owner()
     try:
-        from src.discovery.scout import DiscoveryScout
-        ok = DiscoveryScout().approve(domain)
+        ok = _get_discovery_scout().approve(domain)
         return jsonify({"ok": True}) if ok else (jsonify({"ok": False, "error": "승인을 저장하지 못했어요. 새로고침한 뒤 다시 눌러 주세요."}), 409)
+    except ValueError as exc:
+        return jsonify({"ok": False, "error": str(exc)}), 400
     except Exception as exc:
         logger.warning("Discovery 승인 실패: %s", exc)
+        if own_owner:
+            return jsonify({"ok": False, "error": "발굴 목록 저장소에 연결하지 못했어요. 잠시 뒤 다시 시도해 주세요."}), 503
         return jsonify({"ok": False, "error": "승인 중 오류가 발생했습니다."}), 500
 
 
@@ -13726,12 +13727,16 @@ def discovery_reject():
     if not domain:
         return jsonify({"ok": False, "error": "어느 소싱처인지 알 수 없어요."}), 400
 
+    own_owner = _own_store_owner()
     try:
-        from src.discovery.scout import DiscoveryScout
-        ok = DiscoveryScout().reject(domain)
+        ok = _get_discovery_scout().reject(domain)
         return jsonify({"ok": True}) if ok else (jsonify({"ok": False, "error": "거부를 저장하지 못했어요. 새로고침한 뒤 다시 눌러 주세요."}), 409)
+    except ValueError as exc:
+        return jsonify({"ok": False, "error": str(exc)}), 400
     except Exception as exc:
         logger.warning("Discovery 거부 실패: %s", exc)
+        if own_owner:
+            return jsonify({"ok": False, "error": "발굴 목록 저장소에 연결하지 못했어요. 잠시 뒤 다시 시도해 주세요."}), 503
         return jsonify({"ok": False, "error": "거부 중 오류가 발생했습니다."}), 500
 
 
@@ -13741,19 +13746,25 @@ def discovery_keywords():
     if not _check_auth():
         return redirect(url_for("seller_console.index"))
 
+    own_owner = _own_store_owner()
+    load_failed = False
     try:
-        from src.discovery.scout import DiscoveryScout
-        from src.discovery.scout import _get_keywords_from_sheets
-        own = _get_keywords_from_sheets()
-        keywords = own or DiscoveryScout().get_keywords()
+        scout = _get_discovery_scout()
+        if own_owner:
+            own = scout.own_keywords()
+        else:
+            from src.discovery.scout import _get_keywords_from_sheets
+            own = _get_keywords_from_sheets()
+        keywords = own or scout.get_keywords()
     except Exception as exc:
         logger.warning("키워드 목록 조회 실패: %s", exc)
-        keywords, own = [], []
+        keywords, own, load_failed = [], [], bool(own_owner)
 
     return render_template(
         "discovery_keywords.html",
         page="discovery",
-        keywords=keywords, is_default=not own,
+        keywords=keywords, is_default=(not own and not load_failed),
+        load_failed=load_failed,
     )
 
 
@@ -13771,12 +13782,17 @@ def discovery_keywords_add():
     if not keyword:
         return jsonify({"ok": False, "error": "키워드를 적어 주세요."}), 400
 
+    own_owner = _own_store_owner()
+    from . import own_discovery
     try:
-        from src.discovery.scout import DiscoveryScout
-        ok = DiscoveryScout().add_keyword(keyword)
+        ok = _get_discovery_scout().add_keyword(keyword)
         return jsonify({"ok": True}) if ok else (jsonify({"ok": False, "error": "키워드를 저장하지 못했어요. 저장할 시트 연결을 확인해 주세요."}), 409)
+    except (own_discovery.LimitReached, ValueError) as exc:
+        return jsonify({"ok": False, "error": str(exc)}), 400
     except Exception as exc:
         logger.warning("키워드 추가 실패: %s", exc)
+        if own_owner:
+            return jsonify({"ok": False, "error": "발굴 목록 저장소에 연결하지 못했어요. 잠시 뒤 다시 시도해 주세요."}), 503
         return jsonify({"ok": False, "error": "키워드 추가 중 오류가 발생했습니다."}), 500
 
 
@@ -13794,12 +13810,16 @@ def discovery_keywords_remove():
     if not keyword:
         return jsonify({"ok": False, "error": "어느 키워드인지 알 수 없어요."}), 400
 
+    own_owner = _own_store_owner()
     try:
-        from src.discovery.scout import DiscoveryScout
-        ok = DiscoveryScout().remove_keyword(keyword)
+        ok = _get_discovery_scout().remove_keyword(keyword)
         return jsonify({"ok": True}) if ok else (jsonify({"ok": False, "error": "키워드를 지우지 못했어요. 기본 키워드는 지울 수 없어요."}), 409)
+    except ValueError as exc:
+        return jsonify({"ok": False, "error": str(exc)}), 400
     except Exception as exc:
         logger.warning("키워드 삭제 실패: %s", exc)
+        if own_owner:
+            return jsonify({"ok": False, "error": "발굴 목록 저장소에 연결하지 못했어요. 잠시 뒤 다시 시도해 주세요."}), 503
         return jsonify({"ok": False, "error": "키워드 삭제 중 오류가 발생했습니다."}), 500
 
 
@@ -15112,6 +15132,10 @@ def _get_pricing_rule_store():
 
 
 def _get_competitor_monitor():
+    owner = _own_store_owner()
+    if owner:
+        from . import own_competitors
+        return own_competitors.OwnCompetitorMonitor(owner)
     try:
         from src.pricing.competitor_monitor import CompetitorMonitor
         return CompetitorMonitor()
@@ -15137,12 +15161,15 @@ def pricing_rules():
 
     store = _get_pricing_rule_store()
     rules = []
+    broken_rules = []
     load_error = ""
     if store:
         try:
             rules = [r.to_dict() for r in store.list_all()]
+            broken_rules = [dict(b) for b in store.broken()] if hasattr(store, "broken") else []
         except Exception as exc:
             logger.warning("룰 목록 로드 실패: %s", exc)
+            broken_rules = []
             load_error = "가격 규칙을 불러오지 못했어요. 잠시 뒤 새로고침해 주세요."
     else:
         load_error = "가격 규칙 저장소를 준비하지 못했어요."
@@ -15153,6 +15180,7 @@ def pricing_rules():
         "pricing_rules.html",
         page="pricing_rules",
         rules=rules,
+        broken_rules=broken_rules,
         load_error=load_error,
         dry_run_active=dry_run_active,
     )
@@ -15309,11 +15337,12 @@ def pricing_simulate():
     try:
         from src.pricing.engine import PricingEngine, preview_result
         if own_owner:
-            from . import own_pricing_rules as _opr
+            from . import own_competitors, own_pricing_rules as _opr
             engine = PricingEngine(
                 store=_opr.OwnPricingRuleStore(own_owner),
                 rows=lambda: _opr.catalog_rows_for_seller(_seller_identities()),
-                allow_competitors=False,
+                allow_competitors=True,
+                competitor_monitor=own_competitors.OwnCompetitorMonitor(own_owner),
                 allow_owner_sheets=False,
             )
         else:
@@ -15341,6 +15370,7 @@ def pricing_competitors():
     monitor = _get_competitor_monitor()
     targets = []
     trend_map: Dict[str, list] = {}
+    load_error = ""
     if monitor:
         try:
             targets = [t.to_dict() for t in monitor.list_targets()]
@@ -15348,34 +15378,76 @@ def pricing_competitors():
                 trend_map[t["competitor_id"]] = monitor.get_price_trend(t["competitor_id"], points=20)
         except Exception as exc:
             logger.warning("경쟁사 목록 로드 실패: %s", exc)
+            load_error = "경쟁사 목록을 불러오지 못했어요. 잠시 뒤 새로고침해 주세요."
+    else:
+        load_error = "경쟁사 모니터를 준비하지 못했어요."
+
+    seller_skus: list[dict] = []
+    if _own_store_owner() and not load_error:
+        try:
+            from . import own_pricing_rules as _opr
+            seen_sku: set[str] = set()
+            for r in _opr.catalog_rows_for_seller(_seller_identities()):
+                sku = str(r.get("sku") or "").strip()
+                if sku and sku not in seen_sku:
+                    seen_sku.add(sku)
+                    seller_skus.append({"sku": sku, "title": str(r.get("title") or sku)})
+        except Exception:
+            seller_skus = []
 
     return render_template(
         "pricing_competitors.html",
         page="pricing_competitors",
         targets=targets,
         trend_map=trend_map,
+        load_error=load_error,
+        seller_skus=seller_skus,
     )
 
 
 @bp.post("/pricing/competitors")
 def pricing_competitors_create():
+    if not _check_auth():
+        return jsonify({"ok": False, "error": "로그인이 필요합니다."}), 401
+    own_owner = _own_store_owner()
     payload = request.get_json(force=True, silent=True) or {}
     monitor = _get_competitor_monitor()
     if monitor is None:
         return jsonify({"ok": False, "error": "경쟁사 모니터 모듈 준비 중입니다."}), 503
     if not payload.get("url"):
         return jsonify({"ok": False, "error": "URL이 필요합니다."}), 400
-    target = monitor.create_target(payload)
-    return jsonify({"ok": True, "target": target.to_dict()}), 201
+    from . import own_competitors
+    try:
+        target = monitor.create_target(payload)
+        return jsonify({"ok": True, "target": target.to_dict()}), 201
+    except (own_competitors.LimitReached, ValueError) as exc:
+        return jsonify({"ok": False, "error": str(exc)}), 400
+    except Exception as exc:
+        logger.warning("경쟁사 추가 실패: %s", exc)
+        if own_owner:
+            return jsonify({"ok": False, "error": "경쟁 가격 저장소에 연결하지 못했어요. 잠시 뒤 다시 시도해 주세요."}), 503
+        return jsonify({"ok": False, "error": "경쟁사 추가 중 오류가 발생했습니다."}), 500
 
 
 @bp.post("/pricing/competitors/<competitor_id>/edit")
 def pricing_competitors_edit(competitor_id: str):
+    if not _check_auth():
+        return jsonify({"ok": False, "error": "로그인이 필요합니다."}), 401
+    own_owner = _own_store_owner()
     payload = request.get_json(force=True, silent=True) or {}
     monitor = _get_competitor_monitor()
     if monitor is None:
         return jsonify({"ok": False, "error": "경쟁사 모니터 모듈 준비 중입니다."}), 503
-    target = monitor.update_target(competitor_id, payload)
+    from . import own_competitors
+    try:
+        target = monitor.update_target(competitor_id, payload)
+    except (own_competitors.LimitReached, ValueError) as exc:
+        return jsonify({"ok": False, "error": str(exc)}), 400
+    except Exception as exc:
+        logger.warning("경쟁사 수정 실패: %s", exc)
+        if own_owner:
+            return jsonify({"ok": False, "error": "경쟁 가격 저장소에 연결하지 못했어요. 잠시 뒤 다시 시도해 주세요."}), 503
+        return jsonify({"ok": False, "error": "경쟁사 수정 중 오류가 발생했습니다."}), 500
     if not target:
         return jsonify({"ok": False, "error": "대상을 찾을 수 없습니다."}), 404
     return jsonify({"ok": True, "target": target.to_dict()})
@@ -15383,10 +15455,19 @@ def pricing_competitors_edit(competitor_id: str):
 
 @bp.post("/pricing/competitors/<competitor_id>/delete")
 def pricing_competitors_delete(competitor_id: str):
+    if not _check_auth():
+        return jsonify({"ok": False, "error": "로그인이 필요합니다."}), 401
+    own_owner = _own_store_owner()
     monitor = _get_competitor_monitor()
     if monitor is None:
         return jsonify({"ok": False, "error": "경쟁사 모니터 모듈 준비 중입니다."}), 503
-    ok = monitor.delete_target(competitor_id)
+    try:
+        ok = monitor.delete_target(competitor_id)
+    except Exception as exc:
+        logger.warning("경쟁사 삭제 실패: %s", exc)
+        if own_owner:
+            return jsonify({"ok": False, "error": "경쟁 가격 저장소에 연결하지 못했어요. 잠시 뒤 다시 시도해 주세요."}), 503
+        return jsonify({"ok": False, "error": "경쟁사 삭제 중 오류가 발생했습니다."}), 500
     if not ok:
         return jsonify({"ok": False, "error": "대상을 찾을 수 없습니다."}), 404
     return jsonify({"ok": True})
@@ -15394,13 +15475,22 @@ def pricing_competitors_delete(competitor_id: str):
 
 @bp.post("/pricing/competitors/monitor-now")
 def pricing_competitors_monitor_now():
+    if not _check_auth():
+        return jsonify({"ok": False, "error": "로그인이 필요합니다."}), 401
+    own_owner = _own_store_owner()
     monitor = _get_competitor_monitor()
     if monitor is None:
         return jsonify({"ok": False, "error": "경쟁사 모니터 모듈 준비 중입니다."}), 503
     payload = request.get_json(force=True, silent=True) or {}
     competitor_id = payload.get("competitor_id")
-    result = monitor.monitor_now(competitor_id=competitor_id)
-    return jsonify({"ok": True, "result": result})
+    try:
+        result = monitor.monitor_now(competitor_id=competitor_id)
+        return jsonify({"ok": True, "result": result})
+    except Exception as exc:
+        logger.warning("경쟁사 모니터링 실패: %s", exc)
+        if own_owner:
+            return jsonify({"ok": False, "error": "경쟁 가격 저장소에 연결하지 못했어요. 잠시 뒤 다시 시도해 주세요."}), 503
+        return jsonify({"ok": False, "error": "모니터링 중 오류가 발생했습니다."}), 500
 
 
 @bp.get("/pricing/fx-impact")
@@ -15409,18 +15499,31 @@ def pricing_fx_impact():
     if not _check_auth():
         return redirect(url_for("seller_console.index"))
 
-    analyzer = _get_fx_impact_analyzer()
+    own_owner = _own_store_owner()
     data = {"alerts": [], "impacted": [], "threshold_pct": 0}
-    if analyzer:
+    load_error = ""
+    if own_owner:
         try:
-            data = analyzer.detect_and_notify()
+            from . import own_fx_impact, own_pricing_rules as _opr
+            rows = _opr.catalog_rows_for_seller(_seller_identities())
+            data = own_fx_impact.analyze_for_rows(rows)
         except Exception as exc:
-            logger.warning("FX 영향 분석 실패: %s", exc)
+            logger.warning("셀러 FX 영향 분석 실패: %s", exc)
+            load_error = "환율 영향 정보를 불러오지 못했어요. 잠시 뒤 새로고침해 주세요."
+    else:
+        analyzer = _get_fx_impact_analyzer()
+        if analyzer:
+            try:
+                data = analyzer.detect_and_notify()
+            except Exception as exc:
+                logger.warning("FX 영향 분석 실패: %s", exc)
+                load_error = "환율 영향 정보를 불러오지 못했어요. 잠시 뒤 새로고침해 주세요."
 
     return render_template(
         "pricing_fx_impact.html",
         page="pricing_fx_impact",
         fx_data=data,
+        load_error=load_error,
     )
 
 
@@ -15430,6 +15533,26 @@ def pricing_fx_impact_reprice():
         return jsonify(ok=False, error="로그인이 필요해요."), 401
     if request.args.get("dry_run", "1") != "1":
         return jsonify(ok=False, error="환율 영향은 미리보기만 가능해요."), 409
+    own_owner = _own_store_owner()
+    if own_owner:
+        try:
+            from src.pricing.engine import PricingEngine, preview_result
+            from . import own_competitors, own_fx_impact, own_pricing_rules as _opr
+            rows = _opr.catalog_rows_for_seller(_seller_identities())
+            impacted = own_fx_impact.analyze_for_rows(rows)["impacted"]
+            sku_filter = {str(x.get("sku") or "") for x in impacted if x.get("sku")}
+            engine = PricingEngine(
+                store=_opr.OwnPricingRuleStore(own_owner),
+                rows=lambda: rows,
+                allow_competitors=True,
+                competitor_monitor=own_competitors.OwnCompetitorMonitor(own_owner),
+                allow_owner_sheets=False,
+            )
+            results = engine.evaluate(dry_run=True, product_filter=sku_filter)
+            return jsonify(**preview_result(results), impacted=impacted)
+        except Exception as exc:
+            logger.warning("셀러 FX 미리보기 오류: %s", exc)
+            return jsonify({"ok": False, "error": "환율 영향 저장소에 연결하지 못했어요. 잠시 뒤 다시 시도해 주세요."}), 503
     analyzer = _get_fx_impact_analyzer()
     if analyzer is None:
         return jsonify({"ok": False, "error": "FX 영향 분석 모듈 준비 중입니다."}), 503
@@ -15518,19 +15641,29 @@ def inventory_reorder_approve():
 @bp.get("/marketing/campaigns")
 def marketing_campaigns():
     """할인 캠페인 관리 페이지 (Phase 142)."""
-    if not session.get("user_id"):
+    if not _check_auth():
         return redirect(url_for("auth.login", next=request.url))
 
+    own_owner = _own_store_owner()
     try:
         from src.marketing.discount_campaign import DiscountCampaignEngine
-        engine = DiscountCampaignEngine()
+        if own_owner:
+            from . import own_pricing_rules as _opr
+            engine = DiscountCampaignEngine(rows=_opr.catalog_rows_for_seller(_seller_identities()))
+        else:
+            engine = DiscountCampaignEngine()
         recommendations = engine.get_recommendations()
         enabled = os.getenv("DISCOUNT_CAMPAIGN_ENABLED", "0") == "1"
         max_pct = int(os.getenv("DISCOUNT_CAMPAIGN_MAX_PCT", "20"))
         margin_floor = int(os.getenv("DISCOUNT_CAMPAIGN_MARGIN_FLOOR_PCT", "10"))
     except Exception as exc:
         logger.warning("discount_campaign 로드 실패: %s", exc)
-        return _render_seller_page("할인 캠페인", "추천을 불러오지 못했어요.", page="marketing_campaigns")
+        from markupsafe import Markup
+        return _render_seller_page(
+            "할인 캠페인",
+            Markup("<div class='pc-status pc-status-danger mb-3' role='alert' data-role='campaigns-load-error'>추천을 불러오지 못했어요. 잠시 뒤 새로고침해 주세요.</div>"),
+            page="marketing_campaigns",
+        )
 
     def _campaign_rows(items: list) -> str:
         from markupsafe import escape
@@ -15561,12 +15694,12 @@ def marketing_campaigns():
         f"  마진하한: {margin_floor}%"
         f"</div>"
         + (
-            "<div class='alert alert-warning'>할인 추천이 꺼져 있어요.</div>"
+            "<div class='pc-status pc-status-warning mb-3'>할인 추천이 꺼져 있어요.</div>"
             if not enabled else ""
         )
         + f"<h5 class='mt-3'>추천 캠페인 ({len(recommendations)}건)</h5>"
         + (
-            "<div class='alert alert-info'>추천할 수 있는 상품이 없어요. 재고와 도착원가, 마켓별 수수료를 확인해 주세요.</div>"
+            "<div class='pc-status pc-status-info'>추천할 수 있는 상품이 없어요. 재고와 도착원가, 마켓별 수수료를 확인해 주세요.</div>"
             if not recommendations else
             f"<div class='table-responsive'><table class='table table-hover table-sm'>"
             f"<thead><tr><th>SKU</th><th>상품명</th><th>마켓</th><th class='text-end'>기존 판매가</th><th>할인율</th><th class='text-end'>할인가</th><th>할인후마진</th><th>상태</th></tr></thead>"
@@ -15580,9 +15713,10 @@ def marketing_campaigns():
 @bp.post("/marketing/campaigns/approve")
 def marketing_campaigns_approve():
     """캠페인 승인 (Phase 142)."""
-    if not session.get("user_id"):
+    if not _check_auth():
         return jsonify({"ok": False, "error": "로그인 필요"}), 401
 
+    own_owner = _own_store_owner()
     data = request.json or {}
     sku = data.get("sku", "")
     market = data.get("market", "")
@@ -15591,11 +15725,17 @@ def marketing_campaigns_approve():
 
     try:
         from src.marketing.discount_campaign import DiscountCampaignEngine
-        engine = DiscountCampaignEngine()
+        if own_owner:
+            from . import own_pricing_rules as _opr
+            engine = DiscountCampaignEngine(rows=_opr.catalog_rows_for_seller(_seller_identities()))
+        else:
+            engine = DiscountCampaignEngine()
         result = engine.approve_campaign(sku, market)
         return jsonify(result)
     except Exception as exc:
         logger.warning("campaign_approve 오류: %s", exc)
+        if own_owner:
+            return jsonify({"ok": False, "error": "할인가 미리보기 저장소에 연결하지 못했어요. 잠시 뒤 다시 시도해 주세요."}), 503
         return jsonify({"ok": False, "error": "처리 중 오류가 발생했습니다"}), 500
 
 
@@ -15630,8 +15770,13 @@ def sourcing_hub():
 
     discovery_candidates: list[dict[str, Any]] = []
     try:
-        from src.discovery.scout import DiscoveryScout
-        discovery_candidates = _owner_store_rows(lambda: DiscoveryScout().get_candidates(status=None))   # 오너 저장소
+        if _owner_store_denied():
+            if not _no_seller_identity():
+                from . import own_discovery
+                discovery_candidates = own_discovery.OwnDiscoveryScout(_seller_id()).get_candidates(status=None)
+        else:
+            from src.discovery.scout import DiscoveryScout
+            discovery_candidates = _owner_store_rows(lambda: DiscoveryScout().get_candidates(status=None))   # 오너 저장소
     except Exception as exc:
         logger.debug("Discovery 후보 조회 스킵: %s", exc)
 
@@ -17467,8 +17612,7 @@ def seller_sourcing_collect():
         if domain.startswith("www."):
             domain = domain[4:]
         if domain:
-            from src.discovery.scout import DiscoveryScout
-            DiscoveryScout().add_candidate(domain, source_keyword="manual_collect")
+            _get_discovery_scout().add_candidate(domain, source_keyword="manual_collect")
     except Exception as exc:
         logger.debug("Discovery 후보 자동 등록 실패(무시): %s", exc)
 

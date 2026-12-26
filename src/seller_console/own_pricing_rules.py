@@ -32,15 +32,10 @@ def _key(owner: str) -> str:
 
 
 def check_own_rule(rule: PricingRule) -> str:
-    """셀러 자기 규칙 저장 전 검증 — 경쟁 가격 시트 의존 액션/조건은 막는다."""
+    """셀러 자기 규칙 저장 전 검증 — 미지원 환율 변동 조건만 막는다."""
     why = check_rule(rule)
     if why:
         return why
-    if rule.action_kind in UNSUPPORTED_ACTIONS or any(
-        isinstance(t, dict) and t.get("kind") in UNSUPPORTED_TRIGGERS
-        for t in (rule.triggers or ())
-    ):
-        return "경쟁 가격 연동은 아직 준비 중이에요. 다른 조건이나 계산 방식을 골라 주세요."
     if any(
         isinstance(t, dict) and t.get("kind") == "fx_change_pct"
         for t in (rule.triggers or ())
@@ -73,13 +68,13 @@ class OwnPricingRuleStore:
     def broken(self) -> List[dict]:
         """읽을 수 없는 규칙 `{rule_id, name, why}` — 실행되지 않는다."""
         out: List[dict] = []
-        for row in self._raw_rows():
+        for idx, row in enumerate(self._raw_rows()):
             try:
                 PricingRule.from_dict(row)
             except Exception as exc:                               # noqa: BLE001
                 why = str(exc) if type(exc) is ValueError else "저장된 값이 깨져 있어요."
                 out.append({
-                    "rule_id": str(row.get("rule_id") or ""),
+                    "rule_id": str(row.get("rule_id") or f"__broken_{idx}__"),
                     "name": str(row.get("name") or ""),
                     "why": why,
                 })
@@ -137,6 +132,18 @@ class OwnPricingRuleStore:
             nonlocal removed
             cur = current or {}
             rows = [dict(x) for x in (cur.get("rows") or []) if isinstance(x, dict)]
+            if target.startswith("__broken_") and target.endswith("__"):
+                try:
+                    idx = int(target[9:-2])
+                except ValueError:
+                    return {**cur, "rows": rows}
+                if 0 <= idx < len(rows) and not str(rows[idx].get("rule_id") or ""):
+                    try:
+                        PricingRule.from_dict(rows[idx])
+                    except Exception:                              # noqa: BLE001
+                        rows.pop(idx)
+                        removed = True
+                return {**cur, "rows": rows}
             filtered = [x for x in rows if str(x.get("rule_id")) != target]
             if len(filtered) != len(rows):
                 removed = True
@@ -230,6 +237,7 @@ def catalog_rows_for_seller(seller_ids) -> List[dict]:
             landed_krw = (rec.get("price") or {}).get("landed_krw") or ex.get("landed_krw") or None
             out.append({
                 "sku": f"{base}:{pid}" if base else pid,
+                "title": str(it.get("title") or "").strip(),
                 "status": "active",
                 "market": base,
                 "sell_price_krw": sell_krw if sell_krw > 0 else "",

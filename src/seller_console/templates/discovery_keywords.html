@@ -16,6 +16,7 @@
   </form>
 
   <h2 class="ad-h3">지금 쓰는 키워드 {{ keywords|length }}개</h2>
+  {% if load_failed %}<p class="ad-note is-warn" data-role="kw-load-failed">저장해 둔 키워드를 읽지 못했어요. 잠시 뒤 다시 불러와 주세요.</p>{% endif %}
   {% if is_default and keywords %}<p class="ad-sub" data-role="kw-default">아직 직접 넣은 키워드가 없어서 기본 키워드로 찾아요. 하나라도 추가하면 추가한 것만 써요.</p>{% endif %}
   {% if keywords %}
   <ul class="ad-list" id="keywordList">

@@ -74,6 +74,9 @@ class DiscountCampaign:
 class DiscountCampaignEngine:
     """Phase 142 할인 캠페인 자동화 엔진."""
 
+    def __init__(self, *, rows: list[dict] | None = None) -> None:
+        self._rows = rows
+
     def summary(self) -> dict:
         """진단 대시보드용 요약 정보."""
         enabled = os.getenv("DISCOUNT_CAMPAIGN_ENABLED", "0") == "1"
@@ -113,6 +116,8 @@ class DiscountCampaignEngine:
 
     def _get_overstocked_skus(self) -> list[dict]:
         """재고 과잉 SKU 목록."""
+        if self._rows is not None:
+            return list(self._rows)
         result = []
         try:
             from src.inventory.inventory_sync import InventorySync
@@ -137,8 +142,127 @@ class DiscountCampaignEngine:
             logger.debug("재고 과잉 SKU 조회 실패: %s", exc)
         return result
 
+    def _seller_recommendations(self, rows: list[dict]) -> list[DiscountCampaign]:
+        """셀러 자기 등록 상품만으로 할인가 미리보기를 계산한다(오너 시트 접근 0)."""
+        from src.price import sell_fx_rates, send_guard
+
+        fx_rates: dict = {}
+        try:
+            rates, info = sell_fx_rates()
+            fx_rates = {
+                cur + "KRW": rates[cur + "KRW"]
+                for cur, meta in info.items()
+                if meta.get("source") in ("live", "env")
+            }
+        except Exception as exc:                                   # noqa: BLE001
+            logger.debug("할인가 미리보기 환율 조회 실패: %s", exc)
+
+        max_pct = int(os.getenv("DISCOUNT_CAMPAIGN_MAX_PCT", str(_MAX_DISCOUNT_PCT)))
+        margin_floor = int(os.getenv("DISCOUNT_CAMPAIGN_MARGIN_FLOOR_PCT", str(_MARGIN_FLOOR_PCT)))
+        now_dt = datetime.now(timezone.utc)
+        campaigns: list[DiscountCampaign] = []
+        for item in rows:
+            market = str(item.get("market") or "").strip().lower()
+            if market not in ("coupang", "smartstore"):
+                continue
+            try:
+                sell_price = int(float(item.get("sell_price_krw") or 0))
+            except (TypeError, ValueError):
+                continue
+            if sell_price <= 0:
+                continue
+
+            landed = item.get("landed_krw") or None
+            buy_price = item.get("buy_price")
+            buy_currency = str(item.get("buy_currency") or "").strip().upper()
+            has_landed = False
+            if landed not in (None, ""):
+                try:
+                    has_landed = float(landed) > 0
+                except (TypeError, ValueError):
+                    has_landed = False
+            has_fx_cost = bool(
+                buy_price not in (None, "")
+                and buy_currency
+                and buy_currency != "KRW"
+                and fx_rates.get(buy_currency + "KRW")
+            )
+            if not (has_landed or has_fx_cost):
+                continue
+
+            raw_stock = item.get("stock")
+            stock_int = 0
+            has_stock = False
+            if raw_stock not in (None, ""):
+                try:
+                    stock_int = max(0, int(float(raw_stock)))
+                    has_stock = True
+                except (TypeError, ValueError):
+                    has_stock = False
+
+            listed_days: int | None = None
+            listed_at = str(item.get("listed_at") or "").strip()
+            if listed_at:
+                try:
+                    dt = datetime.fromisoformat(listed_at[:10]).replace(tzinfo=timezone.utc)
+                    listed_days = max(0, (now_dt - dt).days)
+                except ValueError:
+                    listed_days = None
+
+            if has_stock and stock_int > 0:
+                suggested_pct = min(max_pct, max(5, round(max(0, stock_int - 10) / _DISCOUNT_SCALING_FACTOR)))
+                reason = f"재고 {stock_int}개 기준 (미리보기)"
+            elif listed_days is not None and listed_days >= _TARGET_STOCK_DAYS:
+                suggested_pct = min(
+                    max_pct,
+                    max(5, round((listed_days - _TARGET_STOCK_DAYS) / _DISCOUNT_SCALING_FACTOR)),
+                )
+                reason = f"등록 {listed_days}일 경과 기준 (미리보기)"
+            else:
+                suggested_pct = min(max_pct, 5)
+                reason = "기본 할인율 기준 (재고 수량 미등록 · 미리보기)"
+
+            price = int(sell_price * (1 - suggested_pct / 100))
+            guard = send_guard(
+                price,
+                market,
+                buy_price=buy_price,
+                buy_currency=buy_currency,
+                landed_krw=landed if has_landed else None,
+                fx_rates=fx_rates,
+                min_margin_pct=margin_floor,
+            )
+            if not guard["ok"] and guard.get("floor_krw"):
+                price = guard["floor_krw"]
+                guard = send_guard(
+                    price,
+                    market,
+                    buy_price=buy_price,
+                    buy_currency=buy_currency,
+                    landed_krw=landed if has_landed else None,
+                    fx_rates=fx_rates,
+                    min_margin_pct=margin_floor,
+                )
+            if not guard["ok"] or price > sell_price * 0.97:
+                continue
+            campaigns.append(DiscountCampaign(
+                sku=str(item.get("sku") or ""),
+                title=str(item.get("title") or item.get("sku") or ""),
+                market=market,
+                original_price_krw=sell_price,
+                discount_pct=round((sell_price - price) / sell_price * 100, 1),
+                discounted_price_krw=price,
+                margin_pct_after=guard["net_pct"],
+                current_stock=stock_int,
+                campaign_type="coupon" if market == "coupang" else "immediate",
+                reason=reason,
+            ))
+        return campaigns
+
     def _get_recommendations(self) -> list[DiscountCampaign]:
         """추천 캠페인 목록 생성."""
+        if self._rows is not None:
+            return self._seller_recommendations(list(self._rows))
         overstocked = self._get_overstocked_skus()
         campaigns = []
         for item in overstocked:
