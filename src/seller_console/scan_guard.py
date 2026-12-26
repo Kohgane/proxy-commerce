@@ -19,4 +19,11 @@ def reserve(storage_key: str):
             raise ScanCooldown(math.ceil(remaining))
         return {**current, "scan_until": now + 60}
 
-    state.state_update(storage_key, claim)
+    return state.state_update(storage_key, claim)["scan_until"]
+
+
+def remaining(scanner) -> int:
+    until = getattr(scanner, "scan_until", 0)
+    if not isinstance(until, (int, float)) or not math.isfinite(until):
+        return 0
+    return max(0, math.ceil(until - time.time()))

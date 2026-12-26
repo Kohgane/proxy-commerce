@@ -11,9 +11,10 @@
     </div>
     <div class="ad-actions">
       <a href="/seller/discovery/keywords" class="btn btn-ghost">찾을 키워드</a>
-      <button type="button" class="btn btn-cta" id="runScoutBtn" {% if not storage_ready %}disabled{% endif %}>지금 찾아보기</button>
+      <button type="button" class="btn btn-cta" id="runScoutBtn" data-scan {% if not storage_ready %}disabled data-unavailable{% endif %}>지금 찾아보기</button>
     </div>
   </header>
+  {% include "_scan_wait.html" %}
   <p class="ad-note" id="scoutMsg" role="status" aria-live="polite" hidden></p>
   {% if not storage_ready %}
   <p class="ad-note is-warn" data-role="disc-no-storage">찾은 곳을 저장할 시트가 아직 연결되지 않았어요. 연결하기 전에는 찾아보기를 쓸 수 없어요.{% if is_admin %} <a href="/seller/api-status">연결 상태 보기</a>{% endif %}</p>
@@ -58,15 +59,18 @@
 (function () {
   function post(url, body) {
     return fetch(url, {method: 'POST', credentials: 'same-origin', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(body || {})})
-      .then(function (r) { return r.json().catch(function () { return {}; }).then(function (d) { return {ok: r.ok && d.ok === true, data: d}; }); })
+      .then(function (r) { return r.json().catch(function () { return {}; }).then(function (d) { return {ok: r.ok && d && d.ok === true, status: r.status, data: d || {}}; }); })
       .catch(function () { return {ok: false, data: {error: '연결이 끊겼어요. 인터넷을 확인하고 다시 눌러 주세요.'}}; });
   }
   var run = document.getElementById('runScoutBtn'), msg = document.getElementById('scoutMsg');
   function say(t, bad) { msg.hidden = false; msg.textContent = t; msg.classList.toggle('is-warn', !!bad); }
   run.addEventListener('click', function () {
-    run.disabled = true; run.textContent = '찾는 중…'; say('찾고 있어요. 1분쯤 걸려요.');
+    if (!scanGate.begin()) return;
+    run.textContent = '찾는 중…'; say('찾고 있어요. 1분쯤 걸려요.');
     post('/seller/discovery/run').then(function (r) {
-      run.disabled = false; run.textContent = '지금 찾아보기';
+      scanGate.finish(r.data.retry_after);
+      run.textContent = '지금 찾아보기';
+      if (r.status === 429 && r.data.retry_after) { msg.hidden = true; return; }
       if (!r.ok) { say(r.data.error || '찾지 못했어요. 잠시 뒤 다시 눌러 주세요.', true); return; }
       if (!r.data.discovered) { say('검색은 끝났는데 새로 찾은 곳은 없어요.'); return; }
       say('새 쇼핑몰 ' + r.data.discovered + '곳을 찾았어요.'); setTimeout(function () { location.href = '?status=pending'; }, 1200);
