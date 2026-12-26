@@ -74,7 +74,7 @@ def preview(items, rows, own=""):
 
 
 def checked_batch(items, svc, seller):
-    """Bind the entire preview to the visible order snapshot, without exposing item data."""
+    """Return signed public items and a server-only snapshot for each dispatch."""
     import hashlib
     import json
     from flask import current_app
@@ -83,10 +83,22 @@ def checked_batch(items, svc, seller):
     rows = list(svc.sheets._visible_rows(svc.viewer))
     checked = preview(items, rows, own="" if svc.can_sync else svc.own_seller)
     orders = {(r.get("marketplace"), r.get("order_id")): r for r in rows}
+    shop = None
+    if any(item["marketplace"] == "shopify" for item in checked):
+        from .accounts import shopify_account
+        shop = shopify_account()
+        if not shop:
+            raise ValueError("Shopify 가게 연결을 확인하세요.")
+    expected = {}
     snapshot = []
     for item in checked:
-        row = orders[item["marketplace"], item["order_id"]]
-        snapshot.append([item, row.get("user_id"), row.get("status"), row.get("items_json")])
+        key = item["marketplace"], item["order_id"]
+        row = orders[key]
+        if key[0] == "shopify" and row.get("user_id"):
+            raise ValueError("Shopify 주문의 소유자를 확인하세요.")
+        fields = {name: row.get(name) for name in ("user_id", "status", "items_json", "tracking_no")}
+        expected[key] = (fields, shop if key[0] == "shopify" else None)
+        snapshot.append([item, *expected[key]])
     payload = json.dumps([seller, snapshot], sort_keys=True).encode()
     signature = Signer(current_app.secret_key, salt="bulk-tracking-v1", digest_method=hashlib.sha256).get_signature(payload)
-    return [dict(item, preview_token=signature.decode("ascii")) for item in checked]
+    return [dict(item, preview_token=signature.decode("ascii")) for item in checked], expected

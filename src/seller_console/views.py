@@ -10377,7 +10377,8 @@ def orders_tracking_preview():
         return jsonify(ok=False, error="주문을 1~200건 선택하세요."), 400
     from .orders.tracking_preview import checked_batch
     try:
-        return jsonify(ok=True, items=checked_batch(items, svc, _seller_id()))
+        checked, _ = checked_batch(items, svc, _seller_id())
+        return jsonify(ok=True, items=checked)
     except ValueError as exc:
         return jsonify(ok=False, error=str(exc)), 400
     except Exception:
@@ -10406,11 +10407,15 @@ def orders_bulk_tracking():
         _log_order_op("warning", "bulk_tracking_update", reason="service_unavailable")
         return jsonify({"ok": False, "error": "서비스 준비 중입니다."}), 503
 
+    expected = {}
     # Revalidate the entire preview before the first market call.
     if any("preview_token" in item or "store" in item for item in items):
         from .orders.tracking_preview import checked_batch
         try:
-            if not _track_markets(svc) or checked_batch(items, svc, _seller_id()) != items:
+            if not _track_markets(svc):
+                raise ValueError
+            checked, expected = checked_batch(items, svc, _seller_id())
+            if checked != items:
                 raise ValueError
         except ValueError:
             return jsonify(ok=False, tracking_not_sent=True,
@@ -10452,6 +10457,7 @@ def orders_bulk_tracking():
                 marketplace,
                 courier,
                 tracking_no,
+                **({"preview_order": expected[marketplace, order_id]} if expected else {}),
             )
             ok = bool(res.get("ok"))
             if ok:
