@@ -33,7 +33,7 @@ GROUPS = (
         _i("소싱처 등록", "Add source", "/seller/sourcing#registryDomainInput", "bi-plus-circle", advanced=True),
         _i("등록 전 검수", "Pre-listing review", "/seller/sourcing/register-pipe", "bi-clipboard-check", shared=True),
         _i("AI 상품 설명 작성", "AI listing editor", "/seller/listing/ai-create", "bi-stars"),
-        _i("소싱처 발굴", "Discover sources", "/seller/discovery", "bi-compass", store=True),)},
+        _i("소싱처 발굴", "Discover sources", "/seller/discovery", "bi-compass"),)},
     {"key": "products", "ko": "상품 관리", "en": "Products", "icon": "bi-box-seam", "items": (
         _i("수집한 상품", "Collected products", "/seller/collect/history", "bi-grid", ("/seller/collect-history", "/seller/collect/preview", "/seller/m/item")),
         _i("마켓에 올린 상품", "Listed products", "/seller/catalog", "bi-shop-window"),
@@ -52,11 +52,11 @@ GROUPS = (
     {"key": "money", "ko": "가격·정산", "en": "Pricing & settlement", "icon": "bi-cash-coin", "items": (
         _i("마진 계산기", "Margin calculator", "/seller/margin", "bi-calculator", ("/seller/pricing",)),
         _i("가격 규칙", "Price rules", "/seller/pricing/rules", "bi-sliders", ("/seller/pricing/history",)),
-        _i("경쟁 가격", "Competitor prices", "/seller/pricing/competitors", "bi-people", store=True),
-        _i("환율 영향", "FX impact", "/seller/pricing/fx-impact", "bi-currency-exchange", store=True),
+        _i("경쟁 가격", "Competitor prices", "/seller/pricing/competitors", "bi-people"),
+        _i("환율 영향", "FX impact", "/seller/pricing/fx-impact", "bi-currency-exchange"),
         _i("장부·정산", "Ledger & settlement", "/seller/settlement", "bi-cash-coin"),
         _i("판매 분석", "Analytics", "/seller/analytics", "bi-bar-chart"),
-        _i("할인가 미리보기", "Discount preview", "/seller/marketing/campaigns", "bi-tag", store=True),)},
+        _i("할인가 미리보기", "Discount preview", "/seller/marketing/campaigns", "bi-tag"),)},
     {"key": "settings", "ko": "내 정보·설정", "en": "Account & settings", "icon": "bi-gear", "items": (
         _i("마켓 현황", "Market status", "/seller/markets", "bi-shop", ("/seller/market-status",)),
         _i("마켓 연결", "Connect markets", "/seller/markets/connect", "bi-plug", ("/seller/markets/guide",)),

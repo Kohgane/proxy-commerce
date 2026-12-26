@@ -37,11 +37,13 @@ class PricingEngine:
         rows=None,
         allow_competitors: bool = True,
         allow_owner_sheets: bool = True,
+        competitor_monitor=None,
     ):
         self._store = store
         self._rows = rows
         self._allow_competitors = bool(allow_competitors)
         self._allow_owner_sheets = bool(allow_owner_sheets)
+        self._competitor_monitor = competitor_monitor
 
     # ── 공개 API ────────────────────────────────────────────────────────────
 
@@ -295,8 +297,11 @@ class PricingEngine:
         if action == "match_lowest":
             if not self._allow_competitors:
                 return current_price
-            from src.pricing.competitor_monitor import CompetitorMonitor
-            lowest = CompetitorMonitor().get_lowest_price(str(sku_row.get("sku") or ""))
+            if self._competitor_monitor is not None:
+                lowest = self._competitor_monitor.get_lowest_price(str(sku_row.get("sku") or ""))
+            else:
+                from src.pricing.competitor_monitor import CompetitorMonitor
+                lowest = CompetitorMonitor().get_lowest_price(str(sku_row.get("sku") or ""))
             if lowest and lowest > 0:
                 return (lowest * (1 + val / 100)).quantize(Decimal("1"), rounding=ROUND_HALF_UP)
             return current_price
@@ -354,9 +359,11 @@ class PricingEngine:
         return None
 
     def _get_competitor_min_price(self, sku: str) -> Optional[Decimal]:
-        """경쟁사 최저가 조회 (competitor_prices 시트)."""
+        """경쟁사 최저가 조회 (competitor_prices 시트 또는 셀러 전용 모니터)."""
         if not self._allow_competitors:
             return None
+        if self._competitor_monitor is not None:
+            return self._competitor_monitor.get_lowest_price(str(sku or ""))
         try:
             from src.utils.sheets import get_worksheet
             ws = get_worksheet("competitor_prices")

@@ -13,6 +13,10 @@
   </div>
 </div>
 
+{% if load_error %}
+<div class="pc-status pc-status-danger mb-3" role="alert" data-role="fx-load-error">{{ load_error }}</div>
+{% endif %}
+
 <div class="op-card mb-4">
   <div class="op-card-head">알림 임계값: ±{{ fx_data.threshold_pct }}%</div>
   <div class="op-card-body">
@@ -22,6 +26,8 @@
         <li>{{ alert.currency }}: {{ '%+.2f'|format(alert.change_pct) }}%</li>
       {% endfor %}
       </ul>
+    {% elif fx_data.get("baseline_ready") is false %}
+      <div class="text-muted">어제와 오늘 환율 기록이 쌓이면 전일 대비 변동률을 계산해요.</div>
     {% else %}
       <div class="text-muted">현재 임계 초과 환율 변동 없음</div>
     {% endif %}

@@ -117,6 +117,16 @@ def execute(req_id: str, by: str) -> Dict:
         steps["pricing_rules"] = f"삭제 {sum(own_pricing_rules.forget(sid) for sid in ids if sid)}"
     except Exception as exc:                                    # noqa: BLE001
         steps["pricing_rules"] = f"실패: {type(exc).__name__}: {str(exc)[:120]}"
+    try:
+        from src.seller_console import own_competitors
+        steps["competitors"] = f"삭제 {sum(own_competitors.forget(sid) for sid in ids if sid)}"
+    except Exception as exc:                                    # noqa: BLE001
+        steps["competitors"] = f"실패: {type(exc).__name__}: {str(exc)[:120]}"
+    try:
+        from src.seller_console import own_discovery
+        steps["discovery"] = f"삭제 {sum(own_discovery.forget(sid) for sid in ids if sid)}"
+    except Exception as exc:                                    # noqa: BLE001
+        steps["discovery"] = f"실패: {type(exc).__name__}: {str(exc)[:120]}"
     try:                                                           # 오너 11-26 오후 ④: 애플 로그인 계정이면 애플 쪽 토큰도 폐기
         from src.auth.apple_tokens import revoke as _apple_revoke
         steps["apple"] = _apple_revoke(uid)["step"]

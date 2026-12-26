@@ -133,14 +133,17 @@ def test_page_hides_owner_admin_links_and_competitor_actions_for_invited_seller(
     for dead in (
         "/seller/admin/smartstore-relist",
         "/seller/admin/coupang-sale",
-        "/seller/pricing/competitors",
-        "/seller/pricing/fx-impact",
         "/seller/pricing/history",
-        'value="match_competitor"',
-        'value="competitor_minus_pct"',
         "fx_change_pct",
     ):
         assert dead not in seller_html, dead
+    for keep_seller in (
+        "/seller/pricing/competitors",
+        "/seller/pricing/fx-impact",
+        'value="match_competitor"',
+        'value="competitor_minus_pct"',
+    ):
+        assert keep_seller in seller_html, keep_seller
 
     # 관리자(공유)는 기존 링크와 옵션을 모두 본다.
     class _EmptyStore:
@@ -168,17 +171,77 @@ def test_page_hides_owner_admin_links_and_competitor_actions_for_invited_seller(
     {"name": "경쟁3", "scope_type": "all", "action_kind": "notify_only", "action_value": "0",
      "triggers": [{"kind": "competitor_min_lt_self", "margin_pct": 5}]},
 ])
-def test_competitor_actions_and_triggers_rejected_for_invited_seller(env, payload):
+def test_competitor_actions_and_triggers_work_with_sellers_own_monitor(env, payload):
     app = env["app"]
     a = _login(app, _A)
     r = a.post("/seller/pricing/rules", json=payload)
-    assert r.status_code == 400 and "경쟁 가격 연동은 아직 준비 중" in r.get_json()["error"]
-
-    ok = a.post("/seller/pricing/rules", json={"name": "기본", "scope_type": "all", "action_kind": "add", "action_value": "100"})
-    rid = ok.get_json()["rule"]["rule_id"]
+    assert r.status_code == 201, r.get_json()
+    rid = r.get_json()["rule"]["rule_id"]
     ed = a.post(f"/seller/pricing/rules/{rid}/edit", json=payload)
-    assert ed.status_code == 400 and "경쟁 가격 연동은 아직 준비 중" in ed.get_json()["error"]
+    assert ed.status_code == 200, ed.get_json()
     assert env["owner_calls"] == []
+
+
+def test_competitor_simulate_uses_only_own_monitor_without_sheets(env, monkeypatch):
+    app, chs, st = env["app"], env["chs"], env["st"]
+    monkeypatch.setattr("src.pricing.engine.PricingEngine._get_fx_rates", lambda self: {"USDKRW": 1400.0})
+
+    chs.append(
+        source="manual",
+        url="https://shop-a.example/item1",
+        title="A 상품",
+        price="10",
+        currency="USD",
+        image="",
+        seller_id=_A,
+        extra={
+            "landed_krw": 20000,
+            "uploaded": [{"market": "coupang", "product_id": "A-100", "review": {"state": "approved", "price": 50000}}],
+        },
+    )
+    st.state_set(f"own_competitors:{_A}", {
+        "targets": [{"competitor_id": "ta1", "product_id": "coupang:A-100", "name": "A 경쟁", "url": "https://comp.example/a", "enabled": True, "site": "unknown"}],
+        "history": {"ta1": [{"captured_at": "2026-12-26T00:00:00+00:00", "price_krw": 45000, "shipping_fee_krw": 0, "stock_status": "in"}]},
+    })
+    st.state_set(f"own_competitors:{_B}", {
+        "targets": [{"competitor_id": "tb1", "product_id": "coupang:A-100", "name": "B 경쟁", "url": "https://comp.example/b", "enabled": True, "site": "unknown"}],
+        "history": {"tb1": [{"captured_at": "2026-12-26T00:00:00+00:00", "price_krw": 12000, "shipping_fee_krw": 0, "stock_status": "in"}]},
+    })
+    a = _login(app, _A)
+    assert a.post("/seller/pricing/rules", json={
+        "name": "경쟁가 + 1000",
+        "scope_type": "all",
+        "action_kind": "match_competitor",
+        "action_value": "1000",
+    }).status_code == 201
+    sim = a.post("/seller/pricing/simulate")
+    assert sim.status_code == 200, sim.get_json()
+    res = sim.get_json()["results"]
+    assert res["evaluated"] == 1
+    assert res["details"][0]["new"] == 46000
+    assert env["owner_calls"] == []
+
+
+def test_broken_rules_displayed_and_deletable(env):
+    app, st = env["app"], env["st"]
+    a = _login(app, _A)
+    st.state_set(f"own_pricing_rules:{_A}", {
+        "rows": [
+            {"rule_id": "bad1", "name": "깨진 규칙", "action_value": "not-a-number"},
+            {"name": "ID없는 깨진 규칙", "action_value": "bad"},
+        ]
+    })
+    html = a.get("/seller/pricing/rules").get_data(as_text=True)
+    assert 'data-role="broken-rules"' in html
+    assert "깨진 규칙" in html and "ID없는 깨진 규칙" in html
+    assert "__broken_1__" in html
+    assert "삭제" in html
+    assert "등록된 가격 규칙이 없습니다" not in html
+    assert a.post("/seller/pricing/rules/__broken_1__/delete").status_code == 200
+    assert a.post("/seller/pricing/rules/bad1/delete").status_code == 200
+    html_after = a.get("/seller/pricing/rules").get_data(as_text=True)
+    assert 'data-role="broken-rules"' not in html_after
+    assert "등록된 가격 규칙이 없습니다" in html_after
 
 
 def test_rule_limit_returns_400_with_limit_message(env):

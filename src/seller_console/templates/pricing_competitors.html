@@ -13,6 +13,10 @@
   </div>
 </div>
 
+{% if load_error %}
+<div class="pc-status pc-status-danger mb-3" role="alert" data-role="competitors-load-error">{{ load_error }}</div>
+{% endif %}
+
 <div class="op-card mb-4">
   <div class="op-card-body p-0">
     <table class="table table-sm table-hover mb-0">
@@ -26,8 +30,8 @@
           <td>{{ t.site }}</td>
           <td><a href="{{ t.url }}" target="_blank" rel="noopener">링크</a></td>
           <td>
-            <button class="btn btn-ghost btn-sm" onclick="monitorNow('{{ t.competitor_id }}')">체크</button>
-            <button class="btn btn-ghost btn-sm" onclick="removeTarget('{{ t.competitor_id }}')">삭제</button>
+            <button class="btn btn-ghost btn-sm" onclick='monitorNow({{ t.competitor_id | tojson }})'>체크</button>
+            <button class="btn btn-ghost btn-sm" onclick='removeTarget({{ t.competitor_id | tojson }})'>삭제</button>
           </td>
         </tr>
         <tr>
@@ -40,7 +44,7 @@
                 <div class="d-flex flex-wrap gap-2 small">
                   {% for point in trend %}
                     <span class="pc-badge pc-badge-muted">
-                      {{ (point.captured_at or '')[:10] }} · {{ '{:,}'.format(point.price_krw) }}원{% if point.stock_status == 'out_of_stock' %} · 품절{% endif %}
+                      {{ (point.captured_at or '')[:10] }} · {{ '{:,}'.format(point.price_krw) }}원{% if point.stock_status in ('out', 'out_of_stock') %} · 품절{% endif %}
                     </span>
                   {% endfor %}
                 </div>
@@ -68,7 +72,11 @@
       </div>
       <div class="modal-body">
         <form id="createForm" class="row g-2">
-          <div class="col-12"><input class="form-control" name="product_id" placeholder="본사 SKU"></div>
+          <div class="col-12">
+            <input class="form-control" name="product_id" list="sellerSkuList" placeholder="상품 코드 (예: coupang:12345)">
+            <datalist id="sellerSkuList">{% for s in (seller_skus or []) %}<option value="{{ s.sku }}">{{ s.title }}</option>{% endfor %}</datalist>
+            <small class="text-muted">가격 규칙과 연결하려면 미리보기의 상품 코드(예: coupang:상품번호)로 적어 주세요.</small>
+          </div>
           <div class="col-12"><input class="form-control" name="name" placeholder="경쟁사 상품명"></div>
           <div class="col-12"><input class="form-control" name="url" placeholder="https://..." required></div>
         </form>
@@ -109,8 +117,17 @@ async function monitorNow(id) {
   });
   const d = await res.json();
   if (d.ok) {
-    pcToast(`모니터링 완료: ${d.result.captured}건 수집 / 알림 ${d.result.alerts}건`, 'success');
-    setTimeout(() => location.reload(), 1200);
+    const cap = d.result.captured || 0, skip = d.result.skipped || 0;
+    const isOwner = {{ owner_store_ok | tojson }};
+    if (cap === 0 && skip > 0) {
+      pcToast(`가격을 확인하지 못했어요 (확인 불가 ${skip}건)`, 'warning');
+    } else if (!isOwner) {
+      pcToast(skip ? `모니터링 완료: ${cap}건 확인 · 확인 불가 ${skip}건` : `모니터링 완료: ${cap}건 확인`, 'success');
+      setTimeout(() => location.reload(), 1200);
+    } else {
+      pcToast(`모니터링 완료: ${cap}건 수집 / 알림 ${d.result.alerts}건`, 'success');
+      setTimeout(() => location.reload(), 1200);
+    }
   } else {
     pcToast(d.error || '모니터링 실패', 'error');
   }

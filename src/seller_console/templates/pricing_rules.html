@@ -12,9 +12,9 @@
     <a href="/seller/admin/smartstore-relist" class="btn btn-ghost btn-sm">스마트스토어 값 맞추기</a>
     <a href="/seller/admin/coupang-sale" class="btn btn-ghost btn-sm">쿠팡 값 맞추기</a>
     {% endif %}
-    {% if owner_store_ok %}
     <a href="/seller/pricing/competitors" class="btn btn-ghost btn-sm"><i class="bi bi-people"></i> 경쟁사</a>
     <a href="/seller/pricing/fx-impact" class="btn btn-ghost btn-sm"><i class="bi bi-currency-exchange"></i> 환율 영향</a>
+    {% if owner_store_ok %}
     <a href="/seller/pricing/history" class="btn btn-ghost btn-sm"><i class="bi bi-clock-history"></i> 변동 이력</a>
     {% endif %}
     <button class="btn btn-ghost btn-sm" id="btnSimulate"><i class="bi bi-search"></i> 미리보기</button>
@@ -25,7 +25,25 @@
 <!-- 룰 목록 -->
 {% if load_error %}
 <div class="pc-status pc-status-danger mb-3" role="alert" data-role="rules-load-error">{{ load_error }}</div>
-{% elif rules %}
+{% else %}
+{% if broken_rules %}
+<div class="pc-status pc-status-warning mb-3" role="alert" data-role="broken-rules">
+  <div class="fw-bold mb-1">읽을 수 없는 규칙 {{ broken_rules | length }}건은 실행에서 제외됐어요. 삭제한 뒤 다시 만들어 주세요.</div>
+  <ul class="mb-0 ps-3 small">
+    {% for b in broken_rules %}
+    <li class="d-flex flex-wrap align-items-center gap-2 py-1">
+      <span class="fw-bold text-break">{{ b.name or '이름 없는 규칙' }}</span>
+      <span class="text-muted">{{ b.why }}</span>
+      {% if b.rule_id %}
+      <button type="button" class="btn btn-sm btn-ghost"
+              onclick='deleteRule({{ b.rule_id | tojson }}, {{ (b.name or b.rule_id) | tojson }})'>삭제</button>
+      {% endif %}
+    </li>
+    {% endfor %}
+  </ul>
+</div>
+{% endif %}
+{% if rules %}
 <div id="rulesList">
   {% for rule in rules %}
   <div class="op-card mb-3 rule-card {% if not rule.enabled %}opacity-50{% endif %}"
@@ -66,12 +84,13 @@
   </div>
   {% endfor %}
 </div>
-{% else %}
+{% elif not broken_rules %}
 <div class="op-card">
   <div class="op-card-body">
     <div class="op-empty"><span>등록된 가격 규칙이 없습니다. <strong>+&nbsp;새 규칙</strong>을 눌러 추가하세요.</span></div>
   </div>
 </div>
+{% endif %}
 {% endif %}
 
 <!-- 시뮬레이션 결과 -->
@@ -135,13 +154,9 @@
                 <option value="set_margin">목표 마진율 (%)</option>
                 <option value="multiply">현재 가격에 곱하기</option>
                 <option value="add">현재 가격에 더하기 (원)</option>
-                {% if owner_store_ok %}
                 <option value="match_competitor">경쟁사 최저가에 더하기 (원)</option>
-                {% endif %}
                 <option value="landed_cost_margin">도착원가 기준 목표 마진율 (%)</option>
-                {% if owner_store_ok %}
                 <option value="competitor_minus_pct">경쟁사 최저가에서 빼기 (%)</option>
-                {% endif %}
                 <option value="notify_only">가격 유지</option>
               </select>
             </div>
@@ -229,13 +244,9 @@
                 <option value="set_margin">목표 마진율 (%)</option>
                 <option value="multiply">현재 가격에 곱하기</option>
                 <option value="add">현재 가격에 더하기 (원)</option>
-                {% if owner_store_ok %}
                 <option value="match_competitor">경쟁사 최저가에 더하기 (원)</option>
-                {% endif %}
                 <option value="landed_cost_margin">도착원가 기준 목표 마진율 (%)</option>
-                {% if owner_store_ok %}
                 <option value="competitor_minus_pct">경쟁사 최저가에서 빼기 (%)</option>
-                {% endif %}
                 <option value="notify_only">가격 유지</option>
               </select>
             </div>

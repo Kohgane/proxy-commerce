@@ -579,18 +579,22 @@ def test_path_without_trailing_slash_is_the_console_too(app, auth_on):
 
 def test_owner_stores_are_closed_when_the_gate_is_bypassed(app, auth_on, monkeypatch):
     """겹 — 신원 없는 요청이 오너 저장소 입구에 닿으면(게이트가 뚫린 상태) 뷰 전에 403."""
-    monkeypatch.setitem(auth_on.CONSOLE_PUBLIC_ENDPOINTS, "seller_console.pricing_fx_impact", "테스트 — 게이트를 일부러 연다")
+    monkeypatch.setitem(auth_on.CONSOLE_PUBLIC_ENDPOINTS, "seller_console.pricing_history", "테스트 — 게이트를 일부러 연다")
     monkeypatch.setitem(auth_on.CONSOLE_PUBLIC_ENDPOINTS, "seller_console.ai_budget", "테스트 — 게이트를 일부러 연다")
     monkeypatch.setitem(auth_on.CONSOLE_PUBLIC_ENDPOINTS, "seller_console.pricing_rules", "테스트 — 게이트를 일부러 연다")
     monkeypatch.setitem(auth_on.CONSOLE_PUBLIC_ENDPOINTS, "seller_console.pricing_rules_delete", "테스트 — 게이트를 일부러 연다")
+    monkeypatch.setitem(auth_on.CONSOLE_PUBLIC_ENDPOINTS, "seller_console.pricing_competitors_delete", "테스트 — 게이트를 일부러 연다")
+    monkeypatch.setitem(auth_on.CONSOLE_PUBLIC_ENDPOINTS, "seller_console.discovery", "테스트 — 게이트를 일부러 연다")
     reached = []
-    for ep in ("seller_console.pricing_fx_impact", "seller_console.ai_budget"):
+    for ep in ("seller_console.pricing_history", "seller_console.ai_budget"):
         monkeypatch.setitem(app.view_functions, ep, lambda _ep=ep, **_kw: (reached.append(_ep), ("", 204))[1])
     c = app.test_client()
-    assert c.get("/seller/pricing/fx-impact").status_code == 403
+    assert c.get("/seller/pricing/history").status_code == 403
     assert c.get("/seller/ai-budget").status_code == 403
     assert c.get("/seller/pricing/rules").status_code in (302, 403)
     assert c.post("/seller/pricing/rules/r1/delete").status_code == 403
+    assert c.post("/seller/pricing/competitors/c1/delete").status_code in (401, 403)
+    assert c.get("/seller/discovery").status_code in (302, 401, 403)
     assert reached == []
 
 
