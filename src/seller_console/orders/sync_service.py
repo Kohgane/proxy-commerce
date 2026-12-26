@@ -349,7 +349,7 @@ class OrderSyncService:
         marketplace: str,
         courier: str,
         tracking_no: str,
-        *, expected_sku=None, single_unit=False,
+        *, expected_sku=None, single_unit=False, preview_order=None,
     ) -> dict:
         """운송장 업데이트 — **마켓 반영 여부가 정본**이다 (F45).
 
@@ -405,20 +405,31 @@ class OrderSyncService:
         with claim_tracking(marketplace, order_id, result=result, identity=identity) as blocked:
             if blocked:
                 return {**result, "error": blocked}
-            return self._send_tracking(order_id, marketplace, courier, tracking_no, result, identity, expected_sku, single_unit)
+            return self._send_tracking(order_id, marketplace, courier, tracking_no, result, identity,
+                                       expected_sku, single_unit, preview_order)
 
-    def _send_tracking(self, order_id, marketplace, courier, tracking_no, result, identity, expected_sku=None, single_unit=False):
+    def _send_tracking(self, order_id, marketplace, courier, tracking_no, result, identity,
+                       expected_sku=None, single_unit=False, preview_order=None):
         """주문별 선점 안에서 원장 재조회부터 마켓 승인 후 저장까지 처리한다."""
         from src.market_relay import RelayHostDenied, RelayRequired
         from .tracking_claim import TrackingUnconfirmed, mark_sending
         from src.markets.adapters.shopify import DispatchBlocked
 
+        def preview_changed(row, shop=None):
+            if preview_order is None:
+                return False
+            fields, expected_shop = preview_order
+            return not row or expected_shop != shop or any(row.get(k) != v for k, v in fields.items())
+
+        changed = "미리보기 이후 주문이나 가게가 변경되어 이 송장을 보내지 않았습니다. 다시 확인하세요."
         adapter = self.adapters.get(marketplace)
         row = None
         if marketplace in ("coupang", "smartstore"):
             from .accounts import linked, own_linked, saved_account
             own = self.own_seller           # 빈 값 = 오너 가게(공유 사용자·서버) · 있으면 그 셀러의 키로만 보낸다
             row = self.sheets.find_row(order_id, marketplace, viewer=getattr(self, "viewer", None))
+            if preview_changed(row):
+                return {**result, "tracking_not_sent": True, "error": changed}
             from .models import SYNC_HOLDS
             if row and row.get("status") in SYNC_HOLDS:
                 return {**result, "error": SYNC_HOLDS[row["status"]] + ". 마켓에서 확인하세요."}
@@ -438,6 +449,8 @@ class OrderSyncService:
             from .accounts import shopify_account, tag
             row = self.sheets.find_row(order_id, marketplace, viewer=getattr(self, "viewer", None))
             account = shopify_account()
+            if preview_changed(row, account):
+                return {**result, "tracking_not_sent": True, "error": changed}
             if not account or not row or row.get("user_id") or not tracking_no:
                 return {**result, "error": "Shopify 연결과 주문, 송장번호를 확인하세요."}
             row = dict(row)

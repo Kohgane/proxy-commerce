@@ -242,3 +242,26 @@ def test_raw_batch_duplicate_blocked_before_first_send(saved, sent, opened, sell
     response = seller.post("/seller/orders/bulk/tracking", json={"items": [item, dict(item, **duplicate)]})
     assert response.status_code == 400 and response.json["tracking_not_sent"]
     assert not sent["calls"]
+
+
+def test_batch_rechecks_box_after_first_market_call(orders_mem, saved, sent, opened, seller, monkeypatch):
+    from src.seller_console.market_adapters.coupang_adapter import CoupangAdapter
+
+    orders_mem.upsert_rows([_own_row("7102")])
+    path = "/seller/orders/bulk/tracking"
+    items = [dict(marketplace="coupang", order_id=oid, courier="CJGLS", tracking_no="12345678" + oid)
+             for oid in ("7101", "7102")]
+    checked = seller.post(path + "/preview", json={"items": items}).json["items"]
+    original = CoupangAdapter.update_tracking
+
+    def send(self, order_id, **kw):
+        row = _find(orders_mem, "7102")
+        lines = json.loads(row["items_json"])
+        lines[0]["options"]["shipment_box_id"] = "999"
+        row["items_json"] = json.dumps(lines)
+        return original(self, order_id, **kw)
+
+    monkeypatch.setattr(CoupangAdapter, "update_tracking", send)
+    results = seller.post(path, json={"items": checked}).json["results"]
+    assert results[0]["ok"] and not results[1]["ok"] and results[1]["tracking_not_sent"]
+    assert [call[2] for call in sent["calls"]] == ["7101"]

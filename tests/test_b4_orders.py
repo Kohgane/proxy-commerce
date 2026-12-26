@@ -817,3 +817,25 @@ def test_recheck_button_never_sends_tracking(console, tracking_state, page, mobi
     button.click()
     assert page.evaluate("calls") == [["/seller/orders/smartstore/02/tracking/recheck", "{}"]]
     assert button.is_enabled() and page.get_by_text("보류 유지").is_visible()
+
+
+@pytest.mark.parametrize("during", [False, True])
+def test_shopify_store_switch_blocks_batch(console, monkeypatch, during):
+    from src.markets.adapters.shopify import ShopifyAdapter
+    client, db = console
+    monkeypatch.delenv("ADAPTER_DRY_RUN", raising=False)
+    db.rows.append(dict(db.rows[0], marketplace="shopify", order_id="42", items_json="[]"))
+    query = MagicMock()
+    monkeypatch.setattr(ShopifyAdapter, "graphql", query)
+    current = MagicMock(side_effect=["shop-a", "shop-a" if during else "shop-b", "shop-b"])
+    monkeypatch.setattr(accounts, "shopify_account", current)
+    path = "/seller/orders/bulk/tracking"
+    item = dict(order_id="42", marketplace="shopify", courier="CJ", tracking_no="0123456789")
+    preview = client.post(path + "/preview", json={"items": [item]})
+    assert preview.json["ok"] and "shop-a" not in preview.text
+    response = client.post(path, json={"items": preview.json["items"]})
+    if during:
+        assert response.json["results"][0]["tracking_not_sent"]
+    else:
+        assert response.status_code == 409 and response.json["tracking_not_sent"]
+    query.assert_not_called()
