@@ -98,3 +98,17 @@ def test_nav_intuitive_labels():
     # 모호한 옛 라벨 제거
     for old in ["소싱 watches", "후보 큐", "CS 통합 인박스", "마켓 연결(키 설정)"]:
         assert old not in html, f"모호한 옛 라벨 잔존: {old}"
+
+
+def test_hub_keeps_discovery_when_queue_fails(client, monkeypatch):
+    from src.discovery.scout import DiscoveryScout
+    from src.sourcing import pipeline
+
+    def unavailable():
+        raise RuntimeError("private-queue-detail")
+
+    monkeypatch.setattr(pipeline, "get_candidate_queue", unavailable)
+    monkeypatch.setattr(DiscoveryScout, "get_candidates", lambda self, status: [{"domain": "still-visible.example"}])
+    html = client.get("/seller/sourcing").get_data(as_text=True)
+    assert 'data-role="candidate-load-failed"' in html and "후보 대기열을" in html
+    assert "still-visible.example" in html and "private-queue-detail" not in html

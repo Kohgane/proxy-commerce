@@ -207,6 +207,10 @@ class OwnDiscoveryScout:
             raise RuntimeError("저장된 후보 목록을 읽지 못했어요.")
         known |= {str(r.get("domain") or "").strip().lower() for r in existing_cands if r.get("domain")}
 
+        if keywords:
+            from .scan_guard import reserve
+            reserve(self._storage_key)
+
         discovered: List[dict] = []
         searched = 0
         deadline = time.monotonic() + RUN_BUDGET_SEC
