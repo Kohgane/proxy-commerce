@@ -169,3 +169,20 @@ def test_a_broken_identity_opens_nothing(orders_mem, sent, opened):  # noqa: F81
     with pytest.raises(ReviewRequired):
         recheck(svc, "coupang", "7101")
     assert sent["calls"] == []
+
+
+@pytest.mark.parametrize("code,oid,ident,status", [
+    ("coupang", "7101", "A00MINE", "preparing"),
+    ("smartstore", "2026122600001", "nid-mine", "paid"),
+])
+def test_old_sync_cannot_reopen_sent_order(orders_mem, saved, sent, opened, seller, code, oid, ident, status):  # noqa: F811
+    saved["seller-7"]["smartstore"] = dict(NAVER)
+    old = _own_row(oid, code, ident=ident, status=status)
+    orders_mem.upsert_rows([old])
+    assert _send(seller, oid, code).get_json()["ok"]
+    # 송장 등록 전에 조회한 주문이 등록 완료 뒤에 저장되는 순서.
+    orders_mem.upsert_rows([old])
+    _send(seller, oid, code)
+    assert len(sent["calls"]) == 1
+    assert _find(orders_mem, oid)["tracking_no"] == SEND["tracking_no"]
+    assert _find(orders_mem, oid)["status"] == "shipped"

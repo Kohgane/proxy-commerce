@@ -160,24 +160,13 @@ def _sheet_order_rows():
 
 def migrate_orders(cur, dry=False) -> tuple:
     """Sheets 'orders' 워크시트 → orders 테이블. (order_id, marketplace) upsert."""
-    from src.db.orders_pg import _COLS
+    from src.db.orders_pg import _COLS, upsert_order
     rows = [r for r in _sheet_order_rows() if r.get("order_id")]
     inserted = 0
-    set_clause = ", ".join(f"{c}=EXCLUDED.{c}" for c in _COLS if c not in ("order_id", "marketplace"))
-    for r in rows:
-        if dry:
-            continue
-        try:
-            vals = [str(r.get(c, "") if r.get(c) is not None else "") for c in _COLS]
-            cur.execute(
-                f"""INSERT INTO orders ({', '.join(_COLS)})
-                    VALUES ({', '.join(['%s'] * len(_COLS))})
-                    ON CONFLICT (order_id, marketplace) WHERE deleted_at IS NULL
-                    DO UPDATE SET {set_clause}""",
-                vals)
-            inserted += 1
-        except Exception as exc:
-            _log(f"  order 행 이관 실패(건너뜀): {exc}")
+    if not dry:
+        for row in rows:
+            # 기존 시트는 오너 주문만 담는다. 소유자나 보류 해제 표시는 가져오지 않는다.
+            inserted += upsert_order(cur, {k: row.get(k) for k in _COLS})
     cur.execute("SELECT count(*) FROM orders WHERE deleted_at IS NULL")
     return len(rows), inserted, int(cur.fetchone()[0])
 

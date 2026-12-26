@@ -18,7 +18,7 @@ from datetime import datetime, timedelta, timezone
 from decimal import Decimal, InvalidOperation
 from typing import Dict, List, Optional
 
-from .models import local_fields_for, SYNC_HOLDS, OrderLineItem, OrderStatus, UnifiedOrder
+from .models import SHIPPED_STATUSES, local_fields_for, pending_sync, SYNC_HOLDS, OrderLineItem, OrderStatus, UnifiedOrder
 
 logger = logging.getLogger(__name__)
 
@@ -62,8 +62,10 @@ class _InMemoryOrders:
                         continue
                     if ex.get("status") in SYNC_HOLDS and ex["status"] != r.get("_release_hold"):
                         continue
+                    if pending_sync(r) and (ex.get("status") in SHIPPED_STATUSES or ex.get("tracking_no")):
+                        continue
                     owner = ex.get("user_id")
-                    local = {k: ex[k] for k in local_fields_for(r.get("marketplace")) if ex.get(k) not in (None, "")}
+                    local = {k: ex[k] for k in local_fields_for(r.get("marketplace"), r) if ex.get(k) not in (None, "")}
                     ex.update({k: v for k, v in r.items() if k != "_release_hold"})
                     ex.update(local)
                     if owner:                       # Z7: 소유(user_id)는 처음 정해진 그대로 — PG와 같다
