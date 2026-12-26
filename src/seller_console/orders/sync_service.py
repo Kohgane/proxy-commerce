@@ -183,10 +183,12 @@ class OrderSyncService:
         if own:
             from .accounts import own_markets
             try:
-                names, claimed = own_markets(own), _claim_own_sync(own)
+                names, claimed = own_markets(own), _claim_own_sync(own, auto=auto)
             except Exception as exc:
                 logger.warning("셀러 동기화 준비 실패: %s", type(exc).__name__)
                 return {"_scope": {"status": "fail", "error": SYNC_NOT_READY, "code": 503}}
+            if claimed is None:
+                return {"_scope": {"status": "fail", "error": _SYNC_STOPPED, "code": 409}}
             if not claimed:
                 return {"_scope": {"status": "fail", "error": SYNC_TOO_SOON, "code": 429}}
             resting = _resting(own) if auto else {}
@@ -196,7 +198,7 @@ class OrderSyncService:
 
         results = {}
         for name in names:
-            result = self.sync_one(name, since=since)
+            result = self.sync_one(name, since=since, claim=claimed) if own else self.sync_one(name, since=since)
             if result.get("accounts"):
                 results.update({f"{name} · {label}": info for label, info in result["accounts"].items()})
             else:
@@ -207,12 +209,12 @@ class OrderSyncService:
             bad = {**resting, **{name: now for name in names
                                  if not any(key.split(" · ")[0] == name and r.get("status") in ("ok", "partial")
                                             for key, r in results.items())}}
-            record_sync(results, own, bad=bad, auto=auto)
+            record_sync(results, own, bad=bad, auto=auto, claim=claimed)
         else:
             record_sync(results)
         return results
 
-    def sync_one(self, marketplace: str, since: datetime = None) -> dict:
+    def sync_one(self, marketplace: str, since: datetime = None, *, claim=None) -> dict:
         """한 마켓의 주문을 계정별로 읽고, 서로 다른 계정의 같은 주문번호는 덮어쓰지 않는다."""
         own = self.own_seller
         from .accounts import OWN_MARKETS, own_linked, own_taken
@@ -258,6 +260,8 @@ class OrderSyncService:
             batches, seen, conflicts = {}, set(), set()
             for label, key, source in accounts:
                 try:
+                    if own and claim and not _claim_current(own, claim):
+                        return {"status": "fail", "error": _SYNC_STOPPED}
                     orders = source.fetch_orders_unified(since=since)
                     ids = {order.order_id for order in orders}
                     split = set(getattr(source, "split_ids", ()))
@@ -267,6 +271,8 @@ class OrderSyncService:
                 except Exception:
                     logger.warning("주문 조회 실패 [%s]", label)
                     details[label] = {"status": "fail", "error": _OWN_READ_FAILED if own else "주문 조회 실패. 연결과 권한을 확인하세요."}
+            if own and claim and not _claim_current(own, claim):
+                return {"status": "fail", "error": _SYNC_STOPPED}
             if own:
                 existing = {r["order_id"]: r for key, orders, split in batches.values()
                             for r in self.sheets.sync_rows(marketplace, {o.order_id for o in orders} | split, key)}
@@ -283,6 +289,8 @@ class OrderSyncService:
                     if saved_account(existing.get(order.order_id, {})) not in (None, key):
                         conflicts.add(order.order_id)
             holds.update(dict.fromkeys(conflicts, OrderStatus.ACCOUNT_HOLD.value))
+            if own and claim and holds and not _claim_current(own, claim):
+                return {"status": "fail", "error": _SYNC_STOPPED}
             hold_failed = False
             for oid, status in holds.items():
                 row = existing.get(oid)
@@ -311,6 +319,8 @@ class OrderSyncService:
                         order.raw["_owner"] = own
                     valid.append(order)
                 try:
+                    if own and claim and valid and not _claim_current(own, claim):
+                        return {"status": "fail", "error": _SYNC_STOPPED}
                     saved = self.sheets.bulk_upsert(valid) if valid else 0
                 except Exception:
                     details[label] = {"status": "fail", "error": "주문 저장을 확인하지 못했습니다."}
@@ -636,21 +646,36 @@ def _sync_key(owner=""):
     return f"{_SYNC_KEY}:{tag('seller', owner)}" if owner else _SYNC_KEY
 
 
-def _claim_own_sync(owner) -> bool:
+_SYNC_STOPPED = "연결 상태가 바뀌었거나 새 동기화가 시작되어 이전 조회를 중단했어요."
+
+
+def _claim_current(owner, claim):
+    from src.db import image_translate_queue_pg as state
+    return state.state_get_fresh(_sync_key(owner)).get("active_sync") == claim
+
+
+def _claim_own_sync(owner, *, auto=False):
     """셀러 동기화는 1분에 한 번 — 연속으로 눌러 마켓 호출 한도와 서버를 쓰지 않게."""
     from datetime import timezone
     from src.db import image_translate_queue_pg as state
-    now, ok = datetime.now(timezone.utc), []
+    from uuid import uuid4
+
+    token = uuid4().hex
 
     def mark(previous):
-        try:
-            last = datetime.fromisoformat((previous or {}).get("tried") or "")
-        except ValueError:
-            last = None
-        ok[:] = [last is None or (now - last).total_seconds() >= OWN_SYNC_GAP_SEC]
-        return {**(previous or {}), "tried": now.isoformat()} if ok[0] else dict(previous or {})
-    state.state_update(_sync_key(owner), mark)
-    return bool(ok and ok[0])
+        now = datetime.now(timezone.utc)
+        # 대기 목록을 만든 뒤 직접 동기화하거나 연결을 끊었을 수 있다.
+        if auto and not _auto_due(previous, now):
+            return previous
+        age = _age(previous.get("tried"), now)
+        if age is not None and age < OWN_SYNC_GAP_SEC:
+            return previous
+        return {**previous, "tried": now.isoformat(), "active_sync": token}
+
+    saved = state.state_update(_sync_key(owner), mark)
+    if saved.get("active_sync") == token:
+        return token
+    return None if auto else False
 
 
 def _resting(owner) -> dict:
@@ -665,24 +690,37 @@ def _resting(owner) -> dict:
 def stop_auto(owner) -> None:
     """마켓 연동을 풀면 자동 동기화도 멈춘다 — 다른 가게를 이어도 직접 한 번 누르기 전에는 가져오지 않는다."""
     from src.db import image_translate_queue_pg as state
-    if state.state_get(_sync_key(owner)):
-        state.state_update(_sync_key(owner), lambda previous: {**previous, "auto": False, "bad": {}})
+
+    def stop(previous):
+        previous.pop("active_sync", None)
+        return {**previous, "auto": False, "bad": {}} if previous else {}
+
+    state.state_update(_sync_key(owner), stop)
 
 
-def record_sync(results, owner="", *, bad=None, auto=False):
+def record_sync(results, owner="", *, bad=None, auto=False, claim=None):
     """계정 식별자나 오류 원문은 남기지 않고, 일부만 끝난 경우를 구분한다."""
     from datetime import timezone
     from src.db import image_translate_queue_pg as state
+
+    def finish(update):
+        def apply(previous):
+            if claim and previous.get("active_sync") != claim:
+                return previous
+            previous.pop("active_sync", None)
+            return update(previous)
+        state.state_update(_sync_key(owner), apply)
+
     try:
         statuses = [value.get("status") for value in results.values()]
         if not any(s in ("ok", "partial") for s in statuses):
-            state.state_update(_sync_key(owner), lambda previous: {**previous, "failed": True, **({"bad": bad} if bad else {})})
+            finish(lambda previous: {**previous, "failed": True, **({"bad": bad} if bad else {})})
             return
         done = {"at": datetime.now(timezone.utc).isoformat(), "partial": any(s != "ok" for s in statuses)}
         if owner:
             done.update(tried=done["at"], bad=bad or {}, partial=done["partial"] or bool(bad))
             # 자동은 **직접 눌러 성공한 것**만 켠다. 자동이 도는 사이 연동을 풀었으면 꺼진 채로 둔다.
-            state.state_update(_sync_key(owner), lambda previous: {**done, "auto": bool(previous.get("auto")) if auto else True})
+            finish(lambda previous: {**done, "auto": bool(previous.get("auto")) if auto else True})
             return
         state.state_set(_sync_key(owner), done)
     except Exception:
@@ -718,6 +756,13 @@ def _age(stamp, now):
         return None
 
 
+def _auto_due(info, now):
+    if not info.get("at") or not info.get("auto"):
+        return False
+    waited = _age(info.get("tried") or info["at"], now)
+    return waited is None or waited >= (OWN_AUTO_RETRY_SEC if info.get("failed") else OWN_AUTO_GAP_SEC)
+
+
 def _own_auto_due(now) -> list:
     """이번에 돌릴 셀러 — 오래 기다린 순. **직접 한 번 동기화에 성공한 셀러만**(키만 넣은 사람의 주문을 먼저 가져오지 않는다)."""
     from src.db import image_translate_queue_pg as state
@@ -731,10 +776,8 @@ def _own_auto_due(now) -> list:
         if seller_shared_reason(owner) or owner.casefold() in leaving:      # 오너·가족은 서버 자격 길 · 계정 삭제를 요청한 사람은 멈춘다
             continue
         info = state.state_get(_sync_key(owner))
-        if not info.get("at") or not info.get("auto"):
-            continue
-        waited = _age(info.get("tried") or info["at"], now)
-        if waited is None or waited >= (OWN_AUTO_RETRY_SEC if info.get("failed") else OWN_AUTO_GAP_SEC):
+        if _auto_due(info, now):
+            waited = _age(info.get("tried") or info["at"], now)
             due.append((-(waited or 0), owner))
     return [owner for _, owner in sorted(due)]
 

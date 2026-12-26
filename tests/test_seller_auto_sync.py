@@ -146,3 +146,67 @@ def test_linked_seller_list_reads_no_keys(monkeypatch):
     monkeypatch.setattr(market_links_pg.pg, "query", query)
     assert market_links_pg.linked_sellers({"coupang": 1, "smartstore": 2}) == ["a", "b"]
     assert "enc_blob" not in seen[0][0] and "deleted_at IS NULL" in seen[0][0] and seen[0][1] == (["coupang", "smartstore"],)
+
+
+
+def test_unlink_after_scheduling_cancels_queued_read(orders_mem, env, saved, market, auto, monkeypatch):  # noqa: F811
+    _synced("seller-7", 60)
+    original = auto._own_auto_due
+
+    def scheduled(now):
+        due = original(now)
+        assert due == ["seller-7"]
+        auto.stop_auto("seller-7")
+        return due
+
+    monkeypatch.setattr(auto, "_own_auto_due", scheduled)
+    auto.own_sync_tick()
+    assert market["calls"] == []
+
+
+@pytest.mark.parametrize("background", [False, True])
+def test_unlink_while_fetching_discards_response_and_stops_next_market(
+        orders_mem, saved, market, seller, auto, monkeypatch, background):  # noqa: F811
+    from src.db import image_translate_queue_pg as state
+    from src.seller_console.market_adapters.coupang_adapter import CoupangAdapter
+    from tests.test_seller_own_orders import NAVER
+
+    saved["seller-7"]["smartstore"] = dict(NAVER)
+    if background:
+        _synced("seller-7", 60)
+    original = CoupangAdapter.fetch_orders_unified
+    market["coupang"] = [_order("8801")]
+
+    def disconnect(self, **kwargs):
+        orders = original(self, **kwargs)
+        # 다른 요청에서 연결 해제. 첫 요청의 읽기 캐시는 그대로 남아 있다.
+        from contextvars import Context
+        Context().run(auto.stop_auto, "seller-7")
+        return orders
+
+    monkeypatch.setattr(CoupangAdapter, "fetch_orders_unified", disconnect)
+    with state.read_scope():
+        if background:
+            assert not auto.own_sync_tick()["ok"]
+        else:
+            assert not seller.post("/seller/orders/sync").get_json()["ok"]
+    assert [name for name, _ in market["calls"]] == ["coupang"]
+    assert _find(orders_mem, "8801") is None
+    info = state.state_get(auto._sync_key("seller-7"))
+    assert info["auto"] is False and "active_sync" not in info and not info.get("bad")
+
+
+@pytest.mark.parametrize("status", ["ok", "fail"])
+def test_expired_sync_cannot_replace_later_result(saved, market, auto, status):  # noqa: F811
+    from src.db import image_translate_queue_pg as state
+    owner = "seller-7"
+    first = auto._claim_own_sync(owner)
+    assert first
+    _synced(owner, 31)
+    second = auto._claim_own_sync(owner)
+    assert second and second != first
+    before = state.state_get(auto._sync_key(owner))
+    auto.record_sync({"coupang": {"status": status}}, owner, claim=first)
+    assert state.state_get(auto._sync_key(owner)) == before
+    auto.record_sync({"coupang": {"status": "ok"}}, owner, claim=second)
+    assert "active_sync" not in state.state_get(auto._sync_key(owner))
