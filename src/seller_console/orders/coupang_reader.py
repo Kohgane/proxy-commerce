@@ -26,6 +26,29 @@ def identifier(value):
     return text
 
 
+def tracking_shipment(row):
+    """Validate the complete saved box before preview or dispatch."""
+    import json
+    try:
+        identifier(row["order_id"])
+        items = json.loads(row["items_json"])
+        if not isinstance(items, list) or not items:
+            raise ValueError
+        boxes, ids = set(), []
+        for item in items:
+            options = item["options"]
+            for field in ("cancel_count", "hold_count_for_cancel"):
+                if type(options[field]) is not int or options[field] != 0:
+                    raise ValueError
+            boxes.add(identifier(options["shipment_box_id"]))
+            ids.append(identifier(options["vendor_item_id"]))
+        if len(boxes) != 1 or len(set(map(int, ids))) != len(ids):
+            raise ValueError
+        return {"shipment_box_id": boxes.pop(), "vendor_item_ids": ids}
+    except (KeyError, TypeError, ValueError, RecursionError):
+        raise ValueError("쿠팡 주문·상품·묶음배송번호가 불분명하거나 취소·분리배송 주문입니다. 윙에서 확인하세요.") from None
+
+
 def won(value):
     if not isinstance(value, dict) or value.get('currencyCode') != 'KRW':
         raise ValueError('invalid_order_currency')

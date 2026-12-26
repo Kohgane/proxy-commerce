@@ -186,3 +186,59 @@ def test_old_sync_cannot_reopen_sent_order(orders_mem, saved, sent, opened, sell
     assert len(sent["calls"]) == 1
     assert _find(orders_mem, oid)["tracking_no"] == SEND["tracking_no"]
     assert _find(orders_mem, oid)["status"] == "shipped"
+
+
+@pytest.mark.parametrize("bad", [
+    {"cancel_count": 1}, {"hold_count_for_cancel": 1}, {"cancel_count": False},
+    {"vendor_item_id": "0"}, {"shipment_box_id": ""}, "duplicate", "split", "malformed",
+])
+def test_invalid_box_blocks_preview_and_dispatch(orders_mem, saved, sent, opened, seller, bad):
+    row = _find(orders_mem, "7101")
+    lines = json.loads(row["items_json"])
+    opts = lines[0]["options"]
+    if isinstance(bad, dict):
+        opts.update(bad)
+    elif bad == "malformed":
+        lines[0]["options"] = "invalid"
+    else:
+        other = dict(opts, vendor_item_id="0333") if bad == "duplicate" else dict(opts, shipment_box_id="444", vendor_item_id="555")
+        lines.append(dict(lines[0], options=other))
+    row["items_json"] = json.dumps(lines)
+    item = dict(SEND, marketplace="coupang", order_id="7101")
+    resp = seller.post("/seller/orders/bulk/tracking/preview", json={"items": [item]})
+    assert resp.status_code == 400 and "윙" in resp.json["error"]
+    assert not _send(seller, "7101").json["ok"]
+    assert not sent["calls"]
+
+
+@pytest.mark.parametrize("change", ["box", "cancel", "number", "subset", "token", "hold"])
+def test_changed_batch_sends_nothing(orders_mem, saved, sent, opened, seller, change):
+    orders_mem.upsert_rows([_own_row("7102")])
+    path = "/seller/orders/bulk/tracking"
+    items = [dict(marketplace="coupang", order_id=oid, courier="CJGLS", tracking_no="12345678" + oid)
+             for oid in ("7101", "7102")]
+    checked = seller.post(path + "/preview", json={"items": items}).json["items"]
+    row = _find(orders_mem, "7102")
+    if change in ("box", "cancel"):
+        lines = json.loads(row["items_json"])
+        lines[0]["options"].update({"shipment_box_id": "444"} if change == "box" else {"cancel_count": 1})
+        row["items_json"] = json.dumps(lines)
+    elif change == "number":
+        checked[1]["tracking_no"] = "222222222222"
+    elif change == "subset":
+        checked.pop()
+    elif change == "token":
+        checked[1].pop("preview_token")
+    else:
+        row["status"] = "account_hold"
+    response = seller.post(path, json={"items": checked})
+    assert response.status_code == 409 and response.json["tracking_not_sent"]
+    assert not sent["calls"]
+
+
+@pytest.mark.parametrize("duplicate", [{"order_id": "7101", "tracking_no": "222222222222"}, {"order_id": "7102"}])
+def test_raw_batch_duplicate_blocked_before_first_send(saved, sent, opened, seller, duplicate):
+    item = dict(SEND, marketplace="coupang", order_id="7101")
+    response = seller.post("/seller/orders/bulk/tracking", json={"items": [item, dict(item, **duplicate)]})
+    assert response.status_code == 400 and response.json["tracking_not_sent"]
+    assert not sent["calls"]

@@ -468,15 +468,13 @@ class OrderSyncService:
             try:
                 shipment = {}
                 if getattr(adapter, "requires_shipment_box", False) is True:
-                    import json
+                    from .coupang_reader import tracking_shipment
                     if not row or row.get("status") != "preparing" or row.get("tracking_no"):
                         return {**result, "error": "쿠팡에서 상품 준비 중인 미발송 주문만 가능합니다. 다시 동기화하세요."}
-                    opts = [it.get("options") or {} for it in json.loads(row.get("items_json") or "[]")]
-                    boxes = {opt.get("shipment_box_id") for opt in opts}
-                    if len(boxes) != 1 or not all(boxes) or any(
-                            opt.get("cancel_count") != 0 or opt.get("hold_count_for_cancel") != 0 for opt in opts):
-                        return {**result, "error": "묶음배송번호가 없거나 취소·분리배송 주문입니다. 윙에서 확인하세요."}
-                    shipment = {"shipment_box_id": boxes.pop(), "vendor_item_ids": [o.get("vendor_item_id") for o in opts]}
+                    try:
+                        shipment = tracking_shipment(row)
+                    except ValueError as exc:
+                        return {**result, "error": str(exc)}
                 def unchanged():
                     latest = self.sheets.find_row(order_id, marketplace, viewer=getattr(self, "viewer", None))
                     return bool(latest) and all(latest.get(k) == row.get(k) for k in (

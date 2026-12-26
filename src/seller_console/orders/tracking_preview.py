@@ -38,6 +38,12 @@ def preview(items, rows, own=""):
             raise ValueError(f"{oid} 주문은 미발송 상태가 아니에요. 주문 상태를 확인하세요.")
         if market == "coupang" and row.get("status") != "preparing":
             raise ValueError(f"{oid} 주문은 쿠팡에서 상품 준비 중으로 변경한 뒤 동기화하세요.")
+        if market == "coupang":
+            from .coupang_reader import tracking_shipment
+            try:
+                tracking_shipment(row)
+            except ValueError as exc:
+                raise ValueError(f"{oid} · {exc}") from None
         if not courier or not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9-]*", number):
             raise ValueError(f"{oid} 택배사와 운송장 번호를 확인하세요. 엑셀의 번호 열은 텍스트로 복사하세요.")
         store = ""
@@ -65,3 +71,22 @@ def preview(items, rows, own=""):
         (_, oid), message = next(iter(holds.items()))
         raise ValueError(f"{oid} · {message}")
     return result
+
+
+def checked_batch(items, svc, seller):
+    """Bind the entire preview to the visible order snapshot, without exposing item data."""
+    import hashlib
+    import json
+    from flask import current_app
+    from itsdangerous import Signer
+
+    rows = list(svc.sheets._visible_rows(svc.viewer))
+    checked = preview(items, rows, own="" if svc.can_sync else svc.own_seller)
+    orders = {(r.get("marketplace"), r.get("order_id")): r for r in rows}
+    snapshot = []
+    for item in checked:
+        row = orders[item["marketplace"], item["order_id"]]
+        snapshot.append([item, row.get("user_id"), row.get("status"), row.get("items_json")])
+    payload = json.dumps([seller, snapshot], sort_keys=True).encode()
+    signature = Signer(current_app.secret_key, salt="bulk-tracking-v1", digest_method=hashlib.sha256).get_signature(payload)
+    return [dict(item, preview_token=signature.decode("ascii")) for item in checked]
