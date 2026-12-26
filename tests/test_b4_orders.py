@@ -66,7 +66,10 @@ def test_bulk_preview_checks_each_market_without_sending(console, monkeypatch):
     send = MagicMock()
     monkeypatch.setattr(sync_service.OrderSyncService, "update_tracking", send)
     path = "/seller/orders/bulk/tracking/preview"
-    cp = dict(order_id="00", marketplace="coupang", courier="CJ대한통운", tracking_no="0123456789")
+    lines = json.loads(db.rows[0]["items_json"])
+    lines[0]["options"] = dict(shipment_box_id="222", vendor_item_id="333", cancel_count=0, hold_count_for_cancel=0)
+    db.rows[0].update(order_id="10", items_json=json.dumps(lines))
+    cp = dict(order_id="10", marketplace="coupang", courier="CJ대한통운", tracking_no="0123456789")
     ss = dict(order_id="02", marketplace="smartstore", courier="한진택배", tracking_no="0123456780")
     data = client.post(path, json={"items": [cp, ss]}).get_json()
     assert data["ok"] and [i["courier"] for i in data["items"]] == ["CJGLS", "HANJIN"]
@@ -224,6 +227,9 @@ def test_paste_preview_requires_second_click_and_rechecks_edits(console, page):
         window.fetch = async (url, init) => {
           const items = JSON.parse(init.body).items;
           window.sent.push(url);
+          if (!url.endsWith("/preview")) {
+            return {ok:false, status:409, json:async()=>({tracking_not_sent:true,error:"한 건도 보내지 않았습니다."})};
+          }
           return {ok:true, json:async()=>({ok:true, items, results:items.map(row=>({...row,ok:true,local_ok:true}))})};
         };
     }""")
@@ -248,6 +254,10 @@ def test_paste_preview_requires_second_click_and_rechecks_edits(console, page):
     assert page.evaluate("sent") == ["/seller/orders/bulk/tracking/preview"] * 2
     submit.click()
     assert page.evaluate("sent").count("/seller/orders/bulk/tracking") == 1
+    feedback = page.locator("#bulkTrackingModalFeedback").inner_text()
+    assert "한 건도 보내지 않았습니다" in feedback and "재전송" not in feedback
+    submit.click()
+    assert page.evaluate("sent")[-1].endswith("/preview")
 
 
 @pytest.mark.parametrize("unknown", [False, True])

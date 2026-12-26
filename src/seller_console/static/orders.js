@@ -671,7 +671,8 @@ async function saveBulkTracking() {
     });
     const data = await parseJsonSafe(resp, "일괄 운송장 등록");
     if (!resp.ok) {
-      const message = formatOperatorGuidance(data.error || "일괄 운송장 등록을 확인하지 못했습니다.", "재전송 전에 마켓에서 등록 여부를 확인하세요.");
+      const message = data.tracking_not_sent === true && data.error ? data.error
+        : formatOperatorGuidance(data.error || "일괄 운송장 등록을 확인하지 못했습니다.", "재전송 전에 마켓에서 등록 여부를 확인하세요.");
       setModalFeedback("bulkTrackingModalFeedback", "danger", message);
       showToast(message, "danger");
       return;

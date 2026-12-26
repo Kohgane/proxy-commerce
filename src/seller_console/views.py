@@ -10375,9 +10375,9 @@ def orders_tracking_preview():
     items = data.get("items") if isinstance(data, dict) else None
     if not isinstance(items, list) or not 1 <= len(items) <= 200:
         return jsonify(ok=False, error="주문을 1~200건 선택하세요."), 400
-    from .orders.tracking_preview import preview
+    from .orders.tracking_preview import checked_batch
     try:
-        return jsonify(ok=True, items=preview(items, svc.sheets._visible_rows(svc.viewer), own="" if svc.can_sync else svc.own_seller))
+        return jsonify(ok=True, items=checked_batch(items, svc, _seller_id()))
     except ValueError as exc:
         return jsonify(ok=False, error=str(exc)), 400
     except Exception:
@@ -10394,8 +10394,9 @@ def orders_bulk_tracking():
     if not _check_auth():
         return jsonify({"ok": False, "error": "로그인이 필요합니다."}), 401
     data = request.get_json(force=True, silent=True) or {}
-    items = data.get("items") or []
-
+    items = data.get("items") if isinstance(data, dict) else None
+    if not isinstance(items, list) or len(items) > 200 or not all(isinstance(i, dict) for i in items):
+        return jsonify(ok=False, error="주문을 1~200건 선택하세요."), 400
     if not items:
         _log_order_op("warning", "bulk_tracking_update", reason="empty_items")
         return jsonify({"ok": False, "error": "업데이트 항목이 없습니다."}), 400
@@ -10404,6 +10405,28 @@ def orders_bulk_tracking():
     if svc is None:
         _log_order_op("warning", "bulk_tracking_update", reason="service_unavailable")
         return jsonify({"ok": False, "error": "서비스 준비 중입니다."}), 503
+
+    # Revalidate the entire preview before the first market call.
+    if any("preview_token" in item or "store" in item for item in items):
+        from .orders.tracking_preview import checked_batch
+        try:
+            if not _track_markets(svc) or checked_batch(items, svc, _seller_id()) != items:
+                raise ValueError
+        except ValueError:
+            return jsonify(ok=False, tracking_not_sent=True,
+                           error="주문 또는 송장 정보가 변경되어 한 건도 보내지 않았습니다. 다시 미리보기 하세요."), 409
+        except Exception:
+            return jsonify(ok=False, tracking_not_sent=True,
+                           error="주문 확인에 실패해 한 건도 보내지 않았습니다. 다시 미리보기 하세요."), 503
+    else:
+        # Legacy clients receive per-row failures for missing fields.
+        seen_orders, seen_numbers = set(), set()
+        for item in items:
+            oid, courier, number = (str(item.get(k) or "").strip() for k in ("order_id", "courier", "tracking_no"))
+            if (oid and oid in seen_orders) or (courier and number and (courier, number) in seen_numbers):
+                return jsonify(ok=False, tracking_not_sent=True, error="중복 주문 또는 송장이 있어 한 건도 보내지 않았습니다."), 400
+            seen_orders.add(oid)
+            seen_numbers.add((courier, number))
 
     results = []
     success_count = 0
