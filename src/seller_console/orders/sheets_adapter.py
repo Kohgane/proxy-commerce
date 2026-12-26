@@ -52,7 +52,7 @@ class _InMemoryOrders:
                 return r
         return None
 
-    def upsert_rows(self, rows: list) -> int:
+    def upsert_rows(self, rows: list, *, protected=None) -> int:
         with self._lock:
             n = 0
             for r in rows or []:
@@ -63,6 +63,9 @@ class _InMemoryOrders:
                     if ex.get("status") in SYNC_HOLDS and ex["status"] != r.get("_release_hold"):
                         continue
                     if pending_sync(r) and (ex.get("status") in SHIPPED_STATUSES or ex.get("tracking_no")):
+                        from .accounts import protected_shipment
+                        if protected is not None and protected_shipment(r, ex):
+                            protected.append(r["order_id"])
                         continue
                     owner = ex.get("user_id")
                     local = {k: ex[k] for k in local_fields_for(r.get("marketplace"), r) if ex.get(k) not in (None, "")}
@@ -235,7 +238,7 @@ class OrderSheetsAdapter:
     # 공개 API
     # ------------------------------------------------------------------
 
-    def bulk_upsert(self, orders: List[UnifiedOrder]) -> int:
+    def bulk_upsert(self, orders: List[UnifiedOrder], *, protected=None) -> int:
         """(order_id, marketplace) 복합 키로 upsert. 처리된 행 수 반환."""
         _b = _order_backend()
         rows = [dict(zip(ORDERS_HEADERS, self._order_to_row(o))) for o in (orders or [])]
@@ -244,7 +247,7 @@ class OrderSheetsAdapter:
                 row["_release_hold"] = order.raw["_release_hold"]
             if (order.raw or {}).get("_owner"):
                 row["user_id"] = order.raw["_owner"]
-        return _b.upsert_rows(rows)
+        return _b.upsert_rows(rows, protected=protected) if protected is not None else _b.upsert_rows(rows)
 
     @staticmethod
     def _visible_rows(viewer=None) -> list:

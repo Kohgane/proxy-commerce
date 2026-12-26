@@ -23,6 +23,32 @@ def saved_account(row):
         return None
 
 
+def protected_shipment(incoming, current):
+    """같은 가게·배송 건의 늦은 조회만 정상 보호로 센다. 나머지는 확인 대상으로 남긴다."""
+    from .models import pending_sync
+    if not pending_sync(incoming) or current.get("status") != "shipped" or not str(current.get("tracking_no") or "").strip():
+        return False
+    if (current.get("user_id") or "") != (incoming.get("user_id") or ""):
+        return False
+    if incoming.get("tracking_no") and incoming["tracking_no"] != current.get("tracking_no"):
+        return False
+    account = saved_account(current)
+    if not account or account != saved_account(incoming):
+        return False
+    if incoming["marketplace"] == "coupang":
+        def boxes(row):
+            options = [item["options"] for item in json.loads(row["items_json"])]
+            if any(opt["cancel_count"] != 0 or opt["hold_count_for_cancel"] != 0 for opt in options):
+                return set()
+            return {str(opt["shipment_box_id"] or "") for opt in options}
+        try:
+            original = boxes(current)
+            return len(original) == 1 and "" not in original and original == boxes(incoming)
+        except (ValueError, KeyError, TypeError):
+            return False
+    return True
+
+
 LABELS = {"coupang": ("고가네", "우주대행"), "smartstore": ("셰고가", "고코스모스")}
 
 

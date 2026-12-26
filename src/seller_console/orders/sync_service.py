@@ -321,19 +321,24 @@ class OrderSyncService:
                 try:
                     if own and claim and valid and not _claim_current(own, claim):
                         return {"status": "fail", "error": _SYNC_STOPPED}
-                    saved = self.sheets.bulk_upsert(valid) if valid else 0
+                    protected = []
+                    saved = self.sheets.bulk_upsert(valid, protected=protected) if valid else 0
                 except Exception:
                     details[label] = {"status": "fail", "error": "주문 저장을 확인하지 못했습니다."}
                     continue
-                skipped = len(orders) - saved + len(split)
+                skipped = len(orders) - saved - len(protected) + len(split)
                 details[label] = {"status": "ok", "fetched": len(orders), "upserted": saved}
+                if protected:
+                    details[label]["protected"] = len(protected)
                 if skipped:
-                    details[label].update(status="partial", error=f"{saved}건 저장, 분리배송·번호 충돌 등 {skipped}건 보류. 마켓에서 확인하세요.")
+                    kept = f"기존 발송 유지 {len(protected)}건, " if protected else ""
+                    details[label].update(status="partial", error=f"{saved}건 저장, {kept}분리배송·번호 충돌 등 {skipped}건 보류. 마켓에서 확인하세요.")
             ok = all(item["status"] == "ok" for item in details.values())
             return {"accounts": details, "status": "ok" if ok else "fail",
                     "error": "" if ok else "일부 주문을 저장하지 못했습니다.",
                     "fetched": sum(item.get("fetched", 0) for item in details.values()),
-                    "upserted": sum(item.get("upserted", 0) for item in details.values())}
+                    "upserted": sum(item.get("upserted", 0) for item in details.values()),
+                    "protected": sum(item.get("protected", 0) for item in details.values())}
         except Exception as exc:
             logger.warning("주문 동기화 실패 [%s]: %s", marketplace, type(exc).__name__)
             return {"error": "주문 동기화에 실패했습니다. 연결 상태를 확인하세요.", "status": "fail"}

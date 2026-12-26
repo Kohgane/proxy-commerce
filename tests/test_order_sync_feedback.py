@@ -10,6 +10,7 @@ def test_sync_feedback_does_not_claim_partial_success():
 const assert = require('node:assert/strict');
 const vm = require('node:vm');
 const cases = [
+ [{ok:true,results:{coupang:{status:'ok',fetched:3,protected:1}}},false,1],
  [{ok:true,results:{coupang:{status:'ok',fetched:2}}},false,1],
  [{ok:true,results:{coupang:{status:'fail',error:'조회 실패'},smartstore:{status:'ok',fetched:1}}},true,1],
  [{ok:false,results:{coupang:{status:'fail',error:'조회 실패'}}},true,0],
@@ -24,6 +25,7 @@ const cases = [
    setTimeout:()=>scheduled++,refreshOrders:()=>{}};
   vm.createContext(ctx);vm.runInContext(HANDLER,ctx);await ctx.syncNow();
   assert.equal(notices.length,1);
+  if (data.results?.coupang?.protected) assert.match(notices[0][0],/3건 중 기존 발송 유지 1건/);
   assert.equal(notices[0][1]==='danger',failed);
   assert.equal(notices[0][0].includes('동기화 완료'),!failed);
   assert.equal(scheduled,refreshes);assert.equal(button.disabled,false);

@@ -175,10 +175,19 @@ def test_hold_blocks_stale_writes_until_verified_sync(adapter):
 @pytest.mark.parametrize("market", ["coupang", "smartstore"])
 def test_late_pending_snapshot_does_not_erase_shipping(adapter, market):
     a, _ = adapter
-    pending = _order("LATE", market, "preparing")
+    from src.seller_console.orders.models import OrderLineItem
+    item = OrderLineItem("sku", "item", 1, 100, options={
+        "shipment_box_id": "12", "cancel_count": 0, "hold_count_for_cancel": 0})
+    pending = _order("LATE", market, "preparing", items=[item])
+    pending.raw = {"order_account": "mine"}
     assert a.bulk_upsert([pending]) == 1
     assert a.update_tracking("LATE", market, "CJ", "001")
-    assert a.bulk_upsert([pending]) == 0
+    protected = []
+    assert a.bulk_upsert([pending], protected=protected) == 0
+    assert protected == ["LATE"]
+    pending.raw["order_account"] = "other"
+    assert a.bulk_upsert([pending], protected=protected) == 0
+    assert protected == ["LATE"]
     assert a.query()[0].tracking_no == "001"
     delivered = _order("LATE", market, "delivered")
     assert a.bulk_upsert([delivered]) == 1
