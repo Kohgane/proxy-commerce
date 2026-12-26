@@ -25,8 +25,8 @@ def saved_account(row):
 
 def protected_shipment(incoming, current):
     """같은 가게·배송 건의 늦은 조회만 정상 보호로 센다. 나머지는 확인 대상으로 남긴다."""
-    from .models import SHIPPED_STATUSES, pending_sync
-    if not pending_sync(incoming) or current.get("status") not in SHIPPED_STATUSES:
+    from .models import pending_sync
+    if not pending_sync(incoming) or current.get("status") != "shipped" or not str(current.get("tracking_no") or "").strip():
         return False
     if (current.get("user_id") or "") != (incoming.get("user_id") or ""):
         return False

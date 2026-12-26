@@ -333,7 +333,7 @@ def test_late_read_preserves_shipping_without_reporting_failure(pair):
     assert b.update_tracking.call_count == 1
 
 
-@pytest.mark.parametrize("change", ["none", "box", "seller", "account", "tracking", "hold", "cancel"])
+@pytest.mark.parametrize("change", ["none", "box", "seller", "account", "tracking", "hold", "cancel", "delivered", "no_tracking"])
 def test_only_same_shipment_is_protected(change):
     db = sheets_adapter._InMemoryOrders()
     def items(tag, box, cancel=0):
@@ -352,6 +352,10 @@ def test_only_same_shipment_is_protected(change):
         pending["user_id"] = "other"
     elif change == "tracking":
         pending["tracking_no"] = "002"
+    elif change == "delivered":
+        shipped["status"] = "delivered"
+    elif change == "no_tracking":
+        shipped["tracking_no"] = ""
     elif change == "hold":
         shipped["status"] = "split_hold"
         pending["_release_hold"] = "split_hold"
