@@ -653,3 +653,22 @@ def test_coupang_invoice_never_attaches_to_replacement(client, store, monkeypatc
         assert result.json["ok"] is False
     assert len(calls) == 1
     assert store.get("u_launch_settings", "coupang") == CP_NEXT
+
+
+def test_old_tab_without_store_identity_cannot_act_on_connected_store(client, store, monkeypatch):
+    from src.seller_console import coupang_invoice, coupang_shipping_lookup
+    import io
+
+    def unexpected(*a, **kw):
+        pytest.fail("old tab triggered an external request")
+
+    monkeypatch.setattr(coupang_invoice, "upload_invoice", unexpected)
+    monkeypatch.setattr(coupang_shipping_lookup, "_fetch_one", unexpected)
+    for route, values in ((CP_CONNECT, CP_ORIGINAL), (CONNECT, MY_KEYS)):
+        assert client.post(route, json={"values": values}).json["ok"]
+        for body in ({}, {"expected_client_id": None}, {"expected_client_id": ""}):
+            for action in ("/disconnect", "/lookup"):
+                assert client.post(route + action, json=body).status_code == 409
+        assert store.get("u_launch_settings", route.split("/")[-1]) == values
+    result = client.post(CP_CONNECT + "/invoice", data={"file": (io.BytesIO(b"test"), "invoice.pdf")})
+    assert result.json["ok"] is False

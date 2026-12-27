@@ -226,7 +226,7 @@ def fetch(account: str = "", *, expected_vendor_id=None) -> dict:
     vendor_id = str(getattr(up, "vendor_id", "") or "").strip()
     if expected_vendor_id is not None and expected_vendor_id != vendor_id:
         from .i18n import tr
-        return {"ok": False, "error": tr("연결된 가게가 바뀌었어요. 새로고침한 뒤 다시 확인해 주세요.")}
+        return {"ok": False, "reason": tr("연결된 가게가 바뀌었어요. 새로고침한 뒤 다시 확인해 주세요.")}
     if not (getattr(up, "access_key", "") and getattr(up, "secret_key", "") and vendor_id):
         # **가짜로 불러온 척 하지 않는다.** 자격이 없으면 부를 수 없다.
         #   Z1: 키가 있는데 서명 전에 막았으면(섞인 쌍·두 이름 다른 값·깨진 값) 그 사유를 그대로.

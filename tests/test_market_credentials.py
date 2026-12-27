@@ -256,6 +256,6 @@ class TestConnectRoutes:
     def test_disconnect(self, client):
         client.post("/seller/markets/connect/coupang", json={"values": {
             "COUPANG_ACCESS_KEY": "ak", "COUPANG_SECRET_KEY": "sk", "COUPANG_VENDOR_ID": "A1"}})
-        resp = client.post("/seller/markets/connect/coupang/disconnect", json={})
+        resp = client.post("/seller/markets/connect/coupang/disconnect", json={"expected_client_id": "A1"})
         assert resp.status_code == 200
         assert resp.get_json()["removed"] is True
