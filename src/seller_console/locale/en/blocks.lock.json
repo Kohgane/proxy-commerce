@@ -103,9 +103,9 @@
    "at": "pcToast(kt('{market} 연동 정보를 저장했어요.', {ma"
   },
   {
-   "ko": "fcbef65555f3",
-   "en": "230d32b4fa51",
-   "at": "updateBadge(market, false); pcToast(kt('"
+   "ko": "3e30c8ea1247",
+   "en": "f59f0ca00982",
+   "at": "pcToast(kt('{market} 연결을 해제했어요.', {marke"
   }
  ],
  "seller_console/templates/onboarding_wizard.html": [
