@@ -100,11 +100,10 @@ def test_an_upload_failure_is_said_and_nothing_is_saved(client, monkeypatch):
 def test_the_browser_holds_no_key_or_signature():
     """클라이언트 코드에 Cloudinary 키·서명·직접 업로드 주소가 없다 — 파일만 서버로."""
     html = pathlib.Path("src/seller_console/templates/markets_connect.html").read_text(encoding="utf-8")
-    block = html[html.index("F48-b — 인보이스 파일"):]
-    block = block[:block.index("const dc = form.querySelector")]
+    # Check the whole template, independent of the order of adjacent handlers.
     for banned in ("api_key", "api_secret", "signature", "cloudinary.com", "CLOUDINARY"):
-        assert banned not in block, banned
-    assert "/seller/markets/connect/coupang/invoice" in block and "FormData" in block
+        assert banned not in html, banned
+    assert "/seller/markets/connect/coupang/invoice" in html and "FormData" in html
 
 
 def test_the_upload_box_is_coupang_only():
