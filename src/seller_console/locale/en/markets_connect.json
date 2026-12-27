@@ -116,6 +116,8 @@
  "저장 중…": "Saving…",
  "{market} 연동 정보를 저장했어요.": "{market} connection details saved.",
  "쿠팡에 물어보는 중…": "Asking Coupang…",
+ "가게를 변경하면 기존 채널 ID와 출고지·반품지 번호가 지워집니다. 변경 후 새 가게의 주소를 다시 불러와 주세요.": "Changing stores clears the channel ID and both address IDs. Load the new store’s addresses after saving.",
+ "먼저 가게 연결 정보를 저장해 주세요.": "Save the store credentials first.",
  "불러오는 중…": "Loading…",
  "먼저 파일을 골라 주세요.": "Choose a file first.",
  "올리는 중…": "Uploading…",

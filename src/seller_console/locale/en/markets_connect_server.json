@@ -213,6 +213,9 @@
   "ctx": "sheet row"
  },
  "위 「불러오기」로 고르면 자동으로 채워져요. 비어 있으면 스마트스토어 등록은 전송 전에 보류됩니다.": "Filled in when you pick one with “Load” above. If this is empty, Smart Store listings are held before sending.",
+ "연결된 가게가 바뀌었어요. 새로고침한 뒤 다시 확인해 주세요.": "The connected store changed. Refresh the page and check again.",
+ "가게를 변경하려면 새로고침한 뒤 새 Client ID와 Client Secret을 입력해 주세요.": "To change stores, refresh the page and enter the new Client ID and Client Secret.",
+ "새 가게의 Client Secret을 입력해 주세요.": "Enter the Client Secret for the new store.",
  "Client ID와 Client Secret을 먼저 저장해 주세요.": "Save your Client ID and Client Secret first.",
  "주소록 전체를 확인하지 못했어요. 스마트스토어센터에서 주소록 번호를 확인해 주세요.": "We could not verify the full address book. Check the address IDs in Smart Store Center.",
  "스마트스토어 주소록이 비어 있어요 — 스마트스토어센터에서 출고지와 반품지를 먼저 등록해 주세요.": "Your Smart Store address book is empty. Add a ship-from and a return address in Smart Store Center first.",

@@ -116,6 +116,31 @@ def save(seller_id: str, market: str, merged: dict) -> dict:
     return dict(merged)
 
 
+def change_if_current(seller_id: str, market: str, expected: dict, values: dict | None) -> bool:
+    """Compare the decrypted snapshot under the row lock. None means disconnect."""
+    key = (str(seller_id or ""), market)
+    with pg.tx() as cur:
+        if not expected:
+            if values is None:
+                return False
+            cur.execute("""INSERT INTO market_links (user_id, market, enc_blob, is_encrypted)
+                           VALUES (%s,%s,%s,%s)
+                           ON CONFLICT (user_id, market) WHERE deleted_at IS NULL DO NOTHING RETURNING id""",
+                        (*key, *_encode(values)))
+            return cur.fetchone() is not None
+        cur.execute("""SELECT enc_blob, is_encrypted FROM market_links
+                       WHERE user_id=%s AND market=%s AND deleted_at IS NULL FOR UPDATE""", key)
+        row = cur.fetchone()
+        if not row or _decode(*row) != expected:
+            return False
+        if values is None:
+            cur.execute("UPDATE market_links SET deleted_at=now() WHERE user_id=%s AND market=%s AND deleted_at IS NULL", key)
+        else:
+            cur.execute("""UPDATE market_links SET enc_blob=%s, is_encrypted=%s
+                           WHERE user_id=%s AND market=%s AND deleted_at IS NULL""", (*_encode(values), *key))
+        return True
+
+
 def delete(seller_id: str, market: str) -> bool:
     with pg.tx() as cur:
         cur.execute("UPDATE market_links SET deleted_at=now() WHERE user_id=%s AND market=%s AND deleted_at IS NULL RETURNING id",

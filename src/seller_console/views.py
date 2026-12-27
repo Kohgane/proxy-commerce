@@ -12225,7 +12225,11 @@ def markets_connect_save(market):
         return jsonify({"ok": False, "error": tr("values 형식이 올바르지 않습니다.")}), 400
 
     try:
-        mc.save(_seller_id(), market, values)
+        if market == "smartstore":
+            mc.save(_seller_id(), market, values, expected_client_id=data.get("expected_client_id"),
+                    replace_store=data.get("replace_store") is True)
+        else:
+            mc.save(_seller_id(), market, values)
         return jsonify({"ok": True, "status": mc.status(_seller_id(), market)})
     except ValueError as exc:
         # F34-1: **거부는 거부라고 말한다.** 보낸 값이 이 마켓에 없는 칸뿐이면 예전엔
@@ -12266,7 +12270,21 @@ def markets_connect_test(market):
     extra = {k: str(v).strip() for k, v in pending.items() if k in allowed and str(v).strip()}
 
     try:
-        with mc.seller_market_env(_seller_id(), market, extra=extra):
+        sid = _seller_id()
+        markets = market
+        if market == "smartstore" and not mc.seller_is_shared(sid):
+            stored = mc.get(sid, market)
+            old_id = stored.get("NAVER_CLIENT_ID", "")
+            if data.get("expected_client_id", old_id) != old_id:
+                return jsonify({"ok": False, "error": tr("연결된 가게가 바뀌었어요. 새로고침한 뒤 다시 확인해 주세요.")}), 409
+            if old_id and extra.get("NAVER_CLIENT_ID", old_id) != old_id:
+                if not extra.get("NAVER_CLIENT_SECRET"):
+                    return jsonify({"ok": False, "error": tr("새 가게의 Client Secret을 입력해 주세요.")}), 400
+                extra = {k: extra[k] for k in ("NAVER_CLIENT_ID", "NAVER_CLIENT_SECRET")}
+            else:
+                extra = {**stored, **extra}
+            markets = []  # Use the checked snapshot without reloading a different store.
+        with mc.seller_market_env(sid, markets, extra=extra):
             result = normalize_market_diagnostic_result(run_market_diagnostic(_diag_market_key(market)))
         return jsonify({"ok": True, "result": result})
     except KeyError:
@@ -12288,7 +12306,14 @@ def markets_connect_disconnect(market):
     if market not in mc.MARKET_CRED_FIELDS:
         return jsonify({"ok": False, "error": tr("지원하지 않는 마켓입니다.")}), 404
 
-    removed = mc.delete(_seller_id(), market)
+    body = request.get_json(silent=True) or {}
+    try:
+        if market == "smartstore" and isinstance(body, dict) and "expected_client_id" in body:
+            removed = mc.delete(_seller_id(), market, expected_client_id=body["expected_client_id"])
+        else:
+            removed = mc.delete(_seller_id(), market)
+    except ValueError as exc:
+        return jsonify({"ok": False, "error": str(exc)}), 409
     if removed and market in ("coupang", "smartstore"):
         try:
             from .orders.sync_service import stop_auto
@@ -19370,8 +19395,9 @@ def smartstore_address_lookup_route():
         return jsonify({"ok": False, "error": tr("불러오지 못했습니다."), "user_message": True}), 404
     from .smartstore_address_lookup import fetch
     try:
+        data = request.get_json(silent=True) or {}
         with mc.seller_market_env(_seller_id(), "smartstore"):
-            out = fetch()
+            out = fetch(expected_client_id=data.get("expected_client_id"))
     except Exception as exc:
         logger.warning("[스마트스토어 주소록] 불러오기 실패: %s", type(exc).__name__)
         return jsonify({"ok": False, "error": tr("불러오지 못했습니다."), "user_message": True}), 502
