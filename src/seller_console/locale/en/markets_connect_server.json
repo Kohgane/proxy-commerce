@@ -1,4 +1,6 @@
 {
+ "새 업체의 Access Key와 Secret Key를 모두 입력해 주세요.": "Enter both the Access Key and Secret Key for the new vendor.",
+ "업체를 변경하려면 새로고침한 뒤 새 Vendor ID와 키 두 개를 입력해 주세요.": "Refresh and enter the new Vendor ID and both keys to switch vendors.",
  "고정 IP를 아직 확인하지 못했어요 — 등록 전 관리자에게 확인해 주세요.": "The fixed IP is not confirmed yet. Ask the admin before you add it.",
  "Wing 로그인 ID": "Wing login ID",
  "수입자 상호 (상품정보제공고시)": "Importer business name (product information notice)",

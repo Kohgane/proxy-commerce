@@ -1,4 +1,6 @@
 {
+ "새 Vendor ID와 키 두 개만 저장됩니다. 기존 상호, Wing ID, 배송 정보와 인보이스 연결이 지워지고 모든 마켓의 주문 자동 불러오기가 멈춥니다.": "Only the new Vendor ID and both keys will be saved. The business name, Wing ID, shipping details and invoice link will be cleared. Automatic order imports will pause for all markets.",
+ "쿠팡 업체를 변경할까요?": "Switch Coupang vendors?",
  "마켓 연결": "Connect markets",
  "마켓 연동": "Market connection",
  "{label} 연결": "Connect {label}",

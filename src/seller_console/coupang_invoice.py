@@ -63,14 +63,17 @@ def upload_invoice(data: bytes, filename: str = "") -> Dict[str, Any]:
     return out
 
 
-def save_invoice(seller_id: str, data: bytes, filename: str = "") -> Dict[str, Any]:
+def save_invoice(seller_id: str, data: bytes, filename: str = "", *, expected_client_id=None) -> Dict[str, Any]:
     """올리고 → 쿠팡 자격의 인보이스 칸에 저장(되읽기 검증은 `market_credentials.save`가 한다)."""
+    from . import market_credentials as mc
+    if expected_client_id is not None and mc.get(seller_id, "coupang").get("COUPANG_VENDOR_ID", "") != expected_client_id:
+        from .i18n import tr
+        return {"ok": False, "error": tr("연결된 가게가 바뀌었어요. 새로고침한 뒤 다시 확인해 주세요.")}
     out = upload_invoice(data, filename)
     if not out["ok"]:
         return out
-    from . import market_credentials as mc
     try:
-        mc.save(seller_id, "coupang", {INVOICE_ENV: out["secure_url"]})
+        mc.save(seller_id, "coupang", {INVOICE_ENV: out["secure_url"]}, expected_client_id=expected_client_id)
     except Exception as exc:
         # 올리긴 했는데 저장을 못 했다 — 「저장됨」이라 하지 않는다. 주소는 돌려준다(다시 붙이게).
         from .i18n import tr, trmsg

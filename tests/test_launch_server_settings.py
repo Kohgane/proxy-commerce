@@ -592,3 +592,64 @@ def test_switch_during_order_import_discards_old_results(client, store, monkeypa
     info = state.state_get(key)
     assert info["auto"] is False and not info["bad"] and "active_sync" not in info
     assert store.get(owner, "smartstore") == change["values"]
+
+
+CP_CONNECT = "/seller/markets/connect/coupang"
+CP_ORIGINAL = {"COUPANG_VENDOR_ID": "A100", "COUPANG_ACCESS_KEY": "old-access",
+               "COUPANG_SECRET_KEY": "old-secret", "COUPANG_RETURN_CENTER_CODE": "123",
+               "COUPANG_VENDOR_USER_ID": "wing-old", "COUPANG_IMPORTER_NAME": "테스트상사",
+               "COUPANG_INVOICE_DOCUMENT_URL": "https://example.org/old.pdf"}
+CP_NEXT = {"COUPANG_VENDOR_ID": "A200", "COUPANG_ACCESS_KEY": "new-access", "COUPANG_SECRET_KEY": "new-secret"}
+
+
+def test_coupang_vendor_switch_replaces_profile_and_stops_old_sync(client, store, monkeypatch):
+    from src.db import image_translate_queue_pg as state
+    from src.seller_console.orders import sync_service as sync
+    from src.seller_console import market_integration_diagnostics as diag, coupang_shipping_lookup as lookup
+    monkeypatch.setattr(state, "_enabled", lambda: False)
+    owner = "u_launch_settings"
+    assert client.post(CP_CONNECT, json={"values": CP_ORIGINAL}).json["ok"]
+    key = sync._sync_key(owner)
+    state.state_set(key, {"auto": True, "active_sync": "old"})
+    body = {"values": {**CP_ORIGINAL, **CP_NEXT}, "expected_client_id": "A100"}
+    assert client.post(CP_CONNECT, json=body).status_code == 400
+    body["replace_store"] = True
+    for field in ("COUPANG_ACCESS_KEY", "COUPANG_SECRET_KEY"):
+        partial = {**body, "values": {**CP_NEXT, field: ""}}
+        for suffix in ("", "/test"):
+            assert client.post(CP_CONNECT + suffix, json=partial).status_code == 400
+    assert state.state_get(key)["auto"]
+    seen = []
+    monkeypatch.setattr(diag, "run_market_diagnostic", lambda market: seen.append(
+        {k: os.getenv(k) for k in CP_ORIGINAL if os.getenv(k)}) or {"ok": True})
+    assert client.post(CP_CONNECT + "/test", json=body).json["ok"]
+    assert seen == [CP_NEXT]
+    assert store.get(owner, "coupang") == CP_ORIGINAL
+    assert client.post(CP_CONNECT, json=body).json["ok"]
+    assert state.state_get(key) == {"auto": False, "bad": {}}
+    monkeypatch.setattr(lookup, "_fetch_one", lambda *a, **kw: pytest.fail("stale lookup sent"))
+    for path, code in (("", 400), ("/disconnect", 409), ("/test", 409), ("/lookup", 409)):
+        assert client.post(CP_CONNECT + path, json=body).status_code == code
+    assert store.get(owner, "coupang") == CP_NEXT
+
+
+def test_coupang_invoice_never_attaches_to_replacement(client, store, monkeypatch):
+    from src.seller_console import coupang_invoice as invoice
+    from src.db import image_translate_queue_pg as state
+    monkeypatch.setattr(state, "_enabled", lambda: False)
+    import io
+    assert client.post(CP_CONNECT, json={"values": CP_ORIGINAL}).json["ok"]
+    calls = []
+
+    def switch(*args):
+        calls.append(True)
+        store.save("u_launch_settings", "coupang", CP_NEXT, expected_client_id="A100", replace_store=True)
+        return {"ok": True, "secure_url": "https://example.org/late.pdf"}
+
+    monkeypatch.setattr(invoice, "upload_invoice", switch)
+    for _ in range(2):
+        result = client.post(CP_CONNECT + "/invoice", data={"expected_client_id": "A100",
+                                                           "file": (io.BytesIO(b"test"), "invoice.pdf")})
+        assert result.json["ok"] is False
+    assert len(calls) == 1
+    assert store.get("u_launch_settings", "coupang") == CP_NEXT

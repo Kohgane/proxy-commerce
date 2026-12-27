@@ -340,6 +340,21 @@ def _check_business_values(seller_id: str, market: str, cleaned: Dict[str, str])
             raise ValueError(tr("「{label}」에는 사업자등록증에 적힌 내 상호를 넣어 주세요", label=label))
 
 
+STORE_IDS = {"smartstore": "NAVER_CLIENT_ID", "coupang": "COUPANG_VENDOR_ID"}
+
+
+def replacement_keys(market, values):
+    """Only the new login keys may cross a store boundary, including diagnostics."""
+    from .i18n import tr
+    if market == "coupang":
+        if not all(values.get(k) for k in _COUPANG_KEY_ENVS):
+            raise ValueError(tr("새 업체의 Access Key와 Secret Key를 모두 입력해 주세요."))
+        return {k: values[k] for k in _COUPANG_KEY_ENVS}
+    if not values.get("NAVER_CLIENT_SECRET"):
+        raise ValueError(tr("새 가게의 Client Secret을 입력해 주세요."))
+    return {k: values[k] for k in ("NAVER_CLIENT_ID", "NAVER_CLIENT_SECRET")}
+
+
 def save(seller_id: str, market: str, values: Dict[str, str], *,
          expected_client_id=None, replace_store=False) -> Dict[str, str]:
     """알려진 필드만 추려 저장한다. 빈 값은 제외. 저장된 값 반환.
@@ -374,25 +389,24 @@ def save(seller_id: str, market: str, values: Dict[str, str], *,
     existing = data.get(market) if isinstance(data.get(market), dict) else {}
     pause_sync = None
     snapshot = existing
-    own_store = market == "smartstore" and not seller_is_shared(seller_id)
+    own_store = market in STORE_IDS and not seller_is_shared(seller_id)
     if own_store:
-        old_id = existing.get("NAVER_CLIENT_ID", "")
+        old_id = existing.get(STORE_IDS[market], "")
         if expected_client_id is not None and expected_client_id != old_id:
             raise ValueError(tr("연결된 가게가 바뀌었어요. 새로고침한 뒤 다시 확인해 주세요."))
-        new_id = cleaned.get("NAVER_CLIENT_ID", old_id)
+        new_id = cleaned.get(STORE_IDS[market], old_id)
         if old_id and new_id != old_id:
             if replace_store is not True or expected_client_id != old_id:
+                if market == "coupang":
+                    raise ValueError(tr("업체를 변경하려면 새로고침한 뒤 새 Vendor ID와 키 두 개를 입력해 주세요."))
                 raise ValueError(tr("가게를 변경하려면 새로고침한 뒤 새 Client ID와 Client Secret을 입력해 주세요."))
-            if not cleaned.get("NAVER_CLIENT_SECRET"):
-                raise ValueError(tr("새 가게의 Client Secret을 입력해 주세요."))
+            cleaned = replacement_keys(market, cleaned)
             # Invalidate the old fetch and auto opt-in together with the credential change.
             from .orders.sync_service import stop_auto
 
             def pause_sync(cursor=None):
                 stop_auto(seller_id, cursor=cursor)
 
-            # Never copy the previous store's channel, address IDs or secret.
-            cleaned = {k: cleaned[k] for k in ("NAVER_CLIENT_ID", "NAVER_CLIENT_SECRET")}
             existing = {}
     merged = {**existing, **cleaned}
     _b = _pg_links()
@@ -437,14 +451,14 @@ def _verify_saved(seller_id: str, market: str, cleaned: Dict[str, str]) -> None:
 def delete(seller_id: str, market: str, *, expected_client_id=None) -> bool:
     """셀러의 특정 마켓 자격증명을 삭제한다."""
     _b = _pg_links()
-    guarded = market == "smartstore" and expected_client_id is not None and not seller_is_shared(seller_id)
+    guarded = market in STORE_IDS and expected_client_id is not None and not seller_is_shared(seller_id)
     if _b is not None and not guarded:
         return _b.delete(seller_id, market)
     data = _load_all(seller_id)
     if guarded:
         from .i18n import tr
         snapshot = data.get(market) or {}
-        if snapshot.get("NAVER_CLIENT_ID", "") != expected_client_id:
+        if snapshot.get(STORE_IDS[market], "") != expected_client_id:
             raise ValueError(tr("연결된 가게가 바뀌었어요. 새로고침한 뒤 다시 확인해 주세요."))
         if _b is not None:
             if not _b.change_if_current(seller_id, market, snapshot, None):

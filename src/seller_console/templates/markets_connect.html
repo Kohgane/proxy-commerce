@@ -531,13 +531,15 @@ function renderLookup(form, data) {
 document.querySelectorAll('.market-connect-form').forEach(form => {
   const market = form.dataset.market;
   const nl = form.querySelector('[data-action="smartstore-lookup"]');
-  const clientId = nl && form.elements.namedItem('NAVER_CLIENT_ID');
+  const ownVendor = market === 'coupang' && !!form.elements.namedItem('COUPANG_IMPORTER_NAME');
+  const clientId = ownVendor ? form.elements.namedItem('COUPANG_VENDOR_ID') : nl && form.elements.namedItem('NAVER_CLIENT_ID');
   let savedId = clientId ? clientId.defaultValue.trim() : '';
   let lookupVersion = 0;
   function invalidateLookup() {
-    if (!nl) return;
+    if (!clientId) return;
     lookupVersion++;
-    const out = form.querySelector('[data-role="smartstore-lookup-out"]');
+    const out = form.querySelector('[data-role="' + market + '-lookup-out"]');
+    form.querySelectorAll('[data-role="invoice-result"], [data-role="test-result"]').forEach(el => el.replaceChildren());
     out.replaceChildren();
     out.classList.add('d-none');
   }
@@ -563,8 +565,12 @@ document.querySelectorAll('.market-connect-form').forEach(form => {
         payload.expected_client_id = savedId;
         if (savedId && clientId.value.trim() !== savedId) {
           if (!clientId.value.trim()) { pcToast('{{ tx('먼저 가게 연결 정보를 저장해 주세요.') }}', 'error'); return; }
-          if (!(await pcConfirm('{{ tx('기존 채널 ID와 출고지·반품지 번호가 지워집니다. 모든 마켓의 주문 자동 불러오기도 멈춥니다.') }}\n\n{{ tx('새 주소를 저장한 뒤 주문 화면에서 직접 한 번 불러오면 자동 불러오기가 다시 켜집니다.') }}', {title: '{{ tx('스마트스토어 가게를 변경할까요?') }}', confirmLabel: '{{ tx('가게 변경') }}'}))) return;
+          const notice = ownVendor ? '{{ tx('새 Vendor ID와 키 두 개만 저장됩니다. 기존 상호, Wing ID, 배송 정보와 인보이스 연결이 지워지고 모든 마켓의 주문 자동 불러오기가 멈춥니다.') }}' : '{{ tx('기존 채널 ID와 출고지·반품지 번호가 지워집니다. 모든 마켓의 주문 자동 불러오기도 멈춥니다.') }}';
+          const title = ownVendor ? '{{ tx('쿠팡 업체를 변경할까요?') }}' : '{{ tx('스마트스토어 가게를 변경할까요?') }}';
+          if (!(await pcConfirm(notice + '\n\n{{ tx('새 주소를 저장한 뒤 주문 화면에서 직접 한 번 불러오면 자동 불러오기가 다시 켜집니다.') }}', {title, confirmLabel: '{{ tx('가게 변경') }}'}))) return;
           payload.replace_store = true;
+          const keys = ownVendor ? ['COUPANG_VENDOR_ID', 'COUPANG_ACCESS_KEY', 'COUPANG_SECRET_KEY'] : ['NAVER_CLIENT_ID', 'NAVER_CLIENT_SECRET'];
+          payload.values = Object.fromEntries(keys.filter(key => payload.values[key]).map(key => [key, payload.values[key]]));
         }
         invalidateLookup();
       }
@@ -572,12 +578,10 @@ document.querySelectorAll('.market-connect-form').forEach(form => {
       if (!data.ok) { pcToast(kgpFriendlyError(data), 'error'); return; }
       if (clientId) {
         invalidateLookup();
-        savedId = payload.values.NAVER_CLIENT_ID || savedId;
-        form.elements.namedItem('NAVER_CLIENT_SECRET').value = '';
+        savedId = payload.values[clientId.name] || savedId;
+        form.querySelectorAll('input[data-secret="1"]').forEach(el => { el.value = ''; });
         if (payload.replace_store) {
-          for (const name of ['NAVER_CHANNEL_ID', 'NAVER_SHIP_ADDRESS_ID', 'NAVER_RETURN_ADDRESS_ID']) {
-            form.elements.namedItem(name).value = '';
-          }
+          form.querySelectorAll('input').forEach(el => { if (el !== clientId) el.value = ''; });
         }
       }
       updateBadge(market, data.status && data.status.connected);
@@ -588,12 +592,17 @@ document.querySelectorAll('.market-connect-form').forEach(form => {
   //   우리가 못 고른 칸은 원문 키를 그대로 펴서 사람이 보게 한다(필드명 발명 금지).
   const lk = form.querySelector('[data-action="coupang-lookup"]');
   if (lk) lk.addEventListener('click', async () => {
+    if (ownVendor && (!savedId || clientId.value.trim() !== savedId)) {
+      pcToast('{{ tx('먼저 가게 연결 정보를 저장해 주세요.') }}', 'error'); return;
+    }
+    const version = lookupVersion;
     const out = form.querySelector('[data-role="coupang-lookup-out"]');
     out.classList.remove('d-none');
     out.innerHTML = '<span class="text-muted">{{ tx('쿠팡에 물어보는 중…') }}</span>';
     setButtonLoading(lk, true, '{{ tx('불러오는 중…') }}');
     try {
-      const {data} = await postJson(`/seller/markets/connect/coupang/lookup`, {});
+      const {data} = await postJson(`/seller/markets/connect/coupang/lookup`, ownVendor ? {expected_client_id: savedId} : {});
+      if (version !== lookupVersion || (ownVendor && clientId.value.trim() !== savedId)) return;
       if (!data.ok) {
         // 쿠팡이 거부하면 **그 응답 문장 그대로** 보여 준다(다음 판에서 쿼리 파라미터를 채운다).
         out.innerHTML = `<div class="pc-status pc-status-danger">
@@ -630,15 +639,21 @@ document.querySelectorAll('.market-connect-form').forEach(form => {
   // F48-b — 인보이스 파일: 브라우저는 **파일만** 보낸다(multipart). 올리기·저장은 서버가.
   const inv = form.querySelector('[data-action="invoice-upload"]');
   if (inv) inv.addEventListener('click', async () => {
+    if (ownVendor && clientId.value.trim() !== savedId) {
+      pcToast('{{ tx('먼저 가게 연결 정보를 저장해 주세요.') }}', 'error'); return;
+    }
+    const version = lookupVersion;
     const box = inv.closest('[data-role="invoice-box"]');
     const file = (box.querySelector('[data-role="invoice-file"]').files || [])[0];
     const out = box.querySelector('[data-role="invoice-result"]');
     if (!file) { out.innerHTML = '<span class="text-warning">{{ tx('먼저 파일을 골라 주세요.') }}</span>'; return; }
     const fd = new FormData(); fd.append('file', file);
+    if (ownVendor) fd.append('expected_client_id', savedId);
     setButtonLoading(inv, true, '{{ tx('올리는 중…') }}');
     try {
       const resp = await fetch('/seller/markets/connect/coupang/invoice', {method: 'POST', body: fd});
       const data = await resp.json().catch(() => ({ok: false, error: '{{ tx('응답을 읽지 못했습니다.') }}'}));
+      if (version !== lookupVersion) return;
       if (!data.ok) {
         out.innerHTML = `<span class="text-danger">${kgpEscapeForHtml(data.error || '{{ tx('올리지 못했습니다.') }}')}</span>`;
         return;
@@ -656,10 +671,10 @@ document.querySelectorAll('.market-connect-form').forEach(form => {
     if (!(await pcConfirm('{{ tx('직접 저장한 키를 삭제할까요? 서버 기본값은 그대로 남아요.') }}', {title: '{{ tx('연결 해제') }}', confirmLabel: '{{ tx('삭제', _ctx='confirm button') }}'}))) return;
     const {data} = await postJson(`/seller/markets/connect/${market}/disconnect`, clientId ? {expected_client_id: savedId} : {});
     if (!data.ok) { pcToast(kgpFriendlyError(data), 'error'); return; }
-    if (nl) {
+    if (clientId) {
       invalidateLookup();
       savedId = '';
-      form.querySelectorAll('input[name^="NAVER_"]').forEach(input => { input.value = ''; });
+      form.querySelectorAll('input').forEach(input => { input.value = ''; });
     }
     {% if screen_en %}updateBadge(market, false); pcToast(kt('{market} 연결을 해제했어요.', {market: (document.querySelector('.mc-market-nav[data-market="' + market + '"]')?.dataset.label || market)}), 'success'); mcCloseDrawer();{% else %}updateBadge(market, false); pcToast(`${market} 연결을 해제했어요.`, 'success'); mcCloseDrawer();{% endif %}
   });
