@@ -678,3 +678,45 @@ def test_old_tab_without_store_identity_cannot_act_on_connected_store(client, st
         assert store.get("u_launch_settings", route.split("/")[-1]) == values
     result = client.post(CP_CONNECT + "/invoice", data={"file": (io.BytesIO(b"test"), "invoice.pdf")})
     assert result.json["ok"] is False
+
+
+@pytest.mark.parametrize("route, keys, identity", [(CP_CONNECT, CP_ORIGINAL, "A100"), (CONNECT, MY_KEYS, "my-id")])
+def test_disconnect_requires_sync_pause(client, store, monkeypatch, route, keys, identity):
+    from src.db import image_translate_queue_pg as state
+    from src.seller_console.orders import sync_service as sync
+    monkeypatch.setattr(state, "_enabled", lambda: False)
+    owner = "u_launch_settings"
+    market = route.split("/")[-1]
+    assert client.post(route, json={"values": keys}).json["ok"]
+    key = sync._sync_key(owner)
+    prior = {"auto": True, "active_sync": "pending", "bad": {market: "before"}}
+    state.state_set(key, prior)
+    path = route + "/disconnect"
+    payload = {"expected_client_id": identity}
+    calls = []
+    real_stop = sync.stop_auto
+
+    def pause(*args, **kwargs):
+        calls.append(args[0])
+        if len(calls) == 1:
+            raise RuntimeError("private-storage-detail")
+        real_stop(*args, **kwargs)
+
+    monkeypatch.setattr(sync, "stop_auto", pause)
+    assert client.post(path, json={"expected_client_id": "stale"}).status_code == 409
+    assert not calls
+    with monkeypatch.context() as patch:
+        for backend, degraded in (("file", True), ("pg", False)):
+            patch.setattr(store, "backend_state", lambda: {"backend": backend, "degraded": degraded})
+            assert client.post(path, json=payload).status_code == 503
+            assert store.get(owner, market) == keys and not calls
+    failed = client.post(path, json=payload)
+    assert failed.status_code == 503 and not failed.json["ok"]
+    assert "private-storage-detail" not in failed.text
+    assert store.get(owner, market) == keys
+    assert state.state_get_fresh(key) == prior
+    assert client.post(path, json=payload).json["removed"]
+    assert calls == [owner, owner]
+    assert store.get(owner, market) == {}
+    sync.record_sync({market: {"status": "ok"}}, owner, claim="pending")
+    assert state.state_get_fresh(key) == {"auto": False, "bad": {}}
