@@ -12317,14 +12317,20 @@ def markets_connect_disconnect(market):
         return jsonify({"ok": False, "error": tr("지원하지 않는 마켓입니다.")}), 404
 
     body = request.get_json(silent=True) or {}
+    expected = _expected_store_id(body) if market in mc.STORE_IDS else None
     try:
-        if market in mc.STORE_IDS:
-            removed = mc.delete(_seller_id(), market, expected_client_id=_expected_store_id(body))
+        if expected is not None:
+            removed = mc.delete(_seller_id(), market, expected_client_id=expected)
         else:
             removed = mc.delete(_seller_id(), market)
-    except ValueError as exc:
+    except mc.StoreChanged as exc:
         return jsonify({"ok": False, "error": str(exc)}), 409
-    if removed and market in ("coupang", "smartstore"):
+    except Exception as exc:
+        logger.warning("마켓 연결 해제 실패 (%s): %s", market, type(exc).__name__)
+        return jsonify({"ok": False, "user_message": True,
+                        "error": tr("연결 해제를 확인하지 못했어요. 새로고침한 뒤 연결 상태를 확인해 주세요.")}), 503
+    # Private sellers already paused imports in the credential transaction.
+    if removed and market in mc.STORE_IDS and expected is None:
         try:
             from .orders.sync_service import stop_auto
             stop_auto(_seller_id())

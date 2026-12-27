@@ -448,22 +448,37 @@ def _verify_saved(seller_id: str, market: str, cleaned: Dict[str, str]) -> None:
         + (f" — {why.get('reason')}" if not why.get("ok") else ""))
 
 
+class StoreChanged(ValueError):
+    """A disconnect request belongs to an earlier store connection."""
+
+
 def delete(seller_id: str, market: str, *, expected_client_id=None) -> bool:
     """셀러의 특정 마켓 자격증명을 삭제한다."""
     _b = _pg_links()
     guarded = market in STORE_IDS and expected_client_id is not None and not seller_is_shared(seller_id)
     if _b is not None and not guarded:
         return _b.delete(seller_id, market)
-    data = _load_all(seller_id)
+    if guarded and _b is None:
+        backend = backend_state()
+        if backend.get("degraded") or backend.get("backend") != "file":
+            raise RuntimeError("Credential database unavailable")
+    data = _b.load_all(seller_id) if _b is not None else load_all_from_file(seller_id)
     if guarded:
         from .i18n import tr
         snapshot = data.get(market) or {}
         if snapshot.get(STORE_IDS[market], "") != expected_client_id:
-            raise ValueError(tr("연결된 가게가 바뀌었어요. 새로고침한 뒤 다시 확인해 주세요."))
+            raise StoreChanged(tr("연결된 가게가 바뀌었어요. 새로고침한 뒤 다시 확인해 주세요."))
+        if market not in data:
+            return False
+        from .orders.sync_service import stop_auto
+
         if _b is not None:
-            if not _b.change_if_current(seller_id, market, snapshot, None):
-                raise ValueError(tr("연결된 가게가 바뀌었어요. 새로고침한 뒤 다시 확인해 주세요."))
+            if not _b.change_if_current(seller_id, market, snapshot, None,
+                                        on_update=lambda cur: stop_auto(seller_id, cursor=cur)):
+                raise StoreChanged(tr("연결된 가게가 바뀌었어요. 새로고침한 뒤 다시 확인해 주세요."))
             return True
+        # File storage has no transaction. Never delete credentials if pausing failed.
+        stop_auto(seller_id)
     if market in data:
         del data[market]
         _save_all(seller_id, data)

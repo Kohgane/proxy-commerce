@@ -102,7 +102,8 @@ def test_smartstore_stale_snapshot_cannot_replace_or_disconnect(pgclean):
 
 
 @pytest.mark.parametrize("market", ["smartstore", "coupang"])
-def test_store_switch_and_sync_pause_commit_together(pgclean, monkeypatch, market):
+@pytest.mark.parametrize("disconnect", [False, True])
+def test_store_switch_and_sync_pause_commit_together(pgclean, monkeypatch, market, disconnect):
     from src.db import image_translate_queue_pg as state
     from src.seller_console import market_credentials as mc
     from src.seller_console.orders import sync_service as sync
@@ -125,12 +126,18 @@ def test_store_switch_and_sync_pause_commit_together(pgclean, monkeypatch, marke
         real_stop(*args, **kwargs)
         raise RuntimeError("interrupted")
 
+    def change_store():
+        if disconnect:
+            assert mc.delete(owner, market, expected_client_id="old")
+        else:
+            mc.save(owner, market, new, expected_client_id="old", replace_store=True)
+
     with monkeypatch.context() as patch:
         patch.setattr(sync, "stop_auto", interrupt)
         with pytest.raises(RuntimeError, match="interrupted"):
-            mc.save(owner, market, new, expected_client_id="old", replace_store=True)
+            change_store()
     assert mc.get(owner, market) == old
     assert state.state_get_fresh(key) == prior
-    mc.save(owner, market, new, expected_client_id="old", replace_store=True)
-    assert mc.get(owner, market) == new
+    change_store()
+    assert mc.get(owner, market) == ({} if disconnect else new)
     assert state.state_get_fresh(key) == {"auto": False, "bad": {}}
