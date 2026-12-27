@@ -678,7 +678,18 @@ document.querySelectorAll('.market-connect-form').forEach(form => {
         ? '{{ tx('이 마켓의 저장된 키와 배송 설정이 삭제되고 모든 마켓의 주문 자동 불러오기가 멈춥니다.') }}\n\n{{ tx('남은 마켓의 주문을 자동으로 받으려면 주문 화면에서 직접 한 번 동기화해 주세요.') }}'
         : '{{ tx('직접 저장한 키를 삭제할까요? 서버 기본값은 그대로 남아요.') }}';
       if (!(await pcConfirm(message, {title, confirmLabel: '{{ tx('연결 해제') }}'}))) return;
-      const {data} = await postJson(`/seller/markets/connect/${market}/disconnect`, clientId ? {expected_client_id: savedId} : {});
+      // A missing receipt can mean that the deletion already committed.
+      const receipt = await postJson(`/seller/markets/connect/${market}/disconnect`, clientId ? {expected_client_id: savedId} : {})
+        .catch(() => null);
+      const data = receipt?.data;
+      if (!receipt || receipt.status >= 500 || typeof data?.ok !== 'boolean' || (!receipt.ok && data.ok)) {
+        invalidateLookup();
+        const refresh = await pcConfirm(
+          '{{ tx('이미 해제됐을 수 있어요. 다시 요청하기 전에 새로고침해 연결 상태를 확인하세요. 모든 마켓의 저장하지 않은 입력은 사라집니다.') }}',
+          {danger: false, title: '{{ tx('연결 해제 결과를 확인하지 못했어요') }}', confirmLabel: '{{ tx('새로고침해 확인') }}'});
+        if (refresh) window.location.reload();
+        return;
+      }
       if (!data.ok) { pcToast(kgpFriendlyError(data), 'error'); return; }
       invalidateLookup();
       savedId = '';

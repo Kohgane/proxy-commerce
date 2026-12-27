@@ -143,6 +143,10 @@ def test_disconnect_confirmation_and_failure_recovery(client, store, page):
             assert page.evaluate("calls.at(-1)") == [route + "/disconnect", {"expected_client_id": keys[field]}]
             page.evaluate("finishRequest()")
             if attempt == 1:
+                modal.locator("#pcConfirmOk:enabled").wait_for(state="visible")
+                assert "이미 해제됐을 수 있어요" in modal.inner_text()
+                assert save.is_disabled() and dc.is_disabled()
+                modal.locator("#pcConfirmCancel").click()
                 form.locator('[data-action=disconnect]:enabled').wait_for(state='visible')
                 assert form.locator(f'[name={field}]').input_value() == keys[field]
         page.wait_for_function("document.querySelector('#mcDrawer').getAttribute('aria-hidden') === 'true'")
@@ -183,3 +187,39 @@ def test_shared_disconnect_keeps_server_defaults(client, store, page, monkeypatc
     assert form.locator("[name=COUPANG_VENDOR_ID]").input_value() == "A900"
     assert form.locator("[name=COUPANG_RETURN_CENTER_CODE]").input_value() == ""
     assert "server-secret-private" not in page.content()
+
+
+def test_disconnect_unknown_refresh_only_reads(client, store, page):
+    assert client.post(CONNECT, json={"values": MY_KEYS}).json["ok"]
+    url = "https://seller.invalid/seller/markets/connect"
+    reads = []
+
+    def serve(route):
+        reads.append(route.request.method)
+        route.fulfill(content_type="text/html", body="<main>connection status</main>")
+
+    page.route("https://seller.invalid/static/vendor/**/*.css", lambda route: route.fulfill(content_type="text/css", body=""))
+    page.route(url, serve)
+    page.goto(url)
+    _load_form(client, page)
+    page.evaluate("""() => {
+        mcOpenDrawer('smartstore');
+        window.fetch = async (url, opts) => {
+            calls.push([url, opts.method]);
+            if (calls.length === 1) return {ok:false,status:503,text:async()=> '{"ok":false}'};
+            return {ok:true,status:200,text:async()=> 'invalid'};
+        };
+    }""")
+    form = page.locator('.market-connect-form[data-market="smartstore"]')
+    for attempt in (1, 2):
+        form.locator('[data-action=disconnect]:enabled').click()
+        page.locator("#pcConfirmOk:enabled").click()
+        page.get_by_text("새로고침해 확인", exact=True).wait_for(state="visible")
+        assert page.evaluate("calls") == [[CONNECT + "/disconnect", "POST"]] * attempt
+        assert reads == ["GET"]
+        if attempt == 1:
+            page.locator("#pcConfirmCancel").click()
+        else:
+            page.locator("#pcConfirmOk:enabled").click()
+    page.get_by_text("connection status", exact=True).wait_for(state="visible")
+    assert reads == ["GET", "GET"]
