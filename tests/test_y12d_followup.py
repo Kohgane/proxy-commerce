@@ -149,7 +149,7 @@ def test_discard_hides_and_restore_brings_back():
     only = c.get("/seller/collect/history?discarded=1&days=3650").get_data(as_text=True)
     assert f'data-item-id="{iid}"' in only and f'data-item-id="{keep}"' not in only and 'data-role="discarded-banner"' in only
     dash = c.get("/seller/").get_data(as_text=True)
-    assert 'data-role="hb-attention-none"' in dash                                        # 버리면 손댈 것에서 빠진다
+    assert 'data-role="hb-todo"' not in dash and ('data-role="hb-start"' in dash or 'data-role="hb-attention-none"' in dash)                                        # 버리면 손댈 것에서 빠진다
     assert re.search(r'data-role="hb-tile-collected"[^>]*>\s*<span[^>]*>[^<]*</span><b class="hb-tile-v">1<', dash)
     drawer = c.get(f"/seller/collect/preview/{iid}?drawer=1").get_data(as_text=True)
     assert 'data-role="discarded-note"' in drawer and 'data-restore="1"' in drawer and "되살리기" in drawer

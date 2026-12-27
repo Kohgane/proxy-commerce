@@ -426,6 +426,7 @@ def pytest_configure(config):
     config.addinivalue_line(
         "markers",
         "coupang_precheck: 쿠팡 사전검증의 **깊은 판정**(카테고리·메타·출고지 조회)을 실제로 돌린다 (F48)")
+    config.addinivalue_line("markers", "price_precheck: 사전검증의 판매가 관문(등록과 같은 손해 검사)을 실제로 돌린다")
 
 
 @pytest.fixture(autouse=True)
@@ -446,6 +447,16 @@ def _coupang_deep_precheck_not_measured(request, monkeypatch):
         return
     monkeypatch.setattr(_cu, "precheck",
                         lambda product_data: {"ok": None, "holds": [], "notes": []})
+
+
+@pytest.fixture(autouse=True)
+def _price_precheck_not_measured(request, monkeypatch):
+    """사전검증이 등록과 같은 판매가 관문을 먼저 지난다(2026-12-27). 옛 계약의 상품은 대부분 원가·환율·수수료율 없이 **다른 칸**을
+    재므로 기본은 「안 쟀다」(None)로 둔다. 관문 자체는 `@pytest.mark.price_precheck`로 켜서 잰다(`test_seller_first_sale`)."""
+    if request.node.get_closest_marker("price_precheck"):
+        return
+    from src.seller_console.upload_dispatcher import UploadDispatcher
+    monkeypatch.setattr(UploadDispatcher, "_price_precheck", lambda self, product_data, market: None)
 
 
 @pytest.fixture(autouse=True)

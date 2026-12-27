@@ -409,9 +409,33 @@ def _viewer_is_admin() -> bool:
         return False
 
 
+def own_key_why(why: str, state: str = "") -> str:
+    """자기 키로 파는 셀러에게 보일 사유 한 줄. 확실히 아는 것만 짚고, 모르면 네이버 응답 번호만 붙인다."""
+    low = str(why or "").lower()
+    if state == "no_creds" or low.startswith("키 없음"):
+        return "스마트스토어 키가 아직 없어요 — 마켓 연동에서 내 키를 넣어 주세요."
+    if state == "off":
+        return "스마트스토어 연결을 지금은 확인할 수 없어요 — 잠시 뒤 다시 해 주세요."
+    if "ip_not_allowed" in low or "허용되지 않은 ip" in low:
+        return ("네이버가 우리 서버 주소를 아직 허용하지 않아요 — 마켓 연동에 적힌 고정 IP를 "
+                "네이버 커머스API센터의 「API 호출 IP」에 넣어 주세요.")
+    if any(k in low for k in ("invalid_client", "client_secret", "client_id", "전자서명", "unauthorized", "http 401")):
+        return "스마트스토어 키가 맞지 않아요 — 마켓 연동에서 애플리케이션 ID와 시크릿을 다시 넣어 주세요."
+    if any(k in low for k in ("토큰 요청 실패", "timeout", "timed out", "http 5", "http 429", "릴레이")):
+        return "네이버와 연결이 잠시 안 됐어요 — 몇 분 뒤 다시 해 주세요. 키는 그대로 두면 돼요."
+    code = re.search(r"http (\d{3})", low)
+    return ("네이버가 연결을 받아 주지 않았어요" + (f"(응답 {code.group(1)})" if code else "")
+            + " — 마켓 연동에서 키와 허용 IP를 확인해 주세요.")
+
+
 def seller_why(why: str, state: str = "") -> str:
     """셀러 화면용 사유 — env 이름 없이. 관리자면 원문 그대로."""
-    if not why or _viewer_is_admin():
+    if not why:
+        return why
+    from .market_credentials import isolation_active
+    if isolation_active():                       # 자기 키를 쓰는 셀러 — 네이버 원문이 아니라 무엇을 고칠지
+        return own_key_why(why, state)
+    if _viewer_is_admin():
         return why
     if state == "no_creds" or why.startswith("키 없음"):
         return SELLER_NO_KEY

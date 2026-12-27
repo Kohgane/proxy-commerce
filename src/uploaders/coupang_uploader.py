@@ -402,7 +402,8 @@ class CoupangUploader(BaseUploader):
                 _why = sku_failure_message(str(product.get('url') or ''))
                 return {'success': False, 'held': True, 'sku': sku,
                         # 오너 11-23 23:58 ⑤: 사람 말 먼저 — 무엇이 없고 어디서 고치나. 원인 문장은 뒤에 그대로(괄호).
-                        'error': ('원본 상품 주소가 없어 쿠팡 상품코드를 만들 수 없어요 — 사전검증의 「원본 주소 넣기」로 넣어 주세요. '
+                        'error': (('지금 상품 주소로는' if str(product.get('url') or '').strip() else '원본 상품 주소가 없어')
+                                  + ' 쿠팡 상품코드를 만들 수 없어요 — 사전검증의 「원본 주소 넣기」로 넣어 주세요. '
                                   f'(SKU 추출 실패 — 등록 중단(쓰레기 SKU 전송 금지). {_why} 뽑힌 값: {sku!r})'),
                         'error_code': 'coupang_sku_missing'}
             # 이미지 규격 게이트(반려 1호) — 대형본 치환 후 **실치수** 심사. 미달 이미지는 제외하고,

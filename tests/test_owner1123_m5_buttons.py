@@ -194,7 +194,9 @@ def test_precheck_holds_coupang_without_sku_not_smartstore():
     pd = {"title": "t", "images": ["https://img.example/a.jpg"], "price": "89", "_sku_probe": {"ok": False, "chosen": "https://e.tb.cn/h.x"}}
     h = UploadDispatcher.readiness_holds(pd, "coupang:gogane")
     src = [x for x in h if x["fix"] == "source_url"]
-    assert src and src[0]["line"].startswith("원본 상품 주소가 없어 쿠팡 상품코드를 만들 수 없어요")
+    assert src and src[0]["line"].startswith("지금 주소로는 어떤 상품인지 알 수 없어")          # 주소가 있는데 「없다」고 하지 않는다
+    none = UploadDispatcher.readiness_holds(dict(pd, _sku_probe={"ok": False, "chosen": ""}), "coupang")
+    assert [x for x in none if x["line"].startswith("원본 상품 주소가 없어 쿠팡 상품코드를 만들 수 없어요")]
     assert not [x for x in UploadDispatcher.readiness_holds(pd, "smartstore") if x["fix"] == "source_url"]
     assert not [x for x in UploadDispatcher.readiness_holds(dict(pd, _sku_probe={"ok": True}), "coupang") if x["fix"] == "source_url"]
 
@@ -225,7 +227,8 @@ def test_uploader_failure_is_human_first(monkeypatch):
     r = up.upload_product({"title": "t", "sku": "", "url": "https://e.tb.cn/h.x"})
     assert r["success"] is False and r["held"] is True
     assert r["error_code"] == "coupang_sku_missing"
-    assert r["error"].startswith("원본 상품 주소가 없어 쿠팡 상품코드를 만들 수 없어요")
+    assert r["error"].startswith("지금 상품 주소로는 쿠팡 상품코드를 만들 수 없어요")
+    assert up.upload_product({"title": "t", "sku": "", "url": ""})["error"].startswith("원본 상품 주소가 없어")
 
 
 def test_precheck_probes_sku_with_same_builder():

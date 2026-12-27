@@ -27,9 +27,7 @@
  "Channel ID (선택)": "Channel ID (optional)",
  "출고지 주소록 번호": "Ship-from address book number",
  "출고지·반품지 주소 — 스마트스토어 상품 등록에 필수 (한 번만 입력하면 모든 등록에 자동 사용)": "Ship-from and return addresses — required to list products on SmartStore (enter once, used for every listing)",
- "내 스마트스토어 주소록에 등록된 출고지의 주소록 번호(숫자). 비어 있으면 스마트스토어 등록은 전송 전에 보류됩니다.": "The address book number (digits) of the ship-from address saved in your SmartStore address book. If empty, SmartStore listings are held before sending.",
  "반품·교환지 주소록 번호": "Return and exchange address book number",
- "내 스마트스토어 주소록에 등록된 반품·교환지의 주소록 번호(숫자). 비어 있으면 스마트스토어 등록은 전송 전에 보류됩니다.": "The address book number (digits) of the return and exchange address saved in your SmartStore address book. If empty, SmartStore listings are held before sending.",
  "기본 카테고리 번호 (선택)": "Default category number (optional)",
  "상점 도메인 (xxx.myshopify.com)": "Shop domain (xxx.myshopify.com)",
  "직접 토큰 (shpat_, 선택)": "Direct token (shpat_, optional)",
@@ -213,5 +211,14 @@
  "옵션": {
   "en": "Options",
   "ctx": "sheet row"
- }
+ },
+ "위 「불러오기」로 고르면 자동으로 채워져요. 비어 있으면 스마트스토어 등록은 전송 전에 보류됩니다.": "Filled in when you pick one with “Load” above. If this is empty, Smart Store listings are held before sending.",
+ "Client ID와 Client Secret을 먼저 저장해 주세요.": "Save your Client ID and Client Secret first.",
+ "스마트스토어 주소록이 비어 있어요 — 스마트스토어센터에서 출고지와 반품지를 먼저 등록해 주세요.": "Your Smart Store address book is empty. Add a ship-from and a return address in Smart Store Center first.",
+ "스마트스토어 키가 아직 없어요 — 마켓 연동에서 내 키를 넣어 주세요.": "No Smart Store key yet. Add your key in market connections.",
+ "스마트스토어 연결을 지금은 확인할 수 없어요 — 잠시 뒤 다시 해 주세요.": "The Smart Store connection cannot be checked right now. Try again in a moment.",
+ "네이버가 우리 서버 주소를 아직 허용하지 않아요 — 마켓 연동에 적힌 고정 IP를 네이버 커머스API센터의 「API 호출 IP」에 넣어 주세요.": "Naver does not allow our server address yet. Add the fixed IP shown on this page to the API call IP list in Naver Commerce API Center.",
+ "스마트스토어 키가 맞지 않아요 — 마켓 연동에서 애플리케이션 ID와 시크릿을 다시 넣어 주세요.": "The Smart Store key is not right. Enter the application ID and secret again.",
+ "네이버와 연결이 잠시 안 됐어요 — 몇 분 뒤 다시 해 주세요. 키는 그대로 두면 돼요.": "The connection to Naver dropped. Try again in a few minutes. Your key is fine.",
+ "네이버가 연결을 받아 주지 않았어요 — 마켓 연동에서 키와 허용 IP를 확인해 주세요.": "Naver refused the connection. Check your key and the allowed IPs."
 }

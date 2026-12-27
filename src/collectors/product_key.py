@@ -51,7 +51,68 @@ def extract_asin(url: str) -> str:
     return m.group(1).upper() if m else ""
 
 
+# 일반 쇼핑몰(상품번호 규칙이 없는 곳) 상품 주소 → 짧고 늘 같은 상품코드.
+#   `GB` + 12자. 같은 상품 주소면 언제나 같은 값이라 중복 등록 판정(`externalVendorSku` 조회)에 그대로 쓴다.
+_GENERAL_SKU_RE = re.compile(r"^GB[A-Z2-7]{12}$")
+#: 상품번호 규칙이 **있는** 마켓 — 여기서 번호를 못 읽은 주소는 일반 코드로 때우지 않는다(짧은 링크·검색 화면).
+_ID_RULE_HOSTS = re.compile(
+    r"(^|\.)(amazon\.[a-z.]+|amzn\.[a-z]+|a\.co|temu\.[a-z]+|aliexpress\.[a-z]+|taobao\.com|tmall\.(com|hk)|1688\.com|tb\.cn)$")
+_ID_QUERY_NAMES = ("goodsno", "goods_no", "goods_id", "goodsid", "goodscode", "product_no", "productno", "product_id",
+                   "productid", "prdno", "prd_no", "itemid", "item_id", "itemno", "item_no", "item", "branduid", "pid",
+                   "pno", "sku", "id", "idx", "no", "code")
+_LIST_SEGMENTS = frozenset("search category categories collection collections cart checkout login account wishlist brand "
+                           "brands s home main index all sale new".split())
+_SCRIPT_PAGE_RE = re.compile(r"\.(php|asp|aspx|jsp|do|cgi)$")
+
+
+def is_general_sku(sku: str) -> bool:
+    return bool(_GENERAL_SKU_RE.match(str(sku or "").strip()))
+
+
+def general_sku(url: str) -> str:
+    """상품번호 규칙이 없는 쇼핑몰의 상품 주소 → `GB…` 코드. 상품 한 개를 가리키는 주소가 아니면 빈 문자열."""
+    raw = str(url or "").strip()
+    if not raw.lower().startswith(("http://", "https://")) or re.search(r"\s", raw):
+        return ""
+    try:
+        u = urlparse(raw)
+        host = _host(u.netloc)
+    except Exception:
+        return ""
+    if "." not in host or _ID_RULE_HOSTS.search(host):
+        return ""
+    segs = [s for s in (u.path or "").lower().split("/") if s]
+    # Shopify: `/collections/x/products/y`·`/en/products/y`는 `/products/y`와 같은 상품이다
+    shopify = len(segs) >= 2 and segs[-2] == "products"
+    if shopify:
+        segs = segs[-2:]
+    last = segs[-1] if segs else ""
+    if last in _LIST_SEGMENTS and last not in ("main", "index", "home"):
+        return ""
+    # `detail.html?product_no=12`처럼 경로만으론 어떤 상품인지 모르는 주소만 쿼리를 본다 — 경로에 상품이 적혀 있으면
+    #   쿼리(`?sku=`·`?item=`)는 고른 옵션이라, 넣으면 같은 상품이 여러 코드로 갈린다.
+    ident = ""
+    if not shopify and not re.search(r"\d|-", last):
+        ident = next((f"{n}={v}" for n in _ID_QUERY_NAMES for v in [_query_id(u.query or "", (n,))] if v), "")
+    if not ident:
+        if not last or last in _LIST_SEGMENTS or _SCRIPT_PAGE_RE.search(last):
+            return ""
+        if len(segs) == 1 and not re.search(r"\d", segs[0]):
+            return ""                            # `/about` 같은 안내 화면 — 상품인지 알 수 없다
+        if len(segs) >= 2 and segs[-2] in ("collections", "categories", "category"):
+            return ""
+    import base64
+    import hashlib
+    key = host + "/" + "/".join(segs) + ("?" + ident.lower() if ident else "")
+    return "GB" + base64.b32encode(hashlib.sha256(key.encode("utf-8")).digest()).decode("ascii")[:12]
+
+
 def vendor_sku(url: str) -> str:
+    """URL → 판매자 상품코드. 마켓 상품번호가 있으면 그것, 일반 쇼핑몰이면 `GB…` 코드. 둘 다 아니면 빈 문자열."""
+    return marketplace_sku(url) or general_sku(url)
+
+
+def marketplace_sku(url: str) -> str:
     """URL → **마켓 등록용 판매자 SKU**(아마존 ASIN·Temu goods-id 등). 못 뽑으면 빈 문자열(정직).
 
     `normalize_product_key`의 도메인 규칙을 재사용하되, 폴백(host+path)은 SKU가 아니므로 채택하지

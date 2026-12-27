@@ -11,6 +11,21 @@ def _safe_count(value: Any) -> int:
         return 0
 
 
+def start_steps(connected: Any, products: Any) -> list[dict[str, Any]]:
+    """대시보드 「시작하기」 세 걸음 — 마켓 연결 → 첫 수집 → 첫 등록. 다 끝났거나 셀 수 없으면 빈 목록.
+
+    글자는 화면(`dashboard.html`)이 갖는다. `products`는 `home_bundles`의 상품 현황(`{collected, registered}`)이다."""
+    p = products if isinstance(products, dict) else {}
+    if p.get("error") or "collected" not in p:
+        return []
+    done = {"market": _safe_count(connected) > 0, "collect": _safe_count(p.get("collected")) > 0,
+            "register": _safe_count(p.get("registered")) > 0}
+    if done["register"]:                         # 이미 올려 본 셀러 — 안내가 필요 없다
+        return []
+    nxt = next(k for k, v in done.items() if not v)
+    return [{"key": k, "done": v, "is_next": k == nxt} for k, v in done.items()]
+
+
 def compute_onboarding_state(
     connected_markets: Any,
     source_count: Any,

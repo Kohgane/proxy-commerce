@@ -89,11 +89,11 @@ MARKET_CRED_FIELDS: Dict[str, List[Dict[str, Any]]] = {
         {"env": "NAVER_SHIP_ADDRESS_ID", "label": "출고지 주소록 번호", "secret": False, "required": False,
          "seller_only": True,
          "section": "출고지·반품지 주소 — 스마트스토어 상품 등록에 필수 (한 번만 입력하면 모든 등록에 자동 사용)",
-         "help": "내 스마트스토어 주소록에 등록된 출고지의 주소록 번호(숫자). "
+         "help": "위 「불러오기」로 고르면 자동으로 채워져요. "
                  "비어 있으면 스마트스토어 등록은 전송 전에 보류됩니다."},
         {"env": "NAVER_RETURN_ADDRESS_ID", "label": "반품·교환지 주소록 번호", "secret": False, "required": False,
          "seller_only": True,
-         "help": "내 스마트스토어 주소록에 등록된 반품·교환지의 주소록 번호(숫자). "
+         "help": "위 「불러오기」로 고르면 자동으로 채워져요. "
                  "비어 있으면 스마트스토어 등록은 전송 전에 보류됩니다."},
     ],
     "elevenst": [

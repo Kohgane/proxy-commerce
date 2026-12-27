@@ -537,8 +537,8 @@ class TestDashboardResilience:
             resp = client.get("/seller/dashboard")
         assert resp.status_code == 200
         html = resp.get_data(as_text=True)
-        # Y12-A 빈 상태 — 손댈 것 0은 「없음」 한 줄 · 돌아가는 것 0이면 묶음째 숨김
-        assert 'data-role="hb-attention-none"' in html and 'data-role="hb-running"' not in html
+        # 빈 상태 — 손댈 것 0이면 「없음」 한 줄(처음 온 셀러는 시작 세 걸음) · 돌아가는 것 0이면 묶음째 숨김
+        assert ('data-role="hb-attention-none"' in html or 'data-role="hb-start"' in html) and 'data-role="hb-running"' not in html
         diag = client.get("/seller/diagnostics").get_data(as_text=True)
         assert "미연결" in diag or "감시 중인 반려 건이 없습니다." in diag      # 미연결과 0건 구분은 「진단」에서
         assert "소싱 대기" in diag

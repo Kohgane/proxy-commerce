@@ -215,5 +215,11 @@
  "준비한 때": "Prepared",
  "준비해 둔 판매가가 지금은 손해 검사를 지나지 못해요": "The prepared price no longer passes the loss check",
  "판매가는 준비한 때의 수수료율 · 환율 · 원가로 잰 값이에요. 시트를 열 때와 상품번호를 적을 때 다시 확인해요.": "The price was checked with the fee rate, exchange rate and cost at the time you prepared it. We check it again when you open the sheet and when you enter the product number.",
- "판매가를 다시 준비해야 해요.": "The price needs to be prepared again."
+ "판매가를 다시 준비해야 해요.": "The price needs to be prepared again.",
+ "스마트스토어에서 출고지·반품지 불러오기": "Load ship-from and return addresses from Smart Store",
+ "Client ID와 Client Secret을 저장한 다음 누르세요. 주소록 번호를 직접 찾지 않아도 돼요.": "Save your Client ID and Client Secret, then press this. No need to look up the numbers yourself.",
+ "스마트스토어에 물어보는 중…": "Asking Smart Store…",
+ "반품·교환지": "Returns and exchanges",
+ "해외 주소": "overseas address",
+ "고른 다음 아래 「저장」을 눌러 주세요.": "Pick one, then press “Save” below."
 }

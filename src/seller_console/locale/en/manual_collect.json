@@ -335,6 +335,10 @@
   "en": "The selling price must be greater than 0",
   "critical": true
  },
+ "판매가를 계산하지 못했어요 — {why}": {
+  "en": "Could not work out the selling price — {why}",
+  "critical": true
+ },
  "환율 출처를 확인할 수 없어요.": {
   "en": "Could not confirm where the exchange rate came from.",
   "critical": true
@@ -579,6 +583,6 @@
   "en": "This market is not ready yet",
   "critical": true
  },
- "스마트스토어 출고지·반품지 주소가 비어 있어요 → 마켓 연동 › 스마트스토어에서 「출고지 주소록 번호」와 「반품·교환지 주소록 번호」를 입력해 주세요": "Your SmartStore ship-from and return addresses are empty → enter “Ship-from address book number” and “Return and exchange address book number” in Market connection › SmartStore",
- "쿠팡 상품정보제공고시의 수입자(상호)가 비어 있어요 → 마켓 연동 › 쿠팡에서 「수입자 상호 (상품정보제공고시)」을 입력해 주세요": "The importer (business name) for the Coupang product information notice is empty → enter “Importer business name (product information notice)” in Market connection › Coupang"
+ "쿠팡 상품정보제공고시의 수입자(상호)가 비어 있어요 → 마켓 연동 › 쿠팡에서 「수입자 상호 (상품정보제공고시)」을 입력해 주세요": "The importer (business name) for the Coupang product information notice is empty → enter “Importer business name (product information notice)” in Market connection › Coupang",
+ "스마트스토어 출고지·반품지 주소가 비어 있어요 → 마켓 연동 › 스마트스토어에서 「불러오기」로 「출고지 주소록 번호」와 「반품·교환지 주소록 번호」를 채워 주세요": "Your Smart Store ship-from and return addresses are empty → Market connections › Smart Store: press “Load” to fill both"
 }
