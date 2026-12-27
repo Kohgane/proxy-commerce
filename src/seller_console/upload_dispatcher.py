@@ -2833,9 +2833,12 @@ class UploadDispatcher:
         try:
             payload, _ = self._payload_for_market(self._ensure_sell_price_krw(product_data, market), market)
             hold = self._price_gate(payload, market)
-        except Exception as exc:                                 # noqa: BLE001 — 못 재면 등록 쪽 관문이 그대로 막는다
-            logger.warning("[사전검증] 판매가 관문 미리 재기 실패: %s", type(exc).__name__)
-            return None
+        except Exception as exc:
+            logger.warning("[사전검증] 판매가 확인 실패: %s", type(exc).__name__)
+            return PrevalidationResult(
+                market=market, ok=False, hold=True, error_code="price_check_unavailable",
+                message="판매가를 확인하지 못했어요. 잠시 후 사전검증을 다시 실행해 주세요.",
+            )
         if hold is None:
             return None
         return PrevalidationResult(market=market, ok=False, hold=True, error_code=hold.error_code,
