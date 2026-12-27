@@ -51,6 +51,13 @@ def test_store_switch_ignores_late_lookup_and_resets_fields(client, store, page)
     assert page.evaluate("calls.length") == 1
     assert form.locator(f'[name={SHIP}]').input_value() == "901"
     save.click()
+    page.wait_for_function("document.querySelector('#pcConfirmModal').contains(document.activeElement)")
+    page.keyboard.press("Escape")
+    modal.wait_for(state="hidden")
+    assert page.locator("#mcDrawer").get_attribute("aria-hidden") == "false"
+    assert page.evaluate("calls.length") == 1
+    assert form.locator(f'[name={SHIP}]').input_value() == "901"
+    save.click()
     modal.locator("#pcConfirmOk").click()
     modal.wait_for(state="hidden")
     page.wait_for_function("calls.length === 2")

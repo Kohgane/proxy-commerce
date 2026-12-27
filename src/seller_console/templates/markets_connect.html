@@ -702,7 +702,10 @@ function mcCloseDrawer() {
   document.body.classList.remove('kgp-drawer-open');
 }
 document.querySelectorAll('.mc-open-drawer').forEach(b => b.addEventListener('click', () => mcOpenDrawer(b.dataset.market)));
-document.addEventListener('keydown', e => { if (e.key === 'Escape') mcCloseDrawer(); });
+document.addEventListener('keydown', e => {
+  if (e.key !== 'Escape' || e.defaultPrevented || document.querySelector('#pcConfirmModal[data-confirm-busy]')) return;
+  mcCloseDrawer();
+});
 const mcNew = document.getElementById('mcNewMarket');
 if (mcNew) mcNew.addEventListener('click', () => { const f = mcNavs.find(n => n.dataset.connected !== '1') || mcNavs[0]; if (f) { mcSelect(f.dataset.market); mcOpenDrawer(f.dataset.market); } });
 </script>
