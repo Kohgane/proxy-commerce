@@ -210,7 +210,7 @@ def _connect(path):
                  content_type="multipart/form-data"),                                       # 빈 파일
             dict(post, path="/seller/markets/connect/coupang/invoice", data={"file": (io.BytesIO(b"plain text"), "a.pdf")},
                  content_type="multipart/form-data"),                                       # 형식 아님
-            dict(post, path="/seller/markets/connect/coupang/lookup", json={}),             # 쿠팡 401(반품지) · 500(출고지)
+            dict(post, path="/seller/markets/connect/coupang/lookup", json={"expected_client_id": "A00099999"}),             # 쿠팡 401(반품지) · 500(출고지)
             dict(post, path="/seller/markets/connect/coupang/woojoo/lookup", json={}),      # 계정 키 — 401(키 이름 붙음) · 403
             dict(post, path="/seller/markets/connect/coupang/gogane/lookup", json={}),      # 키 없음
             dict(post, path="/seller/markets/connect/shopify", json={"values": {"SHOPIFY_SHOP": "demo.myshopify.com"}}),  # 저장소 내려감

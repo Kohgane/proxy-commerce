@@ -46,11 +46,13 @@ class TestStoreRoundtrip:
         # 비밀값 포함 전체 저장
         mc.save("s2", "coupang", {
             "COUPANG_ACCESS_KEY": "ak", "COUPANG_SECRET_KEY": "sk", "COUPANG_VENDOR_ID": "A1"})
-        # 비밀값 칸을 비운 채 Vendor ID만 갱신 → 기존 비밀값 유지되어야 함
-        merged = mc.save("s2", "coupang", {"COUPANG_VENDOR_ID": "A2"})
+        # Only edits for the same vendor may inherit saved signing keys.
+        with pytest.raises(ValueError):
+            mc.save("s2", "coupang", {"COUPANG_VENDOR_ID": "A2"})
+        merged = mc.save("s2", "coupang", {"COUPANG_VENDOR_ID": "A1", "COUPANG_RETURN_CENTER_CODE": "123"})
         assert merged["COUPANG_ACCESS_KEY"] == "ak"
         assert merged["COUPANG_SECRET_KEY"] == "sk"
-        assert merged["COUPANG_VENDOR_ID"] == "A2"
+        assert merged["COUPANG_VENDOR_ID"] == "A1"
 
     def test_delete(self, mc):
         mc.save("seller1", "coupang", {"COUPANG_ACCESS_KEY": "a", "COUPANG_SECRET_KEY": "b", "COUPANG_VENDOR_ID": "c"})
@@ -254,6 +256,6 @@ class TestConnectRoutes:
     def test_disconnect(self, client):
         client.post("/seller/markets/connect/coupang", json={"values": {
             "COUPANG_ACCESS_KEY": "ak", "COUPANG_SECRET_KEY": "sk", "COUPANG_VENDOR_ID": "A1"}})
-        resp = client.post("/seller/markets/connect/coupang/disconnect", json={})
+        resp = client.post("/seller/markets/connect/coupang/disconnect", json={"expected_client_id": "A1"})
         assert resp.status_code == 200
         assert resp.get_json()["removed"] is True

@@ -4,8 +4,49 @@ from tests.test_launch_server_settings import CONNECT, MY_KEYS, RET, SHIP, clien
 
 
 def test_store_switch_ignores_late_lookup_and_resets_fields(client, store, page):
-    import re
     assert client.post(CONNECT, json={"values": {**MY_KEYS, SHIP: "901", RET: "902", "NAVER_CHANNEL_ID": "31"}}).json["ok"]
+    _load_form(client, page)
+    page.evaluate("mcOpenDrawer('smartstore')")
+    form = page.locator('.market-connect-form[data-market="smartstore"]')
+    lookup = form.locator('[data-action="smartstore-lookup"]')
+    lookup.click()
+    assert page.evaluate("calls[0][1].expected_client_id") == "my-id"
+    form.locator('[name=NAVER_CLIENT_ID]').fill("second")
+    page.evaluate("releaseLookup()")
+    page.wait_for_function("!document.querySelector('[data-action=smartstore-lookup]').disabled")
+    assert not form.locator('[data-fill]').count()
+    lookup.click()
+    form.locator('[name=NAVER_CLIENT_SECRET]').fill("second-secret")
+    save = form.locator('[data-action=save]')
+    save.click()
+    modal = page.locator("#pcConfirmModal")
+    modal.locator("#pcConfirmOk:enabled").wait_for(state="visible")
+    assert "모든 마켓의 주문 자동 불러오기" in modal.inner_text()
+    modal.locator("#pcConfirmCancel").click()
+    page.locator("#pcConfirmModal[data-confirm-busy]").wait_for(state="detached")
+    assert page.evaluate("calls.length") == 1
+    assert form.locator(f'[name={SHIP}]').input_value() == "901"
+    save.click()
+    page.wait_for_function("document.querySelector('#pcConfirmModal').contains(document.activeElement)")
+    page.keyboard.press("Escape")
+    page.locator("#pcConfirmModal[data-confirm-busy]").wait_for(state="detached")
+    assert page.locator("#mcDrawer").get_attribute("aria-hidden") == "false"
+    assert page.evaluate("calls.length") == 1
+    assert form.locator(f'[name={SHIP}]').input_value() == "901"
+    save.click()
+    modal.locator("#pcConfirmOk").click()
+    page.locator("#pcConfirmModal[data-confirm-busy]").wait_for(state="detached")
+    page.wait_for_function("calls.length === 2")
+    assert page.evaluate("calls[1][1].replace_store") is True
+    for name in (SHIP, RET, "NAVER_CHANNEL_ID", "NAVER_CLIENT_SECRET"):
+        assert form.locator(f'[name={name}]').input_value() == ""
+    lookup.click()
+    assert page.evaluate("calls[2][1].expected_client_id") == "second"
+    page.evaluate("releaseLookup()")
+
+
+def _load_form(client, page):
+    import re
     html = client.get("/seller/markets/connect").text
     scripts = re.findall(r"<script[^>]*>(.*?)</script>", html, re.S)
     from pathlib import Path
@@ -30,40 +71,35 @@ def test_store_switch_ignores_late_lookup_and_resets_fields(client, store, page)
         };
     }""")
     page.add_script_tag(content=next(s for s in scripts if "function renderAddressBook(" in s))
-    page.evaluate("mcOpenDrawer('smartstore')")
-    form = page.locator('.market-connect-form[data-market="smartstore"]')
-    lookup = form.locator('[data-action="smartstore-lookup"]')
-    lookup.click()
-    assert page.evaluate("calls[0][1].expected_client_id") == "my-id"
-    form.locator('[name=NAVER_CLIENT_ID]').fill("second")
+
+
+def test_coupang_switch_confirmation(client, store, page):
+    from tests.test_launch_server_settings import CP_CONNECT, CP_ORIGINAL, CP_NEXT
+    assert client.post(CP_CONNECT, json={"values": CP_ORIGINAL}).json["ok"]
+    _load_form(client, page)
+    page.evaluate("mcOpenDrawer('coupang')")
+    form = page.locator('.market-connect-form[data-market="coupang"]')
+    form.locator('[data-action="coupang-lookup"]').click()
+    for name, value in CP_NEXT.items():
+        form.locator(f'[name={name}]').fill(value)
     page.evaluate("releaseLookup()")
-    page.wait_for_function("!document.querySelector('[data-action=smartstore-lookup]').disabled")
-    assert not form.locator('[data-fill]').count()
-    lookup.click()
-    form.locator('[name=NAVER_CLIENT_SECRET]').fill("second-secret")
+    page.wait_for_function("!document.querySelector('[data-action=coupang-lookup]').disabled")
+    assert form.locator('[data-role="coupang-lookup-out"]').inner_text() == ""
     save = form.locator('[data-action=save]')
     save.click()
     modal = page.locator("#pcConfirmModal")
-    modal.wait_for(state="visible")
-    assert "모든 마켓의 주문 자동 불러오기" in modal.inner_text()
+    modal.locator("#pcConfirmOk:enabled").wait_for(state="visible")
+    assert "쿠팡 업체" in modal.inner_text()
     modal.locator("#pcConfirmCancel").click()
-    modal.wait_for(state="hidden")
+    page.locator("#pcConfirmModal[data-confirm-busy]").wait_for(state="detached")
     assert page.evaluate("calls.length") == 1
-    assert form.locator(f'[name={SHIP}]').input_value() == "901"
-    save.click()
-    page.wait_for_function("document.querySelector('#pcConfirmModal').contains(document.activeElement)")
-    page.keyboard.press("Escape")
-    modal.wait_for(state="hidden")
-    assert page.locator("#mcDrawer").get_attribute("aria-hidden") == "false"
-    assert page.evaluate("calls.length") == 1
-    assert form.locator(f'[name={SHIP}]').input_value() == "901"
+    assert form.locator('[name=COUPANG_RETURN_CENTER_CODE]').input_value() == "123"
     save.click()
     modal.locator("#pcConfirmOk").click()
-    modal.wait_for(state="hidden")
     page.wait_for_function("calls.length === 2")
+    assert page.evaluate("calls[1][1].expected_client_id") == "A100"
     assert page.evaluate("calls[1][1].replace_store") is True
-    for name in (SHIP, RET, "NAVER_CHANNEL_ID", "NAVER_CLIENT_SECRET"):
-        assert form.locator(f'[name={name}]').input_value() == ""
-    lookup.click()
-    assert page.evaluate("calls[2][1].expected_client_id") == "second"
-    page.evaluate("releaseLookup()")
+    assert page.evaluate("calls[1][1].values") == CP_NEXT
+    for name in CP_ORIGINAL:
+        if name != "COUPANG_VENDOR_ID":
+            assert form.locator(f'[name={name}]').input_value() == ""

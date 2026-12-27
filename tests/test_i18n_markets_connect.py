@@ -146,7 +146,7 @@ def _post(app, lang, url, **kw):
 def test_coupang_refusals_read_in_english_and_korean_is_untouched(app, monkeypatch):
     """쿠팡이 불러오기를 거부하면(401·403·500) 우리가 감싼 말은 영어로 — 쿠팡 본문은 원문 그대로. 한국어 화면은 예전 문장 그대로."""
     seeds.SEEDS[ALL](app, monkeypatch)
-    en = _post(app, "en", "/seller/markets/connect/coupang/lookup", json={})
+    en = _post(app, "en", "/seller/markets/connect/coupang/lookup", json={"expected_client_id": "A00099999"})
     ret, out = en["return_centers"]["error"], en["outbound_places"]["error"]
     assert ret.startswith("Coupang authentication failed — stage=GET ") and "http_status=401" in ret
     assert '"message":"Specified signature is expired."' in ret and ret.endswith("(signed with unprefixed COUPANG_ACCESS_KEY · COUPANG_SECRET_KEY)") and len(ret) <= 300
@@ -156,7 +156,7 @@ def test_coupang_refusals_read_in_english_and_korean_is_untouched(app, monkeypat
     assert acct["outbound_places"]["error"].startswith("Coupang refused the request — ") and "http_status=403" in acct["outbound_places"]["error"]
     assert "(signed with COUPANG_WOOJOO_ACCESS_KEY …0001 (20 characters) · COUPANG_WOOJOO_SECRET_KEY 11 characters" in acct["error"]
     assert not G.HANGUL.search(acct["error"] + acct["outbound_places"]["error"])
-    ko = _post(app, "ko", "/seller/markets/connect/coupang/lookup", json={})
+    ko = _post(app, "ko", "/seller/markets/connect/coupang/lookup", json={"expected_client_id": "A00099999"})
     assert ko["return_centers"]["error"].startswith("쿠팡 인증 실패 — stage=GET ")
     assert ko["return_centers"]["error"].endswith("(서명 키 = 무접두 COUPANG_ACCESS_KEY · COUPANG_SECRET_KEY)")
     assert ko["outbound_places"]["error"].startswith("쿠팡 서버 오류 — ") and i18n.KO_MARK not in str(ko)

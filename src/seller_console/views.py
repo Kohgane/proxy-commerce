@@ -12225,7 +12225,7 @@ def markets_connect_save(market):
         return jsonify({"ok": False, "error": tr("values 형식이 올바르지 않습니다.")}), 400
 
     try:
-        if market == "smartstore":
+        if market in mc.STORE_IDS:
             mc.save(_seller_id(), market, values, expected_client_id=data.get("expected_client_id"),
                     replace_store=data.get("replace_store") is True)
         else:
@@ -12272,15 +12272,16 @@ def markets_connect_test(market):
     try:
         sid = _seller_id()
         markets = market
-        if market == "smartstore" and not mc.seller_is_shared(sid):
+        if market in mc.STORE_IDS and not mc.seller_is_shared(sid):
             stored = mc.get(sid, market)
-            old_id = stored.get("NAVER_CLIENT_ID", "")
+            old_id = stored.get(mc.STORE_IDS[market], "")
             if data.get("expected_client_id", old_id) != old_id:
                 return jsonify({"ok": False, "error": tr("연결된 가게가 바뀌었어요. 새로고침한 뒤 다시 확인해 주세요.")}), 409
-            if old_id and extra.get("NAVER_CLIENT_ID", old_id) != old_id:
-                if not extra.get("NAVER_CLIENT_SECRET"):
-                    return jsonify({"ok": False, "error": tr("새 가게의 Client Secret을 입력해 주세요.")}), 400
-                extra = {k: extra[k] for k in ("NAVER_CLIENT_ID", "NAVER_CLIENT_SECRET")}
+            if old_id and extra.get(mc.STORE_IDS[market], old_id) != old_id:
+                try:
+                    extra = mc.replacement_keys(market, extra)
+                except ValueError as exc:
+                    return jsonify({"ok": False, "error": str(exc)}), 400
             else:
                 extra = {**stored, **extra}
             markets = []  # Use the checked snapshot without reloading a different store.
@@ -12292,6 +12293,15 @@ def markets_connect_test(market):
     except Exception as exc:
         logger.warning("마켓 연결 테스트 오류 (%s): %s", market, exc)
         return jsonify({"ok": False, "error": tr("연결 테스트 중 오류가 발생했습니다.")}), 500
+
+
+def _expected_store_id(body):
+    """An old form without a store ID can only act on an unconfigured seller."""
+    from . import market_credentials as mc
+    if mc.seller_is_shared(_seller_id()):
+        return None
+    value = body.get("expected_client_id") if isinstance(body, dict) else None
+    return value if isinstance(value, str) else ""
 
 
 @bp.post("/markets/connect/<market>/disconnect")
@@ -12308,8 +12318,8 @@ def markets_connect_disconnect(market):
 
     body = request.get_json(silent=True) or {}
     try:
-        if market == "smartstore" and isinstance(body, dict) and "expected_client_id" in body:
-            removed = mc.delete(_seller_id(), market, expected_client_id=body["expected_client_id"])
+        if market in mc.STORE_IDS:
+            removed = mc.delete(_seller_id(), market, expected_client_id=_expected_store_id(body))
         else:
             removed = mc.delete(_seller_id(), market)
     except ValueError as exc:
@@ -19282,7 +19292,8 @@ def coupang_invoice_upload_route():
     if f is None:
         return jsonify({"ok": False, "error": tr("파일을 골라 주세요."), "user_message": True}), 400
     from .coupang_invoice import save_invoice
-    out = save_invoice(_seller_id(), f.read(), f.filename or "")
+    out = save_invoice(_seller_id(), f.read(), f.filename or "",
+                       expected_client_id=_expected_store_id(request.form))
     if not out.get("ok"):
         return jsonify({"ok": False, "error": out.get("error") or tr("올리지 못했습니다."),
                         "user_message": True}), 502
@@ -19367,8 +19378,10 @@ def coupang_shipping_lookup_route():
     from .coupang_shipping_lookup import fetch
 
     try:
+        body = request.get_json(silent=True) or {}
+        expected = _expected_store_id(body)
         with mc.seller_market_env(_seller_id(), "coupang"):
-            out = fetch()
+            out = fetch(expected_vendor_id=expected) if expected is not None else fetch()
     except Exception as exc:
         logger.warning("[쿠팡 불러오기] 실패: %s", exc)
         return jsonify({"ok": False, "error": tr("불러오지 못했습니다."),
@@ -19397,7 +19410,7 @@ def smartstore_address_lookup_route():
     try:
         data = request.get_json(silent=True) or {}
         with mc.seller_market_env(_seller_id(), "smartstore"):
-            out = fetch(expected_client_id=data.get("expected_client_id"))
+            out = fetch(expected_client_id=_expected_store_id(data))
     except Exception as exc:
         logger.warning("[스마트스토어 주소록] 불러오기 실패: %s", type(exc).__name__)
         return jsonify({"ok": False, "error": tr("불러오지 못했습니다."), "user_message": True}), 502
