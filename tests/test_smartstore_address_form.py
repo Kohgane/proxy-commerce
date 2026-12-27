@@ -148,3 +148,38 @@ def test_disconnect_confirmation_and_failure_recovery(client, store, page):
         page.wait_for_function("document.querySelector('#mcDrawer').getAttribute('aria-hidden') === 'true'")
         assert dc.is_hidden() and form.locator(f'[name={field}]').input_value() == ""
         page.goto("about:blank")
+
+
+def test_shared_disconnect_keeps_server_defaults(client, store, page, monkeypatch):
+    from tests.test_launch_server_settings import CP_CONNECT, CP_ORIGINAL
+    from src.db import image_translate_queue_pg as state
+    monkeypatch.setattr(state, "_enabled", lambda: False)
+    monkeypatch.setenv("ADMIN_USER_IDS", "u_launch_settings")
+    monkeypatch.setenv("COUPANG_VENDOR_ID", "A900")
+    monkeypatch.setenv("COUPANG_ACCESS_KEY", "server-access-private")
+    monkeypatch.setenv("COUPANG_SECRET_KEY", "server-secret-private")
+    assert store.seller_is_shared("u_launch_settings")
+    store.save("u_launch_settings", "coupang", {k: v for k, v in CP_ORIGINAL.items() if k != "COUPANG_IMPORTER_NAME"})
+    _load_form(client, page)
+    page.expose_function("disconnectSeller", lambda data: client.post(CP_CONNECT + "/disconnect", json=data).json)
+    page.evaluate("""() => {
+        window.fetch = async (url, opts) => {
+            const body = JSON.parse(opts.body);
+            calls.push([url, body]);
+            const data = await window.disconnectSeller(body);
+            return {ok:true, text:async()=>JSON.stringify(data)};
+        };
+        mcOpenDrawer('coupang');
+    }""")
+    form = page.locator('.market-connect-form[data-market="coupang"]')
+    form.locator('[data-action=disconnect]').click()
+    modal = page.locator("#pcConfirmModal")
+    modal.locator("#pcConfirmOk:enabled").wait_for(state="visible")
+    assert "서버 기본값" in modal.inner_text()
+    modal.locator("#pcConfirmOk").click()
+    page.wait_for_function("document.querySelector('#mcDrawer').getAttribute('aria-hidden') === 'true'")
+    assert page.evaluate("calls") == [[CP_CONNECT + "/disconnect", {}]]
+    assert store.get("u_launch_settings", "coupang") == {}
+    assert form.locator("[name=COUPANG_VENDOR_ID]").input_value() == "A900"
+    assert form.locator("[name=COUPANG_RETURN_CENTER_CODE]").input_value() == ""
+    assert "server-secret-private" not in page.content()

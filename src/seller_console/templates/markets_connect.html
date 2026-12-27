@@ -534,12 +534,8 @@ document.querySelectorAll('.market-connect-form').forEach(form => {
   let savedId = clientId ? clientId.defaultValue.trim() : '';
   let lookupVersion = 0;
   function invalidateLookup() {
-    if (!clientId) return;
     lookupVersion++;
-    const out = form.querySelector('[data-role="' + market + '-lookup-out"]');
-    form.querySelectorAll('[data-role="invoice-result"], [data-role="test-result"]').forEach(el => el.replaceChildren());
-    out.replaceChildren();
-    out.classList.add('d-none');
+    form.querySelectorAll('[data-role$="-lookup-out"], [data-role="invoice-result"], [data-role="test-result"]').forEach(el => el.replaceChildren());
   }
   if (clientId) clientId.addEventListener('input', invalidateLookup);
   form.querySelector('[data-action="test"]').addEventListener('click', async (e) => {
@@ -684,11 +680,17 @@ document.querySelectorAll('.market-connect-form').forEach(form => {
       if (!(await pcConfirm(message, {title, confirmLabel: '{{ tx('연결 해제') }}'}))) return;
       const {data} = await postJson(`/seller/markets/connect/${market}/disconnect`, clientId ? {expected_client_id: savedId} : {});
       if (!data.ok) { pcToast(kgpFriendlyError(data), 'error'); return; }
-      if (clientId) {
-        invalidateLookup();
-        savedId = '';
-        form.querySelectorAll('input').forEach(input => { input.value = ''; });
-      }
+      invalidateLookup();
+      savedId = '';
+      // The saved override is gone. Show only the remaining non-secret server defaults.
+      const defaults = new Map((data.status?.fields || []).map(field => [field.env, field]));
+      form.querySelectorAll('input').forEach(input => {
+        const field = defaults.get(input.name);
+        const value = field?.from_global && !field.secret && input.dataset.secret === '0' ? field.display : '';
+        if (input.type !== 'file') input.defaultValue = value;
+        input.value = value;
+        if (input.dataset.secret === '1' && !field?.has_value) input.placeholder = '';
+      });
       dc.hidden = true;
       updateBadge(market, !!data.status?.connected);
       {% if screen_en %}pcToast(kt('{market} 연결을 해제했어요.', {market: (document.querySelector('.mc-market-nav[data-market="' + market + '"]')?.dataset.label || market)}), 'success');{% else %}pcToast(`${market} 연결을 해제했어요.`, 'success');{% endif %}
