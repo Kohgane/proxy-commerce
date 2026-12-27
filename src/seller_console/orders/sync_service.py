@@ -838,18 +838,31 @@ def own_sync_tick() -> dict:
         workers.release("own-order-sync")
 
 
-def own_auto_on(owner) -> bool:
-    """이 셀러에게 「30분쯤마다 자동」이라고 말해도 되나 — 최근 2시간 안에 돈 기록이 있고, 이 셀러가 쉬는 중이 아닐 때만."""
+def own_auto_status(owner) -> str:
+    """연동 변경으로 멈춘 상태와 첫 동기화 전, 자동 실행 확인 불가를 구별한다."""
+    import os
     from datetime import timezone
     from src.db import image_translate_queue_pg as state
     try:
         info = state.state_get(_sync_key(owner))
-        if info.get("failed") or info.get("bad") or (info.get("at") and not info.get("auto")):
-            return False
+        if os.getenv("SELLER_ORDER_SYNC_ENABLED", "1") != "1":
+            return "disabled"
+        if info.get("auto") is False and info.get("at"):
+            return "paused"
+        if info.get("failed") or info.get("bad"):
+            return "retry" if info.get("auto") is True else "unconfirmed"
         age = _age(state.state_get(_AUTO_BEAT).get("at"), datetime.now(timezone.utc))
-        return age is not None and age < 7200
+        if age is None or not 0 <= age < 7200:
+            return "stale" if info.get("auto") is True else "unconfirmed"
+        if not info.get("at"):
+            return "ready"
+        return "enabled" if info.get("auto") is True else "unconfirmed"
     except Exception:
-        return False
+        return "unconfirmed"
+
+
+def own_auto_on(owner) -> bool:
+    return own_auto_status(owner) in ("ready", "enabled")
 
 
 def order_sync_tick():

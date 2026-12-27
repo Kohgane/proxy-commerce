@@ -9978,7 +9978,7 @@ def _track_markets(svc) -> tuple:
 
 def _order_labels(can_sync, own=""):
     from .orders.accounts import LABELS
-    from .orders.sync_service import last_sync_label, own_auto_on, own_tracking_open
+    from .orders.sync_service import last_sync_label, own_auto_status, own_tracking_open
     woo = _woo_label()
     return {"order_status_ko": _ORDER_STATUS_KO,
             "order_market_ko": {"coupang": "쿠팡", "smartstore": "스마트스토어", "11st": "11번가",
@@ -9986,7 +9986,7 @@ def _order_labels(can_sync, own=""):
                                 "woocommerce": woo, "woo": woo},
             "store_names": [name for names in LABELS.values() for name in names] if can_sync else [],
             "last_order_sync": last_sync_label() if can_sync else last_sync_label(own) if own else "",
-            "own_auto_sync": bool(own) and own_auto_on(own), "own_track_open": own_tracking_open()}
+            "own_auto_status": own_auto_status(own) if own else "", "own_track_open": own_tracking_open()}
 
 
 def _order_filters():
