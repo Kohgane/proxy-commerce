@@ -80,7 +80,7 @@ def coupang_courier_missing() -> str:
 def smartstore_address_missing() -> str:
     """스마트스토어 출고지·반품지 주소록 번호가 비었다(오너·공유가 아닌 셀러 — 남의 스토어 주소로 내지 않는다)."""
     return (f"스마트스토어 출고지·반품지 주소가 비어 있어요 → 마켓 연동 › 스마트스토어에서 "
-            f"「{label_for('NAVER_SHIP_ADDRESS_ID')}」와 「{label_for('NAVER_RETURN_ADDRESS_ID')}」를 입력해 주세요")
+            f"「불러오기」로 「{label_for('NAVER_SHIP_ADDRESS_ID')}」와 「{label_for('NAVER_RETURN_ADDRESS_ID')}」를 채워 주세요")
 
 
 def coupang_importer_missing() -> str:

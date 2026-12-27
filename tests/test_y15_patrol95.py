@@ -81,6 +81,11 @@ def test_no_key_wall_carries_the_account_number(monkeypatch):
                         lambda self, pd, base: PrevalidationResult(market=base, ok=False, error_code="token_missing",
                                                                    message="마켓 연동에서 내 키를 넣어 주세요",
                                                                    hint="키를 넣으면 이 사전검증을 다시 눌러 주세요."))
+    from src.seller_console import smartstore_routing
+    with _as("a07afb1b-72f9", "kgp-cn-test@example.com"):
+        plain = UploadDispatcher().prevalidate({"title": "x"}, ["coupang"])[0]
+    assert plain.hint == "키를 넣으면 이 사전검증을 다시 눌러 주세요."        # 일반 셀러 — 우리 안쪽 사정은 말하지 않는다
+    monkeypatch.setattr(smartstore_routing, "_viewer_is_admin", lambda: True)
     with _as("a07afb1b-72f9", "kgp-cn-test@example.com"):
         r = UploadDispatcher().prevalidate({"title": "x"}, ["coupang"])[0]
         shop = UploadDispatcher().prevalidate({"title": "x"}, ["shopify"])[0]

@@ -2838,6 +2838,7 @@ a.hb-tile:hover { border-color: var(--teal); }
 .hb-grid .hb-todo-row { padding: var(--space-4) 0; border-top: 0; border-bottom: 1px solid var(--border); column-gap: var(--space-5); }
 .hb-grid .hb-todo-t { font-family: var(--font-display); font-weight: 700; font-size: var(--h3-size); letter-spacing: -.01em; color: var(--text-strong); white-space: normal; word-break: keep-all; }
 .hb-grid .hb-todo-x { color: var(--text-muted); }
+.hb-grid .hb-todo-row.is-done .hb-todo-t { color: var(--text-muted); font-weight: 400; }   /* 끝난 걸음은 물러난다 */
 .hb-grid .hb-todo-acts { gap: var(--space-4); align-self: center; }
 .hb-grid .hb-todo-go { min-height: 44px; padding: 0; border: 0; border-radius: 0; background: transparent; color: var(--text-strong); font-size: var(--body);
   text-decoration: underline; text-underline-offset: 6px; text-decoration-color: var(--border); transition: text-decoration-color var(--dur) var(--ease); }

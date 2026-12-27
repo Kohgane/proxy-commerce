@@ -42,7 +42,12 @@ def test_hero_number_and_single_cta(client):
     assert a.count('class="hb-todo-row" data-kind=') == 5                            # 줄은 전부 DOM에(접힘만)
 
 
-def test_zero_todo_says_so(client):
+def test_zero_todo_says_so(client, monkeypatch):
+    from src.seller_console import onboarding
+    first = client.get("/seller/dashboard").get_data(as_text=True)
+    assert 'data-role="hb-start"' in first and "손댈 게 없어요" not in first           # 아직 아무것도 안 한 셀러 — 무엇부터 할지
+    assert first.count('data-role="hb-hero-cta"') == 1 and 'href="/seller/markets/connect" data-role="hb-hero-cta"' in first
+    monkeypatch.setattr(onboarding, "start_steps", lambda *a, **k: [])
     html = client.get("/seller/dashboard").get_data(as_text=True)
     assert 'data-role="hb-attention-none">없음' in html and "hb-hero-zero" in html
 

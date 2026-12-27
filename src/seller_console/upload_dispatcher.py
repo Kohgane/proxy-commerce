@@ -102,10 +102,11 @@ def draft_url(product_data: Dict[str, Any]) -> str:
     if not cands:
         return ""
     try:
-        from src.collectors.product_key import vendor_sku
-        for c in cands:
-            if vendor_sku(c):
-                return c
+        from src.collectors.product_key import marketplace_sku, vendor_sku
+        for rule in (marketplace_sku, vendor_sku):    # 상품번호가 나오는 주소가 먼저, 일반 쇼핑몰 주소는 그다음
+            for c in cands:
+                if rule(c):
+                    return c
     except Exception as exc:                  # 식별자 계산 실패가 주소 선택을 막지 않는다
         logger.warning("[등록] 주소 선택 중 식별자 계산 실패(첫 후보 사용): %s", exc)
     return cands[0]
@@ -569,7 +570,9 @@ def _build_dispatch_payload(product_data: Dict[str, Any],
     SKU가 빈 채로 나간다. **행 주소가 SKU를 내는데 페이로드 것이 못 내면 행이 이긴다.**
     """
     out = _build_dispatch_payload_core(product_data, item)
-    if str(out.get("sku") or "").strip() or not item:
+    from src.collectors.product_key import is_general_sku, marketplace_sku
+    _cur_sku = str(out.get("sku") or "").strip()
+    if (_cur_sku and not is_general_sku(_cur_sku)) or not item:
         return out
     # 오너 11-23 23:58 ⑤: 폰 공유(공유 확장·단축어)로 담긴 초안은 행 주소가 `e.tb.cn/h.…` 단축 링크다 — 그 주소엔 상품번호가 없어
     #   SKU가 빈 채로 쿠팡 전송 직전에 실패했다(스스는 이미 올라가 반쪽 등록). 공유 글·링크 펴기에서 **실제로 읽은** 타오바오 상품번호
@@ -577,13 +580,15 @@ def _build_dispatch_payload(product_data: Dict[str, Any],
     alt = share_item_url(item)
     if alt:
         from src.collectors.product_key import vendor_sku
-        if vendor_sku(alt):
+        if marketplace_sku(alt) or (not _cur_sku and vendor_sku(alt)):
             prev = draft_url(out)
             out = dict(out)
             for k in DRAFT_URL_KEYS:                 # 앞 이름의 단축 링크가 먼저 걸리지 않게 — 쓸 수 없는 값만 걷는다
                 v = str(out.get(k) or "").strip()
-                if v and not vendor_sku(v):
+                if v and not marketplace_sku(v):
                     out.pop(k, None)
+            if _cur_sku:
+                out.pop("sku", None)                 # 일반 코드보다 마켓 상품번호가 이긴다 — 예전에 올린 것과 같은 값으로
             out["url"] = alt
             logger.info("[등록] 공유 초안 — 타오바오 상품번호로 주소를 채웠다 item=%s url=%s 이전=%s",
                         item.get("id") or item.get("item_id") or "?", alt, prev or "(없음)")
@@ -613,7 +618,7 @@ def share_item_url(item: Optional[Dict[str, Any]]) -> str:
 
 def _build_dispatch_payload_core(product_data: Dict[str, Any],
                                  item: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
-    from src.collectors.product_key import vendor_sku
+    from src.collectors.product_key import marketplace_sku, vendor_sku
 
     pd = dict(product_data or {})
     row_url = str((item or {}).get("url") or "").strip() if item else ""
@@ -621,7 +626,7 @@ def _build_dispatch_payload_core(product_data: Dict[str, Any],
         return _fill_sku(pd)
 
     cur = draft_url(pd)
-    if cur and vendor_sku(cur):
+    if cur and marketplace_sku(cur):
         return _fill_sku(pd)                   # 이미 쓸 수 있다 — 주소는 건드리지 않는다
     if cur and not vendor_sku(row_url):
         return _fill_sku(pd)                   # 행 것도 못 쓴다 — 바꿀 이유가 없다
@@ -1667,12 +1672,16 @@ class UploadDispatcher:
             _rss.log("prevalidate_start", market=market)
             with ctx:
                 r = self._prevalidate_market(product_data, base)
+                if r.ok:
+                    r = self._price_precheck(product_data, base) or r
                 if r.error_code == "token_missing" and base in ("coupang", "smartstore"):
                     # 순찰 95: 「키를 넣어 주세요」 벽 — 가족·관리자가 목록에 없는 로그인으로 들어온 경우 무엇을 오너에게 줄지
                     #   한 줄. 오너와 함께 쓰는 마켓(쿠팡·스마트스토어) 줄에만 — 마켓 다섯 줄에 같은 말을 되풀이하지 않는다.
                     try:
                         from .market_pick import owner_contact_hint
-                        _och = owner_contact_hint()
+                        from .smartstore_routing import _viewer_is_admin
+                        # 일반 셀러에겐 할 일이 아닌 말이다 — 관리자 로그인인데 공유 목록에 없는 때만 보인다
+                        _och = owner_contact_hint() if _viewer_is_admin() else ""
                         if _och:
                             r.hint = (str(r.hint or "").rstrip(" .") + " · " + _och) if r.hint else _och
                     except Exception as exc:                     # noqa: BLE001
@@ -1874,9 +1883,12 @@ class UploadDispatcher:
                               "line": "짧은 링크라 상품번호를 못 읽었어요 — 서버가 펴 보았지만 " + (_why or "상품 주소가 나오지 않았어요")
                                       + ". 아래에 상품 페이지 주소를 넣으면 바로 다시 확인해요."})
             else:
-                holds.append({"short": "원본 상품 주소 없음", "fix": "source_url", "code": "coupang_sku_missing",
-                              "line": "원본 상품 주소가 없어 쿠팡 상품코드를 만들 수 없어요 — 아래에 원본 주소를 넣으면 바로 다시 확인해요."
-                                      + (f" (지금 주소: {_probe['chosen'][:60]})" if _probe.get("chosen") else "")})
+                _chosen = str(_probe.get("chosen") or "")
+                holds.append({"short": "상품 주소 확인 필요" if _chosen else "원본 상품 주소 없음",
+                              "fix": "source_url", "code": "coupang_sku_missing",
+                              "line": (f"지금 주소로는 어떤 상품인지 알 수 없어 쿠팡 상품코드를 못 만들어요(지금 주소: {_chosen[:60]}) — "
+                                       "아래에 상품 상세 페이지 주소를 넣으면 바로 다시 확인해요." if _chosen else
+                                       "원본 상품 주소가 없어 쿠팡 상품코드를 만들 수 없어요 — 아래에 원본 주소를 넣으면 바로 다시 확인해요.")})
         price_raw = pd.get("price") or pd.get("price_original")
         try:
             price = float(price_raw) if price_raw not in (None, "") else None
@@ -2060,7 +2072,7 @@ class UploadDispatcher:
         #   사유는 네이버 응답 **원문** 그대로(「미승인」이라고 짐작해 쓰지 않는다).
         if market == "smartstore" and not smartstore_approved():
             from .market_cred_view import current_naver_account
-            from .smartstore_routing import probe as _ss_probe, store_label, status_text
+            from .smartstore_routing import probe as _ss_probe, seller_why, store_label, status_text
             _st = current_naver_account()
             # Y15 P0-2: 자기 키 없는 일반 셀러에겐 서버 이름(env)이 아니라 할 일 한 줄 — 「마켓 연동에서 내 키를 넣어 주세요」
             from .market_credentials import isolation_active as _iso
@@ -2069,6 +2081,12 @@ class UploadDispatcher:
                     market=market, ok=False, error_code="token_missing",
                     message="마켓 연동에서 내 키를 넣어 주세요 — 스마트스토어 키가 아직 없어요.",
                     hint="키를 넣으면 이 사전검증을 다시 눌러 주세요.",
+                    action_url=_connect_url(market))
+            if _iso():                         # 자기 키를 쓰는 셀러 — 네이버 원문 대신 무엇을 고칠지(원문은 `probe` 기록에 남는다)
+                return PrevalidationResult(
+                    market=market, ok=False, hold=True, error_code="smartstore_token_failed",
+                    message=seller_why(status_text(_st), _ss_probe(_st).get("state", "")),
+                    hint="고친 뒤 마켓 연동에서 「연결 확인」을 누르고 사전검증을 다시 눌러 주세요.",
                     action_url=_connect_url(market))
             return PrevalidationResult(
                 market=market,
@@ -2284,11 +2302,20 @@ class UploadDispatcher:
             first_img = str(images[0]).strip()
             if first_img.startswith("http"):
                 try:
+                    import urllib.error
                     import urllib.request
                     from src.utils.safe_fetch import guarded
-                    req = urllib.request.Request(first_img, method="HEAD")
-                    with guarded(urllib.request.urlopen, req, timeout=3):
-                        pass
+                    _hd = {"User-Agent": "Mozilla/5.0", "Accept": "image/*,*/*;q=0.8"}
+                    try:
+                        with guarded(urllib.request.urlopen, urllib.request.Request(first_img, method="HEAD", headers=_hd), timeout=3):
+                            pass
+                    except urllib.error.HTTPError as _he:
+                        # HEAD를 안 받는 쇼핑몰 서버가 있다(403·405·501) — 사진이 없는 것과 다르다. 첫 바이트만 다시 물어본다.
+                        if _he.code not in (400, 403, 405, 501):
+                            raise
+                        with guarded(urllib.request.urlopen, urllib.request.Request(
+                                first_img, headers={**_hd, "Range": "bytes=0-0"}), timeout=5):
+                            pass
                 except Exception as img_exc:
                     logger.debug("이미지 HEAD 체크 실패(%s): %s", first_img, img_exc)
                     return PrevalidationResult(
@@ -2799,6 +2826,21 @@ class UploadDispatcher:
         #   보낸 칸의 언어와는 무관했다(16401838524 몸통 재구성: 한자 칸 0). 언어는 사전검증이 보낼 몸통으로 재고 막는다.
         return result
 
+    def _price_precheck(self, product_data: Dict[str, Any], market: str) -> Optional[PrevalidationResult]:
+        """등록이 쓰는 판매가 관문(`_price_gate`)을 **사전검증에서 먼저** 지난다. 막히면 보류, 지나면 None.
+
+        예전엔 원가 통화·환율·최소 마진에서 걸릴 상품도 사전검증은 「통과」라 하고 등록을 누른 뒤에야 떨어졌다."""
+        try:
+            payload, _ = self._payload_for_market(self._ensure_sell_price_krw(product_data, market), market)
+            hold = self._price_gate(payload, market)
+        except Exception as exc:                                 # noqa: BLE001 — 못 재면 등록 쪽 관문이 그대로 막는다
+            logger.warning("[사전검증] 판매가 관문 미리 재기 실패: %s", type(exc).__name__)
+            return None
+        if hold is None:
+            return None
+        return PrevalidationResult(market=market, ok=False, hold=True, error_code=hold.error_code,
+                                   message=f"사전검증 — 보류: {hold.message}", hint=hold.hint)
+
     @staticmethod
     def _price_gate(payload: Dict[str, Any], market: str):
         """전송할 원화 판매가를 업로더와 같은 우선순위로 읽고 실수령액을 검사한다."""
@@ -2830,6 +2872,11 @@ class UploadDispatcher:
                            shipping_fee=UploadDispatcher._engine_shipping_fee(payload))
         if guard["ok"]:
             return None
+        if guard["code"] == "bad_price":
+            # 판매가가 0인 까닭은 대개 원가·환율이다 — 「0보다 커야 해요」만 보이면 무엇을 고칠지 모른다
+            _why = UploadDispatcher._landed_krw(payload, market)[1]
+            if re.search(r"[가-힣]", _why):
+                guard = dict(guard, reason=f"판매가를 계산하지 못했어요 — {_why}")
         return UploadResult(market=market, success=False,
                             error_code="loss_price" if guard["code"] == "loss" else guard["code"],
                             message=guard["reason"],

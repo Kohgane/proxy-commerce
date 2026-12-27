@@ -299,7 +299,7 @@ def test_prepare_then_listed_by_hand(app, hand, fee, store):
     assert MID not in {s["market"] for s in mc.all_status(SELLER)}
     assert MID not in market_pick.get_last(market_pick.scope(SELLER, False))
     overview = c.get("/seller/markets").get_data(as_text=True)
-    lead = overview[overview.index('class="op-card mk-lead"'):overview.index('class="op-card mk-list"')]
+    lead = overview[overview.index('class="op-card mk-lead"'):overview.index('data-role="hand-markets"')]     # 안 되는 마켓은 스토어 숫자 다음
     assert LABEL not in lead and TITLE not in overview.replace(overview[overview.index('data-role="hand-markets"'):], "")
     history = c.get("/seller/collect/history")
     assert history.status_code == 200 and "등록됨 ·" not in history.get_data(as_text=True)

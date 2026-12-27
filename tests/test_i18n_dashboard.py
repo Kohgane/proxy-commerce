@@ -63,8 +63,23 @@ def test_both_addresses_are_registered_english_with_a_seed():
     assert "kt(" not in tpl and "ktn(" not in tpl
 
 
+@pytest.fixture
+def started(monkeypatch):
+    """시작 안내가 끝난 계정 — 빈 화면의 원래 문장을 본다."""
+    from src.seller_console import onboarding
+    monkeypatch.setattr(onboarding, "start_steps", lambda *a, **k: [])
+
+
 @pytest.mark.parametrize("ep,path", BOTH)
-def test_empty_account_is_english(app, ep, path):
+def test_first_visit_steps_are_english(app, ep, path):
+    r, html = _get(app, "en", path)
+    assert r.status_code == 200 and check_english_screen(html, i18n_screens.entry(ep), []) == []
+    assert '<span class="console-kpi-label">Get started · Road</span>' in html and "Collect your first product" in html
+    assert '<span class="hb-hero-num" data-role="hb-start-left">3</span><span class="hb-hero-unit"> steps left</span>' in html
+
+
+@pytest.mark.parametrize("ep,path", BOTH)
+def test_empty_account_is_english(app, started, ep, path):
     r, html = _get(app, "en", path)
     assert r.status_code == 200 and check_english_screen(html, i18n_screens.entry(ep), []) == []
     assert "<title>Home (Dashboard) | " in html
@@ -89,7 +104,7 @@ def test_empty_account_is_english(app, ep, path):
     assert not HANGUL.search(_main(html, ()))
 
 
-def test_korean_mode_keeps_the_korean_screen(app, monkeypatch):
+def test_korean_mode_keeps_the_korean_screen(app, started, monkeypatch):
     """한국어 모드는 예전 그대로 — 빈 계정도, 줄이 든 계정도(줄은 만든 값 그대로 나간다)."""
     _r, html = _get(app, "ko")
     for text in ("<title>대시보드 | ", '<span class="console-kpi-label">오늘 할 일 · 로드</span>',

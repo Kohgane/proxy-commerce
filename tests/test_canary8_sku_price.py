@@ -47,7 +47,9 @@ def test_asin_locale_path_query_agnostic(url, asin):
 
 def test_vendor_sku_empty_when_no_identifier():
     """식별자 못 뽑으면 빈값 — 폴백 키(host+path)를 SKU로 쓰지 않는다(쓰레기 전송 금지)."""
-    assert vendor_sku("https://example.com/shop/some-page") == ""
+    from src.collectors.product_key import is_general_sku, marketplace_sku
+    assert marketplace_sku("https://example.com/shop/some-page") == ""
+    assert is_general_sku(vendor_sku("https://example.com/shop/some-page"))    # 일반 쇼핑몰은 `GB…` 코드(URL 파편 아님)
     assert vendor_sku("") == ""
 
 
@@ -131,7 +133,7 @@ def test_pipeline_holds_row_when_price_unset():
 
 def test_pipeline_holds_row_when_sku_unextractable():
     from src.pipeline.register_pipe import build_source_review, register_source_rows
-    rv = build_source_review(["https://example.com/shop/page"],
+    rv = build_source_review(["https://example.com/collections/tops"],      # 상품이 아니라 목록 화면
                              collect_fn=lambda u: dict(_DRAFT), fx_rates={"EUR": 1485.0})
     calls = []
     out = register_source_rows(rv["review_pass"], dispatch_fn=lambda pd, a: calls.append(pd),

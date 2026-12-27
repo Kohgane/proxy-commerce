@@ -216,6 +216,12 @@
         <i class="bi bi-download"></i> {{ tx('쿠팡에서 출고지·반품지 불러오기') }}
       </button>
       <div class="small mb-3 d-none" data-role="coupang-lookup-out"></div>
+      {% elif m.market == 'smartstore' and m.fields|selectattr('env', 'equalto', 'NAVER_SHIP_ADDRESS_ID')|list %}
+      <button type="button" class="btn btn-ghost btn-sm w-100 mb-2" data-action="smartstore-lookup">
+        <i class="bi bi-download"></i> {{ tx('스마트스토어에서 출고지·반품지 불러오기') }}
+      </button>
+      <div class="small text-muted mb-2">{{ tx('Client ID와 Client Secret을 저장한 다음 누르세요. 주소록 번호를 직접 찾지 않아도 돼요.') }}</div>
+      <div class="small mb-3 d-none" data-role="smartstore-lookup-out"></div>
       {% endif %}
       {% for f in m.fields %}
       {% if f.section %}
@@ -390,6 +396,19 @@ function updateBadge(market, connected) {
 }
 
 // F29-4: 불러온 결과 렌더 — 블록마다 라디오 목록 + 「원문 보기」(우리가 못 고른 칸용).
+function renderAddressBook(form, out, data) {
+  const groups = [['NAVER_SHIP_ADDRESS_ID', '{{ tx('출고지') }}', 'RELEASE', data.ship],
+                  ['NAVER_RETURN_ADDRESS_ID', '{{ tx('반품·교환지') }}', 'REFUND_OR_EXCHANGE', data.ret]];
+  out.innerHTML = groups.map(([env, label, type, picked]) => {
+    const now = form.querySelector(`[name="${env}"]`).value || picked;
+    const rows = data.rows.slice().sort((a, b) => (b.type === type) - (a.type === type));
+    return `<fieldset class="mb-2"><legend class="console-kpi-label mt-2 mb-1">${label}</legend>` + rows.map(r =>
+      `<label class="pc-inset d-flex gap-2 align-items-start mb-1"><input type="radio" class="form-check-input" name="nl-${env}" data-fill="${env}" value="${kgpEscapeForHtml(r.id)}"${r.id === now ? ' checked' : ''}>
+        <span class="flex-grow-1"><strong>${kgpEscapeForHtml(r.name || r.id)}</strong>${r.overseas ? ' · {{ tx('해외 주소') }}' : ''}<br><span class="text-muted">${kgpEscapeForHtml(r.address)}</span></span></label>`).join('') + '</fieldset>';
+  }).join('') + '<div class="text-muted">{{ tx('고른 다음 아래 「저장」을 눌러 주세요.') }}</div>';
+  const fill = el => { form.querySelector(`[name="${el.dataset.fill}"]`).value = el.value; };
+  out.querySelectorAll('input[data-fill]').forEach(el => { if (el.checked) fill(el); el.addEventListener('change', () => fill(el)); });
+}
 function renderLookup(form, data) {
   const blocks = [
     ['return_centers', '{{ tx('반품지') }}'],
@@ -550,6 +569,21 @@ document.querySelectorAll('.market-connect-form').forEach(form => {
       out.innerHTML = `<div class="pc-status pc-status-danger">
         <i class="bi bi-exclamation-triangle"></i> ${kgpEscapeForHtml(kgpFriendlyError(err))}</div>`;
     } finally { setButtonLoading(lk, false); }
+  });
+  // 스마트스토어 주소록 불러오기 — 고르면 아래 두 칸이 채워진다. 저장은 「저장」을 눌러야 된다.
+  const nl = form.querySelector('[data-action="smartstore-lookup"]');
+  if (nl) nl.addEventListener('click', async () => {
+    const out = form.querySelector('[data-role="smartstore-lookup-out"]');
+    out.classList.remove('d-none');
+    out.innerHTML = '<span class="text-muted">{{ tx('스마트스토어에 물어보는 중…') }}</span>';
+    setButtonLoading(nl, true, '{{ tx('불러오는 중…') }}');
+    try {
+      const {data} = await postJson('/seller/markets/connect/smartstore/lookup', {});
+      if (!data.ok) throw data;
+      renderAddressBook(form, out, data);
+    } catch (err) {
+      out.innerHTML = `<div class="pc-status pc-status-danger"><i class="bi bi-exclamation-triangle"></i> ${kgpEscapeForHtml(kgpFriendlyError(err))}</div>`;
+    } finally { setButtonLoading(nl, false); }
   });
   // F48-b — 인보이스 파일: 브라우저는 **파일만** 보낸다(multipart). 올리기·저장은 서버가.
   const inv = form.querySelector('[data-action="invoice-upload"]');

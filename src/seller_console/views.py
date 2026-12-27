@@ -1457,6 +1457,12 @@ def _render_dashboard_home_inner():
     # 화면에 낼 때 옮긴다. 그 밖엔 받은 객체 그대로다(`home_i18n` — 한 글자도 안 바뀐다).
     from . import home_i18n as _hi
     context["home"] = _hi.display(context["home"])
+    # 처음 온 셀러에게 「0건 · 손댈 게 없어요」만 보이던 자리 — 무엇부터 할지 세 걸음. 오너 마켓을 함께 쓰는 사람에겐 필요 없다.
+    context["start_steps"] = []
+    if not _shared_markets():
+        from .onboarding import start_steps as _steps
+        _linked = any(s.get("key") == "market" and s.get("completed") for s in context["onboarding"].get("steps") or [])
+        context["start_steps"] = _steps(_linked, (context["home"] or {}).get("products"))
     # 오너 12-03 추가: 대시보드 첫 화면에 스토어별 「오늘 누를 것 n단계」 카드(관리자만 · 누르면 그 화면).
     # 감독 12-09 아침 1: **요청 안에서 세지 않는다** — 스토어 둘에 판매 재개 화면 재료를 통째로 계산해 대시보드가 17~18초였다.
     #   마지막으로 센 값 + 「n분 전」만 보이고, 묵었거나 없으면 뒤에서 다시 센다(`today_card`). 화면은 조금 뒤 스스로 숫자를 바꾼다.
@@ -19351,6 +19357,27 @@ def coupang_shipping_lookup_route():
                   or tr("불러오지 못했습니다."))
         return jsonify({"ok": False, "error": reason, "user_message": True, **out}), 409
     return jsonify({"ok": True, **out})
+
+
+@bp.post("/markets/connect/smartstore/lookup")
+def smartstore_address_lookup_route():
+    """셀러 자기 키로 스마트스토어 주소록을 읽어 온다(읽기만 · 고르고 저장하는 것은 사람)."""
+    from .i18n import tr, trmsg
+    if not _check_auth():
+        return jsonify({"ok": False, "error": tr("로그인이 필요합니다.")}), 401
+    from . import market_credentials as mc
+    if mc.seller_is_shared(_seller_id()):                         # 서버 키를 쓰는 사람에겐 이 칸이 없다
+        return jsonify({"ok": False, "error": tr("불러오지 못했습니다."), "user_message": True}), 404
+    from .smartstore_address_lookup import fetch
+    try:
+        with mc.seller_market_env(_seller_id(), "smartstore"):
+            out = fetch()
+    except Exception as exc:
+        logger.warning("[스마트스토어 주소록] 불러오기 실패: %s", type(exc).__name__)
+        return jsonify({"ok": False, "error": tr("불러오지 못했습니다."), "user_message": True}), 502
+    if not out.get("ok"):
+        return jsonify({"ok": False, "error": trmsg(out["reason"]), "user_message": True}), 409
+    return jsonify(out)
 
 
 # Read-only saved discovery progress; authorization is enforced by the route.
