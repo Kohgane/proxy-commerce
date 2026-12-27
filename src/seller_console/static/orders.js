@@ -440,7 +440,19 @@ async function syncNow() {
       const details = failed.map(([name, value]) => `${marketName(name)}: ${value?.error || "확인 실패"}`).join(", ");
       showToast(`동기화 미완료 — ${details || data.error || "결과를 확인할 수 없습니다"}${counts ? ` / 완료: ${counts}` : ""}`, "danger");
     }
-    if (data.ok && completed.length > 0) setTimeout(refreshOrders, 3500);
+    if (data.ok && completed.length > 0) {
+      setTimeout(refreshOrders, 3500);
+    } else if (completed.length || results.some(([, value]) => value?.status === "partial")) {
+      const notice = document.getElementById("orderAutoPause");
+      if (notice) {
+        const check = document.createElement("button");
+        check.type = "button";
+        check.className = "btn btn-ghost btn-sm";
+        check.textContent = "목록 새로고침";
+        check.onclick = refreshOrders;
+        notice.replaceChildren("일부만 동기화됐어요. 목록을 새로고침해 주문과 자동 불러오기 상태를 확인하세요. ", check);
+      }
+    }
   } catch (e) {
     showToast("동기화 요청 실패: " + e.message, "danger");
   } finally {

@@ -210,3 +210,45 @@ def test_expired_sync_cannot_replace_later_result(saved, market, auto, status): 
     assert state.state_get(auto._sync_key(owner)) == before
     auto.record_sync({"coupang": {"status": "ok"}}, owner, claim=second)
     assert "active_sync" not in state.state_get(auto._sync_key(owner))
+
+
+@pytest.mark.parametrize("path", ["/seller/orders", "/seller/m?tab=orders"])
+def test_paused_imports_resume_only_after_manual_read(orders_mem, saved, market, seller, auto, path):
+    _synced("seller-7", 10)
+    auto.stop_auto("seller-8")
+    auto.own_sync_tick()
+    page = seller.get(path).text
+    assert "약 30분마다" in page and "orderAutoPause" not in page
+    auto.stop_auto("seller-7")
+    page = seller.get(path).text
+    assert "orderAutoPause" in page and "자동으로도" not in page
+    assert "연결된 가게" in page and 'id="ordersSyncButton"' in page
+    assert not market["calls"]
+    assert seller.post("/seller/orders/sync").json["ok"]
+    page = seller.get(path).text
+    assert "orderAutoPause" not in page and "약 30분마다" in page
+    assert len(market["calls"]) == 1
+
+
+def test_failed_resume_keeps_pause_and_disabled_worker_makes_no_promise(orders_mem, saved, market, seller, auto, monkeypatch):
+    _synced("seller-7", 10)
+    assert "최근 실행을 확인할 수 없어요" in seller.get("/seller/orders").text
+    auto.stop_auto("seller-7")
+    market["fail"] = {"coupang"}
+    assert not seller.post("/seller/orders/sync").json["ok"]
+    assert "orderAutoPause" in seller.get("/seller/orders").text
+    monkeypatch.setenv("SELLER_ORDER_SYNC_ENABLED", "0")
+    html = seller.get("/seller/orders").text
+    assert "자동 불러오기를 사용할 수 없어요" in html and "자동으로도" not in html
+
+
+def test_partial_resume_reports_market_failure(orders_mem, saved, market, seller, auto):
+    from tests.test_seller_own_orders import NAVER
+    saved["seller-7"]["smartstore"] = dict(NAVER)
+    _synced("seller-7", 10)
+    auto.stop_auto("seller-7")
+    market["fail"] = {"coupang"}
+    assert not seller.post("/seller/orders/sync").json["ok"]
+    page = seller.get("/seller/orders").text
+    assert "일부 주문을 가져오지 못했어요" in page and "orderAutoPause" not in page
+    assert "자동으로도" not in page
