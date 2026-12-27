@@ -275,9 +275,7 @@
       <div class="d-flex flex-wrap gap-2 mt-3">
         <button type="button" class="btn btn-ghost btn-sm" data-action="test"><i class="bi bi-plug"></i> {{ tx('연결 확인') }}</button>
         <button type="submit" class="btn btn-primary btn-sm" data-action="save"><i class="bi bi-save"></i> {{ tx('저장') }}</button>
-        {% if m.has_seller_credentials %}
-        <button type="button" class="btn btn-ghost btn-sm ms-auto" data-action="disconnect">{{ tx('연결 해제') }}</button>
-        {% endif %}
+        <button type="button" class="btn btn-ghost btn-sm ms-auto" data-action="disconnect"{% if not m.has_seller_credentials %} hidden{% endif %}>{{ tx('연결 해제') }}</button>
       </div>
       <div class="small mt-2 d-none" data-role="test-result"></div>
     </form>
@@ -556,8 +554,13 @@ document.querySelectorAll('.market-connect-form').forEach(form => {
       renderTestResult(form, data.result);
     } catch (err) { pcToast(kgpFriendlyError(err), 'error'); } finally { setButtonLoading(btn, false); }
   });
+  const dc = form.querySelector('[data-action="disconnect"]');
+  let changing = false;
   form.addEventListener('submit', async (e) => {
     e.preventDefault();
+    if (changing) return;
+    changing = true;
+    dc.disabled = true;
     const btn = form.querySelector('[data-action="save"]'); setButtonLoading(btn, true, '{{ tx('저장 중…') }}');
     try {
       const payload = {values: collectValues(form)};
@@ -584,9 +587,10 @@ document.querySelectorAll('.market-connect-form').forEach(form => {
           form.querySelectorAll('input').forEach(el => { if (el !== clientId) el.value = ''; });
         }
       }
+      dc.hidden = false;
       updateBadge(market, data.status && data.status.connected);
       {% if screen_en %}pcToast(kt('{market} 연동 정보를 저장했어요.', {market: (document.querySelector('.mc-market-nav[data-market="' + market + '"]')?.dataset.label || market)}), 'success');{% else %}pcToast(`${market} 연동 정보를 저장했어요.`, 'success');{% endif %}
-    } catch (err) { pcToast(kgpFriendlyError(err), 'error'); } finally { setButtonLoading(btn, false); }
+    } catch (err) { pcToast(kgpFriendlyError(err), 'error'); } finally { changing = false; dc.disabled = false; setButtonLoading(btn, false); }
   });
   // F29-4: 쿠팡에서 출고지·반품지 불러오기 → 여러 개면 **라디오로 고르고** 칸을 채운다.
   //   우리가 못 고른 칸은 원문 키를 그대로 펴서 사람이 보게 한다(필드명 발명 금지).
@@ -666,17 +670,35 @@ document.querySelectorAll('.market-connect-form').forEach(form => {
       out.innerHTML = `<span class="text-danger">${kgpEscapeForHtml(kgpFriendlyError(err))}</span>`;
     } finally { setButtonLoading(inv, false); }
   });
-  const dc = form.querySelector('[data-action="disconnect"]');
-  if (dc) dc.addEventListener('click', async () => {
-    if (!(await pcConfirm('{{ tx('직접 저장한 키를 삭제할까요? 서버 기본값은 그대로 남아요.') }}', {title: '{{ tx('연결 해제') }}', confirmLabel: '{{ tx('삭제', _ctx='confirm button') }}'}))) return;
-    const {data} = await postJson(`/seller/markets/connect/${market}/disconnect`, clientId ? {expected_client_id: savedId} : {});
-    if (!data.ok) { pcToast(kgpFriendlyError(data), 'error'); return; }
-    if (clientId) {
-      invalidateLookup();
-      savedId = '';
-      form.querySelectorAll('input').forEach(input => { input.value = ''; });
+  dc.addEventListener('click', async () => {
+    if (changing || dc.hidden) return;
+    changing = true;
+    const save = form.querySelector('[data-action="save"]');
+    dc.disabled = save.disabled = true;
+    try {
+      const title = ownVendor ? '{{ tx('쿠팡 연결을 해제할까요?') }}'
+        : nl ? '{{ tx('스마트스토어 연결을 해제할까요?') }}' : '{{ tx('연결 해제') }}';
+      const message = clientId
+        ? '{{ tx('이 마켓의 저장된 키와 배송 설정이 삭제되고 모든 마켓의 주문 자동 불러오기가 멈춥니다.') }}\n\n{{ tx('남은 마켓의 주문을 자동으로 받으려면 주문 화면에서 직접 한 번 동기화해 주세요.') }}'
+        : '{{ tx('직접 저장한 키를 삭제할까요? 서버 기본값은 그대로 남아요.') }}';
+      if (!(await pcConfirm(message, {title, confirmLabel: '{{ tx('연결 해제') }}'}))) return;
+      const {data} = await postJson(`/seller/markets/connect/${market}/disconnect`, clientId ? {expected_client_id: savedId} : {});
+      if (!data.ok) { pcToast(kgpFriendlyError(data), 'error'); return; }
+      if (clientId) {
+        invalidateLookup();
+        savedId = '';
+        form.querySelectorAll('input').forEach(input => { input.value = ''; });
+      }
+      dc.hidden = true;
+      updateBadge(market, !!data.status?.connected);
+      {% if screen_en %}pcToast(kt('{market} 연결을 해제했어요.', {market: (document.querySelector('.mc-market-nav[data-market="' + market + '"]')?.dataset.label || market)}), 'success');{% else %}pcToast(`${market} 연결을 해제했어요.`, 'success');{% endif %}
+      mcCloseDrawer();
+    } catch (err) {
+      pcToast(kgpFriendlyError(err), 'error');
+    } finally {
+      changing = false;
+      dc.disabled = save.disabled = false;
     }
-    {% if screen_en %}updateBadge(market, false); pcToast(kt('{market} 연결을 해제했어요.', {market: (document.querySelector('.mc-market-nav[data-market="' + market + '"]')?.dataset.label || market)}), 'success'); mcCloseDrawer();{% else %}updateBadge(market, false); pcToast(`${market} 연결을 해제했어요.`, 'success'); mcCloseDrawer();{% endif %}
   });
 });
 

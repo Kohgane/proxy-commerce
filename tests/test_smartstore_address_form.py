@@ -103,3 +103,48 @@ def test_coupang_switch_confirmation(client, store, page):
     for name in CP_ORIGINAL:
         if name != "COUPANG_VENDOR_ID":
             assert form.locator(f'[name={name}]').input_value() == ""
+
+
+def test_disconnect_confirmation_and_failure_recovery(client, store, page):
+    from tests.test_launch_server_settings import CP_CONNECT, CP_ORIGINAL
+    for market, route, keys, label, field in (
+        ("coupang", CP_CONNECT, CP_ORIGINAL, "쿠팡", "COUPANG_VENDOR_ID"),
+        ("smartstore", CONNECT, MY_KEYS, "스마트스토어", "NAVER_CLIENT_ID"),
+    ):
+        assert client.post(route, json={"values": keys}).json["ok"]
+        _load_form(client, page)
+        page.evaluate("market => mcOpenDrawer(market)", market)
+        form = page.locator(f'.market-connect-form[data-market="{market}"]')
+        dc = form.locator('[data-action=disconnect]')
+        save = form.locator('[data-action=save]')
+        modal = page.locator("#pcConfirmModal")
+        dc.click()
+        modal.locator("#pcConfirmOk:enabled").wait_for(state="visible")
+        assert label in modal.inner_text() and "모든 마켓" in modal.inner_text()
+        assert "한 번 동기화" in modal.inner_text()
+        modal.locator("#pcConfirmCancel").click()
+        page.wait_for_function("!document.querySelector('#pcConfirmModal[data-confirm-busy]')")
+        assert page.evaluate("calls.length") == 0
+        page.evaluate("""() => {
+            window.fetch = async (url, opts) => {
+                calls.push([url, JSON.parse(opts.body)]);
+                await new Promise(resolve => { window.finishRequest = resolve; });
+                if (calls.length === 1) throw new Error('offline');
+                return {ok:true, text:async()=>JSON.stringify({ok:true, removed:true, status:{connected:false}})};
+            };
+        }""")
+        for attempt in (1, 2):
+            dc.click()
+            modal.locator("#pcConfirmOk").click()
+            page.wait_for_function("n => calls.length === n", arg=attempt)
+            assert save.is_disabled() and dc.is_disabled()
+            form.evaluate("form => form.requestSubmit()")
+            assert page.evaluate("calls.length") == attempt
+            assert page.evaluate("calls.at(-1)") == [route + "/disconnect", {"expected_client_id": keys[field]}]
+            page.evaluate("finishRequest()")
+            if attempt == 1:
+                form.locator('[data-action=disconnect]:enabled').wait_for(state='visible')
+                assert form.locator(f'[name={field}]').input_value() == keys[field]
+        page.wait_for_function("document.querySelector('#mcDrawer').getAttribute('aria-hidden') === 'true'")
+        assert dc.is_hidden() and form.locator(f'[name={field}]').input_value() == ""
+        page.goto("about:blank")
