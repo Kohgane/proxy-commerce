@@ -252,3 +252,10 @@ def test_partial_resume_reports_market_failure(orders_mem, saved, market, seller
     page = seller.get("/seller/orders").text
     assert "일부 주문을 가져오지 못했어요" in page and "orderAutoPause" not in page
     assert "자동으로도" not in page
+
+
+def test_never_enabled_imports_are_not_reported_as_paused(orders_mem, saved, market, seller, auto):
+    market["fail"] = {"coupang"}
+    assert not seller.post("/seller/orders/sync").json["ok"]
+    auto.stop_auto("seller-7")
+    assert "orderAutoPause" not in seller.get("/seller/orders").text

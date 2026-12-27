@@ -847,7 +847,7 @@ def own_auto_status(owner) -> str:
         info = state.state_get(_sync_key(owner))
         if os.getenv("SELLER_ORDER_SYNC_ENABLED", "1") != "1":
             return "disabled"
-        if info.get("auto") is False:
+        if info.get("auto") is False and info.get("at"):
             return "paused"
         if info.get("failed") or info.get("bad"):
             return "retry" if info.get("auto") is True else "unconfirmed"
