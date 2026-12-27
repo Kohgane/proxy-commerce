@@ -211,7 +211,12 @@ def test_one_minute_gap_and_failure_message(orders_mem, saved, market, seller): 
     first = seller.post("/seller/orders/sync").get_json()
     assert not first["ok"] and "허용 IP" in first["results"]["coupang · 내 가게"]["error"]
     again = seller.post("/seller/orders/sync")
-    assert again.status_code == 429 and "1분 뒤" in again.get_json()["error"]
+    assert 0 < first["retry_after"] <= 60
+    assert again.status_code == 429
+    wait = again.get_json()["retry_after"]
+    assert 0 < wait <= first["retry_after"]
+    assert again.headers["Retry-After"] == str(wait)
+    assert f"{wait}초 뒤" in again.get_json()["error"]
     assert len(market["calls"]) == 1
 
 

@@ -411,6 +411,8 @@ async function confirmBulkAction() {
 /** 동기화 버튼 핸들러 */
 async function syncNow() {
   const btn = document.getElementById("ordersSyncButton");
+  if (btn?.disabled) return;
+  let wait = 0;
   const spinner = document.getElementById("sync-spinner");
   if (window.setButtonLoading) {
     window.setButtonLoading(btn, true, "동기화 중…");
@@ -425,6 +427,7 @@ async function syncNow() {
       headers: { "Content-Type": "application/json" },
     });
     const data = await resp.json();
+    wait = data.retry_after;
     const results = Object.entries(data.results || {});
     const completed = results.filter(([, value]) => value && value.status === "ok");
     const failed = results.filter(([, value]) => !value || value.status !== "ok");
@@ -462,8 +465,34 @@ async function syncNow() {
       btn.disabled = false;
     }
     if (spinner) spinner.classList.add("d-none");
+    startOrderSyncWait(btn, wait);
   }
 }
+
+function startOrderSyncWait(button, seconds) {
+  if (!button || !Number.isInteger(seconds) || seconds <= 0 || seconds > 60) return;
+  const original = Array.from(button.childNodes);
+  const label = button.getAttribute("aria-label");
+  const end = Date.now() + seconds * 1000;
+  button.disabled = true;
+  function tick() {
+    const remaining = end - Date.now();
+    if (remaining <= 0) {
+      button.replaceChildren(...original);
+      if (label === null) button.removeAttribute("aria-label");
+      else button.setAttribute("aria-label", label);
+      button.disabled = false;
+      return;
+    }
+    button.textContent = "동기화 대기 " + Math.ceil(remaining / 1000) + "초";
+    button.setAttribute("aria-label", button.textContent);
+    setTimeout(tick, Math.min(1000, remaining));
+  }
+  tick();
+}
+
+const orderSyncButton = document.getElementById("ordersSyncButton");
+startOrderSyncWait(orderSyncButton, Number(orderSyncButton?.dataset?.syncWait));
 
 /** 운송장 모달 열기 */
 function openTrackingModal(marketplace, orderId) {

@@ -79,7 +79,7 @@ def _market_tracking_result(raw) -> tuple:
 _FROM_REQUEST = object()
 _NOT_YOURS = "주문을 찾을 수 없습니다."
 SYNC_NOT_SHARED = "마켓 연동에서 쿠팡이나 스마트스토어 키를 넣으면 내 주문을 가져올 수 있어요."
-SYNC_TOO_SOON = "방금 동기화했어요. 1분 뒤에 다시 눌러 주세요."
+SYNC_TOO_SOON = "방금 동기화를 요청했어요. 잠시 후 다시 시도하세요."
 SYNC_NOT_READY = "지금은 동기화를 시작하지 못했어요. 잠시 뒤 다시 눌러 주세요."
 OWN_SYNC_GAP_SEC = 60
 _OWN_KEYS_BROKEN = "저장된 키를 읽지 못했어요. 마켓 연동에서 키를 다시 저장해 주세요."
@@ -668,6 +668,20 @@ _SYNC_STOPPED = "연결 상태가 바뀌었거나 새 동기화가 시작되어 
 def _claim_current(owner, claim):
     from src.db import image_translate_queue_pg as state
     return state.state_get_fresh(_sync_key(owner)).get("active_sync") == claim
+
+
+def own_sync_wait(owner, *, fresh=False) -> int:
+    """직접 동기화까지 남은 초. 실제 실행 권한은 _claim_own_sync가 잠금 안에서 판정한다."""
+    from datetime import timezone
+    from math import ceil
+    from src.db import image_translate_queue_pg as state
+    try:
+        read = state.state_get_fresh if fresh else state.state_get
+        age = _age(read(_sync_key(owner)).get("tried"), datetime.now(timezone.utc))
+        return 0 if age is None else max(0, ceil(OWN_SYNC_GAP_SEC - max(0, age)))
+    except Exception:
+        # 조회 장애가 이미 끝난 동기화 결과를 가리지 않도록 한다.
+        return 0
 
 
 def _claim_own_sync(owner, *, auto=False):
