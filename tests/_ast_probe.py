@@ -109,7 +109,7 @@ def importers_of(module_name: str, *, allow: Iterable[str] = ()) -> list:
                                                for a in node.names]
             if any(module_name == n.rsplit(".", 1)[-1] or n.endswith(f".{module_name}")
                    for n in names):
-                hits.append(str(p.relative_to(ROOT)))
+                hits.append(p.relative_to(ROOT).as_posix())
                 break
     return sorted(set(hits))
 

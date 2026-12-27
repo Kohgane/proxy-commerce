@@ -9,11 +9,27 @@ Key ID(APPLE_KEY_ID), .p8 개인키(APPLE_PRIVATE_KEY) 발급/설정. (또는 �
 """
 from __future__ import annotations
 
+import hashlib
 import os
+import secrets
+from functools import lru_cache
 import time
 from urllib.parse import urlencode
 
 import requests
+
+
+_ISSUER = "https://appleid.apple.com"
+
+
+@lru_cache(maxsize=1)
+def _apple_keys():
+    import jwt
+    return jwt.PyJWKClient(_ISSUER + "/auth/keys", timeout=5)
+
+
+def _nonce(state: str) -> str:
+    return hashlib.sha256(state.encode()).hexdigest()
 
 
 class AppleProvider:
@@ -67,6 +83,7 @@ class AppleProvider:
             "client_id": self.client_id,
             "redirect_uri": redirect_uri,
             "state": state,
+            "nonce": _nonce(state),
             "scope": "name email",
         }
         return f"{self._AUTH_URL}?{urlencode(params)}"
@@ -87,12 +104,13 @@ class AppleProvider:
             # Apple 토큰 응답엔 불투명 access_token과 JWT id_token이 **항상 같이** 온다.
             #   사용자 정보(sub·email)는 id_token에만 있으므로, access_token이 있어도 id_token으로 덮는다
             #   (예전엔 access_token이 없을 때만 매핑해, 디코드가 터져 「사용자 정보 조회 실패」로 끝났다).
-            if isinstance(js, dict) and js.get("id_token"):
-                js["apple_access_token"] = js.get("access_token", "")
-                js["access_token"] = js["id_token"]
+            if not isinstance(js, dict) or not js.get("id_token"):
+                return {"error": "Apple 로그인 정보를 받지 못했습니다."}
+            js["apple_access_token"] = js.get("access_token", "")
+            js["access_token"] = js["id_token"]
             return js
-        except Exception as exc:
-            return {"error": str(exc)}
+        except Exception:
+            return {"error": "Apple 로그인에 실패했습니다. 다시 시도하세요."}
 
     _REVOKE_URL = "https://appleid.apple.com/auth/revoke"
 
@@ -109,18 +127,37 @@ class AppleProvider:
         except Exception as exc:                                    # noqa: BLE001
             return {"ok": False, "error": f"{type(exc).__name__}: {str(exc)[:160]}"}
 
-    def get_user_info(self, access_token: str) -> dict:
-        """access_token == id_token(JWT) 디코드 → sub/email. (Apple 토큰엔드포인트가 발급한 토큰)"""
+    def get_user_info(self, access_token: str, *, state: str) -> dict:
+        """Apple 공개키로 검증한 현재 로그인 요청의 ID 토큰만 사용한다."""
+        import jwt
+
+        invalid = {"error": "Apple 로그인 정보를 확인하지 못했습니다."}
+        if not self.client_id or not state:
+            return invalid
         try:
-            import jwt
-            claims = jwt.decode(access_token, options={"verify_signature": False})
+            header = jwt.get_unverified_header(access_token)
+            if header.get("alg") != "RS256" or not header.get("kid"):
+                return invalid
+            key = _apple_keys().get_signing_key_from_jwt(access_token)
+            claims = jwt.decode(
+                access_token, key.key, algorithms=["RS256"], issuer=_ISSUER, audience=self.client_id,
+                options={"require": ["iss", "aud", "exp", "iat", "sub", "nonce"]},
+            )
+            if not secrets.compare_digest(claims["nonce"], _nonce(state)):
+                return invalid
+            if not isinstance(claims["sub"], str) or not claims["sub"].strip():
+                return invalid
+            email = claims.get("email") or ""
+            if not isinstance(email, str):
+                return invalid
             return {
-                "provider_user_id": claims.get("sub", ""),
-                "email": claims.get("email", ""),
-                "email_verified": (False if str(claims.get("email_verified")).strip().lower() == "false" else None),
+                "provider_user_id": claims["sub"],
+                "email": email,
+                "email_verified": claims.get("email_verified") in (True, "true"),
                 "name": "",
                 "avatar_url": "",
                 "provider": "apple",
             }
-        except Exception as exc:
-            return {"error": str(exc)}
+        except Exception:
+            # 인증 코드, 토큰, 키 조회 오류 원문은 화면과 로그에 남기지 않는다.
+            return invalid
