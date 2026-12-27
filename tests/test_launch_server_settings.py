@@ -553,3 +553,42 @@ def test_smartstore_diagnostic_uses_only_new_store_keys(client, store, monkeypat
     assert seen == [["second", "fresh-secret", None, None, None]]
     assert store.get("u_launch_settings", "smartstore") == original
     assert client.post(CONNECT + "/disconnect", json={"expected_client_id": "my-id"}).json["removed"]
+
+
+def test_switch_during_order_import_discards_old_results(client, store, monkeypatch):
+    from src.db import image_translate_queue_pg as state
+    from src.seller_console.orders import sync_service as sync
+    from src.seller_console.orders.scope import OrderViewer
+    from src.seller_console.market_adapters.smartstore_adapter import SmartStoreAdapter
+    from tests.test_seller_own_orders import _order
+
+    monkeypatch.setattr(state, "_enabled", lambda: False)
+    owner = "u_launch_settings"
+    key = sync._sync_key(owner)
+    assert client.post(CONNECT, json={"values": MY_KEYS}).json["ok"]
+    state.state_set(key, {"auto": True, "bad": {"smartstore": "before"}})
+    claim = sync._claim_own_sync(owner)
+    assert claim
+    body = {"expected_client_id": "my-id", "values": {SHIP: "123"}}
+    assert client.post(CONNECT, json=body).json["ok"]
+    assert sync._claim_current(owner, claim)
+    change = {**body, "replace_store": True, "values": {"NAVER_CLIENT_ID": "next"}}
+    assert client.post(CONNECT, json=change).status_code == 400
+    assert state.state_get(key)["auto"] and sync._claim_current(owner, claim)
+
+    def switch(self, **kwargs):
+        assert self.order_store.client_id == "my-id"
+        change["values"]["NAVER_CLIENT_SECRET"] = "next-secret"
+        assert client.post(CONNECT, json=change).json["ok"]
+        return [_order("2026122500001", "smartstore")]
+
+    monkeypatch.setattr(SmartStoreAdapter, "fetch_orders_unified", switch)
+    service = sync.OrderSyncService(viewer=OrderViewer(shared=False, ids=frozenset({owner}), owner=owner))
+    monkeypatch.setattr(service.sheets, "bulk_upsert", lambda *a, **k: pytest.fail("old order saved"))
+    with state.read_scope():
+        result = service.sync_one("smartstore", claim=claim)
+    assert result["error"] == sync._SYNC_STOPPED
+    sync.record_sync({"smartstore": {"status": "ok"}}, owner, claim=claim)
+    info = state.state_get(key)
+    assert info["auto"] is False and not info["bad"] and "active_sync" not in info
+    assert store.get(owner, "smartstore") == change["values"]

@@ -99,3 +99,33 @@ def test_smartstore_stale_snapshot_cannot_replace_or_disconnect(pgclean):
     assert links.change_if_current(*key, new, None)
     assert not links.change_if_current(*key, new, old)
     assert links.get(*key) == {}
+
+
+def test_store_switch_and_sync_pause_commit_together(pgclean, monkeypatch):
+    from src.db import image_translate_queue_pg as state
+    from src.seller_console import market_credentials as mc
+    from src.seller_console.orders import sync_service as sync
+
+    owner = "switch-test"
+    monkeypatch.setattr(mc, "seller_is_shared", lambda sid: False)
+    key = sync._sync_key(owner)
+    old = {"NAVER_CLIENT_ID": "old", "NAVER_CLIENT_SECRET": "old-secret"}
+    new = {"NAVER_CLIENT_ID": "next", "NAVER_CLIENT_SECRET": "next-secret"}
+    prior = {"auto": True, "active_sync": "in-flight"}
+    mc.save(owner, "smartstore", old, expected_client_id="")
+    state.state_set(key, prior)
+    real_stop = sync.stop_auto
+
+    def interrupt(*args, **kwargs):
+        real_stop(*args, **kwargs)
+        raise RuntimeError("interrupted")
+
+    with monkeypatch.context() as patch:
+        patch.setattr(sync, "stop_auto", interrupt)
+        with pytest.raises(RuntimeError, match="interrupted"):
+            mc.save(owner, "smartstore", new, expected_client_id="old", replace_store=True)
+    assert mc.get(owner, "smartstore") == old
+    assert state.state_get_fresh(key) == prior
+    mc.save(owner, "smartstore", new, expected_client_id="old", replace_store=True)
+    assert mc.get(owner, "smartstore") == new
+    assert state.state_get_fresh(key) == {"auto": False, "bad": {}}
