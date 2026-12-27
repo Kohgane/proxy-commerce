@@ -563,7 +563,7 @@ document.querySelectorAll('.market-connect-form').forEach(form => {
         payload.expected_client_id = savedId;
         if (savedId && clientId.value.trim() !== savedId) {
           if (!clientId.value.trim()) { pcToast('{{ tx('먼저 가게 연결 정보를 저장해 주세요.') }}', 'error'); return; }
-          if (!(await pcConfirm('{{ tx('가게를 변경하면 기존 채널 ID와 출고지·반품지 번호가 지워집니다. 변경 후 새 가게의 주소를 다시 불러와 주세요.') }}'))) return;
+          if (!(await pcConfirm('{{ tx('기존 채널 ID와 출고지·반품지 번호가 지워집니다. 모든 마켓의 주문 자동 불러오기도 멈춥니다.') }}\n\n{{ tx('새 주소를 저장한 뒤 주문 화면에서 직접 한 번 불러오면 자동 불러오기가 다시 켜집니다.') }}', {title: '{{ tx('스마트스토어 가게를 변경할까요?') }}', confirmLabel: '{{ tx('가게 변경') }}'}))) return;
           payload.replace_store = true;
         }
         invalidateLookup();
@@ -702,7 +702,10 @@ function mcCloseDrawer() {
   document.body.classList.remove('kgp-drawer-open');
 }
 document.querySelectorAll('.mc-open-drawer').forEach(b => b.addEventListener('click', () => mcOpenDrawer(b.dataset.market)));
-document.addEventListener('keydown', e => { if (e.key === 'Escape') mcCloseDrawer(); });
+document.addEventListener('keydown', e => {
+  if (e.key !== 'Escape' || e.defaultPrevented || document.querySelector('#pcConfirmModal[data-confirm-busy]')) return;
+  mcCloseDrawer();
+});
 const mcNew = document.getElementById('mcNewMarket');
 if (mcNew) mcNew.addEventListener('click', () => { const f = mcNavs.find(n => n.dataset.connected !== '1') || mcNavs[0]; if (f) { mcSelect(f.dataset.market); mcOpenDrawer(f.dataset.market); } });
 </script>

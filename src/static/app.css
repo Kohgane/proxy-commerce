@@ -1757,13 +1757,15 @@ main:has(> .rp-shell) > .rp-shell { flex: 1 1 auto; height: auto; min-height: 0;
 .mc-note { border-left: 3px solid var(--warn); border-radius: var(--radius); padding: var(--space-3) var(--space-4);
   background: color-mix(in srgb, var(--warn) 8%, transparent); }
 /* 드로어 = Glass. 새 창·라우트 이동 0(오버레이). */
+body:has(.mc-drawer.open) #pcConfirmModal :is(.modal-title, .modal-body) { word-break: keep-all; overflow-wrap: anywhere; }
+/* Keep the account drawer below Bootstrap’s confirmation backdrop (1050). */
 .mc-drawer-overlay {
-  position: fixed; inset: 0; z-index: 1050; display: none;
+  position: fixed; inset: 0; z-index: 1040; display: none;
   background: color-mix(in srgb, var(--ink) 40%, transparent);
 }
 .mc-drawer-overlay.open { display: block; }
 .mc-drawer {
-  position: fixed; top: 0; right: 0; height: 100vh; width: min(480px, 94vw); z-index: 1060;
+  position: fixed; top: 0; right: 0; height: 100vh; width: min(480px, 94vw); z-index: 1045;
   display: flex; flex-direction: column;
   background: color-mix(in srgb, var(--surface) 92%, transparent);
   backdrop-filter: blur(14px) saturate(130%);

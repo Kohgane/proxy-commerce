@@ -388,15 +388,21 @@ def state_update(key: str, fn) -> dict:
             _MEM_STATE[key] = new
             return dict(new)
     with pg.tx() as cur:
-        cur.execute("INSERT INTO app_state (key, value, updated_at) VALUES (%s, '{}'::jsonb, now()) ON CONFLICT (key) DO NOTHING",
-                    (key,))
-        cur.execute("SELECT value FROM app_state WHERE key=%s FOR UPDATE", (key,))
-        r = cur.fetchone()
-        v = r[0] if r else {}
-        v = v if isinstance(v, dict) else (json.loads(v) if v else {})
-        new = dict(fn(v) or {})
-        cur.execute("UPDATE app_state SET value=%s::jsonb, updated_at=now() WHERE key=%s",
-                    (json.dumps(new, ensure_ascii=False), key))
+        return state_update_in_tx(cur, key, fn)
+
+
+def state_update_in_tx(cur, key: str, fn) -> dict:
+    """Apply a state change as part of the caller's PostgreSQL transaction."""
+    _scope_drop(key)
+    cur.execute("INSERT INTO app_state (key, value, updated_at) VALUES (%s, '{}'::jsonb, now()) ON CONFLICT (key) DO NOTHING",
+                (key,))
+    cur.execute("SELECT value FROM app_state WHERE key=%s FOR UPDATE", (key,))
+    r = cur.fetchone()
+    v = r[0] if r else {}
+    v = v if isinstance(v, dict) else (json.loads(v) if v else {})
+    new = dict(fn(v) or {})
+    cur.execute("UPDATE app_state SET value=%s::jsonb, updated_at=now() WHERE key=%s",
+                (json.dumps(new, ensure_ascii=False), key))
     return new
 
 

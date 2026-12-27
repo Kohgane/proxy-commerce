@@ -372,6 +372,7 @@ def save(seller_id: str, market: str, values: Dict[str, str], *,
     data = _load_all(seller_id)
     # 병합: 입력한 필드만 갱신하고 나머지(예: 비워둔 비밀값)는 기존 값 유지.
     existing = data.get(market) if isinstance(data.get(market), dict) else {}
+    pause_sync = None
     snapshot = existing
     own_store = market == "smartstore" and not seller_is_shared(seller_id)
     if own_store:
@@ -384,13 +385,19 @@ def save(seller_id: str, market: str, values: Dict[str, str], *,
                 raise ValueError(tr("가게를 변경하려면 새로고침한 뒤 새 Client ID와 Client Secret을 입력해 주세요."))
             if not cleaned.get("NAVER_CLIENT_SECRET"):
                 raise ValueError(tr("새 가게의 Client Secret을 입력해 주세요."))
+            # Invalidate the old fetch and auto opt-in together with the credential change.
+            from .orders.sync_service import stop_auto
+
+            def pause_sync(cursor=None):
+                stop_auto(seller_id, cursor=cursor)
+
             # Never copy the previous store's channel, address IDs or secret.
             cleaned = {k: cleaned[k] for k in ("NAVER_CLIENT_ID", "NAVER_CLIENT_SECRET")}
             existing = {}
     merged = {**existing, **cleaned}
     _b = _pg_links()
     if _b is not None and own_store and expected_client_id is not None:
-        if not _b.change_if_current(seller_id, market, snapshot, merged):
+        if not _b.change_if_current(seller_id, market, snapshot, merged, on_update=pause_sync):
             raise ValueError(tr("연결된 가게가 바뀌었어요. 새로고침한 뒤 다시 확인해 주세요."))
         saved = merged
     elif _b is not None:
@@ -401,6 +408,8 @@ def save(seller_id: str, market: str, values: Dict[str, str], *,
         _bs = backend_state()
         if _bs.get("degraded"):
             raise RuntimeError(_bs.get("reason") or "자격 저장소에 연결하지 못했습니다")
+        if pause_sync:
+            pause_sync()
         data[market] = merged
         _save_all(seller_id, data)
         saved = merged

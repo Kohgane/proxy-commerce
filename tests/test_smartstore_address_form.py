@@ -8,10 +8,17 @@ def test_store_switch_ignores_late_lookup_and_resets_fields(client, store, page)
     assert client.post(CONNECT, json={"values": {**MY_KEYS, SHIP: "901", RET: "902", "NAVER_CHANNEL_ID": "31"}}).json["ok"]
     html = client.get("/seller/markets/connect").text
     scripts = re.findall(r"<script[^>]*>(.*?)</script>", html, re.S)
+    from pathlib import Path
+    src = Path(__file__).resolve().parents[1] / "src"
+    page.set_viewport_size({"width": 390, "height": 844})
     page.set_content(re.sub(r"<script[^>]*>.*?</script>", "", html, flags=re.S))
+    for css in ("static/vendor/bootstrap-5.3.3/bootstrap.min.css", "static/app.css", "static/m_shell.css",
+                "seller_console/static/seller.css", "seller_console/static/console.css"):
+        page.add_style_tag(path=str(src / css))
+    for js in ("static/vendor/bootstrap-5.3.3/bootstrap.bundle.min.js", "seller_console/static/seller.js"):
+        page.add_script_tag(path=str(src / js))
     page.evaluate("""() => {
         window.calls = [];
-        window.pcConfirm = async () => window.agree;
         window.pcToast = () => {};
         window.setButtonLoading = (button, busy) => { button.disabled = busy; };
         window.kgpEscapeForHtml = String;
@@ -36,10 +43,24 @@ def test_store_switch_ignores_late_lookup_and_resets_fields(client, store, page)
     form.locator('[name=NAVER_CLIENT_SECRET]').fill("second-secret")
     save = form.locator('[data-action=save]')
     save.click()
+    modal = page.locator("#pcConfirmModal")
+    modal.wait_for(state="visible")
+    assert "모든 마켓의 주문 자동 불러오기" in modal.inner_text()
+    modal.locator("#pcConfirmCancel").click()
+    modal.wait_for(state="hidden")
     assert page.evaluate("calls.length") == 1
     assert form.locator(f'[name={SHIP}]').input_value() == "901"
-    page.evaluate("window.agree=true")
     save.click()
+    page.wait_for_function("document.querySelector('#pcConfirmModal').contains(document.activeElement)")
+    page.keyboard.press("Escape")
+    modal.wait_for(state="hidden")
+    assert page.locator("#mcDrawer").get_attribute("aria-hidden") == "false"
+    assert page.evaluate("calls.length") == 1
+    assert form.locator(f'[name={SHIP}]').input_value() == "901"
+    save.click()
+    modal.locator("#pcConfirmOk").click()
+    modal.wait_for(state="hidden")
+    page.wait_for_function("calls.length === 2")
     assert page.evaluate("calls[1][1].replace_store") is True
     for name in (SHIP, RET, "NAVER_CHANNEL_ID", "NAVER_CLIENT_SECRET"):
         assert form.locator(f'[name={name}]').input_value() == ""

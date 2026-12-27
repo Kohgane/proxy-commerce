@@ -703,7 +703,7 @@ def _resting(owner) -> dict:
             if (_age(at, now) if _age(at, now) is not None else OWN_AUTO_RETRY_SEC) < OWN_AUTO_RETRY_SEC}
 
 
-def stop_auto(owner) -> None:
+def stop_auto(owner, *, cursor=None) -> None:
     """마켓 연동을 풀면 자동 동기화도 멈춘다 — 다른 가게를 이어도 직접 한 번 누르기 전에는 가져오지 않는다."""
     from src.db import image_translate_queue_pg as state
 
@@ -711,7 +711,10 @@ def stop_auto(owner) -> None:
         previous.pop("active_sync", None)
         return {**previous, "auto": False, "bad": {}} if previous else {}
 
-    state.state_update(_sync_key(owner), stop)
+    if cursor is None:
+        state.state_update(_sync_key(owner), stop)
+    else:
+        state.state_update_in_tx(cursor, _sync_key(owner), stop)
 
 
 def record_sync(results, owner="", *, bad=None, auto=False, claim=None):

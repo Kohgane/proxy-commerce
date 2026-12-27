@@ -116,7 +116,7 @@ def save(seller_id: str, market: str, merged: dict) -> dict:
     return dict(merged)
 
 
-def change_if_current(seller_id: str, market: str, expected: dict, values: dict | None) -> bool:
+def change_if_current(seller_id: str, market: str, expected: dict, values: dict | None, *, on_update=None) -> bool:
     """Compare the decrypted snapshot under the row lock. None means disconnect."""
     key = (str(seller_id or ""), market)
     with pg.tx() as cur:
@@ -138,6 +138,8 @@ def change_if_current(seller_id: str, market: str, expected: dict, values: dict 
         else:
             cur.execute("""UPDATE market_links SET enc_blob=%s, is_encrypted=%s
                            WHERE user_id=%s AND market=%s AND deleted_at IS NULL""", (*_encode(values), *key))
+            if on_update is not None:
+                on_update(cur)
         return True
 
 
