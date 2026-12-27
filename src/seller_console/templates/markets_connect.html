@@ -530,10 +530,26 @@ function renderLookup(form, data) {
 // 폼 동작(연결 확인/저장/연결해제) — 드로어 안 폼에 바인딩
 document.querySelectorAll('.market-connect-form').forEach(form => {
   const market = form.dataset.market;
+  const nl = form.querySelector('[data-action="smartstore-lookup"]');
+  const clientId = nl && form.elements.namedItem('NAVER_CLIENT_ID');
+  let savedId = clientId ? clientId.defaultValue.trim() : '';
+  let lookupVersion = 0;
+  function invalidateLookup() {
+    if (!nl) return;
+    lookupVersion++;
+    const out = form.querySelector('[data-role="smartstore-lookup-out"]');
+    out.replaceChildren();
+    out.classList.add('d-none');
+  }
+  if (clientId) clientId.addEventListener('input', invalidateLookup);
   form.querySelector('[data-action="test"]').addEventListener('click', async (e) => {
     const btn = e.currentTarget; setButtonLoading(btn, true, '{{ tx('연결 확인 중…') }}');
     try {
-      const {data} = await postJson(`/seller/markets/connect/${market}/test`, {values: collectValues(form)});
+      const version = lookupVersion;
+      const payload = {values: collectValues(form)};
+      if (clientId) payload.expected_client_id = savedId;
+      const {data} = await postJson(`/seller/markets/connect/${market}/test`, payload);
+      if (version !== lookupVersion) return;
       if (!data.ok) { pcToast(kgpFriendlyError(data), 'error'); return; }
       renderTestResult(form, data.result);
     } catch (err) { pcToast(kgpFriendlyError(err), 'error'); } finally { setButtonLoading(btn, false); }
@@ -542,8 +558,28 @@ document.querySelectorAll('.market-connect-form').forEach(form => {
     e.preventDefault();
     const btn = form.querySelector('[data-action="save"]'); setButtonLoading(btn, true, '{{ tx('저장 중…') }}');
     try {
-      const {data} = await postJson(`/seller/markets/connect/${market}`, {values: collectValues(form)});
+      const payload = {values: collectValues(form)};
+      if (clientId) {
+        payload.expected_client_id = savedId;
+        if (savedId && clientId.value.trim() !== savedId) {
+          if (!clientId.value.trim()) { pcToast('{{ tx('먼저 가게 연결 정보를 저장해 주세요.') }}', 'error'); return; }
+          if (!(await pcConfirm('{{ tx('가게를 변경하면 기존 채널 ID와 출고지·반품지 번호가 지워집니다. 변경 후 새 가게의 주소를 다시 불러와 주세요.') }}'))) return;
+          payload.replace_store = true;
+        }
+        invalidateLookup();
+      }
+      const {data} = await postJson(`/seller/markets/connect/${market}`, payload);
       if (!data.ok) { pcToast(kgpFriendlyError(data), 'error'); return; }
+      if (clientId) {
+        invalidateLookup();
+        savedId = payload.values.NAVER_CLIENT_ID || savedId;
+        form.elements.namedItem('NAVER_CLIENT_SECRET').value = '';
+        if (payload.replace_store) {
+          for (const name of ['NAVER_CHANNEL_ID', 'NAVER_SHIP_ADDRESS_ID', 'NAVER_RETURN_ADDRESS_ID']) {
+            form.elements.namedItem(name).value = '';
+          }
+        }
+      }
       updateBadge(market, data.status && data.status.connected);
       {% if screen_en %}pcToast(kt('{market} 연동 정보를 저장했어요.', {market: (document.querySelector('.mc-market-nav[data-market="' + market + '"]')?.dataset.label || market)}), 'success');{% else %}pcToast(`${market} 연동 정보를 저장했어요.`, 'success');{% endif %}
     } catch (err) { pcToast(kgpFriendlyError(err), 'error'); } finally { setButtonLoading(btn, false); }
@@ -571,17 +607,23 @@ document.querySelectorAll('.market-connect-form').forEach(form => {
     } finally { setButtonLoading(lk, false); }
   });
   // 스마트스토어 주소록 불러오기 — 고르면 아래 두 칸이 채워진다. 저장은 「저장」을 눌러야 된다.
-  const nl = form.querySelector('[data-action="smartstore-lookup"]');
   if (nl) nl.addEventListener('click', async () => {
+    if (!savedId || clientId.value.trim() !== savedId) {
+      pcToast('{{ tx('먼저 가게 연결 정보를 저장해 주세요.') }}', 'warning');
+      return;
+    }
+    const version = ++lookupVersion;
     const out = form.querySelector('[data-role="smartstore-lookup-out"]');
     out.classList.remove('d-none');
     out.innerHTML = '<span class="text-muted">{{ tx('스마트스토어에 물어보는 중…') }}</span>';
     setButtonLoading(nl, true, '{{ tx('불러오는 중…') }}');
     try {
-      const {data} = await postJson('/seller/markets/connect/smartstore/lookup', {});
+      const {data} = await postJson('/seller/markets/connect/smartstore/lookup', {expected_client_id: savedId});
+      if (version !== lookupVersion || clientId.value.trim() !== savedId) return;
       if (!data.ok) throw data;
       renderAddressBook(form, out, data);
     } catch (err) {
+      if (version !== lookupVersion) return;
       out.innerHTML = `<div class="pc-status pc-status-danger"><i class="bi bi-exclamation-triangle"></i> ${kgpEscapeForHtml(kgpFriendlyError(err))}</div>`;
     } finally { setButtonLoading(nl, false); }
   });
@@ -612,8 +654,13 @@ document.querySelectorAll('.market-connect-form').forEach(form => {
   const dc = form.querySelector('[data-action="disconnect"]');
   if (dc) dc.addEventListener('click', async () => {
     if (!(await pcConfirm('{{ tx('직접 저장한 키를 삭제할까요? 서버 기본값은 그대로 남아요.') }}', {title: '{{ tx('연결 해제') }}', confirmLabel: '{{ tx('삭제', _ctx='confirm button') }}'}))) return;
-    const {data} = await postJson(`/seller/markets/connect/${market}/disconnect`, {});
+    const {data} = await postJson(`/seller/markets/connect/${market}/disconnect`, clientId ? {expected_client_id: savedId} : {});
     if (!data.ok) { pcToast(kgpFriendlyError(data), 'error'); return; }
+    if (nl) {
+      invalidateLookup();
+      savedId = '';
+      form.querySelectorAll('input[name^="NAVER_"]').forEach(input => { input.value = ''; });
+    }
     {% if screen_en %}updateBadge(market, false); pcToast(kt('{market} 연결을 해제했어요.', {market: (document.querySelector('.mc-market-nav[data-market="' + market + '"]')?.dataset.label || market)}), 'success'); mcCloseDrawer();{% else %}updateBadge(market, false); pcToast(`${market} 연결을 해제했어요.`, 'success'); mcCloseDrawer();{% endif %}
   });
 });

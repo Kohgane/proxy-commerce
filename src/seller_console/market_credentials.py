@@ -340,7 +340,8 @@ def _check_business_values(seller_id: str, market: str, cleaned: Dict[str, str])
             raise ValueError(tr("「{label}」에는 사업자등록증에 적힌 내 상호를 넣어 주세요", label=label))
 
 
-def save(seller_id: str, market: str, values: Dict[str, str]) -> Dict[str, str]:
+def save(seller_id: str, market: str, values: Dict[str, str], *,
+         expected_client_id=None, replace_store=False) -> Dict[str, str]:
     """알려진 필드만 추려 저장한다. 빈 값은 제외. 저장된 값 반환.
 
     ## F34-1 — 저장은 **다시 읽힐 때** 저장이다
@@ -371,9 +372,28 @@ def save(seller_id: str, market: str, values: Dict[str, str]) -> Dict[str, str]:
     data = _load_all(seller_id)
     # 병합: 입력한 필드만 갱신하고 나머지(예: 비워둔 비밀값)는 기존 값 유지.
     existing = data.get(market) if isinstance(data.get(market), dict) else {}
+    snapshot = existing
+    own_store = market == "smartstore" and not seller_is_shared(seller_id)
+    if own_store:
+        old_id = existing.get("NAVER_CLIENT_ID", "")
+        if expected_client_id is not None and expected_client_id != old_id:
+            raise ValueError(tr("연결된 가게가 바뀌었어요. 새로고침한 뒤 다시 확인해 주세요."))
+        new_id = cleaned.get("NAVER_CLIENT_ID", old_id)
+        if old_id and new_id != old_id:
+            if replace_store is not True or expected_client_id != old_id:
+                raise ValueError(tr("가게를 변경하려면 새로고침한 뒤 새 Client ID와 Client Secret을 입력해 주세요."))
+            if not cleaned.get("NAVER_CLIENT_SECRET"):
+                raise ValueError(tr("새 가게의 Client Secret을 입력해 주세요."))
+            # Never copy the previous store's channel, address IDs or secret.
+            cleaned = {k: cleaned[k] for k in ("NAVER_CLIENT_ID", "NAVER_CLIENT_SECRET")}
+            existing = {}
     merged = {**existing, **cleaned}
     _b = _pg_links()
-    if _b is not None:
+    if _b is not None and own_store and expected_client_id is not None:
+        if not _b.change_if_current(seller_id, market, snapshot, merged):
+            raise ValueError(tr("연결된 가게가 바뀌었어요. 새로고침한 뒤 다시 확인해 주세요."))
+        saved = merged
+    elif _b is not None:
         saved = _b.save(seller_id, market, merged)     # PG: (user_id,market) upsert(암호문)
     else:
         # F34-1: **폴백 저장은 성공이 아니다.** DATABASE_URL이 있는데 PG로 못 갔다면, 파일에
@@ -405,12 +425,22 @@ def _verify_saved(seller_id: str, market: str, cleaned: Dict[str, str]) -> None:
         + (f" — {why.get('reason')}" if not why.get("ok") else ""))
 
 
-def delete(seller_id: str, market: str) -> bool:
+def delete(seller_id: str, market: str, *, expected_client_id=None) -> bool:
     """셀러의 특정 마켓 자격증명을 삭제한다."""
     _b = _pg_links()
-    if _b is not None:
+    guarded = market == "smartstore" and expected_client_id is not None and not seller_is_shared(seller_id)
+    if _b is not None and not guarded:
         return _b.delete(seller_id, market)
     data = _load_all(seller_id)
+    if guarded:
+        from .i18n import tr
+        snapshot = data.get(market) or {}
+        if snapshot.get("NAVER_CLIENT_ID", "") != expected_client_id:
+            raise ValueError(tr("연결된 가게가 바뀌었어요. 새로고침한 뒤 다시 확인해 주세요."))
+        if _b is not None:
+            if not _b.change_if_current(seller_id, market, snapshot, None):
+                raise ValueError(tr("연결된 가게가 바뀌었어요. 새로고침한 뒤 다시 확인해 주세요."))
+            return True
     if market in data:
         del data[market]
         _save_all(seller_id, data)

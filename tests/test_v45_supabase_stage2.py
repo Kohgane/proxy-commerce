@@ -83,3 +83,19 @@ def test_fallback_contract_source():
     assert "_b.save(seller_id, market, merged)" in src
     sch = Path("src/db/schema_stage2.sql").read_text(encoding="utf-8")
     assert "market_links" in sch and "enc_blob" in sch
+
+
+def test_smartstore_stale_snapshot_cannot_replace_or_disconnect(pgclean):
+    from src.db import market_links_pg as links
+    key = ("seller", "smartstore")
+    old = {"NAVER_CLIENT_ID": "old"}
+    new = {"NAVER_CLIENT_ID": "new"}
+    assert links.change_if_current(*key, {}, old)
+    assert not links.change_if_current(*key, {}, new)
+    assert links.change_if_current(*key, old, new)
+    assert not links.change_if_current(*key, old, old)
+    assert not links.change_if_current(*key, old, None)
+    assert links.get(*key) == new
+    assert links.change_if_current(*key, new, None)
+    assert not links.change_if_current(*key, new, old)
+    assert links.get(*key) == {}

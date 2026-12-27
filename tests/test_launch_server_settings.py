@@ -493,3 +493,63 @@ def test_owner_shop_address_is_not_shown_or_sent_for_other_sellers(client, store
     assert owner_shop in wa._request_headers()["User-Agent"]
     assert market_guide.guide_map()["woocommerce"]["official_url"].endswith(owner_shop + "/wp-admin")
     assert market_guide.get_guide() is market_guide.MARKET_GUIDE
+
+
+
+def test_smartstore_change_requires_confirmation_and_fresh_secret(client, store):
+    original = {**MY_KEYS, SHIP: "901", RET: "902", "NAVER_CHANNEL_ID": "31"}
+    assert client.post(CONNECT, json={"values": original}).json["ok"]
+    changed = {**original, "NAVER_CLIENT_ID": "second", "NAVER_CLIENT_SECRET": "fresh-secret"}
+    for extra in ({}, {"replace_store": True}, {"expected_client_id": "my-id"},
+                  {"replace_store": True, "expected_client_id": "wrong"}):
+        assert client.post(CONNECT, json={"values": changed, **extra}).status_code == 400
+    change = dict(expected_client_id="my-id", replace_store=True)
+    assert client.post(CONNECT, json={**change, "values": {"NAVER_CLIENT_ID": "second"}}).status_code == 400
+    assert store.get("u_launch_settings", "smartstore") == original
+    result = client.post(CONNECT, json={**change, "values": changed})
+    assert result.json["ok"] and "fresh-secret" not in result.text
+    new = {"NAVER_CLIENT_ID": "second", "NAVER_CLIENT_SECRET": "fresh-secret"}
+    assert store.get("u_launch_settings", "smartstore") == new
+    assert client.post(CONNECT + "/disconnect", json=change).status_code == 409
+    assert client.post(CONNECT + "/test", json=change).status_code == 409
+    assert client.post(CONNECT + "/test", json={"values": {"NAVER_CLIENT_ID": "third"}}).status_code == 400
+    # Old tab must not be able to save a stale address or switch the store back.
+    for stale in ({SHIP: "901"}, original):
+        assert client.post(CONNECT, json={**change, "values": stale}).status_code == 400
+    assert store.get("u_launch_settings", "smartstore") == new
+    assert client.post(CONNECT, json={"expected_client_id": "second", "values": {SHIP: "123"}}).json["ok"]
+    assert store.get("u_launch_settings", "smartstore") == {**new, SHIP: "123"}
+
+
+def test_stale_smartstore_lookup_never_calls_market(client, store, monkeypatch):
+    from src.uploaders.naver_uploader import NaverSmartStoreUploader
+    calls = []
+    def read(self, method, path):
+        calls.append((method, self.client_id))
+        return {"addressBooks": [{"addressBookNo": 33, "addressType": "RELEASE"}]}
+    monkeypatch.setattr(NaverSmartStoreUploader, "_api_request", read)
+    assert client.post(CONNECT, json={"values": MY_KEYS}).json["ok"]
+    stale = client.post(CONNECT + "/lookup", json={"expected_client_id": "other"})
+    assert stale.status_code == 409 and not calls and "my-id" not in stale.text
+    fresh = client.post(CONNECT + "/lookup", json={"expected_client_id": "my-id"})
+    assert fresh.json["ship"] == "33" and calls == [("GET", "my-id")]
+
+
+def test_smartstore_diagnostic_uses_only_new_store_keys(client, store, monkeypatch):
+    from src.seller_console import market_integration_diagnostics as diag
+    original = {**MY_KEYS, SHIP: "901", RET: "902", "NAVER_CHANNEL_ID": "31"}
+    assert client.post(CONNECT, json={"values": original}).json["ok"]
+    seen = []
+
+    def inspect_env(market):
+        seen.append([os.getenv(k) for k in ("NAVER_COMMERCE_CLIENT_ID", "NAVER_COMMERCE_CLIENT_SECRET",
+                                            "NAVER_CHANNEL_ID", SHIP, RET)])
+        return {"ok": True}
+
+    monkeypatch.setattr(diag, "run_market_diagnostic", inspect_env)
+    changed = {**original, "NAVER_CLIENT_ID": "second", "NAVER_CLIENT_SECRET": "fresh-secret"}
+    body = {"expected_client_id": "my-id", "values": changed}
+    assert client.post(CONNECT + "/test", json=body).json["ok"]
+    assert seen == [["second", "fresh-secret", None, None, None]]
+    assert store.get("u_launch_settings", "smartstore") == original
+    assert client.post(CONNECT + "/disconnect", json={"expected_client_id": "my-id"}).json["removed"]

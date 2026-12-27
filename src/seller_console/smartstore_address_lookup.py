@@ -25,7 +25,7 @@ def _only(rows: list, kind: str) -> str:
     return hit[0] if len(hit) == 1 else ""
 
 
-def fetch() -> dict:
+def fetch(*, expected_client_id=None) -> dict:
     """`{ok, rows: [{id, name, address, overseas, type}], ship, ret}` · 실패면 `{ok: False, reason}`.
 
     반드시 그 셀러의 자격 컨텍스트(`seller_market_env`) 안에서 부른다."""
@@ -33,6 +33,8 @@ def fetch() -> dict:
     from src.uploaders.naver_uploader import NaverSmartStoreUploader
     from .smartstore_routing import own_key_why
     up = NaverSmartStoreUploader()
+    if expected_client_id is not None and expected_client_id != up.client_id:
+        return {"ok": False, "reason": "연결된 가게가 바뀌었어요. 새로고침한 뒤 다시 확인해 주세요."}
     if not (up.client_id and up.client_secret):
         return {"ok": False, "reason": "Client ID와 Client Secret을 먼저 저장해 주세요."}
     incomplete = {"ok": False, "reason": "주소록 전체를 확인하지 못했어요. 스마트스토어센터에서 주소록 번호를 확인해 주세요."}
