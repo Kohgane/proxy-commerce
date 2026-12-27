@@ -260,7 +260,9 @@ def test_list_default_sort_action_and_attn_filter(monkeypatch, history_clock):
     assert f'data-item-id="{hot}"' in only and f'data-item-id="{calm}"' not in only
 
 
-def test_dashboard_three_bundles_empty_and_hidden():
+def test_dashboard_three_bundles_empty_and_hidden(monkeypatch):
+    from src.seller_console import onboarding
+    monkeypatch.setattr(onboarding, "start_steps", lambda *a, **k: [])      # 시작 안내가 끝난 계정
     html = _client("u-y12a-empty").get("/seller/").get_data(as_text=True)
     assert 'data-role="hb-attention-none"' in html and "없음" in html
     assert 'data-role="hb-running"' not in html                    # 돌아가는 것 0 → 묶음째 숨김

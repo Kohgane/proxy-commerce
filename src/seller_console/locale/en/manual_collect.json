@@ -335,6 +335,10 @@
   "en": "The selling price must be greater than 0",
   "critical": true
  },
+ "판매가를 계산하지 못했어요 — {why}": {
+  "en": "Could not work out the selling price — {why}",
+  "critical": true
+ },
  "환율 출처를 확인할 수 없어요.": {
   "en": "Could not confirm where the exchange rate came from.",
   "critical": true

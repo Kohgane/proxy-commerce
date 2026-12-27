@@ -161,8 +161,10 @@ def test_new_suggestion_after_skip_comes_back():
     assert p["state"] == "pending" and p["texts"] == ["新品"]
 
 
-def test_two_three_products_attention_reaches_zero_with_skip_all():
+def test_two_three_products_attention_reaches_zero_with_skip_all(monkeypatch):
     """반례: 2호·3호가 들어오면 상품마다 제안이 나온다 — 「전부 넘김」으로 손댈 것이 실제로 0이 된다."""
+    from src.seller_console import onboarding
+    monkeypatch.setattr(onboarding, "start_steps", lambda *a, **k: [])      # 시작 안내가 끝난 계정
     uid = "u-y12b-zero"
     ids = [_add(uid, _photos(), url=f"https://item.taobao.com/item.htm?id=4{i}") for i in range(3)]
     c = _client(uid)

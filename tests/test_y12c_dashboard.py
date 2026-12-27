@@ -80,7 +80,9 @@ def test_last_check_reads_records_not_side_key():
     assert "마켓 상태 마지막 조회 기록 없음" not in html and "02:10" in html
 
 
-def test_last_check_empty_only_when_no_record():
+def test_last_check_empty_only_when_no_record(monkeypatch):
+    from src.seller_console import onboarding
+    monkeypatch.setattr(onboarding, "start_steps", lambda *a, **k: [])      # 시작 안내가 끝난 계정
     html = _client("u-y12c-empty").get("/seller/").get_data(as_text=True)
     assert "마켓 상태 마지막 조회 기록 없음" in html                     # 정말 기록이 없을 때만
 
@@ -128,7 +130,9 @@ def _erase_extra():
                                              "rows": [{"id": "t0", "tgt": "는", "suggest_erase": True}]}}]}
 
 
-def test_todo_lines_with_view_link_and_none_when_zero():
+def test_todo_lines_with_view_link_and_none_when_zero(monkeypatch):
+    from src.seller_console import onboarding
+    monkeypatch.setattr(onboarding, "start_steps", lambda *a, **k: [])      # 시작 안내가 끝난 계정
     uid = "u-y12c-todo"
     iid = _add(uid, "VRSUK{비즈니스 시리즈} 리클라이너", VRSUK, _erase_extra())
     html = _client(uid).get("/seller/").get_data(as_text=True)
@@ -211,7 +215,9 @@ def test_recent_actions_kst_sorted_status_and_grouped_polish(monkeypatch):
 
 
 # ── E 오늘 쓴 것 · 주문 타일 없음 ─────────────────────────────────────────────────────────────────────
-def test_today_has_translate_and_polish_caps_and_no_order_tiles():
+def test_today_has_translate_and_polish_caps_and_no_order_tiles(monkeypatch):
+    from src.seller_console import onboarding
+    monkeypatch.setattr(onboarding, "start_steps", lambda *a, **k: [])      # 시작 안내가 끝난 계정
     html = _client("u-y12c-today").get("/seller/").get_data(as_text=True)
     t = html[html.index('data-role="hb-today"'):]
     t = t[:t.index("</section>")]
