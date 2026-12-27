@@ -336,7 +336,7 @@
   "critical": true
  },
  "판매가를 확인하지 못했어요. 잠시 후 사전검증을 다시 실행해 주세요.": {
-  "en": "We couldn't verify the selling price. Run the pre-check again in a moment.",
+  "en": "We could not verify the selling price. Run the pre-check again in a moment.",
   "critical": true
  },
  "판매가를 계산하지 못했어요 — {why}": {
