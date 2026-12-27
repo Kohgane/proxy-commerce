@@ -12226,7 +12226,7 @@ def markets_connect_save(market):
 
     try:
         if market in mc.STORE_IDS:
-            mc.save(_seller_id(), market, values, expected_client_id=data.get("expected_client_id"),
+            mc.save(_seller_id(), market, values, expected_client_id=_expected_store_id(data),
                     replace_store=data.get("replace_store") is True)
         else:
             mc.save(_seller_id(), market, values)
@@ -12275,7 +12275,7 @@ def markets_connect_test(market):
         if market in mc.STORE_IDS and not mc.seller_is_shared(sid):
             stored = mc.get(sid, market)
             old_id = stored.get(mc.STORE_IDS[market], "")
-            if data.get("expected_client_id", old_id) != old_id:
+            if _expected_store_id(data) != old_id:
                 return jsonify({"ok": False, "error": tr("연결된 가게가 바뀌었어요. 새로고침한 뒤 다시 확인해 주세요.")}), 409
             if old_id and extra.get(mc.STORE_IDS[market], old_id) != old_id:
                 try:

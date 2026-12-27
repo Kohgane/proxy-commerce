@@ -512,7 +512,7 @@ def test_smartstore_change_requires_confirmation_and_fresh_secret(client, store)
     assert store.get("u_launch_settings", "smartstore") == new
     assert client.post(CONNECT + "/disconnect", json=change).status_code == 409
     assert client.post(CONNECT + "/test", json=change).status_code == 409
-    assert client.post(CONNECT + "/test", json={"values": {"NAVER_CLIENT_ID": "third"}}).status_code == 400
+    assert client.post(CONNECT + "/test", json={"expected_client_id": "second", "values": {"NAVER_CLIENT_ID": "third"}}).status_code == 400
     # Old tab must not be able to save a stale address or switch the store back.
     for stale in ({SHIP: "901"}, original):
         assert client.post(CONNECT, json={**change, "values": stale}).status_code == 400
@@ -662,11 +662,17 @@ def test_old_tab_without_store_identity_cannot_act_on_connected_store(client, st
     def unexpected(*a, **kw):
         pytest.fail("old tab triggered an external request")
 
+    from src.seller_console import market_integration_diagnostics as diag
+    monkeypatch.setattr(diag, "run_market_diagnostic", unexpected)
     monkeypatch.setattr(coupang_invoice, "upload_invoice", unexpected)
     monkeypatch.setattr(coupang_shipping_lookup, "_fetch_one", unexpected)
     for route, values in ((CP_CONNECT, CP_ORIGINAL), (CONNECT, MY_KEYS)):
         assert client.post(route, json={"values": values}).json["ok"]
         for body in ({}, {"expected_client_id": None}, {"expected_client_id": ""}):
+            field = SHIP if route == CONNECT else "COUPANG_RETURN_CENTER_CODE"
+            update = {**body, "values": {field: "4820"}}
+            assert client.post(route, json=update).status_code == 400
+            assert client.post(route + "/test", json=update).status_code == 409
             for action in ("/disconnect", "/lookup"):
                 assert client.post(route + action, json=body).status_code == 409
         assert store.get("u_launch_settings", route.split("/")[-1]) == values
