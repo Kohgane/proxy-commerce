@@ -113,6 +113,59 @@ def test_address_book_does_not_pick_when_there_are_two(monkeypatch):
         assert fetch()["ship"] == ""
 
 
+def _pages(monkeypatch, pages):
+    from src.seller_console.market_credentials import isolated_market_env
+    from src.seller_console.smartstore_address_lookup import fetch
+    from src.uploaders.naver_uploader import NaverSmartStoreUploader
+
+    calls = []
+    def read(self, method, path):
+        calls.append(path)
+        assert method == "GET" and f"page={len(calls)}&" in path
+        return pages[len(calls) - 1]
+
+    monkeypatch.setattr(NaverSmartStoreUploader, "_api_request", read)
+    with isolated_market_env(OWN_KEY):
+        return fetch(), len(calls)
+
+
+def _addresses(page, count=100):
+    return [dict(addressBookNo=(page - 1) * 100 + i, addressType="RELEASE" if i == 1 else "GENERAL")
+            for i in range(1, count + 1)]
+
+
+def test_address_book_checks_last_page_before_selecting(monkeypatch):
+    pages = [dict(page=i, totalPage=2, addressBooks=_addresses(i)) for i in (1, 2)]
+    result, calls = _pages(monkeypatch, pages)
+    assert calls == 2 and len(result["rows"]) == 200 and result["ship"] == ""
+
+
+@pytest.mark.parametrize("last", [
+    {}, {"page": 1}, {"totalPage": 3}, {"totalPage": None},
+    {"addressBooks": []}, {"addressBooks": _addresses(1, 1)},
+    {"addressBooks": [None]}, {"addressBooks": [{"addressBookNo": 0, "addressType": "RELEASE"}]},
+    {"addressBooks": [{"id": 101, "addressType": "RELEASE"}]},
+])
+def test_address_book_discards_incomplete_results(monkeypatch, last):
+    second = dict(page=2, totalPage=2, addressBooks=_addresses(2, 1))
+    second.update(last)
+    if not last:
+        second.pop("totalPage")
+    result, calls = _pages(monkeypatch, [dict(page=1, totalPage=2, addressBooks=_addresses(1)), second])
+    assert calls == 2 and not result["ok"] and set(result) == {"ok", "reason"}
+
+
+def test_address_book_limit_and_short_page(monkeypatch):
+    for page in (dict(ROWS, page=1, totalPage=2), dict(ROWS, page=1, totalPage=6)):
+        result, calls = _pages(monkeypatch, [page])
+        assert calls == 1 and not result["ok"]
+    pages = [dict(addressBooks=_addresses(i)) for i in range(1, 6)]
+    result, calls = _pages(monkeypatch, pages)
+    assert calls == 5 and not result["ok"]
+    result, calls = _pages(monkeypatch, [dict(p, totalPage=5) for p in pages])
+    assert calls == 5 and result["ok"] and len(result["rows"]) == 500
+
+
 def test_address_book_failure_is_plain(monkeypatch):
     from src.seller_console.market_credentials import isolated_market_env
     from src.seller_console.smartstore_address_lookup import fetch
