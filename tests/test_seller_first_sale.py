@@ -163,3 +163,28 @@ def test_precheck_stops_what_upload_would_stop(monkeypatch):
         r = d.prevalidate(bad, ["coupang"])[0]
         assert not r.ok and r.hold and r.error_code == code
         assert d._price_gate(d._payload_for_market(d._ensure_sell_price_krw(bad, "coupang"), "coupang")[0], "coupang").error_code == code
+
+
+
+@pytest.mark.price_precheck
+@pytest.mark.parametrize("stage", ["_ensure_sell_price_krw", "_payload_for_market", "_price_gate"])
+def test_price_check_error_holds_only_affected_market(monkeypatch, stage, caplog):
+    from src.seller_console.upload_dispatcher import PrevalidationResult, UploadDispatcher
+    d = UploadDispatcher()
+    monkeypatch.setattr(d, "_prevalidate_market", lambda pd, m: PrevalidationResult(market=m, ok=True))
+    monkeypatch.setattr(d, "_ensure_sell_price_krw", lambda pd, m: pd)
+    monkeypatch.setattr(d, "_payload_for_market", lambda pd, m: (pd, None))
+    monkeypatch.setattr(d, "_price_gate", lambda pd, m: None)
+    normal = getattr(d, stage)
+
+    def fail_one(pd, market):
+        if market == "coupang":
+            raise RuntimeError("private-price-details")
+        return normal(pd, market)
+
+    monkeypatch.setattr(d, stage, fail_one)
+    blocked, passed = d.prevalidate({"title": "t"}, ["coupang", "shopify"])
+    assert blocked.market == "coupang" and not blocked.ok and blocked.hold
+    assert blocked.error_code == "price_check_unavailable" and "다시" in blocked.message
+    assert "private-price-details" not in repr(blocked) + caplog.text
+    assert passed.market == "shopify" and passed.ok

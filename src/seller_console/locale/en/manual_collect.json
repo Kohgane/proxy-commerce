@@ -335,6 +335,10 @@
   "en": "The selling price must be greater than 0",
   "critical": true
  },
+ "판매가를 확인하지 못했어요. 잠시 후 사전검증을 다시 실행해 주세요.": {
+  "en": "We could not verify the selling price. Run the pre-check again in a moment.",
+  "critical": true
+ },
  "판매가를 계산하지 못했어요 — {why}": {
   "en": "Could not work out the selling price — {why}",
   "critical": true
