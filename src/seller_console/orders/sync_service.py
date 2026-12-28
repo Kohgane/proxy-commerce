@@ -79,9 +79,10 @@ def _market_tracking_result(raw) -> tuple:
 _FROM_REQUEST = object()
 _NOT_YOURS = "주문을 찾을 수 없습니다."
 SYNC_NOT_SHARED = "마켓 연동에서 쿠팡이나 스마트스토어 키를 넣으면 내 주문을 가져올 수 있어요."
-SYNC_TOO_SOON = "방금 동기화를 요청했어요. 잠시 후 다시 시도하세요."
+SYNC_TOO_SOON = "이전 주문 동기화가 아직 끝나지 않았어요. 잠시 후 목록을 새로고침해 주세요."
 SYNC_NOT_READY = "지금은 동기화를 시작하지 못했어요. 잠시 뒤 다시 눌러 주세요."
 OWN_SYNC_GAP_SEC = 60
+OWN_SYNC_LEASE_SEC = 900  # 진행 중인 작업만 보호한다. 워커가 중단되면 다음 요청이 회수한다.
 _OWN_KEYS_BROKEN = "저장된 키를 읽지 못했어요. 마켓 연동에서 키를 다시 저장해 주세요."
 _OWN_TAKEN = "이 가게의 주문은 이미 다른 고가브릿지 계정에서 가져오고 있어요. 그 계정에서 확인해 주세요."
 TRACK_NOT_OPEN = "송장 전송은 준비 중이에요. 마켓 판매자센터에서 등록해 주세요."
@@ -182,6 +183,7 @@ class OrderSyncService:
         if retry_token is not None and (not own or auto):
             return {"_scope": {"status": "fail", "error": SYNC_NOT_SHARED}}
         names = list(self.adapters)
+        claimed = None
         if own:
             from .accounts import own_markets
             try:
@@ -199,6 +201,15 @@ class OrderSyncService:
                 return {"_scope": {"status": "fail", "error": _SYNC_STOPPED, "code": 409}}
             if not claimed:
                 return {"_scope": {"status": "fail", "error": SYNC_TOO_SOON, "code": 429}}
+        try:
+            return self._sync_markets(names, since, own, claimed, auto=auto, retry=retry_token is not None)
+        except Exception:
+            if own:
+                _release_sync_claim(own, claimed)
+            raise
+
+    def _sync_markets(self, names, since, own, claimed, *, auto, retry):
+        if own:
             resting = _resting(own) if auto else {}
             names = [name for name in names if name not in resting]
         if since is None:
@@ -217,7 +228,7 @@ class OrderSyncService:
             bad = {**resting, **{name: now for name in names
                                  if not any(key.split(" · ")[0] == name and r.get("status") in ("ok", "partial")
                                             for key, r in results.items())}}
-            record_sync(results, own, bad=bad, auto=auto, claim=claimed, retry=retry_token is not None)
+            record_sync(results, own, bad=bad, auto=auto, claim=claimed, retry=retry)
         else:
             record_sync(results)
         return results
@@ -693,6 +704,28 @@ def own_sync_wait(owner, *, fresh=False) -> int:
         return 0
 
 
+def _release_sync_claim(owner, claim):
+    """예외로 중단된 요청의 잠금만 해제하고 시도 시각·실패 기록은 유지한다."""
+    from src.db import image_translate_queue_pg as state
+
+    def release(previous):
+        if previous.get("active_sync") == claim:
+            previous.pop("active_sync", None)
+        return previous
+
+    try:
+        state.state_update(_sync_key(owner), release)
+    except Exception:
+        logger.warning("주문 동기화 잠금을 해제하지 못했습니다.")
+
+
+def _sync_blocked(info, now):
+    """완료한 작업은 요청 간격만, 진행 중인 작업은 워커 잠금 시간까지 보호한다."""
+    age = _age(info.get("tried"), now)
+    limit = OWN_SYNC_LEASE_SEC if info.get("active_sync") else OWN_SYNC_GAP_SEC
+    return age is not None and age < limit
+
+
 def _claim_own_sync(owner, *, auto=False, retry_token=None):
     """셀러 동기화는 1분에 한 번 — 연속으로 눌러 마켓 호출 한도와 서버를 쓰지 않게."""
     from datetime import timezone
@@ -708,8 +741,7 @@ def _claim_own_sync(owner, *, auto=False, retry_token=None):
             return previous
         if retry_token is not None and _failure_receipt(owner, previous)[1] != retry_token:
             return previous
-        age = _age(previous.get("tried"), now)
-        if age is not None and age < OWN_SYNC_GAP_SEC:
+        if _sync_blocked(previous, now):
             return previous
         current = {**previous, "tried": now.isoformat(), "active_sync": token}
         if retry_token is not None and previous.get("auto") and not previous.get("failed"):
@@ -782,6 +814,8 @@ def record_sync(results, owner="", *, bad=None, auto=False, claim=None, retry=Fa
         state.state_set(_sync_key(owner), done)
     except Exception:
         logger.warning("주문 동기화 시각을 저장하지 못했습니다.")
+        if owner and claim:
+            _release_sync_claim(owner, claim)
 
 
 def last_sync_label(owner=""):
@@ -818,9 +852,7 @@ def _age(stamp, now):
 def _auto_due(info, now):
     if not info.get("at") or not info.get("auto"):
         return False
-    # A retry preserves the normal schedule, but its one-minute claim still applies.
-    since_attempt = _age(info.get("tried"), now)
-    if since_attempt is not None and since_attempt < OWN_SYNC_GAP_SEC:
+    if _sync_blocked(info, now):
         return False
     waited = _age(info.get("retry_anchor") or info.get("tried") or info["at"], now)
     return waited is None or waited >= (OWN_AUTO_RETRY_SEC if info.get("failed") else OWN_AUTO_GAP_SEC)
@@ -856,7 +888,7 @@ def own_sync_tick() -> dict:
     from .scope import OrderViewer
     if os.getenv("SELLER_ORDER_SYNC_ENABLED", "1") != "1" or not workers.workers_enabled():
         return {"ok": False, "skipped": True}
-    if not workers.lease("own-order-sync", ttl=900):
+    if not workers.lease("own-order-sync", ttl=OWN_SYNC_LEASE_SEC):
         return {"ok": False, "skipped": True}
     try:
         now, started, done, failed = datetime.now(timezone.utc), time.monotonic(), 0, 0

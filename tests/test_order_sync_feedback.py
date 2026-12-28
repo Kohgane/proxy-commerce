@@ -4,7 +4,7 @@ from pathlib import Path
 
 
 def test_sync_feedback_does_not_claim_partial_success():
-    source = Path('src/seller_console/static/orders.js').read_text()
+    source = Path('src/seller_console/static/orders.js').read_text(encoding='utf-8')
     handler = source[source.index('async function syncNow()'):source.index('/** 운송장 모달 열기 */')]
     harness = r'''
 const assert = require('node:assert/strict');

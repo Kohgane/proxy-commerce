@@ -149,7 +149,8 @@ def test_disconnect(receipt, seller, market, clock, auto, orders_mem, monkeypatc
     assert _find(orders_mem, "8834") is None
 
 
-def test_concurrent_tick(receipt, seller, market, clock, auto, orders_mem, monkeypatch):
+@pytest.mark.parametrize("duration", [0, 61])
+def test_concurrent_tick(receipt, seller, market, clock, auto, orders_mem, monkeypatch, duration):
     clock.value += timedelta(minutes=31)
     market["fail"].clear()
     market["coupang"] = [_order("8835")]
@@ -157,6 +158,7 @@ def test_concurrent_tick(receipt, seller, market, clock, auto, orders_mem, monke
     events = []
     def overlap(self, **kw):
         rows = old(self, **kw)
+        clock.value += timedelta(seconds=duration)
         events.append(Context().run(auto.own_sync_tick))
         return rows
     monkeypatch.setattr(CoupangAdapter, "fetch_orders_unified", overlap)
@@ -165,3 +167,84 @@ def test_concurrent_tick(receipt, seller, market, clock, auto, orders_mem, monke
     assert [m for m, _ in market["calls"]] == ["coupang"]
     assert _find(orders_mem, "8835") is not None
     assert events[0]["ok"] and events[0]["sellers"] == events[0]["failed"] == 0
+
+
+def test_active_retry_excludes_manual_requests_and_expires(receipt, seller, market, clock, auto):
+    owner = "seller-7"
+    clock.value += timedelta(minutes=31)
+    old = auto._claim_own_sync(owner, retry_token=receipt["retry_token"])
+    assert old
+    clock.value += timedelta(seconds=auto.OWN_SYNC_LEASE_SEC - 1)
+    info = state.state_get_fresh(auto._sync_key(owner))
+    assert not auto._auto_due(info, clock.value)
+    assert auto._claim_own_sync(owner, auto=True) is None
+    token = auto.own_sync_receipt(owner)[1]
+    for path, body in [(URL, {"retry_token": token}), ("/seller/orders/sync", {})]:
+        response = seller.post(path, json=body)
+        assert response.status_code == 429 and "끝나지 않았어요" in response.json["error"]
+        assert "retry_after" not in response.json and "Retry-After" not in response.headers
+    assert not market["calls"]
+    assert state.state_get_fresh(auto._sync_key(owner)) == info
+    clock.value += timedelta(seconds=1)
+    assert auto._auto_due(info, clock.value)
+    new = auto._claim_own_sync(owner, auto=True)
+    assert new and new != old
+    auto.record_sync({"coupang": {"status": "ok"}}, owner, claim=old, retry=True)
+    auto._release_sync_claim(owner, old)
+    assert auto._claim_current(owner, new)
+
+
+def test_successful_slow_retry_releases_lease(receipt, seller, market, clock, auto, monkeypatch):
+    clock.value += timedelta(minutes=31)
+    market["fail"].clear()
+    original = CoupangAdapter.fetch_orders_unified
+
+    def slow(self, **kwargs):
+        clock.value += timedelta(seconds=90)
+        return original(self, **kwargs)
+
+    monkeypatch.setattr(CoupangAdapter, "fetch_orders_unified", slow)
+    assert seller.post(URL, json=receipt).json["ok"]
+    assert auto.own_sync_tick()["sellers"] == 0
+    clock.value += timedelta(seconds=60)
+    assert auto.own_sync_tick()["sellers"] == 1
+    assert [m for m, _ in market["calls"]] == ["coupang", "coupang", "smartstore"]
+
+
+def test_crashed_retry_releases_only_claim_and_preserves_cooldown(receipt, seller, market, clock, auto, monkeypatch):
+    clock.value += timedelta(seconds=61)
+
+    def crash(*args, **kwargs):
+        raise RuntimeError("sync stopped")
+
+    with monkeypatch.context() as patch:
+        patch.setattr(auto.OrderSyncService, "sync_one", crash)
+        assert seller.post(URL, json=receipt).status_code == 500
+    info = state.state_get_fresh(auto._sync_key("seller-7"))
+    assert "active_sync" not in info and list(info["bad"]) == ["coupang"]
+    assert seller.post("/seller/orders/sync").status_code == 429
+    clock.value += timedelta(seconds=60)
+    market["fail"].clear()
+    assert seller.post("/seller/orders/sync").json["ok"]
+
+
+def test_result_write_error_releases_claim_without_erasing_failed_markets(receipt, clock, auto, monkeypatch):
+    owner = "seller-7"
+    clock.value += timedelta(seconds=61)
+    token = auto._claim_own_sync(owner, retry_token=receipt["retry_token"])
+    assert token
+    original = state.state_update
+    writes = []
+
+    def fail_once(key, update):
+        writes.append(key)
+        if len(writes) == 1:
+            raise RuntimeError("write failed")
+        return original(key, update)
+
+    monkeypatch.setattr(state, "state_update", fail_once)
+    auto.record_sync({"coupang": {"status": "ok"}}, owner, claim=token, retry=True)
+    assert writes == [auto._sync_key(owner)] * 2
+    assert not auto._claim_current(owner, token)
+    assert auto.own_sync_wait(owner) == 60
+    assert auto.own_sync_failures(owner) == ["coupang"]
