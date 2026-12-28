@@ -160,7 +160,7 @@ def test_unlink_after_scheduling_cancels_queued_read(orders_mem, env, saved, mar
         return due
 
     monkeypatch.setattr(auto, "_own_auto_due", scheduled)
-    auto.own_sync_tick()
+    assert auto.own_sync_tick()["failed"] == 0
     assert market["calls"] == []
 
 

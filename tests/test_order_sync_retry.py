@@ -1,10 +1,13 @@
 """Retry only the failed seller order sources, without changing the healthy schedule."""
+from contextvars import Context
 from datetime import timedelta
 
 import pytest
 
 from tests.test_seller_auto_sync import auto, orders_mem, env, seller, saved, market  # noqa: F401
-from tests.test_seller_own_orders import NAVER
+from tests.test_seller_own_orders import NAVER, _order, _find
+from src.db import image_translate_queue_pg as state
+from src.seller_console.market_adapters.coupang_adapter import CoupangAdapter
 from tests.test_order_sync_wait import clock, load_orders, page  # noqa: F401
 from tests.test_z7_orders_scope import _client
 
@@ -117,3 +120,48 @@ def test_two_failures_shrink_to_one_then_clear(orders_mem, seller, saved, market
     clock.value += timedelta(seconds=61)
     assert seller.post("/seller/orders/sync").json["ok"]
     assert "실패 마켓만 재조회" not in auto.last_sync_label("seller-7")
+
+
+def test_original_schedule(receipt, seller, market, clock, auto):
+    clock.value += timedelta(minutes=25)
+    market["fail"].clear()
+    assert seller.post(URL, json=receipt).json["ok"]
+    clock.value += timedelta(minutes=4)
+    assert auto.own_sync_tick()["sellers"] == 0
+    clock.value += timedelta(minutes=2)
+    assert auto.own_sync_tick()["sellers"] == 1
+    assert [m for m, _ in market["calls"]] == ["coupang", "coupang", "smartstore"]
+
+
+def test_disconnect(receipt, seller, market, clock, auto, orders_mem, monkeypatch):
+    clock.value += timedelta(minutes=2)
+    market["fail"].clear()
+    market["coupang"] = [_order("8834")]
+    old = CoupangAdapter.fetch_orders_unified
+    def change(self, **kw):
+        rows = old(self, **kw)
+        Context().run(auto.stop_auto, "seller-7")
+        return rows
+    monkeypatch.setattr(CoupangAdapter, "fetch_orders_unified", change)
+    assert not seller.post(URL, json=receipt).json["ok"]
+    info = state.state_get_fresh(auto._sync_key("seller-7"))
+    assert not info["auto"] and not info["bad"] and not info.get("active_sync")
+    assert _find(orders_mem, "8834") is None
+
+
+def test_concurrent_tick(receipt, seller, market, clock, auto, orders_mem, monkeypatch):
+    clock.value += timedelta(minutes=31)
+    market["fail"].clear()
+    market["coupang"] = [_order("8835")]
+    old = CoupangAdapter.fetch_orders_unified
+    events = []
+    def overlap(self, **kw):
+        rows = old(self, **kw)
+        events.append(Context().run(auto.own_sync_tick))
+        return rows
+    monkeypatch.setattr(CoupangAdapter, "fetch_orders_unified", overlap)
+    assert seller.post(URL, json=receipt).json["ok"]
+    assert len(events) == 1
+    assert [m for m, _ in market["calls"]] == ["coupang"]
+    assert _find(orders_mem, "8835") is not None
+    assert events[0]["ok"] and events[0]["sellers"] == events[0]["failed"] == 0

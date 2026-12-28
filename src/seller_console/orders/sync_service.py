@@ -818,6 +818,10 @@ def _age(stamp, now):
 def _auto_due(info, now):
     if not info.get("at") or not info.get("auto"):
         return False
+    # A retry preserves the normal schedule, but its one-minute claim still applies.
+    since_attempt = _age(info.get("tried"), now)
+    if since_attempt is not None and since_attempt < OWN_SYNC_GAP_SEC:
+        return False
     waited = _age(info.get("retry_anchor") or info.get("tried") or info["at"], now)
     return waited is None or waited >= (OWN_AUTO_RETRY_SEC if info.get("failed") else OWN_AUTO_GAP_SEC)
 
@@ -867,7 +871,9 @@ def own_sync_tick() -> dict:
                     continue
                 viewer = OrderViewer(shared=False, ids=frozenset({owner.casefold()}), owner=owner)
                 results = OrderSyncService(viewer=viewer).sync_all(auto=True)
-                failed += any(r.get("status") != "ok" for r in results.values())
+                # A manual request or disconnect may have taken precedence after scheduling.
+                if results.get("_scope", {}).get("code") != 409:
+                    failed += any(r.get("status") != "ok" for r in results.values())
             except Exception as exc:                 # 한 셀러의 문제가 다음 셀러를 막지 않는다
                 failed += 1
                 logger.warning("셀러 주문 자동 동기화 실패: %s", type(exc).__name__)
