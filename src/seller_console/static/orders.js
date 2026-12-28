@@ -410,14 +410,24 @@ async function syncNow() {
 }
 
 let syncInFlight = false;
-let syncRefreshTimer = null;
+let orderRefreshTimer = null;
 
-function orderWorkInProgress() {
+function orderWorkInProgress(completed = []) {
+  // Only the unchanged selection of a fully successful batch can be discarded.
+  const selected = getSelectedOrders();
+  if (selected.length) {
+    const key = (market, id) => JSON.stringify([market, String(id)]);
+    const done = new Set(completed.map(item => key(item.marketplace, item.order_id)));
+    if (selected.length !== done.size ||
+        selected.some(item => !done.has(key(item.marketplace, item.orderId)))) return true;
+  }
   if (document.querySelector(
-    ".modal.show, .modal[aria-modal=true], dialog[open], .order-row-chk:checked, " +
+    ".modal.show, .modal[aria-modal=true], dialog[open], .modal-backdrop, " +
     "#pendingScan:disabled, #pendingPanel[open] #pendingTools:not([hidden]), " +
     "#pendingPanel[open] #pendingRetry:not([hidden]), [data-sourced]:disabled, " +
-    '[data-tracking-recheck]:disabled, #pendingAge [aria-pressed="true"]:not([data-days="0"]), .od-find :focus'
+    "#trackingSaveButton:disabled, #bulkTrackingSaveButton:disabled, #statusSaveButton:disabled, " +
+    "#bulkStatusSaveButton:disabled, #order-cost-form [type=submit]:disabled, " +
+    '[data-tracking-recheck]:disabled:not([data-recheck-done]), #pendingAge [aria-pressed="true"]:not([data-days="0"]), .od-find :focus'
   )) return true;
   for (const field of document.querySelectorAll(".od-find input, .od-find select, #pendingSearch, #pendingReview, #cdInput")) {
     if (field.type === "checkbox") {
@@ -430,31 +440,31 @@ function orderWorkInProgress() {
   return false;
 }
 
-function autoRefreshOrders(afterSync) {
-  if (syncInFlight || syncRefreshTimer !== null) return;
-  if (document.hidden || orderWorkInProgress()) {
+function autoRefreshOrders(afterAction, completed) {
+  if (orderRefreshTimer !== null) return;
+  if (syncInFlight || document.hidden || orderWorkInProgress(completed)) {
     const notice = document.getElementById("orderRefreshNotice");
-    if (notice && (afterSync || !document.hidden)) notice.hidden = false;
+    if (notice && (afterAction || (!syncInFlight && !document.hidden))) notice.hidden = false;
     return;
   }
   refreshOrders();
 }
 
-function scheduleOrderRefresh() {
-  if (syncRefreshTimer !== null) clearTimeout(syncRefreshTimer);
-  syncRefreshTimer = setTimeout(() => {
-    syncRefreshTimer = null;
-    autoRefreshOrders(true);
-  }, 3500);
+function scheduleOrderRefresh(delay = 3500, completed = []) {
+  if (orderRefreshTimer !== null) clearTimeout(orderRefreshTimer);
+  orderRefreshTimer = setTimeout(() => {
+    orderRefreshTimer = null;
+    autoRefreshOrders(true, completed);
+  }, delay);
 }
 
 async function runOrderSync(retry) {
   const btn = document.getElementById("ordersSyncButton");
   const retryBtn = document.getElementById("ordersRetryFailed");
   if (btn?.disabled || (retry && (!retryBtn?.dataset.retryToken || retryBtn.disabled))) return;
-  if (syncRefreshTimer !== null) {
-    clearTimeout(syncRefreshTimer);
-    syncRefreshTimer = null;
+  if (orderRefreshTimer !== null) {
+    clearTimeout(orderRefreshTimer);
+    orderRefreshTimer = null;
   }
   syncInFlight = true;
   if (retryBtn) retryBtn.disabled = true;
@@ -751,7 +761,7 @@ async function saveTracking() {
     if (data.ok) {
       setOrderRowFeedback(marketplace, orderId, "success", `운송장 저장 완료 · ${courier} ${trackingNo}`);
       showToast("운송장이 등록되었습니다.");
-      setTimeout(refreshOrders, 1000);
+      scheduleOrderRefresh(1000);
     }
   } catch (e) {
     const message = formatOperatorGuidance(e.message, "재전송하기 전에 마켓에서 송장 등록 여부를 확인하세요.");
@@ -893,7 +903,7 @@ async function saveBulkTracking() {
       );
     } else {
       showToast(`일괄 운송장 등록 완료 (${items.length}건)`);
-      setTimeout(refreshOrders, REFRESH_DELAY_MS);
+      scheduleOrderRefresh(REFRESH_DELAY_MS, items);
     }
   } catch (error) {
     const message = formatOperatorGuidance(error.message, "재전송하기 전에 마켓에서 송장 등록 여부를 확인하세요.");
@@ -1011,7 +1021,7 @@ async function updateOrderStatus(marketplace, orderId, nextStatus, reason = "") 
         : `상태가 ${orderStatusName(nextStatus)}(으)로 변경되었습니다.`,
       simulated ? "warning" : "success",
     );
-    setTimeout(refreshOrders, REFRESH_DELAY_MS);
+    scheduleOrderRefresh(REFRESH_DELAY_MS);
     return true;
   } catch (e) {
     const message = formatOperatorGuidance(e.message, "네트워크를 확인한 뒤 저장 버튼으로 다시 시도하세요.");
@@ -1147,7 +1157,7 @@ async function runBulkStatusChange(nextStatus, reason = "", confirmed = false) {
       );
     } else {
       showToast(`선택 주문 ${successCount}건 처리 · 마켓 상태는 바뀌지 않았습니다.`, "warning");
-      setTimeout(refreshOrders, REFRESH_DELAY_MS);
+      scheduleOrderRefresh(REFRESH_DELAY_MS, results.filter(item => item.ok));
     }
     return true;
   } catch (error) {
@@ -1238,20 +1248,31 @@ function editOrderCost(button) {
   form.elements.url.value = button.dataset.source;
   form.elements.cost.value = button.dataset.cost;
   error.textContent = "";
-  form.onsubmit = async function (event) {
+  form.onsubmit = async function saveCost(event) {
     event.preventDefault();
     const submit = form.querySelector("[type=submit]");
+    if (submit.disabled) return;
+    const {url, cost} = form.elements;
+    const saved = {url: url.value, cost: cost.value};
     submit.disabled = true;
     try {
       const response = await fetch(button.dataset.endpoint, {
         method:"POST", headers:{"Content-Type":"application/json"},
-        body:JSON.stringify({url:form.elements.url.value, cost:form.elements.cost.value})
+        body: JSON.stringify(saved)
       });
       const data = await response.json();
-      if (response.ok && data.ok) location.reload();
-      else error.textContent = data.error || "저장하지 못했습니다.";
+      if (response.ok && data.ok) {
+        button.dataset.source = saved.url;
+        button.dataset.cost = saved.cost;
+        if (form.onsubmit === saveCost && saved.url === url.value && saved.cost === cost.value) {
+          dialog.close();
+        }
+        scheduleOrderRefresh(REFRESH_DELAY_MS);
+      } else if (form.onsubmit === saveCost) {
+        error.textContent = data.error || "저장하지 못했습니다.";
+      }
     } catch (_) {
-      error.textContent = "저장 여부를 확인하지 못했습니다. 새로고침해 확인하세요.";
+      if (form.onsubmit === saveCost) error.textContent = "저장 여부를 확인하지 못했습니다. 새로고침해 확인하세요.";
     } finally {
       submit.disabled = false;
     }
@@ -1319,7 +1340,7 @@ function initMobileTracking() {
       sheet.close();
       if (result.local_ok === true) {
         showToast("송장을 등록했어요.");
-        setTimeout(refreshOrders, REFRESH_DELAY_MS);
+        scheduleOrderRefresh(REFRESH_DELAY_MS);
       } else {
         showToast(result.error || "마켓에 등록됐지만 주문 기록을 저장하지 못했어요. 다시 보내지 말고 동기화하세요.", "warning");
       }
@@ -1347,7 +1368,8 @@ document.querySelectorAll("[data-tracking-recheck]").forEach(button => {
       if (response.ok && data.ok === true) {
         note.textContent = data.message;
         button.textContent = "조회 완료";
-        setTimeout(refreshOrders, REFRESH_DELAY_MS);
+        button.dataset.recheckDone = "1";
+        scheduleOrderRefresh(REFRESH_DELAY_MS);
         return;
       }
       note.textContent = data.error || "주문을 확인하지 못했습니다.";

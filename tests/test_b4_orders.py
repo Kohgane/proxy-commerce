@@ -796,7 +796,8 @@ def test_recheck_requires_one_fresh_matching_order(console, tracking_state, monk
 
 
 @pytest.mark.parametrize("mobile", [False, True])
-def test_recheck_button_never_sends_tracking(console, tracking_state, page, mobile):
+@pytest.mark.parametrize("approved", [False, True])
+def test_recheck_button_never_sends_tracking(console, tracking_state, page, mobile, approved):
     client, _ = console
     tc = tracking_state
     with tc.claim_tracking("smartstore", "02", identity={"account": "private-셰고가"},
@@ -805,18 +806,27 @@ def test_recheck_button_never_sends_tracking(console, tracking_state, page, mobi
     tc.state_update(tc._key("smartstore", "02"), lambda cur: {**cur, "until": 1})
     if mobile:
         page.set_viewport_size({"width": 390, "height": 840})
+    page.clock.install()
     load_orders(page, client.get("/seller/m?tab=orders" if mobile else "/seller/orders").text)
-    page.evaluate("""() => {
+    page.evaluate("""approved => {
+        window.reloads = 0;
+        window.refreshOrders = () => window.reloads++;
         window.calls = [];
         window.fetch = async (url, init) => {
           window.calls.push([url, init.body]);
+          if (approved) return {ok:true, json:async()=>({ok:true, message:"조회 완료"})};
           return {ok:false, json:async()=>({ok:false, error:"보류 유지"})};
         };
-    }""")
+    }""", approved)
     button = page.locator("[data-tracking-recheck]")
     button.click()
     assert page.evaluate("calls") == [["/seller/orders/smartstore/02/tracking/recheck", "{}"]]
-    assert button.is_enabled() and page.get_by_text("보류 유지").is_visible()
+    page.clock.fast_forward(1500)
+    assert page.evaluate("reloads") == int(approved)
+    if approved:
+        assert button.is_disabled()
+    else:
+        assert button.is_enabled() and page.get_by_text("보류 유지").is_visible()
 
 
 @pytest.mark.parametrize("during", [False, True])
@@ -884,3 +894,106 @@ def test_sync_refresh_preserves_work_started_during_delay(console, page, path, w
     page.evaluate("syncNow()")
     page.clock.fast_forward(4000)
     assert page.evaluate("reloads") == 1
+
+
+@pytest.mark.parametrize("mobile", [False, True])
+@pytest.mark.parametrize("busy", [False, True])
+def test_saved_order_refresh_respects_next_task(console, page, mobile, busy):
+    client, _ = console
+    page.set_viewport_size({"width": 390 if mobile else 1366, "height": 844})
+    page.clock.install()
+    load_orders(page, client.get("/seller/m?tab=orders" if mobile else "/seller/orders").text)
+    page.evaluate("""() => {
+        window.calls = [];
+        window.reloads = 0;
+        window.refreshOrders = () => window.reloads++;
+        window.fetch = async (url, opts) => {
+            calls.push([url, opts.method]);
+            return {ok:true, json:async()=>({ok:true, local_ok:true})};
+        };
+    }""")
+    if mobile:
+        page.locator('[data-endpoint="/seller/orders/smartstore/02/tracking"]').click()
+        page.locator("#mobileTracking select").select_option("CJGLS")
+        page.locator("#mobileTracking input").fill("0123456789")
+        page.locator("#mobileTracking button[type=submit]").click()
+        page.locator("#mobileTracking").wait_for(state="hidden")
+        if busy:
+            page.locator('[data-endpoint="/seller/orders/smartstore/03/tracking"]').click()
+            page.locator("#mobileTracking input").fill("000456")
+    else:
+        assert page.evaluate("updateOrderStatus('coupang','00','shipped','')")
+        if busy:
+            page.locator('input[data-order-id="02"]').check()
+    page.clock.fast_forward(1500)
+    assert page.evaluate("reloads") == int(not busy)
+    assert page.evaluate("calls") == [[
+        "/seller/orders/smartstore/02/tracking" if mobile else "/seller/orders/coupang/00/status", "POST"
+    ]]
+    if busy:
+        if mobile:
+            assert page.locator("#mobileTracking input").input_value() == "000456"
+            page.evaluate("document.querySelector('#mobileTracking').close()")
+        else:
+            assert page.locator('input[data-order-id="02"]').is_checked()
+        assert page.locator("#orderRefreshNotice").is_visible()
+        page.locator("#orderRefreshNotice button").click()
+        assert page.evaluate("reloads") == 1 and page.evaluate("calls.length") == 1
+
+
+@pytest.mark.parametrize("changed", [True, False])
+def test_batch_refresh_only_discards_completed_selection(console, page, changed):
+    client, _ = console
+    page.clock.install()
+    load_orders(page, client.get("/seller/orders").text)
+    page.evaluate("""() => {
+        window.reloads = 0;
+        window.calls = [];
+        window.refreshOrders = () => window.reloads++;
+        window.fetch = async (url, opts) => {
+            calls.push(url);
+            const items = JSON.parse(opts.body).items;
+            return {ok:true,json:async()=>({ok:true, items, results:items.map(row=>({...row,ok:true,local_ok:true}))})};
+        };
+    }""")
+    page.locator('input[data-order-id="02"]').check()
+    page.locator("#bulkTrackingButton").click()
+    page.locator("#btm-paste").fill("02,HANJIN,0123456780")
+    page.locator("#bulkTrackingSaveButton").click()
+    page.locator("#bulkTrackingSaveButton").click()
+    page.clock.run_for(400)
+    if changed:
+        page.evaluate("""() => {
+            document.querySelector('input[data-order-id="02"]').checked=false;
+            document.querySelector('input[data-order-id="00"]').checked=true;
+        }""")
+    page.clock.run_for(1000)
+    assert page.evaluate("calls") == ["/seller/orders/bulk/tracking/preview", "/seller/orders/bulk/tracking"]
+    assert page.evaluate("reloads") == int(not changed)
+    assert page.locator("#orderRefreshNotice").is_visible() == changed
+
+
+def test_cost_result_does_not_close_next_order(console, page):
+    client, _ = console
+    page.clock.install()
+    load_orders(page, client.get("/seller/orders").text)
+    page.evaluate("""() => {
+        window.reloads = 0;
+        window.refreshOrders = () => window.reloads++;
+        window.fetch = () => new Promise(resolve => {
+            window.finishCost = () => resolve({ok:true,json:async()=>({ok:true})});
+        });
+        const buttons = document.querySelectorAll('[data-cost]');
+        editOrderCost(buttons[0]);
+        const form = document.querySelector('#order-cost-form');
+        form.elements.cost.value='12000';
+        form.requestSubmit();
+        document.querySelector('#order-cost-dialog').close();
+        editOrderCost(buttons[1]);
+        form.elements.cost.value='31000';
+        finishCost();
+    }""")
+    page.clock.fast_forward(1500)
+    assert page.locator("#order-cost-dialog").is_visible()
+    assert page.locator("#order-cost-form [name=cost]").input_value() == "31000"
+    assert page.locator("#orderRefreshNotice").is_visible() and page.evaluate("reloads") == 0
