@@ -696,6 +696,12 @@ def own_sync_wait(owner, *, fresh=False) -> int:
 
 def own_sync_progress(owner, *, fresh=False):
     """직접 동기화까지 남은 초. 실제 실행 권한은 _claim_own_sync가 잠금 안에서 판정한다."""
+    snapshot = own_sync_snapshot(owner, fresh=fresh)
+    return snapshot["active"], snapshot["retry_after"]
+
+
+def own_sync_snapshot(owner, *, fresh=False, receipt=False):
+    """같은 시점의 진행 여부와 실패 마켓을 돌려준다. 진행 중에는 이전 결과를 보내지 않는다."""
     from datetime import timezone
     from math import ceil
     from src.db import image_translate_queue_pg as state
@@ -705,10 +711,17 @@ def own_sync_progress(owner, *, fresh=False):
         now = datetime.now(timezone.utc)
         age = _age(info.get("tried"), now)
         wait = 0 if age is None else max(0, ceil(OWN_SYNC_GAP_SEC - max(0, age)))
-        return bool(info.get("active_sync")) and _sync_blocked(info, now), wait
+        active = bool(info.get("active_sync")) and _sync_blocked(info, now)
+        result = {"active": active, "retry_after": wait}
+        if receipt and not active:
+            failures, token = _failure_receipt(owner, info)
+            if failures is not None:
+                result.update(sync_failures=failures, sync_retry_token=token,
+                              last_sync=last_sync_label(owner, info=info))
+        return result
     except Exception:
         # 조회 장애를 작업 종료로 표시하지 않는다.
-        return None, 0
+        return {"active": None, "retry_after": 0}
 
 
 def _release_sync_claim(owner, claim):
@@ -825,11 +838,12 @@ def record_sync(results, owner="", *, bad=None, auto=False, claim=None, retry=Fa
             _release_sync_claim(owner, claim)
 
 
-def last_sync_label(owner=""):
+def last_sync_label(owner="", *, info=None):
     from datetime import timezone
     from src.db import image_translate_queue_pg as state
     try:
-        info = state.state_get(_sync_key(owner))
+        if info is None:
+            info = state.state_get(_sync_key(owner))
         if not info.get("at"):
             return "최근 동기화 실패" if info.get("failed") else "기록 없음"
         elapsed = datetime.now(timezone.utc) - datetime.fromisoformat(info["at"])
