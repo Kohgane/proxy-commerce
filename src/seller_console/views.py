@@ -9978,8 +9978,9 @@ def _track_markets(svc) -> tuple:
 
 def _order_labels(can_sync, own=""):
     from .orders.accounts import LABELS, OWN_MARKETS
-    from .orders.sync_service import last_sync_label, own_auto_status, own_sync_receipt, own_sync_wait, own_tracking_open
+    from .orders.sync_service import last_sync_label, own_auto_status, own_sync_receipt, own_sync_progress, own_tracking_open
     failures, token = own_sync_receipt(own) if own else ([], None)
+    active, wait = own_sync_progress(own) if own else (False, 0)
     woo = _woo_label()
     return {"order_status_ko": _ORDER_STATUS_KO,
             "order_market_ko": {"coupang": "쿠팡", "smartstore": "스마트스토어", "11st": "11번가",
@@ -9989,7 +9990,7 @@ def _order_labels(can_sync, own=""):
             "last_order_sync": last_sync_label() if can_sync else last_sync_label(own) if own else "",
             "sync_market_labels": OWN_MARKETS if own else {},
             "sync_failures": failures, "sync_retry_token": token,
-            "own_sync_wait": own_sync_wait(own) if own else 0,
+            "own_sync_wait": wait, "own_sync_active": active,
             "own_auto_status": own_auto_status(own) if own else "", "own_track_open": own_tracking_open()}
 
 
@@ -10143,6 +10144,25 @@ def orders_retry_failed():
     return _run_orders_sync(retry=True)
 
 
+@bp.get("/orders/sync/status")
+def orders_sync_status():
+    """현재 판매자의 주문 수집 상태만 조회한다. 마켓 호출이나 잠금 갱신은 없다."""
+    if not _check_auth():
+        return jsonify(ok=False), 401
+    from .orders.sync_service import own_sync_progress
+    svc = _get_order_sync_service()
+    if svc is None:
+        return jsonify(ok=False), 503
+    if not svc.own_seller:
+        return jsonify(ok=False), 403
+    active, wait = own_sync_progress(svc.own_seller, fresh=True)
+    if active is None:
+        return jsonify(ok=False), 503
+    response = jsonify(active=active, retry_after=wait)
+    response.cache_control.no_store = True
+    return response
+
+
 @bp.post("/orders/sync")
 def orders_sync():
     return _run_orders_sync(retry=False)
@@ -10165,7 +10185,7 @@ def _run_orders_sync(*, retry):
         return jsonify({"ok": False, "error": SYNC_NOT_SHARED}), 403
 
     try:
-        from .orders.sync_service import own_sync_receipt, own_sync_wait
+        from .orders.sync_service import own_sync_receipt, own_sync_progress
         own = svc.own_seller if not getattr(svc, "can_sync", True) else ""
         if retry:
             if not own:
@@ -10177,13 +10197,15 @@ def _run_orders_sync(*, retry):
             results = svc.sync_all(retry_token=token)
         else:
             results = svc.sync_all()
-        wait = own_sync_wait(own, fresh=True) if own else 0
+        active, wait = own_sync_progress(own, fresh=True) if own else (False, 0)
         sync_meta = {"retry_after": wait} if wait else {}
         if "_scope" in results:
             scope = results["_scope"]
             code = scope.get("code", 403)
             error = scope["error"]
-            if code == 429 and wait:
+            if code == 429 and active:
+                sync_meta["sync_active"] = True
+            elif code == 429 and wait:
                 error = f"방금 동기화를 요청했어요. {wait}초 뒤에 다시 시도하세요."
             response = jsonify({"ok": False, "results": {}, "error": error, **sync_meta})
             if code == 429 and wait:
