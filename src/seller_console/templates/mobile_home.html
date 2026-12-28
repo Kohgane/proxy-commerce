@@ -93,7 +93,7 @@
   {% elif can_sync_own %}
   <div class="op-actions">
     <small>마지막 동기화 {{ last_order_sync }}</small>
-    <button type="button" class="btn btn-ghost py-3" id="ordersSyncButton"{% if own_sync_wait %} data-sync-wait="{{ own_sync_wait }}" disabled{% endif %} onclick="syncNow()">지금 동기화</button>
+    <button type="button" class="btn btn-ghost py-3" id="ordersSyncButton"{% if own_sync_active %} data-sync-active="1" disabled{% elif own_sync_wait %} data-sync-wait="{{ own_sync_wait }}" disabled{% endif %} onclick="syncNow()">지금 동기화</button>
   </div>
   {% include "_order_auto_pause.html" %}
   <p class="small text-muted mt-2">최근 7일 주문을 읽어 옵니다.<span data-auto-frequency>{% if own_auto_status == "enabled" %} 약 30분마다 자동으로도 가져와요.{% elif own_auto_status == "ready" %} 한 번 가져온 뒤에는 30분쯤마다 자동으로도 가져와요.{% endif %}</span>{% if track_markets %} 송장도 여기서 바로 보낼 수 있어요.{% elif own_track_open %} 송장을 보내려면 마켓 연동에서 저장한 키를 확인해 주세요.{% else %} 송장 전송은 준비 중이라, 송장은 각 마켓 판매자센터에서 등록해 주세요.{% endif %}</p>

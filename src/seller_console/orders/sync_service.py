@@ -691,17 +691,24 @@ def _claim_current(owner, claim):
 
 
 def own_sync_wait(owner, *, fresh=False) -> int:
+    return own_sync_progress(owner, fresh=fresh)[1]
+
+
+def own_sync_progress(owner, *, fresh=False):
     """직접 동기화까지 남은 초. 실제 실행 권한은 _claim_own_sync가 잠금 안에서 판정한다."""
     from datetime import timezone
     from math import ceil
     from src.db import image_translate_queue_pg as state
     try:
         read = state.state_get_fresh if fresh else state.state_get
-        age = _age(read(_sync_key(owner)).get("tried"), datetime.now(timezone.utc))
-        return 0 if age is None else max(0, ceil(OWN_SYNC_GAP_SEC - max(0, age)))
+        info = read(_sync_key(owner)) or {}
+        now = datetime.now(timezone.utc)
+        age = _age(info.get("tried"), now)
+        wait = 0 if age is None else max(0, ceil(OWN_SYNC_GAP_SEC - max(0, age)))
+        return bool(info.get("active_sync")) and _sync_blocked(info, now), wait
     except Exception:
-        # 조회 장애가 이미 끝난 동기화 결과를 가리지 않도록 한다.
-        return 0
+        # 조회 장애를 작업 종료로 표시하지 않는다.
+        return None, 0
 
 
 def _release_sync_claim(owner, claim):

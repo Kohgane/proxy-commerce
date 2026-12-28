@@ -419,6 +419,7 @@ async function runOrderSync(retry) {
   if (btn?.disabled || (retry && (!retryBtn?.dataset.retryToken || retryBtn.disabled))) return;
   if (retryBtn) retryBtn.disabled = true;
   let wait = 0;
+  let active = false;
   const spinner = document.getElementById("sync-spinner");
   if (window.setButtonLoading) {
     window.setButtonLoading(btn, true, "동기화 중…");
@@ -435,6 +436,8 @@ async function runOrderSync(retry) {
     });
     const data = await resp.json();
     wait = data.retry_after;
+    active = resp.status === 429 && data.sync_active === true;
+    if (active) return;
     if (retryBtn && Array.isArray(data.sync_failures)) retryBtn.dataset.retryToken = data.sync_retry_token || "";
     if (retry && resp.status === 409) retryBtn.dataset.retryToken = "";
     if (Array.isArray(data.sync_failures)) {
@@ -485,7 +488,8 @@ async function runOrderSync(retry) {
     }
     if (spinner) spinner.classList.add("d-none");
     if (retryBtn) retryBtn.disabled = !retryBtn.dataset.retryToken;
-    startOrderSyncWait(btn, wait);
+    if (active) followOrderSync(btn);
+    else startOrderSyncWait(btn, wait);
   }
 }
 
@@ -516,7 +520,49 @@ function startOrderSyncWait(button, seconds) {
 
 document.getElementById("ordersRetryFailed")?.addEventListener("click", () => runOrderSync(true));
 const orderSyncButton = document.getElementById("ordersSyncButton");
-startOrderSyncWait(orderSyncButton, Number(orderSyncButton?.dataset?.syncWait));
+if (orderSyncButton?.dataset?.syncActive) followOrderSync(orderSyncButton);
+else startOrderSyncWait(orderSyncButton, Number(orderSyncButton?.dataset?.syncWait));
+
+function followOrderSync(button) {
+  if (!button) return;
+  const retry = document.getElementById("ordersRetryFailed");
+  const original = Array.from(button.childNodes);
+  const label = button.getAttribute("aria-label");
+  button.disabled = true;
+  if (retry) retry.disabled = true;
+  button.textContent = "주문 수집 중…";
+  button.setAttribute("aria-label", button.textContent);
+  async function check() {
+    if (!button.isConnected) return;
+    if (document.hidden) return setTimeout(check, 10000);
+    let wait = 0;
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 8000);
+    try {
+      const response = await fetch("/seller/orders/sync/status", {
+        method: "GET", cache: "no-store", redirect: "error", signal: controller.signal,
+      });
+      if (!response.ok) throw new Error();
+      const data = await response.json();
+      if (data.active === true) return setTimeout(check, 10000);
+      if (data.active !== false || !Number.isInteger(data.retry_after) ||
+          data.retry_after < 0 || data.retry_after > 60) throw new Error();
+      wait = data.retry_after;
+      showToast("진행 중인 수집이 없어요. 목록을 새로고침해 결과를 확인하세요.", "info");
+    } catch {
+      showToast("수집 상태를 확인하지 못했어요. 목록을 새로고침해 주세요.", "warning");
+    } finally {
+      clearTimeout(timer);
+    }
+    button.replaceChildren(...original);
+    if (label === null) button.removeAttribute("aria-label");
+    else button.setAttribute("aria-label", label);
+    button.disabled = false;
+    if (retry) retry.disabled = !retry.dataset.retryToken;
+    startOrderSyncWait(button, wait);
+  }
+  setTimeout(check, 10000);
+}
 
 /** 운송장 모달 열기 */
 function openTrackingModal(marketplace, orderId) {

@@ -248,3 +248,69 @@ def test_result_write_error_releases_claim_without_erasing_failed_markets(receip
     assert not auto._claim_current(owner, token)
     assert auto.own_sync_wait(owner) == 60
     assert auto.own_sync_failures(owner) == ["coupang"]
+
+
+STATUS = "/seller/orders/sync/status"
+
+
+def test_status_read_only_scope_and_expiry(receipt, seller, market, clock, auto, monkeypatch):
+    clock.value += timedelta(seconds=61)
+    assert auto._claim_own_sync("seller-7")
+    clock.value += timedelta(seconds=899)
+    response = seller.get(STATUS)
+    assert response.cache_control.no_store and response.json == {"active": True, "retry_after": 0}
+    assert _client("seller-8", "other@example.com").get(STATUS + "?owner=seller-7").json == {
+        "active": False, "retry_after": 0}
+    assert _client("mom-1", "mom@example.com").get(STATUS).status_code == 403
+    clock.value += timedelta(seconds=1)
+    assert seller.get(STATUS).json == {"active": False, "retry_after": 0}
+    monkeypatch.setattr(state, "state_get_fresh", lambda *_: 1 / 0)
+    assert seller.get(STATUS).status_code == 503
+    assert not market["calls"]
+
+
+@pytest.mark.parametrize("path,width", [("/seller/orders", 1366), ("/seller/m?tab=orders", 390)])
+@pytest.mark.parametrize("reload", [True, False])
+def test_active_sync_watch(receipt, seller, market, clock, auto, page, path, width, reload):
+    clock.value += timedelta(seconds=61)
+    before = seller.get(path).text
+    claim = auto._claim_own_sync("seller-7")
+    clock.value += timedelta(seconds=61)
+    conflict = seller.post("/seller/orders/sync")
+    assert conflict.status_code == 429 and conflict.json["sync_active"]
+    page.set_viewport_size({"width": width, "height": 844})
+    page.clock.install()
+    load_orders(page, seller.get(path).text if reload else before)
+    page.evaluate("""conflict => {
+        window.calls = [];
+        window.fetch = async (url, opts) => {
+            calls.push([url, opts.method]);
+            if (opts.method === "POST") return {status:429, json:async()=>conflict};
+            return {ok:true, json:async()=>window.statusData};
+        };
+    }""", conflict.json)
+    button = page.locator("#ordersSyncButton")
+    retry = page.locator("#ordersRetryFailed")
+    if not reload:
+        button.click()
+    assert button.is_disabled() and retry.is_disabled() and "주문 수집 중" in button.inner_text()
+    page.evaluate("syncNow()")
+    page.evaluate("x => window.statusData=x", seller.get(STATUS).json)
+    page.clock.fast_forward(11000)
+    assert button.is_disabled() and retry.is_disabled()
+    auto._release_sync_claim("seller-7", claim)
+    if reload:
+        assert auto._claim_own_sync("seller-7")
+        auto._release_sync_claim("seller-7", state.state_get_fresh(auto._sync_key("seller-7"))["active_sync"])
+        clock.value += timedelta(seconds=55)
+        page.evaluate("x => window.statusData=x", seller.get(STATUS).json)
+    else:
+        page.evaluate("window.statusData={}")
+    page.clock.fast_forward(11000)
+    if reload:
+        assert "동기화 대기" in button.inner_text()
+        page.clock.fast_forward(6000)
+    assert button.is_enabled() and retry.is_enabled() and "지금 동기화" in button.inner_text()
+    page.clock.fast_forward(11000)
+    assert page.evaluate("calls") == ([] if reload else [["/seller/orders/sync", "POST"]]) + [[STATUS, "GET"]] * 2
+    assert not market["calls"]
