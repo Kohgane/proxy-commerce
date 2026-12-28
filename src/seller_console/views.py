@@ -9977,7 +9977,7 @@ def _track_markets(svc) -> tuple:
 
 
 def _order_labels(can_sync, own=""):
-    from .orders.accounts import LABELS, OWN_MARKETS
+    from .orders.accounts import LABELS, OWN_MARKETS, tag
     from .orders.sync_service import last_sync_label, own_auto_status, own_sync_receipt, own_sync_progress, own_tracking_open
     failures, token = own_sync_receipt(own) if own else ([], None)
     active, wait = own_sync_progress(own) if own else (False, 0)
@@ -9989,6 +9989,7 @@ def _order_labels(can_sync, own=""):
             "store_names": [name for names in LABELS.values() for name in names] if can_sync else [],
             "last_order_sync": last_sync_label() if can_sync else last_sync_label(own) if own else "",
             "sync_market_labels": OWN_MARKETS if own else {},
+            "order_sync_scope": tag("order-sync", own) if own else "",
             "sync_failures": failures, "sync_retry_token": token,
             "own_sync_wait": wait, "own_sync_active": active,
             "own_auto_status": own_auto_status(own) if own else "", "own_track_open": own_tracking_open()}
@@ -10149,16 +10150,20 @@ def orders_sync_status():
     """현재 판매자의 주문 수집 상태만 조회한다. 마켓 호출이나 잠금 갱신은 없다."""
     if not _check_auth():
         return jsonify(ok=False), 401
-    from .orders.sync_service import own_sync_progress
+    from .orders.accounts import tag
+    from .orders.sync_service import own_sync_snapshot
     svc = _get_order_sync_service()
     if svc is None:
         return jsonify(ok=False), 503
     if not svc.own_seller:
         return jsonify(ok=False), 403
-    active, wait = own_sync_progress(svc.own_seller, fresh=True)
-    if active is None:
+    scope = request.headers.get("X-Order-Sync-Scope")
+    if scope is not None and scope != tag("order-sync", svc.own_seller):
+        return jsonify(ok=False), 403
+    snapshot = own_sync_snapshot(svc.own_seller, fresh=True, receipt=scope is not None)
+    if snapshot["active"] is None:
         return jsonify(ok=False), 503
-    response = jsonify(active=active, retry_after=wait)
+    response = jsonify(snapshot)
     response.cache_control.no_store = True
     return response
 

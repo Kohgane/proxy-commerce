@@ -92,7 +92,7 @@
   <div id="mobileOrderNotice" role="status"></div>
   {% elif can_sync_own %}
   <div class="op-actions">
-    <small>마지막 동기화 {{ last_order_sync }}</small>
+    <small data-order-last-sync>마지막 동기화 {{ last_order_sync }}</small>
     <button type="button" class="btn btn-ghost py-3" id="ordersSyncButton"{% if own_sync_active %} data-sync-active="1" disabled{% elif own_sync_wait %} data-sync-wait="{{ own_sync_wait }}" disabled{% endif %} onclick="syncNow()">지금 동기화</button>
   </div>
   {% include "_order_auto_pause.html" %}

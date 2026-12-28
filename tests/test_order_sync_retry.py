@@ -314,3 +314,66 @@ def test_active_sync_watch(receipt, seller, market, clock, auto, page, path, wid
     page.clock.fast_forward(11000)
     assert page.evaluate("calls") == ([] if reload else [["/seller/orders/sync", "POST"]]) + [[STATUS, "GET"]] * 2
     assert not market["calls"]
+
+
+def test_status_receipt_is_bound_to_open_seller_page(receipt, seller, market, clock, auto):
+    from src.seller_console.orders.accounts import tag
+
+    headers = {"X-Order-Sync-Scope": tag("order-sync", "seller-7")}
+    other = _client("seller-8", "other@example.com")
+    assert other.get(STATUS, headers=headers).status_code == 403
+    assert seller.get(STATUS, headers={"X-Order-Sync-Scope": ""}).status_code == 403
+    assert seller.get(STATUS).json == {"active": False, "retry_after": 60}
+    data = seller.get(STATUS, headers=headers).json
+    assert data["sync_retry_token"] == receipt["retry_token"]
+    assert data["sync_failures"] == ["coupang"]
+    clock.value += timedelta(seconds=61)
+    assert auto._claim_own_sync("seller-7")
+    assert seller.get(STATUS, headers=headers).json == {"active": True, "retry_after": 60}
+    assert not market["calls"]
+
+
+@pytest.mark.parametrize("path,width", [("/seller/orders", 1366), ("/seller/m?tab=orders", 390)])
+@pytest.mark.parametrize("outcome", ["changed", "recovered", "account", "login_redirect"])
+def test_finished_watch_receipt(receipt, seller, market, clock, auto, page, path, width, outcome):
+    clock.value += timedelta(seconds=61)
+    claim = auto._claim_own_sync("seller-7")
+    assert claim
+    clock.value += timedelta(seconds=61)
+    page.set_viewport_size({"width": width, "height": 844})
+    page.clock.install()
+    load_orders(page, seller.get(path).text)
+    panel = page.locator("#orderSyncFailures")
+    retry = page.locator("#ordersRetryFailed")
+    assert panel.locator("a:visible").get_attribute("href").endswith("/coupang")
+    bad = {"smartstore": clock.value.isoformat()} if outcome == "changed" else {}
+    auto.record_sync({"coupang": {"status": "ok"}}, "seller-7", claim=claim, bad=bad)
+    client = _client("seller-8", "other@example.com") if outcome == "account" else seller
+    headers = {"X-Order-Sync-Scope": panel.get_attribute("data-sync-scope")}
+    response = client.get(STATUS, headers=headers)
+    page.evaluate("""([status, data, redirected]) => {
+        window.calls = [];
+        window.fetch = async (url, opts) => {
+            calls.push([url, opts.method, opts.headers, opts.body]);
+            if (redirected && opts.redirect === "manual") return {type:"opaqueredirect"};
+            return {ok:status===200, status, json:async()=>data};
+        };
+    }""", [response.status_code, response.json, outcome == "login_redirect"])
+    page.clock.fast_forward(11000)
+    assert page.evaluate("calls") == [[STATUS, "GET", headers, None]]
+    assert retry.is_disabled() and not market["calls"]
+    if outcome in ("account", "login_redirect"):
+        assert panel.is_hidden() and page.locator("#ordersSyncButton").is_disabled()
+        assert not retry.get_attribute("data-retry-token")
+        return
+    assert "0분 전" in page.locator("[data-order-last-sync]").inner_text()
+    page.clock.fast_forward(61000)
+    if outcome == "recovered":
+        assert panel.is_hidden() and not retry.get_attribute("data-retry-token")
+        assert retry.is_disabled()
+    else:
+        assert panel.locator("a:visible").get_attribute("href").endswith("/smartstore")
+        assert retry.is_enabled()
+        assert retry.get_attribute("data-retry-token") == auto.own_sync_receipt("seller-7")[1]
+        assert retry.get_attribute("data-retry-token") != receipt["retry_token"]
+    assert page.evaluate("calls.length") == 1

@@ -438,18 +438,8 @@ async function runOrderSync(retry) {
     wait = data.retry_after;
     active = resp.status === 429 && data.sync_active === true;
     if (active) return;
-    if (retryBtn && Array.isArray(data.sync_failures)) retryBtn.dataset.retryToken = data.sync_retry_token || "";
+    applyOrderSyncReceipt(data, retryBtn);
     if (retry && resp.status === 409) retryBtn.dataset.retryToken = "";
-    if (Array.isArray(data.sync_failures)) {
-      const panel = document.getElementById("orderSyncFailures");
-      if (panel) {
-        const links = Array.from(panel.querySelectorAll("[data-sync-market]"));
-        links.forEach(link => { link.hidden = !data.sync_failures.includes(link.dataset.syncMarket); });
-        panel.hidden = !links.some(link => !link.hidden);
-        const frequency = document.querySelector("[data-auto-frequency]");
-        if (frequency) frequency.hidden = !panel.hidden;
-      }
-    }
     const results = Object.entries(data.results || {});
     const completed = results.filter(([, value]) => value && value.status === "ok");
     const failed = results.filter(([, value]) => !value || value.status !== "ok");
@@ -523,7 +513,27 @@ const orderSyncButton = document.getElementById("ordersSyncButton");
 if (orderSyncButton?.dataset?.syncActive) followOrderSync(orderSyncButton);
 else startOrderSyncWait(orderSyncButton, Number(orderSyncButton?.dataset?.syncWait));
 
+function applyOrderSyncReceipt(data, retryBtn) {
+  if (retryBtn && Array.isArray(data.sync_failures)) retryBtn.dataset.retryToken = data.sync_retry_token || "";
+  if (Array.isArray(data.sync_failures)) {
+    const panel = document.getElementById("orderSyncFailures");
+    if (panel) {
+      const links = Array.from(panel.querySelectorAll("[data-sync-market]"));
+      links.forEach(link => { link.hidden = !data.sync_failures.includes(link.dataset.syncMarket); });
+      panel.hidden = !links.some(link => !link.hidden);
+      const frequency = document.querySelector("[data-auto-frequency]");
+      if (frequency) frequency.hidden = !panel.hidden;
+    }
+  }
+  if (typeof data.last_sync === "string") {
+    const label = document.querySelector("[data-order-last-sync]");
+    if (label) label.textContent = "마지막 동기화 " + data.last_sync;
+  }
+}
+
 function followOrderSync(button) {
+  const panel = document.getElementById("orderSyncFailures");
+  const scope = panel?.dataset.syncScope;
   if (!button) return;
   const retry = document.getElementById("ordersRetryFailed");
   const original = Array.from(button.childNodes);
@@ -540,14 +550,24 @@ function followOrderSync(button) {
     const timer = setTimeout(() => controller.abort(), 8000);
     try {
       const response = await fetch("/seller/orders/sync/status", {
-        method: "GET", cache: "no-store", redirect: "error", signal: controller.signal,
+        method: "GET", cache: "no-store", redirect: "manual", signal: controller.signal,
+        headers: scope ? {"X-Order-Sync-Scope": scope} : {},
       });
+      if (response.type === "opaqueredirect" || response.status === 401 || response.status === 403) {
+        button.textContent = "로그인 확인 필요";
+        button.setAttribute("aria-label", button.textContent);
+        if (retry) retry.dataset.retryToken = "";
+        if (panel) panel.hidden = true;
+        showToast("로그인 계정이 바뀌었거나 만료됐어요. 주문 목록을 새로고침해 주세요.", "warning");
+        return;
+      }
       if (!response.ok) throw new Error();
       const data = await response.json();
       if (data.active === true) return setTimeout(check, 10000);
       if (data.active !== false || !Number.isInteger(data.retry_after) ||
           data.retry_after < 0 || data.retry_after > 60) throw new Error();
       wait = data.retry_after;
+      if (scope) applyOrderSyncReceipt(data, retry);
       showToast("진행 중인 수집이 없어요. 목록을 새로고침해 결과를 확인하세요.", "info");
     } catch {
       showToast("수집 상태를 확인하지 못했어요. 목록을 새로고침해 주세요.", "warning");

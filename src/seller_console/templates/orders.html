@@ -26,7 +26,7 @@
       <div>
         <div class="console-kpi-label mb-1">주문</div>
         <h1 class="h4 mb-0 fw-bold">주문 관리</h1>
-        {% if last_order_sync %}<small class="text-muted">마지막 동기화 {{ last_order_sync }}</small>{% endif %}
+        {% if last_order_sync %}<small class="text-muted" data-order-last-sync>마지막 동기화 {{ last_order_sync }}</small>{% endif %}
       </div>
       {# Z7: 동기화는 공유 마켓 계정만 — 그 밖의 계정엔 누르면 거절만 나는 버튼을 두지 않는다. #}
       {% if can_sync is not defined or can_sync or can_sync_own %}
