@@ -847,6 +847,7 @@ def test_sync_refresh_preserves_work_started_during_delay(console, page, path, w
     page.set_viewport_size({"width": width, "height": 844})
     page.clock.install()
     load_orders(page, client.get(path).text)
+    assert page.locator("#orderRefreshNotice").is_hidden()
     page.evaluate("""() => {
         window.reloads = 0;
         window.refreshOrders = () => window.reloads++;

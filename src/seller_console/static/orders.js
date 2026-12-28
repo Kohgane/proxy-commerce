@@ -419,7 +419,7 @@ function orderWorkInProgress() {
     "#pendingPanel[open] #pendingRetry:not([hidden]), [data-sourced]:disabled, " +
     '[data-tracking-recheck]:disabled, #pendingAge [aria-pressed="true"]:not([data-days="0"]), .od-find :focus'
   )) return true;
-  for (const field of document.querySelectorAll(".od-find input, .od-find select, #pendingSearch, #pendingReview")) {
+  for (const field of document.querySelectorAll(".od-find input, .od-find select, #pendingSearch, #pendingReview, #cdInput")) {
     if (field.type === "checkbox") {
       if (field.checked !== field.defaultChecked) return true;
     } else if (field.tagName === "SELECT") {
@@ -585,7 +585,10 @@ function followOrderSync(button) {
   button.textContent = "주문 수집 중…";
   button.setAttribute("aria-label", button.textContent);
   async function check() {
-    if (!button.isConnected) return;
+    if (!button.isConnected) {
+      syncInFlight = false;
+      return;
+    }
     if (document.hidden) return setTimeout(check, 10000);
     let wait = 0;
     const controller = new AbortController();
@@ -596,6 +599,7 @@ function followOrderSync(button) {
         headers: scope ? {"X-Order-Sync-Scope": scope} : {},
       });
       if (response.type === "opaqueredirect" || response.status === 401 || response.status === 403) {
+        syncInFlight = false;
         button.textContent = "로그인 확인 필요";
         button.setAttribute("aria-label", button.textContent);
         if (retry) retry.dataset.retryToken = "";
