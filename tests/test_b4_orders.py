@@ -839,3 +839,47 @@ def test_shopify_store_switch_blocks_batch(console, monkeypatch, during):
     else:
         assert response.status_code == 409 and response.json["tracking_not_sent"]
     query.assert_not_called()
+
+
+@pytest.mark.parametrize("path,width", [("/seller/orders", 1366), ("/seller/m?tab=orders", 390)])
+def test_sync_refresh_preserves_work_started_during_delay(console, page, path, width):
+    client, _ = console
+    page.set_viewport_size({"width": width, "height": 844})
+    page.clock.install()
+    load_orders(page, client.get(path).text)
+    page.evaluate("""() => {
+        window.reloads = 0;
+        window.refreshOrders = () => window.reloads++;
+        window.showToast = () => {};
+        window.fetch = async () => ({json:async()=>({ok:true,results:{coupang:{status:'ok'}}})});
+        return syncNow();
+    }""")
+    if width == 390:
+        page.evaluate("""() => {
+            document.querySelector('#mobileTracking').showModal();
+            document.querySelector('#mobileTracking input').value='001234';
+        }""")
+    else:
+        page.locator(".order-row-chk").first.check()
+    page.clock.fast_forward(4000)
+    assert page.evaluate("reloads") == 0
+    if width == 390:
+        assert page.locator("#mobileTracking input").input_value() == "001234"
+        page.evaluate("document.querySelector('#mobileTracking').close()")
+        assert page.locator("#orderRefreshNotice").is_visible()
+    else:
+        assert page.locator(".order-row-chk").first.is_checked()
+        page.locator(".order-row-chk").first.uncheck()
+        assert page.locator("#orderRefreshNotice").is_visible()
+        page.locator("#ordersSearch").fill("보존할 검색어")
+        page.locator("#ordersSearch").blur()
+        page.evaluate("autoRefreshOrders(false)")
+        assert page.evaluate("reloads") == 0
+        page.evaluate("document.querySelector('.od-find').reset()")
+        page.evaluate("document.querySelector('#ordersStatus').selectedIndex=1")
+        page.evaluate("autoRefreshOrders(false)")
+        assert page.evaluate("reloads") == 0
+        page.evaluate("document.querySelector('.od-find').reset()")
+    page.evaluate("syncNow()")
+    page.clock.fast_forward(4000)
+    assert page.evaluate("reloads") == 1

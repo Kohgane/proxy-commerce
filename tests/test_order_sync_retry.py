@@ -353,6 +353,8 @@ def test_finished_watch_receipt(receipt, seller, market, clock, auto, page, path
     response = client.get(STATUS, headers=headers)
     page.evaluate("""([status, data, redirected]) => {
         window.calls = [];
+        window.reloads = 0;
+        window.refreshOrders = () => window.reloads++;
         window.fetch = async (url, opts) => {
             calls.push([url, opts.method, opts.headers, opts.body]);
             if (redirected && opts.redirect === "manual") return {type:"opaqueredirect"};
@@ -366,6 +368,7 @@ def test_finished_watch_receipt(receipt, seller, market, clock, auto, page, path
         assert panel.is_hidden() and page.locator("#ordersSyncButton").is_disabled()
         assert not retry.get_attribute("data-retry-token")
         return
+    assert response.json["orders_updated"] is True
     assert "0분 전" in page.locator("[data-order-last-sync]").inner_text()
     page.clock.fast_forward(61000)
     if outcome == "recovered":
@@ -377,3 +380,23 @@ def test_finished_watch_receipt(receipt, seller, market, clock, auto, page, path
         assert retry.get_attribute("data-retry-token") == auto.own_sync_receipt("seller-7")[1]
         assert retry.get_attribute("data-retry-token") != receipt["retry_token"]
     assert page.evaluate("calls.length") == 1
+    assert page.evaluate("reloads") == 1
+
+
+@pytest.mark.parametrize("mode", ["expired", "disconnected", "failed", "released"])
+def test_status_without_new_result_does_not_reload(receipt, seller, clock, auto, mode):
+    from src.seller_console.orders.accounts import tag
+
+    clock.value += timedelta(seconds=61)
+    claim = auto._claim_own_sync("seller-7")
+    assert claim
+    if mode == "expired":
+        clock.value += timedelta(seconds=900)
+    elif mode == "disconnected":
+        auto.stop_auto("seller-7")
+    elif mode == "failed":
+        auto.record_sync({"coupang": {"status": "fail"}}, "seller-7", claim=claim)
+    else:
+        auto._release_sync_claim("seller-7", claim)
+    data = seller.get(STATUS, headers={"X-Order-Sync-Scope": tag("order-sync", "seller-7")}).json
+    assert data["active"] is False and data["orders_updated"] is False

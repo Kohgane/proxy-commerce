@@ -716,8 +716,13 @@ def own_sync_snapshot(owner, *, fresh=False, receipt=False):
         if receipt and not active:
             failures, token = _failure_receipt(owner, info)
             if failures is not None:
+                # record_sync writes at == tried only for a completed or partial import.
+                # An expired claim or a disconnect alone is not a new result.
+                updated = (bool(info.get("at")) and info["at"] == info.get("tried")
+                           and not info.get("active_sync") and not info.get("failed")
+                           and info.get("auto") is not False)
                 result.update(sync_failures=failures, sync_retry_token=token,
-                              last_sync=last_sync_label(owner, info=info))
+                              orders_updated=updated, last_sync=last_sync_label(owner, info=info))
         return result
     except Exception:
         # 조회 장애를 작업 종료로 표시하지 않는다.

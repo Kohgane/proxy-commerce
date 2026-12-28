@@ -100,6 +100,7 @@
   {% if track_markets %}<a href="/seller/orders?tracking_hold=1" class="btn btn-ghost w-100 mt-2">송장 전송 보류 모아보기 →</a>{% endif %}
   <div id="mobileOrderNotice" role="status"></div>
   {% endif %}
+  {% include "_order_refresh_notice.html" %}
   {% if orders %}
   <div class="vstack gap-2">
     {% for o in orders %}

@@ -16,11 +16,7 @@ const BLUR_CLOSE_DELAY_MS = 120;
 const MODAL_FOCUS_DELAY_MS = 120;
 const TYPEAHEAD_LIMIT = 10;
 if (document.querySelector(".od-page")) {
-  setInterval(() => {
-    if (document.querySelector("#pendingScan:disabled, #pendingPanel[open] #pendingTools:not([hidden]), " +
-                               "#pendingPanel[open] #pendingRetry:not([hidden])")) return;
-    if (!document.querySelector(".modal.show, dialog[open], .order-row-chk:checked")) refreshOrders();
-  }, POLL_INTERVAL);
+  setInterval(() => autoRefreshOrders(false), POLL_INTERVAL);
 }
 const orderLabels = JSON.parse(document.getElementById("order-labels")?.textContent || "{}");
 const orderStatusName = value => orderLabels.status?.[value] || "상태 확인 필요";
@@ -413,10 +409,54 @@ async function syncNow() {
   return runOrderSync(false);
 }
 
+let syncInFlight = false;
+let syncRefreshTimer = null;
+
+function orderWorkInProgress() {
+  if (document.querySelector(
+    ".modal.show, .modal[aria-modal=true], dialog[open], .order-row-chk:checked, " +
+    "#pendingScan:disabled, #pendingPanel[open] #pendingTools:not([hidden]), " +
+    "#pendingPanel[open] #pendingRetry:not([hidden]), [data-sourced]:disabled, " +
+    '[data-tracking-recheck]:disabled, #pendingAge [aria-pressed="true"]:not([data-days="0"]), .od-find :focus'
+  )) return true;
+  for (const field of document.querySelectorAll(".od-find input, .od-find select, #pendingSearch, #pendingReview")) {
+    if (field.type === "checkbox") {
+      if (field.checked !== field.defaultChecked) return true;
+    } else if (field.tagName === "SELECT") {
+      const initial = Array.from(field.options).findIndex(option => option.defaultSelected);
+      if (field.selectedIndex !== Math.max(0, initial)) return true;
+    } else if (field.value !== field.defaultValue) return true;
+  }
+  return false;
+}
+
+function autoRefreshOrders(afterSync) {
+  if (syncInFlight || syncRefreshTimer !== null) return;
+  if (document.hidden || orderWorkInProgress()) {
+    const notice = document.getElementById("orderRefreshNotice");
+    if (notice && (afterSync || !document.hidden)) notice.hidden = false;
+    return;
+  }
+  refreshOrders();
+}
+
+function scheduleOrderRefresh() {
+  if (syncRefreshTimer !== null) clearTimeout(syncRefreshTimer);
+  syncRefreshTimer = setTimeout(() => {
+    syncRefreshTimer = null;
+    autoRefreshOrders(true);
+  }, 3500);
+}
+
 async function runOrderSync(retry) {
   const btn = document.getElementById("ordersSyncButton");
   const retryBtn = document.getElementById("ordersRetryFailed");
   if (btn?.disabled || (retry && (!retryBtn?.dataset.retryToken || retryBtn.disabled))) return;
+  if (syncRefreshTimer !== null) {
+    clearTimeout(syncRefreshTimer);
+    syncRefreshTimer = null;
+  }
+  syncInFlight = true;
   if (retryBtn) retryBtn.disabled = true;
   let wait = 0;
   let active = false;
@@ -456,7 +496,7 @@ async function runOrderSync(retry) {
       showToast(`동기화 미완료 — ${details || data.error || "결과를 확인할 수 없습니다"}${counts ? ` / 완료: ${counts}` : ""}`, "danger");
     }
     if (data.ok && completed.length > 0) {
-      setTimeout(refreshOrders, 3500);
+      scheduleOrderRefresh();
     } else if (completed.length || results.some(([, value]) => value?.status === "partial")) {
       const notice = document.getElementById("orderAutoPause");
       if (notice) {
@@ -478,6 +518,7 @@ async function runOrderSync(retry) {
     }
     if (spinner) spinner.classList.add("d-none");
     if (retryBtn) retryBtn.disabled = !retryBtn.dataset.retryToken;
+    syncInFlight = false;
     if (active) followOrderSync(btn);
     else startOrderSyncWait(btn, wait);
   }
@@ -535,6 +576,7 @@ function followOrderSync(button) {
   const panel = document.getElementById("orderSyncFailures");
   const scope = panel?.dataset.syncScope;
   if (!button) return;
+  syncInFlight = true;
   const retry = document.getElementById("ordersRetryFailed");
   const original = Array.from(button.childNodes);
   const label = button.getAttribute("aria-label");
@@ -568,12 +610,17 @@ function followOrderSync(button) {
           data.retry_after < 0 || data.retry_after > 60) throw new Error();
       wait = data.retry_after;
       if (scope) applyOrderSyncReceipt(data, retry);
-      showToast("진행 중인 수집이 없어요. 목록을 새로고침해 결과를 확인하세요.", "info");
+      if (scope && data.orders_updated === true) {
+        scheduleOrderRefresh();
+      } else {
+        showToast("진행 중인 수집이 없어요. 목록을 새로고침해 결과를 확인하세요.", "info");
+      }
     } catch {
       showToast("수집 상태를 확인하지 못했어요. 목록을 새로고침해 주세요.", "warning");
     } finally {
       clearTimeout(timer);
     }
+    syncInFlight = false;
     button.replaceChildren(...original);
     if (label === null) button.removeAttribute("aria-label");
     else button.setAttribute("aria-label", label);
