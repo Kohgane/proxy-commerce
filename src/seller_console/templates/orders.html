@@ -39,6 +39,7 @@
     <hr class="pc-hairline mt-0 mb-0">
   </div>
 
+  {% include "_order_refresh_notice.html" %}
   {% include "_order_auto_pause.html" %}
   {% if can_sync is defined and not can_sync %}{# 오너·공유가 아닌 셀러: 주문은 자기 키로 읽고, 송장은 열어 둔 때만(track_markets) 자기 키로 보낸다 — 주문이 한 건도 없을 때만이 아니라 늘 화면 맨 위에 적는다. 오너·공유 화면은 한 바이트도 안 바뀌게 이 줄에 붙여 쓴다. #}<section class="pc-status pc-status-info small" data-role="orders-listing-only">
     {% if can_sync_own %}<div class="fw-semibold mb-1">내 쿠팡·스마트스토어 주문을 읽어 옵니다</div>
