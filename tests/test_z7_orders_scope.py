@@ -318,7 +318,9 @@ def test_stranger_tracking_for_unsynced_order_never_reaches_owner_market(orders_
 
 def test_shared_user_sync_reaches_markets(orders_mem, env, market_calls):
     c = _client("mom-1", "mom@example.com")
-    assert c.post("/seller/orders/sync").status_code == 200
+    response = c.post("/seller/orders/sync")
+    assert response.status_code == 200 and "sync_failures" not in response.json
+    assert "orderSyncFailures" not in c.get("/seller/orders").text
     assert ("fetch", "coupang") in market_calls
 
 

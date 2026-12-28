@@ -52,6 +52,8 @@ def market(monkeypatch):
     def ss(self, since=None, until=None):
         store = self.order_store
         box["calls"].append(("smartstore", store and (store.client_id, store.client_secret)))
+        if "smartstore" in box["fail"]:
+            raise RuntimeError("boom")
         return list(box["smartstore"])
 
     def never(self, *a, **k):
@@ -123,6 +125,7 @@ def test_never_overwrites_or_locks_someone_elses_row(orders_mem, saved, market, 
     market["split"] = {OWNER_ROW + "x", "OTHER-1"}
     data = seller.post("/seller/orders/sync").get_json()
     assert not data["ok"] and "보류" in data["results"]["coupang · 내 가게"]["error"]      # 못 가져온 건을 숨기지 않는다
+    assert data["sync_failures"] == []  # 주문 보류는 마켓 조회 실패가 아니다.
     for old in before:
         assert _find(orders_mem, old["order_id"]) == old
     assert _find(orders_mem, "7002")["user_id"] == "seller-7"

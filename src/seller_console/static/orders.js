@@ -428,6 +428,16 @@ async function syncNow() {
     });
     const data = await resp.json();
     wait = data.retry_after;
+    if (Array.isArray(data.sync_failures)) {
+      const panel = document.getElementById("orderSyncFailures");
+      if (panel) {
+        const links = Array.from(panel.querySelectorAll("[data-sync-market]"));
+        links.forEach(link => { link.hidden = !data.sync_failures.includes(link.dataset.syncMarket); });
+        panel.hidden = !links.some(link => !link.hidden);
+        const frequency = document.querySelector("[data-auto-frequency]");
+        if (frequency) frequency.hidden = !panel.hidden;
+      }
+    }
     const results = Object.entries(data.results || {});
     const completed = results.filter(([, value]) => value && value.status === "ok");
     const failed = results.filter(([, value]) => !value || value.status !== "ok");
