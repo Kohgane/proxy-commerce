@@ -174,16 +174,24 @@ class OrderSyncService:
             return viewer.shared
         return viewer.can_see(row.get("user_id"))
 
-    def sync_all(self, since: datetime = None, *, auto: bool = False) -> dict:
+    def sync_all(self, since: datetime = None, *, auto: bool = False, retry_token: str | None = None) -> dict:
         """모든 마켓 주문 동기화. `auto`는 셀러 자동 동기화 — 지난번에 못 읽은 마켓은 쉬는 시간이 지날 때까지 건너뛴다."""
         own = self.own_seller
         if not self.can_sync and not self.can_sync_own:
+            return {"_scope": {"status": "fail", "error": SYNC_NOT_SHARED}}
+        if retry_token is not None and (not own or auto):
             return {"_scope": {"status": "fail", "error": SYNC_NOT_SHARED}}
         names = list(self.adapters)
         if own:
             from .accounts import own_markets
             try:
-                names, claimed = own_markets(own), _claim_own_sync(own, auto=auto)
+                names = own_markets(own)
+                if retry_token is not None:
+                    targets, stamp = own_sync_receipt(own)
+                    if not targets or stamp != retry_token or not set(targets).issubset(names):
+                        return {"_scope": {"status": "fail", "error": _RETRY_CHANGED, "code": 409}}
+                    names = targets
+                claimed = _claim_own_sync(own, auto=auto, retry_token=retry_token)
             except Exception as exc:
                 logger.warning("셀러 동기화 준비 실패: %s", type(exc).__name__)
                 return {"_scope": {"status": "fail", "error": SYNC_NOT_READY, "code": 503}}
@@ -209,7 +217,7 @@ class OrderSyncService:
             bad = {**resting, **{name: now for name in names
                                  if not any(key.split(" · ")[0] == name and r.get("status") in ("ok", "partial")
                                             for key, r in results.items())}}
-            record_sync(results, own, bad=bad, auto=auto, claim=claimed)
+            record_sync(results, own, bad=bad, auto=auto, claim=claimed, retry=retry_token is not None)
         else:
             record_sync(results)
         return results
@@ -662,6 +670,7 @@ def _sync_key(owner=""):
     return f"{_SYNC_KEY}:{tag('seller', owner)}" if owner else _SYNC_KEY
 
 
+_RETRY_CHANGED = "실패한 마켓이 바뀌었어요. 주문 목록을 새로고침해 주세요."
 _SYNC_STOPPED = "연결 상태가 바뀌었거나 새 동기화가 시작되어 이전 조회를 중단했어요."
 
 
@@ -684,7 +693,7 @@ def own_sync_wait(owner, *, fresh=False) -> int:
         return 0
 
 
-def _claim_own_sync(owner, *, auto=False):
+def _claim_own_sync(owner, *, auto=False, retry_token=None):
     """셀러 동기화는 1분에 한 번 — 연속으로 눌러 마켓 호출 한도와 서버를 쓰지 않게."""
     from datetime import timezone
     from src.db import image_translate_queue_pg as state
@@ -697,14 +706,24 @@ def _claim_own_sync(owner, *, auto=False):
         # 대기 목록을 만든 뒤 직접 동기화하거나 연결을 끊었을 수 있다.
         if auto and not _auto_due(previous, now):
             return previous
+        if retry_token is not None and _failure_receipt(owner, previous)[1] != retry_token:
+            return previous
         age = _age(previous.get("tried"), now)
         if age is not None and age < OWN_SYNC_GAP_SEC:
             return previous
-        return {**previous, "tried": now.isoformat(), "active_sync": token}
+        current = {**previous, "tried": now.isoformat(), "active_sync": token}
+        if retry_token is not None and previous.get("auto") and not previous.get("failed"):
+            # 실패 마켓 재시도로 정상 마켓의 자동 수집 시각을 늦추지 않는다.
+            current["retry_anchor"] = previous.get("retry_anchor") or previous.get("tried") or previous.get("at")
+        else:
+            current.pop("retry_anchor", None)
+        return current
 
     saved = state.state_update(_sync_key(owner), mark)
     if saved.get("active_sync") == token:
         return token
+    if retry_token is not None and _failure_receipt(owner, saved)[1] != retry_token:
+        return None
     return None if auto else False
 
 
@@ -731,7 +750,7 @@ def stop_auto(owner, *, cursor=None) -> None:
         state.state_update_in_tx(cursor, _sync_key(owner), stop)
 
 
-def record_sync(results, owner="", *, bad=None, auto=False, claim=None):
+def record_sync(results, owner="", *, bad=None, auto=False, claim=None, retry=False):
     """계정 식별자나 오류 원문은 남기지 않고, 일부만 끝난 경우를 구분한다."""
     from datetime import timezone
     from src.db import image_translate_queue_pg as state
@@ -747,13 +766,18 @@ def record_sync(results, owner="", *, bad=None, auto=False, claim=None):
     try:
         statuses = [value.get("status") for value in results.values()]
         if not any(s in ("ok", "partial") for s in statuses):
-            finish(lambda previous: {**previous, "failed": True, **({"bad": bad} if bad else {})})
+            finish(lambda previous: {**previous, "failed": not (retry and previous.get("retry_anchor")),
+                                     **({"bad": bad} if bad else {})})
             return
         done = {"at": datetime.now(timezone.utc).isoformat(), "partial": any(s != "ok" for s in statuses)}
         if owner:
             done.update(tried=done["at"], bad=bad or {}, partial=done["partial"] or bool(bad))
+            if retry:
+                done["retried"] = True
             # 자동은 **직접 눌러 성공한 것**만 켠다. 자동이 도는 사이 연동을 풀었으면 꺼진 채로 둔다.
-            finish(lambda previous: {**done, "auto": bool(previous.get("auto")) if auto else True})
+            finish(lambda previous: {**done, "auto": bool(previous.get("auto")) if auto else True,
+                                     **({"retry_anchor": previous["retry_anchor"]}
+                                        if retry and previous.get("retry_anchor") else {})})
             return
         state.state_set(_sync_key(owner), done)
     except Exception:
@@ -769,7 +793,9 @@ def last_sync_label(owner=""):
             return "최근 동기화 실패" if info.get("failed") else "기록 없음"
         elapsed = datetime.now(timezone.utc) - datetime.fromisoformat(info["at"])
         minutes = max(0, int(elapsed.total_seconds() // 60))
-        label = f"{minutes}분 전" + (" · 일부만 완료" if info.get("partial") else "")
+        label = f"{minutes}분 전" + (" · 실패 마켓만 재조회" if info.get("retried") else "")
+        if info.get("partial"):
+            label += " · 일부만 완료"
         return label + (" · 최근 동기화 실패" if info.get("failed") else "")
     except Exception:
         return "시각 확인 불가"
@@ -792,7 +818,11 @@ def _age(stamp, now):
 def _auto_due(info, now):
     if not info.get("at") or not info.get("auto"):
         return False
-    waited = _age(info.get("tried") or info["at"], now)
+    # A retry preserves the normal schedule, but its one-minute claim still applies.
+    since_attempt = _age(info.get("tried"), now)
+    if since_attempt is not None and since_attempt < OWN_SYNC_GAP_SEC:
+        return False
+    waited = _age(info.get("retry_anchor") or info.get("tried") or info["at"], now)
     return waited is None or waited >= (OWN_AUTO_RETRY_SEC if info.get("failed") else OWN_AUTO_GAP_SEC)
 
 
@@ -810,7 +840,7 @@ def _own_auto_due(now) -> list:
             continue
         info = state.state_get(_sync_key(owner))
         if _auto_due(info, now):
-            waited = _age(info.get("tried") or info["at"], now)
+            waited = _age(info.get("retry_anchor") or info.get("tried") or info["at"], now)
             due.append((-(waited or 0), owner))
     return [owner for _, owner in sorted(due)]
 
@@ -841,7 +871,9 @@ def own_sync_tick() -> dict:
                     continue
                 viewer = OrderViewer(shared=False, ids=frozenset({owner.casefold()}), owner=owner)
                 results = OrderSyncService(viewer=viewer).sync_all(auto=True)
-                failed += any(r.get("status") != "ok" for r in results.values())
+                # A manual request or disconnect may have taken precedence after scheduling.
+                if results.get("_scope", {}).get("code") != 409:
+                    failed += any(r.get("status") != "ok" for r in results.values())
             except Exception as exc:                 # 한 셀러의 문제가 다음 셀러를 막지 않는다
                 failed += 1
                 logger.warning("셀러 주문 자동 동기화 실패: %s", type(exc).__name__)
@@ -852,17 +884,32 @@ def own_sync_tick() -> dict:
         workers.release("own-order-sync")
 
 
-def own_sync_failures(owner) -> list[str] | None:
-    """Only persisted failed market codes. A read failure must not clear an existing warning."""
-    from src.db import image_translate_queue_pg as state
+def _failure_receipt(owner, info):
+    """화면에 표시한 실패 집합과 시각을 판매자별로 대조한다. 권한은 현재 세션으로만 검사한다."""
+    import hashlib
+    import json
     from .accounts import OWN_MARKETS
+
+    bad = info.get("bad", {})
+    if not isinstance(bad, dict):
+        return None, None
+    codes = [name for name in OWN_MARKETS if bad.get(name)]
+    if not codes:
+        return [], None
+    snapshot = [owner, info.get("tried"), [(name, bad[name]) for name in codes]]
+    return codes, hashlib.sha256(json.dumps(snapshot).encode()).hexdigest()
+
+
+def own_sync_receipt(owner):
+    from src.db import image_translate_queue_pg as state
     try:
-        bad = state.state_get(_sync_key(owner)).get("bad", {})
-        if isinstance(bad, dict):
-            return [market for market in OWN_MARKETS if bad.get(market)]
+        return _failure_receipt(owner, state.state_get(_sync_key(owner)))
     except Exception:
-        pass
-    return None
+        return None, None
+
+
+def own_sync_failures(owner) -> list[str] | None:
+    return own_sync_receipt(owner)[0]
 
 
 def own_auto_status(owner) -> str:

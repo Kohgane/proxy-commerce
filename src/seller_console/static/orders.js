@@ -410,8 +410,14 @@ async function confirmBulkAction() {
 
 /** 동기화 버튼 핸들러 */
 async function syncNow() {
+  return runOrderSync(false);
+}
+
+async function runOrderSync(retry) {
   const btn = document.getElementById("ordersSyncButton");
-  if (btn?.disabled) return;
+  const retryBtn = document.getElementById("ordersRetryFailed");
+  if (btn?.disabled || (retry && (!retryBtn?.dataset.retryToken || retryBtn.disabled))) return;
+  if (retryBtn) retryBtn.disabled = true;
   let wait = 0;
   const spinner = document.getElementById("sync-spinner");
   if (window.setButtonLoading) {
@@ -422,12 +428,15 @@ async function syncNow() {
   if (spinner) spinner.classList.remove("d-none");
 
   try {
-    const resp = await fetch("/seller/orders/sync", {
+    const resp = await fetch(retry ? "/seller/orders/sync/failed" : "/seller/orders/sync", {
+      ...(retry ? {body: JSON.stringify({retry_token: retryBtn.dataset.retryToken})} : {}),
       method: "POST",
       headers: { "Content-Type": "application/json" },
     });
     const data = await resp.json();
     wait = data.retry_after;
+    if (retryBtn && Array.isArray(data.sync_failures)) retryBtn.dataset.retryToken = data.sync_retry_token || "";
+    if (retry && resp.status === 409) retryBtn.dataset.retryToken = "";
     if (Array.isArray(data.sync_failures)) {
       const panel = document.getElementById("orderSyncFailures");
       if (panel) {
@@ -475,12 +484,15 @@ async function syncNow() {
       btn.disabled = false;
     }
     if (spinner) spinner.classList.add("d-none");
+    if (retryBtn) retryBtn.disabled = !retryBtn.dataset.retryToken;
     startOrderSyncWait(btn, wait);
   }
 }
 
 function startOrderSyncWait(button, seconds) {
   if (!button || !Number.isInteger(seconds) || seconds <= 0 || seconds > 60) return;
+  const retryBtn = document.getElementById("ordersRetryFailed");
+  if (retryBtn) retryBtn.disabled = true;
   const original = Array.from(button.childNodes);
   const label = button.getAttribute("aria-label");
   const end = Date.now() + seconds * 1000;
@@ -492,6 +504,7 @@ function startOrderSyncWait(button, seconds) {
       if (label === null) button.removeAttribute("aria-label");
       else button.setAttribute("aria-label", label);
       button.disabled = false;
+      if (retryBtn) retryBtn.disabled = !retryBtn.dataset.retryToken;
       return;
     }
     button.textContent = "동기화 대기 " + Math.ceil(remaining / 1000) + "초";
@@ -501,6 +514,7 @@ function startOrderSyncWait(button, seconds) {
   tick();
 }
 
+document.getElementById("ordersRetryFailed")?.addEventListener("click", () => runOrderSync(true));
 const orderSyncButton = document.getElementById("ordersSyncButton");
 startOrderSyncWait(orderSyncButton, Number(orderSyncButton?.dataset?.syncWait));
 
