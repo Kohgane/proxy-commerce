@@ -4,7 +4,7 @@
   마켓 연결이 바뀌어 모든 마켓의 자동 불러오기가 멈췄어요.
   <a href="/seller/markets/connect">연결된 가게</a>를 확인하고 「지금 동기화」를 눌러 자동 불러오기를 다시 설정하세요.
 </section>
-{% elif own_auto_status == "retry" %}
+{% elif own_auto_status == "retry" and not sync_failures %}
 <section class="pc-status pc-status-warning small mt-2 mb-2" role="status">
   일부 주문을 가져오지 못했어요. <a href="/seller/markets/connect">마켓 연결</a>을 확인한 뒤 「지금 동기화」를 눌러 다시 시도하세요.
 </section>
@@ -15,5 +15,17 @@
 {% elif own_auto_status == "disabled" %}
 <section class="pc-status pc-status-info small mt-2 mb-2" role="status">
   현재 자동 불러오기를 사용할 수 없어요. 주문을 가져오려면 「지금 동기화」를 누르세요.
+</section>
+{% endif %}
+{% if sync_market_labels %}
+<section id="orderSyncFailures" class="pc-status pc-status-warning small my-2" role="status"{% if not sync_failures %} hidden{% endif %}>
+  <div class="fw-semibold mb-1">주문 동기화 실패</div>
+  <div>아래 마켓의 주문이 최신 상태가 아닐 수 있어요. 오류 안내를 확인한 뒤 「지금 동기화」를 눌러 주세요.</div>
+  <div class="d-flex flex-wrap gap-2 mt-2">
+    {% for code, name in sync_market_labels.items() %}
+    <a data-sync-market="{{ code }}" href="{{ url_for('seller_console.markets_connect_one', market=code) }}"
+       class="btn btn-ghost btn-sm"{% if code not in (sync_failures or []) %} hidden{% endif %}>{{ name }} 연결 설정 <i class="bi bi-chevron-right" aria-hidden="true"></i></a>
+    {% endfor %}
+  </div>
 </section>
 {% endif %}

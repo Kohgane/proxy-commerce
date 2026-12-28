@@ -250,7 +250,7 @@ def test_partial_resume_reports_market_failure(orders_mem, saved, market, seller
     market["fail"] = {"coupang"}
     assert not seller.post("/seller/orders/sync").json["ok"]
     page = seller.get("/seller/orders").text
-    assert "일부 주문을 가져오지 못했어요" in page and "orderAutoPause" not in page
+    assert "주문 동기화 실패" in page and "orderAutoPause" not in page
     assert "자동으로도" not in page
 
 
@@ -259,3 +259,15 @@ def test_never_enabled_imports_are_not_reported_as_paused(orders_mem, saved, mar
     assert not seller.post("/seller/orders/sync").json["ok"]
     auto.stop_auto("seller-7")
     assert "orderAutoPause" not in seller.get("/seller/orders").text
+
+
+def test_failure_codes_are_scoped_and_cleared_on_store_switch(orders_mem, saved, market, seller, auto):
+    _synced("seller-8", 10, bad={"smartstore": "x"})
+    assert auto.own_sync_failures("seller-7") == []
+    _synced("seller-7", 10, bad={"coupang": "x", "unknown-private-code": "private-value"})
+    assert auto.own_sync_failures("seller-7") == ["coupang"]
+    page = seller.get("/seller/orders").text
+    assert "unknown-private-code" not in page and "private-value" not in page
+    auto.stop_auto("seller-7")
+    assert auto.own_sync_failures("seller-7") == []
+    assert auto.own_sync_failures("seller-8") == ["smartstore"]

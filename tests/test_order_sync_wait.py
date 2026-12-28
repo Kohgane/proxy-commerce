@@ -65,3 +65,43 @@ def test_wait_after_reload_and_second_tab_conflict(orders_mem, seller, saved, ma
     assert button.is_enabled() and "지금 동기화" in button.inner_text()
     assert button.get_attribute("aria-label") == ("주문 즉시 동기화" if width > 400 else None)
     assert page.evaluate("calls") == 1
+
+
+@pytest.mark.parametrize("path,width", [("/seller/orders", 1366), ("/seller/m?tab=orders", 390)])
+def test_failed_market_links_follow_sync_and_reload(orders_mem, seller, saved, market, clock, page, path, width):
+    from tests.test_seller_own_orders import NAVER
+    saved["seller-7"]["smartstore"] = dict(NAVER)
+    page.set_viewport_size({"width": width, "height": 844})
+    page.clock.install()
+    load_orders(page, seller.get(path).text)
+    panel = page.locator("#orderSyncFailures")
+    assert panel.count() == 1 and panel.is_hidden()
+    page.evaluate("""() => {
+        window.calls = [];
+        window.showToast = () => {};
+        window.fetch = async (url, opts) => {
+            calls.push([url, opts.method]);
+            return {json: async()=>window.receipt};
+        };
+    }""")
+    for i, failed in enumerate([["coupang"], ["smartstore"], ["coupang", "smartstore"], []], 1):
+        market["fail"] = set(failed)
+        receipt = seller.post("/seller/orders/sync").json
+        assert receipt["sync_failures"] == failed
+        page.evaluate("data => {window.receipt = data; return syncNow();}", receipt)
+        assert page.evaluate("calls") == [["/seller/orders/sync", "POST"]] * i
+        assert panel.is_visible() == bool(failed)
+        expected = ["/seller/markets/connect/" + name for name in failed]
+        links = panel.locator("a:visible")
+        assert links.evaluate_all("els => els.map(el => el.getAttribute('href'))") == expected
+        html = seller.get(path).text
+        page.evaluate("""html => {
+            const doc = new DOMParser().parseFromString(html, 'text/html');
+            document.querySelector('#orderSyncFailures').replaceWith(doc.querySelector('#orderSyncFailures'));
+        }""", html)
+        assert panel.is_visible() == bool(failed)
+        assert links.evaluate_all("els => els.map(el => el.getAttribute('href'))") == expected
+        if failed:
+            clock.value += timedelta(seconds=61)
+            page.clock.fast_forward(61000)
+    assert len(market["calls"]) == 8

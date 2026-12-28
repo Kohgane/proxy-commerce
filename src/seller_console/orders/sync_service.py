@@ -852,6 +852,19 @@ def own_sync_tick() -> dict:
         workers.release("own-order-sync")
 
 
+def own_sync_failures(owner) -> list[str] | None:
+    """Only persisted failed market codes. A read failure must not clear an existing warning."""
+    from src.db import image_translate_queue_pg as state
+    from .accounts import OWN_MARKETS
+    try:
+        bad = state.state_get(_sync_key(owner)).get("bad", {})
+        if isinstance(bad, dict):
+            return [market for market in OWN_MARKETS if bad.get(market)]
+    except Exception:
+        pass
+    return None
+
+
 def own_auto_status(owner) -> str:
     """연동 변경으로 멈춘 상태와 첫 동기화 전, 자동 실행 확인 불가를 구별한다."""
     import os

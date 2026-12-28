@@ -9977,8 +9977,8 @@ def _track_markets(svc) -> tuple:
 
 
 def _order_labels(can_sync, own=""):
-    from .orders.accounts import LABELS
-    from .orders.sync_service import last_sync_label, own_auto_status, own_sync_wait, own_tracking_open
+    from .orders.accounts import LABELS, OWN_MARKETS
+    from .orders.sync_service import last_sync_label, own_auto_status, own_sync_failures, own_sync_wait, own_tracking_open
     woo = _woo_label()
     return {"order_status_ko": _ORDER_STATUS_KO,
             "order_market_ko": {"coupang": "쿠팡", "smartstore": "스마트스토어", "11st": "11번가",
@@ -9986,6 +9986,8 @@ def _order_labels(can_sync, own=""):
                                 "woocommerce": woo, "woo": woo},
             "store_names": [name for names in LABELS.values() for name in names] if can_sync else [],
             "last_order_sync": last_sync_label() if can_sync else last_sync_label(own) if own else "",
+            "sync_market_labels": OWN_MARKETS if own else {},
+            "sync_failures": own_sync_failures(own) if own else [],
             "own_sync_wait": own_sync_wait(own) if own else 0,
             "own_auto_status": own_auto_status(own) if own else "", "own_track_open": own_tracking_open()}
 
@@ -10153,18 +10155,18 @@ def orders_sync():
         return jsonify({"ok": False, "error": SYNC_NOT_SHARED}), 403
 
     try:
-        from .orders.sync_service import own_sync_wait
+        from .orders.sync_service import own_sync_failures, own_sync_wait
         results = svc.sync_all()
         own = svc.own_seller if not getattr(svc, "can_sync", True) else ""
         wait = own_sync_wait(own, fresh=True) if own else 0
-        timing = {"retry_after": wait} if wait else {}
+        sync_meta = {"retry_after": wait} if wait else {}
         if "_scope" in results:
             scope = results["_scope"]
             code = scope.get("code", 403)
             error = scope["error"]
             if code == 429 and wait:
                 error = f"방금 동기화를 요청했어요. {wait}초 뒤에 다시 시도하세요."
-            response = jsonify({"ok": False, "results": {}, "error": error, **timing})
+            response = jsonify({"ok": False, "results": {}, "error": error, **sync_meta})
             if code == 429 and wait:
                 response.headers["Retry-After"] = str(wait)
             return response, code
@@ -10172,7 +10174,9 @@ def orders_sync():
             isinstance(value, dict) and value.get("status") == "ok"
             for value in results.values()
         )
-        return jsonify({"ok": completed, "results": results, **timing,
+        if own:
+            sync_meta["sync_failures"] = own_sync_failures(own)
+        return jsonify({"ok": completed, "results": results, **sync_meta,
                         "error": "" if completed else "일부 또는 전체 마켓의 동기화가 완료되지 않았습니다."})
     except Exception as exc:
         _log_order_op("error", "orders_sync", reason="internal_error", exc=exc)
