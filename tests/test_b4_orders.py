@@ -1050,8 +1050,8 @@ def test_late_tracking_reply_stays_with_original_order(console, page, outcome):
     assert not page.locator('[data-order-feedback="smartstore::02"]').text_content().strip()
     assert page.evaluate("calls") == [["/seller/orders/coupang/00/tracking",
                                         {"courier": "CJGLS", "tracking_no": "000123"}]]
-    assert page.locator("#toast-msg").text_content().startswith("쿠팡 · 00 · ")
-    assert page.locator("#toast").is_visible()
+    notice = page.locator(".pc-toast-msg", has_text="쿠팡 · 00 · ")
+    assert notice.first.is_visible()
     if outcome == "saved":
         page.evaluate("() => { window.second = saveTracking(); }")
         page.evaluate("() => { reply({ok:true,local_ok:true}); return second; }")
@@ -1174,3 +1174,105 @@ def test_bulk_preview_must_match_draft(console, page):
         assert not page.locator("#bulkTrackingPreview").inner_text()
         assert page.locator("#bulkTrackingModalFeedback").is_visible()
     assert page.evaluate("sent") == ["/seller/orders/bulk/tracking/preview"] * 3
+
+
+@pytest.mark.parametrize("case", ["changed", "cancel", "saved", "blocked", "wrong", "partial"])
+def test_bulk_status_confirm_is_bound_to_selection(console, page, case):
+    client, _ = console
+    page.clock.install()
+    load_orders(page, client.get("/seller/orders").text)
+    page.add_script_tag(path="src/seller_console/static/seller.js")
+    page.evaluate("""() => {
+        window.sent = []; window.messages = []; window.reloads = 0;
+        window.refreshOrders = () => reloads++;
+        window.showToast = window.showGlobalToast = msg => messages.push(msg);
+        window.fetch = (url, init) => new Promise(resolve => {
+            sent.push(JSON.parse(init.body));
+            window.reply = data => resolve({ok: !data.error, json:async()=>data});
+        });
+        window.choose = id => document.querySelectorAll('.order-row-chk').forEach(
+            c => c.checked = c.dataset.orderId === id);
+        choose('00');
+    }""")
+    if case in ("changed", "cancel"):
+        page.evaluate("bulkUpdateSelectedStatus('shipped')")
+    else:
+        page.evaluate("openBulkStatusModal()")
+        page.clock.run_for(600)
+        page.locator("#bsm-reason").fill("첫 주문")
+        page.evaluate("submitBulkStatusChange()")
+    page.clock.run_for(600)
+    assert page.locator("#bulkActionConfirmModal").is_visible()
+    if case == "cancel":
+        page.evaluate("bootstrap.Modal.getInstance(document.querySelector('#bulkActionConfirmModal')).hide()")
+        page.clock.run_for(600)
+    if case in ("changed", "cancel"):
+        if case == "changed":
+            page.evaluate("choose('02')")
+        page.evaluate("() => { confirmBulkAction(); }")
+        assert page.evaluate("sent.length") == 0
+        assert page.evaluate("messages.length") == (1 if case == "changed" else 0)
+        assert case == "cancel" or "쿠팡 · 00" in page.evaluate("messages[0]")
+        return
+    page.evaluate("() => { window.done = confirmBulkAction(); confirmBulkAction(); }")
+    page.clock.run_for(600)
+    assert page.evaluate("sent[0].items") == [{"order_id": "00", "marketplace": "coupang"}]
+    assert page.evaluate("sent[0].reason") == "첫 주문"
+    page.evaluate("bootstrap.Modal.getInstance(document.querySelector('#bulkStatusModal')).hide()")
+    page.clock.run_for(600)
+    page.evaluate("() => { choose('02'); openBulkStatusModal(); }")
+    page.clock.run_for(600)
+    page.locator("#bsm-reason").fill("다음 주문 입력 중")
+    page.evaluate("bulkUpdateSelectedStatus('shipped')")
+    page.clock.run_for(600)
+    assert "쿠팡 · 00" in page.evaluate("messages.at(-1)")
+    result = dict(order_id="00", marketplace="coupang", ok=True)
+    data = {
+        "saved": dict(results=[result], success_count=1, failed_count=0, ok=True),
+        "wrong": dict(results=[dict(result, marketplace="smartstore", order_id="02")],
+                      success_count=1, failed_count=0, ok=True),
+        "blocked": dict(error="첫 주문 처리 불가"),
+        "partial": dict(ok=False, results=[dict(result, ok=False, error="상태 변경 불가")],
+                        success_count=0, failed_count=1),
+    }[case]
+    page.evaluate("data => { reply(data); return done; }", data)
+    page.clock.run_for(2000)
+    assert page.locator("#bulkStatusModal").is_visible()
+    assert page.locator("#bulkActionConfirmModal").is_hidden()
+    assert page.locator("#bsm-reason").input_value() == "다음 주문 입력 중"
+    assert page.locator("#bulkStatusModalFeedback").is_hidden()
+    assert page.locator("#bulkStatusSaveButton").is_enabled()
+    assert page.locator('[data-order-feedback="smartstore::02"]').is_hidden()
+    assert "쿠팡 · 00" in page.evaluate("messages.at(-1)")
+    assert page.evaluate("sent.length === 1 && reloads === 0")
+
+
+@pytest.mark.parametrize("width", [1200, 390])
+def test_order_notices_are_visible_on_the_real_page(console, page, width):
+    """진짜 화면 순서(orders.js 다음 seller.js)로 실어도 안내가 눈에 보여야 한다."""
+    client, _ = console
+
+    def serve(route):
+        path = route.request.url.removeprefix("https://kgp.test")
+        if route.request.method != "GET" or not path.startswith("/"):
+            route.abort()
+            return
+        answer = client.get(path)
+        route.fulfill(status=answer.status_code, body=answer.data,
+                      headers={"content-type": answer.headers.get("content-type", "text/html")})
+
+    page.set_viewport_size({"width": width, "height": 900})
+    page.route("**/*", serve)
+    page.goto("https://kgp.test/seller/orders", wait_until="domcontentloaded")
+    page.evaluate("""() => {
+        window.choose = id => document.querySelectorAll('.order-row-chk').forEach(
+            c => c.checked = c.dataset.orderId === id);
+        choose('00'); bulkUpdateSelectedStatus('shipped'); choose('02'); confirmBulkAction();
+    }""")
+    notice = page.locator(".pc-toast-msg")
+    notice.wait_for(state="visible", timeout=5000)
+    assert "쿠팡 · 00" in notice.inner_text()
+    box = notice.bounding_box()
+    assert box["x"] >= 0 and box["x"] + box["width"] <= width and box["y"] >= 0
+    page.evaluate("trackingToast('송장 안내', 'warning')")
+    page.get_by_text("송장 안내").wait_for(state="visible", timeout=5000)

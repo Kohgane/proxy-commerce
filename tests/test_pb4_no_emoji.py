@@ -211,11 +211,13 @@ def test_start_screen_uses_restrained_icons():
     assert "icon: 'bi-shop'" in html                 # 첫 장 = 사이드바와 같은 가게 표시
 
 
-def test_legacy_toast_title_is_plain_words():
+def test_legacy_toasts_use_the_shared_visible_toast():
+    """없는 알림 상자를 찾다 조용히 끝나지 않는다 — 옛 이름도 pcToast로 간다."""
     js = (SRC / "seller_console/static/seller.js").read_text(encoding="utf-8")
-    i = js.index("function showToast")
-    blk = js[i:i + 700]
-    assert "'성공'" in blk and "'오류'" in blk and "'알림'" in blk
+    for name in ("showToast", "showGlobalToast"):
+        i = js.index("function " + name)
+        assert "pcToast(message, type);" in js[i:i + 120]
+    assert "uploadToast" not in js
 
 
 def test_python_built_screen_words_have_no_pictograph():

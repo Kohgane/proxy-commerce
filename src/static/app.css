@@ -418,6 +418,7 @@ a:hover {
 }
 
 .pc-inline-feedback {
+  white-space: normal; word-break: keep-all; overflow-wrap: anywhere; text-align: start;
   margin-top: var(--pc-space-2);
   padding: .35rem .55rem;
   border-radius: var(--pc-radius-sm);

@@ -27,6 +27,10 @@ const typeaheadState = {
   debounceTimer: null,
 };
 let pendingBulkAction = null;
+let bulkStatusSaving = "";
+let bulkStatusRevision = 0;
+// 확인 창을 닫으면 그 요청은 버린다. 실행을 누른 경우는 이미 꺼내 간 뒤라 영향이 없다.
+document.getElementById("bulkActionConfirmModal")?.addEventListener("hide.bs.modal", () => { pendingBulkAction = null; });
 
 function normalizeCourierText(value) {
   // 검색 매칭을 위해 공백/하이픈/언더스코어를 제거한 정규화 문자열을 만든다.
@@ -142,6 +146,11 @@ function getSelectedOrders() {
     trackingBlocked: checkbox.dataset.trackingBlocked === "1",
   }));
 }
+
+const orderKey = (marketplace, orderId) => JSON.stringify([marketplace, orderId]);
+const orderSelectionKey = orders => orders.map(order => orderKey(order.marketplace, order.orderId)).sort().join();
+const orderTargetName = orders => orders.slice(0, 2).map(order => `${orderMarketName(order.marketplace)} · ${order.orderId}`).join(", ")
+  + (orders.length > 2 ? ` 외 ${orders.length - 2}건` : "");
 
 function getAllowedStatusesForSelection(selectedOrders) {
   if (!selectedOrders.length) return [];
@@ -1138,6 +1147,7 @@ function openBulkStatusModal() {
   const summaryEl = document.getElementById("bulkStatusSelectionSummary");
   if (!select || !reason || !helpEl || !summaryEl) return;
 
+  bulkStatusRevision += 1;
   resetModalFeedback("bulkStatusModalFeedback");
   select.innerHTML = allowedStatuses.map((status) => `<option value="${status}">${orderStatusName(status)}</option>`).join("");
   reason.value = "";
@@ -1149,24 +1159,44 @@ function openBulkStatusModal() {
   setTimeout(() => select.focus(), MODAL_FOCUS_DELAY_MS);
 }
 
-async function runBulkStatusChange(nextStatus, reason = "", confirmed = false) {
-  const selectedOrders = getSelectedOrders();
-  if (!selectedOrders.length) {
+function requestBulkStatusChange(nextStatus, reason = "") {
+  if (bulkStatusSaving) {
+    showToast(`${bulkStatusSaving}: 상태 변경을 저장하고 있어요. 끝난 뒤 다시 눌러 주세요.`, "warning");
+    return;
+  }
+  const orders = getSelectedOrders();
+  if (!orders.length) {
     showToast(formatOperatorGuidance("선택된 주문이 없습니다.", "주문을 다시 선택한 뒤 재시도하세요."), "warning");
-    return false;
+    return;
   }
   resetModalFeedback("bulkStatusModalFeedback");
-  if (!confirmed) {
-    openBulkActionConfirm({
-      title: "선택 주문 일괄 상태 변경",
-      summary: `대상 ${selectedOrders.length}건을 ${orderStatusName(nextStatus)}(으)로 변경합니다.`,
-      impact: "고가브릿지에만 저장됩니다. 실제 발송·취소는 마켓에서 처리하세요. 동기화하면 마켓 상태로 바뀔 수 있습니다.",
-      confirmText: "내 기록에 저장",
-      onConfirm: () => runBulkStatusChange(nextStatus, reason, true),
-    });
-    return false;
-  }
+  openBulkActionConfirm({
+    title: "선택 주문 일괄 상태 변경",
+    summary: `대상 ${orders.length}건을 ${orderStatusName(nextStatus)}(으)로 변경합니다.`,
+    impact: "고가브릿지에만 저장됩니다. 실제 발송·취소는 마켓에서 처리하세요. 동기화하면 마켓 상태로 바뀔 수 있습니다.",
+    confirmText: "내 기록에 저장",
+    onConfirm: () => {
+      if (orderSelectionKey(getSelectedOrders()) !== orderSelectionKey(orders)) {
+        showToast(`${orderTargetName(orders)}: 확인하는 사이 선택이 달라져 저장하지 않았어요. 선택을 확인하고 다시 눌러 주세요.`, "warning");
+        return false;
+      }
+      return saveBulkStatusChange(orders, nextStatus, reason);
+    },
+  });
+}
 
+/** 확인한 주문만 저장한다. 답이 늦게 와도 그사이 새로 고른 주문의 창과 입력은 건드리지 않는다. */
+async function saveBulkStatusChange(orders, nextStatus, reason) {
+  if (bulkStatusSaving) return false;
+  const revision = bulkStatusRevision;
+  const target = orderTargetName(orders);
+  bulkStatusSaving = target;
+  const isCurrent = () => revision === bulkStatusRevision && orderSelectionKey(getSelectedOrders()) === orderSelectionKey(orders);
+  const fail = (message) => {
+    if (isCurrent()) setModalFeedback("bulkStatusModalFeedback", "danger", message);
+    showToast(`${target}: ${message}`, "danger");
+    return false;
+  };
   const saveButton = document.getElementById("bulkStatusSaveButton");
   if (window.setButtonLoading && saveButton) {
     window.setButtonLoading(saveButton, true, "저장 중…");
@@ -1177,21 +1207,21 @@ async function runBulkStatusChange(nextStatus, reason = "", confirmed = false) {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
-        items: selectedOrders.map((order) => ({ order_id: order.orderId, marketplace: order.marketplace })),
+        items: orders.map((order) => ({ order_id: order.orderId, marketplace: order.marketplace })),
         next_status: nextStatus,
         reason,
       }),
     });
     const data = await parseJsonSafe(resp, "일괄 상태 변경");
     if (!resp.ok) {
-      const message = formatOperatorGuidance(data.error || "일괄 상태 변경에 실패했습니다.", "주문 목록을 새로고침한 뒤 다시 시도하세요.");
-      setModalFeedback("bulkStatusModalFeedback", "danger", message);
-      showToast(message, "danger");
-      return false;
+      return fail(formatOperatorGuidance(data.error || "일괄 상태 변경에 실패했습니다.", "주문 목록을 새로고침한 뒤 다시 시도하세요."));
     }
-    const successCount = data.success_count || 0;
-    const failedCount = data.failed_count || 0;
     const results = Array.isArray(data.results) ? data.results : [];
+    const answered = results.map(item => ({ marketplace: item.marketplace, orderId: item.order_id }));
+    if (orderSelectionKey(answered) !== orderSelectionKey(orders)) {
+      return fail(formatOperatorGuidance("저장 결과를 확인하지 못했습니다.", "주문 목록을 새로고침해 상태를 확인하세요."));
+    }
+    const failedCount = results.filter(item => !item.ok).length;
     results.forEach((item) => {
       if (item.ok) {
         setOrderRowFeedback(
@@ -1207,30 +1237,28 @@ async function runBulkStatusChange(nextStatus, reason = "", confirmed = false) {
         : "현재 주문 상태와 마켓 권한을 확인한 뒤 다시 시도하세요.";
       setOrderRowFeedback(item.marketplace, item.order_id, "danger", formatOperatorGuidance(item.error || "상태 변경 실패", action));
     });
-    bootstrap.Modal.getInstance(document.getElementById("bulkStatusModal"))?.hide();
+    if (isCurrent()) bootstrap.Modal.getInstance(document.getElementById("bulkStatusModal"))?.hide();
     if (failedCount) {
       showToast(
-        formatOperatorGuidance(`${failedCount}건 상태 변경에 실패했습니다.`, "행 단위 피드백을 확인하고 상태 흐름을 조정한 뒤 다시 시도하세요."),
+        `${target}: ${formatOperatorGuidance(`${failedCount}건 상태 변경에 실패했습니다.`, "주문마다 표시된 안내를 확인한 뒤 다시 시도하세요.")}`,
         "warning",
       );
     } else {
-      showToast(`선택 주문 ${successCount}건 처리 · 마켓 상태는 바뀌지 않았습니다.`, "warning");
-      scheduleOrderRefresh(REFRESH_DELAY_MS, results.filter(item => item.ok));
+      showToast(`${target}: ${results.length}건 처리 · 마켓 상태는 바뀌지 않았습니다.`, "warning");
+      scheduleOrderRefresh(REFRESH_DELAY_MS, results);
     }
     return true;
   } catch (error) {
-    const message = formatOperatorGuidance(error.message, "네트워크 상태를 확인한 뒤 다시 시도하세요.");
-    setModalFeedback("bulkStatusModalFeedback", "danger", message);
-    showToast(message, "danger");
-    return false;
+    return fail(formatOperatorGuidance(error.message, "네트워크 상태를 확인한 뒤 다시 시도하세요."));
   } finally {
+    bulkStatusSaving = "";
     if (window.setButtonLoading && saveButton) {
       window.setButtonLoading(saveButton, false);
     }
   }
 }
 
-async function submitBulkStatusChange() {
+function submitBulkStatusChange() {
   const nextStatus = document.getElementById("bsm-next-status")?.value || "";
   const reason = document.getElementById("bsm-reason")?.value.trim() || "";
   if (!nextStatus) {
@@ -1239,7 +1267,7 @@ async function submitBulkStatusChange() {
     showToast(message, "warning");
     return;
   }
-  await runBulkStatusChange(nextStatus, reason, false);
+  requestBulkStatusChange(nextStatus, reason);
 }
 
 function bulkUpdateSelectedStatus(nextStatus) {
@@ -1251,7 +1279,7 @@ function bulkUpdateSelectedStatus(nextStatus) {
     );
     return;
   }
-  runBulkStatusChange(nextStatus, "", false);
+  requestBulkStatusChange(nextStatus);
 }
 
 initCourierTypeahead();
