@@ -3159,7 +3159,7 @@ a.hb-tile:hover { border-color: var(--teal); }
 /* 행 버튼은 한 줄 — 칸이 좁아 '변화/확인' 두 줄(52px)로 꺾이며 행을 키웠다. */
 .mon-check-btn { white-space: nowrap; }
 /* PC에서 긴 상태 글(「확인 불가 (…)」)이 한 줄로 버텨 표가 카드 밖으로 나가고 행 단추가 잘렸다 — PC 폭에서만 꺾는다(폰은 칸이 너무 좁아 세로로 선다). 칸 바닥 폭이 없으면 좁은 PC·태블릿에서 한 글자씩 선다. */
-@media (min-width: 48rem) { .mon-change { min-width: 7rem; } .mon-change .pc-badge { white-space: normal; text-align: left; line-height: 1.35; } }
+@media (min-width: 48rem) { .mon-prod { min-width: 10rem; } .mon-change { min-width: 7rem; } .mon-change .pc-badge { white-space: normal; text-align: left; line-height: 1.35; } }
 /* 북마클릿 설치 — 아이콘 미리보기 띠는 카드 폭을 넘지 않고 꺾인다(`width:max-content`가 471px로 카드 밖에 잘렸다). */
 .bm-iconhint { display: flex; align-items: center; gap: var(--space-2); width: fit-content; max-width: 100%; padding: var(--space-2);
   border: 1px solid var(--hairline-color); border-radius: var(--radius); background: color-mix(in srgb, var(--teal) 8%, transparent); word-break: keep-all; }
