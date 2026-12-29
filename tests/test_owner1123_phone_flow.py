@@ -74,7 +74,9 @@ def _m5_funcs() -> str:
 @pytest.mark.skipif(not shutil.which("node"), reason="node 없음")
 @pytest.mark.parametrize("raw, want, has_raw", [
     ("쿠팡 카테고리 메타 확인 못 함 — 다시 확인 (카테고리 76001 · Missing Coupang API credentials)",
-     "쿠팡 카테고리 메타 확인 못 함 — 다시 확인 (카테고리 76001 · 쿠팡 API 키가 연결돼 있지 않아요)", True),
+     "쿠팡 카테고리 기준을 확인하지 못했어요 — 다시 확인 (쿠팡 API 키가 연결돼 있지 않아요)", True),
+    ("카테고리 확인 (쿠팡 카테고리 69195 · 쿠팡 예측)",
+     "카테고리 확인 (쿠팡 카테고리 69195 · 쿠팡 예측)", False),
     ("판정 못 함 — 이미지를 내려받지 못했습니다 (URLError)", "판정 못 함 — 이미지를 내려받지 못했습니다", True),
     ("The request was rejected because the product category does not allow this attribute value",
      "마켓이 받아들이지 않았어요 — 아래 「원문」을 확인해 주세요", True),

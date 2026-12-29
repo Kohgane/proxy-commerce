@@ -44,18 +44,18 @@ GROUPS = (
     {"key": "orders", "ko": "주문·배송", "en": "Orders & shipping", "icon": "bi-receipt", "items": (
         _i("주문 관리", "Orders", "/seller/orders", "bi-receipt"),
         _i("배송 중 주문", "In transit", "/seller/shipping/tracking", "bi-truck"),
-        _i("반품·환불", "Returns & refunds", "/seller/returns/inbox", "bi-arrow-counterclockwise", ("/seller/returns",)),
-        _i("통관번호 확인", "Customs code check", "/seller/customs/pccc", "bi-shield-check"),
+        _i("반품·환불·교환", "Returns & refunds", "/seller/returns/inbox", "bi-arrow-counterclockwise", ("/seller/returns",)),
+        _i("통관고유부호 관리", "Customs code check", "/seller/customs/pccc", "bi-shield-check"),
         _i("고객 문의", "Customer inquiries", "/seller/cs/inbox", "bi-chat-dots", ("/seller/cs",), owner=True),
         _i("고객 메시지", "Customer messages", "/seller/cs/messaging", "bi-chat", owner=True),
         _i("자동 답변", "Auto replies", "/seller/cs/autoreply", "bi-envelope", owner=True),)},
     {"key": "money", "ko": "가격·정산", "en": "Pricing & settlement", "icon": "bi-cash-coin", "items": (
         _i("마진 계산기", "Margin calculator", "/seller/margin", "bi-calculator", ("/seller/pricing",)),
         _i("가격 규칙", "Price rules", "/seller/pricing/rules", "bi-sliders", ("/seller/pricing/history",)),
-        _i("경쟁 가격", "Competitor prices", "/seller/pricing/competitors", "bi-people"),
+        _i("경쟁사 가격 비교", "Competitor prices", "/seller/pricing/competitors", "bi-people"),
         _i("환율 영향", "FX impact", "/seller/pricing/fx-impact", "bi-currency-exchange"),
         _i("장부·정산", "Ledger & settlement", "/seller/settlement", "bi-cash-coin"),
-        _i("판매 분석", "Analytics", "/seller/analytics", "bi-bar-chart"),
+        _i("매출 분석", "Analytics", "/seller/analytics", "bi-bar-chart"),
         _i("할인가 미리보기", "Discount preview", "/seller/marketing/campaigns", "bi-tag"),)},
     {"key": "settings", "ko": "내 정보·설정", "en": "Account & settings", "icon": "bi-gear", "items": (
         _i("마켓 현황", "Market status", "/seller/markets", "bi-shop", ("/seller/market-status",)),

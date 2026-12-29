@@ -1822,7 +1822,7 @@ def _quick_collect(url: str, source: str = "bookmarklet", share_raw: str = "") -
     """
     if not url.startswith(("http://", "https://")):
         return {"ok": False, "item_id": None, "status": 400,
-                "message": "올바른 상품 URL이 아닙니다. 상품 상세 페이지에서 다시 시도해주세요."}
+                "message": "상품 링크가 아니에요. 상품 상세 화면의 링크를 붙여 넣어 주세요."}
 
     draft = None
     # C-T4''(최종): 타오바오 계열은 **서버 수집을 건너뛴다** — 실측상 반드시 실패한다
@@ -1878,8 +1878,8 @@ def _quick_collect(url: str, source: str = "bookmarklet", share_raw: str = "") -
             except Exception as exc:
                 logger.warning("공유 텍스트 폴백 실패: %s", exc)
         return {"ok": False, "item_id": None, "status": 200,
-                "message": ("이 페이지에서 상품 정보를 읽지 못했습니다. 상품 상세 페이지인지 확인하거나, "
-                            "봇 차단 사이트(Temu·Amazon 등)는 PC 크롬 확장(고가수집기)에서 더 정확합니다.")}
+                "message": ("이 링크에서는 상품 정보를 읽지 못했어요. 상품 상세 화면인지 확인해 주세요. "
+                            "테무·아마존 같은 곳은 컴퓨터의 고가수집기로 담으면 잘 돼요.")}
 
     images = draft.get("images") if isinstance(draft.get("images"), list) else []
     title = draft.get("title_ko") or draft.get("title") or draft.get("title_en") or "(제목 없음)"
@@ -1891,7 +1891,7 @@ def _quick_collect(url: str, source: str = "bookmarklet", share_raw: str = "") -
         _dup = None
     if _dup and _dup.get("id"):
         return {"ok": True, "item_id": _dup.get("id"), "status": 200, "duplicate": True,
-                "message": "이미 수집한 상품입니다. 내 계정의 ‘수집 이력’에서 확인·편집할 수 있습니다."}
+                "message": "이미 담은 상품이에요. ‘수집한 상품’에서 볼 수 있어요."}
     # v55 STEP2: 서버 단일 sanity — 북마클릿/공유 경로도 비상식 가격 폐기(9 저장 금지) + 이미지 필터.
     try:
         from src.collectors.collect_sanitize import sanitize_payload
@@ -2199,7 +2199,7 @@ def collect_share():
     stages = [{"key": "recv", "name": "받은 글", "ok": bool(raw),
                "detail": (f"{len(raw)}자" + (f" (단축어 {len(inp['text'])}자 · 클립보드 {len(inp['clip'])}자)"
                                               if not _v2_get else f" (글 {len(inp['text'])}자{_ulen})")) if raw else
-               f"0자 — 서버에 도착한 값이 비어 있음 (text {len(inp['text'])}자 · clip {len(inp['clip'])}자{_ulen})"},
+               f"0자 — 받은 글이 비어 있어요 (단축어 {len(inp['text'])}자 · 클립보드 {len(inp['clip'])}자{_ulen})"},
               {"key": "link", "name": "링크 찾기", "ok": bool(url) if raw else None,
                "detail": ((urlparse(url).hostname or url[:40]) if url else ("링크 없음" if raw else ""))}]
     ctx = {"raw": raw, "raw_preview": preview, "share_src": _route, "stages": stages,
@@ -15575,7 +15575,7 @@ def pricing_competitors_create():
     if monitor is None:
         return jsonify({"ok": False, "error": "경쟁사 모니터 모듈 준비 중입니다."}), 503
     if not payload.get("url"):
-        return jsonify({"ok": False, "error": "URL이 필요합니다."}), 400
+        return jsonify({"ok": False, "error": "경쟁사 상품 주소를 적어 주세요."}), 400
     from . import own_competitors
     try:
         target = monitor.create_target(payload)
@@ -15864,19 +15864,20 @@ def marketing_campaigns():
         f"<div class='pc-kpi-tile'><div class='pc-kpi-tile-k'>미리보기 대상</div><div class='pc-kpi-tile-v'>{len(recommendations)}건</div></div>"
         "</div>"
         + (
-            "<div class='pc-status pc-status-warning mb-3'>할인 추천 기능이 현재 꺼져 있어요.</div>"
-            if not enabled else ""
+            "<div class='pc-status pc-status-warning mb-3'>할인 추천은 아직 준비 중이에요. 열리면 이 화면에 추천 목록이 나타나요.</div>"
+            if not enabled else (
+                "<div class='op-card'>"
+                + f"<div class='op-card-head'>추천 할인 목록 ({len(recommendations)}건)</div>"
+                + (
+                    "<div class='op-card-body'><div class='op-empty'><span>추천할 수 있는 상품이 없어요. 재고와 도착원가, 마켓별 수수료를 먼저 확인해 주세요.</span></div></div>"
+                    if not recommendations else
+                    f"<div class='op-card-body p-0'><div class='table-responsive'><table class='table table-hover table-sm mb-0 pc-swiss-table'>"
+                    f"<thead><tr><th>상품 번호</th><th>상품명</th><th>마켓</th><th class='text-end'>기존 판매가</th><th class='text-center'>할인율</th><th class='text-end'>할인가</th><th class='text-center'>할인 후 마진</th><th>상태</th></tr></thead>"
+                    f"<tbody>{_campaign_rows(recommendations)}</tbody></table></div></div>"
+                )
+                + "</div>"
+            )
         )
-        + "<div class='op-card'>"
-        + f"<div class='op-card-head'>추천 할인 목록 ({len(recommendations)}건)</div>"
-        + (
-            "<div class='op-card-body'><div class='op-empty'><span>추천할 수 있는 상품이 없어요. 재고와 도착원가, 마켓별 수수료를 먼저 확인해 주세요.</span></div></div>"
-            if not recommendations else
-            f"<div class='op-card-body p-0'><div class='table-responsive'><table class='table table-hover table-sm mb-0 pc-swiss-table'>"
-            f"<thead><tr><th>상품 번호</th><th>상품명</th><th>마켓</th><th class='text-end'>기존 판매가</th><th class='text-center'>할인율</th><th class='text-end'>할인가</th><th class='text-center'>할인 후 마진</th><th>상태</th></tr></thead>"
-            f"<tbody>{_campaign_rows(recommendations)}</tbody></table></div></div>"
-        )
-        + "</div>"
     )
 
     return _render_seller_page("할인가 미리보기", body, page="marketing_campaigns")
@@ -17397,7 +17398,6 @@ def _order_status_list(page, title, statuses):
     if not _check_auth():
         return redirect(url_for("auth.login", next=request.path))
 
-    from .upload_dispatcher import MARKET_LABELS
     svc = _get_order_sync_service()
     page_size = 50
     offset = max(0, request.args.get("offset", 0, type=int))
@@ -17407,10 +17407,20 @@ def _order_status_list(page, title, statuses):
         rows = None
     total = len(rows) if rows is not None else 0
     offset = min(offset // page_size, max(0, total - 1) // page_size) * page_size
+    woo = _woo_label()
+    order_market_labels = {
+        "coupang": "쿠팡",
+        "smartstore": "스마트스토어",
+        "11st": "11번가",
+        "elevenst": "11번가",
+        "shopify": "쇼피파이",
+        "kohganemultishop": woo,
+        "woocommerce": woo,
+    }
     return render_template(
         "order_status_list.html", page=page, title=title, statuses=statuses,
         orders=rows[offset:offset + page_size] if rows is not None else None,
-        market_labels=MARKET_LABELS, offset=offset, total=total, page_size=page_size,
+        market_labels=order_market_labels, offset=offset, total=total, page_size=page_size,
     ), 503 if rows is None else 200
 
 

@@ -16,7 +16,7 @@ def client(monkeypatch):
 
 def test_orders_ko_default(client):
     h = client.get("/seller/orders").get_data(as_text=True)
-    assert "마켓" in h and "검색" in h and "CSV 내보내기" in h
+    assert "마켓" in h and "검색" in h and "주문 목록 내려받기" in h
 
 
 def test_orders_english(client):

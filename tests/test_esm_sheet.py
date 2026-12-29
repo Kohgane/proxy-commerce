@@ -429,7 +429,7 @@ def test_public_page_says_sheet_only_while_it_is_reachable(app, monkeypatch):
     from src.public_site import views as pub
     assert pub.markets_hand_sheet() == ("지마켓·옥션(ESM)",)
     html = app.test_client().get("/").get_data(as_text=True)
-    assert 'data-role="market-soon">지마켓·옥션(ESM) <span>마켓 API 승인 필요</span>' in html
+    assert 'data-role="market-soon">지마켓·옥션(ESM) <span>마켓 승인 필요</span>' in html
     assert 'data-role="market-live">지마켓' not in html
     note = html[html.index('data-role="l1-hand-sheet"'):][:400]
     assert "등록 시트" in note and "ESM PLUS에서 직접 등록" in note and "자동 등록이 아니며" in note and "수수료" in note

@@ -230,7 +230,7 @@
  "제목과 링크만 담았어요 — 링크를 여는 데 실패했습니다. 가격·이미지는 PC에서 고가수집기로 보강해 주세요. 실패 원인은 「링크 진단」이 원문으로 보여 드립니다.": "Only the title and link were saved — the link could not be opened. Add the price and images with Goga Collector on your PC. ‘Link diagnostics’ shows the raw error behind the failure.",
  "받은 것이 링크가 아니라 타오바오 앱 전용 코드입니다(淘口令, 길이 {len}자). 서버에서는 이 코드를 열 수 없어요 — 앱에서 공유할 때 「링크 복사」를 고르시면 링크가 옵니다.": "What arrived is not a link but a Taobao app code (淘口令, {len} characters). Our server cannot open this code — choose ‘Copy link’ when you share from the app to get a link instead.",
  "링크처럼 보이는 조각은 있는데 주소를 읽지 못했습니다(길이 {len}자). 주소가 중간에 잘렸거나 줄바꿈이 섞인 경우입니다 — 공유 글을 통째로 다시 붙여넣어 주세요.": "There is a piece that looks like a link, but the address could not be read ({len} characters). The address was cut off or has a line break in it — paste the whole shared text again.",
- "받은 내용에 상품 링크가 없습니다(길이 {len}자, 링크 조각 0). 앱에서 「공유 → 링크 복사」로 받은 글을 통째로 보내 주세요.": "There is no product link in what arrived ({len} characters, 0 link pieces). Send the whole text you got with ‘Share → Copy link’ in the app.",
+ "받은 내용에 상품 링크가 없어요. 앱에서 「공유 → 링크 복사」로 받은 글을 통째로 보내 주세요.": "There is no product link in what arrived. Send the whole text you got with ‘Share → Copy link’ in the app.",
  "로그인이 필요합니다.": "Log in to continue.",
  "수집할 URL을 한 줄에 하나씩 입력하세요.": "Enter the URLs to collect, one per line.",
  "존재하지 않는 상품(아마존 404) — 담지 않았어요": "This product does not exist (Amazon 404) — it was not saved",

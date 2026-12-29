@@ -42,7 +42,7 @@ def test_failure_screen_shows_what_arrived(client):
     """오너 실측 재현: 제목 3자만 왔다 → 사유 문장 + 받은 원문 그대로."""
     _login(client, "u-ios-fix-1")
     h = client.get("/seller/collect/share?text=" + quote("新中式")).get_data(as_text=True)
-    assert 'data-state="failed"' in h and "길이 3자" in h
+    assert 'data-state="failed"' in h and "받은 내용에 상품 링크가 없어요." in h
     assert 'data-role="share-raw"' in h and "받은 내용: 「新中式」" in h
     assert _rows("u-ios-fix-1") == []
 

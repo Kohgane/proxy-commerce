@@ -73,7 +73,7 @@ STRINGS: dict[str, dict[str, str]] = {
         "ko": "지금은 상품 등록과 쿠팡·스마트스토어 주문 가져오기까지 됩니다. 송장 전송은 준비 중이라, 송장은 각 마켓 판매자센터에서 등록해 주세요.",
         "en": "Listing works today, and you can pull in your Coupang and SmartStore orders. Tracking-number upload is coming, so for now you enter tracking numbers in each market's seller center.",
     },
-    "pub.market.need_api": {"ko": "마켓 API 승인 필요", "en": "needs the market's API approval"},
+    "pub.market.need_api": {"ko": "마켓 승인 필요", "en": "needs the market's API approval"},
     "pub.market.need_api_note": {
         "ko": "지마켓·옥션과 카카오 톡스토어는 마켓의 API 승인이 나야 자동 등록을 할 수 있어 아직 지원하지 않습니다.",
         "en": "Gmarket, Auction and Kakao TalkStore need the market's API approval before automatic listing is possible, so they are not supported yet.",
@@ -133,7 +133,7 @@ STRINGS: dict[str, dict[str, str]] = {
     "orders.bulk_tracking": {"ko": "일괄 운송장 등록", "en": "Bulk add tracking"},
     "orders.bulk_ship": {"ko": "배송중 처리", "en": "Mark as shipping"},
     "orders.bulk_status": {"ko": "일괄 상태 변경", "en": "Bulk status change"},
-    "orders.export_csv": {"ko": "CSV 내보내기", "en": "Export CSV"},
+    "orders.export_csv": {"ko": "주문 목록 내려받기", "en": "Export CSV"},
     # 마켓 페이지
     "markets.title": {"ko": "마켓 상품 현황", "en": "Market product status"},
     "markets.sync_all": {"ko": "전체 동기화", "en": "Sync all"},
@@ -512,7 +512,7 @@ MESSAGE_FRAMES = (
     "주소만 담았어요 — 상품 주소는 읽었어요({url}). 사진·가격·옵션은 PC 확장이나 「다시 가져오기」로 채워요.",
     "받은 것이 링크가 아니라 타오바오 앱 전용 코드입니다(淘口令, 길이 {len}자). 서버에서는 이 코드를 열 수 없어요 — 앱에서 공유할 때 「링크 복사」를 고르시면 링크가 옵니다.",
     "링크처럼 보이는 조각은 있는데 주소를 읽지 못했습니다(길이 {len}자). 주소가 중간에 잘렸거나 줄바꿈이 섞인 경우입니다 — 공유 글을 통째로 다시 붙여넣어 주세요.",
-    "받은 내용에 상품 링크가 없습니다(길이 {len}자, 링크 조각 0). 앱에서 「공유 → 링크 복사」로 받은 글을 통째로 보내 주세요.",
+    "받은 내용에 상품 링크가 없어요. 앱에서 「공유 → 링크 복사」로 받은 글을 통째로 보내 주세요.",
     "로그인 필요 — {wall}",
     "판매가를 계산하지 못했어요 — {why}",
     "lazy 미로딩 — 아직 안 불러온 이미지 {count}장(스크롤 후 다시 수집)",

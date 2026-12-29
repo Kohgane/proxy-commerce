@@ -8,8 +8,6 @@
  "홈으로": "Go home",
  "도움말 보기": "View help",
  "콘솔로 돌아가기": "Back to the console",
- "500 — 서버 오류": "500 — Server error",
- "서버에서 오류가 발생했어요": "Something went wrong on the server",
- "일시적인 문제일 수 있습니다. 잠시 후 다시 시도해 주세요.": "This may be temporary. Try again in a moment.",
- "시스템 상태 확인": "Check system status"
+ "잠시 문제가 생겼어요": "Something went wrong on the server",
+ "일시적인 문제일 수 있습니다. 잠시 후 다시 시도해 주세요.": "This may be temporary. Try again in a moment."
 }

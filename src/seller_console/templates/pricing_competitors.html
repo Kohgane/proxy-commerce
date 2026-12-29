@@ -91,7 +91,7 @@
         <form id="createForm" class="row g-3">
           <div class="col-12">
             <label class="form-label" for="compProductId">내 상품 번호 (선택)</label>
-            <input id="compProductId" class="form-control" name="product_id" list="sellerSkuList" placeholder="예: coupang:12345">
+            <input id="compProductId" class="form-control" name="product_id" list="sellerSkuList" placeholder="가격 규칙 미리보기 표에 나온 상품 번호">
             <datalist id="sellerSkuList">{% for s in (seller_skus or []) %}<option value="{{ s.sku }}">{{ s.title }}</option>{% endfor %}</datalist>
             <div class="form-text">가격 규칙과 연결하려면 미리보기에 나온 상품 번호를 적어 주세요.</div>
           </div>
@@ -101,7 +101,7 @@
           </div>
           <div class="col-12">
             <label class="form-label" for="compUrl">경쟁사 상품 주소 *</label>
-            <input id="compUrl" class="form-control" name="url" placeholder="https://..." required>
+            <input id="compUrl" class="form-control" name="url" placeholder="예: https://www.coupang.com/vp/products/…" required>
           </div>
         </form>
       </div>

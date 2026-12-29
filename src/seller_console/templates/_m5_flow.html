@@ -606,6 +606,8 @@
   // 오너 11-23 B 「실패는 원문 사유 + 다음 행동 버튼 하나 — 영어 원문·코드만 덜렁 금지」: 보이는 글자만 바꾼다(판정·전송은 그대로).
   //   아는 영어 조각은 한국어로, 예외 클래스 이름(URLError 등)은 빼고, 원문은 「원문」에 접어 둔다.
   var KO_REASON = [
+    [/쿠팡 카테고리 메타 확인 못 함 — 다시 확인 \(카테고리 \d+ · /g, '쿠팡 카테고리 기준을 확인하지 못했어요 — 다시 확인 ('],
+    [/쿠팡 카테고리 메타 확인 못 함/g, '쿠팡 카테고리 기준을 확인하지 못했어요'],
     [/Missing Coupang API credentials/gi, '쿠팡 API 키가 연결돼 있지 않아요'],
     [/Missing (?:Naver|SmartStore|Smartstore) API credentials/gi, '스마트스토어 API 키가 연결돼 있지 않아요'],
     [/\bHTTP\s*401\b|\bUnauthorized\b/gi, '마켓이 인증을 거절했어요(키 확인)'],
@@ -758,7 +760,7 @@
       .then(function (d) {
         if (!d || !d.ok) { cpBody.textContent = (d && d.error) || '미리보기를 만들지 못했어요.'; return; }
         var sum = '<div class="m5-cp-sum" data-role="m5-cp-summary">' +
-          '<span class="pc-badge ' + (d.unresolved ? 'pc-badge-danger' : 'pc-badge-on') + '">미해석 값 ' + (d.unresolved || 0) + '개</span>' +
+          (d.unresolved ? '<span class="pc-badge pc-badge-danger">확인 필요한 값 ' + d.unresolved + '개</span>' : '') +
           '<span class="pc-badge ' + (d.promo_excluded ? 'pc-badge-off' : 'pc-badge-muted') + '">프로모션 이미지 ' + (d.promo_excluded || 0) + '장 제외</span>' +
           ((d.ad_claims || []).length ? '<span class="pc-badge pc-badge-danger">표시광고 위험 ' + d.ad_claims.length + '</span>' : '') +
           (d.estimated ? '<span class="pc-badge pc-badge-muted">예상 모습</span>' : '') + '</div>' +

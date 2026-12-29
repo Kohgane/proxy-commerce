@@ -93,7 +93,7 @@ def test_nav_intuitive_labels():
     html = sidebar_markup()
     for label in ["AI 소싱·등록", "이미지 처리 대기",
                   "금지어·단어 바꾸기", "가격 규칙", "환율 영향",
-                  "마켓 연결", "통관번호 확인", "고객 문의"]:
+                  "마켓 연결", "통관고유부호 관리", "고객 문의"]:
         assert label in html, f"직관 라벨 누락: {label}"
     # 모호한 옛 라벨 제거
     for old in ["소싱 watches", "후보 큐", "CS 통합 인박스", "마켓 연결(키 설정)"]:

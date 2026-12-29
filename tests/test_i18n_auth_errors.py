@@ -154,7 +154,7 @@ def test_error_pages_korean_wording_is_the_old_one(app, monkeypatch):
     html = _client(app, "ko").open("/auth/login", method="DELETE").get_data(as_text=True)
     assert "이 주소는 바로 열 수 없어요" in html and "화면 안의 버튼을 눌러야 열리는 주소예요." in html
     html = _client(app, "ko").get(_boom(app, monkeypatch)).get_data(as_text=True)
-    assert '<html lang="ko">' in html and "서버에서 오류가 발생했어요" in html
+    assert '<html lang="ko">' in html and "잠시 문제가 생겼어요" in html
     assert '<a href="/seller/guide/business" class="text-decoration-none">도움말</a>을 보시거나' in html
     assert not [m for m in _EN_MARKS if m in html]
 
@@ -174,7 +174,7 @@ def test_validation_path_speaks_english_and_reveals_the_same(app, name, method, 
     assert sorted(set(_CODE.findall(h_ko))) == sorted(set(_CODE.findall(h_en)))
     if _CODE.search(h_ko):
         code = _CODE.search(h_ko).group(0)
-        assert f"코드 {code}" in h_ko and f"Code {code}" in h_en
+        assert f'data-code="{code}"' in h_ko and f'data-code="{code}"' in h_en
 
 
 def test_logout_lands_on_an_english_screen_or_a_korean_one_never_a_mix(app):

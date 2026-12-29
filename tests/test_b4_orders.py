@@ -993,7 +993,7 @@ def test_cost_result_does_not_close_next_order(console, page):
         form.elements.cost.value='31000';
         finishCost();
     }""")
-    page.clock.fast_forward(1500)
+    page.clock.fast_forward(2600)
     assert page.locator("#order-cost-dialog").is_visible()
     assert page.locator("#order-cost-form [name=cost]").input_value() == "31000"
     assert page.locator("#orderRefreshNotice").is_visible() and page.evaluate("reloads") == 0

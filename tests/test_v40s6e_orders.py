@@ -123,7 +123,7 @@ def test_copy_that_pins_protect_survives():
     s = _t()
     assert "주문·배송 관리 화면" in s
     assert "주문 서비스 연결이 지연되고 있어요. 잠시 후 새로고침해 주세요." in s
-    assert "CSV 내보내기 (서비스 준비 중)" in s
+    assert "주문 목록 내려받기 (서비스 준비 중)" in s
 
 
 def test_no_emoji():

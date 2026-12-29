@@ -1,7 +1,7 @@
 {
   "name": "고가브릿지",
   "short_name": "고가브릿지",
-  "description": "고가브릿지 셀러 콘솔 — 옴니채널 상품 관리 플랫폼",
+  "description": "해외 상품을 담아 내 마켓에 올리는 고가브릿지",
   "start_url": "/seller/dashboard",
   "scope": "/seller/",
   "display": "standalone",
@@ -44,9 +44,9 @@
       "description": "링크 붙여넣어 바로 수집"
     },
     {
-      "name": "수집 이력",
+      "name": "수집한 상품",
       "url": "/seller/collect/history",
-      "description": "수집한 상품"
+      "description": "담아 둔 상품 보기"
     },
     {
       "name": "주문 관리",

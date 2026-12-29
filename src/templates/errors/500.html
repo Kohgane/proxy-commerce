@@ -1,13 +1,12 @@
 {# 500 에러 페이지 — Phase 123. 영어 모드에서는 영어다(등록부 `i18n_screens.PAGES` · 사전 `locale/en/errors.json`). #}
 {% extends "_base_app.html" %}
 
-{% block title %}{{ tx('500 — 서버 오류') }}{% endblock %}
+{% block title %}{{ tx('잠시 문제가 생겼어요') }}{% endblock %}
 
 {% block content %}
 <div class="row justify-content-center mt-5">
   <div class="col-md-6 text-center">
-    <div class="display-1 fw-bold text-warning mb-3">500</div>
-    <h2 class="mb-3">{{ tx('서버에서 오류가 발생했어요') }}</h2>
+    <h2 class="mb-3">{{ tx('잠시 문제가 생겼어요') }}</h2>
     <p class="text-muted mb-2">
       {{ tx('일시적인 문제일 수 있습니다. 잠시 후 다시 시도해 주세요.') }}
     </p>
@@ -21,7 +20,6 @@
     </p>
     <div class="d-flex flex-wrap gap-2 justify-content-center">
       <a href="/" class="btn btn-outline-primary"><i class="bi bi-house"></i> {{ tx('홈으로') }}</a>
-      <a href="/health/deep" class="btn btn-outline-success"><i class="bi bi-heart-pulse"></i> {{ tx('시스템 상태 확인') }}</a>
     </div>
   </div>
 </div>

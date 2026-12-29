@@ -15,7 +15,7 @@
   {# T5(2026-09-30-H): 옛 단축어(판단 로직이 든 것·v<2)면 다시 설치하게 — 담기 결과와 상관없이 늘 보인다. #}
   {% if old_shortcut is defined and old_shortcut %}
   <div class="sd-oldver" data-role="share-oldver">단축어가 구버전입니다 — 새 단축어로 다시 설치해 주세요.
-    <a class="btn btn-primary sd-reinstall" href="{{ reinstall_url }}" data-role="share-reinstall">단축어 다시 설치</a></div>
+    <a class="btn {{ 'btn-ghost' if (out.ok and m5 is defined) else 'btn-primary' }} sd-reinstall" href="{{ reinstall_url }}" data-role="share-reinstall">단축어 다시 설치</a></div>
   {% endif %}
 
   {% if out.ok and m5 is defined %}
@@ -61,7 +61,7 @@
   {% endif %}
 
   <div class="sd-btns">
-    <a class="btn btn-primary sd-btn" href="/seller/collect/history" data-role="btn-list">목록 보기</a>
+    <a class="btn {{ 'btn-ghost' if (out.ok and m5 is defined) else 'btn-primary' }} sd-btn" href="/seller/collect/history" data-role="btn-list">목록 보기</a>
     <a class="btn btn-ghost sd-btn" href="/seller/guide/iphone/use" data-role="btn-more">하나 더 담기</a>
   </div>
 </div>

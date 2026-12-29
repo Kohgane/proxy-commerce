@@ -35,7 +35,7 @@
         {% set status = order.status.value|default(order.status) %}
         <tr>
           <td class="cardcell-title">
-            <span class="pc-badge pc-badge-muted">{{ market_labels.get(order.marketplace, order.marketplace) }}</span>
+            <span class="pc-badge pc-badge-muted">{{ market_labels.get(order.marketplace, '기타 마켓') }}</span>
             <a class="btn btn-ghost" href="{{ url_for('seller_console.orders', marketplace=order.marketplace, search=order.order_id) }}">{{ order.order_id }}</a>
           </td>
           <td data-label="주문 시각">{{ order.placed_at|kst or "미확인" }}</td>
