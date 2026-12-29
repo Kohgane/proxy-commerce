@@ -1956,6 +1956,8 @@ body:has(.mc-drawer.open) #pcConfirmModal :is(.modal-title, .modal-body) { word-
   }
   .table-cards.pc-swiss-table > tbody > tr > td.cardcell-actions { text-align: left; }
   .table-cards.pc-swiss-table > tbody > tr > td.cardcell-actions > .d-flex { justify-content: flex-start; }
+  /* 이름 아래에 둘째 줄(상품 번호)이 있는 칸은 두 줄 자르기가 그 줄을 가린다 — 다 보여 준다. */
+  .table-cards.pc-swiss-table > tbody > tr > td.cardcell-title:has(> small) { display: block; overflow: visible; }
 }
 
 /* 오너 11-26 저녁 ①: 목록 맨 위 「사진 고칠 상품 N건」 묶음 — 한 줄 카드(청록 좌선 · 터치 44px) */
@@ -2522,8 +2524,10 @@ body:has(.mc-drawer.open) #pcConfirmModal :is(.modal-title, .modal-body) { word-
 .mk-attn-toggle.is-on { background: var(--ink, var(--text)); color: var(--surface); border-color: transparent; }
 .ch-filter-box > summary { list-style: none; cursor: pointer; }
 .ch-more > summary { cursor: pointer; font-size: .8rem; color: var(--text-muted); }
-/* 폰에서 「더보기」를 열면 도구 다섯 개가 한 줄로 서서 화면이 옆으로 밀렸다 — 열렸을 때만 한 줄을 통째로 차지하고 꺾인다. 행의 「…」 단추도 ch-more라 details로 좁힌다. */
+/* 폰에서 「더보기」를 열면 도구 다섯 개가 한 줄로 서서 화면이 옆으로 밀렸다 — 열렸을 때만 한 줄을 통째로 차지하고 꺾인다. 행의 「…」 단추도 ch-more라 details로 좁힌다. 넓은 PC에서는 도구가 첫 줄에 다 들어가므로 「더보기」가 제자리에 있어야 다시 눌러 닫힌다. */
+@media (max-width: 74.99rem) {
 details.ch-more[open] { flex: 1 1 100%; min-width: 0; text-align: right; white-space: normal; }
+}
 .ch-list-head { display: flex; align-items: center; gap: 10px; }
 .ch-count { font-weight: 700; }
 .ch-table { table-layout: fixed; width: 100%; }
@@ -2999,6 +3003,8 @@ a.hb-tile:hover { border-color: var(--teal); }
 
 /* 오너 12-03 추가: 푸시·요약 링크 #rl-today 가 위 고정 바에 가리지 않게 */
 #rl-today { scroll-margin-top: calc(var(--topbar-h) + var(--space-2)); }
+/* 가격 「미리보기」 결과 카드도 같다 — 줄이 많으면 카드 제목이 위 고정 바 밑으로 들어갔다. */
+#simulateResult { scroll-margin-top: calc(var(--topbar-h) + var(--space-4)); }
 
 /* fin:settings — 관리자·설정·진단 화면 공용 틀(발굴 · 연결 상태 · 값 맞추기 · 판매 재개) ────────────── */
 .ad-page { max-width: var(--content-max); margin: 0 auto; }
@@ -3152,8 +3158,8 @@ a.hb-tile:hover { border-color: var(--teal); }
   min-width: 0; min-height: var(--touch-min); word-break: keep-all; overflow-wrap: anywhere; }
 /* 행 버튼은 한 줄 — 칸이 좁아 '변화/확인' 두 줄(52px)로 꺾이며 행을 키웠다. */
 .mon-check-btn { white-space: nowrap; }
-/* PC에서 긴 상태 글(「확인 불가 (…)」)이 한 줄로 버텨 표가 카드 밖으로 나가고 행 단추가 잘렸다 — PC 폭에서만 꺾는다(폰은 칸이 너무 좁아 세로로 선다). */
-@media (min-width: 48rem) { .mon-change .pc-badge { white-space: normal; text-align: left; line-height: 1.35; } }
+/* PC에서 긴 상태 글(「확인 불가 (…)」)이 한 줄로 버텨 표가 카드 밖으로 나가고 행 단추가 잘렸다 — PC 폭에서만 꺾는다(폰은 칸이 너무 좁아 세로로 선다). 칸 바닥 폭이 없으면 좁은 PC·태블릿에서 한 글자씩 선다. */
+@media (min-width: 48rem) { .mon-prod { min-width: 10rem; } .mon-change { min-width: 7rem; } .mon-change .pc-badge { white-space: normal; text-align: left; line-height: 1.35; } }
 /* 북마클릿 설치 — 아이콘 미리보기 띠는 카드 폭을 넘지 않고 꺾인다(`width:max-content`가 471px로 카드 밖에 잘렸다). */
 .bm-iconhint { display: flex; align-items: center; gap: var(--space-2); width: fit-content; max-width: 100%; padding: var(--space-2);
   border: 1px solid var(--hairline-color); border-radius: var(--radius); background: color-mix(in srgb, var(--teal) 8%, transparent); word-break: keep-all; }
