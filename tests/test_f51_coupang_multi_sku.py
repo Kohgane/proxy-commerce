@@ -116,14 +116,14 @@ def test_without_sku_prices_the_old_hold_stays_verbatim():
     p["options"] = [{"name": "색상", "values": p["options"][0]["values"]}]   # F48-c 원 모양(메타 이름)
     plan = O.plan_for(META["attributes"], p)
     assert plan["multi"] is False
-    assert any("「색상」 값이 10개입니다" in h and "SKU별 가격" in h for h in plan["holds"])
+    assert any("「색상」 값이 10개입니다" in h and "옵션별 가격" in h for h in plan["holds"])
 
 
 def test_one_sku_without_price_keeps_it_single():
     skus = _skus()
     skus[3].pop("sell_price_krw")
     plan = O.plan_for(META["attributes"], _product(skus))
-    assert plan["multi"] is False and "판매가가 없는 SKU 1개" in plan["sku_why"]
+    assert plan["multi"] is False and "판매가가 없는 옵션 1개" in plan["sku_why"]
 
 
 # ── 3' 용어집 밖 색상 값 ───────────────────────────────────────────────────────
@@ -287,7 +287,7 @@ def test_prevalidate_says_it_will_register_per_sku(wired, monkeypatch):
     r = _pv(c, {"product": _product(_skus(price_fn=None)),
                                                    "markets": ["coupang"]})["results"][0]
     assert r["ok"] is True, r
-    assert "SKU별 등록 10개" in r["hint"]
+    assert "옵션별 등록 10개" in r["hint"]
     assert wired == []
 
 

@@ -36,7 +36,7 @@ def _record_meta_probe(account: str, vendor_id: str, category: str, ok: bool, ra
 
 def tag_meta_absent(line: str, cat: str, src: str, pwhy: str = '') -> str:
     """Z9 — 「메타 속성에 없어」 줄에 **어느 카테고리를 · 어디서 받아** 쟀는지 단다(같은 데이터가 다시 확인에 통과한 근거)."""
-    if '메타 속성에 없어' not in str(line or '') or not cat:
+    if not any(k in str(line or '') for k in ('메타 속성에 없어', '카테고리에 없는 옵션')) or not cat:
         return line
     how = '쿠팡 예측' if src == 'predict' else '상품명 규칙(쿠팡 예측 바로잡음)' if src == 'rule' else '오너가 정한 카테고리' if src == 'owner' else (f'저장된 값 — 예측 못 받음: {pwhy[:80]}' if src == 'saved' else src or '출처 모름')
     return f'{line} (쿠팡 카테고리 {cat} · {how})'
@@ -425,7 +425,7 @@ class CoupangUploader(BaseUploader):
             if price < 10:
                 return {'success': False, 'held': True, 'sku': sku,
                         'error': (f'판매가 미확정({price}원) — 등록 중단. 쿠팡은 옵션 판매가 10원 이상을 '
-                                  '요구합니다. 검수표 판매가가 페이로드까지 전달됐는지 확인하세요.')}
+                                  '요구합니다. 검수표 판매가가 등록 내용까지 전달됐는지 확인하세요.')}
             # ★ F48-d — 배송(a)·구매옵션(b)·고시정보·필수서류는 **사전검증과 같은 함수**로 판정한다.
             #   여기서 다시 계산하면 「사전검증이 통과시킨 것」과 「보내는 것」이 갈릴 수 있다.
             chk = self.precheck(product)
@@ -1312,11 +1312,11 @@ class CoupangUploader(BaseUploader):
             out['items_plan'] = list(plan.get('items') or [])
             low = [it for it in out['items_plan'] if (self._as_int(it.get('sell_price_krw')) or 0) < 10]
             if low:
-                holds.append('SKU 판매가 미확정: ' + ', '.join(' / '.join(it['spec']) for it in low)
+                holds.append('옵션 판매가 미확정: ' + ', '.join(' / '.join(it['spec']) for it in low)
                              + ' — 쿠팡은 옵션 판매가 10원 이상을 요구합니다')
-            notes.insert(0, f"SKU별 등록 {len(out['items_plan'])}개(옵션마다 판매가·재고·이미지)")
-        elif plan.get('sku_why') and plan['sku_why'] != 'SKU 없음':
-            notes.append(f"SKU별 등록 안 함 — {plan['sku_why']}(대표 1개로 판정)")
+            notes.insert(0, f"옵션별 등록 {len(out['items_plan'])}개(옵션마다 판매가·재고·이미지)")
+        elif plan.get('sku_why') and plan['sku_why'] != '옵션별 가격 없음':
+            notes.append(f"옵션별 등록 안 함 — {plan['sku_why']}(대표 1개로 판정)")
         # F53 — 상품명 규칙(문장형·나열·중복·길이)은 **보류가 아니라 경고 + 자동안**이다.
         try:
             from src.uploaders.coupang_title import build_name, check_name

@@ -2,8 +2,14 @@
 {% block title %}마진 계산기{% endblock %}
 
 {% block content %}
-<h1 class="h4 fw-bold">마진 계산기</h1>
-<p class="text-muted mb-4">마켓별 수수료를 반영해 목표 마진에 맞는 판매가를 비교합니다. 계산해도 실제 판매가는 바뀌지 않습니다.</p>
+<div class="d-flex flex-wrap gap-3 justify-content-between align-items-end mb-3">
+  <div>
+    <div class="console-kpi-label mb-1">가격 관리</div>
+    <h1 class="h4 pc-serif mb-1">마진 계산기</h1>
+    <p class="text-muted small mb-0">마켓별 수수료를 반영해 목표 마진에 맞는 판매가를 바로 비교해 드려요. 계산해도 실제 판매가는 바뀌지 않아요.</p>
+  </div>
+</div>
+<hr class="pc-hairline mb-4">
 
 <div class="row g-4">
   <!-- 입력 패널 (좌측) -->
@@ -33,19 +39,19 @@
 
         <!-- 배대지 수수료 -->
         <div class="mb-3">
-          <label class="form-label" for="forwarderFee">배대지 수수료 (KRW)</label>
+          <label class="form-label" for="forwarderFee">배대지 수수료 (원)</label>
           <input type="number" id="forwarderFee" class="form-control" value="0" min="0">
         </div>
 
         <!-- 국제 배송비 -->
         <div class="mb-3">
-          <label class="form-label" for="intlShipping">국제 배송비 (KRW)</label>
+          <label class="form-label" for="intlShipping">국제 배송비 (원)</label>
           <input type="number" id="intlShipping" class="form-control" value="0" min="0">
         </div>
 
         <!-- 국내 배송비 -->
         <div class="mb-3">
-          <label class="form-label" for="domShipping">국내 배송비 (KRW)</label>
+          <label class="form-label" for="domShipping">국내 배송비 (원)</label>
           <input type="number" id="domShipping" class="form-control" value="3000" min="0">
         </div>
 
@@ -72,14 +78,14 @@
           </div>
           <div id="fxManualGroup" class="mt-2 d-none">
             <input type="number" id="fxOverride" aria-label="직접 입력할 환율" class="form-control form-control-sm"
-                   placeholder="예: 1370 (1 USD = ? KRW)" step="0.01" min="1">
+                   placeholder="예: 1370 (1 USD가 몇 원인지)" step="0.01" min="1">
           </div>
         </div>
 
         <!-- 목표 마진 슬라이더 -->
         <div class="mb-3">
           <label class="form-label fw-semibold" for="targetMargin">
-            목표 마진율: <span id="targetMarginDisplay" class="text-primary fw-bold">{{ default_target_margin }}</span>%
+            목표 마진율: <span id="targetMarginDisplay" class="text-teal fw-bold">{{ default_target_margin }}</span>%
           </label>
           <input type="range" class="form-range touch-range" id="targetMargin"
                  min="5" max="50" value="{{ default_target_margin }}"
@@ -269,9 +275,9 @@ function renderResults(results, targetMarginPct) {
   const lc = results[0];
   document.getElementById('landedCostDetail').innerHTML = `
     <div class="row g-2 text-sm">
-      <div class="col-6"><span class="text-muted small">매입가 (KRW)</span><br><strong>₩${lc.cost_in_krw.toLocaleString()}</strong></div>
-      <div class="col-6"><span class="text-muted small">관부가세</span><br><strong>₩${lc.customs_in_krw.toLocaleString()}</strong></div>
-      <div class="col-6"><span class="text-muted small">총 원가</span><br><strong class="text-primary">₩${lc.total_landed_cost.toLocaleString()}</strong></div>
+      <div class="col-6"><span class="text-muted small">매입가 (원)</span><br><strong>${lc.cost_in_krw.toLocaleString()}원</strong></div>
+      <div class="col-6"><span class="text-muted small">관부가세</span><br><strong>${lc.customs_in_krw.toLocaleString()}원</strong></div>
+      <div class="col-6"><span class="text-muted small">총 원가</span><br><strong class="text-teal">${lc.total_landed_cost.toLocaleString()}원</strong></div>
     </div>
   `;
   document.getElementById('landedCostCard').style.removeProperty('display');
@@ -357,6 +363,10 @@ function renderChart(results) {
     },
   });
 }
+
+document.addEventListener('DOMContentLoaded', () => {
+  runCompare();
+});
 
 </script>
 {% endblock %}

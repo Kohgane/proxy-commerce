@@ -742,7 +742,7 @@ def _collect_real_draft(url: str, translate: bool = True) -> Optional[dict]:
                 # 상품 JSON엔 가게 통화가 없다 — USD로 짐작하지 않는다(v42 1-1 규칙). 화면이 「통화 확인」으로 말한다.
                 cand["currency"] = ""
                 cand["price_status"] = "needs_check"
-                warnings.append("Shopify 상품 JSON엔 통화가 없어요 — 가게 통화를 확인해 주세요")
+                warnings.append("가게가 통화를 알려 주지 않았어요 — 가게 통화를 확인해 주세요")
                 if _draft_is_meaningful(cand):
                     draft, source = cand, "shopify-json"
             except NotShopify as exc:
@@ -2547,7 +2547,7 @@ def _incomplete_reasons(item: dict, product: dict, has_price: bool) -> list:
         return out
     opts = [o for o in ((product or {}).get("options") or []) if isinstance(o, dict) and (o.get("values") or [])]
     if opts and not ((product or {}).get("skus") or []):
-        out.append({"code": "no_skus", "line": "옵션은 있는데 옵션별 가격·재고(SKU)를 못 가져왔어요 — 다시 가져와 주세요."})
+        out.append({"code": "no_skus", "line": "옵션은 있는데 옵션별 가격·재고를 못 가져왔어요 — 다시 가져와 주세요."})
     if not has_price:
         out.append({"code": "no_price", "line": "판매가를 낼 원가가 없어요 — 다시 가져와 주세요."})
     return out
@@ -2663,7 +2663,7 @@ def mobile_list_ctx(item: dict) -> dict:
     if taobao and len(images) < 2:
         missing.append(f"사진(지금 {len(images)}장)")
     if taobao and not skus:
-        missing.append("SKU(옵션별 가격)")
+        missing.append("옵션별 가격")
     pc_fill = _pc_fill_hint(item, ex, product, taobao, len(images))   # 오너 11-26 감독 2: 알리 등 공유 초안 — 채우는 두 길
     if pc_fill and not images:
         missing.append("사진(지금 0장)")
@@ -2944,7 +2944,7 @@ def _m5_auto(ex: dict, item_id: str = "", url: str = "") -> dict:
     if st == "done":
         c = rec.get("counts") or {}
         _pd = ex.get("provider_detail") if isinstance(ex.get("provider_detail"), dict) else {}
-        return {"state": "done", "line": f"서버가 자동으로 채웠어요 — 사진 {c.get('images', 0)}장 · SKU {c.get('skus', 0)}개 · 상세 이미지 {c.get('detail_images', 0)}장"
+        return {"state": "done", "line": f"서버가 자동으로 채웠어요 — 사진 {c.get('images', 0)}장 · 옵션 {c.get('skus', 0)}개 · 상세 이미지 {c.get('detail_images', 0)}장"
                                          + (" · 동영상 없음" if _pd.get("name") and not _pd.get("video_url") else "")
                                          + (f" · 가격 기준 {rec['price_asof']}" if rec.get("price_asof") else "")}
     try:
@@ -3013,7 +3013,7 @@ def coupang_preview_data(item: dict) -> dict:
         logger.warning("[쿠팡 미리보기] 카테고리 기준 조회 실패(예상 모습): %s", exc)
     if not _why and not (form and form.get("ok")):
         _why = "카테고리 예측 실패" if (form or {}).get("error") else "option_form 실패"
-    # J4: 카테고리는 잡았는데 메타(속성 스키마)를 못 받은 경우도 「예상 모습」이다 — 계획이 메타 없이 짠 것.
+    # J4: 카테고리는 잡았는데 메타를 못 받은 경우도 「예상 모습」이다 — 계획이 메타 없이 짠 것.
     _meta_missing = bool(form and form.get("ok") and not form.get("meta_ok"))
     if _meta_missing:
         _why = "카테고리 메타 빈 응답"
@@ -3033,7 +3033,7 @@ def coupang_preview_data(item: dict) -> dict:
                          "confirm": bool(i.get("confirm"))} for i in items]
         if _meta_missing:
             out["estimated"] = True
-            out["notes"] = ["쿠팡 카테고리 기준(속성 스키마)을 받지 못해 예상 모습입니다 — 사전검증에서 다시 확인합니다."] + out["notes"]
+            out["notes"] = ["쿠팡 카테고리 기준을 받지 못해 예상 모습입니다 — 사전검증에서 다시 확인합니다."] + out["notes"]
     else:
         out["estimated"] = True
         out["notes"] = ["쿠팡 카테고리 기준을 불러오지 못해 예상 모습입니다 — 사전검증에서 다시 확인합니다."]
@@ -15361,7 +15361,7 @@ def pricing_rules_create():
         data = dict(data)
         data.pop("rule_id", None)
     if not data.get("name"):
-        return jsonify({"ok": False, "error": "룰 이름이 필요합니다."}), 400
+        return jsonify({"ok": False, "error": "규칙 이름을 적어 주세요."}), 400
 
     store = _get_pricing_rule_store()
     if store is None:
@@ -15385,7 +15385,7 @@ def pricing_rules_create():
         logger.warning("룰 생성 실패: %s", exc)
         if own_owner:
             return jsonify({"ok": False, "error": "가격 규칙 저장소에 연결하지 못했어요. 잠시 뒤 다시 시도해 주세요."}), 503
-        return jsonify({"ok": False, "error": "룰 생성 중 오류가 발생했습니다."}), 500
+        return jsonify({"ok": False, "error": "규칙을 저장하지 못했어요. 잠시 후 다시 시도해 주세요."}), 500
 
 
 @bp.post("/pricing/rules/<rule_id>/edit")
@@ -15424,7 +15424,7 @@ def pricing_rules_edit(rule_id: str):
         logger.warning("룰 수정 실패: %s", exc)
         if own_owner:
             return jsonify({"ok": False, "error": "가격 규칙 저장소에 연결하지 못했어요. 잠시 뒤 다시 시도해 주세요."}), 503
-        return jsonify(ok=False, error="룰 수정 중 오류가 발생했습니다."), 500
+        return jsonify(ok=False, error="규칙을 고치지 못했어요. 잠시 후 다시 시도해 주세요."), 500
 
 
 @bp.post("/pricing/rules/<rule_id>/delete")
@@ -15834,41 +15834,50 @@ def marketing_campaigns():
             margin_class = "text-success" if c.get("margin_pct_after", 0) >= margin_floor else "text-danger"
             rows += (
                 f"<tr>"
-                f"<td><code>{escape(c['sku'])}</code></td>"
+                f"<td>{escape(c['sku'])}</td>"
                 f"<td>{escape(c['title'])}</td>"
                 f"<td>{escape(markets.get(c['market'], '확인 전'))}</td>"
-                f"<td class='text-end'>₩{c['original_price_krw']:,}</td>"
-                f"<td class='text-center text-primary fw-bold'>{c['discount_pct']:.0f}%</td>"
-                f"<td class='text-end fw-bold'>₩{c['discounted_price_krw']:,}</td>"
+                f"<td class='text-end'>{c['original_price_krw']:,}원</td>"
+                f"<td class='text-center text-teal fw-bold'>{c['discount_pct']:.0f}%</td>"
+                f"<td class='text-end fw-bold'>{c['discounted_price_krw']:,}원</td>"
                 f"<td class='text-center {margin_class}'>{c['margin_pct_after']:.1f}%</td>"
-                "<td>미리보기</td>"
+                "<td><span class='pc-badge pc-badge-muted'>미리보기</span></td>"
                 "</tr>"
             )
         return rows
 
     from markupsafe import Markup
     body = Markup(
-        "<h4 class='mb-3'>할인가 미리보기</h4>"
-        "<p>판매가는 바뀌지 않아요. 할인 후 배송비와 수수료를 뺀 마진을 확인하세요.</p>"
-        "<div class='mb-3 d-flex gap-2 align-items-center'>"
-        f"  최대할인: {max_pct}%"
-        f"  마진하한: {margin_floor}%"
-        f"</div>"
+        "<div class='d-flex flex-wrap gap-3 justify-content-between align-items-end mb-3'>"
+        "<div>"
+        "<div class='console-kpi-label mb-1'>가격 · 프로모션</div>"
+        "<h1 class='h4 pc-serif mb-1'>할인가 미리보기</h1>"
+        "<p class='text-muted small mb-0'>판매가는 바뀌지 않아요. 할인 뒤 배송비와 수수료를 뺀 마진을 먼저 확인해 보세요.</p>"
+        "</div>"
+        "</div>"
+        "<hr class='pc-hairline mb-4'>"
+        "<div class='pc-kpi-grid mb-4'>"
+        f"<div class='pc-kpi-tile'><div class='pc-kpi-tile-k'>최대 할인율</div><div class='pc-kpi-tile-v'>{max_pct}%</div></div>"
+        f"<div class='pc-kpi-tile'><div class='pc-kpi-tile-k'>최소 마진 기준</div><div class='pc-kpi-tile-v'>{margin_floor}%</div></div>"
+        f"<div class='pc-kpi-tile'><div class='pc-kpi-tile-k'>미리보기 대상</div><div class='pc-kpi-tile-v'>{len(recommendations)}건</div></div>"
+        "</div>"
         + (
-            "<div class='pc-status pc-status-warning mb-3'>할인 추천이 꺼져 있어요.</div>"
+            "<div class='pc-status pc-status-warning mb-3'>할인 추천 기능이 현재 꺼져 있어요.</div>"
             if not enabled else ""
         )
-        + f"<h5 class='mt-3'>추천 캠페인 ({len(recommendations)}건)</h5>"
+        + "<div class='op-card'>"
+        + f"<div class='op-card-head'>추천 할인 목록 ({len(recommendations)}건)</div>"
         + (
-            "<div class='pc-status pc-status-info'>추천할 수 있는 상품이 없어요. 재고와 도착원가, 마켓별 수수료를 확인해 주세요.</div>"
+            "<div class='op-card-body'><div class='op-empty'><span>추천할 수 있는 상품이 없어요. 재고와 도착원가, 마켓별 수수료를 먼저 확인해 주세요.</span></div></div>"
             if not recommendations else
-            f"<div class='table-responsive'><table class='table table-hover table-sm'>"
-            f"<thead><tr><th>SKU</th><th>상품명</th><th>마켓</th><th class='text-end'>기존 판매가</th><th>할인율</th><th class='text-end'>할인가</th><th>할인후마진</th><th>상태</th></tr></thead>"
-            f"<tbody>{_campaign_rows(recommendations)}</tbody></table></div>"
+            f"<div class='op-card-body p-0'><div class='table-responsive'><table class='table table-hover table-sm mb-0 pc-swiss-table'>"
+            f"<thead><tr><th>상품 번호</th><th>상품명</th><th>마켓</th><th class='text-end'>기존 판매가</th><th class='text-center'>할인율</th><th class='text-end'>할인가</th><th class='text-center'>할인 후 마진</th><th>상태</th></tr></thead>"
+            f"<tbody>{_campaign_rows(recommendations)}</tbody></table></div></div>"
         )
+        + "</div>"
     )
 
-    return _render_seller_page("할인 캠페인", body, page="marketing_campaigns")
+    return _render_seller_page("할인가 미리보기", body, page="marketing_campaigns")
 
 
 @bp.post("/marketing/campaigns/approve")
@@ -16875,7 +16884,7 @@ def sourcing_watches():
             if not watches else
             "<div class='table-responsive'>"
             "<table class='table table-hover table-sm'>"
-            "<thead><tr><th>ID</th><th>플랫폼</th><th>키워드</th><th>카테고리</th><th>통화</th><th>가격 범위</th><th>상태</th><th>마지막 체크</th><th>액션</th></tr></thead>"
+            "<thead><tr><th>ID</th><th>플랫폼</th><th>키워드</th><th>카테고리</th><th>통화</th><th>가격 범위</th><th>상태</th><th>마지막 체크</th><th>관리</th></tr></thead>"
             f"<tbody>{_watch_rows(watches)}</tbody></table></div>"
         )
         + "<div class='mt-3'><a href='/seller/sourcing/candidates' class='btn btn-outline-success btn-sm'>후보 목록 보기</a></div>"
@@ -17064,7 +17073,7 @@ def sourcing_candidates():
             if not candidates else
             "<div class='table-responsive'>"
             "<table class='table table-hover table-sm'>"
-            "<thead><tr><th>ID</th><th>플랫폼</th><th>상품명</th><th class='text-end'>소싱가</th><th class='text-end'>예상판매가</th><th>마진</th><th>상태</th><th>발견</th><th>액션</th></tr></thead>"
+            "<thead><tr><th>ID</th><th>플랫폼</th><th>상품명</th><th class='text-end'>소싱가</th><th class='text-end'>예상판매가</th><th>마진</th><th>상태</th><th>발견</th><th>관리</th></tr></thead>"
             f"<tbody>{_candidate_rows(candidates)}</tbody></table></div>"
         )
         + "<div class='mt-3 d-flex gap-2'>"

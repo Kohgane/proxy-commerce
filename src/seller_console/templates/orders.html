@@ -196,7 +196,7 @@
       {% if total %}<span class="small">전체 {{ total }}건 중 {{ offset + 1 }}–{{ offset + orders|length }}건</span>{% endif %}
       {% if orders %}
       <span id="bulkSelectionCount" class="pc-badge pc-badge-muted">0건 선택</span>
-      <span id="bulkActionHint" class="od-stat-k ms-auto">선택한 주문이 없어 일괄 액션을 사용할 수 없습니다.</span>
+      <span id="bulkActionHint" class="od-stat-k ms-auto">선택한 주문이 없어 일괄 처리를 사용할 수 없습니다.</span>
       {% endif %}
     </div>
     <div class="op-card-body p-0">
@@ -331,17 +331,15 @@
       {% if can_sync_own %}
       <div class="small">마켓은 연결돼 있어요. 주문이 들어오면 자동으로 여기에 쌓이고, 「지금 동기화」를 누르면 바로 확인해요.</div>
       {% else %}
-      <div class="small mb-1"><strong>무엇을:</strong> 먼저 마켓 연동과 첫 상품 등록을 완료하세요.</div>
-      <div class="small mb-1"><strong>왜:</strong> 주문 데이터가 있어야 자동 처리/CS/정산이 활성화됩니다.</div>
-      {% if can_sync is not defined or can_sync or can_sync_own %}
-      <div class="small"><strong>어떻게:</strong> 연동 후 상품을 등록하고 주문 동기화를 실행하면 됩니다.</div>
-      {% else %}
-      <div class="small"><strong>어떻게:</strong> 쿠팡이나 스마트스토어 키를 연동한 뒤 「지금 동기화」를 누르면 최근 7일 주문이 들어옵니다.</div>
-      {% endif %}
+      <div class="small text-muted">쿠팡이나 스마트스토어를 연동한 뒤 「지금 동기화」를 누르면 최근 7일 주문을 한곳에서 확인할 수 있어요.</div>
       {% endif %}
       <div class="console-empty-state-actions">
-        {% if not can_sync_own %}<a href="/seller/markets/connect" class="btn btn-sm btn-ghost">마켓 연동하기</a>{% endif %}
+        {% if not can_sync_own %}
+        <a href="/seller/markets/connect" class="btn btn-sm btn-primary">마켓 연동하기</a>
+        <a href="/seller/listing/ai-create" class="btn btn-sm btn-ghost">상품 등록하기</a>
+        {% else %}
         <a href="/seller/listing/ai-create" class="btn btn-sm btn-primary">상품 등록하기</a>
+        {% endif %}
       </div>
       {% endif %}
     </div>
@@ -512,7 +510,7 @@
         <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="닫기"></button>
       </div>
       <div class="modal-body">
-        <div class="fw-semibold" id="bulkActionConfirmSummary">선택 주문에 액션을 실행합니다.</div>
+        <div class="fw-semibold" id="bulkActionConfirmSummary">선택한 주문을 한꺼번에 처리합니다.</div>
         <div class="small text-muted mt-2" id="bulkActionConfirmImpact">대상 수와 영향 범위를 확인하세요.</div>
       </div>
       <div class="modal-footer">

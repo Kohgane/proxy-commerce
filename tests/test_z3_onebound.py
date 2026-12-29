@@ -347,7 +347,7 @@ def test_diag_provider_page(monkeypatch):
     with c.session_transaction() as ss:
         ss["user_id"], ss["user_role"] = "owner", "admin"
     h = c.get("/admin/diagnostics/taobao-provider", query_string={"q": "https://e.tb.cn/h.abc"}).get_data(as_text=True)
-    assert 'data-role="provider-norm"' in h and "옵션 축 几人坐(2): 单人 / 双人" in h and "SKU 2개" in h
+    assert 'data-role="provider-norm"' in h and "옵션 축 几人坐(2): 单人 / 双人" in h and "옵션 2개" in h
     assert "일일 한도 10 · 만료 2026-10-08" in h and "data_update 2026-10-01 09:00:00" in h and "가격 기준 2026-10-01" in h
     assert "sss_test_secret_5678" not in h and "kkk_test_key_1234" not in h and 'data-role="provider-refresh"' in h
     h2 = c.get("/admin/diagnostics/taobao-provider", query_string={"q": "733241700286"}).get_data(as_text=True)

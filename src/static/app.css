@@ -4544,3 +4544,89 @@ h1, h2, h3, h4, h5, h6, .h1, .h2, .h3, .h4, .h5, .h6, label, legend, summary, .p
 .hs-foot { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-3); }
 .hs-foot .btn { min-height: var(--touch-min); display: inline-flex; align-items: center; }
 .hs-rules { color: var(--text); }
+
+/* ── Apple UX Polish: 시각 조건 빌더 · 번역 언어 칩 · 요약 지표 타일 ─────────────────────────────
+   토큰 단일 소스(하드코딩 hex/px 금지). 터치 타깃 최소 var(--touch-min). */
+.mc-locale-chips { display: flex; flex-wrap: wrap; gap: var(--space-2); }
+.mc-locale-chip {
+  display: inline-flex; align-items: center; gap: var(--space-1);
+  min-height: var(--touch-min); padding: var(--space-2) var(--space-4);
+  border: 1px solid var(--border); border-radius: var(--radius-pill);
+  background: var(--surface); color: var(--text-strong);
+  font-size: var(--small); font-weight: var(--w-med); line-height: 1.2;
+  cursor: pointer;
+}
+.mc-locale-chip:hover { background: var(--surface-warm); border-color: var(--teal); }
+.mc-locale-chip:focus-visible { outline: none; box-shadow: var(--pc-focus-ring); }
+.mc-locale-chip.is-on {
+  background: color-mix(in srgb, var(--teal) 12%, var(--surface));
+  border-color: var(--teal); color: var(--teal-ink); font-weight: var(--w-semi);
+}
+.mc-locale-chip:disabled { opacity: 0.55; cursor: not-allowed; }
+
+.pc-cond-box {
+  background: var(--surface-warm); border: 1px solid var(--border);
+  border-radius: var(--radius); padding: var(--space-4);
+}
+.pc-cond-modes { display: flex; flex-wrap: wrap; gap: var(--space-2); }
+.pc-cond-mode {
+  display: inline-flex; align-items: center; gap: var(--space-2);
+  min-height: var(--touch-min); padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--border); border-radius: var(--radius-pill);
+  background: var(--surface); color: var(--text);
+  font-size: var(--small); font-weight: var(--w-med); cursor: pointer;
+}
+.pc-cond-mode:has(input:checked) {
+  background: color-mix(in srgb, var(--teal) 11%, var(--surface));
+  border-color: var(--teal); color: var(--teal-ink); font-weight: var(--w-semi);
+}
+.pc-cond-mode .form-check-input:checked {
+  background-color: var(--teal); border-color: var(--teal);
+}
+.pc-cond-val-wrap { display: inline-flex; align-items: center; gap: var(--space-2); flex: 0 1 auto; }
+.pc-cond-list { display: flex; flex-direction: column; gap: var(--space-2); }
+.pc-cond-row {
+  display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2);
+  padding: var(--space-3); border: 1px solid var(--border);
+  border-radius: var(--radius-sm); background: var(--surface);
+}
+.pc-cond-row .form-select,
+.pc-cond-row .form-control { width: auto; min-width: 7rem; flex: 1 1 8rem; min-height: var(--touch-min); }
+.pc-cond-val { max-width: 8rem; flex: 0 1 7rem; }
+.pc-cond-unit { font-size: var(--small); color: var(--text-muted); white-space: nowrap; }
+.pc-cond-days { display: flex; flex-wrap: wrap; gap: var(--space-1); flex: 1 1 100%; }
+.pc-cond-day {
+  display: inline-flex; align-items: center; justify-content: center;
+  min-width: var(--touch-min); min-height: var(--touch-min);
+  padding: 0 var(--space-2); border: 1px solid var(--border);
+  border-radius: var(--radius-pill); background: var(--surface);
+  color: var(--text); font-size: var(--small); font-weight: var(--w-med); cursor: pointer;
+}
+.pc-cond-day.is-on {
+  background: var(--teal); border-color: var(--teal); color: var(--on-accent); font-weight: var(--w-semi);
+}
+.pc-cond-day:focus-visible { outline: none; box-shadow: var(--pc-focus-ring); }
+.pc-cond-summary { color: var(--text-muted); font-size: var(--small); line-height: 1.55; }
+
+.pc-kpi-grid {
+  display: grid; grid-template-columns: repeat(auto-fit, minmax(10rem, 1fr));
+  gap: var(--space-3);
+}
+.pc-kpi-tile {
+  background: var(--surface-warm); border: 1px solid var(--border);
+  border-radius: var(--radius); padding: var(--space-3) var(--space-4);
+}
+.pc-kpi-tile-k {
+  font-size: var(--caption); color: var(--text-muted); margin-bottom: var(--space-1);
+}
+.pc-kpi-tile-v {
+  font-family: var(--font-display); font-size: var(--h2-size); font-weight: var(--w-semi);
+  color: var(--text-strong); line-height: 1.15;
+}
+.pc-scope-hidden { display: none; }
+@media (max-width: 767.98px) {
+  .pc-cond-row .form-select,
+  .pc-cond-row .form-control { flex: 1 1 100%; max-width: none; }
+  .pc-cond-val-wrap { flex: 1 1 100%; width: 100%; }
+  .pc-cond-val { max-width: none; flex: 1 1 auto; }
+}

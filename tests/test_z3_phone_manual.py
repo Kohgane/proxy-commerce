@@ -140,4 +140,4 @@ def test_phone_page_renders_after_options_are_saved():
         "title": "빈백 소파", "options": [{"name": "색상", "values": "블랙, 그레이"}], "price": "798"}).get_json()["ok"]
     r = c.get(f"/seller/m/item/{iid}")
     h = r.get_data(as_text=True)
-    assert r.status_code == 200 and 'value="블랙, 그레이"' in h and "SKU 2개" in h
+    assert r.status_code == 200 and 'value="블랙, 그레이"' in h and "옵션 2개" in h

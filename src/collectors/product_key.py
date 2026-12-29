@@ -174,7 +174,7 @@ def sku_failure_message(url: str) -> str:
     """
     raw = str(url or "").strip()
     if not raw:
-        return "상품 주소가 페이로드에 없습니다(빈 값) — 수집 항목의 원본 주소를 확인하세요."
+        return "상품 주소가 비어 있어요 — 수집 항목의 원본 주소를 확인하세요."
     try:
         host = _host(urlparse(raw).netloc)
     except Exception:

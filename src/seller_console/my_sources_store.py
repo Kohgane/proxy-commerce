@@ -98,7 +98,7 @@ def probe_collectability(domain_or_url: str, timeout: float = 5.0) -> dict:
         return {
             "status": "restricted",
             "adapter_name": adapter,
-            "detail": "안전하지 않은 URL (내부 IP/비표준 스키마)",
+            "detail": "사용할 수 없는 주소예요. https:// 로 시작하는 쇼핑몰 주소를 넣어 주세요",
             "is_large_platform": is_large,
         }
 
@@ -146,7 +146,7 @@ def probe_collectability(domain_or_url: str, timeout: float = 5.0) -> dict:
             has_og_image = 'og:image' in html
 
             if has_og or has_jsonld:
-                detail = "OG 메타/JSON-LD 확인됨 — 수집 가능"
+                detail = "상품 정보를 읽을 수 있어요 — 수집 가능"
                 return {
                     "status": "open",
                     "adapter_name": adapter,
@@ -157,7 +157,7 @@ def probe_collectability(domain_or_url: str, timeout: float = 5.0) -> dict:
                 return {
                     "status": "partial",
                     "adapter_name": adapter,
-                    "detail": "OG/JSON-LD 미확인 — 부분 수집 가능성",
+                    "detail": "상품 정보를 일부만 읽을 수 있어요",
                     "is_large_platform": is_large,
                 }
             else:
@@ -548,7 +548,7 @@ def diagnose_source_fields(example_url: str, timeout: float = 6.0) -> dict:
     if "://" not in url:
         url = "https://" + url
     if not _is_safe_probe_url(url):
-        return {"status": "blocked", "detail": "안전하지 않은 URL(내부 IP/비표준 스키마)"}
+        return {"status": "blocked", "detail": "사용할 수 없는 주소예요. https:// 로 시작하는 쇼핑몰 주소를 넣어 주세요"}
     try:
         from src.collectors.universal_scraper import UniversalScraper
         sp = UniversalScraper().fetch(url)

@@ -120,3 +120,38 @@ def test_source_contract():
     assert "엑셀 내보내기" in TPL and "엑셀 업로드" in TPL
     assert "excelReportModal" in TPL and "excelApply" in TPL      # 확인 후 적용 UI
     assert "export-template" in TPL                                # 템플릿 다운로드
+
+
+# ── 옵션 칸은 사람이 쓰는 말로(「색상: 블랙, 화이트」) ──────────────────────
+def test_options_cell_reads_like_a_sentence_and_loses_nothing():
+    from src.seller_console.collect_excel import options_from_text, options_to_text
+    plain = [{"name": "색상", "values": ["블랙", "화이트"]}, {"name": "사이즈", "values": ["S", "M"]}]
+    assert options_to_text(plain) == "색상: 블랙, 화이트\n사이즈: S, M"
+    assert options_from_text("색상：블랙,화이트\n\n사이즈: S, M") == plain
+    # 쉼표가 든 값·덧붙은 정보는 문장으로 바꾸면 달라진다 → 원래 형식 그대로 오간다.
+    for keep in ([{"name": "색상", "values": ["블랙, 무광"]}], [{"name": "색상", "values": ["블랙"], "id": 3}], [{"name": "수량", "values": [1]}]):
+        assert options_from_text(options_to_text(keep)) == keep
+    assert options_to_text([]) == ""
+    for bad in ("블랙, 화이트", "색상:", '{"name": "색상"}'):
+        with pytest.raises(ValueError):
+            options_from_text(bad)
+
+
+def test_old_excel_headers_are_still_accepted():
+    import io
+    import openpyxl
+    from src.seller_console import collect_excel as cx
+    wb = openpyxl.Workbook()
+    wb.active.append(["제목(한)", "가격(KRW)", "옵션(JSON)"])
+    wb.active.append(["컵", "9000", '[{"name":"색상","values":["블랙"]}]'])
+    buf = io.BytesIO(); wb.save(buf)
+    rows = cx.parse_workbook(buf.getvalue())[0]
+    done = cx.validate_rows(rows, set())
+    assert done["errors"] == [] and done["apply"][0]["fields"]["options"] == [{"name": "색상", "values": ["블랙"]}]
+
+
+def test_text_starting_with_equals_survives_the_excel_round_trip():
+    from src.seller_console import collect_excel as cx
+    extra = {"title_ko": "=특가 컵", "options": [{"name": "=색상", "values": ["블랙"]}]}
+    row = cx.parse_workbook(cx.build_workbook([{"id": "a", "extra_json": json.dumps(extra)}]))[0][0]
+    assert row["title_ko"] == "=특가 컵" and row["options"] == "=색상: 블랙"

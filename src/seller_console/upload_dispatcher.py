@@ -689,7 +689,7 @@ def payload_diagnosis(product_data: Dict[str, Any],
     for key in DRAFT_URL_KEYS:
         val = canonical_source_url(str((product_data or {}).get(key) or "").strip())
         if val:
-            cands.append({"source": f"페이로드 · {key}", "url": val,
+            cands.append({"source": f"등록 내용 · {key}", "url": val,
                           "sku": vendor_sku(val), "used": False})
     row_url = str((item or {}).get("url") or "").strip() if item else ""
     if row_url:
@@ -710,7 +710,7 @@ def payload_diagnosis(product_data: Dict[str, Any],
     for key in ("share_raw", "share_tk", "site_item_id", "short_name"):
         val = str((product_data or {}).get(key) or "").strip()
         if val:
-            cands.append({"source": f"페이로드 · {key}(주소 후보 아님)", "url": val,
+            cands.append({"source": f"등록 내용 · {key}(주소 후보 아님)", "url": val,
                           "sku": "", "used": False})
 
     # ★ 같은 주소가 두 자리에 있을 수 있다(폼의 `final_url`과 행의 `url` 컬럼이 같은 값).
@@ -2024,7 +2024,7 @@ class UploadDispatcher:
             n = len(_un)
             if n:
                 holds.append({"short": f"옵션 값 {n}개 미해석(「{_un[0][:20]}」{' 등' if n > 1 else ''})", "fix": "translate",
-                              "line": f"옵션 값 {n}개를 아직 한국어로 옮기지 못했어요 — 그 값의 SKU는 등록할 수 없어요. "
+                              "line": f"옵션 값 {n}개를 아직 한국어로 옮기지 못했어요 — 그 옵션은 등록할 수 없어요. "
                                       + unresolved_why_line(pd, _un)})
         # U4 역질문(답 없음 → 보류): 옵션 아닌 SKU를 빼면 가격이 남지 않는 상품 — 기본 SKU 가격으로 채우지 않는다.
         try:
@@ -2033,7 +2033,7 @@ class UploadDispatcher:
         except Exception:
             _nh = ""
         if _nh:
-            holds.append({"short": "옵션 아닌 SKU만 가격 있음", "fix": "price", "line": _nh})
+            holds.append({"short": "옵션이 아닌 항목만 가격 있음", "fix": "price", "line": _nh})
         # U1(오너 2026-10-02): 한국 마켓에 나가는 칸에 한자·가나가 남으면 **보류**(원문 폴백 금지).
         #   쿠팡은 업로더 사전검증이 **보낼 몸통 그대로** 재고(옵션·고시정보까지), 여기선 나머지 한국 마켓의 상품명·상세·검색어.
         if market in _KO_OPTION_MARKETS and market != "coupang":

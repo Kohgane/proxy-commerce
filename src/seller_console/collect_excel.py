@@ -19,8 +19,8 @@ COLUMNS: List[Tuple[str, str]] = [
     ("title_ko", "제목(한)"),
     ("title_en", "제목(영)"),
     ("category", "카테고리"),
-    ("price_krw", "가격(KRW)"),
-    ("options", "옵션(JSON)"),
+    ("price_krw", "가격(원)"),
+    ("options", "옵션"),
     ("thumbnail", "썸네일URL"),
     ("gallery", "갤러리URL(|구분)"),
     ("detail_images", "상세이미지URL(|구분)"),
@@ -30,6 +30,7 @@ COLUMNS: List[Tuple[str, str]] = [
     ("url", "원본URL"),
 ]
 HEADERS = [h for _, h in COLUMNS]
+_OLD_HEADERS = {"옵션(JSON)": "options", "가격(KRW)": "price_krw"}   # 예전에 내려받은 파일도 그대로 받는다
 KEYS = [k for k, _ in COLUMNS]
 MAX_ROWS = 5000
 
@@ -39,7 +40,7 @@ _EXAMPLE_ROW = {
     "title_en": "Example Product",
     "category": "GEN",
     "price_krw": "12900",
-    "options": '[{"name":"색상","values":["블랙","화이트"]}]',
+    "options": "색상: 블랙, 화이트\n사이즈: S, M",
     "thumbnail": "https://example.com/main.jpg",
     "gallery": "https://example.com/1.jpg|https://example.com/2.jpg",
     "detail_images": "https://example.com/d1.jpg",
@@ -48,6 +49,38 @@ _EXAMPLE_ROW = {
     "collected_at": "2026-07-08",
     "url": "https://example.com/product/123",
 }
+
+
+def options_to_text(opts: List[Any]) -> str:
+    """옵션 목록 → 「색상: 블랙, 화이트」 한 줄에 하나. 그대로 되돌릴 수 없는 옵션만 원래 형식을 지킨다(값 손실 0)."""
+    lines = []
+    for o in opts:
+        if isinstance(o, dict) and isinstance(o.get("values"), list):
+            lines.append(f"{o.get('name') or ''}: {', '.join(str(v) for v in o['values'])}")
+    text = "\n".join(lines)
+    try:
+        same = options_from_text(text) == opts
+    except ValueError:
+        same = False
+    return text if same else (json.dumps(opts, ensure_ascii=False) if opts else "")
+
+
+def options_from_text(text: str) -> List[Any]:
+    """「색상: 블랙, 화이트」(줄마다 하나) → 옵션 목록. 예전에 내려받은 엑셀 형식도 읽는다. 못 읽으면 ValueError."""
+    text = text.strip()
+    if text.startswith(("[", "{")):
+        old = json.loads(text)
+        if not isinstance(old, list):
+            raise ValueError(text[:40])
+        return old
+    out: List[Any] = []
+    for line in filter(None, (x.strip() for x in text.splitlines())):
+        name, sep, rest = line.replace("：", ":").partition(":")
+        values = [v.strip() for v in rest.split(",") if v.strip()]
+        if not sep or not name.strip() or not values:
+            raise ValueError(line[:40])
+        out.append({"name": name.strip(), "values": values})
+    return out
 
 
 def _item_to_row(item: Dict[str, Any]) -> Dict[str, str]:
@@ -70,7 +103,7 @@ def _item_to_row(item: Dict[str, Any]) -> Dict[str, str]:
         "title_en": str(extra.get("title_en") or extra.get("title") or ""),
         "category": str(extra.get("category_code") or extra.get("category") or ""),
         "price_krw": str(item.get("price") or extra.get("price") or ""),
-        "options": json.dumps(opts, ensure_ascii=False) if opts else "",
+        "options": options_to_text(opts),
         "thumbnail": str(item.get("image_url") or (gallery[0] if gallery else "")),
         "gallery": "|".join(str(u) for u in gallery),
         "detail_images": "|".join(str(u) for u in detail),
@@ -95,6 +128,9 @@ def build_workbook(items: List[Dict[str, Any]]) -> bytes:
     for item in items:
         row = _item_to_row(item)
         ws.append([row.get(k, "") for k in KEYS])
+        for c in ws[ws.max_row]:
+            if c.data_type == "f":   # 「=」로 시작하는 글자를 계산식으로 저장하면 다시 읽을 때 빈칸이 된다
+                c.data_type = "s"
     # 열 너비(가독)
     widths = {"A": 14, "B": 30, "C": 30, "D": 10, "E": 12, "F": 26, "G": 32, "H": 32, "I": 24, "J": 20, "K": 8, "L": 20, "M": 34}
     for col, w in widths.items():
@@ -144,7 +180,7 @@ def parse_workbook(file_bytes: bytes) -> Tuple[List[Dict[str, Any]], List[Dict[s
         if first:
             first = False
             # 헤더 → 키 매핑(순서 무관, 헤더 텍스트로 매칭)
-            hdr_to_key = {h: k for k, h in COLUMNS}
+            hdr_to_key = {**_OLD_HEADERS, **{h: k for k, h in COLUMNS}}
             for c_idx, val in enumerate(r):
                 h = str(val or "").strip()
                 if h in hdr_to_key:
@@ -212,11 +248,9 @@ def validate_rows(rows: List[Dict[str, Any]], existing_ids: set) -> Dict[str, An
         parsed_opts: Any = []
         if opts:
             try:
-                parsed_opts = json.loads(opts)
-                if not isinstance(parsed_opts, list):
-                    raise ValueError
+                parsed_opts = options_from_text(str(opts))
             except Exception:
-                errors.append({"row": rnum, "reason": "옵션(JSON) 형식이 잘못됐어요. 예: [{\"name\":\"색상\",\"values\":[\"블랙\"]}]"})
+                errors.append({"row": rnum, "reason": "옵션을 읽지 못했어요. 「색상: 블랙, 화이트」처럼 적고, 옵션이 더 있으면 줄을 바꿔 주세요."})
                 continue
         mode = "update" if (rid and rid in existing_ids) else "new"
         if rid and rid not in existing_ids:

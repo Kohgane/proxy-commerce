@@ -236,7 +236,7 @@ def _resolve_option_value(value: str, *, values_ko: str = "", override: str = ""
         why = "번역기 값에 한자가 남았습니다"
     elif not p["draft"] and not ko:
         # T1: 판촉·보증·장식만 있는 값(【超长3年质保】·【90天免费换新】) — 정리하면 남는 게 없다. 옵션이 아니다.
-        why = "판촉·보증 문구뿐인 값이라 정리하면 남는 게 없습니다 — 이 SKU는 빼거나 값을 직접 넣어 주세요"
+        why = "판촉·보증 문구뿐인 값이라 정리하면 남는 게 없습니다 — 이 옵션은 빼거나 값을 직접 넣어 주세요"
     else:
         why = "용어집에도 번역기 값에도 없습니다 — 한국어 번역을 먼저 돌리거나 값을 직접 넣어 주세요"
     return {"value": "", "how": "", "confirm": False, "why": why}
@@ -280,7 +280,7 @@ def _value_for(entry: Dict, product: Dict) -> tuple:
         vals = _opt_values(o)
         if len(vals) > 1:
             return "", "", (f"「{name}」 값이 {len(vals)}개입니다 — 여러 옵션 등록은 "
-                            "SKU별 가격이 필요합니다(지금은 한 값만 남겨 주세요)")
+                            "옵션별 가격이 필요합니다(지금은 한 값만 남겨 주세요)")
         if vals:
             return vals[0], "옵션", ""
     # ③ 수량 — 단일 아이템이면 사실이다(1개)
@@ -404,7 +404,7 @@ def plan_attributes(raw_meta_attrs, product: Dict, *, meta_ok: bool = True) -> D
 # F51 — SKU별 다중 등록(오너 결정 2026-09-26: 연다)
 # ─────────────────────────────────────────────────────────────────────────────
 #
-# F48-c는 「색상 값이 13개 — 여러 옵션 등록은 SKU별 가격이 필요합니다」로 **보류**했다. 이제 SKU별 가격이
+# F48-c는 「색상 값이 13개 — 여러 옵션 등록은 옵션별 가격이 필요합니다」로 **보류**했다. 이제 SKU별 가격이
 # 있으면(ICE 컨텍스트 — F49-T 2부) 그 보류를 풀고 `items[]`를 SKU 수만큼 만든다.
 #
 # 규칙(오너 F51):
@@ -507,7 +507,7 @@ def resolve_option_name(name: str, meta_names, *, name_ko: str = "", override: s
                        "다른 메타 속성을 골라 주세요"}
     return {"meta": "", "how": "", "candidate": cand,
             "why": (f"옵션 「{nm}」" + (f"(→{cand})" if cand else "")
-                    + "이 이 카테고리 메타 속성에 없어 SKU별로 나눌 수 없습니다 — 메타 속성 중에서 골라 주세요")}
+                    + "이 이 카테고리에 없는 옵션이라 나눠 등록할 수 없습니다 — 쿠팡이 받는 옵션 중에서 골라 주세요")}
 
 
 def _name_ctx(product: Dict) -> tuple:
@@ -563,18 +563,18 @@ def sku_mode(product: Dict) -> tuple:
     """`(쓸 수 있나, 재고 있는 SKU, 재고 0 SKU, 사유)` — F51 규칙 2의 판정 한 곳."""
     skus = _sku_list(product)
     if not skus:
-        return False, [], [], "SKU 없음"
+        return False, [], [], "옵션별 가격 없음"
     # U4(오너 2026-10-02): 옵션이 아닌 SKU(연장 보증·「售后品质保障丨购买无忧」·「此选项勿拍」)는 등록에서 뺀다.
     skus = [k for k in skus if not non_option_sku(k)]
     if not skus:
-        return False, [], [], "옵션이 아닌 SKU(보증·서비스·안내 문구)만 있습니다"
+        return False, [], [], "옵션이 아닌 항목(보증·서비스·안내 문구)만 있습니다"
     zero = [k for k in skus if k.get("stock") == 0]
     live = [k for k in skus if k.get("stock") != 0]
     if not live:
-        return False, [], zero, "재고 있는 SKU가 없습니다"
+        return False, [], zero, "재고 있는 옵션이 없습니다"
     no_price = [k for k in live if not (_as_float(k.get("sell_price_krw")) > 0)]
     if no_price:
-        return False, live, zero, f"SKU별 판매가가 없는 SKU {len(no_price)}개"
+        return False, live, zero, f"판매가가 없는 옵션 {len(no_price)}개"
     return True, live, zero, ""
 
 
@@ -600,7 +600,7 @@ def non_option_hold(product: Dict) -> str:
         return ""
     if not any(_priced(k) for k in out):
         return ""
-    return ("옵션이 아닌 SKU(" + ", ".join(" / ".join(k.get("spec") or []) for k in out[:2])
+    return ("옵션이 아닌 항목(" + ", ".join(" / ".join(k.get("spec") or []) for k in out[:2])
             + ")를 빼면 판매가가 남지 않습니다 — 기본 가격으로 채우지 않고 보류합니다(가격을 직접 넣어 주세요)")
 
 
@@ -654,11 +654,11 @@ def plan_sku_items(raw_meta_attrs, product: Dict, *, meta_ok: bool = True) -> Di
                                "choices": list(meta_names)})
         mapped.append(r["meta"])
     if zero:
-        notes.append("재고 0이라 등록에서 뺀 SKU " + str(len(zero)) + "개: "
+        notes.append("재고 0이라 등록에서 뺀 옵션 " + str(len(zero)) + "개: "
                      + ", ".join(" / ".join(k["spec"]) for k in zero))
     _out = [k for k in _sku_list(product) if non_option_sku(k)]
     if _out:
-        notes.append("옵션 아님 — 제외한 SKU " + str(len(_out)) + "개: "
+        notes.append("옵션 아님 — 제외한 항목 " + str(len(_out)) + "개: "
                      + ", ".join(" / ".join(k.get("spec") or []) for k in _out))
     items, unmapped, seen = [], [], {}
     for k in live:
@@ -893,7 +893,7 @@ def option_form(raw_meta_attrs, product: Dict, *, meta_ok: bool = True,
                     for o in product.get("options") or [] if isinstance(o, dict)}
             if _norm(m["attributeTypeName"]) in axis:
                 # F51: 이 칸은 SKU마다 다른 값으로 나간다 — 「값이 N개」 보류 문구를 여기 두지 않는다.
-                value, source, why = f"SKU별 {len(plan.get('items') or [])}개", "SKU", ""
+                value, source, why = f"옵션별 {len(plan.get('items') or [])}개", "SKU", ""
         fields.append({"name": m["attributeTypeName"], "dataType": m["dataType"],
                        "basicUnit": m["basicUnit"], "usableUnits": m["usableUnits"],
                        "group": m["group"], "exposed": m["exposed"],

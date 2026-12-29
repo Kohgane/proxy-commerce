@@ -2,27 +2,42 @@
 {% block title %}가격 규칙{% endblock %}
 
 {% block content %}
-<div class="d-flex flex-wrap gap-3 justify-content-between align-items-center mb-4">
-  <div>
-    <h4 class="mb-1"><i class="bi bi-cash-coin"></i> 가격 규칙</h4>
-    <small class="text-muted">규칙으로 가격을 미리 계산해요. 마켓 판매가는 바뀌지 않아요.</small>
+<div class="d-flex flex-wrap gap-3 justify-content-between align-items-end mb-3">
+  <div class="col-12 col-lg">
+    <div class="console-kpi-label mb-1">가격 관리</div>
+    <h1 class="h4 pc-serif mb-1">가격 규칙</h1>
+    <p class="text-muted small mb-0">원하는 마진과 조건에 맞춰 판매가를 미리 계산해요. 실제 판매가는 바뀌지 않아요.</p>
   </div>
   <div class="op-actions">
     {% if is_admin %}
     <a href="/seller/admin/smartstore-relist" class="btn btn-ghost btn-sm">스마트스토어 값 맞추기</a>
     <a href="/seller/admin/coupang-sale" class="btn btn-ghost btn-sm">쿠팡 값 맞추기</a>
     {% endif %}
-    <a href="/seller/pricing/competitors" class="btn btn-ghost btn-sm"><i class="bi bi-people"></i> 경쟁사</a>
-    <a href="/seller/pricing/fx-impact" class="btn btn-ghost btn-sm"><i class="bi bi-currency-exchange"></i> 환율 영향</a>
+    <a href="/seller/pricing/competitors" class="btn btn-ghost btn-sm"><i class="bi bi-people" aria-hidden="true"></i> 경쟁사 비교</a>
+    <a href="/seller/pricing/fx-impact" class="btn btn-ghost btn-sm"><i class="bi bi-currency-exchange" aria-hidden="true"></i> 환율 영향</a>
     {% if owner_store_ok %}
-    <a href="/seller/pricing/history" class="btn btn-ghost btn-sm"><i class="bi bi-clock-history"></i> 변동 이력</a>
+    <a href="/seller/pricing/history" class="btn btn-ghost btn-sm"><i class="bi bi-clock-history" aria-hidden="true"></i> 변동 이력</a>
     {% endif %}
-    <button class="btn btn-ghost btn-sm" id="btnSimulate"><i class="bi bi-search"></i> 미리보기</button>
-    <button class="btn btn-primary btn-sm" data-bs-toggle="modal" data-bs-target="#modalCreate">+ 새 규칙</button>
+    <button type="button" class="btn btn-ghost btn-sm" id="btnSimulate"><i class="bi bi-search" aria-hidden="true"></i> 미리보기</button>
+    <button type="button" class="btn btn-primary btn-sm" data-bs-toggle="modal" data-bs-target="#modalCreate">+ 새 규칙</button>
   </div>
 </div>
+<hr class="pc-hairline mb-4">
 
-<!-- 룰 목록 -->
+{% set _op_ko = {'<': '미만', '<=': '이하', '>=': '이상', '>': '초과', '==': '같을 때', '!=': '아닐 때'} %}
+{% set _day_ko = {'mon': '월', 'tue': '화', 'wed': '수', 'thu': '목', 'fri': '금', 'sat': '토', 'sun': '일'} %}
+{% set _season_ko = {'spring': '봄', 'summer': '여름', 'fall': '가을', 'winter': '겨울'} %}
+{% set _scope_ko = {'all': '전체 상품', 'category': '상품 분류', 'domain': '쇼핑몰 사이트', 'sku_list': '특정 상품 번호'} %}
+{% set _action_ko = {
+  'set_margin': '목표 마진율',
+  'multiply': '현재가 배수',
+  'add': '현재가에 금액 추가',
+  'match_competitor': '경쟁사 최저가 기준 추가',
+  'landed_cost_margin': '도착원가 기준 마진율',
+  'competitor_minus_pct': '경쟁사 최저가보다 낮추기',
+  'notify_only': '가격 유지'
+} %}
+
 {% if load_error %}
 <div class="pc-status pc-status-danger mb-3" role="alert" data-role="rules-load-error">{{ load_error }}</div>
 {% else %}
@@ -43,6 +58,7 @@
   </ul>
 </div>
 {% endif %}
+
 {% if rules %}
 <div id="rulesList">
   {% for rule in rules %}
@@ -50,33 +66,61 @@
        data-rule-id="{{ rule.rule_id }}" draggable="true">
     <div class="op-card-body">
       <div class="d-flex flex-wrap align-items-center gap-3">
-        <span class="text-muted" style="cursor:grab;">⠿</span>
+        <span class="text-muted" style="cursor:grab;" aria-hidden="true">⠿</span>
         <div class="flex-grow-1">
           <div class="d-flex flex-wrap align-items-center gap-2 mb-1">
             <span class="fw-bold text-break">{{ rule.name }}</span>
-            <span class="pc-badge pc-badge-muted">우선순위 {{ rule.priority }}</span>
-            <span class="pc-badge pc-badge-muted">{{ {'all':'전체', 'category':'분류', 'domain':'사이트', 'sku_list':'특정 상품'}.get(rule.scope_type, '확인 필요') }}</span>
-            <span class="pc-badge pc-badge-muted">{{ {'set_margin': '목표 마진율 (%)', 'multiply': '현재 가격에 곱하기', 'add': '현재 가격에 더하기 (원)', 'match_competitor': '경쟁사 최저가에 더하기 (원)', 'landed_cost_margin': '도착원가 기준 목표 마진율 (%)', 'competitor_minus_pct': '경쟁사 최저가에서 빼기 (%)', 'notify_only': '가격 유지'}.get(rule.action_kind, '확인 필요') }}</span>
-            {% if rule.dry_run %}<span class="pc-badge pc-badge-off">시뮬레이션만</span>{% endif %}
+            <span class="pc-badge pc-badge-muted">순서 {{ rule.priority }}</span>
+            <span class="pc-badge pc-badge-muted">{{ _scope_ko.get(rule.scope_type, '확인 필요') }}</span>
+            <span class="pc-badge pc-badge-muted">{{ _action_ko.get(rule.action_kind, '확인 필요') }}</span>
+            {% if rule.dry_run %}<span class="pc-badge pc-badge-off">미리보기 전용</span>{% endif %}
           </div>
-          <small class="text-muted">
-            트리거: {{ rule.triggers | length }}개 조건 |
-            액션값: {{ rule.action_value }}
-            {% if rule.action_floor_krw %} | 최저가: {{ "{:,}".format(rule.action_floor_krw) }}원{% endif %}
-            {% if rule.action_ceiling_krw %} | 최고가: {{ "{:,}".format(rule.action_ceiling_krw) }}원{% endif %}
-          </small>
+          <div class="pc-cond-summary">
+            <span>조건:
+              {% if rule.triggers %}
+                {% for cond in rule.triggers %}
+                  {%- if cond.kind == 'min_margin_pct' -%}예상 마진율 {{ cond.value }}% {{ _op_ko.get(cond.op or '<', '') }}
+                  {%- elif cond.kind == 'stock_qty' -%}남은 재고 {{ cond.value }}개 {{ _op_ko.get(cond.op or '<', '') }}
+                  {%- elif cond.kind == 'days_since_listing' -%}등록 {{ cond.value }}일 {{ _op_ko.get(cond.op or '<', '') }}
+                  {%- elif cond.kind == 'fx_change_pct' -%}환율({{ cond.currency or 'USD' }}) 변동 {{ cond.value }}% {{ _op_ko.get(cond.op or '<', '') }}
+                  {%- elif cond.kind == 'weekday' -%}요일 {% for d in (cond.get('in') or []) %}{{ _day_ko.get(d|lower, d) }}{% if not loop.last %}·{% endif %}{% endfor %}
+                  {%- elif cond.kind == 'season' -%}{{ _season_ko.get((cond.value or '')|lower, cond.value) }} 계절
+                  {%- elif cond.kind == 'competitor_min_lt_self' -%}경쟁사 최저가보다 {{ cond.margin_pct or 0 }}% 이상 높을 때
+                  {%- elif cond.kind == 'date_range' -%}기존 기간 조건
+                  {%- else -%}세부 조건{%- endif -%}
+                  {% if not loop.last %} · {% endif %}
+                {% endfor %}
+              {% else %}
+                항상 적용
+              {% endif %}
+            </span>
+            {% if rule.scope_type != 'all' and rule.scope_value %}
+            · 대상: {{ rule.scope_value }}
+            {% endif %}
+            {% if rule.action_kind == 'notify_only' %}
+            · 가격 유지
+            {% elif rule.action_kind in ('set_margin', 'landed_cost_margin', 'competitor_minus_pct') %}
+            · 기준값 {{ rule.action_value }}%
+            {% elif rule.action_kind == 'multiply' %}
+            · 기준값 {{ rule.action_value }}배
+            {% else %}
+            · 기준값 {{ rule.action_value }}원
+            {% endif %}
+            {% if rule.action_floor_krw %} · 최저 {{ "{:,}".format(rule.action_floor_krw) }}원{% endif %}
+            {% if rule.action_ceiling_krw %} · 최고 {{ "{:,}".format(rule.action_ceiling_krw) }}원{% endif %}
+          </div>
           {% if rule.last_run_at %}
-          <br><small class="text-secondary">이전 실행 기록 · 마켓 반영 확인 전</small>
+          <small class="text-muted">이전 계산 기록 · 마켓 반영 확인 전</small>
           {% endif %}
         </div>
         <div class="op-actions">
-          <button class="btn btn-sm {% if rule.enabled %}btn-primary{% else %}btn-ghost{% endif %}"
+          <button type="button" class="btn btn-sm {% if rule.enabled %}btn-primary{% else %}btn-ghost{% endif %}"
                   onclick='toggleRule({{ rule.rule_id | tojson }}, this)'>
-            {{ '활성' if rule.enabled else '비활성' }}
+            {{ '켜짐' if rule.enabled else '꺼짐' }}
           </button>
-          <button class="btn btn-sm btn-ghost"
+          <button type="button" class="btn btn-sm btn-ghost"
                   onclick='editRule({{ rule | tojson }})'>수정</button>
-          <button class="btn btn-sm btn-ghost"
+          <button type="button" class="btn btn-sm btn-ghost"
                   onclick='deleteRule({{ rule.rule_id | tojson }}, {{ rule.name | tojson }})'>삭제</button>
         </div>
       </div>
@@ -87,180 +131,219 @@
 {% elif not broken_rules %}
 <div class="op-card">
   <div class="op-card-body">
-    <div class="op-empty"><span>등록된 가격 규칙이 없습니다. <strong>+&nbsp;새 규칙</strong>을 눌러 추가하세요.</span></div>
+    <div class="op-empty">
+      <span>아직 만든 가격 규칙이 없어요. 위의 <strong>+&nbsp;새 규칙</strong>으로 마진 기준을 추가해 보세요.</span>
+    </div>
   </div>
 </div>
 {% endif %}
 {% endif %}
 
-<!-- 시뮬레이션 결과 -->
 <div id="simulateResult" class="d-none mt-4">
   <div class="op-card">
-    <div class="op-card-head"><i class="bi bi-search"></i> 시뮬레이션 결과</div>
+    <div class="op-card-head"><i class="bi bi-search" aria-hidden="true"></i> 가격 미리보기 결과</div>
     <div class="op-card-body" id="simulateResultBody">
-      <div class="spinner-border spinner-border-sm me-2"></div> 평가 중...
+      <div class="spinner-border spinner-border-sm me-2" aria-hidden="true"></div> 계산하는 중...
     </div>
   </div>
 </div>
 
-<!-- 신규 룰 모달 -->
-<div class="modal fade" id="modalCreate" tabindex="-1">
-  <div class="modal-dialog modal-lg">
+<!-- 새 규칙 모달 -->
+<div class="modal fade" id="modalCreate" tabindex="-1" aria-labelledby="modalCreateTitle" aria-hidden="true">
+  <div class="modal-dialog modal-lg modal-dialog-scrollable">
     <div class="modal-content">
       <div class="modal-header">
-        <h5 class="modal-title"><i class="bi bi-plus-circle"></i> 새 가격 정책 룰</h5>
-        <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+        <h5 class="modal-title" id="modalCreateTitle">새 가격 규칙</h5>
+        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="닫기"></button>
       </div>
       <div class="modal-body">
         <form id="formCreate">
+          <input type="hidden" name="triggers" id="createTriggersInput" value="[]">
+          <input type="hidden" name="dry_run" value="true">
           <div class="row g-3">
-            <div class="col-md-8">
-              <label class="form-label">룰 이름 *</label>
-              <input type="text" class="form-control" name="name" required placeholder="예: 최소 마진 15% 가드">
+            <div class="col-md-7">
+              <label class="form-label" for="createName">규칙 이름 *</label>
+              <input type="text" class="form-control" name="name" id="createName" required placeholder="예: 최소 마진 15% 지키기">
             </div>
-            <div class="col-md-2">
-              <label class="form-label">우선순위</label>
-              <input type="number" class="form-control" name="priority" value="100">
+            <div class="col-6 col-md-2">
+              <label class="form-label" for="createPriority">적용 순서</label>
+              <input type="number" class="form-control" name="priority" id="createPriority" value="100">
+              <div class="form-text">작을수록 먼저</div>
             </div>
-            <div class="col-md-2">
-              <label class="form-label">활성</label>
-              <select class="form-select" name="enabled">
-                <option value="true">활성</option>
-                <option value="false">비활성</option>
+            <div class="col-6 col-md-3">
+              <label class="form-label" for="createEnabled">사용 여부</label>
+              <select class="form-select" name="enabled" id="createEnabled">
+                <option value="true">켜짐</option>
+                <option value="false">꺼짐</option>
               </select>
             </div>
+
             <div class="col-md-4">
-              <label class="form-label">적용 범위</label>
+              <label class="form-label" for="scopeType">적용 대상</label>
               <select class="form-select" name="scope_type" id="scopeType">
-                <option value="all">전체</option>
-                <option value="domain">도메인</option>
-                <option value="category">카테고리</option>
-                <option value="sku_list">특정 SKU</option>
+                <option value="all">전체 상품</option>
+                <option value="domain">쇼핑몰 사이트</option>
+                <option value="category">상품 분류</option>
+                <option value="sku_list">특정 상품 번호</option>
               </select>
             </div>
-            <div class="col-md-8" id="scopeValueRow">
-              <label class="form-label">범위 값</label>
-              <input type="text" class="form-control" name="scope_value" placeholder="도메인/카테고리/SKU 목록">
+            <div class="col-md-8 pc-scope-hidden" id="scopeValueRow">
+              <label class="form-label" for="createScopeValue" id="createScopeValueLabel">대상 입력</label>
+              <input type="text" class="form-control" name="scope_value" id="createScopeValue" placeholder="예: amazon.com">
             </div>
+
             <div class="col-12">
-              <label class="form-label">트리거 (JSON 배열)</label>
-              <textarea class="form-control font-monospace" name="triggers" rows="3"
-                        placeholder='[{"kind": "min_margin_pct", "op": "<", "value": 15}]'></textarea>
-              <small class="text-muted">트리거 미설정 시 항상 실행. 예시: min_margin_pct{% if owner_store_ok %} / fx_change_pct{% endif %} / stock_qty / weekday / days_since_listing</small>
+              <div class="form-label mb-2">언제 적용할까요?</div>
+              <div class="pc-cond-box" id="createCondBox">
+                <div class="pc-cond-modes mb-2" role="radiogroup" aria-label="적용 조건 방식">
+                  <label class="pc-cond-mode">
+                    <input type="radio" class="form-check-input m-0" name="createCondMode" value="always" checked>
+                    <span>항상 적용</span>
+                  </label>
+                  <label class="pc-cond-mode">
+                    <input type="radio" class="form-check-input m-0" name="createCondMode" value="custom">
+                    <span>조건이 맞을 때만 적용</span>
+                  </label>
+                </div>
+                <div class="small text-muted" id="createCondAlwaysHint">조건 없이 고른 대상 상품 전체에 적용해요.</div>
+                <div class="d-none" id="createCondCustomArea">
+                  <div class="pc-cond-list mb-2" id="createCondList"></div>
+                  <button type="button" class="btn btn-ghost btn-sm" id="createCondAddBtn">+ 조건 추가</button>
+                  <div class="small text-muted mt-2">여러 조건을 넣으면 모두 맞는 상품에만 적용돼요.</div>
+                </div>
+              </div>
             </div>
-            <div class="col-md-4">
-              <label class="form-label">액션 종류</label>
-              <select class="form-select" name="action_kind">
-                <option value="set_margin">목표 마진율 (%)</option>
-                <option value="multiply">현재 가격에 곱하기</option>
-                <option value="add">현재 가격에 더하기 (원)</option>
+
+            <div class="col-md-6">
+              <label class="form-label" for="createActionKind">가격 계산 방식</label>
+              <select class="form-select" name="action_kind" id="createActionKind">
+                <option value="set_margin">목표 마진율 맞추기 (%)</option>
+                <option value="multiply">현재 가격에 배수 곱하기</option>
+                <option value="add">현재 가격에 금액 더하기 (원)</option>
                 <option value="match_competitor">경쟁사 최저가에 더하기 (원)</option>
                 <option value="landed_cost_margin">도착원가 기준 목표 마진율 (%)</option>
-                <option value="competitor_minus_pct">경쟁사 최저가에서 빼기 (%)</option>
+                <option value="competitor_minus_pct">경쟁사 최저가보다 낮추기 (%)</option>
                 <option value="notify_only">가격 유지</option>
               </select>
             </div>
-            <div class="col-md-2">
-              <label class="form-label">액션 값</label>
-              <input type="number" class="form-control" name="action_value" value="0" step="0.01">
+            <div class="col-md-6">
+              <label class="form-label" for="createActionValue" id="createActionValueLabel">목표 마진율 (%)</label>
+              <input type="number" class="form-control" name="action_value" id="createActionValue" value="15" step="0.1">
             </div>
-            <div class="col-md-3">
-              <label class="form-label">최저가 가드 (원)</label>
-              <input type="number" class="form-control" name="action_floor_krw" placeholder="없음">
+            <div class="col-6 col-md-4">
+              <label class="form-label" for="createFloor">최저 판매가 (원)</label>
+              <input type="number" class="form-control" name="action_floor_krw" id="createFloor" placeholder="선택">
             </div>
-            <div class="col-md-3">
-              <label class="form-label">최고가 가드 (원)</label>
-              <input type="number" class="form-control" name="action_ceiling_krw" placeholder="없음">
-            </div>
-            <div class="col-md-4">
-              <label class="form-label">변동 알림 임계값 (%)</label>
-              <input type="number" class="form-control" name="notify_threshold_pct" value="10">
+            <div class="col-6 col-md-4">
+              <label class="form-label" for="createCeiling">최고 판매가 (원)</label>
+              <input type="number" class="form-control" name="action_ceiling_krw" id="createCeiling" placeholder="선택">
             </div>
             <div class="col-md-4">
-              <label class="form-label">적용 방식</label>
-              <select class="form-select" name="dry_run">
-                <option value="true" selected>시뮬레이션만</option>
-
-              </select>
+              <label class="form-label" for="createNotifyPct">큰 변동 알림 기준 (%)</label>
+              <input type="number" class="form-control" name="notify_threshold_pct" id="createNotifyPct" value="10">
+            </div>
+            <div class="col-12">
+              <div class="pc-inset small text-muted">미리보기 전용으로 저장돼요. 실제 마켓 판매가는 자동으로 바뀌지 않아요.</div>
             </div>
           </div>
         </form>
       </div>
       <div class="modal-footer">
         <button type="button" class="btn btn-ghost" data-bs-dismiss="modal">취소</button>
-        <button type="button" class="btn btn-primary" onclick="submitCreate()">생성</button>
+        <button type="button" class="btn btn-primary" onclick="submitCreate()">규칙 만들기</button>
       </div>
     </div>
   </div>
 </div>
 
-<!-- 수정 모달 -->
-<div class="modal fade" id="modalEdit" tabindex="-1">
-  <div class="modal-dialog modal-lg">
+<!-- 규칙 수정 모달 -->
+<div class="modal fade" id="modalEdit" tabindex="-1" aria-labelledby="modalEditTitle" aria-hidden="true">
+  <div class="modal-dialog modal-lg modal-dialog-scrollable">
     <div class="modal-content">
       <div class="modal-header">
-        <h5 class="modal-title"><i class="bi bi-pencil-square"></i> 룰 수정</h5>
-        <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+        <h5 class="modal-title" id="modalEditTitle">규칙 수정</h5>
+        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="닫기"></button>
       </div>
       <div class="modal-body">
         <form id="formEdit">
           <input type="hidden" name="rule_id" id="editRuleId">
+          <input type="hidden" name="triggers" id="editTriggersInput" value="[]">
           <div class="row g-3">
-            <div class="col-md-8">
-              <label class="form-label">룰 이름 *</label>
+            <div class="col-md-7">
+              <label class="form-label" for="editName">규칙 이름 *</label>
               <input type="text" class="form-control" name="name" id="editName" required>
             </div>
-            <div class="col-md-2">
-              <label class="form-label">우선순위</label>
+            <div class="col-6 col-md-2">
+              <label class="form-label" for="editPriority">적용 순서</label>
               <input type="number" class="form-control" name="priority" id="editPriority">
             </div>
-            <div class="col-md-2">
-              <label class="form-label">활성</label>
+            <div class="col-6 col-md-3">
+              <label class="form-label" for="editEnabled">사용 여부</label>
               <select class="form-select" name="enabled" id="editEnabled">
-                <option value="true">활성</option>
-                <option value="false">비활성</option>
+                <option value="true">켜짐</option>
+                <option value="false">꺼짐</option>
               </select>
             </div>
+
             <div class="col-md-4">
-              <label class="form-label">적용 범위</label>
+              <label class="form-label" for="editScopeType">적용 대상</label>
               <select class="form-select" name="scope_type" id="editScopeType">
-                <option value="all">전체</option>
-                <option value="domain">도메인</option>
-                <option value="category">카테고리</option>
-                <option value="sku_list">특정 SKU</option>
+                <option value="all">전체 상품</option>
+                <option value="domain">쇼핑몰 사이트</option>
+                <option value="category">상품 분류</option>
+                <option value="sku_list">특정 상품 번호</option>
               </select>
             </div>
-            <div class="col-md-8">
-              <label class="form-label">범위 값</label>
+            <div class="col-md-8 pc-scope-hidden" id="editScopeValueRow">
+              <label class="form-label" for="editScopeValue" id="editScopeValueLabel">대상 입력</label>
               <input type="text" class="form-control" name="scope_value" id="editScopeValue">
             </div>
+
             <div class="col-12">
-              <label class="form-label">트리거 (JSON)</label>
-              <textarea class="form-control font-monospace" name="triggers" id="editTriggers" rows="3"></textarea>
+              <div class="form-label mb-2">언제 적용할까요?</div>
+              <div class="pc-cond-box" id="editCondBox">
+                <div class="pc-cond-modes mb-2" role="radiogroup" aria-label="적용 조건 방식">
+                  <label class="pc-cond-mode">
+                    <input type="radio" class="form-check-input m-0" name="editCondMode" value="always" checked>
+                    <span>항상 적용</span>
+                  </label>
+                  <label class="pc-cond-mode">
+                    <input type="radio" class="form-check-input m-0" name="editCondMode" value="custom">
+                    <span>조건이 맞을 때만 적용</span>
+                  </label>
+                </div>
+                <div class="small text-muted" id="editCondAlwaysHint">조건 없이 고른 대상 상품 전체에 적용해요.</div>
+                <div class="d-none" id="editCondCustomArea">
+                  <div class="pc-cond-list mb-2" id="editCondList"></div>
+                  <button type="button" class="btn btn-ghost btn-sm" id="editCondAddBtn">+ 조건 추가</button>
+                  <div class="small text-muted mt-2">여러 조건을 넣으면 모두 맞는 상품에만 적용돼요.</div>
+                </div>
+              </div>
             </div>
-            <div class="col-md-4">
-              <label class="form-label">액션 종류</label>
+
+            <div class="col-md-6">
+              <label class="form-label" for="editActionKind">가격 계산 방식</label>
               <select class="form-select" name="action_kind" id="editActionKind">
-                <option value="set_margin">목표 마진율 (%)</option>
-                <option value="multiply">현재 가격에 곱하기</option>
-                <option value="add">현재 가격에 더하기 (원)</option>
+                <option value="set_margin">목표 마진율 맞추기 (%)</option>
+                <option value="multiply">현재 가격에 배수 곱하기</option>
+                <option value="add">현재 가격에 금액 더하기 (원)</option>
                 <option value="match_competitor">경쟁사 최저가에 더하기 (원)</option>
                 <option value="landed_cost_margin">도착원가 기준 목표 마진율 (%)</option>
-                <option value="competitor_minus_pct">경쟁사 최저가에서 빼기 (%)</option>
+                <option value="competitor_minus_pct">경쟁사 최저가보다 낮추기 (%)</option>
                 <option value="notify_only">가격 유지</option>
               </select>
             </div>
-            <div class="col-md-2">
-              <label class="form-label">액션 값</label>
-              <input type="number" class="form-control" name="action_value" id="editActionValue" step="0.01">
+            <div class="col-md-6">
+              <label class="form-label" for="editActionValue" id="editActionValueLabel">목표 마진율 (%)</label>
+              <input type="number" class="form-control" name="action_value" id="editActionValue" step="0.1">
             </div>
-            <div class="col-md-3">
-              <label class="form-label">최저가 가드 (원)</label>
-              <input type="number" class="form-control" name="action_floor_krw" id="editFloor">
+            <div class="col-6 col-md-6">
+              <label class="form-label" for="editFloor">최저 판매가 (원)</label>
+              <input type="number" class="form-control" name="action_floor_krw" id="editFloor" placeholder="선택">
             </div>
-            <div class="col-md-3">
-              <label class="form-label">최고가 가드 (원)</label>
-              <input type="number" class="form-control" name="action_ceiling_krw" id="editCeiling">
+            <div class="col-6 col-md-6">
+              <label class="form-label" for="editCeiling">최고 판매가 (원)</label>
+              <input type="number" class="form-control" name="action_ceiling_krw" id="editCeiling" placeholder="선택">
             </div>
           </div>
         </form>
@@ -276,19 +359,352 @@
 
 {% block extra_js %}
 <script>
+
+const SCOPE_META = {
+  domain: { label: '쇼핑몰 주소', placeholder: '예: amazon.com' },
+  category: { label: '상품 분류 이름', placeholder: '예: 주방/텀블러' },
+  sku_list: { label: '상품 번호 (쉼표로 구분)', placeholder: '예: coupang:12345, smartstore:67890' },
+};
+
+const ACTION_META = {
+  set_margin: { label: '목표 마진율 (%)', step: '0.1', disabled: false },
+  landed_cost_margin: { label: '목표 마진율 (%)', step: '0.1', disabled: false },
+  competitor_minus_pct: { label: '낮출 비율 (%)', step: '0.1', disabled: false },
+  multiply: { label: '곱할 배수 (예: 1.1)', step: '0.01', disabled: false },
+  add: { label: '더할 금액 (원)', step: '100', disabled: false },
+  match_competitor: { label: '더할 금액 (원)', step: '100', disabled: false },
+  notify_only: { label: '기준값 (사용 안 함)', step: '1', disabled: true },
+};
+
+const COND_OPS = [
+  ['<', '보다 낮을 때'],
+  ['<=', '이하일 때'],
+  ['>=', '이상일 때'],
+  ['>', '보다 높을 때'],
+  ['==', '같을 때'],
+  ['!=', '같지 않을 때'],
+];
+
+const COND_DAYS = [
+  ['mon', '월'],
+  ['tue', '화'],
+  ['wed', '수'],
+  ['thu', '목'],
+  ['fri', '금'],
+  ['sat', '토'],
+  ['sun', '일'],
+];
+
+const COND_SEASONS = [
+  ['spring', '봄'],
+  ['summer', '여름'],
+  ['fall', '가을'],
+  ['winter', '겨울'],
+];
+
+const COND_CURRENCIES = ['USD', 'JPY', 'EUR', 'CNY'];
+
+function condKinds() {
+  const list = [
+    { kind: 'min_margin_pct', label: '예상 마진율이', unit: '%', op: '<', value: '15' },
+    { kind: 'stock_qty', label: '남은 재고가', unit: '개', op: '<=', value: '5' },
+    { kind: 'days_since_listing', label: '등록한 지', unit: '일', op: '>=', value: '30' },
+    { kind: 'weekday', label: '요일이' },
+    { kind: 'season', label: '계절이' },
+  ];
+  {% if owner_store_ok %}
+  list.push({ kind: 'fx_change_pct', label: '환율 변동폭이', unit: '%', op: '>=', value: '3', currency: true });
+  list.push({ kind: 'competitor_min_lt_self', label: '경쟁사 최저가보다 내 가격이 높을 때', unit: '%', value: '5' });
+  {% endif %}
+  return list;
+}
+
+function updateScopeUI(selectId, rowId, labelId, inputId) {
+  const sel = document.getElementById(selectId);
+  const row = document.getElementById(rowId);
+  const label = document.getElementById(labelId);
+  const input = document.getElementById(inputId);
+  if (!sel || !row || !label || !input) return;
+  const meta = SCOPE_META[sel.value];
+  if (!meta) {
+    row.classList.add('pc-scope-hidden');
+    input.value = '';
+    return;
+  }
+  row.classList.remove('pc-scope-hidden');
+  label.textContent = meta.label;
+  input.placeholder = meta.placeholder;
+}
+
+function updateActionUI(selectId, labelId, inputId) {
+  const sel = document.getElementById(selectId);
+  const label = document.getElementById(labelId);
+  const input = document.getElementById(inputId);
+  if (!sel || !label || !input) return;
+  const meta = ACTION_META[sel.value] || ACTION_META.set_margin;
+  label.textContent = meta.label;
+  input.step = meta.step;
+  input.disabled = meta.disabled;
+  if (meta.disabled) input.value = '0';
+}
+
+function makeSelect(options, selected) {
+  const el = document.createElement('select');
+  el.className = 'form-select form-select-sm';
+  options.forEach(([value, text]) => {
+    const opt = document.createElement('option');
+    opt.value = value;
+    opt.textContent = text;
+    if (String(value) === String(selected)) opt.selected = true;
+    el.appendChild(opt);
+  });
+  return el;
+}
+
+function fillConditionControls(row, initial) {
+  const body = row.querySelector('[data-role="cond-controls"]');
+  const kind = row.dataset.kind;
+  body.innerHTML = '';
+
+  if (row._rawLegacy) {
+    const note = document.createElement('span');
+    note.className = 'small text-muted flex-grow-1';
+    note.textContent = kind === 'date_range' ? '기존 기간 조건 유지됨' : '기존 조건 유지됨';
+    body.appendChild(note);
+    return;
+  }
+
+  if (kind === 'weekday') {
+    const wrap = document.createElement('div');
+    wrap.className = 'pc-cond-days';
+    wrap.setAttribute('role', 'group');
+    wrap.setAttribute('aria-label', '적용할 요일');
+    const chosen = new Set(((initial && initial.in) || ['sat', 'sun']).map(d => String(d).toLowerCase()));
+    COND_DAYS.forEach(([code, label]) => {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'pc-cond-day' + (chosen.has(code) ? ' is-on' : '');
+      btn.dataset.day = code;
+      btn.setAttribute('aria-pressed', chosen.has(code) ? 'true' : 'false');
+      btn.textContent = label;
+      btn.addEventListener('click', () => {
+        const next = btn.getAttribute('aria-pressed') !== 'true';
+        btn.setAttribute('aria-pressed', next ? 'true' : 'false');
+        btn.classList.toggle('is-on', next);
+      });
+      wrap.appendChild(btn);
+    });
+    body.appendChild(wrap);
+    return;
+  }
+
+  if (kind === 'season') {
+    const seasonSel = makeSelect(COND_SEASONS, initial ? String(initial.value || '').toLowerCase() : 'summer');
+    seasonSel.dataset.role = 'cond-season';
+    seasonSel.setAttribute('aria-label', '적용할 계절');
+    body.appendChild(seasonSel);
+    return;
+  }
+
+  if (kind === 'competitor_min_lt_self') {
+    const lbl = document.createElement('span');
+    lbl.className = 'pc-cond-unit';
+    lbl.textContent = '차이 기준';
+    const valInput = document.createElement('input');
+    valInput.type = 'number';
+    valInput.step = '0.1';
+    valInput.className = 'form-control form-control-sm pc-cond-val';
+    valInput.dataset.role = 'cond-value';
+    valInput.setAttribute('aria-label', '차이 기준 퍼센트');
+    valInput.value = initial ? String(initial.margin_pct != null ? initial.margin_pct : 0) : '5';
+    const unit = document.createElement('span');
+    unit.className = 'pc-cond-unit';
+    unit.textContent = '% 이상';
+    body.appendChild(lbl);
+    body.appendChild(valInput);
+    body.appendChild(unit);
+    return;
+  }
+
+  const meta = condKinds().find(item => item.kind === kind) || { unit: '', op: '<', value: '0' };
+  if (meta.currency) {
+    const curSel = makeSelect(COND_CURRENCIES.map(c => [c, c]), (initial && initial.currency) || 'USD');
+    curSel.dataset.role = 'cond-currency';
+    curSel.setAttribute('aria-label', '통화');
+    body.appendChild(curSel);
+  }
+  const valWrap = document.createElement('div');
+  valWrap.className = 'pc-cond-val-wrap';
+  const valInput = document.createElement('input');
+  valInput.type = 'number';
+  valInput.step = 'any';
+  valInput.className = 'form-control form-control-sm pc-cond-val';
+  valInput.dataset.role = 'cond-value';
+  valInput.setAttribute('aria-label', '조건 숫자');
+  valInput.value = initial && initial.value != null ? String(initial.value) : meta.value;
+  valWrap.appendChild(valInput);
+
+  if (meta.unit) {
+    const unit = document.createElement('span');
+    unit.className = 'pc-cond-unit';
+    unit.textContent = meta.unit;
+    valWrap.appendChild(unit);
+  }
+  body.appendChild(valWrap);
+
+  const opSel = makeSelect(COND_OPS, initial ? (initial.op || '<') : meta.op);
+  opSel.dataset.role = 'cond-op';
+  opSel.setAttribute('aria-label', '비교 방식');
+  body.appendChild(opSel);
+}
+
+function addConditionRow(prefix, initial) {
+  const list = document.getElementById(prefix + 'CondList');
+  if (!list) return;
+  const kinds = condKinds();
+  const known = kinds.some(k => k.kind === (initial && initial.kind));
+  const row = document.createElement('div');
+  row.className = 'pc-cond-row';
+  if (initial && !known) {
+    row.dataset.kind = String(initial.kind || 'legacy');
+    row._rawLegacy = initial;
+  } else {
+    row.dataset.kind = (initial && initial.kind) || 'min_margin_pct';
+    const kindSel = makeSelect(kinds.map(k => [k.kind, k.label]), row.dataset.kind);
+    kindSel.dataset.role = 'cond-kind';
+    kindSel.setAttribute('aria-label', '조건 항목');
+    kindSel.addEventListener('change', () => {
+      row.dataset.kind = kindSel.value;
+      row._rawLegacy = null;
+      fillConditionControls(row, null);
+    });
+    row.appendChild(kindSel);
+  }
+
+  const controls = document.createElement('div');
+  controls.className = 'd-flex flex-wrap align-items-center gap-2 flex-grow-1';
+  controls.dataset.role = 'cond-controls';
+  row.appendChild(controls);
+
+  const delBtn = document.createElement('button');
+  delBtn.type = 'button';
+  delBtn.className = 'btn btn-ghost btn-sm';
+  delBtn.textContent = '삭제';
+  delBtn.addEventListener('click', () => {
+    row.remove();
+    if (!list.children.length) {
+      setConditionMode(prefix, 'always');
+    }
+  });
+  row.appendChild(delBtn);
+
+  fillConditionControls(row, initial);
+  list.appendChild(row);
+}
+
+function setConditionMode(prefix, mode) {
+  const radios = document.querySelectorAll(`input[name="${prefix}CondMode"]`);
+  radios.forEach(r => { r.checked = (r.value === mode); });
+  const alwaysHint = document.getElementById(prefix + 'CondAlwaysHint');
+  const customArea = document.getElementById(prefix + 'CondCustomArea');
+  const list = document.getElementById(prefix + 'CondList');
+  const isCustom = mode === 'custom';
+  alwaysHint.classList.toggle('d-none', isCustom);
+  customArea.classList.toggle('d-none', !isCustom);
+  if (isCustom && !list.children.length) {
+    addConditionRow(prefix, { kind: 'min_margin_pct', op: '<', value: 15 });
+  }
+}
+
+function loadConditions(prefix, triggers) {
+  const list = document.getElementById(prefix + 'CondList');
+  list.innerHTML = '';
+  const arr = Array.isArray(triggers) ? triggers : [];
+  if (!arr.length) {
+    setConditionMode(prefix, 'always');
+    return;
+  }
+  arr.forEach(item => addConditionRow(prefix, item));
+  setConditionMode(prefix, 'custom');
+}
+
+function collectConditions(prefix) {
+  const checked = document.querySelector(`input[name="${prefix}CondMode"]:checked`);
+  if (!checked || checked.value === 'always') {
+    document.getElementById(prefix + 'TriggersInput').value = '[]';
+    return [];
+  }
+  const rows = Array.from(document.querySelectorAll(`#${prefix}CondList .pc-cond-row`));
+  const out = [];
+  for (const row of rows) {
+    if (row._rawLegacy) {
+      out.push(row._rawLegacy);
+      continue;
+    }
+    const kind = row.dataset.kind;
+    if (kind === 'weekday') {
+      const days = Array.from(row.querySelectorAll('.pc-cond-day.is-on')).map(b => b.dataset.day);
+      if (!days.length) {
+        pcToast('요일을 하루 이상 골라 주세요.', 'error');
+        return null;
+      }
+      out.push({ kind: 'weekday', in: days });
+      continue;
+    }
+    if (kind === 'season') {
+      const season = row.querySelector('[data-role="cond-season"]').value;
+      out.push({ kind: 'season', value: season });
+      continue;
+    }
+    if (kind === 'competitor_min_lt_self') {
+      const raw = row.querySelector('[data-role="cond-value"]').value.trim();
+      const num = Number(raw);
+      if (raw === '' || !Number.isFinite(num)) {
+        pcToast('조건의 숫자를 입력해 주세요.', 'error');
+        return null;
+      }
+      out.push({ kind: 'competitor_min_lt_self', margin_pct: num });
+      continue;
+    }
+    const rawVal = row.querySelector('[data-role="cond-value"]').value.trim();
+    const numVal = Number(rawVal);
+    if (rawVal === '' || !Number.isFinite(numVal)) {
+      pcToast('조건의 숫자를 입력해 주세요.', 'error');
+      return null;
+    }
+    const op = row.querySelector('[data-role="cond-op"]').value;
+    const obj = { kind, op, value: numVal };
+    const curSel = row.querySelector('[data-role="cond-currency"]');
+    if (curSel) {
+      obj.currency = curSel.value;
+    }
+    out.push(obj);
+  }
+  document.getElementById(prefix + 'TriggersInput').value = JSON.stringify(out);
+  return out;
+}
+
+function initConditionBuilder(prefix) {
+  document.querySelectorAll(`input[name="${prefix}CondMode"]`).forEach(radio => {
+    radio.addEventListener('change', () => setConditionMode(prefix, radio.value));
+  });
+  const addBtn = document.getElementById(prefix + 'CondAddBtn');
+  if (addBtn) addBtn.addEventListener('click', () => addConditionRow(prefix, { kind: 'min_margin_pct', op: '<', value: 15 }));
+}
+
 async function toggleRule(ruleId, btn) {
-  const r = await fetch(`/seller/pricing/rules/${ruleId}/toggle`, {method:'POST'});
+  const r = await fetch(`/seller/pricing/rules/${ruleId}/toggle`, { method: 'POST' });
   const d = await r.json();
   if (d.ok) {
-    btn.textContent = d.enabled ? '활성' : '비활성';
+    btn.textContent = d.enabled ? '켜짐' : '꺼짐';
     btn.className = `btn btn-sm ${d.enabled ? 'btn-primary' : 'btn-ghost'}`;
     btn.closest('.rule-card').classList.toggle('opacity-50', !d.enabled);
   }
 }
 
 async function deleteRule(ruleId, name) {
-  if (!(await pcConfirm(`룰 "${name}"을 삭제할까요?`, {title: '룰 삭제', confirmLabel: '삭제'}))) return;
-  const r = await fetch(`/seller/pricing/rules/${ruleId}/delete`, {method:'POST'});
+  if (!(await pcConfirm(`"${name}" 규칙을 삭제할까요?`, { title: '규칙 삭제', confirmLabel: '삭제' }))) return;
+  const r = await fetch(`/seller/pricing/rules/${ruleId}/delete`, { method: 'POST' });
   const d = await r.json();
   if (d.ok) location.reload();
   else pcToast('삭제 실패: ' + d.error, 'error');
@@ -301,9 +717,11 @@ function editRule(rule) {
   document.getElementById('editEnabled').value = rule.enabled ? 'true' : 'false';
   document.getElementById('editScopeType').value = rule.scope_type;
   document.getElementById('editScopeValue').value = rule.scope_value || '';
-  document.getElementById('editTriggers').value = JSON.stringify(rule.triggers || [], null, 2);
+  updateScopeUI('editScopeType', 'editScopeValueRow', 'editScopeValueLabel', 'editScopeValue');
+  loadConditions('edit', rule.triggers || []);
   document.getElementById('editActionKind').value = rule.action_kind;
   document.getElementById('editActionValue').value = rule.action_value;
+  updateActionUI('editActionKind', 'editActionValueLabel', 'editActionValue');
   document.getElementById('editFloor').value = rule.action_floor_krw || '';
   document.getElementById('editCeiling').value = rule.action_ceiling_krw || '';
   new bootstrap.Modal(document.getElementById('modalEdit')).show();
@@ -311,32 +729,43 @@ function editRule(rule) {
 
 async function submitCreate() {
   const form = document.getElementById('formCreate');
+  const conditions = collectConditions('create');
+  if (conditions === null) return;
   const data = Object.fromEntries(new FormData(form));
-  try { data.triggers = JSON.parse(data.triggers || '[]'); } catch { pcToast('조건 형식을 확인해 주세요.', 'error'); return; }
+  data.triggers = conditions;
   data.enabled = data.enabled === 'true';
-  data.dry_run = data.dry_run === 'true';
-  data.priority = parseInt(data.priority) || 100;
-  data.action_value = data.action_value || '0';
-  const r = await fetch('/seller/pricing/rules', {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(data)});
+  data.dry_run = true;
+  data.priority = parseInt(data.priority, 10) || 100;
+  if (data.scope_type === 'all') data.scope_value = '';
+  data.action_value = document.getElementById('createActionValue').disabled ? '0' : (data.action_value || '0');
+  const r = await fetch('/seller/pricing/rules', {
+    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(data),
+  });
   if (r.status === 401) {
-    if (await pcConfirm('로그인이 필요합니다. 로그인 페이지로 이동할까요?', {title: '로그인 필요', confirmLabel: '로그인', danger: false})) {
+    if (await pcConfirm('로그인이 필요합니다. 로그인 페이지로 이동할까요?', { title: '로그인 필요', confirmLabel: '로그인', danger: false })) {
       location.href = '/auth/login?next=/seller/pricing/rules';
     }
     return;
   }
   const d = await r.json();
   if (d.ok) location.reload();
-  else pcToast('생성 실패: ' + d.error, 'error');
+  else pcToast('만들지 못했어요: ' + d.error, 'error');
 }
 
 async function submitEdit() {
   const form = document.getElementById('formEdit');
+  const conditions = collectConditions('edit');
+  if (conditions === null) return;
   const data = Object.fromEntries(new FormData(form));
   const ruleId = data.rule_id;
-  try { data.triggers = JSON.parse(data.triggers || '[]'); } catch { pcToast('조건 형식을 확인해 주세요.', 'error'); return; }
+  data.triggers = conditions;
   data.enabled = data.enabled === 'true';
-  data.priority = parseInt(data.priority) || 100;
-  const r = await fetch(`/seller/pricing/rules/${ruleId}/edit`, {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(data)});
+  data.priority = parseInt(data.priority, 10) || 100;
+  if (data.scope_type === 'all') data.scope_value = '';
+  data.action_value = document.getElementById('editActionValue').disabled ? '0' : (data.action_value || '0');
+  const r = await fetch(`/seller/pricing/rules/${ruleId}/edit`, {
+    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(data),
+  });
   const d = await r.json();
   if (d.ok) location.reload();
   else pcToast('저장 실패: ' + d.error, 'error');
@@ -346,12 +775,12 @@ document.getElementById('btnSimulate').addEventListener('click', async () => {
   const el = document.getElementById('simulateResult');
   const body = document.getElementById('simulateResultBody');
   el.classList.remove('d-none');
-  body.innerHTML = '<div class="spinner-border spinner-border-sm me-2"></div> 평가 중...';
+  body.innerHTML = '<div class="spinner-border spinner-border-sm me-2" aria-hidden="true"></div> 계산하는 중...';
   const button = document.getElementById('btnSimulate');
   button.disabled = true;
   let d;
   try {
-    const r = await fetch('/seller/pricing/simulate', {method:'POST'});
+    const r = await fetch('/seller/pricing/simulate', { method: 'POST' });
     d = await r.json();
     if (!r.ok || !d?.results) {
       body.textContent = d?.error || '가격 미리보기 결과를 확인할 수 없어요.';
@@ -369,32 +798,54 @@ document.getElementById('btnSimulate').addEventListener('click', async () => {
     span.textContent = value;
     return span.innerHTML;
   };
-  let html = `<div class="row row-cols-2 row-cols-md-4 g-3 mb-3">
-    <div class="col-md-3"><div class="text-muted small">평가 SKU</div><div class="fs-4 fw-bold">${res.evaluated}</div></div>
-    <div class="col-md-3"><div class="text-muted small">마진 기준 충족</div><div class="fs-4 fw-bold text-warning">${res.proposed}</div></div>
-    <div class="col-md-3"><div class="text-muted small">보류</div><div class="fs-4 fw-bold">${res.skipped}</div></div>
-    <div class="col-md-3"><div class="text-muted small">오류</div><div class="fs-4 fw-bold text-danger">${(res.errors||[]).length}</div></div>
+  let html = `<div class="pc-kpi-grid mb-3">
+    <div class="pc-kpi-tile"><div class="pc-kpi-tile-k">확인한 상품</div><div class="pc-kpi-tile-v">${res.evaluated}</div></div>
+    <div class="pc-kpi-tile"><div class="pc-kpi-tile-k">마진 기준 충족</div><div class="pc-kpi-tile-v text-teal">${res.proposed}</div></div>
+    <div class="pc-kpi-tile"><div class="pc-kpi-tile-k">보류</div><div class="pc-kpi-tile-v">${res.skipped}</div></div>
+    <div class="pc-kpi-tile"><div class="pc-kpi-tile-k">오류</div><div class="pc-kpi-tile-v text-danger">${(res.errors || []).length}</div></div>
   </div>`;
   if (res.missing_prices?.length) {
-    const codes = res.missing_prices.map(sku => `<li class="text-break">${esc(sku)}</li>`).join('');
+    const codes = res.missing_prices.map(code => `<li class="text-break">${esc(code)}</li>`).join('');
     html += `<details class="mb-3" ${res.missing_prices.length <= 10 ? 'open' : ''}>
       <summary>현재 판매가 확인 필요 · ${res.missing_prices.length}건</summary>
       <p class="small text-muted mt-2 mb-1">현재 판매가를 확인할 수 없거나 0원 이하인 상품입니다. 마켓에서 판매가를 확인하세요.</p>
       <ul class="small mb-0">${codes}</ul></details>`;
   }
-  for (const error of res.errors) html += `<p class="text-danger">${esc(error)}</p>`;
+  for (const error of res.errors || []) html += `<p class="text-danger">${esc(error)}</p>`;
   if (res.details && res.details.length) {
-    html += '<div class="table-responsive"><table class="table table-sm"><thead><tr><th>상품 코드</th><th>현재가</th><th>계산가</th><th>변동</th><th>규칙</th><th>예상 마진</th><th>판정</th></tr></thead><tbody>';
-    for (const d2 of res.details.slice(0,50)) {
+    html += '<div class="table-responsive"><table class="table table-sm pc-swiss-table"><thead><tr><th>상품 번호</th><th>현재가</th><th>계산가</th><th>변동</th><th>적용 규칙</th><th>예상 마진</th><th>판정</th></tr></thead><tbody>';
+    for (const d2 of res.details.slice(0, 50)) {
       const arrow = d2.delta_pct >= 0 ? '▲' : '▼';
       const cls = d2.delta_pct >= 0 ? 'text-danger' : 'text-success';
-      html += `<tr><td>${esc(d2.sku)}</td><td>${d2.old.toLocaleString()}원</td><td class="fw-bold">${d2.new.toLocaleString()}원</td><td class="${cls}">${arrow} ${Math.abs(d2.delta_pct).toFixed(1)}%</td><td><small>${esc(d2.rules.join(', '))}</small></td><td>${d2.net_pct == null ? '확인 전' : d2.net_pct + '%'}</td><td>${esc(d2.guard_reason || '기준 충족')}</td></tr>`;
+      html += `<tr><td>${esc(d2.sku)}</td><td>${d2.old.toLocaleString()}원</td><td class="fw-bold">${d2.new.toLocaleString()}원</td><td class="${cls}">${arrow} ${Math.abs(d2.delta_pct).toFixed(1)}%</td><td><small>${esc((d2.rules || []).join(', '))}</small></td><td>${d2.net_pct == null ? '확인 전' : d2.net_pct + '%'}</td><td>${esc(d2.guard_reason || '기준 충족')}</td></tr>`;
     }
     html += '</tbody></table></div>';
-    if (res.details.length > 50) html += `<p class="text-muted small">+ ${res.details.length-50}건 더</p>`;
+    if (res.details.length > 50) html += `<p class="text-muted small">+ ${res.details.length - 50}건 더</p>`;
   }
   body.innerHTML = html;
 });
 
+document.getElementById('scopeType').addEventListener('change', () => {
+  updateScopeUI('scopeType', 'scopeValueRow', 'createScopeValueLabel', 'createScopeValue');
+});
+document.getElementById('editScopeType').addEventListener('change', () => {
+  updateScopeUI('editScopeType', 'editScopeValueRow', 'editScopeValueLabel', 'editScopeValue');
+});
+document.getElementById('createActionKind').addEventListener('change', () => {
+  updateActionUI('createActionKind', 'createActionValueLabel', 'createActionValue');
+});
+document.getElementById('editActionKind').addEventListener('change', () => {
+  updateActionUI('editActionKind', 'editActionValueLabel', 'editActionValue');
+});
+
+updateScopeUI('scopeType', 'scopeValueRow', 'createScopeValueLabel', 'createScopeValue');
+updateActionUI('createActionKind', 'createActionValueLabel', 'createActionValue');
+initConditionBuilder('create');
+initConditionBuilder('edit');
+document.getElementById('modalCreate').addEventListener('show.bs.modal', () => {
+  updateScopeUI('scopeType', 'scopeValueRow', 'createScopeValueLabel', 'createScopeValue');
+  updateActionUI('createActionKind', 'createActionValueLabel', 'createActionValue');
+  loadConditions('create', []);
+});
 </script>
 {% endblock %}

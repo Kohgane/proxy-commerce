@@ -93,7 +93,7 @@ def test_prevalidate_has_no_untranslated_or_required_option_reason(wired_real, m
                                                    "markets": ["coupang"]})["results"][0]
     assert r["ok"] is True, r
     text = str(r)
-    assert "SKU별 등록 10개" in r["hint"]
+    assert "옵션별 등록 10개" in r["hint"]
     assert "옮기지 못했습니다" not in text and "미해석" not in text and "필수 옵션" not in text
 
 

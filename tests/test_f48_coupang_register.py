@@ -291,7 +291,7 @@ def test_a_multi_value_option_waits_for_per_sku_prices():
     """★ 여러 값 = 여러 아이템 = **SKU별 가격**이 필요하다(옵션가를 비율로 매기지 않는다 — 볼트)."""
     attrs = [{"attributeTypeName": "색상", "required": "MANDATORY", "exposed": "EXPOSED"}]
     plan = O.plan_attributes(attrs, {**PRODUCT, "options": [{"name": "색상", "values": ["블랙", "화이트"]}]})
-    assert plan["holds"] and "SKU별 가격" in plan["holds"][0]
+    assert plan["holds"] and "옵션별 가격" in plan["holds"][0]
 
 
 def test_a_single_value_option_shape_is_read_too():

@@ -438,7 +438,7 @@ class NaverSmartStoreUploader(BaseUploader):
                 logger.error('템플릿 예시값 유출 %d건 — 등록 중단 sku=%s: %s',
                              len(leaks), product.get('sku', ''), detail)
                 return {'success': False, 'held': True, 'sku': product.get('sku', ''),
-                        'error': f'템플릿 예시값이 페이로드에 남아 등록 중단({len(leaks)}건): {detail}'}
+                        'error': f'예시로 넣어 둔 값이 남아 있어 등록 중단({len(leaks)}건): {detail}'}
             # Y7-B — 리프 카테고리 가드(사전검증과 같은 판정). 네이버까지 가서 400을 받지 않는다.
             from src.uploaders import naver_categories as _ncat
             _ch = _ncat.hold({**product, 'naver_category_id': product.get('category_id')}, account=self.account or '')

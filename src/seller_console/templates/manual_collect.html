@@ -115,14 +115,20 @@
 
       <div class="row g-2 mb-3 align-items-end">
         <div class="col-md-8">
-          <label class="form-label" for="targetLocales">{{ tx('번역할 언어') }}</label>
+          <label class="form-label" id="targetLocalesLabel" for="targetLocales">{{ tx('번역할 언어') }}</label>
           {% set _lang_names = {'ko': tx('한국어'), 'en': tx('영어'), 'ja': tx('일본어'), 'zh': tx('중국어')} %}
-          <select class="form-select form-select-sm" id="targetLocales" multiple size="4">
+          <div class="mc-locale-chips" data-role="locale-chips" role="group" aria-labelledby="targetLocalesLabel">
+            {% for locale in locale_options %}
+            {% set _loc_label = (_lang_names.get(locale[:2]) ~ ' (' ~ locale ~ ')') if _lang_names.get(locale[:2]) else locale %}
+            <button type="button" class="mc-locale-chip" data-locale="{{ locale }}" aria-pressed="false" onclick="toggleLocaleChip(this)">{{ _loc_label }}</button>
+            {% endfor %}
+          </div>
+          <select class="form-select form-select-sm visually-hidden" id="targetLocales" multiple size="4" tabindex="-1" aria-hidden="true">
             {% for locale in locale_options %}
             <option value="{{ locale }}">{% if _lang_names.get(locale[:2]) %}{{ _lang_names.get(locale[:2]) }} ({{ locale }}){% else %}{{ locale }}{% endif %}</option>
             {% endfor %}
           </select>
-          <div class="form-text d-none d-md-block" data-role="multi-hint">{{ tx('Ctrl(맥은 ⌘)을 누른 채 클릭하면 여러 언어를 고를 수 있어요.') }}</div>
+          <div class="form-text visually-hidden" data-role="multi-hint">{{ tx('Ctrl(맥은 ⌘)을 누른 채 클릭하면 여러 언어를 고를 수 있어요.') }}</div>
         </div>
         <div class="col-md-4">
           <button
@@ -908,7 +914,33 @@ function uploadProduct() {
     });
 }
 
+function toggleLocaleChip(btn) {
+  const select = document.getElementById('targetLocales');
+  if (!select || !btn) return;
+  const code = btn.getAttribute('data-locale');
+  const next = btn.getAttribute('aria-pressed') !== 'true';
+  btn.setAttribute('aria-pressed', next ? 'true' : 'false');
+  btn.classList.toggle('is-on', next);
+  Array.from(select.options).forEach((opt) => {
+    if (opt.value === code) opt.selected = next;
+  });
+}
+
+function syncLocaleChipsFromSelect() {
+  const select = document.getElementById('targetLocales');
+  if (!select) return;
+  const selected = new Set(Array.from(select.selectedOptions || []).map((opt) => opt.value));
+  document.querySelectorAll('.mc-locale-chip[data-locale]').forEach((btn) => {
+    const on = selected.has(btn.getAttribute('data-locale'));
+    btn.setAttribute('aria-pressed', on ? 'true' : 'false');
+    btn.classList.toggle('is-on', on);
+  });
+}
+
 document.addEventListener('DOMContentLoaded', function() {
+  syncLocaleChipsFromSelect();
+  const localeSelect = document.getElementById('targetLocales');
+  if (localeSelect) localeSelect.addEventListener('change', syncLocaleChipsFromSelect);
   const input = document.getElementById('productUrl');
   if (input) {
     const params = new URLSearchParams(window.location.search || '');
