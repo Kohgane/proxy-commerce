@@ -126,7 +126,7 @@ def test_the_failure_sentence_is_the_one_registration_would_print():
     """★★ 미리보기가 **다른 문장**을 보여 주면 사람이 엉뚱한 곳을 판다."""
     d = payload_diagnosis({"title": "주소 없음"}, None)
     assert d["sku_ok"] is False
-    assert "상품 주소가 페이로드에 없습니다" in d["reason"]
+    assert "상품 주소가 비어 있어요" in d["reason"]
     assert "뽑힌 값: ''" in d["reason"]
 
 

@@ -107,7 +107,7 @@ def test_name_resolution_order():
     assert r("型号", ["모델"], name_ko="모델")["how"] == "translator"
     assert r("商品规格", ["색상"], override="색상")["how"] == "override"
     held = r("商品规格", ["색상", "수량"])
-    assert held["meta"] == "" and held["candidate"] == "규격" and "메타 속성 중에서 골라" in held["why"]
+    assert held["meta"] == "" and held["candidate"] == "규격" and "쿠팡이 받는 옵션 중에서 골라" in held["why"]
 
 
 def _tissue(meta_names_has_gyu: bool):

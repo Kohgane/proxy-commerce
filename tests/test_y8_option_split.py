@@ -59,7 +59,7 @@ def test_not_one_to_one_is_left_as_is_with_reason():
     ex["options"][0]["values"] = VALUES[:2] + ["✅弹簧线ꙮPD65W快充✅双层粘夹白色【7五孔+1A1C】⭐新品⭐"]   # 1번과 같은 조합
     ex["skus"] = [{"spec": [v], "price": "1"} for v in ex["options"][0]["values"]]
     rec = apply(ex)
-    assert rec["state"] == "none" and "1:1" in rec["why"] and ex["options"][0]["values"][0] == VALUES[0]
+    assert rec["state"] == "none" and "옵션별 가격" in rec["why"] and ex["options"][0]["values"][0] == VALUES[0]
 
 
 def test_compact_fallback_color_config_power():

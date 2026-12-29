@@ -169,7 +169,7 @@ def test_an_empty_address_says_so_rather_than_unknown_site():
     """★★ 「알 수 없는 사이트」는 **주소가 틀렸다**는 뜻으로 읽힌다 — 실제로는 없었다."""
     from src.collectors.product_key import sku_failure_message
     msg = sku_failure_message("")
-    assert "페이로드에 없습니다" in msg
+    assert "상품 주소가 비어 있어요" in msg
     assert "알 수 없는 사이트" not in msg
 
 

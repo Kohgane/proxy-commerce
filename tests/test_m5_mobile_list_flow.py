@@ -59,7 +59,7 @@ def test_share_result_shows_card_markets_and_steps(client):
     assert 'data-role="m5-go-hint"' in h and "누르면 사전검증부터 해요" in h
     need = re.search(r'data-role="m5-needs-pc">(.*?)</div>', h, re.S).group(1)
     # Z3(2026-10-04): 「PC 확장에서 보강 필요」 → 누구에게 자동인지 + 폰 수동 경로
-    assert "비어 있어요" in need and "SKU" in need and "사진" in need and "「사진 추가」" in need
+    assert "비어 있어요" in need and "옵션별 가격" in need and "사진" in need and "「사진 추가」" in need
     assert 'data-role="share-enrich"' in h and h.count('sd-btn"') == 2                  # 옛 계약 유지
 
 
