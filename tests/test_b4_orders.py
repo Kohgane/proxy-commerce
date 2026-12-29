@@ -997,3 +997,101 @@ def test_cost_result_does_not_close_next_order(console, page):
     assert page.locator("#order-cost-dialog").is_visible()
     assert page.locator("#order-cost-form [name=cost]").input_value() == "31000"
     assert page.locator("#orderRefreshNotice").is_visible() and page.evaluate("reloads") == 0
+
+
+@pytest.mark.parametrize("outcome", ["saved", "unknown", "blocked", "rejected", "offline", "local_error"])
+def test_late_tracking_reply_stays_with_original_order(console, page, outcome):
+    client, _ = console
+    page.clock.install()
+    load_orders(page, client.get("/seller/orders").text)
+    page.add_script_tag(path="src/seller_console/static/seller.js")
+    page.evaluate("""() => {
+        window.calls = [];
+        window.reloads = 0;
+        window.refreshOrders = () => window.reloads++;
+        window.fetch = (url, opts) => new Promise((resolve, reject) => {
+            calls.push([url, JSON.parse(opts.body)]);
+            window.reply = data => data === null ? reject(new Error("offline")) :
+              resolve({ok:data.ok, status:data.ok ? 200 : 409, json:async()=>data});
+        });
+        openTrackingModal("coupang", "00");
+    }""")
+    page.clock.run_for(600)
+    page.evaluate("""() => {
+        document.querySelector('#tm-courier').value='CJGLS';
+        document.querySelector('#tm-tracking-no').value='000123';
+        window.first = saveTracking();
+        bootstrap.Modal.getInstance(document.querySelector('#trackingModal')).hide();
+    }""")
+    page.clock.run_for(600)
+    page.evaluate("openTrackingModal('smartstore','02')")
+    page.clock.run_for(600)
+    page.locator("#tm-courier").fill("HANJIN")
+    page.locator("#tm-tracking-no").fill("000456")
+    assert "02" in page.locator("#trackingModal .modal-title").inner_text()
+    assert page.locator("#trackingSaveButton").is_disabled()
+    page.evaluate("saveTracking()")
+    result = {
+        "saved": dict(ok=True, local_ok=True),
+        "unknown": dict(ok=False, tracking_unknown=True, error="첫 주문 결과 미확인"),
+        "blocked": dict(ok=False, tracking_not_sent=True, error="첫 주문 전송 중단"),
+        "rejected": dict(ok=False, error="첫 주문 거절"),
+        "offline": None,
+        "local_error": dict(ok=True, local_ok=False, error="첫 주문 저장 확인 필요"),
+    }[outcome]
+    page.evaluate("data => {reply(data); return first}", result)
+    page.clock.run_for(1500)
+    assert page.locator("#trackingModal").is_visible() and page.evaluate("reloads") == 0
+    assert page.locator("#trackingModalFeedback").is_hidden()
+    assert page.locator("#tm-tracking-no").input_value() == "000456"
+    assert page.locator("#tm-courier").input_value() == "HANJIN"
+    assert page.locator("#trackingSaveButton").is_enabled()
+    assert page.locator('[data-order-feedback="coupang::00"]').text_content().strip()
+    assert not page.locator('[data-order-feedback="smartstore::02"]').text_content().strip()
+    assert page.evaluate("calls") == [["/seller/orders/coupang/00/tracking",
+                                        {"courier": "CJGLS", "tracking_no": "000123"}]]
+    assert page.locator("#toast-msg").text_content().startswith("쿠팡 · 00 · ")
+    assert page.locator("#toast").is_visible()
+    if outcome == "saved":
+        page.evaluate("() => { window.second = saveTracking(); }")
+        page.evaluate("() => { reply({ok:true,local_ok:true}); return second; }")
+        page.clock.run_for(1500)
+        assert page.locator("#trackingModal").is_hidden()
+        assert page.evaluate("calls[1]") == ["/seller/orders/smartstore/02/tracking",
+                                             {"courier": "HANJIN", "tracking_no": "000456"}]
+        assert page.evaluate("reloads") == 1
+
+
+def test_tracking_double_submit_and_same_number_on_another_market(console, page):
+    client, _ = console
+    page.clock.install()
+    load_orders(page, client.get("/seller/orders").text)
+    page.evaluate("""() => {
+        window.calls = [];
+        window.fetch = url => new Promise(resolve => {
+            calls.push(url);
+            window.finish = () => resolve({ok:false, status:409,
+                json:async()=>({tracking_not_sent:true, error:"전송 전 차단"})});
+        });
+        openTrackingModal("coupang", "00");
+    }""")
+    page.clock.run_for(600)
+    page.evaluate("""() => {
+        document.querySelector("#tm-courier").value = "CJGLS";
+        document.querySelector("#tm-tracking-no").value = "000123";
+        window.first = saveTracking();
+        saveTracking();
+        openTrackingModal("coupang", "00");
+    }""")
+    assert page.locator("#tm-tracking-no").is_disabled()
+    assert page.locator("#tm-tracking-no").input_value() == "000123"
+    assert page.evaluate("calls") == ["/seller/orders/coupang/00/tracking"]
+    page.evaluate("bootstrap.Modal.getInstance(document.querySelector('#trackingModal')).hide()")
+    page.clock.run_for(600)
+    page.evaluate("openTrackingModal('smartstore','00')")
+    page.clock.run_for(600)
+    page.evaluate("() => { finish(); return first; }")
+    assert page.locator("#tm-marketplace").input_value() == "smartstore"
+    assert page.locator("#trackingModalFeedback").is_hidden()
+    assert page.locator("#trackingSaveButton").is_enabled()
+    assert page.locator("#trackingSaveButton").inner_text() == "마켓에 송장 전송"
