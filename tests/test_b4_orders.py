@@ -1095,3 +1095,82 @@ def test_tracking_double_submit_and_same_number_on_another_market(console, page)
     assert page.locator("#trackingModalFeedback").is_hidden()
     assert page.locator("#trackingSaveButton").is_enabled()
     assert page.locator("#trackingSaveButton").inner_text() == "마켓에 송장 전송"
+
+@pytest.mark.parametrize("outcome", ["preview", "offline", "saved", "unknown", "blocked"])
+def test_late_bulk_tracking_reply(console, page, outcome):
+    client, _ = console
+    page.clock.install()
+    load_orders(page, client.get("/seller/orders").text)
+    page.add_script_tag(path="src/seller_console/static/seller.js")
+    page.evaluate("""outcome => {
+        window.sent = []; window.messages = []; window.reloads = 0;
+        window.refreshOrders = () => reloads++;
+        window.showGlobalToast = msg => messages.push(msg);
+        window.fetch = (url, init) => {
+            const items = JSON.parse(init.body).items;
+            sent.push([url, items]);
+            const preview = url.endsWith('/preview');
+            const result = {ok:outcome !== 'blocked' || preview, json:async () => preview
+                ? {ok:true, items}
+                : {error:'전송 중단', tracking_not_sent:true,
+                   results:outcome === 'unknown' ? [] : items.map(i=>({...i,ok:true,local_ok:true}))}};
+            if (preview && !['preview','offline'].includes(outcome)) return Promise.resolve(result);
+            return new Promise((resolve,reject) => {
+                window.reply = () => outcome === 'offline' ? reject(Error()) : resolve(result);
+            });
+        };
+    }""", outcome)
+    first = page.locator('.order-row-chk[data-order-id="00"]')
+    first.check()
+    page.evaluate("openBulkTrackingModal()")
+    page.clock.run_for(600)
+    paste = page.locator("#btm-paste")
+    paste.fill("00,CJGLS,0123456789")
+    preview_only = outcome in ("preview", "offline")
+    if not preview_only:
+        page.evaluate("saveBulkTracking()")
+    page.evaluate("() => { saveBulkTracking(); saveBulkTracking(); }")
+    page.evaluate("bootstrap.Modal.getInstance(document.querySelector('#bulkTrackingModal')).hide()")
+    page.clock.run_for(600)
+    if outcome != "preview":
+        first.uncheck()
+        page.locator('.order-row-chk[data-order-id="02"]').check()
+    page.evaluate("openBulkTrackingModal()")
+    page.clock.run_for(600)
+    draft = "00,CJGLS,0123456789" if outcome == "preview" else "02,HANJIN,9876543210"
+    paste.fill(draft)
+    page.evaluate("() => { saveBulkTracking(); reply(); }")
+    page.clock.run_for(2000)
+    assert page.locator("#bulkTrackingModal").is_visible()
+    assert paste.input_value() == draft
+    assert not page.locator("#bulkTrackingPreview").inner_text()
+    assert page.locator("#bulkTrackingModalFeedback").is_hidden()
+    assert page.locator("#bulkTrackingSaveButton").is_enabled()
+    assert page.evaluate("sent.length") == (1 if preview_only else 2)
+    assert page.evaluate("reloads") == 0
+    if not preview_only:
+        assert "쿠팡 · 00" in page.evaluate("messages.at(-1)")
+        assert page.locator('[data-order-feedback="coupang::00"]').text_content().strip()
+        assert page.locator('[data-order-feedback="smartstore::02"]').is_hidden()
+
+
+def test_bulk_preview_must_match_draft(console, page):
+    client, _ = console
+    load_orders(page, client.get("/seller/orders").text)
+    page.locator('.order-row-chk[data-order-id="00"]').check()
+    page.evaluate("openBulkTrackingModal()")
+    page.locator("#btm-paste").fill("00,CJGLS,0123456789")
+    page.evaluate("""() => {
+        window.sent = [];
+        window.fetch = async (url, init) => {
+            sent.push(url);
+            const items = JSON.parse(init.body).items;
+            items[0][window.field] = 'different';
+            return {ok:true, json:async()=>({ok:true,items})};
+        };
+    }""")
+    for field in ("order_id", "marketplace", "tracking_no"):
+        page.evaluate("field => { window.field = field; return saveBulkTracking(); }", field)
+        assert not page.locator("#bulkTrackingPreview").inner_text()
+        assert page.locator("#bulkTrackingModalFeedback").is_visible()
+    assert page.evaluate("sent") == ["/seller/orders/bulk/tracking/preview"] * 3
