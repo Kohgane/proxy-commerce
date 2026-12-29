@@ -31,15 +31,15 @@ function checkConnection(server, token) {
   fetch(base + "/api/v1/collect/me", { headers: { "Authorization": "Bearer " + token } })
     .then((r) => r.status === 401 ? { _bad: true } : r.json().catch(() => ({})))
     .then((d) => {
-      if (d && d._bad) { _setConn("bad", "토큰이 무효하거나 만료됐어요 — 재발급 후 다시 저장하세요."); return; }
+      if (d && d._bad) { _setConn("bad", "연결 키가 무효하거나 만료됐어요 — 재발급 후 다시 저장하세요."); return; }
       if (d && d.ok) {
         const who = d.email || d.name || d.user_id || "";
         _setConn("ok", "연결됨 ✓" + (who ? "  ·  " + who : ""));
       } else {
-        _setConn("warn", "연결 상태를 확인하지 못했어요 (네트워크/서버). 토큰은 저장돼 있어요.");
+        _setConn("warn", "연결 상태를 확인하지 못했어요 (네트워크/서버). 연결 키는 저장돼 있어요.");
       }
     })
-    .catch(() => _setConn("warn", "연결 상태를 확인하지 못했어요 (네트워크). 토큰은 저장돼 있어요."));
+    .catch(() => _setConn("warn", "연결 상태를 확인하지 못했어요 (네트워크). 연결 키는 저장돼 있어요."));
 }
 
 // content_script.js의 KGP_DEFAULT_SOURCES와 동일하게 유지(표시용 라벨/호스트).
@@ -117,7 +117,7 @@ serverUrlInput.addEventListener("input", () => {
 saveBtn.addEventListener("click", () => {
   const serverUrl = serverUrlInput.value.trim();
   const token = tokenInput.value.trim();
-  if (!token) { showStatus(statusMsg, "error", "액세스 토큰을 입력해주세요."); return; }
+  if (!token) { showStatus(statusMsg, "error", "연결 키를 입력해주세요."); return; }
   writeSettings({ serverUrl, token }, (syncErr, localErr) => {
     if (syncErr && localErr) {
       showStatus(statusMsg, "error", "저장 실패: 브라우저 저장소에 접근하지 못했어요.");
@@ -133,7 +133,7 @@ saveBtn.addEventListener("click", () => {
 });
 
 clearBtn.addEventListener("click", () => {
-  if (confirm("서버/토큰 설정을 초기화하시겠습니까?")) {
+  if (confirm("서버/연결 키 설정을 초기화하시겠습니까?")) {
     removeSettings((syncErr, localErr) => {
       if (syncErr && localErr) {
         showStatus(statusMsg, "error", "초기화 실패: 저장소 접근 오류");

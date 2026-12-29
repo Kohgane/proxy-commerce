@@ -56,17 +56,17 @@ def auth_failure_reason() -> str:
         return ("인증 헤더가 없습니다. 헤더 이름을 정확히 `Authorization`으로 넣어 주세요"
                 "(다른 이름은 서버가 읽지 않습니다).")
     if not raw.strip():
-        return "인증 헤더가 비어 있습니다. `Bearer ` 뒤에 토큰을 넣어 주세요."
+        return "인증 헤더가 비어 있습니다. `Bearer ` 뒤에 연결 키를 넣어 주세요."
     if not raw.startswith("Bearer "):
-        return ("인증 헤더 값은 `Bearer ` 로 시작해야 합니다 — `Bearer`, 공백 한 칸, 그다음 토큰 순서입니다.")
+        return ("인증 헤더 값은 `Bearer ` 로 시작해야 합니다 — `Bearer`, 공백 한 칸, 그다음 연결 키 순서입니다.")
     token = raw[7:]
     if not token.strip():
-        return "`Bearer ` 뒤에 토큰이 없습니다."
+        return "`Bearer ` 뒤에 연결 키가 없습니다."
     if token != token.strip() or any(c in token for c in "\r\n\t "):
-        return ("토큰에 공백이나 줄바꿈이 섞여 있습니다 — 복사할 때 앞뒤가 딸려 온 경우입니다. "
-                "토큰만 남기고 다시 넣어 주세요.")
-    return ("토큰이 확인되지 않았습니다(만료·폐기·오타). "
-            "셀러 콘솔 → 내 정보·설정 → API 토큰에서 새로 발급해 "
+        return ("연결 키에 공백이나 줄바꿈이 섞여 있습니다 — 복사할 때 앞뒤가 딸려 온 경우입니다. "
+                "연결 키만 남기고 다시 넣어 주세요.")
+    return ("연결 키가 확인되지 않았습니다(만료·폐기·오타). "
+            "셀러 콘솔 → 내 정보·설정 → 연결 키에서 새로 발급해 "
             "단축어 헤더를 교체해 주세요.")
 
 

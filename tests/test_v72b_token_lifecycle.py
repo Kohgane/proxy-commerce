@@ -49,4 +49,4 @@ def test_401_reissue_link():
     assert '"reissue_url": "/seller/bookmarklet"' in EXTAPI
     # 북마클릿 토스트가 재발급 링크를 붙임(30초 복구).
     assert "d.reissue_url" in VIEWS
-    assert "[토큰 재발급 열기]" in VIEWS
+    assert "[연결 키 재발급 열기]" in VIEWS

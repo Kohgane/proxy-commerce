@@ -2289,7 +2289,7 @@ def test_the_token_screen_is_named_by_its_real_nav_path():
     # ① 나브에 두 이름이 실제로 있다(우리가 쓰는 이름이 화면에 있는지 먼저 확인).
     from tests.console_nav_helpers import sidebar_markup
     base = sidebar_markup()
-    assert "<span>API 토큰</span>" in base, "나브에 'API 토큰' 항목이 없다"
+    assert "<span>연결 키</span>" in base, "나브에 'API 토큰' 항목이 없다"
     assert "<span>내 정보·설정</span>" in base, "나브에 '내 정보·설정' 항목이 없다"
 
     # ② 「내 토큰」은 **어디에도 남지 않는다**(사용자 문장·문서·주석 전부 — 오너 지시 '전수').
@@ -2311,9 +2311,9 @@ def test_the_token_screen_is_named_by_its_real_nav_path():
 
     # ③ 사용자가 찾아갈 자리를 안내하는 곳은 **실명 + 경로**를 함께 준다.
     guide = Path("docs/MOBILE_COLLECT_GUIDE.md").read_text(encoding="utf-8")
-    assert "내 정보·설정 → API 토큰" in guide and "/seller/me/tokens" in guide
+    assert "내 정보·설정 → 연결 키" in guide and "/seller/me/tokens" in guide
     api = Path("src/api/extension_api.py").read_text(encoding="utf-8")
-    assert "내 정보·설정 → API 토큰" in api, "401 안내가 옛 이름을 쓴다"
+    assert "내 정보·설정 → 연결 키" in api, "401 안내가 옛 이름을 쓴다"
 
 
 # ---------------------------------------------------------------------------
@@ -2806,7 +2806,7 @@ def test_unlinked_chat_is_told_once_then_ignored(bot):
         assert r.status_code == 403
     texts = bot.texts()
     assert len(texts) == 1, f"안내를 {len(texts)}번 했다"
-    assert "/link" in texts[0] and "API 토큰" in texts[0]
+    assert "/link" in texts[0] and "연결 키" in texts[0]
 
 
 def test_revoking_the_token_in_console_breaks_the_binding(bot, _fake_user_store):
@@ -2825,7 +2825,7 @@ def test_revoking_the_token_in_console_breaks_the_binding(bot, _fake_user_store)
     r = bot(SHARE_FIXTURE, chat="333")
 
     assert r.status_code == 403 and (r.get_json() or {}).get("error") == "token_revoked"
-    assert any("토큰이 콘솔에서 삭제" in t for t in bot.texts()), bot.texts()
+    assert any("연결 키가 콘솔에서 삭제" in t for t in bot.texts()), bot.texts()
     assert tl.user_id_for("333") == "", "폐기됐는데 매핑이 살아 있다"
 
 
@@ -2932,7 +2932,7 @@ def test_every_user_facing_sentence_lives_in_one_constant():
         stray.append((node.lineno, node.value[:40]))
 
     assert not stray, f"MSG 밖에 사용자 문장이 있다: {stray}"
-    assert tc.MSG["need_link"] and "API 토큰" in tc.MSG["need_link"]
+    assert tc.MSG["need_link"] and "연결 키" in tc.MSG["need_link"]
 
 
 def test_the_three_lines_appear_in_all_three_places():
@@ -2950,7 +2950,7 @@ def test_the_three_lines_appear_in_all_three_places():
         assert "gogaBridz_bot" in text, f"{label}에 봇 이름이 없다"
         assert "/link" in text, f"{label}에 연결 절차가 없다"
         assert "VPN" in text, f"{label}에 VPN 안내가 없다"
-        assert "API 토큰" in text, f"{label}에 토큰 발급처가 없다"
+        assert "연결 키" in text, f"{label}에 토큰 발급처가 없다"
 
 
 def test_guide_says_the_allowlist_env_is_retired():

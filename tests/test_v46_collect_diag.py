@@ -41,5 +41,5 @@ def test_c_server_save_failure_and_401_csp():
     assert "logger.exception" in API
     assert "durable" in API
     # 401 재발급 안내(확장) + CSP 안내(북마클릿)
-    assert "authRequired" in CS and "토큰을 다시 설정" in CS
-    assert "보안정책(CSP)" in VIEWS and "크롬 확장" in VIEWS
+    assert "authRequired" in CS and "연결 키를 다시 설정" in CS
+    assert "보안 설정" in VIEWS and "크롬 확장" in VIEWS

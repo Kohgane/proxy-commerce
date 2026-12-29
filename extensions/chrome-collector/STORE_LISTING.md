@@ -62,14 +62,14 @@ user designates, and send it to the user's own gogabridj seller workspace for tr
 | `host_permissions: <all_urls>` | Sellers add their own sourcing sites (any e-commerce domain worldwide), so the collector must be able to read product DOM on user-designated sites. It activates only on sites the user configures in Options; on all other sites it is inert. |
 | `content_scripts: <all_urls>` | Same reason — the "Collect" button and DOM extraction must run on whichever sourcing sites the user adds. A fixed match list cannot cover the open-ended set of sites sellers source from. Runtime host gating limits activation to configured sites. |
 | `activeTab` | Read the currently focused product/listing tab's DOM when the user clicks Collect. |
-| `storage` | Persist the user's configured sourcing sites, the collector on/off toggle, and the account token locally. |
+| `storage` | Persist the user's configured sourcing sites, the collector on/off toggle, and the account connection key locally. |
 | `scripting` | Inject the collection UI and read rendered DOM on the active sourcing tab (MV3 scripting). |
 | `contextMenus` | Provide a right-click "Collect this product" entry as an alternative to the on-page button. |
 | `notifications` | Inform the user of collect success/failure when the on-page toast is not visible. |
 | `alarms` | Periodically (every 5 minutes) ask the user's own server for items whose images and options are still missing, then finish them in the user's logged-in browser. An MV3 service worker is suspended when idle, so `setInterval` cannot survive; `alarms` is the only way to resume. No data is sent anywhere except the user's own server. |
 
 ### 데이터 사용 공개(Privacy practices) — 심사 폼 체크
-- **수집 데이터**: 사용자가 수집한 상품의 공개 페이지 정보(제목·가격·이미지 URL·옵션·상세)와 인증 토큰. → 사용자 본인의 gogabridj 서버로 전송·저장.
+- **수집 데이터**: 사용자가 수집한 상품의 공개 페이지 정보(제목·가격·이미지 URL·옵션·상세)와 연결 키. → 사용자 본인의 gogabridj 서버로 전송·저장.
 - **개인 식별 정보 판매·양도 없음.** 광고·트래킹 없음. 제3자 제공 없음(서비스 운영 목적 범위 내 사용자 본인 데이터만).
 - **개인정보처리방침 URL**: `https://kohganepercentiii.com/privacy` (콘솔 기존 페이지 재사용, `/privacy.txt` 플레인텍스트 병존). ※오너 확인: 게시 시점 정본 도메인.
 

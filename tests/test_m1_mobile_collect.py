@@ -265,4 +265,4 @@ def test_m1_4_doc_covers_failure_paths():
     for env in ("TELEGRAM_COLLECT_WEBHOOK_SECRET", "TELEGRAM_COLLECT_CHAT_IDS",
                 "TELEGRAM_COLLECT_SELLER_ID"):
         assert env in doc, env
-    assert "토큰은 비밀번호와 같습니다" in doc      # 유출 주의 안내
+    assert "연결 키는 비밀번호와 같습니다" in doc      # 유출 주의 안내

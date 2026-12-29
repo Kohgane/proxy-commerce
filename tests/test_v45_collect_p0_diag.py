@@ -42,6 +42,6 @@ def test_no_token_is_json_not_html(client):
 def test_bookmarklet_csp_notice_and_html_detect():
     # 북마클릿: CSP 차단(catch) → '확장을 쓰세요' 인페이지 안내 + HTML 응답 감지(로그인 확인).
     bm = VIEWS[VIEWS.index("def _bookmarklet_js"):VIEWS.index("_BRIDGE_ICON_DATA_URI = None")]
-    assert "보안정책(CSP)" in bm and "크롬 확장" in bm      # CSP 차단 안내
+    assert "보안 설정" in bm and "크롬 확장" in bm      # CSP 차단 안내
     assert "로그인 확인이 필요할 수" in bm                   # HTML 응답 감지
     assert "/api/v1/collect/extension" in bm                # JSON 엔드포인트(미인증 401 JSON)

@@ -148,7 +148,7 @@ def test_missing_seller_scope_refuses_to_guess(client, monkeypatch, _quiet):
     r = _post(client, "https://x.com/dp/1")
     assert r.status_code == 403 and r.get_json()["error"] == "not_linked"
     assert r.get_json().get("item_id") is None, "담지 않았어야 한다"
-    assert "/link" in _quiet[0] and "API 토큰" in _quiet[0], _quiet[0]
+    assert "/link" in _quiet[0] and "연결 키" in _quiet[0], _quiet[0]
 
 
 def test_collect_failure_is_honest(client, monkeypatch, _quiet):

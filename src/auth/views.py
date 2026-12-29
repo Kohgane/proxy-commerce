@@ -986,7 +986,7 @@ def oauth_callback(provider: str):
     try:
         token_data = p.exchange_code(code=code, redirect_uri=_callback_uri(provider))
         if "error" in token_data:
-            flash("토큰 교환 실패: " + str(token_data.get("error", "")), "auth_oauth")
+            flash("로그인 확인 실패: " + str(token_data.get("error", "")), "auth_oauth")
             return redirect(url_for("auth.login"))
 
         access_token = token_data.get("access_token", "")

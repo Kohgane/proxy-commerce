@@ -53,8 +53,8 @@
  "요금제": "Plans",
  "내 정보": "My account",
  "연결 상태": "Connection status",
- "API 토큰": {
-  "en": "API tokens",
+ "연결 키": {
+  "en": "Connection keys",
   "ctx": "menu item"
  },
  "도움말": "Help",
