@@ -573,7 +573,7 @@ document.querySelectorAll('.market-connect-form').forEach(form => {
         }
         invalidateLookup();
       }
-      if (!Object.keys(payload.values).length) { pcToast('{{ tx('필수 칸(* 표시)을 먼저 채워 주세요.') }}', 'warning'); return; }
+      if (!Object.keys(payload.values).length) { pcToast(dc.hidden ? '{{ tx('필수 칸(* 표시)을 먼저 채워 주세요.') }}' : '{{ tx('바꾼 내용이 없어요.') }}', 'warning'); return; }
       const {data} = await postJson(`/seller/markets/connect/${market}`, payload);
       if (!data.ok) { pcToast(kgpFriendlyError(data), 'error'); return; }
       const st = data.status || {};

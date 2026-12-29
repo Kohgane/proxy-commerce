@@ -126,6 +126,7 @@
  "{market} 정보를 저장했어요.": "{market} details saved.",
  "{market} 정보를 저장했어요. 아직 필수 칸이 비어 있어요.": "{market} details saved. Some required fields are still empty.",
  "필수 칸(* 표시)을 먼저 채워 주세요.": "Fill in the required fields (marked *) first.",
+ "바꾼 내용이 없어요.": "Nothing was changed.",
  "쿠팡에 물어보는 중…": "Asking Coupang…",
  "기존 채널 ID와 출고지·반품지 번호가 지워집니다. 모든 마켓의 주문 자동 불러오기도 멈춥니다.": "This clears the channel ID and both address IDs. Automatic order imports will pause for all markets.",
  "새 주소를 저장한 뒤 주문 화면에서 직접 한 번 불러오면 자동 불러오기가 다시 켜집니다.": "After saving the new addresses, run a manual import from Orders to resume automatic imports.",

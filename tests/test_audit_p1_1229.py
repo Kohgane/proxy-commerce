@@ -56,6 +56,8 @@ def test_history_more_tools_wrap_only_on_the_details_element():
     for part in ("flex: 1 1 100%", "min-width: 0", "white-space: normal"):
         assert part in m.group(1), part
     assert not re.search(r"^\.ch-more\[open\]", CSS, re.M)
+    # 넓은 PC에서는 도구가 첫 줄에 들어간다 — 거기서도 한 줄을 통째로 쓰면 「더보기」가 아래로 내려가 같은 자리를 다시 눌러도 안 닫힌다
+    assert CSS.count("details.ch-more[open]") == 1 and m.group(0) in _media_blocks("(max-width: 74.99rem)")
 
 
 def test_source_guide_note_column_no_longer_forces_the_table_wide():
@@ -67,6 +69,18 @@ def test_monitor_status_badge_wraps_on_desktop_only():
     rule = ".mon-change .pc-badge { white-space: normal;"
     assert rule in _media_blocks("(min-width: 48rem)")
     assert CSS.count(".mon-change .pc-badge") == 1                # 폰에서는 꺾지 않는다(칸이 세로로 선다)
+    # 꺾이는 폭에서는 칸에 바닥 폭이 있어야 한다 — 없으면 768~1100px에서 상태 글이 한 글자씩 선다
+    assert re.search(r"\.mon-change \{ min-width: \d+rem; \}", _media_blocks("(min-width: 48rem)"))
+
+
+def test_card_title_with_a_second_line_is_not_clamped_on_phones():
+    rule = ".table-cards.pc-swiss-table > tbody > tr > td.cardcell-title:has(> small) { display: block; overflow: visible; }"
+    body = _media_blocks("(max-width: 767.98px)")
+    assert rule in body and body.index(rule) > body.index("-webkit-line-clamp: 2")   # 두 줄 자르기보다 뒤에 와야 이긴다
+
+
+def test_pricing_preview_card_stops_below_the_top_bar():
+    assert "#simulateResult { scroll-margin-top: calc(var(--topbar-h) + var(--space-4)); }" in CSS
 
 
 def test_orders_table_fits_mid_width_desktop():
@@ -119,7 +133,7 @@ def test_markets_connect_save_messages_in_both_languages():
     html = _tpl("markets_connect.html")
     assert "연동 정보를 저장했어요" not in html                   # 영어 id(coupang)가 그대로 나오던 옛 문장
     assert "const hasSeller = st.has_seller_credentials !== undefined" in html
-    assert "if (!Object.keys(payload.values).length)" in html
+    assert "if (!Object.keys(payload.values).length) { pcToast(dc.hidden ? '{{ tx('필수 칸(* 표시)을 먼저 채워 주세요.') }}' : '{{ tx('바꾼 내용이 없어요.') }}', 'warning'); return; }" in html
     assert "dc.hidden = !hasSeller;" in html and "dc.hidden = false;" not in html
     for text in ("{{ tx('필수 칸(* 표시)을 먼저 채워 주세요.') }}",
                  "kt('{market} 정보를 저장했어요.', {market: name})",
@@ -128,7 +142,8 @@ def test_markets_connect_save_messages_in_both_languages():
         assert text in html, text
     cat = json.loads((ROOT / "src/seller_console/locale/en/markets_connect.json").read_text(encoding="utf-8"))
     assert "{market} 연동 정보를 저장했어요." not in cat
-    for key in ("{market} 정보를 저장했어요.", "{market} 정보를 저장했어요. 아직 필수 칸이 비어 있어요.", "필수 칸(* 표시)을 먼저 채워 주세요."):
+    for key in ("{market} 정보를 저장했어요.", "{market} 정보를 저장했어요. 아직 필수 칸이 비어 있어요.", "필수 칸(* 표시)을 먼저 채워 주세요.",
+                "바꾼 내용이 없어요."):
         assert cat.get(key) and not re.search(r"[가-힣\"'\\<>]", cat[key]), key
 
 
@@ -237,7 +252,7 @@ def test_empty_market_save_warns_and_names_the_market_in_korean(monkeypatch, tmp
     answers = []                                                  # 비어 있으면 진짜 서버가 답한다
 
     def fake(method, path):
-        return answers.pop(0) if method == "POST" and path.startswith("/seller/markets/connect/coupang") and answers else None
+        return answers.pop(0) if method == "POST" and path.startswith("/seller/markets/connect/") and answers else None
 
     def act(pg):
         pg.goto("http://kgp.test/seller/markets/connect")
@@ -265,8 +280,23 @@ def test_empty_market_save_warns_and_names_the_market_in_korean(monkeypatch, tmp
                                 " return [t.innerText.trim().split('\\n')[0], t.className.includes('warning'), t.className.includes('success'),"
                                 " f.querySelector('[data-action=disconnect]').hidden, s.disabled]; }" % form)
         out.append(srv_empty)
+        # 이미 키를 저장한 마켓: 비밀 칸은 늘 빈 채로 그려진다 — 그대로 다시 저장해도 「필수 칸을 채우라」고 하지 않는다
+        read = ("() => { const t = document.querySelector('.pc-toast'); const f = %s; const s = f.querySelector('[data-action=save]');"
+                " return [t.innerText.trim().split('\\n')[0], t.className.includes('warning'), t.className.includes('success'),"
+                " f.querySelector('[data-action=disconnect]').hidden, s.disabled]; }" % form)
+        for fill, canned in (("test-key", {"ok": True, "status": {"connected": True, "has_seller_credentials": True, "fields": [{"has_value": True}]}}),
+                             ("", None)):
+            if canned:
+                answers.append(canned)
+            pg.evaluate("() => document.querySelectorAll('.pc-toast').forEach(t => t.remove())")
+            pg.evaluate(f"() => {{ const f = {form}; f.querySelectorAll('input[name]').forEach(el => {{ el.value = {json.dumps(fill)}; }}); f.querySelector('[data-action=save]').click(); }}")
+            pg.locator(".pc-toast").first.wait_for(state="visible")
+            out.append(pg.evaluate(read))
+        assert not answers                                        # 빈 저장은 서버에 보내지 않는다(준비한 답은 키를 넣은 저장이 썼다)
         return out
-    empty, saved, partial, srv_empty = _browser(_client("ap1229-mc"), 390, act, fake)
+    empty, saved, partial, srv_empty, key_saved, unchanged = _browser(_client("ap1229-mc"), 390, act, fake)
+    assert key_saved == ["11번가 정보를 저장했어요.", False, True, False, False], key_saved
+    assert unchanged == ["바꾼 내용이 없어요.", True, False, False, False], unchanged             # 「연결 해제」는 그대로 남는다
     assert empty == ["필수 칸(* 표시)을 먼저 채워 주세요.", True, False, True, False], empty     # 「연결 해제」가 생기지 않고 저장 버튼은 다시 눌린다
     assert saved == ["쿠팡 정보를 저장했어요.", False, True, False, False], saved               # coupang이 아니라 마켓 이름
     assert partial == ["쿠팡 정보를 저장했어요. 아직 필수 칸이 비어 있어요.", True, False, False, False], partial
@@ -307,13 +337,19 @@ def test_phone_tables_keep_their_buttons_reachable_at_390(monkeypatch, tmp_path)
     c = _client("ap1229-ph")
     assert c.post("/seller/pricing/competitors", json={"product_id": "coupang:777", "name": "스테인리스 보온 텀블러 500ml 대용량",
                                                        "url": "https://www.coupang.com/vp/products/2"}).status_code == 201
+    long_name = "스테인리스 진공 단열 보온 보냉 텀블러 손잡이 빨대 뚜껑 포함 사무실 캠핑 차량용 대용량 900ml 무광 블랙 선물 세트"
+    assert c.post("/seller/pricing/competitors", json={"product_id": "coupang:12345", "name": long_name,
+                                                       "url": "https://www.coupang.com/vp/products/3"}).status_code == 201
     assert c.post("/seller/me/tokens/generate", json={"scopes": ["collect.write"], "expires_days": 365}).get_json()["ok"]
 
     def act(pg):
         pg.goto("http://kgp.test/seller/pricing/competitors")
         comp = pg.evaluate("""() => { const t = document.querySelector('table.table-cards'), w = t.closest('.table-responsive');
             return { sw: w.scrollWidth, cw: w.clientWidth, over: document.documentElement.scrollWidth - innerWidth,
-                     btn: [...t.querySelectorAll('tbody button')].map(b => { const r = b.getBoundingClientRect(); return [Math.round(r.left), Math.round(r.right), Math.round(r.height)]; }) }; }""")
+                     btn: [...t.querySelectorAll('tbody button')].map(b => { const r = b.getBoundingClientRect(); return [Math.round(r.left), Math.round(r.right), Math.round(r.height)]; }),
+                     num: [...t.querySelectorAll('td.cardcell-title')].map(td => { const s = td.querySelector('small'), a = td.getBoundingClientRect(), r = s.getBoundingClientRect();
+                         const hit = document.elementFromPoint(r.left + 4, r.top + r.height / 2);
+                         return [s.innerText.trim(), Math.round(r.bottom) <= Math.round(a.bottom), s.contains(hit), Math.round(td.querySelector('strong').getBoundingClientRect().height)]; }) }; }""")
         pg.goto("http://kgp.test/seller/me/tokens")
         tok = pg.evaluate("""() => { const t = document.querySelector('#tokSelectAll').closest('table'), w = t.parentElement;
             const before = [...t.querySelectorAll('thead th')].map(h => Math.round(h.getBoundingClientRect().height));
@@ -325,6 +361,92 @@ def test_phone_tables_keep_their_buttons_reachable_at_390(monkeypatch, tmp_path)
     comp, tok = _browser(c, 390, act)
     assert comp["sw"] <= comp["cw"] and comp["over"] <= 0, comp
     assert len(comp["btn"]) >= 2 and all(0 <= left and right <= 390 and h >= 44 for left, right, h in comp["btn"]), comp
+    assert sorted(n[0] for n in comp["num"]) == ["coupang:12345", "coupang:777"] and all(inside and seen for _, inside, seen, _ in comp["num"]), comp   # 이름이 길어도 상품 번호가 잘리지 않는다
+    assert max(n[3] for n in comp["num"]) > 40, comp                                            # 긴 이름이 실제로 여러 줄이었다
     assert tok["ox"] == "auto" and tok["scrolled"] and tok["hit"] and tok["right"] <= 390, tok   # 옆으로 밀면 「삭제」가 눌린다
     assert tok["head"] < 60, tok                                                                # 머리글이 한 글자씩 세로로 서지 않는다
     assert tok["over"] <= 0
+
+
+@BROWSER
+@pytest.mark.parametrize("width", [768, 1024, 1200])
+def test_monitor_status_badge_keeps_a_readable_width_on_narrow_desktop(width):
+    from src.seller_console import collect_history_store as ch
+    uid = f"ap1229-mon{width}"
+    status = "확인 불가 (봇 차단/네트워크/비표준 페이지)"
+    for n in range(2):
+        ch.append(source="extension", url=f"https://www.example-shop.com/products/tote-{n}", title="캔버스 토트백 베이지 대형 사이즈 여행용 숄더백",
+                  image="", price="58.00", currency="USD", seller_id=uid,
+                  extra={"monitor": {"summary": status, "change": "unknown", "checked_at": "2026-12-29T10:00:00"}})
+
+    def act(pg):
+        pg.goto("http://kgp.test/seller/sourcing/monitor")
+        return pg.evaluate("""() => { const t = document.querySelector('main table'), w = t.closest('.table-responsive') || t.parentElement, row = t.tBodies[0].rows[0];
+            const b = row.querySelector('.mon-change .pc-badge').getBoundingClientRect(), btn = row.querySelector('.mon-check-btn').getBoundingClientRect();
+            return { text: row.querySelector('.mon-change .pc-badge').innerText.trim(), sw: w.scrollWidth, cw: w.clientWidth, row: Math.round(row.getBoundingClientRect().height),
+                     badge: [Math.round(b.width), Math.round(b.height)], btn: Math.round(btn.right), box: Math.round(w.getBoundingClientRect().right),
+                     over: document.documentElement.scrollWidth - innerWidth }; }""")
+    got = _browser(_client(uid), width, act)
+    assert got["text"] == status, got
+    assert got["badge"][0] >= 80 and got["badge"][1] <= 80 and got["row"] <= 110, got   # 한 글자씩 세로로 서지 않는다(전에는 33x274, 줄 291px)
+    assert got["over"] <= 0, got
+    if width >= 1200:
+        assert got["sw"] <= got["cw"] and got["btn"] <= got["box"], got                 # 넓은 PC에서는 표가 카드 안에서 끝난다
+
+
+@BROWSER
+@pytest.mark.parametrize("width", [1200, 390])
+def test_history_more_tools_open_without_moving_the_label_on_wide_desktop(width):
+    from src.seller_console import collect_history_store as ch
+    uid = f"ap1229-more{width}"
+    ch.append(source="extension", url="https://www.example-shop.com/products/canvas-tote", title="캔버스 토트백 베이지",
+              image="", price="58.00", currency="USD", seller_id=uid, extra={"title_ko": "캔버스 토트백 베이지"})
+
+    def act(pg):
+        pg.goto("http://kgp.test/seller/collect/history")
+        top = "() => Math.round(document.querySelector('details.ch-more > summary').getBoundingClientRect().top)"
+        before = pg.evaluate(top)
+        pg.locator("details.ch-more > summary").first.click()
+        opened = pg.evaluate("""() => { const d = document.querySelector('details.ch-more'), card = d.parentElement.getBoundingClientRect();
+            const tools = [...d.querySelectorAll('a, button, label')].filter(e => e.offsetParent);
+            return { open: d.open, n: tools.length, right: Math.max(...tools.map(e => Math.round(e.getBoundingClientRect().right))), card: Math.round(card.right),
+                     hit: tools.every(e => { const r = e.getBoundingClientRect(), h = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2); return h === e || e.contains(h); }),
+                     over: document.documentElement.scrollWidth - innerWidth }; }""")
+        after = pg.evaluate(top)
+        if width >= 1200:
+            box = pg.locator("details.ch-more > summary").first.bounding_box()
+            pg.mouse.click(box["x"] + box["width"] / 2, before + box["height"] / 2)     # 처음 누른 그 자리를 다시 누른다
+        return before, after, opened, pg.evaluate("() => document.querySelector('details.ch-more').open")
+    before, after, opened, still_open = _browser(_client(uid), width, act)
+    assert opened["open"] and opened["n"] >= 3 and opened["hit"], opened
+    assert opened["right"] <= opened["card"] + 1 and opened["over"] <= 0, opened        # 도구가 줄 밖으로 나가지 않는다
+    if width >= 1200:
+        assert after == before and not still_open, (before, after, still_open)          # 「더보기」가 제자리 — 같은 자리를 다시 누르면 닫힌다
+    else:
+        assert after > before, (before, after)                                          # 폰에서는 한 줄을 통째로 쓰며 꺾인다
+
+
+@BROWSER
+@pytest.mark.parametrize("width", [1200, 390])
+def test_pricing_preview_title_is_not_hidden_under_the_top_bar(width):
+    reply = {"ok": True, "results": {"evaluated": 40, "proposed": 30, "skipped": 10, "errors": [], "missing_prices": [],
+                                     "details": [{"sku": f"coupang:{i}", "old": 39000, "new": 41000, "delta_pct": 5.1, "rules": ["주말 마진 지키기"],
+                                                  "net_pct": 21, "guard_reason": ""} for i in range(40)]}}
+
+    def fake(method, path):
+        return reply if method == "POST" and path.startswith("/seller/pricing/simulate") else None
+
+    def act(pg):
+        pg.emulate_media(reduced_motion="reduce")                 # 부드럽게 움직이는 동안 재지 않게
+        pg.goto("http://kgp.test/seller/pricing/rules")
+        pg.locator("#btnSimulate").click()
+        pg.wait_for_function("() => document.querySelectorAll('#simulateResultBody tr').length >= 40")
+        pg.wait_for_timeout(200)
+        return pg.evaluate("""() => { const el = document.getElementById('simulateResult'), r = el.getBoundingClientRect();
+            const bar = document.elementFromPoint(innerWidth / 2, 4), fixed = bar && !el.contains(bar) ? Math.round(bar.getBoundingClientRect().bottom) : 0;
+            const head = el.querySelector('.op-card-head'), h = head.getBoundingClientRect();
+            const hit = document.elementFromPoint(h.left + 8, h.top + h.height / 2);
+            return { y: Math.round(scrollY), text: head.innerText.trim(), top: Math.round(r.top), bar: fixed, head: Math.round(h.top), seen: !!hit && (hit === head || head.contains(hit)) }; }""")
+    got = _browser(_client(f"ap1229-sim{width}"), width, act, fake)
+    assert got["y"] > 0, got                                      # 줄이 많아 실제로 화면이 움직인 경우다
+    assert got["text"] == "가격 미리보기 결과" and got["seen"] and got["head"] >= got["bar"] > 0 and got["top"] >= got["bar"], got
