@@ -236,12 +236,12 @@ def test_broken_rules_displayed_and_deletable(env):
     assert "깨진 규칙" in html and "ID없는 깨진 규칙" in html
     assert "__broken_1__" in html
     assert "삭제" in html
-    assert "등록된 가격 규칙이 없습니다" not in html
+    assert "아직 만든 가격 규칙이 없어요" not in html
     assert a.post("/seller/pricing/rules/__broken_1__/delete").status_code == 200
     assert a.post("/seller/pricing/rules/bad1/delete").status_code == 200
     html_after = a.get("/seller/pricing/rules").get_data(as_text=True)
     assert 'data-role="broken-rules"' not in html_after
-    assert "등록된 가격 규칙이 없습니다" in html_after
+    assert "아직 만든 가격 규칙이 없어요" in html_after
 
 
 def test_rule_limit_returns_400_with_limit_message(env):
@@ -345,7 +345,7 @@ def test_storage_failure_shows_load_error_and_returns_503_on_write(env, monkeypa
 
     html = a.get("/seller/pricing/rules").get_data(as_text=True)
     assert 'data-role="rules-load-error"' in html
-    assert "등록된 가격 규칙이 없습니다" not in html
+    assert "아직 만든 가격 규칙이 없어요" not in html
 
     assert a.post("/seller/pricing/rules", json={"name": "새", "scope_type": "all", "action_kind": "add", "action_value": "100"}).status_code == 503
     assert a.post(f"/seller/pricing/rules/{rid}/edit", json={"name": "수정"}).status_code == 503

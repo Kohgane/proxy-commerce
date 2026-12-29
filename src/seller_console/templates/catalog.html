@@ -78,7 +78,7 @@
         <div class="op-f op-f-wide">
           <label class="form-label small mb-1" for="ctSearch">검색</label>
           <input type="text" name="search" id="ctSearch" class="form-control form-control-sm"
-                 value="{{ filters.search }}" placeholder="상품명/SKU/상품ID">
+                 value="{{ filters.search }}" placeholder="상품명 또는 상품번호">
         </div>
         <div class="op-f">
           <label class="form-label small mb-1" for="ctSort">정렬</label>
@@ -125,7 +125,7 @@
               <th class="text-end">가격</th>
               <th>상태</th>
               <th>마지막 동기화</th>
-              <th class="ct-col-act text-end">액션</th>
+              <th class="ct-col-act text-end">관리</th>
             </tr>
           </thead>
           {# 속도: 첫 50건만 렌더 + 무한스크롤(fmt=rows)로 추가. 행은 catalog_rows.html 단일소스. #}

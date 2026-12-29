@@ -120,7 +120,7 @@ def split_values(values: List[str]) -> Dict:
     if all(comp) and len(set(comp)) == len(vals) and all(len(c) <= MAX for c in comp):
         return {"state": "compact", "axes": [("옵션", comp)], "map": {v: (c,) for v, c in zip(vals, comp)}, "why": ""}
     dup = len(vals) - len(set(tuples)) if axes else len(vals)
-    return {"state": "none", "why": f"분해해도 값 {dup}개가 다른 값과 같은 조합이 돼 SKU를 1:1로 못 옮겨요(가격이 섞임)"}
+    return {"state": "none", "why": f"분해해도 값 {dup}개가 다른 값과 같은 조합이 돼 옵션별 가격을 그대로 옮길 수 없어요"}
 
 
 def _rest(value: str, f: Dict[str, Optional[str]]) -> str:
@@ -176,7 +176,7 @@ def apply(extra: dict) -> Optional[Dict]:
             specs = [tuple(k.get("spec") or []) for k in new_skus if isinstance(k, dict)]
             ok = old == new and len(set(specs)) == len(specs)
         if not ok:
-            rec.update(state="none", why="분해 뒤 SKU가 원본과 1:1로 맞지 않아(가격·재고 매핑) 원래대로 뒀어요")
+            rec.update(state="none", why="나눈 뒤 옵션별 가격·재고가 원본과 맞지 않아 원래대로 뒀어요")
             extra["option_split"] = rec
             return rec
         extra["options_src"] = copy.deepcopy(opts)

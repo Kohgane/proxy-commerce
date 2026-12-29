@@ -1,98 +1,113 @@
 {% extends "_base.html" %}
-{% block title %}경쟁사 모니터링{% endblock %}
+{% block title %}경쟁사 가격 비교{% endblock %}
 
 {% block content %}
-<div class="d-flex flex-wrap gap-2 justify-content-between align-items-center mb-4">
-  <div>
-    <h4 class="mb-1"><i class="bi bi-binoculars"></i> 경쟁사 가격 모니터링</h4>
-    <small class="text-muted">내 상품에 경쟁사 상품 주소를 추가하면 가격과 재고를 비교할 수 있어요.</small>
+<div class="d-flex flex-wrap gap-3 justify-content-between align-items-end mb-3">
+  <div class="col-12 col-lg">
+    <div class="console-kpi-label mb-1">가격 관리</div>
+    <h1 class="h4 pc-serif mb-1">경쟁사 가격 비교</h1>
+    <p class="text-muted small mb-0">내 상품에 경쟁사 주소를 연결하면 가격과 재고 변화를 한눈에 비교할 수 있어요.</p>
   </div>
   <div class="op-actions">
-    <button class="btn btn-ghost btn-sm" data-scan onclick="monitorNow()"><i class="bi bi-arrow-repeat" aria-hidden="true"></i> 전체 가격 조회</button>
-    <button class="btn btn-primary btn-sm" data-bs-toggle="modal" data-bs-target="#createModal">+ 경쟁사 추가</button>
+    <a href="/seller/pricing/rules" class="btn btn-ghost btn-sm">← 가격 규칙</a>
+    <button type="button" class="btn btn-ghost btn-sm" data-scan onclick="monitorNow()"><i class="bi bi-arrow-repeat" aria-hidden="true"></i> 전체 가격 조회</button>
+    <button type="button" class="btn btn-primary btn-sm" data-bs-toggle="modal" data-bs-target="#createModal">+ 경쟁사 추가</button>
   </div>
 </div>
+<hr class="pc-hairline mb-4">
 
 {% include "_scan_wait.html" %}
 {% if load_error %}
 <div class="pc-status pc-status-danger mb-3" role="alert" data-role="competitors-load-error">{{ load_error }}</div>
 {% endif %}
 
+{% set _site_ko = {'coupang': '쿠팡', 'smartstore': '스마트스토어', 'naver': '스마트스토어', '11st': '11번가', 'elevenst': '11번가', 'gmarket': '지마켓', 'auction': '옥션', 'shopify': 'Shopify', 'woocommerce': 'WooCommerce'} %}
+
 <div class="op-card mb-4">
   <div class="op-card-body p-0">
-    <table class="table table-sm table-hover mb-0">
-      <thead><tr><th scope="col">상품명 · SKU</th><th scope="col" class="text-nowrap">경쟁사</th><th scope="col">관리</th></tr></thead>
-      <tbody>
-      {% if targets %}
-        {% for t in targets %}
-        <tr>
-          <td class="align-middle text-break">
-            <strong>{{ t.name or '이름 미등록' }}</strong>
-            {% if t.product_id %}<small class="d-block text-muted">{{ t.product_id }}</small>{% endif %}
-          </td>
-          <td class="align-middle">
-            <a href="{{ t.url }}" target="_blank" rel="noopener" class="d-inline-flex align-items-center gap-1 text-nowrap">
-              {{ t.site if t.site and t.site != 'unknown' else '상품 보기' }}<i class="bi bi-box-arrow-up-right" aria-hidden="true"></i>
-              <span class="visually-hidden">{{ t.name }} 새 창에서 열기</span>
-            </a>
-          </td>
-          <td class="align-middle">
-            <div class="d-flex flex-wrap gap-1">
-            <button class="btn btn-ghost btn-sm" data-scan onclick='monitorNow({{ t.competitor_id | tojson }})'>가격 조회</button>
-            <button class="btn btn-ghost btn-sm" onclick='removeTarget({{ t.competitor_id | tojson }})'>삭제</button>
-            </div>
-          </td>
-        </tr>
-        <tr>
-          <td colspan="3">
-            {% set trend = trend_map.get(t.competitor_id) or [] %}
-            <div class="pc-inset">
-              <small class="text-muted d-block mb-2">가격 추이 (최근 {{ trend|length }}회 확인)</small>
-              {% if trend %}
-                {# 원시 JSON을 그대로 뿌리던 자리 — 셀러가 읽는 화면엔 값으로 적는다. #}
-                <div class="d-flex flex-wrap gap-2 small">
-                  {% for point in trend %}
-                    <span class="pc-badge pc-badge-muted">
-                      {{ (point.captured_at or '')[:10] }} · {{ '{:,}'.format(point.price_krw) }}원{% if point.stock_status in ('out', 'out_of_stock') %} · 품절{% endif %}
-                    </span>
-                  {% endfor %}
-                </div>
-              {% else %}
-                <div class="small text-muted">아직 확인된 가격이 없어요.</div>
-              {% endif %}
-            </div>
-          </td>
-        </tr>
-        {% endfor %}
-      {% else %}
-        <tr><td colspan="3" class="text-center text-muted py-4">등록된 경쟁사 대상이 없습니다.</td></tr>
-      {% endif %}
-      </tbody>
-    </table>
+    {% if targets %}
+    <div class="table-responsive">
+      <table class="table table-sm table-hover mb-0 pc-swiss-table">
+        <thead><tr><th scope="col">내 상품 · 상품 번호</th><th scope="col" class="text-nowrap">경쟁사</th><th scope="col">관리</th></tr></thead>
+        <tbody>
+          {% for t in targets %}
+          <tr>
+            <td class="align-middle text-break">
+              <strong>{{ t.name or '이름 미등록' }}</strong>
+              {% if t.product_id %}<small class="d-block text-muted">{{ t.product_id }}</small>{% endif %}
+            </td>
+            <td class="align-middle">
+              <a href="{{ t.url }}" target="_blank" rel="noopener" class="d-inline-flex align-items-center gap-1 text-nowrap">
+                {{ _site_ko.get((t.site or '')|lower, t.site if t.site and t.site != 'unknown' else '상품 보기') }}<i class="bi bi-box-arrow-up-right" aria-hidden="true"></i>
+                <span class="visually-hidden">{{ t.name }} 새 창에서 열기</span>
+              </a>
+            </td>
+            <td class="align-middle">
+              <div class="d-flex flex-wrap gap-1">
+                <button type="button" class="btn btn-ghost btn-sm" data-scan onclick='monitorNow({{ t.competitor_id | tojson }})'>가격 조회</button>
+                <button type="button" class="btn btn-ghost btn-sm" onclick='removeTarget({{ t.competitor_id | tojson }})'>삭제</button>
+              </div>
+            </td>
+          </tr>
+          <tr>
+            <td colspan="3">
+              {% set trend = trend_map.get(t.competitor_id) or [] %}
+              <div class="pc-inset">
+                <small class="text-muted d-block mb-2">가격 변화 (최근 {{ trend|length }}회 확인)</small>
+                {% if trend %}
+                  <div class="d-flex flex-wrap gap-2 small">
+                    {% for point in trend %}
+                      <span class="pc-badge pc-badge-muted">
+                        {{ (point.captured_at or '')[:10] }} · {{ '{:,}'.format(point.price_krw) }}원{% if point.stock_status in ('out', 'out_of_stock') %} · 품절{% endif %}
+                      </span>
+                    {% endfor %}
+                  </div>
+                {% else %}
+                  <div class="small text-muted">아직 확인된 가격이 없어요.</div>
+                {% endif %}
+              </div>
+            </td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    {% else %}
+    <div class="op-empty p-4">
+      <span>아직 등록한 경쟁사 상품이 없어요. 위의 <strong>+&nbsp;경쟁사 추가</strong>를 눌러 비교할 상품 주소를 넣어 보세요.</span>
+    </div>
+    {% endif %}
   </div>
 </div>
 
-<div class="modal fade" id="createModal" tabindex="-1">
+<div class="modal fade" id="createModal" tabindex="-1" aria-labelledby="createModalTitle" aria-hidden="true">
   <div class="modal-dialog">
     <div class="modal-content">
       <div class="modal-header">
-        <h5 class="modal-title">경쟁사 추가</h5>
-        <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+        <h5 class="modal-title" id="createModalTitle">경쟁사 추가</h5>
+        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="닫기"></button>
       </div>
       <div class="modal-body">
-        <form id="createForm" class="row g-2">
+        <form id="createForm" class="row g-3">
           <div class="col-12">
-            <input class="form-control" name="product_id" list="sellerSkuList" placeholder="상품 코드 (예: coupang:12345)">
+            <label class="form-label" for="compProductId">내 상품 번호 (선택)</label>
+            <input id="compProductId" class="form-control" name="product_id" list="sellerSkuList" placeholder="예: coupang:12345">
             <datalist id="sellerSkuList">{% for s in (seller_skus or []) %}<option value="{{ s.sku }}">{{ s.title }}</option>{% endfor %}</datalist>
-            <small class="text-muted">가격 규칙과 연결하려면 미리보기의 상품 코드(예: coupang:상품번호)로 적어 주세요.</small>
+            <div class="form-text">가격 규칙과 연결하려면 미리보기에 나온 상품 번호를 적어 주세요.</div>
           </div>
-          <div class="col-12"><input class="form-control" name="name" placeholder="경쟁사 상품명"></div>
-          <div class="col-12"><input class="form-control" name="url" placeholder="https://..." required></div>
+          <div class="col-12">
+            <label class="form-label" for="compName">비교할 상품 이름</label>
+            <input id="compName" class="form-control" name="name" placeholder="예: 스테인리스 보온 텀블러 500ml">
+          </div>
+          <div class="col-12">
+            <label class="form-label" for="compUrl">경쟁사 상품 주소 *</label>
+            <input id="compUrl" class="form-control" name="url" placeholder="https://..." required>
+          </div>
         </form>
       </div>
       <div class="modal-footer">
-        <button class="btn btn-ghost" data-bs-dismiss="modal">취소</button>
-        <button class="btn btn-primary" onclick="createTarget()">저장</button>
+        <button type="button" class="btn btn-ghost" data-bs-dismiss="modal">취소</button>
+        <button type="button" class="btn btn-primary" onclick="createTarget()">저장</button>
       </div>
     </div>
   </div>
@@ -112,7 +127,7 @@ async function createTarget() {
 }
 
 async function removeTarget(id) {
-  if (!(await pcConfirm('이 경쟁사 모니터링 대상을 삭제할까요?', {title: '경쟁사 삭제', confirmLabel: '삭제'}))) return;
+  if (!(await pcConfirm('이 경쟁사 비교 대상을 삭제할까요?', {title: '경쟁사 삭제', confirmLabel: '삭제'}))) return;
   const res = await fetch(`/seller/pricing/competitors/${id}/delete`, {method: 'POST'});
   const d = await res.json();
   if (d.ok) location.reload();
@@ -142,14 +157,14 @@ async function monitorNow(id) {
     if (cap === 0 && skip > 0) {
       pcToast(`가격을 확인하지 못했어요 (확인 불가 ${skip}건)`, 'warning');
     } else if (!isOwner) {
-      pcToast(skip ? `모니터링 완료: ${cap}건 확인 · 확인 불가 ${skip}건` : `모니터링 완료: ${cap}건 확인`, 'success');
+      pcToast(skip ? `조회 완료: ${cap}건 확인 · 확인 불가 ${skip}건` : `조회 완료: ${cap}건 확인`, 'success');
       setTimeout(() => location.reload(), 1200);
     } else {
-      pcToast(`모니터링 완료: ${cap}건 수집 / 알림 ${d.result.alerts}건`, 'success');
+      pcToast(`조회 완료: ${cap}건 확인 · 알림 ${d.result.alerts}건`, 'success');
       setTimeout(() => location.reload(), 1200);
     }
   } else {
-    pcToast(d.error || '모니터링 실패', 'error');
+    pcToast(d.error || '가격 조회에 실패했어요.', 'error');
   }
 }
 </script>

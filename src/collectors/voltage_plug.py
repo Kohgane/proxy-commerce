@@ -105,7 +105,7 @@ def apply(extra: dict) -> Optional[Dict]:
                 mapping = dict(zip(vals, tuples))
                 break
         if mapping is None:
-            rec.update(state="none", why="전압·플러그를 떼면 값이 서로 같아져 SKU를 1:1로 못 옮겨요 — 원래대로 뒀어요")
+            rec.update(state="none", why="전압·플러그를 떼면 값이 서로 같아져 옵션별 가격을 그대로 옮길 수 없어요 — 원래대로 뒀어요")
             extra["voltage_split"] = rec
             return rec
         verdicts = {v: verdict(p["voltage"], p["plug"]) for v, p in zip(vals, ps)}
@@ -125,7 +125,7 @@ def apply(extra: dict) -> Optional[Dict]:
             spec = list(k.get("spec") or [])
             cur = str(spec[ai]) if ai < len(spec) else ""
             if cur not in mapping:
-                rec.update(state="none", why=f"SKU 조합에 축 값이 없어요({cur[:20] or '빈 값'}) — 원래대로 뒀어요")
+                rec.update(state="none", why=f"옵션 조합에 빠진 값이 있어요({cur[:20] or '빈 값'}) — 원래대로 뒀어요")
                 extra["voltage_split"] = rec
                 return rec
             rest, lab = mapping[cur]
@@ -143,7 +143,7 @@ def apply(extra: dict) -> Optional[Dict]:
         new = [(k.get("price"), k.get("stock")) for k in new_skus if isinstance(k, dict)]
         specs = [tuple(k.get("spec") or []) for k in new_skus if isinstance(k, dict)]
         if old != new or len(set(specs)) != len(specs):
-            rec.update(state="none", why="분리 뒤 SKU가 원본과 1:1로 맞지 않아(가격·재고 매핑) 원래대로 뒀어요")
+            rec.update(state="none", why="나눈 뒤 옵션별 가격·재고가 원본과 맞지 않아 원래대로 뒀어요")
             extra["voltage_split"] = rec
             return rec
         extra.setdefault("options_src", copy.deepcopy(opts))

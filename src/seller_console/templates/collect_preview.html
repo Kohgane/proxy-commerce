@@ -18,7 +18,7 @@
   <section class="op-card mb-3">
     <header class="bridge-cover edit-cover">
       {% include "partials/bridge_print.html" %}
-      <div class="edit-kicker">상품 관리{% if item_sku %} · SKU {{ item_sku }}{% endif %}</div>
+      <div class="edit-kicker">상품 관리{% if item_sku %} · 상품번호 {{ item_sku }}{% endif %}</div>
       <h1>수집 상품 편집</h1>
       {% if extra.edited %}<span class="pc-badge pc-badge-muted">수정됨</span>{% endif %}
       {% if extra.is_mock %}<span class="pc-badge pc-badge-off">목업</span>{% endif %}
@@ -58,7 +58,7 @@
       {% endif %}
       <details class="small text-muted mb-2" data-role="item-id-more"><summary>자세히</summary>
       <p class="small text-muted mb-2 kgp-id-line" data-role="item-id-line">
-        {% if item_sku %}상품번호(SKU) <strong data-role="item-sku">{{ item_sku }}</strong> · {% endif %}ID
+        {% if item_sku %}상품번호 <strong data-role="item-sku">{{ item_sku }}</strong> · {% endif %}ID
         <code data-role="item-id">{{ item.id }}</code>
         <button type="button" class="btn btn-sm btn-ghost py-0 px-2" data-role="item-id-copy"
                 onclick="(function(b){var v=document.querySelector('[data-role=item-id]').textContent.trim();var done=function(){b.textContent='복사됨';setTimeout(function(){b.textContent='복사'},1500)};if(navigator.clipboard){navigator.clipboard.writeText(v).then(done,function(){b.textContent='길게 눌러 복사'})}else{b.textContent='길게 눌러 복사'}})(this)">복사</button>
@@ -343,7 +343,7 @@
         <div class="d-flex align-items-center gap-2 mb-1 flex-wrap">
           <span class="fw-semibold" id="krwPreview" style="font-size:.95rem;">≈ 원화 —</span>
           <button type="button" class="btn btn-ghost btn-sm py-0 px-2" id="btnConvertKrw"
-                  onclick="convertToKrw()" title="환율을 적용해 가격을 원화(KRW)로 바꿉니다">↻ 원화로 환산</button>
+                  onclick="convertToKrw()" title="환율을 적용해 가격을 원화로 바꿉니다">↻ 원화로 환산</button>
         </div>
         <div class="text-muted mb-1" id="fxNote" style="font-size:.74rem;"></div>
         <div class="pc-status pc-status-warning py-1 px-2 mb-3 d-none" id="priceWarn" style="font-size:.8rem;">
@@ -505,7 +505,7 @@
         {% set _skus = (extra.get('skus') if extra else None) or [] %}
         {% if _skus %}
         <div class="pc-inset mt-3" data-role="sku-table">
-          <div class="console-kpi-label mb-1">SKU {{ _skus|length }}개
+          <div class="console-kpi-label mb-1">옵션 {{ _skus|length }}개
             {{ src_badge('sku') }}</div>
           {% if sku_brand_removed %}<p class="small text-muted mb-1" data-role="sku-brand-removed">브랜드 「{{ sku_brand_removed|join('·') }}」는 옵션 값에서 뺐어요 — 상품명 쪽에 둡니다</p>{% endif %}
           <table class="table table-sm mb-0" style="font-size:.82rem">
@@ -688,8 +688,8 @@
       </div>
       <div class="mt-1" data-role="merge-log" id="mergeLog">{% if _ml %}
         <span class="text-muted">마지막 갱신 {{ (_ml.at or '')|kst }}:</span>
-        {% for f, why in (_ml.changed or {}).items() %}<span class="me-2">{{ {'title':'제목','price':'가격','images':'갤러리','options':'옵션','sku':'SKU','description':'상세설명','detail_images':'상세이미지'}.get(f, f) }} {{ why }}</span>{% endfor %}
-        {% for f, why in (_ml.kept or {}).items() %}<span class="me-2 text-muted">{{ {'title':'제목','price':'가격','images':'갤러리','options':'옵션','sku':'SKU','description':'상세설명','detail_images':'상세이미지'}.get(f, f) }} 유지 — {{ why }}</span>{% endfor %}
+        {% for f, why in (_ml.changed or {}).items() %}<span class="me-2">{{ {'title':'제목','price':'가격','images':'갤러리','options':'옵션','sku':'옵션별 가격','description':'상세설명','detail_images':'상세이미지'}.get(f, f) }} {{ why }}</span>{% endfor %}
+        {% for f, why in (_ml.kept or {}).items() %}<span class="me-2 text-muted">{{ {'title':'제목','price':'가격','images':'갤러리','options':'옵션','sku':'옵션별 가격','description':'상세설명','detail_images':'상세이미지'}.get(f, f) }} 유지 — {{ why }}</span>{% endfor %}
         {% for f, why in (_ml.dropped or {}).items() %}<span class="me-2" data-role="merge-dropped">{{ {'description':'상세설명'}.get(f, f) }}: {{ why }}</span>{% endfor %}
       {% endif %}</div>
     </div>
@@ -769,7 +769,7 @@
           {% endfor %}
         </tbody>
       </table>
-      <p class="text-muted mb-0 mt-1" style="font-size:.75rem">* 핵심 필드(제목·가격·이미지). 소스=JSON(초기 상태)·DOM(화면 셀렉터)·서버파싱·있음/없음.</p>
+      <p class="text-muted mb-0 mt-1" style="font-size:.75rem">* 필수 항목: 제목·가격·이미지</p>
       {# F49-T — 확장이 연 페이지의 **원문 상태**(HTTP·리다이렉트·벽·lazy·셀렉터·오류). 추측 없이 잰 값만. #}
       {% set _pd = extra.get('page_diag') if extra else None %}
       {% if _pd %}
@@ -1631,7 +1631,7 @@ function updateKrwPreview() {
   if (cur === 'KRW') {
     prevEl.textContent = price > 0 ? `원화 ${_fmtKrw(price)}원` : '원화 입력';
     prevEl.className = 'fw-semibold text-success';
-    noteEl.textContent = '이미 원화(KRW)입니다.';
+    noteEl.textContent = '이미 원화예요.';
     btn.disabled = true;
     return;
   }
@@ -1639,7 +1639,7 @@ function updateKrwPreview() {
   if (!rate) {
     prevEl.textContent = '≈ 원화 — (환율 미지원 통화)';
     prevEl.className = 'fw-semibold text-muted';
-    noteEl.textContent = `${cur}→KRW 환율이 없어 자동 환산할 수 없습니다. 직접 원화로 입력하세요.`;
+    noteEl.textContent = `${cur} 환율이 없어 자동 환산할 수 없습니다. 직접 원화로 입력하세요.`;
     btn.disabled = true;
     return;
   }
@@ -2051,7 +2051,7 @@ function kgpRenderCoupangOptions(d) {
   }
   // F51 — SKU별로 나가면 **SKU마다 판매가**(그 SKU 원가로 낸 값)를 보여 준다. 등록 전에 눈으로 확인한다.
   if (d.multi && (d.items || []).length) {
-    h += '<div class="mt-2" data-role="cp-sku-prices"><div class="small fw-semibold">SKU별 등록 ' + d.items.length +
+    h += '<div class="mt-2" data-role="cp-sku-prices"><div class="small fw-semibold">옵션별 등록 ' + d.items.length +
       '개 — 옵션별 판매가</div>' +
       // Y6-D: 표 4칸은 390px 폰에서 이름 칸이 한 글자씩 세로로 쪼개지거나(원문) 판매가 칸이 잘렸다 — SKU마다 위아래로 쌓는다.
       d.items.map(it => {
@@ -2405,8 +2405,8 @@ function showPayloadPreview() {
       return;
     }
     let h = '<div class="pc-status ' + (d.sku_ok ? 'pc-status-ok' : 'pc-status-danger') + ' mb-2">' +
-      (d.sku_ok ? ('상품번호(SKU): <strong>' + d.sku + '</strong> — 이 값이 마켓으로 갑니다.')
-                : ('SKU 없음 — ' + (d.reason || ''))) + '</div>';
+      (d.sku_ok ? ('상품번호: <strong>' + d.sku + '</strong> — 이 값이 마켓으로 갑니다.')
+                : ('상품번호 없음 — ' + (d.reason || ''))) + '</div>';
     h += '<div class="console-kpi-label mb-1">등록할 상품 주소 후보</div>';
     h += '<table class="table table-sm"><thead><tr><th></th><th>어디서</th><th>주소</th>' +
          '<th>상품번호</th></tr></thead><tbody>';

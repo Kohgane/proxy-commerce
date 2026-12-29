@@ -168,7 +168,7 @@ def with_sku_prices(product_data: Dict[str, Any], market: str = "coupang") -> Di
                 k["price_why"] = why
         else:
             k.pop("sell_price_krw", None)
-            k["price_why"] = "SKU 원가 또는 통화가 없습니다"
+            k["price_why"] = "옵션 원가 또는 통화가 없습니다"
         out.append(k)
     pd["skus"] = out
     return pd

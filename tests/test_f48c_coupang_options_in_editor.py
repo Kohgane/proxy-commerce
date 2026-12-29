@@ -48,7 +48,7 @@ PRODUCT = {"title": "수행방패 케이스", "price": 24000, "currency": "KRW",
 def test_the_screen_shows_the_three_holds_verbatim_before_anything_is_entered():
     plan = O.plan_attributes(META["attributes"], dict(PRODUCT))
     assert plan["holds"][0] == "필수 옵션: 적용모델"
-    assert any("「색상」 값이 14개입니다" in h and "SKU별 가격" in h for h in plan["holds"])
+    assert any("「색상」 값이 14개입니다" in h and "옵션별 가격" in h for h in plan["holds"])
     assert any("옵션 「옵션」은 이 카테고리 메타에 없어" in n for n in plan["notes"])
 
 
@@ -57,7 +57,7 @@ def test_the_form_lists_meta_fields_as_is_and_fills_only_found_values():
     by = {x["name"]: x for x in f["fields"]}
     assert set(by) == {"적용모델", "색상", "수량"}
     assert by["적용모델"]["value"] == ""                          # 찾은 값 없음 → 빈칸(지어내지 않는다)
-    assert by["색상"]["value"] == "" and "SKU별 가격" in by["색상"]["why"]
+    assert by["색상"]["value"] == "" and "옵션별 가격" in by["색상"]["why"]
     assert by["수량"]["value"] == "1" and by["수량"]["usableUnits"] == ["개"] and by["수량"]["dataType"] == "NUMBER"
     assert f["choices"] == [{"name": "색상", "values": COLORS, "in_meta": True}]
 

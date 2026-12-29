@@ -44,7 +44,7 @@ def test_stored_1945_overrides_still_fill_size_for_every_sku():
     # 10/07 승인본과 같은 모양: 均码 → 「프리사이즈」 + 색상(메타에서 선택 칸)을 붙여 SKU 8개가 서로 다른 값
     assert sizes[0] == "프리사이즈 블랙 상의" and len(set(sizes)) == 8 and all(x.startswith("프리사이즈 ") for x in sizes)
     f = option_form(META, _pleats())
-    assert ("패션의류/잡화 사이즈", "SKU별 8개") in [(x["name"], x["value"]) for x in f["fields"]]
+    assert ("패션의류/잡화 사이즈", "옵션별 8개") in [(x["name"], x["value"]) for x in f["fields"]]
 
 
 def test_edit_screen_shape_uses_the_source_name_for_overrides():

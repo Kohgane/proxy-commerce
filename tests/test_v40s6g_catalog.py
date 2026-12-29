@@ -203,7 +203,7 @@ def test_table_keeps_swiss_grammar(html):
     assert '<th class="text-end">가격</th>' in _body(TPL)
     assert '<td class="text-end" data-label="가격">' in _body(ROWS)
     # 액션 열도 헤더·셀 정렬이 같아야 한다.
-    assert '<th class="ct-col-act text-end">액션</th>' in _body(TPL)
+    assert '<th class="ct-col-act text-end">관리</th>' in _body(TPL)
     assert 'class="cardcell-actions text-end"' in _body(ROWS)
 
 

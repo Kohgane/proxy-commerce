@@ -91,7 +91,7 @@ def parse(holds: List[str]) -> Tuple[List[str], List[Dict]]:
         if line.startswith("원문(외국어)이 남은 칸"):
             fix("edit-title")
             continue
-        if line.startswith("SKU 판매가 미확정"):
+        if line.startswith(("옵션 판매가 미확정", "SKU 판매가 미확정")):
             fix("price")
             continue
         if line.startswith("옵션 값이 같아집니다"):

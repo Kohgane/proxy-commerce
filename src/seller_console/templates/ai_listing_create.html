@@ -301,7 +301,7 @@ function showResults(imageUrl, analysis, generated, markets, confidenceBadges) {
         <div class="mb-2">
           <label class="fw-semibold small" for="price_${market}">제안 가격 (원)</label>
           <input type="number" class="form-control form-control-sm" id="price_${market}" min="${mdata.minimum_margin_price_krw || 1}" required value="${mdata.suggested_price_krw||''}">
-          <div class="form-text">원본가: ${escapeHtml(sourcePriceText)} · 환산가: ${won(mdata.source_price_krw)} · 환율: ${escapeHtml(mdata.fx_rate || '-')} KRW/${escapeHtml((mdata.source_price||{}).currency || '')}</div>
+          <div class="form-text">원본가: ${escapeHtml(sourcePriceText)} · 환산가: ${won(mdata.source_price_krw)} · 환율: 1 ${escapeHtml((mdata.source_price||{}).currency || '')} = ${escapeHtml(mdata.fx_rate || '-')}원</div>
           <div class="form-text">${mdata.minimum_margin_price_krw ? '최소 마진을 지키는 판매가 ' + mdata.minimum_margin_price_krw.toLocaleString() + '원부터' : escapeHtml(mdata.price_warning || '판매가 확인이 필요해요.')}</div>
           <div class="mt-2 d-flex gap-2">
             <button type="button" class="btn btn-ghost btn-sm" onclick="applySuggestedPrice('${market}')">자동 적용</button>
@@ -322,10 +322,10 @@ function showResults(imageUrl, analysis, generated, markets, confidenceBadges) {
           <div class="small mb-1">색상: ${(mdata.colors||[]).map(c => `<span class="pc-badge pc-badge-muted me-1">${escapeHtml(c)}</span>`).join('') || '-'}</div>
           <div class="small mb-1">사이즈: ${(mdata.sizes||[]).map(s => `<span class="pc-badge pc-badge-muted me-1">${escapeHtml(s)}</span>`).join('') || '-'}</div>
           <details class="small">
-            <summary>SKU / GTIN 보기</summary>
+            <summary>상품번호·바코드 보기</summary>
             <div class="table-responsive mt-2">
               <table class="table table-sm table-bordered">
-                <thead><tr><th>색상</th><th>사이즈</th><th>SKU</th><th>GTIN</th></tr></thead>
+                <thead><tr><th>색상</th><th>사이즈</th><th>상품번호</th><th>바코드</th></tr></thead>
                 <tbody>${variantRows || '<tr><td colspan="4" class="text-muted">변형 없음</td></tr>'}</tbody>
               </table>
             </div>

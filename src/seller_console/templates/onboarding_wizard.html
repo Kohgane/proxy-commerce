@@ -12,21 +12,44 @@
   <style>
     body { background: var(--pc-color-bg); color: var(--pc-color-text); }
     .ob-shell { min-height: 100vh; display: flex; }
-    .ob-steps { width: 280px; flex-shrink: 0; background: #1a1714; color: #f5efe3; padding: 2rem 1.25rem; }
-    .ob-brand { font-family: var(--pc-font-display, serif); color: #ecdcb0; font-size: 1.4rem; font-weight: 700; }
-    .ob-step { display: flex; align-items: center; gap: .7rem; padding: .7rem .6rem; border-radius: 10px; color: #c9bda6; cursor: pointer; }
-    .ob-step .num { width: 26px; height: 26px; border-radius: 50%; border: 1.5px solid #57503f; display: flex; align-items: center; justify-content: center; font-size: .85rem; flex-shrink: 0; }
-    .ob-step.active { background: rgba(15,157,140,.16); color: #fff; }
-    .ob-step.active .num { border-color: var(--pc-color-primary); color: #fff; background: var(--pc-color-primary); }
-    .ob-step.done .num { border-color: #37d05a; color: #37d05a; }
-    .ob-main { flex: 1; display: flex; align-items: center; justify-content: center; padding: 2rem; }
+    .ob-steps { width: 280px; flex-shrink: 0; background: var(--ink); color: var(--cream); padding: var(--space-6) var(--space-4); }
+    .ob-brand { font-family: var(--pc-font-display, serif); color: var(--auth-brand); font-size: 1.4rem; font-weight: 700; }
+    .ob-eyebrow { letter-spacing: .1em; color: var(--auth-muted); }
+    .ob-step { display: flex; align-items: center; gap: var(--space-3); padding: var(--space-3) var(--space-2); border-radius: var(--radius-sm); color: var(--auth-sub); cursor: pointer; border: 0; background: transparent; width: 100%; text-align: left; }
+    .ob-step:hover { background: color-mix(in srgb, var(--surface) 6%, transparent); }
+    .ob-step:focus-visible { outline: none; box-shadow: var(--pc-focus-ring); }
+    .ob-step .num { width: 26px; height: 26px; border-radius: 50%; border: 1.5px solid var(--auth-placeholder); display: flex; align-items: center; justify-content: center; font-size: .85rem; flex-shrink: 0; }
+    .ob-step.active { background: color-mix(in srgb, var(--teal) 20%, transparent); color: var(--on-accent); }
+    .ob-step.active .num { border-color: var(--pc-color-primary); color: var(--on-accent); background: var(--pc-color-primary); }
+    .ob-step.done .num { border-color: var(--teal-bright); color: var(--teal-bright); }
+    .ob-skip-wrap { border-top: 1px solid color-mix(in srgb, var(--gold) 25%, transparent); }
+    .ob-main { flex: 1; display: flex; align-items: center; justify-content: center; padding: var(--space-6); }
     .ob-panel { max-width: 560px; width: 100%; text-align: center; }
-    .ob-panel h1 { font-family: var(--pc-font-display, serif); font-weight: 700; margin-bottom: .6rem; }
-    .ob-panel .lead { color: var(--pc-color-text-muted); margin-bottom: 1.6rem; }
-    .ob-emoji { font-size: 3.2rem; margin-bottom: .6rem; }
-    .ob-actions .btn { padding: .7rem 1.6rem; font-size: 1.05rem; }
-    .ob-skip { color: var(--pc-color-text-muted); }
-    @media (max-width: 767.98px) { .ob-steps { display: none; } }
+    .ob-panel h1 { font-family: var(--pc-font-display, serif); font-weight: 700; margin-bottom: var(--space-2); }
+    .ob-panel .lead { color: var(--pc-color-text-muted); margin-bottom: var(--space-5); }
+    .ob-emoji { font-size: 3.2rem; margin-bottom: var(--space-2); }
+    .ob-actions .btn { min-height: var(--touch-min); padding: var(--space-2) var(--space-5); font-size: 1.05rem; }
+    .ob-panel .pc-narrow .btn { min-height: var(--touch-min); }
+    .ob-skip { color: var(--auth-sub); }
+    .ob-skip:hover { color: var(--cream); }
+    @media (max-width: 767.98px) {
+      .ob-shell { flex-direction: column; }
+      .ob-steps {
+        width: 100%; padding: var(--space-3) var(--space-4);
+        display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-2);
+      }
+      .ob-brand { margin-bottom: 0 !important; font-size: 1.15rem; white-space: nowrap; }
+      .ob-eyebrow { display: none; }
+      .ob-skip-wrap { margin-top: 0 !important; padding-top: 0 !important; border-top: 0 !important; max-width: 100%; }
+      .ob-skip { font-size: var(--caption); color: var(--cream-on-dark); text-align: right; white-space: normal; word-break: keep-all; }
+      #stepper {
+        order: 3; width: 100%; margin-top: var(--space-1) !important;
+        display: flex; align-items: center; justify-content: space-between; gap: var(--space-1);
+      }
+      .ob-step { flex: 1 1 0; width: auto; min-width: 0; min-height: var(--touch-min); padding: var(--space-1); justify-content: center; border-radius: var(--radius-pill); }
+      .ob-step > span:last-child { display: none; }
+      .ob-main { padding: var(--space-5) var(--space-4); align-items: flex-start; }
+    }
   </style>{% if screen_en %}
   <script>{% include "partials/_i18n_kt.html" %}
   </script>
@@ -38,10 +61,10 @@
 <div class="ob-shell">
   <!-- 좌측 스텝퍼 -->
   <aside class="ob-steps">
-    <div class="ob-brand mb-4"><i class="bi bi-shop"></i> {{ tx("고가브릿지") }}</div>
-    <div class="small text-uppercase" style="letter-spacing:.1em;color:#8a7f6c;">{{ tx("시작하기") }}</div>
+    <div class="ob-brand mb-4"><i class="bi bi-shop" aria-hidden="true"></i> {{ tx("고가브릿지") }}</div>
+    <div class="ob-eyebrow small text-uppercase">{{ tx("시작하기") }}</div>
     <div id="stepper" class="mt-2"></div>
-    <div class="mt-4 pt-3" style="border-top:1px solid #38322a;">
+    <div class="ob-skip-wrap mt-4 pt-3">
       <a href="/seller/dashboard" class="ob-skip small text-decoration-none kgp-tap">{{ tx("나중에 하기 · 대시보드로 →") }}</a>
     </div>
   </aside>
@@ -107,8 +130,9 @@ function renderStepper() {
   const el = document.getElementById('stepper');
   el.innerHTML = STEPS.map((s, i) => {
     const cls = i === cur ? 'active' : (done[s.key] ? 'done' : '');
-    const num = done[s.key] ? '<i class="bi bi-check-lg"></i>' : (i + 1);
-    return `<div class="ob-step ${cls}" onclick="goStep(${i})"><span class="num">${num}</span><span>${s.title}</span></div>`;
+    const num = done[s.key] ? '<i class="bi bi-check-lg" aria-hidden="true"></i>' : (i + 1);
+    const current = i === cur ? ' aria-current="step"' : '';
+    return `<button type="button" class="ob-step ${cls}" aria-label="${s.title}"${current} onclick="goStep(${i})"><span class="num">${num}</span><span>${s.title}</span></button>`;
   }).join('');
 }
 

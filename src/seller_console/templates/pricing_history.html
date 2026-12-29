@@ -2,79 +2,90 @@
 {% block title %}가격 변동 이력{% endblock %}
 
 {% block content %}
-<div class="d-flex flex-wrap gap-2 justify-content-between align-items-center mb-4">
+<div class="d-flex flex-wrap gap-3 justify-content-between align-items-end mb-3">
   <div>
-    <h4 class="mb-1"><i class="bi bi-clock-history"></i> 가격 변동 이력</h4>
-    <small class="text-muted">이전 계산 기록은 마켓 반영 여부를 확인할 수 없어요. 현재가는 마켓별 값 맞추기에서 확인해 주세요.</small>
+    <div class="console-kpi-label mb-1">가격 관리</div>
+    <h1 class="h4 pc-serif mb-1">가격 변동 이력</h1>
+    <p class="text-muted small mb-0">이전 계산 기록은 마켓 반영 여부를 확인할 수 없어요. 현재가는 마켓별 값 맞추기에서 확인해 주세요.</p>
   </div>
   <div class="op-actions">
     <a href="/seller/pricing/rules" class="btn btn-ghost btn-sm">← 가격 규칙</a>
   </div>
 </div>
+<hr class="pc-hairline mb-4">
 
-<!-- 필터 -->
-<form class="row g-2 mb-4" method="get">
-  <div class="col-md-3">
-    <input type="text" class="form-control form-control-sm" name="sku" value="{{ filters.sku }}" placeholder="SKU 필터">
+<div class="op-card mb-4">
+  <div class="op-card-body">
+    <form class="row g-2 align-items-end" method="get">
+      <div class="col-md-4">
+        <label class="form-label small mb-1" for="phSku">상품 번호</label>
+        <input type="text" class="form-control form-control-sm" id="phSku" name="sku" value="{{ filters.sku }}" placeholder="상품 번호 검색">
+      </div>
+      <div class="col-6 col-md-3">
+        <label class="form-label small mb-1" for="phFrom">시작일</label>
+        <input type="date" class="form-control form-control-sm" id="phFrom" name="date_from" value="{{ filters.date_from }}">
+      </div>
+      <div class="col-6 col-md-3">
+        <label class="form-label small mb-1" for="phTo">종료일</label>
+        <input type="date" class="form-control form-control-sm" id="phTo" name="date_to" value="{{ filters.date_to }}">
+      </div>
+      <div class="col-md-2 d-flex gap-2">
+        <button type="submit" class="btn btn-primary btn-sm flex-grow-1"><i class="bi bi-search" aria-hidden="true"></i> 조회</button>
+        <a href="/seller/pricing/history" class="btn btn-ghost btn-sm">초기화</a>
+      </div>
+    </form>
   </div>
-  <div class="col-md-3">
-    <input type="date" class="form-control form-control-sm" name="date_from" value="{{ filters.date_from }}" placeholder="시작일">
-  </div>
-  <div class="col-md-3">
-    <input type="date" class="form-control form-control-sm" name="date_to" value="{{ filters.date_to }}" placeholder="종료일">
-  </div>
-  <div class="col-md-3">
-    <button type="submit" class="btn btn-primary btn-sm"><i class="bi bi-search"></i> 조회</button>
-    <a href="/seller/pricing/history" class="btn btn-ghost btn-sm">초기화</a>
-  </div>
-</form>
+</div>
 
-{% if items %}
-<div class="table-responsive">
-  <table class="table table-sm table-hover">
-    <thead class="table-dark">
-      <tr>
-        <th>기록 시각</th>
-        <th>SKU</th>
-        <th>이전 가격</th>
-        <th>계산 가격</th>
-        <th>변동</th>
-        <th>적용 룰</th>
-        <th>적용자</th>
-        <th></th>
-      </tr>
-    </thead>
-    <tbody>
-    {% for item in items %}
-    <tr {% if item.rolled_back == 'True' %}class="table-secondary"{% endif %}>
-      <td class="small">{{ item.applied_at|kst if item.applied_at else '-' }}</td>
-      <td><code>{{ item.sku }}</code></td>
-      <td>{{ "{:,}".format(item.old_price_krw | int) }}원</td>
-      <td class="fw-bold">{{ "{:,}".format(item.new_price_krw | int) }}원</td>
-      <td>
-        {% set delta = item.delta_pct | float %}
-        {% if delta > 0 %}
-          <span class="text-danger">▲ {{ "%.1f" | format(delta) }}%</span>
-        {% elif delta < 0 %}
-          <span class="text-success">▼ {{ "%.1f" | format(delta | abs) }}%</span>
-        {% else %}
-          <span class="text-muted">0%</span>
-        {% endif %}
-      </td>
-      <td class="small">{{ item.rules_applied or '-' }}</td>
-      <td class="small text-muted">{{ item.applied_by or '-' }}</td>
-      <td>
-        <span class="pc-badge pc-badge-muted">반영 확인 전</span>
-      </td>
-    </tr>
-    {% endfor %}
-    </tbody>
-  </table>
+<div class="op-card">
+  <div class="op-card-body p-0">
+    {% if items %}
+    <div class="table-responsive">
+      <table class="table table-sm table-hover mb-0 pc-swiss-table">
+        <thead>
+          <tr>
+            <th>기록 시각</th>
+            <th>상품 번호</th>
+            <th class="text-end">이전 가격</th>
+            <th class="text-end">계산 가격</th>
+            <th>변동</th>
+            <th>적용 규칙</th>
+            <th>적용자</th>
+            <th>상태</th>
+          </tr>
+        </thead>
+        <tbody>
+        {% for item in items %}
+        <tr {% if item.rolled_back == 'True' %}class="opacity-50"{% endif %}>
+          <td class="small">{{ item.applied_at|kst if item.applied_at else '-' }}</td>
+          <td>{{ item.sku }}</td>
+          <td class="text-end">{{ "{:,}".format(item.old_price_krw | int) }}원</td>
+          <td class="text-end fw-bold">{{ "{:,}".format(item.new_price_krw | int) }}원</td>
+          <td>
+            {% set delta = item.delta_pct | float %}
+            {% if delta > 0 %}
+              <span class="text-danger">▲ {{ "%.1f" | format(delta) }}%</span>
+            {% elif delta < 0 %}
+              <span class="text-success">▼ {{ "%.1f" | format(delta | abs) }}%</span>
+            {% else %}
+              <span class="text-muted">0%</span>
+            {% endif %}
+          </td>
+          <td class="small">{{ item.rules_applied or '-' }}</td>
+          <td class="small text-muted">{{ item.applied_by or '-' }}</td>
+          <td>
+            <span class="pc-badge pc-badge-muted">반영 확인 전</span>
+          </td>
+        </tr>
+        {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    {% else %}
+    <div class="op-empty p-5">
+      <span>아직 저장된 가격 변동 이력이 없어요.</span>
+    </div>
+    {% endif %}
+  </div>
 </div>
-{% else %}
-<div class="text-center py-5 text-muted">
-  <div style="font-size: 3rem"><i class="bi bi-clock-history"></i></div>
-  <p class="mt-2">가격 변동 이력이 없습니다.</p>
-</div>
-{% endif %}
 {% endblock %}
