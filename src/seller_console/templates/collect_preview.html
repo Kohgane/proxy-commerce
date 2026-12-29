@@ -448,7 +448,7 @@
           <!-- 마켓 프리셋 선택 -->
           <div class="d-flex align-items-center gap-2 flex-wrap mb-2">
             <span class="small text-muted">마켓 프리셋:</span>
-            <div class="btn-group btn-group-sm" role="group" id="dpMarketPresets">
+            <div class="d-flex flex-wrap gap-1" role="group" id="dpMarketPresets">
               <button type="button" class="btn btn-ghost active" data-market="common" onclick="dpSelectMarket('common')">공통</button>
               <button type="button" class="btn btn-ghost" data-market="coupang" onclick="dpSelectMarket('coupang')">쿠팡</button>
               <button type="button" class="btn btn-ghost" data-market="smartstore" onclick="dpSelectMarket('smartstore')">스마트스토어</button>
@@ -764,7 +764,7 @@
                 {% if f.reason %}<div class="text-muted" data-role="field-reason">{{ f.reason }}</div>{% endif %}
               {% endif %}
             </td>
-            <td class="text-muted text-end">{{ f.source }}</td>
+            <td class="text-muted text-end text-nowrap">{{ f.source }}</td>
           </tr>
           {% endfor %}
         </tbody>

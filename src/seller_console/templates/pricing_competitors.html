@@ -27,22 +27,22 @@
   <div class="op-card-body p-0">
     {% if targets %}
     <div class="table-responsive">
-      <table class="table table-sm table-hover mb-0 pc-swiss-table">
+      <table class="table table-sm table-hover mb-0 table-cards pc-swiss-table">
         <thead><tr><th scope="col">내 상품 · 상품 번호</th><th scope="col" class="text-nowrap">경쟁사</th><th scope="col">관리</th></tr></thead>
         <tbody>
           {% for t in targets %}
           <tr>
-            <td class="align-middle text-break">
+            <td class="align-middle text-break cardcell-title">
               <strong>{{ t.name or '이름 미등록' }}</strong>
               {% if t.product_id %}<small class="d-block text-muted">{{ t.product_id }}</small>{% endif %}
             </td>
-            <td class="align-middle">
+            <td class="align-middle" data-label="경쟁사">
               <a href="{{ t.url }}" target="_blank" rel="noopener" class="d-inline-flex align-items-center gap-1 text-nowrap">
                 {{ _site_ko.get((t.site or '')|lower, t.site if t.site and t.site != 'unknown' else '상품 보기') }}<i class="bi bi-box-arrow-up-right" aria-hidden="true"></i>
                 <span class="visually-hidden">{{ t.name }} 새 창에서 열기</span>
               </a>
             </td>
-            <td class="align-middle">
+            <td class="align-middle cardcell-actions">
               <div class="d-flex flex-wrap gap-1">
                 <button type="button" class="btn btn-ghost btn-sm" data-scan onclick='monitorNow({{ t.competitor_id | tojson }})'>가격 조회</button>
                 <button type="button" class="btn btn-ghost btn-sm" onclick='removeTarget({{ t.competitor_id | tojson }})'>삭제</button>

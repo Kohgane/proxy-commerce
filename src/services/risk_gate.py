@@ -86,6 +86,16 @@ def allowlist() -> set:
     return out
 
 
+def own_allowlist() -> set:
+    """셀러가 직접 허용한 이름만(기본으로 들어 있는 이름 제외) — 화면에서 「빼기」를 낼 수 있는 것."""
+    built_in = set(tokens().get("allow") or [])
+    try:
+        saved = set((_state().state_get(_ALLOW_KEY) or {}).get("labels") or [])
+        return saved - built_in
+    except Exception:                                              # noqa: BLE001
+        return set()
+
+
 def learned() -> dict:
     try:
         return dict((_state().state_get(_LEARN_KEY) or {}).get("keys") or {})

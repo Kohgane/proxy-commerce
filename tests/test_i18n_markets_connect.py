@@ -71,7 +71,7 @@ def test_seeded_screen_words(app, monkeypatch):
                  "Purchasing-agent ship-from location (overseas)", "After-sales phone number", "Server default", "Open Coupang Wing",
                  "fixed IP</strong> to the allowlist", "of these addresses to the allowlist",
                  'data-label="Coupang"', f'<div class="v" lang="ko">{SENTINEL}', f'value="{SENTINEL}" lang="ko"',
-                 "ktn('{n}개 칸을 채웠어요 — 확인 후 저장해 주세요.', filled)", "kt('{market} 연동 정보를 저장했어요.'"):
+                 "ktn('{n}개 칸을 채웠어요 — 확인 후 저장해 주세요.', filled)", "kt('{market} 정보를 저장했어요.'"):
         assert text in en, text
     ko = _client(app, "ko", admin=True).get(plan["path"]).get_data(as_text=True)
     for text in ("키 저장됨", "키 필요", "A/S 전화번호", 'data-label="쿠팡"', f'<div class="v">{SENTINEL}', f'value="{SENTINEL}">',

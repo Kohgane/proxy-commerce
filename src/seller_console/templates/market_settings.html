@@ -35,7 +35,7 @@
     {% else %}<p class="small text-muted" data-role="risk-allow-empty">{{ tx('아직 후보가 없어요 — 같은 이름에 「그래도 등록」을 두 번 고르면 여기에 올라와요.') }}</p>{% endif %}
     {% if risk_allow %}<p class="small mb-1">{{ tx('허용한 이름:') }}</p>
     {% for a in risk_allow %}<span class="pc-badge pc-badge-muted me-1" data-role="risk-allowed">{{ a }}
-      <button class="btn btn-link btn-sm p-0 ms-1 kgp-hit-x" type="button" onclick="kgpRiskAllow({{ a|tojson|forceescape }}, false, this)">{{ tx('빼기') }}</button></span>{% endfor %}{% endif %}
+      {% if a in risk_allow_own %}<button class="btn btn-link btn-sm p-0 ms-1 kgp-hit-x" type="button" onclick="kgpRiskAllow({{ a|tojson|forceescape }}, false, this)">{{ tx('빼기') }}</button>{% endif %}</span>{% endfor %}{% endif %}
   </section>
 </div>
 <script>

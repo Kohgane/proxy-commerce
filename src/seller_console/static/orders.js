@@ -202,14 +202,15 @@ function updateBulkActionState() {
       : "";
   }
   if (hintEl) {
+    const shipLockNote = bulkShipButton && bulkShipButton.disabled ? " · 「배송중으로 기록」은 배송중으로 바꿀 수 있는 주문만 골랐을 때 눌러져요" : "";
     if (!selectedOrders.length) {
       hintEl.textContent = "선택한 주문이 없어 일괄 액션을 사용할 수 없습니다.";
     } else if (blocked) {
-      hintEl.textContent = `송장 전송 보류 ${blocked}건을 선택에서 제외하면 나머지 송장을 등록할 수 있습니다.`;
+      hintEl.textContent = `송장 전송 보류 ${blocked}건을 선택에서 제외하면 나머지 송장을 등록할 수 있습니다.` + shipLockNote;
     } else if (!allowedStatuses.length) {
       hintEl.textContent = "선택한 주문들의 현재 상태가 달라 공통으로 가능한 일괄 상태 변경이 없습니다.";
     } else {
-      hintEl.textContent = `공통 상태 변경 가능: ${allowedStatuses.map(orderStatusName).join(", ")}`;
+      hintEl.textContent = `공통 상태 변경 가능: ${allowedStatuses.map(orderStatusName).join(", ")}` + shipLockNote;
     }
   }
 

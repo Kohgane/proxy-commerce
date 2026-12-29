@@ -98,9 +98,9 @@
    "at": "const tail = missed.length ? kt(' ({what"
   },
   {
-   "ko": "5b9e3a6e79db",
-   "en": "1a92dad5e697",
-   "at": "pcToast(kt('{market} 연동 정보를 저장했어요.', {ma"
+   "ko": "296cdfaee38c",
+   "en": "307db72313c6",
+   "at": "if (st.connected) pcToast(kt('{market} 정"
   },
   {
    "ko": "3e30c8ea1247",
