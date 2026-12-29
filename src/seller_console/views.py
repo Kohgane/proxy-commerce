@@ -6715,14 +6715,16 @@ def settings_markets():
     from src.services import risk_gate as _rg
     try:
         _rc, _ra = _rg.allow_candidates(), sorted(_rg.allowlist())
+        _ra_own = _rg.own_allowlist()
     except Exception:                                            # noqa: BLE001
-        _rc, _ra = [], []
+        _rc, _ra, _ra_own = [], [], set()
     saved = _mp.get_default(sc)
     from .i18n import trl as _trl                               # 영어로 등록된 화면의 영어 모드에서만 옮긴다(그 밖엔 받은 값 그대로)
     label = "자동 선택" if not saved and pick["codes"] else pick["label"]
     return render_template("market_settings.html", rows=rows, selected=saved or pick["codes"], msg=msg,
                            pick_label=label, pick_codes=pick["codes"],
-                           pick_names=[_trl(names.get(c, c)) for c in pick["codes"]], risk_candidates=_rc, risk_allow=_ra)
+                           pick_names=[_trl(names.get(c, c)) for c in pick["codes"]], risk_candidates=_rc, risk_allow=_ra,
+                           risk_allow_own=_ra_own)
 
 
 @bp.route("/settings/naver-notice", methods=["GET", "POST"])

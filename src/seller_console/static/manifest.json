@@ -54,9 +54,9 @@
       "description": "주문 목록 바로가기"
     },
     {
-      "name": "CS 인박스",
-      "url": "/seller/cs/inbox",
-      "description": "고객 문의 인박스"
+      "name": "반품·환불",
+      "url": "/seller/returns/inbox",
+      "description": "반품·환불 요청 보기"
     }
   ]
 }

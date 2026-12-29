@@ -775,6 +775,9 @@ document.getElementById('btnSimulate').addEventListener('click', async () => {
   const el = document.getElementById('simulateResult');
   const body = document.getElementById('simulateResultBody');
   el.classList.remove('d-none');
+  // 폰에서는 결과 카드가 화면 아래(하단 메뉴 밑)에 생겨 눌러도 아무 일이 없는 것처럼 보였다 — 카드를 화면 안으로 올린다.
+  const reveal = () => el.scrollIntoView({behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'start'});
+  reveal();
   body.innerHTML = '<div class="spinner-border spinner-border-sm me-2" aria-hidden="true"></div> 계산하는 중...';
   const button = document.getElementById('btnSimulate');
   button.disabled = true;
@@ -823,6 +826,7 @@ document.getElementById('btnSimulate').addEventListener('click', async () => {
     if (res.details.length > 50) html += `<p class="text-muted small">+ ${res.details.length - 50}건 더</p>`;
   }
   body.innerHTML = html;
+  reveal();
 });
 
 document.getElementById('scopeType').addEventListener('change', () => {

@@ -573,8 +573,14 @@ document.querySelectorAll('.market-connect-form').forEach(form => {
         }
         invalidateLookup();
       }
+      if (!Object.keys(payload.values).length) { pcToast('{{ tx('필수 칸(* 표시)을 먼저 채워 주세요.') }}', 'warning'); return; }
       const {data} = await postJson(`/seller/markets/connect/${market}`, payload);
       if (!data.ok) { pcToast(kgpFriendlyError(data), 'error'); return; }
+      const st = data.status || {};
+      const hasSeller = st.has_seller_credentials !== undefined
+        ? !!st.has_seller_credentials
+        : (!Array.isArray(st.fields) ? !!st.connected : st.fields.some(f => f.has_value && !f.from_global));
+      if (!hasSeller && !st.connected) { dc.hidden = true; pcToast('{{ tx('필수 칸(* 표시)을 먼저 채워 주세요.') }}', 'warning'); return; }
       if (clientId) {
         invalidateLookup();
         savedId = payload.values[clientId.name] || savedId;
@@ -583,9 +589,12 @@ document.querySelectorAll('.market-connect-form').forEach(form => {
           form.querySelectorAll('input').forEach(el => { if (el !== clientId) el.value = ''; });
         }
       }
-      dc.hidden = false;
-      updateBadge(market, data.status && data.status.connected);
-      {% if screen_en %}pcToast(kt('{market} 연동 정보를 저장했어요.', {market: (document.querySelector('.mc-market-nav[data-market="' + market + '"]')?.dataset.label || market)}), 'success');{% else %}pcToast(`${market} 연동 정보를 저장했어요.`, 'success');{% endif %}
+      dc.hidden = !hasSeller;
+      updateBadge(market, st.connected);
+      const name = document.querySelector('.mc-market-nav[data-market="' + market + '"]')?.dataset.label || market;
+      {% if screen_en %}if (st.connected) pcToast(kt('{market} 정보를 저장했어요.', {market: name}), 'success');
+      else pcToast(kt('{market} 정보를 저장했어요. 아직 필수 칸이 비어 있어요.', {market: name}), 'warning');{% else %}if (st.connected) pcToast(`${name} 정보를 저장했어요.`, 'success');
+      else pcToast(`${name} 정보를 저장했어요. 아직 필수 칸이 비어 있어요.`, 'warning');{% endif %}
     } catch (err) { pcToast(kgpFriendlyError(err), 'error'); } finally { changing = false; dc.disabled = false; setButtonLoading(btn, false); }
   });
   // F29-4: 쿠팡에서 출고지·반품지 불러오기 → 여러 개면 **라디오로 고르고** 칸을 채운다.
