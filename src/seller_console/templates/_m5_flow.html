@@ -221,7 +221,7 @@
     {# Z5 후속(오너 2026-10-06): 연결된 마켓 전부·전부 토글 — 처음 체크가 어디서 왔는지 한 줄(지난 등록 → 설정 → 우주대행 묶음) #}
     {# M5 후속(실사용 1호): 안내는 「우주대행 묶음」인데 6개가 전부 켜져 있었다 — 서버는 묶음만 켠다(브라우저가 이전 체크 상태를
        되살리거나 손으로 켠 것). 글은 **지금 상태**를 센다: 「현재 선택 N개」 · 처음 체크 출처는 그 옆에. #}
-    <p class="m5-note" data-role="m5-pick-source">현재 선택: <strong data-role="m5-pick-count">{{ m5.markets|selectattr('checked')|list|length }}</strong>개{% if m5.market_pick and m5.market_pick.label %} · 처음 체크: {{ m5.market_pick.label }}{% endif %} · <a href="/seller/settings">기본 등록 마켓 바꾸기</a></p>
+    <p class="m5-note" data-role="m5-pick-source">현재 선택: <strong data-role="m5-pick-count">{{ m5.markets|selectattr('checked')|list|length }}</strong>개{% if m5.market_pick and m5.market_pick.label %} · 처음 체크: {{ m5.market_pick.label }}{% endif %} · <a class="kgp-tap" href="/seller/settings">기본 등록 마켓 바꾸기</a></p>
     {% set _g = namespace(last='') %}
     {% for m in m5.markets %}
     {# U0b: 사업자 축(고가네 = 쿠팡 고가네 + 스스 셰고가 · 우주대행 = 쿠팡 우주대행 + 스스 고코스모스)으로 묶는다 #}
@@ -237,7 +237,7 @@
           <button type="button" class="m5-limit-more" data-role="m5-limit-more" aria-expanded="false">{{ m.suspended_text }} <i class="bi bi-info-circle" aria-hidden="true"></i></button>
           <span class="m5-limit-explain" data-role="m5-limit-explain" hidden>{{ m.limit_explain }}</span>{% endif %}</span>{% endif %}
         {% if m.registered %}<span class="mk-dup" data-role="mk-dup">{{ m.registered.line }}</span>{% endif %}</span>
-      {% if not m.connected %}<span class="m5-off" data-role="m5-unconnected">{{ '키 없음' if m.group else '연동 안 됨' }}</span>{% endif %}
+      {% if not m.connected %}<span class="m5-off" data-role="m5-unconnected">{{ '키 없음' if m.group else '연결 안 됨' }}</span>{% endif %}
     </label>
     {% endfor %}
   </fieldset>

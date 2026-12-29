@@ -7,7 +7,7 @@
 <section class="mb-4">
   <div class="d-flex flex-wrap align-items-start justify-content-between gap-3 mb-3">
     <div>
-      <div class="console-kpi-label">{{ tx('마켓 연동') }}</div>
+      <div class="console-kpi-label">{{ tx('마켓 연결') }}</div>
       {% if single_market and market_statuses %}
       <h1 class="h4 mb-1 mt-1">{{ tx('{label} 연결', label=trl(market_statuses[0].label)) }}</h1>
       <p class="text-muted mb-0">{{ tx('<strong>{label}</strong> API 키를 입력하고 ‘연결 확인’을 누르세요. <em>키 발급 페이지는 새 탭에서 열립니다.</em>', label=trl(market_statuses[0].label)) }}</p>
@@ -17,8 +17,7 @@
       {% endif %}
     </div>
     <div class="d-flex gap-2 flex-wrap">
-      <button type="button" class="btn btn-ghost btn-sm" id="mcNewMarket"><i class="bi bi-plus-lg"></i> {{ tx('신규 마켓 연동') }}</button>
-      <a href="/seller/markets/guide" class="btn btn-ghost btn-sm"><i class="bi bi-book"></i> {{ tx('연동 가이드') }}</a>
+      <a href="/seller/markets/guide" class="btn btn-ghost btn-sm"><i class="bi bi-book"></i> {{ tx('연결 가이드') }}</a>
       <a href="/seller/markets" class="btn btn-ghost btn-sm">← {{ tx('마켓 현황') }}</a>
     </div>
   </div>
@@ -50,7 +49,7 @@
       <span class="small text-muted">{{ tx('고정 IP를 아직 확인하지 못했어요 — 등록 전 관리자에게 확인해 주세요.') }}</span>
       {% endif %}
       <span class="pc-help" data-bs-toggle="tooltip"
-            data-bs-title="{{ tx("쿠팡 Wing 'API 호출 허용 IP' / 네이버 커머스 '호출 IP 등록'(최대 3개)에 이 주소를 추가하세요. 이 두 마켓은 고정 IP 중계를 거쳐 나가므로 주소가 바뀌지 않습니다.") }}">?</span>
+            data-bs-title="{{ tx("쿠팡 Wing 'API 호출 허용 IP' / 네이버 커머스 '호출 IP 등록'(최대 3개)에 이 주소를 추가하세요. 이 주소는 바뀌지 않아요.") }}">?</span>
     </div>
     <div class="small text-muted">
       {{ tx('<strong>11번가</strong>는 OpenAPI 이용 승인을 먼저 받아 주세요.') }}
@@ -129,7 +128,7 @@
           {# Y7-L(오너 2026-10-10 19:55): 카드 「A/S 연락처 넣기 →」가 오는 자리 — 스토어별 A/S 전화(셀러 설정 · 비우면 서버 기본값) #}
           <div class="mc-acct mb-3" id="naver-as" data-role="naver-as" tabindex="-1">
             <div class="fw-semibold mb-1"><i class="bi bi-telephone"></i> {{ tx('A/S 전화번호') }}</div>
-            <div class="small text-muted mb-2">{{ tx('네이버 상품마다 「A/S 안내」로 나가요(필수). 스토어마다 따로 넣을 수 있고, 비우면 서버 기본값을 써요.') }}</div>
+            <div class="small text-muted mb-2">{{ tx('네이버 상품마다 「A/S 안내」로 나가요(필수). 스토어마다 따로 넣을 수 있고, 비워 두면 기본 번호가 들어가요.') }}</div>
             {% for r in naver_as_rows %}
             <label class="d-block mb-2" data-role="naver-as-row" data-account="{{ r.account }}">
               <span class="d-flex align-items-center gap-2 flex-wrap mb-1">
@@ -155,7 +154,7 @@
               {% endif %}
             {% endfor %}
             {% if _shown|length == 0 %}
-            <div class="text-muted small">{{ tx('아직 연동 정보가 없어요. ‘계정 설정’을 눌러 API 키를 입력하세요.') }}</div>
+            <div class="text-muted small">{{ tx('아직 연결 정보가 없어요. ‘계정 설정’을 눌러 키를 넣어 주세요.') }}</div>
             {% endif %}
           </div>
 
@@ -169,7 +168,9 @@
             </a>
             {% endif %}
           </div>
-          <div class="small text-muted mt-2">{{ tx('↑ ‘{name}’ 버튼만 마켓 사이트가 새 탭으로 열려요(로그인 필요). 그 외는 이 화면에서 진행돼요.', name=(trl(_g.official_label) or tx('키 발급 페이지') if _g else tx('키 발급 페이지'))) }}</div>
+          {% if _g and _g.official_url %}
+          <div class="small text-muted mt-2">{{ tx('↑ ‘{name}’ 버튼만 마켓 사이트가 새 탭으로 열려요(로그인 필요). 그 외는 이 화면에서 진행돼요.', name=(trl(_g.official_label) or tx('키 발급 페이지'))) }}</div>
+          {% endif %}
 
           <!-- 배송 프로필 카드(있는 마켓만 — 키-값 한 줄, 세로 쪼개짐 0) -->
           {% set _ship = [] %}
@@ -765,8 +766,6 @@ document.addEventListener('keydown', e => {
   if (e.key !== 'Escape' || e.defaultPrevented || document.querySelector('#pcConfirmModal[data-confirm-busy]')) return;
   mcCloseDrawer();
 });
-const mcNew = document.getElementById('mcNewMarket');
-if (mcNew) mcNew.addEventListener('click', () => { const f = mcNavs.find(n => n.dataset.connected !== '1') || mcNavs[0]; if (f) { mcSelect(f.dataset.market); mcOpenDrawer(f.dataset.market); } });
 </script>
 <script>
 // Y7-L: 스마트스토어 A/S 전화번호 — 저장(셀러 설정) · 카드 링크(#naver-as)로 들어오면 그 칸으로 스크롤·포커스

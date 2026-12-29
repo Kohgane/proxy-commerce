@@ -174,7 +174,7 @@ def clean_page_diag(raw) -> Dict[str, Any]:
 def field_reason(key: str, diag: Optional[Dict[str, Any]]) -> str:
     """빠진 필드의 사유 — **잰 값에서만**. 못 대면 「사유 미상」(진단이 없으면 그렇다고)."""
     if not diag:
-        return "사유 미상 — 이 수집엔 페이지 진단이 없습니다(확장 갱신 전 수집)"
+        return "왜 없는지는 확인하지 못했어요"
     wall = str(diag.get("wall") or "")
     if wall:
         return f"로그인 필요 — {wall}"

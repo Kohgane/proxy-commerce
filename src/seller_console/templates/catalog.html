@@ -1,5 +1,5 @@
 {% extends "_base.html" %}
-{% block title %}상품 카탈로그{% endblock %}
+{% block title %}마켓에 올린 상품{% endblock %}
 
 {% block content %}
 {# 디자인 v3 Stage 6-g — 6-a/6-c/6-d/6-e 문법 승계: 카드 1장에 헤더/바디/푸터.
@@ -10,7 +10,7 @@
     <div class="d-flex justify-content-between align-items-start gap-3 flex-wrap">
       <div>
         <div class="console-kpi-label mb-1">내 상품</div>
-        <h4 class="mb-0 fw-bold">상품 카탈로그</h4>
+        <h4 class="mb-0 fw-bold">마켓에 올린 상품</h4>
       </div>
       {# 비어 있을 때는 헤더 CTA를 내린다 — 빈 상태 안 '수집기 열기'와 **같은 곳으로 가는**
          채운 버튼이 둘이 되기 때문이다(강조가 둘이면 강조가 없다). #}
@@ -141,12 +141,12 @@
       <div class="console-empty-state">
         <div class="console-empty-icon"><i class="bi bi-box-seam"></i></div>
         <div class="fw-semibold mb-1">아직 등록된 상품이 없어요</div>
-        <div class="small mb-1"><strong>무엇을:</strong> 첫 상품 1개를 등록해 카탈로그를 시작하세요.</div>
-        <div class="small mb-1"><strong>왜:</strong> 상품이 있어야 주문·매출·동기화 데이터가 쌓입니다.</div>
-        <div class="small"><strong>어떻게:</strong> 수집기 또는 AI 상품등록으로 바로 만들 수 있어요.</div>
+        <div class="small mb-1"><strong>무엇을:</strong> 첫 상품 1개를 마켓에 올려 보세요.</div>
+        <div class="small mb-1"><strong>왜:</strong> 상품이 있어야 주문과 매출이 쌓여요.</div>
+        <div class="small"><strong>어떻게:</strong> 수집기 또는 AI 상품 설명 작성으로 바로 만들 수 있어요.</div>
         <div class="console-empty-state-actions">
-          <a href="/seller/collect" class="btn btn-primary btn-sm">수집기 열기</a>
-          <a href="/seller/listing/ai-create" class="btn btn-ghost btn-sm">AI 상품등록</a>
+          <a href="/seller/collect" class="btn btn-primary btn-sm">상품 수집하기</a>
+          <a href="/seller/listing/ai-create" class="btn btn-ghost btn-sm">AI 상품 설명 작성</a>
         </div>
       </div>
       {% endif %}

@@ -82,7 +82,7 @@ class Market:
 _ALL_CAPS = frozenset(CAPABILITIES)
 
 #: 지마켓 · 옥션 카드에 그대로 보이는 한 문장 · 셀러가 직접 등록하는 공식 화면.
-_ESM_WHY = "ESM Trading API 이용 승인이 아직 없어요. 그동안은 등록 시트를 보고 ESM PLUS에서 직접 등록해요."
+_ESM_WHY = "그동안은 등록 시트를 보고 ESM PLUS에서 직접 등록해요."
 _ESM_PLUS_URL = "https://www.esmplus.com"
 #: 카드 첫 문장 — 「승인이 없다」까지만 말한다. 신청을 냈는지는 확인된 바 없어 「기다리는 중」이라 하지 않는다.
 _ESM_STATE_LINE = "지마켓 · 옥션(ESM)의 API 이용 승인이 아직 없어요."

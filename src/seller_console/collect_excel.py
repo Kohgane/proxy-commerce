@@ -170,8 +170,8 @@ def parse_workbook(file_bytes: bytes) -> Tuple[List[Dict[str, Any]], List[Dict[s
     truncated = False
     try:
         wb = load_workbook(io.BytesIO(file_bytes), read_only=True, data_only=True)
-    except Exception as exc:
-        return [], [{"row": 0, "reason": f"엑셀 파일을 열지 못했어요: {exc}"}], False
+    except Exception:
+        return [], [{"row": 0, "reason": "엑셀 파일(.xlsx)이 아니에요. 「템플릿」으로 받은 파일에 적어서 올려 주세요."}], False
     ws = wb.active
     header_map: Dict[int, str] = {}
     first = True

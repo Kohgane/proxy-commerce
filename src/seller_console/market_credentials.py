@@ -43,7 +43,7 @@ MARKET_CRED_FIELDS: Dict[str, List[Dict[str, Any]]] = {
     "coupang": [
         {"env": "COUPANG_ACCESS_KEY", "label": "Access Key", "secret": True, "required": True},
         {"env": "COUPANG_SECRET_KEY", "label": "Secret Key", "secret": True, "required": True},
-        {"env": "COUPANG_VENDOR_ID", "label": "Vendor ID", "secret": False, "required": True},
+        {"env": "COUPANG_VENDOR_ID", "label": "업체코드 (Vendor ID)", "secret": False, "required": True},
         # 상품정보제공고시 「수입자」에 나가는 **그 셀러의 상호**. `seller_only` = 오너·공유(서버 자격을 쓰는 사람)에겐 칸을
         #   안 보인다 — 그쪽은 계정별 상호(고가네·우주대행)가 예전 그대로 나간다. 그 밖의 셀러는 비면 쿠팡 등록이 보류된다.
         {"env": "COUPANG_IMPORTER_NAME", "label": "수입자 상호 (상품정보제공고시)", "secret": False, "required": False,
@@ -75,7 +75,7 @@ MARKET_CRED_FIELDS: Dict[str, List[Dict[str, Any]]] = {
         {"env": "COUPANG_RETURN_CHARGE", "label": "반품배송비 (선택, 기본 5000원)", "secret": False, "required": False,
          "help": "편도 반품배송비(원). 비워두면 5000원으로 자동 설정됩니다."},
         # F48-a — 구매대행 필수 서류(카테고리 메타 requiredDocumentNames). URL은 **오너 결정 사항**.
-        {"env": "COUPANG_INVOICE_DOCUMENT_URL", "label": "인보이스(영수증) 파일 URL (구매대행)", "secret": False,
+        {"env": "COUPANG_INVOICE_DOCUMENT_URL", "label": "인보이스(영수증) 파일 주소 (구매대행)", "secret": False,
          "required": False,
          "help": "카테고리가 ‘인보이스영수증(해외구매대행 선택시)’ 서류를 요구하면 등록에 함께 나갑니다. "
                  "비어 있으면 그 카테고리는 전송 전에 보류됩니다."},
@@ -103,8 +103,8 @@ MARKET_CRED_FIELDS: Dict[str, List[Dict[str, Any]]] = {
     "shopify": [
         {"env": "SHOPIFY_SHOP", "label": "상점 도메인 (xxx.myshopify.com)", "secret": False, "required": True},
         {"env": "SHOPIFY_CLIENT_ID", "label": "Client ID", "secret": False, "required": True},
-        {"env": "SHOPIFY_CLIENT_SECRET", "label": "Client Secret (shpss_…)", "secret": True, "required": True},
-        {"env": "SHOPIFY_AUTO_TOKEN", "label": "직접 토큰 (shpat_, 선택)", "secret": True, "required": False},
+        {"env": "SHOPIFY_CLIENT_SECRET", "label": "Client Secret", "secret": True, "required": True},
+        {"env": "SHOPIFY_AUTO_TOKEN", "label": "접근 토큰 (선택)", "secret": True, "required": False},
     ],
     "woocommerce": [
         {"env": "WC_URL", "label": "사이트 URL", "secret": False, "required": True},

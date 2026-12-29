@@ -1,10 +1,10 @@
 {% extends "_base.html" %}
-{% block title %}소싱처 변화 모니터링{% endblock %}
+{% block title %}소싱처 가격·품절 변동{% endblock %}
 {% block content %}
 <div class="container-fluid py-3">
   <div class="d-flex flex-wrap justify-content-between align-items-start gap-2 mb-2">
     <div>
-      <h1 class="h4 mb-1"><i class="bi bi-broadcast"></i> 소싱처 변화 모니터링</h1>
+      <h1 class="h4 mb-1"><i class="bi bi-broadcast"></i> 소싱처 가격·품절 변동</h1>
       <p class="text-muted mb-0">내가 수집한 상품의 <strong>소싱처(원본 페이지)</strong>를 다시 확인해
         <strong>가격·품절·옵션/사이즈</strong> 변화를 알려줍니다.</p>
     </div>
@@ -16,7 +16,7 @@
       <button id="checkAllBtn" class="btn btn-primary btn-sm" {% if not rows %}disabled{% endif %}>
         <i class="bi bi-arrow-repeat"></i> 전체 변화 확인
       </button>
-      <a href="/seller/collect/history" class="btn btn-ghost btn-sm">수집 이력</a>
+      <a href="/seller/collect/history" class="btn btn-ghost btn-sm">수집한 상품</a>
     </div>
   </div>
 
@@ -25,8 +25,7 @@
     <div class="mb-0">
       <strong>어떻게 동작하나요?</strong> 소싱처 페이지를 실제로 다시 읽어 <strong>수집 당시 가격·옵션과 비교</strong>합니다.
       <strong>자동 확인</strong>이 켜져 있으면 이 페이지를 열 때 아직 확인 안 한 상품을 자동으로 확인합니다.
-      추출이 막힌 사이트(로그인·봇 차단)는 거짓 알림 대신 <em>‘확인 불가’</em>로 정직하게 표시합니다.
-      <span class="text-muted">판매중 상품의 소싱처는 매일 서버가 다시 재요 — 결과는 「판매 재개」 화면 맨 위 「오늘 누를 것」에 모여요.</span>
+      자동으로 읽을 수 없는 쇼핑몰(로그인이 필요한 곳 등)은 <em>‘확인 불가’</em>로 표시해요.
     </div>
   </div>
 

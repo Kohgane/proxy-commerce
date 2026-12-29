@@ -11470,8 +11470,11 @@ def markets_naver_as_save():
     # 줄의 이름·출처 낱말은 화면이 그대로 그린다 — 부른 화면의 언어로 내보낸다(한국어 화면은 받은 값 그대로)
     from .i18n import trl
     source = {"설정": tr("설정", _ctx="as phone source"), "없음": tr("없음", _ctx="as phone source")}
+    raw_rows = _naver_as_rows()
     rows = [dict(r, label=trl(r.get("label")), source=source.get(r.get("source"), tr(r.get("source") or "")))
-            for r in _naver_as_rows()]
+            for r in raw_rows]
+    if all(not (v or "").strip() for v in values.values()) and all(r.get("source") != "설정" for r in raw_rows):
+        return jsonify({"ok": True, "rows": rows, "message": tr("번호가 비어 있어요. 번호를 넣고 저장해 주세요.")})
     return jsonify({"ok": True, "rows": rows, "message": tr("A/S 전화번호를 저장했어요.")})
 
 
@@ -14602,7 +14605,7 @@ def collect_history_upload_markets():
         if market.get("pending") or not market.get("connected"):
             market["pending"] = True
             market["pending_note"] = ("승인 상태를 확인해 주세요" if market.get("connected")
-                                      else "마켓 연동을 확인해 주세요")
+                                      else "마켓 연결을 확인해 주세요")
     return jsonify(ok=True, html=render_template("collect_upload_markets.html", upload_markets=upload_markets))
 
 
@@ -16631,7 +16634,7 @@ def _check_source_change(item: dict) -> dict:
 
     if sp is None or (getattr(sp, "price", None) is None and getattr(sp, "in_stock", None) is None):
         # 추출 불가 — 거짓 변화 금지(정직)
-        result["summary"] = "확인 불가 (봇 차단/네트워크/비표준 페이지)"
+        result["summary"] = "확인 불가 (쇼핑몰이 자동 확인을 막았거나 연결이 끊겼어요)"
         return result
 
     cur_price = _to_float(getattr(sp, "price", None))
@@ -18753,8 +18756,8 @@ def collect_image_audit():
                            rerunnable=sum(1 for k in ("A", "C") for r in got["cases"][k] if not r["rerun_waiting"]))
 
 
-_IMAGE_AUDIT_LABEL = {"A": "목록 카드만 — 상세 보강이 안 돌았다", "B": "보강 막힘·재시도 소진",
-                      "C": "보강은 돌았는데 갤러리 ≤ 1", "D": "정상(갤러리 ≥ 2)"}
+_IMAGE_AUDIT_LABEL = {"A": "목록에서만 담음 — 사진을 아직 못 가져왔어요", "B": "사진 가져오기가 막혔어요",
+                      "C": "사진이 1장뿐이에요", "D": "정상(사진 2장 이상)"}
 # 한 번에 되돌리는 건수. 확장은 동시 1탭 · 2~3초 간격이라 20건이면 1~2분이다 — 한꺼번에 34건을 걸면
 #   그동안 타오바오에 같은 패턴 요청이 몰린다(봇 신호). 오너가 남은 건 다시 누르면 된다.
 _IMAGE_REQUEUE_DEFAULT = 20

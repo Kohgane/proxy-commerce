@@ -92,7 +92,7 @@ def _coverage_badge(cov):
         return {"level": "partial", "label": "부분 지원", "css": "warning", "pc": "off",
                 "detail": "검증: " + "·".join(fields) + " / 미검증: " + "·".join(miss),
                 "fixture": cov.get("fixture", "")}
-    return {"level": "unverified", "label": "미검증", "css": "secondary", "pc": "muted",
+    return {"level": "unverified", "label": "확인 중", "css": "secondary", "pc": "muted",
             "detail": "실페이지 스냅샷 필요(오너 제출 후 하네스 검증)", "fixture": ""}
 
 
