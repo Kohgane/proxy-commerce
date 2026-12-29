@@ -74,4 +74,4 @@ def test_bookmarklet_quick_still_shows_confirmation(client, monkeypatch):
         s["user_id"] = "u1"
     r = client.get("/seller/collect/quick?u=https://temu.com/p/abc", follow_redirects=False)
     assert r.status_code == 200            # 리다이렉트 아님 — 확인 페이지
-    assert "수집 이력" in r.get_data(as_text=True)
+    assert "‘수집한 상품’에서 확인하고 고칠 수 있어요." in r.get_data(as_text=True)

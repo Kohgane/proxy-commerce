@@ -208,7 +208,7 @@ def test_shell_rule_reads_the_address_value():
 # ── 이 화면이 부르는 JSON ────────────────────────────────────────────────────
 def test_link_collect_answers_in_the_callers_language(app, monkeypatch):
     seeds.SEEDS[HOME](app, monkeypatch)
-    ko_invalid = "올바른 상품 URL이 아닙니다. 상품 상세 페이지에서 다시 시도해주세요."
+    ko_invalid = "상품 링크가 아니에요. 상품 상세 화면의 링크를 붙여 넣어 주세요."
     en_invalid = _catalog("mobile_home")[ko_invalid]
     assert _api(app, "en", QUICK + "not-a-link")["message"] == en_invalid
     assert _api(app, "en", QUICK + "not-a-link", referer="/seller/m?tab=more")["message"] == en_invalid
@@ -220,7 +220,7 @@ def test_link_collect_answers_in_the_callers_language(app, monkeypatch):
     assert _api(app, "en", QUICK + "not-a-link", referer="https://evil.example/seller/m")["message"] == ko_invalid
     # 읽지 못한 페이지 · 이미 수집한 상품 · 이번 달 한도
     unread = _api(app, "en", QUICK + "https%3A%2F%2Fshop.example%2Fp%2F1")
-    assert unread["ok"] is False and unread["message"].startswith("Could not read product details from this page.")
+    assert unread["ok"] is False and unread["message"].startswith("Could not read product details from this link.")
     assert "Goga Collector" in unread["message"]
     dup = _api(app, "en", QUICK + "https%3A%2F%2Fshop.example%2Fdup%2F1")
     assert dup["ok"] is True and dup["next"] == "/seller/m/item/m-1" and "‘Collected products’" in dup["message"]
@@ -237,10 +237,10 @@ def test_link_collect_result_screen_keeps_its_own_registration(app, monkeypatch)
     for referer in ("/seller/m", "/seller/collect/history"):
         r = _client(app, "en", session=USER).get("/seller/collect/quick?u=not-a-link", headers={"Referer": referer})
         html = r.get_data(as_text=True)
-        assert "That is not a valid product URL." in html and "올바른 상품 URL이 아닙니다." not in html
+        assert "That is not a product link." in html and "상품 링크가 아니에요." not in html
         assert G.walk(html).html_lang == "en" and i18n_screens.NOTICES[""] not in html
     r = _client(app, "ko", session=USER).get("/seller/collect/quick?u=not-a-link", headers={"Referer": "/seller/m"})
-    assert "올바른 상품 URL이 아닙니다." in r.get_data(as_text=True)
+    assert "상품 링크가 아니에요." in r.get_data(as_text=True)
 
 
 def test_monthly_limit_frames_cover_every_plan_wording(app):
@@ -286,9 +286,9 @@ def test_start_wizard_is_english(app, monkeypatch, session):
     assert not problems, "\n  ".join(problems)
     assert "<title>New here? · gogabridj</title>" in html
     for text in ("title: 'Welcome to gogabridj'", "title: 'Start with business registration'", "title: 'Start with a social account'",
-                 "title: 'Connect a market'", "title: 'Install the Chrome extension'", "title: 'Collect on your phone'",
+                 "title: 'Connect a market'", "title: 'Install Goga Collector'", "title: 'Collect on your phone'",
                  "title: 'Collect your first product'", "label: 'Get started'", "label: 'Next'", "label: 'Later · Next'",
-                 "label: 'Logged in · Next'", "label: 'Continue with Google'", "label: 'Continue with Naver'",
+                 "label: 'Continue with Google'", "label: 'Continue with Naver'",
                  "label: 'Continue with Kakao'", "label: 'Continue with Apple'", "Do this later · Go to dashboard →",
                  "<b>What is a ‘market connection’?</b>", "<code>/link</code> followed by your connection key once", "<b>@gogaBridz_bot</b>"):
         assert text in html, text
@@ -313,11 +313,11 @@ def test_every_catalog_sentence_is_used_by_a_template_or_a_frame():
     templates = "\n".join((SRC / "seller_console" / "templates" / name).read_text(encoding="utf-8") for name in
                           ("mobile_home.html", "onboarding_wizard.html", "partials/_share_inbox.html"))
     server = set(i18n.MESSAGE_FRAMES) | set(seeds.MOBILE_SHARE_ERRORS) | {
-        "담았어요.", "올바른 상품 URL이 아닙니다. 상품 상세 페이지에서 다시 시도해주세요.",
-        "이 페이지에서 상품 정보를 읽지 못했습니다. 상품 상세 페이지인지 확인하거나, 봇 차단 사이트(Temu·Amazon 등)는 PC 크롬 확장(고가수집기)에서 더 정확합니다.",
-        "이미 수집한 상품입니다. 내 계정의 ‘수집 이력’에서 확인·편집할 수 있습니다.",
+        "담았어요.", "상품 링크가 아니에요. 상품 상세 화면의 링크를 붙여 넣어 주세요.",
+        "이 링크에서는 상품 정보를 읽지 못했어요. 상품 상세 화면인지 확인해 주세요. 테무·아마존 같은 곳은 컴퓨터의 고가수집기로 담으면 잘 돼요.",
+        "이미 담은 상품이에요. ‘수집한 상품’에서 볼 수 있어요.",
         "수집은 됐지만 이력 저장에 실패했습니다. 다시 시도해주세요.",
-        "수집 이력에 저장했어요. 내 계정의 ‘수집 이력’에서 확인·편집할 수 있습니다."}
+        "상품을 담았어요. ‘수집한 상품’에서 확인하고 고칠 수 있어요."}
     unused = []
     for name in ("mobile_home", "start"):
         for key in _catalog(name):
@@ -394,7 +394,7 @@ def test_english_text_fits_at_five_widths(app, monkeypatch, width):
             page.click('[data-role="m-collect-go"]')
             page.wait_for_selector('[data-role="m-collect-retry"]')
             assert page.inner_text('[data-role="m-collect-result"] .pc-status') == \
-                "That is not a valid product URL. Try again from the product detail page."
+                "That is not a product link. Paste the link from a product detail screen."
             assert page.inner_text('[data-role="m-collect-retry"]') == "Collect again"
             probe = page.evaluate(_PROBE)
             touch = width < 768        # 44px 터치 타깃은 폰 폭의 약속이다 — 넓은 화면의 작은 버튼은 한국어와 같은 기존 크기
@@ -412,7 +412,7 @@ def test_english_text_fits_at_five_widths(app, monkeypatch, width):
                 assert probe["overflow"] <= 0 and not probe["clipped"], f"처음 안내 {step}단계 {width}: {probe}"
                 assert not HANGUL.search(page.inner_text("body")), f"처음 안내 {step}단계에 한글"
             assert titles == ["Welcome to gogabridj", "Start with business registration", "Start with a social account",
-                              "Connect a market", "Install the Chrome extension", "Collect on your phone",
+                              "Connect a market", "Install Goga Collector", "Collect on your phone",
                               "Collect your first product"]
             assert not errors, errors
         finally:

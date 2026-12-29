@@ -79,7 +79,7 @@ def test_no_key_wall_carries_the_account_number(monkeypatch):
     _fresh(monkeypatch, family="", bundle=None)
     monkeypatch.setattr(UploadDispatcher, "_prevalidate_market",
                         lambda self, pd, base: PrevalidationResult(market=base, ok=False, error_code="token_missing",
-                                                                   message="마켓 연동에서 내 키를 넣어 주세요",
+                                                                   message="마켓 연결에서 내 키를 넣어 주세요",
                                                                    hint="키를 넣으면 이 사전검증을 다시 눌러 주세요."))
     from src.seller_console import smartstore_routing
     with _as("a07afb1b-72f9", "kgp-cn-test@example.com"):

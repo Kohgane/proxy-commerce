@@ -124,7 +124,7 @@ def test_artificial_regression_merge_wire():
 def test_drawer_template_renders_reviews_and_honest_empty():
     from pathlib import Path
     t = Path("src/seller_console/templates/collect_preview.html").read_text(encoding="utf-8")
-    assert "리뷰 0건 수신" in t                    # 빈 리뷰 정직 표기(조용한 미렌더 금지)
+    assert "이 상품 페이지에서 리뷰·평점을 찾지 못했어요" in t and "리뷰 0건 수신" not in t                    # 빈 리뷰 정직 표기(조용한 미렌더 금지)
     assert "리뷰 <strong>{{ _rc }}</strong>건" in t
     assert "평점 <strong>{{ _rating }}</strong>" in t
 

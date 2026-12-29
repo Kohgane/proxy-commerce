@@ -4,7 +4,7 @@
 <div class="container py-4" style="max-width: 880px;">
   <h1 class="h3 mb-1"><i class="bi bi-credit-card"></i> 요금제 · 충전</h1>
   <p class="text-muted">현재 요금제 <strong>{{ plans[account.plan].label }}</strong>
-    {% if account.token_balance %}· 남은 충전량 <strong>{{ account.token_balance }}</strong>{% endif %}</p>
+    · 남은 충전량 <strong>{{ account.token_balance or 0 }}</strong></p>
 
   {# Y15: 이번 달 쓴 양 — 실제로 센 값만(못 세면 「—」). 공유 사용자는 한도 없음. #}
   {% if usage and usage.rows %}

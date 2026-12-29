@@ -23,7 +23,7 @@
       {# AUTH-1(2026-09-30): POST 실패는 flash가 아니라 **이 응답 안에** 적는다 — 쿠키가 어긋나도 원인이 보인다. #}
       {% if auth_error %}
       <div class="alert alert-danger py-2 small" role="alert" data-role="auth-error" data-code="{{ auth_error_code }}">
-        {{ trmsg(auth_error) }} <span class="d-block opacity-75 mt-1">{{ tx('코드 {code}', code=auth_error_code) }}</span>
+        {{ trmsg(auth_error) }}
       </div>
       {% endif %}
       {% if auth_can_make_password %}

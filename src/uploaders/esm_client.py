@@ -33,7 +33,7 @@ logger = logging.getLogger(__name__)
 
 #: 켜는 스위치 — 값이 정확히 "1" 일 때만 켜진다.
 ENABLE_ENV = "ESM_API_ENABLED"
-#: 서명 비밀 값(ESM이 발급). 환경변수에서만 읽는다 — 「마켓 연동」 칸으로 받지 않는다.
+#: 서명 비밀 값(ESM이 발급). 환경변수에서만 읽는다 — 「마켓 연결」 칸으로 받지 않는다.
 SECRET_ENV = "ESM_SECRET_KEY"
 
 #: ESM Trading API 주소 — 릴레이로 돌릴 때 고칠 곳은 여기 하나다.
@@ -219,7 +219,7 @@ def _check_one(check: str, master_id: str, site: str, seller_id: str) -> Dict[st
 def check_connection(master_id: str, seller_ids: Mapping[str, str]) -> Dict[str, Any]:
     """읽기 전용 연결 확인 — 사이트마다 주소록 · 출하지 · 묶음배송비 정책 · 발송정책이 있는지.
 
-    `seller_ids` 는 `{"gmarket": 판매자 ID, "auction": 판매자 ID}`(비밀이 아닌 값 — 「마켓 연동」의 직접 등록 칸).
+    `seller_ids` 는 `{"gmarket": 판매자 ID, "auction": 판매자 ID}`(비밀이 아닌 값 — 「마켓 연결」의 직접 등록 칸).
     꺼져 있으면 아무 데도 부르지 않고 `{"enabled": False, "reason": …}` 을 돌려준다.
 
     결과: `{"enabled", "reason", "ok", "sites": {사이트: {"seller_id_set", "checks": {이름: {"state", …}}}}}`.

@@ -147,7 +147,7 @@ def test_stranger_mobile_home_hides_owner_orders(orders_mem, stranger):
 def test_stranger_mobile_empty_state_does_not_promise_sync(orders_mem, stranger):
     orders_mem.rows[:] = [_row(OWNER_ROW, "")]
     body = stranger.get("/seller/m?tab=orders").get_data(as_text=True)
-    assert "마켓을 연동하면 주문이 모여요" not in body, "동기화가 없는 계정에 「연동하면 모여요」 약속"
+    assert "마켓을 연결하면 주문이 모여요" not in body, "동기화가 없는 계정에 「연동하면 모여요」 약속"
     assert "준비 중" in body
 
 

@@ -11,7 +11,7 @@ def test_screens_reports_table(monkeypatch):
     from src.seller_console import collect_history_store as chs
     monkeypatch.setattr(chs, "list_items", lambda **k: [{"id": "abcdef01", "source": "sample"}])
     r = RA.screens("x@example.com")
-    assert [x["screen"] for x in r["rows"]] == ["대시보드", "목록", "주문", "마켓 연동", "더보기"]
+    assert [x["screen"] for x in r["rows"]] == ["대시보드", "목록", "주문", "마켓 연결", "더보기"]
     for x in r["rows"]:
         assert set(x) >= {"status", "admin", "owner_names", "items_not_mine", "order_rows"}
     assert r["mine"] == 1

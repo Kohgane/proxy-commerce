@@ -33,9 +33,9 @@ function showSuccess(d) {
     '<h1 class="h5 mb-1">{{ tx('수집 완료!') }}</h1>' +
     '<div class="fw-semibold text-truncate mb-1"{% if screen_en %}' + koData + '{% endif %}>' + (d.title || '') + '</div>' +
     '<div class="small text-muted mb-3">' + meta.join(' · ') + '</div>' +
-    '<div class="small text-muted mb-3">{{ tx('내 계정의 <strong>수집 이력</strong>에서 확인·편집할 수 있어요.') }}</div>' +
+    '<div class="small text-muted mb-3">{{ tx('내 계정의 <strong>수집한 상품</strong>에서 확인·편집할 수 있어요.') }}</div>' +
     '<div class="d-flex gap-2 justify-content-center flex-wrap">' +
-      '<a class="btn btn-primary btn-sm" href="/seller/collect/history">{{ tx('수집 이력에서 보기') }}</a>' +
+      '<a class="btn btn-primary btn-sm" href="/seller/collect/history">{{ tx('수집한 상품에서 보기') }}</a>' +
       '<a class="btn btn-ghost btn-sm" href="' + (d.edit_url || '#') + '">{{ tx('바로 편집') }}</a>' +
       '<button class="btn btn-ghost btn-sm" onclick="window.close()">{{ tx('창 닫기') }}</button>' +
     '</div>'

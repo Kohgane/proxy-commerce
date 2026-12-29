@@ -204,18 +204,18 @@ def test_save_when_not_logged_in(app, stub, monkeypatch):
 
 # ── 북마클릿 수집 결과 ────────────────────────────────────────────────────────
 _RESULTS = [
-    ("full", 200, "수집 완료", "수집 이력에 저장했어요. 내 계정의 ‘수집 이력’에서 확인·편집할 수 있습니다.",
+    ("full", 200, "수집 완료", "상품을 담았어요. ‘수집한 상품’에서 확인하고 고칠 수 있어요.",
      "Collected", "Saved to your collected products. You can review and edit it under ‘Collected products’ in your account."),
-    ("dup", 200, "수집 완료", "이미 수집한 상품입니다. 내 계정의 ‘수집 이력’에서 확인·편집할 수 있습니다.",
-     "Collected", "You already collected this product. You can review and edit it under ‘Collected products’ in your account."),
+    ("dup", 200, "수집 완료", "이미 담은 상품이에요. ‘수집한 상품’에서 볼 수 있어요.",
+     "Collected", "You already saved this product. You can find it under ‘Collected products’."),
     ("limit", 200, "이번 달 수집 한도에 닿았어요", LIMIT_KO, "You reached this month’s collection limit", LIMIT_EN),
     ("broken", 200, "자동 수집이 어려운 페이지예요", "수집은 됐지만 이력 저장에 실패했습니다. 다시 시도해주세요.",
      "This page is hard to collect automatically", "The product was collected, but saving it failed. Try again."),
     ("p", 200, "자동 수집이 어려운 페이지예요",
-     "이 페이지에서 상품 정보를 읽지 못했습니다. 상품 상세 페이지인지 확인하거나, 봇 차단 사이트(Temu·Amazon 등)는 PC 크롬 확장(고가수집기)에서 더 정확합니다.",
+     "이 링크에서는 상품 정보를 읽지 못했어요. 상품 상세 화면인지 확인해 주세요. 테무·아마존 같은 곳은 컴퓨터의 고가수집기로 담으면 잘 돼요.",
      "This page is hard to collect automatically",
-     "Could not read product details from this page. Check that it is a product detail page. For sites that block bots "
-     "(Temu, Amazon and others), the Chrome extension on PC (Goga Collector) is more accurate."),
+     "Could not read product details from this link. Check that it is a product detail screen. "
+     "Sites like Temu and Amazon work well with Goga Collector on your computer."),
 ]
 
 
@@ -226,14 +226,17 @@ def test_quick_result_states(app, stub, word, status, ko_head, ko_msg, en_head, 
     assert r.status_code == status and check_english_screen(html, i18n_screens.entry(QUICK), []) == []
     assert f'<h1 class="h5 mb-2">{en_head}</h1>' in html and f'<p class="text-muted small mb-3">{en_msg}</p>' in html
     text = _text(html)
-    assert f"{url} Add it manually Back to the bookmarklet Collected products On sites that block bots heavily" in text
+    if word in ("full", "dup"):
+        assert f"{url} View collected products On sites that require login" in text
+    else:
+        assert f"{url} Add it manually Back to the bookmarklet Collected products On sites that require login" in text
     assert ("View plans" in text) == (word == "limit") == ('data-role="billing-link"' in html)
-    assert '<a href="/seller/markets/guide">Setup guide →</a>' in html
+    assert '<a href="/seller/extension">Install Goga Collector →</a>' in html
     r, html = _get(app, "ko", f"{QUICK_PATH}?u={url}")
     assert r.status_code == status and not [m for m in _EN_MARKS if m in html]
     assert f'<h1 class="h5 mb-2">{ko_head}</h1>' in html and f'<p class="text-muted small mb-3">{ko_msg}</p>' in html
     assert ("<strong>크롬 확장(고가수집기)</strong>을\n        쓰면 브라우저 화면 그대로 수집됩니다. "
-            '<a href="/seller/markets/guide">설치 가이드 →</a>') in html.replace("\r\n", "\n")
+            '<a href="/seller/extension">고가수집기 설치 →</a>') in html.replace("\r\n", "\n")
 
 
 def test_quick_result_without_a_link(app, stub):
@@ -241,11 +244,11 @@ def test_quick_result_without_a_link(app, stub):
     r, html = _get(app, "en", f"{QUICK_PATH}?u=not-a-link")
     assert r.status_code == 400 and check_english_screen(html, i18n_screens.entry(QUICK), []) == []
     text = _text(html)
-    assert text.startswith("This page is hard to collect automatically That is not a valid product URL. "
-                           "Try again from the product detail page. Back to the bookmarklet Collected products")
+    assert text.startswith("This page is hard to collect automatically That is not a product link. "
+                           "Paste the link from a product detail screen. Back to the bookmarklet Collected products")
     assert "Add it manually" not in text
     r, html = _get(app, "ko", QUICK_PATH)
-    assert r.status_code == 400 and "올바른 상품 URL이 아닙니다. 상품 상세 페이지에서 다시 시도해주세요." in html
+    assert r.status_code == 400 and "상품 링크가 아니에요. 상품 상세 화면의 링크를 붙여 넣어 주세요." in html
 
 
 def test_quick_result_partial_from_shared_text(app, stub, monkeypatch):
@@ -305,12 +308,12 @@ def test_quick_json_call_still_follows_the_caller(app, stub):
 
     폰 홈(영어 화면)이 부르면 영어, 한국어 화면(수집한 상품) · 폰 홈의 한국어 칸 · 부른 화면이 없는 호출은 한국어."""
     path = f"{QUICK_PATH}?fmt=json&u={SHOP}/p/1"
-    ko = "이 페이지에서 상품 정보를 읽지 못했습니다. 상품 상세 페이지인지 확인하거나, 봇 차단 사이트(Temu·Amazon 등)는 PC 크롬 확장(고가수집기)에서 더 정확합니다."
+    ko = "이 링크에서는 상품 정보를 읽지 못했어요. 상품 상세 화면인지 확인해 주세요. 테무·아마존 같은 곳은 컴퓨터의 고가수집기로 담으면 잘 돼요."
 
     def said(lang, referer):
         r = _client(app, lang, session=USER).get(path, headers={"Referer": referer} if referer else {})
         return r.get_json()["message"]
-    assert said("en", "/seller/m").startswith("Could not read product details from this page.")
+    assert said("en", "/seller/m").startswith("Could not read product details from this link.")
     for referer in ("/seller/collect/history", "/seller/m?tab=orders", "", QUICK_PATH, "https://evil.example/seller/m"):
         assert said("en", referer) == ko, referer
     assert said("ko", "/seller/m") == ko
@@ -343,7 +346,7 @@ def test_extension_page_is_english_and_names_chrome_ui_as_chrome_does(app):
             f"(<b>kgp-ext-{version}.zip</b>)",
             "switch <b>‘Developer mode’</b> to <b>on</b>.", "At the top left, click <b>‘Load unpacked’</b>",
             "paste it into the extension’s <b>Options</b>.",
-            "data-bs-title='Right-click the extension icon → Options → paste the server address and the connection key. The server address is already filled in.'>?</span>",
+            "data-bs-title='Right-click the extension icon → Options → paste the connection key. Leave the address box empty.'>?</span>",
             "`Setup step ${cur + 1} / ${STEPS.length}`",
             'pcToast("Address copied. Paste it into the Chrome address bar and press Enter.", "success")',
             'pcToast("Could not copy. Type the address yourself: " + btn.value, "warning")',
@@ -370,7 +373,7 @@ def test_extension_page_korean_mode_is_the_old_page(app):
             f'    body: "먼저 <b>고가수집기</b> 파일을 내려받아요(<b>kgp-ext-{version}.zip</b>). 받은 파일은 <b>압축을 풀어</b> 두세요.",',
             '    body: "왼쪽 위 <b>‘압축해제된 확장 프로그램 로드’</b>를 누르고, 방금 <b>압축 푼 폴더</b>를 고르세요. " +\n'
             '          "‘고가수집기’가 목록에 뜨면 설치 완료예요.",',
-            "data-bs-title='확장 아이콘을 오른쪽 클릭 → 옵션 → 서버 주소와 연결 키를 붙여넣기. 서버 주소는 자동으로 채워져 있어요.'>?</span>\",",
+            "data-bs-title='확장 아이콘을 오른쪽 클릭 → 옵션 → 연결 키를 붙여넣기. 주소 칸은 비워 두면 돼요.'>?</span>\",",
             "      버튼이 안 보이면: ① 확장이 <b>켜져 있는지</b> ② 확장 관리 화면에서 <b>새로고침(↻)</b>\n"
             "      ③ 지정 소싱처의 상품/목록 페이지인지 ④ 확장 <b>옵션</b>에 연결 키가 들어갔는지 확인하세요.\n",
             "textContent = `설치 단계 ${cur + 1} / ${STEPS.length}`;",
@@ -504,7 +507,7 @@ def test_english_text_fits_at_five_widths(app, stub, monkeypatch, width):
                 page.goto(f"http://localhost{QUICK_PATH}?u={SHOP}/{word}/1/" + "long-path-segment-" * 8, wait_until="domcontentloaded")
                 assert head in _fits(page, f"수집 결과 · {word}", width)
             page.goto(f"http://localhost{QUICK_PATH}?u=nope", wait_until="domcontentloaded")
-            assert "That is not a valid product URL." in _fits(page, "수집 결과 · 주소 아님", width)
+            assert "That is not a product link." in _fits(page, "수집 결과 · 주소 아님", width)
 
             # 고가수집기 설치 — 좁은 폭은 폰 안내, 넓은 폭은 일곱 단계 + 새 버전으로 바꾸기
             page.goto(f"http://localhost{EXT_PATH}", wait_until="domcontentloaded")

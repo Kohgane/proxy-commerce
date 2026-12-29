@@ -1,4 +1,4 @@
-"""영어 1단계 b — 마켓 연동(/seller/markets/connect · /seller/markets/connect/<market>).
+"""영어 1단계 b — 마켓 연결(/seller/markets/connect · /seller/markets/connect/<market>).
 
 가드(`test_i18n_screen_guard.py`)는 씨앗 한 가지 상태(관리자 · 쿠팡 키 저장됨)만 잰다. 여기서는 그 밖의 상태(마켓 다섯의
 단독 화면 · 아무것도 연결 안 한 가입자)와 이 화면이 새로 들인 규칙 셋을 본다 — 사람이 넣은 한국어 값은 `lang="ko"` 섬으로
@@ -103,8 +103,11 @@ def test_after_sales_rows_keep_values_and_translate_words(app, monkeypatch):
     ko = _client(app, "ko", admin=True).post("/seller/markets/naver-as", json=body, headers=ref).get_json()
     assert not G.hangul_in_api(en, sentinels=plan["sentinels"])
     assert [(r["account"], r["value"]) for r in en["rows"]] == [(r["account"], r["value"]) for r in ko["rows"]]
-    assert [r["source"] for r in en["rows"]] == ["Set", "Server default", "None"]
-    assert [r["source"] for r in ko["rows"]] == ["설정", "서버 기본값", "없음"] and ko["message"] == "A/S 전화번호를 저장했어요."
+    assert [r["source"] for r in en["rows"]] == ["Set", "Default number", "None"]
+    assert [r["source"] for r in ko["rows"]] == ["설정", "기본 번호", "없음"]
+    # 내 스토어 칸은 번호도 기본 번호도 없는데 비운 채 눌렀다 — 저장한 게 없으니 저장했다고 하지 않는다
+    assert ko["ok"] is False and ko["error"] == "번호가 비어 있어요. 번호를 넣고 저장해 주세요." and "message" not in ko
+    assert en["ok"] is False and en["error"] == "The number is empty. Enter a number, then save."
     assert en["rows"][2]["label"] == "My store" and ko["rows"][2]["label"] == "내 스토어"
 
 

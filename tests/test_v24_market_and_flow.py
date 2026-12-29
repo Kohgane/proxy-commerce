@@ -28,7 +28,7 @@ def test_markets_no_mock_jargon_for_users(client):
 def test_markets_keeps_connection_controls(client):
     """상단 연동 상태/컨트롤(실데이터)은 유지."""
     html = client.get("/seller/markets").get_data(as_text=True)
-    assert "마켓 연동 상태" in html   # 6-d에서 카피 정리
+    assert "마켓 연결 상태" in html   # 6-d에서 카피 정리
     assert "/seller/markets/connect" in html
 
 
@@ -42,4 +42,4 @@ def test_collect_screen_has_next_step(client):
 def test_collect_history_empty_state_keeps_extension_cta(client):
     """수집 이력 빈 상태: 크롬 확장 설치 + 수동 수집 안내 유지(현행)."""
     html = client.get("/seller/collect/history").get_data(as_text=True)
-    assert "크롬 확장 설치" in html
+    assert "고가수집기 설치" in html

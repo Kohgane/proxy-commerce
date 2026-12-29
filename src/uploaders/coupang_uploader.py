@@ -182,7 +182,7 @@ class CoupangUploader(BaseUploader):
                 os.getenv('COUPANG_OVERSEAS_PURCHASED', '0')
             ).lower() in ('1', 'true', 'yes')
         # 고시정보 실값(발명 금지) — 수입자=계정별 상호, 인증=KC 비대상 표준 문구(오너 실측 확인 후 env 조정).
-        #   남의 셀러(격리 중)는 자기가 「마켓 연동 › 쿠팡」에 넣은 상호만 — 비면 빈 값(=보류). 오너 상호로 내려가지 않는다.
+        #   남의 셀러(격리 중)는 자기가 「마켓 연결 › 쿠팡」에 넣은 상호만 — 비면 빈 값(=보류). 오너 상호로 내려가지 않는다.
         self.importer_name = (os.getenv('COUPANG_IMPORTER_NAME', '').strip()
                               or ('' if self._seller_isolated()
                                   else self._IMPORTER_NAMES.get(self.account, '고가네')))
@@ -1116,14 +1116,14 @@ class CoupangUploader(BaseUploader):
                                        for i, p in enumerate(pl[:9]))
                     return '', ((f'{who} ' if who else '') + f'쿠팡에 해외(OVERSEA) 출고지가 {n_over}곳 있어 하나를 골라야 합니다'
                                 + (f' — {lines}' if lines else '') + ' — '
-                                '마켓 연동 › 쿠팡 › ' + (f'{who} 카드 ' if who else '') + '「불러오기」에서 「구매대행 출고지 (해외)」를 고르세요.')
+                                '마켓 연결 › 쿠팡 › ' + (f'{who} 카드 ' if who else '') + '「불러오기」에서 「구매대행 출고지 (해외)」를 고르세요.')
             if not code:
                 # 화면에 나가는 문장이다 — env 이름·마크다운 기호를 넣지 않는다(F48 캡처 자기비평).
                 #   칸 이름은 연동 화면의 라벨 그대로 쓴다. X0: 출고지 번호 옆에 **어느 계정 것인지**.
                 dom = str(self.outbound_place_code or '').strip()
                 return '', ('구매대행 출고지는 해외 주소지만 받습니다 — '
                             + (f'{who} ' if who else '') + '「구매대행 출고지 (해외)」가 비어 있습니다. '
-                            '마켓 연동 › 쿠팡 › ' + (f'{who} 카드 ' if who else '')
+                            '마켓 연결 › 쿠팡 › ' + (f'{who} 카드 ' if who else '')
                             + '「불러오기」에서 해외(OVERSEA) 출고지를 고르세요'
                             + (f'({who + " " if who else ""}국내 출고지 {dom}는 국내 배송 전용입니다)' if dom else '') + '.')
             return code, ''

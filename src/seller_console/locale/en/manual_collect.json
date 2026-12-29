@@ -215,7 +215,7 @@
  "{host}를 읽다가 오류가 났어요 — 다시 눌러 주세요. 같은 오류가 반복되면 PC 고가수집기로 담아 주세요.": "An error occurred while reading {host} — press it again. If the same error keeps happening, collect it with Goga Collector on your PC.",
  "이 주소": "this site",
  "{who}는 서버에서 상품 페이지를 읽을 수 없어요(봇 차단) — 그 페이지를 PC 크롬에서 열고 고가수집기로 담아 주세요.": "Our server cannot read the product page on {who} (bot blocking) — open that page in Chrome on your PC and collect it with Goga Collector.",
- "{who}에서 상품 정보를 읽지 못했어요 — 로그인·봇 차단이거나 상품 정보(메타)가 없는 페이지예요. 제목·가격·이미지를 직접 넣거나 PC 고가수집기로 담아 주세요.": "Could not read product details from {who} — the page needs a login, blocks bots, or has no product data (meta). Enter the title, price and images yourself, or collect it with Goga Collector on your PC.",
+ "{who}에서 상품 정보를 읽지 못했어요 — 로그인이 필요하거나 자동으로 읽을 수 없게 막아 둔 쇼핑몰이에요. 제목·가격·이미지를 직접 넣거나 PC 고가수집기로 담아 주세요.": "Could not read product details from {who} — the shop needs a login or does not allow automatic reading. Enter the title, price and images yourself, or collect it with Goga Collector on your PC.",
  "수집은 됐지만 이력 저장에 실패했습니다.": "The product was collected, but saving it to Collected products failed.",
  "(제목 없음)": "(No title)",
  "이 링크에서 상품을 찾지 못했습니다. 앱 공유 글을 통째로 보내 주시거나, 상품 페이지에서 고가수집기로 수집해 주세요.": "Could not find a product at this link. Send the whole shared text from the app, or collect it with Goga Collector on the product page.",
@@ -230,7 +230,7 @@
  "제목과 링크만 담았어요 — 링크를 여는 데 실패했습니다. 가격·이미지는 PC에서 고가수집기로 보강해 주세요. 실패 원인은 「링크 진단」이 원문으로 보여 드립니다.": "Only the title and link were saved — the link could not be opened. Add the price and images with Goga Collector on your PC. ‘Link diagnostics’ shows the raw error behind the failure.",
  "받은 것이 링크가 아니라 타오바오 앱 전용 코드입니다(淘口令, 길이 {len}자). 서버에서는 이 코드를 열 수 없어요 — 앱에서 공유할 때 「링크 복사」를 고르시면 링크가 옵니다.": "What arrived is not a link but a Taobao app code (淘口令, {len} characters). Our server cannot open this code — choose ‘Copy link’ when you share from the app to get a link instead.",
  "링크처럼 보이는 조각은 있는데 주소를 읽지 못했습니다(길이 {len}자). 주소가 중간에 잘렸거나 줄바꿈이 섞인 경우입니다 — 공유 글을 통째로 다시 붙여넣어 주세요.": "There is a piece that looks like a link, but the address could not be read ({len} characters). The address was cut off or has a line break in it — paste the whole shared text again.",
- "받은 내용에 상품 링크가 없습니다(길이 {len}자, 링크 조각 0). 앱에서 「공유 → 링크 복사」로 받은 글을 통째로 보내 주세요.": "There is no product link in what arrived ({len} characters, 0 link pieces). Send the whole text you got with ‘Share → Copy link’ in the app.",
+ "받은 내용에 상품 링크가 없어요. 앱에서 「공유 → 링크 복사」로 받은 글을 통째로 보내 주세요.": "There is no product link in what arrived. Send the whole text you got with ‘Share → Copy link’ in the app.",
  "로그인이 필요합니다.": "Log in to continue.",
  "수집할 URL을 한 줄에 하나씩 입력하세요.": "Enter the URLs to collect, one per line.",
  "존재하지 않는 상품(아마존 404) — 담지 않았어요": "This product does not exist (Amazon 404) — it was not saved",
@@ -252,7 +252,7 @@
   "ctx": "name of a product detail"
  },
  "리뷰·평점": "Reviews and rating",
- "사유 미상 — 이 수집엔 페이지 진단이 없습니다(확장 갱신 전 수집)": "Reason unknown — this collection has no page diagnostics (collected before the extension update)",
+ "왜 없는지는 확인하지 못했어요": "We could not confirm why it is missing",
  "사유 미상 — 진단값으로 설명되지 않습니다": "Reason unknown — the diagnostics do not explain it",
  "로그인 필요 — {wall}": "Login needed — {wall}",
  "lazy 미로딩 — 아직 안 불러온 이미지 {count}장(스크롤 후 다시 수집)": "Images not loaded yet — {count} still to load (scroll down, then collect again)",
@@ -305,7 +305,7 @@
   "critical": true
  },
  "상품명(title)이 없습니다.": "The product name (title) is missing.",
- "마켓 연동에서 내 키를 넣어 주세요 — 스마트스토어 키가 아직 없어요.": "Enter your key in Market connection — there is no Naver Smart Store key yet.",
+ "마켓 연결에서 내 키를 넣어 주세요 — 스마트스토어 키가 아직 없어요.": "Enter your key in Market connection — there is no Naver Smart Store key yet.",
  "표시광고 위험 문구가 있어 보내지 않았어요.": {
   "en": "Not sent because it has wording that risks breaking advertising rules.",
   "critical": true
@@ -472,8 +472,8 @@
  "큐에 적재됨 (스마트스토어 업로더 모듈 준비 중)": "Queued (the Naver Smart Store uploader is not ready yet)",
  "큐에 적재됨 (11번가 업로더 모듈 준비 중)": "Queued (the 11st uploader is not ready yet)",
  "큐에 적재됨 (WooCommerce 클라이언트 준비 중)": "Queued (the WooCommerce client is not ready yet)",
- "잠시 뒤 다시 시도해 보세요. 계속되면 마켓 연동 화면에서 ‘연결 확인’을 눌러 보세요.": "Try again in a moment. If it keeps happening, press ‘Check connection’ on the Market connection screen.",
- "마켓 연동 › {lbl}에서 키를 입력하고 ‘연결 확인’을 눌러 주세요.": "Enter your key in Market connection › {lbl} and press ‘Check connection’.",
+ "잠시 뒤 다시 시도해 보세요. 계속되면 마켓 연결 화면에서 ‘연결 확인’을 눌러 보세요.": "Try again in a moment. If it keeps happening, press ‘Check connection’ on the Market connection screen.",
+ "마켓 연결 › {lbl}에서 키를 입력하고 ‘연결 확인’을 눌러 주세요.": "Enter your key in Market connection › {lbl} and press ‘Check connection’.",
  "영문 제목이 없어 등록하지 않았습니다(한국어·중국어·일본어 제목을 그대로 올리지 않습니다).": "Not listed because there is no English title (Korean, Chinese and Japanese titles are not listed as they are).",
  "편집 화면에서 영문 상품명을 채우거나 번역을 돌린 뒤 다시 등록하세요.": "Fill in the English product name on the edit screen, or run the translation, then list again.",
  "WooCommerce 업로드 불가: 원화 판매가(sell_price_krw)가 0입니다.": {
@@ -587,6 +587,6 @@
   "en": "This market is not ready yet",
   "critical": true
  },
- "쿠팡 상품정보제공고시의 수입자(상호)가 비어 있어요 → 마켓 연동 › 쿠팡에서 「수입자 상호 (상품정보제공고시)」을 입력해 주세요": "The importer (business name) for the Coupang product information notice is empty → enter “Importer business name (product information notice)” in Market connection › Coupang",
- "스마트스토어 출고지·반품지 주소가 비어 있어요 → 마켓 연동 › 스마트스토어에서 「불러오기」로 「출고지 주소록 번호」와 「반품·교환지 주소록 번호」를 채워 주세요": "Your Smart Store ship-from and return addresses are empty → Market connections › Smart Store: press “Load” to fill both"
+ "쿠팡 상품정보제공고시의 수입자(상호)가 비어 있어요 → 마켓 연결 › 쿠팡에서 「수입자 상호 (상품정보제공고시)」을 입력해 주세요": "The importer (business name) for the Coupang product information notice is empty → enter “Importer business name (product information notice)” in Market connection › Coupang",
+ "스마트스토어 출고지·반품지 주소가 비어 있어요 → 마켓 연결 › 스마트스토어에서 「불러오기」로 「출고지 주소록 번호」와 「반품·교환지 주소록 번호」를 채워 주세요": "Your Smart Store ship-from and return addresses are empty → Market connections › Smart Store: press “Load” to fill both"
 }

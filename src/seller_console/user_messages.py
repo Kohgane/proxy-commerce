@@ -8,7 +8,7 @@
 
 규칙:
 - 화면 문장은 **칸 이름**(연동 화면의 라벨)으로 말한다. env 이름은 로그에만 남는다.
-- 무엇을 하면 되는지(「마켓 연동 › 쿠팡에서 불러오기」)와 **그 화면 주소**를 함께 준다.
+- 무엇을 하면 되는지(「마켓 연결 › 쿠팡에서 불러오기」)와 **그 화면 주소**를 함께 준다.
 - 문장을 만드는 자리는 여기 하나다 — 업로더·브리지·사전검증이 전부 이걸 부른다.
 """
 from __future__ import annotations
@@ -62,28 +62,28 @@ def coupang_shipping_missing(envs: Iterable[str]) -> str:
     """쿠팡 출고지·반품지(배송정보)가 비었다."""
     labels = _uniq(label_for(e) for e in envs)
     tail = f"(빈 칸: {' · '.join(labels)})" if labels else ""
-    return f"쿠팡 출고지·반품지가 비어 있어요{tail} → 마켓 연동 › 쿠팡에서 불러오기"
+    return f"쿠팡 출고지·반품지가 비어 있어요{tail} → 마켓 연결 › 쿠팡에서 불러오기"
 
 
 def credentials_missing(market_label: str, envs: Iterable[str]) -> str:
     """마켓 연결 키가 비었다."""
     labels = _uniq(label_for(e) for e in envs)
     tail = f"(빈 칸: {' · '.join(labels)})" if labels else ""
-    return f"{market_label} 연결 정보가 비어 있어요{tail} → 마켓 연동 › {market_label}에서 입력"
+    return f"{market_label} 연결 정보가 비어 있어요{tail} → 마켓 연결 › {market_label}에서 입력"
 
 
 def coupang_courier_missing() -> str:
     """쿠팡 택배사 코드가 정해지지 않았다(쿠팡 목록에 있는 코드만 보낸다)."""
-    return "쿠팡 택배사가 정해지지 않았어요 → 마켓 연동 › 쿠팡에서 택배사를 확인해 주세요"
+    return "쿠팡 택배사가 정해지지 않았어요 → 마켓 연결 › 쿠팡에서 택배사를 확인해 주세요"
 
 
 def smartstore_address_missing() -> str:
     """스마트스토어 출고지·반품지 주소록 번호가 비었다(오너·공유가 아닌 셀러 — 남의 스토어 주소로 내지 않는다)."""
-    return (f"스마트스토어 출고지·반품지 주소가 비어 있어요 → 마켓 연동 › 스마트스토어에서 "
+    return (f"스마트스토어 출고지·반품지 주소가 비어 있어요 → 마켓 연결 › 스마트스토어에서 "
             f"「불러오기」로 「{label_for('NAVER_SHIP_ADDRESS_ID')}」와 「{label_for('NAVER_RETURN_ADDRESS_ID')}」를 채워 주세요")
 
 
 def coupang_importer_missing() -> str:
     """쿠팡 고시정보 「수입자」에 실을 내 상호가 비었다(오너·공유가 아닌 셀러 — 남의 상호로 내지 않는다)."""
-    return (f"쿠팡 상품정보제공고시의 수입자(상호)가 비어 있어요 → 마켓 연동 › 쿠팡에서 "
+    return (f"쿠팡 상품정보제공고시의 수입자(상호)가 비어 있어요 → 마켓 연결 › 쿠팡에서 "
             f"「{label_for('COUPANG_IMPORTER_NAME')}」을 입력해 주세요")

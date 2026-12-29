@@ -83,7 +83,7 @@ const STEPS = [
     lead: {% if screen_en %}'<b>Collect</b> overseas products, <b>polish</b> them in Korean and <b>list</b> them on Korean markets such as Coupang and Naver Smart Store, all in one place.<br><br>' +
           '<b>What is a ‘market connection’?</b> It links gogabridj to the store you sell on (Coupang, Naver and others). Once it is linked, the products you collect ' +
           'can be <b>listed on that store automatically</b>. That is why you need to connect once. We will go through it step by step.'{% else %}'해외 상품을 <b>수집</b> → 한국어로 <b>다듬기</b> → 쿠팡·스마트스토어 같은 우리 마켓에 <b>등록</b>까지 한 곳에서 해요.<br><br>' +
-          '<b>‘마켓 연동’이란?</b> 내가 파는 쇼핑몰(쿠팡·네이버 등)에 고가브릿지를 연결하는 거예요. 연결해 두면 수집한 상품을 ' +
+          '<b>‘마켓 연결’이란?</b> 내가 파는 쇼핑몰(쿠팡·네이버 등)에 고가브릿지를 연결하는 거예요. 연결해 두면 수집한 상품을 ' +
           '그 쇼핑몰에 <b>자동으로 올릴 수</b> 있어요. 그래서 꼭 한 번은 연결이 필요해요 — 차근차근 같이 해봐요.'{% endif %},
     primary: { label: '{{ tx("시작하기") }}', cls: 'btn-cta', act: 'next' } },
   { key: 'business', title: '{{ tx("사업자 등록부터") }}', icon: 'bi-person-badge',
@@ -91,18 +91,18 @@ const STEPS = [
     primary: { label: '{{ tx("사업자 가이드 보기") }}', cls: 'btn-primary', href: '/seller/guide/business' },
     secondary: { label: '{{ tx("나중에 · 다음") }}', cls: 'btn-ghost', act: 'next' } },
   { key: 'google', title: '{{ tx("소셜 계정으로 시작") }}', icon: 'bi-key',
-    lead: '{{ tx("구글·네이버·카카오·애플 중 편한 걸로 1초 로그인하세요. 내 수집·마켓·주문이 안전하게 개인화됩니다.") }}',
+    lead: LOGGED_IN ? '{{ tx("이미 로그인되어 있어요. 다음으로 넘어가세요.") }}' : '{{ tx("구글·네이버·카카오·애플 중 편한 걸로 1초 로그인하세요. 내 수집·마켓·주문이 안전하게 개인화됩니다.") }}',
     social: !LOGGED_IN,
-    primary: LOGGED_IN ? { label: '{{ tx("로그인 완료 · 다음") }}', cls: 'btn-primary', act: 'next' } : null,
+    primary: LOGGED_IN ? { label: '{{ tx("다음", _ctx="onboarding step button") }}', cls: 'btn-primary', act: 'next' } : null,
     autoDone: LOGGED_IN },
-  { key: 'market', title: '{{ tx("마켓 연동하기") }}', icon: 'bi-shop',
+  { key: 'market', title: '{{ tx("마켓 연결하기") }}', icon: 'bi-shop',
     lead: '{{ tx("쿠팡·스마트스토어·11번가 등 판매할 마켓을 연결하세요. 키를 붙여넣고 연결 테스트까지 한 번에. <b>연결을 마치면 이 단계가 자동으로 체크됩니다.</b>") }}',
     primary: { label: '{{ tx("마켓 연결하러 가기") }}', cls: 'btn-cta', href: '/seller/markets/connect' },
     secondary: { label: '{{ tx("다음", _ctx="onboarding step button") }}', cls: 'btn-ghost', act: 'next' },
     autoDone: MARKETS > 0 },
-  { key: 'extension', title: '{{ tx("크롬 확장 설치") }}', icon: 'bi-puzzle',
+  { key: 'extension', title: '{{ tx("고가수집기 설치") }}', icon: 'bi-puzzle',
     lead: '{{ tx("상품 페이지에서 버튼 한 번으로 수집되는 확장을 설치하세요. 모바일은 공유로 수집해요.") }}',
-    primary: { label: '{{ tx("확장 설치 안내 보기") }}', cls: 'btn-primary', href: '/seller/extension' },
+    primary: { label: '{{ tx("설치 안내 보기") }}', cls: 'btn-primary', href: '/seller/extension' },
     secondary: { label: '{{ tx("다음", _ctx="onboarding step button") }}', cls: 'btn-ghost', act: 'next' } },
   // C-F18: 폰 수집은 **기본 경로**다(단축어는 선택). 같은 3줄을 토큰 화면·가이드와 함께 쓴다 —
   //   세 곳이 제각각 설명하면 사람이 어느 게 맞는지 모른다.

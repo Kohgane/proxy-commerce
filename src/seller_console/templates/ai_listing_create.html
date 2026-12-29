@@ -1,14 +1,14 @@
 {% extends "_base.html" %}
-{% block title %}AI 상품등록{% endblock %}
+{% block title %}AI 상품 설명 작성{% endblock %}
 {% block content %}
 <div class="container-fluid px-0 ai-listing-page">
   <div class="console-kpi-label">상품 관리</div>
-  <h4>AI 상품등록</h4>
+  <h4>AI 상품 설명 작성</h4>
   <hr class="pc-hairline">
   {% if not enabled %}
-    <div class="op-strip op-strip-warn">지금은 AI 상품등록을 사용할 수 없어요.</div>
+    <div class="op-strip op-strip-warn">지금은 AI 상품 설명 작성을 사용할 수 없어요.</div>
   {% elif not all_markets %}
-    <div class="op-strip">등록할 스토어가 없어요. <a class="kgp-tap" href="/seller/markets/connect">마켓 연결하기</a></div>
+    <div class="op-strip">연결된 마켓이 없어요. <a class="kgp-tap" href="/seller/markets/connect">마켓 연결하기</a></div>
   {% elif sample_only %}
     <div class="op-strip op-strip-warn" role="alert">샘플 분석이에요. AI가 연결되지 않아 상품을 자동으로 작성하거나 등록할 수 없어요.</div>
   {% endif %}
@@ -44,6 +44,8 @@
                      value="{{ market }}" {% if market in default_markets %}checked{% endif %}>
               <label class="form-check-label" for="market_{{ market }}">{{ all_markets[market] }}</label>
             </div>
+            {% else %}
+            <span class="text-muted small">연결된 마켓이 없어요</span>
             {% endfor %}
           </div>
         </div>
@@ -56,7 +58,7 @@
           </select>
         </div>
         <div class="col-md-4">
-          <label class="form-label fw-semibold" for="priceMode">가격 모드</label>
+          <label class="form-label fw-semibold" for="priceMode">가격 정하는 방법</label>
           <select id="priceMode" class="form-select">
             <option value="auto">자동 (가격 설정 적용)</option>
             <option value="manual">수동 설정</option>
@@ -68,7 +70,7 @@
                 onclick="runAnalysis()" {% if not enabled or not all_markets or sample_only %}disabled{% endif %}>
           AI 자동 생성
         </button>
-        <small class="text-muted ms-3">일일 한도: {{ max_daily }}건</small>
+        <small class="text-muted ms-3">하루 {{ max_daily }}건까지</small>
         <div id="analyzeWarning" class="op-strip op-strip-warn mt-3" role="alert" style="display:none"></div>
       </div>
     </div>
@@ -154,7 +156,7 @@ async function runAnalysis() {
   document.getElementById('publishResults').style.display = 'none';
   _listingId = null;
   try {
-    if (!markets.length) throw new Error('등록할 스토어를 선택해 주세요.');
+    if (!markets.length) throw new Error('등록할 마켓을 선택해 주세요.');
     if ([imageUrl, pageUrl].some(url => url && !/^https?:[/][/]/i.test(url))) {
       throw new Error('주소가 http 또는 https로 시작하는지 확인해 주세요.');
     }
@@ -378,8 +380,8 @@ async function publishToMarkets(markets = selectedMarkets(), checks = null) {
   const btn = document.getElementById('publishBtn');
   if (btn.disabled) return;
   if (!_listingId) return pcToast('먼저 상품을 분석해 주세요.');
-  if (!markets.length) return pcToast('등록할 스토어를 선택해 주세요.');
-  if (!markets.every(m => _generated.markets[m])) return pcToast('스토어를 추가했어요. 다시 분석해 주세요.');
+  if (!markets.length) return pcToast('등록할 마켓을 선택해 주세요.');
+  if (!markets.every(m => _generated.markets[m])) return pcToast('마켓을 추가했어요. 다시 분석해 주세요.');
   if (!markets.every(priceReady)) return;
   const marketData = {};
   const summary = [];

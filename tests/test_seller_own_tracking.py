@@ -117,7 +117,7 @@ def test_order_from_an_earlier_market_account_is_not_sent(orders_mem, saved, sen
     saved["seller-7"]["coupang"].pop("COUPANG_SECRET_KEY")                  # 못 읽는 키 — 서버 키로 채우지 않는다
     assert "내 키를 확인" in _send(seller, "7101").get_json()["error"]
     page = seller.get("/seller/orders").get_data(as_text=True)
-    assert "openTrackingModal(" not in page and "저장한 키를 확인해" in page and "준비 중이라" not in page
+    assert "openTrackingModal(" not in page and "저장한 연결 정보를 확인해" in page and "준비 중이라" not in page
     assert sent["calls"] == [] and _find(orders_mem, "7101")["tracking_no"] == ""
 
 

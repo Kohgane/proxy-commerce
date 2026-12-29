@@ -1,5 +1,6 @@
 {
  "고가브릿지 · 모바일": "gogabridj · Mobile",
+ "← 대시보드로": "← Back to dashboard",
  "링크로<br>시작하기": "Start with<br>a link",
  "상품 링크": "Product link",
  "수집하기": "Collect",
@@ -34,11 +35,11 @@
  "담았어요.": "Saved.",
  "담는 중 서버 오류가 났어요 — 다시 공유해 주세요.": "A server error occurred while saving — share it again.",
  "세 번 시도했지만 담지 못했어요 — 다시 공유해 주세요.": "Could not save after three tries — share it again.",
- "올바른 상품 URL이 아닙니다. 상품 상세 페이지에서 다시 시도해주세요.": "That is not a valid product URL. Try again from the product detail page.",
- "이 페이지에서 상품 정보를 읽지 못했습니다. 상품 상세 페이지인지 확인하거나, 봇 차단 사이트(Temu·Amazon 등)는 PC 크롬 확장(고가수집기)에서 더 정확합니다.": "Could not read product details from this page. Check that it is a product detail page. For sites that block bots (Temu, Amazon and others), the Chrome extension on PC (Goga Collector) is more accurate.",
- "이미 수집한 상품입니다. 내 계정의 ‘수집 이력’에서 확인·편집할 수 있습니다.": "You already collected this product. You can review and edit it under ‘Collected products’ in your account.",
+ "상품 링크가 아니에요. 상품 상세 화면의 링크를 붙여 넣어 주세요.": "That is not a product link. Paste the link from a product detail screen.",
+ "이 링크에서는 상품 정보를 읽지 못했어요. 상품 상세 화면인지 확인해 주세요. 테무·아마존 같은 곳은 컴퓨터의 고가수집기로 담으면 잘 돼요.": "Could not read product details from this link. Check that it is a product detail screen. Sites like Temu and Amazon work well with Goga Collector on your computer.",
+ "이미 담은 상품이에요. ‘수집한 상품’에서 볼 수 있어요.": "You already saved this product. You can find it under ‘Collected products’.",
  "수집은 됐지만 이력 저장에 실패했습니다. 다시 시도해주세요.": "The product was collected, but saving it failed. Try again.",
- "수집 이력에 저장했어요. 내 계정의 ‘수집 이력’에서 확인·편집할 수 있습니다.": "Saved to your collected products. You can review and edit it under ‘Collected products’ in your account.",
+ "상품을 담았어요. ‘수집한 상품’에서 확인하고 고칠 수 있어요.": "Saved to your collected products. You can review and edit it under ‘Collected products’ in your account.",
  "이번 달 수집 한도({limit}개)를 다 썼어요 — 다음 달 1일에 다시 열려요": {
   "en": "You have used this month’s collection limit ({limit} products) — it resets on the 1st of next month",
   "ctx": "plan limit message",

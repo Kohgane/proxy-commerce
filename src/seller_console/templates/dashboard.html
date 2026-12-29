@@ -156,7 +156,7 @@
     {% if m.error %}<span class="hb-num hb-num-muted">{{ m.error }}</span>{% else %}
     {# 감독 11-23 V41 마무리(오너 10-28 원칙 2): 마켓별 현황 = 계정 4칸 카드(이름·판매중 큰 숫자·연결 점) — 표 폐기.
        승인대기·반려·마지막 조회는 카드 아래 작은 줄. 숫자를 누르면 그 칸의 상품 목록(0이면 링크 없음, Y12-D 5 그대로). #}
-    {% if not m.rows %}<p class="hb-empty-market">{{ tx('표시할 마켓이 없어요.') }} <a href="/seller/markets/connect">{{ tx('마켓 연결하기 →') }}</a></p>{% endif %}
+    {% if not m.rows %}<p class="hb-empty-market">{{ tx('표시할 마켓이 없어요.') }} <a class="kgp-tap" href="/seller/markets/connect">{{ tx('마켓 연결하기 →') }}</a></p>{% endif %}
     <div class="hb-mcards" role="list">
       {% for r in m.rows or [] %}
       {% set _cells = {'sale': r.sale, 'wait': r.wait, 'rejected': r.rejected} %}

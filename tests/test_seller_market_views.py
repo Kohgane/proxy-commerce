@@ -85,7 +85,7 @@ class TestMarketsOverview:
         resp = client.get("/seller/markets")
         assert resp.status_code == 200
         html = resp.get_data(as_text=True)
-        assert "마켓 연동 상태" in html          # v13: 개발 표식(Phase NNN) 제거, 사용자 카피
+        assert "마켓 연결 상태" in html          # v13: 개발 표식(Phase NNN) 제거, 사용자 카피
         assert "연결 확인" in html
         assert 'data-market-action="scope"' not in html and 'data-market-action="retry"' not in html
         assert html.count('data-market-action="connection"') == 5

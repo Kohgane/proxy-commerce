@@ -94,7 +94,7 @@ def test_empty_account_is_english(app, started, ep, path):
     for k, word in (("collected", "Collected"), ("registered", "Listed"), ("unregistered", "Not listed"), ("attn", "Needs attention")):
         assert re.search(rf'data-role="hb-tile-{k}"[^>]*>\s*<span class="hb-tile-k">{word}</span><b class="hb-tile-v">0</b>', html), k
     assert '<p class="hb-none">No records</p>' in html
-    assert '<p class="hb-empty-market">No markets to show. <a href="/seller/markets/connect">Connect a market →</a></p>' in html
+    assert '<p class="hb-empty-market">No markets to show. <a class="kgp-tap" href="/seller/markets/connect">Connect a market →</a></p>' in html
     assert ">Image translation</span>" in html and ">Photo polishing</span>" in html
     assert 'data-role="hb-owner-today"' not in html                 # 관리자 카드는 관리자에게만
     # 스크립트의 문장도 서버가 영어로 그려 넣는다

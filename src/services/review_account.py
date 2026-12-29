@@ -123,9 +123,9 @@ def limits(email: str, go: bool = False) -> Dict:
     return {**acc, "go": True, "plan_before": {k[:6] + "…": v for k, v in before.items()}, "after": after, "review_grant": True}
 
 
-#: 5화면(앱 하단 탭 + 대시보드·마켓 연동) — 감독 12-05 오후 3
+#: 5화면(앱 하단 탭 + 대시보드·마켓 연결) — 감독 12-05 오후 3
 SCREENS = (("대시보드", "/seller/dashboard"), ("목록", "/seller/collect/history"), ("주문", "/seller/orders"),
-           ("마켓 연동", "/seller/markets/connect"), ("더보기", "/seller/m?tab=more"))
+           ("마켓 연결", "/seller/markets/connect"), ("더보기", "/seller/m?tab=more"))
 #: 오너 가게·계정 이름(화면에 나오면 안 됨)
 OWNER_MARKS = ("고코스모스", "셰고가", "고가네", "우주대행", "gocosmos", "chezgoga", "woojoo", "gogane")
 ADMIN_MARKS = ('href="/admin', "href='/admin", 'href="/seller/admin', "관리자 화면", "관리자 전용", "/seller/ops")

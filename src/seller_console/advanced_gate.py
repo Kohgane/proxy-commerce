@@ -80,7 +80,7 @@ def visibility_reason(*, is_admin: bool, plan: Optional[str], pref: bool) -> str
         return "Plus·Pro 플랜은 고급 기능이 모두 열려 있어요"
     if pref:
         return "직접 켜 두셨어요 — 언제든 끌 수 있어요"
-    return "지금은 숨겨져 있어요 — 켜면 왼쪽 메뉴에 「고급 기능」이 나타나요"
+    return "지금은 숨겨져 있어요 — 켜면 메뉴에 기능이 더 보여요"
 
 
 #: 사이드바 「고급 기능」 접이식에 들어 있는 길(_base.html과 같은 목록) — 숨겨진 사람이 북마크로 들어오면 안내 한 줄.
@@ -88,7 +88,7 @@ def visibility_reason(*, is_admin: bool, plan: Optional[str], pref: bool) -> str
 ADVANCED_PREFIXES = (
     "/seller/ads/", "/seller/analytics", "/seller/api/", "/seller/catalog", "/seller/collect/link-diag",
     "/seller/cs/", "/seller/customs/", "/seller/discovery", "/seller/guide/sources", "/seller/inventory/",
-    "/seller/keywords", "/seller/listing/", "/seller/margin", "/seller/marketing/", "/seller/markets/guide",
+    "/seller/keywords", "/seller/listing/", "/seller/margin", "/seller/marketing/",
     "/seller/me/subscriptions", "/seller/media/", "/seller/orders/auto", "/seller/pricing/", "/seller/settlement",
     "/seller/sourcing/", "/seller/subscriptions", "/seller/wholesale/",
 )

@@ -13,8 +13,8 @@
  ],
  "seller_console/templates/collect_quick_result.html": [
   {
-   "ko": "5dadf33e1e78",
-   "en": "306237347572",
+   "ko": "79a0cb373920",
+   "en": "5c6067606f32",
    "at": "<i class=\"bi bi-lightbulb\"></i> <strong>"
   }
  ],
@@ -110,7 +110,7 @@
  ],
  "seller_console/templates/onboarding_wizard.html": [
   {
-   "ko": "40ca6fb545e7",
+   "ko": "992fbef48b2d",
    "en": "aa02ca881647",
    "at": "'해외 상품을 <b>수집</b> → 한국어로 <b>다듬기</b> → 쿠팡"
   }

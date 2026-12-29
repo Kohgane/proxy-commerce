@@ -29,8 +29,8 @@ def test_root_anonymous_is_landing_with_l1_sections(client):
         assert f'data-role="market-live">{m}<' in h
     for m in ("11번가", "롯데온"):
         assert f'data-role="market-soon">{m} <span>준비 중</span>' in h
-    for m in ("지마켓·옥션(ESM)", "카카오 톡스토어"):                  # 마켓 API 승인 전에는 자동 등록 불가 — 「준비 중」과 다른 말
-        assert f'data-role="market-soon">{m} <span>마켓 API 승인 필요</span>' in h
+    for m in ("지마켓·옥션(ESM)", "카카오 톡스토어"):                  # 마켓 승인 전에는 자동 등록 불가 — 「준비 중」과 다른 말
+        assert f'data-role="market-soon">{m} <span>마켓 승인 필요</span>' in h
     assert 'data-role="l1-need-api"' in h and "아직 지원하지 않습니다" in h
     # 지금 되는 것 = 상품 등록까지(주문 가져오기·송장 전송은 오너 계정만 — 공개 문장이 그 이상을 약속하지 않는다)
     assert 'data-role="l1-scope"' in h and "지금은 상품 등록과 쿠팡·스마트스토어 주문 가져오기까지 됩니다" in h and "송장 전송은 준비 중" in h
@@ -171,7 +171,7 @@ def test_orders_screen_tells_other_sellers_listing_only(monkeypatch):
         return r.get_data(as_text=True)
 
     other = _page("l1-stranger", "l1-stranger@example.com")
-    assert 'data-role="orders-listing-only"' in other and "마켓을 연동하면 내 주문을 볼 수 있어요" in other
+    assert 'data-role="orders-listing-only"' in other and "마켓을 연결하면 내 주문을 볼 수 있어요" in other
     assert "송장 전송은 준비 중" in other and 'id="ordersSyncButton"' not in other
     shared = _page("mom-1", "mom@example.com")
     assert 'data-role="orders-listing-only"' not in shared and 'id="ordersSyncButton"' in shared

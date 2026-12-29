@@ -40,11 +40,11 @@
   <div class="op-card mb-3" data-role="ta-queue">
     <div class="op-card-body d-flex flex-wrap gap-3 align-items-center justify-content-between">
       <div class="small ta-lead">
-        <strong>번역기 큐</strong> — 오늘(KST {{ q.day }}) 보낸 값 <strong data-role="ta-today">{{ q.today }}</strong> / 상한 {{ q.cap }}
+        <strong>자동 번역 대기</strong> — 오늘(KST {{ q.day }}) 보낸 값 <strong data-role="ta-today">{{ q.today }}</strong> / 상한 {{ q.cap }}
         · 대기 <strong>{{ q.queued }}</strong> · 끝남 {{ q.done }} · 실패 {{ q.failed }}
         {% if q.waiting_cap %}<span class="pc-badge pc-badge-off ms-1">오늘 상한 — 내일 이어서</span>{% endif %}
         {% if q.paused %}<div class="pc-status pc-status-danger small mt-2" data-role="ta-paused">{{ q.pause_reason }}</div>{% endif %}
-        <div class="text-muted mt-1">상한은 환경변수 <code>{{ q.env }}</code>. 실패가 {{ q.fail_pause_at }}회 쌓이면 스스로 멈춥니다(지금 {{ q.failed_since_resume }}회).</div>
+        <div class="text-muted mt-1">실패가 {{ q.fail_pause_at }}회 쌓이면 스스로 멈춥니다(지금 {{ q.failed_since_resume }}회).</div>
       </div>
       {% if is_admin %}
       <div class="d-flex flex-wrap gap-2">
@@ -126,7 +126,7 @@
       <div class="text-muted mb-1" data-role="ta-preview-start">세기 시작: {{ pv.started_at|kst if pv.started_at else "아직 미리보기 호출 없음" }}</div>
       {{ pv.estimated }} / {{ pv.total }}회
       {% if pv.ratio is not none %}({{ "%.0f"|format(pv.ratio * 100) }}%){% endif %}
-      {% if pv.over %}<span class="pc-badge pc-badge-off ms-1">기준 {{ (pv.threshold * 100)|int }}% 넘음 — 카테고리 메타 캐시 필요</span>{% endif %}
+      {% if pv.over %}<span class="pc-badge pc-badge-off ms-1">기준 {{ (pv.threshold * 100)|int }}% 넘음 — 쿠팡 카테고리 정보를 다시 받아야 해요</span>{% endif %}
       {% if pv.reasons %}<div class="text-muted mt-1">사유: {% for r, n in pv.reasons.items() %}{{ r }} {{ n }}{{ " · " if not loop.last }}{% endfor %}</div>{% endif %}
     </div>
   </div>

@@ -70,7 +70,7 @@ def test_new_block_keeps_the_css_contract():
 def test_title_is_the_brand_serif_at_page_title_size():
     b = _body()
     assert b.count("<h1") == 1
-    assert re.search(r'<div class="ch-head">\s*<p class="nf-code">\{\{ \'405\' if wrong_way else \'404\' \}\}</p>\s*<h1 class="h4 mb-0 fw-bold nf-title" id="nfTitle">', b)
+    assert re.search(r'<div class="ch-head">\s*<h1 class="h4 mb-0 fw-bold nf-title" id="nfTitle">', b)
     assert "tx('이 주소는 바로 열 수 없어요') if wrong_way else tx('찾으시는 페이지가 없어요')" in b
     # 크기 · 서체는 주문 · 마켓 · 정산과 같은 한 줄에서 받는다(폰 크기, 콘솔 틀 안의 되찾기 규칙 포함) — 여기서 다시 정하지 않는다.
     css = _css()
@@ -119,7 +119,7 @@ def test_status_stays_404_and_signed_out_sees_two_ways_out(monkeypatch, path):
     assert 'href="/seller/guide/business"' in panel
     assert ('data-role="nav-tree"' in html) == seller, "콘솔 주소는 콘솔 틀 안에 그린다"
     assert 'class="nf-bridge-svg"' in html
-    assert '<p class="nf-code">404</p>' in panel and "찾으시는 페이지가 없어요</h1>" in panel
+    assert 'nf-code' not in panel and "찾으시는 페이지가 없어요</h1>" in panel
     if not seller:
         assert '<a class="nf-bar-act" href="/auth/login">로그인</a>' in html
         assert "navbar-dark" not in html and "셀러 콘솔" not in html
@@ -238,6 +238,6 @@ def test_wrong_method_page_says_405_not_missing(monkeypatch):
     r = c.get("/seller/collect/preview")
     assert r.status_code == 405
     panel = _panel(r.get_data(as_text=True))
-    assert '<p class="nf-code">405</p>' in panel and "이 주소는 바로 열 수 없어요</h1>" in panel
+    assert 'nf-code' not in panel and "이 주소는 바로 열 수 없어요</h1>" in panel
     assert "404" not in panel and "찾으시는 페이지가 없어요" not in panel and "잘못 입력" not in panel
     assert panel.count("btn-cta") == 1

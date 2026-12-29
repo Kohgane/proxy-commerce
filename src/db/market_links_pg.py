@@ -1,4 +1,4 @@
-"""src/db/market_links_pg.py — 마켓 연동정보(자격증명) Postgres 백엔드(이관 2단계).
+"""src/db/market_links_pg.py — 마켓 연결정보(자격증명) Postgres 백엔드(이관 2단계).
 
 market_credentials의 저장을 data/<seller>.json(Render ephemeral) → PG(영속)로. 값은 앱이
 Fernet으로 암호화한 뒤 enc_blob(암호화 컬럼)에 저장 — DB엔 암호문만. 복호화 키 없으면 평문
@@ -75,7 +75,7 @@ def _decode(enc_blob: str, is_encrypted: bool) -> dict:
 
 
 def load_all(seller_id: str) -> dict:
-    """{market: {env: value}} — 셀러의 모든 마켓 연동정보."""
+    """{market: {env: value}} — 셀러의 모든 마켓 연결정보."""
     _clear_read_error()
     out = {}
     with pg.query() as cur:

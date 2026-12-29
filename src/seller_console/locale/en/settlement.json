@@ -71,7 +71,7 @@
   "other": "{n} orders to review"
  },
  "아래 주문은 순이익 합계에서 빠져 있습니다. 줄마다 적힌 이유를 확인해 주세요.": "These orders are left out of the net profit total. Check the reason on each row.",
- "원가가 없는 주문은 주문 관리의 ‘더보기 → 수동 연결 · 원가 입력’에서 원가를 적으면 다음 조회부터 합계에 들어갑니다.": "For orders with no cost, enter the cost in Orders (More menu, manual link and cost entry). They join the totals the next time you open this month.",
+ "원가가 없는 주문은 주문 관리의 ‘더보기 → 구매 주소·원가 적기’에서 원가를 적으면 다음 조회부터 합계에 들어갑니다.": "For orders with no cost, enter the cost in Orders (More menu, purchase link and cost entry). They join the totals the next time you open this month.",
  "주문 관리 열기": "Open Orders",
  "주문에서 확인하기": "Review in Orders",
  "원가 적으러 가기": "Enter cost",
@@ -84,7 +84,7 @@
  "내려받기": "Download",
  "{month} 장부 파일": "{month} ledger file",
  "함께 보기": "See also",
- "판매 분석": "Analytics",
+ "매출 분석": "Analytics",
  "마진 계산기": "Margin calculator",
  "원가 없음": "No cost on record",
  "국내 가게 상품이라 실제 든 돈을 적어야 해요": "Bought from a store in Korea, so enter what you actually paid",

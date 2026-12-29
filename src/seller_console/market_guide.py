@@ -27,13 +27,12 @@ MARKET_GUIDE: List[Dict[str, Any]] = [
         "fields": [
             {"env": "COUPANG_ACCESS_KEY", "label": "Access Key", "where": "오픈API 발급 화면의 ACCESS KEY"},
             {"env": "COUPANG_SECRET_KEY", "label": "Secret Key", "where": "발급 시 1회만 보이는 SECRET KEY"},
-            {"env": "COUPANG_VENDOR_ID", "label": "Vendor ID(업체코드)", "where": "업체정보의 A+숫자 코드"},
+            {"env": "COUPANG_VENDOR_ID", "label": "업체코드 (Vendor ID)", "where": "업체정보의 A+숫자 코드"},
         ],
         "tips": [
-            "‘your ip address … is not allowed(403)’가 뜨면 서버 IP가 허용목록에 없는 것입니다. "
-            "쿠팡 Wing → 오픈API 발급/관리 → ‘API 호출 허용 IP’에 우리 서버 IP를 등록하세요(키는 정상).",
+            "‘허용되지 않은 IP’ 안내가 뜨면 쿠팡 Wing → 오픈API 발급/관리 → ‘API 호출 허용 IP’에 마켓 연결 화면의 주소를 등록하세요(키는 정상).",
             "‘Invalid signature(401)’가 뜨면 ACCESS KEY/SECRET KEY 값이 정확한지(공백·뒤바뀜 없이) 확인하세요.",
-            "404가 나면 Vendor ID(A+숫자) 형식이 맞는지 확인하세요.",
+            "‘업체를 찾을 수 없다’고 나오면 업체코드(A+숫자)를 다시 확인하세요.",
             "‘반품지센터코드를 입력하세요’·‘반품지주소/연락처 값을 확인’ 등 등록 오류가 무더기로 뜨면 "
             "아래 ‘출고지·반품지 정보’ 7칸을 채우세요(키 3개만으론 상품 등록이 안 됩니다).",
         ],
@@ -96,7 +95,7 @@ MARKET_GUIDE: List[Dict[str, Any]] = [
         "tips": [
             "Client Secret은 반드시 ‘$2a$…’ 형태 전체를 복사하세요(전자서명 생성에 사용).",
             "‘호출이 허용되지 않은 IP(GW.IP_NOT_ALLOWED)’가 뜨면 네이버 커머스 API센터 → 애플리케이션 설정 → "
-            "‘허용 IP’에 우리 서버 고정 IP를 등록하세요. (Render 고정 아웃바운드 IP를 추가)",
+            "‘허용 IP’에 마켓 연결 화면에 나온 주소를 등록하세요.",
             "‘토큰 발급 실패’가 뜨면 ID/Secret 오타·공백을 확인하세요.",
         ],
     },
@@ -109,7 +108,7 @@ MARKET_GUIDE: List[Dict[str, Any]] = [
         "flow": ["셀러오피스 로그인", "오픈API 신청", "API Key 발급", "여기에 붙여넣기"],
         "steps": [
             {"t": "11번가 셀러오피스(soffice.11st.co.kr) 로그인", "d": "판매자 계정으로 로그인합니다."},
-            {"t": "‘오픈API’ 메뉴에서 사용 신청", "d": "11번가는 OpenAPI 사용 신청/승인이 필요합니다(미승인 시 500 오류)."},
+            {"t": "‘오픈API’ 메뉴에서 사용 신청", "d": "11번가는 OpenAPI 사용 신청/승인이 필요합니다(승인 전에는 연결되지 않아요)."},
             {"t": "승인 후 API Key 발급/확인", "d": "발급된 키 한 개를 복사합니다."},
             {"t": "API Key를 아래 입력칸에 붙여넣고 저장", "d": "[연결 테스트]에서 ‘연결됨’이 뜨면 완료."},
         ],
@@ -118,7 +117,7 @@ MARKET_GUIDE: List[Dict[str, Any]] = [
             {"env": "ELEVENST_DISP_CTGR_NO", "label": "기본 카테고리 번호(선택)", "where": "셀러 카테고리 번호(첫 등록 오류 시 입력)"},
         ],
         "tips": [
-            "HTTP 500이 뜨면 OpenAPI 사용이 ‘승인’되었는지 먼저 확인하세요.",
+            "연결이 안 되면 OpenAPI 사용이 ‘승인’되었는지 먼저 확인하세요.",
             "상품 등록 시 카테고리 오류가 나면 ELEVENST_DISP_CTGR_NO에 본인 카테고리 번호를 넣으세요.",
         ],
     },
@@ -128,19 +127,20 @@ MARKET_GUIDE: List[Dict[str, Any]] = [
         "icon": "🛍️",
         "official_url": "https://www.shopify.com/admin",
         "official_label": "Shopify Admin 열기",
-        "flow": ["Admin → Apps", "앱 생성/Develop apps", "Admin API 토큰 발급", "여기에 붙여넣기"],
+        "flow": ["Admin → Apps", "앱 생성/Develop apps", "Client ID·Secret 복사", "여기에 붙여넣기"],
         "steps": [
             {"t": "Shopify Admin → ‘Settings’ → ‘Apps and sales channels’ → ‘Develop apps’", "d": "커스텀 앱 개발 화면으로 들어갑니다."},
-            {"t": "‘Create an app’으로 앱 생성", "d": "이름은 자유(예: ProxyCommerce)."},
+            {"t": "‘Create an app’으로 앱 생성", "d": "이름은 자유(예: 고가브릿지)."},
             {"t": "‘Configuration’에서 Admin API 권한 부여", "d": "read/write products·inventory·orders 체크."},
-            {"t": "토큰 발급/복사", "d": "개발자 대시보드 앱이면 ‘앱 자동화 토큰(atkn_…)’, Admin 커스텀앱이면 ‘Admin API access token(shpat_…)’. 둘 다 동작합니다. 주의: ‘Client secret(shpss_…)’이나 ‘API key’가 아닙니다."},
-            {"t": "토큰을 발급한 앱이 ‘판매할 상점’에 설치되어 있는지 확인", "d": "토큰은 그 앱이 설치된 상점에서만 동작합니다. 다른 상점 도메인을 넣으면 401."},
-            {"t": "상점 도메인 + 토큰을 아래 입력칸에 붙여넣고 저장", "d": "상점 도메인은 ‘내상점.myshopify.com’ 형태."},
+            {"t": "Client ID와 Client Secret 복사", "d": "앱 화면의 ‘Client ID’와 ‘Client Secret’ 두 값을 복사합니다. Admin 커스텀앱이라 접근 토큰만 있다면 그 토큰을 ‘접근 토큰(선택)’ 칸에 넣어도 됩니다."},
+            {"t": "그 앱이 ‘판매할 상점’에 설치되어 있는지 확인", "d": "앱이 설치된 상점에서만 연결됩니다. 다른 상점 도메인을 넣으면 401."},
+            {"t": "상점 도메인 + Client ID + Client Secret을 아래 입력칸에 붙여넣고 저장", "d": "상점 도메인은 ‘내상점.myshopify.com’ 형태."},
         ],
         "fields": [
             {"env": "SHOPIFY_SHOP", "label": "상점 도메인", "where": "내상점.myshopify.com (앱이 설치된 그 상점)"},
-            {"env": "SHOPIFY_AUTO_TOKEN", "label": "토큰", "where": "앱 자동화 토큰 atkn_… 또는 shpat_… (secret/API key 아님)"},
-            {"env": "SHOPIFY_CLIENT_SECRET", "label": "Client Secret(선택)", "where": "shpss_… 웹훅 검증용(있으면 입력)"},
+            {"env": "SHOPIFY_CLIENT_ID", "label": "Client ID", "where": "개발자 대시보드 앱의 Client ID"},
+            {"env": "SHOPIFY_CLIENT_SECRET", "label": "Client Secret", "where": "개발자 대시보드 앱의 Client Secret"},
+            {"env": "SHOPIFY_AUTO_TOKEN", "label": "접근 토큰(선택)", "where": "Admin 커스텀앱의 접근 토큰(있는 경우에만)"},
         ],
         "tips": [
             "개발자 대시보드 앱은 ‘앱 자동화 토큰(atkn_)’이 Admin API에서 401납니다. 대신 Client ID/Secret을 넣으면 "
@@ -160,15 +160,15 @@ MARKET_GUIDE: List[Dict[str, Any]] = [
             {"t": "WordPress 관리자(wp-admin) 로그인", "d": "사이트 관리자 계정으로 로그인합니다."},
             {"t": "‘WooCommerce → 설정 → 고급 → REST API’ 이동", "d": "REST API 키 관리 화면입니다."},
             {"t": "‘키 추가(Add key)’ → 권한을 ‘읽기/쓰기(Read/Write)’로 생성", "d": "Consumer key/secret가 생성됩니다."},
-            {"t": "사이트 URL + key/secret을 아래 입력칸에 붙여넣고 저장", "d": "[연결 테스트]에서 ‘연결됨’이 뜨면 완료."},
+            {"t": "사이트 주소 + key/secret을 아래 입력칸에 붙여넣고 저장", "d": "[연결 테스트]에서 ‘연결됨’이 뜨면 완료."},
         ],
         "fields": [
-            {"env": "WC_URL", "label": "사이트 URL", "where": "https://내사이트주소"},
+            {"env": "WC_URL", "label": "사이트 주소", "where": "https://내사이트주소"},
             {"env": "WC_KEY", "label": "Consumer Key", "where": "‘ck_…’ 키"},
             {"env": "WC_SECRET", "label": "Consumer Secret", "where": "‘cs_…’ 시크릿"},
         ],
         "tips": [
-            "HTTP 406이 뜨면 사이트 보안(WAF) 때문일 수 있습니다. URL이 https로 정확한지 확인하세요.",
+            "연결이 거부되면 사이트 보안 설정 때문일 수 있어요. 주소가 https로 정확한지 확인하세요.",
             "권한을 꼭 ‘Read/Write’로 생성하세요(읽기 전용이면 등록 불가).",
         ],
     },

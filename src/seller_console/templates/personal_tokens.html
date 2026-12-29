@@ -42,7 +42,7 @@
         <div>
           <h2 class="h6 mb-1"><i class="bi bi-fingerprint"></i> 패스키 (지문·Face·PIN 로그인)</h2>
           <p class="small text-muted mb-0">비밀번호 대신 이 기기에 저장된 패스키로 로그인해요. 피싱·유출에 강하고, 다음부턴 지문·얼굴·PIN만으로 들어옵니다. <span id="passkeyUnsupported" class="text-warning" style="display:none;">— 이 기기는 패스키를 지원하지 않아 구글·이메일을 쓰세요.</span></p>
-          <p class="small mb-0 mt-1" style="color:var(--teal);"><i class="bi bi-shield-lock"></i> <strong>개인정보 보호:</strong> 지문·얼굴 같은 생체정보는 <strong>이 기기에만</strong> 있고 서버로 전송되지 않아요. 서버엔 <strong>공개키</strong>만 저장됩니다(비밀번호·생체정보 평문 저장 0).</p>
+          <p class="small mb-0 mt-1" style="color:var(--teal);"><i class="bi bi-shield-lock"></i> <strong>개인정보 보호:</strong> 지문·얼굴 정보는 <strong>이 기기에만</strong> 있고 서버로 보내지 않아요.</p>
         </div>
         <button type="button" id="passkeyRegBtn" class="btn btn-dark btn-sm" onclick="kgpPasskeyRegister()" style="display:none;">
           <i class="bi bi-plus-lg"></i> 이 기기에 패스키 등록
@@ -72,7 +72,7 @@
         <div class="col-md-4">
           <div class="pc-inset h-100">
             <div class="fw-semibold">② 어떻게 동작하나</div>
-            수집할 때 이 연결 키로 <strong>‘내 계정 것’임을 자동 확인</strong>하고 내 수집 이력에 저장해요.
+            수집할 때 이 연결 키로 <strong>‘내 계정 것’임을 자동 확인</strong>하고 ‘수집한 상품’에 저장해요.
             상품 수집만 허용하는 등 용도에 맞게 권한을 정할 수 있어요.
           </div>
         </div>
@@ -103,7 +103,7 @@
         <thead class="table-light">
           <tr>
             <th style="width:38px"><input class="form-check-input" type="checkbox" id="tokSelectAll" aria-label="전체 선택"></th>
-            <th>연결 키 <span class="pc-help" data-bs-toggle="tooltip" data-bs-title="보안을 위해 연결 키 원문은 발급 때 한 번만 보이고, 여기엔 식별용 앞부분만 표시돼요(해시).">?</span></th>
+            <th>연결 키 <span class="pc-help" data-bs-toggle="tooltip" data-bs-title="보안을 위해 연결 키 원문은 발급 때 한 번만 보이고, 여기엔 알아볼 수 있게 앞부분만 보여요.">?</span></th>
             <th>권한</th>
             {# C-F15-A1: **발급 계정**을 보여 준다. 실측(오너): 단축어 토큰이 PC 세션과 다른
                계정으로 발급돼 있었고, 어느 화면도 그 사실을 말하지 않아 목록이 비어 보이는
@@ -157,7 +157,7 @@
     </div>
   </div>
   {% else %}
-  <div class="pc-status pc-status-info">활성 연결 키가 없습니다. 새 연결 키를 발급하세요.{% if revoked_tokens %} (지난 발급/폐기 내역은 아래 ‘발급·폐기 이력’에서 볼 수 있어요.){% endif %}</div>
+  <div class="pc-status pc-status-info">쓰는 연결 키가 없어요. ‘새 연결 키 발급’을 눌러 주세요.{% if revoked_tokens %} (지난 발급/폐기 내역은 아래 ‘발급·폐기 이력’에서 볼 수 있어요.){% endif %}</div>
   {% endif %}
 
   {# v38 #6: 폐기(삭제)된 토큰은 메인 목록을 어지럽히지 않게 '발급·폐기 이력'으로 분리(기본 접힘). #}
@@ -199,7 +199,7 @@
       <h6>크롬 확장에서</h6>
       <ol>
         <li>확장 아이콘 우클릭 → <strong>옵션</strong></li>
-        <li>서버 주소: <code>{{ request.host_url.rstrip('/') }}</code></li>
+        <li>주소 칸: 비워 두면 돼요</li>
         <li>발급된 키를 <strong>연결 키</strong> 칸에 붙여넣기</li>
       </ol>
       <h6 class="mt-3">북마클릿에서</h6>
@@ -262,6 +262,7 @@
 const _genModalEl = document.getElementById('generateModal');
 const _genBtn = document.getElementById('generateBtn');
 const _genErr = document.getElementById('tokenGenerateError');
+const _genPlainClose = _genModalEl ? _genModalEl.querySelector('.modal-footer [data-bs-dismiss]') : null;
 
 function _showGenerateError(msg) {
   if (!_genErr) return;
@@ -312,6 +313,7 @@ _genBtn.addEventListener('click', async () => {
       _genBtn.classList.replace('btn-primary', 'btn-success');
       _genBtn.textContent = '발급 완료 · 닫기';
       _genBtn.dataset.mode = 'done';
+      if (_genPlainClose) _genPlainClose.classList.add('d-none');   // 닫는 길은 「발급 완료 · 닫기」 하나
       _genBtn.disabled = false;            // 재활성화 — 클릭 시 닫힘(죽은 버튼 0)
     } else {
       _showGenerateError(data.error || '연결 키를 저장하지 못했어요. 잠시 후 다시 시도해 주세요.');
@@ -333,7 +335,12 @@ if (_genModalEl) _genModalEl.addEventListener('show.bs.modal', () => {
   _genBtn.textContent = '발급하기';
   _genBtn.dataset.mode = '';
   _genBtn.disabled = false;
+  if (_genPlainClose) _genPlainClose.classList.remove('d-none');
   _hideGenerateError();
+});
+// 발급한 뒤에는 X로 닫아도 목록을 새로 읽는다(새 키가 바로 보이게).
+if (_genModalEl) _genModalEl.addEventListener('hidden.bs.modal', () => {
+  if (_genBtn.dataset.mode === 'done') location.reload();
 });
 
 async function copyToken() {

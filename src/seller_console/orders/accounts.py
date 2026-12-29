@@ -84,7 +84,7 @@ _OWN_KEYS = {"coupang": ("COUPANG_ACCESS_KEY", "COUPANG_SECRET_KEY", "COUPANG_VE
 
 
 def _own_keys(seller_id, market):
-    """셀러가 「마켓 연동」에 저장한 값만 — 서버 환경변수로 채우지 않는다.
+    """셀러가 「마켓 연결」에 저장한 값만 — 서버 환경변수로 채우지 않는다.
 
     `None` = 연동한 적 없음 · `()` = 저장은 했는데 못 읽었거나 칸이 빔(조용히 건너뛰지 않고 실패로 알린다).
     """

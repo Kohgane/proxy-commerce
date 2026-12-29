@@ -71,5 +71,5 @@ def test_server_builds_netscape_file_with_icon():
 
 
 def test_honest_extension_main_kept():
-    assert "확장 설치하기(메인)" in TPL
+    assert "고가수집기 설치하기" in TPL
     assert "/seller/extension" in TPL

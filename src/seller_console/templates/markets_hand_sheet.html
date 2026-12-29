@@ -9,7 +9,7 @@
      data-ready="{{ '1' if sheet.ready else '0' }}" data-hold="{{ sheet.hold }}">
 
   <div class="ch-head">
-    <div class="console-kpi-label mb-1">{{ tx('마켓 연동') }}</div>
+    <div class="console-kpi-label mb-1">{{ tx('마켓 연결') }}</div>
     <h1 class="h4 mb-0 fw-bold">{{ tx('{label} 등록 시트', label=trl(hm.label)) }}
       {% if listed %}<span class="pc-badge pc-badge-on" data-role="sheet-state">{{ tx('직접 등록') }}</span>
       {% else %}<span class="pc-badge pc-badge-off" data-role="sheet-state">{{ tx('아직 등록 안 됨') }}</span>{% endif %}</h1>

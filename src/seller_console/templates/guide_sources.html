@@ -24,7 +24,7 @@
             <th class="text-center">목록 버튼</th>
             <th class="text-center">목록에서 개별 수집</th>
             <th class="text-center">상세 버튼</th>
-            <th class="text-center">추출 지원</th>
+            <th class="text-center">가져오는 정보</th>
             <th>비고</th>
           </tr>
         </thead>
@@ -55,7 +55,7 @@
       <div class="small text-muted">
         <span class="me-3"><span class="pc-badge pc-badge-on">완전 지원</span> 상품명·가격·사진·옵션·상세 설명 확인</span>
         <span class="me-3"><span class="pc-badge pc-badge-off">부분 지원</span> 일부 정보만 확인</span>
-        <span><span class="pc-badge pc-badge-muted">미검증</span> 수집 결과 확인 전</span>
+        <span><span class="pc-badge pc-badge-muted">확인 중</span> 수집 결과 확인 전</span>
       </div>
     </div>
   </div>
@@ -63,7 +63,7 @@
   {% if snapshot_needed %}
   <div class="op-card mb-4">
     <div class="op-card-body">
-      <h5 class="fw-bold mb-2"><i class="bi bi-camera text-teal"></i> 수집 결과를 확인 중인 마켓 <span class="small text-muted">({{ snapshot_needed|length }}개)</span></h5>
+      <h5 class="fw-bold mb-2"><i class="bi bi-camera text-teal"></i> 수집 결과를 확인 중인 쇼핑몰 <span class="small text-muted">({{ snapshot_needed|length }}곳)</span></h5>
       <p class="small text-muted mb-2">아래 사이트는 수집한 상품명과 가격, 옵션이 원본과 일치하는지 등록 전에 꼭 확인하세요.</p>
       <div class="d-flex flex-wrap gap-2">
         {% for m in snapshot_needed %}

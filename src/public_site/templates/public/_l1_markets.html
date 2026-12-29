@@ -5,7 +5,7 @@
   <div class="l1-mk-top">
     <h2 class="visually-hidden">{{ 'Markets' if _en else '연동 마켓' }}</h2>
     <h3>{{ 'Connected now' if _en else '지금 연동' }}</h3>
-    <p>{{ 'Each market connects with your own API key.' if _en else '각 마켓은 셀러 본인 API 키로 직접 연동합니다.' }}</p>
+    <p>{{ 'Each market connects with your own API key.' if _en else '각 마켓은 내 판매자 계정으로 직접 연결합니다.' }}</p>
   </div>
   <p class="l1-scope" data-role="l1-scope">{{ pub_t('pub.scope.listing_only', lang) }}</p>
   <ul class="l1-live serif">{% for m in l1_live %}<li data-role="market-live">{{ _nm.get(m, m) }}</li>{% endfor %}</ul>

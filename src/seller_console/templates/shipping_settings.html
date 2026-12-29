@@ -18,18 +18,18 @@
     <fieldset class="ss-row"><legend>기본 배송 방식</legend>
       {% for k, lab in (('sea', '해운'), ('air', '항공')) %}<label class="me-3"><input type="radio" name="default_mode" value="{{ k }}" {{ 'checked' if st.default_mode == k }}> {{ lab }}</label>{% endfor %}
     </fieldset>
-    <label class="ss-row">부피 제수(가로×세로×높이 ÷ 이 값 = 부피무게 kg)
+    <label class="ss-row">부피무게 나누는 값 (가로×세로×높이 ÷ 이 값 = 부피무게 kg)
       <input type="number" name="vol_divisor" class="form-control" min="1000" max="10000" step="1" value="{{ st.vol_divisor or '' }}" placeholder="{{ divisor|int }}">
-      <span class="small text-muted">비우면 {{ divisor|int }}{{ ' (서버 설정)' if env_divisor else ' (기본값 — 요율표에 제수가 없어 실측 후 확정)' }}</span></label>
+      <span class="small text-muted">비우면 {{ divisor|int }}{{ ' (운영 기본값)' if env_divisor else ' (기본값)' }}</span></label>
     {% if prov %}
     <fieldset class="ss-row"><legend>부가서비스 기본 체크</legend>
       {% for a in prov.addons %}<label class="d-block"><input type="checkbox" name="addons" value="{{ a.key }}" {{ 'checked' if a.key in st.addons }}>
         {{ a.label }} — {{ '{:,}'.format(a.min_krw) ~ '원~' if a.min_krw is defined else ('{:,}'.format(a.krw) ~ '원') }}</label>{% endfor %}
     </fieldset>
     {% endif %}
-    <fieldset class="ss-row"><legend>사업자(해운 LCL)</legend>
-      <label class="d-block"><input type="checkbox" name="business" value="1" {{ 'checked' if st.business }}> 사업자 계정 — 부피가 크면 「LCL 견적」 줄을 같이 보여요</label>
-      <label>LCL 줄을 보일 부피(cbm 이상)
+    <fieldset class="ss-row"><legend>사업자 해운 (큰 짐 묶음 배송)</legend>
+      <label class="d-block"><input type="checkbox" name="business" value="1" {{ 'checked' if st.business }}> 사업자 계정 — 부피가 크면 묶음 배송 견적 줄을 같이 보여요</label>
+      <label>묶음 배송 견적을 보여 줄 부피(㎥ 이상)
         <input type="number" name="lcl_threshold_cbm" class="form-control" min="0.1" max="40" step="0.1" value="{{ st.lcl_threshold_cbm }}"></label>
     </fieldset>
     <button class="btn btn-primary" type="submit">저장</button>
@@ -38,10 +38,10 @@
   {% if prov %}
   <details class="mt-3" data-role="shipping-table"><summary>요율표 보기</summary>
     {% for mk, m in prov.modes.items() %}
-    <h2 class="pc-h3 mt-2">{{ m.label }}</h2>
-    <table class="table table-sm"><thead><tr><th>{{ '무게(kg)' if m.unit == 'kg' else '부피(cbm)' }}</th><th class="text-end">요금</th></tr></thead>
+    <h2 class="pc-h3 mt-2">{{ m.label if m.unit == 'kg' else '사업자 해운 (큰 짐 묶음 배송)' }}</h2>
+    <table class="table table-sm"><thead><tr><th>{{ '무게(kg)' if m.unit == 'kg' else '부피(㎥)' }}</th><th class="text-end">요금</th></tr></thead>
       <tbody>{% for q, k in m.rows %}<tr><td>{{ q }}</td><td class="text-end">{{ '{:,}'.format(k) }}원</td></tr>{% endfor %}</tbody></table>
-    <p class="small text-muted">{{ m.beyond.note }}{% if m.over %} · {{ m.over.note }}{% endif %}{% if m.excludes %} · 별도: {{ m.excludes }}{% endif %}</p>
+    <p class="small text-muted">{{ '표보다 무거우면' if m.unit == 'kg' else '표보다 부피가 크면' }} 어림한 값이에요{% if m.over %} · {{ m.over.note|replace('cbm', '㎥') }}{% endif %}{% if m.excludes %} · 별도: {{ m.excludes }}{% endif %}</p>
     {% endfor %}
   </details>
   {% endif %}

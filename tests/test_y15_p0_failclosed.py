@@ -126,7 +126,7 @@ def test_plain_seller_prevalidate_says_add_your_key(monkeypatch):
     with mc.isolated_market_env({}):
         r = UploadDispatcher().prevalidate({"title": "수납 바구니", "price": 10000, "images": ["https://e.x/a.jpg"]},
                                            ["smartstore"])[0]
-    assert r.ok is False and r.message.startswith("마켓 연동에서 내 키를 넣어 주세요")
+    assert r.ok is False and r.message.startswith("마켓 연결에서 내 키를 넣어 주세요")
     assert "NAVER_" not in (r.message + r.hint)                  # 서버 env 이름을 일반 셀러에게 보이지 않는다
     R._probes.clear()
 

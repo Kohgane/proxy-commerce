@@ -38,7 +38,7 @@
   <section class="ac-me" aria-label="내 계정" data-role="account-session">
     <div class="ac-avatar ac-avatar-t" aria-hidden="true">{{ (_s_name or _s_mail or '나')[0].upper() }}</div>
     <div class="ac-me-b">
-      <h2 class="ac-name">{{ _s_name or '이름 없음' }}</h2>
+      <h2 class="ac-name">{{ _s_name or (_s_mail.split('@')[0] if _s_mail else '이름 없음') }}</h2>
       {% if _s_mail %}
       <p class="ac-mail">{{ _s_mail }}
         {% if session_verified is defined and session_verified is not none %}
@@ -57,7 +57,7 @@
     {% endif %}
     <div class="ac-avatar ac-avatar-t" aria-hidden="true"{% if user.avatar_url %} hidden{% endif %}>{{ (user.name or user.email or '나')[0].upper() }}</div>
     <div class="ac-me-b">
-      <h2 class="ac-name">{{ user.name or '이름 없음' }}</h2>
+      <h2 class="ac-name">{{ user.name or (user.email.split('@')[0] if user.email else '이름 없음') }}</h2>
       {% if user.email %}
       <p class="ac-mail">{{ user.email }}
         {% if not user.email_verified %}
@@ -86,7 +86,7 @@
           <span class="ac-k">내 요금제</span>
           <span class="ac-v"><span class="ac-v-n">{{ plan_meta.label }}</span>{% if plan in ('plus','pro') %} <span class="pc-badge pc-badge-on">활성</span>{% endif %}
             <small class="ac-v-sub">{{ plan_meta.desc }}</small></span>
-          <span class="ac-go">{% if is_app %}한도 보기{% elif plan == 'free' %}업그레이드{% else %}요금제 관리{% endif %}</span>
+          <span class="ac-go">{% if is_app %}한도 보기{% elif plan == 'free' %}요금제 보기{% else %}요금제 관리{% endif %}</span>
         </a>
       </li>
       <li class="ac-row">
@@ -240,7 +240,7 @@
       </summary>
       <div class="ac-fold-body ac-adv">
         <div class="ac-adv-b">
-          <p class="ac-note">처음 쓰는 분은 없어도 되는 메뉴예요. 켜면 왼쪽 메뉴에 「고급 기능」이 나타나고, 끄면 다시 숨겨져요. 숨겨도 쓰던 내용은 그대로 남아요.</p>
+          <p class="ac-note">처음 쓰는 분은 없어도 되는 메뉴예요. 켜면 메뉴에 ‘가격·정산’과 추가 기능이 더 보이고, 끄면 다시 숨겨져요. 숨겨도 쓰던 내용은 그대로 남아요.</p>
           <ul class="ac-adv-list">
             {% for line in advanced_summary %}<li>{{ line }}</li>{% endfor %}
           </ul>
@@ -253,7 +253,7 @@
               <input class="form-check-input" type="checkbox" role="switch" id="advancedToggle" data-role="advanced-toggle" {% if advanced_pref %}checked{% endif %}>
               <label class="form-check-label" for="advancedToggle">{% if advanced_pref %}켜짐{% else %}꺼짐{% endif %}</label>
             </div>
-            {% if plan == 'free' and not is_app %}<a href="/seller/billing" class="ac-link" data-role="billing-link">Plus로 항상 열기</a>{% endif %}
+            {% if plan == 'free' and not is_app %}<a href="/seller/billing" class="ac-link" data-role="billing-link">요금제 보기</a>{% endif %}
           {% endif %}
         </div>
       </div>
@@ -270,7 +270,7 @@
       const d = await r.json();
       if (!d.ok) throw new Error(d.error || '저장 실패');
       t.nextElementSibling.textContent = on ? '켜짐' : '꺼짐';
-      pcToast(on ? '고급 기능을 켰어요 — 왼쪽 메뉴에 나타나요' : '고급 기능을 숨겼어요', 'success');
+      pcToast(on ? '고급 기능을 켰어요 — 메뉴에 항목이 더 보여요' : '고급 기능을 숨겼어요', 'success');
       setTimeout(() => location.reload(), 600);
     } catch (e) {
       t.checked = !on;

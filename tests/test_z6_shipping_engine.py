@@ -171,11 +171,11 @@ def test_settings_page_shows_version_and_validates():
     c = _client()
     h = c.get("/seller/settings/shipping").get_data(as_text=True)
     # Z6 후속 갱신: 셀러 화면엔 캡처일만(버전 이름 percenty_… · 출처 문구는 관리자만) · 배대지 표시명 「기본 배대지」
-    assert "요율표 2026-10-08 기준" in h and "폴리백(에어캡) — 1,500원~" in h and "해운 LCL(사업자 전용)" in h
+    assert "요율표 2026-10-08 기준" in h and "폴리백(에어캡) — 1,500원~" in h and "표보다 부피가 크면 어림한 값이에요 · 40㎥ 이상" in h and "해운 LCL" not in h
     assert ">기본 배대지</option>" in h
     r = c.post("/seller/settings/shipping", data={"provider": "percenty", "default_mode": "sea", "vol_divisor": "50",
                                                    "lcl_threshold_cbm": "0.5"}).get_data(as_text=True)
-    assert "부피 제수는 1000~10000 사이" in r
+    assert "부피무게 나누는 값은 1000~10000 사이" in r
 
 
 def test_margin_calculator_uses_engine():

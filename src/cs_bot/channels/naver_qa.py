@@ -34,7 +34,7 @@ def _why(res: dict) -> str:
         return "스마트스토어 앱에 「문의」 권한이 없어요. 커머스API센터의 내 앱에서 추가해 주세요"
     if status:
         return f"스마트스토어가 거절했어요({status})"
-    return "스마트스토어에 연결하지 못했어요. 마켓 연동에서 키를 확인해 주세요"
+    return "스마트스토어에 연결하지 못했어요. 마켓 연결에서 키를 확인해 주세요"
 
 
 class NaverQAAdapter(InboundChannelAdapter):

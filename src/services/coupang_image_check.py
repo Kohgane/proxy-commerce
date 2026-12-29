@@ -254,7 +254,7 @@ def _bytes_for(url: str) -> tuple:
 def check_url(url: str) -> Dict[str, Any]:
     """주소 하나 판정(프로세스 캐시 256장). 꺼져 있거나 못 읽으면 state=unknown + why."""
     if not enabled():
-        return {"state": "unknown", "why": "판정 꺼짐(COUPANG_IMAGE_CHECK=0)", "flags": []}
+        return {"state": "unknown", "why": "사진 글자 검사를 지금은 하지 않아요", "flags": []}
     key = str(url or "")
     with _LOCK:
         if key in _CACHE:
@@ -317,7 +317,7 @@ def start_check(url: str) -> dict:
     """미리보기용 — 결과가 있으면 그대로, 없으면 백그라운드로 재기 시작하고 `{state: pending}`(요청은 기다리지 않는다)."""
     import time as _t
     if not enabled():
-        return {"state": "unknown", "why": "판정 꺼짐(COUPANG_IMAGE_CHECK=0)", "flags": []}
+        return {"state": "unknown", "why": "사진 글자 검사를 지금은 하지 않아요", "flags": []}
     key = str(url or "")
     if not key:
         return {"state": "unknown", "why": "이미지 0장", "flags": []}
@@ -421,7 +421,7 @@ def auto_rep_pick(extra: dict, *, images_effective=None, by: str = "auto") -> di
     오너가 이미 대표를 정했으면(`rep_image`가 사람 결정) 건드리지 않는다 — 자동 기록(`rep_auto_pick`)만 덮는다."""
     out = {"changed": False, "picked_idx": -1, "why": ""}
     if not enabled():
-        out["why"] = "판정 꺼짐"
+        out["why"] = "사진 글자 검사를 지금은 하지 않아요"
         return out
     originals = [u for u in (extra.get("images") or []) if isinstance(u, str) and u.strip()]
     if len(originals) < 2:

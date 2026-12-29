@@ -1,5 +1,5 @@
 {% extends "_base.html" %}
-{% block title %}쿠팡 반려 감시{% endblock %}
+{% block title %}승인 반려{% endblock %}
 
 {% block content %}
 {# 디자인 v3 Stage 6-h — 뷰포트 고정 재구성(오너 H1~H5).
@@ -12,7 +12,7 @@
     <div class="d-flex justify-content-between align-items-start gap-3 flex-wrap">
       <div>
         <div class="console-kpi-label mb-1">쿠팡 상품 관리</div>
-        <h4 class="mb-0 fw-bold">반려 감시</h4>
+        <h4 class="mb-0 fw-bold">승인 반려</h4>
       </div>
     </div>
     <hr class="pc-hairline mt-0 mb-0">
@@ -62,7 +62,7 @@
           {% endfor %}
         </ul>
         {% else %}
-        <div class="op-empty p-4">감시 대상이 없어요 — 등록 대장에 미확정 건이 없습니다.</div>
+        <div class="op-empty p-4">감시 대상이 없어요 — 쿠팡에 올린 상품이 심사 중이면 여기에 나타나요.</div>
         {% endif %}
       </div>
     </section>
@@ -99,7 +99,7 @@
         </div>
       </div>
       <div class="op-card-foot">
-        <button type="submit" class="btn btn-primary btn-sm"><i class="bi bi-search"></i> 반려 사유 조회·분류</button>
+        <button type="submit" class="btn btn-primary btn-sm"><i class="bi bi-search"></i> 반려 사유 확인</button>
         <button type="button" class="btn btn-ghost btn-sm" id="rearmBtn"><i class="bi bi-arrow-repeat"></i> 다시 지켜보기</button>
       </div>
     </form>
@@ -112,7 +112,7 @@
       <div class="rw-note-body">
         반려된 쿠팡 상품의 <strong>반려 사유</strong>를 조회해 <strong>이미지 규격 · 상표권 · 옵션값</strong>
         등으로 나눠 조치 방법을 알려드려요.
-        <strong>재등록·삭제 실행은 오너 승인 뒤</strong>에만 진행합니다(되돌릴 수 없는 작업).
+        <strong>재등록·삭제 실행은 관리자 승인 뒤</strong>에만 진행합니다(되돌릴 수 없는 작업).
         <div class="mt-2">
           <strong>다시 지켜보기</strong>는 <strong>마켓에는 아무것도 보내지 않아요.</strong> 다음 자동 점검(최대 2시간 내)부터
           심사 결과를 다시 확인하고 싶은 상품을 자동 점검 목록에 다시 올려요.
@@ -257,7 +257,7 @@
       </div>
       {# H3③: 하단 파랑 요약 배너 → 이 푸터 한 줄로 흡수. 요약과 표 사이에 카드 경계가 하나 줄었다. #}
       <div class="op-card-foot">
-        <span class="op-tile-sub">{{ scan.alert }} · 조치 대상 {{ scan.actionable }}건 · 분류·집계만 {{ scan.info_only }}건 — 조치 실행은 오너 승인 뒤에만.</span>
+        <span class="op-tile-sub">{{ scan.alert }} · 조치 대상 {{ scan.actionable }}건 · 분류·집계만 {{ scan.info_only }}건 — 조치 실행은 관리자 승인 뒤에만.</span>
       </div>
     </section>
     {% endif %}

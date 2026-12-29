@@ -117,7 +117,7 @@
  "판매 수수료율을 확인할 수 없어요. 마켓 설정에서 수수료를 확인해 주세요.": "Could not read the sales fee rate. Check the fee in your market settings.",
  "마켓 연결을 확인해 주세요.": "Check your market connection.",
  "인터넷 연결이 끊겼거나 서버가 답하지 않았어요": "You’re offline, or the server did not answer",
- "로그인 또는 권한이 필요해요 — 다시 로그인하거나 ‘마켓 연동’에서 키를 확인해 주세요": "You need to log in or get access. Log in again, or check your keys in “Connect markets”",
+ "로그인 또는 권한이 필요해요 — 다시 로그인하거나 ‘마켓 연결’에서 키를 확인해 주세요": "You need to log in or get access. Log in again, or check your keys in “Connect markets”",
  "가격을 못 읽었어요 — 다시 수집하거나 가격을 직접 입력해 주세요": "Could not read the price. Collect it again or enter the price yourself",
  "이미지 처리에 실패했어요 — 잠시 후 다시 시도해 주세요": "Image processing failed. Try again in a moment",
  "문제가 생겼어요 — ": "Something went wrong — ",

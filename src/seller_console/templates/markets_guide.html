@@ -11,7 +11,7 @@
   <div class="ch-head">
     <div class="d-flex flex-wrap align-items-start justify-content-between gap-3">
       <div>
-        <div class="console-kpi-label mb-1">마켓 연동</div>
+        <div class="console-kpi-label mb-1">마켓 연결</div>
         <h4 class="fw-bold mb-0">마켓 API 키 발급 가이드</h4>
         <p class="mk-tile-sub mb-0 mt-1">마켓에서 발급받은 키를 입력하고 연결을 확인한 뒤 저장하세요.</p>
       </div>
@@ -131,7 +131,7 @@
       {% if g.tips %}
       <div class="pc-status pc-status-info small mb-3">
         {% for tip in g.tips %}<div><i class="bi bi-lightbulb"></i> {% if 'client_credentials' in tip %}Shopify 개발자 대시보드에서 만든 앱은 Client ID와 Client Secret을 입력하세요.
-          {% elif '401' in tip %}연결에 실패하면 토큰과 상점 주소를 확인하세요.
+          {% elif '401' in tip %}{{ '연결에 실패하면 토큰과 상점 주소를 확인하세요.' if g.key in ('shopify', 'woocommerce') else '연결에 실패하면 키를 다시 확인하세요.' }}
           {% else %}{{ tip|replace('(GW.IP_NOT_ALLOWED)', '')|replace('ELEVENST_DISP_CTGR_NO', '기본 카테고리 번호') }}{% endif %}</div>{% endfor %}
       </div>
       {% endif %}
@@ -195,7 +195,7 @@
         {% if g.shipping.tips %}
         <div class="pc-status pc-status-info small mb-0">
           {% for tip in g.shipping.tips %}<div><i class="bi bi-lightbulb"></i> {% if 'client_credentials' in tip %}Shopify 개발자 대시보드에서 만든 앱은 Client ID와 Client Secret을 입력하세요.
-          {% elif '401' in tip %}연결에 실패하면 토큰과 상점 주소를 확인하세요.
+          {% elif '401' in tip %}{{ '연결에 실패하면 토큰과 상점 주소를 확인하세요.' if g.key in ('shopify', 'woocommerce') else '연결에 실패하면 키를 다시 확인하세요.' }}
           {% else %}{{ tip|replace('(GW.IP_NOT_ALLOWED)', '')|replace('ELEVENST_DISP_CTGR_NO', '기본 카테고리 번호') }}{% endif %}</div>{% endfor %}
         </div>
         {% endif %}
@@ -204,7 +204,7 @@
     </div>
     <div class="op-card-foot">
       {% if g.status == 'planned' %}
-      <span class="mk-tile-sub"><i class="bi bi-wrench"></i> 어댑터 연동 적용 후 입력칸이 열립니다.</span>
+      <span class="mk-tile-sub"><i class="bi bi-wrench"></i> 준비되면 입력칸이 열려요.</span>
       {% else %}
       <a href="/seller/markets/connect/{{ g.key }}" class="btn btn-primary btn-sm"><i class="bi bi-check-circle"></i> {{ g.label }} 키 입력하러 가기</a>
       {% endif %}

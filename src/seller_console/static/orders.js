@@ -198,19 +198,19 @@ function updateBulkActionState() {
   if (bulkStatusButton) {
     bulkStatusButton.disabled = allowedStatuses.length === 0;
     bulkStatusButton.title = allowedStatuses.length === 0
-      ? "공통 상태 흐름이 있는 주문을 선택하면 일괄 상태 변경을 사용할 수 있습니다."
+      ? "함께 바꿀 수 있는 상태가 있는 주문을 선택하면 일괄 상태 변경을 사용할 수 있습니다."
       : "";
   }
   if (hintEl) {
     const shipLockNote = bulkShipButton && bulkShipButton.disabled ? " · 「배송중으로 기록」은 배송중으로 바꿀 수 있는 주문만 골랐을 때 눌러져요" : "";
     if (!selectedOrders.length) {
-      hintEl.textContent = "선택한 주문이 없어 일괄 액션을 사용할 수 없습니다.";
+      hintEl.textContent = "주문을 고르면 한꺼번에 처리할 수 있어요.";
     } else if (blocked) {
       hintEl.textContent = `송장 전송 보류 ${blocked}건을 선택에서 제외하면 나머지 송장을 등록할 수 있습니다.` + shipLockNote;
     } else if (!allowedStatuses.length) {
-      hintEl.textContent = "선택한 주문들의 현재 상태가 달라 공통으로 가능한 일괄 상태 변경이 없습니다.";
+      hintEl.textContent = "선택한 주문들의 지금 상태가 달라 함께 바꿀 수 있는 상태가 없어요.";
     } else {
-      hintEl.textContent = `공통 상태 변경 가능: ${allowedStatuses.map(orderStatusName).join(", ")}` + shipLockNote;
+      hintEl.textContent = `함께 바꿀 수 있는 상태: ${allowedStatuses.map(orderStatusName).join(", ")}` + shipLockNote;
     }
   }
 
@@ -389,7 +389,7 @@ function openBulkActionConfirm({ title, summary, impact, confirmText, onConfirm 
   const impactEl = document.getElementById("bulkActionConfirmImpact");
   const confirmButton = document.getElementById("bulkActionConfirmButton");
   if (titleEl) titleEl.textContent = title || "선택 주문 실행 확인";
-  if (summaryEl) summaryEl.textContent = summary || "선택한 주문에 액션을 실행합니다.";
+  if (summaryEl) summaryEl.textContent = summary || "선택한 주문을 처리합니다.";
   if (impactEl) impactEl.textContent = impact || "대상 수와 영향 범위를 확인하세요.";
   if (confirmButton) confirmButton.textContent = confirmText || "실행";
   pendingBulkAction = onConfirm;
@@ -1054,7 +1054,7 @@ function openStatusPrompt(marketplace, orderId, currentStatus) {
   resetOrderRowFeedback(marketplace, orderId);
   statusSelect.innerHTML = options.map((status) => `<option value="${status}">${orderStatusName(status)}</option>`).join("");
   reasonInput.value = "";
-  helpEl.textContent = `현재 상태: ${orderStatusName(currentStatus)} · 가능 값: ${options.map(orderStatusName).join(", ")}`;
+  helpEl.textContent = `지금 상태: ${orderStatusName(currentStatus)} · 바꿀 수 있는 상태: ${options.map(orderStatusName).join(", ")}`;
   const modal = new bootstrap.Modal(document.getElementById("statusModal"));
   modal.show();
   setTimeout(() => statusSelect.focus(), MODAL_FOCUS_DELAY_MS);
@@ -1153,7 +1153,7 @@ function openBulkStatusModal() {
   select.innerHTML = allowedStatuses.map((status) => `<option value="${status}">${orderStatusName(status)}</option>`).join("");
   reason.value = "";
   summaryEl.textContent = `${selectedOrders.length}건 선택 · 공통으로 가능한 상태만 표시합니다.`;
-  helpEl.textContent = `가능 값: ${allowedStatuses.map(orderStatusName).join(", ")}`;
+  helpEl.textContent = `바꿀 수 있는 상태: ${allowedStatuses.map(orderStatusName).join(", ")}`;
 
   const modal = new bootstrap.Modal(document.getElementById("bulkStatusModal"));
   modal.show();
@@ -1353,8 +1353,9 @@ function editOrderCost(button) {
         button.dataset.cost = saved.cost;
         if (form.onsubmit === saveCost && saved.url === url.value && saved.cost === cost.value) {
           dialog.close();
+          (window.pcToast || function(){})('구매 주소와 원가를 저장했어요.', 'success');
         }
-        scheduleOrderRefresh(REFRESH_DELAY_MS);
+        scheduleOrderRefresh(2500);
       } else if (form.onsubmit === saveCost) {
         error.textContent = data.error || "저장하지 못했습니다.";
       }

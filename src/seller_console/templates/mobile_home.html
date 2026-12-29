@@ -35,6 +35,7 @@
 {# 감독 12-09 아침 2: 수집·더보기 칸은 한 응답에 같이 싣는다 — 탭을 넘길 때 서버를 다시 부르지 않는다(아래 스크립트가 칸만 바꾼다). #}
 {% if _pane != 'orders' %}
 <section class="m-pane" id="pane-collect" data-pane="collect" data-title="{{ tx('상품 수집') }}"{% if _pane != 'collect' %} hidden{% endif %}>
+  <a href="/seller/dashboard" class="btn btn-ghost d-none d-md-inline-flex mb-3">{{ tx('← 대시보드로') }}</a>
   <div class="bridge-cover">
     {% include "partials/bridge_print.html" %}
     <h1>{{ tx("링크로<br>시작하기") }}</h1>
@@ -96,7 +97,7 @@
     <button type="button" class="btn btn-ghost py-3" id="ordersSyncButton"{% if own_sync_active %} data-sync-active="1" disabled{% elif own_sync_wait %} data-sync-wait="{{ own_sync_wait }}" disabled{% endif %} onclick="syncNow()">지금 동기화</button>
   </div>
   {% include "_order_auto_pause.html" %}
-  <p class="small text-muted mt-2">최근 7일 주문을 읽어 옵니다.<span data-auto-frequency>{% if own_auto_status == "enabled" %} 약 30분마다 자동으로도 가져와요.{% elif own_auto_status == "ready" %} 한 번 가져온 뒤에는 30분쯤마다 자동으로도 가져와요.{% endif %}</span>{% if track_markets %} 송장도 여기서 바로 보낼 수 있어요.{% elif own_track_open %} 송장을 보내려면 마켓 연동에서 저장한 키를 확인해 주세요.{% else %} 송장 전송은 준비 중이라, 송장은 각 마켓 판매자센터에서 등록해 주세요.{% endif %}</p>
+  <p class="small text-muted mt-2">최근 7일 주문을 읽어 옵니다.<span data-auto-frequency>{% if own_auto_status == "enabled" %} 약 30분마다 자동으로도 가져와요.{% elif own_auto_status == "ready" %} 한 번 가져온 뒤에는 30분쯤마다 자동으로도 가져와요.{% endif %}</span>{% if track_markets %} 송장도 여기서 바로 보낼 수 있어요.{% elif own_track_open %} 송장을 보내려면 마켓 연결에서 저장한 연결 정보를 확인해 주세요.{% else %} 송장 전송은 준비 중이라, 송장은 각 마켓 판매자센터에서 등록해 주세요.{% endif %}</p>
   {% if track_markets %}<a href="/seller/orders?tracking_hold=1" class="btn btn-ghost w-100 mt-2">송장 전송 보류 모아보기 →</a>{% endif %}
   <div id="mobileOrderNotice" role="status"></div>
   {% endif %}
@@ -132,12 +133,12 @@
   </div>
   {% else %}
   {% if can_sync is not defined or can_sync %}
-  <div class="m-card p-4 text-center text-muted">표시할 주문이 없어요. 마켓을 연동하면 주문이 모여요.<br><a href="/seller/markets/connect">마켓 연동하기 →</a></div>
+  <div class="m-card p-4 text-center text-muted">표시할 주문이 없어요. 마켓을 연결하면 주문이 모여요.<br><a href="/seller/markets/connect" class="btn btn-ghost mt-2">마켓 연결하기 →</a></div>
   {% elif can_sync_own %}
   <div class="m-card p-4 text-center text-muted">표시할 주문이 없어요. 「지금 동기화」를 누르면 최근 7일 주문을 가져와요.</div>
   {% else %}
   {# 자기 키로 읽어 올 수 있는 마켓은 두 곳뿐 — 「마켓을 연동하면 모여요」라고 뭉뚱그리지 않는다. #}
-  <div class="m-card p-4 text-center text-muted">표시할 주문이 없어요. 쿠팡이나 스마트스토어 키를 넣으면 최근 7일 주문을 가져올 수 있어요.{% if not own_track_open %} 송장 전송은 준비 중이에요.{% endif %}<br><a href="/seller/markets/connect">마켓 연동하기 →</a></div>
+  <div class="m-card p-4 text-center text-muted">표시할 주문이 없어요. 쿠팡이나 스마트스토어 키를 넣으면 최근 7일 주문을 가져올 수 있어요.{% if not own_track_open %} 송장 전송은 준비 중이에요.{% endif %}<br><a href="/seller/markets/connect" class="btn btn-ghost mt-2">마켓 연결하기 →</a></div>
   {% endif %}
   {% endif %}
   <a href="/seller/orders" class="btn btn-ghost w-100 mt-2">주문 전체 관리 →</a>
@@ -187,7 +188,7 @@
     <i class="bi bi-phone"></i> {{ tx("<strong>홈 화면에 추가</strong>하면 앱처럼 쓸 수 있어요. iOS: 공유 → ‘홈 화면에 추가’, 안드로이드: 메뉴 → ‘앱 설치’.") }}
     <br>{{ tx("대량 편집·마켓 설정 등 풀기능은 데스크톱에서 더 편해요.") }}
   </div>
-  <p class="small text-muted mt-3 mb-0" data-role="more-legal"><a href="/privacy" class="text-muted">{{ tx("개인정보처리방침") }}</a> · <a href="/terms" class="text-muted">{{ tx("이용약관") }}</a> · <a href="/contact" class="text-muted">{{ tx("문의", _ctx="footer link to the contact page") }}</a></p>
+  <p class="small text-muted mt-3 mb-0 kgp-link-row" data-role="more-legal"><a href="/privacy" class="text-muted">{{ tx("개인정보처리방침") }}</a> · <a href="/terms" class="text-muted">{{ tx("이용약관") }}</a> · <a href="/contact" class="text-muted">{{ tx("문의", _ctx="footer link to the contact page") }}</a></p>
 </section>
 {% endif %}
 

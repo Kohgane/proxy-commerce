@@ -13,7 +13,7 @@
     <a href="/seller/admin/smartstore-relist" class="btn btn-ghost btn-sm">스마트스토어 값 맞추기</a>
     <a href="/seller/admin/coupang-sale" class="btn btn-ghost btn-sm">쿠팡 값 맞추기</a>
     {% endif %}
-    <a href="/seller/pricing/competitors" class="btn btn-ghost btn-sm"><i class="bi bi-people" aria-hidden="true"></i> 경쟁사 비교</a>
+    <a href="/seller/pricing/competitors" class="btn btn-ghost btn-sm"><i class="bi bi-people" aria-hidden="true"></i> 경쟁사 가격 비교</a>
     <a href="/seller/pricing/fx-impact" class="btn btn-ghost btn-sm"><i class="bi bi-currency-exchange" aria-hidden="true"></i> 환율 영향</a>
     {% if owner_store_ok %}
     <a href="/seller/pricing/history" class="btn btn-ghost btn-sm"><i class="bi bi-clock-history" aria-hidden="true"></i> 변동 이력</a>
@@ -114,7 +114,7 @@
           {% endif %}
         </div>
         <div class="op-actions">
-          <button type="button" class="btn btn-sm {% if rule.enabled %}btn-primary{% else %}btn-ghost{% endif %}"
+          <button type="button" class="btn btn-sm {% if rule.enabled %}pc-rule-on{% else %}btn-ghost{% endif %}"
                   onclick='toggleRule({{ rule.rule_id | tojson }}, this)'>
             {{ '켜짐' if rule.enabled else '꺼짐' }}
           </button>
@@ -697,7 +697,7 @@ async function toggleRule(ruleId, btn) {
   const d = await r.json();
   if (d.ok) {
     btn.textContent = d.enabled ? '켜짐' : '꺼짐';
-    btn.className = `btn btn-sm ${d.enabled ? 'btn-primary' : 'btn-ghost'}`;
+    btn.className = `btn btn-sm ${d.enabled ? 'pc-rule-on' : 'btn-ghost'}`;
     btn.closest('.rule-card').classList.toggle('opacity-50', !d.enabled);
   }
 }
@@ -807,6 +807,7 @@ document.getElementById('btnSimulate').addEventListener('click', async () => {
     <div class="pc-kpi-tile"><div class="pc-kpi-tile-k">보류</div><div class="pc-kpi-tile-v">${res.skipped}</div></div>
     <div class="pc-kpi-tile"><div class="pc-kpi-tile-k">오류</div><div class="pc-kpi-tile-v text-danger">${(res.errors || []).length}</div></div>
   </div>`;
+  if (!res.evaluated) html += '<p class="text-muted mb-0">아직 확인할 상품이 없어요. 상품을 수집하거나 마켓에 올린 뒤 다시 눌러 주세요. <a href="/seller/collect/history">수집한 상품 보기</a></p>';
   if (res.missing_prices?.length) {
     const codes = res.missing_prices.map(code => `<li class="text-break">${esc(code)}</li>`).join('');
     html += `<details class="mb-3" ${res.missing_prices.length <= 10 ? 'open' : ''}>

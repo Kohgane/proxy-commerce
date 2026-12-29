@@ -28,7 +28,6 @@
 <div class="nf-page">
   <section class="nf-main" aria-labelledby="nfTitle" data-role="page-missing">
     <div class="ch-head">
-      <p class="nf-code">{{ '405' if wrong_way else '404' }}</p>
       <h1 class="h4 mb-0 fw-bold nf-title" id="nfTitle">{{ tx('이 주소는 바로 열 수 없어요') if wrong_way else tx('찾으시는 페이지가 없어요') }}</h1>
     </div>
     {% if wrong_way %}

@@ -111,7 +111,7 @@ def test_banner_only_when_it_is_true():
     """「저장소 미연결」은 **사실일 때만** 뜬다 — 늘 띄우면 아무도 안 읽는다."""
     tpl = (ROOT / "src/seller_console/templates/collect_preview.html").read_text(encoding="utf-8")
     assert "{% if not imgko_storage %}" in tpl
-    assert "저장소 미연결" in tpl
+    assert "번역한 사진을 오래 보관하지 못할 수 있어요" in tpl and "저장소 미연결" not in tpl
 
 
 def test_stage12_is_applied_at_boot():

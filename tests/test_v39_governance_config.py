@@ -29,7 +29,7 @@ def test_claude_md_governance_and_memory_preserved():
     assert "humanizer" in t                          # 상세/카피=humanizer
     # 누적 작업 메모리(검증된 팩트) 보존
     assert "누적 작업 메모리" in t
-    assert "Shopify" in t and "쿠팡" in t             # 기존 마켓 연동 팩트 보존
+    assert "Shopify" in t and "쿠팡" in t             # 기존 마켓 연결 팩트 보존
 
 
 def test_design_skill_installed():

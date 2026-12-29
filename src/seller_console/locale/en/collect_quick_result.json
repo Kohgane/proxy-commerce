@@ -1,10 +1,11 @@
 {
- "북마클릿 수집": "Bookmarklet collection",
+ "상품 수집": "Collect products",
  "수집 완료": "Collected",
  "이번 달 수집 한도에 닿았어요": {
   "en": "You reached this month’s collection limit",
   "critical": true
  },
  "북마클릿 다시 보기": "Back to the bookmarklet",
- "수집 이력": "Collected products"
+ "수집한 상품 보기": "View collected products",
+ "수집한 상품": "Collected products"
 }

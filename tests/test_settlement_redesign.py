@@ -122,12 +122,12 @@ def test_cost_instruction_only_when_a_row_lacks_cost(monkeypatch):
     from src.order_webhook import app
     _patch(monkeypatch, ORDERS)
     html = app.test_client().get("/seller/settlement").get_data(as_text=True)
-    assert "줄마다 적힌 이유를 확인해 주세요" in html and "수동 연결 · 원가 입력" in html
+    assert "줄마다 적힌 이유를 확인해 주세요" in html and "구매 주소·원가 적기" in html
     _patch(monkeypatch, [o for o in ORDERS if o.to_dict()["order_id"] in ("DONE-1", "HOLD-1")])
     html = app.test_client().get("/seller/settlement").get_data(as_text=True)
-    assert "줄마다 적힌 이유를 확인해 주세요" in html and "수동 연결 · 원가 입력" not in html, "보류뿐이면 원가를 적으라고 하지 않는다"
+    assert "줄마다 적힌 이유를 확인해 주세요" in html and "구매 주소·원가 적기" not in html, "보류뿐이면 원가를 적으라고 하지 않는다"
     # 안내에 적은 메뉴 이름은 주문 관리의 더보기 메뉴에 실제로 있는 이름이어야 한다.
-    assert ">수동 연결 · 원가 입력</button>" in Path("src/seller_console/templates/orders.html").read_text(encoding="utf-8")
+    assert ">구매 주소·원가 적기</button>" in Path("src/seller_console/templates/orders.html").read_text(encoding="utf-8")
 
 
 # ── 브라우저에서 재 본다(헤드리스) ───────────────────────────────────────────

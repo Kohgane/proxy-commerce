@@ -83,7 +83,7 @@
           <tr role="row" class="st-sub">
             <th role="columnheader" scope="rowgroup" colspan="8">
               <span class="st-sub-t">{{ txn('확인이 필요한 주문 {n}건', _need | length) }}</span>
-              <span class="st-sub-d">{{ tx('아래 주문은 순이익 합계에서 빠져 있습니다. 줄마다 적힌 이유를 확인해 주세요.') }}{% if _st.nocost %} {{ tx('원가가 없는 주문은 주문 관리의 ‘더보기 → 수동 연결 · 원가 입력’에서 원가를 적으면 다음 조회부터 합계에 들어갑니다.') }}{% endif %} <a class="st-link" href="/seller/orders">{{ tx('주문 관리 열기') }}</a></span>
+              <span class="st-sub-d">{{ tx('아래 주문은 순이익 합계에서 빠져 있습니다. 줄마다 적힌 이유를 확인해 주세요.') }}{% if _st.nocost %} {{ tx('원가가 없는 주문은 주문 관리의 ‘더보기 → 구매 주소·원가 적기’에서 원가를 적으면 다음 조회부터 합계에 들어갑니다.') }}{% endif %} <a class="st-link" href="/seller/orders">{{ tx('주문 관리 열기') }}</a></span>
             </th>
           </tr>
           {% for r in _need %}
@@ -134,7 +134,7 @@
       <a class="st-link" href="/seller/settlement/export.xlsx?month={{ month }}">Excel<span class="visually-hidden"> ({{ tx('{month} 장부 파일', month=month) }})</span></a>
     </span>
     <span class="st-links-g"><span class="st-links-k">{{ tx('함께 보기') }}</span>
-      <a class="st-link" href="/seller/analytics">{{ tx('판매 분석') }}</a>
+      <a class="st-link" href="/seller/analytics">{{ tx('매출 분석') }}</a>
       <a class="st-link" href="/seller/margin">{{ tx('마진 계산기') }}</a>
     </span>
   </nav>

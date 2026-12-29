@@ -142,7 +142,7 @@ def test_every_allow_listed_name_has_a_one_line_reason_and_is_not_a_credential(s
     for name, why in store.SERVER_SETTING_ENVS.items():
         assert name.startswith(store.MARKET_ENV_PREFIXES) and not name.startswith(store._MARKET_ENV_KEEP), name
         assert isinstance(why, str) and len(why.strip()) >= 8 and "\n" not in why, name
-        assert name not in fields, f"{name} — 「마켓 연동」 칸(셀러 자기 값)은 허용 목록에 올리지 않는다"
+        assert name not in fields, f"{name} — 「마켓 연결」 칸(셀러 자기 값)은 허용 목록에 올리지 않는다"
         assert not name.startswith(_OWNER_ACCOUNT), f"{name} — 오너 계정 접두"
         assert not _BUSINESS_PART.search(name), f"{name} — 셀러마다 달라야 하는 값으로 보인다"
         if name not in store.SERVER_ONLY_SECRET_ENVS:
@@ -260,7 +260,7 @@ def test_isolated_seller_without_addresses_is_held_before_anything_is_sent(store
         assert cz.client_id == "" and cz.address_hold() == res["error"]
     assert res["success"] is False and res["held"] is True and calls == []
     assert res["reason_code"] == "smartstore_address_missing" and res["action_url"] == CONNECT
-    assert "출고지 주소록 번호" in res["error"] and "마켓 연동" in res["error"] and "NAVER_" not in res["error"]
+    assert "출고지 주소록 번호" in res["error"] and "마켓 연결" in res["error"] and "NAVER_" not in res["error"]
     assert "owner-" not in json.dumps(res, ensure_ascii=False) and "107519271" not in json.dumps(res, ensure_ascii=False)
 
 

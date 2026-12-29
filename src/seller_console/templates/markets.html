@@ -18,7 +18,6 @@
         <button class="btn btn-ghost btn-sm" id="syncAllBtn" onclick="syncAllMarkets()">
           <i class="bi bi-arrow-clockwise"></i> {{ tx('지금 동기화') }}
         </button>
-        <button class="btn btn-ghost btn-sm" onclick="location.reload()">{{ t('markets.refresh') }}</button>
       </div>
     </div>
     <hr class="pc-hairline mt-0 mb-0">
@@ -175,7 +174,7 @@
   <details class="mk-diag" id="market-diag">
     <summary>
       <i class="bi bi-chevron-right mk-diag-caret" aria-hidden="true"></i>
-      <span>{{ tx('마켓 연동 상태') }}</span>
+      <span>{{ tx('마켓 연결 상태') }}</span>
       <span class="pc-badge pc-badge-muted" id="marketDiagnosticsSummary" aria-live="polite">{{ tx('확인 전') }}</span>
     </summary>
   <section class="op-card">

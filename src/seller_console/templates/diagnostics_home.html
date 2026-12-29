@@ -1,6 +1,6 @@
 {% extends "_base.html" %}
 {% block title %}진단{% endblock %}
-{#  Y12-A(오너 2026-10-17): 「진단」 한 곳 — 예전 대시보드 카드(등록 계정·마켓 연동 신호·반려 감시·등록 대장·소싱 대기)와
+{#  Y12-A(오너 2026-10-17): 「진단」 한 곳 — 예전 대시보드 카드(등록 계정·마켓 연결 신호·반려 감시·등록 대장·소싱 대기)와
     관리자 진단 도구 링크. 대시보드에는 세 묶음(손댈 것·돌아가는 것·오늘 쓴 것)만 남겼다. #}
 {% block content %}
 <header class="ch-head mb-3">
@@ -61,7 +61,7 @@
       </div>
     </div>
     <div class="op-card-foot">
-      <a class="btn btn-ghost btn-sm" href="/seller/markets/connect">마켓 연동</a>
+      <a class="btn btn-ghost btn-sm" href="/seller/markets/connect">마켓 연결</a>
       {# S3 연동 마켓 요약 신호줄 — 위 4계정 축은 쿠팡·스마트스토어뿐이라 11번가 같은 축 밖
          마켓의 오류가 첫 화면에 안 뜬다. 점 하나씩으로 요약해 붙인다.
          여기 찍히는 초기값은 **자격 설정 여부까지**이고, 실제 응답은 화면이 그린 뒤
@@ -79,18 +79,19 @@
     </div>
   </section>
 
-  <!-- 02 · 반려 감시 -->
+  <!-- 02 · 승인 반려 -->
   <section class="op-card op-span-7">
     <div class="op-card-head">
-      <span class="rp-step-eyebrow"><span class="rp-step-num">02</span>반려 감시</span>
+      <span class="rp-step-eyebrow"><span class="rp-step-num">02</span>승인 반려</span>
       <span class="op-tile-sub ms-auto">
-        {% if ops.rejections.connected %}반려 {{ ops.rejections.rejected }} · 감시 대기 {{ ops.rejections.watching }}{% if ops.rejections.stale %} · 낡은 기록 {{ ops.rejections.stale }}{% endif %} · {% endif %}처방 실행은 승인 뒤
+        {% if ops.rejections.connected %}반려 {{ ops.rejections.rejected }} · 감시 대기 {{ ops.rejections.watching }}{% if ops.rejections.stale %} · 낡은 기록 {{ ops.rejections.stale }}{% endif %}{% if is_admin %} · {% endif %}{% endif %}{% if is_admin %}처방 실행은 승인 뒤{% endif %}
       </span>
     </div>
     <div class="op-card-body">
       {% if not ops.rejections.connected %}
-      <div class="op-off">미연결 — {{ ops.rejections.note }}<br>
-        등록 대장이 연결되면 반려 건과 사유가 여기 쌓입니다.</div>
+      <div class="op-off">{% if is_admin %}미연결 — {{ ops.rejections.note }}<br>
+        등록 대장이 연결되면 반려 건과 사유가 여기 쌓입니다.{% else %}아직 기록이 없어요<br>
+        쿠팡에 올린 상품이 반려되면 사유가 여기 쌓여요.{% endif %}</div>
       {% elif ops.rejections.rows %}
       <div class="op-list">
         {% for r in ops.rejections.rows %}
@@ -110,7 +111,7 @@
       {% endif %}
     </div>
     <div class="op-card-foot">
-      <a class="btn btn-ghost btn-sm" href="/seller/sourcing/reject-watch">반려 감시 열기</a>
+      <a class="btn btn-ghost btn-sm" href="/seller/sourcing/reject-watch">승인 반려 열기</a>
     </div>
   </section>
 
@@ -122,7 +123,7 @@
     </div>
     <div class="op-card-body">
       {% if not ops.registrations.connected %}
-      <div class="op-off">미연결 — {{ ops.registrations.note }}<br>
+      <div class="op-off">{% if is_admin %}미연결 — {{ ops.registrations.note }}{% else %}아직 기록이 없어요{% endif %}<br>
         등록이 성공하면 상태별로 여기 집계됩니다.</div>
       {% elif ops.registrations.counts %}
       <div class="op-tiles">
@@ -146,7 +147,7 @@
   <section class="op-card op-span-7">
     <div class="op-card-head">
       <span class="rp-step-eyebrow"><span class="rp-step-num">04</span>소싱 대기</span>
-      <span class="op-tile-sub ms-auto">수집 이력 기준</span>
+      <span class="op-tile-sub ms-auto">수집한 상품 기준</span>
     </div>
     <div class="op-card-body">
       {% if not ops.sourcing.connected %}
@@ -166,7 +167,7 @@
     </div>
     <div class="op-card-foot">
       {% if viewer_shared is not defined or viewer_shared() %}<a class="btn btn-cta btn-sm" href="/seller/sourcing/register-pipe">소싱 URL 검수</a>{% endif %}
-      <a class="btn btn-ghost btn-sm" href="/seller/collect/history">수집 이력</a>
+      <a class="btn btn-ghost btn-sm" href="/seller/collect/history">수집한 상품</a>
     </div>
   </section>
 </div>
@@ -179,7 +180,7 @@
      한 요청에 5마켓을 묶으면 3초는 **구조적으로** 못 맞춘다.
    처방 = 타임아웃 상향이 아니라 **마켓별 개별 호출·개별 표기**. 마켓 하나가 느려도 나머지는 제때
      뜨고, 못 받은 마켓만 '진단 실패'로 남는다(전부를 실패로 물들이지 않는다).
-   엔드포인트는 마켓 연동 화면이 쓰는 단건 진단(POST)을 그대로 부른다(진단 로직 재구현 0). #}
+   엔드포인트는 마켓 연결 화면이 쓰는 단건 진단(POST)을 그대로 부른다(진단 로직 재구현 0). #}
 <script>
 (function () {
   var box = document.getElementById('opMarketSignal');

@@ -43,9 +43,9 @@
   {% include "_order_auto_pause.html" %}
   {% if can_sync is defined and not can_sync %}{# 오너·공유가 아닌 셀러: 주문은 자기 키로 읽고, 송장은 열어 둔 때만(track_markets) 자기 키로 보낸다 — 주문이 한 건도 없을 때만이 아니라 늘 화면 맨 위에 적는다. 오너·공유 화면은 한 바이트도 안 바뀌게 이 줄에 붙여 쓴다. #}<section class="pc-status pc-status-info small" data-role="orders-listing-only">
     {% if can_sync_own %}<div class="fw-semibold mb-1">내 쿠팡·스마트스토어 주문을 읽어 옵니다</div>
-    <div>「지금 동기화」를 누르면 최근 7일 주문을 가져와요.<span data-auto-frequency>{% if own_auto_status == "enabled" %} 약 30분마다 자동으로도 가져와요.{% elif own_auto_status == "ready" %} 한 번 가져온 뒤에는 30분쯤마다 자동으로도 가져옵니다.{% endif %}</span>{% if track_markets %} 송장도 「운송장 입력」으로 바로 보낼 수 있어요. 쿠팡은 윙에서 상품 준비 중으로 바꾼 뒤 다시 동기화한 주문만 보낼 수 있습니다.{% elif own_track_open %} 송장을 보내려면 마켓 연동에서 저장한 키를 확인해 주세요.{% else %} 송장 전송은 준비 중이라, 송장은 각 마켓 판매자센터에서 등록해 주세요.{% endif %}</div>
-    {% else %}<div class="fw-semibold mb-1">마켓을 연동하면 내 주문을 볼 수 있어요</div>
-    <div>쿠팡이나 스마트스토어 키를 넣으면 최근 7일 주문을 가져와요.{% if own_track_open %} 가져온 주문의 송장도 바로 보낼 수 있어요.{% else %} 송장 전송은 준비 중이라, 송장은 각 마켓 판매자센터에서 등록해 주세요.{% endif %} <a href="/seller/markets/connect">마켓 연동하기</a></div>{% endif %}
+    <div>「지금 동기화」를 누르면 최근 7일 주문을 가져와요.<span data-auto-frequency>{% if own_auto_status == "enabled" %} 약 30분마다 자동으로도 가져와요.{% elif own_auto_status == "ready" %} 한 번 가져온 뒤에는 30분쯤마다 자동으로도 가져옵니다.{% endif %}</span>{% if track_markets %} 송장도 「운송장 입력」으로 바로 보낼 수 있어요. 쿠팡은 윙에서 상품 준비 중으로 바꾼 뒤 다시 동기화한 주문만 보낼 수 있습니다.{% elif own_track_open %} 송장을 보내려면 마켓 연결에서 저장한 연결 정보를 확인해 주세요.{% else %} 송장 전송은 준비 중이라, 송장은 각 마켓 판매자센터에서 등록해 주세요.{% endif %}</div>
+    {% else %}<div class="fw-semibold mb-1">마켓을 연결하면 내 주문을 볼 수 있어요</div>
+    <div>쿠팡이나 스마트스토어를 연결한 뒤 「지금 동기화」를 누르면 최근 7일 주문을 가져와요.{% if own_track_open %} 가져온 주문의 송장도 바로 보낼 수 있어요.{% else %} 송장 전송은 준비 중이라, 송장은 각 마켓 판매자센터에서 등록해 주세요.{% endif %} <a href="/seller/markets/connect">마켓 연결하기</a></div>{% endif %}
   </section>
 
   {% endif %}{# 라우트 진단은 **문제일 때만** 띄운다. 정상일 때 '정상입니다' 줄이 상시로 있으면
@@ -71,10 +71,10 @@
           <div class="od-stat-k">발송대기</div><div class="od-stat-v">{{ kpi.pending_ship }}</div>
         </a>
         <a href="/seller/orders?status=shipped" class="od-stat text-decoration-none text-reset">
-          <div class="od-stat-k">발송중</div><div class="od-stat-v">{{ kpi.shipped }}</div>
+          <div class="od-stat-k">배송중</div><div class="od-stat-v">{{ kpi.shipped }}</div>
         </a>
         <a href="/seller/orders?status=returned,exchanged,refund_requested" class="od-stat text-decoration-none text-reset {{ 'is-alert' if kpi.returned_exchanged else 'is-alert is-zero' }}">
-          <div class="od-stat-k">반품/교환</div><div class="od-stat-v">{{ kpi.returned_exchanged }}</div>
+          <div class="od-stat-k">반품·환불·교환</div><div class="od-stat-v">{{ kpi.returned_exchanged }}</div>
         </a>
       </div>
       <form method="get" action="/seller/orders" class="op-filter od-find">
@@ -252,7 +252,7 @@
               {% if o.status == 'split_hold' %}마켓에서 박스별로 배송을 처리하세요.
               {% else %}연결된 스토어의 주문번호와 판매 계정을 확인하세요.{% endif %}
               {% if can_sync_own and o.status == 'split_hold' %}다음 동기화에서 단일 주문으로 확인되면 보류가 풀립니다.
-              {% elif can_sync_own %}연동한 판매자 계정이 바뀌어 잠근 주문이에요. 마켓 판매자센터에서 확인해 주세요.
+              {% elif can_sync_own %}연결한 판매자 계정이 바뀌어 잠근 주문이에요. 마켓 판매자센터에서 확인해 주세요.
               {% elif can_sync is not defined or can_sync %}모든 계정을 동기화해 단일 주문으로 확인되면 보류가 풀립니다.
               {% else %}담당자에게 전체 계정 동기화를 요청하세요.{% endif %}
             </small></td>
@@ -290,18 +290,18 @@
                   <strong>{{ o.order_id }}</strong>
                   {% if si and si.linked %}
                   <a class="btn btn-sm btn-ghost" href="{{ si.source_url }}" target="_blank" rel="noopener">소싱처 열기</a>
-                  {% else %}<small class="text-muted">원본 미연결</small>{% endif %}
+                  {% else %}<small class="text-muted">구매한 곳이 아직 연결되지 않았어요</small>{% endif %}
                   <button class="btn btn-sm btn-ghost" data-cost="{{ o.landed_cost_krw|int if o.landed_cost_krw else '' }}" data-source="{{ o.manual_url }}"
                     data-endpoint="{{ url_for('seller_console.order_cost', marketplace=o.marketplace, order_id=o.order_id) }}"
-                    onclick="editOrderCost(this)">수동 연결 · 원가 입력</button>
+                    onclick="editOrderCost(this)">구매 주소·원가 적기</button>
                   <button class="btn btn-sm btn-ghost" data-copy-order="{{ (si.copy_text if si else '')|e }}" onclick="kgpCopyOrder(this)">상품·옵션·수량 복사</button>
                   <button class="btn btn-sm btn-ghost{{ ' is-done' if si and si.sourced else '' }}" data-sourced="{{ '1' if si and si.sourced else '0' }}"
                     onclick='kgpToggleSourced(this, {{ o.marketplace|tojson }}, {{ o.order_id|tojson }})'><i class="bi bi-check2-circle"></i> <span>{{ '소싱 주문 완료' if si and si.sourced else '소싱 주문 완료로 표시' }}</span></button>
                   {% if o.tracking_hold %}<small>송장 전송 보류 중</small>
                   {% elif o.marketplace in track_markets %}
-                  <button class="btn btn-ghost btn-sm" onclick='this.parentElement.hidePopover();openTrackingModal({{ o.marketplace|tojson }}, {{ o.order_id|tojson }})'>운송장</button>
+                  <button class="btn btn-ghost btn-sm" onclick='this.parentElement.hidePopover();openTrackingModal({{ o.marketplace|tojson }}, {{ o.order_id|tojson }})'>운송장 입력</button>
                   {% else %}<small>송장은 마켓에서 등록하세요.</small>{% endif %}
-                  <button class="btn btn-ghost btn-sm" onclick='this.parentElement.hidePopover();openStatusPrompt({{ o.marketplace|tojson }}, {{ o.order_id|tojson }}, {{ o.status|tojson }})'>상태</button>
+                  <button class="btn btn-ghost btn-sm" onclick='this.parentElement.hidePopover();openStatusPrompt({{ o.marketplace|tojson }}, {{ o.order_id|tojson }}, {{ o.status|tojson }})'>상태 관리</button>
                   <button class="btn btn-sm btn-ghost" popovertarget="od-actions-{{ loop.index }}" popovertargetaction="hide">닫기</button>
                 </div>
               </div>
@@ -331,11 +331,11 @@
       {% if can_sync_own %}
       <div class="small">마켓은 연결돼 있어요. 주문이 들어오면 자동으로 여기에 쌓이고, 「지금 동기화」를 누르면 바로 확인해요.</div>
       {% else %}
-      <div class="small text-muted">쿠팡이나 스마트스토어를 연동한 뒤 「지금 동기화」를 누르면 최근 7일 주문을 한곳에서 확인할 수 있어요.</div>
+      <div class="small text-muted">쿠팡이나 스마트스토어를 연결한 뒤 「지금 동기화」를 누르면 최근 7일 주문을 한곳에서 확인할 수 있어요.</div>
       {% endif %}
       <div class="console-empty-state-actions">
         {% if not can_sync_own %}
-        <a href="/seller/markets/connect" class="btn btn-sm btn-primary">마켓 연동하기</a>
+        <a href="/seller/markets/connect" class="btn btn-sm btn-primary">마켓 연결하기</a>
         <a href="/seller/listing/ai-create" class="btn btn-sm btn-ghost">상품 등록하기</a>
         {% else %}
         <a href="/seller/listing/ai-create" class="btn btn-sm btn-primary">상품 등록하기</a>
@@ -349,12 +349,12 @@
       {% if orders %}
       {% if track_markets %}<button id="bulkTrackingButton" type="button" class="btn btn-ghost btn-sm" onclick="openBulkTrackingModal()" disabled title="주문을 선택하면 사용할 수 있습니다.">{{ t('orders.bulk_tracking') }}</button>{% endif %}
       <button id="bulkShipButton" type="button" class="btn btn-ghost btn-sm" onclick="bulkUpdateSelectedStatus('shipped')" disabled title="배송중으로 변경 가능한 주문을 선택하면 사용할 수 있습니다.">배송중으로 기록(마켓 미반영)</button>
-      <button id="bulkStatusButton" type="button" class="btn btn-ghost btn-sm" onclick="openBulkStatusModal()" disabled title="공통 상태 흐름이 있는 주문을 선택하면 사용할 수 있습니다.">{{ t('orders.bulk_status') }}</button>
+      <button id="bulkStatusButton" type="button" class="btn btn-ghost btn-sm" onclick="openBulkStatusModal()" disabled title="함께 바꿀 수 있는 상태가 있는 주문을 선택하면 사용할 수 있습니다.">{{ t('orders.bulk_status') }}</button>
       {% endif %}
       {% if ops_health.service_available %}
       <a href="{{ url_for('seller_console.orders_export_csv', **filters) }}" class="btn btn-ghost btn-sm ms-auto">{{ t('orders.export_csv') }}</a>
       {% else %}
-      <button type="button" class="btn btn-ghost btn-sm ms-auto" disabled title="주문 서비스가 준비되면 CSV 내보내기를 다시 사용할 수 있습니다.">CSV 내보내기 (서비스 준비 중)</button>
+      <button type="button" class="btn btn-ghost btn-sm ms-auto" disabled title="주문 서비스가 준비되면 주문 목록 내려받기를 다시 사용할 수 있습니다.">주문 목록 내려받기 (서비스 준비 중)</button>
       {% endif %}
     </div>
   </section>
@@ -372,7 +372,7 @@
         <input type="hidden" id="tm-marketplace">
         <input type="hidden" id="tm-order-id">
         <div class="mb-3">
-          <label class="form-label" for="tm-courier">택배사 · 쿠팡과 스마트스토어는 마켓 코드를 선택하거나 입력하세요</label>
+          <label class="form-label" for="tm-courier">택배사</label>
           <div class="position-relative">
             <input
               type="text"
@@ -392,7 +392,7 @@
               aria-label="택배사 자동완성"
             ></div>
           </div>
-          <div class="form-text">택배사를 선택하거나 직접 입력하면 운송장 번호 입력으로 바로 이어집니다.</div>
+          <div class="form-text">택배사 이름을 치고 목록에서 고르세요. 마켓에 보내는 택배사 코드로 자동으로 바뀝니다.</div>
         </div>
         <div class="mb-3">
           <label class="form-label">운송장 번호</label>

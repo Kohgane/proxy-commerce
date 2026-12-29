@@ -1,5 +1,5 @@
 {
- "크롬 확장 설치##page title": "Chrome extension setup",
+ "고가수집기 설치##page title": "Install Goga Collector",
  "폰에서 수집하기": "Collect on your phone",
  "고가수집기 확장은 PC 크롬에서 설치할 수 있어요.": "The Goga Collector extension installs in Chrome on a computer.",
  "단축어를 설치하면 공유 메뉴에서 상품을 보낼 수 있어요.": "Install the shortcut to send products from the share menu.",
@@ -62,8 +62,8 @@
   "en": "Enter the <b>connection key</b> once so the extension is linked to your account. Create a connection key and paste it into the extension’s <b>Options</b>.",
   "critical": true
  },
- "확장 아이콘을 오른쪽 클릭 → 옵션 → 서버 주소와 연결 키를 붙여넣기. 서버 주소는 자동으로 채워져 있어요.": {
-  "en": "Right-click the extension icon → Options → paste the server address and the connection key. The server address is already filled in.",
+ "확장 아이콘을 오른쪽 클릭 → 옵션 → 연결 키를 붙여넣기. 주소 칸은 비워 두면 돼요.": {
+  "en": "Right-click the extension icon → Options → paste the connection key. Leave the address box empty.",
   "critical": true
  },
  "연결 키 발급받기": "Create a connection key",

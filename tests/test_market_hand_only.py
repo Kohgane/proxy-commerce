@@ -361,7 +361,7 @@ def test_unknown_fee_blocks_preparation_on_the_page(app, hand, store):
     c = _seller(app)
     page = c.get(f"/seller/markets/connect/{MID}").get_data(as_text=True)
     # 수수료율은 운영자(서버)가 정한다고 말하고, 쓸 수 없는 단계(준비 · 「직접 올렸어요」)와 누를 수 없는 버튼을 그리지 않는다
-    assert 'data-role="hand-fee-unknown"' in page and "운영자가 이 마켓의 판매수수료율을 아직 정하지 않았어요" in page
+    assert 'data-role="hand-fee-unknown"' in page and "이 마켓의 판매수수료율이 아직 정해지지 않았어요" in page
     assert 'data-role="hand-steps"' not in page and 'data-role="hand-prepare-btn"' not in page
     assert 'data-role="hand-listed-form"' not in page and " disabled" not in _links_and_forms(page)[0]
     r = c.post(f"/seller/markets/hand/{MID}/prepare", data={"item_id": item_id})

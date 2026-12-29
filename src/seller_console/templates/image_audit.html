@@ -107,8 +107,8 @@
   <div class="op-card mt-3" data-role="audit-geometry">
     <div class="op-card-body">
       <div class="console-kpi-label mb-1">번역 이미지 글자 모양 — 기록 {{ geo.n }}장 / 기준 제안까지 {{ geo.need }}장</div>
-      <p class="small text-muted mb-2">글자 면적비 = 글자 상자 넓이 ÷ 이미지 넓이. 위치 띠 = 글자의 60% 이상이 위 ¼(위)·아래 ¼(아래)에 있음.
-        {% if geo.n < geo.need %}아직 기준을 정하지 않습니다 — 판촉 여부는 지금은 글자(어휘)로만 가릅니다.{% endif %}</p>
+      {% if is_admin %}<p class="small text-muted mb-2">글자 면적비 = 글자 상자 넓이 ÷ 이미지 넓이. 위치 띠 = 글자의 60% 이상이 위 ¼(위)·아래 ¼(아래)에 있음.
+        {% if geo.n < geo.need %}아직 기준을 정하지 않습니다 — 판촉 여부는 지금은 글자(어휘)로만 가릅니다.{% endif %}</p>{% endif %}
       {% if geo.rows %}
       <div class="table-responsive">
       <table class="table table-sm align-middle mb-0 table-cards" data-role="geo-table">

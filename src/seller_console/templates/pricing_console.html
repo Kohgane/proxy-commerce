@@ -161,7 +161,7 @@ const MARKETPLACE_LABELS = {
   smartstore: '스마트스토어',
   '11st': '11번가',
   kohganemultishop: {{ woo_label()|tojson }},
-  shopify: 'Shopify',
+  shopify: '쇼피파이',
 };
 
 // ─────────────────────────────────────────
@@ -302,7 +302,7 @@ function renderResults(results, targetMarginPct) {
     }
     line('h2', 'h6 fw-bold', MARKETPLACE_LABELS[r.marketplace] || r.marketplace);
     if (!r.fee_known || r.recommended_price == null) {
-      line('p', 'text-muted mb-0', '수수료 확인 전이라 권장가를 계산할 수 없어요.');
+      line('p', 'text-muted mb-0', '이 마켓은 수수료율이 아직 준비되지 않아 권장가를 계산하지 못했어요. 마켓 판매자센터에서 내 수수료율을 확인해 주세요.');
       return;
     }
     if (!(r.recommended_price > 0)) {

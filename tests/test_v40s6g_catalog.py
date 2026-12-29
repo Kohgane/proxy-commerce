@@ -209,4 +209,4 @@ def test_table_keeps_swiss_grammar(html):
 
 def test_screen_renders_with_and_without_data(html):
     """실데이터 유무와 무관하게 200 — 빈 상태도 화면이다."""
-    assert "상품 카탈로그" in html and "내 상품" in html
+    assert "마켓에 올린 상품" in html and "상품 카탈로그" not in html and "내 상품" in html

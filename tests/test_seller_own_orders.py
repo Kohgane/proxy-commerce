@@ -28,7 +28,7 @@ def _order(order_id, market="coupang", box="1"):
 
 @pytest.fixture()
 def saved(monkeypatch):
-    """마켓 연동에 저장된 키 — 신원별."""
+    """마켓 연결에 저장된 키 — 신원별."""
     keys = {"seller-7": {"coupang": dict(COUPANG)}}
     from src.seller_console import market_credentials as mc
     monkeypatch.setattr(mc, "saved_links", lambda sid: {m: dict(v) for m, v in keys.get(sid, {}).items()})
@@ -116,7 +116,7 @@ def test_without_keys_there_is_no_button(orders_mem, saved, market, seller, link
     saved["seller-7"] = links
     assert seller.post("/seller/orders/sync").status_code == 403 and market["calls"] == []
     page = seller.get("/seller/orders").get_data(as_text=True)
-    assert 'id="ordersSyncButton"' not in page and "마켓을 연동하면 내 주문을 볼 수 있어요" in page
+    assert 'id="ordersSyncButton"' not in page and "마켓을 연결하면 내 주문을 볼 수 있어요" in page
 
 
 def test_never_overwrites_or_locks_someone_elses_row(orders_mem, saved, market, seller):  # noqa: F811

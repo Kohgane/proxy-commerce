@@ -2,13 +2,13 @@
 {% block title %}상품 편집 — {{ item.title or item.id }}{% endblock %}
 {% block body_class %}{% if request.args.get('drawer') %} kgp-editor{% endif %}{% endblock %}
 {% block content %}
-{% macro src_badge(f) %}{% set _s = (field_src or {}).get(f) %}{% if _s %}<span class="pc-badge {{ 'pc-badge-on' if _s.src == 'manual' else 'pc-badge-muted' }} ms-1 fw-normal" data-role="field-src" data-field="{{ f }}" title="이 값이 어디서 왔는지 — 더 정확한 출처가 오면 다시 수집 때 바뀌고, 직접 수정한 값은 그대로 둡니다">{{ _s.label }}</span>{% endif %}{% endmacro %}
+{% macro src_badge(f) %}{% set _s = (field_src or {}).get(f) %}{% if _s and _s.src %}<span class="pc-badge {{ 'pc-badge-on' if _s.src == 'manual' else 'pc-badge-muted' }} ms-1 fw-normal" data-role="field-src" data-field="{{ f }}" title="이 값이 어디서 왔는지 — 더 정확한 출처가 오면 다시 수집 때 바뀌고, 직접 수정한 값은 그대로 둡니다">{{ _s.label }}</span>{% endif %}{% endmacro %}
 {# v39 C: 편집 드로어(iframe) 임베드 모드 — ?drawer=1이면 콘솔 chrome을 감춘다.
    6-c: 그 CSS는 app.css `.kgp-editor` 슬라이스로 옮겼다. 여기선 body에 스위치만 건다
    (전역 CSS에 무스코프로 두면 모든 화면의 사이드바가 사라진다). #}
 <div class="container-fluid py-4 kgp-editor-page">
   <div class="mb-3 d-flex flex-wrap gap-2 justify-content-between align-items-center {% if request.args.get('drawer') %}drawer-hide{% endif %}">
-    <a href="/seller/collect/history" class="text-decoration-none text-muted small">← 수집한 상품으로 돌아가기</a>
+    <a href="/seller/collect/history" class="text-decoration-none text-muted small kgp-tap">← 수집한 상품으로 돌아가기</a>
     <span class="text-muted small">
       <i class="bi bi-translate"></i> <a href="{{ item.url }}" target="_blank" rel="noopener noreferrer">{{ item.domain }}</a>
       · {{ item.collected_at|kst if item.collected_at else "" }}
@@ -217,7 +217,7 @@
         <button type="button" class="kgp-etab-chip" data-etab="imgko" onclick="kgpEtab('imgko')"><i class="bi bi-translate"></i> 이미지 번역</button>
         <button type="button" class="kgp-etab-chip" data-etab="cpx" onclick="kgpEtab('cpx')" data-role="cpx-tab"><i class="bi bi-shop"></i> 쿠팡 노출</button>
         <button type="button" class="kgp-etab-chip" data-etab="detail" onclick="kgpEtab('detail')"><i class="bi bi-layout-text-window"></i> 상세페이지</button>
-        <button type="button" class="kgp-etab-chip" data-etab="upload" onclick="kgpEtab('upload')"><i class="bi bi-box-arrow-up-right"></i> 업로드</button>
+        <button type="button" class="kgp-etab-chip" data-etab="upload" onclick="kgpEtab('upload')"><i class="bi bi-box-arrow-up-right"></i> 마켓에 등록</button>
       </div>
 
       <!-- [썸네일] 대표 이미지 미리보기 -->
@@ -369,7 +369,7 @@
             <span><i class="bi bi-star-half" style="color:var(--teal)"></i> 평점 <strong>{{ _rating }}</strong> / 5</span>{% endif %}
             {% if extra.get('recollected_at') %}<span class="text-muted" style="font-size:.74rem">· 최근 갱신 {{ extra.get('recollected_at')|kst }}</span>{% endif %}
           {% else %}
-            <span class="text-muted"><i class="bi bi-dash-circle"></i> 리뷰 0건 수신 — 이 상품 페이지에서 리뷰·평점을 찾지 못했어요</span>
+            <span class="text-muted"><i class="bi bi-dash-circle"></i> 이 상품 페이지에서 리뷰·평점을 찾지 못했어요</span>
           {% endif %}
         </div>
         <div class="d-flex justify-content-between align-items-center mb-1 flex-wrap gap-1">
@@ -394,7 +394,7 @@
         {% set _orig = (extra.get('description') if extra else '') or '' %}
         {% if market_desc_preview or _orig %}
         <details class="mt-2 small kgp-inset" data-role="market-desc-preview">
-          <summary style="cursor:pointer;font-weight:600"><i class="bi bi-layout-split" style="color:var(--teal)"></i> 마켓 전송 미리보기 — 한국어만</summary>
+          <summary style="cursor:pointer;font-weight:600"><i class="bi bi-layout-split" style="color:var(--teal)"></i> 마켓에 올라갈 설명 미리보기 — 한국어만</summary>
           <div class="mt-2" style="white-space:pre-wrap;color:var(--ink-soft);font-size:.86rem;line-height:1.55">{{ market_desc_preview or '(한국어 상세가 아직 없어요 — 위 「한국어로 번역」을 누르거나 직접 써 주세요)' }}</div>
           {% if market_desc_dropped %}<p class="text-muted mb-0 mt-1" style="font-size:.74rem" data-role="market-desc-dropped">가게 소개 줄 {{ market_desc_dropped|length }}개는 빼고 보내요: {{ market_desc_dropped[:5]|join(' · ') }}</p>{% endif %}
           <p class="text-muted mb-0 mt-1" style="font-size:.74rem">원문은 보관만 하고 마켓엔 보내지 않아요(모든 마켓 같음).</p>
@@ -413,7 +413,7 @@
           <button type="button" class="btn btn-primary btn-sm flex-shrink-0" onclick="kgpAddImageFromInput()"><i class="bi bi-plus-lg"></i> 이미지 추가</button>
         </div>
         <details class="small">
-          <summary class="text-muted" style="cursor:pointer">고급: 이미지 URL 목록 직접 편집</summary>
+          <summary class="text-muted" style="cursor:pointer">사진 주소 직접 고치기</summary>
           <div id="imageRows" class="vstack gap-2 mt-2"></div>
           <div class="form-text"><i class="bi bi-star-fill text-warning"></i> = 대표(맨 위). 보통은 위 갤러리에서 관리하면 됩니다.</div>
         </details>
@@ -542,7 +542,7 @@
       <!-- [상품명·카테고리] 카테고리 (자동 분류) -->
       <div class="kgp-esec mb-2" data-etab="basic">
         <label class="form-label small fw-semibold" for="editCategory">카테고리
-          <span class="text-muted fw-normal">(마켓 등록 시 각 마켓 카테고리로 매핑됩니다)</span></label>
+          <span class="text-muted fw-normal">(마켓마다 알맞은 카테고리로 자동 연결돼요)</span></label>
         <div class="input-group input-group-sm">
           <select class="form-select" id="editCategory">
             {% for opt in (category_options or []) %}
@@ -636,8 +636,7 @@
            배포에 사라지면 그 돈을 다시 쓴다. #}
         {% if not imgko_storage %}
         <div class="pc-status pc-status-warn mb-2">
-          <i class="bi bi-hdd"></i> <strong>저장소 미연결</strong> —
-          번역본이 배포 시 유실될 수 있습니다. 운영자에게 알려 주세요.
+          <i class="bi bi-hdd"></i> 번역한 사진을 오래 보관하지 못할 수 있어요. 고객센터에 알려 주세요.
         </div>
         {% endif %}
         <div id="imgkoList" class="mb-2"></div>
@@ -671,7 +670,7 @@
       <div class="kgp-esec kgp-etab-hide" data-etab="upload">
         <label class="form-label small fw-semibold d-block mb-2"><i class="bi bi-box-arrow-up-right"></i> 마켓에 등록</label>
         <p class="text-muted small mb-2">편집을 마쳤다면 마켓을 골라 한 번에 등록하세요. 연결된 마켓·목표 마진율은 등록 창에서 선택합니다.</p>
-        <button type="button" class="btn btn-success" onclick="openUploadModal()"><i class="bi bi-box-arrow-up-right"></i> 등록할 마켓 고르기</button>
+        <button type="button" class="btn btn-success" onclick="openUploadModal()"><i class="bi bi-box-arrow-up-right"></i> 마켓에 등록</button>
         <div class="form-text mt-2">저장은 아래 <b>변경사항 저장</b>으로 언제든 가능해요. 등록 결과는 저장된 마켓별로 목록에 <b>등록됨</b> 뱃지로 남습니다.</div>
       </div>
     </div>
@@ -722,11 +721,11 @@
           {# 등록 기준(가격·이미지)이 빈 경우에만 경고 톤. #}
           <span style="color:var(--warn)"><i class="bi bi-exclamation-triangle"></i> 부분 수집 — {{ collect_status.core_missing|join('·') }} 누락</span>
         {% elif collect_status.status == "부분" %}
-          <span class="text-muted"><i class="bi bi-info-circle"></i> 수집됨 — {{ collect_status.missing|join('·') }}은(는) 없음</span>
+          <span class="text-muted"><i class="bi bi-info-circle"></i> 가져왔어요 — {{ collect_status.missing|join('·') }} 정보는 없어요</span>
         {% else %}
           <span style="color:var(--success)"><i class="bi bi-check-circle"></i> 수집 완료</span>
         {% endif %}
-        <span class="text-muted fw-normal">({{ collect_status.filled }}/{{ collect_status.total }} 필드) · 수집 로그 보기</span>
+        <span class="text-muted fw-normal">({{ collect_status.total }}개 중 {{ collect_status.filled }}개) · 수집 로그 보기</span>
       </summary>
       {# F22-3: 막힌 항목을 **다시 줄 세울 길**. 벽이 우리 쪽 일시 결함이었으면 고쳐 놓고도
          그 항목만 영원히 막힌 채로 남는다 — 사람이 다시 보낼 수 있어야 한다. #}
@@ -850,7 +849,7 @@
             {% set total = conn|length %}
             {% set okcnt = conn.values()|select|list|length %}
             <span class="small {{ 'text-success' if okcnt == total and total else 'text-warning' }}">
-              키 설정 {{ okcnt }}/{{ total }}
+              연결된 마켓 {{ okcnt }}/{{ total }}
               <a href="/seller/markets/connect" target="_blank" class="ms-1 text-decoration-none">마켓 연결 →</a>
             </span>
           </div>
@@ -863,10 +862,10 @@
             <span class="market-name">{{ label }}</span>
             {% if _reg %}<span class="mk-dup d-block" data-role="mk-dup">{{ _reg.line }}</span>{% endif %}
             {% if ok %}
-            <span class="market-badge on" title="연결 정보가 있어요. 등록 전에 연결 상태를 확인해요."><i class="bi bi-check-circle"></i> 키 설정됨</span>
+            <span class="market-badge on" title="연결 정보가 있어요. 등록 전에 연결 상태를 확인해요."><i class="bi bi-check-circle"></i> 연결됨</span>
             {% else %}
             <a href="/seller/markets/connect/{{ code }}" target="_blank" class="market-badge off text-decoration-none"
-               title="마켓 연결하기" onclick="event.stopPropagation()"><i class="bi bi-x-circle"></i> 미설정</a>
+               title="마켓 연결하기" onclick="event.stopPropagation()"><i class="bi bi-x-circle"></i> 연결 안 됨</a>
             {% endif %}
           </label>
           {% endif %}
@@ -886,10 +885,10 @@
               <span class="market-name">{{ c.label }}</span>
               {% if c.registered %}<span class="mk-dup d-block" data-role="mk-dup">{{ c.registered.line }}</span>{% endif %}
               {% if c.pending %}<span class="market-badge off" data-role="ss-pending" title="계정 승인 상태를 확인해 주세요"><i class="bi bi-hourglass-split"></i> {{ c.pending_head or '확인 실패' }}</span>
-              {% elif c.connected %}<span class="market-badge on"><i class="bi bi-check-circle"></i> 키 설정됨</span>
-              {% else %}<span class="market-badge off" title="마켓 연동에서 계정 정보를 확인해 주세요"><i class="bi bi-x-circle"></i> 연결 필요</span>{% endif %}
+              {% elif c.connected %}<span class="market-badge on"><i class="bi bi-check-circle"></i> 연결됨</span>
+              {% else %}<span class="market-badge off" title="마켓 연결에서 계정 정보를 확인해 주세요"><i class="bi bi-x-circle"></i> 연결 필요</span>{% endif %}
               {% if c.note and c.connected and not c.pending %}<span class="small text-muted d-block" data-role="ss-assign">{{ c.note }}</span>{% endif %}
-              {% if c.pending and c.pending_why %}<span class="small text-muted d-block text-break" data-role="ss-why">{{ '마켓 연동에서 계정 정보를 확인해 주세요' if 'NAVER_COMMERCE_' in c.pending_why else c.pending_why }}</span>{% endif %}
+              {% if c.pending and c.pending_why %}<span class="small text-muted d-block text-break" data-role="ss-why">{{ '마켓 연결에서 계정 정보를 확인해 주세요' if 'NAVER_COMMERCE_' in c.pending_why else c.pending_why }}</span>{% endif %}
             </label>
             {% endfor %}
             {% endif %}
@@ -1622,7 +1621,7 @@ function updateKrwPreview() {
   const prevEl = document.getElementById('krwPreview');
   const noteEl = document.getElementById('fxNote');
   const btn = document.getElementById('btnConvertKrw');
-  const srcLabel = _FX_MOCK ? '기본값(실시간 연결 전)' : '실시간';
+  const srcLabel = _FX_MOCK ? '기본 환율 — 오늘 환율을 아직 못 받았어요' : '실시간';
 
   // 가격 0/빈값이면 경고 표시 — '연결됨'인데 업로드가 실패하는 가장 흔한 원인.
   const warnEl = document.getElementById('priceWarn');
@@ -2579,7 +2578,7 @@ async function runPrevalidate() {
 
 // F48-c/d — 마켓이 준 사유를 **한 줄씩**. 한 문자열로 뭉치면 사람은 첫 문장만 읽는다.
 //   한 줄이면 요약(message)이 곧 그 문장이다 — 목록을 또 펴면 같은 말이 두 번 나온다.
-// M1-1 — 설정이 비어 막혔을 때 **고치러 갈 화면** 링크(마켓 연동 › 그 마켓). 우리 앱 경로만 받는다.
+// M1-1 — 설정이 비어 막혔을 때 **고치러 갈 화면** 링크(마켓 연결 › 그 마켓). 우리 앱 경로만 받는다.
 //   드로어(iframe) 안에서 눌러도 연동 화면이 드로어에 갇히지 않게 맨 위 창에서 연다(새 창 아님).
 // Y7-F(탭 전환 함수와 떨어뜨려 둔다 — 탭 전환은 클래스만 바꾼다는 계약): 「상세페이지 꾸미기 →」처럼 고칠 곳이 탭이면 주소(?tab=detail)로 그 탭을 바로 연다.
 document.addEventListener('DOMContentLoaded', function () {
@@ -2595,11 +2594,11 @@ function renderActionLink(url, label) {
   if (label) {
     return `<a class="btn btn-sm btn-ghost mt-2" data-role="action-link" target="_top" href="${kgpEscapeForHtml(url)}"><i class="bi bi-wrench"></i> ${kgpEscapeForHtml(label)}</a>`;
   }
-  // Y7-C 같은 유형: 네이버 카테고리 링크까지 「마켓 연동에서 채우기」로 적던 것 — 가는 곳 이름 그대로.
+  // Y7-C 같은 유형: 네이버 카테고리 링크까지 「마켓 연결에서 채우기」로 적던 것 — 가는 곳 이름 그대로.
   if (/\/naver-category$/.test(String(url))) {
     return `<a class="btn btn-sm btn-ghost mt-2" data-role="action-link" target="_top" href="${kgpEscapeForHtml(url)}"><i class="bi bi-diagram-3"></i> 카테고리 지정 →</a>`;
   }
-  return `<a class="btn btn-sm btn-ghost mt-2" data-role="action-link" target="_top" href="${kgpEscapeForHtml(url)}"><i class="bi bi-plug"></i> 마켓 연동에서 채우기</a>`;
+  return `<a class="btn btn-sm btn-ghost mt-2" data-role="action-link" target="_top" href="${kgpEscapeForHtml(url)}"><i class="bi bi-plug"></i> 마켓 연결에서 채우기</a>`;
 }
 
 // Y7-C: 스마트스토어 카테고리 한 줄 — 자동이면 「카테고리 자동: … (바꾸기)」, 못 정했으면 후보 이름(고르기는 지정 화면에서).

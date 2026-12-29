@@ -1,11 +1,11 @@
 {% extends "_base.html" %}
-{% block title %}보강 대기{% endblock %}
+{% block title %}이미지 처리 대기{% endblock %}
 {% block content %}
 <div class="container-fluid py-4" style="max-width:1000px">
 
   <header>
     <div class="console-kpi-label mb-1">수집 · 보강</div>
-    <h4 class="mb-0 fw-bold"><i class="bi bi-images"></i> 이미지·옵션 보강 현황</h4>
+    <h4 class="mb-0 fw-bold"><i class="bi bi-images"></i> 이미지 처리 대기</h4>
     <p class="text-muted small mb-2">
       폰으로 담은 초안은 제목·상품번호·가격까지입니다. <strong>이미지·옵션·상세는 PC에서</strong>
       고가수집기가 채웁니다 — 타오바오에 로그인된 크롬을 열어 두시면 알아서 진행됩니다.
@@ -16,8 +16,8 @@
 {% if session_account %}
 <p class="text-muted small mb-2">
   <i class="bi bi-person-badge"></i> 지금 보고 있는 계정 <strong>{{ session_account }}</strong>
-  — 고가수집기 연결 키도 <strong>이 계정</strong>에서 발급한 것이어야 같은 목록을 봅니다.
-  <a href="/seller/me/tokens">연결 키 확인</a>
+  — 고가수집기도 <strong>이 계정</strong>으로 연결돼 있어야 같은 목록이 보여요.
+  <a class="kgp-tap" href="/seller/me/tokens">연결 확인</a>
 </p>
 {% endif %}
     <hr class="pc-hairline mt-0 mb-0">
@@ -32,7 +32,7 @@
     </div>
     <div class="col-6 col-md-3">
       <div class="op-card text-center py-3">
-        <div class="op-kpi-k">막힘</div>
+        <div class="op-kpi-k">가져오기 막힘</div>
         <div class="op-kpi-v mt-1">{{ blocked|length }}</div>
       </div>
     </div>
@@ -44,7 +44,7 @@
     </div>
     <div class="col-6 col-md-3">
       <div class="op-card text-center py-3">
-        <div class="op-kpi-k">저장본 없음</div>
+        <div class="op-kpi-k">원본 주소만 있음</div>
         <div class="op-kpi-v mt-1">{{ no_stored }}</div>
       </div>
     </div>
@@ -54,9 +54,7 @@
   <div class="op-strip op-strip-warn mb-4">
     <i class="bi bi-hdd"></i>
     <span>
-      <strong>서버 저장본은 만들지 않고 있습니다.</strong> 이미지 저장소(Cloudinary)가 연결되지
-      않아 <strong>원본 주소만</strong> 보관합니다. 소싱처가 이미지를 내리면 그 자리가 빕니다 —
-      연결하시면 그때부터 저장본이 함께 쌓입니다. 원본 주소는 어느 쪽이든 그대로 남습니다.
+      <strong>사진은 쇼핑몰 원본 주소로 보관 중이에요.</strong> 쇼핑몰이 사진을 내리면 다시 담아야 해요.
     </span>
   </div>
   {% endif %}
@@ -64,7 +62,7 @@
   {% if not pending and not blocked and not done %}
   <div class="op-empty">
     <i class="bi bi-inbox"></i>
-    <p class="mb-0">보강할 항목이 아직 없어요. 폰에서 타오바오 상품을 담으면 여기 나타납니다.</p>
+    <p class="mb-0">보강할 항목이 아직 없어요. 폰에서 타오바오 상품을 담으면 여기 나타납니다. <a class="kgp-tap" href="/seller/collect">상품 수집하러 가기</a></p>
   </div>
   {% endif %}
 

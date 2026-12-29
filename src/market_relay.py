@@ -168,7 +168,7 @@ def _naver_endpoint():
 def ip_gated(market: str) -> bool:
     """이 마켓이 **IP 화이트리스트 게이트**라 릴레이를 타야 하는가.
 
-    화면(마켓 연동)이 "허용 목록에 등록할 IP"를 안내할 때 이 판정으로 갈린다. 게이트 마켓이면
+    화면(마켓 연결)이 "허용 목록에 등록할 IP"를 안내할 때 이 판정으로 갈린다. 게이트 마켓이면
     릴레이 고정 IP, 아니면 우리 서버 아웃바운드 IP다 — **판정을 화면에서 다시 쓰면 갈라진다.**
     """
     return (market or "").strip().lower() in _IP_GATED_MARKETS

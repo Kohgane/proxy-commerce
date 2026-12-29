@@ -298,13 +298,13 @@ class NaverSmartStoreUploader(BaseUploader):
                     pass
         else:
             # Y15 P0-3(오너 2026-10-23): 접미 없는 계정은 **커머스 이름만** — `NAVER_CLIENT_*`는 서버에서 네이버 **로그인** OAuth 값이라
-            #   커머스 서명에 넣으면 「bcrypt 형식」 오류만 났다(공유 사용자에게도 쓸모없는 오류). 셀러가 「마켓 연동」에 넣은 키는
+            #   커머스 서명에 넣으면 「bcrypt 형식」 오류만 났다(공유 사용자에게도 쓸모없는 오류). 셀러가 「마켓 연결」에 넣은 키는
             #   `seller_market_env`가 커머스 이름으로도 싣는다(`_commerce_aliases`).
             self.client_id = os.getenv('NAVER_COMMERCE_CLIENT_ID', '').strip()
             self.client_secret = os.getenv('NAVER_COMMERCE_CLIENT_SECRET', '').strip()
         self.channel_id = self._acct_env('NAVER_CHANNEL_ID')
         # 출고지/반품지 주소 ID — env 우선, 미설정이면 정본 실증값(계정별).
-        #   남의 셀러(격리 중)는 자기가 「마켓 연동 › 스마트스토어」에 넣은 번호만 — 오너 스토어의 실증값으로 내려가지 않는다(비면 보류).
+        #   남의 셀러(격리 중)는 자기가 「마켓 연결 › 스마트스토어」에 넣은 번호만 — 오너 스토어의 실증값으로 내려가지 않는다(비면 보류).
         _addr = {} if self._seller_isolated() else self.DEFAULT_ADDRESS_IDS.get(self.account or '', {})
         self.ship_address_id = self._acct_env('NAVER_SHIP_ADDRESS_ID', _addr.get('ship', ''))
         self.return_address_id = self._acct_env('NAVER_RETURN_ADDRESS_ID', _addr.get('return', ''))

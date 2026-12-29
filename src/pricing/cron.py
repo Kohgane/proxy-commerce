@@ -505,7 +505,7 @@ def _run_reject_watch(app, account: str, limit: int, budget: float, dry_run: boo
                                           if ak and sk else None)
                     up = uploaders[own]
                     if up is None:
-                        raise RuntimeError("주인 쿠팡 키 없음 — 마켓 연동에서 내 키를 넣어 주세요(서버 키로 대신 보지 않음)")
+                        raise RuntimeError("주인 쿠팡 키 없음 — 마켓 연결에서 내 키를 넣어 주세요(서버 키로 대신 보지 않음)")
                     return up.get_status_histories(sid)
 
             ak, sk, vid = _account_creds(account)

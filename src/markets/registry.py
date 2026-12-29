@@ -26,7 +26,7 @@ STATES: Tuple[str, ...] = (STATE_LIVE, STATE_REVIEW, STATE_MANUAL, STATE_SOON)
 #: 자동 등록이 안 되는 상태 — 등록 요청은 「준비됨 · 아직 등록 안 됨」으로 끝난다(성공 아님).
 HAND_ONLY_STATES: Tuple[str, ...] = (STATE_REVIEW, STATE_MANUAL)
 
-#: 「마켓 연동」에 키 입력 칸이 있다(`market_credentials.MARKET_CRED_FIELDS`).
+#: 「마켓 연결」에 키 입력 칸이 있다(`market_credentials.MARKET_CRED_FIELDS`).
 CAP_CREDENTIALS = "credentials"
 #: 업로드 디스패처에 등록 분기가 있다(`upload_dispatcher.SUPPORTED_MARKETS`).
 CAP_UPLOAD = "upload"
@@ -82,7 +82,7 @@ class Market:
 _ALL_CAPS = frozenset(CAPABILITIES)
 
 #: 지마켓 · 옥션 카드에 그대로 보이는 한 문장 · 셀러가 직접 등록하는 공식 화면.
-_ESM_WHY = "ESM Trading API 이용 승인이 아직 없어요. 그동안은 등록 시트를 보고 ESM PLUS에서 직접 등록해요."
+_ESM_WHY = "그동안은 등록 시트를 보고 ESM PLUS에서 직접 등록해요."
 _ESM_PLUS_URL = "https://www.esmplus.com"
 #: 카드 첫 문장 — 「승인이 없다」까지만 말한다. 신청을 냈는지는 확인된 바 없어 「기다리는 중」이라 하지 않는다.
 _ESM_STATE_LINE = "지마켓 · 옥션(ESM)의 API 이용 승인이 아직 없어요."
@@ -105,7 +105,7 @@ _TALKSTORE_NOTES: Tuple[str, ...] = (
     "수수료는 기본수수료 + 노출수수료이고, 톡딜 수수료는 따로예요. 요율은 확인 필요예요.",
 )
 
-# 순서 = 「마켓 연동」 화면에 나오는 순서. 새 마켓은 끝에 붙인다.
+# 순서 = 「마켓 연결」 화면에 나오는 순서. 새 마켓은 끝에 붙인다.
 _MARKETS: Tuple[Market, ...] = (
     Market(id="coupang", label="쿠팡", state=STATE_LIVE,
            env_prefixes=("COUPANG_",), capabilities=_ALL_CAPS),

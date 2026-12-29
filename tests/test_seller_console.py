@@ -63,7 +63,7 @@ class TestSellerConsoleViews:
     def test_dashboard_home_renders_phase_159_sections(self, client):
         """대시보드 홈 골격 — **v3 Stage 6-a로 교체**(오너 G1~G3).
 
-        옛 위젯 섹션(마켓 연동 상태·마켓별 동기화 현황·실시간 환율·최근 활동·최근 상품)은
+        옛 위젯 섹션(마켓 연결 상태·마켓별 동기화 현황·실시간 환율·최근 활동·최근 상품)은
         1920×940 뷰포트 고정 안에 4카드와 함께 들어가지 않는다. 브리프가 지정한 4블록
         (등록 계정·반려 감시·등록 대장·소싱 대기)이 대시보드가 되고, 옛 섹션은 각자
         전용 화면(/seller/markets · /seller/pricing · /seller/notifications)이 맡는다.
@@ -76,7 +76,7 @@ class TestSellerConsoleViews:
         assert 'data-role="hb-attention"' in html and 'data-role="hb-today"' in html
         assert "gogabridj" in html and 'href="/seller/diagnostics"' in html
         diag = client.get("/seller/diagnostics").get_data(as_text=True)
-        for block in ("등록 계정", "반려 감시", "등록 대장", "소싱 대기"):
+        for block in ("등록 계정", "승인 반려", "등록 대장", "소싱 대기"):
             assert block in diag, block
         assert "/seller/markets" in diag            # 옛 마켓 현황으로 가는 길은 살아 있다
 
@@ -117,8 +117,8 @@ class TestSellerConsoleViews:
         # 6-g: 빈 상태를 **하나로 합쳤다**(예전엔 같은 조건에 카드 위/표 안 두 개가 떴다).
         #   지키는 건 문장이 아니라 **다음 행동이 있다는 것** — 그래서 링크를 박는다.
         assert "아직 등록된 상품이 없어요" in html
-        assert "AI 상품등록" in html and "/seller/listing/ai-create" in html
-        assert "수집기 열기" in html and html.count("아직 등록된 상품이 없어요") == 1
+        assert "AI 상품 설명 작성" in html and "/seller/listing/ai-create" in html
+        assert "상품 수집하기" in html and html.count("아직 등록된 상품이 없어요") == 1
 
     def test_catalog_renders_country_filter(self, client):
         resp = client.get("/seller/catalog")
@@ -139,7 +139,7 @@ class TestSellerConsoleViews:
         assert resp.status_code == 200
         html = resp.get_data(as_text=True)
         assert "아직 주문이 없습니다." in html
-        assert "마켓 연동하기" in html
+        assert "마켓 연결하기" in html
 
     def test_sourcing_registry_empty_state_shows_guidance(self, client):
         with patch("src.seller_console.my_sources_store.list_sources", return_value=[]):
@@ -158,13 +158,13 @@ class TestSellerConsoleViews:
         assert resp.status_code == 200
         html = resp.get_data(as_text=True)
         assert "실시간·일·주·월·년" not in html and "월 검색량" in html
-        assert "키워드 분석" in html
+        assert "검색어 흐름" in html and "키워드 분석" not in html
 
     def test_keywords_page_renders_empty_state_without_500(self, client):
         resp = client.get("/seller/keywords?period=month")
         assert resp.status_code == 200
         html = resp.get_data(as_text=True)
-        assert "키워드 분석" in html
+        assert "검색어 흐름" in html and "키워드 분석" not in html
 
     def test_ads_keywords_redirects_without_simulated_bids(self, client):
         resp = client.get("/seller/ads/keywords?title=LOWRIDER+BEAR+T-SHIRT&tags=베어,반팔,스트리트")
@@ -483,7 +483,7 @@ class TestDashboardHomeContext:
 
         context = _build_dashboard_home_context([])
         assert context["summary_cards"]
-        assert context["connection_banner"]["title"] == "마켓 연동 상태"
+        assert context["connection_banner"]["title"] == "마켓 연결 상태"
         assert len(context["market_grid_rows"]) >= 5
         assert context["fx_cards"]
         assert context["dashboard_footer"]["service_name"] == "gogabridj"

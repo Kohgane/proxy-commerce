@@ -9,7 +9,7 @@
 <div class="mk-page hm-page" data-role="hand-market" data-hand-market="{{ hm.id }}">
 
   <div class="ch-head">
-    <div class="console-kpi-label mb-1">{{ tx('마켓 연동') }}</div>
+    <div class="console-kpi-label mb-1">{{ tx('마켓 연결') }}</div>
     <h1 class="h4 mb-0 fw-bold"><span{{ ko_lang(trl(hm.label)) }}>{{ trl(hm.label) }}</span>
       <span class="pc-badge pc-badge-off" data-role="hand-state">{{ tx('자동 등록 불가') }}</span></h1>
     <hr class="pc-hairline mb-0">
@@ -37,7 +37,7 @@
       </ol>
       {% if hm.fee_note %}<p class="pc-status pc-status-info mb-0" data-role="hand-fee-note"{{ ko_lang(trl(hm.fee_note)) }}>{{ trl(hm.fee_note) }}</p>{% endif %}
       {% else %}
-      <p class="pc-status pc-status-warning mb-2" data-role="hand-fee-unknown">{{ tx('운영자가 이 마켓의 판매수수료율을 아직 정하지 않았어요. 이 값은 서버에서 정하는 값이라 이 화면에서 넣을 수 없어요. 정해질 때까지 「준비하기」와 「직접 올렸어요」는 쓸 수 없어요 — 다른 마켓의 수수료율로 대신 계산하지 않아요.') }}</p>
+      <p class="pc-status pc-status-warning mb-2" data-role="hand-fee-unknown">{{ tx('이 마켓의 판매수수료율이 아직 정해지지 않았어요. 정해질 때까지 「준비하기」와 「직접 올렸어요」는 쓸 수 없어요 — 다른 마켓의 수수료율로 대신 계산하지 않아요.') }}</p>
       <p class="mb-0" data-role="hand-fee-unknown-can">{{ tx('그동안에도 등록 시트는 볼 수 있어요. 상품명 · 대표 이미지 · 상세 설명을 복사해 마켓 판매자 화면에 직접 올릴 수 있고, 판매가는 시트에 나오지 않아요.') }}</p>
       {% endif %}
     </div>
@@ -81,7 +81,7 @@
       {% if sheet_url %}<p class="mk-tile-sub mt-2 mb-0" data-role="hand-sheet-why">{{ sheet_why }}</p>{% endif %}
       {% else %}
       <p class="mk-tile-sub mb-0" data-role="hand-no-items">{{ tx('준비할 수 있는 상품이 없어요. 먼저 상품을 가져와 주세요.') }}
-        <a href="/seller/collect">{{ tx('상품 가져오기') }}</a></p>
+        <a class="kgp-tap" href="/seller/collect">{{ tx('상품 가져오기') }}</a></p>
       {% endif %}
     </div>
   </section>

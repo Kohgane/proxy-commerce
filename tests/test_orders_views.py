@@ -107,7 +107,7 @@ class TestOrdersViews:
         html = resp.get_data(as_text=True)
         assert "주문 서비스 연결이 지연되고 있어요. 잠시 후 새로고침해 주세요." in html
         assert "/admin/diagnostics" not in html
-        assert "CSV 내보내기 (서비스 준비 중)" in html
+        assert "주문 목록 내려받기 (서비스 준비 중)" in html
         assert "disabled" in html
 
     def test_post_orders_sync_success(self, client, mock_sync_service):

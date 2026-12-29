@@ -70,7 +70,7 @@ def test_card_js_renders_inputs_and_account_links(client):
     iid = S.append(source="share", url="https://www.amazon.com/dp/B0C38WV1F6", title="OKNIFE", price="1", currency="KRW", image="",
                    seller_id="default", extra={"title_ko": "칼"})
     h = client.get(f"/seller/m/item/{iid}").get_data(as_text=True)
-    for needle in ("function cpFieldsHtml", "data-role=\"m5-cp-fields\"", "m5-cp-save", "/coupang-fields", "쿠팡 출고지 넣기(마켓 연동)",
+    for needle in ("function cpFieldsHtml", "data-role=\"m5-cp-fields\"", "m5-cp-save", "/coupang-fields", "쿠팡 출고지 넣기(마켓 연결)",
                    "구매대행 인보이스 주소는 계정 설정이에요", "has('cp_category')", "runCheck([b.getAttribute('data-market')], true)",
                    "else if (r.error_code === 'coupang_hold') h += holdFixHtml(r, h);"):
         assert needle in h, needle

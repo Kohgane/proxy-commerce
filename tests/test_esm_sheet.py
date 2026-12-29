@@ -274,7 +274,7 @@ def test_review_card_has_no_connected_badge(app, store, path):
     for mid, label in (("gmarket", "지마켓"), ("auction", "옥션")):
         row = card[card.index(f'data-hand-market="{mid}"'):]
         row = row[:row.index("</li>")]
-        assert label in row and "자동 등록 불가" in row and "ESM Trading API 이용 승인이 아직 없어요" in row
+        assert label in row and "자동 등록 불가" in row and "지마켓 · 옥션(ESM)의 API 이용 승인이 아직 없어요" in row
         assert f'href="/seller/markets/connect/{mid}"' in row
     assert "연결됨" not in card and "pc-badge-on" not in card and "<input" not in card
     rest = html.replace(card, "")
@@ -294,7 +294,7 @@ def test_market_page_asks_only_for_ids_and_links_only_to_esm_plus(app, store):
         assert re.findall(r'<input\b[^>]*\bname="([^"]+)"', form) == names
         assert 'type="password"' not in main and 'type="file"' not in main
         assert "연결됨" not in main and "연결 확인" not in main and "pc-badge-on" not in main
-        assert "기다리는 중" not in main and "ESM Trading API 이용 승인이 아직 없어요" in main
+        assert "기다리는 중" not in main and "지마켓 · 옥션(ESM)의 API 이용 승인이 아직 없어요" in main
         assert 'data-role="hand-fee-unknown"' in main                          # 수수료율을 모른다고 말한다
         assert re.findall(r'href="(https?://[^"]+)"', main) == ["https://www.esmplus.com"]
         assert "btn-cta" not in main
@@ -311,7 +311,7 @@ def test_new_seller_reaches_the_sheet_without_a_fee_rate(app, store, no_net):
     assert f'<option value="{item_id}"' in form
     # 손해 관문은 그대로 보류 — 누를 수 없는 「준비하기」를 그리지 않고, 수수료율은 운영자가 정한다고 말한다
     assert "준비하기</button>" not in form and " disabled" not in page
-    assert "운영자가 이 마켓의 판매수수료율을 아직 정하지 않았어요" in page and 'data-role="hand-steps"' not in page
+    assert "이 마켓의 판매수수료율이 아직 정해지지 않았어요" in page and 'data-role="hand-steps"' not in page
     assert 'data-role="hand-listed-form"' not in page
     opener = form[form.rindex("<button", 0, form.index('data-role="hand-sheet-open"')):form.index("등록 시트 보기</button>")]
     assert 'formaction="/seller/markets/hand/gmarket/sheet"' in opener
@@ -429,7 +429,7 @@ def test_public_page_says_sheet_only_while_it_is_reachable(app, monkeypatch):
     from src.public_site import views as pub
     assert pub.markets_hand_sheet() == ("지마켓·옥션(ESM)",)
     html = app.test_client().get("/").get_data(as_text=True)
-    assert 'data-role="market-soon">지마켓·옥션(ESM) <span>마켓 API 승인 필요</span>' in html
+    assert 'data-role="market-soon">지마켓·옥션(ESM) <span>마켓 승인 필요</span>' in html
     assert 'data-role="market-live">지마켓' not in html
     note = html[html.index('data-role="l1-hand-sheet"'):][:400]
     assert "등록 시트" in note and "ESM PLUS에서 직접 등록" in note and "자동 등록이 아니며" in note and "수수료" in note
@@ -457,7 +457,7 @@ def test_english_screens_stay_english(app, fee, store):
     for path, ep in (("/seller/markets/connect", "seller_console.markets_connect"), ("/seller/markets", "seller_console.markets_overview")):
         page = c.get(path).get_data(as_text=True)
         assert check_english_screen(page, i18n_screens.entry(ep), [TITLE] if TITLE in page else []) == [], path
-        assert "Gmarket" in page and "Auction" in page and "ESM has not approved Trading API access yet." in page
+        assert "Gmarket" in page and "Auction" in page and "has not approved API access yet." in page
 
 
 def test_english_sheet_without_a_fee_rate(app, store):

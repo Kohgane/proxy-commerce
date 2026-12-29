@@ -93,7 +93,7 @@ def test_cron_never_reads_a_plain_sellers_row_with_server_keys(monkeypatch):
     out = _run(monkeypatch, {})                                                      # 이 셀러는 자기 키가 없다
     assert _ReadOnlyUploader.calls == [("111", "SERVER-KEY")]                        # 서버 키로 대신 보지 않는다
     row = next(r for r in out["rows"] if r["sid"] == "222")
-    assert "주인 쿠팡 키 없음" in row["error"] and "마켓 연동에서 내 키를 넣어 주세요" in row["error"]
+    assert "주인 쿠팡 키 없음" in row["error"] and "마켓 연결에서 내 키를 넣어 주세요" in row["error"]
     from src.db import market_registrations_pg as REG
     assert REG.get("222")["status"] == "submitted"                                   # 조회 실패는 상태를 안 바꾼다
 

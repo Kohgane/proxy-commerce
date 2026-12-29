@@ -52,7 +52,7 @@ def test_gate_renders_three_cards_same_mark(client):
     for lid, name in (("import", "로드"), ("export", "오션"), ("rail", "레일")):
         assert f'data-lane="{lid}"' in html and f"/lane/set?lane={lid}" in html and name in html
     assert html.count('class="lane-card-mark"') == 3                      # 다리 마크는 셋 다 같다
-    assert "운영할 방식을 선택하세요" in html and "레인 고르기" in html
+    assert "운영할 방식을 선택하세요" in html and "판매 방식 고르기" in html
     assert not re.search(r"lane-card[^>]*style=", html)                    # 인라인 스타일 0 — 토큰 단일소스
 
 

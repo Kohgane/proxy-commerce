@@ -512,7 +512,7 @@ def test_public_page_still_says_api_approval_needed(app):
     from src.public_site import views as pub
     assert LABEL in pub.MARKETS_SOON and LABEL in pub.MARKETS_NEED_API and LABEL not in pub.MARKETS_LIVE
     html = app.test_client().get("/").get_data(as_text=True)
-    assert f'data-role="market-soon">{LABEL} <span>마켓 API 승인 필요</span>' in html
+    assert f'data-role="market-soon">{LABEL} <span>마켓 승인 필요</span>' in html
     assert f'data-role="market-live">{LABEL}' not in html and "shopping-seller.kakao.com" not in html
 
 
