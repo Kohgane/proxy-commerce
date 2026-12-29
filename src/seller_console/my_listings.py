@@ -506,9 +506,9 @@ def plain_error(raw: str) -> str:
     if "ip_not_allowed" in low or "not allowed for this ip" in low or "허용되지 않은 ip" in low:
         return "이 서버 주소가 마켓에 등록돼 있지 않아요. 마켓 연결에서 허용 주소를 확인해 주세요"
     if "미설정" in s or "missing" in low or "not configured" in low or "자격" in s:
-        return "마켓 연결 키가 없어요. 마켓 연결에서 키를 넣어 주세요"
+        return "마켓 API 키가 없어요. 마켓 연결에서 키를 넣어 주세요"
     if "401" in s or "403" in s or "unauthorized" in low or "invalid_client" in low:
-        return "마켓이 연결 키를 받아 주지 않았어요. 마켓 연결에서 키를 확인해 주세요"
+        return "마켓이 API 키를 받아 주지 않았어요. 마켓 연결에서 키를 확인해 주세요"
     if "404" in s or "not_found" in low or "not found" in low:
         return "마켓에서 이 상품번호를 찾지 못했어요"
     if "timeout" in low or "timed out" in low or "답하지 않았어요" in s:

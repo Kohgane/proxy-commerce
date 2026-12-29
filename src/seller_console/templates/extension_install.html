@@ -57,8 +57,8 @@
     </div>
     <div class="col-md-6">
       <div class="op-card console-card h-100"><div class="op-card-body py-3">
-        <div class="fw-semibold mb-1"><i class="bi bi-key"></i> {{ tx('토큰은 왜 넣어요?') }}</div>
-        <div class="small text-muted">{{ tx('토큰은 <b>“이 수집기가 내 계정 것”임을 알려주는 열쇠</b>예요.') }}
+        <div class="fw-semibold mb-1"><i class="bi bi-key"></i> {{ tx('연결 키는 왜 넣어요?') }}</div>
+        <div class="small text-muted">{{ tx('연결 키는 <b>“이 수집기가 내 계정 것”임을 알려주는 열쇠</b>예요.') }}
           {{ tx('딱 <b>한 번만</b> 넣으면, 가져온 상품이 내 계정으로 쏙 들어와요.') }}</div>
       </div></div>
     </div>
@@ -84,8 +84,8 @@
     <summary class="text-muted small" style="cursor:pointer">{{ tx('잘 안 되나요? (자세한 도움말)') }}</summary>
     <div class="small text-muted mt-2">
       {% if screen_en %}If you do not see the button, check that ① the extension is <b>turned on</b>, ② you clicked <b>Reload (↻)</b> on the extensions page,
-      ③ you are on a product or list page of a supported source site, and ④ the token is saved in the extension’s <b>Options</b>.{% else %}버튼이 안 보이면: ① 확장이 <b>켜져 있는지</b> ② 확장 관리 화면에서 <b>새로고침(↻)</b>
-      ③ 지정 소싱처의 상품/목록 페이지인지 ④ 확장 <b>옵션</b>에 토큰이 들어갔는지 확인하세요.{% endif %}
+      ③ you are on a product or list page of a supported source site, and ④ the connection key is saved in the extension’s <b>Options</b>.{% else %}버튼이 안 보이면: ① 확장이 <b>켜져 있는지</b> ② 확장 관리 화면에서 <b>새로고침(↻)</b>
+      ③ 지정 소싱처의 상품/목록 페이지인지 ④ 확장 <b>옵션</b>에 연결 키가 들어갔는지 확인하세요.{% endif %}
     </div>
   </details>
   </details>
@@ -116,10 +116,10 @@ const STEPS = [
     body: "{{ tx('왼쪽 위 <b>‘압축해제된 확장 프로그램 로드’</b>를 누르고, 방금 <b>압축 푼 폴더</b>를 고르세요.') }} " +
           "{{ tx('‘고가수집기’가 목록에 뜨면 설치 완료예요.') }}",
     btn: { label: "{{ tx('설치됐어요 · 다음') }}", act: "next" } },
-  { icon: "bi-key", title: "{{ tx('6) 토큰 한 번 넣기') }}",
-    body: "{{ tx('확장이 내 계정과 연결되도록 <b>토큰</b>을 한 번만 넣어요. 토큰을 발급받아 확장 <b>옵션</b>에 붙여넣으세요.') }} " +
-          "<span class='pc-help' data-bs-toggle='tooltip' data-bs-title='{{ tx('확장 아이콘을 오른쪽 클릭 → 옵션 → 서버 주소와 토큰을 붙여넣기. 서버 주소는 자동으로 채워져 있어요.') }}'>?</span>",
-    btn: { label: "{{ tx('토큰 발급받기') }}", href: TOKENS } },
+  { icon: "bi-key", title: "{{ tx('6) 연결 키 한 번 넣기') }}",
+    body: "{{ tx('확장이 내 계정과 연결되도록 <b>연결 키</b>를 한 번만 넣어요. 연결 키를 발급받아 확장 <b>옵션</b>에 붙여넣으세요.') }} " +
+          "<span class='pc-help' data-bs-toggle='tooltip' data-bs-title='{{ tx('확장 아이콘을 오른쪽 클릭 → 옵션 → 서버 주소와 연결 키를 붙여넣기. 서버 주소는 자동으로 채워져 있어요.') }}'>?</span>",
+    btn: { label: "{{ tx('연결 키 발급받기') }}", href: TOKENS } },
   { icon: "bi-check-circle", title: "{{ tx('7) 다 됐어요!') }}",
     body: "{{ tx('이제 지정 소싱처(타오바오·아마존 등) 상품 페이지에서 <b>고가수집기</b> 버튼이, 목록 페이지엔 카드마다 <b>수집 배지</b>가 떠요.') }}",
     btn: { label: "{{ tx('상품 수집하러 가기') }}", href: COLLECT } },

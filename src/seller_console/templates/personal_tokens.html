@@ -5,27 +5,27 @@
 <div class="container-fluid py-4">
   <div class="d-flex justify-content-between align-items-start flex-wrap gap-2 mb-2">
     <div>
-      <div class="console-kpi-label mb-1">API 토큰</div>
+      <div class="console-kpi-label mb-1">연결 키</div>
       <h1 class="h4 fw-bold mb-0"><i class="bi bi-key"></i> 연결 키 관리</h1>
       {# C-F15-A1/A3: 발급 계정을 **첫 줄**에 말한다. 계정이 갈리면 담은 상품이 다른 목록으로
          가는데 화면엔 아무 표시가 없었다(오너 실측: PC 0건 vs 폰 4건). #}
       {% if session_account %}
       <p class="small mb-0 mt-1">
-        <i class="bi bi-person-badge"></i> 지금 발급하면 <strong>{{ session_account }}</strong> 계정의 토큰이 됩니다.
+        <i class="bi bi-person-badge"></i> 지금 발급하면 <strong>{{ session_account }}</strong> 계정의 연결 키가 됩니다.
         <strong>고가수집기가 도는 크롬에 로그인한 계정</strong>에서 발급하세요 —
         계정이 다르면 담은 상품이 서로 다른 목록으로 가고, PC 확장은 폰으로 담은 것을 아예 못 봅니다.
         {# C-F17-A5: 「다른 계정」 뱃지가 있던 자리. 뱃지는 뜰 수 없는 신호였다 —
            아래 목록은 본인 토큰만 담기므로, 말해야 할 사실은 **여기 없다는 것**이다. #}
-        다른 계정에서 발급한 토큰은 <strong>이 목록에 보이지 않습니다</strong> — 그 계정으로 로그인해야 보입니다.
+        다른 계정에서 발급한 연결 키는 <strong>이 목록에 보이지 않습니다</strong> — 그 계정으로 로그인해야 보입니다.
       </p>
       {% endif %}
-      <small class="text-muted">크롬 확장 / 북마클릿이 “내 계정”으로 수집하도록 인증하는 열쇠입니다.</small>
+      <small class="text-muted">크롬 확장 / 북마클릿이 “내 계정”으로 수집하도록 알려 주는 열쇠입니다.</small>
       {# C-F18: 「텔레그램 수집 시작하기」 3줄 — 온보딩·가이드와 **같은 문장**을 쓴다.
          발급 화면에서 "이걸 어디에 쓰나"가 바로 보이지 않으면 토큰만 쌓이고 안 쓰인다. #}
       <div class="pc-status pc-status-info mt-2 mb-0">
         <i class="bi bi-telegram"></i> <strong>폰에서 수집하기</strong> —
-        ① 텔레그램에서 <b>@gogaBridz_bot</b> 검색 → ② <b>여기서 발급한 API 토큰</b>으로
-        <code>/link 토큰</code> 1회 → ③ 타오바오 공유 글을 그대로 붙여넣기.
+        ① 텔레그램에서 <b>@gogaBridz_bot</b> 검색 → ② <code>/link</code> 다음에
+        <b>여기서 발급한 연결 키</b>를 붙여 1회 보내기 → ③ 타오바오 공유 글을 그대로 붙여넣기.
         중국에서는 VPN을 켜고 보내 주세요.
       </div>
     </div>
@@ -58,28 +58,28 @@
     <div class="op-card-body">
       <h2 class="h6 mb-2"><i class="bi bi-key"></i> 연결 키는 어디에 쓰나요?</h2>
       <p class="small mb-2">
-        연결 키(토큰)는 <strong>비밀번호 대신 쓰는 긴 열쇠 문자열</strong>입니다.
-        크롬 확장이나 북마클릿(<i class="bi bi-cart"></i>)으로 상품을 수집할 때, 이 토큰이 “이 수집은 <strong>당신 계정</strong>의 것”이라고
-        서버에 알려줍니다. 토큰이 없으면 수집 요청이 거부돼요.
+        연결 키는 <strong>비밀번호 대신 쓰는 긴 열쇠 문자열</strong>입니다.
+        크롬 확장이나 북마클릿(<i class="bi bi-cart"></i>)으로 상품을 수집할 때, 이 연결 키가 “이 수집은 <strong>당신 계정</strong>의 것”이라고
+        서버에 알려줍니다. 연결 키가 없으면 수집 요청이 거부돼요.
       </p>
       <div class="row g-2 small">
         <div class="col-md-4">
           <div class="pc-inset h-100">
             <div class="fw-semibold">① 어떻게 쓰나</div>
-            토큰을 발급해 크롬 확장 옵션이나 북마클릿에 한 번 붙여넣으면 끝. 이후 자동으로 사용됩니다.
+            연결 키를 발급해 크롬 확장 옵션이나 북마클릿에 한 번 붙여넣으면 끝. 이후 자동으로 사용됩니다.
           </div>
         </div>
         <div class="col-md-4">
           <div class="pc-inset h-100">
             <div class="fw-semibold">② 어떻게 동작하나</div>
-            수집할 때 이 토큰으로 <strong>‘내 계정 것’임을 자동 확인</strong>하고 내 수집 이력에 저장해요.
+            수집할 때 이 연결 키로 <strong>‘내 계정 것’임을 자동 확인</strong>하고 내 수집 이력에 저장해요.
             상품 수집만 허용하는 등 용도에 맞게 권한을 정할 수 있어요.
           </div>
         </div>
         <div class="col-md-4">
           <div class="pc-inset h-100">
             <div class="fw-semibold">③ 안전한가</div>
-            토큰은 발급 시 <strong>한 번만</strong> 보이고 서버엔 해시로만 저장됩니다. 새어나간 것 같으면
+            연결 키는 발급 시 <strong>한 번만</strong> 보이고, 원래 글자는 서버에 남기지 않습니다. 새어나간 것 같으면
             언제든 <strong>삭제</strong>하면 즉시 무효화돼요. 만료일도 정할 수 있습니다.
           </div>
         </div>
@@ -96,14 +96,14 @@
       <button id="bulkRevokeBtn" class="btn btn-sm btn-ghost" type="button" disabled>
         <i class="bi bi-trash"></i> 선택 삭제 <span id="bulkRevokeCount">0</span>
       </button>
-      <span class="text-muted small">체크박스로 여러 토큰을 골라 한 번에 삭제할 수 있어요.</span>
+      <span class="text-muted small">체크박스로 여러 연결 키를 골라 한 번에 삭제할 수 있어요.</span>
     </div>
     <div class="op-card-body p-0">
       <table class="table table-hover mb-0">
         <thead class="table-light">
           <tr>
             <th style="width:38px"><input class="form-check-input" type="checkbox" id="tokSelectAll" aria-label="전체 선택"></th>
-            <th>토큰 <span class="pc-help" data-bs-toggle="tooltip" data-bs-title="보안을 위해 토큰 원문은 발급 때 한 번만 보이고, 여기엔 식별용 앞부분만 표시돼요(해시).">?</span></th>
+            <th>연결 키 <span class="pc-help" data-bs-toggle="tooltip" data-bs-title="보안을 위해 연결 키 원문은 발급 때 한 번만 보이고, 여기엔 식별용 앞부분만 표시돼요(해시).">?</span></th>
             <th>권한</th>
             {# C-F15-A1: **발급 계정**을 보여 준다. 실측(오너): 단축어 토큰이 PC 세션과 다른
                계정으로 발급돼 있었고, 어느 화면도 그 사실을 말하지 않아 목록이 비어 보이는
@@ -119,7 +119,7 @@
         <tbody>
           {% for tok in tokens %}
           <tr>
-            <td>{% if not tok.revoked %}<input class="form-check-input tok-check" type="checkbox" data-hash="{{ tok.token_hash }}" aria-label="토큰 선택">{% endif %}</td>
+            <td>{% if not tok.revoked %}<input class="form-check-input tok-check" type="checkbox" data-hash="{{ tok.token_hash }}" aria-label="연결 키 선택">{% endif %}</td>
             <td><code>{{ tok.token_hash_prefix }}</code></td>
             <td>
               {% for scope in tok.scopes %}
@@ -157,7 +157,7 @@
     </div>
   </div>
   {% else %}
-  <div class="pc-status pc-status-info">활성 토큰이 없습니다. 새 토큰을 발급하세요.{% if revoked_tokens %} (지난 발급/폐기 내역은 아래 ‘발급·폐기 이력’에서 볼 수 있어요.){% endif %}</div>
+  <div class="pc-status pc-status-info">활성 연결 키가 없습니다. 새 연결 키를 발급하세요.{% if revoked_tokens %} (지난 발급/폐기 내역은 아래 ‘발급·폐기 이력’에서 볼 수 있어요.){% endif %}</div>
   {% endif %}
 
   {# v38 #6: 폐기(삭제)된 토큰은 메인 목록을 어지럽히지 않게 '발급·폐기 이력'으로 분리(기본 접힘). #}
@@ -166,12 +166,12 @@
     <div class="op-card-body">
       <details>
         <summary class="text-muted small" style="cursor:pointer">
-          <i class="bi bi-clock-history"></i> 발급·폐기 이력 ({{ revoked_tokens|length }}건) — 삭제된 토큰 보기
+          <i class="bi bi-clock-history"></i> 발급·폐기 이력 ({{ revoked_tokens|length }}건) — 삭제된 연결 키 보기
         </summary>
         <div class="table-responsive mt-2">
           <table class="table table-sm mb-0">
             <thead class="table-light">
-              <tr><th>토큰</th><th>권한</th><th>발급일</th><th>마지막 사용</th><th>상태</th></tr>
+              <tr><th>연결 키</th><th>권한</th><th>발급일</th><th>마지막 사용</th><th>상태</th></tr>
             </thead>
             <tbody>
               {% for tok in revoked_tokens %}
@@ -186,7 +186,7 @@
             </tbody>
           </table>
         </div>
-        <p class="text-muted small mt-2 mb-0">삭제된 토큰은 시트에 즉시 폐기 상태로 저장되어 더 이상 인증에 쓸 수 없어요. 드물게 다른 창의 5분 인증 캐시가 잠깐 남아 보일 수 있습니다. 이력은 보안 확인용으로만 보관됩니다.</p>
+        <p class="text-muted small mt-2 mb-0">삭제한 연결 키는 바로 못 쓰게 됩니다. 드물게 다른 창에서는 5분쯤 더 보일 수 있어요. 이력은 보안 확인용으로만 보관됩니다.</p>
       </details>
     </div>
   </div>
@@ -199,8 +199,8 @@
       <h6>크롬 확장에서</h6>
       <ol>
         <li>확장 아이콘 우클릭 → <strong>옵션</strong></li>
-        <li>서버 URL: <code>{{ request.host_url.rstrip('/') }}</code></li>
-        <li>발급된 토큰을 <strong>Personal Access Token</strong> 필드에 붙여넣기</li>
+        <li>서버 주소: <code>{{ request.host_url.rstrip('/') }}</code></li>
+        <li>발급된 키를 <strong>연결 키</strong> 칸에 붙여넣기</li>
       </ol>
       <h6 class="mt-3">북마클릿에서</h6>
       <p><a href="/seller/bookmarklet" class="btn btn-sm btn-ghost">→ 북마클릿 페이지로</a></p>
@@ -241,7 +241,7 @@
         </div>
         <div id="tokenResult" class="d-none">
           <div class="pc-status pc-status-warning">
-            <i class="bi bi-exclamation-triangle"></i> 이 토큰은 <strong>지금 한 번만</strong> 표시됩니다. 안전한 곳에 복사해두세요.
+            <i class="bi bi-exclamation-triangle"></i> 이 연결 키는 <strong>지금 한 번만</strong> 표시됩니다. 안전한 곳에 복사해두세요.
           </div>
           <div class="input-group">
             <input type="text" class="form-control font-monospace" id="rawToken" aria-label="발급된 연결 키" readonly>
@@ -287,7 +287,7 @@ function _closeGenerateModal() {
 _genBtn.addEventListener('click', async () => {
   // 발급 후 = '닫기' 모드(죽은 '발급 완료' 버튼 수정) — 저장 확인 후 닫고 목록 갱신
   if (_genBtn.dataset.mode === 'done') {
-    if (await pcConfirm('토큰을 안전한 곳에 복사·저장하셨나요? 이 전체 값은 다시 볼 수 없어요(분실 시 폐기 후 재발급).',
+    if (await pcConfirm('연결 키를 안전한 곳에 복사·저장하셨나요? 이 전체 값은 다시 볼 수 없어요(분실 시 폐기 후 재발급).',
                         {title: '발급 완료', confirmLabel: '저장했어요 · 닫기', danger: false})) {
       _closeGenerateModal();
     }
@@ -314,7 +314,7 @@ _genBtn.addEventListener('click', async () => {
       _genBtn.dataset.mode = 'done';
       _genBtn.disabled = false;            // 재활성화 — 클릭 시 닫힘(죽은 버튼 0)
     } else {
-      _showGenerateError(data.error || '토큰을 저장하지 못했어요. 잠시 후 다시 시도해 주세요.');
+      _showGenerateError(data.error || '연결 키를 저장하지 못했어요. 잠시 후 다시 시도해 주세요.');
       _genBtn.disabled = false;
       _genBtn.textContent = '발급하기';
     }
@@ -346,16 +346,16 @@ async function copyToken() {
       input.select();
       if (!document.execCommand('copy')) throw new Error('execCommand 실패');
     }
-    pcToast('토큰이 클립보드에 복사되었습니다.', 'success');
+    pcToast('연결 키가 클립보드에 복사되었습니다.', 'success');
   } catch (e) {
     input.select();
-    pcToast('자동 복사가 안 됐어요. 선택된 토큰을 Ctrl/Cmd+C로 복사하세요.', 'warning');
+    pcToast('자동 복사가 안 됐어요. 선택된 연결 키를 Ctrl/Cmd+C로 복사하세요.', 'warning');
   }
 }
 
 document.querySelectorAll('.revoke-btn').forEach(btn => {
   btn.addEventListener('click', async () => {
-    if (!(await pcConfirm('이 토큰을 삭제하시겠습니까? 삭제하면 즉시 무효화되며 복구할 수 없습니다.', {title: '토큰 삭제', confirmLabel: '삭제'}))) return;
+    if (!(await pcConfirm('이 연결 키를 삭제하시겠습니까? 삭제하면 즉시 무효화되며 복구할 수 없습니다.', {title: '연결 키 삭제', confirmLabel: '삭제'}))) return;
     const hash = btn.dataset.hash;
     try {
       const resp = await fetch('/seller/me/tokens/revoke', {
@@ -397,7 +397,7 @@ document.querySelectorAll('.revoke-btn').forEach(btn => {
   if (bulkBtn) bulkBtn.addEventListener('click', async () => {
     const hashes = selected().map(c => c.dataset.hash);
     if (!hashes.length) return;
-    if (!(await pcConfirm(`선택한 토큰 ${hashes.length}개를 삭제하시겠습니까? 삭제하면 즉시 무효화되며 복구할 수 없습니다.`, {title: '토큰 다중 삭제', confirmLabel: '삭제'}))) return;
+    if (!(await pcConfirm(`선택한 연결 키 ${hashes.length}개를 삭제하시겠습니까? 삭제하면 즉시 무효화되며 복구할 수 없습니다.`, {title: '연결 키 다중 삭제', confirmLabel: '삭제'}))) return;
     try {
       const resp = await fetch('/seller/me/tokens/revoke-bulk', {
         method: 'POST', headers: {'Content-Type': 'application/json'},

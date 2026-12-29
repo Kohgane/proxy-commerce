@@ -30,7 +30,7 @@ def test_copy_button_uses_clipboard_with_fallback():
 
 def test_secret_once_and_hash_only_messaging():
     assert "지금 한 번만" in TPL                  # 시크릿 1회 표시
-    assert "해시로만 저장" in TPL                  # 서버 해시만(원문 재조회 불가)
+    assert "원래 글자는 서버에 남기지 않습니다" in TPL                  # 서버 해시만(원문 재조회 불가)
 
 
 def test_history_table_shows_masked_value_and_status():

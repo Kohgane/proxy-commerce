@@ -54,7 +54,7 @@ def app_token():
         return jsonify({"ok": False, "error": str(exc)}), 503
     except Exception as exc:
         logger.warning("[app-token] 발급 실패: %s", type(exc).__name__)
-        return jsonify({"ok": False, "error": "토큰을 만들지 못했어요 — 잠시 뒤 다시 열어 주세요."}), 503
+        return jsonify({"ok": False, "error": "연결 키를 만들지 못했어요 — 잠시 뒤 다시 열어 주세요."}), 503
     logger.info("[app-token] 아이폰 공유용 토큰 발급 user=%s", _uid())
     return jsonify({"ok": True, "token": info["raw_token"], "name": "iPhone 공유",
                     "expires_at": info.get("expires_at", "")})

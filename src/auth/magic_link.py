@@ -205,11 +205,11 @@ def magic_link_verify():
                 break
 
         if record is None:
-            flash("토큰을 찾을 수 없거나 이미 사용되었습니다.", "danger")
+            flash("로그인 링크를 찾을 수 없거나 이미 사용되었습니다.", "danger")
             return redirect(url_for("magic_link.magic_link_request", next=next_url))
 
         if _now_utc() > _parse_dt(record.get("expires_at", "")):
-            flash("토큰이 만료되었습니다 (15분).", "danger")
+            flash("로그인 링크가 만료되었습니다 (15분).", "danger")
             return redirect(url_for("magic_link.magic_link_request", next=next_url))
 
         record["used"] = True

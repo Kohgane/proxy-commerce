@@ -390,7 +390,7 @@ btnCollect.addEventListener("click", async () => {
       } else if (delegated.gated) {
         showStatus("error", kgpSingleGateMessage(delegated.pageType) || "이 페이지에서는 수집할 수 없어요.");
       } else if (delegated.authRequired) {
-        showStatus("error", "확장 옵션에서 토큰을 다시 설정해 주세요.");
+        showStatus("error", "확장 옵션에서 연결 키를 다시 설정해 주세요.");
       } else {
         showStatus("error", `${delegated.error || "수집 실패"}`);
       }

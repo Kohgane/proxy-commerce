@@ -66,7 +66,7 @@ GROUPS = (
         _i("요금제", "Plans", "/seller/billing", "bi-credit-card", ("/seller/usage",), app=APP_PLAN_URL),
         _i("내 정보", "My account", "/seller/me", "bi-person-circle", ("/seller/api/tokens", "/seller/billing")),
         _i("연결 상태", "Connection status", "/seller/api/status", "bi-key", admin=True),
-        _i("API 토큰", "API tokens", "/seller/api/tokens", "bi-key", ("/seller/me/tokens",)),)},
+        _i("연결 키", "Connection keys", "/seller/api/tokens", "bi-key", ("/seller/me/tokens",)),)},
     {"key": "help", "ko": "도움말", "en": "Help", "icon": "bi-question-circle", "items": (
         _i("도움말", "Help", "/seller/guide/business", "bi-question-circle", ("/seller/guide",)),
         _i("시작 가이드", "Getting started", "/seller/start", "bi-play-circle", role="start-guide"),

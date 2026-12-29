@@ -20,12 +20,12 @@
  "고가수집기가 뭐예요?": "What is Goga Collector?",
  "쇼핑몰 상품 페이지에서 <b>제목·가격·이미지를 한 번에 가져오는 도우미</b>예요.": "It is <b>a helper that gets the title, price and images in one go</b> from a product page on a shopping site.",
  "하나하나 복사할 필요 없이 버튼 한 번이면 끝나요.": "No copying one field at a time. One click does it.",
- "토큰은 왜 넣어요?": {
-  "en": "Why does it need a token?",
+ "연결 키는 왜 넣어요?": {
+  "en": "Why does it need a connection key?",
   "critical": true
  },
- "토큰은 <b>“이 수집기가 내 계정 것”임을 알려주는 열쇠</b>예요.": {
-  "en": "The token is <b>the key that tells us “this collector belongs to my account”</b>.",
+ "연결 키는 <b>“이 수집기가 내 계정 것”임을 알려주는 열쇠</b>예요.": {
+  "en": "The connection key is <b>what tells us “this collector belongs to my account”</b>.",
   "critical": true
  },
  "딱 <b>한 번만</b> 넣으면, 가져온 상품이 내 계정으로 쏙 들어와요.": "Enter it <b>just once</b> and the products you collect go straight into your account.",
@@ -54,19 +54,19 @@
  "왼쪽 위 <b>‘압축해제된 확장 프로그램 로드’</b>를 누르고, 방금 <b>압축 푼 폴더</b>를 고르세요.": "At the top left, click <b>‘Load unpacked’</b> and choose the <b>folder you just unzipped</b>.",
  "‘고가수집기’가 목록에 뜨면 설치 완료예요.": "When ‘Goga Collector’ appears in the list, it is installed.",
  "설치됐어요 · 다음": "Installed · Next",
- "6) 토큰 한 번 넣기": {
-  "en": "6) Enter the token once",
+ "6) 연결 키 한 번 넣기": {
+  "en": "6) Enter the connection key once",
   "critical": true
  },
- "확장이 내 계정과 연결되도록 <b>토큰</b>을 한 번만 넣어요. 토큰을 발급받아 확장 <b>옵션</b>에 붙여넣으세요.": {
-  "en": "Enter the <b>token</b> once so the extension is linked to your account. Create a token and paste it into the extension’s <b>Options</b>.",
+ "확장이 내 계정과 연결되도록 <b>연결 키</b>를 한 번만 넣어요. 연결 키를 발급받아 확장 <b>옵션</b>에 붙여넣으세요.": {
+  "en": "Enter the <b>connection key</b> once so the extension is linked to your account. Create a connection key and paste it into the extension’s <b>Options</b>.",
   "critical": true
  },
- "확장 아이콘을 오른쪽 클릭 → 옵션 → 서버 주소와 토큰을 붙여넣기. 서버 주소는 자동으로 채워져 있어요.": {
-  "en": "Right-click the extension icon → Options → paste the server address and the token. The server address is already filled in.",
+ "확장 아이콘을 오른쪽 클릭 → 옵션 → 서버 주소와 연결 키를 붙여넣기. 서버 주소는 자동으로 채워져 있어요.": {
+  "en": "Right-click the extension icon → Options → paste the server address and the connection key. The server address is already filled in.",
   "critical": true
  },
- "토큰 발급받기": "Create a token",
+ "연결 키 발급받기": "Create a connection key",
  "7) 다 됐어요!": "7) All set",
  "이제 지정 소싱처(타오바오·아마존 등) 상품 페이지에서 <b>고가수집기</b> 버튼이, 목록 페이지엔 카드마다 <b>수집 배지</b>가 떠요.": "From now on, product pages on supported source sites (Taobao, Amazon and others) show a <b>Goga Collector</b> button, and list pages show a <b>collect badge</b> on each card.",
  "상품 수집하러 가기": "Go collect products",

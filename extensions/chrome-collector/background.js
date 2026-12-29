@@ -623,7 +623,7 @@ async function handleCollect(meta, sendResponse) {
   if (!token) {
     // v42 E-1: 미인증 자동 토스트 남발 금지 — 알림 만들지 않고 호출부(FAB 클릭)에만 안내 반환.
     const result = { ok: false, authRequired: true,
-                     error: "토큰이 설정되지 않았습니다. 확장 옵션에서 토큰을 설정해주세요." };
+                     error: "연결 키가 설정되지 않았습니다. 확장 옵션에서 연결 키를 설정해주세요." };
     if (sendResponse) sendResponse(result);
     return;
   }
@@ -690,7 +690,7 @@ async function handleCollectBulk(items, sendResponse, tabId) {
 
   if (!token) {
     if (sendResponse) sendResponse({ ok: false, authRequired: true,
-      error: "토큰이 설정되지 않았습니다. 확장 옵션에서 토큰을 설정하세요." });
+      error: "연결 키가 설정되지 않았습니다. 확장 옵션에서 연결 키를 설정하세요." });
     return;
   }
   if (!items.length) {

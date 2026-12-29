@@ -42,7 +42,7 @@ def test_bookmarklet_inpage_toast():
     # 인페이지 소형 토스트 + CSP 차단 시 인페이지 안내(새 창 0) — 서버 북마클릿 코드
     assert "kgpbm" in VIEWS
     assert "position:fixed" in VIEWS
-    assert "보안정책(CSP)" in VIEWS
+    assert "보안 설정" in VIEWS
 
 
 def test_bookmarklet_renders(client):

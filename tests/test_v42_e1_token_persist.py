@@ -62,7 +62,7 @@ def test_background_no_auto_notify_on_missing_token():
     """미인증 시 자동 알림(notifications) 남발 금지 — 반환만."""
     # 미인증 분기에서 authRequired 반환 + 그 분기에 notifications.create 없음.
     assert "authRequired: true" in BG
-    idx = BG.index("토큰이 설정되지 않았습니다")
+    idx = BG.index("연결 키가 설정되지 않았습니다")
     seg = BG[idx - 200:idx + 200]
     assert "notifications.create" not in seg   # 미인증 분기에 자동 알림 없음
 

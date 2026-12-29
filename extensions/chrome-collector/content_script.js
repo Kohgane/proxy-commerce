@@ -1811,7 +1811,7 @@ function handleFabClick(btn, opts) {
     if (!resp || resp.ok !== true) {
       kgpAlertOnce(corr, () => {          // 실패 알럿도 건당 1회
         if (resp && resp.authRequired) {
-          kgpToast("확장 옵션에서 토큰을 다시 설정해 주세요.\n(토큰이 만료됐거나 삭제됐어요)", false);
+          kgpToast("확장 옵션에서 연결 키를 다시 설정해 주세요.\n(연결 키가 만료됐거나 삭제됐어요)", false);
         } else {
           var _st = resp && resp.httpStatus ? ` (HTTP ${resp.httpStatus})` : "";
           kgpToast(((resp && resp.error) || "수집 실패") + _st, false);

@@ -19,7 +19,7 @@ def test_tool_named_gogasujipgi():
 
 def test_why_install_why_token_explainer():
     assert "고가수집기가 뭐예요" in EXT     # 왜 설치
-    assert "토큰은 왜 넣어요" in EXT        # 왜 토큰
+    assert "연결 키는 왜 넣어요" in EXT        # 왜 토큰
     assert "열쇠" in EXT                    # 비유
 
 

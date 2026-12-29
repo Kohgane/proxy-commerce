@@ -290,7 +290,7 @@ def test_start_wizard_is_english(app, monkeypatch, session):
                  "title: 'Collect your first product'", "label: 'Get started'", "label: 'Next'", "label: 'Later · Next'",
                  "label: 'Logged in · Next'", "label: 'Continue with Google'", "label: 'Continue with Naver'",
                  "label: 'Continue with Kakao'", "label: 'Continue with Apple'", "Do this later · Go to dashboard →",
-                 "<b>What is a ‘market connection’?</b>", "<code>/link your-token</code>", "<b>@gogaBridz_bot</b>"):
+                 "<b>What is a ‘market connection’?</b>", "<code>/link</code> followed by your connection key once", "<b>@gogaBridz_bot</b>"):
         assert text in html, text
     assert ("const LOGGED_IN = true;" if session else "const LOGGED_IN = false;") in html
     assert ("const MARKETS = 1;" if session else "const MARKETS = 0;") in html

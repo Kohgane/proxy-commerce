@@ -91,7 +91,7 @@ def generate_token(user_id: str, scopes: list = None, expires_days: int = _DEFAU
     _tp = _pg_tokens()
     if _tp is not None:
         if not _tp.insert(user_id, token_hash, scopes, expires_dt):
-            raise TokenStoreCommitError("토큰을 저장하지 못했어요. 잠시 후 다시 시도해 주세요.")
+            raise TokenStoreCommitError("연결 키를 저장하지 못했어요. 잠시 후 다시 시도해 주세요.")
         logger.info("Personal Token 발급(PG): user=%s scopes=%s", user_id, scopes)
     else:
         _in_memory.append({

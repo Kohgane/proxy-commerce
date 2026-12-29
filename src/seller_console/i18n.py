@@ -60,7 +60,7 @@ STRINGS: dict[str, dict[str, str]] = {
     "title.page:/seller/cs/quality": {"ko": "CS 품질", "en": "CS quality"},
     "title.page:/seller/cs/mobile": {"ko": "CS Mobile", "en": "CS Mobile"},
     "title.page:/seller/me/notifications": {"ko": "알림 설정", "en": "Notification settings"},
-    "title.page:/seller/me/tokens": {"ko": "연결 키 관리", "en": "API tokens"},
+    "title.page:/seller/me/tokens": {"ko": "연결 키 관리", "en": "Connection keys"},
     "title.page:/seller/messaging": {"ko": "고객 메시징 허브", "en": "Customer messaging hub"},
     # 공개 페이지(/pricing·/terms·/privacy·/contact) 윗줄 메뉴 — 영어 모드에서 한글로 남던 자리
     "pub.nav.plans": {"ko": "플랜", "en": "Plans"},
@@ -501,7 +501,7 @@ MESSAGE_FRAMES = (
     "비밀번호를 저장하지 못했어요 — {why} · 메일의 링크를 다시 요청해 주세요.",
     "{provider} 로그인이 설정되지 않았습니다.",
     "로그인 취소 또는 오류: {error}",
-    "토큰 교환 실패: {error}",
+    "로그인 확인 실패: {error}",
     "인증 메일을 보내지 못했어요(AUTH-MAIL-FAIL: {error}).",
     "환영합니다, {email}님! ({role})",
     # 상품 수집 화면(`locale/en/manual_collect.json`) — 수집 코어 · 등록 몸통이 한국어로 만든 사유 한 줄. 화면에 낼 때만 옮긴다

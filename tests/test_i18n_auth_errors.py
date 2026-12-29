@@ -222,7 +222,7 @@ def test_server_lines_with_values_are_translated_at_display(app):
         "환영합니다, seller1@example.com님! (seller)": "Welcome, seller1@example.com. (seller)",
         "로그인 취소 또는 오류: access_denied": "Login canceled or failed: access_denied",
         "로그인 취소 또는 오류: 알 수 없는 오류": "Login canceled or failed: unknown error",
-        "토큰 교환 실패: invalid_grant": "Token exchange failed: invalid_grant",
+        "로그인 확인 실패: invalid_grant": "Sign-in could not be confirmed: invalid_grant",
         "인증 메일을 보냈어요.": "We sent the verification email.",
         "인증 메일을 보내지 못했어요(AUTH-MAIL-FAIL: SMTPException).":
             "We could not send the verification email (AUTH-MAIL-FAIL: SMTPException).",

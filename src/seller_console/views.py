@@ -9254,7 +9254,7 @@ def collect_bulk_translate():
             message = "번역기(OPENAI_API_KEY 또는 DEEPL_API_KEY)가 설정되지 않아 원문을 유지했습니다."
     elif blocked > 0:
         message = (f"무료 번역 {_limit}회를 모두 사용했습니다. {blocked}개는 번역하지 못했어요 — "
-                   "구독하거나 토큰을 충전하면 계속 번역할 수 있습니다(결제 미설정 시 운영자 문의).")
+                   "구독하거나 충전하면 계속 번역할 수 있습니다(결제 미설정 시 운영자 문의).")
     if deferred > 0 and translated == 0 and blocked == 0:
         message = f"서버가 잠시 혼잡해 {deferred}개를 처리하지 못했어요 — 잠시 후 다시 눌러 주세요."
     return jsonify({"ok": True, "updated": updated, "translated": translated,
@@ -13234,7 +13234,7 @@ def personal_tokens_generate():
         return jsonify({"ok": False, "error": str(exc)}), 503
     except Exception as exc:
         logger.warning("토큰 발급 실패: %s", exc)
-        return jsonify({"ok": False, "error": "토큰 발급 중 오류가 발생했습니다."}), 500
+        return jsonify({"ok": False, "error": "연결 키 발급 중 오류가 발생했습니다."}), 500
 
 
 @bp.post("/me/tokens/revoke")
@@ -13258,11 +13258,11 @@ def personal_tokens_revoke():
         # v39 C: 별칭으로 발급된 토큰도 삭제되게 관용 식별자 매칭(삭제 0건 → 부활 방지). 실제 커밋 시에만 ok.
         ok = revoke_token(token_hash=token_hash, user_id=user_id, user_ids=_seller_identities())
         if not ok:
-            return jsonify({"ok": False, "error": "삭제할 토큰을 찾지 못했어요(이미 삭제됐거나 권한 없음). 새로고침 후 확인해 주세요."}), 200
+            return jsonify({"ok": False, "error": "삭제할 연결 키를 찾지 못했어요(이미 삭제됐거나 권한 없음). 새로고침 후 확인해 주세요."}), 200
         return jsonify({"ok": ok})
     except Exception as exc:
         logger.warning("토큰 회수 실패: %s", exc)
-        return jsonify({"ok": False, "error": "토큰 회수 중 오류가 발생했습니다."}), 500
+        return jsonify({"ok": False, "error": "연결 키 회수 중 오류가 발생했습니다."}), 500
 
 
 @bp.post("/me/tokens/revoke-bulk")
@@ -13279,7 +13279,7 @@ def personal_tokens_revoke_bulk():
     data = request.get_json(force=True, silent=True) or {}
     hashes = data.get("token_hashes") or []
     if not isinstance(hashes, list) or not hashes:
-        return jsonify({"ok": False, "error": "삭제할 토큰을 선택해 주세요."}), 400
+        return jsonify({"ok": False, "error": "삭제할 연결 키를 선택해 주세요."}), 400
 
     try:
         from src.auth.personal_tokens import revoke_token
@@ -13296,7 +13296,7 @@ def personal_tokens_revoke_bulk():
         return jsonify({"ok": len(revoked) > 0, "revoked": revoked, "revoked_count": len(revoked), "missed_count": len(missed)})
     except Exception as exc:
         logger.warning("토큰 다중 회수 실패: %s", exc)
-        return jsonify({"ok": False, "error": "토큰 삭제 중 오류가 발생했습니다."}), 500
+        return jsonify({"ok": False, "error": "연결 키 삭제 중 오류가 발생했습니다."}), 500
 
 
 # ---------------------------------------------------------------------------
@@ -13357,10 +13357,10 @@ def _bookmarklet_js(server: str, token: str, translate: bool) -> str:
         ".then(function(d){if(d&&d.ok&&d.partial)K('부분 수집 — 셀러 콘솔에서 확인·보완하세요',false);"
         "else if(d&&d.ok)K((data&&data.mode==='core')?'간이 수집 완료 — 제목·이미지만. 셀러 콘솔에서 [다시 수집] 권장':'수집 완료 · 셀러 콘솔 ‘수집한 상품’에서 확인',true);"
         # v72 STEP1/v72b STEP2: 토큰 무효 + 세션 없음 → 로그인/토큰 재발급 안내 + [재발급 열기] 링크(30초 복구).
-        "else if(d&&d.login_required){K('로그인 후 토큰을 재발급해 주세요',false);try{var lt=document.getElementById('kgpbmx');if(lt){var a=document.createElement('a');a.href=S+(d.reissue_url||d.login_url||'/seller/bookmarklet');a.rel='noopener';a.textContent=' [토큰 재발급 열기]';a.style.cssText='color:#fff;text-decoration:underline;font-weight:700';lt.appendChild(a);}}catch(e){}}"
+        "else if(d&&d.login_required){K('로그인 후 연결 키를 재발급해 주세요',false);try{var lt=document.getElementById('kgpbmx');if(lt){var a=document.createElement('a');a.href=S+(d.reissue_url||d.login_url||'/seller/bookmarklet');a.rel='noopener';a.textContent=' [연결 키 재발급 열기]';a.style.cssText='color:#fff;text-decoration:underline;font-weight:700';lt.appendChild(a);}}catch(e){}}"
         "else if(_H)K('로그인 확인이 필요할 수 있어요 (HTTP '+_S+')',false);"
         "else K('수집 실패 (HTTP '+_S+'): '+((d&&d.error)||'잠시 후 다시'),false);})"
-        ".catch(function(){K('이 사이트는 보안정책(CSP)으로 직접 수집이 막혀요. 크롬 확장을 쓰세요.',false);});}"
+        ".catch(function(){K('이 사이트는 보안 설정으로 직접 수집이 막혀요. 크롬 확장을 쓰세요.',false);});}"
         # ── 로더(v81 STEP1): run.js 캐시 즉시 eval(다음 클릭 즉시) → 없으면 script 주입(6s 여유) → 실패/타임아웃=
         #   간이(코어) 폴백. 코어 폴백은 침묵 금지(토스트 '간이 수집') + data.mode='core'(서버 '간이' 배지). ──
         "var done=false;function go(data,isCore){if(done)return;done=true;if(isCore){try{data=data||core()}catch(e){data=core()}try{data.mode='core'}catch(e){}K('간이 수집(제목·이미지만) — 네트워크 지연으로 확장 수집기 미로드',false);}send(data);}"
@@ -13533,7 +13533,7 @@ def bookmarklet_file():
     except Exception as exc:
         # 토큰 저장 실패 → 파일 생성 실패(정직). 원인 1줄 로깅.
         logger.warning("북마클릿 파일 토큰 발급 실패: %s", exc)
-        return jsonify({"ok": False, "error": "토큰을 저장하지 못해 파일을 만들지 못했어요. 잠시 후 다시 시도해 주세요."}), 503
+        return jsonify({"ok": False, "error": "연결 키를 저장하지 못해 파일을 만들지 못했어요. 잠시 후 다시 시도해 주세요."}), 503
 
     server = request.host_url.rstrip("/")
     # v59 STEP1: 퍼센트 인코딩 HREF(HTML 특수문자 0개) → 가져오기 엔티티 SyntaxError 근절.
@@ -13568,7 +13568,7 @@ def bookmarklet_code():
             raise RuntimeError("토큰이 비어 있습니다.")
     except Exception as exc:
         logger.warning("북마클릿 코드 토큰 발급 실패: %s", exc)
-        return jsonify({"ok": False, "error": "토큰을 저장하지 못해 코드를 만들지 못했어요. 잠시 후 다시 시도해 주세요."}), 503
+        return jsonify({"ok": False, "error": "연결 키를 저장하지 못해 코드를 만들지 못했어요. 잠시 후 다시 시도해 주세요."}), 503
     server = request.host_url.rstrip("/")
     code = _bookmarklet_js(server, raw, translate)
     return jsonify({"ok": True, "code": code})

@@ -321,7 +321,7 @@ def test_quick_json_call_still_follows_the_caller(app, stub):
 
 # ── 고가수집기 설치 ───────────────────────────────────────────────────────────
 STEP_TITLES = ["1) Download Goga Collector", "2) Unzip the file", "3) Open the Extensions page", "4) Turn on ‘Developer mode’",
-               "5) Load the unzipped folder", "6) Enter the token once", "7) All set"]
+               "5) Load the unzipped folder", "6) Enter the connection key once", "7) All set"]
 
 
 def test_extension_page_is_english_and_names_chrome_ui_as_chrome_does(app):
@@ -343,15 +343,15 @@ def test_extension_page_is_english_and_names_chrome_ui_as_chrome_does(app):
             f"(<b>kgp-ext-{version}.zip</b>)",
             "switch <b>‘Developer mode’</b> to <b>on</b>.", "At the top left, click <b>‘Load unpacked’</b>",
             "paste it into the extension’s <b>Options</b>.",
-            "data-bs-title='Right-click the extension icon → Options → paste the server address and the token. The server address is already filled in.'>?</span>",
+            "data-bs-title='Right-click the extension icon → Options → paste the server address and the connection key. The server address is already filled in.'>?</span>",
             "`Setup step ${cur + 1} / ${STEPS.length}`",
             'pcToast("Address copied. Paste it into the Chrome address bar and press Enter.", "success")',
             'pcToast("Could not copy. Type the address yourself: " + btn.value, "warning")',
-            "the token is saved in the extension’s <b>Options</b>."):
+            "the connection key is saved in the extension’s <b>Options</b>."):
         assert line in html, line
     assert re.findall(r'title: "([^"]+)"', html) == STEP_TITLES
     assert re.findall(r'label: "([^"]+)"', html) == [
-        "Download Goga Collector", "Unzipped · Next", "Copy address", "Turned on · Next", "Installed · Next", "Create a token",
+        "Download Goga Collector", "Unzipped · Next", "Copy address", "Turned on · Next", "Installed · Next", "Create a connection key",
         "Go collect products"]
     # 화면 그림은 없다 — 한국어 크롬 화면을 영어인 것처럼 보여 주는 자리가 없다
     assert "<img" not in _main(html) and "<figure" not in _main(html)
@@ -370,9 +370,9 @@ def test_extension_page_korean_mode_is_the_old_page(app):
             f'    body: "먼저 <b>고가수집기</b> 파일을 내려받아요(<b>kgp-ext-{version}.zip</b>). 받은 파일은 <b>압축을 풀어</b> 두세요.",',
             '    body: "왼쪽 위 <b>‘압축해제된 확장 프로그램 로드’</b>를 누르고, 방금 <b>압축 푼 폴더</b>를 고르세요. " +\n'
             '          "‘고가수집기’가 목록에 뜨면 설치 완료예요.",',
-            "data-bs-title='확장 아이콘을 오른쪽 클릭 → 옵션 → 서버 주소와 토큰을 붙여넣기. 서버 주소는 자동으로 채워져 있어요.'>?</span>\",",
+            "data-bs-title='확장 아이콘을 오른쪽 클릭 → 옵션 → 서버 주소와 연결 키를 붙여넣기. 서버 주소는 자동으로 채워져 있어요.'>?</span>\",",
             "      버튼이 안 보이면: ① 확장이 <b>켜져 있는지</b> ② 확장 관리 화면에서 <b>새로고침(↻)</b>\n"
-            "      ③ 지정 소싱처의 상품/목록 페이지인지 ④ 확장 <b>옵션</b>에 토큰이 들어갔는지 확인하세요.\n",
+            "      ③ 지정 소싱처의 상품/목록 페이지인지 ④ 확장 <b>옵션</b>에 연결 키가 들어갔는지 확인하세요.\n",
             "textContent = `설치 단계 ${cur + 1} / ${STEPS.length}`;",
             'pcToast("주소를 복사했어요. 크롬 주소창에 붙여넣고 엔터!", "success")',
             'pcToast("복사가 안 됐어요. 주소를 직접 입력해 주세요: " + btn.value, "warning")'):
