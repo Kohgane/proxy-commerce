@@ -109,7 +109,7 @@ def test_field_reasons_come_only_from_the_measured_diag():
     def _reason(extra, key):
         return next(f for f in compute_collect_status(extra)["fields"] if f["key"] == key)["reason"]
 
-    assert _reason(dict(base), "detail").startswith("사유 미상") and "진단이 없습니다" in _reason(dict(base), "detail")
+    assert _reason(dict(base), "detail") == "왜 없는지는 확인하지 못했어요"
     assert _reason({**base, "page_diag": clean_page_diag({"wall": "로그인·검증 요소 발견"})},
                    "detail") == "로그인 필요 — 로그인·검증 요소 발견"
     assert _reason({**base, "page_diag": clean_page_diag({"lazy": {"total": 4, "pending": 3}})},

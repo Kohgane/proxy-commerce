@@ -17,7 +17,7 @@ STRINGS: dict[str, dict[str, str]] = {
     "nav.collect": {"ko": "상품 수집", "en": "Collect products"},
     "nav.history": {"ko": "수집 이력", "en": "Collection history"},
     "nav.orders": {"ko": "주문 관리", "en": "Orders"},
-    "nav.markets": {"ko": "마켓 연동", "en": "Connect markets"},
+    "nav.markets": {"ko": "마켓 연결", "en": "Connect markets"},
     "nav.help": {"ko": "도움말·가이드", "en": "Help & guides"},
     "nav.advanced": {"ko": "고급 기능 더보기", "en": "More (advanced)"},
     # 공통 액션
@@ -75,7 +75,7 @@ STRINGS: dict[str, dict[str, str]] = {
     },
     "pub.market.need_api": {"ko": "마켓 승인 필요", "en": "needs the market's API approval"},
     "pub.market.need_api_note": {
-        "ko": "지마켓·옥션과 카카오 톡스토어는 마켓의 API 승인이 나야 자동 등록을 할 수 있어 아직 지원하지 않습니다.",
+        "ko": "지마켓·옥션과 카카오 톡스토어는 마켓의 승인이 나야 자동 등록을 할 수 있어 아직 지원하지 않습니다.",
         "en": "Gmarket, Auction and Kakao TalkStore need the market's API approval before automatic listing is possible, so they are not supported yet.",
     },
     # 지마켓·옥션 — 승인 전에도 콘솔에서 등록 시트를 열 수 있다(자동 등록이 아니다. 수수료율은 셀러가 확인한다)
@@ -133,9 +133,9 @@ STRINGS: dict[str, dict[str, str]] = {
     "orders.bulk_tracking": {"ko": "일괄 운송장 등록", "en": "Bulk add tracking"},
     "orders.bulk_ship": {"ko": "배송중 처리", "en": "Mark as shipping"},
     "orders.bulk_status": {"ko": "일괄 상태 변경", "en": "Bulk status change"},
-    "orders.export_csv": {"ko": "주문 목록 내려받기", "en": "Export CSV"},
+    "orders.export_csv": {"ko": "주문 목록 내려받기", "en": "Download order list"},
     # 마켓 페이지
-    "markets.title": {"ko": "마켓 상품 현황", "en": "Market product status"},
+    "markets.title": {"ko": "마켓 현황", "en": "Market status"},
     "markets.sync_all": {"ko": "전체 동기화", "en": "Sync all"},
     "markets.refresh": {"ko": "새로고침", "en": "Refresh"},
     "markets.guide": {"ko": "발급 가이드", "en": "Issuance guide"},
@@ -508,7 +508,7 @@ MESSAGE_FRAMES = (
     # (같은 값을 폰 알림 · 텔레그램 회신 · 수집 목록이 읽는다). 틀은 이 사전을 읽는 화면에서만 맞는다.
     "{host}를 읽다가 오류가 났어요 — 다시 눌러 주세요. 같은 오류가 반복되면 PC 고가수집기로 담아 주세요.",
     "{who}는 서버에서 상품 페이지를 읽을 수 없어요(봇 차단) — 그 페이지를 PC 크롬에서 열고 고가수집기로 담아 주세요.",
-    "{who}에서 상품 정보를 읽지 못했어요 — 로그인·봇 차단이거나 상품 정보(메타)가 없는 페이지예요. 제목·가격·이미지를 직접 넣거나 PC 고가수집기로 담아 주세요.",
+    "{who}에서 상품 정보를 읽지 못했어요 — 로그인이 필요하거나 자동으로 읽을 수 없게 막아 둔 쇼핑몰이에요. 제목·가격·이미지를 직접 넣거나 PC 고가수집기로 담아 주세요.",
     "주소만 담았어요 — 상품 주소는 읽었어요({url}). 사진·가격·옵션은 PC 확장이나 「다시 가져오기」로 채워요.",
     "받은 것이 링크가 아니라 타오바오 앱 전용 코드입니다(淘口令, 길이 {len}자). 서버에서는 이 코드를 열 수 없어요 — 앱에서 공유할 때 「링크 복사」를 고르시면 링크가 옵니다.",
     "링크처럼 보이는 조각은 있는데 주소를 읽지 못했습니다(길이 {len}자). 주소가 중간에 잘렸거나 줄바꿈이 섞인 경우입니다 — 공유 글을 통째로 다시 붙여넣어 주세요.",
@@ -546,7 +546,7 @@ MESSAGE_FRAMES = (
     "이 값으로 팔면 {loss}원 손해라 보내지 않았어요.",
     "남는 비율이 {pct}%로 최소 {least}%보다 낮아요. {floor}원부터 가능해요",
     "남는 비율이 {pct}%로 최소 {least}%보다 낮아요.",
-    "마켓 연동 › {lbl}에서 키를 입력하고 ‘연결 확인’을 눌러 주세요.",
+    "마켓 연결 › {lbl}에서 키를 입력하고 ‘연결 확인’을 눌러 주세요.",
     "업로드 중 오류: {why}",
     "Shopify 업로드 성공 (ID: {id})",
     "지원하지 않는 마켓: {market}",

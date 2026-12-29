@@ -31,17 +31,17 @@
           <i class="bi bi-pencil"></i> {{ tx('직접 입력으로 등록') }}
         </a>
         {% endif %}
+        {% if not ok %}
         <a class="btn btn-ghost btn-sm" href="/seller/bookmarklet">
           <i class="bi bi-bookmark"></i> {{ tx('북마클릿 다시 보기') }}
         </a>
-        {% if not ok %}
         <a class="btn btn-ghost btn-sm" href="/seller/collect/history">{{ tx('수집한 상품') }}</a>
         {% endif %}
       </div>
 
       <div class="pc-status pc-status-info border small mt-4 mb-0 text-start">
-        {% if screen_en %}<i class="bi bi-lightbulb"></i> On <strong>sites that require login</strong>, the <strong>Chrome extension (Goga Collector)</strong> collects the page just as your browser shows it. <a href="/seller/markets/guide">Setup guide →</a>{% else %}<i class="bi bi-lightbulb"></i> <strong>로그인이 필요한 쇼핑몰</strong>은 <strong>크롬 확장(고가수집기)</strong>을
-        쓰면 브라우저 화면 그대로 수집됩니다. <a href="/seller/markets/guide">설치 가이드 →</a>{% endif %}
+        {% if screen_en %}<i class="bi bi-lightbulb"></i> On <strong>sites that require login</strong>, the <strong>Chrome extension (Goga Collector)</strong> collects the page just as your browser shows it. <a href="/seller/extension">Install Goga Collector →</a>{% else %}<i class="bi bi-lightbulb"></i> <strong>로그인이 필요한 쇼핑몰</strong>은 <strong>크롬 확장(고가수집기)</strong>을
+        쓰면 브라우저 화면 그대로 수집됩니다. <a href="/seller/extension">고가수집기 설치 →</a>{% endif %}
       </div>
     </div>
   </div>

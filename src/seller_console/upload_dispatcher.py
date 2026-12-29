@@ -933,9 +933,9 @@ _MARKET_REQUIRED_ENVS: Dict[str, List[str]] = {
 
 # 마켓별 업로드 힌트 (토큰/권한 미설정 시 안내)
 # M1-1: 예전엔 「/admin/diagnostics 에서 COUPANG_ACCESS_KEY … 를 설정하세요」였다 — 셀러는 관리자 화면에
-#   못 들어가고 env 이름도 모른다. 셀러가 실제로 고치는 곳(마켓 연동)을 말한다.
+#   못 들어가고 env 이름도 모른다. 셀러가 실제로 고치는 곳(마켓 연결)을 말한다.
 _MARKET_TOKEN_HINTS: Dict[str, str] = {
-    m: f"마켓 연동 › {lbl}에서 키를 입력하고 ‘연결 확인’을 눌러 주세요."
+    m: f"마켓 연결 › {lbl}에서 키를 입력하고 ‘연결 확인’을 눌러 주세요."
     for m, lbl in (("coupang", "쿠팡"), ("smartstore", "스마트스토어"), ("elevenst", "11번가"),
                    ("woocommerce", "WooCommerce"), ("shopify", "Shopify"))
 }
@@ -944,7 +944,7 @@ def _connect_url(market: str) -> str:
     return connect_url(market)
 
 
-_RETRY_HINT = "잠시 뒤 다시 시도해 보세요. 계속되면 마켓 연동 화면에서 ‘연결 확인’을 눌러 보세요."
+_RETRY_HINT = "잠시 뒤 다시 시도해 보세요. 계속되면 마켓 연결 화면에서 ‘연결 확인’을 눌러 보세요."
 
 
 @dataclass
@@ -961,7 +961,7 @@ class UploadResult:
     hint: Optional[str] = None                 # 즉시 행동 가이드
     # F48-c — 마켓 거부 문장 **한 줄씩**(쿠팡 `|` 분리 · errorItems[].itemAttributes[].message)
     details: List[str] = field(default_factory=list)
-    action_url: str = ""                       # M1-1 — 고치러 갈 화면(마켓 연동 등)
+    action_url: str = ""                       # M1-1 — 고치러 갈 화면(마켓 연결 등)
     action_label: str = ""                     # Y7-F — 그 버튼의 글자(「상세페이지 꾸미기 →」 등). 비면 화면이 주소로 고른다
     channel_product_no: Optional[str] = None   # Y7-J — 네이버 채널 상품번호(구매자 주소·상태 조회). 원상품번호는 external_product_id
     price: Dict[str, Any] = field(default_factory=dict)   # M8-8 — 이 등록의 판매가 재료(`price_snapshot`)
@@ -2074,19 +2074,19 @@ class UploadDispatcher:
             from .market_cred_view import current_naver_account
             from .smartstore_routing import probe as _ss_probe, seller_why, store_label, status_text
             _st = current_naver_account()
-            # Y15 P0-2: 자기 키 없는 일반 셀러에겐 서버 이름(env)이 아니라 할 일 한 줄 — 「마켓 연동에서 내 키를 넣어 주세요」
+            # Y15 P0-2: 자기 키 없는 일반 셀러에겐 서버 이름(env)이 아니라 할 일 한 줄 — 「마켓 연결에서 내 키를 넣어 주세요」
             from .market_credentials import isolation_active as _iso
             if _iso() and _ss_probe(_st).get("state") == "no_creds":
                 return PrevalidationResult(
                     market=market, ok=False, error_code="token_missing",
-                    message="마켓 연동에서 내 키를 넣어 주세요 — 스마트스토어 키가 아직 없어요.",
+                    message="마켓 연결에서 내 키를 넣어 주세요 — 스마트스토어 키가 아직 없어요.",
                     hint="키를 넣으면 이 사전검증을 다시 눌러 주세요.",
                     action_url=_connect_url(market))
             if _iso():                         # 자기 키를 쓰는 셀러 — 네이버 원문 대신 무엇을 고칠지(원문은 `probe` 기록에 남는다)
                 return PrevalidationResult(
                     market=market, ok=False, hold=True, error_code="smartstore_token_failed",
                     message=seller_why(status_text(_st), _ss_probe(_st).get("state", "")),
-                    hint="고친 뒤 마켓 연동에서 「연결 확인」을 누르고 사전검증을 다시 눌러 주세요.",
+                    hint="고친 뒤 마켓 연결에서 「연결 확인」을 누르고 사전검증을 다시 눌러 주세요.",
                     action_url=_connect_url(market))
             return PrevalidationResult(
                 market=market,

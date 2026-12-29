@@ -247,7 +247,7 @@ def save_settings(seller_id: str, values: Dict[str, Any], shared: Optional[bool]
     div = values.get("vol_divisor")
     div = float(div) if div not in (None, "") else None
     if div is not None and not (1000 <= div <= 10000):
-        raise ValueError("부피 제수는 1000~10000 사이")
+        raise ValueError("부피무게 나누는 값은 1000~10000 사이")
     keys = {a["key"] for a in (tables()[prov].get("addons") or [])}
     thr = float(values.get("lcl_threshold_cbm") or cur["lcl_threshold_cbm"] or 0.5)
     new = {"provider": prov, "default_mode": mode, "vol_divisor": div,

@@ -33,8 +33,8 @@
  "이미지 처리 대기": "Image queue",
  "주문 관리": "Orders",
  "배송 중 주문": "In transit",
- "반품·환불·교환": "Returns & refunds",
- "통관고유부호 관리": "Customs code check",
+ "반품·환불·교환": "Returns, refunds & exchanges",
+ "통관고유부호 관리": "Customs codes",
  "고객 문의": "Customer inquiries",
  "고객 메시지": "Customer messages",
  "자동 답변": "Auto replies",
@@ -52,6 +52,8 @@
  "알림 설정": "Notification settings",
  "요금제": "Plans",
  "내 정보": "My account",
+ "내 작업공간": "My workspace",
+ "사업자 등록 가이드": "Business registration guide",
  "연결 상태": "Connection status",
  "연결 키": {
   "en": "Connection keys",
@@ -115,7 +117,6 @@
   "en": "bundle",
   "ctx": "a fixed set of markets"
  },
- "마켓 연동": "Market connection",
  "키 저장됨": "Key saved",
  "키 필요": "Key needed",
  "계정 설정": "Account settings",

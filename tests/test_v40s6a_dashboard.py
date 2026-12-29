@@ -100,7 +100,7 @@ def test_g2_v3_supersedes_v2_geometry_ban():
 def test_g3_content_blocks_present():
     """G3 — 4계정 타일 · 반려 최근 N건 · 등록 대장 · 소싱 대기(Y12-A: 「진단」 화면)."""
     html = _diag()
-    for num, label in (("01", "등록 계정"), ("02", "반려 감시"),
+    for num, label in (("01", "등록 계정"), ("02", "승인 반려"),
                        ("03", "등록 대장"), ("04", "소싱 대기")):
         assert f'rp-step-num">{num}<' in html and label in html, label
     for key in ("ops.accounts", "ops.rejections", "ops.registrations", "ops.sourcing"):

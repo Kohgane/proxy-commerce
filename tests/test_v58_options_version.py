@@ -94,4 +94,4 @@ def test_extension_toast_has_version():
 def test_bookmarklet_page_delete_all_warning_and_shortcut():
     assert "전부 삭제" in BM
     assert "Ctrl+Shift+O" in BM                        # 북마크 관리자 단축키
-    assert "bm-v81" in BM                              # 설치 후 확인 토스트 버전 안내
+    assert "‘수집 중…’ 안내가 뜨는지 확인하세요" in BM and "bm-v81" not in BM    # 설치 후 확인 안내(내부 버전 글자는 화면에 0)

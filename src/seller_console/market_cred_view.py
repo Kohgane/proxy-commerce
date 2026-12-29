@@ -110,13 +110,13 @@ def coupang_shipping_state(account: str = "") -> dict:
             read_failed = str(read.get("reason") or "사유 미상")
             src = f"저장된 값을 읽지 못했습니다 — {read_failed}"
         else:
-            src = ("마켓 연동 화면에 입력된 값 · 서버 설정 둘 다 비어 있음" if not acct
-                   else f"쿠팡 계정 「{acct}」 서버 설정 · 마켓 연동 화면 둘 다 비어 있음")
+            src = ("마켓 연결 화면에 입력된 값 · 서버 설정 둘 다 비어 있음" if not acct
+                   else f"쿠팡 계정 「{acct}」 서버 설정 · 마켓 연결 화면 둘 다 비어 있음")
     elif prefixed and acct:
         # M1-1: 이 문장은 셀러 화면(사전검증 힌트)에 나간다 — env 접두 이름은 싣지 않는다.
         src = f"서버 설정(쿠팡 계정 「{acct}」)"
     else:
-        src = "마켓 연동 화면에 입력된 값(또는 서버 설정)"
+        src = "마켓 연결 화면에 입력된 값(또는 서버 설정)"
     return {"missing": missing, "present": present, "unknown": False,
             "account": acct, "source": src, "read_failed": read_failed}
 
@@ -169,7 +169,7 @@ def split_market(code: str) -> tuple:
 def coupang_account_choices() -> list:
     """마켓 선택에 보일 쿠팡 계정 줄 — `[{code, label, account, vendor_id, ready, missing}]`.
 
-    **이 서버에 계정 접두 자격이 하나라도 있을 때만**(오너 서버) 두 줄을 낸다. 다른 셀러(자기 키를 마켓 연동에
+    **이 서버에 계정 접두 자격이 하나라도 있을 때만**(오너 서버) 두 줄을 낸다. 다른 셀러(자기 키를 마켓 연결에
     넣은 사람)에겐 빈 목록 — 「쿠팡」 한 줄 그대로다. `ready`는 업로더가 실제로 읽을 키(`_account_creds`)로 판정.
     """
     try:
@@ -201,7 +201,7 @@ def resolve_upload_account() -> str:
 
     ## 순서가 중요하다 — 무접두가 먼저다
 
-    무접두 자격은 **셀러가 마켓 연동 화면에 넣은 자기 키**가 `seller_market_env`로
+    무접두 자격은 **셀러가 마켓 연결 화면에 넣은 자기 키**가 `seller_market_env`로
     주입된 것이다(멀티 셀러). 그게 있으면 그대로 쓴다 — 지금까지의 그 경로다.
     무접두가 없을 때만 계정 접두로 내려간다. 순서를 뒤집으면 **다른 셀러의 등록이
     오너 계정 자격으로 나간다.**
@@ -244,7 +244,7 @@ def coupang_api_state(account: str = "") -> dict:
         missing.append(("COUPANG_VENDOR_ID", "업체코드"))
     return {"missing": missing, "unknown": False, "account": acct,
             "source": (f"쿠팡 계정 「{acct}」 서버 설정"
-                       if acct else "마켓 연동 화면에 입력된 값")}
+                       if acct else "마켓 연결 화면에 입력된 값")}
 
 
 def _default_account() -> str:

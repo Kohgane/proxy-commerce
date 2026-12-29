@@ -1,4 +1,4 @@
-"""tests/test_market_connect_stepper_v14.py — v14 마켓 연동 순차 스테퍼 + 쿠팡 스코프 가드."""
+"""tests/test_market_connect_stepper_v14.py — v14 마켓 연결 순차 스테퍼 + 쿠팡 스코프 가드."""
 from __future__ import annotations
 
 import os

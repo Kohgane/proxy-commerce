@@ -57,7 +57,7 @@ def test_shipping_profile_cards_no_vertical_split():
 
 
 def test_top_actions_and_tokens():
-    assert "신규 마켓 연동" in HTML and "연동 가이드" in HTML
+    assert "신규 마켓 연동" not in HTML and "mcNewMarket" not in HTML and "연결 가이드" in HTML
     # gogabridj-design 토큰(하드코딩 브랜드 hex 최소 — 스타일은 var/color-mix)
     style = CSS.split("마켓 연결(markets_connect)", 1)[1].split("── 발급 가이드", 1)[0]
     for hexv in ("#1A1714", "#F5EFE3", "#C9A24B", "#119A8E", "#F5821F"):

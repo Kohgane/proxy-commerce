@@ -92,7 +92,7 @@ def test_monitor_page_renders(client):
     with patch("src.seller_console.collect_history_store.list_items", return_value=[_item(price="100")]):
         resp = client.get("/seller/sourcing/monitor")
     assert resp.status_code == 200
-    assert "소싱처 변화 모니터링" in resp.get_data(as_text=True)
+    assert "소싱처 가격·품절 변동" in resp.get_data(as_text=True)
 
 
 # 12-03 감독 3: `/cron/sourcing-monitor`·`run_auto_source_monitor`는 지웠다(부르는 곳 0) — 매일 실측은 장부 「소싱처 실측」 길 하나.

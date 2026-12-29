@@ -28,7 +28,7 @@ def test_landing_scroll_narrative_sections(client):
     html = client.get("/").get_data(as_text=True)
     # v39-D 에디토리얼 섹션: 3-피처·5단계·인페이지 편집·요금·법적 링크
     for needle in ("One Bridge, Every Market", "5 Steps", "In-page Editing",
-                   "Pricing", "개인정보처리방침", "이용약관"):
+                   "요금제 보기", "개인정보처리방침", "이용약관"):    # 한국어 화면 단추는 한국어만(12-29 점검)
         assert needle in html, f"섹션/링크 {needle} 누락"
     # 슬림 글래스 내비 + 등장 리빌 + reduced-motion 존중
     assert 'class="lpnav"' in TPL and "backdrop-filter: saturate" in TPL

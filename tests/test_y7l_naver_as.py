@@ -1,4 +1,4 @@
-"""Y7-L(오너 2026-10-10 19:55 KST) — 카드 「A/S 연락처 넣기 →」가 마켓 연동 화면으로 가는데 그 화면에 A/S 전화 칸이 없었다
+"""Y7-L(오너 2026-10-10 19:55 KST) — 카드 「A/S 연락처 넣기 →」가 마켓 연결 화면으로 가는데 그 화면에 A/S 전화 칸이 없었다
 (Client ID·Secret·Channel ID만). 값은 서버 환경변수 `NAVER_<STORE>_AS_PHONE` → `NAVER_AS_PHONE`뿐.
 
 계약
@@ -84,10 +84,10 @@ def test_connect_page_has_the_field_and_saves(naver):
     assert 'id="naver-as"' in html and "A/S 전화번호" in html
     assert 'data-account="chezgoga"' in html and 'data-account="gocosmos"' in html
     box = html.split('id="naver-as"')[1].split('data-action="naver-as-save"')[0]
-    assert "서버 기본값" in box and "NAVER_" not in box                                  # 화면에 env 이름 0
+    assert "기본 번호" in box and "서버 기본값" not in box and "NAVER_" not in box                                  # 화면에 env 이름 0
     r = c.post("/seller/markets/naver-as", json={"values": {"chezgoga": "010-2222-3333", "evil": "1"}})
     d = r.get_json()
-    assert d["ok"] and [x["source"] for x in d["rows"]] == ["설정", "서버 기본값"]
+    assert d["ok"] and [x["source"] for x in d["rows"]] == ["설정", "기본 번호"]
     assert c.post("/seller/markets/naver-as", json={"values": {"chezgoga": "abc"}}).status_code == 400
     from src.uploaders import naver_as as NAS
     assert NAS.get_all(shared=True) == {"chezgoga": "010-2222-3333"}                    # 공유 사용자 한 벌

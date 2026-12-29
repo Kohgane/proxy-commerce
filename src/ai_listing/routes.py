@@ -177,7 +177,7 @@ def api_analyze():
     Response: {ok, listing_id, analysis}
     """
     if not _ENABLED:
-        return jsonify({"ok": False, "error": "지금은 AI 상품등록을 사용할 수 없어요."}), 403
+        return jsonify({"ok": False, "error": "지금은 AI 상품 설명 작성을 사용할 수 없어요."}), 403
 
     user_id = _user_id()
     if not _check_daily_limit(user_id):
@@ -273,7 +273,7 @@ def api_generate():
     Response: {ok, markets: {market: {title, description, tags, category_code, suggested_price_krw}}}
     """
     if not _ENABLED:
-        return jsonify({"ok": False, "error": "지금은 AI 상품등록을 사용할 수 없어요."}), 403
+        return jsonify({"ok": False, "error": "지금은 AI 상품 설명 작성을 사용할 수 없어요."}), 403
 
     data = request.get_json(force=True) or {}
     analysis = data.get("analysis") or {}
@@ -326,7 +326,7 @@ def api_publish():
     Response: {ok, results}
     """
     if not _ENABLED:
-        return jsonify({"ok": False, "error": "지금은 AI 상품등록을 사용할 수 없어요."}), 403
+        return jsonify({"ok": False, "error": "지금은 AI 상품 설명 작성을 사용할 수 없어요."}), 403
 
     # Z6(2026-10-06): 이 경로는 인증도 셀러 자격 주입도 없이 서버 환경변수(= 오너 상점 키)로 바로
     #   등록했다 — 로그인 안 한 사람도 오너 쇼피파이·WC·쿠팡에 올릴 수 있었다. 로그인 필수 +

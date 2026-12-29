@@ -53,7 +53,7 @@ def test_drawer_preview_is_what_registration_sends():
     with c.session_transaction() as s:
         s["user_id"] = "u-s2"
     h = c.get(f"/seller/collect/preview/{iid}").get_data(as_text=True)
-    assert "마켓 전송 미리보기 — 한국어만" in h and 'data-role="market-desc-dropped">가게 소개 줄 5개는 빼고 보내요' in h
+    assert "마켓에 올라갈 설명 미리보기 — 한국어만" in h and 'data-role="market-desc-dropped">가게 소개 줄 5개는 빼고 보내요' in h
     assert "병기본(한국어+원문)이 전송돼요" not in h
     ex = json.loads(S.get(iid, seller_ids={"u-s2"})["extra_json"])
     assert ex["description"].startswith("面料")                                               # 원문은 DB에 보관

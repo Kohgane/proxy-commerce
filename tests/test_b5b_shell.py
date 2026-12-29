@@ -40,7 +40,7 @@ def test_menu_labels_distinguish_destinations(client, monkeypatch):
     html = client.get("/seller/me").get_data(as_text=True)
     for path, name in (("sourcing", "AI 소싱·등록"), ("listing/ai-create", "AI 상품 설명 작성"),
                        ("notifications", "알림 설정"),
-                       ("me", "내 정보")):
+                       ("me", "내 작업공간")):
         assert re.search(f'href="/seller/{path}"[^>]*><span>{name}</span>', html)
     assert 'href="/seller/settings">기본 등록 마켓' in html
     balance = html.split('data-role="balance-link">')[1].split("</a>")[0]

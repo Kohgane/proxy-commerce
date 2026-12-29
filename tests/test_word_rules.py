@@ -71,7 +71,7 @@ def test_bulk_clean_no_rules_returns_hint(client):
 
 def test_word_rules_page_and_nav(client):
     html = client.get("/seller/listing/word-rules").get_data(as_text=True)
-    assert "금지어" in html and "치환" in html
+    assert "금지어·단어 바꾸기" in html
     nav = client.get("/seller/dashboard").get_data(as_text=True)
     assert "/seller/listing/word-rules" in nav
 

@@ -1,7 +1,7 @@
 """출시 막는 일 3 — 오너·공유가 아닌 셀러의 쿠팡 등록에 **오너 상호**(고가네·우주대행)가 수입자로 실리지 않는다.
 
 예전: `importer_name = env COUPANG_IMPORTER_NAME or 계정 상호 or '고가네'` — 남의 셀러는 격리로 env가 가려져 늘 「고가네」였다.
-지금: 격리 중인 셀러는 「마켓 연동 › 쿠팡」에 넣은 자기 상호만. 비면 전송 전에 보류(사유 + 연동 화면 주소). 오너·공유는 그대로.
+지금: 격리 중인 셀러는 「마켓 연결 › 쿠팡」에 넣은 자기 상호만. 비면 전송 전에 보류(사유 + 연동 화면 주소). 오너·공유는 그대로.
 
 오너 몸통은 시작 커밋(54237a2d)에서 같은 재료로 뽑아 둔 `fixtures/launch_coupang_owner_body.json`과 글자 그대로 견준다.
 전부 오프라인 — 쿠팡 호출은 `_api_request` 목이 받고, 자격 저장소는 임시 폴더 파일이다.
@@ -177,7 +177,7 @@ def test_plain_seller_without_importer_is_held_and_nothing_is_sent(store, monkey
         res = up.upload_product(dict(PRODUCT))
         assert res["success"] is False and res["held"] is True and posts == []
         assert res["error_code"] == "coupang_importer_missing" and res["action_url"] == CONNECT
-        assert "수입자" in res["error"] and "마켓 연동" in res["error"] and "COUPANG_" not in res["error"]
+        assert "수입자" in res["error"] and "마켓 연결" in res["error"] and "COUPANG_" not in res["error"]
         chk = up.precheck(dict(PRODUCT))
         assert chk["ok"] is False and res["error"] in chk["holds"] and posts == []
         # 계정 이름을 넘겨도(오너 계정 접두 값은 격리로 안 보인다) 오너 상호로 내려가지 않고, 아무것도 안 나간다

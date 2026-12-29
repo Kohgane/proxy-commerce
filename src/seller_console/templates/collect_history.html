@@ -313,7 +313,7 @@
           <i class="bi bi-translate"></i> 한국어 번역
         </button>
         <button type="button" class="btn btn-ghost btn-sm" id="bulkCleanBtn" onclick="runBulkClean()" disabled
-                title="설정한 금지어 제거 + 단어 치환을 제목에 적용">
+                title="설정한 금지어 제거 + 단어 바꾸기를 제목에 적용">
           <i class="bi bi-stars"></i> 상품명 정제
         </button>
         {% if translation_free %}
@@ -358,16 +358,16 @@
     <div class="op-card-body console-empty-state py-5">
     {% if filtered %}
     <div class="pc-empty-title">조건에 맞는 상품이 없어요</div>
-    <p class="pc-empty-sub">필터를 바꾸거나 초기화하면 전체 수집한 상품을 다시 볼 수 있어요.</p>
+    <p class="pc-empty-sub">필터를 바꾸거나 풀면 수집한 상품 전체를 다시 볼 수 있어요.</p>
     <div class="console-empty-state-actions">
       <a href="/seller/collect/history" class="btn btn-gold btn-sm">필터 풀기</a>
     </div>
     {% else %}
     <div class="pc-empty-title">아직 수집한 상품이 없어요</div>
-    <p class="pc-empty-sub">상품 주소를 붙여넣어 바로 가져오거나, PC에서는 크롬 확장으로 쇼핑몰 화면에서 한 번에 담아 보세요.</p>
+    <p class="pc-empty-sub">상품 주소를 붙여넣어 바로 가져오거나, PC에서는 고가수집기로 쇼핑몰 화면에서 한 번에 담아 보세요.</p>
     <div class="console-empty-state-actions">
       <a href="/seller/collect" class="btn btn-primary btn-sm"><i class="bi bi-search" aria-hidden="true"></i> 상품 주소로 가져오기</a>
-      <a href="/seller/extension" class="btn btn-ghost btn-sm"><i class="bi bi-puzzle" aria-hidden="true"></i> 크롬 확장 설치</a>
+      <a href="/seller/extension" class="btn btn-ghost btn-sm"><i class="bi bi-puzzle" aria-hidden="true"></i> 고가수집기 설치</a>
     </div>
     {% endif %}
     </div>
@@ -1190,7 +1190,7 @@ async function runBulkClean() {
     const data = await resp.json();
     if (!data.ok) {
       if (data.no_rules) {
-        pcToast('금지어/치환 규칙이 없습니다. 규칙 설정으로 이동합니다.', 'warning');
+        pcToast('금지어·단어 바꾸기 규칙이 없어요. 설정 화면으로 이동할게요.', 'warning');
         setTimeout(() => { location.href = '/seller/listing/word-rules'; }, 900);
       } else { pcToast(data.error || '정제 실패', 'error'); }
       return;

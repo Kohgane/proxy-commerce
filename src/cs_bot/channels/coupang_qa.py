@@ -50,7 +50,7 @@ def _call(account: str, method: str, path: str, query: dict | None = None, body:
 def _why(resp) -> str:
     status = int(getattr(resp, "status_code", 0) or 0)
     if status in (401, 403):
-        return "쿠팡이 연결 정보를 받아 주지 않았어요. 마켓 연동에서 키를 확인해 주세요"
+        return "쿠팡이 연결 정보를 받아 주지 않았어요. 마켓 연결에서 키를 확인해 주세요"
     if status == 429:
         return "쿠팡 호출이 몰려 있어요. 잠시 뒤 다시 해 주세요"
     try:
@@ -91,7 +91,7 @@ class CoupangQAAdapter(InboundChannelAdapter):
         from src.pipeline.coupang_replicate import _account_creds
         vendor = _account_creds(acct)[2]
         if not vendor:
-            raise RuntimeError("업체코드가 없어요. 마켓 연동에서 넣어 주세요")
+            raise RuntimeError("업체코드가 없어요. 마켓 연결에서 넣어 주세요")
         out, today, complete = [], datetime.now(_KST).date(), True
         for w in range(1 if day else _WINDOWS):
             end = day or today - timedelta(days=7 * w)
@@ -161,7 +161,7 @@ class CoupangQAAdapter(InboundChannelAdapter):
         wing_id = (CoupangUploader(access_key=access, secret_key=secret, vendor_id=vendor, account=account)
                    .vendor_user_id or "").strip()
         if not (vendor and wing_id):
-            self.last_error = "윙 로그인 아이디가 없어 쿠팡이 답변을 받지 않아요. 마켓 연동에서 넣어 주세요"
+            self.last_error = "윙 로그인 아이디가 없어 쿠팡이 답변을 받지 않아요. 마켓 연결에서 넣어 주세요"
             return False
         if not self.is_pending(account, ref, original, received_at):
             self.last_error = "쿠팡에서 같은 미답변 문의를 확인하지 못해 보내지 않았어요. 윙에서 확인해 주세요."

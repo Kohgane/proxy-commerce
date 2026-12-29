@@ -26,11 +26,11 @@
       {% if items %}
       <div class="table-responsive">
       <table class="table table-cards table-cards-lg pc-swiss-table">
-        <thead><tr><th>등록 시각</th><th>스토어</th><th>상품명</th><th>상품번호</th><th>현재 상태</th></tr></thead>
+        <thead><tr><th>등록 시각</th><th>마켓</th><th>상품명</th><th>상품번호</th><th>현재 상태</th></tr></thead>
         <tbody>{% for item in items %}
           <tr>
             <td data-label="등록 시각">{{ item.at_kst or '기록 없음' }}</td>
-            <td data-label="스토어">{{ item.store_name }}</td>
+            <td data-label="마켓">{{ item.store_name }}</td>
             <td class="cardcell-title">{{ item.title }}</td>
             <td data-label="상품번호">{{ item.product_no or '—' }}</td>
             <td data-label="현재 상태"><span class="pc-badge pc-badge-{{ item.tone }}">{{ item.word }}</span>
@@ -40,7 +40,7 @@
         {% endfor %}</tbody>
       </table>
       </div>
-      {% else %}<p>{% if filters.search or filters.store %}조건에 맞는 등록 기록이 없어요.{% else %}아직 마켓에 올린 기록이 없어요. 「수집한 상품」에서 마켓에 올려 보세요.{% endif %}</p>{% endif %}
+      {% else %}<p>{% if any_rows %}조건에 맞는 등록 기록이 없어요. <a class="btn btn-ghost btn-sm" href="/seller/listing/history?days=0">조건 풀고 전체 보기</a>{% else %}아직 마켓에 올린 기록이 없어요. 「수집한 상품」에서 마켓에 올려 보세요.{% endif %}</p>{% endif %}
       {% endif %}
     </div>
     <div class="op-card-foot">

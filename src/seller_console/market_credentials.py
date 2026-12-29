@@ -107,7 +107,7 @@ MARKET_CRED_FIELDS: Dict[str, List[Dict[str, Any]]] = {
         {"env": "SHOPIFY_AUTO_TOKEN", "label": "접근 토큰 (선택)", "secret": True, "required": False},
     ],
     "woocommerce": [
-        {"env": "WC_URL", "label": "사이트 URL", "secret": False, "required": True},
+        {"env": "WC_URL", "label": "사이트 주소", "secret": False, "required": True},
         {"env": "WC_KEY", "label": "Consumer Key", "secret": True, "required": True},
         {"env": "WC_SECRET", "label": "Consumer Secret", "secret": True, "required": True},
     ],
@@ -657,7 +657,7 @@ _MARKET_ENV_KEEP = ("NAVER_SEARCH_", "NAVER_SEARCHAD_")
 #   API 주소·버전, 대기 시간, 기능 스위치. 이게 가려지면 남의 셀러 요청은 오너가 검증한 길(릴레이 경유·검증된 스위치)이
 #   아니라 코드 기본값으로 나간다. 그래서 **이름을 하나씩** 적어 연다. 여기 없는 마켓 접두 이름은 전부 가려진 그대로다.
 #   올리는 기준(셋 다): ① 마켓 자격·오너 신원(키·상점·업체코드·계정 접두)이 아니다 ② 셀러마다 달라야 하는 사업 값
-#   (주소·전화·상호·택배사·가격·통화)이 아니다 ③ 「마켓 연동」 칸이 아니다(셀러가 자기 값을 넣는 이름은 겹에서만 읽는다).
+#   (주소·전화·상호·택배사·가격·통화)이 아니다 ③ 「마켓 연결」 칸이 아니다(셀러가 자기 값을 넣는 이름은 겹에서만 읽는다).
 #   일부러 **안 올린** 것: 택배사·배송 방식(`COUPANG_DELIVERY_*`·`NAVER_DELIVERY_COMPANY` — 코드 기본값이 검증값),
 #   표시 할인율·마진·수수료(`COUPANG_LIST_MARKUP`·`*_MARGIN_ADJUST`·`SHOPIFY_FEE_RATE`·`SHOPEE_FEE_PCT`),
 #   오너 상점 속성(`SHOPIFY_*_CURRENCY`·`SHOPIFY_SHOP_LOCALE`·`SHOPIFY_LOCATION_ID`·`NAVER_STORE_SLUG`),
@@ -1108,7 +1108,7 @@ def _shared_owner_for(seller_id: str) -> str:
 
 
 def _commerce_aliases(values: Dict[str, str]) -> Dict[str, str]:
-    """Y15 P0-3: 셀러가 「마켓 연동」에 넣은 스마트스토어 키(`NAVER_CLIENT_*` 칸)는 **커머스 이름**(`NAVER_COMMERCE_CLIENT_*`)으로도 싣는다.
+    """Y15 P0-3: 셀러가 「마켓 연결」에 넣은 스마트스토어 키(`NAVER_CLIENT_*` 칸)는 **커머스 이름**(`NAVER_COMMERCE_CLIENT_*`)으로도 싣는다.
     접미 없는 스토어는 커머스 이름만 읽는다 — 서버의 `NAVER_CLIENT_*`는 네이버 **로그인** OAuth 값이라 커머스 서명에 쓰면 bcrypt 오류만 난다."""
     out = dict(values or {})
     for a, b in (("NAVER_CLIENT_ID", "NAVER_COMMERCE_CLIENT_ID"), ("NAVER_CLIENT_SECRET", "NAVER_COMMERCE_CLIENT_SECRET")):

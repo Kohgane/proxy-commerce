@@ -1,4 +1,4 @@
-"""tests/test_edit_market_connection_badges.py — 편집 페이지 마켓 연동 상태 표시."""
+"""tests/test_edit_market_connection_badges.py — 편집 페이지 마켓 연결 상태 표시."""
 from __future__ import annotations
 
 import os
@@ -29,9 +29,9 @@ def test_edit_page_shows_connection_badges(client):
          patch("src.seller_console.market_credentials.connected_markets",
                side_effect=lambda sid, markets: {m: (m in ("shopify", "coupang")) for m in markets}):
         html = client.get("/seller/collect/preview/x").get_data(as_text=True)
-    assert "키 설정됨" in html and "bi-check-circle" in html   # 연결된 마켓(v18 아이콘셋)
-    assert "미설정" in html and "bi-x-circle" in html         # 미연결 마켓
-    assert "키 설정 2/5" in html          # 요약
+    assert "연결됨</span>" in html and "bi-check-circle" in html   # 연결된 마켓(v18 아이콘셋)
+    assert "연결 안 됨</a>" in html and "bi-x-circle" in html         # 미연결 마켓
+    assert "연결된 마켓 2/5" in html and "키 설정" not in html.split("<script")[0]          # 요약
     assert "/seller/markets/connect/smartstore" in html  # 미연결 → 연결 링크
 
 
@@ -40,5 +40,5 @@ def test_edit_page_all_connected_shows_full(client):
          patch("src.seller_console.market_credentials.connected_markets",
                side_effect=lambda sid, markets: {m: True for m in markets}):
         html = client.get("/seller/collect/preview/x").get_data(as_text=True)
-    assert "키 설정 5/5" in html
-    assert "미설정</a>" not in html  # 미설정 배지 없음
+    assert "연결된 마켓 5/5" in html
+    assert "연결 안 됨</a>" not in html  # 연결 안 됨 배지 없음

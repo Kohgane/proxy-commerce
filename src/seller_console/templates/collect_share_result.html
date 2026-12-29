@@ -61,7 +61,7 @@
   {% endif %}
 
   <div class="sd-btns">
-    <a class="btn {{ 'btn-ghost' if (out.ok and m5 is defined) else 'btn-primary' }} sd-btn" href="/seller/collect/history" data-role="btn-list">목록 보기</a>
+    <a class="btn {{ 'btn-ghost' if ((out.ok and m5 is defined) or (old_shortcut is defined and old_shortcut)) else 'btn-primary' }} sd-btn" href="/seller/collect/history" data-role="btn-list">목록 보기</a>
     <a class="btn btn-ghost sd-btn" href="/seller/guide/iphone/use" data-role="btn-more">하나 더 담기</a>
   </div>
 </div>

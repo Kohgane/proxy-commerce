@@ -180,7 +180,7 @@ def test_collect_upload_composes_bilingual_from_stored_original(monkeypatch):
 
 def test_drawer_has_bilingual_preview_and_provider():
     t = Path("src/seller_console/templates/collect_preview.html").read_text(encoding="utf-8")
-    assert "마켓 전송 미리보기 — 한국어만" in t and "원문은 보관만 하고 마켓엔 보내지 않아요" in t   # S2
+    assert "마켓에 올라갈 설명 미리보기 — 한국어만" in t and "원문은 보관만 하고 마켓엔 보내지 않아요" in t   # S2
     assert "번역 프로바이더" in t and "translation_attempts" in t
 
 

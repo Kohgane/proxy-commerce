@@ -886,9 +886,9 @@
               {% if c.registered %}<span class="mk-dup d-block" data-role="mk-dup">{{ c.registered.line }}</span>{% endif %}
               {% if c.pending %}<span class="market-badge off" data-role="ss-pending" title="계정 승인 상태를 확인해 주세요"><i class="bi bi-hourglass-split"></i> {{ c.pending_head or '확인 실패' }}</span>
               {% elif c.connected %}<span class="market-badge on"><i class="bi bi-check-circle"></i> 연결됨</span>
-              {% else %}<span class="market-badge off" title="마켓 연동에서 계정 정보를 확인해 주세요"><i class="bi bi-x-circle"></i> 연결 필요</span>{% endif %}
+              {% else %}<span class="market-badge off" title="마켓 연결에서 계정 정보를 확인해 주세요"><i class="bi bi-x-circle"></i> 연결 필요</span>{% endif %}
               {% if c.note and c.connected and not c.pending %}<span class="small text-muted d-block" data-role="ss-assign">{{ c.note }}</span>{% endif %}
-              {% if c.pending and c.pending_why %}<span class="small text-muted d-block text-break" data-role="ss-why">{{ '마켓 연동에서 계정 정보를 확인해 주세요' if 'NAVER_COMMERCE_' in c.pending_why else c.pending_why }}</span>{% endif %}
+              {% if c.pending and c.pending_why %}<span class="small text-muted d-block text-break" data-role="ss-why">{{ '마켓 연결에서 계정 정보를 확인해 주세요' if 'NAVER_COMMERCE_' in c.pending_why else c.pending_why }}</span>{% endif %}
             </label>
             {% endfor %}
             {% endif %}
@@ -2578,7 +2578,7 @@ async function runPrevalidate() {
 
 // F48-c/d — 마켓이 준 사유를 **한 줄씩**. 한 문자열로 뭉치면 사람은 첫 문장만 읽는다.
 //   한 줄이면 요약(message)이 곧 그 문장이다 — 목록을 또 펴면 같은 말이 두 번 나온다.
-// M1-1 — 설정이 비어 막혔을 때 **고치러 갈 화면** 링크(마켓 연동 › 그 마켓). 우리 앱 경로만 받는다.
+// M1-1 — 설정이 비어 막혔을 때 **고치러 갈 화면** 링크(마켓 연결 › 그 마켓). 우리 앱 경로만 받는다.
 //   드로어(iframe) 안에서 눌러도 연동 화면이 드로어에 갇히지 않게 맨 위 창에서 연다(새 창 아님).
 // Y7-F(탭 전환 함수와 떨어뜨려 둔다 — 탭 전환은 클래스만 바꾼다는 계약): 「상세페이지 꾸미기 →」처럼 고칠 곳이 탭이면 주소(?tab=detail)로 그 탭을 바로 연다.
 document.addEventListener('DOMContentLoaded', function () {
@@ -2594,11 +2594,11 @@ function renderActionLink(url, label) {
   if (label) {
     return `<a class="btn btn-sm btn-ghost mt-2" data-role="action-link" target="_top" href="${kgpEscapeForHtml(url)}"><i class="bi bi-wrench"></i> ${kgpEscapeForHtml(label)}</a>`;
   }
-  // Y7-C 같은 유형: 네이버 카테고리 링크까지 「마켓 연동에서 채우기」로 적던 것 — 가는 곳 이름 그대로.
+  // Y7-C 같은 유형: 네이버 카테고리 링크까지 「마켓 연결에서 채우기」로 적던 것 — 가는 곳 이름 그대로.
   if (/\/naver-category$/.test(String(url))) {
     return `<a class="btn btn-sm btn-ghost mt-2" data-role="action-link" target="_top" href="${kgpEscapeForHtml(url)}"><i class="bi bi-diagram-3"></i> 카테고리 지정 →</a>`;
   }
-  return `<a class="btn btn-sm btn-ghost mt-2" data-role="action-link" target="_top" href="${kgpEscapeForHtml(url)}"><i class="bi bi-plug"></i> 마켓 연동에서 채우기</a>`;
+  return `<a class="btn btn-sm btn-ghost mt-2" data-role="action-link" target="_top" href="${kgpEscapeForHtml(url)}"><i class="bi bi-plug"></i> 마켓 연결에서 채우기</a>`;
 }
 
 // Y7-C: 스마트스토어 카테고리 한 줄 — 자동이면 「카테고리 자동: … (바꾸기)」, 못 정했으면 후보 이름(고르기는 지정 화면에서).

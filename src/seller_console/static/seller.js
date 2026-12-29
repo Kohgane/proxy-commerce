@@ -183,7 +183,7 @@ function kgpFriendlyError(raw) {
   const rules = [
     [/failed to fetch|networkerror|load failed|네트워크|연결이 불안정/i, kt('인터넷 연결이 끊겼거나 서버가 답하지 않았어요')],
     [/\b401\b|\b403\b|unauthor|forbidden|로그인이 필요|token.*(missing|없|필요)/i,
-      kt('로그인 또는 권한이 필요해요 — 다시 로그인하거나 ‘마켓 연동’에서 키를 확인해 주세요')],
+      kt('로그인 또는 권한이 필요해요 — 다시 로그인하거나 ‘마켓 연결’에서 키를 확인해 주세요')],
     [/가격[^.]{0,12}(못|실패|없|오류|확인\s*필요|안\s*읽|0\s*입니다|0원)|price[^.]{0,12}(fail|error|missing|invalid|is\s*0)/i,
       kt('가격을 못 읽었어요 — 다시 수집하거나 가격을 직접 입력해 주세요')],
     // F28: 「이미지」 낱말만으로는 안 바꾼다 — 실패 어형일 때만.

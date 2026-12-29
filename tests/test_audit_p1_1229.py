@@ -202,7 +202,7 @@ def test_app_shortcuts_open_for_an_ordinary_seller():
     shortcuts = json.loads(a.decode("utf-8"))["shortcuts"]
     urls = [s["url"] for s in shortcuts]
     assert "/seller/cs/inbox" not in urls and "/seller/returns/inbox" in urls
-    assert {"name": "반품·환불", "url": "/seller/returns/inbox", "description": "반품·환불 요청 보기"} in shortcuts
+    assert {"name": "반품·환불·교환", "url": "/seller/returns/inbox", "description": "반품·환불·교환 요청 보기"} in shortcuts
     c = _client("ap1229-pwa")
     for s in shortcuts:
         assert c.get(s["url"]).status_code == 200, s

@@ -193,7 +193,7 @@ def test_bulk_account_choices_and_manual_registration(client, monkeypatch):
     lookup.side_effect = RuntimeError("unavailable")
     assert client.get(BASE + "/upload-markets").status_code == 503
     assert 'value="coupang:one"' in html and 'value="coupang:two"' not in html
-    assert "둘째 계정" in html and "마켓 연동을 확인해 주세요" in html
+    assert "둘째 계정" in html and "마켓 연결을 확인해 주세요" in html
     assert "default_margin_pct" in HISTORY and 'value="22"' not in HISTORY
     assert "save: true" in MANUAL and "data.item_id || data.id" in MANUAL
     send = MANUAL.split("function uploadProduct()", 1)[1]

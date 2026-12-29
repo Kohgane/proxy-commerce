@@ -717,7 +717,10 @@ def test_link_failures_are_distinguishable_and_leak_nothing():
     msgs = [R(""), R("￥CZ0001abcd￥"), R("http 조각만"), R(secret)]
     assert len(set(msgs)) == 4, f"네 경우가 같은 문장을 낸다: {msgs}"
     assert secret not in msgs[3] and "비밀상품명" not in msgs[3], "원문이 새어 나갔다"
-    assert str(len(secret)) in msgs[3], "길이는 말해야 진단이 된다"
+    # 12-29 점검: 링크가 아예 없는 경우는 셀러용 한 문장(「길이 N자, 링크 조각 0」 같은 개발 표기 없음) —
+    #   받은 글은 결과 화면이 따로 보여 준다. 코드·잘린 주소처럼 길이가 단서인 경우는 길이를 그대로 말한다.
+    assert msgs[3].startswith("받은 내용에 상품 링크가 없어요.") and "링크 조각" not in msgs[3]
+    assert "길이 12자" in msgs[1] and "길이 8자" in msgs[2], "길이는 말해야 진단이 된다"
 
 
 def test_bare_taobao_url_never_hits_the_server(monkeypatch):

@@ -157,7 +157,7 @@ def registration_counts(marketplace: str = "coupang", owners=None) -> dict:
     try:
         from src.db import market_registrations_pg as ledger
         if not ledger.enabled():
-            return {"connected": False, "note": "등록 대장 미연결(DATABASE_URL 미설정)", "counts": {}}
+            return {"connected": False, "note": "등록 대장 미연결", "counts": {}}
         return {"connected": True, "note": "", "counts": ledger.counts(marketplace=marketplace, owners=owners)}
     except Exception as exc:
         logger.warning('등록 대장 집계 실패: %s', exc)

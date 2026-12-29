@@ -9,7 +9,7 @@ sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 
 
 def test_token_missing_message_distinguishes_app_vs_env(monkeypatch):
-    """키 미입력 시: 'env 미설정'이 아니라 '마켓 연동에 내 키 입력' 안내 + env 구분."""
+    """키 미입력 시: 'env 미설정'이 아니라 '마켓 연결에 내 키 입력' 안내 + env 구분."""
     for k in ("COUPANG_ACCESS_KEY", "COUPANG_SECRET_KEY", "COUPANG_VENDOR_ID"):
         monkeypatch.delenv(k, raising=False)
     from src.seller_console.upload_dispatcher import UploadDispatcher
@@ -18,7 +18,7 @@ def test_token_missing_message_distinguishes_app_vs_env(monkeypatch):
     )
     r = res[0]
     assert r.error_code == "token_missing"
-    assert "마켓 연동" in (r.hint or "") or "markets/connect" in (r.hint or "")
+    assert "마켓 연결" in (r.hint or "") or "markets/connect" in (r.hint or "")
     # M1-1(2026-09-26): 예전엔 「서버 환경변수(MARKET_CRED_ENC_KEY …)와 다릅니다」를 붙였다 — 셀러에겐
     #   모르는 이름만 늘었다. 이제 env 이름 0 + 고칠 화면 주소를 따로 준다.
     assert "MARKET_CRED_ENC_KEY" not in (r.hint or "") and "COUPANG_" not in (r.hint or "")
@@ -43,7 +43,7 @@ def test_collect_preview_clean_gallery_and_advanced_raw_urls():
     html = Path("src/seller_console/templates/collect_preview.html").read_text(encoding="utf-8")
     assert "imageGallery" in html
     assert "function renderGallery" in html
-    assert "고급: 이미지 URL" in html          # raw URL 편집은 '고급'으로 숨김
+    assert "사진 주소 직접 고치기" in html and "고급: 이미지 URL" not in html          # raw URL 편집은 '고급'으로 숨김
     assert "optionRows" in html                # 옵션 표시 유지
 
 

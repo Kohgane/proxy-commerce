@@ -22,13 +22,13 @@ def test_orders_ko_default(client):
 def test_orders_english(client):
     client.set_cookie("kgp_lang", "en")
     h = client.get("/seller/orders").get_data(as_text=True)
-    assert "Market" in h and "Search" in h and "Export CSV" in h
+    assert "Market" in h and "Search" in h and "Download order list" in h and "Export CSV" not in h
 
 
 def test_markets_english(client):
     client.set_cookie("kgp_lang", "en")
     h = client.get("/seller/markets").get_data(as_text=True)
-    assert "Market product status" in h and "Refresh" in h
+    assert "Market status" in h and "Market product status" not in h and "Sync now" in h
 
 
 def test_i18n_keys_have_both_langs():

@@ -39,7 +39,7 @@
  "이 링크에서는 상품 정보를 읽지 못했어요. 상품 상세 화면인지 확인해 주세요. 테무·아마존 같은 곳은 컴퓨터의 고가수집기로 담으면 잘 돼요.": "Could not read product details from this link. Check that it is a product detail screen. Sites like Temu and Amazon work well with Goga Collector on your computer.",
  "이미 담은 상품이에요. ‘수집한 상품’에서 볼 수 있어요.": "You already saved this product. You can find it under ‘Collected products’.",
  "수집은 됐지만 이력 저장에 실패했습니다. 다시 시도해주세요.": "The product was collected, but saving it failed. Try again.",
- "수집 이력에 저장했어요. 내 계정의 ‘수집 이력’에서 확인·편집할 수 있습니다.": "Saved to your collected products. You can review and edit it under ‘Collected products’ in your account.",
+ "상품을 담았어요. ‘수집한 상품’에서 확인하고 고칠 수 있어요.": "Saved to your collected products. You can review and edit it under ‘Collected products’ in your account.",
  "이번 달 수집 한도({limit}개)를 다 썼어요 — 다음 달 1일에 다시 열려요": {
   "en": "You have used this month’s collection limit ({limit} products) — it resets on the 1st of next month",
   "ctx": "plan limit message",

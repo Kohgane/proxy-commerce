@@ -82,7 +82,7 @@
   "en": "Next",
   "ctx": "pagination"
  },
- "마켓 연동 상태": "Market connections",
+ "마켓 연결 상태": "Market connections",
  "연결 확인을 누르면 키와 권한을 함께 확인해요. ‘연결됨’이 아니면 안내에 따라 먼저 조치해 주세요.": "“Check connection” verifies your key and permissions together. If a market does not show “Connected”, follow the guidance first.",
  "전체 연결 확인": "Check all connections",
  "마켓 연결 확인 결과": "Market connection results",
@@ -125,7 +125,7 @@
  "연결 상태를 받지 못했어요. 잠시 후 다시 확인해 주세요.": "Could not get the connection status. Check again in a moment.",
  "등록 기록을 읽지 못했어요. 잠시 뒤 새로고침해 주세요.": "Could not read your listings. Refresh in a moment.",
  "마켓 상태를 확인하지 못했어요. 잠시 뒤 다시 눌러 주세요.": "Could not check market status. Try again in a moment.",
- "마켓 연동 진단 중 오류가 발생했습니다.": "Something went wrong while checking the market connection.",
+ "마켓 연결 진단 중 오류가 발생했습니다.": "Something went wrong while checking the market connection.",
  "market 값이 필요합니다.": "A market value is required.",
  "지원하지 않는 마켓입니다.": "This market is not supported.",
  "{who} · {word} · {price}으로 확인했어요": "{who} · {word} · {price} confirmed",
@@ -187,6 +187,6 @@
  "지마켓 · 옥션(ESM)의 API 이용 승인이 아직 없어요.": "ESM (Gmarket · Auction) has not approved API access yet.",
  "이 마켓은 자동 등록용 API가 없어요.": "This marketplace has no API for automatic listing.",
  "직접 등록": "Listed by hand",
- "ESM Trading API 이용 승인이 아직 없어요. 그동안은 등록 시트를 보고 ESM PLUS에서 직접 등록해요.": "ESM has not approved Trading API access yet. Until then, use the listing sheet and list the product yourself in ESM PLUS.",
+ "그동안은 등록 시트를 보고 ESM PLUS에서 직접 등록해요.": "Until then, use the listing sheet and list the product yourself in ESM PLUS.",
  "자동 등록은 카카오가 이 서비스를 연동대행사로 승인해야 할 수 있는데, 아직 승인 전이에요. 그동안은 등록 시트를 보고 톡스토어 판매자센터에서 직접 등록해요.": "Automatic listing may need Kakao to approve this service as an integration agency, and that approval has not been given yet. Until then, use the listing sheet and list the product yourself in the TalkStore seller center."
 }

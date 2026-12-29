@@ -171,7 +171,7 @@ def test_orders_screen_tells_other_sellers_listing_only(monkeypatch):
         return r.get_data(as_text=True)
 
     other = _page("l1-stranger", "l1-stranger@example.com")
-    assert 'data-role="orders-listing-only"' in other and "마켓을 연동하면 내 주문을 볼 수 있어요" in other
+    assert 'data-role="orders-listing-only"' in other and "마켓을 연결하면 내 주문을 볼 수 있어요" in other
     assert "송장 전송은 준비 중" in other and 'id="ordersSyncButton"' not in other
     shared = _page("mom-1", "mom@example.com")
     assert 'data-role="orders-listing-only"' not in shared and 'id="ordersSyncButton"' in shared

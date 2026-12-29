@@ -956,7 +956,7 @@ def _build_sourcing_recommendations(
             recommendations.append({
                 "title": kw, "source": "네이버 검색광고", "reason": f"월 검색량 {volume:,}회",
                 "margin_hint": "", "cta_href": f"/seller/keywords?q={quote_plus(kw)}",
-                "cta_label": "키워드 분석 보기",
+                "cta_label": "검색어 흐름 보기",
                 "secondary_href": f"/seller/sourcing?keyword={quote_plus(kw)}",
                 "secondary_label": "국내 상품 보기",
             })
@@ -1184,7 +1184,7 @@ def _build_dashboard_home_context(widgets: list[dict[str, Any]], dismissed: bool
         )
     disconnected_count = max(0, len(market_connection_badges) - connected_count)
     connection_banner = {
-        "title": "마켓 연동 상태",
+        "title": "마켓 연결 상태",
         "description": (
             f"{connected_count}개 연결됨 · {disconnected_count}개 미연결"
             if market_connection_badges
@@ -1446,7 +1446,7 @@ def _render_dashboard_home_inner():
     context["onboarding"]["dismiss_href"] = url_for("seller_console.dismiss_onboarding", next=request.path)
     # Stage 6-a — 운영 스냅샷. 새 집계를 만들지 않고 기존 산출(계정 자격·등록 대장·수집 요약)만 모은다.
     #   블록별로 독립 실패하고, 실패는 화면에서 '미연결'로 정직 표기된다(0을 찍지 않는다).
-    # Y12-A(오너 2026-10-17): 대시보드 = 세 묶음(손댈 것 · 돌아가는 것 · 오늘 쓴 것)만. 계정·마켓 연동 신호·등록 대장·
+    # Y12-A(오너 2026-10-17): 대시보드 = 세 묶음(손댈 것 · 돌아가는 것 · 오늘 쓴 것)만. 계정·마켓 연결 신호·등록 대장·
     #   소싱 대기는 「진단」(/seller/diagnostics) 한 곳으로 옮겼다.
     from .home_bundles import build as _bundles
     # 12-04 저녁 감독 1a: 마켓별 현황 4행(고가네·우주대행·셰고가·고코스모스)은 오너 서버 공유 계정 — 공유 사용자만. 나머지는 자기 마켓만.
@@ -1511,7 +1511,7 @@ def owner_today_cards_json():
 
 @bp.get("/diagnostics")
 def diagnostics_home():
-    """Y12-A — 「진단」 한 곳: 예전 대시보드 카드(등록 계정·마켓 연동 신호·반려 감시·등록 대장·소싱 대기) +
+    """Y12-A — 「진단」 한 곳: 예전 대시보드 카드(등록 계정·마켓 연결 신호·반려 감시·등록 대장·소싱 대기) +
     관리자 진단 도구(OCR 비교·번역 다듬기·이미지 모드 비교·네이버 카테고리 표·naver-recent·갱신 큐·호출 기록) 링크."""
     if not _check_auth():
         return redirect(url_for("auth.login", next=request.url))
@@ -1924,7 +1924,7 @@ def _quick_collect(url: str, source: str = "bookmarklet", share_raw: str = "") -
 
     _register_discovery_candidate_from_collection(url)
     return {"ok": True, "item_id": item_id, "status": 200,
-            "message": "수집 이력에 저장했어요. 내 계정의 ‘수집 이력’에서 확인·편집할 수 있습니다."}
+            "message": "상품을 담았어요. ‘수집한 상품’에서 확인하고 고칠 수 있어요."}
 
 
 @bp.get("/collect/quick")
@@ -3940,7 +3940,7 @@ def _bulk_upload_one(item_id: str, markets: list, margin) -> dict:
         dup = _already_registered(item, [m])
         if _hand_market(m) is not None:
             hand_only += 1
-            row["lines"].append(_bulk_market_line(m, "skipped", "자동 등록이 아직 안 되는 마켓이라 보내지 않았어요 — 마켓 연동 화면에서 준비해 주세요"))
+            row["lines"].append(_bulk_market_line(m, "skipped", "자동 등록이 아직 안 되는 마켓이라 보내지 않았어요 — 마켓 연결 화면에서 준비해 주세요"))
         elif _relist_only(item, [m]):
             row["lines"].append(_bulk_market_line(m, "skipped", "예전에 올린 상품이 있어 새로 올리지 않았어요"))
         elif dup:
@@ -3951,7 +3951,7 @@ def _bulk_upload_one(item_id: str, markets: list, margin) -> dict:
     if not rest:
         if hand_only and hand_only == len(row["lines"]):          # 등록된 곳이 없는데 「이미 등록」이라고 하지 않는다
             return {**row, "ok": False, "state": "skipped",
-                    "error": "자동 등록이 아직 안 되는 마켓만 골랐어요 — 마켓 연동 화면에서 준비해 주세요"}
+                    "error": "자동 등록이 아직 안 되는 마켓만 골랐어요 — 마켓 연결 화면에서 준비해 주세요"}
         return {**row, "ok": False, "state": "skipped", "error": "고른 마켓에는 이미 등록돼 있어요"}
     # 마진: 상품에 따로 저장한 값이 먼저, 없으면 이번에 고른 값(편집창과 같은 순서)
     saved = extra.get("target_margin_pct")
@@ -7090,7 +7090,7 @@ def _pv_dict(r, rc=None) -> dict:
         "reach_detail": r.reach_detail,
         # F48-d — 전송 전에 잡은 사유 한 줄씩(쿠팡 배송·구매옵션·필수서류)
         "details": list(getattr(r, "details", None) or []),
-        # M1-1 — 고치러 갈 화면(마켓 연동 › 그 마켓). env 이름은 싣지 않는다.
+        # M1-1 — 고치러 갈 화면(마켓 연결 › 그 마켓). env 이름은 싣지 않는다.
         "action_url": getattr(r, "action_url", "") or "",
         "action_label": getattr(r, "action_label", "") or "",          # Y7-F
         # R2 — 재료가 덜 와서 멈춘 것(보강·번역하면 풀린다). 화면은 「막힘」 대신 「보류」.
@@ -9450,7 +9450,7 @@ def collect_bulk_clean():
     sid = _seller_id()
     rules = word_rules.get_rules(sid)
     if not rules.get("banned") and not rules.get("subs"):
-        return jsonify({"ok": False, "error": "설정된 금지어/치환 규칙이 없습니다. 먼저 규칙을 저장하세요.",
+        return jsonify({"ok": False, "error": "금지어·단어 바꾸기 규칙이 없어요. 먼저 규칙을 저장해 주세요.",
                         "no_rules": True}), 400
 
     updated = 0
@@ -11310,7 +11310,7 @@ def markets_integration_diagnostics():
     except Exception as exc:
         logger.warning("markets_integration_diagnostics API 오류: %s", exc)
         from .i18n import tr
-        return jsonify({"ok": False, "error": tr("마켓 연동 진단 중 오류가 발생했습니다.")}), 500
+        return jsonify({"ok": False, "error": tr("마켓 연결 진단 중 오류가 발생했습니다.")}), 500
 
 
 @bp.post("/markets/integration-diagnostics")
@@ -11338,7 +11338,7 @@ def markets_integration_diagnostics_refresh():
     except Exception as exc:
         logger.warning("markets_integration_diagnostics_refresh API 오류 (%s): %s", market, exc)
         from .i18n import tr
-        return jsonify({"ok": False, "error": tr("마켓 연동 진단 중 오류가 발생했습니다.")}), 500
+        return jsonify({"ok": False, "error": tr("마켓 연결 진단 중 오류가 발생했습니다.")}), 500
 
 
 # ---------------------------------------------------------------------------
@@ -11445,7 +11445,7 @@ def _naver_as_rows() -> list:
             return NaverSmartStoreUploader(account=acct or None)._acct_env("NAVER_AS_PHONE")
         return _nas.rows(shared, _env, seller_id=_seller_id())
     except Exception as exc:                                       # noqa: BLE001 — 칸이 없으면 화면만 덜 그린다
-        logger.warning("[마켓 연동] A/S 전화 줄 실패: %s", exc)
+        logger.warning("[마켓 연결] A/S 전화 줄 실패: %s", exc)
         return []
 
 
@@ -11462,24 +11462,43 @@ def markets_naver_as_save():
     values = {str(k): str(v or "") for k, v in (data.get("values") or {}).items() if str(k) in allowed}
     if not values:
         return jsonify({"ok": False, "error": tr("저장할 스토어가 없어요.")}), 400
+    # 줄의 이름·출처 낱말은 화면이 그대로 그린다 — 부른 화면의 언어로 내보낸다(한국어 화면은 받은 값 그대로)
+    from .i18n import trl
+    source = {"설정": tr("설정", _ctx="as phone source"), "없음": tr("없음", _ctx="as phone source"),
+              "서버 기본값": tr("기본 번호")}
+
+    def _rows(raw):
+        return [dict(r, label=trl(r.get("label")), source=source.get(r.get("source"), tr(r.get("source") or "")))
+                for r in raw]
+    # 저장하기 **전에** 무엇이 바뀌는지 정한다 — 바뀌는 게 없으면 저장하지 않고, 저장했다고도 말하지 않는다.
+    before = {str(r.get("account")): r.get("source") for r in _naver_as_rows()}
+    filled = [k for k, val in values.items() if val.strip()]
+    blank = [k for k in values if k not in filled]
+    cleared = [k for k in blank if before.get(k) == "설정"]
+    if not filled and not cleared:
+        has_default = any(before.get(k) == "서버 기본값" for k in blank)
+        return jsonify({"ok": False, "rows": _rows(_naver_as_rows()),
+                        "error": tr("바뀐 것이 없어요. 비워 둔 칸에는 기본 번호가 들어가요.") if has_default
+                        else tr("번호가 비어 있어요. 번호를 넣고 저장해 주세요.")})
     try:
         _nas.save(values, seller_id=_seller_id(), shared=shared)
     except ValueError as exc:
         return jsonify({"ok": False, "error": tr(str(exc))}), 400
-    logger.info("[마켓 연동] A/S 전화 저장 seller=%s 스토어=%s", _seller_id()[:12], sorted(values))
-    # 줄의 이름·출처 낱말은 화면이 그대로 그린다 — 부른 화면의 언어로 내보낸다(한국어 화면은 받은 값 그대로)
-    from .i18n import trl
-    source = {"설정": tr("설정", _ctx="as phone source"), "없음": tr("없음", _ctx="as phone source")}
-    raw_rows = _naver_as_rows()
-    rows = [dict(r, label=trl(r.get("label")), source=source.get(r.get("source"), tr(r.get("source") or "")))
-            for r in raw_rows]
-    if all(not (v or "").strip() for v in values.values()) and all(r.get("source") != "설정" for r in raw_rows):
-        return jsonify({"ok": True, "rows": rows, "message": tr("번호가 비어 있어요. 번호를 넣고 저장해 주세요.")})
-    return jsonify({"ok": True, "rows": rows, "message": tr("A/S 전화번호를 저장했어요.")})
+    logger.info("[마켓 연결] A/S 전화 저장 seller=%s 스토어=%s 지움=%s", _seller_id()[:12], sorted(filled), sorted(cleared))
+    after = _naver_as_rows()
+    if filled and cleared:
+        message = tr("A/S 전화번호를 저장했어요. 비운 칸의 번호는 지웠어요.")
+    elif filled:
+        message = tr("A/S 전화번호를 저장했어요.")
+    elif any(r.get("source") == "서버 기본값" for r in after if str(r.get("account")) in cleared):
+        message = tr("A/S 전화번호를 지웠어요. 이제 기본 번호가 들어가요.")
+    else:
+        message = tr("A/S 전화번호를 지웠어요.")
+    return jsonify({"ok": True, "rows": _rows(after), "message": message})
 
 
 def _coupang_account_cards(seller: str) -> list:
-    """X0(오너 2026-10-04): 마켓 연동 › 쿠팡 — **계정별 카드**(고가네 A01381223 · 우주대행 A01504840).
+    """X0(오너 2026-10-04): 마켓 연결 › 쿠팡 — **계정별 카드**(고가네 A01381223 · 우주대행 A01504840).
 
     서버에 계정 접두 자격이 있는 오너 서버에서만(다른 셀러는 「쿠팡」 한 장 그대로). 칸 값은 등록이 읽는 순서 그대로:
     저장된 계정 프로필(DB) → 서버 환경변수(계정 접두, 고가네는 무접두 폴백). 키 값은 안 싣는다(출처만).
@@ -11492,7 +11511,7 @@ def _coupang_account_cards(seller: str) -> list:
         from .coupang_shipping_lookup import _uploader
         from src.pipeline.coupang_replicate import COUPANG_ACCOUNTS, coupang_key_source
     except Exception as exc:
-        logger.warning("[마켓 연동] 쿠팡 계정 카드 준비 실패: %s", exc)
+        logger.warning("[마켓 연결] 쿠팡 계정 카드 준비 실패: %s", exc)
         return []
     labels = {f["env"]: f["label"] for f in mc.MARKET_CRED_FIELDS["coupang"]}
     cards = []
@@ -11655,7 +11674,7 @@ def _hand_state_line(entry) -> str:
 
 
 def _hand_market_cards() -> list:
-    """마켓 현황 · 마켓 연동에 보일 「자동 등록 불가」 카드. 등록부에 그런 마켓이 없으면 빈 목록(화면에 아무것도 안 그린다)."""
+    """마켓 현황 · 마켓 연결에 보일 「자동 등록 불가」 카드. 등록부에 그런 마켓이 없으면 빈 목록(화면에 아무것도 안 그린다)."""
     from src.markets import registry as _reg
     out = []
     for m in _reg.hand_only():
@@ -14789,7 +14808,7 @@ def collect_preview_by_id(item_id: str):
     except Exception as exc:
         logger.debug("FX 환율 주입 실패: %s", exc)
 
-    # 마켓 연동 상태(셀러별) — 편집 화면에서 어떤 마켓이 연결됐는지 한눈에.
+    # 마켓 연결 상태(셀러별) — 편집 화면에서 어떤 마켓이 연결됐는지 한눈에.
     # v51 STEP2: 마켓마다 is_connected(=_load_all 쿼리)를 5회 부르던 것 → connected_markets로 1회 왕복.
     market_connected: dict = {}
     try:
@@ -15868,7 +15887,7 @@ def marketing_campaigns():
         "</div>"
         + (
             "<div class='pc-status pc-status-warning mb-3'>할인 추천은 아직 준비 중이에요. 열리면 이 화면에 추천 목록이 나타나요.</div>"
-            if not enabled else (
+            if not enabled and not recommendations else (
                 "<div class='op-card'>"
                 + f"<div class='op-card-head'>추천 할인 목록 ({len(recommendations)}건)</div>"
                 + (

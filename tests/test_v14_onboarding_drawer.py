@@ -37,7 +37,7 @@ def test_onboarding_no_fake_completion():
 
 
 def test_onboarding_intro_explains_market_connect():
-    assert "‘마켓 연동’이란" in WIZ or "마켓 연동’이란" in WIZ
+    assert "‘마켓 연결’이란" in WIZ and "마켓 연동’이란" not in WIZ
 
 
 @pytest.fixture
@@ -51,4 +51,4 @@ def client(monkeypatch):
 
 def test_wizard_renders(client):
     html = client.get("/seller/start").get_data(as_text=True)
-    assert "마켓 연동" in html and "/auth/google/start" in html
+    assert "마켓 연결" in html and "/auth/google/start" in html

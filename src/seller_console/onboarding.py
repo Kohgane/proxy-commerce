@@ -37,8 +37,8 @@ def compute_onboarding_state(
     """활성화 퍼널 진행 상태를 계산한다.
 
     collected_count 제공 시(v25 P1) '상품 수집'을 첫 단계로 prepend해
-    수집 → 마켓 연동 → 소싱처 → 첫 업로드(아하-모먼트) 퍼널을 만든다.
-    None이면(레거시) 기존 마켓 연동 → 소싱처 → 상품 등록 3단계.
+    수집 → 마켓 연결 → 소싱처 → 첫 업로드(아하-모먼트) 퍼널을 만든다.
+    None이면(레거시) 기존 마켓 연결 → 소싱처 → 상품 등록 3단계.
     """
     connected_count = _safe_count(connected_markets)
     sources = _safe_count(source_count)
@@ -58,7 +58,7 @@ def compute_onboarding_state(
     steps += [
         {
             "key": "market",
-            "title": "마켓 연동",
+            "title": "마켓 연결",
             "description": "쿠팡·네이버 등 최소 1개 마켓을 먼저 연결하세요.",
             "href": "/seller/markets",
             "cta_label": "지금 시작하기",

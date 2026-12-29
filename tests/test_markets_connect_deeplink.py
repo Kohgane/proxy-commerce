@@ -1,4 +1,4 @@
-"""tests/test_markets_connect_deeplink.py — 마켓 연동 발급 딥링크 + 서버 IP (Phase 259, v6 P0)."""
+"""tests/test_markets_connect_deeplink.py — 마켓 연결 발급 딥링크 + 서버 IP (Phase 259, v6 P0)."""
 from __future__ import annotations
 
 import os

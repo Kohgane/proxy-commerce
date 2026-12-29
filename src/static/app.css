@@ -357,14 +357,14 @@ a:hover {
 .pc-rule-on {
   background: transparent;
   border-color: var(--teal);
-  color: var(--teal);
+  color: var(--teal-ink);
   font-weight: 600;
 }
 .pc-rule-on:hover,
 .pc-rule-on:focus {
   background: color-mix(in srgb, var(--teal) 10%, transparent);
   border-color: var(--teal);
-  color: var(--teal);
+  color: var(--teal-ink);
 }
 .btn:disabled,
 .btn.disabled {
@@ -1706,6 +1706,8 @@ main:has(> .rp-shell) > .rp-shell { flex: 1 1 auto; height: auto; min-height: 0;
 /* 6-c 교훈 승계: 테두리 없는 ghost는 **버튼으로 안 읽힌다**(글자처럼 보인다).
    6-c는 `.op-card` 안에만 걸어서 이 화면 헤더의 ghost 두 개가 다시 맨텍스트로 남았다. */
 .mk-page .btn-ghost { border-color: var(--border); }
+/* 계정 삭제 — 누를 수 있는 보조 단추는 테두리와 진한 글자로, 잠긴 것은 위 「잠긴 보조 버튼」 규칙이 흐린다. */
+.ad-pane .btn-ghost { border-color: var(--border); color: var(--pc-color-text); }
 /* 타일이 세로 flex라 자식이 **가로로 늘어난다** — 뱃지가 폭 전체를 먹어 알약이 막대가 됐다.
    (실측: '검사 중' 뱃지가 카드 폭 100%) 뱃지·details는 내용 폭으로 붙인다. */
 .mk-tile > span, .mk-tile > .mk-ref { align-self: flex-start; }
@@ -1755,7 +1757,7 @@ main:has(> .rp-shell) > .rp-shell { flex: 1 1 auto; height: auto; min-height: 0;
 }
 .mc-badge.on { background: color-mix(in srgb, var(--teal) 14%, transparent); color: var(--teal-ink); }
 /* 마스킹된 연동 값 — 키/값 한 줄(세로 쪼개짐 0). */
-/* X0(2026-10-04): 마켓 연동 › 쿠팡 계정별 카드 */
+/* X0(2026-10-04): 마켓 연결 › 쿠팡 계정별 카드 */
 .mc-acct-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: var(--space-3); }
 .mc-acct { border: 1px solid var(--border); border-radius: var(--radius); padding: var(--space-3); background: var(--surface); min-width: 0; }
 .mc-acct .mc-kv .kv .v { word-break: break-word; white-space: normal; overflow: visible; }
@@ -2155,6 +2157,8 @@ body:has(.mc-drawer.open) #pcConfirmModal :is(.modal-title, .modal-body) { word-
 }
 .rw-page > .ch-head { grid-column: 1 / -1; }
 .rw-col { display: flex; flex-direction: column; gap: var(--space-3); min-width: 0; }
+/* 12-30 점검: 왼쪽 좁은 열에서 카드 제목(「조회 · 조치」)이 글자 단위로 꺾이지 않게 — 부제가 줄어든다. */
+.rw-page .op-card-head > strong { white-space: nowrap; }
 
 /* 내부 스크롤은 **이 둘만**(오너 H1). `.op-card-body`가 이미 `overflow-y:auto`라
    카드에 상한만 주면 스크롤이 카드 안으로 들어온다. */
@@ -4390,7 +4394,6 @@ a.ac-row-link:hover .ac-go { text-decoration-color: currentColor; }
 /* 콘솔 밖 오류 화면(.nf-shell은 안쪽 여백이 0) — 본문 덩어리(.nf-page)와 같은 폭 · 같은 옆 여백에 맞춘다 */
 main.nf-shell > .kgp-i18n-report { max-width: var(--content-max); margin: 0 auto; padding: 0 var(--space-5) var(--space-5); }
 .nf-main { min-width: 0; }
-.nf-code { margin: 0 0 var(--space-3); font-size: var(--small); font-weight: var(--w-semi); letter-spacing: .18em; color: var(--gold-ink); }
 /* 제목 크기 · 서체는 다른 화면과 같은 한 줄(`.ch-head .h4`)에서 받는다 — 폰 크기와 콘솔 틀 안의 되찾기 규칙도 함께 따라온다. */
 .nf-page .ch-head { margin: 0; }
 .nf-page .nf-title { margin: 0; line-height: var(--display-lh); word-break: keep-all; overflow-wrap: anywhere; }

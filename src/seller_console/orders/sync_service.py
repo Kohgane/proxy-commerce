@@ -78,16 +78,16 @@ def _market_tracking_result(raw) -> tuple:
 
 _FROM_REQUEST = object()
 _NOT_YOURS = "주문을 찾을 수 없습니다."
-SYNC_NOT_SHARED = "마켓 연동에서 쿠팡이나 스마트스토어 키를 넣으면 내 주문을 가져올 수 있어요."
+SYNC_NOT_SHARED = "마켓 연결에서 쿠팡이나 스마트스토어 키를 넣으면 내 주문을 가져올 수 있어요."
 SYNC_TOO_SOON = "이전 주문 동기화가 아직 끝나지 않았어요. 잠시 후 목록을 새로고침해 주세요."
 SYNC_NOT_READY = "지금은 동기화를 시작하지 못했어요. 잠시 뒤 다시 눌러 주세요."
 OWN_SYNC_GAP_SEC = 60
 OWN_SYNC_LEASE_SEC = 900  # 진행 중인 작업만 보호한다. 워커가 중단되면 다음 요청이 회수한다.
-_OWN_KEYS_BROKEN = "저장된 키를 읽지 못했어요. 마켓 연동에서 키를 다시 저장해 주세요."
+_OWN_KEYS_BROKEN = "저장된 키를 읽지 못했어요. 마켓 연결에서 키를 다시 저장해 주세요."
 _OWN_TAKEN = "이 가게의 주문은 이미 다른 고가브릿지 계정에서 가져오고 있어요. 그 계정에서 확인해 주세요."
 TRACK_NOT_OPEN = "송장 전송은 준비 중이에요. 마켓 판매자센터에서 등록해 주세요."
-TRACK_NO_KEYS = "송장을 보내지 않았어요. 마켓 연동에서 이 마켓의 내 키를 확인해 주세요. 급하면 마켓 판매자센터에서 등록해 주세요."
-_OWN_READ_FAILED = "주문을 읽지 못했어요. 마켓 연동에서 키와 허용 IP를 확인해 주세요."
+TRACK_NO_KEYS = "송장을 보내지 않았어요. 마켓 연결에서 이 마켓의 내 키를 확인해 주세요. 급하면 마켓 판매자센터에서 등록해 주세요."
+_OWN_READ_FAILED = "주문을 읽지 못했어요. 마켓 연결에서 키와 허용 IP를 확인해 주세요."
 
 
 def own_tracking_open() -> bool:
@@ -794,7 +794,7 @@ def _resting(owner) -> dict:
 
 
 def stop_auto(owner, *, cursor=None) -> None:
-    """마켓 연동을 풀면 자동 동기화도 멈춘다 — 다른 가게를 이어도 직접 한 번 누르기 전에는 가져오지 않는다."""
+    """마켓 연결을 풀면 자동 동기화도 멈춘다 — 다른 가게를 이어도 직접 한 번 누르기 전에는 가져오지 않는다."""
     from src.db import image_translate_queue_pg as state
 
     def stop(previous):

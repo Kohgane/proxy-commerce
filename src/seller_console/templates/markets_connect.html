@@ -65,7 +65,7 @@
   <div class="mc-wrap">
     <!-- 좌: 마켓 내비(연동 상태 한눈에) -->
     <div class="mc-nav" id="mcStepper" role="tablist" aria-label="{{ tx('마켓 목록') }}">
-      <div class="mc-nav-head">{{ tx('마켓', _ctx='list heading') }} <span class="text-muted fw-normal small">{{ tx('한 마켓씩 골라 연동') }}</span></div>
+      <div class="mc-nav-head">{{ tx('마켓', _ctx='list heading') }} <span class="text-muted fw-normal small">{{ tx('한 마켓씩 골라 연결') }}</span></div>
       {% for m in market_statuses %}
       <button type="button" class="mc-nav-item mc-market-nav" role="tab"
               data-market="{{ m.market }}" data-label="{{ trl(m.label) }}" data-connected="{{ '1' if m.connected else '0' }}">
@@ -92,10 +92,10 @@
           {% if m.market == 'coupang' %}
           <!-- v45·X0: 쿠팡 정직 안내 — 키는 **쿠팡 판매자 계정마다** 1개(계정이 여럿이면 계정마다 따로) -->
           <div class="mc-note mc-note-coupang mb-3">
-            <div class="small fw-semibold mb-1"><i class="bi bi-info-circle"></i> {{ tx('쿠팡 연동 전 알아두기') }}</div>
+            <div class="small fw-semibold mb-1"><i class="bi bi-info-circle"></i> {{ tx('쿠팡 연결 전 알아두기') }}</div>
             <ul class="small mb-0 ps-3">
-              <li>{{ tx('쿠팡 API 키는 <strong>쿠팡 판매자 계정마다 1개</strong>예요 — 한 계정의 키를 다른 셀러툴과 <strong>동시 연동하면 안 돼요</strong>. 계정이 여럿이면 <strong>계정마다 따로</strong> 연동돼요.') }}</li>
-              <li>{{ tx('연동 정보 <strong>수정은 주 10회로 제한</strong>되고, 바꾼 값이 <strong>반영되기까지 최대 30분</strong> 걸릴 수 있어요.') }}</li>
+              <li>{{ tx('쿠팡 API 키는 <strong>쿠팡 판매자 계정마다 1개</strong>예요 — 한 계정의 키를 다른 셀러툴과 <strong>동시에 연결하면 안 돼요</strong>. 계정이 여럿이면 <strong>계정마다 따로</strong> 연결돼요.') }}</li>
+              <li>{{ tx('연결 정보 <strong>수정은 주 10회로 제한</strong>되고, 바꾼 값이 <strong>반영되기까지 최대 30분</strong> 걸릴 수 있어요.') }}</li>
             </ul>
           </div>
           {% if coupang_accounts %}
@@ -133,7 +133,7 @@
             <label class="d-block mb-2" data-role="naver-as-row" data-account="{{ r.account }}">
               <span class="d-flex align-items-center gap-2 flex-wrap mb-1">
                 <strong class="small">{{ trl(r.label) }}</strong>
-                <span class="mc-badge {{ 'on' if r.value else 'off' }} ms-auto" data-role="naver-as-source"><span class="mc-dot {{ 'on' if r.value else 'off' }}"></span> {{ {'설정': tx('설정', _ctx='as phone source'), '서버 기본값': tx('서버 기본값'), '없음': tx('없음', _ctx='as phone source')}.get(r.source, r.source) }}</span>
+                <span class="mc-badge {{ 'on' if r.value else 'off' }} ms-auto" data-role="naver-as-source"><span class="mc-dot {{ 'on' if r.value else 'off' }}"></span> {{ {'설정': tx('설정', _ctx='as phone source'), '서버 기본값': tx('기본 번호'), '없음': tx('없음', _ctx='as phone source')}.get(r.source, r.source) }}</span>
               </span>
               <input type="tel" inputmode="tel" class="form-control" data-role="naver-as-input" data-account="{{ r.account }}"
                      value="{{ r.value if r.source == '설정' else '' }}" placeholder="{{ r.value if r.source == '서버 기본값' else tx('예: 010-1234-5678') }}" autocomplete="tel">
@@ -160,7 +160,7 @@
 
           <div class="d-flex gap-2 flex-wrap">
             <button type="button" class="btn btn-primary btn-sm mc-open-drawer" data-market="{{ m.market }}">
-              <i class="bi bi-gear"></i> {{ tx('연동 정보 변경') if m.connected else tx('계정 설정') }}
+              <i class="bi bi-gear"></i> {{ tx('연결 정보 변경') if m.connected else tx('계정 설정') }}
             </button>
             {% if _g and _g.official_url %}
             <a href="{{ _g.official_url }}" target="_blank" rel="noopener noreferrer" class="btn btn-ghost btn-sm">
@@ -198,7 +198,7 @@
 <aside class="mc-drawer" id="mcDrawer" aria-hidden="true" aria-label="{{ tx('마켓 계정 설정') }}">
   <div class="dh">
     <div><div class="console-kpi-label">{{ tx('계정 설정') }}</div>
-      <div class="fw-bold" id="mcDrawerTitle">{{ tx('마켓 연동') }}</div></div>
+      <div class="fw-bold" id="mcDrawerTitle">{{ tx('마켓 연결') }}</div></div>
     <button type="button" class="btn btn-ghost btn-sm" onclick="mcCloseDrawer()" aria-label="{{ tx('닫기') }}"><i class="bi bi-x-lg"></i></button>
   </div>
   <div class="db" id="mcDrawerBody">

@@ -141,7 +141,7 @@ def test_error_pages_are_english(app, monkeypatch):
     assert not check_english_screen(html, i18n_screens.entry("errors.not_found"))
     r = _client(app, "en").get(_boom(app, monkeypatch))
     html = r.get_data(as_text=True)
-    assert r.status_code == 500 and "Something went wrong on the server" in html
+    assert r.status_code == 500 and "Something went wrong" in html
     assert '<a href="/seller/guide/business" class="text-decoration-none">Help</a>' in html
     problems = check_english_screen(html, i18n_screens.entry("errors.server_error"))
     assert not problems, "500:\n  " + "\n  ".join(problems)

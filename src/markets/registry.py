@@ -26,7 +26,7 @@ STATES: Tuple[str, ...] = (STATE_LIVE, STATE_REVIEW, STATE_MANUAL, STATE_SOON)
 #: 자동 등록이 안 되는 상태 — 등록 요청은 「준비됨 · 아직 등록 안 됨」으로 끝난다(성공 아님).
 HAND_ONLY_STATES: Tuple[str, ...] = (STATE_REVIEW, STATE_MANUAL)
 
-#: 「마켓 연동」에 키 입력 칸이 있다(`market_credentials.MARKET_CRED_FIELDS`).
+#: 「마켓 연결」에 키 입력 칸이 있다(`market_credentials.MARKET_CRED_FIELDS`).
 CAP_CREDENTIALS = "credentials"
 #: 업로드 디스패처에 등록 분기가 있다(`upload_dispatcher.SUPPORTED_MARKETS`).
 CAP_UPLOAD = "upload"
@@ -105,7 +105,7 @@ _TALKSTORE_NOTES: Tuple[str, ...] = (
     "수수료는 기본수수료 + 노출수수료이고, 톡딜 수수료는 따로예요. 요율은 확인 필요예요.",
 )
 
-# 순서 = 「마켓 연동」 화면에 나오는 순서. 새 마켓은 끝에 붙인다.
+# 순서 = 「마켓 연결」 화면에 나오는 순서. 새 마켓은 끝에 붙인다.
 _MARKETS: Tuple[Market, ...] = (
     Market(id="coupang", label="쿠팡", state=STATE_LIVE,
            env_prefixes=("COUPANG_",), capabilities=_ALL_CAPS),

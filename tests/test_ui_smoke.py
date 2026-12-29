@@ -146,10 +146,10 @@ class TestErrorHandlers:
         assert resp.status_code == 404
 
     def test_404_page_contains_404_text(self, client):
-        """404 에러 페이지에 '404' 텍스트가 포함되어야 한다."""
+        """404 화면은 숫자 대신 사람 말로 알린다."""
         resp = client.get("/이_경로는_존재하지_않는다_xyz_12345")
         body = resp.data.decode("utf-8", errors="replace")
-        assert "404" in body, "404 에러 페이지에 '404' 텍스트 없음"
+        assert "페이지를 찾을 수 없어" in body, "404 화면에 안내 글 없음"
 
 
 # ---------------------------------------------------------------------------

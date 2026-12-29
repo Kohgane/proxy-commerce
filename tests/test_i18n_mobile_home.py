@@ -286,9 +286,9 @@ def test_start_wizard_is_english(app, monkeypatch, session):
     assert not problems, "\n  ".join(problems)
     assert "<title>New here? · gogabridj</title>" in html
     for text in ("title: 'Welcome to gogabridj'", "title: 'Start with business registration'", "title: 'Start with a social account'",
-                 "title: 'Connect a market'", "title: 'Install the Chrome extension'", "title: 'Collect on your phone'",
+                 "title: 'Connect a market'", "title: 'Install Goga Collector'", "title: 'Collect on your phone'",
                  "title: 'Collect your first product'", "label: 'Get started'", "label: 'Next'", "label: 'Later · Next'",
-                 "label: 'Logged in · Next'", "label: 'Continue with Google'", "label: 'Continue with Naver'",
+                 "label: 'Continue with Google'", "label: 'Continue with Naver'",
                  "label: 'Continue with Kakao'", "label: 'Continue with Apple'", "Do this later · Go to dashboard →",
                  "<b>What is a ‘market connection’?</b>", "<code>/link</code> followed by your connection key once", "<b>@gogaBridz_bot</b>"):
         assert text in html, text
@@ -317,7 +317,7 @@ def test_every_catalog_sentence_is_used_by_a_template_or_a_frame():
         "이 링크에서는 상품 정보를 읽지 못했어요. 상품 상세 화면인지 확인해 주세요. 테무·아마존 같은 곳은 컴퓨터의 고가수집기로 담으면 잘 돼요.",
         "이미 담은 상품이에요. ‘수집한 상품’에서 볼 수 있어요.",
         "수집은 됐지만 이력 저장에 실패했습니다. 다시 시도해주세요.",
-        "수집 이력에 저장했어요. 내 계정의 ‘수집 이력’에서 확인·편집할 수 있습니다."}
+        "상품을 담았어요. ‘수집한 상품’에서 확인하고 고칠 수 있어요."}
     unused = []
     for name in ("mobile_home", "start"):
         for key in _catalog(name):
@@ -412,7 +412,7 @@ def test_english_text_fits_at_five_widths(app, monkeypatch, width):
                 assert probe["overflow"] <= 0 and not probe["clipped"], f"처음 안내 {step}단계 {width}: {probe}"
                 assert not HANGUL.search(page.inner_text("body")), f"처음 안내 {step}단계에 한글"
             assert titles == ["Welcome to gogabridj", "Start with business registration", "Start with a social account",
-                              "Connect a market", "Install the Chrome extension", "Collect on your phone",
+                              "Connect a market", "Install Goga Collector", "Collect on your phone",
                               "Collect your first product"]
             assert not errors, errors
         finally:

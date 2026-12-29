@@ -204,7 +204,7 @@ def test_save_when_not_logged_in(app, stub, monkeypatch):
 
 # ── 북마클릿 수집 결과 ────────────────────────────────────────────────────────
 _RESULTS = [
-    ("full", 200, "수집 완료", "수집 이력에 저장했어요. 내 계정의 ‘수집 이력’에서 확인·편집할 수 있습니다.",
+    ("full", 200, "수집 완료", "상품을 담았어요. ‘수집한 상품’에서 확인하고 고칠 수 있어요.",
      "Collected", "Saved to your collected products. You can review and edit it under ‘Collected products’ in your account."),
     ("dup", 200, "수집 완료", "이미 담은 상품이에요. ‘수집한 상품’에서 볼 수 있어요.",
      "Collected", "You already saved this product. You can find it under ‘Collected products’."),
@@ -227,16 +227,16 @@ def test_quick_result_states(app, stub, word, status, ko_head, ko_msg, en_head, 
     assert f'<h1 class="h5 mb-2">{en_head}</h1>' in html and f'<p class="text-muted small mb-3">{en_msg}</p>' in html
     text = _text(html)
     if word in ("full", "dup"):
-        assert f"{url} View collected products Back to the bookmarklet On sites that require login" in text
+        assert f"{url} View collected products On sites that require login" in text
     else:
         assert f"{url} Add it manually Back to the bookmarklet Collected products On sites that require login" in text
     assert ("View plans" in text) == (word == "limit") == ('data-role="billing-link"' in html)
-    assert '<a href="/seller/markets/guide">Setup guide →</a>' in html
+    assert '<a href="/seller/extension">Install Goga Collector →</a>' in html
     r, html = _get(app, "ko", f"{QUICK_PATH}?u={url}")
     assert r.status_code == status and not [m for m in _EN_MARKS if m in html]
     assert f'<h1 class="h5 mb-2">{ko_head}</h1>' in html and f'<p class="text-muted small mb-3">{ko_msg}</p>' in html
     assert ("<strong>크롬 확장(고가수집기)</strong>을\n        쓰면 브라우저 화면 그대로 수집됩니다. "
-            '<a href="/seller/markets/guide">설치 가이드 →</a>') in html.replace("\r\n", "\n")
+            '<a href="/seller/extension">고가수집기 설치 →</a>') in html.replace("\r\n", "\n")
 
 
 def test_quick_result_without_a_link(app, stub):
@@ -346,7 +346,7 @@ def test_extension_page_is_english_and_names_chrome_ui_as_chrome_does(app):
             f"(<b>kgp-ext-{version}.zip</b>)",
             "switch <b>‘Developer mode’</b> to <b>on</b>.", "At the top left, click <b>‘Load unpacked’</b>",
             "paste it into the extension’s <b>Options</b>.",
-            "data-bs-title='Right-click the extension icon → Options → paste the server address and the connection key. The server address is already filled in.'>?</span>",
+            "data-bs-title='Right-click the extension icon → Options → paste the connection key. Leave the address box empty.'>?</span>",
             "`Setup step ${cur + 1} / ${STEPS.length}`",
             'pcToast("Address copied. Paste it into the Chrome address bar and press Enter.", "success")',
             'pcToast("Could not copy. Type the address yourself: " + btn.value, "warning")',
@@ -373,7 +373,7 @@ def test_extension_page_korean_mode_is_the_old_page(app):
             f'    body: "먼저 <b>고가수집기</b> 파일을 내려받아요(<b>kgp-ext-{version}.zip</b>). 받은 파일은 <b>압축을 풀어</b> 두세요.",',
             '    body: "왼쪽 위 <b>‘압축해제된 확장 프로그램 로드’</b>를 누르고, 방금 <b>압축 푼 폴더</b>를 고르세요. " +\n'
             '          "‘고가수집기’가 목록에 뜨면 설치 완료예요.",',
-            "data-bs-title='확장 아이콘을 오른쪽 클릭 → 옵션 → 서버 주소와 연결 키를 붙여넣기. 서버 주소는 자동으로 채워져 있어요.'>?</span>\",",
+            "data-bs-title='확장 아이콘을 오른쪽 클릭 → 옵션 → 연결 키를 붙여넣기. 주소 칸은 비워 두면 돼요.'>?</span>\",",
             "      버튼이 안 보이면: ① 확장이 <b>켜져 있는지</b> ② 확장 관리 화면에서 <b>새로고침(↻)</b>\n"
             "      ③ 지정 소싱처의 상품/목록 페이지인지 ④ 확장 <b>옵션</b>에 연결 키가 들어갔는지 확인하세요.\n",
             "textContent = `설치 단계 ${cur + 1} / ${STEPS.length}`;",

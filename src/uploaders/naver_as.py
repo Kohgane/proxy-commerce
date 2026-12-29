@@ -1,6 +1,6 @@
 """Y7-L(오너 2026-10-10 19:55 KST) — 네이버 A/S 전화번호를 **셀러 설정**으로(스토어별). 서버 환경변수는 폴백.
 
-증거: 폰 카드 「A/S 연락처 넣기 →」가 마켓 연동 화면(/seller/markets/connect)으로 갔는데 그 화면엔 Client ID·Secret·
+증거: 폰 카드 「A/S 연락처 넣기 →」가 마켓 연결 화면(/seller/markets/connect)으로 갔는데 그 화면엔 Client ID·Secret·
 Channel ID 칸뿐 — A/S 전화를 넣을 곳이 없었다(값은 서버 환경변수 `NAVER_<STORE>_AS_PHONE` → `NAVER_AS_PHONE`만).
 
 - 저장: `naver_as:<범위>`(app_state) = `{스토어 코드: 전화}`. 범위는 고시 기본값과 같다 — 공유 마켓 사용자(관리자·가족)는 한 벌,

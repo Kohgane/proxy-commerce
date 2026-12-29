@@ -27,7 +27,7 @@ MARKET_GUIDE: List[Dict[str, Any]] = [
         "fields": [
             {"env": "COUPANG_ACCESS_KEY", "label": "Access Key", "where": "오픈API 발급 화면의 ACCESS KEY"},
             {"env": "COUPANG_SECRET_KEY", "label": "Secret Key", "where": "발급 시 1회만 보이는 SECRET KEY"},
-            {"env": "COUPANG_VENDOR_ID", "label": "Vendor ID(업체코드)", "where": "업체정보의 A+숫자 코드"},
+            {"env": "COUPANG_VENDOR_ID", "label": "업체코드 (Vendor ID)", "where": "업체정보의 A+숫자 코드"},
         ],
         "tips": [
             "‘허용되지 않은 IP’ 안내가 뜨면 쿠팡 Wing → 오픈API 발급/관리 → ‘API 호출 허용 IP’에 마켓 연결 화면의 주소를 등록하세요(키는 정상).",
@@ -95,7 +95,7 @@ MARKET_GUIDE: List[Dict[str, Any]] = [
         "tips": [
             "Client Secret은 반드시 ‘$2a$…’ 형태 전체를 복사하세요(전자서명 생성에 사용).",
             "‘호출이 허용되지 않은 IP(GW.IP_NOT_ALLOWED)’가 뜨면 네이버 커머스 API센터 → 애플리케이션 설정 → "
-            "‘허용 IP’에 우리 서버 고정 IP를 등록하세요.",
+            "‘허용 IP’에 마켓 연결 화면에 나온 주소를 등록하세요.",
             "‘토큰 발급 실패’가 뜨면 ID/Secret 오타·공백을 확인하세요.",
         ],
     },
@@ -127,14 +127,14 @@ MARKET_GUIDE: List[Dict[str, Any]] = [
         "icon": "🛍️",
         "official_url": "https://www.shopify.com/admin",
         "official_label": "Shopify Admin 열기",
-        "flow": ["Admin → Apps", "앱 생성/Develop apps", "Admin API 토큰 발급", "여기에 붙여넣기"],
+        "flow": ["Admin → Apps", "앱 생성/Develop apps", "Client ID·Secret 복사", "여기에 붙여넣기"],
         "steps": [
             {"t": "Shopify Admin → ‘Settings’ → ‘Apps and sales channels’ → ‘Develop apps’", "d": "커스텀 앱 개발 화면으로 들어갑니다."},
             {"t": "‘Create an app’으로 앱 생성", "d": "이름은 자유(예: 고가브릿지)."},
             {"t": "‘Configuration’에서 Admin API 권한 부여", "d": "read/write products·inventory·orders 체크."},
-            {"t": "토큰 발급/복사", "d": "개발자 대시보드 앱이면 ‘앱 자동화 토큰(atkn_…)’, Admin 커스텀앱이면 ‘Admin API access token(shpat_…)’. 둘 다 동작합니다. 주의: ‘Client secret(shpss_…)’이나 ‘API key’가 아닙니다."},
-            {"t": "토큰을 발급한 앱이 ‘판매할 상점’에 설치되어 있는지 확인", "d": "토큰은 그 앱이 설치된 상점에서만 동작합니다. 다른 상점 도메인을 넣으면 401."},
-            {"t": "상점 도메인 + 토큰을 아래 입력칸에 붙여넣고 저장", "d": "상점 도메인은 ‘내상점.myshopify.com’ 형태."},
+            {"t": "Client ID와 Client Secret 복사", "d": "앱 화면의 ‘Client ID’와 ‘Client Secret’ 두 값을 복사합니다. Admin 커스텀앱이라 접근 토큰만 있다면 그 토큰을 ‘접근 토큰(선택)’ 칸에 넣어도 됩니다."},
+            {"t": "그 앱이 ‘판매할 상점’에 설치되어 있는지 확인", "d": "앱이 설치된 상점에서만 연결됩니다. 다른 상점 도메인을 넣으면 401."},
+            {"t": "상점 도메인 + Client ID + Client Secret을 아래 입력칸에 붙여넣고 저장", "d": "상점 도메인은 ‘내상점.myshopify.com’ 형태."},
         ],
         "fields": [
             {"env": "SHOPIFY_SHOP", "label": "상점 도메인", "where": "내상점.myshopify.com (앱이 설치된 그 상점)"},
@@ -160,10 +160,10 @@ MARKET_GUIDE: List[Dict[str, Any]] = [
             {"t": "WordPress 관리자(wp-admin) 로그인", "d": "사이트 관리자 계정으로 로그인합니다."},
             {"t": "‘WooCommerce → 설정 → 고급 → REST API’ 이동", "d": "REST API 키 관리 화면입니다."},
             {"t": "‘키 추가(Add key)’ → 권한을 ‘읽기/쓰기(Read/Write)’로 생성", "d": "Consumer key/secret가 생성됩니다."},
-            {"t": "사이트 URL + key/secret을 아래 입력칸에 붙여넣고 저장", "d": "[연결 테스트]에서 ‘연결됨’이 뜨면 완료."},
+            {"t": "사이트 주소 + key/secret을 아래 입력칸에 붙여넣고 저장", "d": "[연결 테스트]에서 ‘연결됨’이 뜨면 완료."},
         ],
         "fields": [
-            {"env": "WC_URL", "label": "사이트 URL", "where": "https://내사이트주소"},
+            {"env": "WC_URL", "label": "사이트 주소", "where": "https://내사이트주소"},
             {"env": "WC_KEY", "label": "Consumer Key", "where": "‘ck_…’ 키"},
             {"env": "WC_SECRET", "label": "Consumer Secret", "where": "‘cs_…’ 시크릿"},
         ],

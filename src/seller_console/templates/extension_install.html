@@ -1,5 +1,5 @@
 {% extends "_base.html" %}
-{% block title %}{{ tx('크롬 확장 설치', _ctx='page title') }}{% endblock %}
+{% block title %}{{ tx('고가수집기 설치', _ctx='page title') }}{% endblock %}
 {% block content %}
 <section class="d-md-none">
   <h1 class="h4">{{ tx('폰에서 수집하기') }}</h1>
@@ -118,7 +118,7 @@ const STEPS = [
     btn: { label: "{{ tx('설치됐어요 · 다음') }}", act: "next" } },
   { icon: "bi-key", title: "{{ tx('6) 연결 키 한 번 넣기') }}",
     body: "{{ tx('확장이 내 계정과 연결되도록 <b>연결 키</b>를 한 번만 넣어요. 연결 키를 발급받아 확장 <b>옵션</b>에 붙여넣으세요.') }} " +
-          "<span class='pc-help' data-bs-toggle='tooltip' data-bs-title='{{ tx('확장 아이콘을 오른쪽 클릭 → 옵션 → 서버 주소와 연결 키를 붙여넣기. 서버 주소는 자동으로 채워져 있어요.') }}'>?</span>",
+          "<span class='pc-help' data-bs-toggle='tooltip' data-bs-title='{{ tx('확장 아이콘을 오른쪽 클릭 → 옵션 → 연결 키를 붙여넣기. 주소 칸은 비워 두면 돼요.') }}'>?</span>",
     btn: { label: "{{ tx('연결 키 발급받기') }}", href: TOKENS } },
   { icon: "bi-check-circle", title: "{{ tx('7) 다 됐어요!') }}",
     body: "{{ tx('이제 지정 소싱처(타오바오·아마존 등) 상품 페이지에서 <b>고가수집기</b> 버튼이, 목록 페이지엔 카드마다 <b>수집 배지</b>가 떠요.') }}",

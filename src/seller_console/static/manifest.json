@@ -54,9 +54,9 @@
       "description": "주문 목록 바로가기"
     },
     {
-      "name": "반품·환불",
+      "name": "반품·환불·교환",
       "url": "/seller/returns/inbox",
-      "description": "반품·환불 요청 보기"
+      "description": "반품·환불·교환 요청 보기"
     }
   ]
 }

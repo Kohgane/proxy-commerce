@@ -163,7 +163,7 @@ def test_seller_screen_get_renders_input(monkeypatch):
     c = _seller_client(monkeypatch)
     r = c.get("/seller/sourcing/reject-watch")
     body = r.get_data(as_text=True)
-    assert r.status_code == 200 and "반려 감시" in body and "쿠팡이 적은 사유" in body
+    assert r.status_code == 200 and "승인 반려" in body and "쿠팡이 적은 사유" in body
 
 
 def test_seller_screen_post_honest_when_no_creds(monkeypatch):
