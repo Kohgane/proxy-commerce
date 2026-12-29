@@ -4664,3 +4664,40 @@ h1, h2, h3, h4, h5, h6, .h1, .h2, .h3, .h4, .h5, .h6, label, legend, summary, .p
   .pc-cond-val-wrap { flex: 1 1 100%; width: 100%; }
   .pc-cond-val { max-width: none; flex: 1 1 auto; }
 }
+/* ── 12-30 터치·표 남은 것 세 가지 ─────────────────────────────────────────────────────────
+   ① 손가락으로 쓰는 화면에서 아이콘만 든 작은 단추(「×」 등)는 높이만 44px이고 폭이 36px였다 — 폭도 44px부터. 마우스 PC는 그대로다. */
+@media (pointer: coarse) {
+  body .btn.btn-sm:has(> .bi:only-child) { min-width: var(--touch-min); }
+}
+/* ② 주문 목록(768~1199px) — 표가 칸보다 300px 넓어 「운송장」·「처리」를 옆으로 밀어야 보였다. 이 폭에서는 `.table-cards-lg` 줄 묶음으로 선다.
+   머리줄은 「전체 선택」 한 줄만 남긴다(나머지 칸 이름은 값 앞 이름표가 대신한다). 줄: 체크 | 주문번호 · 그 아래 두 칸씩(상품·금액 / 상태·운송장) · 단추. */
+.od-chk-all { display: none; }
+@media (min-width: 768px) and (max-width: 1199.98px) {
+  .od-page .od-list table.table-cards-lg > thead,
+  .od-page .od-list table.table-cards-lg > thead > tr { display: block; }
+  .od-page .od-list table.table-cards-lg > thead > tr > th { display: none; }
+  .od-page .od-list table.table-cards-lg > thead > tr > th.od-check-col { display: block; padding: 0 0 var(--space-1); text-align: left; }
+  .od-page .od-list th.od-check-col > .od-chk { width: auto; justify-content: flex-start; gap: var(--space-2); padding-inline: calc((var(--touch-min) - 1.125rem) / 2) var(--space-3); }
+  .od-page .od-list th.od-check-col .od-chk-all { display: inline; font-size: var(--small); letter-spacing: 0; color: var(--text); white-space: nowrap; }
+  .od-page .od-list table.table-cards-lg > tbody > tr { grid-template-columns: auto repeat(2, minmax(0, 1fr)); column-gap: var(--space-4); padding-inline: 0; }
+  .od-page .od-list table.table-cards-lg > tbody > tr > td { width: auto; max-width: none; padding: 0; text-align: left; white-space: normal; }
+  .od-page .od-list table.table-cards-lg > tbody > tr > td.cardcell-check { grid-column: 1; grid-row: 1; }
+  .od-page .od-list table.table-cards-lg > tbody > tr > td.cardcell-title { grid-column: 2 / -1; grid-row: 1; }
+  .od-page .od-list table.table-cards-lg > tbody > tr > td[data-label] { grid-template-columns: 3.5rem minmax(0, 1fr); }
+  .od-page .od-list table.table-cards-lg > tbody > tr > td[data-label]::before { grid-row: 1; }
+  .od-page .od-list table.table-cards-lg > tbody > tr > td:is([data-label="상품"], [data-label="상태"]) { grid-column: 2; }
+  .od-page .od-list table.table-cards-lg > tbody > tr > td:is([data-label="금액"], [data-label="운송장"]) { grid-column: 3; }
+  .od-page .od-list table.table-cards-lg > tbody > tr > td.cardcell-actions { grid-column: 2 / -1; min-width: 0; max-width: none; }
+  .od-page .od-list table.table-cards-lg .od-tools { flex-wrap: wrap; white-space: normal; }
+}
+/* ③ 소싱처 변화(폰) — 표가 화면의 세 배 폭이라 「변화」·「변화 확인」이 옆으로 밀어야 나왔다. 폰에서는 `.table-cards` 카드로 선다.
+   상품명은 제 두 줄 규칙(.mon-title)을 그대로 쓰고, 긴 상태 글은 한 줄을 통째로 쓰며 낱말 사이에서 꺾인다. */
+.mon-src, .mon-actions { min-width: 0; }
+@media (max-width: 767.98px) {
+  table.table-cards > tbody > tr > td.mon-prod.cardcell-title { display: block; flex: 1 1 100%; min-width: 0; overflow: visible; }
+  table.table-cards > tbody > tr > td.mon-src[data-label] { flex-basis: 100%; overflow-wrap: anywhere; }
+  table.table-cards > tbody > tr > td.mon-change[data-label] { flex-basis: 100%; }
+  table.table-cards > tbody > tr > td.mon-change > .pc-badge { white-space: normal; text-align: left; line-height: 1.35; }
+  table.table-cards > tbody > tr > td.mon-actions { flex-wrap: wrap; }
+  table.table-cards > tbody > tr > td.mon-actions > .mon-stop { flex: 1 1 100%; }
+}
