@@ -720,7 +720,7 @@ function openBulkTrackingModal() {
     rowsEl.appendChild(group);
   });
 
-  const modal = new bootstrap.Modal(document.getElementById("bulkTrackingModal"));
+  const modal = bootstrap.Modal.getOrCreateInstance(document.getElementById("bulkTrackingModal"));
   modal.show();
   setTimeout(() => document.getElementById("btm-paste")?.focus(), MODAL_FOCUS_DELAY_MS);
 }
@@ -838,7 +838,10 @@ function trackingItems(orders, pasted, common, inputs) {
 }
 
 let trackingPreview = null;
+// Reopening or editing starts a new draft, even when the values are identical.
+let bulkTrackingRevision = 0;
 function resetTrackingPreview() {
+  bulkTrackingRevision++;
   trackingPreview = null;
   document.getElementById("bulkTrackingPreview").replaceChildren();
   document.getElementById("bulkTrackingSaveButton").textContent = "검증 및 미리보기";
@@ -849,11 +852,13 @@ document.getElementById("bulkTrackingModal")?.addEventListener("input", resetTra
 async function saveBulkTracking() {
   const saveButton = document.getElementById("bulkTrackingSaveButton");
   if (saveButton.disabled) return;
-  const readItems = () => trackingItems(getSelectedOrders(), document.getElementById("btm-paste").value,
-    document.getElementById("btm-courier").value.trim(), [...document.querySelectorAll(".bulk-tracking-no")]);
-  let snapshot;
+  const inputs = [...document.querySelectorAll("#bulkTrackingRows .bulk-tracking-no")];
+  const readItems = () => trackingItems(inputs.map(input => input.dataset),
+    document.getElementById("btm-paste").value, document.getElementById("btm-courier").value.trim(), inputs);
+  let requested, snapshot;
   try {
-    snapshot = JSON.stringify({items: readItems()});
+    requested = readItems();
+    snapshot = JSON.stringify({items: requested});
   } catch (error) {
     resetTrackingPreview();
     setModalFeedback("bulkTrackingModalFeedback", "warning", error.message);
@@ -861,14 +866,18 @@ async function saveBulkTracking() {
   }
   if (trackingPreview?.snapshot !== snapshot) {
     resetTrackingPreview();
+    const revision = bulkTrackingRevision;
     saveButton.disabled = true;
     try {
       const response = await fetch("/seller/orders/bulk/tracking/preview", {
         method: "POST", headers: {"Content-Type": "application/json"}, body: snapshot
       });
       const data = await response.json();
-      if (JSON.stringify({items: readItems()}) !== snapshot) return;
-      if (!response.ok || data.ok !== true || !data.items?.length) {
+      if (revision !== bulkTrackingRevision || JSON.stringify({items: readItems()}) !== snapshot) return;
+      if (!response.ok || data.ok !== true || !Array.isArray(data.items) ||
+          data.items.length !== requested.length || requested.some((row, i) =>
+            row.marketplace !== data.items[i]?.marketplace || row.order_id !== data.items[i]?.order_id ||
+            row.tracking_no !== data.items[i]?.tracking_no)) {
         setModalFeedback("bulkTrackingModalFeedback", "warning", data.error || "입력값을 확인하세요.");
         return;
       }
@@ -883,6 +892,7 @@ async function saveBulkTracking() {
       trackingPreview = {snapshot, items: data.items};
       saveButton.textContent = "마켓에 송장 " + data.items.length + "건 전송";
     } catch {
+      if (revision !== bulkTrackingRevision) return;
       setModalFeedback("bulkTrackingModalFeedback", "warning", "미리보기를 불러오지 못했어요. 입력을 확인하고 다시 시도하세요.");
     } finally {
       saveButton.disabled = false;
@@ -892,6 +902,18 @@ async function saveBulkTracking() {
   const items = trackingPreview.items;
   resetTrackingPreview();
   saveButton.disabled = true;
+  const revision = bulkTrackingRevision;
+  const current = () => revision === bulkTrackingRevision;
+  const notify = (message, tone = "success") => {
+    const first = items[0];
+    const prefix = current() ? "" : [orderMarketName(first.marketplace), first.order_id, items.length + "건", ""].join(" · ");
+    trackingToast(prefix + message, tone);
+  };
+  const reportError = message => {
+    if (current()) setModalFeedback("bulkTrackingModalFeedback", "danger", message);
+    for (const item of items) setOrderRowFeedback(item.marketplace, item.order_id, "danger", message);
+    notify(message, "danger");
+  };
 
   try {
     const resp = await fetch("/seller/orders/bulk/tracking", {
@@ -903,14 +925,13 @@ async function saveBulkTracking() {
     if (!resp.ok) {
       const message = data.tracking_not_sent === true && data.error ? data.error
         : formatOperatorGuidance(data.error || "일괄 운송장 등록을 확인하지 못했습니다.", "재전송 전에 마켓에서 등록 여부를 확인하세요.");
-      setModalFeedback("bulkTrackingModalFeedback", "danger", message);
-      showToast(message, "danger");
+      reportError(message);
       return;
     }
     const results = Array.isArray(data.results) ? data.results : [];
     if (results.length !== items.length || results.some((r, i) =>
       r.order_id !== items[i].order_id || r.marketplace !== items[i].marketplace)) {
-      setModalFeedback("bulkTrackingModalFeedback", "danger", "결과를 모두 받지 못했습니다. 마켓에서 주문별로 확인하세요.");
+      reportError("결과를 모두 받지 못했습니다. 마켓에서 주문별로 확인하세요.");
       return;
     }
     results.forEach((item) => {
@@ -931,22 +952,21 @@ async function saveBulkTracking() {
       );
     });
     const failedCount = results.filter((item) => item.ok !== true || item.local_ok !== true).length;
-    bootstrap.Modal.getInstance(document.getElementById("bulkTrackingModal"))?.hide();
+    if (current()) bootstrap.Modal.getInstance(document.getElementById("bulkTrackingModal"))?.hide();
     if (failedCount) {
-      showToast(
+      notify(
         results.filter(item => item.tracking_not_sent).length === failedCount
           ? `${failedCount}건은 전송 전에 중단했습니다. 주문별 안내를 확인하세요.`
           : formatOperatorGuidance(`${failedCount}건 확인이 필요합니다.`, "재전송 전 주문별 결과와 마켓을 확인하세요."),
         "warning",
       );
     } else {
-      showToast(`일괄 운송장 등록 완료 (${items.length}건)`);
+      notify(`일괄 운송장 등록 완료 (${items.length}건)`);
       scheduleOrderRefresh(REFRESH_DELAY_MS, items);
     }
   } catch (error) {
     const message = formatOperatorGuidance(error.message, "재전송하기 전에 마켓에서 송장 등록 여부를 확인하세요.");
-    setModalFeedback("bulkTrackingModalFeedback", "danger", message);
-    showToast(message, "danger");
+    reportError(message);
   } finally {
     saveButton.disabled = false;
   }
