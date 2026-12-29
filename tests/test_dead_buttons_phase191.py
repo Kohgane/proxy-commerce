@@ -58,7 +58,7 @@ class TestGlobalToastInfra:
             js = f.read()
         assert "function pcToast" in js, "seller.js에 pcToast 헬퍼가 정의되어야 합니다"
         # XSS 방지: 메시지는 textContent로 삽입 (innerHTML 직접 주입 금지)
-        assert "body.textContent" in js
+        assert "msg.textContent = String(" in js
 
 
 class TestPagesNoBlockingAlert:

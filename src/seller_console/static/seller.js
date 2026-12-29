@@ -38,43 +38,15 @@ function formatDate(isoStr) {
 }
 
 /**
- * 토스트 메시지 표시 (Bootstrap 5)
- * @param {string} message - 표시할 메시지
- * @param {string} type - 'success' | 'error' | 'info'
+ * 화면마다 따로 둔 알림 상자를 찾다가 없으면 조용히 끝나던 함수들 — 이제 늘 보이는 pcToast 하나로 모은다.
+ * 주문 화면은 이 파일이 orders.js 뒤에 실려 이 정의가 쓰인다.
  */
 function showToast(message, type = 'info') {
-  var kt = (typeof window !== 'undefined' && window.kt) || function (s) { return s; };   // 이 함수만 떼어 돌려도(시험 하네스) 한국어 그대로
-  const toastEl = document.getElementById('uploadToast');
-  if (!toastEl) return;
-  const body = document.getElementById('toastBody');
-  const title = document.getElementById('toastTitle');
-  if (body) body.textContent = message;
-  if (title) {
-    title.textContent = type === 'success' ? kt('성공') : type === 'error' ? kt('오류') : kt('알림');
-  }
-  const toast = new bootstrap.Toast(toastEl, {delay: 4000});
-  toast.show();
+  pcToast(message, type);
 }
 
-function showGlobalToast(message, type = 'info', options = {}) {
-  const toastEl = options.toastId
-    ? document.getElementById(options.toastId)
-    : (document.getElementById('catalogToast') || document.getElementById('toast') || document.getElementById('uploadToast'));
-  if (!toastEl) {
-    return;
-  }
-  const body = options.bodyId
-    ? document.getElementById(options.bodyId)
-    : (
-      document.getElementById('catalogToastBody')
-      || document.getElementById('toast-msg')
-      || document.getElementById('toastBody')
-    );
-  if (body) body.textContent = message;
-  const map = {success: 'success', danger: 'danger', warning: 'warning', error: 'danger', info: 'info'};
-  const tone = map[type] || 'info';
-  toastEl.className = `toast text-bg-${tone} border-0`;
-  new bootstrap.Toast(toastEl, {delay: 3000}).show();
+function showGlobalToast(message, type = 'info') {
+  pcToast(message, type);
 }
 
 /**
