@@ -646,7 +646,30 @@ function followOrderSync(button) {
 }
 
 /** 운송장 모달 열기 */
+// A shared dialog can be reopened for another order while a POST is outstanding.
+let trackingSave = null;
+
+// seller.js also defines showToast for the upload page. Target the order toast explicitly.
+function trackingToast(message, tone) {
+  if (window.showGlobalToast) {
+    window.showGlobalToast(message, tone, {toastId: "toast", bodyId: "toast-msg"});
+  } else {
+    showToast(message, tone);
+  }
+}
+
 function openTrackingModal(marketplace, orderId) {
+  if (trackingSave?.marketplace === marketplace && trackingSave.orderId === String(orderId)) {
+    trackingToast("이 주문의 송장 등록 결과를 기다리고 있어요.", "warning");
+    return;
+  }
+  document.querySelector("#trackingModal .modal-title").textContent =
+    "운송장 등록 · " + orderMarketName(marketplace) + " · " + orderId;
+  document.getElementById("tm-courier").disabled = false;
+  document.getElementById("tm-tracking-no").disabled = false;
+  if (trackingSave) {
+    document.getElementById("trackingSaveButton").textContent = "이전 주문 처리 중…";
+  }
   document.getElementById("tm-marketplace").value = marketplace;
   document.getElementById("tm-order-id").value = orderId;
   document.getElementById("tm-courier").value = "";
@@ -654,7 +677,7 @@ function openTrackingModal(marketplace, orderId) {
   resetModalFeedback("trackingModalFeedback");
   resetOrderRowFeedback(marketplace, orderId);
   closeCourierSuggestions();
-  const modal = new bootstrap.Modal(document.getElementById("trackingModal"));
+  const modal = bootstrap.Modal.getOrCreateInstance(document.getElementById("trackingModal"));
   modal.show();
   setTimeout(() => document.getElementById("tm-courier")?.focus(), MODAL_FOCUS_DELAY_MS);
 }
@@ -704,6 +727,7 @@ function openBulkTrackingModal() {
 
 /** 운송장 저장 */
 async function saveTracking() {
+  if (trackingSave) return;
   const marketplace = document.getElementById("tm-marketplace").value;
   const orderId = document.getElementById("tm-order-id").value;
   // 저장 시에는 사용자가 입력한 free text를 유지하되 앞뒤 공백만 제거한다.
@@ -714,20 +738,37 @@ async function saveTracking() {
   if (!courier) {
     const message = formatOperatorGuidance("택배사가 비어 있습니다.", "택배사를 입력한 뒤 다시 저장하세요.");
     setModalFeedback("trackingModalFeedback", "warning", message);
-    showToast(message, "warning");
+    trackingToast(message, "warning");
     return;
   }
   if (!trackingNo) {
     const message = formatOperatorGuidance("운송장 번호가 비어 있습니다.", "번호를 입력한 뒤 다시 저장하세요.");
     setModalFeedback("trackingModalFeedback", "warning", message);
-    showToast(message, "warning");
+    trackingToast(message, "warning");
     return;
   }
 
   const saveButton = document.getElementById("trackingSaveButton");
-  if (window.setButtonLoading && saveButton) {
-    window.setButtonLoading(saveButton, true, "저장 중…");
+  const originalText = saveButton.textContent;
+  const current = () => document.getElementById("tm-marketplace").value === marketplace &&
+    document.getElementById("tm-order-id").value === orderId;
+  function report(tone, message) {
+    setOrderRowFeedback(marketplace, orderId, tone, message);
+    if (current()) {
+      if (tone !== "success") setModalFeedback("trackingModalFeedback", tone, message);
+      trackingToast(tone === "success" ? "운송장이 등록되었습니다." : message, tone);
+    } else {
+      trackingToast(orderMarketName(marketplace) + " · " + orderId + " · " + message, tone);
+    }
   }
+
+  trackingSave = {marketplace, orderId};
+  clearTimeout(typeaheadState.debounceTimer);
+  closeCourierSuggestions();
+  document.getElementById("tm-courier").disabled = true;
+  document.getElementById("tm-tracking-no").disabled = true;
+  if (window.setButtonLoading) window.setButtonLoading(saveButton, true, "저장 중…");
+  else saveButton.disabled = true;
 
   try {
     const resp = await fetch(`/seller/orders/${encodeURIComponent(marketplace)}/${encodeURIComponent(orderId)}/tracking`, {
@@ -737,40 +778,37 @@ async function saveTracking() {
     });
     const data = await parseJsonSafe(resp, "운송장 등록");
     if (data.tracking_unknown || data.tracking_not_sent) {
-      setModalFeedback("trackingModalFeedback", "warning", data.error);
-      setOrderRowFeedback(marketplace, orderId, "warning", data.error);
-      showToast(data.error, "warning");
+      report("warning", data.error);
       return;
     }
     if (!resp.ok || data.ok !== true) {
       const retryHint = getRetryHint(resp.status);
       const message = formatOperatorGuidance(data.error || "운송장 등록에 실패했습니다.", `재전송 전 마켓에서 등록 여부를 확인하세요.${retryHint}`.trim());
-      setModalFeedback("trackingModalFeedback", "danger", message);
-      setOrderRowFeedback(marketplace, orderId, "danger", message);
-      showToast(message, "danger");
+      report("danger", message);
       return;
     }
     const modalEl = document.getElementById("trackingModal");
-    bootstrap.Modal.getInstance(modalEl)?.hide();
+    if (current()) bootstrap.Modal.getInstance(modalEl)?.hide();
     if (data.ok && data.local_ok !== true) {
       const warning = data.error || "마켓 등록 완료 · 주문 기록은 동기화하세요. 다시 전송하지 마세요.";
-      setOrderRowFeedback(marketplace, orderId, "warning", warning);
-      showToast(warning, "warning");
+      report("warning", warning);
       return;
     }
     if (data.ok) {
-      setOrderRowFeedback(marketplace, orderId, "success", `운송장 저장 완료 · ${courier} ${trackingNo}`);
-      showToast("운송장이 등록되었습니다.");
+      report("success", `운송장 저장 완료 · ${courier} ${trackingNo}`);
       scheduleOrderRefresh(1000);
     }
   } catch (e) {
     const message = formatOperatorGuidance(e.message, "재전송하기 전에 마켓에서 송장 등록 여부를 확인하세요.");
-    setModalFeedback("trackingModalFeedback", "danger", message);
-    setOrderRowFeedback(marketplace, orderId, "danger", message);
-    showToast(message, "danger");
+    report("danger", message);
   } finally {
-    if (window.setButtonLoading && saveButton) {
-      window.setButtonLoading(saveButton, false);
+    trackingSave = null;
+    document.getElementById("tm-courier").disabled = false;
+    document.getElementById("tm-tracking-no").disabled = false;
+    if (window.setButtonLoading) window.setButtonLoading(saveButton, false);
+    else {
+      saveButton.textContent = originalText;
+      saveButton.disabled = false;
     }
   }
 }
