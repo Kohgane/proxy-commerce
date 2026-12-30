@@ -283,24 +283,26 @@
                 <small role="status" aria-live="polite"></small>
                 {% endif %}
                 {% endif %}
-                {% if si and si.linked and not si.sourced and o["items"]|length == 1 and o.status in ('paid','preparing') %}
-                <a class="btn btn-sm btn-ghost" href="{{ si.source_url }}" target="_blank" rel="noopener">소싱처에서 주문</a>
-                {% elif not o.tracking_hold and o.marketplace in track_markets and o.status in ('paid','preparing') and not o.tracking_no %}
-                <button class="btn btn-ghost btn-sm" onclick='openTrackingModal({{ o.marketplace|tojson }}, {{ o.order_id|tojson }})'>운송장 입력</button>
+                {% set can_source = si and not si.sourced and o["items"]|length == 1 and o.status in ('paid','preparing') %}
+                {% if can_source %}
+                <a class="btn btn-sm btn-ghost{% if not si.linked %} d-none{% endif %}" data-role="order-inline-source" href="{{ si.source_url if si.linked else '#' }}" target="_blank" rel="noopener">소싱처에서 주문</a>
+                {% endif %}
+                {% if not o.tracking_hold and o.marketplace in track_markets and o.status in ('paid','preparing') and not o.tracking_no %}
+                <button class="btn btn-ghost btn-sm{% if can_source and si.linked %} d-none{% endif %}" data-role="order-source-alternative" onclick='openTrackingModal({{ o.marketplace|tojson }}, {{ o.order_id|tojson }})'>운송장 입력</button>
                 {# 12-30 2차 감독(16): 다음 상태가 없는 주문(취소·반품·교환)에는 「상태 관리」를 그리지 않는다 — 눌러도 경고만 뜨는 죽은 단추였다.
                    목록은 orders.js 의 STATUS_TRANSITIONS 열쇠와 같다. #}
                 {% elif not o.tracking_hold and o.status in _next_ok %}
-                <button class="btn btn-ghost btn-sm" onclick='openStatusPrompt({{ o.marketplace|tojson }}, {{ o.order_id|tojson }}, {{ o.status|tojson }})'>상태 관리</button>
+                <button class="btn btn-ghost btn-sm{% if can_source and si.linked %} d-none{% endif %}" data-role="order-source-alternative" onclick='openStatusPrompt({{ o.marketplace|tojson }}, {{ o.order_id|tojson }}, {{ o.status|tojson }})'>상태 관리</button>
                 {% elif not o.tracking_hold and o.status in ('canceled', 'returned', 'exchanged') %}
                 <small class="text-muted od-done" data-role="order-done">처리 끝난 주문</small>
                 {% endif %}
                 <button class="btn btn-sm btn-ghost" popovertarget="od-actions-{{ loop.index }}" aria-label="{{ o.order_id }} 더보기">더보기</button>
                 <div popover id="od-actions-{{ loop.index }}" class="od-menu">
                   <strong>{{ o.order_id }}</strong>
-                  {% if si and si.linked %}
-                  <a class="btn btn-sm btn-ghost" href="{{ si.source_url }}" target="_blank" rel="noopener">소싱처 열기</a>
-                  {% else %}<small class="text-muted">구매한 곳이 아직 연결되지 않았어요</small>{% endif %}
-                  <button class="btn btn-sm btn-ghost" data-cost="{{ o.landed_cost_krw|int if o.landed_cost_krw else '' }}" data-source="{{ o.manual_url }}"
+                  <a class="btn btn-sm btn-ghost{{ '' if si and si.linked else ' d-none' }}" data-role="order-source-link" href="{{ si.source_url if si and si.linked else '#' }}" target="_blank" rel="noopener">소싱처 열기</a>
+                  <small class="text-muted{{ ' d-none' if si and si.linked else '' }}" data-role="order-source-empty">구매한 곳이 아직 연결되지 않았어요</small>
+                  <button type="button" class="btn btn-sm btn-ghost" data-role="copy-order-id" data-copy-id="{{ o.order_id }}" onclick="kgpCopyOrderId(this)">주문번호 복사</button>
+                  <button class="btn btn-sm btn-ghost" data-cost="{{ o.landed_cost_krw|int if o.landed_cost_krw else '' }}" data-source="{{ o.manual_url }}" data-initial-source="{{ (o.auto_source_url or '')|e }}"
                     data-endpoint="{{ url_for('seller_console.order_cost', marketplace=o.marketplace, order_id=o.order_id) }}"
                     onclick="editOrderCost(this)">구매 주소·원가 적기</button>
                   <button class="btn btn-sm btn-ghost" data-copy-order="{{ (si.copy_text if si else '')|e }}" onclick="kgpCopyOrder(this)">상품·옵션·수량 복사</button>

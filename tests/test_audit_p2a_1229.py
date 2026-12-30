@@ -32,7 +32,7 @@ def test_orders_plain_language_and_cost_save_toast():
     js = (STATIC / "orders.js").read_text(encoding="utf-8")
     assert "액션" not in js and "가능 값:" not in js
     assert "함께 바꿀 수 있는 상태:" in js and "바꿀 수 있는 상태:" in js
-    assert "저장했어요 — 순이익은 장부·정산에서 볼 수 있어요" in js and "scheduleOrderRefresh(2500)" in js
+    assert "저장했어요 — 순이익은 장부·정산에서 볼 수 있어요" in js and "scheduleOrderRefresh(2500)" not in js
     assert "구매 주소·원가 적기" in html and "반품·환불·교환" in html
     assert '<div class="od-stat-k">배송중</div>' in html and "발송중" not in html and "반품/교환" not in html
     assert "공통 상태 흐름" not in html and "공통 상태 흐름" not in js

@@ -109,6 +109,9 @@
           {% for tab in tabs %}<option value="{{ tab.code }}" {{ 'selected' if filters.state==tab.code }}>{{ trl(tab.name) }} ({{ tab.n }})</option>{% endfor %}
         </select>
         <button class="btn btn-ghost">{{ tx('검색') }}</button>
+        {% if filters.search or filters.store or filters.country or filters.state %}
+        <a class="btn btn-ghost" href="/seller/markets">{{ tx('초기화') }}</a>
+        {% endif %}
       </form>
       <div class="table-responsive">
         <table class="table table-hover mb-0 table-cards pc-swiss-table" id="productTable">
@@ -132,7 +135,7 @@
                   <span class="pc-badge pc-badge-off ms-1">{{ tx('준비 중') }}</span>
                   {% endif %}
                 </td>
-                <td class="cardcell-title">{{ item.title or '—' }}</td>
+                <td class="cardcell-title">{% if item.item_id %}<a class="st-link" href="/seller/collect/preview/{{ item.item_id }}">{{ item.title or '—' }}</a>{% else %}{{ item.title or '—' }}{% endif %}</td>
                 {# 12-30 2차 감독(24): 이 칸은 마켓 상품번호다(등록 기록 화면과 같은 값). 내부 관리번호(sku)를 찍어 줄마다 「—」였다. #}
                 <td data-label="{{ tx('상품번호') }}">{% if item.product_no or item.product_id %}<code class="small">{{ item.product_no or item.product_id }}</code>{% else %}<span class="text-muted">{{ tx('확인 전') }}</span>{% endif %}</td>
                 <td class="text-center mk-list-status" data-label="{{ tx('상태') }}">
@@ -180,7 +183,7 @@
     </summary>
   <section class="op-card">
     <div class="op-card-head">
-      <span class="mk-tile-sub">{{ tx('연결 확인을 누르면 키와 권한을 함께 확인해요. ‘연결됨’이 아니면 안내에 따라 먼저 조치해 주세요.') }}</span>
+      <span class="mk-tile-sub">{{ tx('연결 확인을 누르면 연결과 등록 준비 상태를 점검해요. ‘연결됨’이 아니면 안내에 따라 먼저 조치해 주세요.') }}</span>
       <button class="btn btn-ghost btn-sm ms-auto" id="marketDiagnosticsBtn" type="button" onclick="document.getElementById('market-diag').open = true; runMarketDiagnostic()">
         <i class="bi bi-plug"></i> {{ tx('전체 연결 확인') }}
       </button>
@@ -266,10 +269,13 @@ function renderMarketDiagnostic(result) {
   const connected = result.status === 'connected';
   const keyNeeded = ['token_missing', 'token_expired'].includes(result.status);
   const reasons = {
-    connected: '{{ tx("키와 권한을 확인했어요.") }}',
+    connected: '{{ tx("연결과 등록 준비 상태를 확인했어요.") }}',
     token_missing: '{{ tx("판매자센터에서 발급받은 키를 입력해 주세요.") }}',
     token_expired: '{{ tx("인증 기간이 끝났어요. 새 키를 입력해 주세요.") }}',
-    scope_insufficient: '{{ tx("판매자센터에서 상품 조회와 등록 권한을 확인해 주세요.") }}'
+    scope_insufficient: '{{ tx("판매자센터에서 상품 조회와 등록 권한을 확인해 주세요.") }}',
+    unreachable: '{{ tx("마켓과 연결이 잠시 안 됐어요. 키는 그대로 두고 잠시 후 다시 확인해 주세요.") }}',
+    address_blocked: '{{ tx("허용 주소를 아직 등록하지 않았어요. 마켓 연결 화면의 주소를 판매자센터에 등록해 주세요.") }}',
+    openapi_not_registered: '{{ tx("판매자센터에서 마켓 연동 승인을 먼저 확인해 주세요.") }}'
   };
   card.dataset.marketState = result.status || 'api_error';
   const badge = card.querySelector('[data-market-badge]');
