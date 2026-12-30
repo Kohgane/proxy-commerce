@@ -240,16 +240,22 @@ def save_settings(seller_id: str, values: Dict[str, Any], shared: Optional[bool]
     cur = get_settings(seller_id, shared)
     prov = str(values.get("provider") or cur["provider"])
     if prov not in tables():
-        raise ValueError(f"배대지 「{prov}」 요율표가 없어요")
+        raise ValueError("고른 배대지의 요율표가 없어요. 다른 배대지를 골라 주세요.")
     mode = str(values.get("default_mode") or cur["default_mode"])
     if mode not in MODES:
-        raise ValueError("기본 모드는 해운(sea) 또는 항공(air)")
+        raise ValueError("기본 배송 방식은 해운이나 항공 중에서 골라 주세요.")
     div = values.get("vol_divisor")
-    div = float(div) if div not in (None, "") else None
+    try:
+        div = float(div) if div not in (None, "") else None
+    except (TypeError, ValueError):
+        div = -1.0                                   # 숫자가 아닌 값 — 아래 같은 문장으로 거절한다
     if div is not None and not (1000 <= div <= 10000):
-        raise ValueError("부피무게 나누는 값은 1000~10000 사이")
+        raise ValueError("부피무게 나누는 값은 1000~10000 사이로 적어 주세요.")
     keys = {a["key"] for a in (tables()[prov].get("addons") or [])}
-    thr = float(values.get("lcl_threshold_cbm") or cur["lcl_threshold_cbm"] or 0.5)
+    try:
+        thr = float(values.get("lcl_threshold_cbm") or cur["lcl_threshold_cbm"] or 0.5)
+    except (TypeError, ValueError):
+        raise ValueError("묶음 배송 견적 부피는 숫자로 적어 주세요.")
     new = {"provider": prov, "default_mode": mode, "vol_divisor": div,
            "addons": [k for k in (values.get("addons") or []) if k in keys],
            "business": bool(values.get("business")), "lcl_threshold_cbm": thr}

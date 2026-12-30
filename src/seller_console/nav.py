@@ -19,8 +19,8 @@ def _i(ko: str, en: str, href: str, icon: str, also=(), **flags) -> Dict:
 
 #: admin = 관리자만 · owner = 오너 풀(공유 사용자)만 · store = 오너 한 벌짜리 저장소 화면(인증 ON에서 공유 사용자만) · web = 앱 안에서는 숨김 · app = 앱 안에서 대신 여는 주소 · role = data-role 이름
 GROUPS = (
-    {"key": "home", "ko": "홈(대시보드)", "en": "Home (Dashboard)", "icon": "bi-house", "items": (
-        _i("홈(대시보드)", "Home (Dashboard)", "/seller/dashboard", "bi-house"),)},
+    {"key": "home", "ko": "홈", "en": "Home", "icon": "bi-house", "items": (
+        _i("홈", "Home", "/seller/dashboard", "bi-house"),)},
     {"key": "today", "ko": "오늘 할 일", "en": "Today", "icon": "bi-list-check", "items": (
         _i("셰고가 정리", "Chezgoga cleanup", "/seller/admin/smartstore-relist?store=chezgoga#rl-today", "bi-list-check", admin=True, role="today-chezgoga"),
         _i("고코스모스 정리", "Gocosmos cleanup", "/seller/admin/smartstore-relist?store=gocosmos#rl-today", "bi-list-check", admin=True, role="today-gocosmos"),
@@ -97,14 +97,40 @@ def _match_len(item: Dict, path: str, query: Dict) -> int:
     return best
 
 
+def _norm(path: str) -> str:
+    return "/seller/dashboard" if path.rstrip("/") in ("/seller", "/seller/dashboard") else (path.rstrip("/") or "/")
+
+
+def _here(path: str, query: Dict):
+    """지금 화면에 가장 가까운 메뉴 줄(`GROUPS` 의 원본 줄) — 보이든 안 보이든 전부에서 고른다. 없으면 None."""
+    best, found = 0, None
+    for g in GROUPS:
+        for it in g["items"]:
+            n = _match_len(it, path, query)
+            if n > best or (n and n == best and not urlsplit(it["href"]).fragment and urlsplit(it["href"]).path == path):
+                best, found = n, it
+    return found
+
+
+def page_label(path: str = "", query_string: str = "", lang: str = "ko") -> str:
+    """이 주소가 곧 어느 메뉴 줄의 주소일 때 그 메뉴 이름 — 줄이 이 사람에게 숨겨져 있어도 준다(영어 모드 탭 제목용). 아니면 빈 글자."""
+    path = _norm(path)
+    it = _here(path, parse_qs(query_string or ""))
+    if it is None or urlsplit(it["href"]).path != path:
+        return ""
+    return it["en"] if lang == "en" else it["ko"]
+
+
 def tree(path: str = "", query_string: str = "", *, is_admin: bool = False, owner_ok: bool = False, store_ok: bool = True,
          shared: bool = False,
          advanced: bool = True, is_app: bool = False, lang: str = "ko") -> List[Dict]:
     """이 사람에게 보일 메뉴 — `[{key, label, icon, open, items: [{label, href, icon, role, active}]}]`. 빈 묶음은 뺀다."""
-    path = "/seller/dashboard" if path.rstrip("/") in ("/seller", "/seller/dashboard") else (path.rstrip("/") or "/")
-    query = parse_qs(query_string or "")
+    path = _norm(path)
     en = lang == "en"
-    out, best, best_item = [], 0, None
+    # 지금 화면의 줄은 숨긴 줄까지 넣어 고른다 — 그 줄이 이 사람에게 안 보이면 아무 줄도 켜지 않는다
+    # (숨긴 줄을 빼고 고르면 더 짧은 주소의 다른 메뉴가 「지금 화면」으로 켜졌다).
+    here = _here(path, parse_qs(query_string or ""))
+    out, best_item = [], None
     for g in GROUPS:
         items = []
         for it in g["items"]:
@@ -114,9 +140,8 @@ def tree(path: str = "", query_string: str = "", *, is_admin: bool = False, owne
                     or (it.get("web") and is_app) or (not advanced and is_advanced_path(urlsplit(it["href"]).path))):
                 continue
             row = {"label": it["en"] if en else it["ko"], "href": (is_app and it.get("app")) or it["href"], "icon": it["icon"], "role": it.get("role", ""), "active": False}
-            n = _match_len(it, path, query)
-            if n > best or (n and n == best and not urlsplit(it["href"]).fragment and urlsplit(it["href"]).path == path):
-                best, best_item = n, row
+            if it is here:
+                best_item = row
             items.append(row)
         if items:
             out.append({"key": g["key"], "label": g["en"] if en else g["ko"], "icon": g["icon"], "items": items, "open": False})

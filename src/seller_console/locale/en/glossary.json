@@ -12,7 +12,10 @@
   "ctx": "market name"
  },
  "쇼피파이": "Shopify",
- "홈(대시보드)": "Home (Dashboard)",
+ "홈": {
+  "en": "Home",
+  "ctx": "menu name"
+ },
  "셰고가 정리": "Chezgoga cleanup",
  "고코스모스 정리": "Gocosmos cleanup",
  "쿠팡 값 맞추기": "Coupang price matching",

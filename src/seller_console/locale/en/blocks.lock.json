@@ -6,7 +6,7 @@
    "at": "{{ brand_name_ko|default('고가브릿지', true) "
   },
   {
-   "ko": "f4a64cf043d7",
+   "ko": "97923b9118cc",
    "en": "957626e99a98",
    "at": "이 화면은 <strong>고급 기능</strong>이에요. 메뉴에 두고 "
   }
@@ -78,11 +78,6 @@
    "at": "'<button type=\"button\" class=\"btn btn-pr"
   },
   {
-   "ko": "caed6219c887",
-   "en": "a5a2a988736b",
-   "at": "error: kt('서버가 {status}로 답했어요', {status:"
-  },
-  {
    "ko": "24ed9820233a",
    "en": "29b6795021cb",
    "at": "html += `<div class=\"console-kpi-label m"
@@ -139,9 +134,9 @@
    "at": "<strong>{{ \"{:,}\".format(r.net_krw) }}</"
   },
   {
-   "ko": "0d852f9d65d8",
+   "ko": "a6da394b9429",
    "en": "961cf51d1776",
-   "at": "<span class=\"st-empty-t\">{{ month }}에는 합"
+   "at": "<span class=\"st-empty-t\">{{ month_say }}"
   }
  ],
  "templates/errors/500.html": [

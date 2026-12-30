@@ -3,8 +3,10 @@
 {% block title %}{{ title }}{% endblock %}
 {% block content %}
 {% set shipping = page == "shipping_tracking" %}
-<div class="console-kpi-label">주문·배송</div>
-<h4>{{ title }}</h4>
+<div class="ch-head">
+  <div class="console-kpi-label mb-1">주문·배송</div>
+  <h1 class="h4 mb-0 fw-bold">{{ title }}</h1>
+</div>
 <hr class="pc-hairline">
 <div class="op-strip">
   {% if shipping %}

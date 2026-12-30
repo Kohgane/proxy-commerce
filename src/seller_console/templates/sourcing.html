@@ -69,7 +69,7 @@
         <div class="si-tile-body">
           <a href="{{ p.link }}" target="_blank" rel="noopener" class="si-tile-title" title="{{ p.title }}">{{ p.title }}</a>
           <div class="mt-2 mb-1">
-            {% if p.price %}<span class="si-price">₩{{ "{:,}".format(p.price) }}</span>
+            {% if p.price %}<span class="si-price">{{ "{:,}".format(p.price) }}원</span>
             {% else %}<span class="text-muted">가격 정보 없음</span>{% endif %}
             {% if p.mall %}<span class="op-tile-sub d-block">{{ p.mall }}</span>{% endif %}
           </div>

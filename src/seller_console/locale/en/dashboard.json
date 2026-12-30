@@ -1,5 +1,8 @@
 {
- "대시보드": "Dashboard",
+ "홈": {
+  "en": "Home",
+  "ctx": "screen title"
+ },
  "오늘 할 일": "Today",
  "<span class=\"hb-hero-num\" data-role=\"hb-attention-n\">{n}</span><span class=\"hb-hero-unit\">건</span>": {
   "one": "<span class=\"hb-hero-num\" data-role=\"hb-attention-n\">{n}</span><span class=\"hb-hero-unit\"> item</span>",

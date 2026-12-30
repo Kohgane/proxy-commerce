@@ -25,7 +25,7 @@ def test_missing_preview_is_failure_state_not_404(client):
     r = client.get("/seller/collect/preview/does-not-exist-zzz")
     body = r.get_data(as_text=True)
     assert r.status_code == 200                      # 404 아님
-    assert "수집 실패" in body and "다시 수집하기" in body
+    assert "상품을 찾지 못했어요" in body and "다시 수집하기" in body
     assert 'href="/seller/collect"' in body          # 다시 수집
     assert "/seller/collect/history" in body         # 수집 이력으로
 

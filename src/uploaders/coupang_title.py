@@ -408,16 +408,18 @@ def llm_rewrite(product: Dict[str, Any], rule: Dict[str, Any], *, call=None) -> 
         except Exception:
             why = type(exc).__name__
         logger.warning("쿠팡 상품명 AI 다듬기 실패 — %s", why)
-        return {**rule, "note": f"AI 다듬기 실패 — {why} · 규칙안을 그대로 둡니다"}
+        # 12-31 라운드3(24): 판매자에게는 한 문장(`note`), 진단용 원문 줄(Y5)은 `note_admin` — 화면은 관리자에게만 보인다.
+        return {**rule, "note": "AI가 지금 답하지 못했어요. 자동으로 만든 이름을 그대로 뒀어요 — 잠시 후 다시 눌러 주세요.",
+                "note_admin": f"AI 다듬기 실패 — {why} · 규칙안을 그대로 둡니다"}
     cand = _fit(str(text or "").strip().strip("「」\"'").splitlines()[0] if text else "")
     if not cand:
-        return {**rule, "note": "AI가 빈 답을 줬어요 — 규칙안을 그대로 둡니다"}
+        return {**rule, "note": "AI가 빈 답을 줬어요 — 자동으로 만든 이름을 그대로 뒀어요"}
     warns = check_name(cand)
     brand = parts.get("brand") or ""
     if brand and parts.get("brand_pos") != "omit" and brand.lower() not in cand.lower():
         warns.append("브랜드가 빠졌어요")
     if warns:
-        return {**rule, "note": "AI안이 규칙에 걸려 규칙안을 그대로 둡니다: " + " · ".join(warns)}
+        return {**rule, "note": "AI가 만든 이름이 쿠팡 이름 규칙에 걸려 자동으로 만든 이름을 그대로 뒀어요: " + " · ".join(warns)}
     return {"name": cand, "parts": parts, "source": "llm", "warnings": []}
 
 

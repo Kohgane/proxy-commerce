@@ -1,5 +1,5 @@
 {% extends "_base.html" %}
-{% block title %}수집 실패{% endblock %}
+{% block title %}상품을 찾지 못했어요{% endblock %}
 {% block content %}
 {# v39 F: 수집 상세를 못 찾을 때 404 대신 '수집 실패' 빈 상태(200, 정직). 드로어(?drawer=1)에서도 깔끔히 표시. #}
 {% if drawer %}
@@ -16,19 +16,21 @@
   <div class="op-card border-0 shadow-sm">
     <div class="op-card-body text-center py-5">
       <div class="mb-3" style="font-size:2.4rem;color:var(--warn,#e8772e);"><i class="bi bi-exclamation-triangle"></i></div>
-      <h4 class="fw-bold mb-2">수집 실패</h4>
-      <p class="text-muted mb-1">이 상품을 수집한 상품에서 찾지 못했어요.</p>
+      {# 12-31 걸어보기 9: 지운 상품을 「수집 실패」라고 부르지 않는다 — 개발자 말(저장 미완·항목 ID)도 셀러 화면에서 뺀다. #}
+      <h4 class="fw-bold mb-2" data-role="preview-missing">상품을 찾지 못했어요</h4>
       <p class="text-muted small mb-4">
-        수집이 도중에 끊겼거나(서버 저장 미완), 다른 계정의 항목일 수 있어요.
-        같은 상품 페이지에서 <b>고가수집기</b>로 다시 수집해 주세요.
+        지웠거나, 수집이 끝까지 저장되지 않았을 수 있어요.
+        다른 계정으로 담은 상품이면 그 계정으로 로그인해야 보여요.
+        수집한 상품 목록에서 먼저 찾아보고, 없으면 같은 상품 페이지에서 다시 수집해 주세요.
       </p>
+      {# 12-31 라운드3(28): 오래된 링크로 들어온 사람이 먼저 할 일은 목록에서 찾는 것 — 그 길이 주 단추, 다시 수집은 그다음이다. #}
       <div class="d-flex flex-wrap gap-2 justify-content-center">
-        <a href="/seller/collect" class="btn btn-cta"><i class="bi bi-arrow-repeat"></i> 다시 수집하기</a>
-        <a href="/seller/collect/history" class="btn btn-ghost" {% if drawer %}onclick="if(window.parent&&window.parent!==window){window.parent.postMessage({kgp:'drawer-close'},'*');return false;}"{% endif %}>
+        <a href="/seller/collect/history" class="btn btn-cta" data-role="preview-missing-list" {% if drawer %}onclick="if(window.parent&&window.parent!==window){window.parent.postMessage({kgp:'drawer-close'},'*');return false;}"{% endif %}>
           <i class="bi bi-journal-text"></i> 수집한 상품으로
         </a>
+        <a href="/seller/collect" class="btn btn-ghost" data-role="preview-missing-recollect"{% if drawer %} target="_top"{% endif %}><i class="bi bi-arrow-repeat"></i> 다시 수집하기</a>
       </div>
-      <p class="text-muted small mt-3 mb-0">항목 ID: <code>{{ item_id }}</code></p>
+      {% if is_admin %}<p class="text-muted small mt-3 mb-0" data-role="preview-missing-id">관리자 확인용 번호: <code>{{ item_id }}</code></p>{% endif %}
     </div>
   </div>
 </div>

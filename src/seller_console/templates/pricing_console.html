@@ -2,11 +2,11 @@
 {% block title %}마진 계산기{% endblock %}
 
 {% block content %}
-<div class="d-flex flex-wrap gap-3 justify-content-between align-items-end mb-3">
+<div class="ch-head">
   <div>
     <div class="console-kpi-label mb-1">가격 관리</div>
-    <h1 class="h4 pc-serif mb-1">마진 계산기</h1>
-    <p class="text-muted small mb-0">마켓별 수수료를 반영해 목표 마진에 맞는 판매가를 바로 비교해 드려요. 계산해도 실제 판매가는 바뀌지 않아요.</p>
+    <h1 class="h4 mb-0 fw-bold">마진 계산기</h1>
+    <p class="ch-lede">마켓별 수수료를 반영해 목표 마진에 맞는 판매가를 바로 비교해 드려요. 계산해도 실제 판매가는 바뀌지 않아요.</p>
   </div>
 </div>
 <hr class="pc-hairline mb-4">
@@ -157,6 +157,8 @@ let _debounceTimer = null;
 let _chartInstance = null;
 // 12-30 2차 감독(19): 수수료를 모르는 마켓에 직접 적어 본 수수료율(%). 이 화면에서 계산해 볼 때만 쓴다 — 저장하지도 마켓에 보내지도 않는다.
 const manualFees = {};
+// 12-31 걸어보기 4: 「추정 …%로 계산해 보기」로 넣은 값인지 — 결과 줄에 「추정 수수료」라고 적으려고 기억한다.
+const estimatedFees = {};
 
 const MARKETPLACE_LABELS = {
   coupang: '쿠팡',
@@ -270,7 +272,7 @@ function renderResults(results, targetMarginPct) {
     const currency = document.getElementById('currency').value;
     const rate = fxInfo[currency] || '';
     const badge = document.getElementById('fxBadgeText');
-    badge.innerHTML = `<i class="bi bi-currency-exchange"></i> 환율 출처: <strong>${srcLabel}</strong>${rate ? ` &nbsp;|&nbsp; 1 ${currency} = ₩${parseFloat(rate).toLocaleString()}` : ''}`;
+    badge.innerHTML = `<i class="bi bi-currency-exchange"></i> 환율 출처: <strong>${srcLabel}</strong>${rate ? ` &nbsp;|&nbsp; 1 ${currency} = ${parseFloat(rate).toLocaleString('ko-KR')}원` : ''}`;
     document.getElementById('fxBadgeRow').classList.remove('d-none');
   }
 
@@ -340,18 +342,33 @@ function renderResults(results, targetMarginPct) {
         if (!text) {
           if (manualFees[r.marketplace] == null) { note.textContent = '수수료율을 적어 주세요.'; return; }
           delete manualFees[r.marketplace];
+          delete estimatedFees[r.marketplace];
           return runCompare();
         }
         const value = Number(text);
         if (!(value > 0 && value < 100)) { note.textContent = '0보다 크고 100보다 작은 숫자를 적어 주세요.'; return; }
+        if (value !== manualFees[r.marketplace]) delete estimatedFees[r.marketplace];   // 직접 고쳐 적었으면 더는 추정이 아니다
         manualFees[r.marketplace] = value;
         runCompare();
       });
       body.appendChild(form);
     }
     if (!r.fee_known || r.recommended_price == null) {
-      line('p', 'text-muted', '이 마켓은 수수료율이 아직 준비되지 않아 권장가를 계산하지 못했어요. 마켓 판매자센터에서 내 수수료율을 확인해 아래에 적으면 그 값으로 계산해 드려요.');
+      // 12-31 걸어보기 4: 장부·정산은 같은 마켓을 기본값으로 어림한다 — 두 화면이 같은 말을 하게 그 값을 그대로 적는다.
+      line('p', 'text-muted', '이 마켓은 내 수수료율을 아직 몰라요. '
+        + (r.default_fee_pct ? '장부·정산은 마켓 기본값 ' + r.default_fee_pct + '%로 어림해요(추정). ' : '')
+        + '마켓 판매자센터에서 내 수수료율을 확인해 아래에 적으면 그 값으로 계산해 드려요.');
       feeForm();
+      if (r.default_fee_pct) {
+        const est = line('button', 'btn btn-ghost pr-fee-est', '추정 ' + r.default_fee_pct + '%로 계산해 보기');
+        est.type = 'button';
+        est.dataset.role = 'fee-estimate';
+        est.addEventListener('click', () => {
+          manualFees[r.marketplace] = Number(r.default_fee_pct);
+          estimatedFees[r.marketplace] = true;
+          runCompare();
+        });
+      }
       return;
     }
     if (!(r.recommended_price > 0)) {
@@ -365,7 +382,9 @@ function renderResults(results, targetMarginPct) {
     line('div', Number(r.actual_margin_pct) < 0 ? 'text-danger' : 'fw-semibold',
       '예상 이익 ' + won(r.actual_margin_krw) + ' (' + r.actual_margin_pct + '%)');
     line('div', 'text-muted', '손익분기 ' + won(r.breakeven_price));
-    line('div', 'text-muted', (r.fee_manual ? '직접 적은 수수료 ' : '수수료 ') + r.commission_pct + '%');
+    const feeEstimated = r.fee_manual && estimatedFees[r.marketplace] && r.default_fee_pct;
+    line('div', 'text-muted', feeEstimated ? '추정 수수료 ' + r.default_fee_pct + '%로 계산'
+      : (r.fee_manual ? '직접 적은 수수료 ' : '수수료 ') + r.commission_pct + '%');
     for (const warning of r.warnings || []) line('div', 'mt-2', warning);
     if (r.fee_manual) feeForm();
     if (pages[r.marketplace]) line('a', 'btn btn-ghost mt-2', '상품별 현재가 확인').href = pages[r.marketplace];

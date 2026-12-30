@@ -5,14 +5,14 @@
 {# v40-C: 2단(좌 마켓 리스트 + 우 상세) + 원클릭 설정 드로어. gogabridj-design 토큰(먹/한지/금/청록).
    정직: 연동 상태는 실제 자격증명 유무로만, 자격증명 마스킹·서버 저장. 가짜 '키 저장됨' 0. 새 창 0(발급 링크만 새 탭). #}
 <section class="mb-4">
-  <div class="d-flex flex-wrap align-items-start justify-content-between gap-3 mb-3">
+  <div class="ch-head d-flex flex-wrap align-items-start justify-content-between gap-3">
     <div>
       <div class="console-kpi-label">{{ tx('마켓 연결') }}</div>
       {% if single_market and market_statuses %}
-      <h1 class="h4 mb-1 mt-1">{{ tx('{label} 연결', label=trl(market_statuses[0].label)) }}</h1>
+      <h1 class="h4 mb-2 mt-1 fw-bold">{{ tx('{label} 연결', label=trl(market_statuses[0].label)) }}</h1>
       <p class="text-muted mb-0">{{ tx('<strong>{label}</strong> 연결 정보를 입력하고 ‘연결 확인’을 누르세요. <em>발급 페이지는 새 탭에서 열립니다.</em>', label=trl(market_statuses[0].label)) }}</p>
       {% else %}
-      <h1 class="h4 mb-1 mt-1">{{ tx('마켓 연결') }}</h1>
+      <h1 class="h4 mb-2 mt-1 fw-bold">{{ tx('마켓 연결') }}</h1>
       <p class="text-muted mb-0">{{ tx('마켓을 고르고 <strong>‘계정 설정’</strong>에서 연결 정보를 입력하세요. <em>발급 페이지는 새 탭에서 열립니다.</em>') }}</p>
       {% endif %}
     </div>
@@ -145,7 +145,7 @@
               {% endif %}
             {% endfor %}
             {% if _shown|length == 0 %}
-            <div class="text-muted small">{{ tx('아직 연결 정보가 없어요. ‘계정 설정’을 눌러 입력해 주세요.') }}</div>
+            <div class="mc-empty-hint">{{ tx('아직 연결 정보가 없어요. ‘계정 설정’을 눌러 입력해 주세요.') }}</div>
             {% endif %}
           </div>
 
@@ -354,7 +354,7 @@ document.querySelectorAll('[data-action="acct-lookup"]').forEach(function (btn) 
         if (d2.ok) { if (typeof pcToast === 'function') pcToast('{{ tx('저장했어요 — 등록은 이 값을 먼저 씁니다.') }}', 'success'); location.reload(); }
         else { out.insertAdjacentHTML('beforeend', '<div style="color:var(--danger)">' + esc(d2.error) + '</div>'); }
       });
-    } catch (e) { btn.disabled = false; out.textContent = '{{ tx('네트워크 오류 — ') }}' + (e && e.message || e); }
+    } catch (e) { btn.disabled = false; out.textContent = '{{ tx('인터넷 연결을 확인하고 다시 눌러 주세요.') }}'; }
   });
 });
 async function copyServerIp(btn) {
@@ -380,9 +380,10 @@ async function postJson(url, payload) {
     resp = await fetch(url, {method: 'POST', headers: {'Content-Type': 'application/json'},
                              body: JSON.stringify(payload || {})});
   } catch (err) {
-    // fetch 자체가 실패 = 응답이 **아예 없다**(연결 끊김·워커 종료·CORS). 그렇게 말한다.
-    const e = new Error('{{ tx('서버에 닿지 못했어요 — 응답이 오지 않았습니다 (') }}' +
-                        (err && err.message ? err.message : '{{ tx('원인 미상') }}') + ')');
+    // fetch 자체가 실패 = 응답이 **아예 없다**(연결 끊김). 12-31 라운드3(22): 그 말을 판매자 말로 — 「Failed to fetch」는 붙이지 않는다.
+    //   우리 쪽 저장 실패(아래 · 서버 문장)와는 다른 문장이라 둘을 가릴 수 있다.
+    try { console.warn('[kgp] connect', err); } catch (ce) { /* 콘솔 없음 */ }
+    const e = new Error('{{ tx('인터넷 연결을 확인하고 다시 눌러 주세요.') }}');
     e.user_message = true;
     throw e;
   }
@@ -390,10 +391,10 @@ async function postJson(url, payload) {
   let data = {};
   try { data = text ? JSON.parse(text) : {}; } catch (e) { data = {}; }
   if (!resp.ok && !data.error) {
-    // JSON이 아닌 오류(HTML 500 등) — **응답코드와 본문 앞부분을 그대로** 싣는다.
+    // JSON이 아닌 오류(HTML 502 등) — 인터넷 탓이 아니라 **우리 쪽이 잠시 답하지 못한 것**이다. 번호·본문은 콘솔에만 남긴다.
+    try { console.warn('[kgp] connect', resp.status, text.replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 160)); } catch (ce) { /* 콘솔 없음 */ }
     data = Object.assign({}, data, {
-      {% if screen_en %}error: kt('서버가 {status}로 답했어요', {status: resp.status}) +{% else %}error: '서버가 ' + resp.status + '로 답했어요' +{% endif %}
-             (text ? ' — ' + text.replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 160) : ''),
+      error: '{{ tx('잠시 문제가 생겼어요. 잠시 후 다시 눌러 주세요.') }}',
       user_message: true, status: resp.status,
     });
   }
@@ -465,9 +466,20 @@ function renderTestResult(form, result) {
   const reasons = {
     token_missing: '{{ tx('필수 칸(* 표시)을 먼저 채워 주세요.') }}',
     token_expired: '{{ tx('키가 만료됐어요. 새 키를 발급받아 주세요.') }}',
-    scope_insufficient: '{{ tx('상품 조회와 등록 권한을 확인해 주세요.') }}'
+    scope_insufficient: '{{ tx('상품 조회와 등록 권한을 확인해 주세요.') }}',
+    {# 12-31 걸어보기 10: 잠깐 안 닿은 것은 키 탓이 아니다 — 키를 다시 발급받게 하지 않는다. #}
+    unreachable: '{{ tx('마켓과 연결이 잠시 안 됐어요 — 키는 그대로 두고 몇 분 뒤 다시 눌러 주세요.') }}',
+    address_blocked: '{{ tx('마켓이 고가브릿지 주소를 아직 허용하지 않아요 — 이 화면 위쪽의 주소를 마켓의 허용 목록에 넣어 주세요.') }}'
   };
-  box.textContent = reasons[result?.status] || '{{ tx('연결 확인에 실패했어요. 입력한 연결 정보와 허용 주소를 확인해 주세요.') }}';
+  // 허용 주소는 사유가 주소일 때만 말한다. 이 화면에 보여 줄 주소가 아직 없으면 「확인하세요」 대신 문의 길을 준다.
+  if (result?.status === 'address_blocked' && !document.querySelector('[data-role="allow-ip-box"] code')) {
+    const ask = document.createElement('a');
+    ask.className = 'kgp-tap'; ask.href = '/contact'; ask.dataset.role = 'test-ask'; ask.textContent = '{{ tx('문의하기') }}';
+    box.append('{{ tx('허용 주소 준비 중이에요 — ') }}', ask);
+    box.scrollIntoView({block: 'nearest'});
+    return;
+  }
+  box.textContent = reasons[result?.status] || '{{ tx('연결 확인에 실패했어요. 입력한 연결 정보를 확인해 주세요.') }}';
   if (result?.status !== 'token_missing') box.scrollIntoView({block: 'nearest'});   // 빈 칸 안내는 그 칸으로 이미 데려갔다
 }
 function updateBadge(market, connected) {

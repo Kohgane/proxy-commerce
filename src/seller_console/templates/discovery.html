@@ -35,7 +35,7 @@
         <td class="cardcell-title"><a href="https://{{ c.domain }}" target="_blank" rel="noopener noreferrer">{{ c.domain }}</a></td>
         <td data-label="키워드">{{ '직접 수집' if c.keyword == 'manual_collect' else (c.keyword or '—') }}</td>
         <td data-label="찾은 곳">{{ src_ko.get(c.source, c.source or '—') }}</td>
-        <td data-label="찾은 날">{{ (c.discovered_at|kst)[5:10] if c.discovered_at else '—' }}</td>
+        <td data-label="찾은 날">{{ (c.discovered_at|kst)[:-6] if c.discovered_at else '—' }}</td>
         <td data-label="상태">{% if c.status == 'approved' %}<span class="pc-badge pc-badge-on">승인</span>{% elif c.status == 'rejected' %}<span class="pc-badge pc-badge-muted">거부</span>{% else %}<span class="pc-badge pc-badge-off">확인할 곳</span>{% endif %}</td>
         <td class="cardcell-actions">
           {% if c.status == 'pending' %}<div class="ad-pair">

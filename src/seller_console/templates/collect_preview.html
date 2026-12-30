@@ -336,7 +336,7 @@
         <div class="row g-2 mb-2">
           <div class="col-7">
             <label class="form-label small fw-semibold" for="editPrice">가격(원가){{ src_badge('price') }}</label>
-            <input type="number" step="0.01" min="0" class="form-control" id="editPrice" placeholder="0.00" oninput="updateKrwPreview()">
+            <input type="number" step="0.01" min="0" max="10000000" class="form-control" id="editPrice" placeholder="0.00" oninput="updateKrwPreview()">
             <div id="priceInvalid" class="form-text small text-danger d-none" role="alert">가격은 0보다 큰 숫자로 적어 주세요.</div>
             <div id="priceNeedsCheck" class="form-text small text-warning d-none"><i class="bi bi-exclamation-triangle"></i> 페이지에서 가격을 자동으로 읽지 못했어요. <b>가격 확인 필요</b> — 실제 가격을 입력해 주세요.</div>
           </div>
@@ -415,10 +415,12 @@
       <!-- [썸네일] 이미지 관리 — v55 STEP3: 갤러리 hover 삭제/대표/드래그 + 이미지 추가 1급 + 라이트박스 -->
       <div class="kgp-esec mb-3 kgp-etab-hide" data-etab="thumb">
         <label class="form-label small fw-semibold mb-2 d-block">상품 이미지{{ src_badge('images') }} <span class="text-muted kgp-hover-only">(맨 앞이 대표 · 마우스 올리면 삭제·대표지정 · 드래그로 순서변경 · 클릭하면 크게)</span>{# 12-30 감독(사용성 42): 손가락으로 쓰는 화면에 마우스 설명이 나왔다 #}<span class="text-muted kgp-touch-only">· 맨 앞이 대표 · 사진을 누르면 크게 보기·대표로·삭제를 고를 수 있어요</span></label>
+        {# 12-31 걸어보기 2: 안 열리는 사진도 상품에 남아 마켓으로 나간다 — 칸을 숨기지 않고 몇 장인지 말한다. #}
+        <p class="small text-warning mb-2 d-none" id="imageGalleryFail" data-role="gallery-fail" role="status"></p>
         <div id="imageGallery" class="d-flex flex-wrap gap-2 mb-2"></div>
         <!-- v55 STEP3: '이미지 추가' 1급(URL 입력 + 미리보기 검증 후 추가) -->
         <div class="d-flex align-items-center gap-2 mb-2 kgp-w-md">
-          <input type="url" id="addImgUrl" class="form-control form-control-sm" placeholder="이미지 URL 붙여넣기 (https://…)" onkeydown="if(event.key==='Enter'){event.preventDefault();kgpAddImageFromInput();}">
+          <input type="url" id="addImgUrl" class="form-control form-control-sm" placeholder="사진 주소 붙여넣기" aria-label="사진 주소" onkeydown="if(event.key==='Enter'){event.preventDefault();kgpAddImageFromInput();}">
           <img id="addImgPreview" alt="" referrerpolicy="no-referrer" class="kgp-thumb-sm" style="display:none">
           <button type="button" class="btn btn-primary btn-sm flex-shrink-0" onclick="kgpAddImageFromInput()"><i class="bi bi-plus-lg"></i> 이미지 추가</button>
         </div>
@@ -874,12 +876,12 @@
               {# 12-30 감독(사용성 32): 연결된 마켓이 하나도 없으면 고를 것이 없다 — 사전검증 대신 「마켓 연결하기」 하나만 둔다. #}
               {% set _none_connected = not okcnt and not ((coupang_accounts or [])|selectattr('group')|selectattr('connected')|list) %}
               <h6 class="fw-semibold mb-0">1. 등록할 마켓 선택</h6>
-              {% if not _none_connected %}
+              <span data-role="market-select-all">{% if not _none_connected %}
               <button type="button" class="btn btn-sm btn-ghost py-0 px-2" id="btnSelectAllMarkets"
                       onclick="toggleAllMarkets()">전체 선택</button>
-              {% endif %}
+              {% endif %}</span>
             </div>
-            <span class="small {{ 'text-success' if okcnt == total and total else 'text-warning' }}">
+            <span class="small {{ 'text-success' if okcnt == total and total else 'text-warning' }}" data-role="market-count">
               연결된 마켓 {{ okcnt }}/{{ total }}
               <a href="/seller/markets/connect" target="_blank" class="ms-1 text-decoration-none">마켓 연결 →</a>
             </span>
@@ -945,6 +947,8 @@
             <span class="fw-bold text-teal" id="uploadMarginPctDisplay">{{ default_margin_pct|default(25)|int }}</span><span>%</span>
           </div>
 
+          {# 12-31 걸어보기 11: 연결은 새 창에서 한다 — 돌아오면 이 묶음(안내·단추)과 위 마켓 칸·N/5를 다시 그린다(kgpRefreshMarketTiles). #}
+          <div data-role="market-actions">
           {% if _none_connected %}
           <p class="small text-muted mt-3 mb-0" data-role="no-market-connected">마켓을 먼저 연결해 주세요. 연결한 마켓에만 상품을 올릴 수 있어요.</p>
           {% endif %}
@@ -957,14 +961,20 @@
               <i class="bi bi-search"></i> 사전검증 →
             </button>
           </div>
+          {% if okcnt < total %}
+          <p class="small text-muted mt-2 mb-0" data-role="market-return-note">연결을 마치고 이 화면으로 돌아오면 자동으로 반영돼요.</p>
+          {% endif %}
+          </div>
         </div>
 
         <!-- Step 2: 사전검증 결과 -->
         <div id="stepPrevalidate" class="d-none">
           <h6 class="fw-semibold mb-3">사전검증 결과</h6>
           <div id="prevalidateResults"></div>
-          <div class="d-flex gap-2 mt-3">
-            <button class="btn btn-ghost" onclick="goToStep('stepSelect')">← 다시 선택</button>
+          <div class="d-flex flex-wrap gap-2 mt-3">
+            <button class="btn btn-ghost text-nowrap" onclick="goToStep('stepSelect')">← 다시 선택</button>
+            {# 12-31 걸어보기 1: 통과한 마켓이 없을 때 — 안내대로 한 뒤 여기서 바로 다시 잰다(같은 사전검증). #}
+            <button type="button" class="btn btn-ghost text-nowrap kgp-pv-recheck d-none" id="btnPvRecheck" data-role="pv-recheck" onclick="runPrevalidate()">다시 검증</button>
             <button class="btn btn-success kgp-upload-go" id="btnConfirmUpload" onclick="runUpload()" disabled>
               <i class="bi bi-check-circle"></i> 통과 마켓에 업로드
             </button>
@@ -1009,6 +1019,11 @@
             <input type="number" id="mcCost" class="form-control form-control-sm" min="0" step="1" oninput="calcMargin()"></div>
           <div class="col-6"><label class="form-label small">판매가 (원)</label>
             <input type="number" id="mcSell" class="form-control form-control-sm" min="0" step="1" oninput="calcMargin()"></div>
+          {# 12-31 걸어보기 13: 가격 탭은 기본 환율로 원화를 보여 주는데 여기 원가는 비어 있었다 — 왜 비웠는지 말하고, 누르면 그 값을 넣는다(자동으로는 안 넣는다). #}
+          <div class="col-12 small text-muted kgp-mc-note d-none" id="mcCostNote" data-role="mc-cost-note" role="status">
+            <span id="mcCostNoteText"></span>
+            <button type="button" class="btn btn-ghost btn-sm text-nowrap kgp-mc-fill" id="mcCostFill">이 값 넣기</button>
+          </div>
           <div class="col-6"><label class="form-label small">마켓 수수료 (%)</label>
             <input type="number" id="mcFee" class="form-control form-control-sm" min="0" max="100" step="0.1" oninput="calcMargin()"></div>
           <div class="col-6"><label class="form-label small">배송비 (원)</label>
@@ -1093,6 +1108,25 @@ function _mcKrw() {
 }
 // Z6: 배송비 엔진 결과(카드·사전검증과 같은 값) — 없으면 0(지어내지 않음)
 const _SHIP_EST_KRW = {{ (ship_est.ship_krw if ship_est and ship_est.ship_krw else 0)|int }};
+// 12-31 걸어보기 13: 오늘 환율이 없어 원가를 못 채웠을 때 — 가격 탭이 보여 주는 **같은 기본 환율**로 어림한 값(없으면 0).
+function _mcBasicKrw() {
+  if (!_FX_MOCK) return 0;
+  const raw = document.getElementById('editPrice')?.value ?? _firstNonEmpty(_EXTRA.price, _ITEM.price);
+  const cur = document.getElementById('editCurrency').value.toUpperCase();
+  const n = Number(raw), rate = _FX && _FX[cur];
+  if (!cur || cur === 'KRW' || _EXTRA.price_status === 'needs_check' || !isFinite(n) || n <= 0 || !rate) return 0;
+  return Math.round(n * rate);
+}
+function _mcCostNote() {
+  const box = document.getElementById('mcCostNote'), costEl = document.getElementById('mcCost');
+  if (!box || !costEl) return;
+  const basic = costEl.value ? 0 : _mcBasicKrw();
+  box.classList.toggle('d-none', !basic);
+  if (!basic) return;
+  document.getElementById('mcCostNoteText').textContent =
+    '오늘 환율을 못 받아 원가를 채우지 않았어요 — 기본 환율로는 약 ' + _fmtKrw(basic) + '원이에요';
+  document.getElementById('mcCostFill').onclick = () => { costEl.value = basic; costEl.dataset.prefill = ''; calcMargin(); costEl.focus(); };
+}
 function openMarginCalc() {
   const cost = _mcKrw();
   const shipEl = document.getElementById('mcShip');
@@ -1115,6 +1149,7 @@ function calcMargin() {
   }
   const profit = document.getElementById('mcProfit'), rate = document.getElementById('mcRate');
   const note = document.getElementById('mcNote');
+  _mcCostNote();                             // 원가 칸이 비어 있는 동안만 「왜 비었는지」 줄을 보인다
   profit.textContent = rate.textContent = '–';
   note.classList.remove('text-danger');
   if (!values.fee || !values.ship) {
@@ -1200,7 +1235,7 @@ function addImageRow(url) {
   });
   row.querySelector('.btn-clean-img').addEventListener('click', async (e) => {
     const v = (input.value || '').trim();
-    if (!v) { pcToast('이미지 URL이 비어 있습니다.', 'warning'); return; }
+    if (!v) { pcToast('사진 주소를 넣어 주세요.', 'warning'); return; }
     const b = e.currentTarget; const old = b.textContent; b.disabled = true; b.textContent = '…';
     try {
       const resp = await fetch('/seller/media/process-image', {
@@ -1304,6 +1339,7 @@ function renderGallery() {
   if (!g) return;
   const urls = _kgpImageUrls();
   g.innerHTML = '';
+  kgpGalleryFailNote();                      // 새로 그리면 「못 불러온 사진」 줄도 처음부터 다시 센다
   if (!urls.length) {
     g.innerHTML = kgpNoImagesHtml();
     return;
@@ -1321,7 +1357,7 @@ function renderGallery() {
     card.innerHTML =
       '<img src="' + String(shown[i] || u).replace(/"/g, '&quot;') + '" alt="" loading="lazy" referrerpolicy="no-referrer" ' +
       'style="width:' + sz + 'px;height:' + sz + 'px" ' +
-      'onerror="this.parentElement.style.display=\'none\'">' +
+      'onerror="kgpGalleryImgFail(this)">' +
       (i === 0 ? '<span class="kgp-gimg-main-tag">대표</span>' : '') +
       '<span class="kgp-gimg-act">' +
         (i === 0 ? '' : '<button type="button" class="kgp-gimg-star" title="대표 이미지로 지정" aria-label="대표로 지정"><i class="bi bi-star-fill"></i></button>') +
@@ -1337,7 +1373,7 @@ function renderGallery() {
       card.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); kgpOpenPhotoMenu(i); } });
     }
     card.addEventListener('mouseenter', () => { if (!noHover) act.style.display = 'flex'; });
-    card.addEventListener('mouseleave', () => { if (!noHover) act.style.display = 'none'; });
+    card.addEventListener('mouseleave', () => { if (!noHover && !card.classList.contains('is-broken')) act.style.display = 'none'; });
     const del = card.querySelector('.kgp-gimg-del');
     if (del) del.addEventListener('click', (e) => { e.stopPropagation(); kgpGalleryDelete(i); });
     const star = card.querySelector('.kgp-gimg-star');
@@ -1351,6 +1387,29 @@ function renderGallery() {
   });
 }
 
+// 12-31 걸어보기 2: 사진이 안 열려도 칸은 남긴다 — 숨기면 「없는 사진」처럼 보이는데 상품에는 그대로 남아 마켓으로 나간다.
+//   그림 자리에 같은 자리의 빈 칸(아이콘 + 글)을 두고, 삭제 단추는 올리지 않아도 보이게 한다.
+function kgpImgBroken(img) {
+  const ph = document.createElement('span');
+  ph.className = 'kgp-img-broken'; ph.setAttribute('data-role', 'img-broken');
+  ph.innerHTML = '<i class="bi bi-image" aria-hidden="true"></i><span>불러오지 못한 사진</span>';
+  img.replaceWith(ph);
+  return ph;
+}
+function kgpGalleryImgFail(img) {
+  const card = img && img.parentElement; if (!card) return;
+  kgpImgBroken(img);
+  card.classList.add('is-broken');
+  kgpGalleryFailNote();
+}
+function kgpGalleryFailNote() {
+  const note = document.getElementById('imageGalleryFail'); if (!note) return;
+  const n = document.querySelectorAll('#imageGallery .kgp-gimg.is-broken').length;
+  note.classList.toggle('d-none', !n);
+  note.textContent = n ? '사진 ' + n + '장을 불러오지 못했어요 — 지우거나 ' +
+    (document.getElementById('btnRecollect') ? '「원본에서 다시 수집」을 눌러 주세요.' : '새 사진 주소를 넣어 주세요.') : '';
+}
+
 // 12-31: 손가락으로 쓰는 화면의 사진 메뉴 — 갤러리와 같은 함수(kgpGalleryPrimary·kgpGalleryDelete·kgpOpenLightbox)를 부른다.
 let _kgpPmIdx = -1;
 function kgpPhotoName(i) { return i === 0 ? '대표 사진' : (i + 1) + '번째 사진'; }
@@ -1360,7 +1419,9 @@ function kgpOpenPhotoMenu(i) {
   if (i < 0 || i >= urls.length) return;
   if (!d || !d.showModal) { kgpOpenLightbox(i); return; }
   _kgpPmIdx = i;
-  document.getElementById('kgpPmImg').src = kgpEffectiveImages(urls)[i] || urls[i];
+  const pmImg = document.getElementById('kgpPmImg');
+  pmImg.classList.remove('d-none'); pmImg.onerror = () => pmImg.classList.add('d-none');   // 안 열리는 사진은 깨진 그림 대신 이름만
+  pmImg.src = kgpEffectiveImages(urls)[i] || urls[i];
   document.getElementById('kgpPmTitle').textContent = kgpPhotoName(i);
   document.getElementById('kgpPmNote').textContent = i === 0 ? '지금 대표 사진이에요.' : '전체 ' + urls.length + '장 가운데 ' + (i + 1) + '번째예요.';
   d.querySelector('[data-pm="main"]').classList.toggle('d-none', i === 0);
@@ -1430,11 +1491,12 @@ function kgpLbStep(d) { if (!_kgpLbUrls.length) return; _kgpLbIdx = (_kgpLbIdx +
 function kgpAddImageFromInput() {
   const inp = document.getElementById('addImgUrl'); if (!inp) return;
   const u = (inp.value || '').trim();
-  if (!/^https?:\/\//i.test(u)) { pcToast('http(s):// 로 시작하는 이미지 URL을 입력하세요.', 'warning'); return; }
+  if (!u) { pcToast('사진 주소를 넣어 주세요.', 'warning'); return; }
+  if (!/^https?:\/\//i.test(u)) { pcToast('사진 주소는 https:// 로 시작해야 해요.', 'warning'); return; }
   const probe = new Image();
   probe.referrerPolicy = 'no-referrer';
   probe.onload = () => { addImageRow(u); renderGallery(); refreshPrimaryImage(); inp.value = ''; const pv = document.getElementById('addImgPreview'); if (pv) pv.style.display = 'none'; pcToast('이미지를 추가했어요.', 'success'); };
-  probe.onerror = () => { pcToast('이미지를 불러오지 못했어요(URL 확인). 그래도 추가하려면 아래 ‘고급’에서 직접 넣으세요.', 'error'); };
+  probe.onerror = () => { pcToast('사진을 불러오지 못했어요 — 주소를 확인하거나 아래 ‘사진 주소 직접 고치기’에서 넣어 주세요.', 'error'); };
   probe.src = u;
 }
 (function _kgpAddImgPreview() {
@@ -1475,7 +1537,7 @@ function renderDetailGallery() {
     a.href = u; a.target = '_blank'; a.rel = 'noopener'; a.title = '상세설명 이미지';
     a.className = 'kgp-strip-item';
     a.innerHTML = '<img src="' + u.replace(/"/g, '&quot;') + '" alt="" loading="lazy" referrerpolicy="no-referrer" ' +
-      'class="kgp-strip-img" onerror="this.parentElement.style.display=\'none\'">';
+      'class="kgp-strip-img" onerror="kgpImgBroken(this)">';
     g.appendChild(a);
   });
 }
@@ -1603,7 +1665,7 @@ function dpRender() {
     if (b.type === 'text' || b.type === 'highlight') {
       inner += '<textarea class="form-control form-control-sm dp-content" rows="2" placeholder="내용을 입력하세요">' + escapeHtml(b.content) + '</textarea>';
     } else if (b.type === 'image') {
-      inner += '<input type="url" class="form-control form-control-sm dp-content" placeholder="이미지 URL" value="' + escapeHtml(b.content) + '">';
+      inner += '<input type="url" class="form-control form-control-sm dp-content" placeholder="사진 주소 붙여넣기" aria-label="사진 주소" value="' + escapeHtml(b.content) + '">';
     } else {
       inner += '<div class="text-muted small">— 구분선 —</div>';
     }
@@ -1857,8 +1919,11 @@ async function translateToKo() {
       pcToast('한국어로 번역했습니다.', 'success');
       setTimeout(() => window.location.reload(), 700);
     } else {
-      // stub/키 미설정 — 가짜 번역 금지, 정직 안내.
-      pcToast(out.message || '번역 키(OPENAI_API_KEY/DEEPL_API_KEY)가 설정되지 않아 원문을 유지했어요. 관리자에게 키 설정을 요청하세요.', 'warning');
+      // 12-31 라운드3(15): 번역이 안 됐으면 판매자 말 한 문장 — 설정 이름·번역기 이름·연결 사유는 관리자에게만 뒤에 붙인다.
+      const plain = out.notice || '번역하지 못했어요. 잠시 후 다시 눌러 주세요.';
+      const why = out.admin_detail ? (out.fail_reason || out.message || '') : '';
+      pcToast(plain + (why ? ' (관리자: ' + why + ')' : ''), out.already_korean && !out.fail_reason ? 'info' : 'warning');
+      if (out.fail_reason) setTimeout(() => window.location.reload(), 1200);   // 실패 표시(「번역하지 못했어요 · 다시 번역」)를 칸 위에 반영
     }
   } catch (err) {
     pcToast(kgpFriendlyError(err), 'error');
@@ -2275,7 +2340,8 @@ function kgpCpNameRender(d) {
   document.getElementById('cpNameCount').textContent = el.value.length + ' / 100자';
   const w = (d.warnings || []);
   let h = w.length ? '<div class="text-danger" data-role="cp-name-warn">' + w.map(esc).join('<br>') + '</div>' : '';
-  if (d.note) h += '<div class="text-muted">' + esc(d.note) + '</div>';
+  if (d.note) h += '<div class="text-muted" data-role="cpn-note">' + esc(d.note) + '</div>';
+  if (d.note_admin) h += '<div class="text-muted" data-role="cpn-note-admin">관리자: ' + esc(d.note_admin) + '</div>';
   if (d.title_warnings && d.title_warnings.length && src !== 'manual')
     h += '<div class="text-muted" data-role="cp-title-was">번역 제목 그대로였다면: ' + d.title_warnings.map(esc).join(' · ') + '</div>';
   document.getElementById('cpNameWarn').innerHTML = h;
@@ -2477,10 +2543,50 @@ function _syncMarketTile(input) {
   const tile = input.closest('.market-tile');
   if (tile) tile.classList.toggle('selected', input.checked);
 }
-document.querySelectorAll('.market-upload-check').forEach(input => {
-  input.addEventListener('change', () => { _syncMarketTile(input); _refreshSelectAllLabel(); resetValidation(true); });
-  _syncMarketTile(input);
-});
+function _bindMarketChecks() {
+  document.querySelectorAll('.market-upload-check').forEach(input => {
+    if (input.dataset.bound) { _syncMarketTile(input); return; }
+    input.dataset.bound = '1';
+    input.addEventListener('change', () => { _syncMarketTile(input); _refreshSelectAllLabel(); resetValidation(true); });
+    _syncMarketTile(input);
+  });
+}
+_bindMarketChecks();
+
+// 12-31 걸어보기 11: 「연결하기」는 새 창에서 연다 — 키를 넣고 이 창으로 돌아오면 마켓 칸·연결 수·단추를 서버가 그린 그대로 다시 받는다.
+//   (연결 안 된 칸이 있을 때만 · 마켓 고르는 단계일 때만 · 고른 체크는 그대로 둔다)
+let _kgpConnBusy = false, _kgpConnAt = 0;
+function _kgpMarketTileSig(root) {
+  return Array.from(root.querySelectorAll('.market-tile')).map(t =>
+    ((t.querySelector('.market-name') || {}).textContent || '') + (t.classList.contains('is-on') ? ':1' : ':0')).join('|');
+}
+async function kgpRefreshMarketTiles() {
+  const modal = document.getElementById('uploadModal'), step = document.getElementById('stepSelect');
+  const grid = document.getElementById('marketCheckboxes'), pv = document.getElementById('btnPrevalidate');
+  if (!modal || !modal.classList.contains('show') || !step || step.classList.contains('d-none') || !grid) return;
+  if (!grid.querySelector('.market-tile.is-off')) return;
+  if (_kgpConnBusy || uploadInFlight || (pv && pv.disabled) || Date.now() - _kgpConnAt < 3000) return;
+  _kgpConnBusy = true; _kgpConnAt = Date.now();
+  try {
+    const resp = await fetch(location.pathname + location.search, {credentials: 'same-origin'});
+    if (!resp.ok) return;
+    const doc = new DOMParser().parseFromString(await resp.text(), 'text/html');
+    const fresh = doc.getElementById('marketCheckboxes');
+    if (!fresh || _kgpMarketTileSig(fresh) === _kgpMarketTileSig(grid)) return;
+    const was = {};
+    grid.querySelectorAll('.market-upload-check').forEach(b => { was[b.value] = b.checked; });
+    grid.innerHTML = fresh.innerHTML;
+    grid.querySelectorAll('.market-upload-check').forEach(b => { if (b.value in was) b.checked = was[b.value]; });
+    ['market-count', 'market-select-all', 'market-actions'].forEach(role => {
+      const now = step.querySelector('[data-role="' + role + '"]'), next = doc.querySelector('#stepSelect [data-role="' + role + '"]');
+      if (now && next) { now.className = next.className; now.innerHTML = next.innerHTML; }
+    });
+    _bindMarketChecks(); _refreshSelectAllLabel();
+    pcToast('마켓 연결 상태를 새로 반영했어요.', 'success');
+  } catch (e) { /* 못 받으면 그대로 둔다 — 다음에 돌아올 때 다시 묻는다 */ } finally { _kgpConnBusy = false; }
+}
+document.addEventListener('visibilitychange', () => { if (!document.hidden) kgpRefreshMarketTiles(); });
+window.addEventListener('focus', () => kgpRefreshMarketTiles());
 
 // '전체 선택' 토글 — 모두 선택돼 있으면 전체 해제, 아니면 전체 선택.
 function toggleAllMarkets() {
@@ -2857,12 +2963,22 @@ function renderPrevalidateResults(results, pending, state, queueNote, autoFix, a
       ? '<div class="pc-status pc-status-info" data-role="pv-queued">' + kgpEscapeForHtml(queueNote) + '</div>'
       : '<div class="pc-status pc-status-info" data-role="pv-running">마켓마다 확인하는 중이에요 — 도착하는 대로 여기에 그려요.</div>';
   }
+  // 12-31 걸어보기 1: 「다시 검증」은 다 끝났는데 통과한 마켓이 없을 때만 보인다.
+  const _pvRe = document.getElementById('btnPvRecheck');
+  if (_pvRe) _pvRe.classList.toggle('d-none', running || _validatedMarkets.length > 0);
   if (_validatedMarkets.length === 0 && running) {
     document.getElementById('btnConfirmUpload').disabled = true;
   } else if (_validatedMarkets.length === 0) {
     // Y2 후속: 보류만 남았으면 「설정 확인」이 아니라 위 버튼으로 풀 수 있다고 말한다.
+    //   12-31 걸어보기 1: 버튼 이름은 **지금 카드에 실제로 그린 것만** 적는다(없는 버튼을 부르지 않는다).
+    const _pvBtnNames = {translate: '번역하고 다시 검증', ship_ratio: '그래도 등록', naver_split: '가격대별로 나눠 등록',
+                         retranslate: '다시 번역', rep_image: '대표 사진 그래도 등록', lead_time: '선주문 그래도 등록'};
+    const _pvShown = [];
+    results.forEach(r => { if (r.hold) (r.fixes || []).forEach(f => { if (_pvBtnNames[f] && _pvShown.indexOf(_pvBtnNames[f]) < 0) _pvShown.push(_pvBtnNames[f]); }); });
     html += results.some(r => r.hold)
-      ? '<div class="pc-status pc-status-warning" data-role="pv-only-holds">통과한 마켓이 아직 없어요 — 위 보류는 버튼(번역하고 다시 검증 · 그래도 등록)이나 보강으로 풀 수 있어요.</div>'
+      ? '<div class="pc-status pc-status-warning" data-role="pv-only-holds">' + (_pvShown.length
+          ? '통과한 마켓이 아직 없어요 — 위 보류는 버튼(' + _pvShown.join(' · ') + ')이나 보강으로 풀 수 있어요.'
+          : '통과한 마켓이 아직 없어요 — 위 안내대로 한 뒤 다시 검증해 주세요.') + '</div>'
       : '<div class="pc-status pc-status-warning">통과한 마켓이 없습니다. 설정을 확인하세요.</div>';
     document.getElementById('btnConfirmUpload').disabled = true;
   } else {

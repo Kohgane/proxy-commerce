@@ -293,22 +293,23 @@ a:hover {
   border-radius: var(--pc-radius-sm);
   transition: transform var(--pc-transition), box-shadow var(--pc-transition), background-color var(--pc-transition);
 }
-/* CTA 위계(브리프 v3 P1-3) — "은은하되 확실히".
-   Primary(청록 채움)=화면당 1개, 그 화면의 핵심 행동. 굵게 + hover lift + 청록 글로우. */
+/* CTA 위계 — 12-31 사용성 3차(31): 기본 채움 단추는 먹색 평면이다(청록 그라데이션·글로우 없음).
+   청록은 링크·상태에만 쓰고, 화면의 주 행동 하나만 주황(`btn-cta` 또는 화면별 규칙)으로 올린다. */
 .btn-primary {
-  background: linear-gradient(135deg, var(--pc-color-primary), var(--pc-color-primary-strong));
-  border-color: transparent;
-  color: var(--on-accent);
+  --bs-btn-active-bg: var(--ink-soft); --bs-btn-active-border-color: var(--ink-soft); --bs-btn-active-color: var(--paper);
+  background: var(--ink);
+  border-color: var(--ink);
+  color: var(--paper);
   font-weight: 700;
-  box-shadow: 0 6px 16px rgba(15, 157, 140, .26);
+  box-shadow: none;
 }
 .btn-primary:hover,
 .btn-primary:focus {
-  background: linear-gradient(135deg, var(--teal-hover), var(--pc-color-primary-strong));
-  border-color: transparent;
-  color: var(--on-accent);
+  background: var(--ink-soft);
+  border-color: var(--ink-soft);
+  color: var(--paper);
   transform: translateY(-1px);
-  box-shadow: 0 10px 22px rgba(15, 157, 140, .34);
+  box-shadow: none;
 }
 .btn-outline-primary { border-color: var(--pc-color-primary); color: var(--pc-color-primary-strong); font-weight: 600; }
 .btn-outline-primary:hover { background: var(--pc-color-primary); border-color: var(--pc-color-primary); color: var(--on-accent); }
@@ -379,9 +380,10 @@ a:hover {
 .btn-ghost.disabled { color: var(--text-muted); opacity: .5; }
 .btn-primary:disabled,
 .btn-primary.disabled {
-  background: #a9d8d1;
-  border-color: #a9d8d1;
-  color: #0b4f47;
+  background: var(--surface);
+  border-color: var(--border);
+  color: var(--text-muted);
+  transform: none;
 }
 .btn-outline-primary:disabled,
 .btn-outline-primary.disabled {
@@ -476,6 +478,8 @@ a:hover {
   border-color: #fcd34d;
   box-shadow: 0 10px 24px rgba(245, 158, 11, .08);
 }
+.pc-market-card[data-market-state="unreachable"],
+.pc-market-card[data-market-state="address_blocked"],
 .pc-market-card[data-market-state="api_error"] {
   border-color: #fca5a5;
   box-shadow: 0 10px 24px rgba(220, 38, 38, .08);
@@ -699,6 +703,8 @@ body::before {
 }
 .pc-toast .pc-toast-ic { color: var(--teal); font-size: 1.05rem; line-height: 1.35; flex-shrink: 0; }
 .pc-toast .pc-toast-msg { flex: 1; font-size: .9rem; line-height: 1.45; }
+/* 12-31 라운드3(20): 「로그인이 풀렸어요」 토스트의 로그인 길 — 먹 바탕 위라 한지색 글자에 밑줄. */
+.pc-toast .pc-toast-link { color: var(--cream); font-weight: 600; text-decoration: underline; white-space: nowrap; }
 .pc-toast .pc-toast-x {
   display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0;
   width: var(--touch-min); height: var(--touch-min); margin: -.7rem -.85rem -.7rem -.8rem;
@@ -1305,6 +1311,18 @@ body.kgp-editor.console-body { background: var(--surface) !important; }
 }
 .kgp-gimg-star { background: color-mix(in srgb, var(--ink) 60%, transparent); color: var(--gold); }
 .kgp-gimg-del { background: color-mix(in srgb, var(--danger) 90%, transparent); color: var(--paper); }
+/* 못 불러온 사진 — 칸을 숨기지 않는다(상품에는 남아 있다). 그림 자리에 아이콘 + 글, 삭제 단추는 늘 보인다. */
+.kgp-img-broken {
+  display: flex; flex-direction: column; align-items: flex-start; gap: 2px;
+  width: 84px; height: 84px; padding: var(--space-1); text-align: left; word-break: keep-all;
+  font-size: .68rem; line-height: 1.25; color: var(--text-muted); background: color-mix(in srgb, var(--ink) 4%, transparent);
+}
+.kgp-img-broken .bi { font-size: .95rem; margin-bottom: auto; }   /* 아이콘은 왼쪽 위(오른쪽 위는 삭제·대표 단추 자리), 글은 아래 */
+.kgp-gimg.is-main .kgp-img-broken { padding-bottom: 18px; }       /* 「대표」 리본 자리 */
+@media (hover: hover) {
+  .kgp-gimg.is-broken { cursor: default; }
+  .kgp-gimg.is-broken .kgp-gimg-act { display: flex; }
+}
 /* 사진 메뉴 — 손가락으로 쓰는 화면에서 사진을 누르면 뜬다(크게 보기·대표로·삭제, 단추마다 44px). 마우스 화면은 사진 위 단추 그대로. */
 .kgp-pm {
   width: min(22rem, calc(100% - var(--space-5))); padding: 0; color: var(--ink); background: var(--surface);
@@ -1343,6 +1361,11 @@ body.kgp-editor.console-body { background: var(--surface) !important; }
   color: var(--text-muted); opacity: 1; cursor: not-allowed; box-shadow: none; transform: none; }
 .kgp-dp-preview { min-height: 120px; max-height: 340px; overflow: auto; }
 .kgp-w-md { max-width: 560px; }
+/* 마진 계산기 「원가를 왜 비웠는지」 줄 + 사전검증 「다시 검증」 — 대화상자 안 보조 단추는 테두리를 줘 단추로 보이게 한다. */
+.kgp-mc-note:not(.d-none) { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
+.kgp-mc-note > span { flex: 1 1 14rem; word-break: keep-all; }
+.kgp-mc-fill { min-height: var(--touch-min); border-color: var(--border); }
+.kgp-pv-recheck { border-color: var(--border); }
 .kgp-w-sm { max-width: 200px; }
 .kgp-w-xs { max-width: 160px; }
 .kgp-label-col { width: 96px; }
@@ -1703,6 +1726,8 @@ main:has(> .rp-shell) > .rp-shell { flex: 1 1 auto; height: auto; min-height: 0;
 .mk-tile[data-market-state="connected"]::after { background: var(--teal); }
 .mk-tile[data-market-state="scope_error"]::after,
 .mk-tile[data-market-state="auth_error"]::after,
+.mk-tile[data-market-state="unreachable"]::after,
+.mk-tile[data-market-state="address_blocked"]::after,
 .mk-tile[data-market-state="api_error"]::after { background: var(--orange); }
 .mk-tile-nm { font-weight: var(--w-semi); font-size: .96rem; color: var(--text-strong); }
 .mk-tile-sub { font-size: .74rem; color: var(--text-muted); line-height: 1.55; }
@@ -1846,9 +1871,12 @@ body:has(.mc-drawer.open) #pcConfirmModal :is(.modal-title, .modal-body) { word-
 .mc-later-sum { padding-block: calc((var(--touch-min) - 1lh) / 2); font-weight: var(--w-semi); cursor: pointer; }
 @media (max-width: 860px) {
   .mc-wrap { grid-template-columns: minmax(0, 1fr); }
-  .mc-nav { display: flex; overflow-x: auto; }
+  /* 12-31 사용성 3차(38): 옆으로 미는 띠 대신 두 칸씩 접는다 — 뒤쪽 마켓이 화면 밖에 숨지 않는다. 상태 글자는 아래 카드가 다시 말한다(점은 남는다). */
+  .mc-nav { display: flex; flex-wrap: wrap; overflow: visible; }
   .mc-nav .mc-nav-head { display: none; }
-  .mc-nav-item { border-bottom: 0; border-right: 1px solid var(--border); white-space: nowrap; }
+  .mc-nav-item { flex: 1 1 50%; min-width: 0; min-height: var(--touch-min); border-bottom: 1px solid var(--border); border-right: 1px solid var(--border); }
+  .mc-nav-item .mc-nm { word-break: keep-all; overflow-wrap: anywhere; }
+  .mc-nav-item .mc-st { display: none; }
   .mc-drawer { width: 100vw; }
 }
 @media (prefers-reduced-motion: reduce) { .mc-drawer { transition: none; } }
@@ -3132,6 +3160,8 @@ a.hb-tile:hover { border-color: var(--teal); }
 .od-page .od-menu { background:var(--paper); color:var(--ink); padding:1rem; border:1px solid var(--line); border-radius:var(--radius-lg); box-shadow:var(--shadow); }
 .od-page .od-menu:popover-open { display:grid; text-align:center; gap:.25rem; }
 .od-page .od-menu .btn { min-height:2.75rem; }
+.od-page .od-amount { display:inline-flex; flex-direction:column; align-items:flex-end; }
+.od-page .od-cost { font-size:var(--caption); white-space:nowrap; }
 .od-page .od-stats { grid-template-columns:repeat(auto-fit, minmax(min(8rem, 44%), 1fr)); }
 @media (min-width: 48rem) {
   .od-page .pc-action-table .cardcell-actions { width:1%; white-space:nowrap; }
@@ -4532,6 +4562,9 @@ h1, h2, h3, h4, h5, h6, .h1, .h2, .h3, .h4, .h5, .h6, label, legend, summary, .p
 /* 위아래로 붙어 선 링크 묶음(설정 화면 아래 세 줄) — 줄 간격이 44px보다 좁으면 누름 자리가 서로 덮인다. 한 줄을 44px로 세운다. */
 .kgp-tap-list { display: flex; flex-direction: column; align-items: flex-start; margin-bottom: var(--space-4); }
 .kgp-tap-list > a { display: inline-flex; align-items: center; min-height: var(--touch-min); }
+/* 폰 홈 › 주문 카드 — 카드 윗부분 전체가 누르는 자리(주문 관리에서 그 주문을 연다). */
+.m-order-link { display: flex; align-items: center; gap: var(--space-2); min-height: var(--touch-min); }
+.m-order-main { flex: 1 1 auto; min-width: 0; }
 /* 폭이 44px에 못 미치는 버튼(「빼기」, 줄 지우기 ×) — 보이는 폭은 그대로, 눌리는 자리만 좌우로 넓힌다. */
 .kgp-hit-x { position: relative; }
 .kgp-hit-x::after { content: ""; position: absolute; inset-block: 0; left: 50%; width: max(100%, var(--touch-min)); transform: translateX(-50%); }
@@ -4828,6 +4861,7 @@ h1, h2, h3, h4, h5, h6, .h1, .h2, .h3, .h4, .h5, .h6, label, legend, summary, .p
 .pr-fee-row { display: flex; flex-wrap: wrap; gap: var(--space-2); }
 .pr-fee-row > .form-control { flex: 1 1 6rem; min-width: 0; min-height: var(--touch-min); }
 .pr-fee-row > .btn { flex: 0 0 auto; min-height: var(--touch-min); }
+.pr-fee-est { margin-top: var(--space-2); min-height: var(--touch-min); }
 /* 배송 중 주문 · 반품(27): 주문번호는 보통 링크, 운송장 번호 옆에 「번호 복사」. */
 .os-link { display: inline-flex; align-items: center; min-height: var(--touch-min); color: var(--teal-strong); text-decoration: underline; text-underline-offset: 4px; overflow-wrap: anywhere; }
 .os-link:hover { color: var(--teal-strong); }
@@ -4904,3 +4938,22 @@ table { overflow-wrap: normal; }
 /* 57 운영 현황의 마켓 신호줄: 점 옆에 상태를 글자로. */
 .op-sig-st { color: var(--text-muted); font-size: var(--caption); }
 .op-sig-item.is-err .op-sig-st { color: var(--danger); }
+
+/* 12-31 사용성 3차(일관성 29~40) */
+/* 29 위 띠의 단추·검색 칸: 띠 규칙이 테두리 그림자를 지워 초점이 안 보였다 — 띠 안에서는 바깥선으로 그린다. */
+.console-topbar :is(.btn, .form-control):focus-visible { outline: 2px solid var(--teal); outline-offset: 2px; }
+/* 30 설정·도구 화면도 같은 제목 줄(`.ch-head`)을 쓴다 — 긴 제목은 낱말에서 줄을 바꾼다. */
+.ch-head h1, .ch-head h4 { word-break: keep-all; overflow-wrap: anywhere; }
+.ch-lede { margin: var(--space-3) 0 0; max-width: 46rem; color: var(--text-muted); font-size: var(--body); word-break: keep-all; overflow-wrap: anywhere; }
+/* 39 등록 기록의 찾기 줄: 카드 머리 안에서도 한 줄을 다 쓴다(반쪽에서 접혀 단추만 아래로 떨어졌다). */
+.op-card-head > .op-filter { flex: 1 1 auto; min-width: 0; }
+/* 38 빈 마켓 카드 안내: 조사만 다음 줄로 떨어지지 않게. */
+.mc-empty-hint { color: var(--text-muted); font-size: var(--small); word-break: keep-all; overflow-wrap: anywhere; }
+/* 40 체크·라디오·슬라이더: 부트스트랩·브라우저 파랑 대신 청록. */
+input[type=checkbox], input[type=radio], input[type=range] { accent-color: var(--teal); }
+.form-check-input:checked { background-color: var(--teal); border-color: var(--teal); }
+.form-range::-webkit-slider-thumb { background: var(--teal); }
+.form-range::-moz-range-thumb { background: var(--teal); }
+/* 35 「연결 정보 필요」: 기본 등록 마켓 줄 끝에서 마켓 연결로 보내는 링크. */
+.sr-need { display: inline-flex; align-items: center; min-height: var(--touch-min); margin-block: calc((1lh - var(--touch-min)) / 2); color: var(--teal); font-size: var(--small); text-decoration: underline; }
+.sr-need:focus-visible { outline: 2px solid var(--teal); outline-offset: 2px; }

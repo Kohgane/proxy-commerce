@@ -37,7 +37,10 @@ def test_store_names_filters_and_sync_time(console):
         assert f'data-store="{name}"' in html and f'<option value="{name}"' in html
     assert "마지막 동기화 7분 전 · 일부만 완료" in html and "private-" not in html
     assert "엑셀에서 붙여넣기" in html and "검증 및 미리보기" in html
-    assert "상품준비중" in html and "2026-12-19 01:01 KST" in html
+    from datetime import datetime, timedelta, timezone
+    year = datetime.now(timezone(timedelta(hours=9))).year
+    stamp = ("2026-" if year != 2026 else "") + "12-19 01:01"
+    assert "상품준비중" in html and stamp in html and stamp + " KST" not in html
     one = client.get("/seller/orders?store=셰고가").get_data(as_text=True)
     assert 'data-order-id="02"' in one and 'data-order-id="03"' not in one
     db.rows[2]["items_json"] = "[]"
@@ -1011,7 +1014,7 @@ def test_late_tracking_reply_stays_with_original_order(console, page, outcome):
         window.refreshOrders = () => window.reloads++;
         window.fetch = (url, opts) => new Promise((resolve, reject) => {
             calls.push([url, JSON.parse(opts.body)]);
-            window.reply = data => data === null ? reject(new Error("offline")) :
+            window.reply = data => data === null ? reject(new TypeError("Failed to fetch")) :
               resolve({ok:data.ok, status:data.ok ? 200 : 409, json:async()=>data});
         });
         openTrackingModal("coupang", "00");
@@ -1052,6 +1055,9 @@ def test_late_tracking_reply_stays_with_original_order(console, page, outcome):
                                         {"courier": "CJGLS", "tracking_no": "000123"}]]
     notice = page.locator(".pc-toast-msg", has_text="쿠팡 · 00 · ")
     assert notice.first.is_visible()
+    if outcome == "offline":
+        assert "마켓에서 송장 등록 여부" in notice.first.inner_text()
+        assert "다시 눌러" not in notice.first.inner_text()
     if outcome == "saved":
         page.evaluate("() => { window.second = saveTracking(); }")
         page.evaluate("() => { reply({ok:true,local_ok:true}); return second; }")
@@ -1096,7 +1102,7 @@ def test_tracking_double_submit_and_same_number_on_another_market(console, page)
     assert page.locator("#trackingSaveButton").is_enabled()
     assert page.locator("#trackingSaveButton").inner_text() == "마켓에 송장 전송"
 
-@pytest.mark.parametrize("outcome", ["preview", "offline", "saved", "unknown", "blocked"])
+@pytest.mark.parametrize("outcome", ["preview", "offline", "saved", "unknown", "blocked", "lost"])
 def test_late_bulk_tracking_reply(console, page, outcome):
     client, _ = console
     page.clock.install()
@@ -1116,7 +1122,7 @@ def test_late_bulk_tracking_reply(console, page, outcome):
                    results:outcome === 'unknown' ? [] : items.map(i=>({...i,ok:true,local_ok:true}))}};
             if (preview && !['preview','offline'].includes(outcome)) return Promise.resolve(result);
             return new Promise((resolve,reject) => {
-                window.reply = () => outcome === 'offline' ? reject(Error()) : resolve(result);
+                window.reply = () => ['offline','lost'].includes(outcome) ? reject(new TypeError('Failed to fetch')) : resolve(result);
             });
         };
     }""", outcome)
@@ -1150,6 +1156,9 @@ def test_late_bulk_tracking_reply(console, page, outcome):
     assert page.evaluate("reloads") == 0
     if not preview_only:
         assert "쿠팡 · 00" in page.evaluate("messages.at(-1)")
+        if outcome == "lost":
+            assert "마켓에서 송장 등록 여부" in page.evaluate("messages.at(-1)")
+            assert "다시 눌러" not in page.evaluate("messages.at(-1)")
         assert page.locator('[data-order-feedback="coupang::00"]').text_content().strip()
         assert page.locator('[data-order-feedback="smartstore::02"]').is_hidden()
 

@@ -17,8 +17,8 @@
   "en": "Contact",
   "ctx": "footer link to the contact page"
  },
- "서버 응답을 읽지 못했어요 (HTTP {status})": "Could not read the server response (HTTP {status})",
- "네트워크 오류 — ": "Network error — ",
+ "잠시 문제가 생겼어요. 잠시 후 다시 눌러 주세요.": "Something went wrong. Please try again in a moment.",
+ "인터넷 연결을 확인하고 다시 눌러 주세요.": "Check your internet connection and try again.",
  "로그인이 필요합니다.": "Log in to continue.",
  "확인 칸에 「{word}」를 적어 주세요.": "Type {word} in the confirmation box.",
  "요청을 저장하지 못했어요 — 잠시 뒤 다시 눌러 주세요.": "Could not save the request — try again in a moment.",

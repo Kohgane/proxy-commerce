@@ -169,11 +169,15 @@ def test_coupang_refusals_read_in_english_and_korean_is_untouched(app, monkeypat
 def test_storage_and_upload_failures_read_in_english(app, monkeypatch):
     seeds.SEEDS[ALL](app, monkeypatch)
     body = {"values": {"SHOPIFY_SHOP": "demo.myshopify.com"}}
-    assert _post(app, "en", "/seller/markets/connect/shopify", json=body)["error"] == (
-        "Could not write to storage — RuntimeError: Could not connect to the database (Postgres). "
-        "Anything saved now would be lost on restart and not seen by other workers")
-    assert _post(app, "ko", "/seller/markets/connect/shopify", json=body)["error"] == (
-        "저장소에 쓰지 못했어요 — RuntimeError: DB(Postgres)에 연결하지 못했습니다 — 지금 저장하면 재시작 때 사라지고 다른 워커에는 보이지 않습니다")
+    en_err, ko_err = (_post(app, lang, "/seller/markets/connect/shopify", json=body)["error"] for lang in ("en", "ko"))
+    en_plain = ("We could not save your connection details. The problem is on our side. "
+                "Please save again in a moment, and contact us if it keeps happening.")
+    ko_plain = "연결 정보를 저장하지 못했어요 — 저희 쪽 문제예요. 잠시 후 다시 저장해 주세요. 계속되면 문의해 주세요."
+    # 12-31: 판매자에겐 이 문장만. 원인 줄(오류 이름·저장소 이름)은 관리자에게만 괄호로 붙는다.
+    assert en_err.startswith(en_plain) and ko_err.startswith(ko_plain)
+    assert en_err in (en_plain, en_plain + " (RuntimeError: Could not connect to the database (Postgres). "
+                      "Anything saved now would be lost on restart and not seen by other workers)")
+    assert ko_err in (ko_plain, ko_plain + " (RuntimeError: DB(Postgres)에 연결하지 못했습니다 — 지금 저장하면 재시작 때 사라지고 다른 워커에는 보이지 않습니다)")
     for name in ("CLOUDINARY_CLOUD_NAME", "CLOUDINARY_API_KEY", "CLOUDINARY_API_SECRET", "CLOUDINARY_URL"):
         monkeypatch.delenv(name, raising=False)
     import io

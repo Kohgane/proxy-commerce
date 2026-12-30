@@ -24,7 +24,7 @@ def test_pricing_rules_uses_hanji_outline_token_not_bootstrap_blue():
     assert "경쟁사 가격 비교</a>" in html
     pccc = (TPL / "pccc.html").read_text(encoding="utf-8")
     assert re.search(r"<h1[^>]*>(?:<i[^>]*></i>)?\s*통관고유부호 관리</h1>", pccc)
-    assert "아직 확인할 상품이 없어요." in html and 'href="/seller/collect/history"' in html
+    assert "아직 올린 상품이 없어요" in html and 'href="/seller/collect/history"' in html
 
 
 def test_orders_plain_language_and_cost_save_toast():
@@ -32,7 +32,7 @@ def test_orders_plain_language_and_cost_save_toast():
     js = (STATIC / "orders.js").read_text(encoding="utf-8")
     assert "액션" not in js and "가능 값:" not in js
     assert "함께 바꿀 수 있는 상태:" in js and "바꿀 수 있는 상태:" in js
-    assert "구매 주소와 원가를 저장했어요." in js and "scheduleOrderRefresh(2500)" in js
+    assert "저장했어요 — 순이익은 장부·정산에서 볼 수 있어요" in js and "scheduleOrderRefresh(2500)" in js
     assert "구매 주소·원가 적기" in html and "반품·환불·교환" in html
     assert '<div class="od-stat-k">배송중</div>' in html and "발송중" not in html and "반품/교환" not in html
     assert "공통 상태 흐름" not in html and "공통 상태 흐름" not in js
@@ -44,7 +44,7 @@ def test_orders_plain_language_and_cost_save_toast():
 
 def test_pricing_console_and_competitors_plain_copy():
     pc = (TPL / "pricing_console.html").read_text(encoding="utf-8")
-    assert "쇼피파이" in pc and "수수료율이 아직 준비되지 않아" in pc
+    assert "쇼피파이" in pc and "내 수수료율을 아직 몰라요" in pc
     assert "마켓을 연결하면 계산해 드려요" not in pc
     comp = (TPL / "pricing_competitors.html").read_text(encoding="utf-8")
     assert "가격 규칙 미리보기 표에 나온 상품 번호" in comp

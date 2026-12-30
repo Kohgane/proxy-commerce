@@ -273,9 +273,9 @@ function showResults(imageUrl, analysis, generated, markets, confidenceBadges) {
         <div class="small fw-semibold mt-1">총 매입비용: ${won(pb.total_landed)}</div>
         <div class="small">목표 마진 기반 계산가: ${won(pb.calculated_price)}</div>
         <div class="small">권장 판매가: <strong>${won(pb.suggested_price)}</strong></div>
-        ${marketRef ? `<div class="small text-muted">원본 판매가(참고): ₩${Math.round(marketRef).toLocaleString()}${marketRefRegular ? ` / 정가 ₩${Math.round(marketRefRegular).toLocaleString()}` : ''}</div>` : `<div class="small text-muted">원본 판매가(참고): 데이터 없음</div>`}
+        ${marketRef ? `<div class="small text-muted">원본 판매가(참고): ${won(marketRef)}${marketRefRegular ? ` / 정가 ${won(marketRefRegular)}` : ''}</div>` : `<div class="small text-muted">원본 판매가(참고): 데이터 없음</div>`}
         ${actualMarketItems.length ? `<div class="small mt-2"><strong>실측 동일 상품</strong> <span class="text-muted">[검증 데이터]</span><br>${actualMarketItems.map(i => `• ${escapeHtml(i.title || i.market || 'market')} — ${won(i.price_krw)}`).join('<br>')}</div>` : `<div class="small mt-2 text-muted">같은 상품의 판매가를 확인하지 못했어요.</div>`}
-        ${actualMedian ? `<div class="small text-muted">실측 중앙값: ₩${Math.round(actualMedian).toLocaleString()}</div>` : ''}
+        ${actualMedian ? `<div class="small text-muted">실측 중앙값: ${won(actualMedian)}</div>` : ''}
         ${pb.loss_warning ? `<div class="small text-danger fw-semibold mt-1">이 가격은 적자 가능성이 있습니다. 최소 마진 가격: ${won(pb.minimum_margin_price)}</div>` : ''}
       </div>` : '';
     const competitorCard = competitorItems.length ? `

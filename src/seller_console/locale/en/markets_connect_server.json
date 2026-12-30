@@ -51,7 +51,7 @@
  "A/S 전화번호는 숫자와 -만 넣어 주세요(예: 010-1234-5678)": "Use only digits and hyphens for the after-sales phone number (e.g. 010-1234-5678)",
  "지원하지 않는 마켓입니다.": "This market is not supported.",
  "values 형식이 올바르지 않습니다.": "The values format is not valid.",
- "저장소에 쓰지 못했어요 — ": "Could not write to storage — ",
+ "연결 정보를 저장하지 못했어요 — 저희 쪽 문제예요. 잠시 후 다시 저장해 주세요. 계속되면 문의해 주세요.": "We could not save your connection details. The problem is on our side. Please save again in a moment, and contact us if it keeps happening.",
  "연결 테스트 중 오류가 발생했습니다.": "Something went wrong while checking the connection.",
  "파일을 골라 주세요.": "Choose a file.",
  "모르는 쿠팡 계정: {acct}": "Unknown Coupang account: {acct}",

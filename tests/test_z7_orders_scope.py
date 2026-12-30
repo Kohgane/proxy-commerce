@@ -392,7 +392,10 @@ def test_status_lists_use_scoped_orders_only(orders_mem, stranger, market_calls,
     assert response.status_code == 200
     html = response.get_data(as_text=True)
     assert STRANGER_ROW in html and OWNER_ROW not in html and OTHER_ROW not in html
-    assert "UNRELATED" not in html and "2026-12-19 05:00 KST" in html
+    from datetime import datetime, timedelta, timezone
+    year = datetime.now(timezone(timedelta(hours=9))).year
+    stamp = ("2026-" if year != 2026 else "") + "12-19 05:00"
+    assert "UNRELATED" not in html and stamp in html and stamp + " KST" not in html
     assert f'data-st="{status}"' in html and label in html
     assert ('우체국 · TRACK-01' in html) == (status == "shipped")
     for dead in ("bulkApproveReturns", "bulkRejectReturns", "partialRefundModal",

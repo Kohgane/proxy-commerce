@@ -52,6 +52,9 @@ _STATUS_BADGES = {
     "token_expired": {"label": "token_expired", "class_name": "pc-market-badge pc-market-badge-token-expired", "icon": "⏰", "title": "토큰 만료"},
     "scope_insufficient": {"label": "scope_insufficient", "class_name": "pc-market-badge pc-market-badge-scope-insufficient", "icon": "🔐", "title": "권한 부족"},
     "api_error": {"label": "api_error", "class_name": "pc-market-badge pc-market-badge-api-error", "icon": "⚠️", "title": "API 오류"},
+    # 12-31: 닿지 못함·허용 주소 — 모양은 「확인 실패」와 같고 이름만 다르다(화면이 사유를 골라 말한다).
+    "unreachable": {"label": "unreachable", "class_name": "pc-market-badge pc-market-badge-api-error", "icon": "⚠️", "title": "연결 안 됨"},
+    "address_blocked": {"label": "address_blocked", "class_name": "pc-market-badge pc-market-badge-api-error", "icon": "⚠️", "title": "허용 주소 확인"},
 }
 
 
@@ -93,11 +96,27 @@ def _step(ok: bool, market: str, step: str, *, error_code: str = "", hint: str =
 _ELEVENST_NOT_REGISTERED_RE = re.compile(r"resultCode[^0-9\-]{0,12}-?997|(?<![\d.])-997(?![\d.])")
 
 
+# 12-31 걸어보기 10: 마켓에 **닿지 못한 것**(끊김·시간 초과·마켓 쪽 장애)은 키 문제가 아니다 — 「키가 만료됐어요」로 보내면
+#   멀쩡한 키를 다시 발급받게 된다. 연결 오류 글에는 주소(…/oauth2/token)가 들어 있어 `token` 낱말만으로는 판단하지 않는다.
+_UNREACHABLE_WORDS = ("timeout", "timed out", "max retries", "nameresolution", "name resolution", "getaddrinfo",
+                      "connection", "connecterror", "sslerror", "network is unreachable", "릴레이")
+_UNREACHABLE_HTTP_RE = re.compile(r"http (?:5\d\d|429)\b")
+_ADDRESS_BLOCKED_WORDS = ("ip_not_allowed", "허용되지 않은 ip")
+_AUTH_WORDS = ("unauthorized", "invalid_client", "invalid_token", "invalid token", "token expired",
+               "expired token", "인증")
+
+
 def _parse_error_code(detail: str, *, fallback: str = "api_error") -> str:
     normalized = (detail or "").lower()
     if _ELEVENST_NOT_REGISTERED_RE.search(detail or ""):
         return "openapi_not_registered"
-    if "http 401" in normalized or "token" in normalized or "인증" in normalized:
+    if any(word in normalized for word in _ADDRESS_BLOCKED_WORDS):
+        return "address_blocked"
+    if any(word in normalized for word in ("http 401", "invalid access token", "access token expired", "expired access token")):
+        return "token_expired"
+    if _UNREACHABLE_HTTP_RE.search(normalized) or any(word in normalized for word in _UNREACHABLE_WORDS):
+        return "unreachable"
+    if any(word in normalized for word in _AUTH_WORDS):
         return "token_expired"
     if "http 403" in normalized or "scope" in normalized or "권한" in normalized:
         return "scope_insufficient"

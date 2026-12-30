@@ -61,7 +61,7 @@ async function saveRules() {
     if (!data.ok) { pcToast(data.error || '저장 실패', 'error'); return; }
     pcToast('규칙을 저장했습니다.', 'success');
   } catch (err) {
-    pcToast('요청 실패: ' + err.message, 'error');
+    pcToast(kgpFriendlyError(err, '규칙을 저장하지 못했어요'), 'error');
   } finally {
     setButtonLoading(btn, false);
   }

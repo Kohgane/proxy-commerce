@@ -75,8 +75,8 @@
   function st(t) { var el = root.querySelector('[data-role=ad-state]:not([hidden])') || root.querySelector('[data-role=ad-state]'); var s2 = root.querySelector('[data-role=ad-step2] [data-role=ad-state]'); (s2 && !root.querySelector('[data-role=ad-step2]').hidden ? s2 : el).textContent = t; }
   function post(url, body) {
     return fetch(url, {method: 'POST', credentials: 'same-origin', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(body || {})})
-      .then(function (r) { return r.json().catch(function () { return {ok: false, error: '{{ tx('서버 응답을 읽지 못했어요 (HTTP {status})') }}'.replace('{status}', r.status)}; }); })
-      .catch(function (e) { return {ok: false, error: '{{ tx('네트워크 오류 — ') }}' + ((e && e.message) || e)}; });
+      .then(function (r) { return r.json().catch(function () { return {ok: false, error: '{{ tx('잠시 문제가 생겼어요. 잠시 후 다시 눌러 주세요.') }}'}; }); })
+      .catch(function (e) { return {ok: false, error: '{{ tx('인터넷 연결을 확인하고 다시 눌러 주세요.') }}'}; });
   }
   var ack = root.querySelector('[data-role=ad-ack]'), next = root.querySelector('[data-role=ad-next]');
   if (ack) ack.addEventListener('change', function () { next.disabled = !ack.checked; });

@@ -67,4 +67,4 @@ def test_f_missing_preview_not_404(client):
     with client.session_transaction() as s:
         s["user_id"] = "u1"
     r = client.get("/seller/collect/preview/zzz-missing")
-    assert r.status_code == 200 and "수집 실패" in r.get_data(as_text=True)
+    assert r.status_code == 200 and "상품을 찾지 못했어요" in r.get_data(as_text=True)

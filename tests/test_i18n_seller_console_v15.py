@@ -11,12 +11,12 @@ sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 
 def test_i18n_helper_ko_en_and_fallback():
     from src.seller_console.i18n import t, normalize_lang
-    assert t("nav.home", "ko") == "홈(대시보드)"
-    assert t("nav.home", "en") == "Home (Dashboard)"
+    assert t("nav.home", "ko") == "홈"
+    assert t("nav.home", "en") == "Home"
     assert t("nav.collect", "en") == "Collect products"
     # 미지원 언어 → 기본(ko)
     assert normalize_lang("fr") == "ko"
-    assert t("nav.home", "fr") == "홈(대시보드)"
+    assert t("nav.home", "fr") == "홈"
     # 누락 키 → 키 자체 반환(누락이 보이게 — 정직)
     assert t("does.not.exist", "en") == "does.not.exist"
 
@@ -33,7 +33,7 @@ def client(monkeypatch):
 def test_default_korean_render(client):
     html = client.get("/seller/dashboard").get_data(as_text=True)
     assert 'lang="ko"' in html
-    assert "홈(대시보드)" in html
+    assert ">홈<" in html and "홈(대시보드)" not in html
     assert "i18n/set?lang=en" in html          # 언어 토글 노출
 
 
@@ -41,7 +41,7 @@ def test_english_render_via_cookie(client):
     client.set_cookie("kgp_lang", "en")
     html = client.get("/seller/dashboard").get_data(as_text=True)
     assert 'lang="en"' in html
-    assert "Home (Dashboard)" in html          # 영어 1급 — 핵심 내비 영어로
+    assert ">Home<" in html          # 영어 1급 — 핵심 내비 영어로
     assert "Collect products" in html
     # Y12-A(오너 d): 떠 있는 For Beginners 버튼은 모든 페이지에서 뺐다 — 영어 문구는 i18n 표에만 남는다
     assert "New here?" not in html

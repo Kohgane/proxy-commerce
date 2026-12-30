@@ -24,14 +24,17 @@ def _food_hit(sc):
     return next(h for h in sc["hits"] if h["key"] == "cert:food")
 
 
-def test_store_add_list_soft_delete_and_expiry():
+def test_store_add_list_soft_delete_and_expiry(monkeypatch):
     from src.seller_console import user_docs as UD
     d = UD.add_doc("u1", kind="import_license", number="2026-서울-0001", issuer="식약처", valid_until="2099-12-31")
     rows = UD.list_docs("u1")
     assert [r["id"] for r in rows] == [d["id"]] and rows[0]["status"] == "valid" and rows[0]["kind_label"]
     assert UD.valid_doc_for({"u1"}, ["import_license"])["id"] == d["id"]
     assert UD.valid_doc_for({"u2"}, ["import_license"]) is None                 # 남의 서류는 안 본다
-    old = UD.add_doc("u1", kind="cosmetic", number="C-1", valid_until="2020-01-01")
+    with pytest.raises(ValueError):                                             # 12-31: 이미 지난 서류는 받지 않는다
+        UD.add_doc("u1", kind="cosmetic", number="C-0", valid_until="2020-01-01")
+    old = UD.add_doc("u1", kind="cosmetic", number="C-1", valid_until="2098-01-01")
+    monkeypatch.setattr(UD, "_today", lambda: "2098-06-01")                     # 넣은 뒤에 날이 지나 만료된 서류
     assert UD.valid_doc_for({"u1"}, ["cosmetic"]) is None                       # 만료
     assert [r["status"] for r in UD.list_docs("u1") if r["id"] == old["id"]] == ["expired"]
     assert UD.delete_doc("u1", d["id"]) is True and UD.valid_doc_for({"u1"}, ["import_license"]) is None

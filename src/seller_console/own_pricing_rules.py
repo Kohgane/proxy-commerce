@@ -195,6 +195,29 @@ def forget(owner: str) -> int:
     return n
 
 
+def unlisted_count_for_seller(seller_ids) -> int:
+    """수집은 했지만 아직 어느 마켓에도 올리지 않은 상품 수 — 미리보기가 「0개」일 때 왜 빠졌는지 말해 주려고 센다."""
+    from . import collect_history_store as chs
+    from . import listing_status as LS
+
+    ids = {str(x).strip() for x in (seller_ids or ()) if str(x or "").strip()}
+    if not ids:
+        return 0
+    n = 0
+    for it in chs.list_items(seller_ids=ids, days=36500, discarded=False, extra_keys=["uploaded"]):
+        raw_ex = it.get("extra_json")
+        if raw_ex:
+            try:
+                ex = json.loads(raw_ex) or {}
+            except Exception:                                      # noqa: BLE001
+                ex = {}
+        else:
+            ex = it.get("extra") if isinstance(it.get("extra"), dict) else {}
+        if not LS.records(ex):
+            n += 1
+    return n
+
+
 def catalog_rows_for_seller(seller_ids) -> List[dict]:
     """미리보기 평가용 행 — 이 셀러가 실제로 올린 수집 상품에서만 만든다(오너 시트 조회 0)."""
     from . import collect_history_store as chs

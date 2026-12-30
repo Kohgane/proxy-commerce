@@ -206,7 +206,8 @@ def test_post_json_keeps_the_status_code():
     body = "\n".join(l for l in fn.group(0).splitlines() if not l.strip().startswith("//"))
     assert "resp.status" in body, "응답코드를 버린다"
     assert "user_message" in body, "사유가 친절 처리기에 덮인다"
-    assert "서버에 닿지 못했어요" in body, "「응답이 아예 없었다」를 구분하지 않는다"
+    # 12-31: 판매자 문장에는 번호·원문이 없다 — 「응답이 아예 없었다」는 인터넷 문장으로 따로 말한다.
+    assert "인터넷 연결을 확인하고 다시 눌러 주세요." in body, "「응답이 아예 없었다」를 구분하지 않는다"
 
 
 def test_save_route_reports_the_real_failure_kind():
@@ -225,7 +226,15 @@ def test_save_route_reports_the_real_failure_kind():
     assert r.status_code == 500
     d = r.get_json()
     assert d["user_message"] is True
-    assert "RuntimeError" in d["error"]
+    # 12-31: 판매자에게는 「저희 쪽 문제」라고만 — 오류 이름은 관리자에게만 붙는다(인터넷 탓은 여전히 안 한다).
+    assert "저희 쪽 문제예요" in d["error"] and "인터넷" not in d["error"]
+    assert "RuntimeError" not in d["error"]
+    with c.session_transaction() as s:
+        s["user_role"] = "admin"
+    with patch.object(mc, "save", side_effect=RuntimeError(
+            'connection to server at "db.abcd.supabase.co" (1.2.3.4), port 6543 failed')):
+        seen = c.post("/seller/markets/connect/coupang", json={"values": {"COUPANG_ACCESS_KEY": "x"}}).get_json()["error"]
+    assert "RuntimeError" in seen and "supabase.co" not in seen and "1.2.3.4" not in seen
     # 접속 지도는 나가지 않는다.
     assert "supabase.co" not in d["error"] and "1.2.3.4" not in d["error"]
 

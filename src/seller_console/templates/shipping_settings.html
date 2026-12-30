@@ -4,14 +4,18 @@
 {# Z6(오너 2026-10-08): 배송비 엔진 설정 — 카드·사전검증·마진 계산기가 같은 값을 쓴다. #}
 {% set prov = tables.get(st.provider) %}
 <div class="ship-set mx-auto" data-role="shipping-settings">
-  <p class="pc-overline">배송비</p>
-  <h1 class="pc-h2">배송 설정{{ ' — 공유' if shared }}</h1>
+  <div class="ch-head">
+    <div class="console-kpi-label mb-1">배송비</div>
+    <h1 class="h4 mb-0 fw-bold">배송 설정{{ ' — 공유' if shared }}</h1>
+  </div>
   {% if shared %}<p class="small text-muted" data-role="shipping-shared">오너·가족 계정이 같은 값을 써요(공유 마켓과 같은 범위).</p>{% endif %}
   {% if prov %}
   <p class="small text-muted" data-role="shipping-table-version">요율표 {{ prov.captured_at }} 기준{% if is_admin %} · {{ prov.version }} · {{ prov.source }}{% endif %}</p>
   {% else %}
   <p class="small text-danger" data-role="shipping-no-table">요율표 파일이 없어요 — 배송비 판정을 건너뛰어요.</p>
   {% endif %}
+  {# 12-31 라운드3(19): 저장 결과는 폼 **위**에 — 아래에 두면 저장 뒤 맨 위로 돌아온 화면에서 보이지 않았다. #}
+  {% if msg %}<p class="pc-status {{ 'pc-status-danger' if msg_error else 'pc-status-success' }} mb-3" role="{{ 'alert' if msg_error else 'status' }}" data-role="shipping-msg"{% if msg_error %} data-state="error"{% endif %}>{{ msg }}</p>{% endif %}
   <form method="post" class="vstack gap-3">
     <label class="ss-row">배대지
       <select name="provider" class="form-select">{% for k, t in tables.items() %}<option value="{{ k }}" {{ 'selected' if st.provider == k }}>{{ t.display_name or '기본 배대지' }}</option>{% endfor %}</select></label>
@@ -34,7 +38,6 @@
     </fieldset>
     <button class="btn btn-primary" type="submit">저장</button>
   </form>
-  {% if msg %}<p class="mt-2" data-role="shipping-msg">{{ msg }}</p>{% endif %}
   {% if prov %}
   <details class="mt-3" data-role="shipping-table"><summary>요율표 보기</summary>
     {% for mk, m in prov.modes.items() %}

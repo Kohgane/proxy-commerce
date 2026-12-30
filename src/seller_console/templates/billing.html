@@ -2,7 +2,10 @@
 {% block title %}{{ tx('요금제') }}{% endblock %}
 {% block content %}
 <div class="container py-4" style="max-width: 880px;" data-pay-method="카드" data-pay-customer="고객">
-  <h1 class="h3 mb-1"><i class="bi bi-credit-card"></i> {{ tx('요금제') }}</h1>
+  <div class="ch-head">
+    <div class="console-kpi-label mb-1">{{ tx('내 정보·설정') }}</div>
+    <h1 class="h4 mb-0 fw-bold">{{ tx('요금제') }}</h1>
+  </div>
   <p class="text-muted">{{ tx('현재 요금제 <strong>{plan}</strong>', plan=plans[account.plan].label) }}</p>
 
   {# Y15: 이번 달 쓴 양 — 실제로 센 값만(못 세면 「—」). 공유 사용자는 한도 없음. #}
@@ -40,7 +43,7 @@
     {{ tx('<strong>테스트 결제 모드</strong> — 토스페이먼츠 테스트 키로 열려 있어요. 결제창은 뜨지만 실제로 돈이 나가지 않고, 승인돼도 요금제는 바뀌지 않아요.') }}</div>
   {% endif %}
   {% if not pay_ready %}
-  <div class="pc-status pc-status-info border small"><i class="bi bi-shield-lock"></i> {{ tx('유료 플랜은 결제 준비 중이에요. 무료 플랜은 바로 쓸 수 있어요.') }}</div>
+  <div class="pc-status pc-status-info border small"><i class="bi bi-shield-lock"></i> {{ tx('유료 요금제는 결제 준비 중이에요. 무료 요금제는 바로 쓸 수 있어요.') }}</div>
   {% endif %}
 
   <div class="row g-3 mt-1">
@@ -48,9 +51,9 @@
     <div class="col-lg-4">
       <div class="op-card h-100 {{ 'border-primary' if account.plan == code else '' }}">
         <div class="op-card-body d-flex flex-column text-center">
-          {% if account.plan == code %}<span class="pc-badge pc-badge-muted mb-2 align-self-center">{{ tx('현재 플랜') }}</span>{% endif %}
+          {% if account.plan == code %}<span class="pc-badge pc-badge-muted mb-2 align-self-center">{{ tx('현재 요금제') }}</span>{% endif %}
           <h4 class="fw-bold">{{ p.label }}</h4>
-          <div class="display-6 fw-bold mb-1">{% if p.price_krw %}₩{{ '{:,}'.format(p.price_krw) }}{% else %}{{ tx('무료', _ctx='price of the free plan') }}{% endif %}</div>
+          <div class="display-6 fw-bold mb-1">{% if p.price_krw %}{{ won(p.price_krw) }}{% else %}{{ tx('무료', _ctx='price of the free plan') }}{% endif %}</div>
           {% if p.price_krw %}<div class="small text-muted mb-2">{{ tx('/월', _ctx='per month') }}</div>{% endif %}
           <p class="text-muted small flex-grow-1">{{ trmsg(p.desc) }}</p>
           {% if account.plan == code %}
@@ -100,7 +103,7 @@ const PAY_BOX = document.querySelector('[data-pay-method]');
 
 async function selectPlan(plan) {
   if (plan !== 'free' && !TOSS_CLIENT_KEY) return;
-  const message = plan === 'free' ? '{{ tx('무료 플랜으로 전환할까요?') }}' : '{{ tx('{plan} 플랜 결제를 시작할까요?') }}'.replace('{plan}', plan.toUpperCase());
+  const message = plan === 'free' ? '{{ tx('무료 요금제로 전환할까요?') }}' : '{{ tx('{plan} 요금제 결제를 시작할까요?') }}'.replace('{plan}', plan.toUpperCase());
   if (!(await pcConfirm(message, { title: '{{ tx('요금제 변경') }}', confirmLabel: plan === 'free' ? '{{ tx('무료로 전환') }}' : '{{ tx('결제창 열기') }}' }))) return;
   try {
     const resp = await fetch('/seller/billing/select', {

@@ -73,7 +73,7 @@ class TestCollectPreviewView:
         with patch("src.seller_console.collect_history_store.get", return_value=None):
             resp = client.get("/seller/collect/preview/nonexistent999")
         assert resp.status_code == 200
-        assert "수집 실패".encode() in resp.data
+        assert "상품을 찾지 못했어요".encode() in resp.data
         assert "다시 수집하기".encode() in resp.data
 
     def test_preview_shows_price(self, client):

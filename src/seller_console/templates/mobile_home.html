@@ -78,10 +78,11 @@
 {% if _pane == 'orders' %}
 <section class="m-pane" id="pane-orders" data-pane="orders">
   <div class="row g-2 mb-3">
-    <div class="col-3"><div class="m-kpi"><div class="v">{{ kpi.today_new }}</div><div class="small text-muted">신규</div></div></div>
-    <div class="col-3"><div class="m-kpi"><div class="v text-warning">{{ kpi.pending_ship }}</div><div class="small text-muted">배송대기</div></div></div>
-    <div class="col-3"><div class="m-kpi"><div class="v text-success">{{ kpi.shipped }}</div><div class="small text-muted">배송중</div></div></div>
-    <div class="col-3"><div class="m-kpi"><div class="v text-danger">{{ kpi.returned_exchanged }}</div><div class="small text-muted">반품</div></div></div>
+    {# 12-31 걸어보기 8: 주문 관리(orders.html) 타일과 같은 낱말 — 같은 숫자를 다른 이름으로 부르지 않는다. 긴 이름이 들어가게 폰에선 두 칸씩. #}
+    <div class="col-6 col-sm-3"><div class="m-kpi"><div class="v">{{ kpi.today_new }}</div><div class="small text-muted">신규(오늘)</div></div></div>
+    <div class="col-6 col-sm-3"><div class="m-kpi"><div class="v text-warning">{{ kpi.pending_ship }}</div><div class="small text-muted">발송대기</div></div></div>
+    <div class="col-6 col-sm-3"><div class="m-kpi"><div class="v text-success">{{ kpi.shipped }}</div><div class="small text-muted">배송중</div></div></div>
+    <div class="col-6 col-sm-3"><div class="m-kpi"><div class="v text-danger">{{ kpi.returned_exchanged }}</div><div class="small text-muted">반품·환불·교환</div></div></div>
   </div>
   {# 주문 관리(orders.html)와 같은 상태 이름 — 영문 코드(paid 등)를 그대로 보이지 않는다. #}
   {% if can_sync %}
@@ -106,10 +107,16 @@
   <div class="vstack gap-2">
     {% for o in orders %}
     <div class="m-card p-2">
-      <div class="d-flex justify-content-between"><span class="fw-semibold text-truncate">{{ o.get('product_name') or o.get('order_id') or '주문' }}</span>
-        <span class="small text-muted">{{ order_status_ko.get(o.get('status'), '상태 확인 필요') if current_lang != 'en' else (o.get('status') or '') }}</span></div>
-      <div class="small text-muted">{% set market = o.get('marketplace') or o.get('channel') %}{% set label = order_market_ko.get(market, '기타 마켓') %}
-        {{ label }}{% if o.store_name %} · {{ o.store_name }}{% endif %} · {{ o.order_id }}</div>
+      {# 12-31 걸어보기 8: 카드를 눌러도 아무 일이 없었다 — 주문 관리에서 그 주문만 걸러 연다(송장 단추는 카드 안에 그대로). #}
+      {% set market = o.get('marketplace') or o.get('channel') %}{% set label = order_market_ko.get(market, '기타 마켓') %}
+      <a class="m-order-link text-decoration-none text-dark" data-role="m-order" href="{{ url_for('seller_console.orders', marketplace=market or None, search=o.get('order_id') or None) }}">
+        <span class="m-order-main">
+          <span class="d-flex justify-content-between gap-2"><span class="fw-semibold text-truncate">{{ o.get('product_name') or o.get('order_id') or '주문' }}</span>
+            <span class="small text-muted flex-shrink-0">{{ order_status_ko.get(o.get('status'), '상태 확인 필요') if current_lang != 'en' else (o.get('status') or '') }}</span></span>
+          <span class="small text-muted d-block text-truncate">{{ label }}{% if o.store_name %} · {{ o.store_name }}{% endif %} · {{ o.order_id }}</span>
+        </span>
+        <i class="bi bi-chevron-right text-muted" aria-hidden="true"></i>
+      </a>
       {% if track_markets and not o.tracking_no and not o.sync_hold and (o.tracking_hold or o.status in ('paid','preparing')) %}
         {% if o.tracking_hold %}
         <div class="mt-2" role="status" data-tracking-hold>

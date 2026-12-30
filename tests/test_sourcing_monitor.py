@@ -110,7 +110,10 @@ def test_stop_only_for_out_of_stock_registered_market(client, change):
                                                   {"market": "shopify", "product_id": "15"}]})
     with patch("src.seller_console.collect_history_store.list_items", return_value=[item]):
         html = client.get("/seller/sourcing/monitor").get_data(as_text=True)
-    assert "2026-12-19 03:30 KST" in html
+    from datetime import datetime, timedelta, timezone
+    year = datetime.now(timezone(timedelta(hours=9))).year
+    stamp = ("2026-" if year != 2026 else "") + "12-19 03:30"
+    assert stamp in html and stamp + " KST" not in html
     assert ('class="mon-stop" hidden' in html) == (change != "out_of_stock")
     assert 'data-market="coupang:woojoo"' in html and 'data-market="shopify"' not in html
     assert "쿠팡 우주대행 · 14 판매중지" in html

@@ -2094,9 +2094,18 @@ class UploadDispatcher:
                     hint="입력한 뒤 이 사전검증을 다시 눌러 주세요.",
                     action_url=_connect_url(market))
             if _iso():                         # 자기 키를 쓰는 셀러 — 네이버 원문 대신 무엇을 고칠지(원문은 `probe` 기록에 남는다)
+                # 12-31 걸어보기 1: 잠깐 안 닿은 것(키는 멀쩡)에 「고친 뒤 마켓 연결에서…」를 붙이면 두 말이 된다 —
+                #   기다리면 되는 사유는 「다시 검증」만 말하고 연결 화면으로 보내지 않는다.
+                from .smartstore_routing import own_key_kind as _ss_kind
+                _ss_state = _ss_probe(_st).get("state", "")
+                if _ss_kind(status_text(_st), _ss_state) == "wait":
+                    return PrevalidationResult(
+                        market=market, ok=False, hold=True, error_code="smartstore_token_failed",
+                        message=seller_why(status_text(_st), _ss_state),
+                        hint="몇 분 뒤 「다시 검증」을 눌러 주세요.")
                 return PrevalidationResult(
                     market=market, ok=False, hold=True, error_code="smartstore_token_failed",
-                    message=seller_why(status_text(_st), _ss_probe(_st).get("state", "")),
+                    message=seller_why(status_text(_st), _ss_state),
                     hint="고친 뒤 마켓 연결에서 「연결 확인」을 누르고 사전검증을 다시 눌러 주세요.",
                     action_url=_connect_url(market))
             return PrevalidationResult(

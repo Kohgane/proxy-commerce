@@ -7,7 +7,7 @@
   {# Y12-A(오너 2026-10-17): 머리 = 제목 「상품」 하나.
      Y12-C(오너 2026-10-18): 그 밑 「자세히」(계정 안내 한 줄 — 셀러 분리 때 토큰 혼선 방지용)는 삭제 — 계정은 사이드바에 이미 보인다. #}
   <header class="ch-head">
-    <h4 class="mb-0 fw-bold">상품</h4>
+    <h4 class="mb-0 fw-bold">수집한 상품</h4>
     <a href="/seller/manual-collect" class="btn ch-add"><i class="bi bi-plus-lg" aria-hidden="true"></i>상품 수집</a>
   </header>
 
@@ -1219,7 +1219,7 @@ async function runBulkTranslate() {
     const ctype = resp.headers.get('content-type') || '';
     if (!ctype.includes('application/json')) { pcToast(kgpFriendlyError('HTTP ' + resp.status), 'error'); return; }
     const data = await resp.json();
-    if (!data.ok) { pcToast(data.error || '번역 실패', 'error'); return; }
+    if (!data.ok) { pcToast(data.error || '번역하지 못했어요. 잠시 후 다시 눌러 주세요.', 'error'); return; }
     await refreshCollectRows(ids);
     // 무료 잔여 갱신
     if (typeof data.free_remaining === 'number') {
@@ -1231,15 +1231,17 @@ async function runBulkTranslate() {
     // v66 STEP4: 진행/실패 명시 — 실패 항목 사유를 집계해 보여준다(무음 금지).
     const failed = (data.results || []).filter(r => r.reason);
     const topReason = failed.length ? (failed[0].reason || '') : (data.fail_reason || '');
+    // 12-31 라운드3(15): 번역기 이름·연결 사유는 관리자에게만 — 판매자에게는 한 문장.
+    const adminWhy = data.admin_detail ? (topReason || data.message || '') : '';
     if (data.translated > 0) {
       let msg = `${data.translated}/${data.total} 한국어로 번역 (무료 ${data.free_remaining}회 남음)`;
-      if (failed.length) msg += ` · 실패 ${failed.length}${topReason ? ' — ' + topReason : ''}`;
+      if (failed.length) msg += ` · ${failed.length}개는 번역하지 못했어요${adminWhy ? ' (관리자: ' + adminWhy + ')' : ''}`;
       pcToast(msg, failed.length ? 'warning' : 'success');
     } else if (data.blocked > 0) {
       pcToast(data.message || `무료 번역 한도 소진 — ${data.blocked}개 번역 못 함.`, 'warning');
     } else {
-      // 전건 실패: 키 있는데 실패면 원인, 아니면 키 미설정 안내(오귀인 금지).
-      pcToast((topReason ? `번역 실패 — ${topReason}` : (data.message || '번역기가 설정되지 않아 원문을 유지했습니다.')), 'warning');
+      const plain = data.notice || '번역하지 못했어요. 잠시 후 다시 눌러 주세요.';
+      pcToast(plain + (adminWhy ? ' (관리자: ' + adminWhy + ')' : ''), data.already_korean && !topReason ? 'info' : 'warning');
     }
   } catch (err) {
     pcToast(kgpFriendlyError(err), 'error');

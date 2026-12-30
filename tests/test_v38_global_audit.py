@@ -60,7 +60,7 @@ def test_b_collected_detail_scope_isolation(monkeypatch):
         s["user_id"] = "intruder9"
     rr = c.get(f"/seller/collect/preview/{item_id}")
     body = rr.get_data(as_text=True)
-    assert rr.status_code == 200 and "수집 실패" in body
+    assert rr.status_code == 200 and "상품을 찾지 못했어요" in body
     assert "수집 상품 편집" not in body   # 타인 항목 편집폼 미노출(데이터 누출 0)
 
 

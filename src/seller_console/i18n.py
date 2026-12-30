@@ -13,7 +13,7 @@ DEFAULT_LANG = "ko"
 # 핵심 UI 문자열(점진 확장). ko=국내 기본, en=영어 1급.
 STRINGS: dict[str, dict[str, str]] = {
     # 공통/내비
-    "nav.home": {"ko": "홈(대시보드)", "en": "Home (Dashboard)"},
+    "nav.home": {"ko": "홈", "en": "Home"},
     "nav.collect": {"ko": "상품 수집", "en": "Collect products"},
     "nav.history": {"ko": "수집 이력", "en": "Collection history"},
     "nav.orders": {"ko": "주문 관리", "en": "Orders"},
@@ -557,7 +557,7 @@ MESSAGE_FRAMES = (
     "지원하지 않는 마켓: {market}",
     "오류: {why}",
     # 요금제 화면(`locale/en/billing.json`) — 결제 콜백이 주소에 실어 돌려보낸 한 줄. 토스가 준 사유 원문은 한국어로 남을 수 있다(KO 표).
-    "{plan} 플랜 결제가 완료되었습니다.",
+    "{plan} 요금제 결제가 완료되었습니다.",
     "{message} (사유: {code})",
 )
 #: 틀에 끼는 값이 **코드 이름**일 때 영어 문장에 넣는 표기(자리 이름 → 값 → 표기). 한국어 문장은 만든 그대로다.

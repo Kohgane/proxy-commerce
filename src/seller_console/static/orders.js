@@ -21,6 +21,8 @@ if (document.querySelector(".od-page")) {
 const orderLabels = JSON.parse(document.getElementById("order-labels")?.textContent || "{}");
 const orderStatusName = value => orderLabels.status?.[value] || "상태 확인 필요";
 const orderMarketName = value => orderLabels.market?.[value] || "기타 마켓";
+// 12-31 걸어보기 7: 상태를 고르는 대화상자 안에서만 — 「취소」가 「닫기」로 읽히지 않게 「주문 취소」라고 적는다(뱃지·탭 이름은 그대로).
+const orderStatusChoiceName = value => (value === "canceled" && orderStatusName(value) === "취소") ? "주문 취소" : orderStatusName(value);
 const typeaheadState = {
   activeIndex: -1,
   suggestions: [],
@@ -161,6 +163,22 @@ function getAllowedStatusesForSelection(selectedOrders) {
   }, []);
 }
 
+// 12-31 걸어보기 14: 「배송중으로 기록」이 왜 잠겼는지 — 고른 주문 가운데 **어느 것**이 막는지, 무엇을 하면 되는지 적는다.
+//   배송중으로 가는 길: 신규 → 결제완료 → 상품준비중 → 배송중. 그 길에 없는 주문은 선택에서 빼야 한다.
+function shipBlockNote(selectedOrders) {
+  const counts = new Map();
+  selectedOrders.forEach((order) => {
+    if (!(STATUS_TRANSITIONS[order.status] || []).includes("shipped")) counts.set(order.status, (counts.get(order.status) || 0) + 1);
+  });
+  return [...counts].map(([status, count]) => {
+    const name = orderStatusName(status);
+    if (status === "paid") return `${name} ${count}건은 먼저 ‘${orderStatusName("preparing")}’으로 바꿔야 배송중으로 기록할 수 있어요`;
+    if (status === "new") return `${name} ${count}건은 먼저 ‘${orderStatusName("paid")}’, ‘${orderStatusName("preparing")}’ 순서로 바꿔야 배송중으로 기록할 수 있어요`;
+    if (status === "shipped" || status === "delivered") return `${name} ${count}건은 이미 지난 단계라 빼 주세요`;
+    return `${name} ${count}건은 배송중으로 바꿀 수 없어 빼 주세요`;
+  }).join(" · ");
+}
+
 function syncOrdersSelectAllState() {
   const selectAll = document.getElementById("ordersSelectAll");
   const checkboxes = Array.from(document.querySelectorAll(".order-row-chk"));
@@ -204,13 +222,14 @@ function updateBulkActionState() {
       : "";
   }
   if (hintEl) {
-    const shipLockNote = bulkShipButton && bulkShipButton.disabled ? " · 「배송중으로 기록」은 배송중으로 바꿀 수 있는 주문만 골랐을 때 눌러져요" : "";
+    const shipLockNote = bulkShipButton && bulkShipButton.disabled
+      ? " · " + (shipBlockNote(selectedOrders) || "「배송중으로 기록」은 배송중으로 바꿀 수 있는 주문만 골랐을 때 눌러져요") : "";
     if (!selectedOrders.length) {
       hintEl.textContent = "주문을 고르면 한꺼번에 처리할 수 있어요.";
     } else if (blocked) {
       hintEl.textContent = `송장 전송 보류 ${blocked}건을 선택에서 제외하면 나머지 송장을 등록할 수 있습니다.` + shipLockNote;
     } else if (!allowedStatuses.length) {
-      hintEl.textContent = "선택한 주문들의 지금 상태가 달라 함께 바꿀 수 있는 상태가 없어요.";
+      hintEl.textContent = "선택한 주문들의 지금 상태가 달라 함께 바꿀 수 있는 상태가 없어요." + shipLockNote;
     } else {
       hintEl.textContent = `함께 바꿀 수 있는 상태: ${allowedStatuses.map(orderStatusName).join(", ")}` + shipLockNote;
     }
@@ -331,22 +350,35 @@ async function parseJsonSafe(response, context) {
   try {
     return await response.json();
   } catch (error) {
-    console.warn(`${context} 응답 파싱 실패`, error);
-    return { ok: false, error: "응답 파싱에 실패했습니다." };
+    // 12-31 라운드3(23): 「응답 파싱에 실패했습니다」는 판매자 말이 아니다 — 사유는 비워 두고 부른 쪽이 제 문장을 쓴다.
+    console.warn(`${context}: 답을 읽지 못함`, error);
+    return { ok: false, error: "", unreadable: true };
   }
 }
 
 function getRetryHint(statusCode) {
-  if (statusCode === 503) return " 서비스가 준비되면 다시 시도하세요.";
-  if (statusCode >= 500) return " 내부 오류입니다. 잠시 후 다시 시도하세요.";
-  return "";
+  return "";   // 「내부 오류입니다」 같은 말은 붙이지 않는다 — 송장은 다시 보내기 전에 마켓 확인이 먼저다
 }
 
+// 머리말(원인·조치) 없이 두 문장을 그대로 잇는다.
 function formatOperatorGuidance(cause, action) {
-  const parts = [];
-  if (cause) parts.push(`원인: ${cause}`);
-  if (action) parts.push(`조치: ${action}`);
-  return parts.join(" · ");
+  return [cause, action].filter(Boolean).join(" ");
+}
+
+// 12-31 라운드3(23): 실패 문장 — 서버가 한국어로 준 사유(4xx)는 그대로, 답을 못 읽었거나 5xx면 정해 둔 한 문장. 브라우저 원문(`Failed to fetch`)은 싣지 않는다.
+const ORDER_OFFLINE = "인터넷 연결을 확인하고 다시 눌러 주세요.";
+const ORDER_STATUS_FAIL = "상태를 바꾸지 못했어요. 잠시 후 다시 눌러 주세요.";
+const ORDER_SYNC_FAIL = "주문을 가져오지 못했어요. 잠시 후 다시 눌러 주세요.";
+function orderFailText(resp, data, fallback) {
+  const said = data && typeof data.error === "string" ? data.error.trim() : "";
+  return said && !(resp && resp.status >= 500) ? said : fallback;
+}
+function orderCatchText(error, fallback) {
+  console.warn("orders:", error);
+  return error instanceof TypeError && /fetch|network|load failed/i.test(String(error.message)) ? ORDER_OFFLINE : fallback;
+}
+function orderModalOpen(id) {
+  return !!document.getElementById(id)?.classList.contains("show");
 }
 
 function setInlineFeedback(element, tone, message) {
@@ -531,7 +563,7 @@ async function runOrderSync(retry) {
       }
     }
   } catch (e) {
-    showToast("동기화 요청 실패: " + e.message, "danger");
+    showToast(orderCatchText(e, ORDER_SYNC_FAIL), "danger");
   } finally {
     if (window.setButtonLoading) {
       window.setButtonLoading(btn, false);
@@ -811,7 +843,7 @@ async function saveTracking() {
       scheduleOrderRefresh(1000);
     }
   } catch (e) {
-    const message = formatOperatorGuidance(e.message, "재전송하기 전에 마켓에서 송장 등록 여부를 확인하세요.");
+    const message = formatOperatorGuidance("운송장이 등록됐는지 확인하지 못했어요.", "재전송하기 전에 마켓에서 송장 등록 여부를 확인하세요.");
     report("danger", message);
   } finally {
     trackingSave = null;
@@ -977,7 +1009,7 @@ async function saveBulkTracking() {
       scheduleOrderRefresh(REFRESH_DELAY_MS, items);
     }
   } catch (error) {
-    const message = formatOperatorGuidance(error.message, "재전송하기 전에 마켓에서 송장 등록 여부를 확인하세요.");
+    const message = formatOperatorGuidance("운송장이 등록됐는지 확인하지 못했어요.", "재전송하기 전에 마켓에서 송장 등록 여부를 확인하세요.");
     reportError(message);
   } finally {
     saveButton.disabled = false;
@@ -1052,9 +1084,9 @@ function openStatusPrompt(marketplace, orderId, currentStatus) {
   document.getElementById("sm-order-id").value = orderId;
   resetModalFeedback("statusModalFeedback");
   resetOrderRowFeedback(marketplace, orderId);
-  statusSelect.innerHTML = options.map((status) => `<option value="${status}">${orderStatusName(status)}</option>`).join("");
+  statusSelect.innerHTML = options.map((status) => `<option value="${status}">${orderStatusChoiceName(status)}</option>`).join("");
   reasonInput.value = "";
-  helpEl.textContent = `지금 상태: ${orderStatusName(currentStatus)} · 바꿀 수 있는 상태: ${options.map(orderStatusName).join(", ")}`;
+  helpEl.textContent = `지금 상태: ${orderStatusName(currentStatus)} · 바꿀 수 있는 상태: ${options.map(orderStatusChoiceName).join(", ")}`;
   const modal = new bootstrap.Modal(document.getElementById("statusModal"));
   modal.show();
   setTimeout(() => statusSelect.focus(), MODAL_FOCUS_DELAY_MS);
@@ -1068,12 +1100,12 @@ async function updateOrderStatus(marketplace, orderId, nextStatus, reason = "") 
       body: JSON.stringify({ next_status: nextStatus, reason }),
     });
     const data = await parseJsonSafe(resp, "상태 변경");
+    if (resp.ok && (typeof data?.ok !== "boolean" || data.unreadable)) {
+      reportStatusFailure(marketplace, orderId, "저장 결과를 확인하지 못했어요. 주문 목록을 새로고침해 확인해 주세요.");
+      return false;
+    }
     if (!resp.ok || !data.ok) {
-      const retryHint = getRetryHint(resp.status);
-      const message = formatOperatorGuidance(data.error || "상태 변경에 실패했습니다.", `주문 상태를 확인한 뒤 다시 시도하세요.${retryHint}`.trim());
-      setModalFeedback("statusModalFeedback", "danger", message);
-      setOrderRowFeedback(marketplace, orderId, "danger", message);
-      showToast(message, "danger");
+      reportStatusFailure(marketplace, orderId, orderFailText(resp, data, ORDER_STATUS_FAIL));
       return false;
     }
     const simulated = !data.adapter?.applied || data.adapter?.simulated;
@@ -1092,12 +1124,19 @@ async function updateOrderStatus(marketplace, orderId, nextStatus, reason = "") 
     scheduleOrderRefresh(REFRESH_DELAY_MS);
     return true;
   } catch (e) {
-    const message = formatOperatorGuidance(e.message, "네트워크를 확인한 뒤 저장 버튼으로 다시 시도하세요.");
-    setModalFeedback("statusModalFeedback", "danger", message);
-    setOrderRowFeedback(marketplace, orderId, "danger", message);
-    showToast(message, "danger");
+    reportStatusFailure(marketplace, orderId, orderCatchText(e, ORDER_STATUS_FAIL));
     return false;
   }
+}
+
+// 같은 말을 창 안과 토스트에 두 번 띄우지 않는다 — 창이 열려 있으면 창 안에, 닫혀 있으면 토스트로 한 번.
+function reportStatusFailure(marketplace, orderId, message) {
+  if (orderModalOpen("statusModal")) {
+    setModalFeedback("statusModalFeedback", "danger", message);
+    return;
+  }
+  setOrderRowFeedback(marketplace, orderId, "danger", message);
+  showToast(message, "danger");
 }
 
 async function submitStatusChange() {
@@ -1150,10 +1189,10 @@ function openBulkStatusModal() {
 
   bulkStatusRevision += 1;
   resetModalFeedback("bulkStatusModalFeedback");
-  select.innerHTML = allowedStatuses.map((status) => `<option value="${status}">${orderStatusName(status)}</option>`).join("");
+  select.innerHTML = allowedStatuses.map((status) => `<option value="${status}">${orderStatusChoiceName(status)}</option>`).join("");
   reason.value = "";
   summaryEl.textContent = `${selectedOrders.length}건 선택 · 공통으로 가능한 상태만 표시합니다.`;
-  helpEl.textContent = `바꿀 수 있는 상태: ${allowedStatuses.map(orderStatusName).join(", ")}`;
+  helpEl.textContent = `바꿀 수 있는 상태: ${allowedStatuses.map(orderStatusChoiceName).join(", ")}`;
 
   const modal = new bootstrap.Modal(document.getElementById("bulkStatusModal"));
   modal.show();
@@ -1194,8 +1233,9 @@ async function saveBulkStatusChange(orders, nextStatus, reason) {
   bulkStatusSaving = target;
   const isCurrent = () => revision === bulkStatusRevision && orderSelectionKey(getSelectedOrders()) === orderSelectionKey(orders);
   const fail = (message) => {
-    if (isCurrent()) setModalFeedback("bulkStatusModalFeedback", "danger", message);
-    showToast(`${target}: ${message}`, "danger");
+    // 창이 열려 있으면 창 안에 한 번, 닫혔으면 토스트로 한 번.
+    if (isCurrent() && orderModalOpen("bulkStatusModal")) setModalFeedback("bulkStatusModalFeedback", "danger", message);
+    else showToast(`${target}: ${message}`, "danger");
     return false;
   };
   const saveButton = document.getElementById("bulkStatusSaveButton");
@@ -1215,7 +1255,7 @@ async function saveBulkStatusChange(orders, nextStatus, reason) {
     });
     const data = await parseJsonSafe(resp, "일괄 상태 변경");
     if (!resp.ok) {
-      return fail(formatOperatorGuidance(data.error || "일괄 상태 변경에 실패했습니다.", "주문 목록을 새로고침한 뒤 다시 시도하세요."));
+      return fail(orderFailText(resp, data, ORDER_STATUS_FAIL));
     }
     const results = Array.isArray(data.results) ? data.results : [];
     const answered = results.map(item => ({ marketplace: item.marketplace, orderId: item.order_id }));
@@ -1250,7 +1290,7 @@ async function saveBulkStatusChange(orders, nextStatus, reason) {
     }
     return true;
   } catch (error) {
-    return fail(formatOperatorGuidance(error.message, "네트워크 상태를 확인한 뒤 다시 시도하세요."));
+    return fail(orderCatchText(error, ORDER_STATUS_FAIL));
   } finally {
     bulkStatusSaving = "";
     if (window.setButtonLoading && saveButton) {
@@ -1340,7 +1380,25 @@ function editOrderCost(button) {
     const submit = form.querySelector("[type=submit]");
     if (submit.disabled) return;
     const {url, cost} = form.elements;
-    const saved = {url: url.value, cost: cost.value};
+    // 12-31 걸어보기 5: 브라우저 말풍선(영어) 대신 이 대화상자 안에 우리말로 — 앞머리(https://) 없이 붙여도 받는다.
+    let address = url.value.trim();
+    if (address && !/^[a-z][a-z0-9+.-]*:\/\//i.test(address)) address = "https://" + address;
+    if (address) {
+      let ok = false;
+      try {
+        const parsed = new URL(address);
+        ok = /^https?:$/.test(parsed.protocol) && parsed.hostname.includes(".") && !parsed.username && !/\s/.test(address);
+      } catch (_) { ok = false; }
+      if (!ok) { error.textContent = "주소는 쇼핑몰 상품 페이지를 그대로 붙여 넣어 주세요"; url.focus(); return; }
+    }
+    const amount = cost.value.trim();
+    if ((!amount && cost.validity && cost.validity.badInput) || (amount && !(/^\d{1,12}$/.test(amount) && Number(amount) >= 1))) {
+      error.textContent = "원가는 1원 이상으로 적어 주세요"; cost.focus(); return;
+    }
+    if (amount && Number(amount) > 100000000) { error.textContent = "원가가 너무 커요. 숫자를 확인해 주세요."; cost.focus(); return; }
+    error.textContent = "";
+    url.value = address;
+    const saved = {url: address, cost: amount};
     submit.disabled = true;
     try {
       const response = await fetch(button.dataset.endpoint, {
@@ -1351,9 +1409,15 @@ function editOrderCost(button) {
       if (response.ok && data.ok) {
         button.dataset.source = saved.url;
         button.dataset.cost = saved.cost;
-        if (form.onsubmit === saveCost && saved.url === url.value && saved.cost === cost.value) {
+        // 12-31 걸어보기 6: 적은 원가를 그 줄 금액 아래에 바로 보인다(새로고침을 기다리지 않는다).
+        const costLine = button.closest("tr")?.querySelector('[data-role="order-cost"]');
+        if (costLine) {
+          costLine.textContent = saved.cost ? `원가 ${Number(saved.cost).toLocaleString("ko-KR")}원` : "";
+          costLine.classList.toggle("d-none", !saved.cost);
+        }
+        if (form.onsubmit === saveCost && saved.url === url.value.trim() && saved.cost === cost.value.trim()) {
           dialog.close();
-          (window.pcToast || function(){})('구매 주소와 원가를 저장했어요.', 'success');
+          (window.pcToast || function(){})('저장했어요 — 순이익은 장부·정산에서 볼 수 있어요', 'success');
         }
         scheduleOrderRefresh(2500);
       } else if (form.onsubmit === saveCost) {

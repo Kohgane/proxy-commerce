@@ -77,7 +77,7 @@ def visibility_reason(*, is_admin: bool, plan: Optional[str], pref: bool) -> str
     if is_admin:
         return "관리자 계정이라 항상 보여요"
     if is_paid(plan):
-        return "Plus·Pro 플랜은 고급 기능이 모두 열려 있어요"
+        return "Plus·Pro 요금제는 고급 기능이 모두 열려 있어요"
     if pref:
         return "직접 켜 두셨어요 — 언제든 끌 수 있어요"
     return "지금은 숨겨져 있어요 — 켜면 메뉴에 기능이 더 보여요"
