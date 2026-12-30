@@ -14,7 +14,6 @@ SELLER_MENU_LINKS = [
     "/seller/orders",
     "/seller/notifications",
     "/seller/cs/messaging",
-    "/seller/cs/autoreply",
     "/seller/api/status",
     "/seller/me",
     "/seller/api/tokens",

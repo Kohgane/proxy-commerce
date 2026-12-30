@@ -113,11 +113,11 @@ def test_field_reasons_come_only_from_the_measured_diag():
     assert _reason({**base, "page_diag": clean_page_diag({"wall": "로그인·검증 요소 발견"})},
                    "detail") == "로그인 필요 — 로그인·검증 요소 발견"
     assert _reason({**base, "page_diag": clean_page_diag({"lazy": {"total": 4, "pending": 3}})},
-                   "detail").startswith("lazy 미로딩 — 아직 안 불러온 이미지 3장")
+                   "detail").startswith("사진 3장이 아직 안 떠 있었어요.")
     assert _reason({**base, "page_diag": clean_page_diag({"sel": {"detail": 0}})},
-                   "detail").startswith("셀렉터 없음")
+                   "detail").startswith("이 페이지에서 상세 사진 자리를 찾지 못했어요.")
     assert _reason({**base, "page_diag": clean_page_diag({"sel": {"detail": 4}})},
-                   "detail").startswith("자리는 있음(detail 4개)")
+                   "detail").startswith("페이지에는 있는데 읽지 못했어요.")
     assert _reason(dict(base), "price") == ""                       # 있는 필드엔 사유가 없다
 
 
@@ -130,7 +130,7 @@ def test_options_are_not_confirmed_none_when_the_page_had_an_sku_area():
     assert none_ok["na"] is True                                    # 진단 없으면 예전 그대로
     had = compute_collect_status({**base, "page_diag": clean_page_diag({"sel": {"options": 6}})})
     opt = next(f for f in had["fields"] if f["key"] == "options")
-    assert opt["na"] is False and opt["ok"] is False and opt["reason"].startswith("자리는 있음(options 6개)")
+    assert opt["na"] is False and opt["ok"] is False and opt["reason"].startswith("페이지에는 있는데 읽지 못했어요.")
     assert "옵션" in had["missing"]
 
 
@@ -155,8 +155,9 @@ def test_the_drawer_says_why_a_field_is_missing(monkeypatch):
     with app.test_client() as c:
         with c.session_transaction() as s:
             s["user_id"] = "u-f49-drawer"
+            s["user_role"] = "admin"                                # 잰 값 원문은 관리자에게만 보인다
         html = c.get(f"/seller/collect/preview/{iid}").get_data(as_text=True)
-    assert 'data-role="field-reason"' in html and "lazy 미로딩 — 아직 안 불러온 이미지 2장" in html
+    assert 'data-role="field-reason"' in html and "사진 2장이 아직 안 떠 있었어요." in html
     assert 'data-role="page-diag"' in html and "HTTP 200" in html and "리다이렉트 1회" in html
     assert "item.taobao.com/item.htm?id=617129397971" in html      # 요청 → 도착 원문
 
@@ -228,7 +229,7 @@ def test_a_filled_draft_is_no_longer_pending(monkeypatch):
     assert st["enrich_state"] == "done" and st["images"] == 1
     # 채울 때 실어 보낸 페이지 진단이 **저장돼** 사유가 된다(안 저장하면 「진단이 없습니다」로 남는다).
     detail = next(m for m in st["missing"] if m["label"] == "상세")
-    assert detail["reason"].startswith("셀렉터 없음")
+    assert detail["reason"].startswith("이 페이지에서 상세 사진 자리를 찾지 못했어요.")
     again = _ext_post(monkeypatch, seller, TMALL)
     assert not again.get("draft_pending")
 

@@ -186,7 +186,9 @@ def test_storage_and_upload_failures_read_in_english(app, monkeypatch):
         return _post(app, lang, "/seller/markets/connect/coupang/invoice", data={"file": (io.BytesIO(b"%PDF-1.4 demo"), "a.pdf")},
                      content_type="multipart/form-data")["error"]
     en, ko = upload("en"), upload("ko")
-    assert ko.startswith("파일을 올리지 못했습니다 — ") and en.startswith("Could not upload the file — ") and not G.HANGUL.search(en)
+    # 12-31 5차: 저장소가 준 사유(설정 이름)는 판매자 문장에 싣지 않는다 — 무엇을 할지만.
+    assert ko == "파일을 올리지 못했어요. 잠시 후 다시 올려 주세요. 계속되면 문의해 주세요."
+    assert en == "We could not upload the file. Please upload it again in a moment. If it keeps happening, contact us."
 
 
 def test_untranslated_server_text_is_marked_and_counted(app, monkeypatch):
@@ -226,5 +228,5 @@ def test_untranslated_server_text_is_marked_and_counted(app, monkeypatch):
     quota = [frame for frame in elsewhere if frame not in auth and frame not in collect and frame not in billing]
     assert len(quota) == 3 and all(frame.startswith("이번 달 ") and frame in i18n.catalog("mobile_home") for frame in quota)
     assert len([frame for frame in elsewhere if frame in auth]) == 11          # 10 + 메일 링크로 들어온 뒤의 환영 한 줄
-    assert len(elsewhere) - len(quota) - len(paid) == 11 + 41                              # 로그인 11 + 상품 수집 41(등록 전 가격 관문 · 위험 항목 줄 포함)
+    assert len(elsewhere) - len(quota) - len(paid) == 11 + 39                              # 로그인 11 + 상품 수집 39(등록 전 가격 관문 · 위험 항목 줄 포함 · 빠진 칸 사유는 틀 1개)
 

@@ -31,6 +31,20 @@ KEYWORDS_ZH = {
     "general": [],
 }
 
+# 문의 종류 이름 — 화면에는 키(refund 등) 대신 이 말을 쓴다. 순서가 선택 상자 순서다.
+CATEGORY_LABELS = {
+    "general": "일반",
+    "shipping": "배송",
+    "refund": "환불·취소",
+    "size": "사이즈",
+    "stock": "재고",
+}
+
+
+def category_label(category: str) -> str:
+    return CATEGORY_LABELS.get(str(category or "").strip() or "general", "기타")
+
+
 PRIORITY_BY_CATEGORY = {
     "refund": 2,
     "shipping": 1,

@@ -395,6 +395,10 @@ def limit_state(store: str, *, fetch=None) -> dict:
 #   원문(env 이름 포함)은 관리자 화면·진단(`probe` 기록)에 그대로 남는다.
 SELLER_NO_KEY = "스마트스토어 키 미설정 — 오너에게 요청"
 #   가리는 건 **우리 env 이름**(마켓 자격 접두)만 — 네이버 응답 코드(GW.IP_NOT_ALLOWED 등)는 사유 원문이라 남긴다.
+# 12-31 5차 마무리: 공용 스토어를 함께 쓰는 사람(관리자 아님)의 마켓 줄에 「토큰 발급 실패 — HTTP 403 …」이 그대로 보였다 —
+#   본인이 고칠 수 없는 원문·응답 번호다. 등록 보류 문장(`upload_dispatcher._ss_shared_why`)과 같은 한 줄만 보인다. 원문은 관리자 화면과 `probe` 기록에.
+SELLER_UNCONFIRMED = "스마트스토어 연결이 아직 확인되지 않았어요."
+SELLER_UNCONFIRMED_HEAD = "연결 확인 안 됨"            # 마켓 줄 배지(짧은 말)
 _ENV_NAME = re.compile(r"(?<![\w.])(?:NAVER|SMARTSTORE|COUPANG|SHOPIFY|WC|WOO|ELEVENST|MARKET)_[A-Z0-9_*]+(?:\s*=\s*\S+)?")
 
 
@@ -429,7 +433,7 @@ def own_key_kind(why: str, state: str = "") -> str:
 
 
 def own_key_why(why: str, state: str = "") -> str:
-    """자기 키로 파는 셀러에게 보일 사유 한 줄. 확실히 아는 것만 짚고, 모르면 네이버 응답 번호만 붙인다."""
+    """자기 키로 파는 셀러에게 보일 사유 한 줄. 확실히 아는 것만 짚고, 모르면 확인할 곳만 말한다(응답 번호는 기록에)."""
     low = str(why or "").lower()
     kind = own_key_kind(why, state)
     if kind == "no_key":
@@ -440,16 +444,17 @@ def own_key_why(why: str, state: str = "") -> str:
         return ("네이버가 고가브릿지 주소를 아직 허용하지 않아요 — 마켓 연결 화면 위쪽의 주소를 "
                 "네이버 커머스API센터의 「API 호출 IP」에 넣어 주세요.")
     if kind == "key":
-        return "스마트스토어 키가 맞지 않아요 — 마켓 연결에서 애플리케이션 ID와 시크릿을 다시 넣어 주세요."
+        return "스마트스토어 키가 맞지 않아요 — 마켓 연결에서 Client ID와 Client Secret을 다시 넣어 주세요."
     if kind == "wait":
         return "네이버와 연결이 잠시 안 됐어요 — 몇 분 뒤 다시 해 주세요. 키는 그대로 두면 돼요."
     code = re.search(r"http (\d{3})", low)
-    return ("네이버가 연결을 받아 주지 않았어요" + (f"(응답 {code.group(1)})" if code else "")
-            + " — 마켓 연결에서 연결 정보와 허용 주소를 확인해 주세요.")
+    if code:                                     # 응답 번호는 판매자가 읽을 말이 아니다 — 기록에만 남긴다
+        logger.info("[스마트스토어] 연결 거부 응답 %s", code.group(1))
+    return "네이버가 연결을 받아 주지 않았어요 — 마켓 연결에서 연결 정보와 허용 주소를 확인해 주세요."
 
 
 def seller_why(why: str, state: str = "") -> str:
-    """셀러 화면용 사유 — env 이름 없이. 관리자면 원문 그대로."""
+    """셀러 화면용 사유 — env 이름·응답 번호·네이버 원문 없이. 관리자면 원문 그대로."""
     if not why:
         return why
     from .market_credentials import isolation_active
@@ -459,7 +464,7 @@ def seller_why(why: str, state: str = "") -> str:
         return why
     if state == "no_creds" or why.startswith("키 없음"):
         return SELLER_NO_KEY
-    return re.sub(r"\s{2,}", " ", _ENV_NAME.sub("(서버 설정)", why)).strip()
+    return SELLER_UNCONFIRMED
 
 
 def _limit_fields(st: str, ok: bool) -> dict:
@@ -490,6 +495,7 @@ def store_choices(product: Optional[dict] = None) -> list:
         out.append({"code": f"smartstore:{st}", "store": st, "label": f"스마트스토어 — {conf.get('label') or st}",
                     "business": conf.get("business") or "", "ready": ready, "approved": ok,
                     "assigned": assigned.get("store") == st, "note": note,
-                    "pending_head": why.split(" — ")[0] if why else "", "pending_why": why,
+                    "pending_head": SELLER_UNCONFIRMED_HEAD if why == SELLER_UNCONFIRMED else (why.split(" — ")[0] if why else ""),
+                    "pending_why": why,
                     **_limit_fields(st, ok)})
     return out

@@ -196,7 +196,7 @@ def test_billing_test_mode_badge_and_no_fake_activation(monkeypatch):
     monkeypatch.setenv("TOSS_SECRET_KEY", "test_sk_x")
     c = _app().test_client()
     html = c.get("/seller/billing").get_data(as_text=True)
-    assert "data-pay-test-mode" in html and "테스트 결제 모드" in html
+    assert "data-pay-test-mode" in html and "지금은 결제를 시험하는 중이에요." in html and "테스트 키" not in html
     bs.create_pending_payment(seller_id="default", plan="plus", order_id="o-test-1", amount=19000)
     import src.payments.toss as T
     monkeypatch.setattr(T, "confirm_payment", lambda **kw: {"ok": True, "status": "DONE"})

@@ -153,8 +153,9 @@ def test_invoice_url_is_in_the_field_after_upload_and_after_reload(monkeypatch, 
     assert f'value="{url}"' in field                    # 다시 열어도 칸에 그 주소
 
 
-def test_invoice_failure_shows_the_original_error_under_the_field(monkeypatch, tmp_path):
-    """실패하면 **원문 오류**가 응답에 — 화면은 그걸 칸 아래(`invoice-result`)에 그대로 쓴다."""
+def test_invoice_failure_says_what_to_do_under_the_field(monkeypatch, tmp_path):
+    """실패하면 할 일을 적은 문장이 응답에 — 화면은 그걸 칸 아래(`invoice-result`)에 그대로 쓴다.
+    12-31 5차: 저장소가 준 원문(설정·라이브러리 말)은 판매자가 고칠 수 없으니 싣지 않는다(기록에 남는다)."""
     monkeypatch.delenv("DATABASE_URL", raising=False)
     from src.seller_console import market_credentials as mc
     monkeypatch.setattr(mc, "_path", lambda sid: str(tmp_path / f"{sid}.json"))
@@ -166,4 +167,5 @@ def test_invoice_failure_shows_the_original_error_under_the_field(monkeypatch, t
             s["user_id"] = "u-inv-fail"
         d = c.post("/seller/markets/connect/coupang/invoice",
                    data={"file": (io.BytesIO(b"%PDF-1.4\nx"), "inv.pdf")}, content_type="multipart/form-data").get_json()
-    assert d["ok"] is False and "Invalid api_key 1234" in d["error"]
+    assert d["ok"] is False and d["error"] == "파일을 올리지 못했어요. 잠시 후 다시 올려 주세요. 계속되면 문의해 주세요."
+    assert "api_key" not in d["error"]

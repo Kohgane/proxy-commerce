@@ -3219,8 +3219,8 @@ def test_non_gate_missing_fields_are_information_not_a_warning(client, monkeypat
         "images": ["https://x/1.jpg"], "options": [{"name": "색상", "values": ["흑"]}],
         "description": "원목 책상입니다. " * 6,
     })
-    seg = html[html.find("수집 로그 보기") - 1200:html.find("수집 로그 보기")]
-    assert "부분 수집" not in seg, seg[-400:]
+    seg = html[html.find("가져온 항목 보기") - 1200:html.find("가져온 항목 보기")]
+    assert "가져온 항목 보기" in html and "일부만 가져왔어요" not in seg, seg[-400:]
     assert "bi-info-circle" in seg or "수집 완료" in seg
 
 

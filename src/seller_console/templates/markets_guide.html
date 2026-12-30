@@ -31,12 +31,12 @@
         <text class="gi-t" x="98" y="70" text-anchor="middle" font-size="13">마켓 판매자센터</text>
         <rect class="gi-cta" x="58" y="86" width="80" height="22" rx="6"/>
         <text class="gi-on" x="98" y="101" text-anchor="middle" font-size="11">키 발급</text>
-        <text class="gi-accent" x="232" y="66" text-anchor="middle" font-size="14">KEY</text>
+        <text class="gi-accent" x="232" y="66" text-anchor="middle" font-size="14">키</text>
         <path class="gi-arrow" d="M196 75 H268" stroke-width="2" marker-end="url(#arrow)"/>
         <path class="gi-arrow" d="M300 75 H372" stroke-width="2" marker-end="url(#arrow)"/>
         <rect class="gi-frame" x="378" y="20" width="174" height="110" rx="10"/>
         <rect class="gi-bar" x="378" y="20" width="174" height="24" rx="10"/>
-        <text class="gi-t" x="465" y="37" text-anchor="middle" font-size="12">gogabridj</text>
+        <text class="gi-t" x="465" y="37" text-anchor="middle" font-size="12">고가브릿지</text>
         <rect class="gi-slot" x="394" y="60" width="142" height="20" rx="5"/>
         <text class="gi-tm" x="465" y="74" text-anchor="middle" font-size="10">여기에 붙여넣기</text>
         <rect class="gi-ok" x="394" y="92" width="142" height="22" rx="6"/>
@@ -112,7 +112,7 @@
         {% for s in g.steps %}
         <li class="mb-2">
           <span class="fw-semibold">{{ s.t|replace('아래 입력칸에 붙여넣고 저장', '계정 설정에 붙여넣고 연결 확인 후 저장') }}</span>
-          <div class="mk-tile-sub">{{ s.d|replace('연결 테스트', '연결 확인')|replace('다른 상점 도메인을 넣으면 401.', '상점 도메인이 다르면 연결되지 않아요.') }}</div>
+          <div class="mk-tile-sub">{{ s.d }}</div>
         </li>
         {% endfor %}
       </ol>
@@ -134,9 +134,7 @@
 
       {% if g.tips %}
       <div class="pc-status pc-status-info small mb-3">
-        {% for tip in g.tips %}<div><i class="bi bi-lightbulb"></i> {% if 'client_credentials' in tip %}쇼피파이 개발자 대시보드에서 만든 앱은 Client ID와 Client Secret을 입력하세요.
-          {% elif '401' in tip %}{{ '연결에 실패하면 토큰과 상점 주소를 확인하세요.' if g.key in ('shopify', 'woocommerce') else '연결에 실패하면 키를 다시 확인하세요.' }}
-          {% else %}{{ tip|replace('(GW.IP_NOT_ALLOWED)', '')|replace('ELEVENST_DISP_CTGR_NO', '기본 카테고리 번호') }}{% endif %}</div>{% endfor %}
+        {% for tip in g.tips %}<div><i class="bi bi-lightbulb"></i> {{ tip|replace('(GW.IP_NOT_ALLOWED)', '')|replace('ELEVENST_DISP_CTGR_NO', '기본 카테고리 번호') }}</div>{% endfor %}
       </div>
       {% endif %}
 
@@ -170,7 +168,7 @@
             <rect class="gi-slot" x="394" y="76" width="142" height="18" rx="4"/>
             <text class="gi-tm" x="402" y="89" font-size="8">반품지 센터코드</text>
             <rect class="gi-ok" x="394" y="104" width="142" height="20" rx="6"/>
-            <text class="gi-on" x="465" y="118" text-anchor="middle" font-size="10">저장 OK</text>
+            <text class="gi-on" x="465" y="118" text-anchor="middle" font-size="10">저장 완료</text>
           </svg>
         </div>
 
@@ -198,9 +196,7 @@
         {% endif %}
         {% if g.shipping.tips %}
         <div class="pc-status pc-status-info small mb-0">
-          {% for tip in g.shipping.tips %}<div><i class="bi bi-lightbulb"></i> {% if 'client_credentials' in tip %}쇼피파이 개발자 대시보드에서 만든 앱은 Client ID와 Client Secret을 입력하세요.
-          {% elif '401' in tip %}{{ '연결에 실패하면 토큰과 상점 주소를 확인하세요.' if g.key in ('shopify', 'woocommerce') else '연결에 실패하면 키를 다시 확인하세요.' }}
-          {% else %}{{ tip|replace('(GW.IP_NOT_ALLOWED)', '')|replace('ELEVENST_DISP_CTGR_NO', '기본 카테고리 번호') }}{% endif %}</div>{% endfor %}
+          {% for tip in g.shipping.tips %}<div><i class="bi bi-lightbulb"></i> {{ tip|replace('(GW.IP_NOT_ALLOWED)', '')|replace('ELEVENST_DISP_CTGR_NO', '기본 카테고리 번호') }}</div>{% endfor %}
         </div>
         {% endif %}
       </div>

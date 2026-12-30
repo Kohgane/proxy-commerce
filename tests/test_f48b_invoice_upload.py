@@ -92,7 +92,9 @@ def test_an_upload_failure_is_said_and_nothing_is_saved(client, monkeypatch):
     monkeypatch.setattr("src.media.image_pipeline.upload_bytes", _fake_upload([], ok=False))
     r = client.post("/seller/markets/connect/coupang/invoice",
                     data={"file": (io.BytesIO(PNG), "r.png")}, content_type="multipart/form-data")
-    assert r.status_code == 502 and "CLOUDINARY_API_KEY" in r.get_json()["error"]
+    # 12-31 5차: 실패는 말하되 저장소의 설정 이름은 판매자에게 보이지 않는다(사유 원문은 기록에 남는다).
+    said = r.get_json()["error"]
+    assert r.status_code == 502 and said.startswith("파일을 올리지 못했어요.") and "CLOUDINARY" not in said
     from src.seller_console import market_credentials as mc
     assert "COUPANG_INVOICE_DOCUMENT_URL" not in mc.get("u-inv", "coupang")
 

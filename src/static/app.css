@@ -1257,6 +1257,9 @@ body.kgp-editor.console-body { background: var(--surface) !important; }
 /* 연결 안 된 마켓 — 고르는 칸이 아니라 연결하러 가는 줄(체크 칸 없음). */
 .market-tile.market-tile-off { cursor: default; opacity: 1; }
 .market-tile.market-tile-off:hover { border-color: var(--warn); background-color: transparent; }
+/* 연결은 됐지만 지금 올릴 수 없는 마켓 — 고를 수 없는 줄과 그 사유 배지. */
+.market-tile.market-tile-pending { cursor: not-allowed; }
+.market-tile .market-pending-note { background: color-mix(in srgb, var(--warn) 16%, transparent); color: var(--warn); }
 .market-tile .market-tile-connect { flex: 0 0 auto; display: inline-flex; align-items: center; min-height: var(--touch-min); padding-inline: var(--space-2); font-weight: var(--w-semi); }
 .market-tile .market-name {           /* 가로 한 줄 고정(세로 쪼개짐 0), 넘치면 … */
   flex: 1 1 auto; min-width: 0; font-weight: var(--w-semi);
@@ -3241,6 +3244,18 @@ a.hb-tile:hover { border-color: var(--teal); }
   border-color: var(--border);
   box-shadow: inset var(--space-1) 0 var(--teal);
 }
+/* 휴대폰 문의 화면(cs_mobile) — 문의 종류는 왼쪽 띠 색으로 구분한다 */
+.cs-m { max-width: 40rem; }
+.cs-m-kpi-k { font-size: var(--caption); }
+.cs-m-card { border-left: var(--space-1) solid var(--border); }
+.cs-m-cat-general { border-left-color: var(--border); }
+.cs-m-cat-refund { border-left-color: var(--danger); }
+.cs-m-cat-shipping { border-left-color: var(--teal); }
+.cs-m-cat-size { border-left-color: var(--success); }
+.cs-m-cat-stock { border-left-color: var(--warn); }
+.cs-m-suggest { font-size: var(--small); }
+.cs-m-suggest summary { display: flex; align-items: center; gap: var(--space-1); min-height: var(--touch-min); cursor: pointer; }
+.cs-m-actions .btn { flex: 1 1 auto; }
 
 .ship-set { max-width: 640px; padding: var(--space-4); }
 .ss-row { display: grid; gap: 4px; }
@@ -4768,6 +4783,19 @@ h1, h2, h3, h4, h5, h6, .h1, .h2, .h3, .h4, .h5, .h6, label, legend, summary, .p
   .pc-cond-row .form-control { flex: 1 1 100%; max-width: none; }
   .pc-cond-val-wrap { flex: 1 1 100%; width: 100%; }
   .pc-cond-val { max-width: none; flex: 1 1 auto; }
+}
+/* ── 12-31 5차 마무리: 폰에서 옆으로 밀어야 보이던 표 넷 · 대화 상자 닫기 단추 ─────────────────────────
+   보낸 기록 · 자주 묻는 질문 · 답변 품질 · 북마클릿 비교 표는 390px에서 560px 폭이라 상태·답변·단추가 화면 밖에 있었다 — 폰에서는 `.table-cards` 카드로 선다.
+   `.tc-wide` = 카드에서 한 줄을 통째로 쓰는 칸(긴 글 · 단추). `.tc-form` = 칸 안의 단추 폼(카드에서는 폭을 다 쓴다). `.tc-inset` = 표일 때만 첫 칸을 들여 쓴다. */
+.tc-form { display: inline; }
+@media (min-width: 768px) { .tc-inset > * > tr > :first-child { padding-left: var(--space-4); } }
+@media (max-width: 767.98px) {
+  table.table-cards > tbody > tr > td.tc-wide:not(.cardcell-title) { flex: 1 1 100%; flex-wrap: wrap; align-items: baseline; min-width: 0; overflow-wrap: anywhere; }
+  table.table-cards > tbody > tr > td.tc-wide:not(.cardcell-title) > .tc-form { display: block; flex: 1 1 100%; }
+}
+/* 대화 상자 머리의 닫기(×)는 손가락 화면에서 32px였다 — 44px 상자로 키운다(그림 크기는 그대로, 마우스 PC는 그대로). */
+@media (pointer: coarse) {
+  .modal-header .btn-close { box-sizing: border-box; width: var(--touch-min); height: var(--touch-min); }
 }
 /* ── 12-30 터치·표 남은 것 세 가지 ─────────────────────────────────────────────────────────
    ① 손가락으로 쓰는 화면에서 아이콘만 든 작은 단추(「×」 등)는 높이만 44px이고 폭이 36px였다 — 폭도 44px부터. 마우스 PC는 그대로다. */

@@ -360,7 +360,7 @@ def test_drawer_shows_whether_the_market_can_fetch_it():
     """막히기 **전에** 보여 준다 — 등록 버튼을 누르고 나서 알면 늦다."""
     tpl = (ROOT / "src/seller_console/templates/collect_preview.html").read_text(encoding="utf-8")
     seg = tpl.split("var reach = ''", 1)[1][:800]
-    assert "CDN" in seg and "외부 미공개" in seg
+    assert "마켓에 못 보내는 사진" in seg and ">CDN<" not in seg and "외부 미공개" not in seg
     assert "seller|admin|api" in seg
 
 

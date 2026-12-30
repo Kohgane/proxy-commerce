@@ -259,10 +259,10 @@ def test_the_route_carries_reach_to_the_screen():
     assert '"reach_ms"' in src and '"reach_ok"' in src
 
 
-def test_the_screen_prints_the_reach_time():
-    """화면이 ms를 **그린다**. 안 잰 마켓엔 아무것도 안 붙인다(빠른 척 금지)."""
+def test_the_screen_says_only_when_a_market_is_unreachable():
+    """안 닿은 마켓만 알린다(할 일과 함께). 잘 닿은 마켓·안 잰 마켓엔 아무것도 안 붙인다 — 걸린 시간 숫자는 판매자 화면에 내지 않는다."""
     from pathlib import Path
     tpl = (Path(__file__).resolve().parents[1]
            / "src/seller_console/templates/collect_preview.html").read_text(encoding="utf-8")
-    assert "reach_ok === true" in tpl and "도달 ${r.reach_ms}ms" in tpl
-    assert "도달 불가" in tpl
+    assert "r.reach_ok === false" in tpl and "지금 이 마켓에 연결되지 않아요 — 잠시 뒤 다시 확인해 주세요" in tpl
+    assert "reach_ms}ms" not in tpl and "도달 불가" not in tpl

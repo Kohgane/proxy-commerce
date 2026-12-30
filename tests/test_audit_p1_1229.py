@@ -98,7 +98,7 @@ def test_locked_ghost_button_looks_locked():
 # ── 템플릿·스크립트 계약 ────────────────────────────────────────────────────
 def test_collect_preview_log_and_market_presets():
     html = _tpl("collect_preview.html")
-    assert '<td class="text-muted text-end text-nowrap">{{ f.source }}</td>' in html
+    assert '<td class="text-muted text-end text-nowrap" data-role="field-source">{{ f.source }}</td>' in html   # 관리자에게만 그린다
     assert '<div class="d-flex flex-wrap gap-1" role="group" id="dpMarketPresets">' in html
     assert 'btn-group btn-group-sm" role="group" id="dpMarketPresets"' not in html
     assert "#dpMarketPresets [data-market]" in html               # 고르는 스크립트는 그대로

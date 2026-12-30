@@ -1,10 +1,10 @@
 {% extends "_base.html" %}
-{% block title %}고객 메시징 허브{% endblock %}
+{% block title %}고객 메시지{% endblock %}
 
 {% block content %}
-<div class="d-flex justify-content-between align-items-center mb-4">
-  <h4 class="mb-0 fw-bold"><i class="bi bi-chat-dots"></i> 고객 메시징 허브</h4>
-  <small class="text-muted">다채널 고객 알림 (카카오·LINE·WhatsApp·WeChat·SMS·이메일·텔레그램)</small>
+<div class="d-flex flex-wrap gap-2 justify-content-between align-items-center mb-4">
+  <h4 class="mb-0 fw-bold"><i class="bi bi-chat-dots" aria-hidden="true"></i> 고객 메시지</h4>
+  <small class="text-muted">주문·배송 안내를 손님에게 보내는 채널이에요.</small>
 </div>
 
 <!-- 채널 상태 카드 -->
@@ -13,15 +13,15 @@
   <div class="col-6 col-md-3 mb-2">
     <div class="op-card border-0 shadow-sm h-100">
       <div class="op-card-body p-3">
-        <div class="d-flex justify-content-between align-items-start">
-          <span class="fw-semibold small">{{ ch.name }}</span>
+        <div class="d-flex flex-wrap gap-1 justify-content-between align-items-start">
+          <span class="fw-semibold small">{{ channel_label(ch.name) }}</span>
           {% if ch.status == 'ok' %}
-            <span class="pc-badge pc-badge-on" style="font-size:0.65rem;"><i class="bi bi-check-circle"></i> 활성</span>
+            <span class="pc-badge pc-badge-on"><i class="bi bi-check-lg" aria-hidden="true"></i> 설정됨</span>
           {% else %}
-            <span class="pc-badge pc-badge-muted" style="font-size:0.65rem;"><i class="bi bi-circle"></i> 미설정</span>
+            <span class="pc-badge pc-badge-off"><i class="bi bi-dash-circle" aria-hidden="true"></i> 미연결</span>
           {% endif %}
         </div>
-        <div class="text-muted" style="font-size:0.7rem;margin-top:4px;">{{ ch.detail }}</div>
+        <div class="text-muted small mt-1">{% if ch.status == 'ok' %}보낼 수 있어요{% else %}아직 연결 전이에요. 쓰려면 문의로 알려 주세요.{% endif %}</div>
       </div>
     </div>
   </div>
@@ -29,98 +29,94 @@
 </div>
 
 <div class="row">
-  <!-- 왼쪽: 템플릿 미리보기 + 테스트 발송 -->
+  <!-- 왼쪽: 테스트 메시지 + 언어별 순서 -->
   <div class="col-md-5">
     <div class="op-card border-0 shadow-sm mb-4">
-      <div class="op-card-head fw-semibold"><i class="bi bi-send"></i> 테스트 메시지 발송</div>
+      <div class="op-card-head fw-semibold"><i class="bi bi-send" aria-hidden="true"></i> 테스트 메시지 보내기</div>
       <div class="op-card-body">
         <div class="mb-3">
-          <label class="form-label small fw-semibold">이벤트</label>
-          <select class="form-select form-select-sm" id="testEvent">
+          <label class="form-label small fw-semibold" for="testEvent">보낼 안내</label>
+          <select class="form-select" id="testEvent">
             {% for ev in events %}
-            <option value="{{ ev }}">{{ ev }}</option>
+            <option value="{{ ev }}">{{ event_label(ev) }}</option>
             {% endfor %}
           </select>
         </div>
         <div class="mb-3">
-          <label class="form-label small fw-semibold">언어(locale)</label>
-          <select class="form-select form-select-sm" id="testLocale">
+          <label class="form-label small fw-semibold" for="testLocale">받는 사람 언어</label>
+          <select class="form-select" id="testLocale">
             {% for loc in locales %}
-            <option value="{{ loc }}">{{ loc }}</option>
+            <option value="{{ loc }}">{{ locale_label(loc) }}</option>
             {% endfor %}
           </select>
         </div>
         <div class="mb-3">
-          <label class="form-label small fw-semibold">채널</label>
-          <select class="form-select form-select-sm" id="testChannel">
-            <option value="">자동 (locale 우선순위)</option>
+          <label class="form-label small fw-semibold" for="testChannel">채널</label>
+          <select class="form-select" id="testChannel">
+            <option value="">자동 (언어에 맞는 채널)</option>
             {% for ch in channels_status %}
-            <option value="{{ ch.name }}" {% if ch.status != 'ok' %}disabled{% endif %}>
-              {{ ch.name }} {% if ch.status != 'ok' %}(미설정){% endif %}
-            </option>
+            <option value="{{ ch.name }}" {% if ch.status != 'ok' %}disabled{% endif %}>{{ channel_label(ch.name) }}{% if ch.status != 'ok' %} (미연결){% endif %}</option>
             {% endfor %}
           </select>
+          <div class="form-text">채널을 고르면 그 채널로만 보내요.</div>
         </div>
-        <button class="btn btn-primary btn-sm w-100" onclick="sendTestMessage()">
-          <i class="bi bi-send"></i> 운영자에게 테스트 발송
+        <button type="button" class="btn btn-primary w-100" id="testSendBtn" onclick="sendTestMessage()">
+          <i class="bi bi-send" aria-hidden="true"></i> 운영자에게 테스트 메시지 보내기
         </button>
-        <div id="testResult" class="mt-2 small text-muted"></div>
+        <div id="testResult" class="mt-2 small text-muted" role="status" aria-live="polite"></div>
       </div>
     </div>
 
-    <!-- 채널별 우선순위 안내 -->
-    <div class="op-card border-0 shadow-sm">
-      <div class="op-card-head fw-semibold"><i class="bi bi-diagram-3"></i> locale → 채널 라우팅</div>
+    <!-- 언어별 보내는 순서 -->
+    <div class="op-card border-0 shadow-sm mb-4">
+      <div class="op-card-head fw-semibold"><i class="bi bi-diagram-3" aria-hidden="true"></i> 언어별 보내는 순서</div>
       <div class="op-card-body p-0">
         <table class="table table-sm table-hover mb-0">
           <thead class="table-light">
-            <tr><th class="ps-3">locale</th><th>채널 우선순위</th></tr>
+            <tr><th class="ps-3">언어</th><th>보내는 순서</th></tr>
           </thead>
           <tbody>
-            <tr><td class="ps-3">ko</td><td><small>카카오 → SMS → 텔레그램 → 이메일</small></td></tr>
-            <tr><td class="ps-3">ja</td><td><small>LINE → LINE Notify → SMS → 이메일</small></td></tr>
-            <tr><td class="ps-3">en</td><td><small>WhatsApp → 이메일 → SMS</small></td></tr>
-            <tr><td class="ps-3">zh-CN</td><td><small>WeChat → 이메일 → SMS</small></td></tr>
-            <tr><td class="ps-3">zh-TW</td><td><small>LINE → 이메일 → SMS</small></td></tr>
-            <tr><td class="ps-3">기타</td><td><small>이메일 → SMS → 텔레그램</small></td></tr>
+            {% for route in message_routes() %}
+            <tr><td class="ps-3 text-nowrap">{{ route.language }}</td><td><small>{{ route.order }}</small></td></tr>
+            {% endfor %}
           </tbody>
         </table>
       </div>
     </div>
   </div>
 
-  <!-- 오른쪽: 최근 발송 로그 -->
+  <!-- 오른쪽: 최근 보낸 기록 -->
   <div class="col-md-7">
     <div class="op-card border-0 shadow-sm">
-      <div class="op-card-head d-flex justify-content-between align-items-center border-0">
-        <span class="fw-semibold"><i class="bi bi-card-list"></i> 최근 발송 로그</span>
-        <button class="btn btn-ghost btn-sm" onclick="refreshLog()"><i class="bi bi-arrow-clockwise"></i> 새로고침</button>
+      <div class="op-card-head d-flex flex-wrap gap-2 justify-content-between align-items-center border-0">
+        <span class="fw-semibold"><i class="bi bi-card-list" aria-hidden="true"></i> 최근 보낸 기록</span>
+        <button type="button" class="btn btn-ghost" onclick="refreshLog()"><i class="bi bi-arrow-clockwise" aria-hidden="true"></i> 새로고침</button>
       </div>
-      <div class="op-card-body p-0" id="logTableContainer">
-        {% if log %}
-        <div class="table-responsive">
-          <table class="table table-sm table-hover mb-0 small">
+      <div class="op-card-body p-0">
+        <div class="table-responsive{% if not log %} d-none{% endif %}" id="logTableWrap">
+          <table class="table table-sm table-hover mb-0 small table-cards tc-inset">
             <thead class="table-light">
               <tr>
-                <th class="ps-3">시각</th>
+                <th>시각</th>
                 <th>채널</th>
-                <th>이벤트</th>
-                <th>locale</th>
+                <th>안내 종류</th>
+                <th>언어</th>
                 <th>상태</th>
               </tr>
             </thead>
-            <tbody>
+            <tbody id="logRows">
               {% for row in log|reverse %}
               <tr>
-                <td class="ps-3 text-muted" style="white-space:nowrap;">{{ row.sent_at[:16] if row.sent_at else '-' }}</td>
-                <td><span class="pc-badge pc-badge-muted">{{ row.channel }}</span></td>
-                <td>{{ row.event }}</td>
-                <td>{{ row.locale }}</td>
-                <td>
+                <td class="text-muted text-nowrap" data-label="시각">{{ (row.sent_at|kst) if row.sent_at else '-' }}</td>
+                <td data-label="채널"><span class="pc-badge pc-badge-muted">{{ channel_label(row.channel) }}</span></td>
+                <td data-label="안내 종류">{{ event_label(row.event) }}</td>
+                <td data-label="언어">{{ locale_label(row.locale) }}</td>
+                <td class="tc-wide" data-label="상태">
                   {% if row.status == 'ok' %}
-                    <span class="text-success"><i class="bi bi-check-circle"></i></span>
+                    <span class="text-success text-nowrap"><i class="bi bi-check-circle" aria-hidden="true"></i> 보냄</span>
                   {% else %}
-                    <span class="text-danger" title="{{ row.error }}"><i class="bi bi-x-circle"></i></span>
+                    <span class="text-danger text-nowrap"><i class="bi bi-x-circle" aria-hidden="true"></i> 못 보냄</span>
+                    <div class="text-muted">{{ send_error_label(row.error) }}</div>
                   {% endif %}
                 </td>
               </tr>
@@ -128,27 +124,73 @@
             </tbody>
           </table>
         </div>
-        {% else %}
-        <div class="text-center text-muted py-5">
-          <div class="fs-1"><i class="bi bi-inbox"></i></div>
-          <p class="mt-2">발송 이력이 없습니다.<br>테스트 메시지를 먼저 발송해보세요.</p>
+        <div class="text-center text-muted py-5{% if log %} d-none{% endif %}" id="logEmpty">
+          <div class="fs-1"><i class="bi bi-inbox" aria-hidden="true"></i></div>
+          <p class="mt-2 mb-0">아직 보낸 기록이 없어요.<br>테스트 메시지를 보내면 여기에 기록이 남아요.</p>
         </div>
-        {% endif %}
+        <div class="px-3 py-2 small text-danger d-none" id="logError" role="alert">기록을 불러오지 못했어요. 잠시 뒤 새로고침을 다시 눌러 주세요.</div>
       </div>
     </div>
   </div>
 </div>
 
 <script>
+const MSG_CHANNELS = {{ CHANNEL_LABELS|tojson }};
+const MSG_EVENTS = {{ EVENT_LABELS|tojson }};
+const MSG_LOCALES = {{ LOCALE_LABELS|tojson }};
+const MSG_ERRORS = {{ SEND_ERROR_LABELS|tojson }};
+const MSG_ERROR_FALLBACK = {{ send_error_label('')|tojson }};
+
+function msgNode(tag, cls, text) {
+  const node = document.createElement(tag);
+  if (cls) node.className = cls;
+  if (text !== undefined) node.textContent = text;
+  return node;
+}
+
+// 이름표에 있는 값만 꺼낸다 — 「constructor」 같은 값이 들어와도 객체에 딸린 것을 글자로 내보이지 않는다.
+function msgLabel(table, key, fallback) {
+  const k = String(key == null ? '' : key);
+  return Object.prototype.hasOwnProperty.call(table, k) ? table[k] : fallback;
+}
+
+function msgIcon(name) {
+  const icon = msgNode('i', 'bi ' + name);
+  icon.setAttribute('aria-hidden', 'true');
+  return icon;
+}
+
+function msgResult(el, ok, text) {
+  el.textContent = '';
+  const line = msgNode('span', ok ? 'text-success' : 'text-danger');
+  line.append(msgIcon(ok ? 'bi-check-circle' : 'bi-x-circle'), ' ' + text);
+  el.append(line);
+}
+
+// 저장된 시각은 세계 표준시 — 화면에는 한국 시각 「MM-DD HH:mm」(올해가 아니면 해를 붙인다).
+function msgKst(value) {
+  let raw = String(value || '').trim();
+  if (!raw) return '-';
+  if (!/([zZ]|[+-]\d\d:?\d\d)$/.test(raw)) raw += 'Z';
+  const at = new Date(raw);
+  if (isNaN(at)) return String(value).slice(0, 16).replace('T', ' ');
+  const shift = 9 * 60 * 60 * 1000;
+  const k = new Date(at.getTime() + shift);
+  const two = n => String(n).padStart(2, '0');
+  const day = `${two(k.getUTCMonth() + 1)}-${two(k.getUTCDate())} ${two(k.getUTCHours())}:${two(k.getUTCMinutes())}`;
+  const thisYear = new Date(Date.now() + shift).getUTCFullYear();
+  return k.getUTCFullYear() === thisYear ? day : `${k.getUTCFullYear()}-${day}`;
+}
+
 async function sendTestMessage() {
   const event = document.getElementById('testEvent').value;
   const locale = document.getElementById('testLocale').value;
   const channel = document.getElementById('testChannel').value;
-  const btn = document.querySelector('button[onclick="sendTestMessage()"]');
+  const btn = document.getElementById('testSendBtn');
   const resultEl = document.getElementById('testResult');
 
   btn.disabled = true;
-  resultEl.textContent = '발송 중...';
+  resultEl.textContent = '보내는 중이에요…';
 
   try {
     const resp = await fetch('/seller/messaging/test', {
@@ -157,45 +199,56 @@ async function sendTestMessage() {
       body: JSON.stringify({event, locale, channel: channel || null}),
     });
     const data = await resp.json();
-    if (data.ok && data.result?.sent) {
-      resultEl.innerHTML = `<span class="text-success"><i class="bi bi-check-circle"></i> 발송 성공 (채널: ${data.result.channel})</span>`;
+    if (data.ok && data.result && data.result.sent) {
+      msgResult(resultEl, true, `테스트 메시지를 보냈어요 (${msgLabel(MSG_CHANNELS, data.result.channel, '기타')})`);
+      refreshLog();
+    } else if (data.ok) {
+      msgResult(resultEl, false, channel
+        ? '고른 채널로 테스트 메시지를 보내지 못했어요. 「최근 보낸 기록」에서 사유를 확인해 주세요.'
+        : '테스트 메시지를 보내지 못했어요. 위에서 연결된 채널이 있는지 확인한 뒤 다시 보내 주세요.');
+      refreshLog();
     } else {
-      const msg = data.result?.error || data.error || '알 수 없는 오류';
-      resultEl.innerHTML = `<span class="text-danger"><i class="bi bi-x-circle"></i> ${msg}</span>`;
+      msgResult(resultEl, false, data.error || '테스트 메시지를 보내지 못했어요. 잠시 뒤 다시 보내 주세요.');
     }
   } catch (e) {
-    resultEl.innerHTML = `<span class="text-danger"><i class="bi bi-x-circle"></i> 네트워크 오류</span>`;
+    msgResult(resultEl, false, '연결이 끊겼어요. 인터넷 연결을 확인하고 다시 보내 주세요.');
   } finally {
     btn.disabled = false;
   }
 }
 
 async function refreshLog() {
-  const container = document.getElementById('logTableContainer');
+  const wrap = document.getElementById('logTableWrap');
+  const rows = document.getElementById('logRows');
+  const empty = document.getElementById('logEmpty');
+  const failed = document.getElementById('logError');
   try {
     const resp = await fetch('/seller/messaging/log?n=50');
     const data = await resp.json();
-    if (data.ok && data.log.length > 0) {
-      let html = `<div class="table-responsive"><table class="table table-sm table-hover mb-0 small">
-        <thead class="table-light"><tr>
-          <th class="ps-3">시각</th><th>채널</th><th>이벤트</th><th>locale</th><th>상태</th>
-        </tr></thead><tbody>`;
-      for (const row of [...data.log].reverse()) {
-        const sentAt = (row.sent_at || '').slice(0, 16);
-        const statusIcon = row.status === 'ok' ? '<i class="bi bi-check-circle text-success"></i>' : `<span class="text-danger" title="${row.error||''}"><i class="bi bi-x-circle"></i></span>`;
-        html += `<tr>
-          <td class="ps-3 text-muted" style="white-space:nowrap;">${sentAt||'-'}</td>
-          <td><span class="pc-badge pc-badge-muted">${row.channel}</span></td>
-          <td>${row.event}</td><td>${row.locale}</td>
-          <td>${statusIcon}</td></tr>`;
-      }
-      html += '</tbody></table></div>';
-      container.innerHTML = html;
-    } else {
-      container.innerHTML = '<div class="text-center text-muted py-4">발송 이력 없음</div>';
+    if (!data.ok) throw new Error('log');
+    failed.classList.add('d-none');
+    rows.textContent = '';
+    for (const row of [...data.log].reverse()) {
+      const tr = msgNode('tr');
+      tr.append(msgNode('td', 'text-muted text-nowrap', msgKst(row.sent_at)));
+      const channelCell = msgNode('td');
+      channelCell.append(msgNode('span', 'pc-badge pc-badge-muted', msgLabel(MSG_CHANNELS, row.channel, '기타')));
+      const statusCell = msgNode('td', 'tc-wide');
+      const sent = row.status === 'ok';
+      const state = msgNode('span', (sent ? 'text-success' : 'text-danger') + ' text-nowrap');
+      state.append(msgIcon(sent ? 'bi-check-circle' : 'bi-x-circle'), sent ? ' 보냄' : ' 못 보냄');
+      statusCell.append(state);
+      if (!sent) statusCell.append(msgNode('div', 'text-muted', msgLabel(MSG_ERRORS, row.error, MSG_ERROR_FALLBACK)));
+      tr.append(channelCell, msgNode('td', '', msgLabel(MSG_EVENTS, row.event, '기타 안내')),
+                msgNode('td', '', msgLabel(MSG_LOCALES, row.locale, '기타')), statusCell);
+      // 폰에서는 줄마다 카드로 선다 — 값 앞에 칸 이름을 붙인다(서버가 그린 줄과 같은 이름).
+      ['시각', '채널', '안내 종류', '언어', '상태'].forEach((name, i) => { tr.cells[i].dataset.label = name; });
+      rows.append(tr);
     }
+    wrap.classList.toggle('d-none', data.log.length === 0);
+    empty.classList.toggle('d-none', data.log.length > 0);
   } catch (e) {
-    console.error(e);
+    failed.classList.remove('d-none');
   }
 }
 </script>

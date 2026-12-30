@@ -47,17 +47,21 @@ def _call(account: str, method: str, path: str, query: dict | None = None, body:
                          timeout=15, market="coupang", key=str(vendor or ""), **extra)
 
 
-def _why(resp) -> str:
+def _why(resp, *, sending: bool = False) -> str:
+    """판매자에게 보일 사유 한 줄. 상태 번호와 쿠팡 원문은 기록에만 남긴다."""
     status = int(getattr(resp, "status_code", 0) or 0)
     if status in (401, 403):
-        return "쿠팡이 연결 정보를 받아 주지 않았어요. 마켓 연결에서 키를 확인해 주세요"
+        return "쿠팡이 연결 정보를 받아 주지 않았어요. 마켓 연결에서 연결 키를 확인해 주세요"
     if status == 429:
-        return "쿠팡 호출이 몰려 있어요. 잠시 뒤 다시 해 주세요"
+        return "쿠팡에 요청이 몰려 있어요. 잠시 뒤 다시 보내 주세요." if sending else "쿠팡에 요청이 몰려 있어요. 잠시 뒤 다시 불러와 주세요."
     try:
         msg = str((resp.json() or {}).get("message") or "").strip()
     except Exception:                                            # noqa: BLE001
         msg = ""
-    return f"쿠팡이 거절했어요({status})" + (f": {msg[:120]}" if msg else "")
+    logger.warning("coupang_qa %s 거절: status=%s message=%s", "답변" if sending else "조회", status, msg[:200])
+    if sending:
+        return "쿠팡이 답변을 받지 않았어요. 윙에서 문의 상태를 확인한 뒤 다시 보내 주세요."
+    return "쿠팡에서 문의를 불러오지 못했어요. 잠시 뒤 다시 불러와 주세요."
 
 
 class CoupangQAAdapter(InboundChannelAdapter):
@@ -172,7 +176,7 @@ class CoupangQAAdapter(InboundChannelAdapter):
             resp = _call(account, "POST", _REPLY.format(v=vendor, q=ref),
                          body={"content": message, "vendorId": vendor, "replyBy": wing_id})
             if int(getattr(resp, "status_code", 0) or 0) != 200:
-                self.last_error = _why(resp)
+                self.last_error = _why(resp, sending=True)
                 return False
             code = str((resp.json() or {}).get("code") or "")
         except Exception as exc:                                 # noqa: BLE001
@@ -180,6 +184,6 @@ class CoupangQAAdapter(InboundChannelAdapter):
             self.last_error = "쿠팡 응답을 받지 못했어요. 윙에서 답변이 달렸는지 먼저 확인해 주세요"
             return False
         if code not in ("200", "SUCCESS"):                       # HTTP 200이어도 본문이 실패면 실패다
-            self.last_error = _why(resp)
+            self.last_error = _why(resp, sending=True)
             return False
         return True

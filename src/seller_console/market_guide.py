@@ -22,7 +22,7 @@ MARKET_GUIDE: List[Dict[str, Any]] = [
             {"t": "오른쪽 위 ‘업체정보’ → ‘추가판매정보’ → ‘오픈API 키 발급/관리’ 이동", "d": "메뉴 이름은 계정에 따라 약간 다를 수 있어요. ‘오픈API’ 단어를 찾으세요."},
             {"t": "‘발급’ 버튼을 눌러 Access Key / Secret Key 생성", "d": "Secret Key는 발급 시 한 번만 보입니다. 꼭 복사해 두세요."},
             {"t": "업체코드(Vendor ID) 확인", "d": "‘A’로 시작하는 숫자 코드입니다(예: A00012345). 업체정보 화면에 있습니다."},
-            {"t": "복사한 3개 값을 아래 입력칸에 붙여넣고 저장", "d": "[연결 테스트]에서 ‘연결됨’이 뜨면 완료."},
+            {"t": "복사한 3개 값을 아래 입력칸에 붙여넣고 저장", "d": "‘연결 확인’을 눌러 ‘연결됨’이 뜨면 저장하세요."},
         ],
         "fields": [
             {"env": "COUPANG_ACCESS_KEY", "label": "Access Key", "where": "오픈API 발급 화면의 ACCESS KEY"},
@@ -31,7 +31,7 @@ MARKET_GUIDE: List[Dict[str, Any]] = [
         ],
         "tips": [
             "‘허용되지 않은 IP’ 안내가 뜨면 쿠팡 Wing → 오픈API 발급/관리 → ‘API 호출 허용 IP’에 마켓 연결 화면의 주소를 등록하세요(키는 정상).",
-            "‘Invalid signature(401)’가 뜨면 ACCESS KEY/SECRET KEY 값이 정확한지(공백·뒤바뀜 없이) 확인하세요.",
+            "연결에 실패하면 Access Key와 Secret Key 값이 정확한지(공백·뒤바뀜 없이) 확인하세요.",
             "‘업체를 찾을 수 없다’고 나오면 업체코드(A+숫자)를 다시 확인하세요.",
             "‘반품지센터코드를 입력하세요’·‘반품지주소/연락처 값을 확인’ 등 등록 오류가 무더기로 뜨면 "
             "아래 ‘출고지·반품지 정보’ 7칸을 채우세요(키 3개만으론 상품 등록이 안 됩니다).",
@@ -86,7 +86,7 @@ MARKET_GUIDE: List[Dict[str, Any]] = [
             {"t": "‘애플리케이션 관리’ → ‘애플리케이션 등록’", "d": "판매자용 애플리케이션을 새로 만듭니다."},
             {"t": "애플리케이션 ID(Client ID)와 시크릿(Client Secret) 확인", "d": "Client Secret은 ‘$2a$…’로 시작하는 긴 문자열입니다(전자서명용)."},
             {"t": "필요한 권한(상품 등록/수정, 주문 조회 등) 체크", "d": "권한이 부족하면 등록은 되지만 일부 기능이 막힙니다."},
-            {"t": "ID/Secret을 아래 입력칸에 붙여넣고 저장", "d": "[연결 테스트]에서 ‘연결됨’이 뜨면 완료."},
+            {"t": "ID/Secret을 아래 입력칸에 붙여넣고 저장", "d": "‘연결 확인’을 눌러 ‘연결됨’이 뜨면 저장하세요."},
         ],
         "fields": [
             {"env": "NAVER_CLIENT_ID", "label": "Client ID", "where": "애플리케이션 정보의 클라이언트 ID"},
@@ -96,7 +96,7 @@ MARKET_GUIDE: List[Dict[str, Any]] = [
             "Client Secret은 반드시 ‘$2a$…’ 형태 전체를 복사하세요(전자서명 생성에 사용).",
             "‘호출이 허용되지 않은 IP(GW.IP_NOT_ALLOWED)’가 뜨면 네이버 커머스 API센터 → 애플리케이션 설정 → "
             "‘허용 IP’에 마켓 연결 화면에 나온 주소를 등록하세요.",
-            "‘토큰 발급 실패’가 뜨면 ID/Secret 오타·공백을 확인하세요.",
+            "‘스마트스토어 키가 맞지 않아요’가 뜨면 Client ID와 Client Secret에 오타·공백이 없는지 확인하세요.",
         ],
     },
     {
@@ -110,7 +110,7 @@ MARKET_GUIDE: List[Dict[str, Any]] = [
             {"t": "11번가 셀러오피스(soffice.11st.co.kr) 로그인", "d": "판매자 계정으로 로그인합니다."},
             {"t": "‘오픈API’ 메뉴에서 사용 신청", "d": "11번가는 판매자센터에서 연동 신청을 먼저 해야 해요(받아들여지기 전에는 연결되지 않아요)."},
             {"t": "승인 후 API Key 발급/확인", "d": "발급된 키 한 개를 복사합니다."},
-            {"t": "API Key를 아래 입력칸에 붙여넣고 저장", "d": "[연결 테스트]에서 ‘연결됨’이 뜨면 완료."},
+            {"t": "API Key를 아래 입력칸에 붙여넣고 저장", "d": "‘연결 확인’을 눌러 ‘연결됨’이 뜨면 저장하세요."},
         ],
         "fields": [
             {"env": "ELEVENST_API_KEY", "label": "API Key", "where": "오픈API 발급 화면의 키"},
@@ -132,20 +132,19 @@ MARKET_GUIDE: List[Dict[str, Any]] = [
             {"t": "쇼피파이 관리자 → ‘Settings’ → ‘Apps and sales channels’ → ‘Develop apps’", "d": "커스텀 앱 개발 화면으로 들어갑니다."},
             {"t": "‘Create an app’으로 앱 생성", "d": "이름은 자유(예: 고가브릿지)."},
             {"t": "‘Configuration’에서 Admin API 권한 부여", "d": "read/write products·inventory·orders 체크."},
-            {"t": "Client ID와 Client Secret 복사", "d": "앱 화면의 ‘Client ID’와 ‘Client Secret’ 두 값을 복사합니다. Admin 커스텀앱이라 접근 토큰만 있다면 그 토큰을 ‘접근 토큰(선택)’ 칸에 넣어도 됩니다."},
-            {"t": "그 앱이 ‘판매할 상점’에 설치되어 있는지 확인", "d": "앱이 설치된 상점에서만 연결됩니다. 다른 상점 도메인을 넣으면 401."},
+            {"t": "Client ID와 Client Secret 복사", "d": "앱 화면의 ‘Client ID’와 ‘Client Secret’ 두 값을 복사합니다. 두 값이 없고 ‘Admin API access token’만 있다면 그 값을 ‘연결 키 (선택)’ 칸에 넣어도 됩니다."},
+            {"t": "그 앱이 ‘판매할 상점’에 설치되어 있는지 확인", "d": "앱이 설치된 상점에서만 연결됩니다. 상점 도메인이 다르면 연결되지 않아요."},
             {"t": "상점 도메인 + Client ID + Client Secret을 아래 입력칸에 붙여넣고 저장", "d": "상점 도메인은 ‘내상점.myshopify.com’ 형태."},
         ],
         "fields": [
             {"env": "SHOPIFY_SHOP", "label": "상점 도메인", "where": "내상점.myshopify.com (앱이 설치된 그 상점)"},
             {"env": "SHOPIFY_CLIENT_ID", "label": "Client ID", "where": "개발자 대시보드 앱의 Client ID"},
             {"env": "SHOPIFY_CLIENT_SECRET", "label": "Client Secret", "where": "개발자 대시보드 앱의 Client Secret"},
-            {"env": "SHOPIFY_AUTO_TOKEN", "label": "접근 토큰(선택)", "where": "Admin 커스텀앱의 접근 토큰(있는 경우에만)"},
+            {"env": "SHOPIFY_AUTO_TOKEN", "label": "연결 키 (선택)", "where": "쇼피파이 관리자 앱의 ‘Admin API access token’(있을 때만)"},
         ],
         "tips": [
-            "개발자 대시보드 앱은 ‘앱 자동화 토큰(atkn_)’이 Admin API에서 401납니다. 대신 Client ID/Secret을 넣으면 "
-            "시스템이 client_credentials로 shpat_ 토큰을 자동 발급해 사용합니다(권장).",
-            "쇼피파이는 IP 허용목록이 없습니다 → 401은 IP가 아니라 토큰/상점 문제입니다.",
+            "쇼피파이 개발자 대시보드에서 만든 앱은 Client ID와 Client Secret을 입력하세요.",
+            "연결에 실패하면 연결 정보와 상점 주소를 확인하세요.",
             "여전히 실패하면 → 그 앱이 ‘상점 도메인’의 상점에 설치돼 있는지, 도메인이 정확한지 확인하세요.",
         ],
     },
@@ -160,7 +159,7 @@ MARKET_GUIDE: List[Dict[str, Any]] = [
             {"t": "WordPress 관리자(wp-admin) 로그인", "d": "사이트 관리자 계정으로 로그인합니다."},
             {"t": "‘WooCommerce → 설정 → 고급 → REST API’ 이동", "d": "REST API 키 관리 화면입니다."},
             {"t": "‘키 추가(Add key)’ → 권한을 ‘읽기/쓰기(Read/Write)’로 생성", "d": "Consumer key/secret가 생성됩니다."},
-            {"t": "사이트 주소 + key/secret을 아래 입력칸에 붙여넣고 저장", "d": "[연결 테스트]에서 ‘연결됨’이 뜨면 완료."},
+            {"t": "사이트 주소 + key/secret을 아래 입력칸에 붙여넣고 저장", "d": "‘연결 확인’을 눌러 ‘연결됨’이 뜨면 저장하세요."},
         ],
         "fields": [
             {"env": "WC_URL", "label": "사이트 주소", "where": "https://내사이트주소"},
@@ -175,26 +174,26 @@ MARKET_GUIDE: List[Dict[str, Any]] = [
     # ── 글로벌 확장 (어댑터 구현 예정) ─────────────────────────────────────────
     {
         "key": "amazon",
-        "label": "Amazon (SP-API)",
+        "label": "Amazon",
         "icon": "🟧",
         "status": "planned",
         "official_url": "https://sellercentral.amazon.com",
         "official_label": "Amazon 셀러 센트럴 열기",
-        "flow": ["셀러 가입/개발자 등록", "SP-API 앱 생성", "LWA + Refresh Token 발급", "여기에 저장"],
+        "flow": ["셀러 가입/개발자 등록", "판매자용 앱 만들기", "연결 정보 받기", "여기에 저장"],
         "steps": [
             {"t": "Amazon 셀러 센트럴 가입 + 개발자 등록", "d": "Professional 셀러 계정과 개발자 등록이 필요합니다."},
-            {"t": "SP-API 애플리케이션 생성(자가 인증 앱)", "d": "App registration에서 SP-API 앱을 만듭니다."},
-            {"t": "LWA(클라이언트 ID/Secret) + Refresh Token 발급", "d": "OAuth 인증으로 Refresh Token을 받습니다."},
+            {"t": "판매자용 앱 만들기(자가 인증 앱)", "d": "셀러 센트럴의 앱 등록 화면에서 내 계정에서만 쓰는 앱을 만듭니다."},
+            {"t": "앱의 연결 정보 받기", "d": "앱 화면에서 Client ID와 Client Secret을 확인하고, 앱을 내 계정에 승인해 갱신 키를 받습니다."},
             {"t": "판매 마켓플레이스(US/JP 등) ID 확인", "d": "마켓플레이스마다 ID가 다릅니다."},
         ],
         "fields": [
-            {"env": "AMAZON_LWA_CLIENT_ID", "label": "LWA Client ID", "where": "SP-API 앱의 LWA 클라이언트 ID"},
-            {"env": "AMAZON_LWA_CLIENT_SECRET", "label": "LWA Client Secret", "where": "LWA 클라이언트 시크릿"},
-            {"env": "AMAZON_REFRESH_TOKEN", "label": "Refresh Token", "where": "OAuth로 발급된 리프레시 토큰"},
+            {"env": "AMAZON_LWA_CLIENT_ID", "label": "Client ID", "where": "앱 화면의 Client ID"},
+            {"env": "AMAZON_LWA_CLIENT_SECRET", "label": "Client Secret", "where": "앱 화면의 Client Secret"},
+            {"env": "AMAZON_REFRESH_TOKEN", "label": "갱신 키", "where": "앱을 내 계정에 승인하면 나오는 값(Amazon 화면에는 ‘Refresh Token’이라고 적혀 있어요)"},
             {"env": "AMAZON_MARKETPLACE_ID", "label": "Marketplace ID", "where": "예: US=ATVPDKIKX0DER"},
         ],
         "tips": [
-            "Amazon SP-API는 자가 인증 앱 + Refresh Token 방식이 가장 단순합니다.",
+            "Amazon은 내 계정에서만 쓰는 앱(자가 인증 앱)으로 연결하는 방식이 가장 단순합니다.",
             "리스팅 등록은 카탈로그 매칭(GTIN/ASIN) 규칙이 까다로워 사전 준비가 필요합니다.",
         ],
     },
@@ -205,16 +204,16 @@ MARKET_GUIDE: List[Dict[str, Any]] = [
         "status": "planned",
         "official_url": "https://developer.ebay.com",
         "official_label": "eBay 개발자 포털 열기",
-        "flow": ["개발자 가입", "앱 키셋 생성", "User OAuth 토큰 발급", "여기에 저장"],
+        "flow": ["개발자 가입", "앱 키셋 생성", "판매 계정 연결", "여기에 저장"],
         "steps": [
             {"t": "eBay 개발자 계정 가입", "d": "developer.ebay.com에서 가입합니다."},
             {"t": "애플리케이션 키셋(App ID/Cert ID) 생성", "d": "Production 키셋을 만듭니다."},
-            {"t": "User OAuth 토큰(액세스/리프레시) 발급", "d": "RuName으로 사용자 동의 후 토큰을 받습니다."},
+            {"t": "판매 계정 연결", "d": "eBay 판매 계정으로 로그인해 앱 사용에 동의하면 갱신 키가 나옵니다."},
         ],
         "fields": [
             {"env": "EBAY_CLIENT_ID", "label": "App ID (Client ID)", "where": "Production App ID"},
             {"env": "EBAY_CLIENT_SECRET", "label": "Cert ID (Client Secret)", "where": "Production Cert ID"},
-            {"env": "EBAY_REFRESH_TOKEN", "label": "Refresh Token", "where": "User OAuth 리프레시 토큰"},
+            {"env": "EBAY_REFRESH_TOKEN", "label": "갱신 키", "where": "판매 계정을 연결한 뒤 나오는 값(eBay 화면에는 ‘Refresh Token’이라고 적혀 있어요)"},
         ],
         "tips": [
             "eBay는 Sandbox/Production 키가 분리되어 있습니다. Production 키를 사용하세요.",
@@ -227,16 +226,16 @@ MARKET_GUIDE: List[Dict[str, Any]] = [
         "status": "planned",
         "official_url": "https://open.shopee.com",
         "official_label": "Shopee Open Platform 열기",
-        "flow": ["오픈플랫폼 가입", "앱 생성(partner_id/key)", "샵 인증(shop_id)", "여기에 저장"],
+        "flow": ["오픈플랫폼 가입", "앱 만들기", "샵 연결", "여기에 저장"],
         "steps": [
             {"t": "Shopee Open Platform 가입", "d": "open.shopee.com에서 파트너 등록을 합니다."},
-            {"t": "앱 생성 → Partner ID / Partner Key 확인", "d": "앱마다 partner_id와 partner_key가 발급됩니다."},
-            {"t": "샵 인증(OAuth) → Shop ID 확인", "d": "판매하려는 샵을 앱에 연결합니다."},
+            {"t": "앱 생성 → Partner ID / Partner Key 확인", "d": "앱마다 Partner ID와 Partner Key가 발급됩니다."},
+            {"t": "샵 연결 → Shop ID 확인", "d": "판매하려는 샵을 앱에 연결합니다."},
         ],
         "fields": [
-            {"env": "SHOPEE_PARTNER_ID", "label": "Partner ID", "where": "오픈플랫폼 앱의 partner_id"},
-            {"env": "SHOPEE_PARTNER_KEY", "label": "Partner Key", "where": "앱의 partner_key(서명용)"},
-            {"env": "SHOPEE_SHOP_ID", "label": "Shop ID", "where": "샵 인증 후 발급된 shop_id"},
+            {"env": "SHOPEE_PARTNER_ID", "label": "Partner ID", "where": "오픈플랫폼 앱의 Partner ID"},
+            {"env": "SHOPEE_PARTNER_KEY", "label": "Partner Key", "where": "앱의 Partner Key"},
+            {"env": "SHOPEE_SHOP_ID", "label": "Shop ID", "where": "샵을 연결한 뒤 나오는 Shop ID"},
         ],
         "tips": [
             "Shopee는 지역(SG/TH/VN 등)마다 도메인/규정이 다릅니다. 진출 지역을 먼저 정하세요.",

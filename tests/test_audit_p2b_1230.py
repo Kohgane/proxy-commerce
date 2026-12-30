@@ -110,8 +110,8 @@ def test_editor_uses_one_word_for_market_connection():                 # 6
 def test_editor_collect_status_line_is_plain():                        # 7
     p = _t("collect_preview.html")
     assert "가져왔어요 — {{ collect_status.missing|join('·') }} 정보는 없어요" in p
-    assert "({{ collect_status.total }}개 중 {{ collect_status.filled }}개) · 수집 로그 보기" in p
-    assert "은(는) 없음" not in p and "필드) · 수집 로그 보기" not in p
+    assert "({{ collect_status.total }}개 중 {{ collect_status.filled }}개) · 가져온 항목 보기" in p
+    assert "은(는) 없음" not in p and "수집 로그 보기" not in p
     from src.collectors.collect_status import field_reason
     assert field_reason("detail", None) == "왜 없는지는 확인하지 못했어요"
     cat = json.loads((LOCALE / "manual_collect.json").read_text(encoding="utf-8"))
@@ -352,13 +352,14 @@ def test_connect_screen_has_no_fake_add_button_and_one_word():        # 51 · 52
 def test_connect_drawer_labels_are_plain_and_translated():            # 55
     from src.seller_console import market_credentials as mc
     labels = [f["label"] for fields in mc.MARKET_CRED_FIELDS.values() for f in fields]
-    assert "업체코드 (Vendor ID)" in labels and "접근 토큰 (선택)" in labels
+    assert "업체코드 (Vendor ID)" in labels and "연결 키 (선택)" in labels and "접근 토큰 (선택)" not in labels
     assert "인보이스(영수증) 파일 주소 (구매대행)" in labels
     assert not [x for x in labels if "shpss_" in x or "shpat_" in x or "URL" in x]
     cat = _en("markets_connect_server.json")
     assert "사이트 주소" in labels
-    for ko in ("업체코드 (Vendor ID)", "접근 토큰 (선택)", "인보이스(영수증) 파일 주소 (구매대행)", "사이트 주소"):
+    for ko in ("업체코드 (Vendor ID)", "인보이스(영수증) 파일 주소 (구매대행)", "사이트 주소"):
         assert cat.get(ko), ko
+    assert _en("markets_connect.json").get("연결 키 (선택)")            # 12-31 5차: 「토큰」 대신 「연결 키」 — 같은 화면의 사전에 있다
 
 
 def test_empty_after_sales_number_is_not_reported_as_saved(client, monkeypatch):   # 53
@@ -448,7 +449,9 @@ def test_market_guide_is_basic_and_speaks_plainly(client):             # 56
     html = client.get("/seller/markets/guide").get_data(as_text=True)
     assert "이 화면은 고급 기능이에요" not in html and "어댑터 연동" not in html
     tpl = _t("markets_guide.html")
-    assert tpl.count("'연결에 실패하면 토큰과 상점 주소를 확인하세요.' if g.key in ('shopify', 'woocommerce') else '연결에 실패하면 키를 다시 확인하세요.'") == 2
+    # 12-31 5차: 화면에서 글자를 바꿔 끼우지 않고 안내문 자체를 고쳤다 — 「토큰」「401」이 원문에도 화면에도 없다.
+    assert "토큰과 상점 주소" not in tpl and "'401' in tip" not in tpl
+    assert "연결에 실패하면 연결 정보와 상점 주소를 확인하세요." in html and "접근 토큰" not in html
 
 
 def test_markets_screen_title_matches_menu_and_has_one_sync_button(client):   # 57

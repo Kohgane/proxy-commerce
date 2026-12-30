@@ -159,11 +159,33 @@ def _uploader(account: str):
     return CoupangUploader(access_key=access, secret_key=secret, vendor_id=vendor, account=account)
 
 
+def seller_error(raw: str) -> str:
+    """쿠팡 호출 실패 원문 → 판매자가 읽을 한 문장(무엇이 안 됐고 무엇을 할지). 갈래를 모르면 「잠시 뒤 다시」."""
+    text = str(raw or "")
+    from .i18n import tr                                    # 부른 화면이 영어로 등록돼 있을 때만 영어
+    if text.startswith(("쿠팡 인증 실패", "쿠팡 키 사용 안 함")) or "Missing Coupang" in text:   # 키를 못 쓴 것 — 「키는 그대로」가 아니다
+        return tr("쿠팡이 연결 정보를 받아 주지 않았어요. Access Key와 Secret Key, 업체코드를 다시 확인해 주세요.")
+    if text.startswith("쿠팡 거부"):
+        return tr("쿠팡이 요청을 받아 주지 않았어요. 연결 정보와 허용 목록의 주소를 확인해 주세요.")
+    return tr("쿠팡과 연결이 잠시 안 됐어요. 키는 그대로 두고 몇 분 뒤 다시 눌러 주세요.")
+
+
+def _viewer_admin() -> bool:
+    try:
+        from .smartstore_routing import _viewer_is_admin
+        return bool(_viewer_is_admin())
+    except Exception:                                       # noqa: BLE001
+        return False
+
+
 def _fetch_one(up, path: str, candidates: Dict[str, tuple]) -> dict:
-    """한 경로. `{ok, entries, raw_keys, error}` — 실패 사유는 **응답 원문 그대로**."""
+    """한 경로. `{ok, entries, raw_keys, error}` — 실패 사유 원문은 기록에 남기고, 관리자에게만 그대로 돌려준다.
+    판매자에게는 `seller_error`의 한 문장."""
     payload = up._api_request("GET", path)          # 서명·릴레이·4xx 원문은 여기가 정본
     if isinstance(payload, dict) and payload.get("error"):
-        return {"ok": False, "entries": [], "raw_keys": [], "error": str(payload["error"])}
+        raw = str(payload["error"])
+        logger.warning("[쿠팡 불러오기] 실패: %s", raw[:500])
+        return {"ok": False, "entries": [], "raw_keys": [], "error": raw if _viewer_admin() else seller_error(raw)}
     rows = _rows(payload)
     entries = []
     for i, row in enumerate(rows):

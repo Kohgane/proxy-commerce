@@ -271,19 +271,23 @@ class ShopifyAdapter(MarketAdapter):
 
     @staticmethod
     def _friendly_http_reason(status_code: int, summary: str, *, action: str) -> str:
+        # 판매자가 그대로 읽는 문장이다 — 응답 번호·권한 이름·설정 이름은 싣지 않는다(번호와 원문은 `raw`·로그에 남는다).
+        listing = "등록" in action
+        again = "다시 등록해 주세요." if listing else "다시 확인해 주세요."
         if status_code == 401:
-            return f"{action} 인증 실패(401)."
+            return ("쇼피파이가 연결 정보를 받아 주지 않았어요. "
+                    "마켓 연결 › 쇼피파이에서 연결 정보를 다시 넣고 ‘연결 확인’을 눌러 주세요.")
         if status_code == 403:
-            return f"{action} 권한 부족(403). 쇼피파이 앱 스코프(read_products/write_products 등)를 확인하세요."
+            return "쇼피파이 앱에 상품을 올릴 권한이 없어요. 쇼피파이 관리자에서 앱의 상품 권한(읽기·쓰기)을 켜 주세요."
         if status_code == 404:
-            return f"{action} 대상 스토어를 찾지 못했습니다. SHOPIFY_SHOP 도메인을 확인하세요."
+            return "쇼피파이 상점을 찾지 못했어요. 마켓 연결 › 쇼피파이에서 상점 주소를 확인해 주세요."
         if status_code == 429:
-            return f"{action} 호출 한도를 초과했습니다. 잠시 후 다시 시도하세요."
+            return f"쇼피파이가 잠시 요청을 받지 않아요. 몇 분 뒤 {again}"
         if status_code >= 500:
-            return f"쇼피파이 서버 오류로 {action}에 실패했습니다. 잠시 후 다시 시도하세요."
-        if summary:
-            return summary
-        return "요청이 거절되었습니다."
+            return f"쇼피파이 쪽에 잠시 문제가 있어요. 몇 분 뒤 {again}"
+        if listing:
+            return "쇼피파이가 등록을 받아 주지 않았어요. 상품 정보를 확인한 뒤 다시 등록해 주세요."
+        return "쇼피파이가 요청을 받아 주지 않았어요. 마켓 연결 › 쇼피파이에서 연결 정보를 확인해 주세요."
 
     def _append_auth_diagnostics(self, message: str) -> str:
         """401/인증 실패 시 테스트 상점·토큰 접두사·종류 진단을 덧붙인다."""
@@ -488,7 +492,7 @@ class ShopifyAdapter(MarketAdapter):
     def validate_listing(self, payload: ListingPayload) -> ListingResult:
         if not self.is_configured():
             return self._mock_result(
-                "쇼피파이 설정이 없어 업로드를 실행할 수 없습니다. SHOPIFY_SHOP/SHOPIFY_AUTO_TOKEN을 확인하세요. (하위호환: SHOPIFY_ACCESS_TOKEN)",
+                "쇼피파이 연결 정보가 아직 없어요. 마켓 연결 화면에서 입력해 주세요.",
                 ok=False,
                 raw={
                     "status": "not_configured",
@@ -503,16 +507,16 @@ class ShopifyAdapter(MarketAdapter):
 
         title = str(payload.title or "").strip()
         if not title:
-            errors.append({"field": "title", "reason": "상품명(title)은 필수입니다."})
+            errors.append({"field": "title", "reason": "상품명은 필수입니다."})
 
         price = self._to_float(payload.price)
         if price is None:
-            errors.append({"field": "price", "reason": "가격(price)은 숫자로 입력해야 합니다."})
+            errors.append({"field": "price", "reason": "가격은 숫자로 입력해야 합니다."})
         elif price < 0:
-            errors.append({"field": "price", "reason": "가격(price)은 0 이상이어야 합니다."})
+            errors.append({"field": "price", "reason": "가격은 0 이상이어야 합니다."})
 
         if int(payload.qty or 0) < 0:
-            errors.append({"field": "qty", "reason": "재고(qty)는 0 이상이어야 합니다."})
+            errors.append({"field": "qty", "reason": "재고는 0 이상이어야 합니다."})
 
         shop_currency = (os.getenv("SHOPIFY_SHOP_CURRENCY") or self.currency or "USD").upper()
         if price is not None and payload.currency.upper() != shop_currency:
@@ -534,7 +538,9 @@ class ShopifyAdapter(MarketAdapter):
 
         ok = not errors
         status = "validated" if ok else "invalid_payload"
-        message = "쇼피파이 등록 전 검증 완료" if ok else "쇼피파이 등록 전 검증 실패"
+        # 실패면 **무엇이 모자란지** 한 가지를 문장에 싣는다 — 사유가 `raw`에만 있으면 판매자는 고칠 것을 모른다.
+        message = ("쇼피파이 등록 전 검증 완료" if ok
+                   else "쇼피파이에 올리기 전에 확인이 필요해요 — " + str(errors[0]["reason"]))
         return ListingResult(
             ok=ok,
             market=self.market,
@@ -661,7 +667,7 @@ class ShopifyAdapter(MarketAdapter):
                 return ListingResult(
                     ok=False,
                     market=self.market,
-                    message=f"쇼피파이 업로드 실패 (HTTP {response.status_code}): {friendly}",
+                    message=friendly,
                     raw={
                         "status": "api_error",
                         "http_status": response.status_code,
@@ -704,7 +710,7 @@ class ShopifyAdapter(MarketAdapter):
             return ListingResult(
                 ok=False,
                 market=self.market,
-                message="쇼피파이 API 요청이 실패했습니다. 네트워크 상태를 확인 후 다시 시도하세요.",
+                message="쇼피파이와 연결이 잠시 안 됐어요. 몇 분 뒤 다시 등록해 주세요.",
                 raw={"status": "network_error"},
             )
         except Exception as exc:
@@ -712,7 +718,7 @@ class ShopifyAdapter(MarketAdapter):
             return ListingResult(
                 ok=False,
                 market=self.market,
-                message="쇼피파이 업로드 처리 중 오류가 발생했습니다.",
+                message="쇼피파이에 올리지 못했어요. 잠시 뒤 다시 등록해 주세요.",
                 raw={"status": "internal_error", "error": f"{type(exc).__name__}: {str(exc).splitlines()[0][:200] if str(exc) else ''}"},
             )
 

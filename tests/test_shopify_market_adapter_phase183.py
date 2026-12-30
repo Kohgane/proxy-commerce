@@ -151,7 +151,7 @@ def test_check_connection_success(shopify_env):
 
 @pytest.mark.parametrize(
     ("status_code", "expected"),
-    [(401, "인증"), (403, "권한"), (404, "스토어")],
+    [(401, "연결 정보"), (403, "권한"), (404, "상점")],      # 12-31 5차: 응답 번호·설정 이름 없이 판매자 말로
 )
 def test_check_connection_http_errors(shopify_env, status_code, expected):
     from src.markets.adapters.shopify import ShopifyAdapter

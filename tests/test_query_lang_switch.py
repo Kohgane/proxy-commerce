@@ -192,7 +192,7 @@ def test_root_with_session_carries_query_lang_to_console(monkeypatch):
     ("/seller/markets/guide", "마켓 연결 가이드", "Market connection guide"),
     ("/seller/markets/connect", "마켓 연결", "Connect markets"),
     ("/seller/discovery/keywords", "찾을 키워드", "Keywords to search"),
-    ("/seller/messaging", "고객 메시징 허브", "Customer messaging hub"),
+    ("/seller/messaging", "고객 메시지", "Customer messages"),
 ])
 def test_console_english_title_is_this_pages_own(client, path, ko, en):
     """하위 화면이 켜진 메뉴 이름을 빌려 다른 화면 제목이 되지 않는다."""
