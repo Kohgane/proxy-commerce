@@ -30,6 +30,7 @@ LOCALE_LABELS = {
 SEND_ERROR_LABELS = {
     "not_configured": "채널이 연결되지 않았어요",
     "dry_run": "시험 모드라 보내지 않았어요",
+    "no_test_recipient": "이 채널로 테스트를 받을 운영자 연락처가 없어요",
 }
 SEND_ERROR_FALLBACK = "보내지 못했어요. 채널 연결을 확인해 주세요"
 

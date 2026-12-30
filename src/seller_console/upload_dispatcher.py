@@ -963,7 +963,17 @@ def _ss_shared_why(why: str, state: str = "") -> str:
     return "스마트스토어 연결이 아직 확인되지 않았어요."
 
 
+def _admin_detail(exc: BaseException) -> List[str]:
+    """예상 못 한 등록 오류의 원문 한 줄(예외 이름 + 첫 줄) — 관리자에게만 싣는다. 판매자 문장에는 넣지 않고, 기록에는 늘 남는다."""
+    if not _viewer_admin():
+        return []
+    first = (str(exc).splitlines() or [""])[0].strip()[:300]
+    return [f"{type(exc).__name__}: {first}" if first else type(exc).__name__]
+
+
 _RETRY_HINT = "잠시 뒤 다시 시도해 보세요. 계속되면 마켓 연결 화면에서 ‘연결 확인’을 눌러 보세요."
+#: 쇼피파이가 상품 내용을 받아 주지 않았을 때 — 연결은 멀쩡하니 키를 다시 넣으라고 하지 않는다.
+_SHOPIFY_PRODUCT_HINT = "상품명, 가격, 이미지가 모두 채워졌는지 확인하세요."
 
 
 @dataclass
@@ -3136,6 +3146,7 @@ class UploadDispatcher:
                 message="쿠팡에 올리지 못했어요. 잠시 뒤 다시 등록해 주세요.",
                 error_code="api_error",
                 hint=_RETRY_HINT,
+                details=_admin_detail(exc),
             )
 
     def _upload_smartstore(self, product_data: Dict[str, Any]) -> UploadResult:
@@ -3247,6 +3258,7 @@ class UploadDispatcher:
                 message="스마트스토어에 올리지 못했어요. 잠시 뒤 다시 등록해 주세요.",
                 error_code="api_error",
                 hint=_RETRY_HINT,
+                details=_admin_detail(exc),
             )
 
     def _upload_elevenst(self, product_data: Dict[str, Any]) -> UploadResult:
@@ -3295,6 +3307,7 @@ class UploadDispatcher:
                 message="11번가에 올리지 못했어요. 잠시 뒤 다시 등록해 주세요.",
                 error_code="api_error",
                 hint=_RETRY_HINT,
+                details=_admin_detail(exc),
             )
 
     def _upload_woocommerce(self, product_data: Dict[str, Any]) -> UploadResult:
@@ -3386,6 +3399,7 @@ class UploadDispatcher:
                 message="WooCommerce에 올리지 못했어요. 잠시 뒤 다시 등록해 주세요.",
                 error_code="api_error",
                 hint=_RETRY_HINT,
+                details=_admin_detail(exc),
             )
 
     def _upload_shopify(self, product_data: Dict[str, Any]) -> UploadResult:
@@ -3449,7 +3463,7 @@ class UploadDispatcher:
                     success=False,
                     message=validation.message,
                     error_code="validation_failed",
-                    hint="상품명, 가격, 이미지가 모두 채워졌는지 확인하세요.",
+                    hint=_SHOPIFY_PRODUCT_HINT,
                 )
 
             result = adapter.upload_product(payload)
@@ -3466,12 +3480,15 @@ class UploadDispatcher:
                 logger.warning("Shopify 업로드 실패: %s", " · ".join(_det) or "(사유 없음)")
                 _http = int(_raw.get("http_status") or 0)
                 _later = _http == 429 or _http >= 500 or _raw.get("status") in ("network_error", "internal_error")
+                # 연결 정보·권한·상점 주소(401·403·404)가 아닌 거절은 상품 내용 문제다 — 문장이 「상품 정보를 확인」인데 힌트가 키를 다시 넣으라면 두 말이 된다.
+                _product = 400 <= _http < 500 and _http not in (401, 403, 404, 429)
                 return UploadResult(
                     market="shopify",
                     success=False,
                     message=result.message,
                     error_code="api_error",
-                    hint=_RETRY_HINT if _later else _MARKET_TOKEN_HINTS["shopify"],
+                    hint=(_RETRY_HINT if _later else _SHOPIFY_PRODUCT_HINT if _product
+                          else _MARKET_TOKEN_HINTS["shopify"]),
                     details=_det if _viewer_admin() else [],
                 )
 
@@ -3493,7 +3510,7 @@ class UploadDispatcher:
                 message="쇼피파이에 올리지 못했어요. 잠시 뒤 다시 등록해 주세요.",
                 error_code="api_error",
                 hint=_RETRY_HINT,
-                details=[],
+                details=_admin_detail(exc),
             )
 
     @staticmethod

@@ -157,4 +157,4 @@ def test_the_button_is_hidden_from_sellers():
     html = (Path(__file__).resolve().parents[1] / "src" / "seller_console" /
             "templates" / "collect_preview.html").read_text(encoding="utf-8")
     i = html.index("btnPayloadPreview")
-    assert "{% if session.get('user_role') == 'admin' %}" in html[:i]
+    assert "{% if is_admin %}" in html[html.rfind("{% if", 0, i):i]             # 12-31: 판정은 화면 공통 값 하나(로그인 역할 글자가 아니라)

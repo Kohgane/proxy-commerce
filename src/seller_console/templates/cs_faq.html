@@ -63,18 +63,18 @@
 <div class="op-card">
   <div class="op-card-body p-0">
     <div class="table-responsive">
-    <table class="table table-sm mb-0">
+    <table class="table table-sm mb-0 table-cards">
       <thead class="table-light"><tr><th>문의 종류</th><th>언어</th><th>질문</th><th>찾는 말</th><th>답변</th><th><span class="visually-hidden">삭제</span></th></tr></thead>
       <tbody>
       {% for row in faq_items %}
         <tr>
-          <td class="text-nowrap">{{ category_label(row.category) }}</td>
-          <td class="text-nowrap">{{ locale_label(row.language) }}</td>
-          <td>{{ row.question }}</td>
-          <td>{{ ", ".join(row.keywords) }}</td>
-          <td>{{ row.answer_template }}</td>
-          <td>
-            <form method="post" data-faq-delete data-faq-question="{{ row.question }}">
+          <td class="text-nowrap" data-label="문의 종류">{{ category_label(row.category) }}</td>
+          <td class="text-nowrap" data-label="언어">{{ locale_label(row.language) }}</td>
+          <td class="tc-wide" data-label="질문">{{ row.question }}</td>
+          <td class="tc-wide" data-label="찾는 말">{{ ", ".join(row.keywords) }}</td>
+          <td class="tc-wide" data-label="답변">{{ row.answer_template }}</td>
+          <td class="cardcell-actions tc-wide">
+            <form method="post" class="tc-form" data-faq-delete data-faq-question="{{ row.question }}">
               <input type="hidden" name="action" value="delete">
               <input type="hidden" name="faq_id" value="{{ row.faq_id }}">
               <button class="btn btn-ghost btn-sm text-nowrap">삭제</button>

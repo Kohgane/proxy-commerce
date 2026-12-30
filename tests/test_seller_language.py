@@ -135,10 +135,11 @@ def test_seller_why_hides_env_names_admin_keeps_raw(monkeypatch):
     raw = "키 없음 — NAVER_CHEZGOGA_CLIENT_ID/NAVER_CHEZGOGA_CLIENT_SECRET 를 설정하세요(발급 요청은 보내지 않았어요)"
     monkeypatch.setattr(R, "_viewer_is_admin", lambda: False)
     assert R.seller_why(raw, "no_creds") == "스마트스토어 키 미설정 — 오너에게 요청"
+    # 12-31 5차 마무리: 본인이 고칠 수 없는 원문(「토큰」·응답 번호·서버 설정)은 관리자 아닌 사람에게 보이지 않는다 — 한 줄만.
     off = R.seller_why("실측 꺼짐 — SMARTSTORE_LIVE_PROBE=0이라 토큰을 발급해 보지 않았어요", "off")
-    assert not _ENV_NAME_ON_SCREEN.search(off) and "(서버 설정)" in off
+    assert not _ENV_NAME_ON_SCREEN.search(off) and off == R.SELLER_UNCONFIRMED
     fail = R.seller_why("토큰 발급 실패 — HTTP 403 GW.IP_NOT_ALLOWED", "fail")
-    assert fail == "토큰 발급 실패 — HTTP 403 GW.IP_NOT_ALLOWED"       # 네이버 응답 원문 코드는 env 이름이 아니다 — 그대로
+    assert fail == R.SELLER_UNCONFIRMED == "스마트스토어 연결이 아직 확인되지 않았어요."
     monkeypatch.setattr(R, "_viewer_is_admin", lambda: True)
     assert R.seller_why(raw, "no_creds") == raw                        # 관리자 진단은 원문 그대로
 

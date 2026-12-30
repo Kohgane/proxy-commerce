@@ -38,7 +38,7 @@ def _client(uid, role="seller"):
     return c
 
 
-def _editor(monkeypatch, role, extra=None, item_id="r5-1"):
+def _editor(monkeypatch, role, extra=None, item_id="r5-1", uid="r5-pages"):
     """수집한 상품 편집 화면을 그 사람(판매자·관리자)의 눈으로 그린다."""
     from src.seller_console import views as v
     extra = dict(_EXTRA if extra is None else extra)
@@ -47,7 +47,7 @@ def _editor(monkeypatch, role, extra=None, item_id="r5-1"):
            "created_at": "2026-12-30T00:00:00+00:00", "price": extra.get("price", ""), "currency": "CNY",
            "status": "ok", "source": "extension", "domain": "detail.tmall.com"}
     monkeypatch.setattr(v, "_get_owned_item", lambda _id: dict(row), raising=False)
-    r = _client("r5-pages", role).get(f"/seller/collect/preview/{item_id}")
+    r = _client(uid, role).get(f"/seller/collect/preview/{item_id}")
     assert r.status_code == 200
     return r.get_data(as_text=True)
 
@@ -78,6 +78,36 @@ def test_admin_still_gets_the_raw_diagnosis(monkeypatch):
     assert "Tier1 미동작" in block and "no_api_response" in block
     assert 'data-role="page-diag"' in block and "HTTP 200" in block and "리다이렉트 2회" in block
     assert 'data-role="field-source"' in block and 'data-role="page-diag-seller"' not in block
+
+
+def test_owner_whose_login_role_is_seller_still_gets_the_raw_diagnosis(monkeypatch):
+    """관리자 판정은 화면 공통 값(`is_admin`) 하나다 — 로그인 역할이 seller로 적힌 오너(메일·정본 id로 관리자)도
+    진단을 본다. 같은 역할의 보통 판매자에게는 그대로 안 보인다."""
+    from src.auth import admin_resolver
+    monkeypatch.setattr(admin_resolver, "is_admin_session",
+                        lambda sess: (sess.get("user_id") == "r5-owner", "test"))
+    block = _log_block(_editor(monkeypatch, "seller", uid="r5-owner"))
+    assert "Tier1 미동작" in block and "no_api_response" in block
+    assert 'data-role="page-diag"' in block and 'data-role="field-source"' in block
+    assert 'data-role="page-diag-seller"' not in block
+    plain = _log_block(_editor(monkeypatch, "seller"))
+    assert 'data-role="page-diag"' not in plain and 'data-role="field-source"' not in plain and "Tier1" not in plain
+
+
+def test_seller_is_told_when_the_product_page_did_not_open(monkeypatch):
+    """열리지 않은 상품 페이지 — 숫자는 감추되 할 일은 남긴다. 로그인 화면이면 로그인 안내 한 줄만."""
+    gone = dict(_EXTRA, page_diag={"url": "https://detail.tmall.com/item.htm?id=1", "wall": "",
+                                   "nav": {"status": 404, "redirects": 0}, "lazy": {"total": 0, "pending": 0},
+                                   "sel": {}, "errors": []})
+    block = _log_block(_editor(monkeypatch, "seller", gone))
+    seller = block.split('data-role="page-diag-seller"', 1)[1]
+    assert "상품 페이지가 제대로 열리지 않았어요. 「원본 페이지」를 눌러 상품이 아직 있는지 확인한 뒤 다시 수집해 주세요." in seller
+    assert "404" not in seller and "HTTP" not in block
+    walled = dict(_EXTRA, page_diag=dict(_EXTRA["page_diag"], nav={"status": 403, "redirects": 0}))
+    block = _log_block(_editor(monkeypatch, "seller", walled))
+    assert "이 쇼핑몰은 로그인해야 상품이 보여요." in block and 'data-role="page-diag-seller-unopened"' not in block
+    unknown = dict(_EXTRA, page_diag={"url": "", "wall": "", "nav": {"status": None, "redirects": 0}})
+    assert 'data-role="page-diag-seller"' not in _log_block(_editor(monkeypatch, "seller", unknown))
 
 
 def test_seller_without_wall_or_unloaded_photos_gets_no_extra_line(monkeypatch):
@@ -204,7 +234,9 @@ def test_bookmarklet_page_uses_one_name_and_plain_failures():
     r = _client("r5-bm").get("/seller/bookmarklet")
     assert r.status_code == 200
     html = r.get_data(as_text=True)
-    assert "이름 <strong>⚡고가수집</strong> → 저장" in html and html.count("이름 <strong>⚡고가수집</strong>") == 2
+    # 적어 넣을 이름은 안내 줄 한 곳에만 적는다 — 복사한 뒤 안내는 그 줄을 가리킨다(같은 표시를 또 그리지 않는다).
+    assert html.count("이름 <strong>⚡고가수집</strong> → 저장") == 1 and html.count("⚡") == 2
+    assert "이름은 <strong>아래 2번에 적힌 그대로</strong> → 저장." in html
     assert "이름 <strong>고가수집기</strong>" not in html
     for gone in ("pcToast('실패: '", "pcToast('발급 실패: '", "어떤 필드가", "정직하게 표시", "<code>javascript:</code>"):
         assert gone not in html, gone
@@ -256,6 +288,16 @@ def test_bulk_upload_market_picker_says_connect_and_where():
     assert "market-tile-pending" in pending and "market-pending-note" in pending
     assert 'data-role="ss-pending-note"' in pending and "지금은 올릴 수 없어요" in pending
     assert 'data-role="no-upload-market"' in pending                 # 고를 수 있는 마켓이 하나도 없다
+    # 연결은 돼 있는데 지금 못 올리는 마켓뿐이면 「연결된 마켓이 없다」고 하지 않는다
+    held = _upload_markets([{"code": "smartstore", "label": "스마트스토어", "pending": True, "connected": True,
+                             "pending_note": "승인 상태를 확인해 주세요"},
+                            {"code": "coupang", "label": "쿠팡", "pending": True, "connected": False,
+                             "pending_note": "마켓 연결을 확인해 주세요"}])
+    assert "연결된 마켓이 없어요" not in held and held.count('data-role="no-upload-market"') == 1
+    assert "지금 올릴 수 있는 마켓이 없어요. 위 마켓에 적힌 안내를 확인해 주세요." in held
+    unconnected = _upload_markets([{"code": "coupang", "label": "쿠팡", "pending": True, "connected": False,
+                                    "pending_note": "마켓 연결을 확인해 주세요"}])
+    assert "연결된 마켓이 없어요." in unconnected and unconnected.count('data-role="no-upload-market"') == 1
     ready = _upload_markets([{"code": "coupang", "label": "쿠팡", "pending": False}])
     assert 'id="bm_coupang"' in ready and 'data-role="no-upload-market"' not in ready and "style=" not in ready
     css = (ROOT / "src" / "static" / "app.css").read_text(encoding="utf-8")

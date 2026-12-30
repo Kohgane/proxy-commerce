@@ -395,6 +395,10 @@ def limit_state(store: str, *, fetch=None) -> dict:
 #   원문(env 이름 포함)은 관리자 화면·진단(`probe` 기록)에 그대로 남는다.
 SELLER_NO_KEY = "스마트스토어 키 미설정 — 오너에게 요청"
 #   가리는 건 **우리 env 이름**(마켓 자격 접두)만 — 네이버 응답 코드(GW.IP_NOT_ALLOWED 등)는 사유 원문이라 남긴다.
+# 12-31 5차 마무리: 공용 스토어를 함께 쓰는 사람(관리자 아님)의 마켓 줄에 「토큰 발급 실패 — HTTP 403 …」이 그대로 보였다 —
+#   본인이 고칠 수 없는 원문·응답 번호다. 등록 보류 문장(`upload_dispatcher._ss_shared_why`)과 같은 한 줄만 보인다. 원문은 관리자 화면과 `probe` 기록에.
+SELLER_UNCONFIRMED = "스마트스토어 연결이 아직 확인되지 않았어요."
+SELLER_UNCONFIRMED_HEAD = "연결 확인 안 됨"            # 마켓 줄 배지(짧은 말)
 _ENV_NAME = re.compile(r"(?<![\w.])(?:NAVER|SMARTSTORE|COUPANG|SHOPIFY|WC|WOO|ELEVENST|MARKET)_[A-Z0-9_*]+(?:\s*=\s*\S+)?")
 
 
@@ -450,7 +454,7 @@ def own_key_why(why: str, state: str = "") -> str:
 
 
 def seller_why(why: str, state: str = "") -> str:
-    """셀러 화면용 사유 — env 이름 없이. 관리자면 원문 그대로."""
+    """셀러 화면용 사유 — env 이름·응답 번호·네이버 원문 없이. 관리자면 원문 그대로."""
     if not why:
         return why
     from .market_credentials import isolation_active
@@ -460,7 +464,7 @@ def seller_why(why: str, state: str = "") -> str:
         return why
     if state == "no_creds" or why.startswith("키 없음"):
         return SELLER_NO_KEY
-    return re.sub(r"\s{2,}", " ", _ENV_NAME.sub("(서버 설정)", why)).strip()
+    return SELLER_UNCONFIRMED
 
 
 def _limit_fields(st: str, ok: bool) -> dict:
@@ -491,6 +495,7 @@ def store_choices(product: Optional[dict] = None) -> list:
         out.append({"code": f"smartstore:{st}", "store": st, "label": f"스마트스토어 — {conf.get('label') or st}",
                     "business": conf.get("business") or "", "ready": ready, "approved": ok,
                     "assigned": assigned.get("store") == st, "note": note,
-                    "pending_head": why.split(" — ")[0] if why else "", "pending_why": why,
+                    "pending_head": SELLER_UNCONFIRMED_HEAD if why == SELLER_UNCONFIRMED else (why.split(" — ")[0] if why else ""),
+                    "pending_why": why,
                     **_limit_fields(st, ok)})
     return out

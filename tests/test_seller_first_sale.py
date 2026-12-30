@@ -58,14 +58,14 @@ def test_market_number_wins_over_general_code():
     ("토큰 발급 실패 — HTTP 400: {\"code\":\"invalid_client\"}", "키가 맞지 않아요"),
     ("토큰 발급 실패 — 토큰 요청 실패: HTTPSConnectionPool(host='api.commerce.naver.com')", "잠시 안 됐어요"),
     ("키 없음 — NAVER_CLIENT_ID 를 설정하세요", "내 키를 넣어 주세요"),
-    ("토큰 발급 실패 — HTTP 418: teapot", "응답 418"),
+    ("토큰 발급 실패 — HTTP 418: teapot", "연결 정보와 허용 주소를 확인해 주세요"),   # 12-31 5차: 응답 번호는 기록에만
 ])
 def test_own_key_seller_sees_what_to_fix(raw, word):
     from src.seller_console.market_credentials import isolated_market_env
     from src.seller_console.smartstore_routing import seller_why
     with isolated_market_env({}):
         out = seller_why(raw)
-    assert word in out and "HTTPS" not in out and "NAVER_" not in out and "HTTP " not in out
+    assert word in out and "HTTPS" not in out and "NAVER_" not in out and "HTTP " not in out and "418" not in out
 
 
 # ── 시작 세 걸음 ─────────────────────────────────────────────────────────────

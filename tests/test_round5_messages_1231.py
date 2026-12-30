@@ -172,7 +172,10 @@ def test_messaging_script_uses_name_tables_and_plain_text(messaging_html):
     assert tables["MSG_CHANNELS"]["kakao_alimtalk"] == "카카오 알림톡"        # 화면 스크립트도 같은 이름표를 받는다
     assert tables["MSG_CHANNELS"]["coupang_qa"] == "쿠팡" and tables["MSG_EVENTS"]["order_shipped"] == "발송 안내"
     assert tables["MSG_LOCALES"]["zh-CN"] == "중국어 간체" and tables["MSG_ERRORS"]["dry_run"] == "시험 모드라 보내지 않았어요"
-    assert "MSG_CHANNELS[data.result.channel] || '기타'" in script
+    assert "msgLabel(MSG_CHANNELS, data.result.channel, '기타')" in script
+    assert "Object.prototype.hasOwnProperty.call(table, k)" in script
+    assert not re.search(r"MSG_[A-Z]+\[", script)                      # 이름표를 맨 색인으로 읽지 않는다(「constructor」 같은 값)
+    assert "고른 채널로 테스트 메시지를 보내지 못했어요. 「최근 보낸 기록」에서 사유를 확인해 주세요." in script
     assert "테스트 메시지를 보냈어요" in script
     assert "테스트 메시지를 보내지 못했어요. 위에서 연결된 채널이 있는지 확인한 뒤 다시 보내 주세요." in script
     assert "연결이 끊겼어요. 인터넷 연결을 확인하고 다시 보내 주세요." in script
@@ -229,6 +232,53 @@ def test_test_send_does_not_fall_through_to_another_channel(monkeypatch):
         out = router.test_send("email", "ko", "order_received", {})
     assert out["sent"] is False
     assert router.channels["telegram"].send.call_count == 0
+
+
+@pytest.mark.parametrize("chosen, active, reason", [
+    ("sms", False, "not_configured"),          # 연결되지 않은 채널
+    ("fax", None, "not_configured"),           # 모르는 채널
+    ("sms", True, "no_test_recipient"),        # 연결은 됐지만 운영자 전화번호가 없다
+])
+def test_test_send_to_an_unusable_chosen_channel_fails_clearly_without_an_alarm(monkeypatch, chosen, active, reason):
+    monkeypatch.setenv("TELEGRAM_CHAT_ID", "1")
+    monkeypatch.setenv("ADMIN_EMAILS", "owner@example.com")
+    from src.messaging import labels
+    from src.messaging.router import MessageRouter
+    with patch("src.messaging.router.MessageLog._get_ws", return_value=None):
+        router = MessageRouter()
+    router.channels = {"email": _fake_channel("email"), "telegram": _fake_channel("telegram")}
+    if active is not None:
+        router.channels[chosen] = _fake_channel(chosen)
+        router.channels[chosen].is_active = active
+    router.templates = MagicMock()
+    router._log = MagicMock()
+    with patch.object(router, "_notify_admin_fallback") as alarm:
+        out = router.test_send(chosen, "ko", "order_received", {})
+    assert out == {"sent": False, "channel": chosen, "error": reason}
+    assert alarm.call_count == 0                                         # 시험 한 번에 운영자 경보를 울리지 않는다
+    assert all(ch.send.call_count == 0 for ch in router.channels.values())
+    logged = router._log.append.call_args.args
+    assert logged[1] == chosen and logged[3].sent is False and logged[3].error == reason
+    # 기록에 남은 사유는 화면에서 문장으로 풀린다(코드를 내보이지 않는다).
+    assert labels.send_error_label(reason) != labels.SEND_ERROR_FALLBACK and reason not in labels.send_error_label(reason)
+
+
+def test_normal_send_still_follows_the_language_order_and_alarms_when_all_fail(monkeypatch):
+    monkeypatch.delenv("TELEGRAM_CHAT_ID", raising=False)
+    from src.messaging.models import Recipient
+    from src.messaging.router import MessageRouter
+    with patch("src.messaging.router.MessageLog._get_ws", return_value=None):
+        router = MessageRouter()
+    router.channels = {"email": _fake_channel("email"), "sms": _fake_channel("sms", sent=False)}
+    router.templates = MagicMock()
+    router.templates.get.return_value.render.return_value = "본문"
+    buyer = Recipient(name="손님", locale="ko", email="buyer@example.com", phone_e164="+821000000000")
+    out = router.send(buyer, "order_shipped", {})                        # ko: 문자 실패 → 이메일로 넘어간다
+    assert out["sent"] is True and out["channel"] == "email" and router.channels["sms"].send.call_count == 1
+    router.channels["email"] = _fake_channel("email", sent=False)
+    with patch.object(router, "_notify_admin_fallback") as alarm:
+        out = router.send(buyer, "order_shipped", {})
+    assert out["sent"] is False and alarm.call_count == 1
 
 
 # ── 마켓 답변 실패 사유 ───────────────────────────────────────────────────────
@@ -307,6 +357,12 @@ def test_cs_mobile_shows_market_names_korean_time_and_real_reply_flow(client, mo
     assert 'value="send"' in cards["m1"] and "큰 화면에서 답변" not in cards["m1"]
     assert 'value="send"' not in cards["m2"] and '/seller/cs/inbox?msg=m2' in cards["m2"]
     assert 'value="send"' in cards["m3"]
+    # 답변 칸을 비우고는 보낼 수 없다(브라우저가 막고, 이유가 칸 아래에 적혀 있다). 임시 저장·종료는 빈 칸으로도 된다.
+    for mid in ("m1", "m3"):
+        assert re.search(r'<textarea[^>]*name="final_reply"[^>]*\brequired\b[^>]*aria-describedby="reply-note-' + mid + '"', cards[mid])
+        assert f'id="reply-note-{mid}"' in cards[mid] and "답변 내용이 비어 있으면 보내지 않아요." in _visible(cards[mid])
+        assert re.search(r'value="hold" formnovalidate', cards[mid]) and re.search(r'value="resolve" formnovalidate', cards[mid])
+    assert not re.search(r'<textarea[^>]*\brequired\b', cards["m2"]) and "reply-note-m2" not in cards["m2"]
     assert "cs-m-cat-shipping" in main and "cs-m-cat-refund" in main and "cs-m-cat-general" in main
     assert "cs-m-cat-weird_new" not in main
 
@@ -405,8 +461,9 @@ def test_cs_quality_shows_the_question_and_a_percentage(client, monkeypatch):
     for bad in ("faq_3f9a1c2b7d", "FAQ", "P95", "0.31", "general", "Inbox", "저품질", "매칭", "루프", "CS ", "카테고리", "점수", "검토 대상"):
         assert bad not in text, bad
     for good in ("답변 품질", "고객 문의", "자주 묻는 질문", "고쳐 쓰면 좋은 답변", "배송은 얼마나 걸리나요?", "31%", "10%",
-                 "그대로 쓴 비율", "쓰인 횟수", "가장 늦은 편의 응답 시간", "마지막에 보낸 답변으로 바꾸기", "일반", "사이즈", "영어"):
+                 "추천 답변과 비슷한 정도", "쓰인 횟수", "가장 늦은 편의 응답 시간", "마지막에 보낸 답변으로 바꾸기", "일반", "사이즈", "영어"):
         assert good in text, good
+    assert "그대로 쓴 비율" not in text                                          # 그대로 보낸 답변의 수를 센 값이 아니다
     assert text.count("아직 보낸 답변이 없어요") == 1                             # 꺼진 단추 옆에 이유
     assert re.search(r"<title>\s*답변 품질", html)
 

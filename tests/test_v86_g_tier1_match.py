@@ -355,6 +355,7 @@ def test_drawer_shows_actual_adopted_url(flask_client):
     with patch("src.seller_console.collect_history_store.get", return_value=_diag_item(diag)), \
          patch("src.seller_console.market_credentials.is_connected", return_value=True):
         with flask_client.session_transaction() as s:
+            s["user_id"] = "v86-admin"                              # 로그인한 관리자(공통 판정 `is_admin`은 로그인 id부터 본다)
             s["user_role"] = "admin"                                # Tier1 판정 줄은 관리자에게만 보인다
         html = flask_client.get("/seller/collect/preview/x").get_data(as_text=True)
     assert "Tier1 동작" in html, "Tier1 판정 줄 자체가 안 나온다"

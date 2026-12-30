@@ -265,7 +265,7 @@
         </div>
         {# v87-W6: 번역 상태 정직 표시 — 실패면 사유 + 재시도 유도, 사용자가 끈 경우/미번역은 구분. #}
         {# 12-30 감독(사용성 33): 번역기 이름·「체인 N단」·「N차 폴백」은 판매자가 알 수 없는 표기다 — 관리자에게만 보인다. #}
-        {% set _tr_admin = session.get('user_role') == 'admin' %}
+        {% set _tr_admin = is_admin %}
         {% if extra and extra.get('translate_error') and not _tr_admin %}
         <div class="small mb-1 text-danger" data-role="translate-failed">
           <i class="bi bi-exclamation-triangle"></i> 한국어로 번역하지 못했어요. 잠시 뒤 「다시 번역」을 눌러 주세요. 계속 안 되면 제목과 설명을 직접 적어 주세요.
@@ -771,7 +771,7 @@
       {% endif %}
       {# v56 STEP4: 테무 Tier1 최종 판정 — 확장 API 인터셉터 동작/원인(콘솔 안 봐도 드로어에서 확인). #}
       {% set _t1 = extra.get('tier1_diag') if extra else None %}
-      {% if _t1 and (_t1.used or _t1.cause) and session.get('user_role') == 'admin' %}
+      {% if _t1 and (_t1.used or _t1.cause) and is_admin %}
       <div class="mt-2 mb-1 small kgp-usage-pill {{ 'is-used' if _t1.used else 'is-idle' }}">
         {# v86-G(수리): 키 이름이 `source` → `tier1_source`로 바뀌었는데 여기가 안 따라와, 채택 URL이
            **항상** 'API 응답'으로 표시되던 조용한 회귀. 옛 저장분(source)도 함께 읽어 하위호환. #}
@@ -793,7 +793,7 @@
               {% endif %}
             </td>
             {# 어디서 읽었는지(읽은 방식 이름)는 관리자에게만 — 판매자가 할 수 있는 일이 없는 표기다. #}
-            {% if session.get('user_role') == 'admin' %}<td class="text-muted text-end text-nowrap" data-role="field-source">{{ f.source }}</td>{% endif %}
+            {% if is_admin %}<td class="text-muted text-end text-nowrap" data-role="field-source">{{ f.source }}</td>{% endif %}
           </tr>
           {% endfor %}
         </tbody>
@@ -801,7 +801,7 @@
       <p class="text-muted mb-0 mt-1" style="font-size:.75rem">* 필수 항목: 제목·가격·이미지</p>
       {# F49-T — 확장이 연 페이지의 **원문 상태**(HTTP·리다이렉트·벽·lazy·셀렉터·오류). 추측 없이 잰 값만. #}
       {% set _pd = extra.get('page_diag') if extra else None %}
-      {% if _pd and session.get('user_role') == 'admin' %}
+      {% if _pd and is_admin %}
       <div class="mt-2" data-role="page-diag" style="font-size:.78rem">
         <div class="console-kpi-label mb-1">페이지 진단(고가수집기 실측)</div>
         <div>HTTP {{ _pd.nav.status if _pd.nav and _pd.nav.status is not none else '미상(브라우저가 안 알려 줌)' }}
@@ -813,9 +813,12 @@
         <div class="text-muted" style="word-break:break-all">요청 {{ _pd.nav.requested }} → 도착 {{ _pd.url }}</div>{% endif %}
         {% if _pd.errors %}<div class="text-muted">페이지 오류: {{ _pd.errors|join(' · ') }}</div>{% endif %}
       </div>
-      {% elif _pd and (_pd.wall or (_pd.lazy and (_pd.lazy.get('pending', 0)|int) > 0)) %}
+      {% elif _pd and (_pd.wall or (_pd.lazy and (_pd.lazy.get('pending', 0)|int) > 0)
+                       or (_pd.nav and _pd.nav.status is number and _pd.nav.status >= 400)) %}
       {# 판매자에게는 측정값 대신 **할 일**만 한 줄씩. #}
       <div class="mt-2 small text-muted" data-role="page-diag-seller">
+        {# 상품 페이지 자체가 안 열린 경우(없어진 상품·막힌 주소) — 숫자 대신 할 일만. 로그인 화면이면 아래 줄이 말한다. #}
+        {% if not _pd.wall and _pd.nav and _pd.nav.status is number and _pd.nav.status >= 400 %}<div data-role="page-diag-seller-unopened">상품 페이지가 제대로 열리지 않았어요. 「원본 페이지」를 눌러 상품이 아직 있는지 확인한 뒤 다시 수집해 주세요.</div>{% endif %}
         {% if _pd.wall %}<div>이 쇼핑몰은 로그인해야 상품이 보여요. 로그인한 뒤 고가수집기로 다시 수집해 주세요.</div>{% endif %}
         {% if _pd.lazy and (_pd.lazy.get('pending', 0)|int) > 0 %}<div>사진 일부가 아직 안 떠 있었어요. 화면을 끝까지 내린 뒤 다시 수집해 주세요.</div>{% endif %}
       </div>
@@ -828,7 +831,7 @@
       <a href="{{ item.url }}" target="_blank" rel="noopener noreferrer"
          class="btn btn-ghost btn-sm"><i class="bi bi-link-45deg"></i> 원본 페이지</a>
       <button type="button" class="btn btn-ghost btn-sm" onclick="openMarginCalc()"><i class="bi bi-cash-coin"></i> 마진 계산기</button>
-      {% if session.get('user_role') == 'admin' %}
+      {% if is_admin %}
       {# F40-c: 등록 **직전 페이로드**를 전송 없이 본다(관리자만).
          같은 증상(뽑힌 값 '')을 네 번 고치는 동안 매번 로그로 되짚었다 — 이 화면이 좌표를 준다. #}
       <button type="button" class="btn btn-ghost btn-sm" id="btnPayloadPreview"
@@ -840,13 +843,13 @@
         <i class="bi bi-box-arrow-up-right"></i> 마켓에 등록
       </button>
     </div>
-    {% if session.get('user_role') == 'admin' %}
+    {% if is_admin %}
     <div id="payloadPreviewOut" class="p-3 border-top d-none"></div>
     {% endif %}
   </section>
 
   <!-- RAW 메타 JSON — v31: 개발용 원본 메타는 관리자 전용(일반 유저 비노출) -->
-  {% if extra and session.get('user_role') == 'admin' %}
+  {% if extra and is_admin %}
   <section class="op-card">
     <div class="op-card-head">
       <span class="rp-step-eyebrow">문제 해결용 정보</span>

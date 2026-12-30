@@ -35,7 +35,7 @@
       <strong>북마클릿이 뭔가요?</strong> 북마크바에 두고 누르면 그 페이지의 상품을 수집하는 작은 버튼이에요.
       <strong>언제 쓰나요?</strong> 고가수집기를 설치하기 어려운 환경(회사·공용 PC)에서 쓰는 <strong>보조 수단</strong>입니다.<br>
       <strong>대부분의 분께는 고가수집기가 더 편해요</strong> — 더 깔끔하고, 지정 소싱처에서 자동으로 수집 버튼이 떠요.
-      <a href="/seller/extension" class="fw-semibold text-decoration-none ms-1">고가수집기 설치하기 →</a>
+      <a href="/seller/extension" class="fw-semibold text-decoration-none ms-1 kgp-tap">고가수집기 설치하기 →</a>
     </div>
   </div>
 
@@ -43,15 +43,15 @@
   <div class="op-card mb-4">
     <div class="op-card-head"><strong><i class="bi bi-search"></i> 고가수집기 vs 북마클릿 — 무엇을 쓸까요?</strong></div>
     <div class="table-responsive">
-      <table class="table table-sm mb-0 align-middle">
+      <table class="table table-sm mb-0 align-middle table-cards">
         <thead class="table-light">
           <tr><th>비교</th><th><i class="bi bi-puzzle"></i> 고가수집기 <span class="badge pc-badge pc-badge-on">메인·권장</span></th><th><i class="bi bi-bookmark"></i> 북마클릿 <span class="badge pc-badge pc-badge-muted">보조</span></th></tr>
         </thead>
         <tbody>
-          <tr><td>설치</td><td>한 번 설치(고가수집기)</td><td>파일 하나 받아 크롬에 가져오기</td></tr>
-          <tr><td>수집 버튼</td><td>지정 소싱처에서 <strong>자동</strong>으로 상세·목록에 배지/버튼 표시</td><td>북마크를 <strong>직접 클릭</strong>해 실행</td></tr>
-          <tr><td>여러 상품 한 번에</td><td><strong>강함</strong> — 목록에서 선택 수집·전체 수집</td><td>상품 1개씩(단순)</td></tr>
-          <tr><td>잘 맞는 경우</td><td>대부분의 PC 사용자</td><td>고가수집기를 못 쓰는 환경(회사·공용 PC)</td></tr>
+          <tr><td class="cardcell-title">설치</td><td class="tc-wide" data-label="고가수집기">한 번 설치(고가수집기)</td><td class="tc-wide" data-label="북마클릿">파일 하나 받아 크롬에 가져오기</td></tr>
+          <tr><td class="cardcell-title">수집 버튼</td><td class="tc-wide" data-label="고가수집기"><span>지정 소싱처에서 <strong>자동</strong>으로 상세·목록에 배지/버튼 표시</span></td><td class="tc-wide" data-label="북마클릿"><span>북마크를 <strong>직접 클릭</strong>해 실행</span></td></tr>
+          <tr><td class="cardcell-title">여러 상품 한 번에</td><td class="tc-wide" data-label="고가수집기"><span><strong>강함</strong> — 목록에서 선택 수집·전체 수집</span></td><td class="tc-wide" data-label="북마클릿">상품 1개씩(단순)</td></tr>
+          <tr><td class="cardcell-title">잘 맞는 경우</td><td class="tc-wide" data-label="고가수집기">대부분의 PC 사용자</td><td class="tc-wide" data-label="북마클릿">고가수집기를 못 쓰는 환경(회사·공용 PC)</td></tr>
         </tbody>
       </table>
     </div>
@@ -183,7 +183,7 @@ async function copyBookmarkletCode() {
       } catch (e) { copied = false; }
     }
     if (copied) {
-      hint.innerHTML = '<strong>복사됐어요!</strong> 이제 <strong>Ctrl+D</strong>로 북마크 추가 → <strong>수정</strong> → <strong>URL 칸에 붙여넣기</strong>(주소창 아님) → 이름 <strong>⚡고가수집</strong> → 저장.';
+      hint.innerHTML = '<strong>복사됐어요!</strong> 이제 <strong>Ctrl+D</strong>로 북마크 추가 → <strong>수정</strong> → <strong>URL 칸에 붙여넣기</strong>(주소창 아님) → 이름은 <strong>아래 2번에 적힌 그대로</strong> → 저장.';
       if (typeof pcToast === 'function') pcToast('북마클릿 코드를 복사했어요. 북마크 편집창 URL칸에 붙여넣으세요.', 'success');
     } else {
       throw new Error('클립보드 복사에 실패했어요. 브라우저 권한을 확인해 주세요.');

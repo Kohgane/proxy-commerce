@@ -163,7 +163,7 @@ def seller_error(raw: str) -> str:
     """쿠팡 호출 실패 원문 → 판매자가 읽을 한 문장(무엇이 안 됐고 무엇을 할지). 갈래를 모르면 「잠시 뒤 다시」."""
     text = str(raw or "")
     from .i18n import tr                                    # 부른 화면이 영어로 등록돼 있을 때만 영어
-    if text.startswith("쿠팡 인증 실패") or "Missing Coupang" in text:
+    if text.startswith(("쿠팡 인증 실패", "쿠팡 키 사용 안 함")) or "Missing Coupang" in text:   # 키를 못 쓴 것 — 「키는 그대로」가 아니다
         return tr("쿠팡이 연결 정보를 받아 주지 않았어요. Access Key와 Secret Key, 업체코드를 다시 확인해 주세요.")
     if text.startswith("쿠팡 거부"):
         return tr("쿠팡이 요청을 받아 주지 않았어요. 연결 정보와 허용 목록의 주소를 확인해 주세요.")

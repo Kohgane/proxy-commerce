@@ -94,10 +94,10 @@
       </div>
       <div class="op-card-body p-0">
         <div class="table-responsive{% if not log %} d-none{% endif %}" id="logTableWrap">
-          <table class="table table-sm table-hover mb-0 small">
+          <table class="table table-sm table-hover mb-0 small table-cards tc-inset">
             <thead class="table-light">
               <tr>
-                <th class="ps-3">시각</th>
+                <th>시각</th>
                 <th>채널</th>
                 <th>안내 종류</th>
                 <th>언어</th>
@@ -107,11 +107,11 @@
             <tbody id="logRows">
               {% for row in log|reverse %}
               <tr>
-                <td class="ps-3 text-muted text-nowrap">{{ (row.sent_at|kst) if row.sent_at else '-' }}</td>
-                <td><span class="pc-badge pc-badge-muted">{{ channel_label(row.channel) }}</span></td>
-                <td>{{ event_label(row.event) }}</td>
-                <td>{{ locale_label(row.locale) }}</td>
-                <td>
+                <td class="text-muted text-nowrap" data-label="시각">{{ (row.sent_at|kst) if row.sent_at else '-' }}</td>
+                <td data-label="채널"><span class="pc-badge pc-badge-muted">{{ channel_label(row.channel) }}</span></td>
+                <td data-label="안내 종류">{{ event_label(row.event) }}</td>
+                <td data-label="언어">{{ locale_label(row.locale) }}</td>
+                <td class="tc-wide" data-label="상태">
                   {% if row.status == 'ok' %}
                     <span class="text-success text-nowrap"><i class="bi bi-check-circle" aria-hidden="true"></i> 보냄</span>
                   {% else %}
@@ -146,6 +146,12 @@ function msgNode(tag, cls, text) {
   if (cls) node.className = cls;
   if (text !== undefined) node.textContent = text;
   return node;
+}
+
+// 이름표에 있는 값만 꺼낸다 — 「constructor」 같은 값이 들어와도 객체에 딸린 것을 글자로 내보이지 않는다.
+function msgLabel(table, key, fallback) {
+  const k = String(key == null ? '' : key);
+  return Object.prototype.hasOwnProperty.call(table, k) ? table[k] : fallback;
 }
 
 function msgIcon(name) {
@@ -194,10 +200,12 @@ async function sendTestMessage() {
     });
     const data = await resp.json();
     if (data.ok && data.result && data.result.sent) {
-      msgResult(resultEl, true, `테스트 메시지를 보냈어요 (${MSG_CHANNELS[data.result.channel] || '기타'})`);
+      msgResult(resultEl, true, `테스트 메시지를 보냈어요 (${msgLabel(MSG_CHANNELS, data.result.channel, '기타')})`);
       refreshLog();
     } else if (data.ok) {
-      msgResult(resultEl, false, '테스트 메시지를 보내지 못했어요. 위에서 연결된 채널이 있는지 확인한 뒤 다시 보내 주세요.');
+      msgResult(resultEl, false, channel
+        ? '고른 채널로 테스트 메시지를 보내지 못했어요. 「최근 보낸 기록」에서 사유를 확인해 주세요.'
+        : '테스트 메시지를 보내지 못했어요. 위에서 연결된 채널이 있는지 확인한 뒤 다시 보내 주세요.');
       refreshLog();
     } else {
       msgResult(resultEl, false, data.error || '테스트 메시지를 보내지 못했어요. 잠시 뒤 다시 보내 주세요.');
@@ -222,17 +230,19 @@ async function refreshLog() {
     rows.textContent = '';
     for (const row of [...data.log].reverse()) {
       const tr = msgNode('tr');
-      tr.append(msgNode('td', 'ps-3 text-muted text-nowrap', msgKst(row.sent_at)));
+      tr.append(msgNode('td', 'text-muted text-nowrap', msgKst(row.sent_at)));
       const channelCell = msgNode('td');
-      channelCell.append(msgNode('span', 'pc-badge pc-badge-muted', MSG_CHANNELS[row.channel] || '기타'));
-      const statusCell = msgNode('td');
+      channelCell.append(msgNode('span', 'pc-badge pc-badge-muted', msgLabel(MSG_CHANNELS, row.channel, '기타')));
+      const statusCell = msgNode('td', 'tc-wide');
       const sent = row.status === 'ok';
       const state = msgNode('span', (sent ? 'text-success' : 'text-danger') + ' text-nowrap');
       state.append(msgIcon(sent ? 'bi-check-circle' : 'bi-x-circle'), sent ? ' 보냄' : ' 못 보냄');
       statusCell.append(state);
-      if (!sent) statusCell.append(msgNode('div', 'text-muted', MSG_ERRORS[row.error] || MSG_ERROR_FALLBACK));
-      tr.append(channelCell, msgNode('td', '', MSG_EVENTS[row.event] || '기타 안내'),
-                msgNode('td', '', MSG_LOCALES[row.locale] || '기타'), statusCell);
+      if (!sent) statusCell.append(msgNode('div', 'text-muted', msgLabel(MSG_ERRORS, row.error, MSG_ERROR_FALLBACK)));
+      tr.append(channelCell, msgNode('td', '', msgLabel(MSG_EVENTS, row.event, '기타 안내')),
+                msgNode('td', '', msgLabel(MSG_LOCALES, row.locale, '기타')), statusCell);
+      // 폰에서는 줄마다 카드로 선다 — 값 앞에 칸 이름을 붙인다(서버가 그린 줄과 같은 이름).
+      ['시각', '채널', '안내 종류', '언어', '상태'].forEach((name, i) => { tr.cells[i].dataset.label = name; });
       rows.append(tr);
     }
     wrap.classList.toggle('d-none', data.log.length === 0);

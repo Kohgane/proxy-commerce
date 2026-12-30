@@ -185,6 +185,19 @@ class MessageRouter:
             telegram_chat_id=os.getenv("TELEGRAM_CHAT_ID"),
             preferred_channels=[chosen] if chosen else [],
         )
+        if chosen:
+            # 고른 채널로 보낼 수 없으면 여기서 사유를 남기고 끝낸다 — 시험 한 번에 「고객 메시지 발송 실패」 경보를 울리지 않는다.
+            ch = self.channels.get(chosen)
+            if ch is None or not ch.is_active:
+                reason = "not_configured"
+            elif not _has_recipient_id(admin_recipient, chosen):
+                reason = "no_test_recipient"
+            else:
+                reason = ""
+            if reason:
+                self._log.append(admin_recipient, chosen, event,
+                                 SendResult(sent=False, channel=chosen, error=reason))
+                return {"sent": False, "channel": chosen, "error": reason}
         return self.send(admin_recipient, event, {
             "order_id": "TEST-001",
             "tracking_no": "TEST1234567890",

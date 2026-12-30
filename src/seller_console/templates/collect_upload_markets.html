@@ -15,5 +15,10 @@
 {% endif %}
 {% endfor %}
 {% if not upload_markets|rejectattr('pending')|list %}
+{# 연결은 돼 있는데 지금 못 올리는 마켓뿐이면 「연결된 마켓이 없다」고 하지 않는다 — 위 줄의 사유를 보게 한다. #}
+{% if upload_markets|selectattr('connected')|list %}
+<span data-role="no-upload-market">지금 올릴 수 있는 마켓이 없어요. 위 마켓에 적힌 안내를 확인해 주세요. 연결 상태는 <a href="/seller/markets">「마켓 연결」</a>에서 볼 수 있어요.</span>
+{% else %}
 <span data-role="no-upload-market">연결된 마켓이 없어요. <a href="/seller/markets">「마켓 연결」</a>에서 먼저 연결해 주세요.</span>
+{% endif %}
 {% endif %}

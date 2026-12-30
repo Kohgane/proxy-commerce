@@ -64,7 +64,8 @@
         <input type="hidden" name="message_id" value="{{ msg.message_id }}">
         <label class="form-label small" for="reply-{{ msg.message_id }}">답변 내용</label>
         <textarea class="form-control mb-2" id="reply-{{ msg.message_id }}" name="final_reply" rows="3"
-                  placeholder="답변을 입력해 주세요">{{ msg.final_reply or msg.suggested_reply }}</textarea>
+                  placeholder="답변을 입력해 주세요"{% if can_send %} required aria-describedby="reply-note-{{ msg.message_id }}"{% endif %}>{{ msg.final_reply or msg.suggested_reply }}</textarea>
+        {% if can_send %}<p class="small text-muted mb-2" id="reply-note-{{ msg.message_id }}">답변 내용이 비어 있으면 보내지 않아요.</p>{% endif %}
         <div class="d-flex flex-wrap gap-2 cs-m-actions">
           {% if can_send %}
           <button type="submit" name="action" value="send"
@@ -72,9 +73,9 @@
           {% else %}
           <a class="btn btn-primary" href="/seller/cs/inbox?msg={{ msg.message_id }}"><i class="bi bi-box-arrow-up-right" aria-hidden="true"></i> 큰 화면에서 답변</a>
           {% endif %}
-          <button type="submit" name="action" value="hold"
+          <button type="submit" name="action" value="hold" formnovalidate
                   class="btn btn-ghost"><i class="bi bi-pause" aria-hidden="true"></i> 답변 임시 저장</button>
-          <button type="submit" name="action" value="resolve"
+          <button type="submit" name="action" value="resolve" formnovalidate
                   class="btn btn-ghost"><i class="bi bi-check-lg" aria-hidden="true"></i> 발송 없이 종료</button>
         </div>
       </form>

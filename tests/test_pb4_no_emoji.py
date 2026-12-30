@@ -122,7 +122,7 @@ STATIC_CSS = sorted(_rel(p) for p in SRC.rglob("*.css") if "static" in p.relativ
 # 오너 명시 예외(v53 STEP4 · test_v53_prerender_bookmarklet 이 고정): 북마클릿 「복사」 방식은 크롬이 아이콘을
 #   안 붙이므로, **사용자가 직접 적는 북마크 이름** 앞에 ⚡을 붙인다(화면 장식이 아니라 적어 넣을 값).
 #   이 파일 · 이 글자 · 이 횟수까지만. 늘어나면 실패한다.
-_ALLOWED = {"src/seller_console/templates/bookmarklet.html": ("⚡", 3)}   # 설명 1 + 적어 넣을 이름 2(안내 줄 · 복사한 뒤 안내)
+_ALLOWED = {"src/seller_console/templates/bookmarklet.html": ("⚡", 2)}
 
 # 이스케이프 예외: CS 모바일의 「추천 답변을 입력칸에 옮길 때 앞머리 표시를 떼는」 정규식 하나.
 #   화면에 그리는 글이 아니라 **지우는** 패턴이다. 이 파일 · 이 모양 · 한 번까지만.

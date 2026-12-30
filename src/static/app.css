@@ -4783,6 +4783,19 @@ h1, h2, h3, h4, h5, h6, .h1, .h2, .h3, .h4, .h5, .h6, label, legend, summary, .p
   .pc-cond-val-wrap { flex: 1 1 100%; width: 100%; }
   .pc-cond-val { max-width: none; flex: 1 1 auto; }
 }
+/* ── 12-31 5차 마무리: 폰에서 옆으로 밀어야 보이던 표 넷 · 대화 상자 닫기 단추 ─────────────────────────
+   보낸 기록 · 자주 묻는 질문 · 답변 품질 · 북마클릿 비교 표는 390px에서 560px 폭이라 상태·답변·단추가 화면 밖에 있었다 — 폰에서는 `.table-cards` 카드로 선다.
+   `.tc-wide` = 카드에서 한 줄을 통째로 쓰는 칸(긴 글 · 단추). `.tc-form` = 칸 안의 단추 폼(카드에서는 폭을 다 쓴다). `.tc-inset` = 표일 때만 첫 칸을 들여 쓴다. */
+.tc-form { display: inline; }
+@media (min-width: 768px) { .tc-inset > * > tr > :first-child { padding-left: var(--space-4); } }
+@media (max-width: 767.98px) {
+  table.table-cards > tbody > tr > td.tc-wide:not(.cardcell-title) { flex: 1 1 100%; flex-wrap: wrap; align-items: baseline; min-width: 0; overflow-wrap: anywhere; }
+  table.table-cards > tbody > tr > td.tc-wide:not(.cardcell-title) > .tc-form { display: block; flex: 1 1 100%; }
+}
+/* 대화 상자 머리의 닫기(×)는 손가락 화면에서 32px였다 — 44px 상자로 키운다(그림 크기는 그대로, 마우스 PC는 그대로). */
+@media (pointer: coarse) {
+  .modal-header .btn-close { box-sizing: border-box; width: var(--touch-min); height: var(--touch-min); }
+}
 /* ── 12-30 터치·표 남은 것 세 가지 ─────────────────────────────────────────────────────────
    ① 손가락으로 쓰는 화면에서 아이콘만 든 작은 단추(「×」 등)는 높이만 44px이고 폭이 36px였다 — 폭도 44px부터. 마우스 PC는 그대로다. */
 @media (pointer: coarse) {
