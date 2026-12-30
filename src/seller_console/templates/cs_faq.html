@@ -19,19 +19,19 @@
         <label class="form-label small" for="faq-language">언어</label>
         <select id="faq-language" name="language" class="form-select form-select-sm">{% for loc in locales %}<option value="{{ loc }}" {% if loc == 'ko' %}selected{% endif %}>{{ locale_label(loc) }}</option>{% endfor %}</select>
       </div>
-      <div class="col-md-3">
+      <div class="col-md-4">
         <label class="form-label small" for="faq-question">질문</label>
         <input id="faq-question" name="question" class="form-control form-control-sm" placeholder="예: 환불할 수 있나요?" required>
       </div>
-      <div class="col-md-2">
+      <div class="col-md-4">
         <label class="form-label small" for="faq-keywords">찾는 말 (쉼표로 구분)</label>
         <input id="faq-keywords" name="keywords" class="form-control form-control-sm" placeholder="예: 환불, 취소">
       </div>
-      <div class="col-md-2">
+      <div class="col-md-10">
         <label class="form-label small" for="faq-answer">답변 문구</label>
         <input id="faq-answer" name="answer_template" class="form-control form-control-sm" required>
       </div>
-      <div class="col-md-1"><button class="btn btn-primary btn-sm w-100">추가</button></div>
+      <div class="col-md-2"><button class="btn btn-primary btn-sm w-100">추가</button></div>
     </form>
   </div>
 </div>
@@ -70,8 +70,8 @@
         <tr>
           <td class="text-nowrap" data-label="문의 종류">{{ category_label(row.category) }}</td>
           <td class="text-nowrap" data-label="언어">{{ locale_label(row.language) }}</td>
-          <td class="tc-wide" data-label="질문">{{ row.question }}</td>
-          <td class="tc-wide" data-label="찾는 말">{{ ", ".join(row.keywords) }}</td>
+          <td class="tc-wide faq-q" data-label="질문">{{ row.question }}</td>
+          <td class="tc-wide faq-q" data-label="찾는 말">{{ ", ".join(row.keywords) }}</td>
           <td class="tc-wide" data-label="답변">{{ row.answer_template }}</td>
           <td class="cardcell-actions tc-wide">
             <form method="post" class="tc-form" data-faq-delete data-faq-question="{{ row.question }}">

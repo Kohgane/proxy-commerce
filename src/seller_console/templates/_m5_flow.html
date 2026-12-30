@@ -763,7 +763,7 @@
         if (!d || !d.ok) { cpBody.textContent = (d && d.error) || '미리보기를 만들지 못했어요.'; return; }
         var sum = '<div class="m5-cp-sum" data-role="m5-cp-summary">' +
           (d.unresolved ? '<span class="pc-badge pc-badge-danger">번역 안 된 값 ' + d.unresolved + '개</span>' : '') +
-          '<span class="pc-badge ' + (d.promo_excluded ? 'pc-badge-off' : 'pc-badge-muted') + '">프로모션 이미지 ' + (d.promo_excluded || 0) + '장 제외</span>' +
+          (d.promo_excluded ? '<span class="pc-badge pc-badge-off">프로모션 이미지 ' + d.promo_excluded + '장 제외</span>' : '') +   // 0장이면 말하지 않는다
           ((d.ad_claims || []).length ? '<span class="pc-badge pc-badge-danger">표시광고 위험 ' + d.ad_claims.length + '</span>' : '') +
           (d.estimated ? '<span class="pc-badge pc-badge-muted">예상 모습</span>' : '') + '</div>' +
           (d.auto_axes || []).map(function (a) {        // S3: 옵션 축 자동 매핑 — 확인만
@@ -1355,7 +1355,7 @@
     }
     if (r.cancelled) return '<div class="m5-res is-off" data-role="m5-result" data-market="' + esc(r.market) + '" data-cancelled="1"><b>' + esc(r.market_label) + ' — 취소함</b><div class="m5-note">보내지 않았어요.</div></div>';
     return '<div class="m5-res ' + (r.success ? 'is-ok' : 'is-bad') + '" data-role="m5-result" data-market="' + esc(r.market) + '">' +
-         '<b>' + esc(r.market_label) + ' — ' + (r.success ? '등록됨' : (r.queued ? '대기열에 들어감' : '실패')) + '</b>' +
+         '<b>' + esc(r.market_label) + ' — ' + (r.success ? '등록됨' : '실패') + '</b>' +
          // 오너 2026-10-10: 네이버는 채널 상품번호만 보인다(원상품번호는 로그·DB 내부용)
          (r.success ? '마켓 상품번호: <strong data-role="m5-ext-id">' + esc(r.channel_product_no || r.external_product_id || '(마켓이 번호를 돌려주지 않았어요)') + '</strong>' +
             (r.channel_product_no && r.external_url ? ' · <a href="' + esc(r.external_url) + '" target="_blank" rel="noopener">구매자 화면</a>' : '') +

@@ -138,7 +138,7 @@ class TestSellerConsoleViews:
             resp = client.get("/seller/orders")
         assert resp.status_code == 200
         html = resp.get_data(as_text=True)
-        assert "아직 주문이 없습니다." in html
+        assert "아직 주문이 없어요." in html
         assert "마켓 연결하기" in html
 
     def test_sourcing_registry_empty_state_shows_guidance(self, client):
@@ -658,17 +658,12 @@ class TestUploadDispatcher:
             "currency": "USD",
         }
 
-    def setup_method(self):
-        """각 테스트 전 큐 초기화."""
-        from src.seller_console.upload_dispatcher import UploadDispatcher
-        UploadDispatcher.clear_pending_queue()
-
-    def test_dispatch_coupang_queues_when_module_missing(self, dispatcher, sample_product):
-        """쿠팡 업로더 모듈 없으면 큐에 적재."""
+    def test_dispatch_coupang_never_queues(self, dispatcher, sample_product):
+        """쿠팡으로 못 보내면 실패다 — 대기열에 넣었다고 하지 않는다(꺼내 보내는 것이 없다)."""
         result = dispatcher.dispatch(sample_product, ["coupang"])
-        # 모듈이 없으므로 queued 또는 success (mock 환경에서도 모듈 없으면 queued)
         assert result.total == 1
-        assert result.queued + result.succeeded + result.failed == 1
+        assert result.queued == 0
+        assert result.succeeded + result.failed == 1
 
     def test_dispatch_multiple_markets(self, dispatcher, sample_product):
         """여러 마켓으로 디스패치."""
@@ -691,22 +686,12 @@ class TestUploadDispatcher:
         assert "results" in d
         assert "total" in d
 
-    def test_pending_queue_grows_on_missing_module(self, dispatcher, sample_product):
-        """모듈 없으면 pending_queue 증가."""
+    def test_no_pending_queue_is_kept(self, dispatcher, sample_product):
+        """아무도 꺼내 보내지 않던 메모리 대기열은 없다 — 여러 마켓에 보내도 「대기」 수는 0이다."""
         from src.seller_console.upload_dispatcher import UploadDispatcher
-        initial = len(UploadDispatcher.get_pending_queue())
-        result = dispatcher.dispatch(sample_product, ["coupang"])
-        if result.queued > 0:
-            after = len(UploadDispatcher.get_pending_queue())
-            assert after > initial
-
-    def test_clear_pending_queue(self, dispatcher, sample_product):
-        """큐 초기화."""
-        from src.seller_console.upload_dispatcher import UploadDispatcher
-        dispatcher.dispatch(sample_product, ["coupang", "smartstore"])
-        cleared = UploadDispatcher.clear_pending_queue()
-        assert isinstance(cleared, int)
-        assert len(UploadDispatcher.get_pending_queue()) == 0
+        result = dispatcher.dispatch(sample_product, ["coupang", "smartstore"])
+        assert result.queued == 0 and all(r.queued is False for r in result.results)
+        assert not hasattr(UploadDispatcher, "get_pending_queue") and not hasattr(UploadDispatcher, "clear_pending_queue")
 
 
 # ---------------------------------------------------------------------------

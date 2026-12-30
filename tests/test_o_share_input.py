@@ -49,7 +49,7 @@ def client():
     from src.order_webhook import app
     c = app.test_client()
     with c.session_transaction() as s:
-        s["user_id"] = "u-o"
+        s["user_id"], s["user_role"] = "u-o", "admin"  # 경로·처리 단계는 관리자 진단 칸이다(6차 손질)
     return c
 
 

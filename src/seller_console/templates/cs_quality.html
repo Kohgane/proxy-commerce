@@ -2,6 +2,8 @@
 {% block title %}답변 품질{% endblock %}
 
 {% block content %}
+{# 숫자는 필요한 자리까지만 — 5.0분 · 50.0%처럼 뜻 없는 소수 0을 붙이지 않는다. #}
+{% macro n1(v) %}{{ ('%.1f'|format(v|float)).rstrip('0').rstrip('.') }}{% endmacro %}
 <div class="d-flex flex-wrap gap-2 justify-content-between align-items-center mb-3">
   <h4 class="mb-0"><i class="bi bi-clipboard-check" aria-hidden="true"></i> 답변 품질</h4>
   <div class="d-flex flex-wrap gap-2">
@@ -13,8 +15,8 @@
 <div class="op-card mb-3">
   <div class="op-card-body">
     <div class="row g-3">
-      <div class="col-md-6"><span class="text-muted small">평균 응답 시간</span><div class="fs-5 fw-bold">{{ avg_response }}분</div></div>
-      <div class="col-md-6"><span class="text-muted small">가장 늦은 편의 응답 시간</span><div class="fs-5 fw-bold">{{ p95_response }}분</div></div>
+      <div class="col-md-6"><span class="text-muted small">평균 응답 시간</span><div class="fs-5 fw-bold">{{ n1(avg_response) }}분</div></div>
+      <div class="col-md-6"><span class="text-muted small">100건 중 95건은 이 시간 안에 답변</span><div class="fs-5 fw-bold">{{ n1(p95_response) }}분</div></div>
     </div>
   </div>
 </div>

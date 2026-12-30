@@ -13,7 +13,8 @@
   <div class="col-6 col-md-3 mb-2">
     <div class="op-card border-0 shadow-sm h-100">
       <div class="op-card-body p-3">
-        <div class="d-flex flex-wrap gap-1 justify-content-between align-items-start">
+        {# 이름 아래 상태 — 이름 길이에 따라 배지가 옆에 붙었다 아래로 떨어졌다 하지 않게 늘 같은 자리. #}
+        <div class="d-flex flex-column gap-1 align-items-start">
           <span class="fw-semibold small">{{ channel_label(ch.name) }}</span>
           {% if ch.status == 'ok' %}
             <span class="pc-badge pc-badge-on"><i class="bi bi-check-lg" aria-hidden="true"></i> 설정됨</span>
@@ -109,8 +110,8 @@
               <tr>
                 <td class="text-muted text-nowrap" data-label="시각">{{ (row.sent_at|kst) if row.sent_at else '-' }}</td>
                 <td data-label="채널"><span class="pc-badge pc-badge-muted">{{ channel_label(row.channel) }}</span></td>
-                <td data-label="안내 종류">{{ event_label(row.event) }}</td>
-                <td data-label="언어">{{ locale_label(row.locale) }}</td>
+                <td class="text-nowrap" data-label="안내 종류">{{ event_label(row.event) }}</td>
+                <td class="text-nowrap" data-label="언어">{{ locale_label(row.locale) }}</td>
                 <td class="tc-wide" data-label="상태">
                   {% if row.status == 'ok' %}
                     <span class="text-success text-nowrap"><i class="bi bi-check-circle" aria-hidden="true"></i> 보냄</span>
@@ -203,9 +204,9 @@ async function sendTestMessage() {
       msgResult(resultEl, true, `테스트 메시지를 보냈어요 (${msgLabel(MSG_CHANNELS, data.result.channel, '기타')})`);
       refreshLog();
     } else if (data.ok) {
-      msgResult(resultEl, false, channel
+      msgResult(resultEl, false, (data.result && data.result.reason) || (channel
         ? '고른 채널로 테스트 메시지를 보내지 못했어요. 「최근 보낸 기록」에서 사유를 확인해 주세요.'
-        : '테스트 메시지를 보내지 못했어요. 위에서 연결된 채널이 있는지 확인한 뒤 다시 보내 주세요.');
+        : '테스트 메시지를 보내지 못했어요. 위에서 연결된 채널이 있는지 확인한 뒤 다시 보내 주세요.'));
       refreshLog();
     } else {
       msgResult(resultEl, false, data.error || '테스트 메시지를 보내지 못했어요. 잠시 뒤 다시 보내 주세요.');
@@ -239,8 +240,8 @@ async function refreshLog() {
       state.append(msgIcon(sent ? 'bi-check-circle' : 'bi-x-circle'), sent ? ' 보냄' : ' 못 보냄');
       statusCell.append(state);
       if (!sent) statusCell.append(msgNode('div', 'text-muted', msgLabel(MSG_ERRORS, row.error, MSG_ERROR_FALLBACK)));
-      tr.append(channelCell, msgNode('td', '', msgLabel(MSG_EVENTS, row.event, '기타 안내')),
-                msgNode('td', '', msgLabel(MSG_LOCALES, row.locale, '기타')), statusCell);
+      tr.append(channelCell, msgNode('td', 'text-nowrap', msgLabel(MSG_EVENTS, row.event, '기타 안내')),
+                msgNode('td', 'text-nowrap', msgLabel(MSG_LOCALES, row.locale, '기타')), statusCell);
       // 폰에서는 줄마다 카드로 선다 — 값 앞에 칸 이름을 붙인다(서버가 그린 줄과 같은 이름).
       ['시각', '채널', '안내 종류', '언어', '상태'].forEach((name, i) => { tr.cells[i].dataset.label = name; });
       rows.append(tr);

@@ -597,7 +597,7 @@ def test_monitor_fits_between_768_and_1199_and_loses_nothing(mon_seller, width, 
         for part in (_MON_TITLE, "www.example-shop-with-a-long-name.com", "58.00 USD", _kst_stamp("12-29 19:00"), "변화 확인"):
             assert part in text, (part, text)
     joined = " | ".join(got["text"])
-    for part in (_MON_STATUS, "품절", "가격 58.00 → 64.00 USD (+10.3%)", "변화 없음"):
+    for part in ("쇼핑몰이 자동 확인을 막았거나 연결이 끊겼어요. 잠시 뒤 다시 확인해 주세요.", "품절", "가격 58.00 → 64.00 USD (+10.3%)", "변화 없음"):
         assert part in joined, part
     assert sorted(s[0] for s in got["stops"]) == ["스마트스토어 우주대행 · 9876543210 판매중지", "쿠팡 고가네 · 123456789 판매중지"], got
     assert all(left >= 0 and right <= 0 for _, left, right, _ in got["stops"]), got       # 품절 줄의 판매중지 단추도 칸 안

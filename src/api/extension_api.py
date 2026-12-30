@@ -1879,8 +1879,8 @@ def collect_one():
     if out.get("duplicate"):
         return jsonify(out)
     if res.get("ok"):
-        if out.get("resolve_gap") in ("no_final_url", "final_url_without_id"):
-            out["diag_url"] = request.url_root.rstrip("/") + "/seller/collect/link-diag"
+        # 「링크 진단」 화면은 관리자 전용이 됐다(판매자가 열면 403) — 판매자에게 그 주소를 건네지 않는다.
+        #   왜 못 폈는지는 `resolve_gap`으로 그대로 실린다(관리자는 메뉴에서 진단 화면을 연다).
         # C-F15-A1: **어느 계정에 담겼는지** 한 줄로 말한다. 실측(오너): 단축어 토큰이 PC 세션과
         #   다른 계정이라 담긴 것이 PC 목록에 안 보였는데, 응답은 그냥 "담았어요"라고만 했다.
         #   담은 곳을 말해 주면 사람이 바로 알아챈다.

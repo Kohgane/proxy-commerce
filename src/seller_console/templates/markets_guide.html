@@ -13,7 +13,7 @@
       <div>
         <div class="console-kpi-label mb-1">마켓 연결</div>
         <h4 class="fw-bold mb-0">마켓 연결 가이드</h4>
-        <p class="mk-tile-sub mb-0 mt-1">마켓에서 발급받은 키를 입력하고 연결을 확인한 뒤 저장하세요.</p>
+        <p class="ch-lede mb-0">마켓에서 발급받은 키를 입력하고 연결을 확인한 뒤 저장하세요.</p>
       </div>
       <a href="/seller/markets/connect" class="btn btn-ghost btn-sm"><i class="bi bi-plug"></i> 연결 정보 입력 화면으로</a>
     </div>
@@ -52,7 +52,7 @@
   {% set gated = allowlist_ips.get('coupang', {}) %}
   {% set direct = allowlist_ips.get('elevenst', {}) %}
   <section class="pc-status pc-status-warning small">
-    <div class="fw-semibold mb-1"><i class="bi bi-shield-exclamation"></i> 한국 마켓은 ‘API 호출 허용 IP’ 등록이 필요할 수 있어요</div>
+    <div class="fw-semibold mb-1"><i class="bi bi-shield-exclamation"></i> 한국 마켓은 허용 주소 등록이 필요할 수 있어요 <span class="fw-normal">— 쿠팡 윙에서는 ‘API 호출 허용 IP’라는 메뉴예요</span></div>
     {# 검수 12-30: 주소가 하나도 없으면 「아래 주소」라고 하지 않는다 — 없는 것을 가리키지 않고, 준비 안 됐다는 말도 한 번만. #}
     {% set _no_addr = not gated.ips and not direct.ips %}
     {% set _addr_missing %}허용 목록에 넣을 주소를 아직 준비하지 못했어요 — 준비되면 이 자리에 표시돼요. <a class="kgp-tap" href="/contact" data-role="allow-ip-ask">문의</a>해 주시면 알려 드려요.{% endset %}
@@ -75,7 +75,7 @@
   <!-- 마켓 바로가기 -->
   <nav class="guide-jump d-flex flex-wrap gap-2">
     {% for g in guide %}
-    <a href="#guide-{{ g.key }}" class="btn btn-ghost btn-sm">{{ g.label }}</a>
+    <a href="#guide-{{ g.key }}" class="btn btn-ghost btn-sm">{{ g.label }}{% if g.status == 'planned' %} (준비 중){% endif %}</a>
     {% endfor %}
   </nav>
 

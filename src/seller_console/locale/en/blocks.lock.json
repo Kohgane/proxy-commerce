@@ -6,8 +6,8 @@
    "at": "{{ brand_name_ko|default('고가브릿지', true) "
   },
   {
-   "ko": "97923b9118cc",
-   "en": "957626e99a98",
+   "ko": "0b4ca9dc4ff7",
+   "en": "8a3fe0592a74",
    "at": "이 화면은 <strong>고급 기능</strong>이에요. 메뉴에 두고 "
   }
  ],

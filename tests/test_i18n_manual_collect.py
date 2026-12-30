@@ -154,10 +154,10 @@ def test_share_draft_message_and_what_is_still_missing(app, plan):
     assert HANGUL.search(ko["message"])
     c = _client(app, "en", session=plan["session"])
     state = c.get("/seller/collect/c-1/state", headers={"Referer": PATH}).get_json()
-    assert [m["label"] for m in state["missing"]][:2] == ["Price", "Gallery"]
+    assert [m["label"] for m in state["missing"]][:2] == ["Price", "Photos"]
     assert all(m["reason"] == "We could not confirm why it is missing" for m in state["missing"])
     ko_state = _client(app, "ko", session=plan["session"]).get("/seller/collect/c-1/state", headers={"Referer": PATH}).get_json()
-    assert [m["label"] for m in ko_state["missing"]][:2] == ["가격", "갤러리"]
+    assert [m["label"] for m in ko_state["missing"]][:2] == ["가격", "사진"]
 
 
 def test_bulk_rows_say_why_each_link_failed(app, plan):

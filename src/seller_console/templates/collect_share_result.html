@@ -35,19 +35,21 @@
   <p class="sd-note" data-role="share-enrich">나머지 사진과 옵션은 PC 크롬 + 고가수집기가 있는 계정만 자동으로 채워져요. 폰만 쓰면 아래 「사진 추가」·「옵션 직접 입력」으로 넣어 주세요.</p>{% endif %}
   {% endif %}
   {% else %}
-  <p class="sd-line" data-role="share-error">{{ out.error }}</p>
+  {# 판매자에게는 이 한 줄(무엇이 안 됐고 무엇을 하면 되는지)만 — 어느 길로 왔는지·어느 단계에서 멈췄는지는 관리자 진단이다. #}
+  <p class="sd-line" data-role="share-error">{{ out.error or "상품 주소를 읽지 못했어요. 앱에서 「링크 복사」를 누른 뒤 다시 공유해 주세요." }}</p>
   {# M3-iOS 실측 결함: 「길이 3자」만으론 무엇이 왔는지 모른다 — 받은 원문 앞 60자(스크럽 후: 주소는 경로+상품 id만). #}
   {% if raw_preview is defined %}
   <p class="sd-raw" data-role="share-raw">받은 내용: {% if raw_preview %}「{{ raw_preview }}」{% else %}(비어 있음){% endif %}
     {# M3-iOS-3: 어느 길로 왔는지(단축어가 src=share|clip으로 싣는다) — 비었을 때 누가 안 넘겼는지 가른다. #}
-    <span class="sd-src" data-role="share-src">경로: {{ share_src or "알 수 없음(옛 단축어)" }}</span></p>
+    {% if is_admin %}<span class="sd-src" data-role="share-src">경로: {{ share_src or "알 수 없음(옛 단축어)" }}</span>{% endif %}</p>
   {# O(2026-10-01): 「붙여넣기 허용 창」 안내는 뺐다 — 오너 실측에서 그 창은 뜨지 않았다. #}
   {% endif %}
   <p class="sd-note">컴퓨터의 고가수집기로는 담을 수 있어요.</p>
   {% endif %}
 
-  {# O-5: 어느 단계에서 멈췄나 — 받은 글 → 링크 찾기 → 단축 링크 펴기 → 상품 번호. 성공해도 보인다(접힘). #}
-  {% if stages is defined and stages %}
+  {# O-5: 어느 단계에서 멈췄나 — 받은 글 → 링크 찾기 → 단축 링크 펴기 → 상품 번호. 성공해도 보인다(접힘).
+     글자 수·단축 링크 결과 같은 잰 값이라 관리자에게만 보인다(같은 값은 서버 기록 `[share]` 줄에도 남는다). #}
+  {% if is_admin and stages is defined and stages %}
   <details class="sd-stages" data-role="share-stages" {% if not out.ok %}open{% endif %}>
     <summary>처리 단계</summary>
     <ol>

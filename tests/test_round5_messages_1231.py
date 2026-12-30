@@ -461,7 +461,7 @@ def test_cs_quality_shows_the_question_and_a_percentage(client, monkeypatch):
     for bad in ("faq_3f9a1c2b7d", "FAQ", "P95", "0.31", "general", "Inbox", "저품질", "매칭", "루프", "CS ", "카테고리", "점수", "검토 대상"):
         assert bad not in text, bad
     for good in ("답변 품질", "고객 문의", "자주 묻는 질문", "고쳐 쓰면 좋은 답변", "배송은 얼마나 걸리나요?", "31%", "10%",
-                 "추천 답변과 비슷한 정도", "쓰인 횟수", "가장 늦은 편의 응답 시간", "마지막에 보낸 답변으로 바꾸기", "일반", "사이즈", "영어"):
+                 "추천 답변과 비슷한 정도", "쓰인 횟수", "100건 중 95건은 이 시간 안에 답변", "마지막에 보낸 답변으로 바꾸기", "일반", "사이즈", "영어"):
         assert good in text, good
     assert "그대로 쓴 비율" not in text                                          # 그대로 보낸 답변의 수를 센 값이 아니다
     assert text.count("아직 보낸 답변이 없어요") == 1                             # 꺼진 단추 옆에 이유

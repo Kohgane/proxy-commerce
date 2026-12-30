@@ -386,7 +386,7 @@ def test_34_missing_allowlist_address_says_one_thing_and_offers_contact(seller, 
     assert "허용 주소를 지금 불러오지 못했어요" not in g and "allow-ip-reload" not in g and "지금은 보여 드리지 못해요" not in g
     ghtml = seller.get("/seller/markets/guide").get_data(as_text=True)
     assert "<h4 class=\"fw-bold mb-0\">마켓 연결 가이드</h4>" in ghtml and "API 키 발급 가이드" not in ghtml and ">API 키 발급<" not in ghtml
-    gbox = ghtml.split("한국 마켓은 ‘API 호출 허용 IP’ 등록이 필요할 수 있어요", 1)[1].split("</section>", 1)[0]
+    gbox = ghtml.split("한국 마켓은 허용 주소 등록이 필요할 수 있어요", 1)[1].split("</section>", 1)[0]
     assert "마켓의 허용 목록에 고가브릿지 주소를 등록해야 해요." in gbox and "OpenAPI" not in ghtml
     assert "아래 주소" not in gbox and "<code" not in gbox and gbox.count(one) == 1          # 없는 주소를 가리키지 않고, 준비 안 됐다는 말은 한 번만
     assert gbox.count("<li>") == 1 and "<strong>11번가</strong>는 <strong>11번가 판매자센터에서 연동 신청이 먼저</strong>입니다" in gbox
@@ -480,7 +480,7 @@ def test_36_truly_empty_list_keeps_the_connect_guidance(seller, monkeypatch):
     oa._MEM.rows[:] = []
     html = seller.get("/seller/orders").get_data(as_text=True)
     empty = html.split('class="console-empty-state"', 1)[1].split('class="op-card-foot', 1)[0]
-    assert "아직 주문이 없습니다." in empty and "마켓 연결하기" in empty and 'data-role="orders-no-match"' not in empty
+    assert "아직 주문이 없어요." in empty and "마켓 연결하기" in empty and 'data-role="orders-no-match"' not in empty
     assert 'data-role="date-order-warning"' not in html
     html = seller.get("/seller/orders?date_from=2026-12-01&date_to=2026-12-30").get_data(as_text=True)
     assert 'data-role="date-order-warning"' not in html                     # 바른 기간엔 경고가 없다

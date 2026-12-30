@@ -191,7 +191,7 @@ def test_sourcing_search_and_names():                                  # 16 · 1
 def test_monitor_title_and_honest_unknown(client):                     # 17 · 18
     m = _t("sourcing_monitor.html")
     assert "{% block title %}소싱처 가격·품절 변동{% endblock %}" in m
-    assert "자동으로 읽을 수 없는 쇼핑몰(로그인이 필요한 곳 등)은 <em>‘확인 불가’</em>로 표시해요." in m
+    assert "자동으로 읽을 수 없는 쇼핑몰(로그인이 필요한 곳 등)은 확인하지 못했다고 알려 드려요." in m
     for gone in ("소싱처 변화 모니터링", "봇 차단", "판매 재개", "오늘 누를 것", "서버가"):
         assert gone not in m, gone
     from src.seller_console import views

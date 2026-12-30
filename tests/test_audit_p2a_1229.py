@@ -178,6 +178,8 @@ def test_account_delete_scope_has_no_developer_words():
 
 
 def test_empty_share_stage_line_is_plain(seller):
+    with seller.session_transaction() as s:  # 경로·처리 단계는 관리자 진단 칸이다(6차 손질)
+        s["user_id"], s["user_role"] = "u-p2a-admin", "admin"
     html = seller.get("/seller/collect/share?v=1&text=&clip=").get_data(as_text=True)
     m = re.search(r'<li data-stage="recv" data-ok="no">(.*?)</li>', html, re.S)
     assert m, "빈 공유는 「받은 글」 단계에서 멈춘다"

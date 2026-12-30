@@ -284,7 +284,7 @@ def test_screen_a_marks_unverified_ios_labels_and_result_has_denied_slot(monkeyp
     import src.seller_console.views as V
     c = app.test_client()
     with c.session_transaction() as s:
-        s["user_id"] = "u-j"
+        s["user_id"], s["user_role"] = "u-j", "admin"  # 경로·처리 단계는 관리자 진단 칸이다(6차 손질)
     r = c.get("/seller/collect/share?v=2&src=clip&text=&clip=").get_data(as_text=True)
     # O(2026-10-01) 실측: 붙여넣기 허용 창은 안 뜬다 → 그 자리는 빼고 「처리 단계」로 어디서 멈췄는지 보인다.
     assert 'data-role="share-paste-denied"' not in r and 'data-role="share-stages"' in r

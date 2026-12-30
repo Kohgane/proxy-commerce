@@ -30,7 +30,7 @@
   <section class="op-card mk-lead" aria-labelledby="mkLeadTitle">
     <div class="op-card-head">
       <h2 id="mkLeadTitle">{{ tx('스토어별 등록 현황') }}</h2>
-      <span class="mk-tile-sub">{{ tx('숫자를 누르면 목록을 볼 수 있어요.') }}</span>
+      {% if stores and not error_msg %}<span class="mk-tile-sub">{{ tx('숫자를 누르면 목록을 볼 수 있어요.') }}</span>{% endif %}
     </div>
     <div class="op-card-body">
       {% if error_msg %}
@@ -40,6 +40,7 @@
       <div class="op-off">
         {{ tx('아직 등록된 상품이 없어요.<br>상품을 마켓에 업로드하면 여기에 마켓별 등록·동기화 현황이 표시돼요.') }}
       </div>
+      <a href="/seller/markets/connect" class="btn btn-primary btn-sm mt-3" data-role="mk-empty-connect">{{ tx('마켓 연결하기') }}</a>
       {% else %}
       {% set sum = namespace(sale=0, wait=0, rejected=0, total=0) %}
       {% for m in stores %}
@@ -103,7 +104,9 @@
         </select>
         <select class="form-select" id="filterCountry" name="country" aria-label="{{ tx('국가') }}">
           <option value="">{{ tx('전체 국가') }}</option>
-          {% for country in country_filters %}<option value="{{ country }}" {{ 'selected' if filters.country==country }}>{{ country }}</option>{% endfor %}
+          {# 나라 값은 두 글자 부호다 — 고르는 사람에게는 나라 이름으로 보인다(부호는 주소 값으로만 쓴다). #}
+          {% set _country_names = {'KR': tx('한국'), 'US': tx('미국'), 'GB': tx('영국'), 'SG': tx('싱가포르')} %}
+          {% for country in country_filters %}<option value="{{ country }}" {{ 'selected' if filters.country==country }}>{{ _country_names.get(country, country) }}</option>{% endfor %}
         </select>
         <select class="form-select" id="filterStatus" name="state" aria-label="{{ tx('상태') }}">
           {% for tab in tabs %}<option value="{{ tab.code }}" {{ 'selected' if filters.state==tab.code }}>{{ trl(tab.name) }} ({{ tab.n }})</option>{% endfor %}
@@ -238,7 +241,12 @@ async function syncMarket(marketplace) {
         body: JSON.stringify({marketplace, since, skip})
       });
       const data = await response.json();
-      if (!response.ok || data.error) throw new Error(data.error || '{{ tx("조회 오류") }}');
+      if (!response.ok || data.error) {
+        // 서버가 사람 말로 준 사유(4xx)만 화면에 싣는다 — 답을 못 읽었거나 서버 쪽 오류면 정해 둔 한 문장이다.
+        const failure = new Error('market sync');
+        failure.said = response.status < 500 && typeof data.error === 'string' ? data.error : '';
+        throw failure;
+      }
       checked += data.checked;
       since = data.since;
       failed.push(...data.failed);
@@ -252,7 +260,9 @@ async function syncMarket(marketplace) {
       if (checked) setTimeout(() => location.reload(), 1000);
     }
   } catch (err) {
-    showToast('{{ tx("상태를 확인하지 못했어요. ") }}' + err.message, 'error');
+    console.warn('markets:', err);   // 브라우저가 낸 원문은 기록에만 남긴다
+    showToast(err.said ? '{{ tx("상태를 확인하지 못했어요. ") }}' + err.said
+      : '{{ tx("마켓 상태를 확인하지 못했어요. 잠시 뒤 다시 눌러 주세요.") }}', 'error');
   } finally {
     btn.disabled = false;
     btn.textContent = '{{ tx("지금 동기화") }}';

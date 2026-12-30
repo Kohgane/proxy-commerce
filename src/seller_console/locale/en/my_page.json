@@ -97,7 +97,7 @@
  "서류 번호(신고·등록·인증 번호)를 넣어 주세요": "Enter the document number (registration or certification number)",
  "로그인이 필요합니다.": "Log in to continue.",
  "계정이 비활성화되었습니다.": "Your account has been deactivated.",
- "계정 비활성화 중 오류가 발생했습니다.": "Something went wrong while deactivating the account.",
+ "계정 비활성화 중 문제가 생겼어요. 잠시 뒤 다시 시도해 주세요.": "Something went wrong while deactivating the account. Try again in a moment.",
  "건강기능식품 판매업·수입판매업·화장품 책임판매업·KC 같은 서류 번호를 넣어 두면, 사전검증에서 그 종류로 「보류」된 상품이 자동으로 통과해요. 의약품처럼 법으로 막힌 품목은 서류로도 풀리지 않아요.": "Add the numbers of documents such as a health functional food sales registration, an import sales registration, a cosmetics responsible seller registration or a KC certification, and products that the pre-check put on hold for that category pass automatically. Items banned by law, such as medicines, stay blocked even with documents.",
  "처음 쓰는 분은 없어도 되는 메뉴예요. 켜면 메뉴에 ‘가격·정산’과 추가 기능이 더 보이고, 끄면 다시 숨겨져요. 숨겨도 쓰던 내용은 그대로 남아요.": "You do not need these menus when you are just starting out. Turn this on and the menu also shows ‘Pricing & settlement’ and extra features; turn it off and they are hidden again. Anything you were using stays as it is while hidden.",
  "어떤 알림을 받을지는 <a class=\"ac-link\" href=\"/seller/notifications\">알림 설정</a>에서 고릅니다.": "Choose which notifications you get in <a class=\"ac-link\" href=\"/seller/notifications\">Notification settings</a>.",

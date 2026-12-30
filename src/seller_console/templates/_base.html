@@ -290,8 +290,8 @@
       {% if advanced_visible is defined and not advanced_visible and advanced_route is defined and advanced_route and not _quiet_chrome and page != 'forbidden' %}
       {# 순찰 122b: 숨긴 고급 화면에 북마크로 들어온 사람 — 막지 않고 한 줄만 #}
       <div class="pc-status pc-status-info mb-3" data-role="advanced-hidden-banner">
-        <i class="bi bi-sliders2"></i> {% if screen_en %}This is an <strong>advanced feature</strong>. To keep it in your menu, turn on <a href="/seller/me#advancedCard">Advanced features</a> in Settings. Plus and Pro plans always include it.{% else %}이 화면은 <strong>고급 기능</strong>이에요. 메뉴에 두고 쓰려면
-        <a href="/seller/me#advancedCard">설정에서 「고급 기능 켜기」</a>를 켜 주세요(Plus·Pro 요금제는 항상 열려 있어요).{% endif %}
+        <i class="bi bi-sliders2"></i> {% if screen_en %}This is an <strong>advanced feature</strong>. To keep it in your menu, turn on <a href="/seller/me#advancedCard">Advanced features</a> in Settings.{% else %}이 화면은 <strong>고급 기능</strong>이에요. 메뉴에 두고 쓰려면
+        <a href="/seller/me#advancedCard">설정에서 「고급 기능 켜기」</a>를 켜 주세요.{% endif %}
       </div>
       {% endif %}
       {% if changelog_banner and changelog_banner.title and not _quiet_chrome and _path != '/seller/changelog' %}

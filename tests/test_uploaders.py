@@ -325,7 +325,7 @@ class TestCoupangUploadProduct:
             result = u.upload_product(u.prepare_product(SAMPLE_COLLECTED))
         assert result['success'] is False
         # M1-1: 화면 문장은 칸 이름(연동 화면 라벨)으로, env 이름은 0.
-        assert '반품지센터코드' in result['error'] and 'Wing 로그인 ID' in result['error']
+        assert '반품지센터코드' in result['error'] and '쿠팡 윙 로그인 아이디' in result['error']
         assert 'COUPANG_' not in result['error']
         assert result.get('action_url') == '/seller/markets/connect/coupang'
 

@@ -628,7 +628,7 @@ def test_retry_uses_only_unique_failed_accounts_and_original_product():
       return {ok:true,result:{results:[
         {market:'coupang:a',success:true,external_product_id:'4321'},
         {market:'coupang:b',retryable:true},{market:'coupang:b',retryable:true},
-        {market:'shopify',queued:true,retryable:true},
+        {market:'shopify',error_code:'module_missing'},
         {market:'smartstore:a',error_code:'registration_unknown',retryable:true},
         {market:'smartstore:b',retryable:true},{market:'smartstore:b',success:true},
         {market:'other',retryable:true}
@@ -658,7 +658,7 @@ def test_retry_uses_only_unique_failed_accounts_and_original_product():
       const html = fields.uploadResults.innerHTML;
       const assert = require('node:assert/strict');
       assert.match(html, /이번 재시도 결과.*마켓 1개 · 실패 1/s);
-      assert.match(html, /이전 등록 결과.*상품번호: 4321.*shopify — 등록 대기.*smartstore:a — 등록 결과 확인 필요/s);
+      assert.match(html, /이전 등록 결과.*상품번호: 4321.*shopify — 실패.*smartstore:a — 등록 결과 확인 필요/s);
       assert.equal(html.split('이전 등록 결과')[1].includes('coupang:b'),false);
       assert.deepEqual(_lastUploadOk,['coupang:a','smartstore:b']);
       assert.deepEqual(failedUpload.markets,['coupang:b']);

@@ -29,6 +29,15 @@ ALLOWED = {"image/jpeg": ".jpg", "image/png": ".png", "application/pdf": ".pdf"}
 MAX_BYTES = 10 * 1024 * 1024
 
 
+def _viewer_admin() -> bool:
+    """저장소가 준 사유 원문을 답에 실어도 되는 사람인가 — 요청 밖(서버 작업)은 관리자, 판단을 못 하면 싣지 않는다."""
+    try:
+        from .smartstore_routing import _viewer_is_admin
+        return bool(_viewer_is_admin())
+    except Exception:                                       # noqa: BLE001
+        return False
+
+
 def _sniff(data: bytes) -> str:
     """확장자·브라우저가 준 타입이 아니라 **바이트 머리**로 형식을 본다."""
     if data[:3] == b"\xff\xd8\xff":
@@ -41,7 +50,8 @@ def _sniff(data: bytes) -> str:
 
 
 def upload_invoice(data: bytes, filename: str = "") -> Dict[str, Any]:
-    """파일 바이트 → Cloudinary → `{ok, secure_url, error, kind}`. 실패 사유는 문장 그대로."""
+    """파일 바이트 → Cloudinary → `{ok, secure_url, error, kind}`. `error`는 판매자 문장이다.
+    저장소가 준 사유 원문은 기록에 남기고, 관리자가 볼 때만 `admin_detail`에 따로 싣는다(판매자 답에는 그 칸이 없다)."""
     from .i18n import tr                                    # 부른 화면이 영어로 등록돼 있을 때만 영어(그 밖엔 이 문장 그대로)
     out: Dict[str, Any] = {"ok": False, "secure_url": "", "error": "", "kind": ""}
     if not data:
@@ -61,8 +71,11 @@ def upload_invoice(data: bytes, filename: str = "") -> Dict[str, Any]:
                        resource_type="auto" if kind == "application/pdf" else "image")
     if not res.get("ok"):
         # 저장소가 준 사유(설정 이름·라이브러리 이름)는 판매자가 고칠 수 없는 말이다 — 기록에만 남긴다.
-        logger.warning("[쿠팡 인보이스] 파일 올리기 실패: %s", str(res.get("error") or "")[:300])
+        raw = str(res.get("error") or "")[:300]
+        logger.warning("[쿠팡 인보이스] 파일 올리기 실패: %s", raw)
         out["error"] = tr("파일을 올리지 못했어요. 잠시 후 다시 올려 주세요. 계속되면 문의해 주세요.")
+        if raw and _viewer_admin():
+            out["admin_detail"] = raw
         return out
     out.update(ok=True, secure_url=str(res["secure_url"]))
     return out
@@ -82,6 +95,9 @@ def save_invoice(seller_id: str, data: bytes, filename: str = "", *, expected_cl
     except Exception as exc:
         # 올리긴 했는데 저장을 못 했다 — 「저장됨」이라 하지 않는다. 주소는 돌려준다(다시 붙이게).
         from .i18n import tr
-        logger.warning("[쿠팡 인보이스] 올린 뒤 저장 실패: %s: %s", type(exc).__name__, str(exc)[:300])
+        raw = f"{type(exc).__name__}: {str(exc)[:300]}"
+        logger.warning("[쿠팡 인보이스] 올린 뒤 저장 실패: %s", raw)
         out.update(ok=False, error=tr("파일은 올렸지만 저장하지 못했어요 — 저희 쪽 문제예요. 잠시 후 다시 올려 주세요. 계속되면 문의해 주세요."))
+        if _viewer_admin():
+            out["admin_detail"] = raw
     return out

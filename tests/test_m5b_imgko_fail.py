@@ -104,7 +104,7 @@ def test_exposure_failure_reason_is_json_not_html(monkeypatch):
     import src.seller_console.views as V
     iid = _item()
     monkeypatch.setattr(V, "coupang_exposure_data", lambda item: (_ for _ in ()).throw(TimeoutError("OCR 15초 초과")))
-    r = _client(user_id="m5b-img").get(f"/seller/collect/{iid}/coupang-exposure")
+    r = _client(user_id="m5b-img", user_role="admin").get(f"/seller/collect/{iid}/coupang-exposure")   # 원문은 관리자에게만(판매자는 풀어 쓴 문장)
     d = r.get_json()
     assert r.status_code == 200 and d["ok"] is False and "TimeoutError" in d["error"] and "OCR 15초 초과" in d["error"]
 

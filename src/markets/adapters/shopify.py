@@ -2,7 +2,9 @@
 from __future__ import annotations
 
 import hashlib
+import logging
 import os
+import re
 import threading
 import time
 from typing import Any, Callable, Dict, Optional, Tuple
@@ -10,6 +12,45 @@ from typing import Any, Callable, Dict, Optional, Tuple
 import requests
 
 from .base import ListingPayload, ListingResult, MarketAdapter, OrderStatus
+
+logger = logging.getLogger(__name__)
+
+
+def _viewer_admin() -> bool:
+    """쇼피파이가 준 원문·연결 진단을 화면에 실어도 되는 사람인가 — 요청 밖(서버 작업)은 관리자, 판단을 못 하면 싣지 않는다."""
+    try:
+        from src.seller_console.smartstore_routing import _viewer_is_admin
+        return bool(_viewer_is_admin())
+    except Exception:                                    # noqa: BLE001
+        return False
+
+
+#: 쇼피파이가 상품 내용을 받아 주지 않았을 때(422) 자주 오는 사유 → 판매자가 고칠 수 있는 한 문장.
+#: 위에서부터 맞춰 본다(좁은 것이 먼저). 모르는 사유는 여기 없다 — 지어내지 않고 일반 문장으로 둔다.
+_REJECT_RULES = (
+    ("title_missing", re.compile(r"title\W.{0,40}(can't be blank|cannot be blank|is blank|is required|is missing)", re.I | re.S),
+     "쇼피파이가 상품명이 비어 있다고 알려 왔어요. 상품명을 넣은 뒤 다시 등록해 주세요."),
+    ("title_too_long", re.compile(r"title\W.{0,40}too long", re.I | re.S),
+     "상품명이 쇼피파이가 받는 길이를 넘었어요. 상품명을 줄인 뒤 다시 등록해 주세요."),
+    ("price_invalid", re.compile(r"price\W.{0,60}(invalid|must be|not a number|can't be blank|greater than|less than|too)", re.I | re.S),
+     "쇼피파이가 판매가를 받아 주지 않았어요. 판매가가 0보다 큰 숫자인지 확인한 뒤 다시 등록해 주세요."),
+    ("image_unreachable", re.compile(
+        r"images?\W.{0,80}(could not|couldn't|download|invalid|not found|unreachable|unable|failed|not a valid|too large|timed out)", re.I | re.S),
+     "쇼피파이가 상품 이미지를 불러오지 못했어요. 이미지 주소가 열리는지 확인하거나 다른 이미지로 바꾼 뒤 다시 등록해 주세요."),
+    ("option_limit", re.compile(
+        r"(variant|option)s?\W.{0,80}(maximum|exceed|limit|too many|can only have|more than)"
+        r"|(maximum|exceed|limit|too many)\W.{0,60}(variant|option)", re.I | re.S),
+     "옵션 수가 쇼피파이가 받는 한도를 넘었어요. 옵션을 줄인 뒤 다시 등록해 주세요."),
+)
+
+
+def rejection_reason(summary: str) -> Tuple[str, str]:
+    """쇼피파이 거절 원문 → `(갈래, 판매자 문장)`. 아는 갈래가 아니면 `("", "")`."""
+    text = str(summary or "")
+    for kind, pattern, sentence in _REJECT_RULES:
+        if pattern.search(text):
+            return kind, sentence
+    return "", ""
 
 # client_credentials grant로 발급한 Admin API 액세스 토큰 캐시: key "{shop}:{client_id}" -> {token, expires_at}
 _cc_token_cache: Dict[str, Dict[str, Any]] = {}
@@ -289,16 +330,17 @@ class ShopifyAdapter(MarketAdapter):
             return "쇼피파이가 등록을 받아 주지 않았어요. 상품 정보를 확인한 뒤 다시 등록해 주세요."
         return "쇼피파이가 요청을 받아 주지 않았어요. 마켓 연결 › 쇼피파이에서 연결 정보를 확인해 주세요."
 
-    def _append_auth_diagnostics(self, message: str) -> str:
-        """401/인증 실패 시 테스트 상점·토큰 접두사·종류 진단을 덧붙인다."""
+    def _auth_diagnostics(self) -> str:
+        """401/인증 실패 때의 연결 진단(확인한 상점 · 토큰 머리글자 · 종류) — 판매자 문장에는 붙이지 않는다. 관리자 칸과 기록에만 쓴다."""
+        message = ""
         token = self._access_token()
         token_prefix = (token.split("_")[0] + "_…") if (token and "_" in token) else (token[:4] + "…" if token else "(없음)")
-        message += f" [테스트한 상점: {self._shop_domain()} · 토큰 접두사: {token_prefix}]"
+        message += f"[테스트한 상점: {self._shop_domain()} · 토큰 접두사: {token_prefix}]"
         valid_prefixes = ("shpat_", "atkn_", "shpca_")
         if token and token.startswith("shpss_"):
-            message += " ⚠️ 'shpss_'는 Client secret(암호)입니다 — 토큰칸엔 Admin API access token(shpat_)을 넣으세요."
+            message += " 'shpss_'는 Client secret(암호)입니다 — 토큰칸엔 Admin API access token(shpat_)을 넣으세요."
         elif token and not token.startswith(valid_prefixes):
-            message += " ⚠️ 토큰 종류 확인: Admin API access token(shpat_)이어야 합니다."
+            message += " 토큰 종류 확인: Admin API access token(shpat_)이어야 합니다."
         elif token and token.startswith("atkn_"):
             cid, csec = self._client_credentials()
             if not (cid and csec):
@@ -315,28 +357,42 @@ class ShopifyAdapter(MarketAdapter):
             message += " 401은 스코프가 아니라 토큰 인증 거부입니다(Admin API access token이 맞는지/유효한지 확인)."
         return message
 
+    #: 연결 정보가 틀렸을 때 판매자가 읽는 한 문장(무엇이 안 됐고 무엇을 할지).
+    _KEYS_REJECTED = ("쇼피파이 연결 키가 맞지 않거나 권한이 부족해요. "
+                      "마켓 연결 › 쇼피파이에서 연결 정보를 다시 넣고 ‘연결 확인’을 눌러 주세요.")
+
+    @staticmethod
+    def _failed(status: str, message: str, detail: str = "", **extra: Any) -> Dict[str, Any]:
+        """연결 확인 실패 답 — `message`는 누구에게나 판매자 문장 한 줄이다.
+        원문·진단(`detail`)과 원문 칸(`extra`: 응답 원문 · 설정 이름)은 기록에 남기고 관리자에게만 싣는다."""
+        raw = " · ".join(str(x) for x in ([detail] + [f"{k}={v}" for k, v in extra.items()]) if x)
+        if raw:
+            logger.warning("[쇼피파이 연결 확인] %s: %s", status, raw[:600])
+        out: Dict[str, Any] = {"ok": False, "status": status, "message": message}
+        if _viewer_admin():
+            if detail:
+                out["admin_detail"] = detail
+            out.update({k: v for k, v in extra.items() if v not in (None, "", [])})
+        return out
+
     def check_connection(self) -> Dict[str, Any]:
         missing_env = self._missing_config_env()
         if missing_env:
-            return {
-                "ok": False,
-                "status": "not_configured",
-                "message": "쇼피파이 연결 설정이 누락되었습니다.",
-                "missing_env": missing_env,
-                "required_env": ["SHOPIFY_CLIENT_ID", "SHOPIFY_CLIENT_SECRET", "SHOPIFY_AUTO_TOKEN", "SHOPIFY_API_VERSION", "SHOPIFY_SHOP"],
-            }
+            return self._failed(
+                "not_configured", "쇼피파이 연결 설정이 누락되었습니다.",
+                missing_env=missing_env,
+                required_env=["SHOPIFY_CLIENT_ID", "SHOPIFY_CLIENT_SECRET", "SHOPIFY_AUTO_TOKEN", "SHOPIFY_API_VERSION", "SHOPIFY_SHOP"],
+            )
 
         # client_credentials grant 방식이면 토큰 발급부터 명확히 검증.
         if self._has_client_credentials():
             cc_token = self.fetch_token_via_client_credentials()
             if not cc_token:
-                return {
-                    "ok": False,
-                    "status": "api_error",
-                    "message": ("client_credentials 토큰 발급 실패 — POST /admin/oauth/access_token이 거부됨."
-                                f" [상점: {self._shop_domain()}] SHOPIFY_CLIENT_ID/SECRET 값과 상점 도메인을 확인하세요"
-                                " (atkn_ 앱 자동화 토큰 대신 client_id/secret로 발급)."),
-                }
+                return self._failed(
+                    "api_error", self._KEYS_REJECTED,
+                    ("client_credentials 토큰 발급 실패 — POST /admin/oauth/access_token이 거부됨."
+                     f" [상점: {self._shop_domain()}] SHOPIFY_CLIENT_ID/SECRET 값과 상점 도메인을 확인하세요"
+                     " (atkn_ 앱 자동화 토큰 대신 client_id/secret로 발급)."))
 
         try:
             # GraphQL Admin API 사용(신규 개발자대시보드 앱은 REST가 막혀 GraphQL만 동작).
@@ -346,15 +402,11 @@ class ShopifyAdapter(MarketAdapter):
             if not (200 <= response.status_code < 300):
                 summary = self._error_summary(response)
                 message = self._friendly_http_reason(response.status_code, summary, action="쇼피파이 연결 확인")
-                if response.status_code in (401, 403):
-                    message = self._append_auth_diagnostics(message)
-                return {
-                    "ok": False,
-                    "status": "api_error",
-                    "http_status": response.status_code,
-                    "reason": summary,
-                    "message": message,
-                }
+                # 401·403: 판매자에게는 위 한 문장만. 확인한 상점·토큰 종류 진단은 관리자 칸과 기록으로 간다.
+                detail = self._auth_diagnostics() if response.status_code in (401, 403) else ""
+                out = self._failed("api_error", message, detail, reason=summary)
+                out["http_status"] = response.status_code      # 번호는 화면 문장이 아니라 갈래를 고르는 값이다(진단이 읽는다)
+                return out
 
             try:
                 body = response.json()
@@ -367,22 +419,21 @@ class ShopifyAdapter(MarketAdapter):
                 err_msg = ""
                 if isinstance(errors, list) and errors:
                     err_msg = str(errors[0].get("message") or "").strip()
-                message = self._append_auth_diagnostics(
-                    f"쇼피파이 GraphQL 인증/권한 오류. {err_msg}".strip()
-                )
-                return {
-                    "ok": False,
-                    "status": "scope_insufficient" if "access" in err_msg.lower() or "scope" in err_msg.lower() else "api_error",
-                    "http_status": response.status_code,
-                    "reason": err_msg or "GraphQL shop 조회 실패",
-                    "message": message,
-                }
+                scope = "access" in err_msg.lower() or "scope" in err_msg.lower()
+                out = self._failed(
+                    "scope_insufficient" if scope else "api_error",
+                    ("쇼피파이 앱에 상점 정보를 읽을 권한이 없어요. 쇼피파이 관리자에서 앱의 권한을 켠 뒤 ‘연결 확인’을 다시 눌러 주세요."
+                     if scope else self._KEYS_REJECTED),
+                    f"쇼피파이 GraphQL 인증/권한 오류. {err_msg}".strip() + " " + self._auth_diagnostics(),
+                    reason=err_msg or "GraphQL shop 조회 실패")
+                out["http_status"] = response.status_code
+                return out
 
             plan = shop.get("plan") if isinstance(shop.get("plan"), dict) else {}
             return {
                 "ok": True,
                 "status": "connected",
-                "message": "쇼피파이 연결 확인 완료 (GraphQL)",
+                "message": "쇼피파이 연결을 확인했어요.",
                 "shop_name": str(shop.get("name") or "").strip(),
                 "shop_domain": str(shop.get("myshopifyDomain") or self._shop_domain()).strip(),
                 "currency": str(shop.get("currencyCode") or "").strip(),
@@ -393,7 +444,7 @@ class ShopifyAdapter(MarketAdapter):
             return {
                 "ok": False,
                 "status": "network_error",
-                "message": "쇼피파이 API 연결 요청에 실패했습니다. 네트워크 상태를 확인 후 다시 시도하세요.",
+                "message": "쇼피파이와 연결이 잠시 안 됐어요. 몇 분 뒤 다시 확인해 주세요.",
             }
         except Exception:
             return {
@@ -664,6 +715,10 @@ class ShopifyAdapter(MarketAdapter):
             if not (200 <= response.status_code < 300):
                 summary = self._error_summary(response)
                 friendly = self._friendly_http_reason(response.status_code, summary, action="쇼피파이 상품 등록")
+                # 422 = 쇼피파이가 상품 내용을 받아 주지 않았다. 자주 오는 사유는 무엇을 고칠지 한 문장으로 — 모르는 사유는 일반 문장 그대로.
+                #   원문(`reason`)은 그대로 남긴다(등록 경로가 기록에 적고 관리자에게만 보인다).
+                reject_kind, mapped = rejection_reason(summary) if response.status_code == 422 else ("", "")
+                friendly = mapped or friendly
                 return ListingResult(
                     ok=False,
                     market=self.market,
@@ -673,6 +728,7 @@ class ShopifyAdapter(MarketAdapter):
                         "http_status": response.status_code,
                         "reason": summary,
                         "friendly_reason": friendly,
+                        "reject_kind": reject_kind,
                         "warnings": warnings,
                     },
                 )

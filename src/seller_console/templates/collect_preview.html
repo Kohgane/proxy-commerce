@@ -836,7 +836,7 @@
          같은 증상(뽑힌 값 '')을 네 번 고치는 동안 매번 로그로 되짚었다 — 이 화면이 좌표를 준다. #}
       <button type="button" class="btn btn-ghost btn-sm" id="btnPayloadPreview"
               onclick="showPayloadPreview()">
-        <i class="bi bi-braces"></i> 등록 정보 미리보기
+        <i class="bi bi-eye"></i> 등록 정보 미리보기
       </button>
       {% endif %}
       <button class="btn btn-success btn-sm ms-auto" id="btnOpenUploadModal" onclick="openUploadModal()">
@@ -3358,7 +3358,7 @@ function renderUploadResults(data, requestedMarkets = [], retained = []) {
   const partial = (result.results || []).filter(r => r.success && r.split_failures?.length).length;
   const unknown = (result.results || []).filter(r => !r.success && !r.queued && r.error_code === 'registration_unknown').length;
   const counts = [['완료', result.succeeded - partial], ['일부 등록', partial],
-                  ['확인 필요', unknown], ['실패', result.failed - unknown], ['대기', result.queued]];
+                  ['확인 필요', unknown], ['실패', result.failed - unknown]];
   const summary = [`마켓 ${result.total}개`, ...counts.filter(([, n]) => n > 0)
     .map(([label, n]) => label + ' ' + n)].join(' · ');
   // v44-1: 마켓별 결과 뱃지 row(한눈에) — 성공(체크·바로가기)·실패(엑스).
@@ -3379,8 +3379,6 @@ function renderUploadResults(data, requestedMarkets = [], retained = []) {
     } else if (r.success) {
       const link = (!r.split_products?.length && r.external_url && String(r.market || '').indexOf('coupang') !== 0) ? `<a href="${r.external_url}" target="_blank" rel="noopener noreferrer" class="ms-1" title="상품 페이지"><i class="bi bi-box-arrow-up-right"></i></a>` : '';
       badges += `<span class="badge" style="background:color-mix(in srgb,var(--success) 16%,transparent);color:var(--success)"><i class="bi bi-check-lg"></i> ${label} 등록됨${link}</span>`;
-    } else if (r.queued) {
-      badges += `<span class="badge" style="background:color-mix(in srgb,var(--warn) 18%,transparent);color:var(--warn)">${label} · 등록 대기</span>`;
     } else if (r.error_code === 'registration_unknown') {
       badges += `<span class="pc-badge pc-badge-caution">${label} 확인 필요</span>`;
     } else {
@@ -3424,13 +3422,6 @@ function receiptRows(rows) {
           <div class="fw-semibold"><i class="bi bi-check-circle text-success"></i> ${kgpEscapeForHtml(r.market_label || r.market)}${idPart} — 등록 성공${linkPart}</div>
           <div class="small">${kgpEscapeForHtml(kgpMarketMessage(r.message))}</div>
           ${sentPriceLine(r.sent, String(r.market || ''))}
-        </div>`;
-    } else if (r.queued) {
-      html += `
-        <div class="list-group-item list-group-item-warning">
-          <div class="fw-semibold">${kgpEscapeForHtml(r.market_label || r.market)} — 등록 대기</div>
-          <div class="small">${kgpEscapeForHtml(kgpMarketMessage(r.message))}</div>
-          ${r.hint ? `<div class="text-muted small mt-1"><i class="bi bi-lightbulb"></i> ${kgpEscapeForHtml(kgpMarketMessage(r.hint))}</div>` : ''}
         </div>`;
     } else if (r.error_code === 'registration_unknown') {
       html += `<div class="list-group-item list-group-item-warning">

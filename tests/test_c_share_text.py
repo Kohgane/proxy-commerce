@@ -1210,6 +1210,7 @@ def test_link_diag_page_shows_both_probes_and_the_body_verdict():
     c = app.test_client()
     with c.session_transaction() as s:
         s["user_id"] = "default"
+        s["user_role"] = "admin"                              # 링크 진단은 관리자만 연다
     with patch("requests.get", side_effect=_get):
         r = c.post("/seller/collect/link-diag",
                    data={"url": "https://e.tb.cn/h.8IcTrtZuTU19ieN"})
@@ -1363,6 +1364,7 @@ def test_no_markdown_anywhere_a_user_can_see_it():
     c = app.test_client()
     with c.session_transaction() as s:
         s["user_id"] = "default"
+        s["user_role"] = "admin"                              # 링크 진단은 관리자만 연다
 
     # ① 렌더된 화면 — `<script>`·`<style>` 걷어낸 **보이는 글**에 `**`가 없어야 한다.
     for path in ("/seller/collect/link-diag", "/seller/collect/history", "/seller/collect"):
@@ -1417,6 +1419,7 @@ def test_diag_price_card_reads_the_body_price():
     c = app.test_client()
     with c.session_transaction() as s:
         s["user_id"] = "default"
+        s["user_role"] = "admin"                              # 링크 진단은 관리자만 연다
     with patch("requests.get", side_effect=[_diag_resp(200, text=BODY_F11)] * 2):
         r = c.post("/seller/collect/link-diag", data={"url": "https://e.tb.cn/h.abc"})
     body = r.data.decode()

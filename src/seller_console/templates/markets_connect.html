@@ -10,10 +10,10 @@
       <div class="console-kpi-label">{{ tx('마켓 연결') }}</div>
       {% if single_market and market_statuses %}
       <h1 class="h4 mb-2 mt-1 fw-bold">{{ tx('{label} 연결', label=trl(market_statuses[0].label)) }}</h1>
-      <p class="text-muted mb-0">{{ tx('<strong>{label}</strong> 연결 정보를 입력하고 ‘연결 확인’을 누르세요. <em>발급 페이지는 새 탭에서 열립니다.</em>', label=trl(market_statuses[0].label)) }}</p>
+      <p class="text-muted mb-0 mc-sub">{{ tx('<strong>{label}</strong> 연결 정보를 입력하고 ‘연결 확인’을 누르세요. <em>발급 페이지는 새 탭에서 열립니다.</em>', label=trl(market_statuses[0].label)) }}</p>
       {% else %}
       <h1 class="h4 mb-2 mt-1 fw-bold">{{ tx('마켓 연결') }}</h1>
-      <p class="text-muted mb-0">{{ tx('마켓을 고르고 <strong>‘계정 설정’</strong>에서 연결 정보를 입력하세요. <em>발급 페이지는 새 탭에서 열립니다.</em>') }}</p>
+      <p class="text-muted mb-0 mc-sub">{{ tx('마켓을 고르고 <strong>‘계정 설정’</strong>에서 연결 정보를 입력하세요. <em>발급 페이지는 새 탭에서 열립니다.</em>') }}</p>
       {% endif %}
     </div>
     <div class="d-flex gap-2 flex-wrap">
@@ -73,9 +73,10 @@
   {# server_ip / server_ips는 다른 화면·테스트가 참조하는 값이라 뷰에서 계속 넘긴다(여기선 미표시). #}
 
   <!-- 2단: 좌 마켓 리스트 + 우 상세 -->
-  <div class="mc-wrap">
+  {# 한 마켓 화면에서는 고를 것이 하나뿐이다 — 목록은 감추고(스크립트가 잡는 자리라 지우지는 않는다) 상세만 폭을 다 쓴다. #}
+  <div class="mc-wrap{% if single_market %} mc-wrap-one{% endif %}">
     <!-- 좌: 마켓 내비(연동 상태 한눈에) -->
-    <div class="mc-nav" id="mcStepper" role="tablist" aria-label="{{ tx('마켓 목록') }}">
+    <div class="mc-nav" id="mcStepper" role="tablist" aria-label="{{ tx('마켓 목록') }}"{% if single_market %} hidden{% endif %}>
       <div class="mc-nav-head">{{ tx('마켓', _ctx='list heading') }} <span class="text-muted fw-normal small">{{ tx('한 마켓씩 골라 연결') }}</span></div>
       {% for m in market_statuses %}
       <button type="button" class="mc-nav-item mc-market-nav" role="tab"
@@ -218,7 +219,7 @@
     {% set _g = (guide_map or {}).get(m.market) %}
     <form class="market-connect-form mc-drawer-form" data-market="{{ m.market }}" autocomplete="off" style="display:none;">
       {# 12-30 감독(사용성 2차 6): ①이 가리키는 「발급 방법」을 이 자리에서 열 수 있게 — 발급 페이지가 없는 마켓에는 새 탭 문장을 쓰지 않는다. #}
-      <div class="small text-muted mb-2">{{ tx('① 키 발급 방법 확인 · ② 발급받은 키 붙여넣기 · ③ 연결 확인.') }}{% if _g and _g.official_url %} {{ tx('<em>발급 페이지는 새 탭에서 열립니다.</em>') }}{% endif %}</div>
+      <div class="small text-muted mb-2 mc-sub">{{ tx('① 키 발급 방법 확인 · ② 발급받은 키 붙여넣기 · ③ 연결 확인.') }}{% if _g and _g.official_url %} {{ tx('<em>발급 페이지는 새 탭에서 열립니다.</em>') }}{% endif %}</div>
       {% if _g %}
       <a href="/seller/markets/guide#guide-{{ m.market }}" target="_blank" rel="noopener" class="btn btn-ghost btn-sm w-100 mb-2" data-role="key-howto">
         <i class="bi bi-journal-text"></i> {{ tx('키 발급 방법 보기') }}</a>
@@ -772,7 +773,8 @@ document.querySelectorAll('.market-connect-form').forEach(form => {
       const data = await resp.json().catch(() => ({ok: false, error: '{{ tx('응답을 읽지 못했습니다.') }}'}));
       if (version !== lookupVersion) return;
       if (!data.ok) {
-        out.innerHTML = `<span class="text-danger">${kgpEscapeForHtml(data.error || '{{ tx('올리지 못했습니다.') }}')}</span>`;
+        out.innerHTML = `<span class="text-danger">${kgpEscapeForHtml(data.error || '{{ tx('올리지 못했습니다.') }}')}</span>`
+          + (data.admin_detail ? `<div class="small text-muted" data-role="invoice-admin-detail">${kgpEscapeForHtml(data.admin_detail)}</div>` : '');
         return;
       }
       const field = form.querySelector('[name="COUPANG_INVOICE_DOCUMENT_URL"]');

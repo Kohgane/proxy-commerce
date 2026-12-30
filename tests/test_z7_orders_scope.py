@@ -115,7 +115,7 @@ def test_stranger_orders_page_kpi_counts_only_own(orders_mem, stranger):
     from src.seller_console.orders import sheets_adapter as oa
     orders_mem.rows[:] = [_row(OWNER_ROW, ""), _row("OWN-2", ""), _row("OWN-3", "")]
     body = stranger.get("/seller/orders").get_data(as_text=True)
-    assert "아직 주문이 없습니다" in body, "오너 풀 0건인데 빈 상태가 아니다"
+    assert "아직 주문이 없어요" in body, "오너 풀 0건인데 빈 상태가 아니다"
     # KPI 4칸 전부 0 — 오너 매출 흐름(발송대기 3)이 새면 안 된다
     import re
     vals = re.findall(r'class="od-stat-v">(\d+)<', body)
