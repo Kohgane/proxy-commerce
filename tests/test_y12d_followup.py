@@ -105,6 +105,21 @@ def test_running_and_drawer_show_day_count():
     assert "재수집 대기 1건 · 3일째" in run[:run.index("</section>")]
     drawer = c.get(f"/seller/collect/preview/{iid}?drawer=1").get_data(as_text=True)
     flags = drawer[drawer.index('data-role="item-flags"'):]
+    # 12-30(사용성 42): 판매자에겐 한 문장 — 시도 횟수 · 일수는 관리자에게만
+    line = flags[:flags.index("</p>")]
+    assert "아직 다 가져오지 못했어요. PC 고가수집기를 켜 두면 이어서 가져와요" in line
+    assert "시도 0/3" not in line and "일째" not in line and "보강 대기" not in line
+
+
+def test_drawer_day_count_stays_for_admin(monkeypatch):
+    uid = "u-y12d-admin"
+    monkeypatch.setenv("ADMIN_USER_IDS", uid)
+    iid = _add(uid, _wait(2), url="https://item.taobao.com/item.htm?id=32")
+    c = _client(uid)
+    with c.session_transaction() as s:
+        s["user_role"] = "admin"
+    drawer = c.get(f"/seller/collect/preview/{iid}?drawer=1").get_data(as_text=True)
+    flags = drawer[drawer.index('data-role="item-flags"'):]
     assert "재수집 대기 · PC 고가수집기가 켜지면 차례로 엽니다 · 시도 0/3 · 3일째" in flags[:flags.index("</p>")]
 
 

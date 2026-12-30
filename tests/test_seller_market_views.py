@@ -91,7 +91,7 @@ class TestMarketsOverview:
         assert html.count('data-market-action="connection"') == 5
         assert 'data-market-card="amazon"' not in html and '준비 중 ·' in html
         assert 'result.docs_path' not in html and 'step.error_code' not in html
-        assert '키 필요' in html and "timeZone: 'Asia/Seoul'" in html
+        assert '연결 정보 필요' in html and "timeZone: 'Asia/Seoul'" in html   # 12-30 사용성 34: 「키 필요」 → 「연결 정보 필요」
         assert "마지막 점검:" in html
 
 

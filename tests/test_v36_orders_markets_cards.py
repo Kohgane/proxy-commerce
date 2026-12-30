@@ -32,7 +32,8 @@ def test_orders_table_cards():
 def test_markets_table_cards():
     assert "table-cards" in MARKETS
     assert 'data-label="상품 ID"' not in MARKETS and 'data-label="국가/통화"' not in MARKETS
-    assert 'data-label="SKU"' in MARKETS
+    # 12-30 2차 감독(24): 이 칸은 내부 관리번호(SKU)가 아니라 마켓 상품번호다 — 이름표도 PC 머리글과 같은 「상품번호」.
+    assert 'data-label="SKU"' not in MARKETS and "data-label=\"{{ tx('상품번호') }}\"" in MARKETS
     # 2026-12-23 영어 1단계 b — 라벨이 사전(tx)을 거친다. 한국어 모드에서 그려지는 글자는 그대로다.
     for word in ("상태", "가격", "마지막 동기화"):
         assert f'data-label="{word}"' in MARKETS or "data-label=\"{{ tx('%s') }}\"" % word in MARKETS, f"{word} 누락"

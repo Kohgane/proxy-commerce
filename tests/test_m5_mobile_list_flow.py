@@ -52,7 +52,9 @@ def _embedded_product(html: str) -> dict:
 def test_share_result_shows_card_markets_and_steps(client):
     h = client.get("/seller/collect/share?src=share&text=" + quote(SHARE)).get_data(as_text=True)
     assert 'data-role="m5"' in h and 'data-role="m5-card"' in h and 'data-role="m5-coupang-name"' in h
-    assert re.search(r'value="coupang" checked', h) and 'value="smartstore"' in h     # 쿠팡 기본 · 여럿
+    # 12-30 사용성 2차 3: 연결한 마켓이 없으면 아무것도 미리 고르지 않고 연결하러 가는 줄을 보인다(연결돼 있으면 쿠팡 기본 — test_round2_first_run_1230)
+    assert 'value="coupang"' in h and 'value="smartstore"' in h and not re.search(r'value="coupang" checked', h)
+    assert 'data-role="m5-none-connected"' in h
     # Y6-C E(2026-10-07) 갱신: 검증 전 등록 버튼은 잠긴 채 말이 없어 가족 폰에서 「안 눌림」이었다(운영 사전검증 작업 0건).
     #   이제 「사전검증부터」 모드 — 눌리면 사전검증을 돌린다. 검증 없이 바로 등록되는 길은 여전히 없다(test_y6c_e_family_register).
     assert 'data-role="m5-check"' in h and re.search(r'data-role="m5-register" data-mode="check"', h)

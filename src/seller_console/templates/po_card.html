@@ -31,7 +31,7 @@
   <div class="op-card-foot op-actions">
     {% if direct %}<a class="btn btn-cta" href="{{ direct }}" rel="noreferrer noopener">결제창 열기</a>{% endif %}
     {% if p.variant_url %}<a class="btn btn-ghost" href="{{ p.variant_url }}" rel="noreferrer noopener">상품 화면 열기</a>{% endif %}
-    <button type="button" class="btn btn-ghost" id="poFill">확장으로 채우기</button>
+    <button type="button" class="btn btn-ghost" id="poFill">고가수집기로 채우기</button>
   </div>
 </div>
 
@@ -77,7 +77,7 @@
       window.addEventListener("kgp-po-card-ack", function () { got = true; }, { once: true });
       window.dispatchEvent(new CustomEvent("kgp-po-card", { detail: document.getElementById("kgp-po-card").textContent }));
       setTimeout(function () {
-        say(got ? "확장에 넘겼어요 — 가게 결제 화면에서 「채우기」를 누르세요" : "고가수집기 확장이 응답하지 않아요 — 아래 칸별 값을 복사해 주세요", got);
+        say(got ? "고가수집기에 넘겼어요 — 가게 결제 화면에서 「채우기」를 누르세요" : "고가수집기가 응답하지 않아요 — 아래 칸별 값을 복사해 주세요", got);
       }, 600);
     });
   }

@@ -183,6 +183,8 @@ function updateBulkActionState() {
   if (selectionCountEl) {
     selectionCountEl.textContent = `${selectedOrders.length}건 선택`;
   }
+  // 12-30 2차 감독(20): 1건 이상 고르면 일괄 처리 띠를 화면 아래에 붙인다 — 긴 목록에서 맨 아래까지 내려가지 않게.
+  document.getElementById("ordersBulkBar")?.classList.toggle("od-bulk-on", selectedOrders.length > 0);
   if (bulkTrackingButton) {
     bulkTrackingButton.disabled = selectedOrders.length === 0 || blocked > 0;
     bulkTrackingButton.title = blocked ? "송장 전송 보류 주문을 선택에서 제외하세요." : selectedOrders.length === 0
@@ -1038,10 +1040,8 @@ const STATUS_TRANSITIONS = {
 function openStatusPrompt(marketplace, orderId, currentStatus) {
   const options = STATUS_TRANSITIONS[currentStatus] || [];
   if (!options.length) {
-    showToast(
-      formatOperatorGuidance(`현재 상태(${orderStatusName(currentStatus)})에서는 가능한 다음 상태가 없습니다.`, "주문 상태를 다시 확인하고 다른 주문을 선택하세요."),
-      "warning",
-    );
+    // 안전망 — 화면은 다음 상태가 없는 주문에 이 단추를 그리지 않는다.
+    showToast(`「${orderStatusName(currentStatus)}」 상태인 주문은 상태를 더 바꿀 수 없어요.`, "warning");
     return;
   }
   const statusSelect = document.getElementById("sm-next-status");

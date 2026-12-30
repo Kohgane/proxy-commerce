@@ -84,11 +84,11 @@
  "아마존 화면을 다시 읽고 있어요 — 30초쯤 뒤 새로 고침하면 사진·옵션이 바뀌어 있어요.": "Collecting again from Amazon — refresh in about 30 seconds to see the updated photos and options.",
  "이미 다시 읽는 중이에요 — 잠시 뒤 새로 고침해 주세요.": "Already collecting again — refresh in a moment.",
  "타오바오 상세를 다시 읽고 있어요 — 끝나면 이 자리에 결과가 떠요.": "Collecting again from Taobao — the result appears here when it finishes.",
- "타오바오 자동 경로가 꺼져 있어요 — PC 확장으로 다시 가져와 주세요.": "Automatic Taobao collection is off — collect again with the PC extension.",
+ "타오바오 자동 경로가 꺼져 있어요 — PC 고가수집기로 다시 가져와 주세요.": "Automatic Taobao collection is off — collect again with Goga Collector on your PC.",
  "타오바오 자동 경로가 꺼져 있어요": "Automatic Taobao collection is off",
  "요청을 저장하지 못했어요 — 잠시 뒤 다시 눌러 주세요.": "Could not save the request — try again in a moment.",
- "PC 확장이 켜지면 자동으로 다시 보강됩니다 (대기 {pos}번째)": "Collects again automatically when the PC extension is on (position {pos} in the queue)",
- "PC 확장이 켜지면 자동으로 다시 보강됩니다": "Collects again automatically when the PC extension is on",
+ "PC 고가수집기가 켜지면 자동으로 다시 보강됩니다 (대기 {pos}번째)": "Collects again automatically once Goga Collector is running on your PC (position {pos} in the queue)",
+ "PC 고가수집기가 켜지면 자동으로 다시 보강됩니다": "Collects again automatically once Goga Collector is running on your PC",
  "새 탭에서 고가수집기 버튼을 누르면 이 항목이 갱신됩니다(15분 안).": "Press the Goga Collector button in the new tab to update this item (within 15 minutes).",
  "확인 못 함": "Could not check",
  "PC 수집기": "PC collector",
@@ -107,6 +107,11 @@
   "one": "the only automatic retry is used up — open the product and collect it again from the source",
   "other": "all {n} automatic retries are used up — open the product and collect it again from the source"
  },
+ "자동 재수집 {n}회를 다 썼어요 — PC에서 상품을 열어 「원본에서 다시 수집」을 눌러 주세요": {
+  "one": "the only automatic retry is used up — open the product on your PC and collect it again from the source",
+  "other": "all {n} automatic retries are used up — open the product on your PC and collect it again from the source"
+ },
+ "자동 재수집이 없어요 — PC에서 상품을 열어 「원본에서 다시 수집」을 눌러 주세요": "no automatic retry — open the product on your PC and collect it again from the source",
  "가격·갤러리를 못 읽었어요": "could not read the price or gallery",
  "자동 재수집이 없어요 — 「원본에서 다시 수집」": "no automatic retry — open the product and collect it again from the source",
  "수집기 안 돎 — PC에서 콘솔 탭 열기": "Collector is not running — open the console tab on your PC",

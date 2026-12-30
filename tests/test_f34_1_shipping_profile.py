@@ -153,6 +153,41 @@ def test_a_decrypt_failure_is_reported_as_unreadable_not_empty(clean_env, tmp_pa
     assert "복호화" in state["reason"], state
 
 
+def test_one_sellers_unreadable_store_is_not_reported_to_everyone_else(clean_env, tmp_path):
+    """★ 읽기 실패는 프로세스에 하나만 남는다 — 그걸 **다른 사람**에게 「저장한 값을 읽지 못했어요」라고 말하지 않는다.
+
+    실측(2026-12-30 CI): 위 테스트가 남긴 「복호화 실패」가, 저장한 적이 없는 판매자와 요청 밖(서버 자신)의
+    사전검증까지 「읽지 못했어요」로 바꿨다 — 운영에서도 한 셀러의 값이 안 읽히면 뒤에 묻는 사람이 같은 말을 본다.
+    """
+    from src.order_webhook import app
+    from src.seller_console import market_credentials as mc
+    from src.seller_console.upload_dispatcher import UploadDispatcher
+    clean_env.setattr(mc, "_DATA_DIR", str(tmp_path), raising=False)
+    clean_env.setenv("MARKET_CRED_ENC_KEY", "aXKQ0m3S6w7p9Vv1t2u3x4y5z6A7B8C9D0E1F2G3H4I=")
+    product = {"title": "수행방패", "price": 9900, "images": ["/seller/static/icon-512.png"]}
+    with patch.object(mc, "_pg_links", return_value=None):
+        mc.save("seller-lost", "coupang", dict(OWNER_SIX))
+        clean_env.delenv("MARKET_CRED_ENC_KEY", raising=False)
+        assert mc.get("seller-lost", "coupang") == {}
+        assert mc.read_state("seller-lost")["ok"] is False, "그 사람에게는 여전히 「못 읽음」"
+        assert mc.read_state("seller-other") == {"ok": True, "reason": ""}
+        assert mc.read_state() == {"ok": True, "reason": ""}, "요청 밖(서버 자신)은 남의 저장값을 읽은 적이 없다"
+        with mc._working_for("seller-lost"):
+            assert mc.read_state()["ok"] is False, "그 사람의 일을 하는 중이면 그 사람 것"
+        outside = UploadDispatcher().prevalidate(dict(product), ["coupang"])[0]
+        with app.test_request_context("/seller/collect/prevalidate"):
+            from flask import session
+            session.update(user_id="seller-other", user_role="seller")
+            other = UploadDispatcher().prevalidate(dict(product), ["coupang"])[0]
+            session.update(user_id="seller-lost")
+            lost = UploadDispatcher().prevalidate(dict(product), ["coupang"])[0]
+    assert outside.error_code == "token_missing" and "읽지 못" not in outside.message + outside.hint, outside.hint
+    assert other.message == "쿠팡 연결 정보가 아직 없어요. 마켓 연결 화면에서 입력해 주세요."
+    assert other.action_url == "/seller/markets/connect/coupang"
+    assert lost.message == "저장한 값을 지금 읽지 못했어요. 잠시 뒤 다시 확인해 주세요." and lost.hint and lost.action_url == ""
+    mc._FILE_READ_ERROR.clear()
+
+
 def test_the_precheck_sentence_stops_saying_empty_when_it_could_not_read(file_store):
     """★★ 문장 자체가 바뀐다 — 셀러가 읽는 건 사전검증의 그 한 줄이다."""
     mc = file_store

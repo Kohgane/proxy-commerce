@@ -91,7 +91,7 @@ def _patch(mp, orders):
 
 def _rows(html):
     return {m.group(2): m.group(0) for m in re.finditer(
-        r'<tr role="row" class="(st-row[^"]*)">.*?</span>([A-Z]+-\d)</th>.*?</tr>', html, flags=re.S)}
+        r'<tr role="row" class="(st-row[^"]*)">.*?</span><a class="st-link" href="[^"]*">([A-Z]+-\d)</a>.*?</tr>', html, flags=re.S)}
 
 
 def test_page_renders_rows_in_two_groups(monkeypatch):
@@ -228,7 +228,7 @@ def test_phone_rows_keep_cost_label_and_value_on_one_line(live):
                   lineH: parseFloat(getComputedStyle(cell).lineHeight), hits, small};
         }""")
         assert len(got["done"]) == 1 and len(got["wait"]) == 1, f"원가 내역이 있는 줄만 키가 다르다: {got}"
-        assert got["done"][0] <= 90 and got["wait"][0] <= 90, f"폰에서 주문 하나는 세 줄이다: {got}"
+        assert got["done"][0] <= 104 and got["wait"][0] <= 104, f"폰에서 주문 하나는 네 줄이다(세 줄 + 주문번호 아래 상품명 한 줄 · 12-30): {got}"
         assert got["cellH"] <= got["lineH"] * 1.5, "「원가」 이름표와 값이 두 줄로 갈라졌다"
         assert not got["hits"], f"누르는 자리가 겹친다: {got['hits']}"
         assert not got["small"], f"44px보다 작은 누르는 자리: {got['small']}"

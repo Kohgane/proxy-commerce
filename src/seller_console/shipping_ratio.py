@@ -371,6 +371,10 @@ def _won(n) -> str:
     return f"{int(round(n)):,}원"
 
 
+#: 무게·크기를 몰라 못 잰 상품의 한 줄(판정은 `state="unknown"`으로 내려간다 — 문장 끝에 꼬리표를 붙이지 않는다).
+SIZE_UNKNOWN_LINE = "무게와 크기를 아직 몰라 배송비를 계산하지 못했어요"
+
+
 def estimate(pd: dict, seller_id: str = "", market: str = "") -> Dict[str, Any]:
     """`{state: ok|unknown|bulky|need_dims, ratio_pct, ship_krw, sell_krw, cost_krw, chargeable_kg, basis, line, ...}`.
     비율 = 운임 ÷ 판매가(`sell_krw` — 그 마켓 판매가, 마켓을 모르면 기준 마켓)."""
@@ -387,7 +391,7 @@ def estimate(pd: dict, seller_id: str = "", market: str = "") -> Dict[str, Any]:
                     "line": (f"치수 확인 필요 — 가구({size['need_dims']})는 기본 크기로 추정하지 않아요. 상품 글·사진 규격에서 "
                              "가로·세로·높이를 못 찾았어요 → 「무게·크기 직접 넣기」에 넣으면 실측으로 다시 계산해요")}
         return {"state": "unknown", "need_input": True,
-                "line": "부피 미확인 — 무게·가로·세로·높이를 넣으면 계산해요(통과)"}
+                "line": SIZE_UNKNOWN_LINE}
     origin = origin_of(pd)
     if origin == "cn":
         return _estimate_cn(pd, size, price, fx, seller_id, market)
@@ -395,7 +399,7 @@ def estimate(pd: dict, seller_id: str = "", market: str = "") -> Dict[str, Any]:
     if rd["rate"] is None:
         return {"state": "unknown", "origin": origin, "line": rd["why"]}
     if price <= 0 or not fx:
-        return {"state": "unknown", "line": "부피는 읽었지만 원가(가격·환율)가 없어 배송비 비율을 재지 못했어요(통과)"}
+        return {"state": "unknown", "line": "부피는 읽었지만 원가(가격·환율)가 없어 배송비 비율을 재지 못했어요"}
     vol = (size["dims_cm"][0] * size["dims_cm"][1] * size["dims_cm"][2] / rd["divisor"]) if size["dims_cm"] else 0.0
     pkg_kg = size["pkg_m3"] * 1_000_000 / rd["divisor"] if size["pkg_m3"] else 0.0
     kg = round(max(vol, pkg_kg, size["weight_kg"], 0.5), 1)
@@ -406,7 +410,7 @@ def estimate(pd: dict, seller_id: str = "", market: str = "") -> Dict[str, Any]:
     detail = f"(미국발 {rd['rate']:,.0f}원/kg · 청구 무게 {kg:g}kg{' · ' + dims_txt if dims_txt else ''} · {size['basis']})"
     if not sell:
         return {"state": "unknown", "ship_krw": ship, "cost_krw": cost, "chargeable_kg": kg, "origin": origin,
-                "line": f"운임 {ship:,}원{detail} — 판매가를 못 내 비율을 재지 못했어요(통과)"}
+                "line": f"운임 {ship:,}원{detail} — 판매가를 못 내 비율을 재지 못했어요"}
     ratio = round(ship / sell * 100)
     return {"state": "ok", "ratio_pct": ratio, "ship_krw": ship, "sell_krw": sell, "cost_krw": cost, "chargeable_kg": kg,
             "basis": size["basis"], "origin": origin, "rate_env": rd["rate_env"], "pkg_m3": size["pkg_m3"],
@@ -498,14 +502,14 @@ def _estimate_cn(pd: dict, size: Dict[str, Any], price: float, fx, seller_id: st
                         line=f"{_ratio_line(sc['krw'], sell, ratio)} — LCL 추정 · {head}")
         if lcl and lcl.get("krw"):
             return dict(base, state="unknown", ship_krw=sc["krw"], cost_krw=cost,
-                        line=f"운임 {_won(lcl['krw'])}(LCL 추정) · {head} — 판매가를 못 내 비율을 재지 못했어요(통과)")
+                        line=f"운임 {_won(lcl['krw'])}(LCL 추정) · {head} — 판매가를 못 내 비율을 재지 못했어요")
         return dict(base, state="bulky", line=f"{head} — 비율 판정 생략(LCL 부피를 몰라요)")
     if not q["ok"]:
-        return dict(base, state="unknown", line="부피 미확인 — 무게·가로·세로·높이를 넣으면 계산해요(통과)", need_input=True)
+        return dict(base, state="unknown", line=SIZE_UNKNOWN_LINE, need_input=True)
     ship = sc["krw"]
     if not sell:
         return dict(base, state="unknown", ship_krw=ship, chargeable_kg=q["applied"]["qty"],
-                    line=f"운임 {_won(ship)} — 판매가를 못 내 비율을 재지 못했어요(원가·환율 확인 · 통과)")
+                    line=f"운임 {_won(ship)} — 판매가를 못 내 비율을 재지 못했어요(원가·환율 확인)")
     ratio = round(ship / sell * 100)
     ad = q["addons"]
     ad_txt = f" + 부가서비스 {_won(ad['krw'])}{'~' if ad['at_least'] else ''}" if ad["items"] else ""

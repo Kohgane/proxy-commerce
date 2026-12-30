@@ -74,7 +74,7 @@ def test_install_screen_has_clipboard_default_step_and_slot():
     from src.order_webhook import app
     h = app.test_client().get("/seller/guide/iphone").get_data(as_text=True)
     a2, a3 = h.index('data-role="step-a2"'), h.index('data-role="step-a3"')
-    assert "复制链接" in h[a2:a3] and "홈 화면의 「고가브릿지수집」" in h[a3:a3 + 600] and 'data-role="shot-a3"' in h
+    assert "复制链接" in h[a2:a3] and "홈 화면의 「고가브릿지수집」" in h[a3:a3 + 600] and 'data-role="shot-a3"' not in h   # 2차 45: 사진 없는 칸은 그리지 않는다
     assert 'data-role="step-a4"' not in h and 'data-role="shot-a4"' not in h
 
 

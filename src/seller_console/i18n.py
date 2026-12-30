@@ -49,7 +49,7 @@ STRINGS: dict[str, dict[str, str]] = {
     "title.page:/seller/guide/iphone": {"ko": "아이폰으로 상품 담기", "en": "Collect with iPhone"},
     "title.page:/seller/guide/iphone/use": {"ko": "상품 담는 법", "en": "How to collect products"},
     "title.page:/seller/guide/iphone/photos": {"ko": "폰에서 사진·옵션 넣기", "en": "Add photos and options on your phone"},
-    "title.page:/seller/markets/guide": {"ko": "API 키 발급 가이드", "en": "API key guide"},
+    "title.page:/seller/markets/guide": {"ko": "마켓 연결 가이드", "en": "Market connection guide"},
     "title.page:/seller/pricing": {"ko": "마진 계산기", "en": "Margin calculator"},
     "title.page:/seller/pricing/history": {"ko": "가격 변동 이력", "en": "Price change history"},
     "title.page:/seller/settings/naver-notice": {"ko": "네이버 상품정보제공고시", "en": "Naver product information notice"},
@@ -507,9 +507,9 @@ MESSAGE_FRAMES = (
     # 상품 수집 화면(`locale/en/manual_collect.json`) — 수집 코어 · 등록 몸통이 한국어로 만든 사유 한 줄. 화면에 낼 때만 옮긴다
     # (같은 값을 폰 알림 · 텔레그램 회신 · 수집 목록이 읽는다). 틀은 이 사전을 읽는 화면에서만 맞는다.
     "{host}를 읽다가 오류가 났어요 — 다시 눌러 주세요. 같은 오류가 반복되면 PC 고가수집기로 담아 주세요.",
-    "{who}는 서버에서 상품 페이지를 읽을 수 없어요(봇 차단) — 그 페이지를 PC 크롬에서 열고 고가수집기로 담아 주세요.",
-    "{who}에서 상품 정보를 읽지 못했어요 — 로그인이 필요하거나 자동으로 읽을 수 없게 막아 둔 쇼핑몰이에요. 제목·가격·이미지를 직접 넣거나 PC 고가수집기로 담아 주세요.",
-    "주소만 담았어요 — 상품 주소는 읽었어요({url}). 사진·가격·옵션은 PC 확장이나 「다시 가져오기」로 채워요.",
+    "{who} 상품은 주소만으로는 가져올 수 없어요 — PC 크롬에서 그 상품 페이지를 열고 고가수집기 버튼을 눌러 주세요.",
+    "{who}에서 상품 정보를 읽지 못했어요 — 로그인이 필요하거나 자동으로 읽을 수 없게 막아 둔 쇼핑몰이에요. PC 크롬에서 그 상품 페이지를 열고 고가수집기 버튼을 눌러 주세요.",
+    "주소만 담았어요 — 상품 주소는 읽었어요({url}). 사진·가격·옵션은 PC 고가수집기나 「다시 가져오기」로 채워요.",
     "받은 것이 링크가 아니라 타오바오 앱 전용 코드입니다(淘口令, 길이 {len}자). 서버에서는 이 코드를 열 수 없어요 — 앱에서 공유할 때 「링크 복사」를 고르시면 링크가 옵니다.",
     "링크처럼 보이는 조각은 있는데 주소를 읽지 못했습니다(길이 {len}자). 주소가 중간에 잘렸거나 줄바꿈이 섞인 경우입니다 — 공유 글을 통째로 다시 붙여넣어 주세요.",
     "받은 내용에 상품 링크가 없어요. 앱에서 「공유 → 링크 복사」로 받은 글을 통째로 보내 주세요.",

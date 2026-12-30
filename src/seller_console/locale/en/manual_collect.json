@@ -12,7 +12,7 @@
  "상품 주소로 가져오기": "Fetch by product link",
  "상품 주소 또는 공유한 글": "Product link or shared text",
  "타오바오·아마존·1688 같은 쇼핑몰의 상품 주소를 붙여넣어 주세요. 쇼핑 앱에서 ‘공유하기’로 복사한 글을 그대로 붙여넣어도 돼요.": "Paste a product link from a store such as Taobao, Amazon or 1688. You can also paste the text you copied with ‘Share’ in a shopping app.",
- "쇼핑몰에 따라 가격이나 이미지를 못 가져올 수 있어요. 그럴 땐 <a href=\"/seller/extension\" class=\"mc-link\">크롬 확장</a>으로 가져와 보세요.": "Some stores may not return a price or images. If that happens, try the <a href=\"/seller/extension\" class=\"mc-link\">Chrome extension</a>.",
+ "쇼핑몰에 따라 가격이나 이미지를 못 가져올 수 있어요. 그럴 땐 PC 크롬에서 <a href=\"/seller/extension\" class=\"mc-link\">고가수집기</a>로 가져와 보세요.": "Some stores may not give us the price or images. If so, use <a href=\"/seller/extension\" class=\"mc-link\">Goga Collector</a> in Chrome on your PC.",
  "저장하고 미리보기": "Save and preview",
  "<strong>다음 할 일</strong> 가져온 상품은 바로 아래에서 등록하거나, ‘수집한 상품’에서 다듬은 뒤 등록해요.": "<strong>Next step</strong> List the fetched product right below, or polish it in ‘Collected products’ first.",
  "상품 정보를 가져오고 있어요…": "Fetching product details…",
@@ -47,12 +47,11 @@
  "(새 창)": "(new window)",
  "(내 소싱처, 새 창)": "(my source, new window)",
  "소싱처 추가": "Add source",
- "크롬 확장을 설치하면 쇼핑몰 화면에서 버튼 한 번으로 가져와요.": "Install the Chrome extension to fetch products with one button on the store page.",
- "확장 설치하기": "Install the extension",
+ "고가수집기를 설치하면 쇼핑몰 화면에서 버튼 한 번으로 가져와요.": "Install Goga Collector to fetch products with one button on the store page.",
  "자세히 보기": "Learn more",
  "상품 상세 페이지에서는 <b>고가수집기</b> 버튼을 한 번 누르면 가져와요.": "On a product detail page, press the <b>Goga Collector</b> button once to fetch it.",
  "검색·목록 페이지에서는 상품마다 뜨는 ‘수집’ 표시를 누르거나, 위쪽 막대에서 여러 상품을 한꺼번에 가져올 수 있어요.": "On search and list pages, press the ‘Collect’ badge on each product, or fetch several products at once from the top bar.",
- "확장을 설치하기 어렵다면 <a href=\"/seller/bookmarklet\" class=\"mc-link\">북마클릿으로 가져오기</a>도 돼요.": "If you cannot install the extension, you can also <a href=\"/seller/bookmarklet\" class=\"mc-link\">fetch with the bookmarklet</a>.",
+ "고가수집기를 설치하기 어렵다면 <a href=\"/seller/bookmarklet\" class=\"mc-link\">북마클릿으로 가져오기</a>도 돼요.": "If you cannot install Goga Collector, you can also <a href=\"/seller/bookmarklet\" class=\"mc-link\">fetch with the bookmarklet</a>.",
  "안내": {
   "en": "Notice",
   "ctx": "generic toast title — hidden when it adds nothing"
@@ -84,9 +83,9 @@
  "상세설명": "Description",
  "초안으로 저장했어요 — 제목은 가져왔어요": "Saved as a draft — the title was fetched",
  "아직 없는 정보:": "still missing:",
- "(PC 크롬 확장으로 채울 수 있어요)": "(the PC Chrome extension can fill these in)",
- "확장으로 열기": "Open with the extension",
- "로그인해야 볼 수 있는 쇼핑몰이에요 — PC 크롬 확장이 채워요": "This store needs a login — the PC Chrome extension fills in the rest",
+ "(PC 고가수집기로 채울 수 있어요)": "(Goga Collector on your PC can fill these in)",
+ "고가수집기로 열기": "Open with Goga Collector",
+ "로그인해야 볼 수 있는 쇼핑몰이에요 — PC 고가수집기가 채워요": "This store needs a login — Goga Collector on your PC fills in the rest",
  "실패": {
   "en": "Failed",
   "ctx": "status of a row or a market"
@@ -111,16 +110,16 @@
  "제목 없음": "No title",
  "브랜드 미확인": "Brand unknown",
  "카테고리 미확인": "Category unknown",
- "지금은 일부 정보만 가져왔어요. PC 크롬 확장으로 열면 나머지가 채워져요.": "Only some details were fetched for now. Open it with the PC Chrome extension to fill in the rest.",
+ "지금은 일부 정보만 가져왔어요. PC 고가수집기로 열면 나머지가 채워져요.": "Only some details were fetched for now. Open it with Goga Collector on your PC to fill in the rest.",
  "로그인해야 볼 수 있는 쇼핑몰이라 여기서는 다 가져오지 못했어요.": "This store needs a login, so not everything could be fetched here.",
- "새 탭에서 열리면 크롬 확장이 나머지를 채워요": "When it opens in a new tab, the Chrome extension fills in the rest",
+ "새 탭에서 열리면 고가수집기가 나머지를 채워요": "When it opens in a new tab, Goga Collector fills in the rest",
  "채워졌어요 · {filled}/{total} 항목": "Filled in · {filled}/{total} details",
  "없음:": {
   "en": "missing:",
   "ctx": "before a list of product details that were not found"
  },
  "막혔어요": "Blocked",
- "크롬 확장이 채우는 중 · {filled}/{total} 항목": "The Chrome extension is filling it in · {filled}/{total} details",
+ "고가수집기가 채우는 중 · {filled}/{total} 항목": "Goga Collector is filling it in · {filled}/{total} details",
  "10분 동안 채워지지 않았어요 — 열린 탭에서 고가수집기 버튼을 눌러 주세요": "Not filled in after 10 minutes — press the Goga Collector button in the open tab",
  "이미 {lang}라 그대로 뒀어요": "Already in {lang}, so it was left as is",
  "바꿀 글자가 없어 그대로 뒀어요": "Nothing to change, so it was left as is",
@@ -214,13 +213,13 @@
  "상품 정보를 담지 못했습니다.": "Could not save the product details.",
  "{host}를 읽다가 오류가 났어요 — 다시 눌러 주세요. 같은 오류가 반복되면 PC 고가수집기로 담아 주세요.": "An error occurred while reading {host} — press it again. If the same error keeps happening, collect it with Goga Collector on your PC.",
  "이 주소": "this site",
- "{who}는 서버에서 상품 페이지를 읽을 수 없어요(봇 차단) — 그 페이지를 PC 크롬에서 열고 고가수집기로 담아 주세요.": "Our server cannot read the product page on {who} (bot blocking) — open that page in Chrome on your PC and collect it with Goga Collector.",
- "{who}에서 상품 정보를 읽지 못했어요 — 로그인이 필요하거나 자동으로 읽을 수 없게 막아 둔 쇼핑몰이에요. 제목·가격·이미지를 직접 넣거나 PC 고가수집기로 담아 주세요.": "Could not read product details from {who} — the shop needs a login or does not allow automatic reading. Enter the title, price and images yourself, or collect it with Goga Collector on your PC.",
+ "{who} 상품은 주소만으로는 가져올 수 없어요 — PC 크롬에서 그 상품 페이지를 열고 고가수집기 버튼을 눌러 주세요.": "Products on {who} cannot be collected from the address alone — open that product page in Chrome on your PC and select the Goga Collector button.",
+ "{who}에서 상품 정보를 읽지 못했어요 — 로그인이 필요하거나 자동으로 읽을 수 없게 막아 둔 쇼핑몰이에요. PC 크롬에서 그 상품 페이지를 열고 고가수집기 버튼을 눌러 주세요.": "Could not read product details from {who} — the shop needs a login or does not allow automatic reading. Open that product page in Chrome on your PC and select the Goga Collector button.",
  "수집은 됐지만 이력 저장에 실패했습니다.": "The product was collected, but saving it to Collected products failed.",
  "(제목 없음)": "(No title)",
  "이 링크에서 상품을 찾지 못했습니다. 앱 공유 글을 통째로 보내 주시거나, 상품 페이지에서 고가수집기로 수집해 주세요.": "Could not find a product at this link. Send the whole shared text from the app, or collect it with Goga Collector on the product page.",
  "저장 영속화 실패(재시도 필요)": "Could not save permanently (try again)",
- "주소만 담았어요 — 상품 주소는 읽었어요({url}). 사진·가격·옵션은 PC 확장이나 「다시 가져오기」로 채워요.": "Only the link was saved — the product link was read ({url}). Fill in the photos, price and options with the PC extension or ‘Fetch again’.",
+ "주소만 담았어요 — 상품 주소는 읽었어요({url}). 사진·가격·옵션은 PC 고가수집기나 「다시 가져오기」로 채워요.": "Only the link was saved — the product link was read ({url}). Fill in the photos, price and options with Goga Collector on your PC or ‘Fetch again’.",
  "제목·상품번호·가격까지 담았어요(공유 시점 가격). 이미지·옵션은 PC에서 고가수집기로 보강해 주세요.": "The title, product number and price were saved (the price at the time of sharing). Add the images and options with Goga Collector on your PC.",
  "제목과 링크만 담았어요 — 펴진 링크가 오지 않아 가격·상품번호는 비었습니다. 가격·이미지는 PC에서 고가수집기로 보강해 주세요. 링크가 왜 안 펴졌는지는 「링크 진단」이 재 드립니다.": "Only the title and link were saved — the expanded link did not arrive, so the price and product number are empty. Add the price and images with Goga Collector on your PC. ‘Link diagnostics’ shows why the link did not expand.",
  "제목과 링크만 담았어요 — 펴진 링크는 왔는데 거기 상품번호가 없었습니다. 가격·이미지는 PC에서 고가수집기로 보강해 주세요. 「링크 진단」에서 최종 URL을 확인하실 수 있습니다.": "Only the title and link were saved — the expanded link arrived, but it had no product number. Add the price and images with Goga Collector on your PC. You can see the final URL in ‘Link diagnostics’.",
@@ -305,7 +304,7 @@
   "critical": true
  },
  "상품명(title)이 없습니다.": "The product name (title) is missing.",
- "마켓 연결에서 내 키를 넣어 주세요 — 스마트스토어 키가 아직 없어요.": "Enter your key in Market connection — there is no Naver Smart Store key yet.",
+ "스마트스토어 연결 정보가 아직 없어요. 마켓 연결 화면에서 입력해 주세요.": "There is no Naver Smart Store connection info yet. Enter it on the Market connection screen.",
  "표시광고 위험 문구가 있어 보내지 않았어요.": {
   "en": "Not sent because it has wording that risks breaking advertising rules.",
   "critical": true
@@ -588,5 +587,8 @@
   "critical": true
  },
  "쿠팡 상품정보제공고시의 수입자(상호)가 비어 있어요 → 마켓 연결 › 쿠팡에서 「수입자 상호 (상품정보제공고시)」을 입력해 주세요": "The importer (business name) for the Coupang product information notice is empty → enter “Importer business name (product information notice)” in Market connection › Coupang",
- "스마트스토어 출고지·반품지 주소가 비어 있어요 → 마켓 연결 › 스마트스토어에서 「불러오기」로 「출고지 주소록 번호」와 「반품·교환지 주소록 번호」를 채워 주세요": "Your Smart Store ship-from and return addresses are empty → Market connections › Smart Store: press “Load” to fill both"
+ "스마트스토어 출고지·반품지 주소가 비어 있어요 → 마켓 연결 › 스마트스토어에서 「불러오기」로 「출고지 주소록 번호」와 「반품·교환지 주소록 번호」를 채워 주세요": "Your Smart Store ship-from and return addresses are empty → Market connections › Smart Store: press “Load” to fill both",
+ "고가수집기 설치하기": "Install Goga Collector",
+ "폰에서는 쇼핑 앱의 ‘공유’나 텔레그램으로도 담을 수 있어요.": "On your phone you can also collect from a shopping app’s Share menu or through Telegram.",
+ "폰에서 담는 방법 보기": "See how to collect on your phone"
 }

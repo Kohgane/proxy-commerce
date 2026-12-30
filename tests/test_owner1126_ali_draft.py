@@ -53,7 +53,7 @@ def _extra(iid):
 def test_card_shows_two_paths_for_ali_draft(client):
     iid = _ali_draft()
     h = client.get(f"/seller/m/item/{iid}").get_data(as_text=True)
-    assert 'data-role="m5-pc-fill"' in h and "PC 확장으로 채우기" in h
+    assert 'data-role="m5-pc-fill"' in h and "PC 고가수집기로 채우기" in h
     assert 'value="https://www.aliexpress.com/item/1005006412345678.html"' in h and 'data-role="m5-pc-fill-copy"' in h
     # 폰 길 — 숨기지 않는다 · 알리 사진 안내(타오바오 중국어 안내가 아니라)
     assert 'data-role="m5-manual" data-item="' + iid + '" >' in h or ('data-role="m5-manual" data-item="' + iid + '" hidden') not in h

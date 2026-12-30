@@ -85,7 +85,7 @@ def _signed_in_without_record(page):
         assert lie not in page, lie
     assert '<form method="post" action="/auth/logout" class="ac-acct-f">' in page
     assert 'href="/seller/me/delete" data-role="account-delete-link"' in page
-    for label in ("내 요금제", "남은 충전량", "연동 마켓", "내 소싱처", "수집 상품"):
+    for label in ("내 요금제", "연동 마켓", "내 소싱처", "수집 상품"):
         assert f'<span class="ac-k">{label}</span>' in page
     for hook in ('id="docs"', 'id="advancedCard"', 'data-role="imgko-auto"', 'id="notifyCard"'):
         assert hook in page, hook
@@ -161,7 +161,7 @@ def test_signed_in_shows_real_account_facts_as_linked_rows(monkeypatch):
     rows = re.findall(r'<li class="ac-row">\s*<a class="ac-row-link" href="([^"]+)"[^>]*>(.*?)</a>', page, re.S)
     got = {re.search(r'class="ac-k">(.*?)<', r).group(1): (h, re.sub(r"<[^>]+>|\s+", "", r)) for h, r in rows}
     assert got["내 요금제"][0] == "/seller/billing" and "Plus활성" in got["내 요금제"][1] and "요금제관리" in got["내 요금제"][1]
-    assert got["남은 충전량"] == ("/seller/billing", "남은충전량17충전량보기")
+    assert "남은 충전량" not in got and "충전량" not in page       # 쓰이지 않는 수는 보이지 않는다(2차 56)
     assert got["연동 마켓"] == ("/seller/markets/connect", f"연동마켓2/{len(markets)}곳마켓연결")
     assert got["내 소싱처"][0] == "/seller/sourcing#registryDomainInput" and got["수집 상품"][0] == "/seller/collect/history"
     for href, name in (("/seller/settings", "기본 등록 마켓"), ("/seller/me/tokens", "연결 키 관리"), ("/seller/notifications", "알림 설정")):

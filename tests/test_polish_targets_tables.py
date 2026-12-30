@@ -22,7 +22,7 @@ def test_standalone_text_links_get_a_44px_row_without_moving():
     # flex로 세우면 아이콘 뒤 빈칸이 사라져 글자가 당겨진다 · 뒤에 오는 줄이 44px 상자를 덮지 않게 한 층 올린다
     assert "display: inline-block" in r and "flex" not in r and "padding-block: calc((var(--touch-min) - 1lh) / 2)" in r
     assert "position: relative; z-index: 1;" in r
-    for name, n in (("sourcing_monitor.html", 1), ("bookmarklet.html", 1), ("mobile_home.html", 1), ("onboarding_wizard.html", 1),
+    for name, n in (("sourcing_monitor.html", 1), ("bookmarklet.html", 1), ("mobile_home.html", 1), ("onboarding_wizard.html", 2),
                     ("guide_business.html", 2), ("admin_relist.html", 2), ("ai_listing_create.html", 1)):
         assert len(re.findall(r'class="(?:[^"]* )?kgp-tap"', _t(name))) == n, name
     # 좁은 폰에서 두 줄로 접히는 링크 한 쌍은 44px 간격으로 한 줄에 하나씩 선다(가운뎃점은 접힐 때만 숨긴다)

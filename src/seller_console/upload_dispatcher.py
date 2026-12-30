@@ -1069,7 +1069,7 @@ class PrevalidationResult:
 
 #: 국내(원화·한국어) 마켓 — 옵션 값이 한국어로 옮겨져야 등록되는 곳.
 _KO_OPTION_MARKETS = ("coupang", "smartstore", "elevenst")
-PC_ENRICH_LINE = ("PC 확장에서 보강 필요 — PC 크롬 + 고가수집기가 있는 계정만 자동으로 채워져요. "
+PC_ENRICH_LINE = ("PC 고가수집기에서 보강 필요 — PC 크롬에 고가수집기를 설치한 계정만 자동으로 채워져요. "
                   "폰만 쓰면 담은 화면의 「사진 추가」·「옵션 직접 입력」으로 넣어 주세요.")
 
 
@@ -1500,7 +1500,7 @@ def readiness_message(holds: List[Dict[str, str]]) -> str:
     what = "·".join(h["short"] for h in holds)
     fixes = []
     if any(h["fix"] == "pc" for h in holds):
-        fixes.append("PC 확장에서 보강")
+        fixes.append("PC 고가수집기에서 보강")
     if any(h["fix"] == "translate" for h in holds):
         fixes.append("편집 화면에서 옵션 값 번역")
     if any(h["fix"] == "trademark" for h in holds):
@@ -2077,10 +2077,21 @@ class UploadDispatcher:
             # Y15 P0-2: 자기 키 없는 일반 셀러에겐 서버 이름(env)이 아니라 할 일 한 줄 — 「마켓 연결에서 내 키를 넣어 주세요」
             from .market_credentials import isolation_active as _iso
             if _iso() and _ss_probe(_st).get("state") == "no_creds":
+                # 검수 12-30: 「아직 없어요」는 두 칸이 다 비었을 때만 — 하나만 저장됐으면 빈 칸을 연결 화면의 이름으로 말한다.
+                from src.seller_console import user_messages as _um
+                _ss_empty = [lab for env, lab in (("NAVER_COMMERCE_CLIENT_ID", "NAVER_CLIENT_ID"),
+                                                  ("NAVER_COMMERCE_CLIENT_SECRET", "NAVER_CLIENT_SECRET"))
+                             if not os.getenv(env)]
+                if len(_ss_empty) == 1:
+                    return PrevalidationResult(
+                        market=market, ok=False, error_code="token_missing",
+                        message=_um.credentials_missing("스마트스토어", []),
+                        hint="비어 있는 값: " + _um.label_for(_ss_empty[0]),
+                        action_url=_connect_url(market))
                 return PrevalidationResult(
                     market=market, ok=False, error_code="token_missing",
-                    message="마켓 연결에서 내 키를 넣어 주세요 — 스마트스토어 키가 아직 없어요.",
-                    hint="키를 넣으면 이 사전검증을 다시 눌러 주세요.",
+                    message=_um.connect_info_missing("스마트스토어"),
+                    hint="입력한 뒤 이 사전검증을 다시 눌러 주세요.",
                     action_url=_connect_url(market))
             if _iso():                         # 자기 키를 쓰는 셀러 — 네이버 원문 대신 무엇을 고칠지(원문은 `probe` 기록에 남는다)
                 return PrevalidationResult(
@@ -2134,6 +2145,9 @@ class UploadDispatcher:
         _cred_source = ""          # F29-5: 어느 저장소를 보고 판정했는지(문장에 싣는다)
         _empty_label = "비어 있는 값: "   # F34-1: 읽지 못했으면 이 말이 바뀐다
         _cp_api: List[str] = []
+        _slots = 0 if market == "coupang" else len(required_envs)   # 이 마켓에서 확인한 칸 수 — 전부 비었을 때만 「아직 없어요」
+        _unread = False                                             # 저장한 값을 읽지 못했다(없다고 말하지 않는다)
+        _plain_names: Dict[str, List[str]] = {}                     # 판매자에게 보일 칸 이름(연결 화면의 라벨)
 
         # Shopify: SHOPIFY_AUTO_TOKEN 또는 SHOPIFY_ACCESS_TOKEN 중 하나만 있어도 됨
         # (required_envs에는 SHOPIFY_SHOP만 있어서 토큰 별도 체크 필요)
@@ -2142,14 +2156,20 @@ class UploadDispatcher:
             _sh_csec = os.getenv("SHOPIFY_CLIENT_SECRET") or os.getenv("SHOPIFY_API_SECRET_KEY")
             has_client_creds = bool(_sh_cid and _sh_csec)
             has_token = bool(os.getenv("SHOPIFY_AUTO_TOKEN") or os.getenv("SHOPIFY_ACCESS_TOKEN") or has_client_creds)
+            _slots += 1
             if not has_token:
                 missing.append("SHOPIFY_CLIENT_ID/SECRET (또는 SHOPIFY_AUTO_TOKEN)")
+                _plain_names[missing[-1]] = [n for n, v in (("SHOPIFY_CLIENT_ID", _sh_cid), ("SHOPIFY_CLIENT_SECRET", _sh_csec)) if not v]
+                if _sh_cid or _sh_csec:
+                    _slots += 1                                  # 둘 중 하나는 저장돼 있다 — 「아직 없어요」가 아니다
 
         # 스마트스토어(접미 없음): NAVER_COMMERCE_CLIENT_* 만 — Y15 P0-3(NAVER_CLIENT_* = 서버 로그인 OAuth 이름).
         #   V1'': 스토어 계정(셰고가·고코스모스)은 자기 이름(`NAVER_<STORE>_*`)만 읽고, 위 토큰 실측이
         #   이미 그 키로 발급에 성공했다 — 공용 이름을 다시 찾으면 있는 키를 「없다」고 말하게 된다.
         from .market_cred_view import current_naver_account as _cna
         if market == "smartstore" and not _cna():
+            _slots += 2
+            _plain_names.update({"NAVER_COMMERCE_CLIENT_ID": ["NAVER_CLIENT_ID"], "NAVER_COMMERCE_CLIENT_SECRET": ["NAVER_CLIENT_SECRET"]})
             if not os.getenv("NAVER_COMMERCE_CLIENT_ID"):                  # Y15 P0-3: 커머스 이름만(로그인 OAuth 이름 아님)
                 missing.append("NAVER_COMMERCE_CLIENT_ID")
             if not os.getenv("NAVER_COMMERCE_CLIENT_SECRET"):
@@ -2169,6 +2189,8 @@ class UploadDispatcher:
             for env, _label in list(_api["missing"]) + list(_state["missing"]):
                 missing.append(env)
             _cp_api = [e for e, _ in _api["missing"]]
+            _slots = len(required_envs) + len(_state["missing"]) + len(_state.get("present") or [])
+            _unread = bool(_api.get("unknown") or _state.get("unknown") or _state.get("read_failed"))
             _cred_source = _state["source"]
             # **못 물어본 것을 「없다」고 하지 않는다** — 조회 자체가 실패했으면 그렇게 말한다.
             if _api.get("unknown") or _state.get("unknown"):
@@ -2180,6 +2202,7 @@ class UploadDispatcher:
 
         # WooCommerce: 실제 업로드 경로는 WOO_* 사용, 진단은 WC_* 사용 → 둘 다 허용
         if market == "woocommerce":
+            _slots += 3
             if not (os.getenv("WC_URL") or os.getenv("WOO_BASE_URL")):
                 missing.append("WC_URL (또는 WOO_BASE_URL)")
             if not (os.getenv("WC_KEY") or os.getenv("WOO_CK")):
@@ -2201,14 +2224,36 @@ class UploadDispatcher:
                 _msg = um.coupang_shipping_missing([])
             else:
                 _msg = um.credentials_missing(MARKET_LABELS.get(market, market), [])
+            _hint = _where + _empty_label + ", ".join(_names)
+            # 12-30 감독(사용성 32): 「확인한 곳: … 서버 설정」과 칸 이름 열몇 개는 판매자가 읽을 말이 아니다.
+            #   관리자에게만 그대로 보이고, 판매자에겐 한 문장. 출고지·반품지만 빈 쿠팡은 무엇을 채울지 알아야 하므로 칸 이름만 남긴다.
+            try:
+                from .smartstore_routing import _viewer_is_admin
+                _plain = not _viewer_is_admin()
+            except Exception:                                    # noqa: BLE001
+                _plain = False
+            _action_url = um.connect_url(market)
+            if _plain:
+                # 검수 12-30: 「아직 없어요」는 **읽기에 성공했고 한 칸도 저장되지 않았을 때만** 맞는 말이다.
+                #   일부만 저장됐으면 빈 칸 이름을(연결 화면의 라벨 · 서버 말 없이), 읽지 못했으면 읽지 못했다고 말한다 — 다시 넣으라고 하지 않는다.
+                _seller_names = um._uniq(um.label_for(n) for e in missing for n in _plain_names.get(e, [e]))
+                if _unread:
+                    _msg, _hint, _action_url = um.saved_values_unreadable(), um.saved_values_unreadable_next(), ""
+                elif market == "coupang" and not _cp_api:
+                    _hint = "비어 있는 값: " + ", ".join(_seller_names)
+                elif len(missing) >= _slots:
+                    _msg = um.connect_info_missing(MARKET_LABELS.get(market, market))
+                    _hint = ""
+                else:
+                    _hint = "비어 있는 값: " + ", ".join(_seller_names)
             logger.info("[사전검증] %s 빈 설정: %s", market, ", ".join(missing))
             return PrevalidationResult(
                 market=market,
                 ok=False,
                 error_code="token_missing",
                 message=_msg,
-                hint=_where + _empty_label + ", ".join(_names),
-                action_url=um.connect_url(market),
+                hint=_hint,
+                action_url=_action_url,
                 missing_envs=list(missing),
             )
 

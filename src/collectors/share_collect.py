@@ -226,7 +226,7 @@ def collect_from_share_text(raw: str, *, seller_id: str = "", source: str = "sha
             # 서버가 **본 것만** 담는다: 최종 URL이 왔나 · 상품번호가 있었나 · 가격이 있었나.
             "resolve_gap": resolve_gap(share),
             # 오너 11-25 15:56 ④: 아마존·알리는 링크를 **편** 경우다 — 타오바오 문구(「펴진 링크가 오지 않아」)를 쓰지 않는다.
-            "message": (("주소만 담았어요 — 상품 주소는 읽었어요(" + url + "). 사진·가격·옵션은 PC 확장이나 「다시 가져오기」로 채워요.")
+            "message": (("주소만 담았어요 — 상품 주소는 읽었어요(" + url + "). 사진·가격·옵션은 PC 고가수집기나 「다시 가져오기」로 채워요.")
                         if resolved_url else gap_message(share)),
             # 어디서 오래 걸렸는지 — 원문은 안 싣고 **밀리초만** 싣는다.
             "timings": timings,

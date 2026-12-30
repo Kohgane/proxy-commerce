@@ -22,7 +22,8 @@ def test_orders_ko_default(client):
 def test_orders_english(client):
     client.set_cookie("kgp_lang", "en")
     h = client.get("/seller/orders").get_data(as_text=True)
-    assert "Market" in h and "Search" in h and "Download order list" in h and "Export CSV" not in h
+    # 2차 54: 주문 화면은 아직 한국어 화면 — 영어가 몇 낱말만 섞여 나오지 않는다
+    assert "주문 목록 내려받기" in h and "Download order list" not in h and "More filters" not in h and "Export CSV" not in h
 
 
 def test_markets_english(client):

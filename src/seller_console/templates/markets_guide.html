@@ -1,5 +1,5 @@
 {% extends "_base.html" %}
-{% block title %}API 키 발급 가이드{% endblock %}
+{% block title %}마켓 연결 가이드{% endblock %}
 
 {% block content %}
 {# 디자인 v3 Stage 6-d — 템플릿 스타일 블록 철거(app.css 6-d 슬라이스로 이관).
@@ -12,7 +12,7 @@
     <div class="d-flex flex-wrap align-items-start justify-content-between gap-3">
       <div>
         <div class="console-kpi-label mb-1">마켓 연결</div>
-        <h4 class="fw-bold mb-0">마켓 API 키 발급 가이드</h4>
+        <h4 class="fw-bold mb-0">마켓 연결 가이드</h4>
         <p class="mk-tile-sub mb-0 mt-1">마켓에서 발급받은 키를 입력하고 연결을 확인한 뒤 저장하세요.</p>
       </div>
       <a href="/seller/markets/connect" class="btn btn-ghost btn-sm"><i class="bi bi-plug"></i> 키 입력 화면으로</a>
@@ -30,7 +30,7 @@
         <rect class="gi-bar" x="8" y="20" width="180" height="24" rx="10"/>
         <text class="gi-t" x="98" y="70" text-anchor="middle" font-size="13">마켓 판매자센터</text>
         <rect class="gi-cta" x="58" y="86" width="80" height="22" rx="6"/>
-        <text class="gi-on" x="98" y="101" text-anchor="middle" font-size="11">API 키 발급</text>
+        <text class="gi-on" x="98" y="101" text-anchor="middle" font-size="11">키 발급</text>
         <text class="gi-accent" x="232" y="66" text-anchor="middle" font-size="14">KEY</text>
         <path class="gi-arrow" d="M196 75 H268" stroke-width="2" marker-end="url(#arrow)"/>
         <path class="gi-arrow" d="M300 75 H372" stroke-width="2" marker-end="url(#arrow)"/>
@@ -53,18 +53,22 @@
   {% set direct = allowlist_ips.get('elevenst', {}) %}
   <section class="pc-status pc-status-warning small">
     <div class="fw-semibold mb-1"><i class="bi bi-shield-exclamation"></i> 한국 마켓은 ‘API 호출 허용 IP’ 등록이 필요할 수 있어요</div>
-    <div>
-      접속이 허용되지 않는다는 안내가 뜨면 마켓에 IP 주소를 등록하세요.
+    {# 검수 12-30: 주소가 하나도 없으면 「아래 주소」라고 하지 않는다 — 없는 것을 가리키지 않고, 준비 안 됐다는 말도 한 번만. #}
+    {% set _no_addr = not gated.ips and not direct.ips %}
+    {% set _addr_missing %}허용 목록에 넣을 주소를 아직 준비하지 못했어요 — 준비되면 이 자리에 표시돼요. <a class="kgp-tap" href="/contact" data-role="allow-ip-ask">문의</a>해 주시면 알려 드려요.{% endset %}
+    <div data-role="allow-ip-lead">
+      {% if _no_addr %}접속이 허용되지 않는다는 안내가 뜨면 마켓의 허용 목록에 고가브릿지 주소를 등록해야 해요. {{ _addr_missing }}
+      {% else %}접속이 허용되지 않는다는 안내가 뜨면 마켓의 허용 목록에 아래 주소를 등록하세요.{% endif %}
     </div>
     <ul class="mb-0 mt-2">
-      <li><strong>쿠팡 · 스마트스토어</strong>는 고정 IP 중계를 거칩니다 —
-        {% if gated.ips %}<code>{{ gated.ips[0] }}</code> <strong>하나만</strong> 등록하면 되고, 주소가 바뀌지 않아요.
-        {% else %}고정 IP를 아직 확인하지 못했어요 — 등록 전 관리자에게 확인해 주세요.{% endif %}</li>
-      <li><strong>11번가</strong>는 중계 없이 서버에서 바로 나갑니다 —
-        {% if direct.ips %}{% for ip in direct.ips %}<code>{{ ip }}</code>{{ " · " if not loop.last }}{% endfor %}를
+      {% if not _no_addr %}<li><strong>쿠팡 · 스마트스토어</strong>는 늘 같은 주소로 나갑니다 —
+        {% if gated.ips %}<code>{{ gated.ips[0] }}</code> <button type="button" class="btn btn-ghost btn-sm" data-role="copy-ip">복사</button> <strong>하나만</strong> 등록하면 되고, 주소가 바뀌지 않아요.
+        {% else %}{{ _addr_missing }}{% endif %}</li>{% endif %}
+      <li><strong>11번가</strong>는 {% if not _no_addr %}주소가 따로입니다 —
+        {% if direct.ips %}{% for ip in direct.ips %}<code>{{ ip }}</code> <button type="button" class="btn btn-ghost btn-sm" data-role="copy-ip">복사</button>{{ " · " if not loop.last }}{% endfor %}를
         <strong>전부</strong> 등록해야 해요{% if not direct.complete %}(지금 나간 주소 하나만 보일 수 있어요){% endif %}.
-        {% else %}등록할 주소를 아직 확인하지 못했어요.{% endif %}
-        다만 <strong>OpenAPI 이용 승인이 먼저</strong>입니다 — 승인 전이면 키가 있어도 연결되지 않아요.</li>
+        {% else %}{{ _addr_missing }}{% endif %}
+        다만 {% endif %}<strong>11번가 판매자센터에서 연동 신청이 먼저</strong>입니다 — 신청이 받아들여지기 전이면 연결 정보가 있어도 연결되지 않아요.</li>
     </ul>
   </section>
 
@@ -214,4 +218,15 @@
 
   <p class="mk-tile-sub">막히는 부분이 있으면 각 마켓 판매자센터의 도움말을 함께 확인하거나 문의해 주세요.</p>
 </div>
+<script>
+/* 허용 주소 「복사」 — 바로 앞 주소 한 개를 복사한다. */
+document.querySelectorAll('[data-role="copy-ip"]').forEach(function (btn) {
+  btn.addEventListener('click', function () {
+    var ip = (btn.previousElementSibling && btn.previousElementSibling.textContent || '').trim();
+    var done = function (ok) { if (typeof pcToast === 'function') pcToast(ok ? '주소를 복사했어요.' : '복사하지 못했어요. 옆의 주소를 직접 복사해 주세요.', ok ? 'success' : 'warning'); };
+    if (!ip || !navigator.clipboard) { done(false); return; }
+    navigator.clipboard.writeText(ip).then(function () { done(true); }, function () { done(false); });
+  });
+});
+</script>
 {% endblock %}

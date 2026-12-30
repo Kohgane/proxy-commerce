@@ -60,7 +60,7 @@ def test_seeded_month_reads_in_english(app, monkeypatch):
     # 마켓 이름은 정한 영어 이름으로, 주문번호(사용자 데이터)는 그대로
     for name in (">Coupang<", ">Naver Smart Store<", ">11st<", ">WooCommerce<", ">Shopify<", '<td role="cell" class="st-mk">Missing</td>'):
         assert name in html, name
-    assert f"</span>{SENTINEL} 1</th>" in html and f"(order {SENTINEL} 1)" not in html      # 계산한 줄에는 고치러 가는 링크가 없다
+    assert f'">{SENTINEL} 1</a><span class="st-title">' in html and f"(order {SENTINEL} 1)" not in html      # 계산한 줄에는 고치러 가는 링크가 없다
     # 손실 줄 — 음수 금액은 부호가 ₩ 앞에
     assert "<strong>-₩15,400</strong>" in html and '<span class="st-loss">Loss</span>' in html and "st-won" not in html
     # 원가 내역
@@ -90,7 +90,7 @@ def test_every_reason_branch_is_english_and_korean_is_untouched(app, monkeypatch
     from src.seller_console import net_profit
     seeds.patch_settlement(monkeypatch, seeds.settlement_orders())
     html = _get(app, "en")[1]
-    rows = {m.group(1): m.group(0) for m in re.finditer(r'<tr role="row" class="st-row[^"]*">.*?</span>([^<]+)</th>.*?</tr>', html, re.S)}
+    rows = {m.group(1): m.group(0) for m in re.finditer(r'<tr role="row" class="st-row[^"]*">.*?</span><a class="st-link" href="[^"]*">([^<]+)</a>.*?</tr>', html, re.S)}
     for oid, english in REASONS.items():
         assert f'<span class="st-why">{english}</span>' in rows[oid], oid
     link = {"NOSALE-1": "Review in Orders", "PART-1": "Review in Orders", "HOLD-1": "Review in Orders", "HOLD-2": "Review in Orders"}
@@ -138,7 +138,7 @@ def test_counts_of_one_use_the_singular(app, monkeypatch):
     orders = seeds.settlement_orders()
     seeds.patch_settlement(monkeypatch, _only(orders, "DONE-2", "HOLD-1", "GONE-1"))
     html = _get(app, "en")[1]
-    assert check_english_screen(html, i18n_screens.entry(EP), []) == []
+    assert check_english_screen(html, i18n_screens.entry(EP), [SENTINEL]) == []      # 주문번호 아래 상품명(사용자 데이터)
     assert ">1 order to review<" in html and ">1 order with net profit<" in html
     assert '1<span class="st-unit"> order</span>' in html
     assert "The fee for 1 order with an unknown fee rate is estimated from the market’s default rate." in html
@@ -153,7 +153,7 @@ def test_shared_account_sees_the_own_store_name_in_english(app, monkeypatch):
     monkeypatch.setattr(listing_status, "show_account_names", lambda *a, **k: True)
     html = _get(app, "en")[1]
     assert '<td role="cell" class="st-mk">Kohgane Multishop</td>' in html
-    assert check_english_screen(html, i18n_screens.entry(EP), []) == []
+    assert check_english_screen(html, i18n_screens.entry(EP), [SENTINEL]) == []
     assert '<td role="cell" class="st-mk">코가네멀티샵</td>' in _get(app, "ko")[1]
 
 

@@ -179,7 +179,7 @@ def test_shared_disconnect_keeps_server_defaults(client, store, page, monkeypatc
     form.locator('[data-action=disconnect]').click()
     modal = page.locator("#pcConfirmModal")
     modal.locator("#pcConfirmOk:enabled").wait_for(state="visible")
-    assert "서버 기본값" in modal.inner_text()
+    assert "고가브릿지 기본값" in modal.inner_text() and "서버 기본값" not in modal.inner_text()
     modal.locator("#pcConfirmOk").click()
     page.wait_for_function("document.querySelector('#mcDrawer').getAttribute('aria-hidden') === 'true'")
     assert page.evaluate("calls") == [[CP_CONNECT + "/disconnect", {}]]

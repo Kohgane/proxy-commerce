@@ -314,7 +314,7 @@ def test_card_has_no_connected_badge_and_is_not_counted(app, store, path):
     row = card[card.index(f'data-hand-market="{MID}"'):]
     row = row[:row.index("</li>")]
     assert LABEL in row and "자동 등록 불가" in row and "연동대행사로 승인" in row and "아직 승인 전" in row
-    assert "카카오의 API 이용 승인이 아직 없어요." in row and "기다리는 중" not in row and "심사" not in row
+    assert "카카오가 아직 자동 등록을 허락하지 않았어요." in row and "기다리는 중" not in row and "심사" not in row
     assert f'href="/seller/markets/connect/{MID}"' in row
     assert "연결됨" not in card and "pc-badge-on" not in card and "<input" not in card and "kakao.com" not in card
     rest = html.replace(card, "")
@@ -330,7 +330,7 @@ def test_market_page_states_the_prerequisites_and_has_no_field(app, store):
     assert 'data-role="hand-fields"' not in main and "/fields" not in main      # 키 칸도 ID 칸도 없다
     assert 'type="password"' not in main and 'type="file"' not in main
     assert "연결됨" not in main and "연결 확인" not in main and "pc-badge-on" not in main and "btn-cta" not in main
-    assert "카카오의 API 이용 승인이 아직 없어요." in main and "연동대행사로 승인" in main
+    assert "카카오가 아직 자동 등록을 허락하지 않았어요." in main and "연동대행사로 승인" in main
     assert "기다리는 중" not in main and "심사" not in main                    # 신청을 냈는지는 확인된 바 없다
     assert 'data-role="hand-fee-note"' not in main                              # 수수료율을 모를 때는 그 말이 없다
     notes = main[main.index('data-role="hand-notes"'):]
@@ -524,7 +524,7 @@ def test_english_screens_stay_english(app, fee, store):
     first = c.get(f"/seller/markets/connect/{MID}").get_data(as_text=True)
     assert check_english_screen(first, entry, [TITLE]) == []
     assert "Kakao TalkStore" in first and "integration agency" in first and "View listing sheet" in first
-    assert "Kakao has not approved API access yet." in first and "base fee and the exposure fee combined" in first
+    assert "Kakao has not allowed automatic listing yet." in first and "base fee and the exposure fee combined" in first
     assert "only sellers with a business registered in Korea" in first and "separate permission from Kakao" in first
     assert c.post(f"/seller/markets/hand/{MID}/prepare", data={"item_id": item_id}).status_code == 200
     sheet = c.get(f"/seller/markets/hand/{MID}/sheet?item_id={item_id}").get_data(as_text=True)
@@ -552,14 +552,14 @@ def test_english_sheet_without_a_fee_rate(app, store):
 def test_state_line_says_only_what_is_known_in_both_languages(app, store):
     """톡스토어는 「승인이 없다」까지만 — 한국어와 영어가 같은 말을 한다. 지마켓 · 옥션도 같은 식으로 말한다."""
     m = registry.get(MID)
-    assert m.state_line == "카카오의 API 이용 승인이 아직 없어요." and "기다리" not in m.state_line + m.why
-    assert registry.get("gmarket").state_line == registry.get("auction").state_line == "지마켓 · 옥션(ESM)의 API 이용 승인이 아직 없어요."
+    assert m.state_line == "카카오가 아직 자동 등록을 허락하지 않았어요." and "기다리" not in m.state_line + m.why
+    assert registry.get("gmarket").state_line == registry.get("auction").state_line == "지마켓 · 옥션이 아직 자동 등록을 허락하지 않았어요."
     for path in ("/seller/markets", "/seller/markets/connect", f"/seller/markets/connect/{MID}"):
         ko = _seller(app).get(path).get_data(as_text=True)
         en = _seller(app, "en").get(path).get_data(as_text=True)
-        assert "카카오의 API 이용 승인이 아직 없어요." in ko and "Kakao has not approved API access yet." in en, path
+        assert "카카오가 아직 자동 등록을 허락하지 않았어요." in ko and "Kakao has not allowed automatic listing yet." in en, path
     gmarket = _main(_seller(app).get("/seller/markets/connect/gmarket").get_data(as_text=True))
-    assert "지마켓 · 옥션(ESM)의 API 이용 승인이 아직 없어요." in gmarket and "기다리는 중" not in gmarket and 'data-role="hand-fee-note"' not in gmarket
+    assert "지마켓 · 옥션이 아직 자동 등록을 허락하지 않았어요." in gmarket and "기다리는 중" not in gmarket and 'data-role="hand-fee-note"' not in gmarket
 
 
 def test_known_fee_says_what_the_single_rate_must_cover(monkeypatch):

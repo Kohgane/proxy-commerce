@@ -183,6 +183,8 @@ body {
   font-family: var(--pc-font-body);
   background: linear-gradient(180deg, var(--surface-warm) 0%, var(--pc-color-bg) 100%) fixed;
   color: var(--pc-color-text);
+  /* 12-30 감독(사용성 2차 9): 한글이 낱말 가운데서 꺾이지 않게(우리 마/켓에). 긴 주소·코드는 anywhere 로 여전히 줄을 바꾼다 — 폰 옆 스크롤 0. */
+  word-break: keep-all; overflow-wrap: anywhere;
 }
 
 /* 디스플레이 세리프 — 페이지 타이틀/히어로/섹션 타이틀에 고전·우아함.
@@ -1246,6 +1248,10 @@ body.kgp-editor.console-body { background: var(--surface) !important; }
   box-shadow: 0 0 0 1px var(--teal) inset;
 }
 .market-tile .market-upload-check { pointer-events: none; flex: 0 0 auto; }
+/* 연결 안 된 마켓 — 고르는 칸이 아니라 연결하러 가는 줄(체크 칸 없음). */
+.market-tile.market-tile-off { cursor: default; opacity: 1; }
+.market-tile.market-tile-off:hover { border-color: var(--warn); background-color: transparent; }
+.market-tile .market-tile-connect { flex: 0 0 auto; display: inline-flex; align-items: center; min-height: var(--touch-min); padding-inline: var(--space-2); font-weight: var(--w-semi); }
 .market-tile .market-name {           /* 가로 한 줄 고정(세로 쪼개짐 0), 넘치면 … */
   flex: 1 1 auto; min-width: 0; font-weight: var(--w-semi);
   white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
@@ -1797,6 +1803,12 @@ body:has(.mc-drawer.open) #pcConfirmModal :is(.modal-title, .modal-body) { word-
 }
 .mc-drawer .db { padding: var(--space-4); overflow: auto; flex: 1 1 auto; }
 .mc-drawer .db .btn, .mc-drawer .db .form-control { min-height: 44px; }
+/* 빈 필수 칸 — 칸에 직접 표시(토스트만으로는 어느 칸인지 알 수 없었다). */
+.mc-drawer .form-control.mc-field-missing { border-color: var(--danger); }
+.mc-field-note { margin-top: var(--space-1); color: var(--danger-ink); font-size: .875em; }
+/* 쿠팡: 연결에 꼭 필요한 칸 밖은 접어 둔다. */
+.mc-later { margin-top: var(--space-3); padding-top: var(--space-2); border-top: 1px solid var(--border); }
+.mc-later-sum { padding-block: calc((var(--touch-min) - 1lh) / 2); font-weight: var(--w-semi); cursor: pointer; }
 @media (max-width: 860px) {
   .mc-wrap { grid-template-columns: minmax(0, 1fr); }
   .mc-nav { display: flex; overflow-x: auto; }
@@ -1990,6 +2002,14 @@ body:has(.mc-drawer.open) #pcConfirmModal :is(.modal-title, .modal-body) { word-
 .ch-sheet-title { font-family: var(--font-display); font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ch-sheet-btn { min-height: 48px; width: 100%; }
 .ch-sheet-note { color: var(--text-muted); font-size: var(--caption); }
+/* 수집 목록 일괄 바 — 휴대폰에서는 「선택 N개 · 마켓 등록 · 더보기」만 두고 나머지는 시트로 옮긴다. */
+.ch-tb-more, .ch-tb-short { display: none; }
+.ch-bulk-list { display: flex; flex-direction: column; gap: var(--space-1); max-height: 60vh; overflow-y: auto; }
+.ch-sheet-box .ch-bulk-danger { color: var(--danger-ink); }
+@media (max-width: 767.98px) {
+  .ch-page .ch-toolbar > .ch-tb-extra, .ch-tb-long { display: none; }
+  .ch-page .ch-toolbar > .ch-tb-more, .ch-tb-short { display: inline-block; }
+}
 
 /* ── Stage 6-f: 상품 수집 (오너 확산 브리프) ─────────────────────────────────
    6-a/6-c/6-d/6-e 문법 승계: 카드 1장에 헤더/바디/푸터, 액션은 푸터.
@@ -2329,6 +2349,14 @@ body:has(.mc-drawer.open) #pcConfirmModal :is(.modal-title, .modal-body) { word-
   box-shadow: var(--shadow-lg);
 }
 .kgp-imgko-thumb { cursor: zoom-in; }
+/* 이미지 번역 줄 — 체크 칸 + 순번이 한 터치 영역. */
+.kgp-imgko-pick { display: inline-flex; align-items: center; gap: var(--space-2); flex: none; min-width: var(--touch-min); min-height: var(--touch-min); margin: 0; font-size: var(--small); cursor: pointer; }
+/* 마우스가 있는 화면과 손가락으로 쓰는 화면의 안내 글을 가른다(화면 폭이 아니라 입력 방식으로). */
+.kgp-touch-only { display: none; }
+@media (hover: none) {
+  .kgp-touch-only { display: inline; }
+  .kgp-hover-only { display: none; }
+}
 /* 썸네일 탭 각 행의 「원본/번역본」 표식 — 등록에 무엇이 나가는지 그 자리에서 보이게. */
 .kgp-src-badge { align-self: center; }
 
@@ -3854,6 +3882,12 @@ a.mk-store-st { color: var(--text-strong); text-decoration: underline; text-unde
   .mc-caret { transition: transform var(--dur) var(--ease); }
 }
 
+/* 주문(20 · 12-30 2차 감독): 1건 이상 고르면 일괄 처리 띠가 화면 아래(폰은 탭바 위)에 붙는다. 나머지 규칙은 파일 끝 「매일 쓰는 화면」 묶음에 있다. */
+.od-page .od-list > .op-card-foot.od-bulk-on {
+  position: sticky; bottom: calc(var(--kgp-tabbar-h, 0rem) + env(safe-area-inset-bottom)); z-index: 6;
+  background: var(--bg); border-top: 1px solid var(--border);
+}
+
 /* ===== 장부 · 정산 화면 — 숫자 띠 하나 · 확인할 주문 먼저 · 계산한 주문은 그 아래(2026-12-23) =====
    주문(`.od-*`) · 마켓(`.mk-*`) 화면과 같은 문법: 큰 제목 → 숫자 띠 → 조용한 안내 → 목록 → 내려받기는 글자 링크.
    이 화면에는 채운 주황 버튼이 없다. 주황은 「정보 미입력」 옆 점 하나뿐이고, 그 줄만 할 일을 가리킨다.
@@ -4641,6 +4675,8 @@ h1, h2, h3, h4, h5, h6, .h1, .h2, .h3, .h4, .h5, .h6, label, legend, summary, .p
 }
 .pc-cond-day:focus-visible { outline: none; box-shadow: var(--pc-focus-ring); }
 .pc-cond-summary { color: var(--text-muted); font-size: var(--small); line-height: 1.55; }
+/* 규칙 이름이 길어도 카드가 화면을 채우지 않게 두 줄에서 줄인다(전체 이름은 title). */
+.pc-rule-name { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; min-width: 0; }
 
 .pc-kpi-grid {
   display: grid; grid-template-columns: repeat(auto-fit, minmax(10rem, 1fr));
@@ -4664,3 +4700,157 @@ h1, h2, h3, h4, h5, h6, .h1, .h2, .h3, .h4, .h5, .h6, label, legend, summary, .p
   .pc-cond-val-wrap { flex: 1 1 100%; width: 100%; }
   .pc-cond-val { max-width: none; flex: 1 1 auto; }
 }
+/* ── 12-30 터치·표 남은 것 세 가지 ─────────────────────────────────────────────────────────
+   ① 손가락으로 쓰는 화면에서 아이콘만 든 작은 단추(「×」 등)는 높이만 44px이고 폭이 36px였다 — 폭도 44px부터. 마우스 PC는 그대로다. */
+@media (pointer: coarse) {
+  body .btn.btn-sm:has(> .bi:only-child) { min-width: var(--touch-min); }
+}
+/* ② 주문 목록(768~1199px) — 표가 칸보다 300px 넓어 「운송장」·「처리」를 옆으로 밀어야 보였다. 이 폭에서는 `.table-cards-lg` 줄 묶음으로 선다.
+   머리줄은 「전체 선택」 한 줄만 남긴다(나머지 칸 이름은 값 앞 이름표가 대신한다). 줄: 체크 | 주문번호 · 그 아래 두 칸씩(상품·금액 / 상태·운송장) · 단추. */
+.od-chk-all { display: none; }
+@media (min-width: 768px) and (max-width: 1199.98px) {
+  .od-page .od-list table.table-cards-lg > thead,
+  .od-page .od-list table.table-cards-lg > thead > tr { display: block; }
+  .od-page .od-list table.table-cards-lg > thead > tr > th { display: none; }
+  .od-page .od-list table.table-cards-lg > thead > tr > th.od-check-col { display: block; padding: 0 0 var(--space-1); text-align: left; }
+  .od-page .od-list th.od-check-col > .od-chk { width: auto; justify-content: flex-start; gap: var(--space-2); padding-inline: calc((var(--touch-min) - 1.125rem) / 2) var(--space-3); }
+  .od-page .od-list th.od-check-col .od-chk-all { display: inline; font-size: var(--small); letter-spacing: 0; color: var(--text); white-space: nowrap; }
+  .od-page .od-list table.table-cards-lg > tbody > tr { grid-template-columns: auto repeat(2, minmax(0, 1fr)); column-gap: var(--space-4); padding-inline: 0; }
+  .od-page .od-list table.table-cards-lg > tbody > tr > td { width: auto; max-width: none; padding: 0; text-align: left; white-space: normal; }
+  .od-page .od-list table.table-cards-lg > tbody > tr > td.cardcell-check { grid-column: 1; grid-row: 1; }
+  .od-page .od-list table.table-cards-lg > tbody > tr > td.cardcell-title { grid-column: 2 / -1; grid-row: 1; }
+  .od-page .od-list table.table-cards-lg > tbody > tr > td[data-label] { grid-template-columns: 3.5rem minmax(0, 1fr); }
+  .od-page .od-list table.table-cards-lg > tbody > tr > td[data-label]::before { grid-row: 1; }
+  .od-page .od-list table.table-cards-lg > tbody > tr > td:is([data-label="상품"], [data-label="상태"]) { grid-column: 2; }
+  .od-page .od-list table.table-cards-lg > tbody > tr > td:is([data-label="금액"], [data-label="운송장"]) { grid-column: 3; }
+  .od-page .od-list table.table-cards-lg > tbody > tr > td.cardcell-actions { grid-column: 2 / -1; min-width: 0; max-width: none; }
+  .od-page .od-list table.table-cards-lg .od-tools { flex-wrap: wrap; white-space: normal; }
+}
+/* ③ 소싱처 변화(폰) — 표가 화면의 세 배 폭이라 「변화」·「변화 확인」이 옆으로 밀어야 나왔다. 폰에서는 `.table-cards` 카드로 선다.
+   상품명은 제 두 줄 규칙(.mon-title)을 그대로 쓰고, 긴 상태 글은 한 줄을 통째로 쓰며 낱말 사이에서 꺾인다. */
+.mon-src, .mon-actions { min-width: 0; }
+@media (max-width: 767.98px) {
+  table.table-cards > tbody > tr > td.mon-prod.cardcell-title { display: block; flex: 1 1 100%; min-width: 0; overflow: visible; }
+  table.table-cards > tbody > tr > td.mon-src[data-label] { flex-basis: 100%; overflow-wrap: anywhere; }
+  table.table-cards > tbody > tr > td.mon-change[data-label] { flex-basis: 100%; }
+  table.table-cards > tbody > tr > td.mon-change > .pc-badge { white-space: normal; text-align: left; line-height: 1.35; }
+  table.table-cards > tbody > tr > td.mon-actions { flex-wrap: wrap; }
+  table.table-cards > tbody > tr > td.mon-actions > .mon-stop { flex: 1 1 100%; }
+}
+/* 12-30 감독(사용성 37·43) — 휴대폰 목록.
+   ① 주문: 머리줄을 접어도 「전체 선택」 한 줄은 남긴다(카드마다 하나씩 누르지 않게). 체크 칸은 머리줄의 것 하나뿐이라 상태가 갈리지 않는다.
+   ② 수집 목록: 고른 줄의 배경은 칸마다가 아니라 줄 전체에 한 번만 칠한다. */
+@media (max-width: 767.98px) {
+  .od-page .od-list table.table-cards > thead,
+  .od-page .od-list table.table-cards > thead > tr { display: block; }
+  .od-page .od-list table.table-cards > thead > tr > th { display: none; }
+  .od-page .od-list table.table-cards > thead > tr > th.od-check-col { display: flex; justify-content: flex-start; width: auto; padding: 0 0 var(--space-1); border: 0; }
+  .od-page .od-list th.od-check-col > .od-chk { width: auto; justify-content: flex-start; gap: var(--space-2); padding-inline: calc((var(--touch-min) - 1.125rem) / 2) var(--space-3); }
+  .od-page .od-list th.od-check-col .od-chk-all { display: inline; font-size: var(--small); letter-spacing: 0; color: var(--text); white-space: nowrap; }
+  .console-content .ch-page .ch-table tr.ch-row > td { background: transparent; box-shadow: none; }
+  .console-content .ch-page .ch-table tr.ch-row:has(.row-chk:checked) { background: color-mix(in srgb, var(--teal) 8%, transparent); }
+}
+/* ── 12-30 2차 감독 · 매일 쓰는 화면(주문·가격·정산·등록 기록) ─────────────────────────────────
+   주문(20): 1건 이상 고르면 일괄 처리 띠가 화면 아래(폰은 탭바 위)에 붙는다 — 고른 자리에서 단추와 못 누르는 이유를 같이 본다. */
+.od-bulk { align-items: center; }
+.od-bulk-rest { align-self: center; }
+.od-bulk-hint { flex: 1 1 14rem; min-width: 0; font-size: var(--small); color: var(--text-muted); word-break: keep-all; }
+/* 붙은 띠에서는 안내가 단추 아래 제 줄을 쓴다 — 단추 사이에 끼면 태블릿 폭에서 네 줄로 접힌다. */
+.od-page .od-list > .op-card-foot.od-bulk-on > .od-bulk-hint { order: 9; flex-basis: 100%; font-size: var(--caption); }
+.od-done { align-self: center; white-space: nowrap; }
+/* 붙는 규칙 자체는 「장부 · 정산」 블록 앞에 있다(그 뒤로는 붙는 자리를 두지 않는 계약). */
+@media (max-width: 767.98px) {
+  /* 붙은 띠는 폰에서 자리를 아낀다 — 고르는 동안에는 내려받기를 접고 단추는 한 줄에 나눠 선다. */
+  .od-page .od-list > .op-card-foot.od-bulk-on { gap: var(--space-2); padding-block: var(--space-2); }
+  .od-page .od-list > .op-card-foot.od-bulk-on > .od-bulk-rest { display: none; }
+  .od-page .od-list > .op-card-foot.od-bulk-on > .btn { flex: 1 1 auto; }
+  /* 주문(21): 상품명은 카드 한 줄을 통째로 쓰고 세 줄까지 보인다 — 옵션이 뒤에 붙는 구매대행 상품을 카드만 보고 가려낸다. */
+  .od-page table.table-cards > tbody > tr > td.od-product[data-label] { flex: 1 1 100%; }
+  .od-page table.table-cards > tbody > tr > td.od-product[data-label]::before { content: none; }
+  .od-page .table-cards .od-item { -webkit-line-clamp: 3; }
+}
+/* 가격 규칙(18): 머리말의 이동 링크를 접은 「더보기」 — 주문 목록의 더보기와 같은 모양. */
+.pr-menu { min-width: min(18rem, calc(100vw - var(--space-6))); padding: var(--space-4); background: var(--paper); color: var(--ink); border: 1px solid var(--border); border-radius: var(--radius-lg); box-shadow: var(--shadow); }
+.pr-menu:popover-open { display: grid; gap: var(--space-1); text-align: center; }
+.pr-menu .btn { min-height: var(--touch-min); justify-content: center; }
+/* 마진 계산기(19): 수수료를 모르는 마켓 칸의 「내 수수료율」 한 줄 — 숫자 칸과 단추가 나란히, 좁으면 단추가 아래로. */
+.pr-fee { margin-top: var(--space-3); padding-top: var(--space-3); border-top: 1px solid var(--border); }
+.pr-fee-row { display: flex; flex-wrap: wrap; gap: var(--space-2); }
+.pr-fee-row > .form-control { flex: 1 1 6rem; min-width: 0; min-height: var(--touch-min); }
+.pr-fee-row > .btn { flex: 0 0 auto; min-height: var(--touch-min); }
+/* 배송 중 주문 · 반품(27): 주문번호는 보통 링크, 운송장 번호 옆에 「번호 복사」. */
+.os-link { display: inline-flex; align-items: center; min-height: var(--touch-min); color: var(--teal-strong); text-decoration: underline; text-underline-offset: 4px; overflow-wrap: anywhere; }
+.os-link:hover { color: var(--teal-strong); }
+.os-track { display: inline-flex; flex-wrap: wrap; align-items: center; gap: var(--space-1) var(--space-3); }
+.os-track > .btn { flex: 0 0 auto; }
+/* 등록 기록(23): 상품명 · 고치러 가는 링크. 폰 카드에서는 누르는 높이 44px. */
+.lh-link { color: var(--teal-strong); text-decoration: underline; text-underline-offset: 4px; }
+.lh-link:hover { color: var(--teal-strong); }
+.lh-fix { min-width: 0; }
+@media (max-width: 1199.98px) {
+  .os-track > .btn { min-height: var(--touch-min); }
+  .lh-link { display: inline-flex; align-items: center; min-height: var(--touch-min); }
+}
+@media (max-width: 767.98px) {
+  /* 폰 카드: 고치러 가는 링크는 상태 · 이유 아래 한 줄을 통째로 쓴다(옆 칸에 끼여 한 글자씩 꺾이지 않게). */
+  table.table-cards > tbody > tr > td.lh-state { flex-wrap: wrap; }
+  table.table-cards > tbody > tr > td.lh-state > .lh-fix { flex: 0 0 100%; }
+}
+/* 장부 · 정산(22): 주문번호 아래 상품명 한 줄(말줄임) — 어느 상품의 줄인지 눌러 들어가지 않고 안다. */
+.st-title { display: flex; gap: var(--space-1); width: 15rem; max-width: 15rem; font-family: var(--font-ui); letter-spacing: 0; text-transform: none; color: var(--text-muted); }
+.st-title-t { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 1; min-width: 0; overflow: hidden; white-space: normal; overflow-wrap: anywhere; }
+.st-title-n { flex: 0 0 auto; white-space: nowrap; }
+@media (max-width: 1199.98px) {
+  .st-table .st-id { flex: 1 1 0; min-width: 0; padding-right: var(--space-3); }
+  .st-title { width: auto; max-width: none; }
+}
+
+/* 12-30 감독(사용성 2차 9·11) 시작 화면(/seller/start): 제목·안내가 낱말 사이에서만 줄을 바꾸고, 폰 수집 세 단계는 한 줄에 하나씩. */
+.ob-panel h1, .ob-panel .lead { word-break: keep-all; overflow-wrap: anywhere; }
+/* 표는 예전처럼 칸 폭을 잡는다 — anywhere 가 칸의 최소 폭을 한 글자로 줄여 주소·상태 칸이 여러 줄로 서던 것(소싱처 변화 표 줄 높이 125px)을 막는다. */
+table { overflow-wrap: normal; }
+.ob-list { display: inline-block; max-width: 100%; margin: 0 0 var(--space-3); padding-left: var(--space-5); text-align: left; color: var(--pc-color-text-muted); font-size: var(--body-lg); word-break: keep-all; overflow-wrap: anywhere; }
+.ob-list li { padding-block: var(--space-1); }
+.ob-note { margin-bottom: var(--space-5); color: var(--pc-color-text-muted); font-size: var(--small); word-break: keep-all; overflow-wrap: anywhere; }
+/* 연결 키 화면(/seller/me/tokens): 같은 세 단계 목록 · 접어 둔 고급 안내 */
+.tk-steps { margin: var(--space-2) 0 0; padding-left: var(--space-5); }
+.tk-steps li { padding-block: var(--space-1); }
+.tk-adv { margin-top: var(--space-3); padding-top: var(--space-2); border-top: 1px solid var(--border); }
+.tk-adv > summary { min-height: var(--touch-min); display: flex; align-items: center; font-weight: var(--w-semi); cursor: pointer; }
+/* 12-30 감독(사용성 2차 3) 폰 등록 화면: 연결한 마켓이 없을 때의 한 줄 · 「연결 안 됨」은 그 마켓 연결 화면으로 가는 링크(누르는 높이 44px). */
+.m5-none { margin: var(--space-2) 0; color: var(--warning-text); font-weight: var(--w-semi); }
+.m5-connect { display: inline-flex; align-items: center; min-height: var(--touch-min); padding-inline: var(--space-2); color: var(--teal); text-decoration: underline; }
+
+.mc-phone-hint { margin: var(--space-3) 0; }
+/* 12-30 감독(사용성 2차 15) 수집한 상품 목록: 미등록 상품의 상태 한 마디 + 「등록하기」(누르는 높이 44px). */
+.ch-next-wrap { display: inline-flex; align-items: center; gap: var(--space-2); white-space: nowrap; }
+.ch-state { font-size: var(--caption); color: var(--text-muted); }
+.ch-next { display: inline-flex; align-items: center; min-height: var(--touch-min); padding: 0 var(--space-2); border: 0; background: transparent; color: var(--teal); font-size: var(--small); font-weight: var(--w-semi); text-decoration: underline; }
+.ch-next:focus-visible { outline: 2px solid var(--teal); }
+/* 가입 화면 약관 문장(사용성 2차 14): 링크가 글자색에 묻히지 않게 */
+.auth-consent a { display: inline-flex; align-items: center; min-height: var(--touch-min); margin-block: calc((1lh - var(--touch-min)) / 2); color: var(--teal); text-decoration: underline; }
+
+/* 12-30 감독(사용성 2차 · 설정·계정 44~57) */
+/* 46 발급 안내의 「입력칸 / 받은 값」 표: 폰에서는 옆으로 밀지 않고 칸 안에서 줄을 바꾼다. */
+@media (max-width: 767.98px) {
+  .op-card .table-responsive > table.guide-fieldmap { min-width: 0; width: 100%; table-layout: fixed; }
+  .op-card .table-responsive > table.guide-fieldmap th, .op-card .table-responsive > table.guide-fieldmap td { white-space: normal; word-break: keep-all; overflow-wrap: anywhere; }
+}
+/* 50 네 단계 띠: 폰에서는 두 줄로 꺾이므로 옆 화살표를 지운다(둘째 칸 화살표가 화면 밖을 가리켰다). */
+@media (max-width: 575.98px) { .guide-step:not(:last-child)::after { content: none; } }
+/* 47 기본 지원 소싱처: 폰 카드에서는 값이 이름표 옆에 왼쪽으로 붙는다. */
+@media (max-width: 767.98px) {
+  .gs-table.table-cards > tbody > tr > td[data-label] { flex: 1 1 100%; align-items: baseline; text-align: left; min-width: 0; }
+  .gs-table.table-cards > tbody > tr > td:nth-child(2), .gs-table.table-cards > tbody > tr > td:last-child { min-width: 0; }
+}
+/* 48 열 수 없는 화면: 계정 번호 안내는 접어 둔다. */
+.fb-more { margin-bottom: var(--space-3); }
+.fb-more > summary { display: inline-flex; align-items: center; min-width: var(--touch-min); min-height: var(--touch-min); color: var(--text-muted); font-size: var(--small); cursor: pointer; }
+.fb-more > p { margin: 0; color: var(--text-muted); font-size: var(--small); word-break: keep-all; overflow-wrap: anywhere; }
+/* 53 되돌릴 수 없는 일의 단추: 저장 단추와 같은 색을 쓰지 않는다. */
+.btn-danger-line { background: transparent; border-color: var(--danger); color: var(--danger); font-weight: var(--w-semi); }
+.btn-danger-line:hover, .btn-danger-line:focus-visible { background: var(--danger); border-color: var(--danger); color: var(--on-accent); }
+.btn-danger-line:disabled { background: transparent; border-color: var(--border); color: var(--text-muted); }
+/* 57 운영 현황의 마켓 신호줄: 점 옆에 상태를 글자로. */
+.op-sig-st { color: var(--text-muted); font-size: var(--caption); }
+.op-sig-item.is-err .op-sig-st { color: var(--danger); }

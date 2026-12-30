@@ -10,10 +10,10 @@
       <div class="console-kpi-label">{{ tx('마켓 연결') }}</div>
       {% if single_market and market_statuses %}
       <h1 class="h4 mb-1 mt-1">{{ tx('{label} 연결', label=trl(market_statuses[0].label)) }}</h1>
-      <p class="text-muted mb-0">{{ tx('<strong>{label}</strong> API 키를 입력하고 ‘연결 확인’을 누르세요. <em>키 발급 페이지는 새 탭에서 열립니다.</em>', label=trl(market_statuses[0].label)) }}</p>
+      <p class="text-muted mb-0">{{ tx('<strong>{label}</strong> 연결 정보를 입력하고 ‘연결 확인’을 누르세요. <em>발급 페이지는 새 탭에서 열립니다.</em>', label=trl(market_statuses[0].label)) }}</p>
       {% else %}
       <h1 class="h4 mb-1 mt-1">{{ tx('마켓 연결') }}</h1>
-      <p class="text-muted mb-0">{{ tx('마켓을 고르고 <strong>‘계정 설정’</strong>에서 API 키를 입력하세요. <em>키 발급 페이지는 새 탭에서 열립니다.</em>') }}</p>
+      <p class="text-muted mb-0">{{ tx('마켓을 고르고 <strong>‘계정 설정’</strong>에서 연결 정보를 입력하세요. <em>발급 페이지는 새 탭에서 열립니다.</em>') }}</p>
       {% endif %}
     </div>
     <div class="d-flex gap-2 flex-wrap">
@@ -28,8 +28,8 @@
 
   <div class="pc-status pc-status-info small d-flex gap-2 align-items-start mb-3" role="note">
     <i class="bi bi-key"></i>
-    <div>{{ tx('여기에 넣는 건 <strong>‘내 마켓 키’</strong>(쿠팡·네이버 등에서 발급받은 본인 API 키)예요.') }}
-      {{ tx('‘연결 확인’을 눌러 키가 유효한지 확인한 뒤 저장하세요. 상품은 등록되지 않아요.') }}
+    <div>{{ tx('여기에 넣는 건 <strong>‘내 마켓 연결 정보’</strong>(쿠팡·네이버 등 마켓에서 본인이 발급받은 값)예요.') }}
+      {{ tx('‘연결 확인’으로 연결 정보가 맞는지 확인한 뒤 저장하세요. 상품은 등록되지 않아요.') }}
     </div>
   </div>
 
@@ -38,27 +38,38 @@
        여기에 공유 대역 IP를 뭉뚱그려 적는 게 지뢰였다(등록해도 며칠 뒤 다시 막힘). #}
   {% set gated = allowlist_ips.get('coupang', {}) %}
   {% set direct = allowlist_ips.get('elevenst', {}) %}
-  <div class="pc-status pc-status-warning d-flex flex-column gap-2 mb-3" role="note">
-    <div class="d-flex flex-wrap gap-2 align-items-center">
-      <i class="bi bi-hdd-network"></i>
-      <span class="small mb-0">{{ tx('<strong>쿠팡 · 스마트스토어</strong>는 아래 <strong>고정 IP 하나</strong>만 허용 목록에 등록하세요:') }}</span>
+  {# 12-30 감독(사용성 2차 5): 한 마켓 화면에서는 그 마켓에 해당하는 줄만 — 허용 목록이 없는 마켓(자사몰 등)에는 상자를 그리지 않는다. #}
+  {% set _ip_gated = not single_market or single_market in ('coupang', 'smartstore') %}
+  {% set _ip_direct = not single_market or single_market == 'elevenst' %}
+  {% if _ip_gated or _ip_direct %}
+  <div class="pc-status pc-status-warning d-flex flex-column gap-2 mb-3" role="note" data-role="allow-ip-box">
+    {% if _ip_gated %}
+    <div class="d-flex flex-wrap gap-2 align-items-center" data-role="allow-ip-gated">
       {% if gated.ips %}
+      <i class="bi bi-hdd-network"></i>
+      <span class="small mb-0">{{ tx('<strong>쿠팡 · 스마트스토어</strong>는 아래 <strong>주소 하나</strong>만 마켓의 허용 목록에 등록하세요:') }}</span>
       <code id="serverIp" class="ms-1">{{ gated.ips[0] }}</code>
       <button type="button" class="btn btn-gold btn-sm py-0" onclick="copyServerIp(this)">{{ tx('복사', _ctx='copy button') }}</button>
-      {% else %}
-      <span class="small text-muted">{{ tx('고정 IP를 아직 확인하지 못했어요 — 등록 전 관리자에게 확인해 주세요.') }}</span>
-      {% endif %}
       <span class="pc-help" data-bs-toggle="tooltip"
             data-bs-title="{{ tx("쿠팡 Wing 'API 호출 허용 IP' / 네이버 커머스 '호출 IP 등록'(최대 3개)에 이 주소를 추가하세요. 이 주소는 바뀌지 않아요.") }}">?</span>
+      {% else %}
+      {# 12-30 감독: 주소가 없을 땐 한 문장만 — 「아래 주소」 머리말·「이 주소」 물음표·다시 불러오기(다시 그려도 주소는 그대로다)를 내지 않는다. #}
+      <span class="small mb-0" data-role="allow-ip-missing">{{ tx('허용 목록에 넣을 주소를 아직 준비하지 못했어요 — 준비되면 이 자리에 표시돼요.') }}</span>
+      <a class="kgp-tap small" href="/contact" data-role="allow-ip-ask">{{ tx('문의하기') }}</a>
+      {% endif %}
     </div>
-    <div class="small text-muted">
-      {{ tx('<strong>11번가</strong>는 OpenAPI 이용 승인을 먼저 받아 주세요.') }}
+    {% endif %}
+    {% if _ip_direct %}
+    <div class="small text-muted" data-role="allow-ip-direct">
+      {{ tx('<strong>11번가</strong>는 11번가 판매자센터에서 연동 신청을 먼저 해 주세요.') }}
       {% if screen_en %}{% if direct.ips %}{{ tx('허용 목록에 아래 주소를 <strong>전부</strong> 등록해야 합니다:') }} <span>{% for ip in direct.ips %}<code>{{ ip }}</code> <button type="button" class="btn btn-ghost btn-sm" onclick="copyServerIp(this)">{{ tx('복사', _ctx='copy button') }}</button>{{ " · " if not loop.last }}{% endfor %}</span>{% if not direct.complete %} {{ tx('위 주소는 지금 나간 것 하나뿐일 수 있어요.') }}{% endif %}
-      {% else %}{{ tx('허용 목록에 등록할 주소를 아직 확인하지 못했어요.') }}{% endif %}{% else %}{% if direct.ips %}허용 목록에는 <span>{% for ip in direct.ips %}<code>{{ ip }}</code> <button type="button" class="btn btn-ghost btn-sm" onclick="copyServerIp(this)">복사</button>{{ " · " if not loop.last }}{% endfor %}</span>를
+      {% elif gated.ips or not _ip_gated %}{{ tx('허용 목록에 넣을 주소를 아직 준비하지 못했어요 — 준비되면 이 자리에 표시돼요.') }}{% endif %}{% else %}{% if direct.ips %}허용 목록에는 <span>{% for ip in direct.ips %}<code>{{ ip }}</code> <button type="button" class="btn btn-ghost btn-sm" onclick="copyServerIp(this)">복사</button>{{ " · " if not loop.last }}{% endfor %}</span>를
       <strong>전부</strong> 등록해야 합니다{% if not direct.complete %} — 위 주소는 지금 나간 것 하나뿐일 수 있어요{% endif %}.
-      {% else %}허용 목록에 등록할 주소를 아직 확인하지 못했어요.{% endif %}{% endif %}
+      {% elif gated.ips or not _ip_gated %}허용 목록에 넣을 주소를 아직 준비하지 못했어요 — 준비되면 이 자리에 표시돼요.{% endif %}{% endif %}
     </div>
+    {% endif %}
   </div>
+  {% endif %}
   {# server_ip / server_ips는 다른 화면·테스트가 참조하는 값이라 뷰에서 계속 넘긴다(여기선 미표시). #}
 
   <!-- 2단: 좌 마켓 리스트 + 우 상세 -->
@@ -71,7 +82,7 @@
               data-market="{{ m.market }}" data-label="{{ trl(m.label) }}" data-connected="{{ '1' if m.connected else '0' }}">
         <span class="mc-dot {{ 'on' if m.connected else 'off' }}"></span>
         <span class="mc-nm">{{ trl(m.label) }}</span>
-        <span class="mc-st">{{ tx('키 저장됨') if m.connected else tx('키 필요') }}</span>
+        <span class="mc-st">{{ tx('연결 정보 저장됨') if m.connected else tx('연결 정보 필요') }}</span>
       </button>
       {% endfor %}
     </div>
@@ -85,7 +96,7 @@
           <div class="d-flex align-items-center justify-content-between gap-2 mb-2 flex-wrap">
             <h2 class="h5 mb-0">{{ trl(m.label) }}</h2>
             <span class="mc-badge {{ 'on' if m.connected else 'off' }}" data-role="status-badge">
-              {% if m.connected %}<span class="mc-dot on"></span> {{ tx('키 저장됨') }}{% else %}<span class="mc-dot off"></span> {{ tx('키 필요') }}{% endif %}
+              {% if m.connected %}<span class="mc-dot on"></span> {{ tx('연결 정보 저장됨') }}{% else %}<span class="mc-dot off"></span> {{ tx('연결 정보 필요') }}{% endif %}
             </span>
           </div>
 
@@ -94,7 +105,7 @@
           <div class="mc-note mc-note-coupang mb-3">
             <div class="small fw-semibold mb-1"><i class="bi bi-info-circle"></i> {{ tx('쿠팡 연결 전 알아두기') }}</div>
             <ul class="small mb-0 ps-3">
-              <li>{{ tx('쿠팡 API 키는 <strong>쿠팡 판매자 계정마다 1개</strong>예요 — 한 계정의 키를 다른 셀러툴과 <strong>동시에 연결하면 안 돼요</strong>. 계정이 여럿이면 <strong>계정마다 따로</strong> 연결돼요.') }}</li>
+              <li>{{ tx('쿠팡 연결 정보는 <strong>쿠팡 판매자 계정마다 1개</strong>예요 — 한 계정의 연결 정보를 다른 셀러툴과 <strong>동시에 연결하면 안 돼요</strong>. 계정이 여럿이면 <strong>계정마다 따로</strong> 연결돼요.') }}</li>
               <li>{{ tx('연결 정보 <strong>수정은 주 10회로 제한</strong>되고, 바꾼 값이 <strong>반영되기까지 최대 30분</strong> 걸릴 수 있어요.') }}</li>
             </ul>
           </div>
@@ -105,9 +116,9 @@
             <div class="mc-acct" data-role="coupang-account-card" data-account="{{ a.account }}">
               <div class="d-flex align-items-center gap-2 flex-wrap mb-1">
                 <strong>{{ trl(a.label) }}</strong><span class="text-muted small">{{ a.vendor_id }}</span>
-                <span class="mc-badge {{ 'on' if a.ready else 'off' }} ms-auto"><span class="mc-dot {{ 'on' if a.ready else 'off' }}"></span> {{ tx('키 있음') if a.ready else tx('키 필요') }}</span>
+                <span class="mc-badge {{ 'on' if a.ready else 'off' }} ms-auto"><span class="mc-dot {{ 'on' if a.ready else 'off' }}"></span> {{ tx('연결 정보 있음') if a.ready else tx('연결 정보 필요') }}</span>
               </div>
-              <div class="small text-muted mb-2 mc-acct-break">{{ tx('서버에 저장된 키 사용 중') if a.ready else tx('이 계정의 키를 확인해 주세요.') }}</div>
+              <div class="small text-muted mb-2 mc-acct-break">{{ tx('고가브릿지에 저장된 연결 정보 사용 중') if a.ready else tx('이 계정의 연결 정보를 확인해 주세요.') }}</div>
               {% if a.note %}<div class="small mb-2 mc-acct-warn"><i class="bi bi-exclamation-triangle"></i> {{ tx('이 계정에 발급된 키와 업체코드가 서로 맞는지 확인해 주세요.') }}</div>{% endif %}
               <div class="mc-kv mb-2">
                 {% for f in a.fields %}{% if f.env in ('COUPANG_VENDOR_USER_ID','COUPANG_OUTBOUND_SHIPPING_PLACE_CODE','COUPANG_OVERSEAS_OUTBOUND_SHIPPING_PLACE_CODE','COUPANG_RETURN_CENTER_CODE','COUPANG_RETURN_ADDRESS') %}
@@ -124,37 +135,17 @@
           {% endif %}
           {% endif %}
 
-          {% if m.market == 'smartstore' and naver_as_rows %}
-          {# Y7-L(오너 2026-10-10 19:55): 카드 「A/S 연락처 넣기 →」가 오는 자리 — 스토어별 A/S 전화(셀러 설정 · 비우면 서버 기본값) #}
-          <div class="mc-acct mb-3" id="naver-as" data-role="naver-as" tabindex="-1">
-            <div class="fw-semibold mb-1"><i class="bi bi-telephone"></i> {{ tx('A/S 전화번호') }}</div>
-            <div class="small text-muted mb-2">{{ tx('네이버 상품마다 「A/S 안내」로 나가요(필수). 스토어마다 따로 넣을 수 있고, 비워 두면 기본 번호가 들어가요.') }}</div>
-            {% for r in naver_as_rows %}
-            <label class="d-block mb-2" data-role="naver-as-row" data-account="{{ r.account }}">
-              <span class="d-flex align-items-center gap-2 flex-wrap mb-1">
-                <strong class="small">{{ trl(r.label) }}</strong>
-                <span class="mc-badge {{ 'on' if r.value else 'off' }} ms-auto" data-role="naver-as-source"><span class="mc-dot {{ 'on' if r.value else 'off' }}"></span> {{ {'설정': tx('설정', _ctx='as phone source'), '서버 기본값': tx('기본 번호'), '없음': tx('없음', _ctx='as phone source')}.get(r.source, r.source) }}</span>
-              </span>
-              <input type="tel" inputmode="tel" class="form-control" data-role="naver-as-input" data-account="{{ r.account }}"
-                     value="{{ r.value if r.source == '설정' else '' }}" placeholder="{{ r.value if r.source == '서버 기본값' else tx('예: 010-1234-5678') }}" autocomplete="tel">
-            </label>
-            {% endfor %}
-            <button type="button" class="btn btn-primary btn-sm" data-action="naver-as-save"><i class="bi bi-check2"></i> {{ tx('A/S 전화번호 저장') }}</button>
-            <div class="small mt-2" data-role="naver-as-out" aria-live="polite"></div>
-          </div>
-          {% endif %}
-
           <!-- 마스킹된 연동 정보 요약(민감정보 마스킹) -->
           {% set _shown = [] %}
           <div class="mc-kv mb-3">
             {% for f in m.fields %}
               {% if f.has_value and not f.section and _shown|length < 4 %}
-              <div class="kv"><div class="k">{{ trl(f.label) }}</div><div class="v"{{ ko_lang('' if f.secret else f.display) }}>{{ tx('서버에 저장된 키 사용 중') if f.from_global and f.secret else f.display or tx('설정됨') }}</div></div>
+              <div class="kv"><div class="k">{{ trl(f.label) }}</div><div class="v"{{ ko_lang('' if f.secret else f.display) }}>{{ tx('고가브릿지에 저장된 연결 정보 사용 중') if f.from_global and f.secret else f.display or tx('설정됨') }}</div></div>
               {% set _ = _shown.append(1) %}
               {% endif %}
             {% endfor %}
             {% if _shown|length == 0 %}
-            <div class="text-muted small">{{ tx('아직 연결 정보가 없어요. ‘계정 설정’을 눌러 키를 넣어 주세요.') }}</div>
+            <div class="text-muted small">{{ tx('아직 연결 정보가 없어요. ‘계정 설정’을 눌러 입력해 주세요.') }}</div>
             {% endif %}
           </div>
 
@@ -170,6 +161,27 @@
           </div>
           {% if _g and _g.official_url %}
           <div class="small text-muted mt-2">{{ tx('↑ ‘{name}’ 버튼만 마켓 사이트가 새 탭으로 열려요(로그인 필요). 그 외는 이 화면에서 진행돼요.', name=(trl(_g.official_label) or tx('키 발급 페이지'))) }}</div>
+          {% endif %}
+
+          {% if m.market == 'smartstore' and naver_as_rows %}
+          {# 12-30 감독(사용성 2차 8): 키가 먼저다 — 이 칸은 「계정 설정」 줄 아래에 두고 단추도 보조로(주 단추는 계정 설정 하나).
+             Y7-L(오너 2026-10-10 19:55): 카드 「A/S 연락처 넣기 →」가 오는 자리 — 스토어별 A/S 전화(셀러 설정 · 비우면 서버 기본값) #}
+          <div class="mc-acct mt-3" id="naver-as" data-role="naver-as" tabindex="-1">
+            <div class="fw-semibold mb-1"><i class="bi bi-telephone"></i> {{ tx('A/S 전화번호') }}</div>
+            <div class="small text-muted mb-2">{{ tx('네이버 상품마다 「A/S 안내」로 나가요(필수). 스토어마다 따로 넣을 수 있고, 비워 두면 기본 번호가 들어가요.') }}</div>
+            {% for r in naver_as_rows %}
+            <label class="d-block mb-2" data-role="naver-as-row" data-account="{{ r.account }}">
+              <span class="d-flex align-items-center gap-2 flex-wrap mb-1">
+                <strong class="small">{{ trl(r.label) }}</strong>
+                <span class="mc-badge {{ 'on' if r.value else 'off' }} ms-auto" data-role="naver-as-source"><span class="mc-dot {{ 'on' if r.value else 'off' }}"></span> {{ {'설정': tx('설정', _ctx='as phone source'), '서버 기본값': tx('기본 번호'), '없음': tx('없음', _ctx='as phone source')}.get(r.source, r.source) }}</span>
+              </span>
+              <input type="tel" inputmode="tel" class="form-control" data-role="naver-as-input" data-account="{{ r.account }}"
+                     value="{{ r.value if r.source == '설정' else '' }}" placeholder="{{ r.value if r.source == '서버 기본값' else tx('예: 010-1234-5678') }}" autocomplete="tel">
+            </label>
+            {% endfor %}
+            <button type="button" class="btn btn-ghost btn-sm" data-action="naver-as-save"><i class="bi bi-check2"></i> {{ tx('A/S 전화번호 저장') }}</button>
+            <div class="small mt-2" data-role="naver-as-out" aria-live="polite"></div>
+          </div>
           {% endif %}
 
           <!-- 배송 프로필 카드(있는 마켓만 — 키-값 한 줄, 세로 쪼개짐 0) -->
@@ -205,7 +217,12 @@
     {% for m in market_statuses %}
     {% set _g = (guide_map or {}).get(m.market) %}
     <form class="market-connect-form mc-drawer-form" data-market="{{ m.market }}" autocomplete="off" style="display:none;">
-      <div class="small text-muted mb-2">{{ tx('① 키 발급 방법 확인 · ② 발급받은 키 붙여넣기 · ③ 연결 확인. <em>발급 페이지는 새 탭에서 열립니다.</em>') }}</div>
+      {# 12-30 감독(사용성 2차 6): ①이 가리키는 「발급 방법」을 이 자리에서 열 수 있게 — 발급 페이지가 없는 마켓에는 새 탭 문장을 쓰지 않는다. #}
+      <div class="small text-muted mb-2">{{ tx('① 키 발급 방법 확인 · ② 발급받은 키 붙여넣기 · ③ 연결 확인.') }}{% if _g and _g.official_url %} {{ tx('<em>발급 페이지는 새 탭에서 열립니다.</em>') }}{% endif %}</div>
+      {% if _g %}
+      <a href="/seller/markets/guide#guide-{{ m.market }}" target="_blank" rel="noopener" class="btn btn-ghost btn-sm w-100 mb-2" data-role="key-howto">
+        <i class="bi bi-journal-text"></i> {{ tx('키 발급 방법 보기') }}</a>
+      {% endif %}
       {% if _g and _g.official_url %}
       <a href="{{ _g.official_url }}" target="_blank" rel="noopener noreferrer" class="btn btn-ghost btn-sm w-100 mb-3">
         <i class="bi bi-box-arrow-up-right"></i> {{ trl(_g.official_label) or tx('발급 페이지 열기') }}</a>
@@ -224,7 +241,16 @@
       <div class="small text-muted mb-2">{{ tx('Client ID와 Client Secret을 저장한 다음 누르세요. 주소록 번호를 직접 찾지 않아도 돼요.') }}</div>
       <div class="small mb-3 d-none" data-role="smartstore-lookup-out"></div>
       {% endif %}
+      {# 12-30 감독(사용성 35): 쿠팡 칸 16개가 한 줄로 늘어서 무엇부터 채울지 알 수 없었다 —
+         연결에 꼭 필요한 세 칸만 펴 두고 나머지는 접는다(값이 있으면 펴서 보인다). #}
+      {% set _later = namespace(open=false) %}
+      {% set _later_filled = m.fields|rejectattr('required')|selectattr('has_value')|list or m.fields|rejectattr('required')|selectattr('suggest')|list %}
       {% for f in m.fields %}
+      {% if m.market == 'coupang' and not f.required and not _later.open %}
+      {% set _later.open = true %}
+      <details class="mc-later" data-role="later-fields"{{ ' open' if _later_filled }}>
+        <summary class="mc-later-sum">{{ tx('상품 등록 전에 채우면 되는 칸') }}</summary>
+      {% endif %}
       {% if f.section %}
       <div class="mt-3 mb-2 pt-2 border-top">
         <div class="console-kpi-label">{{ trl(f.section) }}</div>
@@ -241,10 +267,12 @@
           'SHOPIFY_SHOP': tx('예: myshop.myshopify.com'),
           'WC_URL': tx('예: https://shop.example.com')
         }.get(f.env, tx('{label} 입력', label=trl(f.label))) %}
-        <label class="form-label small mb-1" for="{{ field_id }}">{{ trl(f.label) }}{% if f.required %} <span class="text-danger">*</span>{% endif %}
-          {% if f.from_global %}<span class="pc-badge pc-badge-muted ms-1">{{ tx('서버에 저장된 키 사용 중') }}</span>{% endif %}</label>
+        {# 쿠팡 윙 화면에 적힌 이름은 그대로 두고 뜻풀이를 붙인다(찾을 때는 영어 이름, 읽을 때는 한글). #}
+        {% set _lbl = {'COUPANG_ACCESS_KEY': tx('Access Key(접근 키)'), 'COUPANG_SECRET_KEY': tx('Secret Key(비밀 키)')}.get(f.env, trl(f.label)) %}
+        <label class="form-label small mb-1" for="{{ field_id }}">{{ _lbl }}{% if f.required %} <span class="text-danger">*</span>{% endif %}
+          {% if f.from_global %}<span class="pc-badge pc-badge-muted ms-1">{{ tx('고가브릿지에 저장된 연결 정보 사용 중') }}</span>{% endif %}</label>
         <input type="{{ 'password' if f.secret else 'text' }}" class="form-control form-control-sm" id="{{ field_id }}" name="{{ f.env }}"
-               data-secret="{{ '1' if f.secret else '0' }}"
+               data-secret="{{ '1' if f.secret else '0' }}"{% if f.required %} data-required="1"{% endif %}{% if f.has_value %} data-saved="1"{% endif %}
                placeholder="{{ tx('저장됨 · 변경할 때만 입력') if f.has_value and f.secret else hint }}"
                value="{{ '' if f.secret else (f.display or f.suggest) }}"{{ ko_lang('' if f.secret else (f.display or f.suggest)) }}>
         {% if f.suggest and not f.has_value %}
@@ -273,12 +301,14 @@
         {% endif %}
       </div>
       {% endfor %}
+      {% if _later.open %}</details>{% endif %}
+      {# 결과는 단추 줄 위에 — 휴대폰에서 단추 줄 아래는 화면 밖으로 잘렸다. #}
+      <div class="small mt-3 d-none" data-role="test-result" role="status"></div>
       <div class="d-flex flex-wrap gap-2 mt-3">
         <button type="button" class="btn btn-ghost btn-sm" data-action="test"><i class="bi bi-plug"></i> {{ tx('연결 확인') }}</button>
         <button type="submit" class="btn btn-primary btn-sm" data-action="save"><i class="bi bi-save"></i> {{ tx('저장') }}</button>
         <button type="button" class="btn btn-ghost btn-sm ms-auto" data-action="disconnect"{% if not m.has_seller_credentials %} hidden{% endif %}>{{ tx('연결 해제') }}</button>
       </div>
-      <div class="small mt-2 d-none" data-role="test-result"></div>
     </form>
     {% endfor %}
   </div>
@@ -367,30 +397,57 @@ async function postJson(url, payload) {
   }
   return {ok: resp.ok, status: resp.status, data};
 }
+// 12-30 감독(사용성 35): 빈 필수 칸을 **칸에** 표시하고 첫 빈 칸으로 데려간다. 저장·연결 확인이 같은 문장을 쓴다.
+//   저장해 둔 비밀값(칸은 비어 보인다)은 빈 칸이 아니다.
+function mcMarkMissing(form) {
+  let first = null;
+  form.querySelectorAll('[data-role="field-missing"]').forEach(n => n.remove());
+  form.querySelectorAll('input[data-required="1"]').forEach(el => {
+    const empty = !(el.value || '').trim() && el.dataset.saved !== '1';
+    el.classList.toggle('mc-field-missing', empty);
+    if (empty) el.setAttribute('aria-invalid', 'true'); else el.removeAttribute('aria-invalid');
+    if (!empty) return;
+    const note = document.createElement('div');
+    note.className = 'mc-field-note'; note.dataset.role = 'field-missing';
+    note.textContent = '{{ tx('이 칸을 채워 주세요') }}';
+    el.insertAdjacentElement('afterend', note);
+    if (!first) first = el;
+  });
+  if (first) { first.scrollIntoView({block: 'center'}); first.focus({preventScroll: true}); }
+  return !first;
+}
+document.addEventListener('input', function (e) {
+  const el = e.target;
+  if (!el.classList || !el.classList.contains('mc-field-missing') || !(el.value || '').trim()) return;
+  el.classList.remove('mc-field-missing'); el.removeAttribute('aria-invalid');
+  const note = el.nextElementSibling;
+  if (note && note.dataset.role === 'field-missing') note.remove();
+});
 function renderTestResult(form, result) {
   const box = form.querySelector('[data-role="test-result"]');
   if (!box) return;
   box.classList.remove('d-none', 'text-success', 'text-danger', 'text-warning');
   box.innerHTML = '';
   if (result && result.status === 'connected') {
-    box.classList.add('text-success'); box.textContent = '{{ tx('연결됨 · 이 키를 계속 사용하려면 저장하세요.') }}'; return;
+    box.classList.add('text-success'); box.textContent = '{{ tx('연결됨 · 계속 쓰려면 저장하세요.') }}'; box.scrollIntoView({block: 'nearest'}); return;
   }
   box.classList.add('text-warning');
   const reasons = {
-    token_missing: '{{ tx('키 필요 · 필수 입력칸을 채워 주세요.') }}',
+    token_missing: '{{ tx('필수 칸(* 표시)을 먼저 채워 주세요.') }}',
     token_expired: '{{ tx('키가 만료됐어요. 새 키를 발급받아 주세요.') }}',
     scope_insufficient: '{{ tx('상품 조회와 등록 권한을 확인해 주세요.') }}'
   };
-  box.textContent = reasons[result?.status] || '{{ tx('연결 확인에 실패했어요. 입력한 키와 허용 IP를 확인해 주세요.') }}';
+  box.textContent = reasons[result?.status] || '{{ tx('연결 확인에 실패했어요. 입력한 연결 정보와 허용 주소를 확인해 주세요.') }}';
+  if (result?.status !== 'token_missing') box.scrollIntoView({block: 'nearest'});   // 빈 칸 안내는 그 칸으로 이미 데려갔다
 }
 function updateBadge(market, connected) {
   document.querySelectorAll('.mc-market-col[data-market="' + market + '"] [data-role="status-badge"]').forEach(function (badge) {
     badge.className = 'mc-badge ' + (connected ? 'on' : 'off');
-    badge.innerHTML = connected ? '<span class="mc-dot on"></span> {{ tx('키 저장됨') }}' : '<span class="mc-dot off"></span> {{ tx('키 필요') }}';
+    badge.innerHTML = connected ? '<span class="mc-dot on"></span> {{ tx('연결 정보 저장됨') }}' : '<span class="mc-dot off"></span> {{ tx('연결 정보 필요') }}';
   });
   const nav = document.querySelector('.mc-market-nav[data-market="' + market + '"]');
   if (nav) {
-    nav.querySelector('.mc-st').textContent = connected ? '{{ tx('키 저장됨') }}' : '{{ tx('키 필요') }}';
+    nav.querySelector('.mc-st').textContent = connected ? '{{ tx('연결 정보 저장됨') }}' : '{{ tx('연결 정보 필요') }}';
     nav.dataset.connected = connected ? '1' : '0'; const d = nav.querySelector('.mc-dot'); if (d) d.className = 'mc-dot ' + (connected ? 'on' : 'off'); }
 }
 
@@ -540,6 +597,7 @@ document.querySelectorAll('.market-connect-form').forEach(form => {
   }
   if (clientId) clientId.addEventListener('input', invalidateLookup);
   form.querySelector('[data-action="test"]').addEventListener('click', async (e) => {
+    if (!mcMarkMissing(form)) { renderTestResult(form, {status: 'token_missing'}); return; }   // 빈 필수 칸이면 마켓에 묻지 않는다
     const btn = e.currentTarget; setButtonLoading(btn, true, '{{ tx('연결 확인 중…') }}');
     try {
       const version = lookupVersion;
@@ -574,6 +632,7 @@ document.querySelectorAll('.market-connect-form').forEach(form => {
         }
         invalidateLookup();
       }
+      if (!Object.keys(payload.values).length && dc.hidden) mcMarkMissing(form);   // 어느 칸이 비었는지 칸에 표시
       if (!Object.keys(payload.values).length) { pcToast(dc.hidden ? '{{ tx('필수 칸(* 표시)을 먼저 채워 주세요.') }}' : '{{ tx('바꾼 내용이 없어요.') }}', 'warning'); return; }
       const {data} = await postJson(`/seller/markets/connect/${market}`, payload);
       if (!data.ok) { pcToast(kgpFriendlyError(data), 'error'); return; }
@@ -581,6 +640,7 @@ document.querySelectorAll('.market-connect-form').forEach(form => {
       const hasSeller = st.has_seller_credentials !== undefined
         ? !!st.has_seller_credentials
         : (!Array.isArray(st.fields) ? !!st.connected : st.fields.some(f => f.has_value && !f.from_global));
+      if (!hasSeller && !st.connected) mcMarkMissing(form);
       if (!hasSeller && !st.connected) { dc.hidden = true; pcToast('{{ tx('필수 칸(* 표시)을 먼저 채워 주세요.') }}', 'warning'); return; }
       if (clientId) {
         invalidateLookup();
@@ -596,6 +656,7 @@ document.querySelectorAll('.market-connect-form').forEach(form => {
       {% if screen_en %}if (st.connected) pcToast(kt('{market} 정보를 저장했어요.', {market: name}), 'success');
       else pcToast(kt('{market} 정보를 저장했어요. 아직 필수 칸이 비어 있어요.', {market: name}), 'warning');{% else %}if (st.connected) pcToast(`${name} 정보를 저장했어요.`, 'success');
       else pcToast(`${name} 정보를 저장했어요. 아직 필수 칸이 비어 있어요.`, 'warning');{% endif %}
+      if (!st.connected) mcMarkMissing(form);
     } catch (err) { pcToast(kgpFriendlyError(err), 'error'); } finally { changing = false; dc.disabled = false; setButtonLoading(btn, false); }
   });
   // F29-4: 쿠팡에서 출고지·반품지 불러오기 → 여러 개면 **라디오로 고르고** 칸을 채운다.
@@ -610,6 +671,8 @@ document.querySelectorAll('.market-connect-form').forEach(form => {
     out.classList.remove('d-none');
     out.innerHTML = '<span class="text-muted">{{ tx('쿠팡에 물어보는 중…') }}</span>';
     setButtonLoading(lk, true, '{{ tx('불러오는 중…') }}');
+    const later = form.querySelector('[data-role="later-fields"]');
+    if (later) later.open = true;   // 불러온 값이 들어갈 칸을 펴서 보인다
     try {
       const {data} = await postJson(`/seller/markets/connect/coupang/lookup`, ownVendor ? {expected_client_id: savedId} : {});
       if (version !== lookupVersion || (ownVendor && clientId.value.trim() !== savedId)) return;
@@ -685,8 +748,8 @@ document.querySelectorAll('.market-connect-form').forEach(form => {
       const title = ownVendor ? '{{ tx('쿠팡 연결을 해제할까요?') }}'
         : nl ? '{{ tx('스마트스토어 연결을 해제할까요?') }}' : '{{ tx('연결 해제') }}';
       const message = clientId
-        ? '{{ tx('이 마켓의 저장된 키와 배송 설정이 삭제되고 모든 마켓의 주문 자동 불러오기가 멈춥니다.') }}\n\n{{ tx('남은 마켓의 주문을 자동으로 받으려면 주문 화면에서 직접 한 번 동기화해 주세요.') }}'
-        : '{{ tx('직접 저장한 키를 삭제할까요? 서버 기본값은 그대로 남아요.') }}';
+        ? '{{ tx('이 마켓에 저장한 연결 정보와 배송 설정이 삭제되고 모든 마켓의 주문 자동 불러오기가 멈춥니다.') }}\n\n{{ tx('남은 마켓의 주문을 자동으로 받으려면 주문 화면에서 직접 한 번 동기화해 주세요.') }}'
+        : '{{ tx('직접 저장한 연결 정보를 삭제할까요? 고가브릿지 기본값은 그대로 남아요.') }}';
       if (!(await pcConfirm(message, {title, confirmLabel: '{{ tx('연결 해제') }}'}))) return;
       // A missing receipt can mean that the deletion already committed.
       const receipt = await postJson(`/seller/markets/connect/${market}/disconnect`, clientId ? {expected_client_id: savedId} : {})

@@ -235,7 +235,7 @@ def test_quick_result_states(app, stub, word, status, ko_head, ko_msg, en_head, 
     r, html = _get(app, "ko", f"{QUICK_PATH}?u={url}")
     assert r.status_code == status and not [m for m in _EN_MARKS if m in html]
     assert f'<h1 class="h5 mb-2">{ko_head}</h1>' in html and f'<p class="text-muted small mb-3">{ko_msg}</p>' in html
-    assert ("<strong>크롬 확장(고가수집기)</strong>을\n        쓰면 브라우저 화면 그대로 수집됩니다. "
+    assert ("<strong>고가수집기</strong>를\n        쓰면 브라우저 화면 그대로 수집됩니다. "
             '<a href="/seller/extension">고가수집기 설치 →</a>') in html.replace("\r\n", "\n")
 
 
@@ -337,20 +337,20 @@ def test_extension_page_is_english_and_names_chrome_ui_as_chrome_does(app):
             '<a class="btn btn-ghost" href="/seller/guide/iphone">iPhone shortcut setup guide</a>',
             '<a class="btn btn-ghost" href="/seller/manual-collect">If sharing does not work, collect by product link</a>',
             # 새 버전으로 바꾸기
-            "<summary>Update to the new version</summary>", f"Latest extension version <strong>{version}</strong>",
-            f'Download the latest extension (<span data-role="zip-name">kgp-ext-{version}.zip</span>)</a>',
+            "<summary>Update to the new version</summary>", f"Latest Goga Collector version <strong>{version}</strong>",
+            f'Download the latest Goga Collector (<span data-role="zip-name">kgp-ext-{version}.zip</span>)</a>',
             "<li>On <code>chrome://extensions</code>, click <b>Reload (↻)</b> on Goga Collector",
             "<b>click Remove, then load the new folder again with ‘Load unpacked’</b>",
             # 처음 설치
             "<summary>First-time install</summary>", ">← Back</button>", ">Next →</button>",
             f"(<b>kgp-ext-{version}.zip</b>)",
             "switch <b>‘Developer mode’</b> to <b>on</b>.", "At the top left, click <b>‘Load unpacked’</b>",
-            "paste it into the extension’s <b>Options</b>.",
-            "data-bs-title='Right-click the extension icon → Options → paste the connection key. Leave the address box empty.'>?</span>",
+            "paste it into Goga Collector’s <b>Options</b>.",
+            "data-bs-title='Right-click the Goga Collector icon → Options → paste the connection key. Leave the address box empty.'>?</span>",
             "`Setup step ${cur + 1} / ${STEPS.length}`",
             'pcToast("Address copied. Paste it into the Chrome address bar and press Enter.", "success")',
             'pcToast("Could not copy. Type the address yourself: " + btn.value, "warning")',
-            "the connection key is saved in the extension’s <b>Options</b>."):
+            "the connection key is saved in Goga Collector’s <b>Options</b>."):
         assert line in html, line
     assert re.findall(r'title: "([^"]+)"', html) == STEP_TITLES
     assert re.findall(r'label: "([^"]+)"', html) == [
@@ -368,14 +368,14 @@ def test_extension_page_korean_mode_is_the_old_page(app):
     assert r.status_code == 200 and not [m for m in _EN_MARKS if m in html]
     version = re.search(r'<span data-role="zip-name">kgp-ext-([0-9.]+)\.zip</span>', html).group(1)
     for line in (
-            f'        최신 확장 내려받기(<span data-role="zip-name">kgp-ext-{version}.zip</span>)</a>',
+            f'        최신 고가수집기 내려받기(<span data-role="zip-name">kgp-ext-{version}.zip</span>)</a>',
             "<li><code>chrome://extensions</code>에서 고가수집기 <b>새로고침(↻)</b> — 열려 있던 쇼핑몰 탭도 새로고침</li>",
             f'    body: "먼저 <b>고가수집기</b> 파일을 내려받아요(<b>kgp-ext-{version}.zip</b>). 받은 파일은 <b>압축을 풀어</b> 두세요.",',
             '    body: "왼쪽 위 <b>‘압축해제된 확장 프로그램 로드’</b>를 누르고, 방금 <b>압축 푼 폴더</b>를 고르세요. " +\n'
             '          "‘고가수집기’가 목록에 뜨면 설치 완료예요.",',
-            "data-bs-title='확장 아이콘을 오른쪽 클릭 → 옵션 → 연결 키를 붙여넣기. 주소 칸은 비워 두면 돼요.'>?</span>\",",
-            "      버튼이 안 보이면: ① 확장이 <b>켜져 있는지</b> ② 확장 관리 화면에서 <b>새로고침(↻)</b>\n"
-            "      ③ 지정 소싱처의 상품/목록 페이지인지 ④ 확장 <b>옵션</b>에 연결 키가 들어갔는지 확인하세요.\n",
+            "data-bs-title='고가수집기 아이콘을 오른쪽 클릭 → 옵션 → 연결 키를 붙여넣기. 주소 칸은 비워 두면 돼요.'>?</span>\",",
+            "      버튼이 안 보이면: ① 고가수집기가 <b>켜져 있는지</b> ② 확장 관리 화면에서 <b>새로고침(↻)</b>\n"
+            "      ③ 지정 소싱처의 상품/목록 페이지인지 ④ 고가수집기 <b>옵션</b>에 연결 키가 들어갔는지 확인하세요.\n",
             "textContent = `설치 단계 ${cur + 1} / ${STEPS.length}`;",
             'pcToast("주소를 복사했어요. 크롬 주소창에 붙여넣고 엔터!", "success")',
             'pcToast("복사가 안 됐어요. 주소를 직접 입력해 주세요: " + btn.value, "warning")'):

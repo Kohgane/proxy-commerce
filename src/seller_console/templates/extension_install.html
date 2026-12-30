@@ -1,24 +1,6 @@
 {% extends "_base.html" %}
 {% block title %}{{ tx('고가수집기 설치', _ctx='page title') }}{% endblock %}
 {% block content %}
-<section class="d-md-none">
-  <h1 class="h4">{{ tx('폰에서 수집하기') }}</h1>
-  <p>{{ tx('고가수집기 확장은 PC 크롬에서 설치할 수 있어요.') }}</p>
-  <article class="op-card mb-3">
-    <div class="op-card-body">
-      <h2 class="h5">{{ tx('아이폰에서 수집하기') }}</h2>
-      <p>{{ tx('단축어를 설치하면 공유 메뉴에서 상품을 보낼 수 있어요.') }}</p>
-      <a class="btn btn-ghost" href="/seller/guide/iphone">{{ tx('아이폰 단축어 설치 안내') }}</a>
-    </div>
-  </article>
-  <article class="op-card">
-    <div class="op-card-body">
-      <h2 class="h5">{{ tx('안드로이드에서 공유로 수집하기') }}</h2>
-      <p>{{ tx('크롬 메뉴에서 고가브릿지를 홈 화면에 추가하세요. 쇼핑 앱의 공유 메뉴에서 고가브릿지를 선택하세요.') }}</p>
-      <a class="btn btn-ghost" href="/seller/manual-collect">{{ tx('공유가 안 되면 상품 주소로 수집하기') }}</a>
-    </div>
-  </article>
-</section>
 <div class="container-fluid py-3 d-none d-md-block">
   <div class="text-center mb-3">
     <h1 class="h4 mb-1">{{ tx('고가수집기 설치하기') }}</h1>
@@ -30,10 +12,10 @@
   {# v87-W7 item5 → F50: 최신 버전·zip 이름(버전 박힘)·설치 3줄. 웹스토어 게시 전까지 수동 로드. #}
   <div class="pc-status pc-status-info small mb-3" data-role="ext-update-guide">
     <div class="d-flex flex-wrap align-items-center gap-2 mb-1">
-      <span><i class="bi bi-arrow-repeat"></i> {{ tx('최신 확장 버전') }} <strong>{{ version or '—' }}</strong></span>
+      <span><i class="bi bi-arrow-repeat"></i> {{ tx('최신 고가수집기 버전') }} <strong>{{ version or '—' }}</strong></span>
       <span class="text-muted">·</span>
       <a href="/seller/extension/download" class="fw-semibold text-decoration-none"><i class="bi bi-download"></i>
-        {{ tx('최신 확장 내려받기(<span data-role="zip-name">kgp-ext-{version}.zip</span>)', version=version) }}</a>
+        {{ tx('최신 고가수집기 내려받기(<span data-role="zip-name">kgp-ext-{version}.zip</span>)', version=version) }}</a>
     </div>
     <ol class="mb-0 ps-3">
       <li>{{ tx('받은 zip을 <b>압축 풀어, 지금 쓰는 고가수집기 폴더에 덮어쓰기</b>') }}</li>
@@ -83,13 +65,46 @@
   <details class="mt-3">
     <summary class="text-muted small" style="cursor:pointer">{{ tx('잘 안 되나요? (자세한 도움말)') }}</summary>
     <div class="small text-muted mt-2">
-      {% if screen_en %}If you do not see the button, check that ① the extension is <b>turned on</b>, ② you clicked <b>Reload (↻)</b> on the extensions page,
-      ③ you are on a product or list page of a supported source site, and ④ the connection key is saved in the extension’s <b>Options</b>.{% else %}버튼이 안 보이면: ① 확장이 <b>켜져 있는지</b> ② 확장 관리 화면에서 <b>새로고침(↻)</b>
-      ③ 지정 소싱처의 상품/목록 페이지인지 ④ 확장 <b>옵션</b>에 연결 키가 들어갔는지 확인하세요.{% endif %}
+      {% if screen_en %}If you do not see the button, check that ① Goga Collector is <b>turned on</b>, ② you clicked <b>Reload (↻)</b> on the extensions page,
+      ③ you are on a product or list page of a supported source site, and ④ the connection key is saved in Goga Collector’s <b>Options</b>.{% else %}버튼이 안 보이면: ① 고가수집기가 <b>켜져 있는지</b> ② 확장 관리 화면에서 <b>새로고침(↻)</b>
+      ③ 지정 소싱처의 상품/목록 페이지인지 ④ 고가수집기 <b>옵션</b>에 연결 키가 들어갔는지 확인하세요.{% endif %}
     </div>
   </details>
   </details>
 </div>
+{# 검수 12-30: 폰 방법은 모든 폭에서 보인다 — 시작 화면·연결 키 화면(PC에서 주로 쓴다)의 「폰에서 담는 다른 방법 보기」가 여기(#phone)로 온다.
+   PC에서는 설치 단계 아래, 폰에서는 설치 단계가 접혀 있어 맨 위에 선다. #}
+<section id="phone" class="px-md-3 pb-md-4" data-role="phone-ways">
+  <h1 class="h4">{{ tx('폰에서 수집하기') }}</h1>
+  <p>{{ tx('고가수집기는 PC 크롬에서 설치할 수 있어요. 폰에서는 아래 세 가지 방법으로 담아요.') }}</p>
+  <article class="op-card mb-3">
+    <div class="op-card-body">
+      <h2 class="h5">{{ tx('아이폰에서 수집하기') }}</h2>
+      <p>{{ tx('단축어를 설치하면 공유 메뉴에서 상품을 보낼 수 있어요.') }}</p>
+      <a class="btn btn-ghost" href="/seller/guide/iphone">{{ tx('아이폰 단축어 설치 안내') }}</a>
+    </div>
+  </article>
+  <article class="op-card">
+    <div class="op-card-body">
+      <h2 class="h5">{{ tx('안드로이드에서 공유로 수집하기') }}</h2>
+      <p>{{ tx('크롬 메뉴에서 고가브릿지를 홈 화면에 추가하세요. 쇼핑 앱의 공유 메뉴에서 고가브릿지를 선택하세요.') }}</p>
+      <a class="btn btn-ghost" href="/seller/manual-collect">{{ tx('공유가 안 되면 상품 주소로 수집하기') }}</a>
+    </div>
+  </article>
+  {# 12-30 감독(사용성 2차 13): 시작 화면·연결 키 화면이 가르치는 텔레그램 방법을 여기에도 — 세 화면이 같은 방법을 말한다. #}
+  <article class="op-card mt-3" data-role="phone-telegram">
+    <div class="op-card-body">
+      <h2 class="h5">{{ tx('텔레그램으로 수집하기') }}</h2>
+      <ol class="tk-steps mb-2">
+        <li>{{ tx('텔레그램에서 <b>@gogaBridz_bot</b> 검색') }}</li>
+        <li>{{ tx('<code>/link</code> 다음에 연결 키를 붙여 1회 보내기') }}</li>
+        <li>{{ tx('타오바오 공유 글을 그대로 붙여넣기') }}</li>
+      </ol>
+      <p class="small text-muted">{{ tx('중국에서는 VPN을 켜고 보내 주세요.') }}</p>
+      <a class="btn btn-ghost" href="/seller/me/tokens">{{ tx('연결 키 발급하러 가기') }}</a>
+    </div>
+  </article>
+</section>
 
 <script>
 const DL = "/seller/extension/download";
@@ -117,8 +132,8 @@ const STEPS = [
           "{{ tx('‘고가수집기’가 목록에 뜨면 설치 완료예요.') }}",
     btn: { label: "{{ tx('설치됐어요 · 다음') }}", act: "next" } },
   { icon: "bi-key", title: "{{ tx('6) 연결 키 한 번 넣기') }}",
-    body: "{{ tx('확장이 내 계정과 연결되도록 <b>연결 키</b>를 한 번만 넣어요. 연결 키를 발급받아 확장 <b>옵션</b>에 붙여넣으세요.') }} " +
-          "<span class='pc-help' data-bs-toggle='tooltip' data-bs-title='{{ tx('확장 아이콘을 오른쪽 클릭 → 옵션 → 연결 키를 붙여넣기. 주소 칸은 비워 두면 돼요.') }}'>?</span>",
+    body: "{{ tx('고가수집기가 내 계정과 연결되도록 <b>연결 키</b>를 한 번만 넣어요. 연결 키를 발급받아 고가수집기 <b>옵션</b>에 붙여넣으세요.') }} " +
+          "<span class='pc-help' data-bs-toggle='tooltip' data-bs-title='{{ tx('고가수집기 아이콘을 오른쪽 클릭 → 옵션 → 연결 키를 붙여넣기. 주소 칸은 비워 두면 돼요.') }}'>?</span>",
     btn: { label: "{{ tx('연결 키 발급받기') }}", href: TOKENS } },
   { icon: "bi-check-circle", title: "{{ tx('7) 다 됐어요!') }}",
     body: "{{ tx('이제 지정 소싱처(타오바오·아마존 등) 상품 페이지에서 <b>고가수집기</b> 버튼이, 목록 페이지엔 카드마다 <b>수집 배지</b>가 떠요.') }}",

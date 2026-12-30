@@ -46,7 +46,7 @@
     {% if api_status %}
     {% set active_count = api_status | selectattr('status', 'equalto', 'active') | list | length %}
     {% if active_count == 0 %}
-    <p class="mc-hint mc-hero-help"><i class="bi bi-info-circle" aria-hidden="true"></i> {{ tx('쇼핑몰에 따라 가격이나 이미지를 못 가져올 수 있어요. 그럴 땐 <a href="/seller/extension" class="mc-link">크롬 확장</a>으로 가져와 보세요.') }}</p>
+    <p class="mc-hint mc-hero-help"><i class="bi bi-info-circle" aria-hidden="true"></i> {{ tx('쇼핑몰에 따라 가격이나 이미지를 못 가져올 수 있어요. 그럴 땐 PC 크롬에서 <a href="/seller/extension" class="mc-link">고가수집기</a>로 가져와 보세요.') }}</p>
     {% endif %}
     {% endif %}
   </div>
@@ -182,7 +182,9 @@
 <hr class="pc-hairline mc-rule">
 
 <!-- 소싱처 바로가기(쇼핑몰을 열어 확장 버튼으로 담는 길) -->
-<section class="op-card mc-sources" id="oneclickCard" aria-labelledby="mcSourcesTitle">
+{# 12-30 감독(사용성 2차 13): 아래 카드는 PC 크롬에서만 되는 길이다 — 폰에서는 숨기고 폰에서 되는 길을 한 줄로 말한다. #}
+<p class="mc-hint mc-phone-hint d-md-none" data-role="mc-phone-hint"><i class="bi bi-phone" aria-hidden="true"></i> {{ tx('폰에서는 쇼핑 앱의 ‘공유’나 텔레그램으로도 담을 수 있어요.') }} <a href="/seller/extension" class="mc-link kgp-tap">{{ tx('폰에서 담는 방법 보기') }}</a></p>
+<section class="op-card mc-sources d-none d-md-block" id="oneclickCard" aria-labelledby="mcSourcesTitle">
   <div class="op-card-head">
     <h2 id="mcSourcesTitle" class="mc-h">{{ tx('소싱처 바로가기') }}</h2>
     <span class="mc-hint">{{ tx('쇼핑몰을 열고 상품 페이지에 뜨는 <b class="text-teal">고가수집기</b> 버튼을 누르면 바로 가져와요.') }}</span>
@@ -233,14 +235,14 @@
         <circle class="bm-key" cx="256" cy="113" r="40"/>
       </svg>
       <div>
-        {{ tx('크롬 확장을 설치하면 쇼핑몰 화면에서 버튼 한 번으로 가져와요.') }}
-        <a href="/seller/extension" class="mc-link">{{ tx('확장 설치하기') }}</a>
+        {{ tx('고가수집기를 설치하면 쇼핑몰 화면에서 버튼 한 번으로 가져와요.') }}
+        <a href="/seller/extension" class="mc-link">{{ tx('고가수집기 설치하기') }}</a>
         <details class="mc-more">
           <summary>{{ tx('자세히 보기') }}</summary>
           <ul class="mc-more-list">
             <li>{{ tx('상품 상세 페이지에서는 <b>고가수집기</b> 버튼을 한 번 누르면 가져와요.') }}</li>
             <li>{{ tx('검색·목록 페이지에서는 상품마다 뜨는 ‘수집’ 표시를 누르거나, 위쪽 막대에서 여러 상품을 한꺼번에 가져올 수 있어요.') }}</li>
-            <li>{{ tx('확장을 설치하기 어렵다면 <a href="/seller/bookmarklet" class="mc-link">북마클릿으로 가져오기</a>도 돼요.') }}</li>
+            <li>{{ tx('고가수집기를 설치하기 어렵다면 <a href="/seller/bookmarklet" class="mc-link">북마클릿으로 가져오기</a>도 돼요.') }}</li>
           </ul>
         </details>
       </div>
@@ -451,15 +453,15 @@ async function bulkCollect() {
         const left = (r.uncollected || []).map(f => ({price:'{{ tx('가격') }}', images:'{{ tx('이미지') }}',
           options:'{{ tx('옵션') }}', description:'{{ tx('상세설명') }}'}[f] || f)).join('·');
         const note = draft
-          ? `<div class="small text-muted mt-1">{{ tx('초안으로 저장했어요 — 제목은 가져왔어요') }}${r.price ? ' · {{ tx('가격') }} ' + escapeHtml(r.price) + ' ' + escapeHtml(r.currency || '') : ''}${left ? ' · {{ tx('아직 없는 정보:') }} ' + escapeHtml(left) + ' {{ tx('(PC 크롬 확장으로 채울 수 있어요)') }}' : ''}</div>`
+          ? `<div class="small text-muted mt-1">{{ tx('초안으로 저장했어요 — 제목은 가져왔어요') }}${r.price ? ' · {{ tx('가격') }} ' + escapeHtml(r.price) + ' ' + escapeHtml(r.currency || '') : ''}${left ? ' · {{ tx('아직 없는 정보:') }} ' + escapeHtml(left) + ' {{ tx('(PC 고가수집기로 채울 수 있어요)') }}' : ''}</div>`
           : '';
         // F49-T — 타오바오 계열 초안이면 「확장으로 열기」 + 채워지는 상태를 그 자리에서 보여 준다.
         const ext = !r.open_url ? ''
           : !KGP_DESKTOP_CHROME ? `<div class="mt-1 text-muted" data-role="ext-mobile-note">${KGP_EXT_MOBILE_NOTE}</div>`
           : `<div class="mt-1"><button type="button" class="btn btn-sm btn-cta py-0"
             data-ext-open="${escapeHtml(r.open_url)}" data-ext-item="${escapeHtml(r.id)}">
-            <i class="bi bi-puzzle" aria-hidden="true"></i> {{ tx('확장으로 열기') }}</button>
-            <span class="text-muted ms-1" role="status" data-ext-state="${escapeHtml(r.id)}">{{ tx('로그인해야 볼 수 있는 쇼핑몰이에요 — PC 크롬 확장이 채워요') }}</span></div>`;
+            <i class="bi bi-puzzle" aria-hidden="true"></i> {{ tx('고가수집기로 열기') }}</button>
+            <span class="text-muted ms-1" role="status" data-ext-state="${escapeHtml(r.id)}">{{ tx('로그인해야 볼 수 있는 쇼핑몰이에요 — PC 고가수집기가 채워요') }}</span></div>`;
         html += `<li class="list-group-item d-flex justify-content-between align-items-start">
           <span><i class="bi bi-check-circle mc-ok" aria-hidden="true"></i><span class="visually-hidden">{{ tx('성공') }}</span> ${escapeHtml(r.title)}${note}${ext}</span>
           <a href="${r.preview_url}" class="btn btn-sm btn-ghost py-0" aria-label="{{ tx('{title} 확인하고 등록', title='${escapeHtml(r.title)}') }}"><i class="bi bi-box-arrow-up-right" aria-hidden="true"></i> {{ tx('확인·등록') }}</a></li>`;
@@ -535,7 +537,7 @@ function extractProduct() {
         err = _why(`{{ tx('90초 동안 답이 없었어요') }}${host ? ' — {{ tx('{host}가 느리거나 막혀 있어요', host="' + host + '"|safe) }}' : ''}. {{ tx('PC 고가수집기로 열어 보세요.') }}`);
       }
       setLoading(false);
-      kgpInlineError('errorAlert', err, { retry: () => extractProduct(), help: '/seller/extension' });
+      kgpInlineError('errorAlert', err, { retry: () => extractProduct(), help: '/seller/extension', helpLabel: '{{ tx('고가수집기 설치하기') }}' });
       kgpRevealEl('errorAlert');
     })
     .finally(() => { if (timer) clearTimeout(timer); setLoading(false); });
@@ -651,7 +653,7 @@ const KGP_DESKTOP_CHROME = (() => {
     || /Android|iPhone|iPad|iPod|Mobile|CriOS/i.test(ua);
   return !mobile && /Chrome\//.test(ua);
 })();
-const KGP_EXT_MOBILE_NOTE = '{{ tx('지금은 일부 정보만 가져왔어요. PC 크롬 확장으로 열면 나머지가 채워져요.') }}';
+const KGP_EXT_MOBILE_NOTE = '{{ tx('지금은 일부 정보만 가져왔어요. PC 고가수집기로 열면 나머지가 채워져요.') }}';
 //   서버는 타오바오·티몰 상품 페이지를 못 연다(로그인 벽). 새 탭에서 열면 PC 확장이 채우고,
 //   이 화면은 그 초안의 **상태만** 들여다본다(4초 간격 · 최대 10분 · 채워지거나 막히면 멈춘다).
 function kgpShowExtOpen(data) {
@@ -667,8 +669,8 @@ function kgpShowExtOpen(data) {
   }
   box.innerHTML = `<div><i class="bi bi-info-circle" aria-hidden="true"></i> {{ tx('로그인해야 볼 수 있는 쇼핑몰이라 여기서는 다 가져오지 못했어요.') }}</div>
     <div class="mt-1"><button type="button" class="btn btn-sm btn-cta" data-ext-open="${escapeHtml(data.open_url)}"
-      data-ext-item="${escapeHtml(data.item_id)}"><i class="bi bi-puzzle" aria-hidden="true"></i> {{ tx('확장으로 열기') }}</button>
-    <span class="text-muted ms-1" role="status" data-ext-state="${escapeHtml(data.item_id)}">{{ tx('새 탭에서 열리면 크롬 확장이 나머지를 채워요') }}</span></div>`;
+      data-ext-item="${escapeHtml(data.item_id)}"><i class="bi bi-puzzle" aria-hidden="true"></i> {{ tx('고가수집기로 열기') }}</button>
+    <span class="text-muted ms-1" role="status" data-ext-state="${escapeHtml(data.item_id)}">{{ tx('새 탭에서 열리면 고가수집기가 나머지를 채워요') }}</span></div>`;
   box.classList.remove('d-none');
 }
 
@@ -693,7 +695,7 @@ function kgpWatchItem(itemId) {
           say(`<span class="mc-warn"><i class="bi bi-exclamation-triangle" aria-hidden="true"></i> {{ tx('막혔어요') }}${d.reason ? ' — ' + escapeHtml(d.reason) : ''}</span>`);
           clearInterval(_kgpExtPolls[itemId]); return;
         }
-        say(`<i class="bi bi-hourglass-split" aria-hidden="true"></i> {{ tx('크롬 확장이 채우는 중 · {filled}/{total} 항목', filled='${d.filled}', total='${d.total}') }}`);
+        say(`<i class="bi bi-hourglass-split" aria-hidden="true"></i> {{ tx('고가수집기가 채우는 중 · {filled}/{total} 항목', filled='${d.filled}', total='${d.total}') }}`);
       }
     } catch (e) { /* 다음 틱에 다시 */ }
     if (n >= 150) { say('{{ tx('10분 동안 채워지지 않았어요 — 열린 탭에서 고가수집기 버튼을 눌러 주세요') }}'); clearInterval(_kgpExtPolls[itemId]); }

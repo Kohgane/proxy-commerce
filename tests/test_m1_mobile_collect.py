@@ -107,7 +107,7 @@ def test_failure_is_honest_not_fake_success(client, monkeypatch):
     d = r.get_json()
     assert r.status_code == 502 and d["ok"] is False
     assert "봇 차단" in d["error"]                    # 원문이 올라온다
-    assert "확장" in d["message"]                     # 다음 행동을 알려준다
+    assert "고가수집기" in d["message"]                     # 다음 행동을 알려준다
 
 
 def test_duplicate_uses_existing_normalized_key(client, monkeypatch):

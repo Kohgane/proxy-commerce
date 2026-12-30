@@ -44,7 +44,8 @@ def test_install_page_is_public_and_verbatim(anon, monkeypatch):
               "홈 화면의 「고가브릿지수집」", "안 될 때", "단축어가 구버전입니다", 'data-role="install-stages"'):
         assert s in h, s
     assert 'data-role="install-soon"' in h and 'data-role="install-link"' not in h   # 링크 없으면 준비 중
-    assert all(f'data-role="shot-{k}"' in h for k in ("a1", "a2", "a3")) and 'data-role="shot-a4"' not in h
+    # 2차 45: 사진이 있는 칸만 그린다 — 빈 「준비 중」 상자는 없다
+    assert all(f'data-role="shot-{k}"' in h for k in ("a1", "a2")) and 'data-role="shot-a3"' not in h and 'data-role="shot-a4"' not in h
     # P(10-01) 오너 결정: 붙여넣기 허용 창 단계(옛 2단계) 삭제 — 그 창은 안 뜬다(실측).
     assert "붙여넣기를 허용하겠습니까" not in h
     # O(2026-10-01) 실측: 붙여넣기 허용 창은 뜨지 않았다 — 「허용 안 함」 안내 줄은 뺐다.
@@ -59,7 +60,7 @@ def test_use_page_is_public_and_verbatim(anon):
               "PC 크롬 + 고가수집기가 있는 계정만 자동으로 채워져요", "폰에서 사진·옵션 넣기", "안 될 때",
               "로그인하면 자동으로 이어집니다.", "(淘口令)", "공유 → 텔레그램 → 「고가브릿지 봇」 → 보내기. 똑같이 담깁니다."):
         assert s in h, s
-    assert all(f'data-role="shot-{k}"' in h for k in ("b1", "b2", "b3"))
+    assert 'data-role="shot-b3"' in h and 'data-role="shot-b1"' not in h and 'data-role="shot-b2"' not in h   # 2차 45
 
 
 def test_install_link_is_an_admin_setting(monkeypatch):
@@ -102,7 +103,7 @@ def test_capture_slot_shows_a_file_when_the_owner_adds_one(anon, tmp_path, monke
     (tmp_path / "b2.png").write_bytes(b"\x89PNG")
     monkeypatch.setattr(V, "_IPHONE_SHOTS_DIR", str(tmp_path))
     h = anon.get("/seller/guide/iphone/use").get_data(as_text=True)
-    assert 'src="/seller/static/help/iphone/b2.png"' in h and h.count("화면 사진 준비 중") == 2
+    assert 'src="/seller/static/help/iphone/b2.png"' in h and "화면 사진 준비 중" not in h
 
 
 def test_empty_scrape_is_not_saved_anywhere(monkeypatch):
@@ -116,7 +117,7 @@ def test_empty_scrape_is_not_saved_anywhere(monkeypatch):
     monkeypatch.setattr(ext, "_dispatcher_collect", lambda: (lambda url: _Empty()))
     before = len(S.list_items(seller_ids={"u-empty"}, days=30, limit=50) or [])
     r = ext.collect_one_url("https://www.temu.com/kr/goods.html?goods_id=601099512345", seller_id="u-empty")
-    assert r["ok"] is False and r["error"].startswith("테무(www.temu.com)는 서버에서 상품 페이지를 읽을 수 없어요")
+    assert r["ok"] is False and r["error"].startswith("테무 상품은 주소만으로는 가져올 수 없어요")
     assert len(S.list_items(seller_ids={"u-empty"}, days=30, limit=50) or []) == before
 
     from src.order_webhook import app
@@ -124,7 +125,7 @@ def test_empty_scrape_is_not_saved_anywhere(monkeypatch):
     with c.session_transaction() as s:
         s["user_id"] = "u-empty"
     h = c.get("/seller/collect/share?text=https://www.temu.com/kr/goods.html?goods_id=601099512345").get_data(as_text=True)
-    assert 'data-state="failed"' in h and "테무(www.temu.com)" in h
+    assert 'data-state="failed"' in h and "테무 상품은 주소만으로는" in h
     assert len(S.list_items(seller_ids={"u-empty"}, days=30, limit=50) or []) == before
 
 

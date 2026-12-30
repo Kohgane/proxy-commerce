@@ -20,6 +20,10 @@
 <td role="cell" class="text-end st-m st-m-fee" data-label="{{ tx('수수료') }}">{% if r.fee_krw is not none %}{{ num(r.fee_krw) }}{% else %}<span class="st-none">{{ tx('미입력') }}</span>{% endif %} <small class="st-rate">{% if r.fee_estimated %}{{ tx('추정', _ctx='fee rate') }} {% endif %}{{ r.fee_rate_pct }}%</small></td>
 <td role="cell" class="text-end st-m st-m-dom" data-label="{{ tx('배송', _ctx='row label') }}">{{ num(r.domestic_krw) }}</td>
 {% endmacro %}
+{# 12-30 2차 감독(22): 주문번호는 그 주문으로 가는 링크, 그 아래 첫 상품명 한 줄(여러 개면 「외 N건」) — 어느 상품의 줄인지 눌러 보지 않고 안다. 세 묶음이 같은 칸을 쓴다. #}
+{% macro order_cell(r) %}
+<th role="rowheader" scope="row" class="st-id"><span class="visually-hidden">{{ tx('주문번호') }} </span><a class="st-link" href="{{ url_for('seller_console.orders', marketplace=r.marketplace, search=r.order_id) }}">{{ r.order_id }}</a>{% if r.title %}<span class="st-title"><span class="st-title-t"{{ ko_data(r.title) }}>{{ r.title }}</span>{% if r.item_count > 1 %}<span class="st-title-n">{{ txn('외 {n}건', r.item_count - 1) }}</span>{% endif %}</span>{% endif %}</th>
+{% endmacro %}
 
 <div class="st-page">
   <div class="ch-head">
@@ -91,13 +95,13 @@
           {% if "주문 확인" in r.missing %}
           <tr role="row" class="st-row st-hold">
             <td role="cell" class="st-mk">{{ trl(_mp.get(r.marketplace, r.marketplace or '미입력')) }}</td>
-            <th role="rowheader" scope="row" class="st-id"><span class="visually-hidden">{{ tx('주문번호') }} </span>{{ r.order_id }}</th>
+            {{ order_cell(r) }}
             <td role="cell" class="st-fix" colspan="6"><span class="st-why">{% if screen_en %}{{ reason_text(r.reason) }} · Left out of the totals until it is confirmed.{% else %}{{ r.reason }} · 확인될 때까지 합계에서 빼 두었습니다.{% endif %}</span> <a class="st-link" href="{{ _fix }}">{{ tx('주문에서 확인하기') }}<span class="visually-hidden"> ({{ tx('주문 {id}', id=r.order_id) }})</span></a></td>
           </tr>
           {% else %}
           <tr role="row" class="st-row st-wait">
             <td role="cell" class="st-mk">{{ trl(_mp.get(r.marketplace, r.marketplace or '미입력')) }}</td>
-            <th role="rowheader" scope="row" class="st-id"><span class="visually-hidden">{{ tx('주문번호') }} </span>{{ r.order_id }}</th>
+            {{ order_cell(r) }}
             {{ money_cells(r) }}
             <td role="cell" class="text-end st-fix" colspan="2"><span class="st-why">{{ reason_text(r.reason) }}</span> <a class="st-link" href="{{ _fix }}">{% if "판매가" in r.missing %}{{ tx('주문에서 확인하기') }}{% else %}{{ tx('원가 적으러 가기') }}{% endif %}<span class="visually-hidden"> ({{ tx('주문 {id}', id=r.order_id) }})</span></a></td>
           </tr>
@@ -113,7 +117,7 @@
           {% for r in _done %}
           <tr role="row" class="st-row">
             <td role="cell" class="st-mk">{{ trl(_mp.get(r.marketplace, r.marketplace or '미입력')) }}</td>
-            <th role="rowheader" scope="row" class="st-id"><span class="visually-hidden">{{ tx('주문번호') }} </span>{{ r.order_id }}</th>
+            {{ order_cell(r) }}
             {{ money_cells(r) }}
             <td role="cell" class="text-end st-net"><span class="visually-hidden">{{ tx('순이익') }} </span>{% if screen_en %}<strong>{{ won(r.net_krw) }}</strong>{% else %}<strong>{{ "{:,}".format(r.net_krw) }}</strong><span class="st-won">원</span>{% endif %}</td>
             <td role="cell" class="text-end st-pct{% if r.margin_pct < 0 %} is-loss{% endif %}"><span class="st-pct-k">{{ tx('마진', _ctx='row label') }} </span>{{ r.margin_pct }}%{% if r.margin_pct < 0 %} <span class="st-loss">{{ tx('손실', _ctx='margin below zero') }}</span>{% endif %}</td>

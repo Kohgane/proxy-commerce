@@ -1843,7 +1843,7 @@ def collect_start():
     result = {
         "status": "not_implemented",
         "source": source,
-        "message": "이 화면에서는 수집을 시작할 수 없습니다. 고가수집기 확장 또는 셀러 콘솔에서 수집해 주세요.",
+        "message": "이 화면에서는 수집을 시작할 수 없습니다. 고가수집기 또는 셀러 콘솔에서 수집해 주세요.",
         "collect_url": "/seller/collect",
         "timestamp": _now_iso(),
     }

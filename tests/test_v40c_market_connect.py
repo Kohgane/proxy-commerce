@@ -35,7 +35,8 @@ def test_status_badge_component():
     # 키 저장됨=청록 / 키 필요=회색 뱃지(공통 컴포넌트)
     # 6-d: `.off`는 별도 클래스가 아니라 **기본값**이 됐다(회색). 붙이는 클래스가 하나면 실수도 하나 준다.
     assert ".mc-badge.on" in CSS and ".mc-badge {" in CSS
-    assert "키 저장됨" in HTML and "키 필요" in HTML
+    # 12-30 사용성 34: 판매자 화면 낱말 — 「키」가 아니라 「연결 정보」(저장됨/필요)
+    assert "연결 정보 저장됨" in HTML and "연결 정보 필요" in HTML and "tx('키 필요')" not in HTML
     assert "data-role=\"status-badge\"" in HTML
 
 
@@ -71,4 +72,4 @@ def test_credentials_masked_and_real_status(client):
     html = client.get("/seller/markets/connect").get_data(as_text=True)
     assert html.count("mc-market-nav") >= 3          # 여러 마켓 리스트
     # 실제 상태(키 필요 기본) — 가짜 키 저장됨 0
-    assert "키 필요" in html
+    assert "연결 정보 필요" in html and ">키 필요<" not in html

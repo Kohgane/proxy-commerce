@@ -69,7 +69,7 @@ MARKET_CRED_FIELDS: Dict[str, List[Dict[str, Any]]] = {
         {"env": "COUPANG_RETURN_ADDRESS_DETAIL", "label": "반품지 상세주소 (선택)", "secret": False, "required": False,
          "help": "동·호수 등 상세주소. 예: 4층 101호"},
         {"env": "COUPANG_RETURN_CHARGE_NAME", "label": "반품지 담당자명", "secret": False, "required": False,
-         "help": "반품을 받는 담당자명 또는 상호. 예: 코가네CS"},
+         "help": "반품을 받는 담당자명 또는 상호. 예: 홍길동"},
         {"env": "COUPANG_COMPANY_CONTACT_NUMBER", "label": "반품지 연락처", "secret": False, "required": False,
          "help": "반품 문의 전화번호. 예: 02-123-4567"},
         {"env": "COUPANG_RETURN_CHARGE", "label": "반품배송비 (선택, 기본 5000원)", "secret": False, "required": False,
@@ -252,6 +252,7 @@ def load_all_from_file(seller_id: str) -> Dict[str, Dict[str, str]]:
         fernet = _fernet()
         if not fernet:
             _FILE_READ_ERROR.update({
+                "seller": str(seller_id or ""),
                 "reason": "암호화된 값인데 복호화 키가 없습니다"
                           "(MARKET_CRED_ENC_KEY 또는 SECRET_KEY 확인)"})
             logger.warning("암호화된 자격증명이나 복호화 키 없음 — 빈 값 반환")
@@ -261,7 +262,7 @@ def load_all_from_file(seller_id: str) -> Dict[str, Dict[str, str]]:
             data = json.loads(decrypted)
             return data if isinstance(data, dict) else {}
         except Exception as exc:
-            _FILE_READ_ERROR.update({"reason": f"복호화 실패: {type(exc).__name__}"})
+            _FILE_READ_ERROR.update({"seller": str(seller_id or ""), "reason": f"복호화 실패: {type(exc).__name__}"})
             logger.warning("자격증명 복호화 실패: %s", exc)
             return {}
     data = blob.get("data")
@@ -503,9 +504,29 @@ def read_state(seller_id: str = "") -> Dict[str, Any]:
             err = {}
     else:
         err = dict(_FILE_READ_ERROR)
-    if err.get("reason"):
+    if err.get("reason") and _read_error_is_about(err, seller_id):
         return {"ok": False, "reason": str(err["reason"])}
     return {"ok": True, "reason": ""}
+
+
+def _read_error_is_about(err: Dict[str, Any], seller_id: str = "") -> bool:
+    """남아 있는 읽기 실패가 **지금 묻는 사람의 저장값**을 읽다 난 것인가.
+
+    읽기 실패는 프로세스에 하나만 남는다(마지막으로 읽은 사람 것). 그걸 누가 묻든 그대로 돌려주면,
+    다른 셀러의 값이 안 읽힌 뒤에 묻는 모든 사람이 — 저장한 적이 없는 사람까지 — 「저장한 값을 읽지 못했어요」를 본다.
+    누구 것인지 적혀 있지 않은 실패는 예전 그대로 「못 읽었다」로 둔다(모르면 없다고 말하지 않는다).
+    """
+    if "seller" not in err:
+        return True
+    who = {str(seller_id or ""), str(_ENV_SELLER.get() or "")}
+    try:
+        who.add(str(_session_identity() or ""))
+    except Exception:                                            # noqa: BLE001
+        pass
+    for sid in [s for s in who if s]:
+        who.add(_shared_owner_for(sid))                          # 공유 사용자는 오너 저장값을 읽는다
+    norm = lambda x: "" if str(x or "") == "default" else str(x or "")   # 이름 없는 사용자의 저장값은 "default" 자리다
+    return norm(err.get("seller")) in {norm(w) for w in who}
 
 
 # ── X0(오너 2026-10-04): 쿠팡 **계정별** 배송 프로필 ─────────────────────────────────────────────

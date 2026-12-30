@@ -43,9 +43,7 @@ def test_menu_labels_distinguish_destinations(client, monkeypatch):
                        ("me", "내 작업공간")):
         assert re.search(f'href="/seller/{path}"[^>]*><span>{name}</span>', html)
     assert 'href="/seller/settings">기본 등록 마켓' in html
-    balance = html.split('data-role="balance-link">')[1].split("</a>")[0]
-    assert "남은 충전량" in balance and ">17<" in balance
-    assert '<a class="ac-row-link" href="/seller/billing" data-role="balance-link">' in html
+    assert 'data-role="balance-link"' not in html and "남은 충전량" not in html   # 쓰이지 않는 수는 보이지 않는다(2차 56)
     assert 'href="/seller/me/tokens">연결 키 관리' in html
 
 

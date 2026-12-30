@@ -204,5 +204,5 @@ def test_stub_draft_preserves_whole_original_lines(monkeypatch):
 # ── item5 확장 업데이트 채널 안내 ──────────────────────────────────────
 def test_extension_install_shows_version_channel():
     t = Path("src/seller_console/templates/extension_install.html").read_text(encoding="utf-8")
-    assert "최신 확장 버전" in t and "최신 확장 내려받기" in t
+    assert "최신 고가수집기 버전" in t and "최신 고가수집기 내려받기" in t   # 12-30: 우리 도구의 이름은 「고가수집기」 하나
     assert "/seller/extension/download" in t

@@ -68,8 +68,9 @@ def test_install_resumes_and_phone_has_its_own_instructions(client):
     assert "new URLSearchParams(location.search).get('step')" in html
     assert "window.open(TOKENS, '_blank', 'noopener,noreferrer')" in html
     assert "if (btn.href === DL) next();" in html
-    phone = html.split('<section class="d-md-none">')[1].split('</section>')[0]
-    assert phone.count('<article') == 2 and '/seller/guide/iphone' in phone
+    phone = html.split('<section id="phone"')[1].split('</section>')[0]              # 12-30: 폰 방법은 모든 폭에서 보인다(PC에서는 설치 단계 아래)
+    assert html.index('id="extPanel"') < html.index('<section id="phone"') and '<section class="d-md-none">' not in html
+    assert phone.count('<article') == 3 and '/seller/guide/iphone' in phone
     assert '안드로이드에서 공유로 수집하기' in phone and '공유 메뉴에서 고가브릿지' in phone
     assert 'id="extPanel"' not in phone and 'd-none d-md-block' in html
     assert 'Authorization' not in phone and '/api/v1/collect/one' not in html

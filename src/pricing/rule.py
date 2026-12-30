@@ -76,6 +76,9 @@ def check_triggers(raw) -> List[dict]:
     return raw
 
 
+RULE_NAME_MAX = 40
+
+
 def check_rule(rule: "PricingRule") -> str:
     """저장하기 전 확인 → 문제 있으면 사람이 읽는 문장, 없으면 빈 문자열."""
     v = rule.action_value
@@ -83,6 +86,11 @@ def check_rule(rule: "PricingRule") -> str:
         return "올바른 숫자를 적어 주세요."
     if not str(rule.name or "").strip():
         return "규칙 이름을 적어 주세요."
+    # 12-30 감독(사용성 39): 500자 이름·음수 최저가·음수 순서가 그대로 저장돼 카드에 「최저 -5원」이 찍혔다.
+    if len(str(rule.name).strip()) > RULE_NAME_MAX:
+        return f"규칙 이름은 {RULE_NAME_MAX}자 안으로 적어 주세요."
+    if int(rule.priority or 0) < 0:
+        return "적용 순서는 0 이상으로 적어 주세요."
     if rule.scope_type not in SCOPES:
         return "어떤 상품에 쓸지 골라 주세요."
     if rule.scope_type != "all" and not str(rule.scope_value or "").strip():
@@ -96,8 +104,13 @@ def check_rule(rule: "PricingRule") -> str:
     if rule.action_kind == "competitor_minus_pct" and not 0 <= v < 100:
         return "경쟁 상품보다 낮출 비율은 0~99로 적어 주세요."
     lo, hi = rule.action_floor_krw, rule.action_ceiling_krw
+    if (lo is not None and lo < 0) or (hi is not None and hi < 0):
+        return "최저·최고 판매가는 0원 이상으로 적어 주세요."
     if lo and hi and lo > hi:
         return "가장 낮은 값이 가장 높은 값보다 커요."
+    n = rule.notify_threshold_pct
+    if not n.is_finite() or not 0 <= n <= 100:
+        return "큰 변동 알림 기준은 0~100 사이로 적어 주세요."
     return ""
 
 

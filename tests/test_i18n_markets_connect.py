@@ -61,20 +61,21 @@ def test_account_with_nothing_connected_is_english(app, admin):
         assert r.status_code == 200, path
         html = r.get_data(as_text=True)
         assert check_english_screen(html, i18n_screens.entry(ep), []) == [], path
-        assert "No connection details yet." in html and "Key needed" in html
+        assert "No connection details yet." in html and "Details needed" in html
 
 
 def test_seeded_screen_words(app, monkeypatch):
     plan = seeds.SEEDS[ALL](app, monkeypatch)
     en = _client(app, "en", admin=True).get(plan["path"]).get_data(as_text=True)
-    for text in ("<title>Connect markets | ", "Key saved", "Key needed", "Naver Smart Store", "11st", "Ship-from code", "Return center code",
+    for text in ("<title>Connect markets | ", "Details saved", "Details needed", "Naver Smart Store", "11st", "Ship-from code", "Return center code",
                  "Purchasing-agent ship-from location (overseas)", "After-sales phone number", "Server default", "Open Coupang Wing",
-                 "fixed IP</strong> to the allowlist", "of these addresses to the allowlist",
+                 "one address</strong> to the market allowlist", "of these addresses to the allowlist",
                  'data-label="Coupang"', f'<div class="v" lang="ko">{SENTINEL}', f'value="{SENTINEL}" lang="ko"',
                  "ktn('{n}개 칸을 채웠어요 — 확인 후 저장해 주세요.', filled)", "kt('{market} 정보를 저장했어요.'"):
         assert text in en, text
     ko = _client(app, "ko", admin=True).get(plan["path"]).get_data(as_text=True)
-    for text in ("키 저장됨", "키 필요", "A/S 전화번호", 'data-label="쿠팡"', f'<div class="v">{SENTINEL}', f'value="{SENTINEL}">',
+    # 12-30 사용성 34: 상태 낱말이 「키 저장됨/키 필요」에서 「연결 정보 저장됨/필요」로 바뀌었다.
+    for text in ("연결 정보 저장됨", "연결 정보 필요", "A/S 전화번호", 'data-label="쿠팡"', f'<div class="v">{SENTINEL}', f'value="{SENTINEL}">',
                  "개 칸을 채웠어요 — 확인 후 저장해 주세요."):
         assert text in ko, text
     assert "kt(" not in ko and "ktn(" not in ko and 'lang="ko"' not in ko.split("<main", 1)[1]

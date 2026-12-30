@@ -39,7 +39,7 @@
   {% else %}
   <div class="op-card console-card">
     <div class="table-responsive">
-      <table class="table table-hover align-middle mb-0">
+      <table class="table table-hover align-middle mb-0 table-cards">
         <thead class="table-light">
           <tr class="text-nowrap">
             <th>상품</th>
@@ -53,18 +53,18 @@
         <tbody>
           {% for r in rows %}
           <tr data-id="{{ r.id }}" data-checked="{{ '1' if r.monitor.checked_at else '0' }}">
-            <td class="mon-prod">
+            <td class="mon-prod cardcell-title">
               <div class="d-flex gap-2 align-items-center">
                 {% if r.image %}<img src="{{ r.image }}" alt="" style="width:40px;height:40px;object-fit:cover;border-radius:6px;flex-shrink:0;" onerror="this.style.display='none'">{% endif %}
                 <a class="mon-title" href="/seller/collect/preview/{{ r.id }}" title="{{ r.title }}">{{ r.title }}</a>
               </div>
             </td>
-            <td class="small text-muted">
+            <td class="small text-muted mon-src" data-label="소싱처">
               {% if r.url %}<a class="kgp-tap" href="{{ r.url }}" target="_blank" rel="noopener noreferrer">{{ r.domain or r.url }}</a>{% else %}-{% endif %}
             </td>
-            <td class="small text-nowrap">{{ r.price }} {{ r.currency }}</td>
-            <td class="small text-muted text-nowrap mon-checked">{{ r.monitor.checked_at|kst or '미확인' }}</td>
-            <td class="mon-change">
+            <td class="small text-nowrap" data-label="수집가">{{ r.price }} {{ r.currency }}</td>
+            <td class="small text-muted text-nowrap mon-checked" data-label="마지막 확인">{{ r.monitor.checked_at|kst or '미확인' }}</td>
+            <td class="mon-change" data-label="변화">
               {% set ch = r.monitor.change %}
               {% if ch == 'out_of_stock' %}<span class="badge pc-badge pc-badge-danger">{{ r.monitor.summary }}</span>
               {% elif ch == 'price' %}<span class="badge pc-badge pc-badge-off text-dark">{{ r.monitor.summary }}</span>
@@ -73,7 +73,7 @@
               {% elif r.monitor.summary %}<span class="badge pc-badge pc-badge-muted">{{ r.monitor.summary }}</span>
               {% else %}<span class="text-muted small">미확인</span>{% endif %}
             </td>
-            <td>
+            <td class="cardcell-actions mon-actions">
               <button class="btn btn-sm btn-ghost mon-check-btn" data-id="{{ r.id }}">변화 확인</button>
               {% if r.targets %}
               <div class="mon-stop" {% if ch != 'out_of_stock' %}hidden{% endif %}>

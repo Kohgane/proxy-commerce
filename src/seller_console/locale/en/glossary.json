@@ -117,8 +117,8 @@
   "en": "bundle",
   "ctx": "a fixed set of markets"
  },
- "키 저장됨": "Key saved",
- "키 필요": "Key needed",
+ "연결 정보 저장됨": "Details saved",
+ "연결 정보 필요": "Details needed",
  "계정 설정": "Account settings",
  "연동 정보": "connection details",
  "출고지": "Ship-from location",

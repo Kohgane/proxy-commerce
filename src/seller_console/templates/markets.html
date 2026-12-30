@@ -133,7 +133,8 @@
                   {% endif %}
                 </td>
                 <td class="cardcell-title">{{ item.title or '—' }}</td>
-                <td data-label="SKU"><code class="small">{{ item.sku or '—' }}</code></td>
+                {# 12-30 2차 감독(24): 이 칸은 마켓 상품번호다(등록 기록 화면과 같은 값). 내부 관리번호(sku)를 찍어 줄마다 「—」였다. #}
+                <td data-label="{{ tx('상품번호') }}">{% if item.product_no or item.product_id %}<code class="small">{{ item.product_no or item.product_id }}</code>{% else %}<span class="text-muted">{{ tx('확인 전') }}</span>{% endif %}</td>
                 <td class="text-center mk-list-status" data-label="{{ tx('상태') }}">
                   {% if item.sheet_state == 'price_anomaly' %}<span class="pc-badge pc-badge-off">{{ tx('옛 기록 · 가격 이상') }}</span>
                   {% elif item.tone == 'on' %}<span class="pc-badge pc-badge-on">{{ trl(item.word) }}</span>
@@ -273,7 +274,7 @@ function renderMarketDiagnostic(result) {
   card.dataset.marketState = result.status || 'api_error';
   const badge = card.querySelector('[data-market-badge]');
   badge.className = 'pc-badge ' + (connected ? 'pc-badge-on' : 'pc-badge-off');
-  badge.textContent = connected ? '{{ tx("연결됨") }}' : keyNeeded ? '{{ tx("키 필요") }}' : '{{ tx("확인 실패") }}';
+  badge.textContent = connected ? '{{ tx("연결됨") }}' : keyNeeded ? '{{ tx("연결 정보 필요") }}' : '{{ tx("확인 실패") }}';
   card.querySelector('[data-market-summary]').textContent = reasons[result.status] ||
     '{{ tx("마켓에 연결하지 못했어요. 잠시 후 다시 확인해 주세요.") }}';
   const date = new Date(result.last_checked_at || result.checked_at || '');

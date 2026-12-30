@@ -17,6 +17,18 @@ VIEWS = Path("src/seller_console/views.py")
 DIAG = Path("src/seller_console/market_integration_diagnostics.py")
 
 
+@pytest.fixture(autouse=True)
+def _credential_store_back_where_it_was():
+    """이 파일은 저장 폴더·키를 바꾼 채 `market_credentials`를 다시 읽는다. 다시 읽힌 모듈은 그 임시 폴더를 계속 가리키고,
+    환경이 되돌아간 뒤에는 거기 남은 파일이 다른 키로 잠긴 「읽지 못하는 값」이 된다 — 뒤에 도는 테스트가 그걸 읽지 않게 되돌린다."""
+    from src.seller_console import market_credentials as module
+    before = module._DATA_DIR
+    yield
+    from src.seller_console import market_credentials as module     # 다시 읽혀도 같은 모듈 객체다
+    module._DATA_DIR = before
+    module._FILE_READ_ERROR.clear()
+
+
 # ── S1: 판정기는 하나 ─────────────────────────────────────────────────────────
 
 def test_s1_single_connection_judge():

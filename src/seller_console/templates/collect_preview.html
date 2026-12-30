@@ -264,7 +264,14 @@
           </button>
         </div>
         {# v87-W6: 번역 상태 정직 표시 — 실패면 사유 + 재시도 유도, 사용자가 끈 경우/미번역은 구분. #}
-        {% if extra and extra.get('translate_error') %}
+        {# 12-30 감독(사용성 33): 번역기 이름·「체인 N단」·「N차 폴백」은 판매자가 알 수 없는 표기다 — 관리자에게만 보인다. #}
+        {% set _tr_admin = session.get('user_role') == 'admin' %}
+        {% if extra and extra.get('translate_error') and not _tr_admin %}
+        <div class="small mb-1 text-danger" data-role="translate-failed">
+          <i class="bi bi-exclamation-triangle"></i> 번역하지 못했어요 ·
+          <button type="button" class="btn btn-link btn-sm p-0 align-baseline" onclick="translateToKo()">다시 번역</button>
+        </div>
+        {% elif extra and extra.get('translate_error') %}
         <div class="small mb-1" style="color:var(--danger)">
           {# v87-W7 회수: 실패 메시지에 프로바이더명 명시(어느 단이 죽었는지) + 체인 시도 이력 툴팁. #}
           <i class="bi bi-exclamation-triangle"></i> 번역 실패 — {{ extra.get('translate_error') }}.
@@ -274,6 +281,8 @@
         </div>
         {% elif extra and extra.get('translate_requested') is false %}
         <div class="small text-muted mb-1"><i class="bi bi-translate"></i> 수집 시 번역 안 함(원문 그대로). 위 버튼으로 지금 번역할 수 있어요.</div>
+        {% elif extra and extra.get('translated') and not _tr_admin %}
+        <div class="small text-muted mb-1" data-role="translate-done"><i class="bi bi-translate"></i> 한국어로 번역했어요</div>
         {% elif extra and extra.get('translated') %}
         {# v87-W7: 사용 프로바이더 + 시도 이력(체인). #}
         <div class="small text-muted mb-1"><i class="bi bi-translate" style="color:var(--teal)"></i>
@@ -288,7 +297,7 @@
         <div class="small mb-1" data-role="brand-romanized"><span class="pc-badge pc-badge-off">브랜드 표기 — 확인</span>
           <span class="text-muted">{{ _br.han }} → {{ _br.latin }} (소싱처 {{ '브랜드' if _br.field == 'brand' else '가게 이름' }}과 같아 번역하지 않음)</span></div>
         {% endif %}
-        <input type="text" class="form-control" id="editTitle" placeholder="상품 제목">
+        <input type="text" class="form-control" id="editTitle" placeholder="상품 제목" maxlength="255">
         <div id="origTitleWrap" class="form-text small d-none">원문: <span id="origTitle" class="text-muted"></span>
           {# Y11-S: 원문엔 아무것도 끼워 넣지 않는다 — 걸린 상표는 옆 배지로 #}
           {% if orig_title_marks %}<span class="pc-badge pc-badge-off ms-1" data-role="orig-title-marks">상표 확인 필요: {{ orig_title_marks|join(' · ') }}</span>{% endif %}
@@ -328,6 +337,7 @@
           <div class="col-7">
             <label class="form-label small fw-semibold" for="editPrice">가격(원가){{ src_badge('price') }}</label>
             <input type="number" step="0.01" min="0" class="form-control" id="editPrice" placeholder="0.00" oninput="updateKrwPreview()">
+            <div id="priceInvalid" class="form-text small text-danger d-none" role="alert">가격은 0보다 큰 숫자로 적어 주세요.</div>
             <div id="priceNeedsCheck" class="form-text small text-warning d-none"><i class="bi bi-exclamation-triangle"></i> 페이지에서 가격을 자동으로 읽지 못했어요. <b>가격 확인 필요</b> — 실제 가격을 입력해 주세요.</div>
           </div>
           <div class="col-5">
@@ -404,7 +414,7 @@
 
       <!-- [썸네일] 이미지 관리 — v55 STEP3: 갤러리 hover 삭제/대표/드래그 + 이미지 추가 1급 + 라이트박스 -->
       <div class="kgp-esec mb-3 kgp-etab-hide" data-etab="thumb">
-        <label class="form-label small fw-semibold mb-2 d-block">상품 이미지{{ src_badge('images') }} <span class="text-muted">(맨 앞이 대표 · 마우스 올리면 삭제·대표지정 · 드래그로 순서변경 · 클릭하면 크게)</span></label>
+        <label class="form-label small fw-semibold mb-2 d-block">상품 이미지{{ src_badge('images') }} <span class="text-muted kgp-hover-only">(맨 앞이 대표 · 마우스 올리면 삭제·대표지정 · 드래그로 순서변경 · 클릭하면 크게)</span>{# 12-30 감독(사용성 42): 손가락으로 쓰는 화면에 마우스 설명이 나왔다 #}<span class="text-muted kgp-touch-only">· 맨 앞이 대표 · 사진을 누르면 크게 보여요 · 삭제·대표 지정은 사진 위 단추</span></label>
         <div id="imageGallery" class="d-flex flex-wrap gap-2 mb-2"></div>
         <!-- v55 STEP3: '이미지 추가' 1급(URL 입력 + 미리보기 검증 후 추가) -->
         <div class="d-flex align-items-center gap-2 mb-2 kgp-w-md">
@@ -746,7 +756,7 @@
       <div class="mt-2 mb-1 small kgp-usage-pill {{ 'is-used' if _t1.used else 'is-idle' }}">
         {# v86-G(수리): 키 이름이 `source` → `tier1_source`로 바뀌었는데 여기가 안 따라와, 채택 URL이
            **항상** 'API 응답'으로 표시되던 조용한 회귀. 옛 저장분(source)도 함께 읽어 하위호환. #}
-        {% if _t1.used %}<i class="bi bi-lightning-charge" style="color:var(--teal)"></i> <strong>Tier1 동작</strong>(확장 API 인터셉트) — 채택 <span class="text-muted">{{ (_t1.tier1_source or _t1.source or 'API 응답')[:64] }}</span> · 최고점 {{ _t1.topScore }}/4{% if _t1.tier1_scope and _t1.tier1_scope.scoped %} · <span class="text-muted">추천 상품 블록 배제</span>{% endif %}
+        {% if _t1.used %}<i class="bi bi-lightning-charge" style="color:var(--teal)"></i> <strong>Tier1 동작</strong>(고가수집기 API 인터셉트) — 채택 <span class="text-muted">{{ (_t1.tier1_source or _t1.source or 'API 응답')[:64] }}</span> · 최고점 {{ _t1.topScore }}/4{% if _t1.tier1_scope and _t1.tier1_scope.scoped %} · <span class="text-muted">추천 상품 블록 배제</span>{% endif %}
         {% else %}<i class="bi bi-info-circle" style="color:var(--danger)"></i> <strong>Tier1 미동작</strong> → DOM 폴백. 원인: {{ _t1.cause }}
         {% endif %}
       </div>
@@ -773,7 +783,7 @@
       {% set _pd = extra.get('page_diag') if extra else None %}
       {% if _pd %}
       <div class="mt-2" data-role="page-diag" style="font-size:.78rem">
-        <div class="console-kpi-label mb-1">페이지 진단(확장 실측)</div>
+        <div class="console-kpi-label mb-1">페이지 진단(고가수집기 실측)</div>
         <div>HTTP {{ _pd.nav.status if _pd.nav and _pd.nav.status is not none else '미상(브라우저가 안 알려 줌)' }}
           · 리다이렉트 {{ _pd.nav.redirects if _pd.nav else 0 }}회
           {% if _pd.wall %}· <span style="color:var(--warn)">벽: {{ _pd.wall }}</span>{% endif %}
@@ -841,13 +851,17 @@
         <div id="stepSelect">
           <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-2">
             <div class="d-flex align-items-center gap-2">
+              {% set conn = market_connected or {} %}
+              {% set total = conn|length %}
+              {% set okcnt = conn.values()|select|list|length %}
+              {# 12-30 감독(사용성 32): 연결된 마켓이 하나도 없으면 고를 것이 없다 — 사전검증 대신 「마켓 연결하기」 하나만 둔다. #}
+              {% set _none_connected = not okcnt and not ((coupang_accounts or [])|selectattr('group')|selectattr('connected')|list) %}
               <h6 class="fw-semibold mb-0">1. 등록할 마켓 선택</h6>
+              {% if not _none_connected %}
               <button type="button" class="btn btn-sm btn-ghost py-0 px-2" id="btnSelectAllMarkets"
                       onclick="toggleAllMarkets()">전체 선택</button>
+              {% endif %}
             </div>
-            {% set conn = market_connected or {} %}
-            {% set total = conn|length %}
-            {% set okcnt = conn.values()|select|list|length %}
             <span class="small {{ 'text-success' if okcnt == total and total else 'text-warning' }}">
               연결된 마켓 {{ okcnt }}/{{ total }}
               <a href="/seller/markets/connect" target="_blank" class="ms-1 text-decoration-none">마켓 연결 →</a>
@@ -856,18 +870,24 @@
           {% macro mtile(code, label, chkid) %}
           {% set ok = (market_connected or {}).get(code) %}
           {% if market_show is not defined or code in market_show %}
-          <label class="market-tile {{ 'is-on' if ok else 'is-off' }}" for="{{ chkid }}">
+          {% if ok %}
+          <label class="market-tile is-on" for="{{ chkid }}">
             {% set _reg = (registered_markets or {}).get(code) %}
             <input class="form-check-input market-upload-check m-0" type="checkbox" value="{{ code }}" id="{{ chkid }}"{% if code in (market_checked or []) %} checked{% endif %}{% if _reg %} data-registered="1"{% endif %}>
             <span class="market-name">{{ label }}</span>
             {% if _reg %}<span class="mk-dup d-block" data-role="mk-dup">{{ _reg.line }}</span>{% endif %}
-            {% if ok %}
             <span class="market-badge on" title="연결 정보가 있어요. 등록 전에 연결 상태를 확인해요."><i class="bi bi-check-circle"></i> 연결됨</span>
-            {% else %}
-            <a href="/seller/markets/connect/{{ code }}" target="_blank" class="market-badge off text-decoration-none"
-               title="마켓 연결하기" onclick="event.stopPropagation()"><i class="bi bi-x-circle"></i> 연결 안 됨</a>
-            {% endif %}
           </label>
+          {% else %}
+          {# 연결 안 된 마켓은 고를 수 없다 — 체크 칸 대신 연결하러 가는 길(편집 중인 내용이 남게 새 창). #}
+          <div class="market-tile is-off market-tile-off" data-role="market-tile-off" data-market="{{ code }}">
+            {% set _reg = (registered_markets or {}).get(code) %}
+            <span class="market-name">{{ label }}</span>
+            {% if _reg %}<span class="mk-dup d-block" data-role="mk-dup">{{ _reg.line }}</span>{% endif %}
+            <span class="market-badge off"><i class="bi bi-x-circle"></i> 연결 안 됨</span>
+            <a href="/seller/markets/connect/{{ code }}" target="_blank" class="market-tile-connect">연결하기</a>
+          </div>
+          {% endif %}
           {% endif %}
           {% endmacro %}
           {% if market_pick_label %}<p class="small text-muted mb-2" data-role="market-pick-source">처음 체크: {{ market_pick_label }} · <a href="/seller/settings">기본 등록 마켓 바꾸기</a></p>{% endif %}
@@ -908,9 +928,15 @@
             <span class="fw-bold text-teal" id="uploadMarginPctDisplay">{{ default_margin_pct|default(25)|int }}</span><span>%</span>
           </div>
 
+          {% if _none_connected %}
+          <p class="small text-muted mt-3 mb-0" data-role="no-market-connected">마켓을 먼저 연결해 주세요. 연결한 마켓에만 상품을 올릴 수 있어요.</p>
+          {% endif %}
           <div class="d-flex gap-2 mt-3">
             <button class="btn btn-ghost" data-bs-dismiss="modal">취소</button>
-            <button class="btn btn-primary" id="btnPrevalidate" onclick="runPrevalidate()">
+            {% if _none_connected %}
+            <a class="btn btn-primary" href="/seller/markets/connect" target="_blank" data-role="connect-first">마켓 연결하기</a>
+            {% endif %}
+            <button class="btn btn-primary{{ ' d-none' if _none_connected }}" id="btnPrevalidate" onclick="runPrevalidate()">
               <i class="bi bi-search"></i> 사전검증 →
             </button>
           </div>
@@ -972,7 +998,7 @@
             <input type="number" id="mcShip" class="form-control form-control-sm" min="0" step="1" oninput="calcMargin()"></div>
         </div>
         {# Z6: 배송비는 배송비 엔진(카드·사전검증과 같은 결과)으로 채운다 — 근거 한 줄. 손으로 고칠 수 있다. #}
-        <div class="small text-muted mt-1" id="mcShipNote" data-role="mc-ship-note">{{ ship_est.line if ship_est and ship_est.line else '' }}</div>
+        <div class="small text-muted mt-1" id="mcShipNote" data-role="mc-ship-note">{{ ship_est.line if ship_est and ship_est.line else '' }}{% if ship_est and ship_est.line and ship_est.need_input %}. 배송비 칸에 직접 넣어 주세요.{% endif %}</div>
         <div class="mt-3 p-3 rounded" style="background:var(--surface-2)">
           <div class="d-flex justify-content-between"><span>마진액</span><strong id="mcProfit">–</strong></div>
           <div class="d-flex justify-content-between mt-1"><span>마진율</span><strong id="mcRate">–</strong></div>
@@ -1280,8 +1306,11 @@ function renderGallery() {
         '<button type="button" class="kgp-gimg-del" title="삭제" aria-label="이미지 삭제">×</button>' +
       '</span>';
     const act = card.querySelector('.kgp-gimg-act');
+    // 손가락으로 쓰는 화면엔 「올리기」가 없다 — 삭제·대표 단추를 처음부터 보여 둔다.
+    const noHover = !!(window.matchMedia && window.matchMedia('(hover: none)').matches);
+    if (noHover) act.style.display = 'flex';
     card.addEventListener('mouseenter', () => { act.style.display = 'flex'; });
-    card.addEventListener('mouseleave', () => { act.style.display = 'none'; });
+    card.addEventListener('mouseleave', () => { if (!noHover) act.style.display = 'none'; });
     const del = card.querySelector('.kgp-gimg-del');
     if (del) del.addEventListener('click', (e) => { e.stopPropagation(); kgpGalleryDelete(i); });
     const star = card.querySelector('.kgp-gimg-star');
@@ -1986,7 +2015,12 @@ function kgpCoupangAttributes() {
   return Object.entries(_CP.attrs).filter(([k, v]) => k && String(v || '').trim())
     .map(([k, v]) => ({attributeTypeName: k, attributeValueName: String(v).trim()}));
 }
-function kgpCpFail(body, msg) {
+function kgpCpFail(body, msg, reason) {
+  if (reason === 'not_connected') {   // 사용성 31: 연결이 없으면 「잠시 후 다시」가 아니라 연결하러 가는 길을 준다
+    body.innerHTML = '<div class="text-muted" data-role="cp-not-connected">쿠팡을 연결하면 필수 옵션을 확인할 수 있어요. ' +
+      '<a href="/seller/markets/connect/coupang" target="_blank">쿠팡 연결하기</a></div>';
+    return;
+  }
   body.innerHTML = '<div class="text-danger" data-role="cp-error">옵션을 불러오지 못했어요. ' +
     (msg && msg.includes('제목을 확인') ? '상품 제목을 확인해 주세요.' : '잠시 후 다시 불러와 주세요.') + '</div>';
 }
@@ -2007,7 +2041,7 @@ async function kgpLoadCoupangOptions() {
     if (body.dataset.requestId !== requestId) return;
     let d;
     try { d = JSON.parse(rawBody); } catch (e) { d = {ok: false, error: ''}; }
-    if (!d.ok || d.meta_unavailable) { kgpCpFail(body, d.error); return; }
+    if (!d.ok || d.meta_unavailable) { kgpCpFail(body, d.error, d.reason); return; }
     kgpRenderCoupangOptions(d);
   } catch (e) {
     if (body.dataset.requestId !== requestId) return;
@@ -2335,6 +2369,13 @@ async function saveEdits() {
   if (btn.disabled) return false;
   const data = buildProductData();
   if (!data.title) { pcToast('제목을 입력하세요.', 'warning'); return false; }
+  // 사용성 29: 음수·0·숫자가 아닌 가격은 보내지 않고 칸 아래에 알린다(빈 칸은 「가격 확인 필요」로 그대로 둔다).
+  const priceEl = document.getElementById('editPrice');
+  const priceMsg = document.getElementById('priceInvalid');
+  const priceBad = !!priceEl && (priceEl.validity.badInput || (data.price !== '' && !(Number(data.price) > 0)));
+  if (priceMsg) priceMsg.classList.toggle('d-none', !priceBad);
+  if (priceEl) priceEl.classList.toggle('is-invalid', priceBad);
+  if (priceBad) { priceEl.focus(); return false; }
   const snapshot = JSON.stringify(data);
   const original = btn.innerHTML;
   btn.disabled = true; btn.textContent = '저장 중…';
@@ -3300,12 +3341,14 @@ function kgpImgkoRender() {
         (e.use ? ' checked' : '') + ' onchange="kgpImgkoUseOne(' + i + ', this.checked)">' +
         '<span>번역본 사용</span></label>'
       : '';
+    // 12-30 감독(사용성 42): 16px 체크 칸만 눌렸다 — 체크 칸과 순번을 한 label(44px)로 묶는다. 사진은 따로(누르면 크게).
     return '<div class="pc-inset mb-2 d-flex gap-2 align-items-start">' +
-      '<input class="form-check-input imgko-pick" type="checkbox" value="' + i + '">' +
+      '<label class="kgp-imgko-pick"><input class="form-check-input imgko-pick m-0" type="checkbox" value="' + i + '">' +
+      '<strong>' + (i + 1) + '번째</strong></label>' +
       '<img src="' + u + '" alt="원본" referrerpolicy="no-referrer" class="kgp-imgko-thumb" ' +
         'onclick="kgpImgkoZoom(\'' + u + '\')" title="클릭하면 크게 보기">' +
       shot +
-      '<div class="flex-grow-1 small"><strong>' + (i + 1) + '번째</strong>' + badge + warn + dense + promo + reach +
+      '<div class="flex-grow-1 small">' + badge + warn + dense + promo + reach +
       (e && e.ms ? '<span class="console-kpi-label ms-2">' + e.ms + ' ms</span>' : '') +
       use + why +
       (goneNow ? '<div class="small" style="color:var(--danger)">저장된 번역본이 없습니다 — ' +
@@ -3544,7 +3587,7 @@ function kgpEnrichRetry() {
             if (s && s.ok && s.enrich_rerun_done_at && s.enrich_rerun_done_at >= qreq) {
               clearInterval(qt);
               try { if (window.parent && window.parent !== window) window.parent.postMessage({kgp: 'item-updated', id: id, title: s.title || ''}, location.origin); } catch (e) { /* 단독 */ }
-              say('<span style="color:var(--success)"><i class="bi bi-check-circle"></i> PC 확장이 다시 보강했어요</span> — 새 값으로 다시 그립니다');
+              say('<span style="color:var(--success)"><i class="bi bi-check-circle"></i> PC 고가수집기가 다시 보강했어요</span> — 새 값으로 다시 그립니다');
               setTimeout(function () { location.reload(); }, 600);
               return;
             }

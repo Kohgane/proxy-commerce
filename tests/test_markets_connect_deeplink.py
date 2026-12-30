@@ -34,7 +34,7 @@ def test_server_ip_block_shown_when_known(client, monkeypatch):
     html = client.get("/seller/markets/connect").get_data(as_text=True)
     assert "203.0.113.7" in html
     assert "copyServerIp" in html
-    assert "허용 목록에 등록" in html
+    assert "허용 목록에 등록" in html or "허용 목록에는" in html      # 고정 주소가 없을 땐 「아래 주소 하나」 머리말을 내지 않는다
 
 
 def test_guide_map_has_markets():

@@ -10,7 +10,8 @@
   </div>
   <div class="op-actions">
     <a href="/seller/pricing/rules" class="btn btn-ghost btn-sm">← 가격 규칙</a>
-    <button type="button" class="btn btn-ghost btn-sm" data-scan onclick="monitorNow()"><i class="bi bi-arrow-repeat" aria-hidden="true"></i> 전체 가격 조회</button>
+    {# 12-30 2차 감독(26): 조회할 경쟁사가 하나도 없으면 「전체 가격 조회」를 그리지 않는다 — 눌러도 「0건 확인」 완료 알림만 떴다. #}
+    {% if targets %}<button type="button" class="btn btn-ghost btn-sm" data-scan onclick="monitorNow()"><i class="bi bi-arrow-repeat" aria-hidden="true"></i> 전체 가격 조회</button>{% endif %}
     <button type="button" class="btn btn-primary btn-sm" data-bs-toggle="modal" data-bs-target="#createModal">+ 경쟁사 추가</button>
   </div>
 </div>
@@ -21,7 +22,7 @@
 <div class="pc-status pc-status-danger mb-3" role="alert" data-role="competitors-load-error">{{ load_error }}</div>
 {% endif %}
 
-{% set _site_ko = {'coupang': '쿠팡', 'smartstore': '스마트스토어', 'naver': '스마트스토어', '11st': '11번가', 'elevenst': '11번가', 'gmarket': '지마켓', 'auction': '옥션', 'shopify': 'Shopify', 'woocommerce': 'WooCommerce'} %}
+{% set _site_ko = {'coupang': '쿠팡', 'smartstore': '스마트스토어', 'naver': '스마트스토어', '11st': '11번가', 'elevenst': '11번가', 'gmarket': '지마켓', 'auction': '옥션', 'shopify': '쇼피파이', 'woocommerce': 'WooCommerce'} %}
 
 <div class="op-card mb-4">
   <div class="op-card-body p-0">
@@ -154,7 +155,10 @@ async function monitorNow(id) {
   if (res.ok && d.ok === true) {
     const cap = d.result.captured || 0, skip = d.result.skipped || 0;
     const isOwner = {{ owner_store_ok | tojson }};
-    if (cap === 0 && skip > 0) {
+    if (cap === 0 && skip === 0) {
+      // 한 일이 없으면 완료라고 말하지 않는다.
+      pcToast('조회할 경쟁사 상품이 없어요. 먼저 추가해 주세요.', 'warning');
+    } else if (cap === 0 && skip > 0) {
       pcToast(`가격을 확인하지 못했어요 (확인 불가 ${skip}건)`, 'warning');
     } else if (!isOwner) {
       pcToast(skip ? `조회 완료: ${cap}건 확인 · 확인 불가 ${skip}건` : `조회 완료: ${cap}건 확인`, 'success');

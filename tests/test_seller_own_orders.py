@@ -212,7 +212,7 @@ def test_backup_keeps_the_owner_of_each_order():
 def test_one_minute_gap_and_failure_message(orders_mem, saved, market, seller):  # noqa: F811
     market["fail"] = {"coupang"}
     first = seller.post("/seller/orders/sync").get_json()
-    assert not first["ok"] and "허용 IP" in first["results"]["coupang · 내 가게"]["error"]
+    assert not first["ok"] and "연결 정보와 허용 주소를 확인해 주세요" in first["results"]["coupang · 내 가게"]["error"]
     again = seller.post("/seller/orders/sync")
     assert 0 < first["retry_after"] <= 60
     assert again.status_code == 429

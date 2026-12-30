@@ -3,23 +3,30 @@
 
 {% block content %}
 <div class="d-flex flex-wrap gap-3 justify-content-between align-items-end mb-3">
-  <div class="col-12 col-lg">
+  {# 12-30 2차 감독(18): 제목 묶음은 늘 한 줄 전체를 쓴다 — 단추 7개가 한 줄을 차지해 제목·설명이 70px 로 눌려 세로로 꺾였다. #}
+  <div class="w-100">
     <div class="console-kpi-label mb-1">가격 관리</div>
     <h1 class="h4 pc-serif mb-1">가격 규칙</h1>
     <p class="text-muted small mb-0">원하는 마진과 조건에 맞춰 판매가를 미리 계산해요. 실제 판매가는 바뀌지 않아요.</p>
   </div>
+  {# 밖에는 주행동과 미리보기만. 나머지 이동 링크는 「더보기」 하나로 접는다(변동 이력 · 값 맞추기는 왼쪽 메뉴에 없어 여기 꼭 남긴다). #}
   <div class="op-actions">
-    {% if is_admin %}
-    <a href="/seller/admin/smartstore-relist" class="btn btn-ghost btn-sm">스마트스토어 값 맞추기</a>
-    <a href="/seller/admin/coupang-sale" class="btn btn-ghost btn-sm">쿠팡 값 맞추기</a>
-    {% endif %}
-    <a href="/seller/pricing/competitors" class="btn btn-ghost btn-sm"><i class="bi bi-people" aria-hidden="true"></i> 경쟁사 가격 비교</a>
-    <a href="/seller/pricing/fx-impact" class="btn btn-ghost btn-sm"><i class="bi bi-currency-exchange" aria-hidden="true"></i> 환율 영향</a>
-    {% if owner_store_ok %}
-    <a href="/seller/pricing/history" class="btn btn-ghost btn-sm"><i class="bi bi-clock-history" aria-hidden="true"></i> 변동 이력</a>
-    {% endif %}
-    <button type="button" class="btn btn-ghost btn-sm" id="btnSimulate"><i class="bi bi-search" aria-hidden="true"></i> 미리보기</button>
     <button type="button" class="btn btn-primary btn-sm" data-bs-toggle="modal" data-bs-target="#modalCreate">+ 새 규칙</button>
+    <button type="button" class="btn btn-ghost btn-sm" id="btnSimulate"><i class="bi bi-search" aria-hidden="true"></i> 미리보기</button>
+    <button type="button" class="btn btn-ghost btn-sm" popovertarget="prMore" data-role="pricing-more">더보기</button>
+    <div popover id="prMore" class="pr-menu">
+      <strong>가격 관리</strong>
+      <a href="/seller/pricing/competitors" class="btn btn-ghost btn-sm"><i class="bi bi-people" aria-hidden="true"></i> 경쟁사 가격 비교</a>
+      <a href="/seller/pricing/fx-impact" class="btn btn-ghost btn-sm"><i class="bi bi-currency-exchange" aria-hidden="true"></i> 환율 영향</a>
+      {% if owner_store_ok %}
+      <a href="/seller/pricing/history" class="btn btn-ghost btn-sm"><i class="bi bi-clock-history" aria-hidden="true"></i> 변동 이력</a>
+      {% endif %}
+      {% if is_admin %}
+      <a href="/seller/admin/smartstore-relist" class="btn btn-ghost btn-sm">스마트스토어 값 맞추기</a>
+      <a href="/seller/admin/coupang-sale" class="btn btn-ghost btn-sm">쿠팡 값 맞추기</a>
+      {% endif %}
+      <button type="button" class="btn btn-ghost btn-sm" popovertarget="prMore" popovertargetaction="hide">닫기</button>
+    </div>
   </div>
 </div>
 <hr class="pc-hairline mb-4">
@@ -69,7 +76,7 @@
         <span class="text-muted" style="cursor:grab;" aria-hidden="true">⠿</span>
         <div class="flex-grow-1">
           <div class="d-flex flex-wrap align-items-center gap-2 mb-1">
-            <span class="fw-bold text-break">{{ rule.name }}</span>
+            <span class="fw-bold text-break pc-rule-name" title="{{ rule.name }}">{{ rule.name }}</span>
             <span class="pc-badge pc-badge-muted">순서 {{ rule.priority }}</span>
             <span class="pc-badge pc-badge-muted">{{ _scope_ko.get(rule.scope_type, '확인 필요') }}</span>
             <span class="pc-badge pc-badge-muted">{{ _action_ko.get(rule.action_kind, '확인 필요') }}</span>
@@ -163,11 +170,11 @@
           <div class="row g-3">
             <div class="col-md-7">
               <label class="form-label" for="createName">규칙 이름 *</label>
-              <input type="text" class="form-control" name="name" id="createName" required placeholder="예: 최소 마진 15% 지키기">
+              <input type="text" class="form-control" name="name" id="createName" required maxlength="40" placeholder="예: 최소 마진 15% 지키기">
             </div>
             <div class="col-6 col-md-2">
               <label class="form-label" for="createPriority">적용 순서</label>
-              <input type="number" class="form-control" name="priority" id="createPriority" value="100">
+              <input type="number" class="form-control" name="priority" id="createPriority" value="100" min="0">
               <div class="form-text">작을수록 먼저</div>
             </div>
             <div class="col-6 col-md-3">
@@ -232,16 +239,14 @@
             </div>
             <div class="col-6 col-md-4">
               <label class="form-label" for="createFloor">최저 판매가 (원)</label>
-              <input type="number" class="form-control" name="action_floor_krw" id="createFloor" placeholder="선택">
+              <input type="number" class="form-control" name="action_floor_krw" id="createFloor" placeholder="선택" min="0">
             </div>
             <div class="col-6 col-md-4">
               <label class="form-label" for="createCeiling">최고 판매가 (원)</label>
-              <input type="number" class="form-control" name="action_ceiling_krw" id="createCeiling" placeholder="선택">
+              <input type="number" class="form-control" name="action_ceiling_krw" id="createCeiling" placeholder="선택" min="0">
             </div>
-            <div class="col-md-4">
-              <label class="form-label" for="createNotifyPct">큰 변동 알림 기준 (%)</label>
-              <input type="number" class="form-control" name="notify_threshold_pct" id="createNotifyPct" value="10">
-            </div>
+            {# 12-30 감독(사용성 39): 「큰 변동 알림 기준」 칸은 뺐다 — 만들 때만 있고 수정·카드에는 없었고,
+               이 값으로 알림을 보내는 곳이 없다(미리보기 전용). 쓰이지 않는 숫자를 받지 않는다. #}
             <div class="col-12">
               <div class="pc-inset small text-muted">미리보기 전용으로 저장돼요. 실제 마켓 판매가는 자동으로 바뀌지 않아요.</div>
             </div>
@@ -271,11 +276,11 @@
           <div class="row g-3">
             <div class="col-md-7">
               <label class="form-label" for="editName">규칙 이름 *</label>
-              <input type="text" class="form-control" name="name" id="editName" required>
+              <input type="text" class="form-control" name="name" id="editName" required maxlength="40">
             </div>
             <div class="col-6 col-md-2">
               <label class="form-label" for="editPriority">적용 순서</label>
-              <input type="number" class="form-control" name="priority" id="editPriority">
+              <input type="number" class="form-control" name="priority" id="editPriority" min="0">
             </div>
             <div class="col-6 col-md-3">
               <label class="form-label" for="editEnabled">사용 여부</label>
@@ -339,11 +344,11 @@
             </div>
             <div class="col-6 col-md-6">
               <label class="form-label" for="editFloor">최저 판매가 (원)</label>
-              <input type="number" class="form-control" name="action_floor_krw" id="editFloor" placeholder="선택">
+              <input type="number" class="form-control" name="action_floor_krw" id="editFloor" placeholder="선택" min="0">
             </div>
             <div class="col-6 col-md-6">
               <label class="form-label" for="editCeiling">최고 판매가 (원)</label>
-              <input type="number" class="form-control" name="action_ceiling_krw" id="editCeiling" placeholder="선택">
+              <input type="number" class="form-control" name="action_ceiling_krw" id="editCeiling" placeholder="선택" min="0">
             </div>
           </div>
         </form>
@@ -693,21 +698,33 @@ function initConditionBuilder(prefix) {
 }
 
 async function toggleRule(ruleId, btn) {
-  const r = await fetch(`/seller/pricing/rules/${ruleId}/toggle`, { method: 'POST' });
-  const d = await r.json();
-  if (d.ok) {
+  // 12-30 감독(사용성 40): 실패·끊김 때 글자도 그대로, 안내도 없어 눌러도 아무 일이 없었다.
+  if (btn.disabled) return;
+  btn.disabled = true;
+  try {
+    const r = await fetch(`/seller/pricing/rules/${ruleId}/toggle`, { method: 'POST' });
+    const d = await r.json();
+    if (!r.ok || !d.ok) { pcToast('바꾸지 못했어요. 다시 눌러 주세요.', 'error'); return; }
     btn.textContent = d.enabled ? '켜짐' : '꺼짐';
     btn.className = `btn btn-sm ${d.enabled ? 'pc-rule-on' : 'btn-ghost'}`;
     btn.closest('.rule-card').classList.toggle('opacity-50', !d.enabled);
+  } catch (err) {
+    pcToast('바꾸지 못했어요. 다시 눌러 주세요.', 'error');
+  } finally {
+    btn.disabled = false;
   }
 }
 
 async function deleteRule(ruleId, name) {
   if (!(await pcConfirm(`"${name}" 규칙을 삭제할까요?`, { title: '규칙 삭제', confirmLabel: '삭제' }))) return;
-  const r = await fetch(`/seller/pricing/rules/${ruleId}/delete`, { method: 'POST' });
-  const d = await r.json();
-  if (d.ok) location.reload();
-  else pcToast('삭제 실패: ' + d.error, 'error');
+  try {
+    const r = await fetch(`/seller/pricing/rules/${ruleId}/delete`, { method: 'POST' });
+    const d = await r.json();
+    if (d.ok) location.reload();
+    else pcToast('삭제하지 못했어요. ' + (d.error || '다시 눌러 주세요.'), 'error');
+  } catch (err) {
+    pcToast('삭제하지 못했어요. 다시 눌러 주세요.', 'error');
+  }
 }
 
 function editRule(rule) {

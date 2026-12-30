@@ -6,7 +6,7 @@
  "고급 기능 켜기": "Turn on advanced features",
  "고가수집기 새 버전 받기": "Get the new Goga Collector version",
  "받은 zip <strong>압축 풀기</strong>": "<strong>Unzip</strong> the file you downloaded",
- "기존 확장 폴더에 <strong>덮어쓰기</strong>": "<strong>Replace</strong> the files in your extension folder",
+ "기존 고가수집기 폴더에 <strong>덮어쓰기</strong>": "<strong>Replace</strong> the files in your Goga Collector folder",
  "<code>chrome://extensions</code>에서 <strong>새로고침</strong>": "<strong>Reload</strong> it at <code>chrome://extensions</code>",
  "chrome://extensions 복사": "Copy chrome://extensions",
  "크롬이 이 주소는 클릭으로 못 열게 막습니다 — 복사해서 붙여넣으세요.": "Chrome blocks links to this address. Copy it and paste it into the address bar.",

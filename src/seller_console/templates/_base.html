@@ -141,7 +141,7 @@
       <div class="kgp-extdl-help d-none" id="kgpExtDlHelp">
         <ol class="mb-1">
           <li>{{ sx('받은 zip <strong>압축 풀기</strong>') }}</li>
-          <li>{{ sx('기존 확장 폴더에 <strong>덮어쓰기</strong>') }}</li>
+          <li>{{ sx('기존 고가수집기 폴더에 <strong>덮어쓰기</strong>') }}</li>
           <li>{{ sx('<code>chrome://extensions</code>에서 <strong>새로고침</strong>') }}</li>
         </ol>
         <button type="button" class="btn btn-ghost btn-sm" id="kgpExtDlCopy">
@@ -287,7 +287,7 @@
     <main class="console-content"{% if EN and not screen_en %} lang="ko"{% endif %}>{% if EN and not screen_en %}
       <p class="kgp-i18n-notice" lang="en" data-role="i18n-notice">{{ i18n_notice() }}</p>{% endif %}
       {# v81 STEP7: '이번 업데이트' 배너 — 체인지로그 단일 소스. 최신 버전 1회만(localStorage dismiss). 이모지 0. #}
-      {% if advanced_visible is defined and not advanced_visible and advanced_route is defined and advanced_route and not _quiet_chrome %}
+      {% if advanced_visible is defined and not advanced_visible and advanced_route is defined and advanced_route and not _quiet_chrome and page != 'forbidden' %}
       {# 순찰 122b: 숨긴 고급 화면에 북마크로 들어온 사람 — 막지 않고 한 줄만 #}
       <div class="pc-status pc-status-info mb-3" data-role="advanced-hidden-banner">
         <i class="bi bi-sliders2"></i> {% if screen_en %}This is an <strong>advanced feature</strong>. To keep it in your menu, turn on <a href="/seller/me#advancedCard">Advanced features</a> in Settings. Plus and Pro plans always include it.{% else %}이 화면은 <strong>고급 기능</strong>이에요. 메뉴에 두고 쓰려면

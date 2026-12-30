@@ -533,11 +533,22 @@ def _seller_forbidden(_err):
     if request.accept_mimetypes.best == "application/json" or request.is_json:
         return jsonify({"ok": False, "error": "이 계정에서는 볼 수 없는 화면이에요.", "hint": hint}), 403
     from markupsafe import escape as _esc
+    # 12-30 사용성 2차 48: 폰에는 왼쪽 메뉴가 없다 · 안쪽 낱말(오너 마켓 계정·공유 목록)은 쓰지 않는다 · 계정 번호 안내는 「자세히」 안에.
+    code = ""
+    if hint:
+        try:
+            from .market_pick import session_identity
+            code = str(session_identity() or "")[:8]
+        except Exception:                                        # noqa: BLE001
+            code = ""
+    more = (f"<details class='fb-more' data-role='forbidden-hint'><summary>자세히</summary>"
+            f"<p>운영자와 함께 쓰는 계정인데 이 화면이 보이면, 계정 번호 앞 8자리 <strong>{_esc(code)}</strong>를 운영자에게 알려 주세요. "
+            "운영자가 등록하면 바로 열려요.</p></details>") if code else ""
     body = ('<div class="pc-status" data-role="forbidden"><h1 class="pc-h2">이 화면은 열 수 없어요</h1>'
-            "<p>오너 마켓 계정에 연결된 사용자(관리자·가족)만 볼 수 있는 화면이에요. "
-            "내 상품·내 주문은 왼쪽 메뉴에서 그대로 쓸 수 있어요.</p>"
-            + (f"<p class='text-muted small' data-role='forbidden-hint'>{_esc(hint)}</p>" if hint else "")
-            + "<p><a class='btn btn-primary' href='/seller/'>대시보드로</a></p></div>")
+            "<p>이 화면은 운영자와 함께 쓰는 계정만 볼 수 있어요. "
+            "내 상품과 주문은 메뉴에서 그대로 쓸 수 있어요.</p>"
+            + more
+            + "<p><a class='btn btn-primary' href='/seller/'>홈으로</a></p></div>")
     return _render_seller_page("열 수 없는 화면", body, page="forbidden"), 403
 
 
@@ -839,6 +850,15 @@ def _is_admin_user() -> bool:
         return bool(admin_ok)
     except Exception:
         return (session.get("user_role") or "").strip().lower() == "admin"
+
+
+def _plain_seller_view() -> bool:
+    """로그인한 일반 판매자의 화면인가 — 관리자와 요청 밖(시험·크론)은 아니다. 내부 표기를 가릴 때 쓴다."""
+    try:
+        from flask import has_request_context
+        return has_request_context() and bool(session.get("user_id")) and not _is_admin_user()
+    except Exception:
+        return False
 
 
 def _parse_keywords(raw: str | None) -> list[str]:
@@ -2422,7 +2442,7 @@ def share_sheet_words(out: dict, item: dict, thumb: str = "") -> dict:
         words.update({"headline": "이미 담은 상품이에요 ✓", "sub": title})
     elif not n_img and not has_price:
         words.update({"headline": "주소만 담았어요",
-                      "sub": (title + " — " if title else "") + "사진·가격·옵션은 아직 없어요. PC 확장이나 「다시 가져오기」로 채워요.",
+                      "sub": (title + " — " if title else "") + "사진·가격·옵션은 아직 없어요. PC 고가수집기나 「다시 가져오기」로 채워요.",
                       "next_label": "다시 가져오기"})
     elif not n_img:
         words.update({"headline": "제목·가격만 담았어요",
@@ -2731,6 +2751,11 @@ def mobile_list_ctx(item: dict) -> dict:
     markets, market_pick = _market_rows(markets, product)
     _mark_registered(markets, ex)                       # M7: 이미 등록한 마켓은 기본 체크 해제 + 경고
     _mark_not_ready(markets, product)                   # 오너 11-25 ④: 수수료율 모르는 마켓 = 체크박스 비활성(유저엔 env 이름 없이)
+    # 12-30 감독(사용성 2차 3): 연결한 마켓이 하나도 없으면 아무것도 미리 고르지 않는다 — 「현재 선택 1개」 옆에 「연결 안 됨」이 떴다.
+    none_connected = bool(markets) and not any(m.get("connected") for m in markets)
+    if none_connected:
+        for m in markets:
+            m["checked"] = False
     from .listing_status import records as _mk_records
     from .listing_status import chips as _mk_chips
     from .listing_status import rejected as _ls_rejected, left_markets as _ls_left, left_label as _ls_left_label
@@ -2745,6 +2770,7 @@ def mobile_list_ctx(item: dict) -> dict:
             "unresolved": sorted(unresolved),
             "brand_romanized": ex.get("brand_romanized") if isinstance(ex.get("brand_romanized"), dict) else None,
             "needs_pc": bool(missing), "pc_fill": pc_fill, "currencies": MANUAL_CURRENCIES, "blocked": blocked, "markets": markets, "market_pick": market_pick, "incomplete": incomplete,
+            "none_connected": none_connected,
             "src_example": source_url_example(str(item.get("url") or "")),
             # 오너 11-25 15:56 ③: 쿠팡이 실제로 반려한 마켓(원문+한 줄) · 반쪽 등록으로 남은 마켓
             "rejected": _ls_rejected(ex), "left": _ls_left(ex), "left_label": _ls_left_label(_ls_left(ex)),
@@ -3058,6 +3084,16 @@ def coupang_preview_data(item: dict) -> dict:
     out["unresolved"] = sum(1 for h in out["holds"] if "미해석" in h or "옮기지 못했습니다" in h) or \
         sum(1 for i in out["items"] if i.get("unresolved"))
     prices = [int(i["price"]) for i in out["items"] if isinstance(i.get("price"), (int, float)) and i["price"]]
+    if not prices:
+        # 12-30 감독(사용성 2차 2): 옵션이 없는 상품은 줄마다 값이 없어 「판매가를 아직 못 냈어요」였는데, 바로 아래
+        #   「쿠팡 노출 미리보기」는 같은 상품에 값을 보였다. 두 카드가 같은 식(등록이 보내는 값 — `sell_price_in`)을 쓴다.
+        #   그 식이 값을 못 내면 두 카드 다 값이 없다.
+        try:
+            _one, _ = UploadDispatcher.sell_price_in(dict(product), "KRW", "coupang")
+            if _one:
+                prices = [int(_one)]
+        except Exception as exc:                                 # noqa: BLE001
+            logger.warning("[쿠팡 미리보기] 판매가 산정 실패: %s", exc)
     out["price_min"], out["price_max"] = (min(prices), max(prices)) if prices else (None, None)
     return out
 
@@ -5022,9 +5058,21 @@ def collect_coupang_options():
     if not product:
         return jsonify({"ok": False, "error": "상품 데이터가 필요합니다."}), 400
     from . import market_credentials as mc
+    # 12-30 감독(사용성 31): 쿠팡을 연결하지 않은 판매자에게 「잠시 후 다시」만 되풀이됐다 — 다시 눌러도 같다.
+    #   연결이 없으면 쿠팡에 묻지 않고 그 사실을 알린다(화면이 「쿠팡 연결하기」로 안내한다).
+    #   검수 12-30: 「연결」은 등록·사전검증과 **같은 읽기**로 판정한다 — 오너의 쿠팡 키는 계정 이름이 붙은 자리에만 있을 수 있다
+    #   (화면에 저장한 값만 보면 연결된 오너에게 「쿠팡을 연결하세요」가 나가고 쿠팡에 묻지도 않는다).
     try:
         from src.channel_sync import coupang_uploader as _cu
         with mc.seller_market_env(_seller_id(), ["coupang"]):
+            connected = mc.is_connected(_seller_id(), "coupang")
+            if not connected:
+                from .market_cred_view import coupang_api_state
+                _api = coupang_api_state()
+                connected = bool(_api.get("unknown")) or not _api.get("missing")
+            if not connected:
+                return jsonify({"ok": False, "reason": "not_connected",
+                                "error": "쿠팡을 연결하면 필수 옵션을 확인할 수 있어요."})
             out = _cu.option_form(product)
         # Y7-N: 「사이즈」 값이 모델명 하나뿐인 축 → 옵션 이름 후보 「모델」(자동 적용 없음 · 쿠팡 메타 매핑은 그대로)
         from src.uploaders.option_model_hint import suggestions as _model_hints
@@ -8078,7 +8126,7 @@ def pv_ready_view(extra: dict) -> dict:
         return {}
     from collections import Counter
     c = Counter(str(m).split(":")[0] for m in r.get("markets") or [])
-    names = {"coupang": "쿠팡", "smartstore": "스마트스토어", "elevenst": "11번가", "shopify": "Shopify", "woocommerce": "WooCommerce"}
+    names = {"coupang": "쿠팡", "smartstore": "스마트스토어", "elevenst": "11번가", "shopify": "쇼피파이", "woocommerce": "WooCommerce"}
     parts = [f"{names.get(k, k)} {n}" if n > 1 else names.get(k, k) for k, n in c.items()]
     # Y13-D 1: 오너가 정할 것(자동으로 빠진 원래 대표)이 남았으면 「준비 완료」 대신 「등록 전 확인」 — 지금 extra로 다시 잰다
     try:
@@ -10844,11 +10892,13 @@ def my_page():
         sources_count = len(_my_source_rows(_list_my_sources))
     except Exception:
         pass
-    collected_count = 0
+    # 수집 수 — 못 읽으면 None(모른다). 화면은 모르는 수를 0이라고 쓰지 않는다.
+    collected_count = None
     try:
+        from . import collect_history_store
         collected_count = int((collect_history_store.summary(seller_ids=_seller_identities()) or {}).get("total", 0))
-    except Exception:
-        pass
+    except Exception as exc:
+        logger.warning("마이페이지 수집 수 조회 실패: %s", exc)
     from . import billing_store as _bs
     plan_meta = _bs.PLANS.get(plan, _bs.PLANS["free"])
     # 순찰 122b: 고급 기능 카드 — 왜 보이는지/숨겼는지 한 줄 + 토글(관리자·유료는 토글 대신 「항상 열림」)
@@ -11031,7 +11081,7 @@ def pricing():
         {"id": "smartstore", "label": "스마트스토어"},
         {"id": "11st", "label": "11번가"},
         {"id": "kohganemultishop", "label": _woo_label()},
-        {"id": "shopify", "label": "Shopify"},
+        {"id": "shopify", "label": "쇼피파이"},
     ]
     from src.price import target_margin_pct
     return render_template(
@@ -11107,8 +11157,22 @@ def _pricing_response(*, compare):
             markets = data.get("marketplaces") or ["coupang", "smartstore", "11st", "kohganemultishop"]
             if not isinstance(markets, list) or not all(isinstance(m, str) for m in markets):
                 raise ValueError
-            results = calc.compare_marketplaces(cost, markets, sell_price=sell, target_margin_pct=target)
-            return jsonify({"ok": True, "results": [_result_to_dict(r) for r in results],
+            # 12-30 2차 감독(19): 수수료를 모르는 마켓에 화면에서 직접 적어 본 수수료율(%) — 0 초과 100 미만 숫자만 받는다.
+            # 계산해 보기용이라 저장하지도 마켓에 보내지도 않고, 마켓에서 확인된 수수료는 덮어쓰지 않는다.
+            manual = {}
+            typed = data.get("commissions")
+            for mp, value in (typed.items() if isinstance(typed, dict) else ()):
+                if mp not in markets or isinstance(value, bool) or commission_pct(mp)[0] is not None:
+                    continue
+                try:
+                    pct = Decimal(str(value).strip())
+                except (ArithmeticError, ValueError):
+                    continue
+                if pct.is_finite() and 0 < pct < 100:
+                    manual[mp] = pct
+            results = calc.compare_marketplaces(cost, markets, sell_price=sell, target_margin_pct=target,
+                                                commissions=manual or None)
+            return jsonify({"ok": True, "results": [{**_result_to_dict(r), "fee_manual": r.marketplace in manual} for r in results],
                             "target_margin_pct": str(target)})
         mp = str(data.get("marketplace", "coupang"))
         rate = number("market_fee_rate", 0) if "market_fee_rate" in data else commission_pct(mp)[0]
@@ -11669,8 +11733,8 @@ def _hand_state_line(entry) -> str:
     from src.markets import registry as _reg
     if entry.state_line:                                         # 그 마켓이 제 문장을 적었으면 그 문장(아는 만큼만 말한다)
         return tr(entry.state_line)
-    return (tr("마켓의 API 이용 승인을 기다리는 중이에요.") if entry.state == _reg.STATE_REVIEW
-            else tr("이 마켓은 자동 등록용 API가 없어요."))
+    return (tr("마켓의 자동 등록 허락을 기다리는 중이에요.") if entry.state == _reg.STATE_REVIEW
+            else tr("이 마켓은 자동 등록 길이 없어요."))
 
 
 def _hand_market_cards() -> list:
@@ -13384,7 +13448,7 @@ def _bookmarklet_js(server: str, token: str, translate: bool) -> str:
         "else if(d&&d.login_required){K('로그인 후 연결 키를 재발급해 주세요',false);try{var lt=document.getElementById('kgpbmx');if(lt){var a=document.createElement('a');a.href=S+(d.reissue_url||d.login_url||'/seller/bookmarklet');a.rel='noopener';a.textContent=' [연결 키 재발급 열기]';a.style.cssText='color:#fff;text-decoration:underline;font-weight:700';lt.appendChild(a);}}catch(e){}}"
         "else if(_H)K('로그인 확인이 필요할 수 있어요 (HTTP '+_S+')',false);"
         "else K('수집 실패 (HTTP '+_S+'): '+((d&&d.error)||'잠시 후 다시'),false);})"
-        ".catch(function(){K('이 사이트는 보안 설정으로 직접 수집이 막혀요. 크롬 확장을 쓰세요.',false);});}"
+        ".catch(function(){K('이 사이트는 보안 설정으로 직접 수집이 막혀요. 고가수집기를 쓰세요.',false);});}"
         # ── 로더(v81 STEP1): run.js 캐시 즉시 eval(다음 클릭 즉시) → 없으면 script 주입(6s 여유) → 실패/타임아웃=
         #   간이(코어) 폴백. 코어 폴백은 침묵 금지(토스트 '간이 수집') + data.mode='core'(서버 '간이' 배지). ──
         "var done=false;function go(data,isCore){if(done)return;done=true;if(isCore){try{data=data||core()}catch(e){data=core()}try{data.mode='core'}catch(e){}K('간이 수집(제목·이미지만) — 네트워크 지연으로 확장 수집기 미로드',false);}send(data);}"
@@ -14094,7 +14158,14 @@ def _row_flags(item: dict, extra: Optional[dict] = None) -> list:
         cf = collect_fail(_ex, str(item.get("title") or ""))
         if cf and cf["phase"] == "waiting":                      # Y12-D: 「n일째」(마지막으로 움직인 날부터)
             n = refetch_days(summarize(_ex, str(item.get("title") or ""), str(item.get("collected_at") or "")))
-            out.append(cf["text"] + " · " + cf["why"] + (f" · {n}일째" if n else ""))
+            if _plain_seller_view():
+                # 12-30 감독(사용성 42): 「보강 대기 · 재수집 대기 · … · 시도 0/3 · 2일째」는 내부 말이다 — 판매자에겐 한 문장.
+                #   시도 횟수·일수는 관리자에게만 보인다.
+                out[:] = [f for f in out if not f.startswith("보강 대기")]
+                out.append("아직 다 가져오지 못했어요. " + ("하루 한도가 풀리면 자동으로 이어서 가져와요" if "한도" in cf["why"]
+                                                    else "PC 고가수집기를 켜 두면 이어서 가져와요"))
+            else:
+                out.append(cf["text"] + " · " + cf["why"] + (f" · {n}일째" if n else ""))
     except Exception as exc:                                     # noqa: BLE001
         logger.debug("[드로어] 재수집 대기 판정 실패: %s", exc)
     return out
@@ -15108,6 +15179,28 @@ def _restore_option_src(opt: dict, name: str, vals: list, extra: dict) -> dict:
     return {"name": src_name, "values": src_vals, **kept}
 
 
+PREVIEW_TITLE_MAX = 255
+PREVIEW_CURRENCIES = tuple(dict.fromkeys(MANUAL_CURRENCIES + ("GBP",)))
+
+
+def _preview_edit_problem(title, price, currency, item, extra):
+    """드로어 저장값이 잘못됐으면 (칸, 판매자 문장), 괜찮으면 None. 수집 때 값 그대로면 통과시킨다."""
+    def _had(*names):
+        return {str(v).strip() for v in ([item.get(n) for n in names] + [extra.get(n) for n in names]) if v not in (None, "")}
+    if len(title) > PREVIEW_TITLE_MAX and title not in _had("title", "title_ko"):
+        return ("title", f"제목은 {PREVIEW_TITLE_MAX}자 안으로 줄여 주세요.")
+    if price and price not in _had("price", "price_original"):
+        try:
+            _num = float(price.replace(",", ""))
+        except ValueError:
+            _num = 0.0
+        if not (_num > 0) or _num == float("inf"):
+            return ("price", "가격은 0보다 큰 숫자로 적어 주세요.")
+    if currency and currency not in PREVIEW_CURRENCIES and currency not in _had("currency"):
+        return ("currency", f"통화는 {'·'.join(PREVIEW_CURRENCIES)} 중에서 골라 주세요.")
+    return None
+
+
 @bp.post("/collect/preview/<item_id>/save")
 def collect_preview_save(item_id: str):
     """수집 항목 중간 편집 저장 (Phase 201).
@@ -15141,6 +15234,12 @@ def collect_preview_save(item_id: str):
     description = data.get("description")
     images = data.get("images")
     options = data.get("options")
+
+    # 12-30 감독(사용성 29): 음수 가격·없는 통화·끝없는 제목이 「저장했습니다」로 끝났다.
+    #   새로 넣은 값만 본다 — 수집 때 들어온 그대로인 값은 막지 않는다(빈 가격은 「가격 확인 필요」로 남는다).
+    _bad = _preview_edit_problem(title, price, currency, item, extra)
+    if _bad:
+        return jsonify({"ok": False, "error": _bad[1], "field": _bad[0]}), 400
 
     # 이미지 정규화 (빈 항목 제거, 순서 유지)
     if isinstance(images, list):
@@ -15389,7 +15488,7 @@ def pricing_rules_create():
 
     store = _get_pricing_rule_store()
     if store is None:
-        return jsonify({"ok": False, "error": "가격 엔진 준비 중입니다."}), 503
+        return jsonify({"ok": False, "error": "가격 규칙을 지금 쓸 수 없어요. 잠시 뒤 다시 해 주세요."}), 503
 
     from . import own_pricing_rules as _opr
     try:
@@ -15419,7 +15518,7 @@ def pricing_rules_edit(rule_id: str):
     data = request.get_json(force=True, silent=True) or {}
     store = _get_pricing_rule_store()
     if store is None:
-        return jsonify({"ok": False, "error": "가격 엔진 준비 중입니다."}), 503
+        return jsonify({"ok": False, "error": "가격 규칙을 지금 쓸 수 없어요. 잠시 뒤 다시 해 주세요."}), 503
 
     try:
         rule = store.get(rule_id)
@@ -15427,7 +15526,7 @@ def pricing_rules_edit(rule_id: str):
         logger.warning("룰 조회 실패: %s", exc)
         return jsonify({"ok": False, "error": "가격 규칙 저장소에 연결하지 못했어요. 잠시 뒤 다시 시도해 주세요."}), 503
     if not rule:
-        return jsonify({"ok": False, "error": "룰을 찾을 수 없습니다."}), 404
+        return jsonify({"ok": False, "error": "규칙을 찾지 못했어요."}), 404
 
     try:
         from src.pricing.rule import PricingRule, check_rule
@@ -15440,7 +15539,7 @@ def pricing_rules_edit(rule_id: str):
         updated_rule.dry_run = True
         ok = store.update(updated_rule)
         if not ok:
-            return jsonify({"ok": False, "error": "룰을 찾을 수 없습니다."}), 404
+            return jsonify({"ok": False, "error": "규칙을 찾지 못했어요."}), 404
         return jsonify({"ok": True, "rule": updated_rule.to_dict()})
     except (ValueError, ArithmeticError, TypeError):
         return jsonify(ok=False, error="조건과 숫자를 확인해 주세요."), 400
@@ -15456,7 +15555,7 @@ def pricing_rules_delete(rule_id: str):
     """가격 룰 삭제 (Phase 136)."""
     store = _get_pricing_rule_store()
     if store is None:
-        return jsonify({"ok": False, "error": "가격 엔진 준비 중입니다."}), 503
+        return jsonify({"ok": False, "error": "가격 규칙을 지금 쓸 수 없어요. 잠시 뒤 다시 해 주세요."}), 503
 
     try:
         ok = store.delete(rule_id)
@@ -15464,7 +15563,7 @@ def pricing_rules_delete(rule_id: str):
         logger.warning("룰 삭제 실패: %s", exc)
         return jsonify({"ok": False, "error": "가격 규칙 저장소에 연결하지 못했어요. 잠시 뒤 다시 시도해 주세요."}), 503
     if not ok:
-        return jsonify({"ok": False, "error": "룰을 찾을 수 없습니다."}), 404
+        return jsonify({"ok": False, "error": "규칙을 찾지 못했어요."}), 404
     return jsonify({"ok": True})
 
 
@@ -15473,7 +15572,7 @@ def pricing_rules_toggle(rule_id: str):
     """가격 룰 활성/비활성 토글 (Phase 136)."""
     store = _get_pricing_rule_store()
     if store is None:
-        return jsonify({"ok": False, "error": "가격 엔진 준비 중입니다."}), 503
+        return jsonify({"ok": False, "error": "가격 규칙을 지금 쓸 수 없어요. 잠시 뒤 다시 해 주세요."}), 503
 
     try:
         new_state = store.toggle(rule_id)
@@ -15483,7 +15582,7 @@ def pricing_rules_toggle(rule_id: str):
         logger.warning("룰 토글 실패: %s", exc)
         return jsonify({"ok": False, "error": "가격 규칙 저장소에 연결하지 못했어요. 잠시 뒤 다시 시도해 주세요."}), 503
     if new_state is None:
-        return jsonify({"ok": False, "error": "룰을 찾을 수 없습니다."}), 404
+        return jsonify({"ok": False, "error": "규칙을 찾지 못했어요."}), 404
     return jsonify({"ok": True, "enabled": new_state})
 
 
@@ -15496,11 +15595,11 @@ def pricing_rules_reorder():
     data = request.get_json(force=True, silent=True) or {}
     ordered_ids = data.get("ordered_ids") or []
     if not ordered_ids:
-        return jsonify({"ok": False, "error": "ordered_ids가 필요합니다."}), 400
+        return jsonify({"ok": False, "error": "순서를 저장하지 못했어요."}), 400
 
     store = _get_pricing_rule_store()
     if store is None:
-        return jsonify({"ok": False, "error": "가격 엔진 준비 중입니다."}), 503
+        return jsonify({"ok": False, "error": "가격 규칙을 지금 쓸 수 없어요. 잠시 뒤 다시 해 주세요."}), 503
 
     try:
         store.reorder(ordered_ids)
@@ -19258,7 +19357,7 @@ def collect_item_recollect(item_id: str):
         _ok = _ta.kick(_owner, str(item_id))
         return jsonify({"ok": bool(_ok), "item_id": item_id, "queued": False, "server_refetch": bool(_ok), "kind": "taobao",
                         "message": (tr("타오바오 상세를 다시 읽고 있어요 — 끝나면 이 자리에 결과가 떠요.") if _ok
-                                    else tr("타오바오 자동 경로가 꺼져 있어요 — PC 확장으로 다시 가져와 주세요.")),
+                                    else tr("타오바오 자동 경로가 꺼져 있어요 — PC 고가수집기로 다시 가져와 주세요.")),
                         **({} if _ok else {"error": tr("타오바오 자동 경로가 꺼져 있어요")})})
     if _queue:
         # Y3(오너 2026-10-04): 폰엔 확장이 없다 — 「새 탭에서 고가수집기를 눌러 주세요」는 할 수 없는 일이다.
@@ -19276,8 +19375,8 @@ def collect_item_recollect(item_id: str):
         pos = _enrich_queue_position(item_id)
         return jsonify({"ok": True, "item_id": item_id, "queued": True, "position": pos,
                         "requested_at": ex["recollect_requested_at"],
-                        "message": (tr("PC 확장이 켜지면 자동으로 다시 보강됩니다 (대기 {pos}번째)", pos=pos) if pos
-                                    else tr("PC 확장이 켜지면 자동으로 다시 보강됩니다"))})
+                        "message": (tr("PC 고가수집기가 켜지면 자동으로 다시 보강됩니다 (대기 {pos}번째)", pos=pos) if pos
+                                    else tr("PC 고가수집기가 켜지면 자동으로 다시 보강됩니다"))})
     return jsonify({"ok": True, "item_id": item_id, "open_url": url,
                     "requested_at": ex["recollect_requested_at"],
                     "message": tr("새 탭에서 고가수집기 버튼을 누르면 이 항목이 갱신됩니다(15분 안).")})
