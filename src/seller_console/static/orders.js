@@ -150,7 +150,7 @@ function getSelectedOrders() {
 }
 
 const orderKey = (marketplace, orderId) => JSON.stringify([marketplace, orderId]);
-const orderSelectionKey = orders => orders.map(order => orderKey(order.marketplace, order.orderId)).sort().join();
+const orderSelectionKey = orders => JSON.stringify(orders.map(order => JSON.stringify([order.marketplace, order.orderId])).sort());
 const orderTargetName = orders => orders.slice(0, 2).map(order => `${orderMarketName(order.marketplace)} · ${order.orderId}`).join(", ")
   + (orders.length > 2 ? ` 외 ${orders.length - 2}건` : "");
 
@@ -1257,12 +1257,14 @@ async function saveBulkStatusChange(orders, nextStatus, reason) {
     if (!resp.ok) {
       return fail(orderFailText(resp, data, ORDER_STATUS_FAIL));
     }
-    const results = Array.isArray(data.results) ? data.results : [];
+    const results = Array.isArray(data?.results) ? data.results : [];
+    const unknown = () => fail(formatOperatorGuidance("저장 결과를 확인하지 못했습니다.", "주문 목록을 새로고침해 상태를 확인하세요."));
+    if (results.length !== orders.length || results.some(item => typeof item?.ok !== "boolean")) return unknown();
     const answered = results.map(item => ({ marketplace: item.marketplace, orderId: item.order_id }));
-    if (orderSelectionKey(answered) !== orderSelectionKey(orders)) {
-      return fail(formatOperatorGuidance("저장 결과를 확인하지 못했습니다.", "주문 목록을 새로고침해 상태를 확인하세요."));
-    }
     const failedCount = results.filter(item => !item.ok).length;
+    if (orderSelectionKey(answered) !== orderSelectionKey(orders)
+        || data.ok !== (failedCount === 0) || data.failed_count !== failedCount
+        || data.success_count !== results.length - failedCount) return unknown();
     results.forEach((item) => {
       if (item.ok) {
         setOrderRowFeedback(

@@ -1185,7 +1185,7 @@ def test_bulk_preview_must_match_draft(console, page):
     assert page.evaluate("sent") == ["/seller/orders/bulk/tracking/preview"] * 3
 
 
-@pytest.mark.parametrize("case", ["changed", "cancel", "saved", "blocked", "wrong", "partial"])
+@pytest.mark.parametrize("case", ["changed", "cancel", "saved", "blocked", "wrong", "partial", "string", "count", "null", "summary"])
 def test_bulk_status_confirm_is_bound_to_selection(console, page, case):
     client, _ = console
     page.clock.install()
@@ -1238,6 +1238,10 @@ def test_bulk_status_confirm_is_bound_to_selection(console, page, case):
     result = dict(order_id="00", marketplace="coupang", ok=True)
     data = {
         "saved": dict(results=[result], success_count=1, failed_count=0, ok=True),
+        "string": dict(results=[dict(result, ok="false")], success_count=1, failed_count=0, ok=True),
+        "count": dict(results=[result], success_count=0, failed_count=1, ok=True),
+        "null": dict(results=[None], success_count=1, failed_count=0, ok=True),
+        "summary": dict(results=[result], success_count=1, failed_count=0, ok=False),
         "wrong": dict(results=[dict(result, marketplace="smartstore", order_id="02")],
                       success_count=1, failed_count=0, ok=True),
         "blocked": dict(error="첫 주문 처리 불가"),
@@ -1253,6 +1257,13 @@ def test_bulk_status_confirm_is_bound_to_selection(console, page, case):
     assert page.locator("#bulkStatusSaveButton").is_enabled()
     assert page.locator('[data-order-feedback="smartstore::02"]').is_hidden()
     assert "쿠팡 · 00" in page.evaluate("messages.at(-1)")
+    if case == "saved":
+        assert "1건 처리" in page.evaluate("messages.at(-1)")
+    if case == "partial":
+        assert "1건 상태 변경에 실패" in page.evaluate("messages.at(-1)")
+    if case in ("wrong", "string", "count", "null", "summary"):
+        assert "저장 결과를 확인하지 못했습니다" in page.evaluate("messages.at(-1)")
+        assert page.locator('[data-order-feedback="coupang::00"]').is_hidden()
     assert page.evaluate("sent.length === 1 && reloads === 0")
 
 
