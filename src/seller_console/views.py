@@ -10825,18 +10825,18 @@ def notifications():
 def notifications_test():
     """텔레그램 테스트 메시지 전송."""
     if not _check_auth():
-        return jsonify(ok=False, error="로그인이 필요합니다."), 401
+        return jsonify(ok=False, error=_me_say("로그인이 필요합니다.")), 401
     if not _is_admin_user():
-        return jsonify(ok=False, error="관리자만 테스트 메시지를 보낼 수 있습니다."), 403
+        return jsonify(ok=False, error=_me_say("관리자만 테스트 메시지를 보낼 수 있습니다.")), 403
     try:
         from src.notifications.telegram import send_telegram
         ok = send_telegram("고가브릿지 알림 테스트 메시지입니다.", urgency="info")
         if ok:
-            return jsonify({"ok": True, "message": "텔레그램 메시지 전송 성공"})
-        return jsonify({"ok": False, "message": "텔레그램 알림이 아직 연결되지 않았어요."}), 200
+            return jsonify({"ok": True, "message": _me_say("텔레그램 메시지 전송 성공")})
+        return jsonify({"ok": False, "message": _me_say("텔레그램 알림이 아직 연결되지 않았어요.")}), 200
     except Exception:
         logger.warning("텔레그램 테스트 오류")
-        return jsonify({"ok": False, "error": "메시지 전송 중 오류가 발생했습니다."}), 500
+        return jsonify({"ok": False, "error": _me_say("메시지 전송 중 오류가 발생했습니다.")}), 500
 
 
 # ---------------------------------------------------------------------------
@@ -10952,18 +10952,38 @@ def my_page():
 
 
 
+def _me_say(ko: str, /, **vars) -> str:
+    """내 작업공간 · 요금제 · 계정 삭제 · 연결 키 · 알림 설정 화면이 받는 한 줄 — 영어로 등록된 그 화면이 부른 호출에서만 영어.
+
+    문장만 옮긴다(언제 어떤 사유를 돌려주는지는 그대로). 한국어 모드 · 한국어 화면이 부른 호출은 적힌 한국어 그대로다."""
+    from .i18n import tr
+    return tr(ko, **vars)
+
+
+def _me_msg(text):
+    """아래층(저장소 · 서류함)이 한국어로 만든 사유를 내보낼 때 옮긴다 — 같은 조건에서만. 사전에 없는 문장은 한국어 그대로(KO 표)."""
+    from .i18n import trmsg
+    return trmsg(text)
+
+
+def _delete_word(AD) -> str:
+    """계정 삭제 확인 칸에 적는 낱말 — 영어 화면에서는 영어 낱말, 그 밖엔 예전 그대로."""
+    from .i18n import screen_is_en
+    return AD.CONFIRM_WORD_EN if screen_is_en() else AD.CONFIRM_WORD
+
+
 @bp.post("/me/docs")
 def my_docs_add():
     """오너 지시 10-27 ①: 인증·허가 서류 추가 — 번호는 셀러 본인이 넣는다."""
     if not _check_auth():
-        return jsonify({"ok": False, "error": "로그인이 필요해요"}), 401
+        return jsonify({"ok": False, "error": _me_say("로그인이 필요해요")}), 401
     from . import user_docs as _ud
     data = request.get_json(silent=True) or {}
     try:
         doc = _ud.add_doc(_seller_id(), kind=data.get("kind"), number=data.get("number"), issuer=data.get("issuer") or "",
                           valid_until=data.get("valid_until") or "", note=data.get("note") or "")
     except ValueError as exc:
-        return jsonify({"ok": False, "error": str(exc)}), 400
+        return jsonify({"ok": False, "error": _me_msg(str(exc))}), 400
     return jsonify({"ok": True, "doc": doc})
 
 
@@ -10971,22 +10991,22 @@ def my_docs_add():
 def my_docs_delete(doc_id: str):
     """소프트 삭제 — 본인 서류만."""
     if not _check_auth():
-        return jsonify({"ok": False, "error": "로그인이 필요해요"}), 401
+        return jsonify({"ok": False, "error": _me_say("로그인이 필요해요")}), 401
     from . import user_docs as _ud
     ok = any(_ud.delete_doc(i, doc_id) for i in _seller_identities())
-    return jsonify({"ok": ok, "error": "" if ok else "지울 서류를 찾지 못했어요"}), (200 if ok else 404)
+    return jsonify({"ok": ok, "error": "" if ok else _me_say("지울 서류를 찾지 못했어요")}), (200 if ok else 404)
 
 
 @bp.post("/me/advanced")
 def my_page_advanced_toggle():
     """순찰 122b: 「고급 기능 켜기」 토글 저장(본인 설정, 서버 저장, 되돌릴 수 있음). `{ok, on}` / 실패 `{ok:false,error}`."""
     if not _check_auth():
-        return jsonify({"ok": False, "error": "로그인이 필요해요"}), 401
+        return jsonify({"ok": False, "error": _me_say("로그인이 필요해요")}), 401
     from . import advanced_gate as _ag
     body = request.get_json(silent=True) or {}
     on = bool(body.get("on"))
     if not _ag.set_pref(_seller_id(), on):
-        return jsonify({"ok": False, "error": "설정을 저장하지 못했어요"}), 500
+        return jsonify({"ok": False, "error": _me_say("설정을 저장하지 못했어요")}), 500
     return jsonify({"ok": True, "on": on})
 
 @bp.post("/me/deactivate")
@@ -10995,7 +11015,7 @@ def deactivate_account():
     from flask import session as _session
     user_id = _session.get("user_id")
     if not user_id:
-        return jsonify({"ok": False, "error": "로그인이 필요합니다."}), 401
+        return jsonify({"ok": False, "error": _me_say("로그인이 필요합니다.")}), 401
     try:
         from src.auth.user_store import get_store
         store = get_store()
@@ -11004,10 +11024,10 @@ def deactivate_account():
             user.active = False
             store.update(user)
         _session.clear()
-        return jsonify({"ok": True, "message": "계정이 비활성화되었습니다."})
+        return jsonify({"ok": True, "message": _me_say("계정이 비활성화되었습니다.")})
     except Exception as exc:
         logger.warning("계정 비활성화 오류: %s", exc)
-        return jsonify({"ok": False, "error": "계정 비활성화 중 오류가 발생했습니다."}), 500
+        return jsonify({"ok": False, "error": _me_say("계정 비활성화 중 오류가 발생했습니다.")}), 500
 
 
 # ── 오너 11-26 감독 3a: 앱 안 「계정 삭제」 — 요청은 유저가, 실제 삭제는 오너가 관리자 화면에서 누를 때만 ──────────────
@@ -11018,7 +11038,7 @@ def account_delete_page():
     from src.services import account_delete as AD
     uid = str(session.get("user_id") or "")
     return render_template("me_delete.html", pending=AD.pending_for(uid) if uid else None,
-                           scope_delete=AD.SCOPE_DELETE, scope_keep=AD.SCOPE_KEEP, confirm_word=AD.CONFIRM_WORD,
+                           scope_delete=AD.SCOPE_DELETE, scope_keep=AD.SCOPE_KEEP, confirm_word=_delete_word(AD),
                            email=str(session.get("user_email") or session.get("email") or ""))
 
 
@@ -11027,17 +11047,18 @@ def account_delete_request():
     from src.services import account_delete as AD
     uid = str(session.get("user_id") or "")
     if not uid:
-        return jsonify({"ok": False, "error": "로그인이 필요합니다."}), 401
+        return jsonify({"ok": False, "error": _me_say("로그인이 필요합니다.")}), 401
     data = request.get_json(force=True, silent=True) or {}
-    if str(data.get("confirm") or "").strip() != AD.CONFIRM_WORD:
-        return jsonify({"ok": False, "error": f"확인 칸에 「{AD.CONFIRM_WORD}」를 적어 주세요."}), 400
+    _word = str(data.get("confirm") or "").strip()
+    if _word != AD.CONFIRM_WORD and _word.upper() != AD.CONFIRM_WORD_EN:      # 영어 화면은 영어 낱말을 적는다
+        return jsonify({"ok": False, "error": _me_say("확인 칸에 「{word}」를 적어 주세요.", word=_delete_word(AD))}), 400
     try:
         rec = AD.request(uid, str(session.get("user_email") or session.get("email") or ""), str(data.get("reason") or ""))
     except Exception as exc:                                     # noqa: BLE001 — 거짓 접수 금지
         logger.warning("[계정 삭제] 요청 저장 실패: %s", exc)
-        return jsonify({"ok": False, "error": "요청을 저장하지 못했어요 — 잠시 뒤 다시 눌러 주세요."}), 502
+        return jsonify({"ok": False, "error": _me_say("요청을 저장하지 못했어요 — 잠시 뒤 다시 눌러 주세요.")}), 502
     session.clear()
-    return jsonify({"ok": True, "id": rec["id"], "message": "삭제 요청을 받았어요. 7일 안에 지우고, 그 전에 다시 로그인하면 요청을 거둘 수 있어요."})
+    return jsonify({"ok": True, "id": rec["id"], "message": _me_say("삭제 요청을 받았어요. 7일 안에 지우고, 그 전에 다시 로그인하면 요청을 거둘 수 있어요.")})
 
 
 @bp.post("/me/delete/cancel")
@@ -11045,7 +11066,7 @@ def account_delete_cancel():
     from src.services import account_delete as AD
     uid = str(session.get("user_id") or "")
     if not uid:
-        return jsonify({"ok": False, "error": "로그인이 필요합니다."}), 401
+        return jsonify({"ok": False, "error": _me_say("로그인이 필요합니다.")}), 401
     return jsonify({"ok": bool(AD.cancel(uid))})
 
 
@@ -11339,7 +11360,7 @@ def markets_shopify_check_connection():
             {
                 "ok": False,
                 "status": "internal_error",
-                "message": "Shopify 연결 확인 중 오류가 발생했습니다.",
+                "message": "쇼피파이 연결 확인 중 오류가 발생했습니다.",
             }
         ), 500
 
@@ -12204,23 +12225,23 @@ def usage_limits_page():
 def billing_select():
     """플랜 선택. free=즉시 적용. 유료=결제 연동 시에만 활성(가짜 활성 금지)."""
     if not _check_auth():
-        return jsonify({"ok": False, "error": "로그인이 필요합니다."}), 401
+        return jsonify({"ok": False, "error": _me_say("로그인이 필요합니다.")}), 401
     data = request.get_json(force=True, silent=True) or {}
     plan = str(data.get("plan") or "").strip()
     from . import billing_store
     if plan not in billing_store.PLANS:
-        return jsonify({"ok": False, "error": "알 수 없는 플랜입니다."}), 400
+        return jsonify({"ok": False, "error": _me_say("알 수 없는 플랜입니다.")}), 400
     if plan == "free":
         try:
             billing_store.set_plan(_seller_id(), "free")
         except billing_store.BillingCommitError as exc:
-            return jsonify({"ok": False, "error": str(exc)}), 503
-        return jsonify({"ok": True, "plan": "free", "message": "무료 플랜으로 전환했습니다."})
+            return jsonify({"ok": False, "error": _me_msg(str(exc))}), 503
+        return jsonify({"ok": True, "plan": "free", "message": _me_say("무료 플랜으로 전환했습니다.")})
     # 유료: 결제 연동 필요 — 미설정이면 정직 안내(활성 안 함)
     pay_ready = bool(os.getenv("TOSS_CLIENT_KEY")) and bool(os.getenv("TOSS_SECRET_KEY"))
     if not pay_ready:
         return jsonify({"ok": False, "pay_unconfigured": True,
-                        "error": "결제 준비 중입니다 — 곧 열립니다."}), 200
+                        "error": _me_say("결제 준비 중입니다 — 곧 열립니다.")}), 200
     # 결제 설정됨 — 실제 결제 요청 정보 생성(활성 반영은 성공 콜백 승인 후에만).
     sid = _seller_id()
     amount = int(billing_store.PLANS[plan]["price_krw"] or 0)
@@ -12236,7 +12257,7 @@ def billing_select():
         "ok": True,
         "checkout": True,
         "plan": plan,
-        "message": "결제창을 여는 중입니다.",
+        "message": _me_say("결제창을 여는 중입니다."),
         "checkout_payload": {
             "client_key": os.getenv("TOSS_CLIENT_KEY", ""),
             "amount": amount,
@@ -13077,7 +13098,7 @@ _MARKETPLACE_LABELS = {
     "elevenst": "11번가",
     "kohganemultishop": "코가네멀티샵",
     "woocommerce": "WooCommerce",
-    "shopify": "Shopify",
+    "shopify": "쇼피파이",
     "amazon": "Amazon",
     "ebay": "eBay",
     "shopee": "Shopee",
@@ -13204,7 +13225,7 @@ def _result_to_dict(result) -> Dict[str, Any]:
     except Exception:
         labels = {
             "coupang": "쿠팡", "smartstore": "스마트스토어", "11st": "11번가",
-            "kohganemultishop": "코가네멀티샵", "shopify": "Shopify",
+            "kohganemultishop": "코가네멀티샵", "shopify": "쇼피파이",
         }
     return {
         "marketplace": result.marketplace,
@@ -13306,7 +13327,7 @@ def personal_tokens_generate():
     주의: raw_token은 1회만 반환됨.
     """
     if not _check_auth():
-        return jsonify({"ok": False, "error": "로그인이 필요합니다."}), 401
+        return jsonify({"ok": False, "error": _me_say("로그인이 필요합니다.")}), 401
     user_id = _current_user_id()
 
     data = request.get_json(force=True, silent=True) or {}
@@ -13319,10 +13340,10 @@ def personal_tokens_generate():
         return jsonify({"ok": True, **result})
     except _pt.TokenStoreCommitError as exc:
         logger.warning("토큰 발급 저장 실패: %s", exc)
-        return jsonify({"ok": False, "error": str(exc)}), 503
+        return jsonify({"ok": False, "error": _me_msg(str(exc))}), 503
     except Exception as exc:
         logger.warning("토큰 발급 실패: %s", exc)
-        return jsonify({"ok": False, "error": "연결 키 발급 중 오류가 발생했습니다."}), 500
+        return jsonify({"ok": False, "error": _me_say("연결 키 발급 중 오류가 발생했습니다.")}), 500
 
 
 @bp.post("/me/tokens/revoke")
@@ -13333,24 +13354,24 @@ def personal_tokens_revoke():
     Response: {"ok": true}
     """
     if not _check_auth():
-        return jsonify({"ok": False, "error": "로그인이 필요합니다."}), 401
+        return jsonify({"ok": False, "error": _me_say("로그인이 필요합니다.")}), 401
     user_id = _current_user_id()
 
     data = request.get_json(force=True, silent=True) or {}
     token_hash = (data.get("token_hash") or "").strip()
     if not token_hash:
-        return jsonify({"ok": False, "error": "token_hash가 필요합니다."}), 400
+        return jsonify({"ok": False, "error": _me_say("token_hash가 필요합니다.")}), 400
 
     try:
         from src.auth.personal_tokens import revoke_token
         # v39 C: 별칭으로 발급된 토큰도 삭제되게 관용 식별자 매칭(삭제 0건 → 부활 방지). 실제 커밋 시에만 ok.
         ok = revoke_token(token_hash=token_hash, user_id=user_id, user_ids=_seller_identities())
         if not ok:
-            return jsonify({"ok": False, "error": "삭제할 연결 키를 찾지 못했어요(이미 삭제됐거나 권한 없음). 새로고침 후 확인해 주세요."}), 200
+            return jsonify({"ok": False, "error": _me_say("삭제할 연결 키를 찾지 못했어요(이미 삭제됐거나 권한 없음). 새로고침 후 확인해 주세요.")}), 200
         return jsonify({"ok": ok})
     except Exception as exc:
         logger.warning("토큰 회수 실패: %s", exc)
-        return jsonify({"ok": False, "error": "연결 키 회수 중 오류가 발생했습니다."}), 500
+        return jsonify({"ok": False, "error": _me_say("연결 키 회수 중 오류가 발생했습니다.")}), 500
 
 
 @bp.post("/me/tokens/revoke-bulk")
@@ -13362,12 +13383,12 @@ def personal_tokens_revoke_bulk():
     정직 집계(부활 0). 본인 스코프(관용 식별자) 밖 토큰은 무시.
     """
     if not _check_auth():
-        return jsonify({"ok": False, "error": "로그인이 필요합니다."}), 401
+        return jsonify({"ok": False, "error": _me_say("로그인이 필요합니다.")}), 401
     user_id = _current_user_id()
     data = request.get_json(force=True, silent=True) or {}
     hashes = data.get("token_hashes") or []
     if not isinstance(hashes, list) or not hashes:
-        return jsonify({"ok": False, "error": "삭제할 연결 키를 선택해 주세요."}), 400
+        return jsonify({"ok": False, "error": _me_say("삭제할 연결 키를 선택해 주세요.")}), 400
 
     try:
         from src.auth.personal_tokens import revoke_token
@@ -13384,7 +13405,7 @@ def personal_tokens_revoke_bulk():
         return jsonify({"ok": len(revoked) > 0, "revoked": revoked, "revoked_count": len(revoked), "missed_count": len(missed)})
     except Exception as exc:
         logger.warning("토큰 다중 회수 실패: %s", exc)
-        return jsonify({"ok": False, "error": "연결 키 삭제 중 오류가 발생했습니다."}), 500
+        return jsonify({"ok": False, "error": _me_say("연결 키 삭제 중 오류가 발생했습니다.")}), 500
 
 
 # ---------------------------------------------------------------------------
@@ -17743,12 +17764,12 @@ def _browser_subscription(action):
     from src.notifications.web_push import PushSubscription, PushSubscriptionStore, vapid_configured
 
     if not _check_auth():
-        return jsonify(ok=False, error="로그인이 필요합니다."), 401
+        return jsonify(ok=False, error=_me_say("로그인이 필요합니다.")), 401
     data = request.get_json(silent=True)
     sub = data.get("subscription", data) if isinstance(data, dict) else None
     endpoint = sub.get("endpoint") if isinstance(sub, dict) else None
     if not isinstance(endpoint, str) or not endpoint.startswith("https://"):
-        return jsonify(ok=False, error="이 브라우저의 구독 정보를 확인할 수 없어요."), 400
+        return jsonify(ok=False, error=_me_say("이 브라우저의 구독 정보를 확인할 수 없어요.")), 400
 
     user_id = _seller_id()
     store = PushSubscriptionStore()
@@ -17758,25 +17779,25 @@ def _browser_subscription(action):
 
     saved = current()
     if saved and saved.user_id != user_id:
-        return jsonify(ok=False, error="다른 계정에 연결된 브라우저예요. 해당 계정에서 먼저 꺼 주세요."), 409
+        return jsonify(ok=False, error=_me_say("다른 계정에 연결된 브라우저예요. 해당 계정에서 먼저 꺼 주세요.")), 409
     if action == "status":
         return jsonify(ok=True, subscribed=saved is not None)
     if action == "unsubscribe":
         if saved:
             store.unsubscribe(endpoint)
         if current() is not None:
-            return jsonify(ok=False, error="구독 해제에 실패했어요. 잠시 후 다시 시도하세요."), 503
+            return jsonify(ok=False, error=_me_say("구독 해제에 실패했어요. 잠시 후 다시 시도하세요.")), 503
         return jsonify(ok=True)
 
     keys = sub.get("keys")
     if not isinstance(keys, dict) or not all(isinstance(keys.get(k), str) and keys[k] for k in ("p256dh", "auth")):
-        return jsonify(ok=False, error="구독 정보가 부족해요. 브라우저에서 다시 켜 주세요."), 400
+        return jsonify(ok=False, error=_me_say("구독 정보가 부족해요. 브라우저에서 다시 켜 주세요.")), 400
     if not vapid_configured():
-        return jsonify(ok=False, error="브라우저 알림이 아직 연결되지 않았어요."), 503
+        return jsonify(ok=False, error=_me_say("브라우저 알림이 아직 연결되지 않았어요.")), 503
     store.subscribe(PushSubscription(user_id=user_id, endpoint=endpoint, p256dh=keys["p256dh"], auth=keys["auth"]))
     saved = current()
     if not saved or saved.user_id != user_id or saved.p256dh != keys["p256dh"] or saved.auth != keys["auth"]:
-        return jsonify(ok=False, error="구독을 저장하지 못했어요. 잠시 후 다시 시도하세요."), 503
+        return jsonify(ok=False, error=_me_say("구독을 저장하지 못했어요. 잠시 후 다시 시도하세요.")), 503
     return jsonify(ok=True)
 
 
@@ -17786,16 +17807,16 @@ def me_notifications_test():
     from src.notifications.web_push import PushSubscriptionStore, send_push, vapid_configured
 
     if not _check_auth():
-        return jsonify(ok=False, error="로그인이 필요합니다."), 401
+        return jsonify(ok=False, error=_me_say("로그인이 필요합니다.")), 401
     if not vapid_configured():
-        return jsonify(ok=False, error="브라우저 알림이 아직 연결되지 않았어요."), 503
+        return jsonify(ok=False, error=_me_say("브라우저 알림이 아직 연결되지 않았어요.")), 503
     subs = PushSubscriptionStore().list_for_user(_seller_id())
     if not subs:
-        return jsonify(ok=False, error="구독 중인 기기가 없습니다.")
-    sent = sum(send_push(s, title="테스트 알림", body="고가브릿지 테스트 알림입니다.") for s in subs)
+        return jsonify(ok=False, error=_me_say("구독 중인 기기가 없습니다."))
+    sent = sum(send_push(s, title=_me_say("테스트 알림"), body=_me_say("고가브릿지 테스트 알림입니다.")) for s in subs)
     if not sent:
-        return jsonify(ok=False, error="알림을 보내지 못했어요. 브라우저 설정을 확인하세요."), 503
-    return jsonify(ok=True, message=f"{len(subs)}대 중 {sent}대에 알림을 보냈어요.")
+        return jsonify(ok=False, error=_me_say("알림을 보내지 못했어요. 브라우저 설정을 확인하세요.")), 503
+    return jsonify(ok=True, message=_me_say("{total}대 중 {sent}대에 알림을 보냈어요.", total=len(subs), sent=sent))
 
 
 # ---------------------------------------------------------------------------
@@ -18812,10 +18833,11 @@ def collect_option_value_fix(item_id: str):
 def image_translate_auto_status():
     """D3-8 — 이미지 번역 자동 큐 상태(드로어·설정 화면): 오늘 N/상한 · 대기 · 일시정지 · 소싱처 토글."""
     if not _check_auth():
-        return jsonify({"ok": False, "error": "로그인이 필요합니다."}), 401
+        return jsonify({"ok": False, "error": _me_say("로그인이 필요합니다.")}), 401
     from src.services import image_translate_auto as auto
     out = auto.status(str(request.args.get("item") or ""))
     out["settings"] = auto.settings(_seller_id())
+    out["pause_reason"] = _me_msg(out.get("pause_reason") or "")   # 멈춘 사유 — 영어 화면이 부른 호출에서만 옮긴다
     return jsonify(out)
 
 
@@ -18823,7 +18845,7 @@ def image_translate_auto_status():
 def image_translate_auto_resume():
     """D3-8 — 실패 누적으로 멈춘 큐를 **오너가** 다시 켠다(실패 카운트는 이 시각부터 새로 센다)."""
     if not _check_auth():
-        return jsonify({"ok": False, "error": "로그인이 필요합니다."}), 401
+        return jsonify({"ok": False, "error": _me_say("로그인이 필요합니다.")}), 401
     from src.services import image_translate_auto as auto
     auto.resume()
     return jsonify({"ok": True, **auto.status()})
@@ -18833,7 +18855,7 @@ def image_translate_auto_resume():
 def image_translate_auto_settings():
     """D3-8 — 소싱처별 자동 번역 켜기/끄기(기본 켬)."""
     if not _check_auth():
-        return jsonify({"ok": False, "error": "로그인이 필요합니다."}), 401
+        return jsonify({"ok": False, "error": _me_say("로그인이 필요합니다.")}), 401
     from src.services import image_translate_auto as auto
     data = request.get_json(force=True, silent=True) or {}
     return jsonify({"ok": True, "settings": auto.save_settings(_seller_id(), data)})

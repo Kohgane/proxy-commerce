@@ -270,7 +270,7 @@ def test_11_phone_steps_are_a_numbered_list_with_the_same_words_in_three_places(
     w, k, e = _t("onboarding_wizard.html"), _t("personal_tokens.html"), _t("extension_install.html")
     start, ext = _en("start.json"), _en("extension_install.json")
     for step in PHONE_STEPS:
-        assert f'tx("{step}")' in w and f"<li>{step}</li>" in k and f"<li>{{{{ tx('{step}') }}}}</li>" in e, step
+        assert f'tx("{step}")' in w and f"<li>{{{{ tx('{step}') }}}}</li>" in k and f"<li>{{{{ tx('{step}') }}}}</li>" in e, step
         assert start[step] == ext[step] and not re.search(r"[가-힣\"'\\]", start[step])
     for page in (w, k, e):
         assert "중국에서는 VPN을 켜고 보내 주세요." in page
@@ -278,7 +278,7 @@ def test_11_phone_steps_are_a_numbered_list_with_the_same_words_in_three_places(
     assert "${s.steps ? `<ol class=\"ob-list\">${s.steps.map(t => `<li>${t}</li>`).join('')}</ol>` : ''}" in w
     assert "${s.note ? `<p class=\"ob-note\">${s.note}</p>` : ''}" in w
     assert '<a href="/seller/extension#phone" class="kgp-tap">{{ tx("폰에서 담는 다른 방법 보기") }}</a>' in w
-    assert '<a href="/seller/extension#phone" class="kgp-tap">폰에서 담는 다른 방법 보기</a>' in k
+    assert '<a href="/seller/extension#phone" class="kgp-tap">{{ tx(\'폰에서 담는 다른 방법 보기\') }}</a>' in k
     # 그 링크가 가는 곳은 PC 폭에서도 폰 방법을 보여 준다(폰 폭에서만 보이던 묶음이었다)
     assert '<section id="phone" class="px-md-3 pb-md-4" data-role="phone-ways">' in e and '<section class="d-md-none">' not in e
     for sel in (".ob-list", ".ob-note", ".tk-steps", ".tk-adv", ".tk-adv > summary"):

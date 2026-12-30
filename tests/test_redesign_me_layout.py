@@ -68,8 +68,8 @@ def test_new_block_keeps_the_css_contract():
 
 def test_title_is_a_serif_h1_with_a_korean_overline():
     b = _body()
-    assert b.count("<h1") == 1 and '<h1 class="h4 mb-0 fw-bold">내 작업공간</h1>' in b
-    assert '<div class="console-kpi-label mb-1">내 계정</div>' in b and "MY WORKSPACE" not in b
+    assert b.count("<h1") == 1 and '<h1 class="h4 mb-0 fw-bold">{{ tx(\'내 작업공간\') }}</h1>' in b
+    assert '<div class="console-kpi-label mb-1">{{ tx(\'내 계정\') }}</div>' in b and "MY WORKSPACE" not in b
     # 제목 크기는 주문 · 마켓 · 정산과 같은 한 줄(`.ch-head .h4`)에서 받는다 — 이 화면에서만 줄이지 않는다.
     assert not re.search(r"\.ac-page \.ch-head \.h4[^{}]*\{[^}]*font-size", _block())
     assert ".ac-page .ch-head .h4 { word-break: keep-all; overflow-wrap: anywhere; }" in _block()

@@ -44,7 +44,7 @@ MARKET_VIDEO = {
     "coupang": (False, "쿠팡: 동영상 미지원 — 공식 문서로 상품 동영상 필드를 확인하지 못해 보내지 않아요"),
     "smartstore": (False, "스마트스토어: 동영상 미지원 — 커머스API에 상품 동영상 업로드 필드가 없어요(네이버 답변)"),
     "elevenst": (False, "11번가: 동영상 미지원 — 확인 전이라 보내지 않아요"),
-    "shopify": (False, "Shopify: 동영상 미지원 — 아직 연결하지 않았어요"),
+    "shopify": (False, "쇼피파이: 동영상 미지원 — 아직 연결하지 않았어요"),
     "woocommerce": (False, "WC: 동영상 미지원 — 아직 연결하지 않았어요"),
 }
 

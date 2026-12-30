@@ -471,7 +471,7 @@ class OrderSyncService:
             if preview_changed(row, account):
                 return {**result, "tracking_not_sent": True, "error": changed}
             if not account or not row or row.get("user_id") or not tracking_no:
-                return {**result, "error": "Shopify 연결과 주문, 송장번호를 확인하세요."}
+                return {**result, "error": "쇼피파이 연결과 주문, 송장번호를 확인하세요."}
             row = dict(row)
             if expected_sku is not None:
                 import json
@@ -549,13 +549,13 @@ class OrderSyncService:
             except DispatchBlocked as exc:
                 reason = {
                     "order": "주문 상태나 송장 정보가 바뀌었습니다. 주문 목록을 새로고침하세요.",
-                    "account": "연결된 판매점이 바뀌었습니다. Shopify 계정을 확인하세요.",
-                    "auth": "Shopify 인증에 실패했습니다. 마켓 연결을 확인하세요.",
-                    "lookup": "Shopify 출고 대상을 조회하지 못했습니다. 잠시 후 다시 시도하세요.",
-                    "payment": "Shopify에서 취소 여부와 원화 결제 잔액을 확인하세요.",
-                    "items": "Shopify에서 출고 묶음의 상태와 상품·수량을 확인하세요.",
-                    "split": "출고 묶음이 여러 개입니다. Shopify에서 묶음별로 처리하세요.",
-                    "no_open": "출고할 상품이 없습니다. Shopify에서 발송 내역을 확인하세요.",
+                    "account": "연결된 판매점이 바뀌었습니다. 쇼피파이 계정을 확인하세요.",
+                    "auth": "쇼피파이 인증에 실패했습니다. 마켓 연결을 확인하세요.",
+                    "lookup": "쇼피파이 출고 대상을 조회하지 못했습니다. 잠시 후 다시 시도하세요.",
+                    "payment": "쇼피파이에서 취소 여부와 원화 결제 잔액을 확인하세요.",
+                    "items": "쇼피파이에서 출고 묶음의 상태와 상품·수량을 확인하세요.",
+                    "split": "출고 묶음이 여러 개입니다. 쇼피파이에서 묶음별로 처리하세요.",
+                    "no_open": "출고할 상품이 없습니다. 쇼피파이에서 발송 내역을 확인하세요.",
                     "lease": "전송 시간이 지났거나 다른 요청이 처리 중입니다. 주문 목록을 새로고침하세요.",
                     "storage": "주문 또는 전송 기록을 읽거나 저장할 수 없습니다. 잠시 후 새로고침하세요.",
                 }.get(exc.reason, "주문 정보를 확인할 수 없습니다. 주문 목록을 새로고침하세요.")
@@ -582,7 +582,7 @@ class OrderSyncService:
                 result["error"] = "마켓에는 등록됐지만 주문 기록을 저장하지 못했습니다. 다시 전송하지 말고 동기화하세요."
 
         if marketplace == "shopify" and (result.get("tracking_unknown") or (result["ok"] and not result["local_ok"])):
-            label = "Shopify 등록 완료 · 주문 기록 저장 실패" if result["ok"] else "Shopify 송장 등록 결과 확인 필요"
+            label = "쇼피파이 등록 완료 · 주문 기록 저장 실패" if result["ok"] else "쇼피파이 송장 등록 결과 확인 필요"
             result["error"] = label + " · 재전송하지 말고 10분 후 송장 전송 보류 목록에서 마켓 재조회를 누르세요."
 
         if not result["ok"]:

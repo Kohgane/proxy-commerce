@@ -1,46 +1,46 @@
 {% extends "_base.html" %}
-{% block title %}요금제{% endblock %}
+{% block title %}{{ tx('요금제') }}{% endblock %}
 {% block content %}
-<div class="container py-4" style="max-width: 880px;">
-  <h1 class="h3 mb-1"><i class="bi bi-credit-card"></i> 요금제</h1>
-  <p class="text-muted">현재 요금제 <strong>{{ plans[account.plan].label }}</strong></p>
+<div class="container py-4" style="max-width: 880px;" data-pay-method="카드" data-pay-customer="고객">
+  <h1 class="h3 mb-1"><i class="bi bi-credit-card"></i> {{ tx('요금제') }}</h1>
+  <p class="text-muted">{{ tx('현재 요금제 <strong>{plan}</strong>', plan=plans[account.plan].label) }}</p>
 
   {# Y15: 이번 달 쓴 양 — 실제로 센 값만(못 세면 「—」). 공유 사용자는 한도 없음. #}
   {% if usage and usage.rows %}
   <div class="op-card mb-3" data-usage>
     <div class="op-card-body">
-      <div class="pc-overline mb-2">이번 달 쓴 양</div>
+      <div class="pc-overline mb-2">{{ tx('이번 달 쓴 양') }}</div>
       <ul class="list-unstyled mb-0 small">
         {% for r in usage.rows %}
         <li class="d-flex justify-content-between py-1 border-bottom">
-          <span>{{ r.label }}{% if not r.monthly %} <span class="text-muted">(누적)</span>{% endif %}</span>
+          <span>{{ {'collect': tx('수집', _ctx='usage row name'), 'translate': tx('무료 번역'), 'precheck': tx('사전검증')}.get(r.kind, r.label) if screen_en else r.label }}{% if not r.monthly %} <span class="text-muted">{{ tx('(누적)', _ctx='not reset monthly') }}</span>{% endif %}</span>
           <span><strong>{{ r.used if r.used is not none else '—' }}</strong>
-            / {% if r.limit is none %}무제한{% else %}{{ r.limit }}{{ r.unit }}{% endif %}</span>
+            / {% if r.limit is none %}{{ tx('무제한') }}{% else %}{{ r.limit }}{{ '' if screen_en else r.unit }}{% endif %}</span>
         </li>
         {% endfor %}
       </ul>
       {% if usage.exempt %}
-      <p class="small text-muted mt-2 mb-0">운영 계정이라 한도를 재지 않아요.</p>
+      <p class="small text-muted mt-2 mb-0">{{ tx('운영 계정이라 한도를 재지 않아요.') }}</p>
       {% else %}
-      <p class="small text-muted mt-2 mb-0">수집·사전검증은 다음 달 1일에 다시 풀려요.</p>
+      <p class="small text-muted mt-2 mb-0">{{ tx('수집·사전검증은 다음 달 1일에 다시 풀려요.') }}</p>
       {% endif %}
     </div>
   </div>
   {% endif %}
 
   {% if notice %}
-  <div class="pc-status pc-status-success py-2"><i class="bi bi-check-circle"></i> {{ notice }}</div>
+  <div class="pc-status pc-status-success py-2"><i class="bi bi-check-circle"></i> {{ trmsg(notice) }}</div>
   {% endif %}
   {% if error %}
-  <div class="pc-status pc-status-warning py-2"><i class="bi bi-exclamation-triangle"></i> {{ error }}</div>
+  <div class="pc-status pc-status-warning py-2"><i class="bi bi-exclamation-triangle"></i> {{ trmsg(error) }}</div>
   {% endif %}
 
   {% if pay_test_mode %}
   <div class="pc-status pc-status-warning border small" data-pay-test-mode><i class="bi bi-cone-striped"></i>
-    <strong>테스트 결제 모드</strong> — 토스페이먼츠 테스트 키로 열려 있어요. 결제창은 뜨지만 실제로 돈이 나가지 않고, 승인돼도 요금제는 바뀌지 않아요.</div>
+    {{ tx('<strong>테스트 결제 모드</strong> — 토스페이먼츠 테스트 키로 열려 있어요. 결제창은 뜨지만 실제로 돈이 나가지 않고, 승인돼도 요금제는 바뀌지 않아요.') }}</div>
   {% endif %}
   {% if not pay_ready %}
-  <div class="pc-status pc-status-info border small"><i class="bi bi-shield-lock"></i> 유료 플랜은 결제 준비 중이에요. 무료 플랜은 바로 쓸 수 있어요.</div>
+  <div class="pc-status pc-status-info border small"><i class="bi bi-shield-lock"></i> {{ tx('유료 플랜은 결제 준비 중이에요. 무료 플랜은 바로 쓸 수 있어요.') }}</div>
   {% endif %}
 
   <div class="row g-3 mt-1">
@@ -48,19 +48,19 @@
     <div class="col-lg-4">
       <div class="op-card h-100 {{ 'border-primary' if account.plan == code else '' }}">
         <div class="op-card-body d-flex flex-column text-center">
-          {% if account.plan == code %}<span class="pc-badge pc-badge-muted mb-2 align-self-center">현재 플랜</span>{% endif %}
+          {% if account.plan == code %}<span class="pc-badge pc-badge-muted mb-2 align-self-center">{{ tx('현재 플랜') }}</span>{% endif %}
           <h4 class="fw-bold">{{ p.label }}</h4>
-          <div class="display-6 fw-bold mb-1">{% if p.price_krw %}₩{{ '{:,}'.format(p.price_krw) }}{% else %}무료{% endif %}</div>
-          {% if p.price_krw %}<div class="small text-muted mb-2">/월</div>{% endif %}
-          <p class="text-muted small flex-grow-1">{{ p.desc }}</p>
+          <div class="display-6 fw-bold mb-1">{% if p.price_krw %}₩{{ '{:,}'.format(p.price_krw) }}{% else %}{{ tx('무료', _ctx='price of the free plan') }}{% endif %}</div>
+          {% if p.price_krw %}<div class="small text-muted mb-2">{{ tx('/월', _ctx='per month') }}</div>{% endif %}
+          <p class="text-muted small flex-grow-1">{{ trmsg(p.desc) }}</p>
           {% if account.plan == code %}
-          <button class="btn btn-ghost" disabled>이용 중</button>
+          <button class="btn btn-ghost" disabled>{{ tx('이용 중') }}</button>
           {% elif code == 'free' %}
-          <button class="btn btn-ghost" onclick="selectPlan('free')">무료로 전환</button>
+          <button class="btn btn-ghost" onclick="selectPlan('free')">{{ tx('무료로 전환') }}</button>
           {% elif pay_ready %}
-          <button class="btn btn-cta" onclick="selectPlan('{{ code }}')">{{ p.label }} 시작하기</button>
+          <button class="btn btn-cta" onclick="selectPlan('{{ code }}')">{{ tx('{plan} 시작하기', plan=p.label) }}</button>
           {% else %}
-          <button class="btn btn-ghost" disabled>{{ p.label }} 준비 중</button>
+          <button class="btn btn-ghost" disabled>{{ tx('{plan} 준비 중', plan=p.label) }}</button>
           {% endif %}
         </div>
       </div>
@@ -69,38 +69,39 @@
   </div>
 
   {# Y15: 요금표 — billing_store.PLANS 정본 그대로(숫자를 여기 따로 적지 않는다) #}
-  {% set _lim_rows = [("collect", "수집", "개", true), ("translate", "번역", "회", false), ("precheck", "사전검증", "회", true)] %}
-  {% set _feat_rows = [("auto_register", "자동 등록"), ("sourcing_monitor", "소싱 모니터링"), ("priority_support", "우선 지원")] %}
+  {% set _lim_rows = [("collect", tx('수집', _ctx='usage row name'), "개", true), ("translate", tx('번역'), "회", false), ("precheck", tx('사전검증'), "회", true)] %}
+  {% set _feat_rows = [("auto_register", tx('자동 등록')), ("sourcing_monitor", tx('소싱 모니터링')), ("priority_support", tx('우선 지원'))] %}
   <div class="op-card mt-3" data-plan-table>
     <div class="op-card-body p-0">
       <table class="table table-sm mb-0 small align-middle text-center">
-        <thead><tr><th class="text-start ps-3">한도</th>{% for code, p in plans.items() %}<th>{{ p.label }}</th>{% endfor %}</tr></thead>
+        <thead><tr><th class="text-start ps-3">{{ tx('한도', _ctx='plan table heading') }}</th>{% for code, p in plans.items() %}<th>{{ p.label }}</th>{% endfor %}</tr></thead>
         <tbody>
           {% for key, name, unit, monthly in _lim_rows %}
-          <tr><td class="text-start ps-3">{{ name }}{% if monthly %} <span class="text-muted">/월</span>{% endif %}</td>
+          <tr><td class="text-start ps-3">{{ name }}{% if monthly %} <span class="text-muted">{{ tx('/월', _ctx='per month') }}</span>{% endif %}</td>
             {% for code, p in plans.items() %}{% set v = (p.limits or {}).get(key) %}
-            <td>{% if v is none %}무제한{% else %}{{ '{:,}'.format(v) }}{{ unit }}{% endif %}</td>{% endfor %}</tr>
+            <td>{% if v is none %}{{ tx('무제한') }}{% else %}{{ '{:,}'.format(v) }}{{ '' if screen_en else unit }}{% endif %}</td>{% endfor %}</tr>
           {% endfor %}
           {% for key, name in _feat_rows %}
           <tr><td class="text-start ps-3">{{ name }}</td>
             {% for code, p in plans.items() %}
-            <td>{% if (p.features or {}).get(key) %}<strong>포함</strong>{% else %}<span class="text-muted" aria-label="없음">—</span>{% endif %}</td>{% endfor %}</tr>
+            <td>{% if (p.features or {}).get(key) %}<strong>{{ tx('포함', _ctx='feature is in the plan') }}</strong>{% else %}<span class="text-muted" aria-label="{{ tx('없음', _ctx='feature is not in the plan') }}">—</span>{% endif %}</td>{% endfor %}</tr>
           {% endfor %}
         </tbody>
       </table>
     </div>
   </div>
 
-  <p class="text-muted small mt-3">결제·환불은 관련 법규를 따릅니다.{% if pay_ready %} 구독은 언제든 해지할 수 있어요.{% endif %}</p>
+  <p class="text-muted small mt-3">{{ tx('결제·환불은 관련 법규를 따릅니다.') }}{% if pay_ready %} {{ tx('구독은 언제든 해지할 수 있어요.') }}{% endif %}</p>
 </div>
 
 <script>
 const TOSS_CLIENT_KEY = {{ toss_client_key|tojson }};
+const PAY_BOX = document.querySelector('[data-pay-method]');
 
 async function selectPlan(plan) {
   if (plan !== 'free' && !TOSS_CLIENT_KEY) return;
-  const message = plan === 'free' ? '무료 플랜으로 전환할까요?' : plan.toUpperCase() + ' 플랜 결제를 시작할까요?';
-  if (!(await pcConfirm(message, { title: '요금제 변경', confirmLabel: plan === 'free' ? '무료로 전환' : '결제창 열기' }))) return;
+  const message = plan === 'free' ? '{{ tx('무료 플랜으로 전환할까요?') }}' : '{{ tx('{plan} 플랜 결제를 시작할까요?') }}'.replace('{plan}', plan.toUpperCase());
+  if (!(await pcConfirm(message, { title: '{{ tx('요금제 변경') }}', confirmLabel: plan === 'free' ? '{{ tx('무료로 전환') }}' : '{{ tx('결제창 열기') }}' }))) return;
   try {
     const resp = await fetch('/seller/billing/select', {
       method: 'POST', headers: {'Content-Type': 'application/json'},
@@ -108,38 +109,38 @@ async function selectPlan(plan) {
     });
     const data = await resp.json();
     if (data.pay_unconfigured) { pcToast(data.error, 'warning'); return; }
-    if (!data.ok) { pcToast(data.error || '처리 실패', 'error'); return; }
+    if (!data.ok) { pcToast(data.error || '{{ tx('처리 실패') }}', 'error'); return; }
     if (data.checkout && data.checkout_payload) {
       openTossCheckout(data.checkout_payload);
       return;
     }
-    pcToast(data.message || '완료', 'success');
+    pcToast(data.message || '{{ tx('완료', _ctx='request finished') }}', 'success');
     setTimeout(() => location.reload(), 500);
   } catch (err) {
-    pcToast(kgpFriendlyError(err, '요금제 요청 실패'), 'error');   // Y6-C C1: 상태·사유 원문을 싣는다
+    pcToast(kgpFriendlyError(err, '{{ tx('요금제 요청 실패') }}'), 'error');   // Y6-C C1: 상태·사유 원문을 싣는다
   }
 }
 
 function openTossCheckout(payload) {
   const clientKey = payload.client_key || TOSS_CLIENT_KEY;
   if (!clientKey) {
-    pcToast('결제 설정이 올바르지 않아 결제를 시작할 수 없어요. 잠시 후 다시 시도해주세요.', 'error');
+    pcToast('{{ tx('결제 설정이 올바르지 않아 결제를 시작할 수 없어요. 잠시 후 다시 시도해주세요.') }}', 'error');
     return;
   }
   if (typeof TossPayments === 'undefined') {
-    pcToast('결제창을 불러오지 못했어요. 인터넷 연결을 확인하고 새로고침해 주세요.', 'error');
+    pcToast('{{ tx('결제창을 불러오지 못했어요. 인터넷 연결을 확인하고 새로고침해 주세요.') }}', 'error');
     return;
   }
   const toss = TossPayments(clientKey);
-  toss.requestPayment('카드', {
+  toss.requestPayment(PAY_BOX.dataset.payMethod, {
     amount: payload.amount,
     orderId: payload.order_id,
     orderName: payload.order_name,
-    customerName: payload.customer_name || '고객',
+    customerName: payload.customer_name || PAY_BOX.dataset.payCustomer,
     successUrl: payload.success_url,
     failUrl: payload.fail_url,
   }).catch(() => {
-    pcToast('결제를 시작하지 못했어요. 다시 시도해주세요.', 'error');
+    pcToast('{{ tx('결제를 시작하지 못했어요. 다시 시도해주세요.') }}', 'error');
   });
 }
 </script>

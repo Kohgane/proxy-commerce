@@ -254,6 +254,7 @@ def test_empty_market_save_warns_and_names_the_market_in_korean(monkeypatch, tmp
     def fake(method, path):
         return answers.pop(0) if method == "POST" and path.startswith("/seller/markets/connect/") and answers else None
 
+    # 12-31: 결과는 구석 알림이 아니라 드로어 안 단추 줄 위에 적힌다(알림이 닫기 단추를 가렸다) — 같은 문장·같은 색 구분을 그 자리에서 읽는다.
     def act(pg):
         pg.goto("http://kgp.test/seller/markets/connect")
         pg.evaluate("() => { mcSelect('coupang'); mcOpenDrawer('coupang'); }")
@@ -266,31 +267,31 @@ def test_empty_market_save_warns_and_names_the_market_in_korean(monkeypatch, tmp
         ):
             if canned:
                 answers.append(canned)
-            pg.evaluate("() => document.querySelectorAll('.pc-toast').forEach(t => t.remove())")
+            pg.evaluate("() => document.querySelectorAll('#mcDrawer [data-role=save-result]').forEach(t => { t.className = 'mc-say d-none'; t.replaceChildren(); })")
             pg.evaluate(f"() => {{ const f = {form}; const inp = f.querySelector('input[name]'); if (inp) inp.value = {json.dumps(fill)}; f.querySelector('[data-action=save]').click(); }}")
-            pg.locator(".pc-toast").first.wait_for(state="visible")
-            out.append(pg.evaluate("() => { const t = document.querySelector('.pc-toast'); const f = %s; const s = f.querySelector('[data-action=save]');"
+            pg.locator("#mcDrawer [data-role=save-result]:not(.d-none)").first.wait_for(state="visible")
+            out.append(pg.evaluate("() => { const t = document.querySelector('#mcDrawer [data-role=save-result]:not(.d-none)'); const f = %s; const s = f.querySelector('[data-action=save]');"
                                    " return [t.innerText.trim().split('\\n')[0], t.className.includes('warning'), t.className.includes('success'),"
                                    " f.querySelector('[data-action=disconnect]').hidden, s.disabled]; }" % form))
         # 서버 기본값만 있는 마켓(elevenst)에서도 빈 저장은 경고하고 연결 해제 버튼이 생기지 않는다
-        pg.evaluate("() => { mcSelect('elevenst'); mcOpenDrawer('elevenst'); document.querySelectorAll('.pc-toast').forEach(t => t.remove()); }")
+        pg.evaluate("() => { mcSelect('elevenst'); mcOpenDrawer('elevenst'); document.querySelectorAll('#mcDrawer [data-role=save-result]').forEach(t => { t.className = 'mc-say d-none'; t.replaceChildren(); }); }")
         pg.evaluate(f"() => {{ const f = {form}; f.querySelectorAll('input[name]').forEach(el => {{ el.value = ''; }}); f.querySelector('[data-action=save]').click(); }}")
-        pg.locator(".pc-toast").first.wait_for(state="visible")
-        srv_empty = pg.evaluate("() => { const t = document.querySelector('.pc-toast'); const f = %s; const s = f.querySelector('[data-action=save]');"
+        pg.locator("#mcDrawer [data-role=save-result]:not(.d-none)").first.wait_for(state="visible")
+        srv_empty = pg.evaluate("() => { const t = document.querySelector('#mcDrawer [data-role=save-result]:not(.d-none)'); const f = %s; const s = f.querySelector('[data-action=save]');"
                                 " return [t.innerText.trim().split('\\n')[0], t.className.includes('warning'), t.className.includes('success'),"
                                 " f.querySelector('[data-action=disconnect]').hidden, s.disabled]; }" % form)
         out.append(srv_empty)
         # 이미 키를 저장한 마켓: 비밀 칸은 늘 빈 채로 그려진다 — 그대로 다시 저장해도 「필수 칸을 채우라」고 하지 않는다
-        read = ("() => { const t = document.querySelector('.pc-toast'); const f = %s; const s = f.querySelector('[data-action=save]');"
+        read = ("() => { const t = document.querySelector('#mcDrawer [data-role=save-result]:not(.d-none)'); const f = %s; const s = f.querySelector('[data-action=save]');"
                 " return [t.innerText.trim().split('\\n')[0], t.className.includes('warning'), t.className.includes('success'),"
                 " f.querySelector('[data-action=disconnect]').hidden, s.disabled]; }" % form)
         for fill, canned in (("test-key", {"ok": True, "status": {"connected": True, "has_seller_credentials": True, "fields": [{"has_value": True}]}}),
                              ("", None)):
             if canned:
                 answers.append(canned)
-            pg.evaluate("() => document.querySelectorAll('.pc-toast').forEach(t => t.remove())")
+            pg.evaluate("() => document.querySelectorAll('#mcDrawer [data-role=save-result]').forEach(t => { t.className = 'mc-say d-none'; t.replaceChildren(); })")
             pg.evaluate(f"() => {{ const f = {form}; f.querySelectorAll('input[name]').forEach(el => {{ el.value = {json.dumps(fill)}; }}); f.querySelector('[data-action=save]').click(); }}")
-            pg.locator(".pc-toast").first.wait_for(state="visible")
+            pg.locator("#mcDrawer [data-role=save-result]:not(.d-none)").first.wait_for(state="visible")
             out.append(pg.evaluate(read))
         assert not answers                                        # 빈 저장은 서버에 보내지 않는다(준비한 답은 키를 넣은 저장이 썼다)
         return out
@@ -388,7 +389,9 @@ def test_monitor_status_badge_keeps_a_readable_width_on_narrow_desktop(width):
                      over: document.documentElement.scrollWidth - innerWidth }; }""")
     got = _browser(_client(uid), width, act)
     assert got["text"] == status, got
-    assert got["badge"][0] >= 80 and got["badge"][1] <= 80 and got["row"] <= 110, got   # 한 글자씩 세로로 서지 않는다(전에는 33x274, 줄 291px)
+    assert got["badge"][0] >= 80 and got["badge"][1] <= 80, got                      # 한 글자씩 세로로 서지 않는다(전에는 33x274, 줄 291px)
+    # 12-31: 1200px 아래에서는 표가 아니라 줄 묶음으로 선다(값이 여러 줄로 쌓인다) — 대신 칸 밖으로 나가지 않는다.
+    assert (got["row"] <= 110) if width >= 1200 else (got["sw"] <= got["cw"] and got["row"] <= 460), got
     assert got["over"] <= 0, got
     if width >= 1200:
         assert got["sw"] <= got["cw"] and got["btn"] <= got["box"], got                 # 넓은 PC에서는 표가 카드 안에서 끝난다

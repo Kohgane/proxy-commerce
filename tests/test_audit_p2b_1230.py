@@ -465,7 +465,7 @@ def test_key_page_drops_developer_words_and_keeps_link_step():         # 58 · 6
     for bad in ("API 토큰", "(해시)", "공개키", "평문", "Personal Access Token", "request.host_url", "활성 연결 키가 없습니다"):
         assert bad not in shown, bad
     assert "쓰는 연결 키가 없어요. ‘새 연결 키 발급’을 눌러 주세요." in shown
-    assert "<li>주소 칸: 비워 두면 돼요</li>" in shown and "자동으로 채워져" not in shown and "수집 이력" not in shown
+    assert "<li>{{ tx('주소 칸: 비워 두면 돼요') }}</li>" in shown and "자동으로 채워져" not in shown and "수집 이력" not in shown
     assert "지문·얼굴 정보는 <strong>이 기기에만</strong> 있고 고가브릿지로 보내지 않아요." in shown   # 12-30 사용성 2차 11: 「서버」도 뺀다
     assert "/link" in shown and "gogaBridz_bot" in shown               # 봇은 이 명령으로만 계정을 잇는다
 

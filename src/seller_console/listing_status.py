@@ -31,7 +31,7 @@ _LOCK = threading.Lock()
 CHIP_LABELS = (
     ("coupang:gogane", "쿠팡·고가네"), ("coupang:woojoo", "쿠팡·우주대행"), ("coupang", "쿠팡"),
     ("smartstore:chezgoga", "셰고가"), ("smartstore:gocosmos", "고코스모스"), ("smartstore", "스마트스토어"),
-    ("elevenst", "11번가"), ("woocommerce", "멀티샵"), ("shopify", "Shopify"),
+    ("elevenst", "11번가"), ("woocommerce", "멀티샵"), ("shopify", "쇼피파이"),
 )
 _CHIP = dict(CHIP_LABELS)
 _ORDER = {m: i for i, (m, _l) in enumerate(CHIP_LABELS)}
@@ -64,7 +64,7 @@ COUPANG_WORDS = {"approved": "승인완료", "pending": "승인대기", "saved":
 #: 목록 뱃지 이름(데스크톱) · 약자(모바일 390px — 4개가 한 줄)
 BADGE_NAMES = {"coupang:gogane": "고가네", "coupang:woojoo": "우주대행", "coupang": "쿠팡",
                "smartstore:chezgoga": "셰고가", "smartstore:gocosmos": "고코스모스", "smartstore": "스마트스토어",
-               "elevenst": "11번가", "woocommerce": "멀티샵", "shopify": "Shopify"}
+               "elevenst": "11번가", "woocommerce": "멀티샵", "shopify": "쇼피파이"}
 BADGE_SHORT = {"coupang:gogane": "고", "coupang:woojoo": "우", "coupang": "쿠", "smartstore:chezgoga": "셰",
                "smartstore:gocosmos": "코", "smartstore": "스", "elevenst": "11", "woocommerce": "멀", "shopify": "S"}
 
@@ -570,7 +570,7 @@ def left_label(markets: List[str]) -> str:
     """「쿠팡 남음」 · 「쿠팡·스마트스토어 남음」 — 사람 이름으로(계정은 묶는다)."""
     names = []
     for m in markets:
-        n = {"coupang": "쿠팡", "smartstore": "스마트스토어", "elevenst": "11번가", "shopify": "Shopify",
+        n = {"coupang": "쿠팡", "smartstore": "스마트스토어", "elevenst": "11번가", "shopify": "쇼피파이",
              "woocommerce": "멀티샵"}.get(str(m).partition(":")[0], str(m))
         if n not in names:
             names.append(n)

@@ -1,5 +1,5 @@
 {% extends "_base.html" %}
-{% block title %}내 작업공간{% endblock %}
+{% block title %}{{ tx('내 작업공간') }}{% endblock %}
 
 {% block content %}
 {# 내 작업공간 — 제목 → 지금 누구로 들어와 있는지 → 내 계정에 실제로 있는 값(요금제 · 마켓 · 소싱처 · 수집)
@@ -17,61 +17,61 @@
   <div class="ch-head">
     <div class="ac-head-row">
       <div>
-        <div class="console-kpi-label mb-1">내 계정</div>
-        <h1 class="h4 mb-0 fw-bold">내 작업공간</h1>
+        <div class="console-kpi-label mb-1">{{ tx('내 계정') }}</div>
+        <h1 class="h4 mb-0 fw-bold">{{ tx('내 작업공간') }}</h1>
       </div>
       {% if user and user.role == 'admin' %}
-        <span class="pc-badge pc-badge-muted">관리자</span>
+        <span class="pc-badge pc-badge-muted">{{ tx('관리자') }}</span>
       {% endif %}
     </div>
     <hr class="pc-hairline mt-0 mb-0" aria-hidden="true">
   </div>
 
 {% if not user and not _s_in %}
-  <section class="ac-state" data-role="account-state" aria-label="지금 들어와 있는 상태">
-    <p class="ac-state-d">지금은 로그인하지 않고 보고 있습니다. 로그인하면 이름 · 이메일 · 로그인 연결이 여기에 나옵니다.</p>
+  <section class="ac-state" data-role="account-state" aria-label="{{ tx('지금 들어와 있는 상태') }}">
+    <p class="ac-state-d">{{ tx('지금은 로그인하지 않고 보고 있습니다. 로그인하면 이름 · 이메일 · 로그인 연결이 여기에 나옵니다.') }}</p>
     <div class="ac-state-act">
-      <a href="/auth/login?next=/seller/me" class="btn btn-cta ac-cta">로그인</a>
+      <a href="/auth/login?next=/seller/me" class="btn btn-cta ac-cta">{{ tx('로그인') }}</a>
     </div>
   </section>
 {% elif not user %}
-  <section class="ac-me" aria-label="내 계정" data-role="account-session">
-    <div class="ac-avatar ac-avatar-t" aria-hidden="true">{{ (_s_name or _s_mail or '나')[0].upper() }}</div>
+  <section class="ac-me" aria-label="{{ tx('내 계정') }}" data-role="account-session">
+    <div class="ac-avatar ac-avatar-t" aria-hidden="true">{{ (_s_name or _s_mail or tx('나', _ctx='avatar initial when the name is unknown'))[0].upper() }}</div>
     <div class="ac-me-b">
-      <h2 class="ac-name">{{ _s_name or (_s_mail.split('@')[0] if _s_mail else '이름 없음') }}</h2>
+      <h2 class="ac-name"{{ ko_data(_s_name) }}>{{ _s_name or (_s_mail.split('@')[0] if _s_mail else tx('이름 없음')) }}</h2>
       {% if _s_mail %}
       <p class="ac-mail">{{ _s_mail }}
         {% if session_verified is defined and session_verified is not none %}
-          {% if session_verified %}<span class="pc-badge pc-badge-on">이메일 인증 완료</span>{% else %}<span class="pc-badge pc-badge-off">이메일 미인증</span>{% endif %}
+          {% if session_verified %}<span class="pc-badge pc-badge-on">{{ tx('이메일 인증 완료') }}</span>{% else %}<span class="pc-badge pc-badge-off">{{ tx('이메일 미인증') }}</span>{% endif %}
         {% endif %}
       </p>
       {% endif %}
     </div>
-    <p class="ac-me-note" data-role="account-partial">가입일과 카카오 · 구글 · 네이버 로그인 연결은 지금 확인되지 않아 적지 않았습니다.</p>
+    <p class="ac-me-note" data-role="account-partial">{{ tx('가입일과 카카오 · 구글 · 네이버 로그인 연결은 지금 확인되지 않아 적지 않았습니다.') }}</p>
   </section>
 {% else %}
-  <section class="ac-me" aria-label="내 계정">
+  <section class="ac-me" aria-label="{{ tx('내 계정') }}">
     {% if user.avatar_url %}
       <img src="{{ user.avatar_url }}" class="ac-avatar" width="56" height="56" alt=""
            onerror="this.hidden=true;this.nextElementSibling.hidden=false">
     {% endif %}
-    <div class="ac-avatar ac-avatar-t" aria-hidden="true"{% if user.avatar_url %} hidden{% endif %}>{{ (user.name or user.email or '나')[0].upper() }}</div>
+    <div class="ac-avatar ac-avatar-t" aria-hidden="true"{% if user.avatar_url %} hidden{% endif %}>{{ (user.name or user.email or tx('나', _ctx='avatar initial when the name is unknown'))[0].upper() }}</div>
     <div class="ac-me-b">
-      <h2 class="ac-name">{{ user.name or (user.email.split('@')[0] if user.email else '이름 없음') }}</h2>
+      <h2 class="ac-name"{{ ko_data(user.name) }}>{{ user.name or (user.email.split('@')[0] if user.email else tx('이름 없음')) }}</h2>
       {% if user.email %}
       <p class="ac-mail">{{ user.email }}
         {% if not user.email_verified %}
-          <span class="pc-badge pc-badge-off">이메일 미인증</span>
+          <span class="pc-badge pc-badge-off">{{ tx('이메일 미인증') }}</span>
         {% else %}
-          <span class="pc-badge pc-badge-on">이메일 인증 완료</span>
+          <span class="pc-badge pc-badge-on">{{ tx('이메일 인증 완료') }}</span>
         {% endif %}
       </p>
       {% endif %}
     </div>
     {% if user.created_at or user.last_login_at %}
     <dl class="ac-meta">
-      {% if user.created_at %}<div class="ac-meta-i"><dt>가입</dt><dd>{{ user.created_at[:10] }}</dd></div>{% endif %}
-      {% if user.last_login_at %}<div class="ac-meta-i"><dt>최근 접속</dt><dd>{{ user.last_login_at[:10] }}</dd></div>{% endif %}
+      {% if user.created_at %}<div class="ac-meta-i"><dt>{{ tx('가입', _ctx='sign-up date label') }}</dt><dd>{{ user.created_at[:10] }}</dd></div>{% endif %}
+      {% if user.last_login_at %}<div class="ac-meta-i"><dt>{{ tx('최근 접속') }}</dt><dd>{{ user.last_login_at[:10] }}</dd></div>{% endif %}
     </dl>
     {% endif %}
   </section>
@@ -79,43 +79,43 @@
 
   {# 내 계정에 실제로 있는 값 — 한 줄에 하나, 줄 전체가 그 설정으로 가는 길이다. #}
   <section class="ac-sec" aria-labelledby="acFactsTitle">
-    <h2 class="ac-h2" id="acFactsTitle">지금 쓰고 있는 것</h2>
+    <h2 class="ac-h2" id="acFactsTitle">{{ tx('지금 쓰고 있는 것') }}</h2>
     <ul class="ac-rows">
       <li class="ac-row">
         <a class="ac-row-link" href="/seller/billing" data-role="billing-link">
-          <span class="ac-k">내 요금제</span>
-          <span class="ac-v"><span class="ac-v-n">{{ plan_meta.label }}</span>{% if plan in ('plus','pro') %} <span class="pc-badge pc-badge-on">활성</span>{% endif %}
-            <small class="ac-v-sub">{{ plan_meta.desc }}</small></span>
-          <span class="ac-go">{% if is_app %}한도 보기{% elif plan == 'free' %}요금제 보기{% else %}요금제 관리{% endif %}</span>
+          <span class="ac-k">{{ tx('내 요금제') }}</span>
+          <span class="ac-v"><span class="ac-v-n">{{ plan_meta.label }}</span>{% if plan in ('plus','pro') %} <span class="pc-badge pc-badge-on">{{ tx('활성') }}</span>{% endif %}
+            <small class="ac-v-sub">{{ trmsg(plan_meta.desc) }}</small></span>
+          <span class="ac-go">{% if is_app %}{{ tx('한도 보기') }}{% elif plan == 'free' %}{{ tx('요금제 보기') }}{% else %}{{ tx('요금제 관리') }}{% endif %}</span>
         </a>
       </li>
       <li class="ac-row">
         <a class="ac-row-link" href="/seller/markets/connect">
-          <span class="ac-k">연동 마켓</span>
-          <span class="ac-v"><span class="ac-v-n">{{ markets_connected }}</span><span class="ac-v-of"> / {{ markets_total }}곳</span></span>
-          <span class="ac-go">마켓 연결</span>
+          <span class="ac-k">{{ tx('연동 마켓') }}</span>
+          <span class="ac-v"><span class="ac-v-n">{{ markets_connected }}</span><span class="ac-v-of">{{ tx(' / {total}곳', total=markets_total) }}</span></span>
+          <span class="ac-go">{{ tx('마켓 연결') }}</span>
         </a>
       </li>
       <li class="ac-row">
         <a class="ac-row-link" href="/seller/sourcing#registryDomainInput">
-          <span class="ac-k">내 소싱처</span>
-          <span class="ac-v"><span class="ac-v-n">{{ sources_count }}</span><span class="ac-v-of">곳</span></span>
-          <span class="ac-go">소싱처 관리</span>
+          <span class="ac-k">{{ tx('내 소싱처') }}</span>
+          <span class="ac-v"><span class="ac-v-n">{{ sources_count }}</span><span class="ac-v-of">{{ '' if screen_en else '곳' }}</span></span>
+          <span class="ac-go">{{ tx('소싱처 관리') }}</span>
         </a>
       </li>
       <li class="ac-row">
         <a class="ac-row-link" href="/seller/collect/history">
-          <span class="ac-k">수집 상품</span>
-          <span class="ac-v" data-role="collected-count">{% if collected_count is not none %}<span class="ac-v-n">{{ collected_count }}</span><span class="ac-v-of">개</span>{% endif %}</span>
-          <span class="ac-go">수집 내역</span>
+          <span class="ac-k">{{ tx('수집 상품') }}</span>
+          <span class="ac-v" data-role="collected-count">{% if collected_count is not none %}<span class="ac-v-n">{{ collected_count }}</span><span class="ac-v-of">{{ '' if screen_en else '개' }}</span>{% endif %}</span>
+          <span class="ac-go">{{ tx('수집 내역') }}</span>
         </a>
       </li>
     </ul>
-    <nav class="ac-links" aria-label="설정 바로가기">
-      <span class="ac-links-k">설정</span>
-      <a class="ac-link" href="/seller/settings">기본 등록 마켓</a>
-      <a class="ac-link" href="/seller/me/tokens">연결 키 관리</a>
-      <a class="ac-link" href="/seller/notifications">알림 설정</a>
+    <nav class="ac-links" aria-label="{{ tx('설정 바로가기') }}">
+      <span class="ac-links-k">{{ tx('설정', _ctx='label before the settings links') }}</span>
+      <a class="ac-link" href="/seller/settings">{{ tx('기본 등록 마켓') }}</a>
+      <a class="ac-link" href="/seller/me/tokens">{{ tx('연결 키 관리') }}</a>
+      <a class="ac-link" href="/seller/notifications">{{ tx('알림 설정') }}</a>
     </nav>
   </section>
 
@@ -125,60 +125,60 @@
     <details class="ac-fold" id="docs" data-role="docs-card"{% if my_docs %} open{% endif %}>
       <summary class="ac-fold-sum">
         <i class="bi bi-chevron-right ac-caret" aria-hidden="true"></i>
-        <strong class="ac-fold-t">인증·허가 서류</strong>
-        <span class="ac-fold-d">{% if my_docs %}넣어 둔 서류 {{ my_docs|length }}건{% else %}넣어 두면 「인증」 보류 상품이 자동으로 통과해요{% endif %}</span>
+        <strong class="ac-fold-t">{{ tx('인증·허가 서류') }}</strong>
+        <span class="ac-fold-d">{% if my_docs %}{{ txn('넣어 둔 서류 {n}건', my_docs|length) }}{% else %}{{ tx('넣어 두면 「인증」 보류 상품이 자동으로 통과해요') }}{% endif %}</span>
       </summary>
       <div class="ac-fold-body">
-        <p class="ac-note">건강기능식품 판매업·수입판매업·화장품 책임판매업·KC 같은 서류 번호를 넣어 두면, 사전검증에서 그 종류로 「보류」된 상품이 자동으로 통과해요. 의약품처럼 법으로 막힌 품목은 서류로도 풀리지 않아요.</p>
+        <p class="ac-note">{{ tx('건강기능식품 판매업·수입판매업·화장품 책임판매업·KC 같은 서류 번호를 넣어 두면, 사전검증에서 그 종류로 「보류」된 상품이 자동으로 통과해요. 의약품처럼 법으로 막힌 품목은 서류로도 풀리지 않아요.') }}</p>
         {% if my_docs %}
         <ul class="ac-docs" data-role="docs-list">
           {% for d in my_docs %}
           <li class="ac-doc" data-role="doc-row" data-id="{{ d.id }}">
-            <span class="pc-badge {% if d.status == 'valid' %}pc-badge-on{% else %}pc-badge-off{% endif %}">{% if d.status == 'valid' %}유효{% else %}만료{% endif %}</span>
+            <span class="pc-badge {% if d.status == 'valid' %}pc-badge-on{% else %}pc-badge-off{% endif %}">{% if d.status == 'valid' %}{{ tx('유효', _ctx='document status') }}{% else %}{{ tx('만료', _ctx='document status') }}{% endif %}</span>
             <span class="ac-doc-b">
-              <strong class="ac-doc-k">{{ d.kind_label }}</strong>
+              <strong class="ac-doc-k">{{ trl(d.kind_label) }}</strong>
               <span class="ac-doc-n">{{ d.number }}</span>
-              {% if d.issuer %}<span class="ac-doc-d">{{ d.issuer }}</span>{% endif %}
-              <span class="ac-doc-d ac-doc-u">{% if d.valid_until %}{{ d.valid_until }}까지{% else %}기한 없음{% endif %}</span>
+              {% if d.issuer %}<span class="ac-doc-d"{{ ko_data(d.issuer) }}>{{ d.issuer }}</span>{% endif %}
+              <span class="ac-doc-d ac-doc-u">{% if d.valid_until %}{{ tx('{date}까지', date=d.valid_until) }}{% else %}{{ tx('기한 없음') }}{% endif %}</span>
             </span>
-            <button type="button" class="ac-act ac-act-del" data-role="doc-delete" data-id="{{ d.id }}">지우기</button>
+            <button type="button" class="ac-act ac-act-del" data-role="doc-delete" data-id="{{ d.id }}">{{ tx('지우기') }}</button>
           </li>
           {% endfor %}
         </ul>
         {% else %}
-        <p class="ac-note" data-role="docs-empty">아직 넣은 서류가 없어요.</p>
+        <p class="ac-note" data-role="docs-empty">{{ tx('아직 넣은 서류가 없어요.') }}</p>
         {% endif %}
         <form class="ac-doc-form" data-role="doc-form" onsubmit="return false;">
           <div class="ac-f ac-f-kind">
-            <label class="ac-label" for="docKind">종류</label>
+            <label class="ac-label" for="docKind">{{ tx('종류', _ctx='document type') }}</label>
             <select class="form-select" id="docKind">
-              {% for k, label in doc_kinds.items() %}<option value="{{ k }}">{{ label }}</option>{% endfor %}
+              {% for k, label in doc_kinds.items() %}<option value="{{ k }}">{{ trl(label) }}</option>{% endfor %}
             </select>
           </div>
           <div class="ac-f ac-f-num">
-            <label class="ac-label" for="docNumber">번호</label>
-            <input class="form-control" id="docNumber" placeholder="신고·등록·인증 번호">
+            <label class="ac-label" for="docNumber">{{ tx('번호', _ctx='document number') }}</label>
+            <input class="form-control" id="docNumber" placeholder="{{ tx('신고·등록·인증 번호') }}">
           </div>
           <div class="ac-f">
-            <label class="ac-label" for="docIssuer">발급 기관</label>
-            <input class="form-control" id="docIssuer" placeholder="예: 식약처">
+            <label class="ac-label" for="docIssuer">{{ tx('발급 기관') }}</label>
+            <input class="form-control" id="docIssuer" placeholder="{{ tx('예: 식약처') }}">
           </div>
           <div class="ac-f">
-            <label class="ac-label" for="docUntil">유효기간</label>
+            <label class="ac-label" for="docUntil">{{ tx('유효기간') }}</label>
             <input class="form-control" id="docUntil" type="date">
           </div>
-          <button type="button" class="btn btn-ghost ac-btn" data-role="doc-add">서류 넣기</button>
+          <button type="button" class="btn btn-ghost ac-btn" data-role="doc-add">{{ tx('서류 넣기') }}</button>
         </form>
         {% if all_docs %}
         <details class="ac-sub" data-role="docs-admin">
-          <summary class="ac-sub-sum">관리자 — 모든 판매자의 서류 {{ all_docs|length }}건</summary>
+          <summary class="ac-sub-sum">{{ txn('관리자 — 모든 판매자의 서류 {n}건', all_docs|length) }}</summary>
           <div class="table-responsive">
             <table class="table pc-swiss-table ac-table">
-              <thead><tr><th>판매자</th><th>종류</th><th>번호</th><th>발급</th><th>유효기간</th><th>상태</th></tr></thead>
+              <thead><tr><th>{{ tx('판매자') }}</th><th>{{ tx('종류', _ctx='document type') }}</th><th>{{ tx('번호', _ctx='document number') }}</th><th>{{ tx('발급', _ctx='issuing body column') }}</th><th>{{ tx('유효기간') }}</th><th>{{ tx('상태', _ctx='document status column') }}</th></tr></thead>
               <tbody>
               {% for d in all_docs %}
-                <tr><td class="ac-td-s">{{ d.sid }}</td><td>{{ d.kind_label }}</td><td class="ac-td-s">{{ d.number }}</td><td>{{ d.issuer }}</td><td class="ac-td-s">{{ d.valid_until or '—' }}</td>
-                    <td class="ac-td-s">{% if d.status == 'valid' %}유효{% elif d.status == 'expired' %}만료{% else %}지움{% endif %}</td></tr>
+                <tr><td class="ac-td-s">{{ d.sid }}</td><td>{{ trl(d.kind_label) }}</td><td class="ac-td-s">{{ d.number }}</td><td{{ ko_data(d.issuer) }}>{{ d.issuer }}</td><td class="ac-td-s">{{ d.valid_until or '—' }}</td>
+                    <td class="ac-td-s">{% if d.status == 'valid' %}{{ tx('유효', _ctx='document status') }}{% elif d.status == 'expired' %}{{ tx('만료', _ctx='document status') }}{% else %}{{ tx('지움', _ctx='document status') }}{% endif %}</td></tr>
               {% endfor %}
               </tbody>
             </table>
@@ -199,11 +199,11 @@
         kind: document.getElementById('docKind').value, number: document.getElementById('docNumber').value,
         issuer: document.getElementById('docIssuer').value, valid_until: document.getElementById('docUntil').value})});
       const d = await r.json();
-      if (!d.ok) throw new Error(d.error || '저장하지 못했어요');
-      pcToast('서류를 넣었어요 — 다음 사전검증부터 그 종류 보류가 풀려요', 'success');
+      if (!d.ok) throw new Error(d.error || '{{ tx('저장하지 못했어요') }}');
+      pcToast('{{ tx('서류를 넣었어요 — 다음 사전검증부터 그 종류 보류가 풀려요') }}', 'success');
       setTimeout(() => location.reload(), 600);
     } catch (e) {
-      pcToast(e && e.message ? e.message : '저장하지 못했어요 — 다시 시도해 주세요', 'error');
+      pcToast(e && e.message ? e.message : '{{ tx('저장하지 못했어요 — 다시 시도해 주세요') }}', 'error');
     } finally { add.disabled = false; }
   });
   card.querySelectorAll('[data-role=doc-delete]').forEach(function (b) {
@@ -212,11 +212,11 @@
       try {
         const r = await fetch('/seller/me/docs/' + encodeURIComponent(b.dataset.id) + '/delete', {method: 'POST'});
         const d = await r.json();
-        if (!d.ok) throw new Error(d.error || '지우지 못했어요');
-        pcToast('서류를 지웠어요 — 그 종류 상품은 다시 보류돼요', 'success');
+        if (!d.ok) throw new Error(d.error || '{{ tx('지우지 못했어요') }}');
+        pcToast('{{ tx('서류를 지웠어요 — 그 종류 상품은 다시 보류돼요') }}', 'success');
         setTimeout(() => location.reload(), 600);
       } catch (e) {
-        pcToast(e && e.message ? e.message : '지우지 못했어요', 'error');
+        pcToast(e && e.message ? e.message : '{{ tx('지우지 못했어요') }}', 'error');
         b.disabled = false;
       }
     });
@@ -228,25 +228,25 @@
     <details class="ac-fold" id="advancedCard" data-role="advanced-card">
       <summary class="ac-fold-sum">
         <i class="bi bi-chevron-right ac-caret" aria-hidden="true"></i>
-        <strong class="ac-fold-t">고급 기능</strong>
-        <span class="ac-fold-d" data-role="advanced-reason">{{ advanced_reason }}</span>
+        <strong class="ac-fold-t">{{ tx('고급 기능') }}</strong>
+        <span class="ac-fold-d" data-role="advanced-reason">{{ trmsg(advanced_reason) }}</span>
       </summary>
       <div class="ac-fold-body ac-adv">
         <div class="ac-adv-b">
-          <p class="ac-note">처음 쓰는 분은 없어도 되는 메뉴예요. 켜면 메뉴에 ‘가격·정산’과 추가 기능이 더 보이고, 끄면 다시 숨겨져요. 숨겨도 쓰던 내용은 그대로 남아요.</p>
+          <p class="ac-note">{{ tx('처음 쓰는 분은 없어도 되는 메뉴예요. 켜면 메뉴에 ‘가격·정산’과 추가 기능이 더 보이고, 끄면 다시 숨겨져요. 숨겨도 쓰던 내용은 그대로 남아요.') }}</p>
           <ul class="ac-adv-list">
-            {% for line in advanced_summary %}<li>{{ line }}</li>{% endfor %}
+            {% for line in advanced_summary %}<li>{{ trmsg(line) }}</li>{% endfor %}
           </ul>
         </div>
         <div class="ac-adv-act">
           {% if advanced_locked_open %}
-            <span class="pc-badge pc-badge-on">항상 열림</span>
+            <span class="pc-badge pc-badge-on">{{ tx('항상 열림') }}</span>
           {% else %}
             <div class="form-check form-switch ac-switch check-row">
               <input class="form-check-input" type="checkbox" role="switch" id="advancedToggle" data-role="advanced-toggle" {% if advanced_pref %}checked{% endif %}>
-              <label class="form-check-label" for="advancedToggle">{% if advanced_pref %}켜짐{% else %}꺼짐{% endif %}</label>
+              <label class="form-check-label" for="advancedToggle">{% if advanced_pref %}{{ tx('켜짐', _ctx='switch state') }}{% else %}{{ tx('꺼짐', _ctx='switch state') }}{% endif %}</label>
             </div>
-            {% if plan == 'free' and not is_app %}<a href="/seller/billing" class="ac-link" data-role="billing-link">요금제 보기</a>{% endif %}
+            {% if plan == 'free' and not is_app %}<a href="/seller/billing" class="ac-link" data-role="billing-link">{{ tx('요금제 보기') }}</a>{% endif %}
           {% endif %}
         </div>
       </div>
@@ -261,13 +261,13 @@
     try {
       const r = await fetch('/seller/me/advanced', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({on: on})});
       const d = await r.json();
-      if (!d.ok) throw new Error(d.error || '저장 실패');
-      t.nextElementSibling.textContent = on ? '켜짐' : '꺼짐';
-      pcToast(on ? '고급 기능을 켰어요 — 메뉴에 항목이 더 보여요' : '고급 기능을 숨겼어요', 'success');
+      if (!d.ok) throw new Error(d.error || '{{ tx('저장 실패') }}');
+      t.nextElementSibling.textContent = on ? '{{ tx('켜짐', _ctx='switch state') }}' : '{{ tx('꺼짐', _ctx='switch state') }}';
+      pcToast(on ? '{{ tx('고급 기능을 켰어요 — 메뉴에 항목이 더 보여요') }}' : '{{ tx('고급 기능을 숨겼어요') }}', 'success');
       setTimeout(() => location.reload(), 600);
     } catch (e) {
       t.checked = !on;
-      pcToast('저장하지 못했어요 — ' + (e && e.message ? e.message : '다시 시도해 주세요'), 'error');
+      pcToast('{{ tx('저장하지 못했어요 — ') }}' + (e && e.message ? e.message : '{{ tx('다시 시도해 주세요') }}'), 'error');
     } finally { t.disabled = false; }
   });
 })();
@@ -277,16 +277,16 @@
     <details class="ac-fold" id="imgkoCard">
       <summary class="ac-fold-sum">
         <i class="bi bi-chevron-right ac-caret" aria-hidden="true"></i>
-        <strong class="ac-fold-t">이미지 자동 번역</strong>
-        <span class="ac-fold-d">타오바오 · 티몰 · 1688 초안의 이미지를 한국어로</span>
+        <strong class="ac-fold-t">{{ tx('이미지 자동 번역') }}</strong>
+        <span class="ac-fold-d">{{ tx('타오바오 · 티몰 · 1688 초안의 이미지를 한국어로') }}</span>
       </summary>
       <div class="ac-fold-body">
-        <p class="ac-note">타오바오·티몰·1688 초안의 상세 보강이 끝나면 갤러리·상세 이미지를 한국어로 번역해 둡니다.
-          번역본은 따로 저장되고 원본은 그대로 남아요.</p>
+        <p class="ac-note">{{ tx('타오바오·티몰·1688 초안의 상세 보강이 끝나면 갤러리·상세 이미지를 한국어로 번역해 둡니다.') }}
+          {{ tx('번역본은 따로 저장되고 원본은 그대로 남아요.') }}</p>
     <div class="pc-inset mb-2" data-role="imgko-auto" data-item="">
   <div class="d-flex flex-wrap align-items-center gap-2 small">
-    <span class="console-kpi-label mb-0">자동 번역</span>
-    <span data-role="imgko-auto-today" class="fw-semibold">오늘 -/-</span>
+    <span class="console-kpi-label mb-0">{{ tx('자동 번역') }}</span>
+    <span data-role="imgko-auto-today" class="fw-semibold">{{ tx('오늘 -/-') }}</span>
     <span data-role="imgko-auto-wait" class="text-muted"></span>
   </div>
   <div data-role="imgko-auto-paused" class="small mt-1 d-none" style="color:var(--danger)"></div>
@@ -304,17 +304,17 @@
     try { d = await (await fetch('/seller/image-translate/auto' + (item ? ('?item=' + encodeURIComponent(item)) : ''))).json(); }
     catch (e) { return; }
     if (!d || !d.ok) return;
-    box.querySelector('[data-role="imgko-auto-today"]').textContent = `오늘 ${d.today}/${d.cap}장`;
+    box.querySelector('[data-role="imgko-auto-today"]').textContent = '{{ tx('오늘 {today}/{cap}장') }}'.replace('{today}', d.today).replace('{cap}', d.cap);
     const it = d.item || {};
     const wait = item ? ((it.queued || 0) + (it.running || 0)) : ((d.queued || 0) + (d.running || 0));
-    let w = wait ? `번역 대기 ${wait}장` : '';
-    if (d.waiting_cap) w += (w ? ' · ' : '') + '오늘 상한에 닿아 KST 자정 뒤 이어서 번역해요';
+    let w = wait ? '{{ tx('번역 대기 {count}장') }}'.replace('{count}', wait) : '';
+    if (d.waiting_cap) w += (w ? ' · ' : '') + '{{ tx('오늘 상한에 닿아 KST 자정 뒤 이어서 번역해요') }}';
     box.querySelector('[data-role="imgko-auto-wait"]').textContent = w;
     const p = box.querySelector('[data-role="imgko-auto-paused"]');
     if (d.paused) {
       p.classList.remove('d-none');
-      p.innerHTML = '<i class="bi bi-pause-circle"></i> 자동 번역이 멈췄어요 — ' + esc(d.pause_reason) +
-        ' <button type="button" class="btn btn-sm btn-ghost ms-1" data-role="imgko-auto-resume">재개</button>';
+      p.innerHTML = '<i class="bi bi-pause-circle"></i> {{ tx('자동 번역이 멈췄어요 — ') }}' + esc(d.pause_reason) +
+        ' <button type="button" class="btn btn-sm btn-ghost ms-1" data-role="imgko-auto-resume">{{ tx('재개', _ctx='resume paused translation') }}</button>';
       p.querySelector('[data-role="imgko-auto-resume"]').addEventListener('click', async () => {
         await fetch('/seller/image-translate/auto/resume', {method: 'POST'}); load();
       });
@@ -322,8 +322,8 @@
     if (withToggles && d.settings) {
       const t = box.querySelector('[data-role="imgko-auto-toggles"]');
       t.classList.remove('d-none');
-      t.innerHTML = '소싱처별 자동 번역: ' + Object.keys(d.settings).map(k =>
-        `<label class="check-row form-check-inline gap-2 me-3 mb-0"><input type="checkbox" class="form-check-input" data-imgko-src="${esc(k)}" ${d.settings[k] ? 'checked' : ''}> ${esc({taobao:'타오바오',tmall:'티몰','1688':'1688'}[k] || k)}</label>`).join('');
+      t.innerHTML = '{{ tx('소싱처별 자동 번역: ') }}' + Object.keys(d.settings).map(k =>
+        `<label class="check-row form-check-inline gap-2 me-3 mb-0"><input type="checkbox" class="form-check-input" data-imgko-src="${esc(k)}" ${d.settings[k] ? 'checked' : ''}> ${esc({taobao:'{{ tx('타오바오') }}',tmall:'{{ tx('티몰', _ctx='source name') }}','1688':'1688'}[k] || k)}</label>`).join('');
       t.querySelectorAll('[data-imgko-src]').forEach(el => el.addEventListener('change', async () => {
         await fetch('/seller/image-translate/auto/settings', {method: 'POST', headers: {'Content-Type': 'application/json'},
           body: JSON.stringify({[el.dataset.imgkoSrc]: el.checked})});
@@ -340,14 +340,14 @@
     {% if user %}
     {% set providers = ['kakao', 'google', 'naver'] %}
     {% set linked_providers = user.social_accounts | map(attribute='provider') | list %}
-    {% set _labels = {'kakao': '카카오', 'google': '구글', 'naver': '네이버'} %}
+    {% set _labels = {'kakao': tx('카카오'), 'google': tx('구글'), 'naver': tx('네이버')} %}
     {% set _ln = namespace(names=[]) %}
     {% for prov in providers %}{% if prov in linked_providers %}{% set _ln.names = _ln.names + [_labels[prov]] %}{% endif %}{% endfor %}
     <details class="ac-fold" id="socialCard">
       <summary class="ac-fold-sum">
         <i class="bi bi-chevron-right ac-caret" aria-hidden="true"></i>
-        <strong class="ac-fold-t">로그인 연결</strong>
-        <span class="ac-fold-d">{% if _ln.names %}{{ _ln.names | join(' · ') }} 연결됨{% else %}카카오 · 구글 · 네이버로도 로그인할 수 있어요{% endif %}</span>
+        <strong class="ac-fold-t">{{ tx('로그인 연결') }}</strong>
+        <span class="ac-fold-d">{% if _ln.names %}{{ tx('{names} 연결됨', names=_ln.names | join(' · ')) }}{% else %}{{ tx('카카오 · 구글 · 네이버로도 로그인할 수 있어요') }}{% endif %}</span>
       </summary>
       <div class="ac-fold-body">
         <ul class="ac-rows ac-rows-in">
@@ -355,9 +355,9 @@
           <li class="ac-row ac-row-s">
             <span class="ac-k">{{ _labels[prov] }}</span>
             {% if prov in linked_providers %}
-              <span class="pc-badge pc-badge-on">연결됨</span>
+              <span class="pc-badge pc-badge-on">{{ tx('연결됨') }}</span>
             {% else %}
-              <a href="/auth/{{ prov }}/start" class="ac-link">연결</a>
+              <a href="/auth/{{ prov }}/start" class="ac-link">{{ tx('연결', _ctx='link a social login') }}</a>
             {% endif %}
           </li>
           {% endfor %}
@@ -370,48 +370,48 @@
     <details class="ac-fold" id="notifyCard">
       <summary class="ac-fold-sum">
         <i class="bi bi-chevron-right ac-caret" aria-hidden="true"></i>
-        <strong class="ac-fold-t">알림 채널</strong>
-        <span class="ac-fold-d">텔레그램 {% if telegram_active %}보낼 수 있음{% else %}미설정{% endif %} · 이메일 {% if resend_active %}보낼 수 있음{% else %}미설정{% endif %}</span>
+        <strong class="ac-fold-t">{{ tx('알림 채널') }}</strong>
+        <span class="ac-fold-d">{{ tx('텔레그램') }} {% if telegram_active %}{{ tx('보낼 수 있음') }}{% else %}{{ tx('미설정', _ctx='after a channel name, lower case') }}{% endif %} · {{ tx('이메일') }} {% if resend_active %}{{ tx('보낼 수 있음') }}{% else %}{{ tx('미설정', _ctx='after a channel name, lower case') }}{% endif %}</span>
       </summary>
       <div class="ac-fold-body">
         <ul class="ac-rows ac-rows-in">
           <li class="ac-row ac-row-s">
-            <span class="ac-k">텔레그램</span>
+            <span class="ac-k">{{ tx('텔레그램') }}</span>
             {% if telegram_active %}
-              <span class="pc-badge pc-badge-on">활성</span>
+              <span class="pc-badge pc-badge-on">{{ tx('활성', _ctx='channel status badge') }}</span>
             {% else %}
-              <span class="pc-badge pc-badge-off">미설정</span>
+              <span class="pc-badge pc-badge-off">{{ tx('미설정', _ctx='channel status badge') }}</span>
             {% endif %}
           </li>
           <li class="ac-row ac-row-s">
-            <span class="ac-k">이메일</span>
+            <span class="ac-k">{{ tx('이메일') }}</span>
             {% if resend_active %}
-              <span class="pc-badge pc-badge-on">활성</span>
+              <span class="pc-badge pc-badge-on">{{ tx('활성', _ctx='channel status badge') }}</span>
             {% else %}
-              <span class="pc-badge pc-badge-off">미설정</span>
+              <span class="pc-badge pc-badge-off">{{ tx('미설정', _ctx='channel status badge') }}</span>
             {% endif %}
           </li>
         </ul>
-        <p class="ac-note">어떤 알림을 받을지는 <a class="ac-link" href="/seller/notifications">알림 설정</a>에서 고릅니다.</p>
+        <p class="ac-note">{{ tx('어떤 알림을 받을지는 <a class="ac-link" href="/seller/notifications">알림 설정</a>에서 고릅니다.') }}</p>
       </div>
     </details>
   </div>
 
-  <section class="ac-acct" aria-label="계정 관리">
+  <section class="ac-acct" aria-label="{{ tx('계정 관리') }}">
     <form method="post" action="/auth/logout" class="ac-acct-f">
-      <button type="submit" class="btn btn-ghost ac-btn">로그아웃</button>
+      <button type="submit" class="btn btn-ghost ac-btn">{{ tx('로그아웃') }}</button>
     </form>
-    {% if user or _s_uid %}<a class="ac-link ac-link-quiet" href="/seller/me/delete" data-role="account-delete-link">계정 삭제</a>{% endif %}
+    {% if user or _s_uid %}<a class="ac-link ac-link-quiet" href="/seller/me/delete" data-role="account-delete-link">{{ tx('계정 삭제') }}</a>{% endif %}
   </section>
 {% endif %}
 
   {# 서비스 정보(약관 · 개인정보 · 플랜 · 문의 — 공개 페이지) — 조용한 한 줄. #}
   <footer class="ac-foot" data-role="service-info">
-    <span class="ac-foot-k">서비스 정보</span>
-    <a class="ac-link ac-link-quiet" href="/terms">이용약관</a>
-    <a class="ac-link ac-link-quiet" href="/privacy">개인정보처리방침</a>
-    <a class="ac-link ac-link-quiet" href="/pricing" data-role="billing-link">플랜</a>
-    <a class="ac-link ac-link-quiet" href="/contact">문의</a>
+    <span class="ac-foot-k">{{ tx('서비스 정보') }}</span>
+    <a class="ac-link ac-link-quiet" href="/terms">{{ tx('이용약관') }}</a>
+    <a class="ac-link ac-link-quiet" href="/privacy">{{ tx('개인정보처리방침') }}</a>
+    <a class="ac-link ac-link-quiet" href="/pricing" data-role="billing-link">{{ tx('플랜', _ctx='footer link to the public pricing page') }}</a>
+    <a class="ac-link ac-link-quiet" href="/contact">{{ tx('문의') }}</a>
   </footer>
 </div>
 
@@ -431,18 +431,18 @@
 </script>
 <script>
 async function confirmDeactivate() {
-  if (!(await pcConfirm('정말 탈퇴하시겠습니까? 계정이 비활성화됩니다.', {title: '회원 탈퇴', confirmLabel: '탈퇴'}))) return;
+  if (!(await pcConfirm('{{ tx('정말 탈퇴하시겠습니까? 계정이 비활성화됩니다.') }}', {title: '{{ tx('회원 탈퇴') }}', confirmLabel: '{{ tx('탈퇴', _ctx='confirm button') }}'}))) return;
   fetch('/seller/me/deactivate', {method: 'POST'})
     .then(r => r.json())
     .then(d => {
       if (d.ok) {
-        pcToast('탈퇴되었습니다.', 'success');
+        pcToast('{{ tx('탈퇴되었습니다.') }}', 'success');
         setTimeout(() => { window.location.href = '/auth/login'; }, 1200);
       } else {
-        pcToast('오류: ' + (d.error || '알 수 없는 오류'), 'error');
+        pcToast('{{ tx('오류: ', _ctx='prefix before an error message') }}' + (d.error || '{{ tx('알 수 없는 오류') }}'), 'error');
       }
     })
-    .catch(() => pcToast('요청 실패', 'error'));
+    .catch(() => pcToast('{{ tx('요청 실패') }}', 'error'));
 }
 </script>
 {% endblock %}

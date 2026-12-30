@@ -68,9 +68,10 @@ def test_both_screens_are_registered_english():
     assert HOME in seeds.SEEDS and not home["no_data"] and start["no_data"] and not start["apis"]
     assert home["islands"] == 1 and start["islands"] == 0
     assert not home["shell"] and not start["shell"]                       # 「통째로 한국어」 묶음에서 나왔다
-    # 아직 한국어인 제 문서는 그대로 묶여 있다
-    for ep in ("seller_console.account_delete_page", "seller_console.bookmarklet_testpage"):
+    # 아직 한국어인 제 문서는 그대로 묶여 있다(계정 삭제는 영어로 등록돼 이 묶음에서 나왔다)
+    for ep in ("seller_console.bookmarklet_testpage",):
         assert i18n_screens.status(ep) == "ko" and i18n_screens.shell(ep) == "ko"
+    assert i18n_screens.status("seller_console.account_delete_page") == "en" and not i18n_screens.shell("seller_console.account_delete_page")
     assert "/seller/collect/quick" in i18n_screens.QUERY_APIS
 
 
@@ -201,7 +202,7 @@ def test_shell_rule_reads_the_address_value():
     assert i18n_screens.shell(HOME, {"tab": "orders"}) == "ko"
     for tab in ("more", "items", "collect", ""):
         assert i18n_screens.shell(HOME, {"tab": tab}) == ""
-    assert i18n_screens.shell("seller_console.account_delete_page", {"tab": "more"}) == "ko"
+    assert i18n_screens.shell("seller_console.bookmarklet_testpage", {"tab": "more"}) == "ko"
     assert i18n_screens.shell("seller_console.dashboard", {"tab": "orders"}) == ""       # 다른 화면의 값은 상관없다
 
 

@@ -595,3 +595,118 @@ def _login(app, monkeypatch):
 
 
 SEEDS["auth.login"] = _login
+
+
+# ── 내 작업공간 · 요금제 · 계정 삭제 · 연결 키 · 알림 설정 ─────────────────────────
+class _MeUser:
+    """가입 기록이 있는 사람 — 이름에 심어 둔 데이터가 들어 있고(첫 글자는 로마자 — 아바타 한 글자), 카카오만 연결, 이메일 미인증(배지 · 날짜 · 로그인 연결 줄이 다 그려진다)."""
+    name, email, email_verified, role, avatar_url = "Kim " + SENTINEL, "me@example.com", False, "seller", ""
+    created_at, last_login_at = "2026-11-02T01:00:00+00:00", "2026-12-29T01:00:00+00:00"
+    social_accounts = [type("S", (), {"provider": "kakao"})()]
+
+
+def _my_page(app, monkeypatch):
+    """서류 둘(유효 · 만료 — 발급 기관은 사람이 넣은 값)과 가입 기록을 심는다. JSON은 서류 추가 · 삭제 · 고급 기능 저장의 실패 사유."""
+    from src.auth import user_store
+    from src.seller_console import advanced_gate, user_docs
+    monkeypatch.setattr(user_store, "get_store", lambda: type("St", (), {"find_by_id": lambda self, uid: _MeUser()})())
+    docs = [{"id": "d1", "kind": "mfds_food", "kind_label": user_docs.KINDS["mfds_food"], "number": "2026-0012345",
+             "issuer": SENTINEL, "valid_until": "2027-12-31", "status": "valid"},
+            {"id": "d2", "kind": "kc", "kind_label": user_docs.KINDS["kc"], "number": "KC-77", "issuer": "",
+             "valid_until": "", "status": "expired"}]
+    monkeypatch.setattr(user_docs, "list_docs", lambda sid: [dict(d) for d in docs])
+    monkeypatch.setattr(advanced_gate, "set_pref", lambda sid, on: False)
+    return {"sentinels": [SENTINEL], "path": "/seller/me",
+            "session": {"user_id": "u-me", "user_email": "me@example.com", "user_name": "Kim"},
+            "api_calls": [{"method": "POST", "path": "/seller/me/docs", "json": {}},
+                          {"method": "POST", "path": "/seller/me/docs", "json": {"kind": "kc"}},
+                          {"method": "POST", "path": "/seller/me/docs", "json": {"kind": "kc", "number": "1", "valid_until": "soon"}},
+                          {"method": "POST", "path": "/seller/me/docs/no-such-doc/delete"},
+                          {"method": "POST", "path": "/seller/me/advanced", "json": {"on": True}},
+                          {"method": "GET", "path": "/seller/image-translate/auto"}]}
+
+
+SEEDS["seller_console.my_page"] = _my_page
+
+
+def _billing(app, monkeypatch):
+    """요금제 — 그려지는 데이터는 요금제 이름과 숫자뿐(no_data). 결제 콜백이 주소에 실어 보내는 두 줄과 고르기 JSON의 사유를 잰다."""
+    from src.seller_console import billing_store
+    monkeypatch.delenv("TOSS_CLIENT_KEY", raising=False)
+    monkeypatch.delenv("TOSS_SECRET_KEY", raising=False)
+    monkeypatch.setattr(billing_store, "set_plan", lambda sid, plan: None)
+    return {"sentinels": [], "path": "/seller/billing?notice=Plus 플랜 결제가 완료되었습니다."
+                                     "&error=결제가 완료되지 않았어요. (사유: PAY_PROCESS_CANCELED)",
+            "api_calls": [{"method": "POST", "path": "/seller/billing/select", "json": {"plan": "no-such-plan"}},
+                          {"method": "POST", "path": "/seller/billing/select", "json": {"plan": "plus"}},
+                          {"method": "POST", "path": "/seller/billing/select", "json": {"plan": "free"}}]}
+
+
+SEEDS["seller_console.billing_page"] = _billing
+
+
+def _account_delete(app, monkeypatch):
+    """계정 삭제 — 데이터는 가입 이메일뿐(no_data). 확인 낱말 없이 보낸 요청의 사유를 잰다(저장소는 건드리지 않는다)."""
+    from src.services import account_delete
+    monkeypatch.setattr(account_delete, "pending_for", lambda uid: None)
+    return {"sentinels": [], "path": "/seller/me/delete", "session": {"user_id": "u-del", "user_email": "del@example.com"},
+            "api_calls": [{"method": "POST", "path": "/seller/me/delete", "json": {}},
+                          {"method": "POST", "path": "/seller/me/delete", "json": {"confirm": "nope"}}]}
+
+
+SEEDS["seller_console.account_delete_page"] = _account_delete
+
+
+def token_rows():
+    """연결 키 셋 — 쓰는 키 · 90일 안 써서 만료된 키 · 삭제한 키(상태 배지 셋과 이력 표가 다 그려진다)."""
+    def row(h, **more):
+        return dict({"token_hash": h * 8, "token_hash_prefix": h * 2 + "...", "user_id": "u-tok", "scopes": ["collect.write", "catalog.read"],
+                     "created_at": "2026-12-01T00:00:00+00:00", "last_used_at": "", "expires_at": "2027-12-01T00:00:00+00:00",
+                     "revoked": False, "idle_expired": False}, **more)
+    return [row("ab12"), row("cd34", idle_expired=True, last_used_at="2026-08-01T00:00:00+00:00", scopes=["markets.write"]),
+            row("ef56", revoked=True)]
+
+
+def _personal_tokens(app, monkeypatch):
+    """연결 키 관리 — 발급 계정 이름은 사람의 값(센티널). JSON은 발급 · 삭제 실패 사유와 패스키 목록 · 삭제 사유."""
+    from src.auth import account_label, passkey_store, personal_tokens
+    monkeypatch.setattr(personal_tokens, "list_tokens", lambda *a, **k: token_rows())
+    monkeypatch.setattr(account_label, "account_label", lambda uid: SENTINEL)
+
+    def _boom(**_k):
+        raise RuntimeError("seeded")
+    monkeypatch.setattr(personal_tokens, "generate_token", _boom)
+    monkeypatch.setattr(personal_tokens, "revoke_token", lambda **_k: False)
+    monkeypatch.setattr(passkey_store, "list_for_user", lambda *a, **k: [
+        {"credential_id": "c1", "label": "이 기기", "created_at": "2026-12-01T00:00:00+00:00", "last_used_at": ""}])
+    monkeypatch.setattr(passkey_store, "delete_credential", lambda *a, **k: False)
+    return {"sentinels": [SENTINEL], "path": "/seller/me/tokens", "session": {"user_id": "u-tok", "user_email": "tok@example.com"},
+            "api_calls": [{"method": "POST", "path": "/seller/me/tokens/generate", "json": {}},
+                          {"method": "POST", "path": "/seller/me/tokens/revoke", "json": {}},
+                          {"method": "POST", "path": "/seller/me/tokens/revoke", "json": {"token_hash": "zz"}},
+                          {"method": "POST", "path": "/seller/me/tokens/revoke-bulk", "json": {}},
+                          {"method": "GET", "path": "/auth/passkey/list"},
+                          {"method": "POST", "path": "/auth/passkey/delete", "json": {}},
+                          {"method": "POST", "path": "/auth/passkey/delete", "json": {"credential_id": "c9"}},
+                          {"method": "POST", "path": "/auth/passkey/register/verify", "json": {}}]}
+
+
+SEEDS["seller_console.personal_tokens"] = _personal_tokens
+
+
+def _notifications(path):
+    def seed(app, monkeypatch):
+        """알림 설정 — 그려지는 데이터는 없다(no_data). 시험 전송 · 이 브라우저 구독 JSON의 사유를 잰다(밖으로 보내지 않는다)."""
+        from src.notifications import web_push
+        monkeypatch.setattr(web_push, "vapid_configured", lambda: False)
+        return {"sentinels": [], "path": path, "session": {"user_id": "u-ntf", "user_email": "ntf@example.com", "user_role": "seller"},
+                "api_calls": [{"method": "POST", "path": "/seller/notifications/test"},
+                              {"method": "POST", "path": "/seller/me/notifications/status", "json": {}},
+                              {"method": "POST", "path": "/seller/me/notifications/subscribe",
+                               "json": {"subscription": {"endpoint": "https://push.example/x"}}},
+                              {"method": "POST", "path": "/seller/me/notifications/test"}]}
+    return seed
+
+
+SEEDS["seller_console.notifications"] = _notifications("/seller/notifications")
+SEEDS["seller_console.me_notifications"] = _notifications("/seller/me/notifications")

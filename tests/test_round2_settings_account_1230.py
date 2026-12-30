@@ -192,7 +192,7 @@ def test_48_json_answer_is_unchanged(seller):
 
 def test_49_tokens_screen_has_plain_labels_one_intro_and_an_early_empty_note(seller):
     tpl = _t("personal_tokens.html")
-    assert "'catalog.read': '올린 상품 보기'" in tpl and "'markets.write': '마켓에 올리기'" in tpl
+    assert "'catalog.read': tx('올린 상품 보기')" in tpl and "'markets.write': tx('마켓에 올리기')" in tpl
     r = seller.get("/seller/me/tokens")
     assert r.status_code == 200
     main = _main(r.get_data(as_text=True))

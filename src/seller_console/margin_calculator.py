@@ -140,7 +140,7 @@ class MarginCalculator:
         "smartstore": "스마트스토어",
         "11st": "11번가",
         "kohganemultishop": "코가네멀티샵",
-        "shopify": "Shopify",
+        "shopify": "쇼피파이",
     }
 
     def __init__(self, fx_provider=None):

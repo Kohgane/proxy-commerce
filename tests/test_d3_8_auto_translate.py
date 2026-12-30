@@ -188,7 +188,7 @@ def test_settings_screen_shows_today_and_toggles():
     html = open("src/seller_console/templates/me.html", encoding="utf-8").read()
     i = html.index("{% if user or _s_in %}")
     assert html.index('data-role="imgko-auto"') > i and "이미지 자동 번역" in html
-    assert "const withToggles = true" in html and "오늘 ${d.today}/${d.cap}장" in html
+    assert "const withToggles = true" in html and "tx('오늘 {today}/{cap}장')" in html
 
 
 def test_non_cn_sources_are_not_queued(monkeypatch, auto):

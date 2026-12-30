@@ -1064,7 +1064,7 @@ def uploads():
         return jsonify({"count": len(history), "history": history})
 
     _MARKET_KO = {"coupang": "쿠팡", "naver": "스마트스토어", "smartstore": "스마트스토어",
-                  "elevenst": "11번가", "shopify": "Shopify", "woocommerce": "WooCommerce"}
+                  "elevenst": "11번가", "shopify": "쇼피파이", "woocommerce": "WooCommerce"}
 
     rows = ""
     for h in history[:200]:

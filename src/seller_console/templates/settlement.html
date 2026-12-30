@@ -4,7 +4,7 @@
 {% block content %}
 {# 장부 · 정산 — 제목과 달 고르기 → 숫자 띠 → 조용한 안내 → 확인할 주문 → 계산한 주문 → 내려받기.
    숫자는 전부 summary(net_profit_summary)에서 그대로 온다. 모르는 값은 「미입력」이고 합계에 넣지 않는다. #}
-{% set _mp = {"coupang":"쿠팡","smartstore":"스마트스토어","11st":"11번가","woocommerce":woo_label(),"kohganemultishop":woo_label(),"shopify":"Shopify"} %}
+{% set _mp = {"coupang":"쿠팡","smartstore":"스마트스토어","11st":"11번가","woocommerce":woo_label(),"kohganemultishop":woo_label(),"shopify":"쇼피파이"} %}
 {% set _live = summary.rows | rejectattr("excluded") | list %}
 {% set _need = _live | rejectattr("complete") | list %}
 {% set _done = _live | selectattr("complete") | list %}

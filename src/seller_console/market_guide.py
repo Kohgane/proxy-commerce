@@ -123,13 +123,13 @@ MARKET_GUIDE: List[Dict[str, Any]] = [
     },
     {
         "key": "shopify",
-        "label": "Shopify",
+        "label": "쇼피파이",
         "icon": "🛍️",
         "official_url": "https://www.shopify.com/admin",
-        "official_label": "Shopify Admin 열기",
+        "official_label": "쇼피파이 관리자 열기",
         "flow": ["Admin → Apps", "앱 생성/Develop apps", "Client ID·Secret 복사", "여기에 붙여넣기"],
         "steps": [
-            {"t": "Shopify Admin → ‘Settings’ → ‘Apps and sales channels’ → ‘Develop apps’", "d": "커스텀 앱 개발 화면으로 들어갑니다."},
+            {"t": "쇼피파이 관리자 → ‘Settings’ → ‘Apps and sales channels’ → ‘Develop apps’", "d": "커스텀 앱 개발 화면으로 들어갑니다."},
             {"t": "‘Create an app’으로 앱 생성", "d": "이름은 자유(예: 고가브릿지)."},
             {"t": "‘Configuration’에서 Admin API 권한 부여", "d": "read/write products·inventory·orders 체크."},
             {"t": "Client ID와 Client Secret 복사", "d": "앱 화면의 ‘Client ID’와 ‘Client Secret’ 두 값을 복사합니다. Admin 커스텀앱이라 접근 토큰만 있다면 그 토큰을 ‘접근 토큰(선택)’ 칸에 넣어도 됩니다."},
@@ -145,7 +145,7 @@ MARKET_GUIDE: List[Dict[str, Any]] = [
         "tips": [
             "개발자 대시보드 앱은 ‘앱 자동화 토큰(atkn_)’이 Admin API에서 401납니다. 대신 Client ID/Secret을 넣으면 "
             "시스템이 client_credentials로 shpat_ 토큰을 자동 발급해 사용합니다(권장).",
-            "Shopify는 IP 허용목록이 없습니다 → 401은 IP가 아니라 토큰/상점 문제입니다.",
+            "쇼피파이는 IP 허용목록이 없습니다 → 401은 IP가 아니라 토큰/상점 문제입니다.",
             "여전히 실패하면 → 그 앱이 ‘상점 도메인’의 상점에 설치돼 있는지, 도메인이 정확한지 확인하세요.",
         ],
     },

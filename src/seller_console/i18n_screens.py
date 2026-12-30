@@ -73,7 +73,6 @@ _PENDING = (
     "seller_console.marketing_campaigns",                  # /seller/marketing/campaigns (로그인해야 열린다)
     "seller_console.about_page",                           # /seller/about
     "seller_console.analytics_dashboard",                  # /seller/analytics
-    "seller_console.billing_page",                         # /seller/billing
     "seller_console.catalog",                              # /seller/catalog
     "seller_console.changelog",                            # /seller/changelog
     "seller_console.collect_naver_category",               # /seller/collect/<item_id>/naver-category
@@ -94,12 +93,7 @@ _PENDING = (
     "seller_console.listing_history",                      # /seller/listing/history
     "seller_console.word_rules_page",                      # /seller/listing/word-rules
     "seller_console.mobile_list_flow",                     # /seller/m/item/<item_id>
-    "seller_console.my_page",                              # /seller/me
-    "seller_console.account_delete_page",                  # /seller/me/delete
-    "seller_console.me_notifications",                     # /seller/me/notifications
-    "seller_console.personal_tokens",                      # /seller/me/tokens
     "seller_console.messaging",                            # /seller/messaging
-    "seller_console.notifications",                        # /seller/notifications
     "seller_console.orders",                               # /seller/orders
     "seller_console.order_detail",                         # /seller/orders/<marketplace>/<order_id>
     "seller_console.po_card",                              # /seller/po/<token>
@@ -123,7 +117,6 @@ _PENDING = (
 
 #: 제 한국어 문서를 통째로 그리는 화면(공용 껍데기 밖) — 영어 모드에서도 한 글자도 안 바뀐다.
 _OWN_KOREAN_DOCUMENT = (
-    "seller_console.account_delete_page",                  # /seller/me/delete
     "seller_console.bookmarklet_testpage",                 # /seller/bookmarklet/testpage
 )
 
@@ -285,6 +278,50 @@ SCREENS["seller_console.extension_install"] = _en(
     "3단계 — 고가수집기 설치: 폰 안내 · 새 버전으로 바꾸기 · 처음 설치 일곱 단계 · 복사 토스트까지 영어",
     ("extension_install", "mobile_home"),
     no_data=True)
+
+
+# ── 내 작업공간 · 요금제 · 계정 삭제 · 연결 키 · 알림 설정 ───────────────────────────
+#: 스크립트의 문장은 서버가 `tx`로 그려 넣는다. JSON 사유는 뷰가 내보낼 때 옮긴다(`views._me_say` · `_me_msg` — 한국어 화면이 부르면 그대로).
+#: /seller/me — 내 작업공간. 데이터 = 로그인이 쥔 이름 · 서류의 발급 기관(사람이 넣은 값 — `ko_data`) · 서류 종류 이름과 요금제 설명 ·
+#: 고급 기능 목록(정해진 문장 — 사전에서 옮긴다). 개수 뒤의 「곳」「개」는 영어에서 뺀다(칸 이름이 무엇의 수인지 말한다).
+SCREENS["seller_console.my_page"] = _en(
+    "내 작업공간 — 계정 · 지금 쓰고 있는 것 · 서류함 · 고급 기능 · 이미지 자동 번역 · 로그인 연결 · 알림 채널까지 영어",
+    ("my_page", "market_names"),
+    apis=("/seller/me/docs", "/seller/me/docs/<doc_id>/delete", "/seller/me/advanced", "/seller/me/deactivate",
+          "/seller/image-translate/auto", "/seller/image-translate/auto/resume", "/seller/image-translate/auto/settings"))
+#: /seller/billing — 요금제. 데이터 = 요금제 이름(Free · Plus · Pro)과 숫자뿐. 결제 콜백이 주소에 실어 보낸 한 줄은 화면이 낼 때 옮긴다.
+#: `data-pay-method` · `data-pay-customer` = 토스 결제창에 **그대로 넘기는 값**(결제수단 이름 「카드」 · 이름 없는 손님 「고객」)이다 —
+#: 화면에 보이는 글자가 아니고, 두 언어가 같은 값을 넘겨야 결제가 예전 그대로 열린다.
+SCREENS["seller_console.billing_page"] = _en(
+    "요금제 — 이번 달 쓴 양 · 요금제 카드 · 요금표 · 결제 안내와 결과 한 줄까지 영어",
+    ("billing",),
+    apis=("/seller/billing/select",),
+    data_ok=("data-pay-method", "data-pay-customer"),
+    no_data=True)
+#: /seller/me/delete — 계정 삭제(공용 껍데기 밖의 제 문서 — `<html lang>`도 스스로 고른다). 지워지는 것 · 남는 것 목록은 정해진 문장이라
+#: 사전에서 옮긴다. 확인 낱말은 영어 화면에서 DELETE다(서버는 두 낱말을 다 받는다). 데이터는 가입 이메일과 요청 날짜뿐이다.
+SCREENS["seller_console.account_delete_page"] = _en(
+    "계정 삭제 — 지워지는 것 · 남는 것 · 두 단계 확인 · 요청 거두기까지 영어",
+    ("account_delete",),
+    apis=("/seller/me/delete", "/seller/me/delete/cancel"),
+    no_data=True)
+#: /seller/me/tokens — 연결 키 관리 + 패스키. 데이터 = 발급 계정 이름(`ko_data`) · 키 앞부분 · 날짜. 패스키 JSON은 콘솔 밖 주소
+#: (`/auth/passkey/…`)라 여기 적힌 호출만 이 화면의 언어를 따른다(`i18n.shell_is_en`). 싣는 스크립트 `passkey.js`의 문장은 사전 `auth`다.
+SCREENS["seller_console.personal_tokens"] = _en(
+    "연결 키 관리 — 설명 · 키 목록 · 발급 · 삭제 · 이력 · 패스키 등록까지 영어",
+    ("personal_tokens", "auth"),
+    scripts=("seller_console/static/passkey.js",),
+    apis=("/seller/me/tokens/generate", "/seller/me/tokens/revoke", "/seller/me/tokens/revoke-bulk",
+          "/auth/passkey/list", "/auth/passkey/delete", "/auth/passkey/register/options", "/auth/passkey/register/verify"))
+#: /seller/notifications · /seller/me/notifications — 알림 설정(두 주소가 같은 화면을 그린다). 그려지는 데이터는 없다(연결 여부뿐).
+for _ep in ("seller_console.notifications", "seller_console.me_notifications"):
+    SCREENS[_ep] = _en(
+        "알림 설정 — 텔레그램 상태 · 이 브라우저의 푸시 알림 켜기/끄기 · 시험 전송까지 영어",
+        ("notifications",),
+        apis=("/seller/notifications/test", "/seller/me/notifications/status", "/seller/me/notifications/subscribe",
+              "/seller/me/notifications/unsubscribe", "/seller/me/notifications/test"),
+        no_data=True)
+del _ep
 
 
 # ── 콘솔 밖 — 로그인 · 가입 · 비밀번호 · 오류 화면(3단계) ───────────────────────

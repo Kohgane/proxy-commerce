@@ -1305,6 +1305,26 @@ body.kgp-editor.console-body { background: var(--surface) !important; }
 }
 .kgp-gimg-star { background: color-mix(in srgb, var(--ink) 60%, transparent); color: var(--gold); }
 .kgp-gimg-del { background: color-mix(in srgb, var(--danger) 90%, transparent); color: var(--paper); }
+/* 사진 메뉴 — 손가락으로 쓰는 화면에서 사진을 누르면 뜬다(크게 보기·대표로·삭제, 단추마다 44px). 마우스 화면은 사진 위 단추 그대로. */
+.kgp-pm {
+  width: min(22rem, calc(100% - var(--space-5))); padding: 0; color: var(--ink); background: var(--surface);
+  border: 1px solid var(--border); border-radius: var(--radius-lg); box-shadow: var(--shadow);
+}
+.kgp-pm::backdrop { background: color-mix(in srgb, var(--ink) 45%, transparent); }
+.kgp-pm-body { display: grid; gap: var(--space-2); padding: var(--space-4); }
+.kgp-pm-head { display: flex; align-items: center; gap: var(--space-3); margin-bottom: var(--space-1); }
+.kgp-pm-img { flex: none; width: 56px; height: 56px; object-fit: cover; border: 1px solid var(--border); border-radius: var(--radius-sm); }
+.kgp-pm-title { margin: 0; font-size: 1rem; font-weight: 700; }
+.kgp-pm-note { margin: 0; font-size: var(--small); color: var(--muted); }
+.kgp-pm .btn { min-height: var(--touch-min); }
+.kgp-pm-del { color: var(--danger); }
+@media (hover: none) {
+  .kgp-gimg { cursor: pointer; }
+  .kgp-gimg .kgp-gimg-act { display: none; }
+}
+@media (max-width: 575.98px) {
+  .kgp-pm { width: 100%; max-width: 100%; margin: auto 0 0; border-width: 1px 0 0; border-radius: var(--radius-lg) var(--radius-lg) 0 0; }
+}
 .kgp-thumb-sm { width: 36px; height: 36px; object-fit: cover; border-radius: var(--radius-sm, 6px); border: 1px solid var(--border); }
 .kgp-thumb-md { width: 46px; height: 46px; object-fit: cover; background: color-mix(in srgb, var(--ink) 4%, transparent); cursor: zoom-in; }
 .kgp-strip-item { display: inline-block; border-radius: var(--radius); overflow: hidden; border: 1px solid var(--border); flex-shrink: 0; }
@@ -1806,6 +1826,21 @@ body:has(.mc-drawer.open) #pcConfirmModal :is(.modal-title, .modal-body) { word-
 /* 빈 필수 칸 — 칸에 직접 표시(토스트만으로는 어느 칸인지 알 수 없었다). */
 .mc-drawer .form-control.mc-field-missing { border-color: var(--danger); }
 .mc-field-note { margin-top: var(--space-1); color: var(--danger-ink); font-size: .875em; }
+/* 드로어 안 알림 — 단추 줄 바로 위 한 줄. 화면 구석에 뜨는 알림은 닫기 단추를 가렸다. */
+.mc-say {
+  display: flex; align-items: flex-start; gap: var(--space-2); margin-top: var(--space-3);
+  padding: var(--space-2) var(--space-3); border-left: 3px solid var(--gold); border-radius: var(--radius-sm);
+  background: color-mix(in srgb, var(--gold) 8%, transparent);
+  color: var(--text-strong); font-size: .9rem; line-height: 1.45; overflow-wrap: anywhere;
+}
+.mc-say > .bi { flex-shrink: 0; color: var(--gold-ink); }
+.mc-say-info { border-left-color: var(--gold); }
+.mc-say-success { border-left-color: var(--success); background: color-mix(in srgb, var(--success) 8%, transparent); }
+.mc-say-success > .bi { color: var(--success-ink); }
+.mc-say-warning { border-left-color: var(--warn); background: color-mix(in srgb, var(--warn) 8%, transparent); }
+.mc-say-warning > .bi { color: var(--warning-text); }
+.mc-say-danger { border-left-color: var(--danger); background: color-mix(in srgb, var(--danger) 8%, transparent); }
+.mc-say-danger > .bi { color: var(--danger-ink); }
 /* 쿠팡: 연결에 꼭 필요한 칸 밖은 접어 둔다. */
 .mc-later { margin-top: var(--space-3); padding-top: var(--space-2); border-top: 1px solid var(--border); }
 .mc-later-sum { padding-block: calc((var(--touch-min) - 1lh) / 2); font-weight: var(--w-semi); cursor: pointer; }
@@ -4728,7 +4763,7 @@ h1, h2, h3, h4, h5, h6, .h1, .h2, .h3, .h4, .h5, .h6, label, legend, summary, .p
 }
 /* ③ 소싱처 변화(폰) — 표가 화면의 세 배 폭이라 「변화」·「변화 확인」이 옆으로 밀어야 나왔다. 폰에서는 `.table-cards` 카드로 선다.
    상품명은 제 두 줄 규칙(.mon-title)을 그대로 쓰고, 긴 상태 글은 한 줄을 통째로 쓰며 낱말 사이에서 꺾인다. */
-.mon-src, .mon-actions { min-width: 0; }
+.mon-src, .mon-price, .mon-actions { min-width: 0; }
 @media (max-width: 767.98px) {
   table.table-cards > tbody > tr > td.mon-prod.cardcell-title { display: block; flex: 1 1 100%; min-width: 0; overflow: visible; }
   table.table-cards > tbody > tr > td.mon-src[data-label] { flex-basis: 100%; overflow-wrap: anywhere; }
@@ -4736,6 +4771,21 @@ h1, h2, h3, h4, h5, h6, .h1, .h2, .h3, .h4, .h5, .h6, label, legend, summary, .p
   table.table-cards > tbody > tr > td.mon-change > .pc-badge { white-space: normal; text-align: left; line-height: 1.35; }
   table.table-cards > tbody > tr > td.mon-actions { flex-wrap: wrap; }
   table.table-cards > tbody > tr > td.mon-actions > .mon-stop { flex: 1 1 100%; }
+}
+/* ④ 소싱처 변화(768~1199px) — 메뉴 옆 칸(504~644px)에 722px 표가 서서 「변화」와 「변화 확인」을 옆으로 밀어야 나왔다.
+   이 폭에서는 `.table-cards-lg` 줄 묶음으로 선다: 상품명 한 줄, 값 넷은 이름표를 달고(긴 주소와 상태 글은 한 줄을 통째로,
+   수집가와 확인 시각은 나란히 — 자리가 모자라면 아래로 내려간다), 단추는 맨 아래 한 줄. 1200px부터는 표 그대로다. */
+@media (min-width: 768px) and (max-width: 1199.98px) {
+  table.mon-table.table-cards-lg > tbody > tr { display: flex; flex-wrap: wrap; align-items: baseline; }
+  table.mon-table.table-cards-lg > tbody > tr > td { display: block; flex: 1 1 100%; min-width: 0; max-width: none; padding: 0; border: 0; white-space: normal; }
+  table.mon-table.table-cards-lg > tbody > tr > td.cardcell-title { order: -1; }
+  table.mon-table.table-cards-lg > tbody > tr > td[data-label] { display: grid; grid-template-columns: 5.5rem minmax(0, 1fr); column-gap: var(--space-2); align-items: baseline; }
+  table.mon-table.table-cards-lg > tbody > tr > td[data-label]::before { content: attr(data-label); grid-column: 1; font-size: var(--caption); color: var(--text-muted); white-space: nowrap; text-align: left; }
+  table.mon-table.table-cards-lg > tbody > tr > td[data-label] > * { grid-column: 2; justify-self: start; min-width: 0; }
+  table.mon-table.table-cards-lg > tbody > tr > td:is(.mon-price, .mon-checked) { flex: 0 0 auto; }
+  table.mon-table.table-cards-lg > tbody > tr > td.mon-src > a { overflow-wrap: anywhere; }
+  table.mon-table.table-cards-lg > tbody > tr > td.cardcell-actions { display: flex; flex-wrap: wrap; align-items: flex-start; gap: var(--space-2); }
+  table.mon-table.table-cards-lg > tbody > tr > td.mon-actions > .mon-stop { flex: 1 1 100%; }
 }
 /* 12-30 감독(사용성 37·43) — 휴대폰 목록.
    ① 주문: 머리줄을 접어도 「전체 선택」 한 줄은 남긴다(카드마다 하나씩 누르지 않게). 체크 칸은 머리줄의 것 하나뿐이라 상태가 갈리지 않는다.

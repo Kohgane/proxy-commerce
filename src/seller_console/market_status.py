@@ -160,7 +160,7 @@ class MarketStatusSummary:
             "smartstore": "스마트스토어",
             "11st": "11번가",
             "woocommerce": "WooCommerce",
-            "shopify": "Shopify",
+            "shopify": "쇼피파이",
             "amazon": "Amazon",
             "ebay": "eBay",
             "shopee": "Shopee",

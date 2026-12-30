@@ -80,7 +80,7 @@ def test_orders_table_turns_into_row_groups_below_1200():
 
 def test_monitor_table_is_a_card_table_on_phones():
     html = _tpl("sourcing_monitor.html")
-    assert '<table class="table table-hover align-middle mb-0 table-cards">' in html
+    assert '<table class="table table-hover align-middle mb-0 table-cards table-cards-lg mon-table">' in html   # 12-31: 768~1199px 줄 묶음 표시가 붙었다
     assert "pc-swiss-table" not in html                               # PC 표 문법(한 줄 말줄임)은 끌어오지 않는다
     for part in ('class="mon-prod cardcell-title"', 'data-label="소싱처"', 'data-label="수집가"', 'data-label="마지막 확인"',
                  'class="mon-change" data-label="변화"', 'class="cardcell-actions mon-actions"'):

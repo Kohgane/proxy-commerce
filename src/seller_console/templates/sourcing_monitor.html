@@ -39,7 +39,7 @@
   {% else %}
   <div class="op-card console-card">
     <div class="table-responsive">
-      <table class="table table-hover align-middle mb-0 table-cards">
+      <table class="table table-hover align-middle mb-0 table-cards table-cards-lg mon-table">
         <thead class="table-light">
           <tr class="text-nowrap">
             <th>상품</th>
@@ -62,7 +62,7 @@
             <td class="small text-muted mon-src" data-label="소싱처">
               {% if r.url %}<a class="kgp-tap" href="{{ r.url }}" target="_blank" rel="noopener noreferrer">{{ r.domain or r.url }}</a>{% else %}-{% endif %}
             </td>
-            <td class="small text-nowrap" data-label="수집가">{{ r.price }} {{ r.currency }}</td>
+            <td class="small text-nowrap mon-price" data-label="수집가">{{ r.price }} {{ r.currency }}</td>
             <td class="small text-muted text-nowrap mon-checked" data-label="마지막 확인">{{ r.monitor.checked_at|kst or '미확인' }}</td>
             <td class="mon-change" data-label="변화">
               {% set ch = r.monitor.change %}

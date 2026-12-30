@@ -134,7 +134,7 @@
 
       {% if g.tips %}
       <div class="pc-status pc-status-info small mb-3">
-        {% for tip in g.tips %}<div><i class="bi bi-lightbulb"></i> {% if 'client_credentials' in tip %}Shopify 개발자 대시보드에서 만든 앱은 Client ID와 Client Secret을 입력하세요.
+        {% for tip in g.tips %}<div><i class="bi bi-lightbulb"></i> {% if 'client_credentials' in tip %}쇼피파이 개발자 대시보드에서 만든 앱은 Client ID와 Client Secret을 입력하세요.
           {% elif '401' in tip %}{{ '연결에 실패하면 토큰과 상점 주소를 확인하세요.' if g.key in ('shopify', 'woocommerce') else '연결에 실패하면 키를 다시 확인하세요.' }}
           {% else %}{{ tip|replace('(GW.IP_NOT_ALLOWED)', '')|replace('ELEVENST_DISP_CTGR_NO', '기본 카테고리 번호') }}{% endif %}</div>{% endfor %}
       </div>
@@ -198,7 +198,7 @@
         {% endif %}
         {% if g.shipping.tips %}
         <div class="pc-status pc-status-info small mb-0">
-          {% for tip in g.shipping.tips %}<div><i class="bi bi-lightbulb"></i> {% if 'client_credentials' in tip %}Shopify 개발자 대시보드에서 만든 앱은 Client ID와 Client Secret을 입력하세요.
+          {% for tip in g.shipping.tips %}<div><i class="bi bi-lightbulb"></i> {% if 'client_credentials' in tip %}쇼피파이 개발자 대시보드에서 만든 앱은 Client ID와 Client Secret을 입력하세요.
           {% elif '401' in tip %}{{ '연결에 실패하면 토큰과 상점 주소를 확인하세요.' if g.key in ('shopify', 'woocommerce') else '연결에 실패하면 키를 다시 확인하세요.' }}
           {% else %}{{ tip|replace('(GW.IP_NOT_ALLOWED)', '')|replace('ELEVENST_DISP_CTGR_NO', '기본 카테고리 번호') }}{% endif %}</div>{% endfor %}
         </div>

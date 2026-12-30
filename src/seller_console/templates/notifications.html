@@ -1,51 +1,51 @@
 {% extends "_base.html" %}
-{% block title %}알림 설정{% endblock %}
+{% block title %}{{ tx('알림 설정') }}{% endblock %}
 
 {% block content %}
 <div class="d-flex justify-content-between align-items-start mb-2">
   <div>
-    <div class="console-kpi-label mb-1">알림</div>
-    <h4 class="mb-0 fw-bold"><i class="bi bi-bell"></i> 알림 설정</h4>
+    <div class="console-kpi-label mb-1">{{ tx('알림', _ctx='section label') }}</div>
+    <h4 class="mb-0 fw-bold"><i class="bi bi-bell"></i> {{ tx('알림 설정') }}</h4>
   </div>
 </div>
 <hr class="pc-hairline mt-0 mb-4">
 
 <div class="pc-status pc-status-info small mb-4">
-  새 주문 알림은 아직 연결 전이에요. <a href="/seller/orders">주문 관리</a>에서 새 주문을 확인하세요.
+  {{ tx('새 주문 알림은 아직 연결 전이에요. <a href="/seller/orders">주문 관리</a>에서 새 주문을 확인하세요.') }}
 </div>
 
 <!-- 텔레그램 상태 -->
 <div class="op-card border-0 shadow-sm mb-3">
   <div class="op-card-body">
     <div class="d-flex justify-content-between align-items-center mb-2">
-      <h6 class="fw-semibold mb-0"><i class="bi bi-telegram"></i> 텔레그램 알림</h6>
+      <h6 class="fw-semibold mb-0"><i class="bi bi-telegram"></i> {{ tx('텔레그램 알림') }}</h6>
       {% if telegram_active %}
-        <span class="pc-badge pc-badge-on"><i class="bi bi-check-lg"></i> 설정됨</span>
+        <span class="pc-badge pc-badge-on"><i class="bi bi-check-lg"></i> {{ tx('설정됨', _ctx='telegram status badge') }}</span>
       {% else %}
-        <span class="pc-badge pc-badge-off"><i class="bi bi-dash-circle"></i> 미연결</span>
+        <span class="pc-badge pc-badge-off"><i class="bi bi-dash-circle"></i> {{ tx('미연결') }}</span>
       {% endif %}
     </div>
     {% if telegram_active and can_test_telegram %}
       <button class="btn btn-ghost" id="btnTestTelegram" onclick="testTelegram()">
-        <i class="bi bi-send"></i> 테스트 메시지 전송
+        <i class="bi bi-send"></i> {{ tx('테스트 메시지 전송') }}
       </button>
       <span id="telegramTestResult" role="status"></span>
     {% elif not telegram_active %}
-      <p>텔레그램 알림은 준비 중이에요. 먼저 쓰고 싶으면 <a href="/contact">문의</a>로 알려 주세요.</p>
+      <p>{{ tx('텔레그램 알림은 준비 중이에요. 먼저 쓰고 싶으면 <a href="/contact">문의</a>로 알려 주세요.') }}</p>
     {% endif %}
   </div>
 </div>
 
 <div class="op-card">
-  <div class="op-card-head">이 브라우저의 푸시 알림</div>
+  <div class="op-card-head">{{ tx('이 브라우저의 푸시 알림') }}</div>
   <div class="op-card-body">
     {% if not push_key %}
-      <p>브라우저 알림 서비스가 아직 연결되지 않았어요. 준비되면 이 화면에서 켤 수 있어요.</p>
+      <p>{{ tx('브라우저 알림 서비스가 아직 연결되지 않았어요. 준비되면 이 화면에서 켤 수 있어요.') }}</p>
     {% endif %}
-    <p id="pushStatus" role="status"{% if not push_key %} hidden{% endif %}>이 브라우저의 구독 상태를 확인하고 있어요.</p>
+    <p id="pushStatus" role="status"{% if not push_key %} hidden{% endif %}>{{ tx('이 브라우저의 구독 상태를 확인하고 있어요.') }}</p>
     <div class="op-actions">
-      {% if push_key %}<button id="subscribeBtn" type="button" class="btn btn-primary" hidden>알림 켜기</button>{% endif %}
-      <button id="unsubscribeBtn" type="button" class="btn btn-ghost" hidden>알림 끄기</button>
+      {% if push_key %}<button id="subscribeBtn" type="button" class="btn btn-primary" hidden>{{ tx('알림 켜기') }}</button>{% endif %}
+      <button id="unsubscribeBtn" type="button" class="btn btn-ghost" hidden>{{ tx('알림 끄기') }}</button>
     </div>
   </div>
 </div>
@@ -57,7 +57,7 @@
   const on = document.getElementById('subscribeBtn');
   const off = document.getElementById('unsubscribeBtn');
   if (!('serviceWorker' in navigator) || !('PushManager' in window)) {
-    status.textContent = '이 브라우저에서는 알림을 사용할 수 없어요. 알림을 지원하는 브라우저에서 열어 주세요.';
+    status.textContent = '{{ tx('이 브라우저에서는 알림을 사용할 수 없어요. 알림을 지원하는 브라우저에서 열어 주세요.') }}';
     return;
   }
 
@@ -79,12 +79,12 @@
     off.hidden = !sub;
     if (on) {
       on.hidden = connected;
-      on.textContent = sub ? '다시 연결' : '알림 켜기';
+      on.textContent = sub ? '{{ tx('다시 연결') }}' : '{{ tx('알림 켜기') }}';
     }
-    status.textContent = !sub ? '이 브라우저의 알림이 꺼져 있어요.'
-      : !key ? '이 브라우저에 구독이 남아 있어요.'
-      : !connected ? '브라우저 구독이 저장되지 않았어요. 다시 연결하거나 알림을 꺼 주세요.'
-      : '이 브라우저의 알림이 켜져 있어요.';
+    status.textContent = !sub ? '{{ tx('이 브라우저의 알림이 꺼져 있어요.') }}'
+      : !key ? '{{ tx('이 브라우저에 구독이 남아 있어요.') }}'
+      : !connected ? '{{ tx('브라우저 구독이 저장되지 않았어요. 다시 연결하거나 알림을 꺼 주세요.') }}'
+      : '{{ tx('이 브라우저의 알림이 켜져 있어요.') }}';
   }
 
   try {
@@ -96,7 +96,7 @@
     sub = await manager.getSubscription();
     show(sub && (await save('status', {endpoint: sub.endpoint})).subscribed);
   } catch (error) {
-    status.textContent = error?.notice || '구독 상태를 확인하지 못했어요. 페이지를 새로고침해 주세요.';
+    status.textContent = error?.notice || '{{ tx('구독 상태를 확인하지 못했어요. 페이지를 새로고침해 주세요.') }}';
     if (!sub) return;
     off.hidden = false;
   }
@@ -104,7 +104,7 @@
   async function change(enable) {
     off.disabled = true;
     if (on) on.disabled = true;
-    status.textContent = '알림 설정을 변경하고 있어요.';
+    status.textContent = '{{ tx('알림 설정을 변경하고 있어요.') }}';
     try {
       if (enable) {
         if (!sub) {
@@ -122,8 +122,8 @@
     } catch (error) {
       show(false);
       status.textContent = error.notice || (error.name === 'NotAllowedError'
-        ? '알림 권한이 차단됐어요. 브라우저 설정에서 알림을 허용한 뒤 다시 켜 주세요.'
-        : '설정을 변경하지 못했어요. 연결 상태를 확인하고 다시 시도하세요.');
+        ? '{{ tx('알림 권한이 차단됐어요. 브라우저 설정에서 알림을 허용한 뒤 다시 켜 주세요.') }}'
+        : '{{ tx('설정을 변경하지 못했어요. 연결 상태를 확인하고 다시 시도하세요.') }}');
     } finally {
       off.disabled = false;
       if (on) on.disabled = false;
@@ -139,7 +139,7 @@ function testTelegram() {
   const btn = document.getElementById('btnTestTelegram');
   const result = document.getElementById('telegramTestResult');
   btn.disabled = true;
-  result.textContent = '전송 중...';
+  result.textContent = '{{ tx('전송 중...') }}';
   fetch('/seller/notifications/test', {method: 'POST'})
     .then(r => r.json())
     .then(data => {
@@ -147,7 +147,7 @@ function testTelegram() {
       result.className = 'ms-2 small ' + (data.ok ? 'text-success' : 'text-danger');
     })
     .catch(() => {
-      result.textContent = '요청 실패';
+      result.textContent = '{{ tx('요청 실패') }}';
       result.className = 'ms-2 small text-danger';
     })
     .finally(() => { btn.disabled = false; });

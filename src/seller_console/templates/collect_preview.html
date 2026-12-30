@@ -304,7 +304,7 @@
           <a href="javascript:void(0)" onclick="restoreOrigTitle()" class="ms-1">원문으로 되돌리기</a></div>
         {# Shopify 캐너리 사전 점검: Shopify가 「영문 상품명을 채우라」고 멈추는데 채울 칸이 없었다.
            해외 마켓만 이 값을 쓴다 — 국내 마켓 제목(위 칸)은 그대로다. #}
-        <label for="editTitleEn" class="form-label small text-muted mt-2 mb-1">영문 상품명 <span class="text-muted">— Shopify 등 해외 마켓용</span></label>
+        <label for="editTitleEn" class="form-label small text-muted mt-2 mb-1">영문 상품명 <span class="text-muted">— 쇼피파이 등 해외 마켓용</span></label>
         <input type="text" class="form-control form-control-sm" id="editTitleEn" data-role="title-en"
                placeholder="예: Apple Watch Charging Stand, Aluminum" autocomplete="off">
         <div class="form-text small" id="titleEnNote">한국어·중국어·일본어 글자가 섞이면 해외 마켓에 올리지 않아요.</div>
@@ -414,7 +414,7 @@
 
       <!-- [썸네일] 이미지 관리 — v55 STEP3: 갤러리 hover 삭제/대표/드래그 + 이미지 추가 1급 + 라이트박스 -->
       <div class="kgp-esec mb-3 kgp-etab-hide" data-etab="thumb">
-        <label class="form-label small fw-semibold mb-2 d-block">상품 이미지{{ src_badge('images') }} <span class="text-muted kgp-hover-only">(맨 앞이 대표 · 마우스 올리면 삭제·대표지정 · 드래그로 순서변경 · 클릭하면 크게)</span>{# 12-30 감독(사용성 42): 손가락으로 쓰는 화면에 마우스 설명이 나왔다 #}<span class="text-muted kgp-touch-only">· 맨 앞이 대표 · 사진을 누르면 크게 보여요 · 삭제·대표 지정은 사진 위 단추</span></label>
+        <label class="form-label small fw-semibold mb-2 d-block">상품 이미지{{ src_badge('images') }} <span class="text-muted kgp-hover-only">(맨 앞이 대표 · 마우스 올리면 삭제·대표지정 · 드래그로 순서변경 · 클릭하면 크게)</span>{# 12-30 감독(사용성 42): 손가락으로 쓰는 화면에 마우스 설명이 나왔다 #}<span class="text-muted kgp-touch-only">· 맨 앞이 대표 · 사진을 누르면 크게 보기·대표로·삭제를 고를 수 있어요</span></label>
         <div id="imageGallery" class="d-flex flex-wrap gap-2 mb-2"></div>
         <!-- v55 STEP3: '이미지 추가' 1급(URL 입력 + 미리보기 검증 후 추가) -->
         <div class="d-flex align-items-center gap-2 mb-2 kgp-w-md">
@@ -428,6 +428,23 @@
           <div class="form-text"><i class="bi bi-star-fill text-warning"></i> = 대표(맨 위). 보통은 위 갤러리에서 관리하면 됩니다.</div>
         </details>
       </div>
+
+      {# 12-31: 손가락으로 쓰는 화면 — 사진 위 20px 단추 대신, 사진을 누르면 뜨는 작은 메뉴(단추마다 44px). 마우스 화면은 그대로. #}
+      <dialog id="kgpPhotoMenu" class="kgp-pm" aria-labelledby="kgpPmTitle">
+        <div class="kgp-pm-body">
+          <div class="kgp-pm-head">
+            <img id="kgpPmImg" class="kgp-pm-img" alt="" referrerpolicy="no-referrer">
+            <div>
+              <h2 class="kgp-pm-title" id="kgpPmTitle"></h2>
+              <p class="kgp-pm-note" id="kgpPmNote"></p>
+            </div>
+          </div>
+          <button type="button" class="btn btn-ghost" data-pm="view"><i class="bi bi-arrows-fullscreen"></i> 크게 보기</button>
+          <button type="button" class="btn btn-ghost" data-pm="main"><i class="bi bi-star-fill"></i> 대표로</button>
+          <button type="button" class="btn btn-ghost kgp-pm-del" data-pm="del"><i class="bi bi-trash"></i> 삭제</button>
+          <button type="button" class="btn btn-ghost" data-pm="close">닫기</button>
+        </div>
+      </dialog>
 
       <!-- v55 STEP3: 라이트박스 모달 — 이미지 클릭 시 새 창 금지, 인페이지 원비율(ESC·배경클릭·←→) -->
       <div id="kgpLightbox" class="kgp-lightbox" role="dialog" aria-modal="true" aria-label="이미지 크게 보기">
@@ -462,7 +479,7 @@
               <button type="button" class="btn btn-ghost active" data-market="common" onclick="dpSelectMarket('common')">공통</button>
               <button type="button" class="btn btn-ghost" data-market="coupang" onclick="dpSelectMarket('coupang')">쿠팡</button>
               <button type="button" class="btn btn-ghost" data-market="smartstore" onclick="dpSelectMarket('smartstore')">스마트스토어</button>
-              <button type="button" class="btn btn-ghost" data-market="shopify" onclick="dpSelectMarket('shopify')">Shopify</button>
+              <button type="button" class="btn btn-ghost" data-market="shopify" onclick="dpSelectMarket('shopify')">쇼피파이</button>
               <button type="button" class="btn btn-ghost" data-market="woocommerce" onclick="dpSelectMarket('woocommerce')">{{ woo_label() }}</button>
             </div>
           </div>
@@ -892,7 +909,7 @@
           {% endmacro %}
           {% if market_pick_label %}<p class="small text-muted mb-2" data-role="market-pick-source">처음 체크: {{ market_pick_label }} · <a href="/seller/settings">기본 등록 마켓 바꾸기</a></p>{% endif %}
           <div class="market-grid mb-4" id="marketCheckboxes">
-            {{ mtile('shopify', 'Shopify', 'chkShopify') }}
+            {{ mtile('shopify', '쇼피파이', 'chkShopify') }}
             {# U0·U0b: 쿠팡 두 계정·스마트스토어 두 스토어(오너 서버·관리자) — 사업자 축으로 묶어 고른 계정·스토어 키로 등록 #}
             {% set _cpa = (coupang_accounts or [])|selectattr('group')|list %}
             {% set _acct = namespace(cp=false, ss=false) %}
@@ -1179,7 +1196,7 @@ function addImageRow(url) {
     refreshImageBadges();
   });
   row.querySelector('.btn-del').addEventListener('click', () => {
-    row.remove(); refreshPrimaryImage(); refreshImageBadges();
+    _kgpUserRemoved = true; row.remove(); refreshPrimaryImage(); refreshImageBadges();
   });
   row.querySelector('.btn-clean-img').addEventListener('click', async (e) => {
     const v = (input.value || '').trim();
@@ -1206,7 +1223,7 @@ function addImageRow(url) {
       b.disabled = false; b.textContent = old;
     }
   });
-  input.addEventListener('input', () => { syncThumb(); refreshPrimaryImage(); renderGallery(); });
+  input.addEventListener('input', () => { _kgpUserRemoved = true; syncThumb(); refreshPrimaryImage(); renderGallery(); });
   wrap.appendChild(row);
   refreshImageBadges();
 }
@@ -1242,7 +1259,7 @@ function _kgpRowByIndex(i) {
 }
 function kgpGalleryDelete(i) {
   const r = _kgpRowByIndex(i); if (!r) return;
-  r.remove(); refreshPrimaryImage(); refreshImageBadges();
+  _kgpUserRemoved = true; r.remove(); refreshPrimaryImage(); refreshImageBadges();
 }
 function kgpGalleryPrimary(i) {
   const r = _kgpRowByIndex(i); if (!r) return;
@@ -1261,7 +1278,12 @@ function kgpGalleryReorder(from, to) {
 //   **화면이 못 읽은 것**이다 — 그 둘이 같은 문장으로 보이면 다음에도 추측으로 푼다.
 var _KGP_IMG_COUNT = {{ (enrich.images if enrich else 0) | int }};
 var _KGP_ENRICH_STATE = {{ (enrich.enrich_state if enrich else '') | tojson }};
+// 12-31: 셀러가 직접 지우거나 주소를 고쳐서 비운 것은 「못 읽은 것」이 아니다 — 그때는 지웠다고만 말한다.
+var _kgpUserRemoved = false;
 function kgpNoImagesHtml() {
+  if (_kgpUserRemoved) {
+    return '<span class="text-muted small">사진을 모두 지웠어요. ‘이미지 추가’로 다시 넣을 수 있어요.</span>';
+  }
   if (_KGP_IMG_COUNT > 0) {
     return '<span class="small" style="color:var(--danger)">'
       + '서버에는 이미지 ' + _KGP_IMG_COUNT + '장이 있는데 이 화면이 읽지 못했습니다. '
@@ -1306,16 +1328,21 @@ function renderGallery() {
         '<button type="button" class="kgp-gimg-del" title="삭제" aria-label="이미지 삭제">×</button>' +
       '</span>';
     const act = card.querySelector('.kgp-gimg-act');
-    // 손가락으로 쓰는 화면엔 「올리기」가 없다 — 삭제·대표 단추를 처음부터 보여 둔다.
+    // 손가락으로 쓰는 화면엔 「올리기」가 없다 — 사진 위 작은 단추(20px)는 감추고, 사진을 누르면 메뉴(크게 보기·대표로·삭제)가 뜬다.
     const noHover = !!(window.matchMedia && window.matchMedia('(hover: none)').matches);
-    if (noHover) act.style.display = 'flex';
-    card.addEventListener('mouseenter', () => { act.style.display = 'flex'; });
+    if (noHover) {
+      card.setAttribute('role', 'button'); card.tabIndex = 0; card.setAttribute('aria-haspopup', 'dialog');
+      card.setAttribute('aria-label', kgpPhotoName(i) + ' — 누르면 크게 보기·대표로·삭제');
+      card.addEventListener('click', () => kgpOpenPhotoMenu(i));   // 사진 칸 전체가 누르는 자리
+      card.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); kgpOpenPhotoMenu(i); } });
+    }
+    card.addEventListener('mouseenter', () => { if (!noHover) act.style.display = 'flex'; });
     card.addEventListener('mouseleave', () => { if (!noHover) act.style.display = 'none'; });
     const del = card.querySelector('.kgp-gimg-del');
     if (del) del.addEventListener('click', (e) => { e.stopPropagation(); kgpGalleryDelete(i); });
     const star = card.querySelector('.kgp-gimg-star');
     if (star) star.addEventListener('click', (e) => { e.stopPropagation(); kgpGalleryPrimary(i); });
-    card.querySelector('img').addEventListener('click', () => kgpOpenLightbox(i));
+    card.querySelector('img').addEventListener('click', () => { if (!noHover) kgpOpenLightbox(i); });
     // 드래그 순서변경
     card.addEventListener('dragstart', (e) => { e.dataTransfer.setData('text/plain', String(i)); e.dataTransfer.effectAllowed = 'move'; });
     card.addEventListener('dragover', (e) => { e.preventDefault(); });
@@ -1323,6 +1350,48 @@ function renderGallery() {
     g.appendChild(card);
   });
 }
+
+// 12-31: 손가락으로 쓰는 화면의 사진 메뉴 — 갤러리와 같은 함수(kgpGalleryPrimary·kgpGalleryDelete·kgpOpenLightbox)를 부른다.
+let _kgpPmIdx = -1;
+function kgpPhotoName(i) { return i === 0 ? '대표 사진' : (i + 1) + '번째 사진'; }
+function kgpOpenPhotoMenu(i) {
+  const d = document.getElementById('kgpPhotoMenu');
+  const urls = _kgpImageUrls();
+  if (i < 0 || i >= urls.length) return;
+  if (!d || !d.showModal) { kgpOpenLightbox(i); return; }
+  _kgpPmIdx = i;
+  document.getElementById('kgpPmImg').src = kgpEffectiveImages(urls)[i] || urls[i];
+  document.getElementById('kgpPmTitle').textContent = kgpPhotoName(i);
+  document.getElementById('kgpPmNote').textContent = i === 0 ? '지금 대표 사진이에요.' : '전체 ' + urls.length + '장 가운데 ' + (i + 1) + '번째예요.';
+  d.querySelector('[data-pm="main"]').classList.toggle('d-none', i === 0);
+  if (!d.open) d.showModal();
+}
+// 「대표로」·「삭제」 뒤에는 사진 칸이 새로 그려진다 — 메뉴를 연 칸이 사라지므로, 새로 그린 칸으로 자리를 옮겨 준다(글판·화면 낭독).
+function kgpFocusPhoto(i) {
+  const cards = document.querySelectorAll('#imageGallery .kgp-gimg');
+  const to = cards[Math.max(0, Math.min(i, cards.length - 1))] || document.getElementById('addImgUrl');
+  if (to && to.focus) to.focus();
+}
+// 손가락 메뉴의 「삭제」는 「대표로」·「닫기」 바로 옆 줄이다 — 잘못 눌러도 사진이 사라지지 않게 한 번 묻는다.
+async function kgpPhotoMenuDelete(i) {
+  const ok = typeof pcConfirm !== 'function'
+    || await pcConfirm(kgpPhotoName(i) + '을 지울까요?', {title: '사진 삭제', confirmLabel: '삭제', cancelLabel: '그대로 두기'});
+  if (ok) kgpGalleryDelete(i);
+  kgpFocusPhoto(i);
+}
+(function () {
+  const d = document.getElementById('kgpPhotoMenu');
+  if (!d) return;
+  d.addEventListener('click', (e) => {
+    if (e.target === d) { d.close(); return; }          // 메뉴 바깥(어두운 곳)을 누르면 닫힌다
+    const b = e.target.closest('[data-pm]'); if (!b) return;
+    const i = _kgpPmIdx, what = b.dataset.pm;
+    d.close();
+    if (what === 'view') kgpOpenLightbox(i);
+    else if (what === 'main') { kgpGalleryPrimary(i); kgpFocusPhoto(0); }
+    else if (what === 'del') kgpPhotoMenuDelete(i);
+  });
+})();
 
 // v55 STEP3: 라이트박스(새 창 금지) — 원비율 max 80vw/80vh, ESC·배경클릭·←→.
 let _kgpLbUrls = [], _kgpLbIdx = 0;
@@ -1473,7 +1542,7 @@ const DP_MARKET_NOTES = {
   common: '모든 마켓 공통 기본 상세입니다. 아래 마켓을 고르면 그 마켓만 따로 덮어쓸 수 있어요.',
   coupang: '쿠팡: 상세 권장 폭 약 780px. 외부 링크·연락처·타 마켓 유도 금지. 이미지 위주 권장.',
   smartstore: '스마트스토어: 상단/하단 안내문 중복 금지. 과대광고·최상급 표현 주의.',
-  shopify: 'Shopify: 반응형이라 폭 제약 적음. 영문 병기 권장(글로벌).',
+  shopify: '쇼피파이: 반응형이라 폭 제약 적음. 영문 병기 권장(글로벌).',
   woocommerce: {{ (woo_label() ~ ': 멀티샵 공통 템플릿 사용. 마켓별 금지요소는 등록 전 점검됩니다.')|tojson }},
 };
 // 마켓 규칙 위반 후보(과대광고·금지 표현) — 클라 1차 경고(서버 word_rules가 최종).

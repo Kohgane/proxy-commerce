@@ -97,7 +97,7 @@ def test_adapter_internal_error_names_the_kind(monkeypatch):
 def test_drawer_has_english_title_field_and_it_wins():
     from pathlib import Path
     t = Path("src/seller_console/templates/collect_preview.html").read_text(encoding="utf-8")
-    assert 'id="editTitleEn"' in t and "영문 상품명" in t and "Shopify 등 해외 마켓용" in t
+    assert 'id="editTitleEn"' in t and "영문 상품명" in t and "쇼피파이 등 해외 마켓용" in t
     assert "title_en: _ten || _EXTRA.title_en || title, title_en_input: _ten" in t
     assert "!_KGP_CJK.test(v)" in t          # 중국어 원문을 「영문」 칸에 채워 보이지 않는다
 

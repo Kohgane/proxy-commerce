@@ -829,7 +829,7 @@ MARKET_LABELS = _MarketLabels({
     "smartstore": "스마트스토어",
     "elevenst": "11번가",
     "woocommerce": "코가네멀티샵(WC)",
-    "shopify": "Shopify",
+    "shopify": "쇼피파이",
     # U0(오너 2026-10-02): 쿠팡 두 계정 — 마켓 코드 `coupang:<계정>`(그 마켓 한 건 동안 그 계정 키·출고지·반품지)
     "coupang:gogane": "쿠팡 — 고가네",
     "coupang:woojoo": "쿠팡 — 우주대행",
@@ -937,7 +937,7 @@ _MARKET_REQUIRED_ENVS: Dict[str, List[str]] = {
 _MARKET_TOKEN_HINTS: Dict[str, str] = {
     m: f"마켓 연결 › {lbl}에서 키를 입력하고 ‘연결 확인’을 눌러 주세요."
     for m, lbl in (("coupang", "쿠팡"), ("smartstore", "스마트스토어"), ("elevenst", "11번가"),
-                   ("woocommerce", "WooCommerce"), ("shopify", "Shopify"))
+                   ("woocommerce", "WooCommerce"), ("shopify", "쇼피파이"))
 }
 def _connect_url(market: str) -> str:
     from src.seller_console.user_messages import connect_url
@@ -3449,7 +3449,7 @@ class UploadDispatcher:
             return UploadResult(
                 market="shopify",
                 success=True,
-                message=f"Shopify 업로드 성공 (ID: {result.external_id}){suffix}",
+                message=f"쇼피파이 업로드 성공 (ID: {result.external_id}){suffix}",
                 external_product_id=str(result.external_id) if result.external_id else None,
                 external_url=storefront_url or (admin_url if admin_url else None),
             )
@@ -3458,7 +3458,7 @@ class UploadDispatcher:
             return UploadResult(
                 market="shopify",
                 success=False,
-                message="오류: Shopify 업로드 처리 실패",
+                message="오류: 쇼피파이 업로드 처리 실패",
                 error_code="api_error",
                 hint=_MARKET_TOKEN_HINTS["shopify"],
                 details=[type(exc).__name__],

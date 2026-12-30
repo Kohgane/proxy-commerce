@@ -304,6 +304,8 @@
       {% if _later.open %}</details>{% endif %}
       {# 결과는 단추 줄 위에 — 휴대폰에서 단추 줄 아래는 화면 밖으로 잘렸다. #}
       <div class="small mt-3 d-none" data-role="test-result" role="status"></div>
+      {# 저장·불러오기 결과도 단추 줄 위에 적는다 — 화면 구석에 뜨는 알림이 드로어 닫기 단추를 가렸다. #}
+      <div class="mc-say d-none" data-role="save-result" role="status"></div>
       <div class="d-flex flex-wrap gap-2 mt-3">
         <button type="button" class="btn btn-ghost btn-sm" data-action="test"><i class="bi bi-plug"></i> {{ tx('연결 확인') }}</button>
         <button type="submit" class="btn btn-primary btn-sm" data-action="save"><i class="bi bi-save"></i> {{ tx('저장') }}</button>
@@ -423,9 +425,37 @@ document.addEventListener('input', function (e) {
   const note = el.nextElementSibling;
   if (note && note.dataset.role === 'field-missing') note.remove();
 });
+// 드로어 안 알림: 단추 줄 위 한 자리에 적는다(연결 확인 결과와 겹쳐 두 줄이 되지 않게 서로 지운다).
+function mcSay(form, message, type) {
+  const box = form.querySelector('[data-role="save-result"]');
+  if (!box) return false;
+  const tone = {success: 'success', error: 'danger', danger: 'danger', warning: 'warning'}[type] || 'info';
+  const icon = {success: 'bi-check-circle', danger: 'bi-x-circle', warning: 'bi-exclamation-triangle', info: 'bi-info-circle'}[tone];
+  const ic = document.createElement('i'); ic.className = 'bi ' + icon; ic.setAttribute('aria-hidden', 'true');
+  const text = document.createElement('span'); text.textContent = String(message == null ? '' : message);
+  box.className = 'mc-say mc-say-' + tone;
+  box.replaceChildren(ic, text);
+  form.querySelector('[data-role="test-result"]')?.classList.add('d-none');
+  if (!form.querySelector('.mc-field-missing')) box.scrollIntoView({block: 'nearest'});   // 빈 칸 안내는 그 칸으로 이미 데려갔다
+  return true;
+}
+function mcClearSay(form) {
+  const box = form?.querySelector('[data-role="save-result"]');
+  if (box) { box.className = 'mc-say d-none'; box.replaceChildren(); }
+}
+// 드로어가 열려 있는 동안에는 구석 알림을 띄우지 않는다 — 닫기 단추 위에 겹쳤다. 드로어가 닫혀 있으면 전처럼 구석에 뜬다.
+if (!window.pcToast.mcInline) {
+  const floating = window.pcToast;
+  window.pcToast = function (message, type) {
+    const form = Array.from(document.querySelectorAll('#mcDrawer.open .mc-drawer-form')).find(f => f.offsetParent);
+    if (!form || !mcSay(form, message, type)) floating(message, type);
+  };
+  window.pcToast.mcInline = true;
+}
 function renderTestResult(form, result) {
   const box = form.querySelector('[data-role="test-result"]');
   if (!box) return;
+  mcClearSay(form);
   box.classList.remove('d-none', 'text-success', 'text-danger', 'text-warning');
   box.innerHTML = '';
   if (result && result.status === 'connected') {
@@ -777,8 +807,8 @@ document.querySelectorAll('.market-connect-form').forEach(form => {
       });
       dc.hidden = true;
       updateBadge(market, !!data.status?.connected);
-      {% if screen_en %}pcToast(kt('{market} 연결을 해제했어요.', {market: (document.querySelector('.mc-market-nav[data-market="' + market + '"]')?.dataset.label || market)}), 'success');{% else %}pcToast(`${market} 연결을 해제했어요.`, 'success');{% endif %}
-      mcCloseDrawer();
+      mcCloseDrawer();   // 먼저 닫는다 — 닫힌 뒤에는 구석 알림이 가릴 단추가 없다
+      {% if screen_en %}pcToast(kt('{market} 연결을 해제했어요.', {market: (document.querySelector('.mc-market-nav[data-market="' + market + '"]')?.dataset.label || market)}), 'success');{% else %}pcToast(`${document.querySelector('.mc-market-nav[data-market="' + market + '"]')?.dataset.label || market} 연결을 해제했어요.`, 'success');{% endif %}
     } catch (err) {
       pcToast(kgpFriendlyError(err), 'error');
     } finally {
@@ -814,6 +844,7 @@ function mcOpenDrawer(market) {
   document.getElementById('mcDrawerOverlay').classList.add('open');
   document.body.classList.add('kgp-drawer-open');
   const form = document.querySelector('.mc-drawer-form[data-market="' + market + '"]');
+  mcClearSay(form);   // 지난번에 적어 둔 결과는 다시 열 때 지운다
   form?.querySelector('input[name]:not([disabled])')?.focus();
 }
 function mcCloseDrawer() {

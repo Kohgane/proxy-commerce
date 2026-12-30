@@ -198,7 +198,7 @@ def test_shopify_preflight_block_from_console_to_market(console, page, monkeypat
         sheet.locator("input").fill("0123456789")
         sheet.locator("button[type=submit]").click()
         feedback = sheet.locator("[role=status]")
-        page.wait_for_function("() => document.body.innerText.includes('Shopify 인증')")
+        page.wait_for_function("() => document.body.innerText.includes('쇼피파이 인증')")
         assert sheet.is_visible() and sheet.locator("input").input_value() == "0123456789"
         assert paths == ["/seller/orders/shopify/42/tracking"]
     else:
@@ -210,10 +210,10 @@ def test_shopify_preflight_block_from_console_to_market(console, page, monkeypat
         query.assert_not_called()
         page.locator("#bulkTrackingSaveButton").click()
         feedback = page.locator('[data-order-feedback="shopify::42"]')
-        page.wait_for_function("() => document.body.innerText.includes('Shopify 인증')")
+        page.wait_for_function("() => document.body.innerText.includes('쇼피파이 인증')")
         assert "1건은 전송 전에 중단" in page.evaluate("lastToast")
         assert paths == ["/seller/orders/bulk/tracking/preview", "/seller/orders/bulk/tracking"]
-    assert feedback.inner_text().strip() == "송장을 보내지 않았습니다. Shopify 인증에 실패했습니다. 마켓 연결을 확인하세요."
+    assert feedback.inner_text().strip() == "송장을 보내지 않았습니다. 쇼피파이 인증에 실패했습니다. 마켓 연결을 확인하세요."
     query.assert_called_once()
     assert "fulfillmentOrders" in query.call_args.args[0] and "mutation" not in query.call_args.args[0]
     assert db.rows[-1]["status"] == "preparing" and not db.rows[-1].get("tracking_no")
@@ -604,7 +604,7 @@ def test_shopify_synced_without_tracking_shows_recovery_only(console, tracking_s
     tc.state_update(tc._key("shopify", "42"), lambda cur: {"state": "unknown", "until": 1, "token": "old"})
     for path in ("/seller/orders?tracking_hold=1", "/seller/m?tab=orders"):
         html = client.get(path).text
-        assert "Shopify 관리자에서 출고 내역을 직접 확인하세요" in html
+        assert "쇼피파이 관리자에서 출고 내역을 직접 확인하세요" in html
         assert "/seller/orders/shopify/42/tracking/recheck" not in html
     db.rows[-1]["tracking_no"] = "1234567890"
     assert "바로 재조회할 송장이 없습니다" in client.get("/seller/orders?tracking_hold=ready").text

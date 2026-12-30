@@ -671,9 +671,10 @@ def test_42_plain_seller_view_is_only_for_logged_in_non_admins(monkeypatch):
 def test_42_touch_screens_get_touch_wording_and_whole_row_taps():
     p = _t("collect_preview.html")
     assert '<span class="text-muted kgp-hover-only">(맨 앞이 대표 · 마우스 올리면 삭제·대표지정 · 드래그로 순서변경 · 클릭하면 크게)</span>' in p
-    assert '<span class="text-muted kgp-touch-only">· 맨 앞이 대표 · 사진을 누르면 크게 보여요 · 삭제·대표 지정은 사진 위 단추</span>' in p
+    assert '<span class="text-muted kgp-touch-only">· 맨 앞이 대표 · 사진을 누르면 크게 보기·대표로·삭제를 고를 수 있어요</span>' in p
     assert "const noHover = !!(window.matchMedia && window.matchMedia('(hover: none)').matches);" in p
-    assert "if (noHover) act.style.display = 'flex';" in p and "if (!noHover) act.style.display = 'none';" in p
+    # 12-31: 손가락 화면은 사진 위 20px 단추를 띄우지 않는다 — 사진을 누르면 메뉴가 뜬다(tests/test_leftovers_1231.py)
+    assert "if (noHover) act.style.display = 'flex';" not in p and "if (!noHover) act.style.display = 'none';" in p
     assert ".kgp-touch-only { display: none; }" in CSS
     touch = _media(CSS, "(hover: none) {\n  .kgp-touch-only")
     assert ".kgp-touch-only { display: inline; }" in touch and ".kgp-hover-only { display: none; }" in touch
