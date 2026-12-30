@@ -103,14 +103,14 @@
 
       <div class="pc-status pc-status-success small mt-3 mb-0 d-flex align-items-start gap-2">
         <i class="bi bi-check-circle text-success mt-1"></i>
-        <div>결과는 <a href="/seller/collect/history">수집한 상품</a>에서 확인·편집하세요. <strong>부분 수집</strong>이면 어떤 필드가 빠졌는지 이력·편집창에 정직하게 표시됩니다.</div>
+        <div>결과는 <a href="/seller/collect/history">수집한 상품</a>에서 확인·편집하세요. <strong>일부만 담겼으면</strong> 빠진 항목을 수집한 상품 화면에서 알려 드려요.</div>
       </div>
 
       {# 실패 유형별 안내 #}
       <details class="mt-3 small">
         <summary class="fw-semibold bm-sum"><i class="bi bi-question-circle"></i> 잘 안 되나요?</summary>
         <ul class="mt-2 mb-0 text-muted" style="line-height:1.7">
-          <li><strong>가져오기가 막힘</strong>: 크롬 버전에 따라 <code>javascript:</code> 북마크 가져오기가 막히기도 해요. 그럴 땐 아래 <strong>‘아이콘 없이 빠른 설치’</strong>(코드 복사)를 쓰세요.</li>
+          <li><strong>가져오기가 막힘</strong>: 크롬 버전에 따라 이 북마크를 못 가져오기도 해요. 그럴 땐 아래 <strong>‘아이콘 없이 빠른 설치’</strong>를 쓰세요.</li>
           <li><strong>클릭해도 반응 없음</strong>: 그 사이트가 보안 설정으로 막는 경우예요. 그럴 땐 <a href="/seller/extension">고가수집기</a>를 쓰세요(더 정확합니다).</li>
           <li><strong>여러 상품이 섞여 수집됨</strong>: 북마클릿은 <strong>상품 1개 상세 페이지</strong>용입니다. 목록/검색에서 여러 개는 <a href="/seller/extension">고가수집기</a>로 취사선택 수집하세요.</li>
         </ul>
@@ -136,7 +136,7 @@
         <ol class="small text-muted mt-2 mb-0" style="line-height:1.8">
           <li><strong>코드 복사</strong> 버튼을 누릅니다(위).</li>
           <li><strong>북마크 관리자</strong>(Ctrl+Shift+O / 맥 ⌘+⌥+B) → 빈 곳 <strong>우클릭 → ‘새 북마크 추가’</strong> → <strong>URL 란에 붙여넣기</strong> → 이름 <strong>⚡고가수집</strong> → 저장.</li>
-          <li><strong>주소창(맨 위)에는 붙여넣지 마세요</strong> — 크롬이 <code>javascript:</code>를 지웁니다.</li>
+          <li><strong>주소창(맨 위)에는 붙여넣지 마세요</strong> — 크롬이 앞부분을 지워서 작동하지 않아요.</li>
         </ol>
       </div>
     </details>
@@ -183,13 +183,13 @@ async function copyBookmarkletCode() {
       } catch (e) { copied = false; }
     }
     if (copied) {
-      hint.innerHTML = '<strong>복사됐어요!</strong> 이제 <strong>Ctrl+D</strong>로 북마크 추가 → <strong>수정</strong> → <strong>URL 칸에 붙여넣기</strong>(주소창 아님) → 이름 <strong>고가수집기</strong> → 저장.';
+      hint.innerHTML = '<strong>복사됐어요!</strong> 이제 <strong>Ctrl+D</strong>로 북마크 추가 → <strong>수정</strong> → <strong>URL 칸에 붙여넣기</strong>(주소창 아님) → 이름 <strong>⚡고가수집</strong> → 저장.';
       if (typeof pcToast === 'function') pcToast('북마클릿 코드를 복사했어요. 북마크 편집창 URL칸에 붙여넣으세요.', 'success');
     } else {
       throw new Error('클립보드 복사에 실패했어요. 브라우저 권한을 확인해 주세요.');
     }
   } catch (e) {
-    if (typeof pcToast === 'function') pcToast('실패: ' + (e.message || '다시 시도'), 'error');
+    if (typeof pcToast === 'function') pcToast('코드를 복사하지 못했어요. 잠시 뒤 다시 눌러 주세요.', 'error');
     hint.textContent = (e.message || '코드를 만들지 못했어요.') + ' 잠시 후 다시 시도해 주세요.';
   } finally {
     btn.disabled = false; btn.innerHTML = orig;
@@ -224,7 +224,7 @@ async function downloadBookmarkFile() {
     hint.innerHTML = '<strong>고가수집기.html</strong>을 내려받았어요. 아래 <strong>2·3단계</strong>대로 크롬에 가져오면 끝!';
     if (typeof pcToast === 'function') pcToast('북마클릿 파일을 내려받았어요.', 'success');
   } catch (e) {
-    if (typeof pcToast === 'function') pcToast('발급 실패: ' + (e.message || '다시 시도'), 'error');
+    if (typeof pcToast === 'function') pcToast('파일을 만들지 못했어요. 잠시 뒤 다시 눌러 주세요.', 'error');
     hint.textContent = (e.message || '연결 키를 저장하지 못했어요.') + ' 잠시 후 다시 시도해 주세요.';
   } finally {
     btn.disabled = false; btn.innerHTML = orig;

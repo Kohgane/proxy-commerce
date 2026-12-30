@@ -108,6 +108,12 @@ def _field_confirmed_none(key: str, extra: Dict[str, Any], core_ok: bool) -> boo
 #: 필드 → 셀렉터 그룹(확장 `_KGP_TB_SELECTORS` 키). 대응이 없는 필드는 셀렉터 사유를 쓰지 않는다.
 _FIELD_SEL = {"images": "gallery", "detail": "detail", "options": "options"}
 _IMAGE_FIELDS = ("images", "detail")
+#: 페이지에서 그 자리를 하나도 못 찾았을 때 판매자에게 보이는 한 줄 — 자리 이름(gallery·detail·options)은 화면에 내지 않는다.
+_NO_SLOT_REASON = {
+    "gallery": "이 페이지에서 사진 자리를 찾지 못했어요. 상품 상세 화면에서 다시 수집해 주세요.",
+    "detail": "이 페이지에서 상세 사진 자리를 찾지 못했어요. 상품 상세 화면에서 다시 수집해 주세요.",
+    "options": "이 페이지에서 옵션 자리를 찾지 못했어요. 상품 상세 화면에서 다시 수집해 주세요.",
+}
 
 
 def clean_page_diag(raw) -> Dict[str, Any]:
@@ -180,16 +186,16 @@ def field_reason(key: str, diag: Optional[Dict[str, Any]]) -> str:
         return f"로그인 필요 — {wall}"
     lz = diag.get("lazy") or {}
     if key in _IMAGE_FIELDS and int(lz.get("pending") or 0) > 0:
-        return f"lazy 미로딩 — 아직 안 불러온 이미지 {int(lz['pending'])}장(스크롤 후 다시 수집)"
+        return f"사진 {int(lz['pending'])}장이 아직 안 떠 있었어요. 화면을 끝까지 내린 뒤 다시 수집해 주세요."
     grp = _FIELD_SEL.get(key)
     sel = diag.get("sel") or {}
     if grp and grp in sel:
         n = int(sel[grp])
         if n == 0:
-            return f"셀렉터 없음 — 이 페이지에 알려진 {grp} 자리가 0개"
+            return _NO_SLOT_REASON[grp]
         if n > 0:
-            return f"자리는 있음({grp} {n}개) — 추출이 읽지 못했습니다"
-    return "사유 미상 — 진단값으로 설명되지 않습니다"
+            return "페이지에는 있는데 읽지 못했어요. 다시 수집해 보시고, 계속되면 직접 넣어 주세요."
+    return "왜 빠졌는지 확인하지 못했어요. 다시 수집하거나 직접 넣어 주세요."
 
 
 def compute_collect_status(
@@ -260,7 +266,7 @@ def compute_collect_status(
         cause = ""
     elif len(core_missing) >= _core_total:
         status = "실패"
-        cause = "추출 실패 — 핵심 정보(가격·갤러리)를 못 읽었어요"
+        cause = "가격과 사진을 읽지 못했어요. 상품 상세 화면에서 다시 수집해 주세요."
     else:
         status = "부분"
         cause = ""

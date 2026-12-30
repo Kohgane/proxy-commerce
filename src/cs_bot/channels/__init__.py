@@ -17,6 +17,8 @@ __all__ = [
     "NaverTalkAdapter",
     "ElevenQAAdapter",
     "CHANNEL_LABELS",
+    "SEND_CHANNEL_LABELS",
+    "ALL_CHANNEL_LABELS",
     "channel_label",
     "account_label",
     "market_screen",
@@ -37,8 +39,26 @@ CHANNEL_LABELS = {
 }
 
 
+# 손님에게 안내를 보내는 길(고객 메시지 화면)의 이름. 문의함 필터(CHANNEL_LABELS)에는 섞지 않는다.
+SEND_CHANNEL_LABELS = {
+    "kakao_alimtalk": "카카오 알림톡",
+    "sms": "문자",
+    "line": "라인",
+    "line_notify": "라인 알림",
+    "whatsapp": "왓츠앱",
+    "wechat": "위챗",
+    "discord": "디스코드",
+    "email": "이메일",
+    "telegram": "텔레그램",
+}
+
+# 화면 스크립트에 통째로 넘기는 표 — 들어오는 길과 보내는 길을 합친 것.
+ALL_CHANNEL_LABELS = {**SEND_CHANNEL_LABELS, **CHANNEL_LABELS}
+
+
 def channel_label(channel: str) -> str:
-    return CHANNEL_LABELS.get(channel or "", "기타")
+    """채널 코드 → 판매자가 읽는 이름. 모르는 값은 코드를 내보이지 않고 「기타」."""
+    return ALL_CHANNEL_LABELS.get(str(channel or "").strip(), "기타")
 
 
 def account_label(channel: str, account: str) -> str:

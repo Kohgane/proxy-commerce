@@ -1,41 +1,21 @@
-// cs_mobile.js — Phase 138 모바일 PWA 헬퍼
+// cs_mobile.js — 휴대폰 문의 화면: 「홈 화면에 추가」 단추
 
 let deferredPrompt;
+const installButton = document.getElementById('install-banner');
 
 window.addEventListener('beforeinstallprompt', (e) => {
   e.preventDefault();
   deferredPrompt = e;
-  const banner = document.getElementById('install-banner');
-  if (banner) banner.style.display = 'inline-block';
+  if (installButton) installButton.hidden = false;
 });
 
 function installPWA() {
-  if (deferredPrompt) {
-    deferredPrompt.prompt();
-    deferredPrompt.userChoice.then(() => { deferredPrompt = null; });
-  }
-}
-
-function toggleAI(msgId) {
-  const el = document.getElementById('ai-' + msgId);
-  if (!el) return;
-  el.classList.toggle('expanded');
-}
-
-// Long press simulation (mobile) — paste AI suggestion into textarea
-let pressTimer;
-document.querySelectorAll('.ai-suggestion').forEach(el => {
-  el.addEventListener('touchstart', () => {
-    pressTimer = setTimeout(() => {
-      const msgId = el.id.replace('ai-', '');
-      const card = document.getElementById('card-' + msgId);
-      if (!card) return;
-      const ta = card.querySelector('textarea[name="final_reply"]');
-      if (ta) {
-        ta.value = el.textContent.trim().replace(/^\u{1F4A1}\s*/u, '');
-        ta.focus();
-      }
-    }, 500);
+  if (!deferredPrompt) return;
+  deferredPrompt.prompt();
+  deferredPrompt.userChoice.then(() => {
+    deferredPrompt = null;
+    if (installButton) installButton.hidden = true;
   });
-  el.addEventListener('touchend', () => clearTimeout(pressTimer));
-});
+}
+
+if (installButton) installButton.addEventListener('click', installPWA);

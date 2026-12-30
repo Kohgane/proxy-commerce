@@ -1407,7 +1407,7 @@ async function openBulkUploadModal() {
   bootstrap.Modal.getOrCreateInstance(modal).show();
   if (options.dataset.loading || !document.getElementById('bulkUploadProgress').classList.contains('d-none')) return;
   options.dataset.loading = '1';
-  options.textContent = '연동된 마켓을 확인하고 있어요.';
+  options.textContent = '연결된 마켓을 확인하고 있어요.';
   toggle.textContent = '전체 선택';
   toggle.disabled = confirm.disabled = true;
   document.getElementById('bulkUploadResult').classList.add('d-none');

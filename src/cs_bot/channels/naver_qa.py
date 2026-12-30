@@ -28,13 +28,17 @@ def _uploaders() -> dict:
     return out
 
 
-def _why(res: dict) -> str:
+def _why(res: dict, *, sending: bool = False) -> str:
+    """판매자에게 보일 사유 한 줄. 상태 번호는 기록에만 남긴다."""
     status = int(res.get("http_status") or 0)
     if status == 403:
         return "스마트스토어 앱에 「문의」 권한이 없어요. 커머스API센터의 내 앱에서 추가해 주세요"
     if status:
-        return f"스마트스토어가 거절했어요({status})"
-    return "스마트스토어에 연결하지 못했어요. 마켓 연결에서 키를 확인해 주세요"
+        logger.warning("naver_qa %s 거절: status=%s", "답변" if sending else "조회", status)
+        if sending:
+            return "스마트스토어가 답변을 받지 않았어요. 판매자센터에서 문의 상태를 확인한 뒤 다시 보내 주세요."
+        return "스마트스토어에서 문의를 불러오지 못했어요. 잠시 뒤 다시 불러와 주세요."
+    return "스마트스토어에 연결하지 못했어요. 마켓 연결에서 연결 키를 확인해 주세요"
 
 
 class NaverQAAdapter(InboundChannelAdapter):
@@ -135,6 +139,6 @@ class NaverQAAdapter(InboundChannelAdapter):
             logger.warning("naver_qa 답변 발송 실패: %s", exc)
             res = {"error": "연결 실패"}
         if res.get("error"):
-            self.last_error = _why(res)
+            self.last_error = _why(res, sending=True)
             return False
         return True

@@ -47,8 +47,7 @@ GROUPS = (
         _i("반품·환불·교환", "Returns, refunds & exchanges", "/seller/returns/inbox", "bi-arrow-counterclockwise", ("/seller/returns",)),
         _i("통관고유부호 관리", "Customs codes", "/seller/customs/pccc", "bi-shield-check"),
         _i("고객 문의", "Customer inquiries", "/seller/cs/inbox", "bi-chat-dots", ("/seller/cs",), owner=True),
-        _i("고객 메시지", "Customer messages", "/seller/cs/messaging", "bi-chat", owner=True),
-        _i("자동 답변", "Auto replies", "/seller/cs/autoreply", "bi-envelope", owner=True),)},
+        _i("고객 메시지", "Customer messages", "/seller/cs/messaging", "bi-chat", owner=True),)},
     {"key": "money", "ko": "가격·정산", "en": "Pricing & settlement", "icon": "bi-cash-coin", "items": (
         _i("마진 계산기", "Margin calculator", "/seller/margin", "bi-calculator", ("/seller/pricing",)),
         _i("가격 규칙", "Price rules", "/seller/pricing/rules", "bi-sliders", ("/seller/pricing/history",)),
@@ -77,7 +76,7 @@ GROUPS = (
            role="diagnostics"),
         _i("북마클릿", "Bookmarklet", "/seller/bookmarklet", "bi-bookmark", web=True, advanced=True),
         _i("고가브릿지 소개", "About", "/seller/about", "bi-info-circle"),
-        _i("링크 진단", "Link diagnostics", "/seller/collect/link-diag", "bi-link"),)},
+        _i("링크 진단", "Link diagnostics", "/seller/collect/link-diag", "bi-link", admin=True),)},
 )
 
 

@@ -104,7 +104,7 @@ MARKET_CRED_FIELDS: Dict[str, List[Dict[str, Any]]] = {
         {"env": "SHOPIFY_SHOP", "label": "상점 도메인 (xxx.myshopify.com)", "secret": False, "required": True},
         {"env": "SHOPIFY_CLIENT_ID", "label": "Client ID", "secret": False, "required": True},
         {"env": "SHOPIFY_CLIENT_SECRET", "label": "Client Secret", "secret": True, "required": True},
-        {"env": "SHOPIFY_AUTO_TOKEN", "label": "접근 토큰 (선택)", "secret": True, "required": False},
+        {"env": "SHOPIFY_AUTO_TOKEN", "label": "연결 키 (선택)", "secret": True, "required": False},
     ],
     "woocommerce": [
         {"env": "WC_URL", "label": "사이트 주소", "secret": False, "required": True},

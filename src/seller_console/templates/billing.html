@@ -40,7 +40,7 @@
 
   {% if pay_test_mode %}
   <div class="pc-status pc-status-warning border small" data-pay-test-mode><i class="bi bi-cone-striped"></i>
-    {{ tx('<strong>테스트 결제 모드</strong> — 토스페이먼츠 테스트 키로 열려 있어요. 결제창은 뜨지만 실제로 돈이 나가지 않고, 승인돼도 요금제는 바뀌지 않아요.') }}</div>
+    {{ tx('<strong>지금은 결제를 시험하는 중이에요.</strong> 결제창이 떠도 돈이 나가지 않고 요금제도 바뀌지 않아요. 정식 결제가 열리면 이 화면에서 알려 드릴게요.') }}</div>
   {% endif %}
   {% if not pay_ready %}
   <div class="pc-status pc-status-info border small"><i class="bi bi-shield-lock"></i> {{ tx('유료 요금제는 결제 준비 중이에요. 무료 요금제는 바로 쓸 수 있어요.') }}</div>

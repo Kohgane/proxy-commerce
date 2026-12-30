@@ -22,7 +22,7 @@ MARKET_GUIDE: List[Dict[str, Any]] = [
             {"t": "오른쪽 위 ‘업체정보’ → ‘추가판매정보’ → ‘오픈API 키 발급/관리’ 이동", "d": "메뉴 이름은 계정에 따라 약간 다를 수 있어요. ‘오픈API’ 단어를 찾으세요."},
             {"t": "‘발급’ 버튼을 눌러 Access Key / Secret Key 생성", "d": "Secret Key는 발급 시 한 번만 보입니다. 꼭 복사해 두세요."},
             {"t": "업체코드(Vendor ID) 확인", "d": "‘A’로 시작하는 숫자 코드입니다(예: A00012345). 업체정보 화면에 있습니다."},
-            {"t": "복사한 3개 값을 아래 입력칸에 붙여넣고 저장", "d": "[연결 테스트]에서 ‘연결됨’이 뜨면 완료."},
+            {"t": "복사한 3개 값을 아래 입력칸에 붙여넣고 저장", "d": "‘연결 확인’을 눌러 ‘연결됨’이 뜨면 저장하세요."},
         ],
         "fields": [
             {"env": "COUPANG_ACCESS_KEY", "label": "Access Key", "where": "오픈API 발급 화면의 ACCESS KEY"},
@@ -31,7 +31,7 @@ MARKET_GUIDE: List[Dict[str, Any]] = [
         ],
         "tips": [
             "‘허용되지 않은 IP’ 안내가 뜨면 쿠팡 Wing → 오픈API 발급/관리 → ‘API 호출 허용 IP’에 마켓 연결 화면의 주소를 등록하세요(키는 정상).",
-            "‘Invalid signature(401)’가 뜨면 ACCESS KEY/SECRET KEY 값이 정확한지(공백·뒤바뀜 없이) 확인하세요.",
+            "연결에 실패하면 Access Key와 Secret Key 값이 정확한지(공백·뒤바뀜 없이) 확인하세요.",
             "‘업체를 찾을 수 없다’고 나오면 업체코드(A+숫자)를 다시 확인하세요.",
             "‘반품지센터코드를 입력하세요’·‘반품지주소/연락처 값을 확인’ 등 등록 오류가 무더기로 뜨면 "
             "아래 ‘출고지·반품지 정보’ 7칸을 채우세요(키 3개만으론 상품 등록이 안 됩니다).",
@@ -86,7 +86,7 @@ MARKET_GUIDE: List[Dict[str, Any]] = [
             {"t": "‘애플리케이션 관리’ → ‘애플리케이션 등록’", "d": "판매자용 애플리케이션을 새로 만듭니다."},
             {"t": "애플리케이션 ID(Client ID)와 시크릿(Client Secret) 확인", "d": "Client Secret은 ‘$2a$…’로 시작하는 긴 문자열입니다(전자서명용)."},
             {"t": "필요한 권한(상품 등록/수정, 주문 조회 등) 체크", "d": "권한이 부족하면 등록은 되지만 일부 기능이 막힙니다."},
-            {"t": "ID/Secret을 아래 입력칸에 붙여넣고 저장", "d": "[연결 테스트]에서 ‘연결됨’이 뜨면 완료."},
+            {"t": "ID/Secret을 아래 입력칸에 붙여넣고 저장", "d": "‘연결 확인’을 눌러 ‘연결됨’이 뜨면 저장하세요."},
         ],
         "fields": [
             {"env": "NAVER_CLIENT_ID", "label": "Client ID", "where": "애플리케이션 정보의 클라이언트 ID"},
@@ -96,7 +96,7 @@ MARKET_GUIDE: List[Dict[str, Any]] = [
             "Client Secret은 반드시 ‘$2a$…’ 형태 전체를 복사하세요(전자서명 생성에 사용).",
             "‘호출이 허용되지 않은 IP(GW.IP_NOT_ALLOWED)’가 뜨면 네이버 커머스 API센터 → 애플리케이션 설정 → "
             "‘허용 IP’에 마켓 연결 화면에 나온 주소를 등록하세요.",
-            "‘토큰 발급 실패’가 뜨면 ID/Secret 오타·공백을 확인하세요.",
+            "‘스마트스토어 키가 맞지 않아요’가 뜨면 Client ID와 Client Secret에 오타·공백이 없는지 확인하세요.",
         ],
     },
     {
@@ -110,7 +110,7 @@ MARKET_GUIDE: List[Dict[str, Any]] = [
             {"t": "11번가 셀러오피스(soffice.11st.co.kr) 로그인", "d": "판매자 계정으로 로그인합니다."},
             {"t": "‘오픈API’ 메뉴에서 사용 신청", "d": "11번가는 판매자센터에서 연동 신청을 먼저 해야 해요(받아들여지기 전에는 연결되지 않아요)."},
             {"t": "승인 후 API Key 발급/확인", "d": "발급된 키 한 개를 복사합니다."},
-            {"t": "API Key를 아래 입력칸에 붙여넣고 저장", "d": "[연결 테스트]에서 ‘연결됨’이 뜨면 완료."},
+            {"t": "API Key를 아래 입력칸에 붙여넣고 저장", "d": "‘연결 확인’을 눌러 ‘연결됨’이 뜨면 저장하세요."},
         ],
         "fields": [
             {"env": "ELEVENST_API_KEY", "label": "API Key", "where": "오픈API 발급 화면의 키"},
@@ -132,20 +132,19 @@ MARKET_GUIDE: List[Dict[str, Any]] = [
             {"t": "쇼피파이 관리자 → ‘Settings’ → ‘Apps and sales channels’ → ‘Develop apps’", "d": "커스텀 앱 개발 화면으로 들어갑니다."},
             {"t": "‘Create an app’으로 앱 생성", "d": "이름은 자유(예: 고가브릿지)."},
             {"t": "‘Configuration’에서 Admin API 권한 부여", "d": "read/write products·inventory·orders 체크."},
-            {"t": "Client ID와 Client Secret 복사", "d": "앱 화면의 ‘Client ID’와 ‘Client Secret’ 두 값을 복사합니다. Admin 커스텀앱이라 접근 토큰만 있다면 그 토큰을 ‘접근 토큰(선택)’ 칸에 넣어도 됩니다."},
-            {"t": "그 앱이 ‘판매할 상점’에 설치되어 있는지 확인", "d": "앱이 설치된 상점에서만 연결됩니다. 다른 상점 도메인을 넣으면 401."},
+            {"t": "Client ID와 Client Secret 복사", "d": "앱 화면의 ‘Client ID’와 ‘Client Secret’ 두 값을 복사합니다. 두 값이 없고 ‘Admin API access token’만 있다면 그 값을 ‘연결 키 (선택)’ 칸에 넣어도 됩니다."},
+            {"t": "그 앱이 ‘판매할 상점’에 설치되어 있는지 확인", "d": "앱이 설치된 상점에서만 연결됩니다. 상점 도메인이 다르면 연결되지 않아요."},
             {"t": "상점 도메인 + Client ID + Client Secret을 아래 입력칸에 붙여넣고 저장", "d": "상점 도메인은 ‘내상점.myshopify.com’ 형태."},
         ],
         "fields": [
             {"env": "SHOPIFY_SHOP", "label": "상점 도메인", "where": "내상점.myshopify.com (앱이 설치된 그 상점)"},
             {"env": "SHOPIFY_CLIENT_ID", "label": "Client ID", "where": "개발자 대시보드 앱의 Client ID"},
             {"env": "SHOPIFY_CLIENT_SECRET", "label": "Client Secret", "where": "개발자 대시보드 앱의 Client Secret"},
-            {"env": "SHOPIFY_AUTO_TOKEN", "label": "접근 토큰(선택)", "where": "Admin 커스텀앱의 접근 토큰(있는 경우에만)"},
+            {"env": "SHOPIFY_AUTO_TOKEN", "label": "연결 키 (선택)", "where": "쇼피파이 관리자 앱의 ‘Admin API access token’(있을 때만)"},
         ],
         "tips": [
-            "개발자 대시보드 앱은 ‘앱 자동화 토큰(atkn_)’이 Admin API에서 401납니다. 대신 Client ID/Secret을 넣으면 "
-            "시스템이 client_credentials로 shpat_ 토큰을 자동 발급해 사용합니다(권장).",
-            "쇼피파이는 IP 허용목록이 없습니다 → 401은 IP가 아니라 토큰/상점 문제입니다.",
+            "쇼피파이 개발자 대시보드에서 만든 앱은 Client ID와 Client Secret을 입력하세요.",
+            "연결에 실패하면 연결 정보와 상점 주소를 확인하세요.",
             "여전히 실패하면 → 그 앱이 ‘상점 도메인’의 상점에 설치돼 있는지, 도메인이 정확한지 확인하세요.",
         ],
     },
@@ -160,7 +159,7 @@ MARKET_GUIDE: List[Dict[str, Any]] = [
             {"t": "WordPress 관리자(wp-admin) 로그인", "d": "사이트 관리자 계정으로 로그인합니다."},
             {"t": "‘WooCommerce → 설정 → 고급 → REST API’ 이동", "d": "REST API 키 관리 화면입니다."},
             {"t": "‘키 추가(Add key)’ → 권한을 ‘읽기/쓰기(Read/Write)’로 생성", "d": "Consumer key/secret가 생성됩니다."},
-            {"t": "사이트 주소 + key/secret을 아래 입력칸에 붙여넣고 저장", "d": "[연결 테스트]에서 ‘연결됨’이 뜨면 완료."},
+            {"t": "사이트 주소 + key/secret을 아래 입력칸에 붙여넣고 저장", "d": "‘연결 확인’을 눌러 ‘연결됨’이 뜨면 저장하세요."},
         ],
         "fields": [
             {"env": "WC_URL", "label": "사이트 주소", "where": "https://내사이트주소"},

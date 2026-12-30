@@ -42,7 +42,7 @@
  "{plan} 요금제 결제가 완료되었습니다.": "Payment for the {plan} plan is complete.",
  "결제가 완료되지 않았어요.": "The payment was not completed.",
  "{message} (사유: {code})": "{message} (reason: {code})",
- "<strong>테스트 결제 모드</strong> — 토스페이먼츠 테스트 키로 열려 있어요. 결제창은 뜨지만 실제로 돈이 나가지 않고, 승인돼도 요금제는 바뀌지 않아요.": "<strong>Test payment mode</strong> — opened with Toss Payments test keys. The payment window opens, but no money is taken and your plan does not change even when the payment is approved.",
+ "<strong>지금은 결제를 시험하는 중이에요.</strong> 결제창이 떠도 돈이 나가지 않고 요금제도 바뀌지 않아요. 정식 결제가 열리면 이 화면에서 알려 드릴게요.": "<strong>Payments are being tested right now.</strong> The payment window may open, but no money is taken and your plan does not change. We will let you know on this screen when real payments open.",
  "결제 설정이 올바르지 않아 결제를 시작할 수 없어요. 잠시 후 다시 시도해주세요.": "Payment is not set up correctly, so it cannot start. Please try again shortly.",
  "결제창을 불러오지 못했어요. 인터넷 연결을 확인하고 새로고침해 주세요.": "The payment window did not load. Check your internet connection and refresh the page.",
  "유료 요금제는 결제 준비 중이에요. 무료 요금제는 바로 쓸 수 있어요.": "Paid plans are not open for payment yet. You can use the Free plan right away.",

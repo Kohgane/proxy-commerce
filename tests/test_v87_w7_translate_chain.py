@@ -124,8 +124,10 @@ def test_draft_status_distinguishes_no_key_vs_openai_error(monkeypatch):
 def test_ai_draft_ui_message_is_three_way():
     t = Path("src/seller_console/templates/collect_preview.html").read_text(encoding="utf-8")
     assert "draft_status === 'openai_error'" in t
-    assert "AI 키는 설정돼 있지만 호출에 실패" in t          # 키 있으나 실패
-    assert "설정되지 않아" in t                              # 키 부재
+    # 갈래는 셋 그대로 — 화면 문구는 판매자가 할 일만(키·모델 이름·오류 원문은 화면에 내지 않는다)
+    assert "지금은 AI가 글을 다듬지 못해 수집한 정보만 정리해 넣었어요." in t      # 키 있으나 실패
+    assert "수집한 정보(제목·옵션·상세)만 정리해 넣었어요." in t                    # 키 부재
+    assert "AI 키" not in t and "모델명·키 유효성" not in t
 
 
 def test_ai_draft_endpoint_returns_draft_status():

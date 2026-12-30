@@ -54,14 +54,14 @@ STRINGS: dict[str, dict[str, str]] = {
     "title.page:/seller/pricing/history": {"ko": "가격 변동 이력", "en": "Price change history"},
     "title.page:/seller/settings/naver-notice": {"ko": "네이버 상품정보제공고시", "en": "Naver product information notice"},
     "title.page:/seller/settings/ship-route": {"ko": "발주 경로 기본값", "en": "Default order route"},
-    "title.page:/seller/cs/faq": {"ko": "CS FAQ", "en": "CS FAQ"},
-    "title.page:/seller/cs/sla": {"ko": "CS SLA", "en": "CS SLA"},
-    "title.page:/seller/cs/stats": {"ko": "CS 통계", "en": "CS stats"},
-    "title.page:/seller/cs/quality": {"ko": "CS 품질", "en": "CS quality"},
-    "title.page:/seller/cs/mobile": {"ko": "CS Mobile", "en": "CS Mobile"},
+    "title.page:/seller/cs/faq": {"ko": "자주 묻는 질문", "en": "Frequently asked questions"},
+    "title.page:/seller/cs/sla": {"ko": "답변 기한", "en": "Reply deadlines"},
+    "title.page:/seller/cs/stats": {"ko": "문의 통계", "en": "Inquiry stats"},
+    "title.page:/seller/cs/quality": {"ko": "답변 품질", "en": "Reply quality"},
+    "title.page:/seller/cs/mobile": {"ko": "고객 문의 (휴대폰)", "en": "Customer inquiries (phone)"},
     "title.page:/seller/me/notifications": {"ko": "알림 설정", "en": "Notification settings"},
     "title.page:/seller/me/tokens": {"ko": "연결 키 관리", "en": "Connection keys"},
-    "title.page:/seller/messaging": {"ko": "고객 메시징 허브", "en": "Customer messaging hub"},
+    "title.page:/seller/messaging": {"ko": "고객 메시지", "en": "Customer messages"},
     # 공개 페이지(/pricing·/terms·/privacy·/contact) 윗줄 메뉴 — 영어 모드에서 한글로 남던 자리
     "pub.nav.plans": {"ko": "플랜", "en": "Plans"},
     "pub.nav.terms": {"ko": "약관", "en": "Terms"},
@@ -520,9 +520,7 @@ MESSAGE_FRAMES = (
     "받은 내용에 상품 링크가 없어요. 앱에서 「공유 → 링크 복사」로 받은 글을 통째로 보내 주세요.",
     "로그인 필요 — {wall}",
     "판매가를 계산하지 못했어요 — {why}",
-    "lazy 미로딩 — 아직 안 불러온 이미지 {count}장(스크롤 후 다시 수집)",
-    "셀렉터 없음 — 이 페이지에 알려진 {grp} 자리가 0개",
-    "자리는 있음({grp} {count}개) — 추출이 읽지 못했습니다",
+    "사진 {count}장이 아직 안 떠 있었어요. 화면을 끝까지 내린 뒤 다시 수집해 주세요.",
     "이 마켓은 옛 등록본이 있어 「새로 등록 → 승인 → 옛 상품 판매중지」(relist) 경로로만 올려요: {markets}",
     "이미 등록된 마켓이 있어요 — 다시 올리면 같은 상품이 하나 더 생겨요: {markets}",
     "위험 항목을 먼저 정해 주세요 — {items}",
@@ -821,4 +819,16 @@ def install_jinja(env) -> None:
         tx=tx, txn=txn, sx=sx, won=won, trl=trl, ko_lang=ko_lang, ko_data=ko_data, trmsg=trmsg,
         EN=_Flag(shell_is_en), screen_en=_Flag(screen_is_en),
         i18n_notice=notice_text,
+    )
+    # 고객 문의·고객 메시지 화면의 이름표 — 채널·안내 종류·언어·문의 종류를 코드 대신 판매자 말로(한 곳에서).
+    from src.cs_bot.channels import ALL_CHANNEL_LABELS, account_label, channel_label
+    from src.cs_bot.classifier import CATEGORY_LABELS, category_label
+    from src.messaging import labels as _msg_labels
+    env.globals.update(
+        channel_label=channel_label, CHANNEL_LABELS=ALL_CHANNEL_LABELS, cs_account_label=account_label,
+        category_label=category_label, CATEGORY_LABELS=CATEGORY_LABELS,
+        event_label=_msg_labels.event_label, EVENT_LABELS=_msg_labels.EVENT_LABELS,
+        locale_label=_msg_labels.locale_label, LOCALE_LABELS=_msg_labels.LOCALE_LABELS,
+        send_error_label=_msg_labels.send_error_label, SEND_ERROR_LABELS=_msg_labels.SEND_ERROR_LABELS,
+        message_routes=_msg_labels.message_routes,
     )

@@ -131,8 +131,10 @@ def test_an_unmapped_field_gets_a_picker_of_real_response_keys(page):
     opts = page.evaluate(
         "Array.from(document.querySelectorAll('select[data-lk-manual=\"COUPANG_OUTBOUND_SHIPPING_PLACE_CODE\"] option'))"
         ".map(o=>o.textContent)")
-    assert any("알수없는키 = 22796911" in o for o in opts), opts
-    assert any("알수없는키 = 25099966" in o for o in opts), opts
+    # 12-31 5차: 고르는 줄에는 **값**(과 그 항목 이름)만 보인다 — 쿠팡이 준 칸 이름은 판매자가 읽을 말이 아니다.
+    assert any("22796911" in o for o in opts), opts
+    assert any("25099966" in o for o in opts), opts
+    assert not [o for o in opts if "알수없는키" in o or " = " in o], opts
 
 
 def test_picking_a_key_fills_the_field(page):

@@ -944,6 +944,25 @@ def _connect_url(market: str) -> str:
     return connect_url(market)
 
 
+def _viewer_admin() -> bool:
+    """마켓이 준 원문(응답 번호·본문·예외 이름)을 화면에 실어도 되는 사람인가 — 판단을 못 하면 싣지 않는다."""
+    try:
+        from .smartstore_routing import _viewer_is_admin
+        return bool(_viewer_is_admin())
+    except Exception:                                    # noqa: BLE001
+        return False
+
+
+def _ss_shared_why(why: str, state: str = "") -> str:
+    """공용 스토어 키를 쓰는 계정의 스마트스토어 보류 사유 — 관리자는 원문, 그 밖엔 고칠 수 없는 원문 대신 한 문장."""
+    from .smartstore_routing import SELLER_NO_KEY, seller_why
+    if _viewer_admin():
+        return seller_why(why, state)
+    if state == "no_creds" or str(why or "").startswith("키 없음"):
+        return SELLER_NO_KEY
+    return "스마트스토어 연결이 아직 확인되지 않았어요."
+
+
 _RETRY_HINT = "잠시 뒤 다시 시도해 보세요. 계속되면 마켓 연결 화면에서 ‘연결 확인’을 눌러 보세요."
 
 
@@ -2113,8 +2132,8 @@ class UploadDispatcher:
                 ok=False,
                 hold=True,
                 error_code="smartstore_token_failed",
-                message=(f"{store_label(_st)} — " if _st else "") + status_text(_st),
-                hint="토큰은 10분마다 다시 확인해요 — 발급되면 그때 보냅니다(그 전엔 보내지 않아요).",
+                message=(f"{store_label(_st)} — " if _st else "") + _ss_shared_why(status_text(_st), _ss_probe(_st).get("state", "")),
+                hint="스마트스토어 연결은 10분마다 다시 확인해요 — 연결되면 그때 보냅니다(그 전엔 보내지 않아요).",
             )
         if market == "smartstore":
             from .market_cred_view import current_naver_account
@@ -3068,7 +3087,7 @@ class UploadDispatcher:
                 market="coupang",
                 success=False,
                 queued=True,
-                message="큐에 적재됨 (쿠팡 업로더 모듈 준비 중)",
+                message="지금은 쿠팡에 올릴 수 없어요. 문의해 주세요.",
                 error_code="module_missing",
                 hint=_MARKET_TOKEN_HINTS.get("coupang"),
             )
@@ -3114,7 +3133,7 @@ class UploadDispatcher:
             return UploadResult(
                 market="coupang",
                 success=False,
-                message=f"오류: {exc}",
+                message="쿠팡에 올리지 못했어요. 잠시 뒤 다시 등록해 주세요.",
                 error_code="api_error",
                 hint=_RETRY_HINT,
             )
@@ -3187,7 +3206,7 @@ class UploadDispatcher:
                 market="smartstore",
                 success=False,
                 queued=True,
-                message="큐에 적재됨 (스마트스토어 업로더 모듈 준비 중)",
+                message="지금은 스마트스토어에 올릴 수 없어요. 문의해 주세요.",
                 error_code="module_missing",
                 hint=_MARKET_TOKEN_HINTS.get("smartstore"),
             )
@@ -3225,7 +3244,7 @@ class UploadDispatcher:
             return UploadResult(
                 market="smartstore",
                 success=False,
-                message=f"오류: {exc}",
+                message="스마트스토어에 올리지 못했어요. 잠시 뒤 다시 등록해 주세요.",
                 error_code="api_error",
                 hint=_RETRY_HINT,
             )
@@ -3254,7 +3273,7 @@ class UploadDispatcher:
                 market="elevenst",
                 success=False,
                 queued=True,
-                message="큐에 적재됨 (11번가 업로더 모듈 준비 중)",
+                message="지금은 11번가에 올릴 수 없어요. 문의해 주세요.",
                 error_code="module_missing",
                 hint=_MARKET_TOKEN_HINTS.get("elevenst"),
             )
@@ -3273,7 +3292,7 @@ class UploadDispatcher:
             return UploadResult(
                 market="elevenst",
                 success=False,
-                message=f"오류: {exc}",
+                message="11번가에 올리지 못했어요. 잠시 뒤 다시 등록해 주세요.",
                 error_code="api_error",
                 hint=_RETRY_HINT,
             )
@@ -3291,7 +3310,7 @@ class UploadDispatcher:
                 return UploadResult(
                     market="woocommerce",
                     success=False,
-                    message="WooCommerce 업로드 불가: 원화 판매가(sell_price_krw)가 0입니다.",
+                    message="판매가가 0원이라 올리지 않았어요.",
                     error_code="api_error",
                     hint="마진 계산기에서 권장 판매가를 계산 후 적용하거나 목표 마진율을 설정하세요.",
                 )
@@ -3355,7 +3374,7 @@ class UploadDispatcher:
                 market="woocommerce",
                 success=False,
                 queued=True,
-                message="큐에 적재됨 (WooCommerce 클라이언트 준비 중)",
+                message="지금은 WooCommerce에 올릴 수 없어요. 문의해 주세요.",
                 error_code="module_missing",
                 hint=_MARKET_TOKEN_HINTS.get("woocommerce"),
             )
@@ -3364,7 +3383,7 @@ class UploadDispatcher:
             return UploadResult(
                 market="woocommerce",
                 success=False,
-                message=f"오류: {exc}",
+                message="WooCommerce에 올리지 못했어요. 잠시 뒤 다시 등록해 주세요.",
                 error_code="api_error",
                 hint=_RETRY_HINT,
             )
@@ -3435,7 +3454,8 @@ class UploadDispatcher:
 
             result = adapter.upload_product(payload)
             if not result.ok:
-                # 캐너리는 **응답 원문**이 근거다 — 요약 한 줄로 뭉개지 않고 마켓이 준 사유를 그대로 싣는다.
+                # 캐너리는 **응답 원문**이 근거다 — 요약 한 줄로 뭉개지 않고 마켓이 준 사유를 그대로 남긴다.
+                #   다만 그 원문(응답 번호·본문·내부 상태 이름)은 판매자가 읽을 말이 아니다 — 기록에 남기고 관리자에게만 싣는다.
                 _raw = result.raw if isinstance(result.raw, dict) else {}
                 _det = [x for x in (
                     f"HTTP {_raw['http_status']}" if _raw.get("http_status") else "",
@@ -3443,13 +3463,16 @@ class UploadDispatcher:
                     f"상태 {_raw['status']}" if _raw.get("status") and not _raw.get("http_status") else "",
                     str(_raw.get("error") or "").strip()[:300],
                 ) if x]
+                logger.warning("Shopify 업로드 실패: %s", " · ".join(_det) or "(사유 없음)")
+                _http = int(_raw.get("http_status") or 0)
+                _later = _http == 429 or _http >= 500 or _raw.get("status") in ("network_error", "internal_error")
                 return UploadResult(
                     market="shopify",
                     success=False,
                     message=result.message,
                     error_code="api_error",
-                    hint=_MARKET_TOKEN_HINTS["shopify"],
-                    details=_det,
+                    hint=_RETRY_HINT if _later else _MARKET_TOKEN_HINTS["shopify"],
+                    details=_det if _viewer_admin() else [],
                 )
 
             admin_url = str(result.raw.get("admin_url") or "").strip()
@@ -3467,10 +3490,10 @@ class UploadDispatcher:
             return UploadResult(
                 market="shopify",
                 success=False,
-                message="오류: 쇼피파이 업로드 처리 실패",
+                message="쇼피파이에 올리지 못했어요. 잠시 뒤 다시 등록해 주세요.",
                 error_code="api_error",
-                hint=_MARKET_TOKEN_HINTS["shopify"],
-                details=[type(exc).__name__],
+                hint=_RETRY_HINT,
+                details=[],
             )
 
     @staticmethod

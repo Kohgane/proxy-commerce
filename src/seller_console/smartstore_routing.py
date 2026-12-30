@@ -429,7 +429,7 @@ def own_key_kind(why: str, state: str = "") -> str:
 
 
 def own_key_why(why: str, state: str = "") -> str:
-    """자기 키로 파는 셀러에게 보일 사유 한 줄. 확실히 아는 것만 짚고, 모르면 네이버 응답 번호만 붙인다."""
+    """자기 키로 파는 셀러에게 보일 사유 한 줄. 확실히 아는 것만 짚고, 모르면 확인할 곳만 말한다(응답 번호는 기록에)."""
     low = str(why or "").lower()
     kind = own_key_kind(why, state)
     if kind == "no_key":
@@ -440,12 +440,13 @@ def own_key_why(why: str, state: str = "") -> str:
         return ("네이버가 고가브릿지 주소를 아직 허용하지 않아요 — 마켓 연결 화면 위쪽의 주소를 "
                 "네이버 커머스API센터의 「API 호출 IP」에 넣어 주세요.")
     if kind == "key":
-        return "스마트스토어 키가 맞지 않아요 — 마켓 연결에서 애플리케이션 ID와 시크릿을 다시 넣어 주세요."
+        return "스마트스토어 키가 맞지 않아요 — 마켓 연결에서 Client ID와 Client Secret을 다시 넣어 주세요."
     if kind == "wait":
         return "네이버와 연결이 잠시 안 됐어요 — 몇 분 뒤 다시 해 주세요. 키는 그대로 두면 돼요."
     code = re.search(r"http (\d{3})", low)
-    return ("네이버가 연결을 받아 주지 않았어요" + (f"(응답 {code.group(1)})" if code else "")
-            + " — 마켓 연결에서 연결 정보와 허용 주소를 확인해 주세요.")
+    if code:                                     # 응답 번호는 판매자가 읽을 말이 아니다 — 기록에만 남긴다
+        logger.info("[스마트스토어] 연결 거부 응답 %s", code.group(1))
+    return "네이버가 연결을 받아 주지 않았어요 — 마켓 연결에서 연결 정보와 허용 주소를 확인해 주세요."
 
 
 def seller_why(why: str, state: str = "") -> str:

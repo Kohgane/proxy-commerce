@@ -27,7 +27,7 @@ def test_all_core_missing_is_failure_with_cause():
     from src.collectors.collect_status import compute_collect_status, status_summary
     st = compute_collect_status({"title": "", "price": "", "price_status": "needs_check", "images": []})
     assert st["status"] == "실패"
-    assert st["cause"] and "추출 실패" in st["cause"]
+    assert st["cause"] and "가격과 사진을 읽지 못했어요" in st["cause"] and "다시 수집해 주세요" in st["cause"]
     assert "수집 실패" in status_summary(st)
 
 

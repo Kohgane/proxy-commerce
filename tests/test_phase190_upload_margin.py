@@ -635,4 +635,4 @@ class TestWooCommerceUploadPath:
         product = {"title": "T", "price": 19.9, "currency": "USD"}
         result = mod.UploadDispatcher()._upload_woocommerce(product)
         assert result.success is False
-        assert "원화 판매가" in result.message
+        assert result.message == "판매가가 0원이라 올리지 않았어요."      # 12-31 5차: 내부 키 이름 없이 판매자 말로

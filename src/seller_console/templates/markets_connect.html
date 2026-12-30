@@ -330,7 +330,7 @@ document.querySelectorAll('[data-action="acct-lookup"]').forEach(function (btn) 
       const r = await fetch(`/seller/markets/connect/coupang/${acct}/lookup`, {method: 'POST', headers: {'Content-Type': 'application/json'}, body: '{}'});
       const d = await r.json();
       btn.disabled = false;
-      if (!d.ok) { out.innerHTML = '<div style="color:var(--danger);word-break:break-word" data-role="acct-lookup-err">{{ tx('불러오지 못했어요 — ') }}' + esc(d.error) + '</div>'; return; }
+      if (!d.ok) { out.innerHTML = '<div class="text-danger text-break" data-role="acct-lookup-err">{{ tx('불러오지 못했어요 — ') }}' + esc(d.error) + '</div>'; return; }
       const outs = (d.outbound_places || {}).entries || [];
       const rets = (d.return_centers || {}).entries || [];
       const group = (title, name, rows, codeOf) => rows.length ? '<div class="mc-acct-pick mb-2"><div class="fw-semibold">' + title + '</div>' +
@@ -342,7 +342,7 @@ document.querySelectorAll('[data-action="acct-lookup"]').forEach(function (btn) 
         group('{{ tx('구매대행 출고지 (해외)') }}', 'ov', ov, (e) => e.values.COUPANG_OVERSEAS_OUTBOUND_SHIPPING_PLACE_CODE) +
         group('{{ tx('국내 출고지') }}', 'dom', dom, (e) => e.values.COUPANG_OUTBOUND_SHIPPING_PLACE_CODE) +
         group('{{ tx('반품지') }}', 'ret', rets, (e) => (e.values || {}).COUPANG_RETURN_CENTER_CODE || '') +
-        (!ov.length ? '<div class="small" style="color:var(--warn)">{{ tx('해외 출고지가 없어요 — 쿠팡 윙에서 해외 주소 출고지를 먼저 만들어 주세요.') }}</div>' : '') +
+        (!ov.length ? '<div class="small text-warning">{{ tx('해외 출고지가 없어요 — 쿠팡 윙에서 해외 주소 출고지를 먼저 만들어 주세요.') }}</div>' : '') +
         {% if screen_en %}'<button type="button" class="btn btn-primary btn-sm w-100 mt-1" data-action="acct-save">' + kt('고른 값을 {acct} 계정에 저장', {acct: esc(btn.textContent.match(/\(([^)]+)\)/)?.[1] || acct)}) + '</button></div>';{% else %}'<button type="button" class="btn btn-primary btn-sm w-100 mt-1" data-action="acct-save">고른 값을 ' + esc(btn.textContent.match(/\(([^)]+)\)/)?.[1] || acct) + ' 계정에 저장</button></div>';{% endif %}
       out.querySelector('[data-action="acct-save"]').addEventListener('click', async function () {
         const pick = (name, rows) => { const el = out.querySelector('input[name="' + name + '-' + acct + '"]:checked'); return el ? rows[+el.value] : null; };
@@ -352,7 +352,7 @@ document.querySelectorAll('[data-action="acct-lookup"]').forEach(function (btn) 
         const r2 = await fetch(`/seller/markets/connect/coupang/${acct}/profile`, {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({values})});
         const d2 = await r2.json();
         if (d2.ok) { if (typeof pcToast === 'function') pcToast('{{ tx('저장했어요 — 등록은 이 값을 먼저 씁니다.') }}', 'success'); location.reload(); }
-        else { out.insertAdjacentHTML('beforeend', '<div style="color:var(--danger)">' + esc(d2.error) + '</div>'); }
+        else { out.insertAdjacentHTML('beforeend', '<div class="text-danger">' + esc(d2.error) + '</div>'); }
       });
     } catch (e) { btn.disabled = false; out.textContent = '{{ tx('인터넷 연결을 확인하고 다시 눌러 주세요.') }}'; }
   });
@@ -531,7 +531,7 @@ function renderLookup(form, data) {
     const groups = key === 'outbound_places'
       ? [['COUPANG_OVERSEAS_OUTBOUND_SHIPPING_PLACE_CODE', '{{ tx('출고지 — 구매대행(해외)') }}'],
          ['COUPANG_OUTBOUND_SHIPPING_PLACE_CODE', '{{ tx('출고지 — 일반배송(국내)') }}'],
-         ['', '{{ tx('출고지 — 주소 유형을 못 읽음(칸 자동 배정 안 함 · 직접 고르세요)') }}']]
+         ['', '{{ tx('출고지 — 국내·해외를 구분하지 못했어요(직접 골라 주세요)') }}']]
       : [[null, label]];
     groups.forEach(([slot, glabel]) => {
       const rows = list.map((e, i) => [e, i]).filter(([e]) => slot === null || (e.slot || '') === slot);
@@ -543,8 +543,8 @@ function renderLookup(form, data) {
       rows.forEach(([e, i]) => {
         const code = Object.values(e.values || {})[0] || e.code_unassigned || '';
         {% if screen_en %}const name = kgpEscapeForHtml(e.label || code || kt('{i}번째', {i: i + 1}));{% else %}const name = kgpEscapeForHtml(e.label || code || `${i + 1}번째`);{% endif %}
-        const raw = Object.keys(e.raw || {}).map(k =>
-          `${kgpEscapeForHtml(k)}: ${kgpEscapeForHtml(String(e.raw[k]))}`).join(' · ');
+        {% if is_admin %}const raw = Object.keys(e.raw || {}).map(k =>
+          `${kgpEscapeForHtml(k)}: ${kgpEscapeForHtml(String(e.raw[k]))}`).join(' · ');{% endif %}
         // 라디오 이름: 유형을 아는 무리는 **각자** 이름(해외·국내 하나씩 고를 수 있게),
         //   유형을 모르는 무리는 **옛 이름 그대로**(F38 — 못 고른 블록을 채우기가 말해야 한다).
         const rname = slot === 'COUPANG_OVERSEAS_OUTBOUND_SHIPPING_PLACE_CODE' ? `lk-${key}-ov`
@@ -553,9 +553,9 @@ function renderLookup(form, data) {
           <input type="radio" class="form-check-input" name="${rname}" value="${i}"
                  data-lk-key="${key}" ${rows.length === 1 ? 'checked' : ''}>
           <span class="small flex-grow-1"><strong>${name}</strong> ${kgpEscapeForHtml(code)}
-            ${slot === '' ? '<div class="text-warning">{{ tx('주소 유형을 못 읽어 어느 칸에도 자동으로 넣지 않았어요 — 아래에서 직접 고르세요.') }}</div>' : ''}
-            <details class="mt-1"><summary class="text-muted">{{ tx('원문 보기') }}</summary>
-              <div class="text-muted" style="word-break:break-all">${raw}</div></details></span>
+            ${slot === '' ? '<div class="text-warning">{{ tx('국내·해외를 구분하지 못해 어느 칸에도 넣지 않았어요 — 아래에서 직접 골라 주세요.') }}</div>' : ''}
+            {% if is_admin %}<details class="mt-1"><summary class="text-muted">{{ tx('원문 보기') }}</summary>
+              <div class="text-muted text-break">${raw}</div></details>{% endif %}</span>
         </label>`;
       });
     });
@@ -569,15 +569,17 @@ function renderLookup(form, data) {
     const rawKeys = [];
     blocks.forEach(([key]) => {
       ((data[key] || {}).entries || []).forEach((e, i) => {
-        Object.keys(e.raw || {}).forEach(k => rawKeys.push([key, i, k, e.raw[k]]));
+        // 고르는 줄에는 **값과 그 항목 이름**만 보인다(쿠팡이 준 칸 이름은 판매자가 읽을 말이 아니다). 빈 값은 고를 것이 없다.
+        const own = e.label || Object.values(e.values || {})[0] || e.code_unassigned || '';
+        Object.keys(e.raw || {}).forEach(k => { if (String(e.raw[k] == null ? '' : e.raw[k]).trim()) rawKeys.push([key, i, k, e.raw[k], own]); });
       });
     });
     html += `<div class="pc-status pc-status-warn mt-2"><i class="bi bi-info-circle"></i>
-      {{ tx('쿠팡 응답에서 <strong>우리가 못 고른 칸</strong>이 있어요. 아래에서 값을 골라 주세요') }}
+      {{ tx('쿠팡에서 불러온 값 가운데 <strong>어느 칸에 넣을지 정하지 못한 것</strong>이 있어요. 아래에서 값을 골라 주세요') }}
       {{ tx('(한 번 고르면 그 칸에 들어갑니다).') }}</div>`;
     (data.unmapped || []).forEach(env => {
-      const opts = rawKeys.map(([bk, i, k, v]) =>
-        `<option value="${kgpEscapeForHtml(bk)}|${i}|${kgpEscapeForHtml(k)}">${kgpEscapeForHtml(k)} = ${kgpEscapeForHtml(String(v)).slice(0, 40)}</option>`).join('');
+      const opts = rawKeys.map(([bk, i, k, v, own]) =>
+        `<option value="${kgpEscapeForHtml(bk)}|${i}|${kgpEscapeForHtml(k)}">${own && String(own) !== String(v) ? kgpEscapeForHtml(String(own)) + ' — ' : ''}${kgpEscapeForHtml(String(v).slice(0, 40))}</option>`).join('');
       html += `<label class="pc-inset d-block mb-1">
         <span class="small text-muted d-block mb-1">${kgpEscapeForHtml(form.elements.namedItem(env)?.labels?.[0]?.textContent.trim() || '{{ tx('배송 정보') }}')}</span>
         <select class="form-select form-select-sm" data-lk-manual="${kgpEscapeForHtml(env)}">
@@ -775,7 +777,7 @@ document.querySelectorAll('.market-connect-form').forEach(form => {
       }
       const field = form.querySelector('[name="COUPANG_INVOICE_DOCUMENT_URL"]');
       if (field) field.value = data.secure_url;
-      out.innerHTML = `<span style="color:var(--success)"><i class="bi bi-check-lg"></i> {{ tx('올리고 저장했어요') }}</span>
+      out.innerHTML = `<span class="text-success"><i class="bi bi-check-lg"></i> {{ tx('올리고 저장했어요') }}</span>
         <a href="${kgpEscapeForHtml(data.secure_url)}" target="_blank" rel="noopener noreferrer" class="ms-1">{{ tx('파일 보기') }}</a>`;
     } catch (err) {
       out.innerHTML = `<span class="text-danger">${kgpEscapeForHtml(kgpFriendlyError(err))}</span>`;
