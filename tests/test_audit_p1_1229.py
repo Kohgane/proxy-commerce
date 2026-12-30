@@ -123,7 +123,7 @@ def test_tokens_table_can_scroll_sideways():
 
 def test_orders_hint_says_why_ship_button_is_locked():
     js = (STATIC / "orders.js").read_text(encoding="utf-8")
-    assert 'bulkShipButton && bulkShipButton.disabled ? " · 「배송중으로 기록」은 배송중으로 바꿀 수 있는 주문만 골랐을 때 눌러져요" : ""' in js
+    assert '(shipBlockNote(selectedOrders) || "「배송중으로 기록」은 배송중으로 바꿀 수 있는 주문만 골랐을 때 눌러져요")' in js
     assert 'const shipLockNote =' in js
     assert '나머지 송장을 등록할 수 있습니다.` + shipLockNote;' in js
     assert 'allowedStatuses.map(orderStatusName).join(", ")}` + shipLockNote;' in js
@@ -328,7 +328,7 @@ def test_orders_table_fits_at_1200_and_locked_bulk_button_explains_itself(monkey
     box, look, hint, over = _browser(app.test_client(), 1200, act)
     assert box["sw"] <= box["cw"] and box["right"] <= box["card"], box          # 「더보기」가 카드 안에서 끝난다
     assert look == {"bulkShipButton": [True, "0.5"], "bulkStatusButton": [False, "1"]}, look
-    assert "「배송중으로 기록」은 배송중으로 바꿀 수 있는 주문만 골랐을 때 눌러져요" in hint
+    assert "결제완료 1건은 먼저 ‘상품준비중’으로 바꿔야 배송중으로 기록할 수 있어요" in hint      # 12-31: 어느 주문이 막는지 짚는다
     assert over <= 0
 
 

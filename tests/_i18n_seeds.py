@@ -635,7 +635,7 @@ def _billing(app, monkeypatch):
     monkeypatch.delenv("TOSS_CLIENT_KEY", raising=False)
     monkeypatch.delenv("TOSS_SECRET_KEY", raising=False)
     monkeypatch.setattr(billing_store, "set_plan", lambda sid, plan: None)
-    return {"sentinels": [], "path": "/seller/billing?notice=Plus 플랜 결제가 완료되었습니다."
+    return {"sentinels": [], "path": "/seller/billing?notice=Plus 요금제 결제가 완료되었습니다."
                                      "&error=결제가 완료되지 않았어요. (사유: PAY_PROCESS_CANCELED)",
             "api_calls": [{"method": "POST", "path": "/seller/billing/select", "json": {"plan": "no-such-plan"}},
                           {"method": "POST", "path": "/seller/billing/select", "json": {"plan": "plus"}},

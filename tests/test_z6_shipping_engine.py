@@ -157,14 +157,15 @@ def test_card_three_lines_toggle_and_input_route():
 def test_lcl_line_for_business_over_threshold():
     c = _client()
     c.post("/seller/settings/shipping", data={"provider": "percenty", "default_mode": "sea", "business": "1",
-                                               "lcl_threshold_cbm": "0.1"})
-    iid = _item({"title_ko": "수납함 60x50x30cm"})                                            # 0.09cbm · 세 변 합 140 → 대형 아님
+                                               "lcl_threshold_cbm": "0.2"})
+    iid = _item({"title_ko": "수납함 50x50x44cm"})                                            # 0.11cbm · 세 변 합 144 → 대형 아님
     h = c.get(f"/seller/m/item/{iid}").get_data(as_text=True)
-    assert 'data-role="m5-ship-lcl"' not in h and 'data-role="m5-bulky"' not in h          # 0.09cbm < 0.1
+    assert 'data-role="m5-ship-lcl"' not in h and 'data-role="m5-bulky"' not in h          # 0.11cbm < 0.2
+    # 설정 칸은 0.1~40 만 받는다(화면의 칸과 같다) — 그 안에서 가장 작은 값으로 내린다.
     c.post("/seller/settings/shipping", data={"provider": "percenty", "default_mode": "sea", "business": "1",
-                                               "lcl_threshold_cbm": "0.05"})
+                                               "lcl_threshold_cbm": "0.1"})
     h = c.get(f"/seller/m/item/{iid}").get_data(as_text=True)
-    assert "LCL 견적 0.09cbm(청구 1cbm) → 94,500원 (표 밖 추정) — LCL: 관부가세·국내운송 별도" in h
+    assert "LCL 견적 0.11cbm(청구 1cbm) → 94,500원 (표 밖 추정) — LCL: 관부가세·국내운송 별도" in h
 
 
 def test_settings_page_shows_version_and_validates():

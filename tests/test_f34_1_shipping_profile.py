@@ -282,7 +282,7 @@ def test_the_save_route_answers_with_a_status_code(clean_env, tmp_path):
     assert r.status_code == 500, "폴백에 써 놓고 200을 돌려줬다"
     body = r.get_json()
     assert body["ok"] is False
-    assert "연결하지 못했" in body["error"], body
+    assert "저장하지 못했어요" in body["error"] and "저희 쪽 문제" in body["error"], body
 
 
 # ---------------------------------------------------------------------------

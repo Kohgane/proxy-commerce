@@ -86,6 +86,15 @@ function pcToast(message, type = 'info') {
   const msg = document.createElement('div');
   msg.className = 'pc-toast-msg';
   msg.textContent = String(message == null ? '' : message);
+  // 12-31 라운드3(20): 「로그인이 풀렸어요」는 갈 곳을 같이 준다(문장만 있으면 어디서 로그인하는지 찾아야 한다).
+  if (msg.textContent.indexOf(kt('로그인이 풀렸어요. 다시 로그인해 주세요.')) !== -1) {
+    const go = document.createElement('a');
+    go.className = 'pc-toast-link';
+    go.href = '/auth/login?next=' + encodeURIComponent(window.location.pathname + window.location.search);
+    go.textContent = kt('로그인');
+    msg.appendChild(document.createTextNode(' '));
+    msg.appendChild(go);
+  }
   const closeBtn = document.createElement('button');
   closeBtn.type = 'button';
   closeBtn.className = 'pc-toast-x';
@@ -172,6 +181,9 @@ function kgpFriendlyError(raw) {
     const last = lines[lines.length - 1] || '';
     msg = /traceback/i.test(last) ? last.replace(/^.*?(most recent call last\)\s*:?)/i, '').trim() : last;
   }
+  // 12-31 라운드3(20): 답이 글(JSON)이 아니었는지 · 연결이 끊겼는지 — 아래에서 원문을 비우기 전에 적어 둔다.
+  const parseFail = /unexpected token|json\.parse|not valid json|unexpected end of json/i.test(msg);
+  const netFail = /failed to fetch|networkerror|load failed/i.test(msg);
   // 응답이 JSON이 아니었다(502 HTML 등) — 파서 오류 문장보다 감시가 적어 둔 **응답 본문**이 사유다.
   if (httpText && /unexpected token|json\.parse|not valid json|unexpected end of json/i.test(msg)) msg = '';
   const code = (raw && typeof raw === 'object' && raw.error_code) ? String(raw.error_code) : '';
@@ -190,6 +202,35 @@ function kgpFriendlyError(raw) {
     [/이미지[^.]{0,14}(못|실패|없|오류|깨졌|안\s*올라)|image[^.]{0,14}(fail|error|invalid)/i,
       kt('이미지 처리에 실패했어요 — 잠시 후 다시 시도해 주세요')],
   ];
+  // 12-31 라운드3(20): **상태 번호·원문은 관리자에게만.** 판매자에게 「502 Unexpected token '<'」는 읽을 수 없는 말이다.
+  //   화면(`<body data-kgp-admin="1">`)이 관리자라고 적어 준 때만 아래 예전 길(원문을 뒤에 붙인다 — Y6-C C1)로 간다.
+  //   문서가 없으면(이 함수만 떼어 돌리는 시험) 예전 길 그대로다. 판매자에게는 원문을 콘솔에만 남긴다.
+  let seller = false;
+  try { seller = typeof document !== 'undefined' && !!document.body && document.body.getAttribute('data-kgp-admin') !== '1'; } catch (e) { seller = false; }
+  if (seller) {
+    try { if (detail && typeof console !== 'undefined') console.warn('[kgp]', stage || 'error', detail); } catch (e) { /* 콘솔 없음 */ }
+    const calm = kt('잠시 문제가 생겼어요. 잠시 후 다시 눌러 주세요.');
+    if (netFail) return prefix + kt('인터넷 연결을 확인하고 다시 눌러 주세요.');
+    // 로그인 화면이 답으로 왔다(200인데 글이 아님) · 401 — 로그인이 풀린 것이다.
+    if (status === 401 || (parseFail && status < 400)) return prefix + kt('로그인이 풀렸어요. 다시 로그인해 주세요.');
+    if (parseFail || wasTrace) return prefix + calm;
+    if (status === 403) return prefix + rules[1][1];
+    // 서버가 사람 말로 준 짧은 문장은 그대로(번호·코드 없이). 개발자 말이 섞였으면 차분한 한 문장으로.
+    //   **낱말 규칙보다 먼저 본다** — 서버 문장에 「로그인이 필요」가 들어 있다고 「마켓 연결에서 키를 확인」으로
+    //   바꾸면 틀린 안내가 되고, 서버가 적어 준 다음 할 일이 사라진다. 규칙은 사람 말이 아닌 원문에만 쓴다.
+    let en = false;
+    try { en = document.documentElement.lang === 'en'; } catch (e) { en = false; }
+    const C2 = String.fromCharCode;
+    const hasKo = new RegExp('[' + C2(12593) + '-' + C2(12686) + C2(44032) + '-' + C2(55203) + ']').test(msg);
+    const devWords = /^(undefined|null)$|<!doctype|<html|traceback|cannot read prop|is not defined|\b[A-Z][A-Z0-9]+_[A-Z0-9_]+\b|\bHTTP\s?\d{3}\b|\w+(Error|Exception)\b|worker timeout|bad gateway/i;
+    // 브라우저·서버가 내는 날것(영문 연결 실패 · 번호 · 권한 낱말)은 사람 말이 아니다 — 아래 규칙으로 보낸다.
+    const rawWords = /failed to fetch|networkerror|load failed|\b40[13]\b|unauthor|forbidden/i;
+    if (msg && msg.length <= (en ? 400 : 140) && (hasKo || en) && !devWords.test(msg) && !rawWords.test(msg)) return prefix + msg;
+    for (let i = 0; i < rules.length; i++) {
+      if (rules[i][0].test(msg)) return prefix + (i === 0 ? kt('인터넷 연결을 확인하고 다시 눌러 주세요.') : rules[i][1]);
+    }
+    return prefix + calm;
+  }
   if (status === 401 || status === 403) return withDetail(rules[1][1]);
   for (const [re, friendly] of rules) { if (re.test(msg)) return withDetail(friendly); }
   // 서버가 사람 말로 짧게 준 문장(코드·HTML 아님)은 그대로 — 상태만 붙인다.

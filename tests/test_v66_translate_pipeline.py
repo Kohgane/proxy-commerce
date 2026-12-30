@@ -31,8 +31,9 @@ def test_bulk_translate_per_item_reason():
 def test_frontend_shows_progress_and_reason():
     # 프론트가 N/total 진행 + 실패 항목 사유 표기(오귀인 금지).
     assert "r.reason" in HISTORY
-    assert "실패 ${failed.length}" in HISTORY or "실패 ' + failed.length" in HISTORY
-    assert "번역 실패 — ${topReason}" in HISTORY
+    # 12-31: 판매자에겐 쉬운 문장만, 사유 원문(번역기 이름·설정 이름)은 관리자에게만 붙는다.
+    assert "${failed.length}개는 번역하지 못했어요" in HISTORY
+    assert "const adminWhy = data.admin_detail ? (topReason || data.message || '') : '';" in HISTORY
 
 
 class _FakeResp:

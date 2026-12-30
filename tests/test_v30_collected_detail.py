@@ -63,7 +63,7 @@ def test_other_sellers_item_not_leaked(client):
     r = client.get(f"/seller/collect/preview/{item_id}")
     body = r.get_data(as_text=True)
     assert r.status_code == 200
-    assert "수집 실패" in body                       # 정직 빈 상태(404 페이지 아님)
+    assert "상품을 찾지 못했어요" in body                       # 정직 빈 상태(404 페이지 아님)
     assert "수집 상품 편집" not in body              # 타인 항목 편집폼 미노출(누출 0)
 
 

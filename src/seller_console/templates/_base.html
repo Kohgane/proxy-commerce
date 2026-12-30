@@ -34,7 +34,7 @@
     {% set _tp = request.path.rstrip('/') %}{% if _tp == '/seller' %}{% set _tp = '/seller/dashboard' %}{% endif %}
     {% set _tk = 'title.page:' ~ _tp %}
     {% if t is defined and t(_tk) != _tk %}{% set _title_en.v = t(_tk) %}
-    {% elif nav_tree is defined %}{% for g in nav_tree() %}{% for it in g['items'] if it.active and it.href.split('#')[0].split('?')[0] == _tp %}{% set _title_en.v = it.label %}{% endfor %}{% endfor %}{% endif %}
+    {% elif nav_page_label is defined %}{% set _title_en.v = nav_page_label() %}{% endif %}
   {% endif %}
   <title>{% if _title_en.v %}{{ _title_en.v }}{% else %}{% block title %}{{ t('title.console') if t is defined else '셀러 콘솔' }}{% endblock %}{% endif %} | {{ _brand_name }}</title>
   <meta property="og:site_name" content="{{ _brand_name }}">
@@ -78,7 +78,7 @@
 {% set _m_roots = {'home': '/seller/dashboard', 'collect': '/seller/m', 'items': '/seller/collect/history', 'orders': '/seller/orders', 'more': '/seller/m?tab=more'} %}
 {% set _m_is_root = _path.rstrip('/') in ('/seller/collect/history', '/seller/orders', '/seller/m', '/seller', '/seller/dashboard') %}
 {% set _m_ptr = _path.startswith('/seller/collect/history') or _path.startswith('/seller/orders') %}
-<body class="console-body{% block body_class %}{% endblock %}"{% if _show_console_nav and not _m_drawer %} data-mshell="1"{% endif %}{% if _m_ptr and not _m_drawer %} data-ptr="1"{% endif %}>
+<body class="console-body{% block body_class %}{% endblock %}"{% if _show_console_nav and not _m_drawer %} data-mshell="1"{% endif %}{% if _m_ptr and not _m_drawer %} data-ptr="1"{% endif %}{% if is_admin %} data-kgp-admin="1"{% endif %}>
 {# Y12-A(오너 2026-10-17): 대시보드·상품목록·드로어엔 「이번 업데이트」 배너·떠 있는 「처음이신가요?」 버튼을 띄우지 않는다
    (떠 있는 버튼이 상품 줄을 가렸다). 가이드는 사이드바 「시작 가이드」 한 곳 — 지우는 게 아니라 옮기는 것. #}
 {% set _quiet_chrome = _path in ('/seller/', '/seller') or _path.startswith('/seller/dashboard') or _path.startswith('/seller/collect/history')
@@ -291,7 +291,7 @@
       {# 순찰 122b: 숨긴 고급 화면에 북마크로 들어온 사람 — 막지 않고 한 줄만 #}
       <div class="pc-status pc-status-info mb-3" data-role="advanced-hidden-banner">
         <i class="bi bi-sliders2"></i> {% if screen_en %}This is an <strong>advanced feature</strong>. To keep it in your menu, turn on <a href="/seller/me#advancedCard">Advanced features</a> in Settings. Plus and Pro plans always include it.{% else %}이 화면은 <strong>고급 기능</strong>이에요. 메뉴에 두고 쓰려면
-        <a href="/seller/me#advancedCard">설정에서 「고급 기능 켜기」</a>를 켜 주세요(Plus·Pro 플랜은 항상 열려 있어요).{% endif %}
+        <a href="/seller/me#advancedCard">설정에서 「고급 기능 켜기」</a>를 켜 주세요(Plus·Pro 요금제는 항상 열려 있어요).{% endif %}
       </div>
       {% endif %}
       {% if changelog_banner and changelog_banner.title and not _quiet_chrome and _path != '/seller/changelog' %}

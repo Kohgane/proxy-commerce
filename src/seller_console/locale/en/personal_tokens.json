@@ -29,7 +29,8 @@
   "ctx": "button"
  },
  "발급 완료": "Key issued",
- "오류: ##prefix before an error message": "Error: ",
+ "연결 키를 만들지 못했어요. 인터넷 연결을 확인하고 다시 눌러 주세요.": "Could not create the connection key. Check your internet connection and try again.",
+ "지우지 못했어요. 인터넷 연결을 확인하고 다시 눌러 주세요.": "Could not delete. Check your internet connection and try again.",
  "연결 키 삭제": "Delete connection key",
  "삭제 실패: ": "Could not delete: ",
  "선택한 연결 키 {count}개를 삭제하시겠습니까? 삭제하면 즉시 무효화되며 복구할 수 없습니다.": "Delete the selected connection keys ({count})? They stop working at once and cannot be restored.",

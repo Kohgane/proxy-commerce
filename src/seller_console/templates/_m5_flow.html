@@ -239,7 +239,7 @@
           <button type="button" class="m5-limit-more" data-role="m5-limit-more" aria-expanded="false">{{ m.suspended_text }} <i class="bi bi-info-circle" aria-hidden="true"></i></button>
           <span class="m5-limit-explain" data-role="m5-limit-explain" hidden>{{ m.limit_explain }}</span>{% endif %}</span>{% endif %}
         {% if m.registered %}<span class="mk-dup" data-role="mk-dup">{{ m.registered.line }}</span>{% endif %}</span>
-      {% if not m.connected %}{% if m.group %}<span class="m5-off" data-role="m5-unconnected">키 없음</span>{% else %}<a class="m5-off m5-connect" data-role="m5-unconnected" href="/seller/markets/connect/{{ m.code }}">연결 안 됨</a>{% endif %}{% endif %}
+      {% if not m.connected %}{% if m.group %}<a class="m5-off m5-connect" data-role="m5-unconnected" href="/seller/markets/connect/{{ m.code.split(':')[0] }}">연결 정보 필요</a>{% else %}<a class="m5-off m5-connect" data-role="m5-unconnected" href="/seller/markets/connect/{{ m.code }}">연결 안 됨</a>{% endif %}{% endif %}
     </label>
     {% endfor %}
   </fieldset>

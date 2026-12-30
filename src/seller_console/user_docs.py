@@ -71,8 +71,15 @@ def add_doc(sid: str, *, kind: str, number: str, issuer: str = "", valid_until: 
     number = str(number or "").strip()
     if not number:
         raise ValueError("서류 번호(신고·등록·인증 번호)를 넣어 주세요")
+    until = _clean_date(valid_until)
+    # 12-31 라운드3(25): 이미 지난 서류를 받고 「보류가 풀려요」라고 하면 거짓이다(게이트는 유효한 서류만 센다).
+    if until and until < _today():
+        raise ValueError("유효기간이 이미 지났어요. 날짜를 확인해 주세요.")
+    # 같은 종류·번호를 두 번 넣으면 똑같은 줄이 둘 생겼다(두 번 누름 포함).
+    if any(str(d.get("kind")) == kind and str(d.get("number") or "") == number[:80] and not d.get("deleted_at") for d in _rows(sid)):
+        raise ValueError("이미 넣은 서류예요.")
     doc = {"id": secrets.token_hex(6), "kind": kind, "number": number[:80], "issuer": str(issuer or "").strip()[:80],
-           "valid_until": _clean_date(valid_until), "note": str(note or "").strip()[:200],
+           "valid_until": until, "note": str(note or "").strip()[:200],
            "created_at": datetime.now(timezone.utc).isoformat(), "deleted_at": ""}
     _st().state_update(PREFIX + str(sid), lambda cur: {"docs": list(cur.get("docs") or []) + [doc]})
     return doc

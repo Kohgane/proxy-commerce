@@ -15,7 +15,7 @@
         <h4 class="fw-bold mb-0">마켓 연결 가이드</h4>
         <p class="mk-tile-sub mb-0 mt-1">마켓에서 발급받은 키를 입력하고 연결을 확인한 뒤 저장하세요.</p>
       </div>
-      <a href="/seller/markets/connect" class="btn btn-ghost btn-sm"><i class="bi bi-plug"></i> 키 입력 화면으로</a>
+      <a href="/seller/markets/connect" class="btn btn-ghost btn-sm"><i class="bi bi-plug"></i> 연결 정보 입력 화면으로</a>
     </div>
     <hr class="pc-hairline mt-0 mb-0">
   </div>
@@ -210,7 +210,7 @@
       {% if g.status == 'planned' %}
       <span class="mk-tile-sub"><i class="bi bi-wrench"></i> 준비되면 입력칸이 열려요.</span>
       {% else %}
-      <a href="/seller/markets/connect/{{ g.key }}" class="btn btn-primary btn-sm"><i class="bi bi-check-circle"></i> {{ g.label }} 키 입력하러 가기</a>
+      <a href="/seller/markets/connect/{{ g.key }}" class="btn btn-ghost btn-sm"><i class="bi bi-arrow-right" aria-hidden="true"></i> {{ g.label }} 연결 정보 입력하기</a>
       {% endif %}
     </div>
   </section>

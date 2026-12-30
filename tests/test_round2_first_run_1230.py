@@ -79,7 +79,7 @@ def test_01_check_result_sits_above_the_buttons_and_scrolls_into_view(seller):
     assert form.count('data-required="1"') == 3
     t = _t("markets_connect.html")
     render = t.split("function renderTestResult(form, result) {", 1)[1].split("\n}", 1)[0]
-    assert render.count("box.scrollIntoView({block: 'nearest'})") == 2          # 연결됨 · 그 밖의 실패
+    assert render.count("box.scrollIntoView({block: 'nearest'})") == 3          # 연결됨 · 허용 주소 준비 중 · 그 밖의 실패
     assert "if (result?.status !== 'token_missing') box.scrollIntoView({block: 'nearest'});" in render
     mark = t.split("function mcMarkMissing(form) {", 1)[1].split("\n}", 1)[0]
     assert "el.setAttribute('aria-invalid', 'true')" in mark and "first.focus({preventScroll: true});" in mark

@@ -10,10 +10,10 @@
    로직 변경 0: id·onclick 핸들러·data-* 훅 이름은 그대로 둔다(JS가 잡는 자리다). #}
 <div class="od-page" aria-label="주문·배송 관리 화면" role="region">
   <dialog id="order-cost-dialog" class="od-menu">
-    <form id="order-cost-form" class="d-grid gap-2">
+    <form id="order-cost-form" class="d-grid gap-2" novalidate>
       <strong>구매 주소와 원가 · <span id="order-cost-id"></span></strong>
-      <label>구매 주소<input type="url" name="url" maxlength="2048" class="form-control"></label>
-      <label>주문 전체 도착원가(원)<input name="cost" type="number" min="1" step="1" max="999999999999" class="form-control"></label>
+      <label>구매한 상품 페이지 주소<input type="text" inputmode="url" autocomplete="off" autocapitalize="none" spellcheck="false" name="url" maxlength="2048" class="form-control" placeholder="쇼핑몰 상품 페이지를 붙여 넣으세요"></label>
+      <label>주문 전체 도착원가(원)<input name="cost" type="number" min="1" step="1" max="100000000" class="form-control"></label>
       <small>상품값·해외배송비·관부가세를 합쳐 적어 주세요.<br>국내배송비는 따로 계산합니다. 빈칸은 자동 계산으로 돌아갑니다.</small>
       <span class="text-danger" role="alert"></span>
       <div class="d-flex gap-2 justify-content-end">
@@ -260,7 +260,8 @@
               {% else %}담당자에게 전체 계정 동기화를 요청하세요.{% endif %}
             </small></td>
             {% else %}
-            <td class="text-end" data-label="금액"><small>{{ "{:,}".format(o.total_krw|int) }}원</small></td>
+            {# 12-31 걸어보기 6: 적어 둔 원가가 목록에서도 보이게 — 금액 아래 한 줄(없으면 감춰 두고, 저장하면 그 자리에서 채운다). #}
+            <td class="text-end" data-label="금액"><span class="od-amount"><small>{{ "{:,}".format(o.total_krw|int) }}원</small><small class="od-cost text-muted{{ '' if o.landed_cost_krw else ' d-none' }}" data-role="order-cost">{% if o.landed_cost_krw %}원가 {{ "{:,}".format(o.landed_cost_krw|int) }}원{% endif %}</small></span></td>
             <td data-label="상태">
               {# v87-W2-impl: 부트스트랩 무순서 색 → 계층색+비색 단서(단계 도트·아이콘). 그레이스케일·색약 생존. #}
               {{ status_badge(o.status, o.status if _en_orders else _status_ko.get(o.status, '상태 확인 필요')) }}
@@ -349,7 +350,7 @@
       {% endif %}
       <div class="console-empty-state-actions">
         {% if not can_sync_own %}
-        <a href="/seller/markets/connect" class="btn btn-sm btn-primary">마켓 연결하기</a>
+        <a href="/seller/markets/connect" class="btn btn-sm btn-cta">마켓 연결하기</a>
         <a href="/seller/listing/ai-create" class="btn btn-sm btn-ghost">상품 등록하기</a>
         {% else %}
         <a href="/seller/listing/ai-create" class="btn btn-sm btn-primary">상품 등록하기</a>
@@ -481,7 +482,7 @@
         <div id="statusModalFeedback" class="pc-inline-feedback d-none mt-3" role="alert"></div>
       </div>
       <div class="modal-footer">
-        <button type="button" class="btn btn-ghost" data-bs-dismiss="modal">취소</button>
+        <button type="button" class="btn btn-ghost" data-bs-dismiss="modal">닫기</button>
         <button type="button" class="btn btn-primary" id="statusSaveButton" onclick="submitStatusChange()">저장</button>
       </div>
     </div>
@@ -511,7 +512,7 @@
         <div id="bulkStatusModalFeedback" class="pc-inline-feedback d-none mt-3" role="alert"></div>
       </div>
       <div class="modal-footer">
-        <button type="button" class="btn btn-ghost" data-bs-dismiss="modal">취소</button>
+        <button type="button" class="btn btn-ghost" data-bs-dismiss="modal">닫기</button>
         <button type="button" class="btn btn-primary" id="bulkStatusSaveButton" onclick="submitBulkStatusChange()">저장</button>
       </div>
     </div>

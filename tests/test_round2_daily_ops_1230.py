@@ -161,7 +161,7 @@ def test_phone_order_card_gives_the_product_name_a_full_row():
 
 def test_pricing_rules_header_keeps_title_wide_and_folds_links(seller):
     html = seller.get("/seller/pricing/rules").get_data(as_text=True)
-    head = html[html.index('<h1 class="h4 pc-serif mb-1">가격 규칙</h1>') - 200:html.index('<hr class="pc-hairline mb-4">')]
+    head = html[html.index('<h1 class="h4 mb-0 fw-bold">가격 규칙</h1>') - 200:html.index('<hr class="pc-hairline mb-4">')]
     assert '<div class="w-100">' in head and "col-12 col-lg" not in head
     outside, menu = head.split('<div popover id="prMore" class="pr-menu">')
     assert outside.count("btn-primary") == 1 and "+ 새 규칙</button>" in outside and 'id="btnSimulate"' in outside
@@ -217,7 +217,7 @@ def test_out_of_range_typed_fee_is_ignored(seller, fees, bad):
 def test_calculator_card_has_a_fee_box_and_labels_typed_fee():
     page = _t("pricing_console.html")
     for text in ("'내 수수료율(%)'", "'이 값으로 계산'", "'직접 적은 수수료 '", "'0보다 크고 100보다 작은 숫자를 적어 주세요.'",
-                 "저장되지 않아요.", "commissions: Object.fromEntries(", "수수료율이 아직 준비되지 않아"):
+                 "저장되지 않아요.", "commissions: Object.fromEntries(", "내 수수료율을 아직 몰라요"):
         assert text in page, text
     assert "button.className = 'btn btn-ghost';" in page               # 주황 주행동은 「비교 계산」 하나
     for selector in (".pr-fee-row > .form-control", ".pr-fee-row > .btn"):

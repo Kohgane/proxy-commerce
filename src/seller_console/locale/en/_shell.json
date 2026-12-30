@@ -121,6 +121,9 @@
  "가격을 못 읽었어요 — 다시 수집하거나 가격을 직접 입력해 주세요": "Could not read the price. Collect it again or enter the price yourself",
  "이미지 처리에 실패했어요 — 잠시 후 다시 시도해 주세요": "Image processing failed. Try again in a moment",
  "문제가 생겼어요 — ": "Something went wrong — ",
+ "잠시 문제가 생겼어요. 잠시 후 다시 눌러 주세요.": "Something went wrong. Please try again in a moment.",
+ "인터넷 연결을 확인하고 다시 눌러 주세요.": "Check your internet connection and try again.",
+ "로그인이 풀렸어요. 다시 로그인해 주세요.": "You have been logged out. Please log in again.",
  "사유 원문 없음(서버가 상태·본문을 주지 않았어요)": "no details (the server sent no status or message)",
  "등록 결과를 아직 받지 못했어요 — 판매자센터에서 먼저 확인해 주세요(다시 누르면 중복될 수 있어요)": {
   "en": "The listing result has not arrived yet. Check the seller center first. Sending again can create a duplicate.",

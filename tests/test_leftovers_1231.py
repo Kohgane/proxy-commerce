@@ -29,6 +29,13 @@ _TOAST_READ = """() => {
 }""" % _TOAST_FORM
 
 
+def _kst_stamp(day_time: str, year: int = 2026) -> str:
+    """화면의 날짜 표기 — 올해면 「MM-DD HH:MM」, 다른 해면 앞에 연도가 붙는다(해가 바뀌어도 이 시험이 맞게)."""
+    from datetime import datetime, timedelta, timezone
+    now = datetime.now(timezone(timedelta(hours=9)))
+    return (f"{year}-" if now.year != year else "") + day_time
+
+
 def _toast_client(uid):
     from src.order_webhook import app
     c = app.test_client()
@@ -587,7 +594,7 @@ def test_monitor_fits_between_768_and_1199_and_loses_nothing(mon_seller, width, 
     assert got["row"] == "flex" and not got["head"], got
     assert got["labels"] == [[[k, f'"{k}"', True] for k in _MON_LABELS]] * 4, got   # 접힌 머리줄 대신 값마다 이름표
     for text in got["text"]:                                           # 표에 있던 값이 줄마다 다 있다
-        for part in (_MON_TITLE, "www.example-shop-with-a-long-name.com", "58.00 USD", "2026-12-29 19:00", "변화 확인"):
+        for part in (_MON_TITLE, "www.example-shop-with-a-long-name.com", "58.00 USD", _kst_stamp("12-29 19:00"), "변화 확인"):
             assert part in text, (part, text)
     joined = " | ".join(got["text"])
     for part in (_MON_STATUS, "품절", "가격 58.00 → 64.00 USD (+10.3%)", "변화 없음"):
@@ -693,7 +700,7 @@ def test_billing_keeps_the_payment_method_value_and_translates_the_callback_line
     shown = _me_en_shown(en)
     assert "Payment for the Plus plan is complete." in shown and "(reason: PAY_PROCESS_CANCELED)" in shown
     ko = _me_en_shown(_me_en_client(app, "ko").get(plan["path"]).get_data(as_text=True))
-    assert "Plus 플랜 결제가 완료되었습니다." in ko and "(사유: PAY_PROCESS_CANCELED)" in ko
+    assert "Plus 요금제 결제가 완료되었습니다." in ko and "(사유: PAY_PROCESS_CANCELED)" in ko
     # 고르기 JSON의 사유는 부른 화면의 말을 따른다.
     body = {"plan": "no-such-plan"}
     said_en = _me_en_client(app, "en").post("/seller/billing/select", json=body, headers={"Referer": "/seller/billing"}).get_json()

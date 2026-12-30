@@ -1,5 +1,5 @@
 {% extends "_base.html" %}
-{% block title %}{{ tx('장부 · 정산') }}{% endblock %}
+{% block title %}{{ tx('장부·정산') }}{% endblock %}
 
 {% block content %}
 {# 장부 · 정산 — 제목과 달 고르기 → 숫자 띠 → 조용한 안내 → 확인할 주문 → 계산한 주문 → 내려받기.
@@ -25,12 +25,14 @@
 <th role="rowheader" scope="row" class="st-id"><span class="visually-hidden">{{ tx('주문번호') }} </span><a class="st-link" href="{{ url_for('seller_console.orders', marketplace=r.marketplace, search=r.order_id) }}">{{ r.order_id }}</a>{% if r.title %}<span class="st-title"><span class="st-title-t"{{ ko_data(r.title) }}>{{ r.title }}</span>{% if r.item_count > 1 %}<span class="st-title-n">{{ txn('외 {n}건', r.item_count - 1) }}</span>{% endif %}</span>{% endif %}</th>
 {% endmacro %}
 
+{# 12-31 사용성 3차(37): 문장 속 달은 「2026년 12월」로 읽힌다(주소·입력 칸의 값은 2026-12 그대로). 영어 화면은 예전 그대로. #}
+{% set month_say = month if (screen_en or (month|string)|length != 7) else ((month|string)[:4] ~ '년 ' ~ ((month|string)[5:7]|int) ~ '월') %}
 <div class="st-page">
   <div class="ch-head">
     <div class="st-head-row">
       <div>
         <div class="console-kpi-label mb-1">{{ tx('월별 수익 · 주문일 기준') }}</div>
-        <h1 class="h4 mb-0 fw-bold">{{ tx('장부 · 정산') }}</h1>
+        <h1 class="h4 mb-0 fw-bold">{{ tx('장부·정산') }}</h1>
       </div>
       <form class="st-month" method="get">
         <label class="st-month-label" for="stMonth">{{ tx('조회할 달') }}</label>
@@ -43,7 +45,7 @@
   </div>
 
   <section class="st-sum" aria-labelledby="stSumTitle">
-    <h2 class="visually-hidden" id="stSumTitle">{{ tx('{month} 요약', month=month) }}</h2>
+    <h2 class="visually-hidden" id="stSumTitle">{{ tx('{month} 요약', month=month_say) }}</h2>
     <dl class="st-strip">
       <div class="st-cell st-cell-main">
         <dt class="st-k">{{ tx('예상 순이익 합계') }}</dt>
@@ -63,7 +65,7 @@
       </div>
     </dl>
     {% if summary.excluded_count %}<p class="st-note">{{ txn('취소·반품·환불 요청 {n}건({amount})은 합계에 넣지 않았습니다.', summary.excluded_count, amount=won(summary.excluded_krw)) }}</p>{% endif %}
-    {% if summary.estimated_fee_count %}<p class="st-note">{{ txn('수수료율을 알 수 없는 {n}건은 마켓 기본 수수료율로 추정했습니다.', summary.estimated_fee_count) }}</p>{% endif %}
+    {% if summary.estimated_fee_count %}<p class="st-note">{{ txn('수수료율을 알 수 없는 {n}건은 마켓 기본 수수료율로 추정했습니다.', summary.estimated_fee_count) }} {{ tx('내 수수료율로 계산한 값은 <a class="kgp-tap" href="/seller/pricing">마진 계산기</a>에서 미리 볼 수 있어요(장부 숫자는 바뀌지 않아요).') }}</p>{% endif %}
     <p class="st-note">{{ tx('예상값이라 마켓에서 실제로 정산받는 금액과 다를 수 있습니다.') }}</p>
   </section>
 
@@ -73,7 +75,7 @@
     <p class="st-note">{{ tx('도착원가는 상품값 · 해외배송비 · 관부가세를 더한 금액입니다. 국내배송비는 따로 뺍니다.') }}</p>
     <div class="table-responsive">
       <table class="table mb-0 pc-swiss-table st-table" role="table">
-        <caption class="visually-hidden">{{ tx('{month} 주문별 순이익. 원가나 판매가를 모르는 주문은 합계에서 빠져 있습니다.', month=month) }}</caption>
+        <caption class="visually-hidden">{{ tx('{month} 주문별 순이익. 원가나 판매가를 모르는 주문은 합계에서 빠져 있습니다.', month=month_say) }}</caption>
         <thead role="rowgroup">
           <tr role="row">
             <th role="columnheader" scope="col">{{ tx('마켓') }}</th><th role="columnheader" scope="col">{{ tx('주문번호') }}</th>
@@ -128,14 +130,14 @@
       </table>
     </div>
     {% else %}
-    <p class="st-empty">{% if screen_en %}<span class="st-empty-t">No orders to total for {{ month }}.</span> Pick another month, or check <a class="st-link" href="/seller/orders">Orders</a> to see whether orders came in.{% else %}<span class="st-empty-t">{{ month }}에는 합계에 넣을 주문이 없습니다.</span> 다른 달을 골라 보시거나, <a class="st-link" href="/seller/orders">주문 관리</a>에서 주문이 들어왔는지 확인해 주세요.{% endif %}</p>
+    <p class="st-empty">{% if screen_en %}<span class="st-empty-t">No orders to total for {{ month }}.</span> Pick another month, or check <a class="st-link" href="/seller/orders">Orders</a> to see whether orders came in.{% else %}<span class="st-empty-t">{{ month_say }}에는 합계에 넣을 주문이 없습니다.</span> 다른 달을 골라 보시거나, <a class="st-link" href="/seller/orders">주문 관리</a>에서 주문이 들어왔는지 확인해 주세요.{% endif %}</p>
     {% endif %}
   </section>
 
   <nav class="st-links" aria-label="{{ tx('내려받기와 함께 보는 화면') }}">
     <span class="st-links-g"><span class="st-links-k">{{ tx('내려받기') }}</span>
-      <a class="st-link" href="/seller/settlement/export.csv?month={{ month }}">CSV<span class="visually-hidden"> ({{ tx('{month} 장부 파일', month=month) }})</span></a>
-      <a class="st-link" href="/seller/settlement/export.xlsx?month={{ month }}">Excel<span class="visually-hidden"> ({{ tx('{month} 장부 파일', month=month) }})</span></a>
+      <a class="st-link" href="/seller/settlement/export.csv?month={{ month }}">CSV<span class="visually-hidden"> ({{ tx('{month} 장부 파일', month=month_say) }})</span></a>
+      <a class="st-link" href="/seller/settlement/export.xlsx?month={{ month }}">Excel<span class="visually-hidden"> ({{ tx('{month} 장부 파일', month=month_say) }})</span></a>
     </span>
     <span class="st-links-g"><span class="st-links-k">{{ tx('함께 보기') }}</span>
       <a class="st-link" href="/seller/analytics">{{ tx('매출 분석') }}</a>

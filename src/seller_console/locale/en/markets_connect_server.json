@@ -51,7 +51,7 @@
  "A/S 전화번호는 숫자와 -만 넣어 주세요(예: 010-1234-5678)": "Use only digits and hyphens for the after-sales phone number (e.g. 010-1234-5678)",
  "지원하지 않는 마켓입니다.": "This market is not supported.",
  "values 형식이 올바르지 않습니다.": "The values format is not valid.",
- "저장소에 쓰지 못했어요 — ": "Could not write to storage — ",
+ "연결 정보를 저장하지 못했어요 — 저희 쪽 문제예요. 잠시 후 다시 저장해 주세요. 계속되면 문의해 주세요.": "We could not save your connection details. The problem is on our side. Please save again in a moment, and contact us if it keeps happening.",
  "연결 테스트 중 오류가 발생했습니다.": "Something went wrong while checking the connection.",
  "파일을 골라 주세요.": "Choose a file.",
  "모르는 쿠팡 계정: {acct}": "Unknown Coupang account: {acct}",
@@ -232,5 +232,10 @@
  "네이버가 고가브릿지 주소를 아직 허용하지 않아요 — 마켓 연결 화면 위쪽의 주소를 네이버 커머스API센터의 「API 호출 IP」에 넣어 주세요.": "Naver does not allow the gogabridj address yet. Add the address shown at the top of the market connections page to the API call IP list in Naver Commerce API Center.",
  "스마트스토어 키가 맞지 않아요 — 마켓 연결에서 애플리케이션 ID와 시크릿을 다시 넣어 주세요.": "The Smart Store key is not right. Enter the application ID and secret again.",
  "네이버와 연결이 잠시 안 됐어요 — 몇 분 뒤 다시 해 주세요. 키는 그대로 두면 돼요.": "The connection to Naver dropped. Try again in a few minutes. Your key is fine.",
- "네이버가 연결을 받아 주지 않았어요 — 마켓 연결에서 연결 정보와 허용 주소를 확인해 주세요.": "Naver refused the connection. Check your connection details and the allowed address."
+ "네이버가 연결을 받아 주지 않았어요 — 마켓 연결에서 연결 정보와 허용 주소를 확인해 주세요.": "Naver refused the connection. Check your connection details and the allowed address.",
+ "키와 권한을 확인했어요.": "Key and permissions verified.",
+ "판매자센터에서 발급받은 키를 입력해 주세요.": "Enter the key issued in the seller center.",
+ "인증 기간이 끝났어요. 새 키를 입력해 주세요.": "The key has expired. Enter a new key.",
+ "판매자센터에서 상품 조회와 등록 권한을 확인해 주세요.": "Check the product read and listing permissions in the seller center.",
+ "마켓에 연결하지 못했어요. 잠시 후 다시 확인해 주세요.": "Could not connect to the market. Check again in a moment."
 }

@@ -46,7 +46,7 @@
             <td class="align-middle cardcell-actions">
               <div class="d-flex flex-wrap gap-1">
                 <button type="button" class="btn btn-ghost btn-sm" data-scan onclick='monitorNow({{ t.competitor_id | tojson }})'>가격 조회</button>
-                <button type="button" class="btn btn-ghost btn-sm" onclick='removeTarget({{ t.competitor_id | tojson }})'>삭제</button>
+                <button type="button" class="btn btn-ghost btn-sm" onclick='removeTarget({{ t.competitor_id | tojson }}, this)'>삭제</button>
               </div>
             </td>
           </tr>
@@ -108,7 +108,7 @@
       </div>
       <div class="modal-footer">
         <button type="button" class="btn btn-ghost" data-bs-dismiss="modal">취소</button>
-        <button type="button" class="btn btn-primary" onclick="createTarget()">저장</button>
+        <button type="button" class="btn btn-primary" id="compSaveBtn" onclick="createTarget(this)">저장</button>
       </div>
     </div>
   </div>
@@ -117,22 +117,44 @@
 
 {% block extra_js %}
 <script>
-async function createTarget() {
+// 12-31 라운드3(18): 끊기면 아무 말이 없었고, 두 번 누르면 같은 경쟁사가 두 장 생겼다 — 누르는 동안 잠그고 실패는 한 문장으로.
+async function createTarget(btn) {
+  btn = btn || document.getElementById('compSaveBtn');
+  if (btn && btn.disabled) return;
   const data = Object.fromEntries(new FormData(document.getElementById('createForm')));
-  const res = await fetch('/seller/pricing/competitors', {
-    method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(data)
-  });
-  const d = await res.json();
-  if (d.ok) location.reload();
-  else pcToast(d.error || '저장 실패', 'error');
+  let done = false;
+  setButtonLoading(btn, true, '저장 중…');
+  try {
+    const res = await fetch('/seller/pricing/competitors', {
+      method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(data)
+    });
+    let d = null;
+    try { d = await res.json(); } catch (parseErr) { d = null; }
+    if (d && d.ok) { done = true; location.reload(); return; }
+    pcToast((d && d.error) || '저장하지 못했어요. 연결을 확인하고 다시 눌러 주세요.', 'error');
+  } catch (err) {
+    pcToast('저장하지 못했어요. 연결을 확인하고 다시 눌러 주세요.', 'error');
+  } finally {
+    if (!done) setButtonLoading(btn, false);
+  }
 }
 
-async function removeTarget(id) {
+async function removeTarget(id, btn) {
+  if (btn && btn.disabled) return;
   if (!(await pcConfirm('이 경쟁사 비교 대상을 삭제할까요?', {title: '경쟁사 삭제', confirmLabel: '삭제'}))) return;
-  const res = await fetch(`/seller/pricing/competitors/${id}/delete`, {method: 'POST'});
-  const d = await res.json();
-  if (d.ok) location.reload();
-  else pcToast(d.error || '삭제 실패', 'error');
+  let done = false;
+  if (btn) btn.disabled = true;
+  try {
+    const res = await fetch(`/seller/pricing/competitors/${id}/delete`, {method: 'POST'});
+    let d = null;
+    try { d = await res.json(); } catch (parseErr) { d = null; }
+    if (d && d.ok) { done = true; location.reload(); return; }
+    pcToast((d && d.error) || '삭제하지 못했어요. 다시 눌러 주세요.', 'error');
+  } catch (err) {
+    pcToast('삭제하지 못했어요. 다시 눌러 주세요.', 'error');
+  } finally {
+    if (btn && !done) btn.disabled = false;
+  }
 }
 
 async function monitorNow(id) {

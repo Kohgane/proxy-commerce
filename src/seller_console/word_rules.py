@@ -107,7 +107,10 @@ def save_rules(seller_id: Optional[str], banned, subs) -> dict:
             ws.append_row(new_row)
             return norm
         except Exception as exc:
-            logger.warning("규칙 저장 실패(인메모리 폴백): %s", exc)
+            # 12-31 라운드3(16): 시트에 못 썼는데 메모리에만 두고 「저장했습니다」라고 하면 재시작·다른 워커에서 규칙이 사라진다.
+            #   저장소가 설정돼 있으면 실패는 실패로 올린다(메모리는 저장소가 없는 개발·시험 환경에서만).
+            logger.warning("규칙 저장 실패: %s", exc)
+            raise
     _in_memory[sid] = norm
     return norm
 

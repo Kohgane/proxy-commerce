@@ -52,6 +52,9 @@ _STATUS_BADGES = {
     "token_expired": {"label": "token_expired", "class_name": "pc-market-badge pc-market-badge-token-expired", "icon": "⏰", "title": "토큰 만료"},
     "scope_insufficient": {"label": "scope_insufficient", "class_name": "pc-market-badge pc-market-badge-scope-insufficient", "icon": "🔐", "title": "권한 부족"},
     "api_error": {"label": "api_error", "class_name": "pc-market-badge pc-market-badge-api-error", "icon": "⚠️", "title": "API 오류"},
+    # 12-31: 닿지 못함·허용 주소 — 모양은 「확인 실패」와 같고 이름만 다르다(화면이 사유를 골라 말한다).
+    "unreachable": {"label": "unreachable", "class_name": "pc-market-badge pc-market-badge-api-error", "icon": "⚠️", "title": "연결 안 됨"},
+    "address_blocked": {"label": "address_blocked", "class_name": "pc-market-badge pc-market-badge-api-error", "icon": "⚠️", "title": "허용 주소 확인"},
 }
 
 
@@ -93,11 +96,27 @@ def _step(ok: bool, market: str, step: str, *, error_code: str = "", hint: str =
 _ELEVENST_NOT_REGISTERED_RE = re.compile(r"resultCode[^0-9\-]{0,12}-?997|(?<![\d.])-997(?![\d.])")
 
 
+# 12-31 걸어보기 10: 마켓에 **닿지 못한 것**(끊김·시간 초과·마켓 쪽 장애)은 키 문제가 아니다 — 「키가 만료됐어요」로 보내면
+#   멀쩡한 키를 다시 발급받게 된다. 연결 오류 글에는 주소(…/oauth2/token)가 들어 있어 `token` 낱말만으로는 판단하지 않는다.
+_UNREACHABLE_WORDS = ("timeout", "timed out", "max retries", "nameresolution", "name resolution", "getaddrinfo",
+                      "connection", "connecterror", "sslerror", "network is unreachable", "릴레이")
+_UNREACHABLE_HTTP_RE = re.compile(r"http (?:5\d\d|429)\b")
+_ADDRESS_BLOCKED_WORDS = ("ip_not_allowed", "허용되지 않은 ip")
+_AUTH_WORDS = ("unauthorized", "invalid_client", "invalid_token", "invalid token", "token expired",
+               "expired token", "인증")
+
+
 def _parse_error_code(detail: str, *, fallback: str = "api_error") -> str:
     normalized = (detail or "").lower()
     if _ELEVENST_NOT_REGISTERED_RE.search(detail or ""):
         return "openapi_not_registered"
-    if "http 401" in normalized or "token" in normalized or "인증" in normalized:
+    if any(word in normalized for word in _ADDRESS_BLOCKED_WORDS):
+        return "address_blocked"
+    if any(word in normalized for word in ("http 401", "invalid access token", "access token expired", "expired access token")):
+        return "token_expired"
+    if _UNREACHABLE_HTTP_RE.search(normalized) or any(word in normalized for word in _UNREACHABLE_WORDS):
+        return "unreachable"
+    if any(word in normalized for word in _AUTH_WORDS):
         return "token_expired"
     if "http 403" in normalized or "scope" in normalized or "권한" in normalized:
         return "scope_insufficient"
@@ -303,6 +322,39 @@ def build_market_ui_state(result: dict[str, Any]) -> dict[str, Any]:
         "technical_detail": str((first_failure or {}).get("detail") or "").strip(),
         "disabled_reason": disabled_reason,
     }
+
+
+# 12-31 사용성 3차(42): 판매자에게 가는 진단 결과에는 개발 낱말을 싣지 않는다. 쇼피파이 확인이 실패하면 응답의
+#   summary·hint·steps 에 `client_credentials`·`atkn_`·`GraphQL`·`SHOPIFY_SHOP` 같은 안쪽 말이 그대로 실려 나갔다.
+#   상태 코드는 그대로 두고(화면이 그것으로 제 문장을 고른다) 문장은 「무슨 일 + 다음에 할 일」 한 줄로 바꾼다.
+#   자세한 원문(단계별 hint·detail·raw, 설정 이름, 문서 경로)은 관리자 응답에만 남는다.
+SELLER_SENTENCES: dict[str, str] = {
+    "connected": "키와 권한을 확인했어요.",
+    "token_missing": "판매자센터에서 발급받은 키를 입력해 주세요.",
+    "token_expired": "인증 기간이 끝났어요. 새 키를 입력해 주세요.",
+    "scope_insufficient": "판매자센터에서 상품 조회와 등록 권한을 확인해 주세요.",
+}
+SELLER_FALLBACK_SENTENCE = "마켓에 연결하지 못했어요. 잠시 후 다시 확인해 주세요."
+
+
+def seller_safe_result(result: dict[str, Any], say=None) -> dict[str, Any]:
+    """판매자 화면으로 보낼 진단 결과 — 상태·시각은 그대로, 문장은 쉬운 한 줄, 기술 원문은 뺀다.
+
+    `say` 는 문장을 화면 언어로 옮기는 함수(없으면 한국어 그대로)."""
+    src = dict(result or {})
+    status = str(src.get("status") or "api_error")
+    sentence = SELLER_SENTENCES.get(status, SELLER_FALLBACK_SENTENCE)
+    if say:
+        sentence = say(sentence)
+    out = {key: src[key] for key in ("ok", "market", "label", "status", "checked_at", "last_checked_at") if key in src}
+    out["status"] = status
+    out["summary"] = sentence
+    out["hint"] = ""
+    names = {"read_connection": "read", "write_dry_run": "write"}
+    out["steps"] = [{"step": names.get(str(step.get("step") or ""), "check"), "ok": bool(step.get("ok")),
+                     "error_code": str(step.get("error_code") or "")}
+                    for step in (src.get("steps") or []) if isinstance(step, dict)]
+    return out
 
 
 def resolve_market_key(market: str) -> str:

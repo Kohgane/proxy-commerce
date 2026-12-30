@@ -12,7 +12,7 @@
  "우주대행 묶음(설정 없음)": "Woojoo bundle (no setting)",
  "가족 계정 — 이 묶음으로만 등록해요": "Family account — lists with this bundle only",
  "우주대행 묶음 줄이 아직 준비 안 돼 비워 뒀어요": "The Woojoo bundle is not ready yet, so nothing is checked",
- "키 없음": "no key",
+ "연결 정보 필요": "Details needed",
  "승인 대기": "pending approval",
  "저장": {
   "en": "Save",
@@ -43,5 +43,7 @@
  "저장하지 못했어요": "Could not save",
  "저장했어요 — 다음 카드부터 이 마켓이 처음 체크돼요.": "Saved. These markets start checked from the next card.",
  "설정을 비웠어요.": "Setting cleared.",
- "허용할 이름이 없어요.": "No name to allow."
+ "저장하지 못했어요. 잠시 후 다시 저장을 눌러 주세요.": "Could not save. Please press Save again in a moment.",
+ "허용할 이름이 없어요.": "No name to allow.",
+ "내 정보·설정": "Account & settings"
 }

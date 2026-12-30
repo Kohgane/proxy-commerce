@@ -107,7 +107,7 @@ def test_llm_is_accepted_only_when_it_passes_the_rules():
     good = ct.llm_rewrite(p, rule, call=lambda _: "SPORTLINK 3in1 애플워치 충전 거치대 (에어팟·펜슬 겸용)")
     assert good["source"] == "llm" and good["name"].startswith("SPORTLINK")
     boom = ct.llm_rewrite(p, rule, call=lambda _: (_ for _ in ()).throw(RuntimeError("x")))
-    assert boom["name"] == rule["name"] and "실패" in boom["note"]
+    assert boom["name"] == rule["name"] and "실패" in boom["note_admin"] and "답하지 못했어요" in boom["note"]
 
 
 def test_uploader_sends_the_coupang_name_and_other_markets_keep_theirs():

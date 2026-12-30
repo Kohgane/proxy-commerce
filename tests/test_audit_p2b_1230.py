@@ -209,7 +209,7 @@ def test_monitor_title_and_honest_unknown(client):                     # 17 · 1
 
 def test_keywords_screen_matches_its_menu_name(client):                # 19
     html = client.get("/seller/keywords").get_data(as_text=True)
-    assert "<h4>검색어 흐름</h4>" in html and "키워드 분석" not in html
+    assert '<h1 class="h4 mb-0 fw-bold">검색어 흐름</h1>' in html and "키워드 분석" not in html
 
 
 # ── AI 상품 설명 작성 · 마켓에 올린 상품 · 등록 기록 ─────────────────────────
@@ -237,7 +237,7 @@ def test_catalog_title_and_empty_state():                              # 21
 def test_listing_history_names_and_first_visit_text(client):           # 23
     lh = _t("listing_history.html")
     assert "{% block title %}등록 기록{% endblock %}" in lh and "마켓 등록 이력" not in lh and "스토어" not in lh
-    assert '<option value="">전체 마켓</option>' in lh and 'name="store" aria-label="마켓"' in lh
+    assert '<option value="">전체 마켓</option>' in lh and 'name="store" id="lhStore"' in lh and 'for="lhStore">마켓</label>' in lh
 
 
 def test_listing_history_empty_text_tells_first_visit_from_no_match(client, monkeypatch):

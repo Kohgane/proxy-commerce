@@ -130,7 +130,7 @@ def test_empty_month_is_english(app, monkeypatch):
     assert '<span class="st-todo-n st-none pc-num">0<span class="st-unit"> orders</span></span>' in html
     assert "<table" not in html and "CSV" in html and ">Analytics</a>" in html
     ko = _get(app, "ko")[1]
-    assert '<span class="st-empty-t">2026-12에는 합계에 넣을 주문이 없습니다.</span> 다른 달을 골라 보시거나,' in ko
+    assert '<span class="st-empty-t">2026년 12월에는 합계에 넣을 주문이 없습니다.</span> 다른 달을 골라 보시거나,' in ko
     assert '<dd class="st-v pc-num">0<span class="st-unit">원</span></dd>' in ko and "0<span class=\"st-unit\">건</span>" in ko
 
 
@@ -195,5 +195,5 @@ def test_catalog_covers_what_the_producers_say():
     glossary = json.loads((SRC / "seller_console/locale/en/glossary.json").read_text(encoding="utf-8"))
     for ko in ("순이익", "도착원가", "마진율", "미입력", "수수료", "국내배송비", "해외배송비", "관부가세", "판매가"):
         assert cat[ko] == glossary[ko] if ko in cat else glossary[ko], ko
-    assert cat["장부 · 정산"] == glossary["장부·정산"] == "Ledger & settlement"
+    assert cat["장부·정산"] == glossary["장부·정산"] == "Ledger & settlement"
     assert set(i18n.catalog("settlement")) == set(cat)

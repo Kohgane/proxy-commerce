@@ -2,12 +2,12 @@
 {% block title %}가격 규칙{% endblock %}
 
 {% block content %}
-<div class="d-flex flex-wrap gap-3 justify-content-between align-items-end mb-3">
+<div class="ch-head d-flex flex-wrap gap-3 justify-content-between align-items-end">
   {# 12-30 2차 감독(18): 제목 묶음은 늘 한 줄 전체를 쓴다 — 단추 7개가 한 줄을 차지해 제목·설명이 70px 로 눌려 세로로 꺾였다. #}
   <div class="w-100">
     <div class="console-kpi-label mb-1">가격 관리</div>
-    <h1 class="h4 pc-serif mb-1">가격 규칙</h1>
-    <p class="text-muted small mb-0">원하는 마진과 조건에 맞춰 판매가를 미리 계산해요. 실제 판매가는 바뀌지 않아요.</p>
+    <h1 class="h4 mb-0 fw-bold">가격 규칙</h1>
+    <p class="ch-lede">원하는 마진과 조건에 맞춰 판매가를 미리 계산해요. 실제 판매가는 바뀌지 않아요.</p>
   </div>
   {# 밖에는 주행동과 미리보기만. 나머지 이동 링크는 「더보기」 하나로 접는다(변동 이력 · 값 맞추기는 왼쪽 메뉴에 없어 여기 꼭 남긴다). #}
   <div class="op-actions">
@@ -255,7 +255,7 @@
       </div>
       <div class="modal-footer">
         <button type="button" class="btn btn-ghost" data-bs-dismiss="modal">취소</button>
-        <button type="button" class="btn btn-primary" onclick="submitCreate()">규칙 만들기</button>
+        <button type="button" class="btn btn-primary" onclick="submitCreate(this)">규칙 만들기</button>
       </div>
     </div>
   </div>
@@ -355,7 +355,7 @@
       </div>
       <div class="modal-footer">
         <button type="button" class="btn btn-ghost" data-bs-dismiss="modal">취소</button>
-        <button type="button" class="btn btn-primary" onclick="submitEdit()">저장</button>
+        <button type="button" class="btn btn-primary" onclick="submitEdit(this)">저장</button>
       </div>
     </div>
   </div>
@@ -744,7 +744,11 @@ function editRule(rule) {
   new bootstrap.Modal(document.getElementById('modalEdit')).show();
 }
 
-async function submitCreate() {
+// 12-31 라운드3(17): 연결이 끊기거나 서버가 글이 아닌 답을 주면 아무 말 없이 멈췄고, 두 번 누르면 같은 규칙이 둘 생겼다.
+//   누르는 동안 단추를 잠그고, 어떤 실패든 한 문장으로 말한다. 저장에 성공해 새로 고치는 동안에는 잠근 채로 둔다.
+const RULE_SAVE_FAIL = '규칙을 저장하지 못했어요. 연결을 확인하고 다시 눌러 주세요.';
+async function submitCreate(btn) {
+  if (btn && btn.disabled) return;
   const form = document.getElementById('formCreate');
   const conditions = collectConditions('create');
   if (conditions === null) return;
@@ -755,21 +759,32 @@ async function submitCreate() {
   data.priority = parseInt(data.priority, 10) || 100;
   if (data.scope_type === 'all') data.scope_value = '';
   data.action_value = document.getElementById('createActionValue').disabled ? '0' : (data.action_value || '0');
-  const r = await fetch('/seller/pricing/rules', {
-    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(data),
-  });
-  if (r.status === 401) {
-    if (await pcConfirm('로그인이 필요합니다. 로그인 페이지로 이동할까요?', { title: '로그인 필요', confirmLabel: '로그인', danger: false })) {
-      location.href = '/auth/login?next=/seller/pricing/rules';
+  let done = false;
+  setButtonLoading(btn, true, '저장 중…');
+  try {
+    const r = await fetch('/seller/pricing/rules', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(data),
+    });
+    if (r.status === 401) {
+      if (await pcConfirm('로그인이 필요합니다. 로그인 페이지로 이동할까요?', { title: '로그인 필요', confirmLabel: '로그인', danger: false })) {
+        location.href = '/auth/login?next=/seller/pricing/rules';
+      }
+      return;
     }
-    return;
+    let d = null;
+    try { d = await r.json(); } catch (parseErr) { d = null; }
+    if (!d) { pcToast(RULE_SAVE_FAIL, 'error'); return; }
+    if (d.ok) { done = true; location.reload(); return; }
+    pcToast('만들지 못했어요. ' + (d.error || '다시 눌러 주세요.'), 'error');
+  } catch (err) {
+    pcToast(RULE_SAVE_FAIL, 'error');
+  } finally {
+    if (!done) setButtonLoading(btn, false);
   }
-  const d = await r.json();
-  if (d.ok) location.reload();
-  else pcToast('만들지 못했어요: ' + d.error, 'error');
 }
 
-async function submitEdit() {
+async function submitEdit(btn) {
+  if (btn && btn.disabled) return;
   const form = document.getElementById('formEdit');
   const conditions = collectConditions('edit');
   if (conditions === null) return;
@@ -780,12 +795,22 @@ async function submitEdit() {
   data.priority = parseInt(data.priority, 10) || 100;
   if (data.scope_type === 'all') data.scope_value = '';
   data.action_value = document.getElementById('editActionValue').disabled ? '0' : (data.action_value || '0');
-  const r = await fetch(`/seller/pricing/rules/${ruleId}/edit`, {
-    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(data),
-  });
-  const d = await r.json();
-  if (d.ok) location.reload();
-  else pcToast('저장 실패: ' + d.error, 'error');
+  let done = false;
+  setButtonLoading(btn, true, '저장 중…');
+  try {
+    const r = await fetch(`/seller/pricing/rules/${ruleId}/edit`, {
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(data),
+    });
+    let d = null;
+    try { d = await r.json(); } catch (parseErr) { d = null; }
+    if (!d) { pcToast(RULE_SAVE_FAIL, 'error'); return; }
+    if (d.ok) { done = true; location.reload(); return; }
+    pcToast('저장하지 못했어요. ' + (d.error || '다시 눌러 주세요.'), 'error');
+  } catch (err) {
+    pcToast(RULE_SAVE_FAIL, 'error');
+  } finally {
+    if (!done) setButtonLoading(btn, false);
+  }
 }
 
 document.getElementById('btnSimulate').addEventListener('click', async () => {
@@ -824,7 +849,11 @@ document.getElementById('btnSimulate').addEventListener('click', async () => {
     <div class="pc-kpi-tile"><div class="pc-kpi-tile-k">보류</div><div class="pc-kpi-tile-v">${res.skipped}</div></div>
     <div class="pc-kpi-tile"><div class="pc-kpi-tile-k">오류</div><div class="pc-kpi-tile-v text-danger">${(res.errors || []).length}</div></div>
   </div>`;
-  if (!res.evaluated) html += '<p class="text-muted mb-0">아직 확인할 상품이 없어요. 상품을 수집하거나 마켓에 올린 뒤 다시 눌러 주세요. <a href="/seller/collect/history">수집한 상품 보기</a></p>';
+  // 12-31 걸어보기 3: 미리보기는 마켓에 올린 상품만 잰다 — 「수집하세요」라고 하면 이미 수집한 사람은 또 0을 본다.
+  const unlisted = parseInt(res.unlisted_collected, 10) || 0;
+  if (!res.evaluated) html += '<p class="text-muted mb-0" data-role="sim-empty">마켓에 올린 상품만 미리 계산해요. 아직 올린 상품이 없어요 — 수집한 상품에서 마켓에 등록한 뒤 다시 눌러 주세요.'
+    + (unlisted ? ' 수집한 상품 ' + unlisted + '개는 등록 전이라 빠졌어요.' : '')
+    + ' <a href="/seller/collect/history">수집한 상품 보기</a></p>';
   if (res.missing_prices?.length) {
     const codes = res.missing_prices.map(code => `<li class="text-break">${esc(code)}</li>`).join('');
     html += `<details class="mb-3" ${res.missing_prices.length <= 10 ? 'open' : ''}>

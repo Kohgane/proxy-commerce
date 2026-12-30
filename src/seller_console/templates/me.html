@@ -91,7 +91,7 @@
       </li>
       <li class="ac-row">
         <a class="ac-row-link" href="/seller/markets/connect">
-          <span class="ac-k">{{ tx('연동 마켓') }}</span>
+          <span class="ac-k">{{ tx('연결한 마켓') }}</span>
           <span class="ac-v"><span class="ac-v-n">{{ markets_connected }}</span><span class="ac-v-of">{{ tx(' / {total}곳', total=markets_total) }}</span></span>
           <span class="ac-go">{{ tx('마켓 연결') }}</span>
         </a>
@@ -107,7 +107,7 @@
         <a class="ac-row-link" href="/seller/collect/history">
           <span class="ac-k">{{ tx('수집 상품') }}</span>
           <span class="ac-v" data-role="collected-count">{% if collected_count is not none %}<span class="ac-v-n">{{ collected_count }}</span><span class="ac-v-of">{{ '' if screen_en else '개' }}</span>{% endif %}</span>
-          <span class="ac-go">{{ tx('수집 내역') }}</span>
+          <span class="ac-go">{{ tx('목록 보기') }}</span>
         </a>
       </li>
     </ul>
@@ -165,7 +165,7 @@
           </div>
           <div class="ac-f">
             <label class="ac-label" for="docUntil">{{ tx('유효기간') }}</label>
-            <input class="form-control" id="docUntil" type="date">
+            <input class="form-control" id="docUntil" type="date" min="{{ doc_min_date }}">
           </div>
           <button type="button" class="btn btn-ghost ac-btn" data-role="doc-add">{{ tx('서류 넣기') }}</button>
         </form>
@@ -198,12 +198,14 @@
       const r = await fetch('/seller/me/docs', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({
         kind: document.getElementById('docKind').value, number: document.getElementById('docNumber').value,
         issuer: document.getElementById('docIssuer').value, valid_until: document.getElementById('docUntil').value})});
-      const d = await r.json();
-      if (!d.ok) throw new Error(d.error || '{{ tx('저장하지 못했어요') }}');
+      // 12-31 라운드3(21): 끊겼을 때 「Failed to fetch」가 그대로 떴다 — 서버가 준 문장만 그대로 쓰고, 그 밖은 정해 둔 문장으로.
+      let d = null;
+      try { d = await r.json(); } catch (parseErr) { d = null; }
+      if (!d || !d.ok) { pcToast((d && d.error) || '{{ tx('저장하지 못했어요. 잠시 후 다시 눌러 주세요.') }}', 'error'); return; }
       pcToast('{{ tx('서류를 넣었어요 — 다음 사전검증부터 그 종류 보류가 풀려요') }}', 'success');
       setTimeout(() => location.reload(), 600);
     } catch (e) {
-      pcToast(e && e.message ? e.message : '{{ tx('저장하지 못했어요 — 다시 시도해 주세요') }}', 'error');
+      pcToast('{{ tx('저장하지 못했어요. 인터넷 연결을 확인하고 다시 눌러 주세요.') }}', 'error');
     } finally { add.disabled = false; }
   });
   card.querySelectorAll('[data-role=doc-delete]').forEach(function (b) {
@@ -211,12 +213,13 @@
       b.disabled = true;
       try {
         const r = await fetch('/seller/me/docs/' + encodeURIComponent(b.dataset.id) + '/delete', {method: 'POST'});
-        const d = await r.json();
-        if (!d.ok) throw new Error(d.error || '{{ tx('지우지 못했어요') }}');
+        let d = null;
+        try { d = await r.json(); } catch (parseErr) { d = null; }
+        if (!d || !d.ok) { pcToast((d && d.error) || '{{ tx('지우지 못했어요. 잠시 후 다시 눌러 주세요.') }}', 'error'); b.disabled = false; return; }
         pcToast('{{ tx('서류를 지웠어요 — 그 종류 상품은 다시 보류돼요') }}', 'success');
         setTimeout(() => location.reload(), 600);
       } catch (e) {
-        pcToast(e && e.message ? e.message : '{{ tx('지우지 못했어요') }}', 'error');
+        pcToast('{{ tx('지우지 못했어요. 인터넷 연결을 확인하고 다시 눌러 주세요.') }}', 'error');
         b.disabled = false;
       }
     });
@@ -260,14 +263,15 @@
     t.disabled = true;
     try {
       const r = await fetch('/seller/me/advanced', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({on: on})});
-      const d = await r.json();
-      if (!d.ok) throw new Error(d.error || '{{ tx('저장 실패') }}');
+      let d = null;
+      try { d = await r.json(); } catch (parseErr) { d = null; }
+      if (!d || !d.ok) { t.checked = !on; pcToast((d && d.error) || '{{ tx('저장하지 못했어요. 잠시 후 다시 눌러 주세요.') }}', 'error'); return; }
       t.nextElementSibling.textContent = on ? '{{ tx('켜짐', _ctx='switch state') }}' : '{{ tx('꺼짐', _ctx='switch state') }}';
       pcToast(on ? '{{ tx('고급 기능을 켰어요 — 메뉴에 항목이 더 보여요') }}' : '{{ tx('고급 기능을 숨겼어요') }}', 'success');
       setTimeout(() => location.reload(), 600);
     } catch (e) {
       t.checked = !on;
-      pcToast('{{ tx('저장하지 못했어요 — ') }}' + (e && e.message ? e.message : '{{ tx('다시 시도해 주세요') }}'), 'error');
+      pcToast('{{ tx('저장하지 못했어요. 인터넷 연결을 확인하고 다시 눌러 주세요.') }}', 'error');
     } finally { t.disabled = false; }
   });
 })();
@@ -405,12 +409,12 @@
   </section>
 {% endif %}
 
-  {# 서비스 정보(약관 · 개인정보 · 플랜 · 문의 — 공개 페이지) — 조용한 한 줄. #}
+  {# 서비스 정보(약관 · 개인정보 · 요금제 · 문의 — 공개 페이지) — 조용한 한 줄. #}
   <footer class="ac-foot" data-role="service-info">
     <span class="ac-foot-k">{{ tx('서비스 정보') }}</span>
     <a class="ac-link ac-link-quiet" href="/terms">{{ tx('이용약관') }}</a>
     <a class="ac-link ac-link-quiet" href="/privacy">{{ tx('개인정보처리방침') }}</a>
-    <a class="ac-link ac-link-quiet" href="/pricing" data-role="billing-link">{{ tx('플랜', _ctx='footer link to the public pricing page') }}</a>
+    <a class="ac-link ac-link-quiet" href="/pricing" data-role="billing-link">{{ tx('요금제', _ctx='footer link to the public pricing page') }}</a>
     <a class="ac-link ac-link-quiet" href="/contact">{{ tx('문의') }}</a>
   </footer>
 </div>

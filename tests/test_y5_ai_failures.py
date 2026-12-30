@@ -63,8 +63,10 @@ def test_title_polish_reports_http_code_and_skips_empty_title(openai_key, monkey
     rule = build_name(p)
     monkeypatch.setattr(requests, "post", lambda *a, **k: _Resp(500, "upstream boom"))
     out = llm_rewrite(p, rule)
-    assert "AI 다듬기 실패 — " in out["note"] and "HTTP 500" in out["note"] and "upstream boom" in out["note"]
-    assert "HTTPError)" not in out["note"]
+    # 12-31: 원문 줄은 관리자 줄(note_admin)로 — 판매자 줄(note)에는 번호·원문이 없다.
+    assert "AI 다듬기 실패 — " in out["note_admin"] and "HTTP 500" in out["note_admin"] and "upstream boom" in out["note_admin"]
+    assert "HTTPError)" not in out["note_admin"]
+    assert "HTTP" not in out["note"] and "upstream" not in out["note"] and out["note"].startswith("AI가 지금 답하지 못했어요.")
     monkeypatch.setattr(requests, "post", lambda *a, **k: pytest.fail("제목 없는데 호출"))
     assert llm_rewrite({"title": ""}, {"name": "", "parts": {}})["note"] == "제목 없음 — 보강 먼저(AI 다듬기 건너뜀)"
 

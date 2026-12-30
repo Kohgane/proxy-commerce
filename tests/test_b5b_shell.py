@@ -50,7 +50,7 @@ def test_menu_labels_distinguish_destinations(client, monkeypatch):
 def test_key_issuance_wraps_and_has_labels(client):
     html = client.get("/seller/me/tokens").get_data(as_text=True)
     assert 'data-role="m-title">연결 키 관리' in html
-    assert 'flex-wrap gap-2 mb-2' in html and 'flex-shrink-0 text-nowrap' in html
+    assert 'ch-head d-flex justify-content-between align-items-start flex-wrap gap-2' in html and 'flex-shrink-0 text-nowrap' in html
     assert "새 연결 키 발급" in html
     assert 'for="expiresDays"' in html and 'aria-label="발급된 연결 키"' in html
 

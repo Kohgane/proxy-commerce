@@ -57,7 +57,7 @@ def test_settlement_hold_row_flows_reason_and_link_on_phone():
 
 
 def test_settlement_empty_month_has_fact_line_and_one_rule():
-    assert '<span class="st-empty-t">{{ month }}에는 합계에 넣을 주문이 없습니다.</span>' in ST
+    assert '<span class="st-empty-t">{{ month_say }}에는 합계에 넣을 주문이 없습니다.</span>' in ST
     assert ".st-empty-t {" in CSS
     rule = re.search(r"\n\.st-empty \{[^}]*\}", CSS).group(0)
     assert "border-top" in rule and "border-block" not in rule

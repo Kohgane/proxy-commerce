@@ -114,7 +114,7 @@ def test_console_query_en_switches_persists_and_switches_back(client):
 def test_console_english_title_and_footer(client):
     html = _html(client.get("/seller/dashboard?lang=en"))
     title = _title(html)
-    assert title.startswith("Home (Dashboard)"), title
+    assert title.startswith("Home |"), title
     assert not _HANGUL.search(title), title
     assert 'href="/privacy?lang=en"' in html and ">Privacy Policy</a>" in html and ">Terms</a>" in html
     foot = _footer(html)
@@ -125,7 +125,7 @@ def test_console_english_title_and_footer(client):
 
 def test_console_korean_title_and_footer_unchanged(client):
     html = _html(client.get("/seller/dashboard"))
-    assert _title(html).startswith("대시보드")
+    assert _title(html).startswith("홈 |")
     assert ">개인정보처리방침</a>" in html and ">이용약관</a>" in html
     assert "사업자등록번호" in _footer(html)
 
@@ -178,7 +178,7 @@ def test_root_with_session_carries_query_lang_to_console(monkeypatch):
         assert plain.status_code == 302 and plain.headers["Location"] == "/seller/"
         r = c.get("/?lang=en", follow_redirects=True)
         html = _html(r)
-        assert _lang_attr(html) == "en" and _title(html).startswith("Home (Dashboard)")
+        assert _lang_attr(html) == "en" and _title(html).startswith("Home |")
         assert _lang_attr(_html(c.get("/seller/dashboard"))) == "en"          # 쿠키로 남았다
         assert _lang_attr(_html(c.get("/?lang=ko", follow_redirects=True))) == "ko"
         assert _lang_attr(_html(c.get("/seller/dashboard"))) == "ko"

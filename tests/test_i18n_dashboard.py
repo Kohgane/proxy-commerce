@@ -82,8 +82,8 @@ def test_first_visit_steps_are_english(app, ep, path):
 def test_empty_account_is_english(app, started, ep, path):
     r, html = _get(app, "en", path)
     assert r.status_code == 200 and check_english_screen(html, i18n_screens.entry(ep), []) == []
-    assert "<title>Home (Dashboard) | " in html
-    assert '<h1 class="kgp-mtop-title" data-role="m-title">Dashboard</h1>' in html
+    assert "<title>Home | " in html
+    assert '<h1 class="kgp-mtop-title" data-role="m-title">Home</h1>' in html
     assert '<span class="console-kpi-label">Today · Road</span>' in html
     assert ('<span class="hb-hero-num hb-hero-zero">0</span><span class="hb-hero-unit"> items</span>'
             '<span class="hb-clear-note">Nothing needs your attention today</span>') in html
@@ -107,7 +107,7 @@ def test_empty_account_is_english(app, started, ep, path):
 def test_korean_mode_keeps_the_korean_screen(app, started, monkeypatch):
     """한국어 모드는 예전 그대로 — 빈 계정도, 줄이 든 계정도(줄은 만든 값 그대로 나간다)."""
     _r, html = _get(app, "ko")
-    for text in ("<title>대시보드 | ", '<span class="console-kpi-label">오늘 할 일 · 로드</span>',
+    for text in ("<title>홈 | ", '<span class="console-kpi-label">오늘 할 일 · 로드</span>',
                  '<span class="hb-hero-num hb-hero-zero">0</span><span class="hb-hero-unit">건</span><span class="hb-clear-note">오늘은 손댈 게 없어요</span>',
                  '<i class="bi bi-plus-lg"></i> 상품 수집</a>', ">마켓 상태 마지막 조회 기록 없음</span>",
                  '<p class="hb-none">기록 없음</p>', "more.textContent = open ? '접기' : more.getAttribute('data-label') || '더 보기';",

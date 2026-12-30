@@ -7,6 +7,7 @@
   {% if shared %}<p class="small text-muted">오너·가족 계정이 같은 값을 씁니다(공유 마켓과 같은 범위).</p>{% endif %}
   <p class="text-muted">상품마다 따로 쓰지 않아도 이 값으로 고시 칸이 채워집니다. 품명·모델명은 쿠팡용 짧은 상품명(50자 이내), 제조자는 수집한 브랜드가 있으면 그 이름을 씁니다.
     A/S 전화번호는 스마트스토어 연동 화면의 값을 씁니다.</p>
+  {% if msg %}<p class="pc-status {{ 'pc-status-danger' if msg_error else 'pc-status-success' }} mb-3" role="{{ 'alert' if msg_error else 'status' }}" data-role="naver-notice-msg"{% if msg_error %} data-state="error"{% endif %}>{{ msg }}</p>{% endif %}
   <form method="post" class="vstack gap-2">
     {% for k, label, d in fields %}
     <label class="d-block" data-field="{{ k }}"><span class="small fw-semibold">{{ label }}</span>
@@ -14,7 +15,6 @@
     {% endfor %}
     <button class="btn btn-primary sr-save" type="submit">저장</button>
   </form>
-  {% if msg %}<p class="mt-2" data-role="naver-notice-msg">{{ msg }}</p>{% endif %}
   <div class="small text-muted mt-3" data-role="naver-notice-types">의류(패션의류 카테고리)는 「의류」 고시로 소재·색상·치수·세탁방법·제조연월·품질보증기준까지,
     그 밖은 「기타 재화」 고시로 보냅니다. 비워 둔 칸은 기본값으로 돌아갑니다.</div>
 </div>

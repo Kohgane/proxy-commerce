@@ -86,8 +86,20 @@ def _install_i18n_globals(state):
 
 @bp.app_template_filter("kst")
 def _kst_filter(value) -> str:
-    """Y1(오너 2026-10-04): 화면 시각은 **KST**로. 저장값은 UTC ISO(「16:05」가 실제론 01:05였다).
-    시간대가 없는 값은 UTC로 읽는다(저장 규약). 못 읽으면 앞 16자 그대로(지어내지 않음)."""
+    """Y1(오너 2026-10-04): 화면 시각은 **한국 시각**으로. 저장값은 UTC ISO(「16:05」가 실제론 01:05였다).
+    시간대가 없는 값은 UTC로 읽는다(저장 규약). 못 읽으면 앞 16자 그대로(지어내지 않음).
+
+    12-31 사용성 3차(37): 수집 목록과 같은 모양 「12-30 15:48」 — 올해가 아니면 해를 붙이고(「2025-12-30 15:48」), 「KST」 꼬리는 뗀다
+    (같은 시각이 화면마다 다른 모양이었다). 해·꼬리가 다 필요한 자리(저장된 기록 문장)는 `_kst_full`."""
+    return _kst_text(value, full=False)
+
+
+def _kst_full(value) -> str:
+    """해와 「KST」 꼬리까지 다 적은 한국 시각 — 「2026-12-04 01:01 KST」."""
+    return _kst_text(value, full=True)
+
+
+def _kst_text(value, *, full: bool) -> str:
     from datetime import datetime as _dt, timedelta as _td, timezone as _tz
     raw = str(value or "").strip()
     if not raw:
@@ -98,7 +110,11 @@ def _kst_filter(value) -> str:
         return raw[:16].replace("T", " ")
     if d.tzinfo is None:
         d = d.replace(tzinfo=_tz.utc)
-    return d.astimezone(_tz(_td(hours=9))).strftime("%Y-%m-%d %H:%M") + " KST"
+    kst = _tz(_td(hours=9))
+    k = d.astimezone(kst)
+    if full:
+        return k.strftime("%Y-%m-%d %H:%M") + " KST"
+    return k.strftime("%m-%d %H:%M" if k.year == _dt.now(kst).year else "%Y-%m-%d %H:%M")
 
 # ---------------------------------------------------------------------------
 # 인증 stub — Phase 24 OAuth 연결 전까지 환경변수로 제어
@@ -194,7 +210,12 @@ def inject_seller_template_flags():
             tag_nav(rows, _endpoint_of_path)
         return rows
 
+    def nav_page_label():
+        from .nav import page_label
+        return page_label(request.path, request.query_string.decode("utf-8", errors="replace"), _lang)
+
     return {
+        "nav_page_label": nav_page_label,   # 영어 탭 제목 — 메뉴 줄이 숨겨진 화면도 그 메뉴의 영어 이름을 쓴다
         "advanced_visible": _adv,       # 순찰 122b: 사이드바 고급 접이식·숨김 URL 배너가 이 값 하나만 본다
         "advanced_route": _adv_route,
         "is_admin": _is_admin,          # F30: 화면은 이 값 하나만 본다(판정기 셋 금지)
@@ -6207,7 +6228,7 @@ def _customs_hold(store: str) -> dict:
 def _kst_in_text(value):
     """판매 재개 내역은 과거에 시각을 문장 안에 넣어 저장하기도 했다."""
     import re
-    return re.sub(r"(\d{4}-\d{2}-\d{2} \d{2}:\d{2}) UTC", lambda m: _kst_filter(m[1]),
+    return re.sub(r"(\d{4}-\d{2}-\d{2} \d{2}:\d{2}) UTC", lambda m: _kst_full(m[1]),
                   str(value or ""))
 
 
@@ -6718,23 +6739,40 @@ def settings_shipping():
     from . import shipping_engine as E
     shared = _shared_markets()
     msg = ""
+    # 12-31 라운드3(19·27): 결과는 폼 위에(빨강/초록) — 거절·저장 실패 때는 **적은 값 그대로** 다시 그린다(저장된 값으로 덮지 않는다).
+    msg_error, posted = False, None
     if request.method == "POST":
+        _form = {
+            "provider": request.form.get("provider"), "default_mode": request.form.get("default_mode"),
+            "vol_divisor": request.form.get("vol_divisor"), "addons": request.form.getlist("addons"),
+            "business": request.form.get("business") == "1", "lcl_threshold_cbm": request.form.get("lcl_threshold_cbm")}
         try:
-            E.save_settings(_seller_id(), {
-                "provider": request.form.get("provider"), "default_mode": request.form.get("default_mode"),
-                "vol_divisor": request.form.get("vol_divisor"), "addons": request.form.getlist("addons"),
-                "business": request.form.get("business") == "1", "lcl_threshold_cbm": request.form.get("lcl_threshold_cbm")},
-                shared=shared)
+            E.save_settings(_seller_id(), dict(_form), shared=shared)
             msg = "저장했어요 — 다음 카드부터 이 설정으로 배송비를 재요."
         except ValueError as exc:
-            msg = str(exc)
+            msg, msg_error, posted = str(exc), True, _form
+        except Exception as exc:                                  # noqa: BLE001 — 저장소가 죽어도 500 화면으로 폼을 날리지 않는다
+            logger.warning("배송 설정 저장 실패: %s", exc)
+            msg, msg_error, posted = "저장하지 못했어요. 잠시 후 다시 저장을 눌러 주세요.", True, _form
     st = E.get_settings(_seller_id(), shared)
+    _divisor = E.divisor(st)
+    if posted:
+        st = dict(st)
+        if posted["provider"] in E.tables():
+            st["provider"] = posted["provider"]
+        if posted["default_mode"] in ("sea", "air"):
+            st["default_mode"] = posted["default_mode"]
+        st["vol_divisor"] = (posted["vol_divisor"] or "").strip()
+        st["addons"] = list(posted["addons"])
+        st["business"] = bool(posted["business"])
+        if (posted["lcl_threshold_cbm"] or "").strip():
+            st["lcl_threshold_cbm"] = posted["lcl_threshold_cbm"].strip()
     try:
         _adm = bool(_is_admin_user())
     except Exception:
         _adm = False
-    return render_template("shipping_settings.html", st=st, tables=E.tables(), shared=shared, msg=msg, is_admin=_adm,
-                           divisor=E.divisor(st), env_divisor=os.getenv("SHIPPING_VOL_DIVISOR", "").strip())
+    return render_template("shipping_settings.html", st=st, tables=E.tables(), shared=shared, msg=msg, msg_error=msg_error,
+                           is_admin=_adm, divisor=_divisor, env_divisor=os.getenv("SHIPPING_VOL_DIVISOR", "").strip())
 
 
 @bp.route("/settings", methods=["GET", "POST"])
@@ -6752,12 +6790,17 @@ def settings_markets():
     base = [{"code": m, "label": MARKET_LABELS.get(m, m), "connected": bool(conn.get(m)), "checked": False}
             for m in _M5_MARKETS]
     msg = ""
+    msg_error, posted_codes = False, None
     if request.method == "POST":
         allowed = {m["code"] for m in _market_rows(base)[0]}
         codes = [c for c in request.form.getlist("codes") if c in allowed]
-        _mp.save_default(sc, codes, by=str(session.get("email") or _seller_id()))
         from .i18n import tr
-        msg = tr("저장했어요 — 다음 카드부터 이 마켓이 처음 체크돼요.") if codes else tr("설정을 비웠어요.")
+        try:
+            _mp.save_default(sc, codes, by=str(session.get("email") or _seller_id()))
+            msg = tr("저장했어요 — 다음 카드부터 이 마켓이 처음 체크돼요.") if codes else tr("설정을 비웠어요.")
+        except Exception as exc:                                  # noqa: BLE001 — 12-31 라운드3(27): 500 화면 대신 같은 폼 + 빨간 줄
+            logger.warning("기본 등록 마켓 저장 실패: %s", exc)
+            msg, msg_error, posted_codes = tr("저장하지 못했어요. 잠시 후 다시 저장을 눌러 주세요."), True, codes
     rows, pick = _market_rows(base)
     names = {m["code"]: m["label"] for m in rows}
     from src.services import risk_gate as _rg
@@ -6769,7 +6812,8 @@ def settings_markets():
     saved = _mp.get_default(sc)
     from .i18n import trl as _trl                               # 영어로 등록된 화면의 영어 모드에서만 옮긴다(그 밖엔 받은 값 그대로)
     label = "자동 선택" if not saved and pick["codes"] else pick["label"]
-    return render_template("market_settings.html", rows=rows, selected=saved or pick["codes"], msg=msg,
+    return render_template("market_settings.html", rows=rows, msg=msg, msg_error=msg_error,
+                           selected=posted_codes if posted_codes is not None else (saved or pick["codes"]),
                            pick_label=label, pick_codes=pick["codes"],
                            pick_names=[_trl(names.get(c, c)) for c in pick["codes"]], risk_candidates=_rc, risk_allow=_ra,
                            risk_allow_own=_ra_own)
@@ -6783,14 +6827,22 @@ def settings_naver_notice():
     from src.uploaders import naver_notice as NN
     shared = _shared_markets()
     msg = ""
+    msg_error, posted = False, None
     if request.method == "POST":
+        _form = {k: request.form.get(k) for k, _l, _d in NN.SETTING_FIELDS}
         try:
-            NN.save_settings(_seller_id(), {k: request.form.get(k) for k, _l, _d in NN.SETTING_FIELDS}, shared=shared)
+            NN.save_settings(_seller_id(), dict(_form), shared=shared)
             msg = "저장했어요 — 다음 등록부터 이 값으로 고시 칸을 채워요."
         except ValueError as exc:
-            msg = str(exc)
+            msg, msg_error, posted = str(exc), True, _form
+        except Exception as exc:                                  # noqa: BLE001 — 12-31 라운드3(27)
+            logger.warning("네이버 고시 기본값 저장 실패: %s", exc)
+            msg, msg_error, posted = "저장하지 못했어요. 잠시 후 다시 저장을 눌러 주세요.", True, _form
+    st = NN.get_settings(_seller_id(), shared)
+    if posted:
+        st = dict(st, **{k: (v or "") for k, v in posted.items()})
     return render_template("naver_notice_settings.html", fields=NN.SETTING_FIELDS,
-                           st=NN.get_settings(_seller_id(), shared), shared=shared, msg=msg)
+                           st=st, shared=shared, msg=msg, msg_error=msg_error)
 
 
 @bp.route("/settings/ship-route", methods=["GET", "POST"])
@@ -9161,6 +9213,7 @@ def collect_bulk_translate():
     updated = 0
     translated = 0
     blocked = 0
+    same = 0                  # 12-31 라운드3(15): 번역기가 답했는데 글이 그대로 = 이미 한국어(실패가 아니다)
     deferred = 0              # v87-W10: 요청 예산 초과로 이번엔 미처리(지연) — 다음 요청에 재시도
     fail_reason = ""          # v64 STEP6: 키가 있는데 호출 실패한 실제 원인(오귀인 방지)
     results = []
@@ -9168,6 +9221,8 @@ def collect_bulk_translate():
     #   요청 전체 예산(기본 20초, 항목당 8초 캡과 별개)을 두고, 소진되면 남은 항목은 '지연'으로 정직 반환
     #   (원문 유지, 다음 [다시 번역]에 재시도). 워커를 무한정 잡지 않게 한다.
     import time as _t_bulk
+    import re as _re_bulk
+    _re_hangul = _re_bulk.compile("[가-힣]")
     try:
         _bulk_budget = float(os.getenv("TRANSLATE_BULK_BUDGET_SEC", "20") or "20")
     except (TypeError, ValueError):
@@ -9200,6 +9255,7 @@ def collect_bulk_translate():
             allow = _unlimited or (translated < _remaining)
             title_ko, desc_ko, provider = title, desc, "none"
             item_err = ""            # v66 STEP4: 항목별 실패 사유(실패 항목 사유 명시)
+            out = {}                 # translate_product가 터져도 아래에서 읽을 수 있게
             if allow and translator is not None and (title or desc):
                 try:
                     from src.collectors.ko_polish import attach_brand as _attach, polish_ko as _polish
@@ -9223,7 +9279,17 @@ def collect_bulk_translate():
                     if not fail_reason:
                         fail_reason = item_err
                     logger.warning("번역 실패(원문 유지): %s", exc)
-            real = provider not in ("none", "stub", "")
+            # 12-31 라운드3(15): 번역기 이름이 찍혔다고 번역된 게 아니다 — 연결이 끊겨 원문이 그대로 돌아와도
+            #   예전엔 「한국어로 번역했습니다」였고 무료 횟수도 깎였다. **사유가 없고 글이 바뀐 것만** 번역으로 센다.
+            answered = provider not in ("none", "stub", "")
+            changed = bool((title_ko and title_ko != title) or (desc and desc_ko and desc_ko != desc))
+            real = answered and not item_err and changed
+            # 글이 그대로라고 다 한국어는 아니다 — 번역기가 영어 제목을 그대로 돌려줘도 그대로다.
+            #   원문에 한글이 있을 때만 「이미 한국어」로 센다. 아니면 번역하지 못한 것이다.
+            unchanged = bool(answered and not item_err and not changed
+                             and _re_hangul.search(f"{title} {desc}"))     # 이미 한국어
+            if unchanged:
+                same += 1
             # 실 번역기가 있는데 무료 한도로 막힌 경우만 '차단'으로 집계(stub은 차단 아님).
             if (not allow) and translator is not None and (title or desc):
                 blocked += 1
@@ -9260,6 +9326,8 @@ def collect_bulk_translate():
             elif item_err:
                 extra["translated"] = False
                 extra["translate_error"] = item_err          # 실패 사유 갱신(옛 성공 상태 잔존 방지)
+            elif unchanged:
+                extra.pop("translate_error", None)           # 이미 한국어 — 옛 실패 표시를 남기지 않는다
             fields = {"extra_json": _json.dumps(extra, ensure_ascii=False)}
             # 실제 번역된 경우에만 표시 제목을 한국어로 갱신(가짜 번역으로 덮어쓰지 않음).
             if real and title_ko and title_ko != item.get("title"):
@@ -9272,7 +9340,7 @@ def collect_bulk_translate():
             # v66 STEP4: 항목별 실패 사유 명시(진행/실패 표시용) — 실 번역기 있는데 안 된 항목만 사유.
             _r_err = item_err if (not real and item_err) else ("무료 한도 소진" if (not allow and translator is not None and (title or desc)) else "")
             results.append({"id": item_id, "ok": bool(ok), "translated": real,
-                            "reason": _r_err,
+                            "reason": _r_err, "unchanged": unchanged,
                             "title_ok": _title_ok if real else False,   # v87-W9 item5: 필드별 상태
                             "desc_ok": _desc_ok if real else False,
                             "title": fields.get("title", item.get("title"))})
@@ -9307,7 +9375,26 @@ def collect_bulk_translate():
                    "구독하거나 충전하면 계속 번역할 수 있습니다(결제 미설정 시 운영자 문의).")
     if deferred > 0 and translated == 0 and blocked == 0:
         message = f"서버가 잠시 혼잡해 {deferred}개를 처리하지 못했어요 — 잠시 후 다시 눌러 주세요."
+    # 12-31 라운드3(15): 판매자에게 보일 한 문장(`notice`). 번역기 이름·설정 이름·연결 사유(`message`·`fail_reason`)는
+    #   관리자 화면에서만 뒤에 붙는다 — 판매자는 고칠 수 없는 말이다.
+    notice = ""
+    if translated == 0 and blocked == 0:
+        if deferred > 0:
+            notice = "지금은 번역하지 못했어요. 잠시 후 다시 눌러 주세요."
+        elif same > 0 and not fail_reason:
+            notice = "이미 한국어예요."
+        else:
+            notice = "번역하지 못했어요. 잠시 후 다시 눌러 주세요."
+    elif blocked > 0:
+        # 무료 횟수를 다 쓴 것은 다시 눌러도 풀리지 않는다 — 「잠시 후 다시」가 아니라 실제 사유를 말한다.
+        notice = (f"무료 번역 {_limit}회를 모두 썼어요. {blocked}개는 번역하지 못했어요 — "
+                  "구독하거나 충전하면 계속 번역할 수 있어요.")
+    try:
+        _adm = bool(_is_admin_user())
+    except Exception:
+        _adm = False
     return jsonify({"ok": True, "updated": updated, "translated": translated,
+                    "notice": notice, "already_korean": same, "admin_detail": _adm,
                     "total": len(item_ids), "blocked": blocked,
                     "deferred": deferred,                # v87-W10: 요청 예산 초과로 지연(미처리)된 항목 수
                     "free_limit": _limit, "free_used": _used_before + translated,
@@ -9474,7 +9561,7 @@ def word_rules_save():
         norm = word_rules.save_rules(_seller_id(), data.get("banned"), data.get("subs"))
     except Exception as exc:
         logger.warning("규칙 저장 오류: %s", exc)
-        return jsonify({"ok": False, "error": "규칙 저장 중 오류가 발생했습니다."}), 500
+        return jsonify({"ok": False, "error": "규칙을 저장하지 못했어요. 잠시 후 다시 눌러 주세요."}), 500
     return jsonify({"ok": True, "rules": norm})
 
 
@@ -10444,6 +10531,8 @@ def order_cost(marketplace, order_id):
         return jsonify(ok=False, error="구매 주소를 확인하세요."), 400
     if cost and (not cost.isascii() or not cost.isdigit() or len(cost) > 12 or int(cost) <= 0):
         return jsonify(ok=False, error="원가는 1원 이상 정수로 입력하세요."), 400
+    if cost and int(cost) > ORDER_COST_MAX:          # 12-31 라운드3(26): 12자리까지 받아 39,000원 주문에 9,999억 원가가 저장됐다
+        return jsonify(ok=False, error="원가가 너무 커요. 숫자를 확인해 주세요."), 400
     svc = _get_order_sync_service()
     if svc is None:
         return jsonify(ok=False, error="주문을 불러올 수 없습니다."), 503
@@ -10931,6 +11020,7 @@ def my_page():
         "me.html",
         page="me",
         doc_kinds=_ud.KINDS,
+        doc_min_date=_ud._today(),          # 12-31 라운드3(25): 지난 날짜는 달력에서부터 고를 수 없게
         my_docs=my_docs,
         all_docs=all_docs,
         advanced_summary=_ag.ADVANCED_SUMMARY,
@@ -11193,7 +11283,24 @@ def _pricing_response(*, compare):
                     manual[mp] = pct
             results = calc.compare_marketplaces(cost, markets, sell_price=sell, target_margin_pct=target,
                                                 commissions=manual or None)
-            return jsonify({"ok": True, "results": [{**_result_to_dict(r), "fee_manual": r.marketplace in manual} for r in results],
+
+            # 12-31 걸어보기 4: 장부·정산이 「추정」으로 쓰는 마켓 기본 수수료율과 **같은 값**을 알려 준다(계산기가 스스로 쓰지는 않는다 —
+            #   셀러가 「추정 …%로 계산해 보기」를 눌렀을 때만 직접 적은 값처럼 들어온다).
+            def _default_fee(mp):
+                if commission_pct(mp)[0] is not None:
+                    return None
+                try:
+                    from .net_profit import _fee
+                    pct, estimated = _fee(mp)
+                    if not estimated or not (0 < pct < 100):
+                        return None
+                    text = format(pct.normalize(), "f")
+                    return text if "." in text else text + ".0"
+                except Exception:
+                    return None
+
+            return jsonify({"ok": True, "results": [{**_result_to_dict(r), "fee_manual": r.marketplace in manual,
+                                                     "default_fee_pct": _default_fee(r.marketplace)} for r in results],
                             "target_margin_pct": str(target)})
         mp = str(data.get("marketplace", "coupang"))
         rate = number("market_fee_rate", 0) if "market_fee_rate" in data else commission_pct(mp)[0]
@@ -11379,6 +11486,15 @@ def _without_owner_shop(payload):
         return [] if isinstance(payload, list) else {}
 
 
+def _seller_diagnostic(result):
+    """일반 판매자에게는 진단 결과의 기술 원문(설정 이름·단계별 원문·문서 경로)을 빼고 쉬운 한 줄만 보낸다. 관리자는 그대로."""
+    if not _plain_seller_view():
+        return result
+    from .i18n import tr
+    from .market_integration_diagnostics import seller_safe_result
+    return seller_safe_result(result, say=tr)
+
+
 @bp.get("/markets/integration-diagnostics")
 def markets_integration_diagnostics():
     """JSON: 마켓 실연동 smoke 진단."""
@@ -11391,6 +11507,7 @@ def markets_integration_diagnostics():
 
         with mc.temp_env(mc.all_credential_env(_seller_id())):
             results = [normalize_market_diagnostic_result(item) for item in run_all_market_diagnostics()]
+        results = [_seller_diagnostic(item) for item in results]
         return jsonify({"ok": True, "results": _without_owner_shop(results)}), 200
     except Exception as exc:
         logger.warning("markets_integration_diagnostics API 오류: %s", exc)
@@ -11416,7 +11533,7 @@ def markets_integration_diagnostics_refresh():
 
         with mc.temp_env(mc.all_credential_env(_seller_id())):
             result = normalize_market_diagnostic_result(run_market_diagnostic(market))
-        return jsonify({"ok": True, "result": _without_owner_shop(result)}), 200
+        return jsonify({"ok": True, "result": _without_owner_shop(_seller_diagnostic(result))}), 200
     except KeyError:
         from .i18n import tr
         return jsonify({"ok": False, "error": tr("지원하지 않는 마켓입니다.")}), 404
@@ -12230,13 +12347,13 @@ def billing_select():
     plan = str(data.get("plan") or "").strip()
     from . import billing_store
     if plan not in billing_store.PLANS:
-        return jsonify({"ok": False, "error": _me_say("알 수 없는 플랜입니다.")}), 400
+        return jsonify({"ok": False, "error": _me_say("알 수 없는 요금제입니다.")}), 400
     if plan == "free":
         try:
             billing_store.set_plan(_seller_id(), "free")
         except billing_store.BillingCommitError as exc:
             return jsonify({"ok": False, "error": _me_msg(str(exc))}), 503
-        return jsonify({"ok": True, "plan": "free", "message": _me_say("무료 플랜으로 전환했습니다.")})
+        return jsonify({"ok": True, "plan": "free", "message": _me_say("무료 요금제로 전환했습니다.")})
     # 유료: 결제 연동 필요 — 미설정이면 정직 안내(활성 안 함)
     pay_ready = bool(os.getenv("TOSS_CLIENT_KEY")) and bool(os.getenv("TOSS_SECRET_KEY"))
     if not pay_ready:
@@ -12312,7 +12429,7 @@ def billing_success():
         return redirect(url_for("seller_console.billing_page", error=str(exc)))
     billing_store.pop_pending_payment(order_id)
     label = billing_store.PLANS.get(plan, {}).get("label", plan)
-    return redirect(url_for("seller_console.billing_page", notice=f"{label} 플랜 결제가 완료되었습니다."))
+    return redirect(url_for("seller_console.billing_page", notice=f"{label} 요금제 결제가 완료되었습니다."))
 
 
 @bp.get("/billing/fail")
@@ -12419,8 +12536,15 @@ def markets_connect_save(market):
         head = f"{type(exc).__name__}: "
         why = _scrub_infra(f"{head}{exc}")
         why = head + trmsg(why[len(head):]) if why.startswith(head) else trmsg(why)
+        # 12-31 라운드3(22): 「우리 저장이 실패했다」는 구분은 지키되(인터넷 탓이 아니다) 판매자에게 예외 이름·설정 이름은 싣지 않는다.
+        #   사유 원문은 위 로그에 남고, 관리자에게만 문장 뒤에 붙는다.
+        said = tr("연결 정보를 저장하지 못했어요 — 저희 쪽 문제예요. 잠시 후 다시 저장해 주세요. 계속되면 문의해 주세요.")
+        try:
+            _adm = bool(_is_admin_user())
+        except Exception:
+            _adm = False
         return jsonify({"ok": False, "user_message": True,
-                        "error": tr("저장소에 쓰지 못했어요 — ") + why}), 500
+                        "error": said + (f" ({why})" if _adm else "")}), 500
 
 
 @bp.post("/markets/connect/<market>/test")
@@ -12459,7 +12583,7 @@ def markets_connect_test(market):
             markets = []  # Use the checked snapshot without reloading a different store.
         with mc.seller_market_env(sid, markets, extra=extra):
             result = normalize_market_diagnostic_result(run_market_diagnostic(_diag_market_key(market)))
-        return jsonify({"ok": True, "result": result})
+        return jsonify({"ok": True, "result": _seller_diagnostic(result)})
     except KeyError:
         return jsonify({"ok": False, "error": tr("지원하지 않는 마켓입니다.")}), 404
     except Exception as exc:
@@ -15204,6 +15328,11 @@ PREVIEW_TITLE_MAX = 255
 PREVIEW_CURRENCIES = tuple(dict.fromkeys(MANUAL_CURRENCIES + ("GBP",)))
 
 
+ORDER_COST_MAX = 100_000_000        # 주문 한 건 도착원가 상한(원)
+PREVIEW_PRICE_MAX = 10_000_000      # 드로어 가격 상한(달러·유로·파운드·위안 — 상품의 통화 기준)
+PREVIEW_PRICE_MAX_SMALL_UNIT = 1_000_000_000    # 원·엔은 한 단위가 작다 — 천만 원짜리 상품도 저장돼야 한다
+
+
 def _preview_edit_problem(title, price, currency, item, extra):
     """드로어 저장값이 잘못됐으면 (칸, 판매자 문장), 괜찮으면 None. 수집 때 값 그대로면 통과시킨다."""
     def _had(*names):
@@ -15217,6 +15346,9 @@ def _preview_edit_problem(title, price, currency, item, extra):
             _num = 0.0
         if not (_num > 0) or _num == float("inf"):
             return ("price", "가격은 0보다 큰 숫자로 적어 주세요.")
+        _cap = PREVIEW_PRICE_MAX_SMALL_UNIT if str(currency or "").upper() in ("KRW", "JPY") else PREVIEW_PRICE_MAX
+        if _num > _cap:                              # 12-31 라운드3(26): 스무 자리 숫자도 그대로 저장됐다
+            return ("price", "가격이 너무 커요. 숫자를 확인해 주세요.")
     if currency and currency not in PREVIEW_CURRENCIES and currency not in _had("currency"):
         return ("currency", f"통화는 {'·'.join(PREVIEW_CURRENCIES)} 중에서 골라 주세요.")
     return None
@@ -15648,7 +15780,14 @@ def pricing_simulate():
             )
         else:
             engine = PricingEngine()
-        return jsonify(preview_result(engine.evaluate(dry_run=True)))
+        out = preview_result(engine.evaluate(dry_run=True))
+        # 12-31 걸어보기 3: 미리보기는 마켓에 올린 상품만 잰다 — 수집만 한 상품이 몇 개 빠졌는지 같이 알려 준다.
+        if own_owner and isinstance(out, dict) and isinstance(out.get("results"), dict):
+            try:
+                out["results"]["unlisted_collected"] = _opr.unlisted_count_for_seller(_seller_identities())
+            except Exception:
+                logger.debug("미등록 수집 상품 수 세기 실패", exc_info=True)
+        return jsonify(out)
     except Exception:
         logger.exception("규칙 미리보기 실패")
         return jsonify(ok=False, error="규칙을 계산하지 못했어요."), 500
@@ -15718,6 +15857,14 @@ def pricing_competitors_create():
         return jsonify({"ok": False, "error": "경쟁사 모니터 모듈 준비 중입니다."}), 503
     if not payload.get("url"):
         return jsonify({"ok": False, "error": "경쟁사 상품 주소를 적어 주세요."}), 400
+    # 12-31 라운드3(18): 같은 주소를 두 번 넣으면 같은 카드가 두 장 생겼다(두 번 누름 포함).
+    _norm_url = lambda u: str(u or "").strip().rstrip("/").lower()          # noqa: E731
+    try:
+        _dupe = any(_norm_url(t.to_dict().get("url")) == _norm_url(payload.get("url")) for t in monitor.list_targets())
+    except Exception:                                                        # 목록을 못 읽으면 아래 저장이 사유를 말한다
+        _dupe = False
+    if _dupe:
+        return jsonify({"ok": False, "error": "이미 추가한 주소예요."}), 400
     from . import own_competitors
     try:
         target = monitor.create_target(payload)
@@ -15728,7 +15875,7 @@ def pricing_competitors_create():
         logger.warning("경쟁사 추가 실패: %s", exc)
         if own_owner:
             return jsonify({"ok": False, "error": "경쟁 가격 저장소에 연결하지 못했어요. 잠시 뒤 다시 시도해 주세요."}), 503
-        return jsonify({"ok": False, "error": "경쟁사 추가 중 오류가 발생했습니다."}), 500
+        return jsonify({"ok": False, "error": "저장하지 못했어요. 잠시 후 다시 눌러 주세요."}), 500
 
 
 @bp.post("/pricing/competitors/<competitor_id>/edit")
@@ -19203,6 +19350,12 @@ def collect_coupang_name(item_id: str):
     out = {"ok": True, "name": res.get("name") or "", "source": res.get("source") if res.get("name") else "fallback",
            "parts": res.get("parts") or {}, "warnings": res.get("warnings") or [], "note": res.get("note") or "",
            "brand_pos": pos, "title_warnings": ct.check_name(src["title_ko"])}
+    if res.get("note_admin"):                      # 12-31 라운드3(24): 실패 원문(번역기·HTTP·설정 이름)은 관리자에게만
+        try:
+            if _is_admin_user():
+                out["note_admin"] = res.get("note_admin")
+        except Exception:
+            pass
     if request.args.get("check") is not None:
         out["check_warnings"] = ct.check_name(str(request.args.get("check") or ""))
     return jsonify(out)

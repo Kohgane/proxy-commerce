@@ -4,17 +4,20 @@
 {# Z5 후속(오너 2026-10-06): 검수 카드·데스크톱 검수 화면에서 처음 체크해 둘 마켓. 묶음 강제 없음 — 카드에서 언제든 바꾼다.
    순서: 지난 등록에서 고른 마켓 → 여기 값 → (둘 다 없으면) 우주대행 묶음. 여기 저장하면 「지난 등록」 기억은 지운다. #}
 <div class="ship-route mx-auto" data-role="market-settings">
-  <h1 class="pc-h2">{{ tx('기본 등록 마켓') }}</h1>
+  <div class="ch-head">
+    <div class="console-kpi-label mb-1">{{ tx('내 정보·설정') }}</div>
+    <h1 class="h4 mb-0 fw-bold">{{ tx('기본 등록 마켓') }}</h1>
+  </div>
   <p class="text-muted">{{ tx('상품을 검수할 때 처음부터 체크해 둘 마켓이에요. 카드에서 언제든 켜고 끌 수 있어요.') }}</p>
   <p class="small text-muted" data-role="market-settings-now">{{ tx('지금 처음 체크:') }} <strong>{{ trl(pick_label) or tx("없음", _ctx="no default markets") }}</strong>{% if pick_codes %} — {{ pick_names|join(", ") }}{% endif %}</p>
+  {% if msg %}<p class="pc-status {{ 'pc-status-danger' if msg_error else 'pc-status-success' }} mb-3" role="{{ 'alert' if msg_error else 'status' }}" data-role="market-settings-msg"{% if msg_error %} data-state="error"{% endif %}>{{ msg }}</p>{% endif %}
   <form method="post" class="vstack gap-2">
     {% for m in rows %}
     <label class="sr-opt" data-market="{{ m.code }}"><input type="checkbox" name="codes" value="{{ m.code }}" {{ 'checked' if m.code in selected }}> {{ trl(m.label) }}
-      {% if not m.connected %}<span class="small text-muted">— {{ tx('키 없음') }}</span>{% elif m.pending %}<span class="small text-muted"{% if screen_en and m.pending_head %} lang="ko"{% endif %}>— {{ m.pending_head or tx('승인 대기') }}</span>{% endif %}</label>
+      {% if not m.connected %}<span class="small text-muted">—</span> <a class="sr-need" href="/seller/markets/connect/{{ m.code.split(':')[0] }}" data-role="market-need-keys">{{ tx('연결 정보 필요') }}</a>{% elif m.pending %}<span class="small text-muted"{% if screen_en and m.pending_head %} lang="ko"{% endif %}>— {{ m.pending_head or tx('승인 대기') }}</span>{% endif %}</label>
     {% endfor %}
     <button class="btn btn-primary sr-save" type="submit">{{ tx('저장') }}</button>
   </form>
-  {% if msg %}<p class="mt-2" data-role="market-settings-msg">{{ msg }}</p>{% endif %}
   <p class="small text-muted mt-3">{{ tx('아무것도 고르지 않고 저장하면 설정을 비워요 — 저장한 설정이 없으면 지난 등록 기록과 계정의 기본값에 따라 자동으로 선택해요.') }}
     {{ tx('마켓마다 걸리는 보류(배송비 비율·스토어 한도·상표·전압)는 그 마켓만 멈추고 다른 마켓 등록은 그대로 진행돼요.') }}</p>
   <nav class="kgp-tap-list small" aria-label="{{ tx('다른 설정') }}">
