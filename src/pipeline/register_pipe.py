@@ -517,7 +517,7 @@ def build_source_review(urls, *, collect_fn, channel: str = "woocommerce_multish
             failed.append({"url": u, "reason": f"수집 예외: {exc}"})
             continue
         if not draft:
-            failed.append({"url": u, "reason": "수집 실패(실데이터 못 얻음) — 확장 수집/직접 입력 권장"})
+            failed.append({"url": u, "reason": "수집 실패(실데이터 못 얻음) — 고가수집기 수집/직접 입력 권장"})
             continue
         review.append(build_source_review_row(draft, url=u, channel=channel, blacklist=blacklist,
                                                margin_rate=margin_rate, fx_rate=fx_rate,

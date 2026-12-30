@@ -232,7 +232,7 @@ function kgpFriendlyError(raw) {
  * v19 P0: 실패한 그 자리에 인라인 안내 + (선택)재시도 + 도움말. 토스트만으로 끝내지 않는다.
  * @param {HTMLElement|string} el - 표시 컨테이너(또는 id). 없으면 토스트로 폴백.
  * @param {*} raw - 원본 오류
- * @param {object} [opts] - { retry: fn, help: url }
+ * @param {object} [opts] - { retry: fn, help: url, helpLabel: 그 링크가 실제로 여는 것의 이름(없으면 「도움말」) }
  */
 function kgpInlineError(el, raw, opts) {
   var kt = (typeof window !== 'undefined' && window.kt) || function (s) { return s; };   // 이 함수만 떼어 돌려도(시험 하네스) 한국어 그대로
@@ -253,7 +253,7 @@ function kgpInlineError(el, raw, opts) {
     wrap.appendChild(b);
   }
   const help = document.createElement('a');
-  help.href = opts.help || '/seller/about'; help.className = 'small text-decoration-none'; help.textContent = kt('도움말');
+  help.href = opts.help || '/seller/about'; help.className = 'small text-decoration-none'; help.textContent = opts.helpLabel || kt('도움말');
   wrap.appendChild(help);
   el.innerHTML = '';
   el.appendChild(wrap);

@@ -14,10 +14,9 @@
   {% for e in entries %}
   <article class="kgp-cl-entry {% if loop.first %}is-latest{% endif %}">
     <span class="kgp-cl-badge {% if loop.first %}is-latest{% endif %}">
-      <i class="bi bi-check-lg" aria-hidden="true"></i>{{ e.version }}
+      <i class="bi bi-check-lg" aria-hidden="true"></i>{{ e.date }}
     </span>
     <span class="kgp-cl-etitle">{{ e.title }}</span>
-    <span class="kgp-cl-date">{{ e.date }}</span>
     <ul class="kgp-cl-lines">
       {% for ln in e.lines %}<li>{{ ln }}</li>{% endfor %}
     </ul>

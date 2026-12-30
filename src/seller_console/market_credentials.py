@@ -69,7 +69,7 @@ MARKET_CRED_FIELDS: Dict[str, List[Dict[str, Any]]] = {
         {"env": "COUPANG_RETURN_ADDRESS_DETAIL", "label": "반품지 상세주소 (선택)", "secret": False, "required": False,
          "help": "동·호수 등 상세주소. 예: 4층 101호"},
         {"env": "COUPANG_RETURN_CHARGE_NAME", "label": "반품지 담당자명", "secret": False, "required": False,
-         "help": "반품을 받는 담당자명 또는 상호. 예: 코가네CS"},
+         "help": "반품을 받는 담당자명 또는 상호. 예: 홍길동"},
         {"env": "COUPANG_COMPANY_CONTACT_NUMBER", "label": "반품지 연락처", "secret": False, "required": False,
          "help": "반품 문의 전화번호. 예: 02-123-4567"},
         {"env": "COUPANG_RETURN_CHARGE", "label": "반품배송비 (선택, 기본 5000원)", "secret": False, "required": False,

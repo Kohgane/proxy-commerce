@@ -280,7 +280,7 @@ def collect_reply_text(res: dict, *, account: str = "") -> str:
     if not res.get("ok"):
         err = str(res.get("error") or "사유 미상").strip()
         # 사유만 말하고 끝내지 않는다 — **다음에 뭘 하면 되는지**까지가 한 문장이다.
-        return f"담지 못했어요 — {err}\n봇 차단 사이트는 PC 확장(고가수집기)으로 담아 주세요."
+        return f"담지 못했어요 — {err}\n봇 차단 사이트는 PC 고가수집기로 담아 주세요."
 
     title = str(res.get("title_ko") or res.get("title") or res.get("url") or "").strip()
     lines = [f"담았어요 — {title}" if title else "담았어요."]

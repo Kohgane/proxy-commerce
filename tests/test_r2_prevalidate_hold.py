@@ -39,20 +39,20 @@ FULL_COUPANG = {
 SHARE_DRAFT = {"title": "원목 책상", "title_ko": "원목 책상", "price": "199", "price_original": "199",
                "currency": "CNY", "images": [], "images_effective": [], "skus": [],
                "url": "https://item.taobao.com/item.htm?id=624824402774"}
-PC = "PC 확장에서 보강 필요"
+PC = "PC 고가수집기에서 보강 필요"
 
 
 def test_brief_sentence_for_no_image_no_price():
     from src.seller_console.upload_dispatcher import UploadDispatcher, readiness_hint, readiness_message
     holds = UploadDispatcher.readiness_holds(dict(SHARE_DRAFT, price="", price_original=""), "coupang")
-    assert readiness_message(holds) == "사전검증 — 보류: 이미지 0장·판매가 없음 → PC 확장에서 보강 후"
+    assert readiness_message(holds) == "사전검증 — 보류: 이미지 0장·판매가 없음 → PC 고가수집기에서 보강 후"
     assert PC in readiness_hint(holds)
 
 
 def test_share_draft_with_price_still_holds_on_images():
     from src.seller_console.upload_dispatcher import UploadDispatcher, readiness_message
     holds = UploadDispatcher.readiness_holds(SHARE_DRAFT, "coupang")
-    assert readiness_message(holds) == "사전검증 — 보류: 이미지 0장 → PC 확장에서 보강 후"
+    assert readiness_message(holds) == "사전검증 — 보류: 이미지 0장 → PC 고가수집기에서 보강 후"
     assert UploadDispatcher.readiness_holds(dict(SHARE_DRAFT, images=["/seller/static/icon-512.png"],
                                                  images_effective=["/seller/static/icon-512.png"]), "coupang") == []
 
@@ -84,7 +84,7 @@ def test_real_dispatcher_holds_the_share_draft(coupang_env):
     from src.seller_console.upload_dispatcher import UploadDispatcher
     [r] = UploadDispatcher().prevalidate(dict(SHARE_DRAFT), ["coupang"])
     assert r.ok is False and r.hold is True and r.error_code == "missing_field"
-    assert r.message == "사전검증 — 보류: 이미지 0장 → PC 확장에서 보강 후" and PC in r.hint
+    assert r.message == "사전검증 — 보류: 이미지 0장 → PC 고가수집기에서 보강 후" and PC in r.hint
     assert r.details and "0장" in r.details[0]
     [r2] = UploadDispatcher().prevalidate(dict(SHARE_DRAFT, images=["/seller/static/icon-512.png"],
                                                images_effective=["/seller/static/icon-512.png"]), ["coupang"])

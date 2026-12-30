@@ -2,7 +2,7 @@
 {% block title %}내 작업공간{% endblock %}
 
 {% block content %}
-{# 내 작업공간 — 제목 → 지금 누구로 들어와 있는지 → 내 계정에 실제로 있는 값(요금제 · 충전량 · 마켓 · 소싱처 · 수집)
+{# 내 작업공간 — 제목 → 지금 누구로 들어와 있는지 → 내 계정에 실제로 있는 값(요금제 · 마켓 · 소싱처 · 수집)
    한 줄씩 → 가끔 쓰는 것은 접어 둔 줄 → 로그아웃 · 계정 삭제 → 서비스 정보 한 줄.
    값은 전부 뷰(my_page)가 본인 범위로 읽어 온 것 그대로다. 상태는 셋:
    ① 가입 기록(user, 옛 시트)이 있다 — 이름 · 이메일 · 가입일 · 로그인 연결까지.
@@ -90,13 +90,6 @@
         </a>
       </li>
       <li class="ac-row">
-        {% if not is_app %}<a class="ac-row-link" href="/seller/billing" data-role="balance-link">{% else %}<div class="ac-row-link">{% endif %}
-          <span class="ac-k">남은 충전량</span>
-          <span class="ac-v"><span class="ac-v-n">{{ token_balance }}</span></span>
-          {% if not is_app %}<span class="ac-go">충전량 보기</span>{% endif %}
-        {% if not is_app %}</a>{% else %}</div>{% endif %}
-      </li>
-      <li class="ac-row">
         <a class="ac-row-link" href="/seller/markets/connect">
           <span class="ac-k">연동 마켓</span>
           <span class="ac-v"><span class="ac-v-n">{{ markets_connected }}</span><span class="ac-v-of"> / {{ markets_total }}곳</span></span>
@@ -113,7 +106,7 @@
       <li class="ac-row">
         <a class="ac-row-link" href="/seller/collect/history">
           <span class="ac-k">수집 상품</span>
-          <span class="ac-v"><span class="ac-v-n">{{ collected_count }}</span><span class="ac-v-of">개</span></span>
+          <span class="ac-v" data-role="collected-count">{% if collected_count is not none %}<span class="ac-v-n">{{ collected_count }}</span><span class="ac-v-of">개</span>{% endif %}</span>
           <span class="ac-go">수집 내역</span>
         </a>
       </li>
@@ -249,7 +242,7 @@
           {% if advanced_locked_open %}
             <span class="pc-badge pc-badge-on">항상 열림</span>
           {% else %}
-            <div class="form-check form-switch ac-switch">
+            <div class="form-check form-switch ac-switch check-row">
               <input class="form-check-input" type="checkbox" role="switch" id="advancedToggle" data-role="advanced-toggle" {% if advanced_pref %}checked{% endif %}>
               <label class="form-check-label" for="advancedToggle">{% if advanced_pref %}켜짐{% else %}꺼짐{% endif %}</label>
             </div>
@@ -330,7 +323,7 @@
       const t = box.querySelector('[data-role="imgko-auto-toggles"]');
       t.classList.remove('d-none');
       t.innerHTML = '소싱처별 자동 번역: ' + Object.keys(d.settings).map(k =>
-        `<label class="form-check form-check-inline mb-0"><input type="checkbox" class="form-check-input" data-imgko-src="${esc(k)}" ${d.settings[k] ? 'checked' : ''}> ${esc({taobao:'타오바오',tmall:'티몰','1688':'1688'}[k] || k)}</label>`).join('');
+        `<label class="check-row form-check-inline gap-2 me-3 mb-0"><input type="checkbox" class="form-check-input" data-imgko-src="${esc(k)}" ${d.settings[k] ? 'checked' : ''}> ${esc({taobao:'타오바오',tmall:'티몰','1688':'1688'}[k] || k)}</label>`).join('');
       t.querySelectorAll('[data-imgko-src]').forEach(el => el.addEventListener('change', async () => {
         await fetch('/seller/image-translate/auto/settings', {method: 'POST', headers: {'Content-Type': 'application/json'},
           body: JSON.stringify({[el.dataset.imgkoSrc]: el.checked})});

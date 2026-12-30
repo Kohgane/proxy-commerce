@@ -102,8 +102,8 @@ STATES = (
     # (상태, 주소, 보낸 값, 상태 코드, 영어 문장의 한 조각, 한국어 문장의 한 조각)
     ("empty", "preview", {}, 400, "A URL is required.", "URL이 필요합니다."),
     ("blocked", "preview", {"url": f"{SHOP}/blocked/1"}, 200, "Could not read product details from shop.example", "상품 정보를 읽지 못했어요"),
-    ("unsupported", "preview", {"url": "https://www.temu.com/g-1.html"}, 200, "Our server cannot read the product page on Temu (www.temu.com)",
-     "테무(www.temu.com)"),
+    ("unsupported", "preview", {"url": "https://www.temu.com/g-1.html"}, 200, "Products on Temu cannot be collected from the address alone",
+     "테무 상품은 주소만으로는"),
     ("error", "preview", {"url": f"{SHOP}/boom/1"}, 500, "An error occurred while reading shop.example", "읽다가 오류가 났어요"),
     ("limit", "preview", {"url": f"{SHOP}/limit/1", "save": True}, 402, "this month", "이번 달"),
     ("bulk-empty", "bulk", {"urls": ""}, 400, "Enter the URLs to collect, one per line.", "한 줄에 하나씩"),
@@ -358,9 +358,9 @@ def test_bulk_rows_keep_the_whole_reason_in_the_browser(app, plan, width):
                 page.click("#bulkCollectBtn")
                 page.wait_for_selector("#bulkResult li")
                 rows[code] = page.evaluate("() => [...document.querySelectorAll('#bulkResult li')].map(e => e.innerText.trim())")
-            assert rows["ko"][0].endswith("제목·가격·이미지를 직접 넣거나 PC 고가수집기로 담아 주세요.")
-            assert rows["en"][0].endswith("Enter the title, price and images yourself, or collect it with Goga Collector on your PC.")
-            assert rows["en"][1].endswith("open that page in Chrome on your PC and collect it with Goga Collector.")
+            assert rows["ko"][0].endswith("PC 크롬에서 그 상품 페이지를 열고 고가수집기 버튼을 눌러 주세요.")
+            assert rows["en"][0].endswith("Open that product page in Chrome on your PC and select the Goga Collector button.")
+            assert rows["en"][1].endswith("open that product page in Chrome on your PC and select the Goga Collector button.")
             assert not any("Something went wrong" in row or HANGUL.search(row) for row in rows["en"])
             fit = page.evaluate("""() => { const box = document.getElementById('bulkResult').getBoundingClientRect();
                 return [document.documentElement.scrollWidth - window.innerWidth, box.right - window.innerWidth,

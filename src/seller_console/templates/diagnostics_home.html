@@ -43,6 +43,9 @@
       {% if ops.accounts %}<span class="op-tile-sub ms-auto">쿠팡 · 스마트스토어 4계정</span>{% endif %}
     </div>
     <div class="op-card-body">
+      {% if not ops.accounts %}
+      <div class="op-empty" data-role="diag-no-accounts">아직 연결한 마켓이 없어요. 마켓을 연결하면 여기에 상태가 보여요.</div>
+      {% else %}
       {# 4계정이 한 줄에 다 보여야 한다 — 카드 머리말이 "4계정"이라고 말하는데
          두 개만 보이고 둘은 카드 스크롤 아래에 있으면 화면이 스스로를 반박한다. #}
       <div class="op-tiles op-tiles-4">
@@ -59,6 +62,7 @@
         </div>
         {% endfor %}
       </div>
+      {% endif %}
     </div>
     <div class="op-card-foot">
       <a class="btn btn-ghost btn-sm" href="/seller/markets/connect">마켓 연결</a>
@@ -69,9 +73,10 @@
       <div class="op-sig ms-auto" id="opMarketSignal"
            data-diag-url="{{ url_for('seller_console.markets_integration_diagnostics') }}">
         {% for m in ops.markets.rows %}
-        <span class="op-sig-item{% if not m.configured %} is-off{% endif %}" data-market="{{ m.market }}"
+        {# 12-30 사용성 2차 57: 점 색만으로는 뜻을 알 수 없다 — 이름 옆에 상태를 글자로 쓴다(확인 전에는 「확인 중」). #}
+        <span class="op-sig-item{% if not m.configured %} is-off{% endif %}" data-market="{{ m.market }}" data-label="{{ m.label }}"
               title="{{ m.label }} · {% if m.configured %}자격 설정됨{% if m.source %}({{ m.source }}){% endif %}{% else %}미설정{% endif %}">
-          <span class="op-sig-dot"></span>{{ m.label }}
+          <span class="op-sig-dot"></span>{{ m.label }} <span class="op-sig-st" data-role="sig-state">{{ '확인 중' if m.configured else '연결 안 됨' }}</span>
         </span>
         {% endfor %}
         {% if not ops.markets.rows %}<span class="op-tile-sub">{{ ops.markets.note or '연동 마켓 없음' }}</span>{% endif %}
@@ -193,6 +198,8 @@
     el.classList.remove('is-ok', 'is-err', 'is-unknown');
     el.classList.add(cls);
     if (title) el.title = title;
+    var st = el.querySelector('.op-sig-st');
+    if (st) st.textContent = cls === 'is-ok' ? '연결됨' : (cls === 'is-unknown' ? '확인 못 함' : (el.classList.contains('is-off') ? '연결 안 됨' : '연결 오류'));
   }
   function note() {
     // 점 모양만으로는 '미설정'과 구분이 안 된다 — 못 받은 마켓이 있으면 한 번은 글자로 말한다.
@@ -209,7 +216,7 @@
 
   items.forEach(function (el) {
     var market = el.dataset.market || '';
-    var label = (el.textContent || '').trim();
+    var label = el.dataset.label || (el.textContent || '').trim();
     if (!market) return;
     var ctl = ('AbortController' in window) ? new AbortController() : null;
     var done = false;

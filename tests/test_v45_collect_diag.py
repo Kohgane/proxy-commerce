@@ -25,7 +25,7 @@ def test_server_logs_exception_stack_and_version():
 
 def test_server_backward_compat_400():
     # 구버전 확장(ext_version 없음) + url 없음 → 조용한 실패 금지, 업데이트 안내
-    assert "확장을 최신 버전으로 업데이트" in API
+    assert "고가수집기를 최신 버전으로 업데이트" in API
     assert '"update_extension"' in API
 
 

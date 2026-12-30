@@ -66,5 +66,5 @@ def test_my_sources_chip_renders(client, monkeypatch):
 
 def test_bookmarklet_comparison_table(client):
     html = client.get("/seller/bookmarklet").get_data(as_text=True)
-    assert "크롬 확장 vs 북마클릿" in html
+    assert "고가수집기 vs 북마클릿" in html
     assert "<table" in html and "메인·권장" in html

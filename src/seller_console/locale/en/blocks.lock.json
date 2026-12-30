@@ -13,8 +13,8 @@
  ],
  "seller_console/templates/collect_quick_result.html": [
   {
-   "ko": "79a0cb373920",
-   "en": "5c6067606f32",
+   "ko": "64b5cbba3da1",
+   "en": "d4c654f38438",
    "at": "<i class=\"bi bi-lightbulb\"></i> <strong>"
   }
  ],
@@ -34,9 +34,9 @@
  ],
  "seller_console/templates/extension_install.html": [
   {
-   "ko": "6be643c31de1",
-   "en": "991723c90e15",
-   "at": "버튼이 안 보이면: ① 확장이 <b>켜져 있는지</b> ② 확장 관리 화"
+   "ko": "ebce81d25c8d",
+   "en": "5372a9e4f5a4",
+   "at": "버튼이 안 보이면: ① 고가수집기가 <b>켜져 있는지</b> ② 확장 관"
   }
  ],
  "seller_console/templates/markets.html": [
@@ -68,8 +68,8 @@
  ],
  "seller_console/templates/markets_connect.html": [
   {
-   "ko": "f6c53f6a68af",
-   "en": "c5ba7d8de137",
+   "ko": "f00f17acc8a3",
+   "en": "67c38df3106a",
    "at": "{% if direct.ips %}{{ tx('허용 목록에 아래 주소를 "
   },
   {

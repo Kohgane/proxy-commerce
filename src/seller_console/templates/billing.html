@@ -1,10 +1,9 @@
 {% extends "_base.html" %}
-{% block title %}요금제·충전{% endblock %}
+{% block title %}요금제{% endblock %}
 {% block content %}
 <div class="container py-4" style="max-width: 880px;">
-  <h1 class="h3 mb-1"><i class="bi bi-credit-card"></i> 요금제 · 충전</h1>
-  <p class="text-muted">현재 요금제 <strong>{{ plans[account.plan].label }}</strong>
-    · 남은 충전량 <strong>{{ account.token_balance or 0 }}</strong></p>
+  <h1 class="h3 mb-1"><i class="bi bi-credit-card"></i> 요금제</h1>
+  <p class="text-muted">현재 요금제 <strong>{{ plans[account.plan].label }}</strong></p>
 
   {# Y15: 이번 달 쓴 양 — 실제로 센 값만(못 세면 「—」). 공유 사용자는 한도 없음. #}
   {% if usage and usage.rows %}
@@ -92,7 +91,7 @@
     </div>
   </div>
 
-  <p class="text-muted small mt-3">결제·환불은 관련 법규를 따릅니다. 구독은 언제든 해지할 수 있어요.</p>
+  <p class="text-muted small mt-3">결제·환불은 관련 법규를 따릅니다.{% if pay_ready %} 구독은 언제든 해지할 수 있어요.{% endif %}</p>
 </div>
 
 <script>

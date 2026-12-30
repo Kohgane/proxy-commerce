@@ -44,7 +44,8 @@ def test_history_category_modal_and_sheet_speak_plainly():             # 10 · 1
     assert "마켓마다 알맞은 카테고리로 자동 연결돼요." in h
     assert "매핑합니다" not in h and "({{ c.code }})" not in h
     assert '<option value="{{ c.code }}">{{ c.label }}</option>' in h
-    assert "이 쇼핑몰은 여기서 다시 가져올 수 없어요. PC의 고가수집기로 다시 가져와 주세요." in h
+    assert "이 쇼핑몰은 목록에서 바로 다시 가져올 수 없어요. 상품을 열어 「원본에서 다시 수집」을 눌러 주세요." in h   # 12-30 사용성 38: 단추가 있는 곳을 적는다
+    assert "이 쇼핑몰은 폰에서 다시 가져올 수 없어요. PC 크롬에서 상품을 열어 「원본에서 다시 수집」을 눌러 주세요." in h
     assert ">상품 열기</a>" in h and "카드 열기" not in h and "서버가 다시 읽지" not in h
 
 
@@ -100,7 +101,8 @@ def test_editor_uses_one_word_for_market_connection():                 # 6
     assert "연결된 마켓 {{ okcnt }}/{{ total }}" in p and "키 설정 {{ okcnt }}" not in p
     assert "키 설정됨" not in p and "미설정</a>" not in p
     assert p.count('<i class="bi bi-check-circle"></i> 연결됨</span>') == 2
-    assert '<i class="bi bi-x-circle"></i> 연결 안 됨</a>' in p
+    # 12-30 사용성 32: 연결 안 된 타일은 체크 칸이 없고, 상태(연결 안 됨)와 갈 곳(연결하기)을 따로 적는다.
+    assert '<i class="bi bi-x-circle"></i> 연결 안 됨</span>' in p and 'class="market-tile-connect">연결하기</a>' in p
     m5 = _t("_m5_flow.html")
     assert "연결 안 됨" in m5 and "연동 안 됨" not in m5
 
@@ -163,7 +165,7 @@ def test_collect_fail_sentence_and_its_catalog_key():                  # 15
     from src.seller_console import i18n
     msg = fail_message("https://www.example-shop.com/p/1")
     assert msg == ("www.example-shop.com에서 상품 정보를 읽지 못했어요 — 로그인이 필요하거나 자동으로 읽을 수 없게 막아 둔 쇼핑몰이에요. "
-                   "제목·가격·이미지를 직접 넣거나 PC 고가수집기로 담아 주세요.")
+                   "PC 크롬에서 그 상품 페이지를 열고 고가수집기 버튼을 눌러 주세요.")   # 12-30 사용성 2차 12: 할 수 있는 일 하나만
     assert "봇" not in msg and "메타" not in msg
     cat = json.loads((LOCALE / "manual_collect.json").read_text(encoding="utf-8"))
     key = msg.replace("www.example-shop.com", "{who}", 1)
@@ -340,7 +342,7 @@ def test_connect_screen_has_no_fake_add_button_and_one_word():        # 51 · 52
     assert "{% if _g and _g.official_url %}" in h[note - 200:note]            # 버튼이 없으면 그 버튼 안내도 없다
     cat = _en("markets_connect.json")
     for ko in ("연결 가이드", "한 마켓씩 골라 연결", "쿠팡 연결 전 알아두기", "연결 정보 변경",
-               "아직 연결 정보가 없어요. ‘계정 설정’을 눌러 키를 넣어 주세요.",
+               "아직 연결 정보가 없어요. ‘계정 설정’을 눌러 입력해 주세요.",
                "쿠팡 Wing 'API 호출 허용 IP' / 네이버 커머스 '호출 IP 등록'(최대 3개)에 이 주소를 추가하세요. 이 주소는 바뀌지 않아요."):
         assert f"tx('{ko}')" in h or f'tx("{ko}")' in h, ko
         assert cat.get(ko), ko
@@ -427,7 +429,7 @@ def test_after_sales_save_decides_before_saving_and_says_what_happened(client, m
 def test_hand_market_reason_is_said_once():                            # 54
     from src.markets import registry
     assert registry._ESM_WHY == "그동안은 등록 시트를 보고 ESM PLUS에서 직접 등록해요."
-    assert "승인이 아직 없어요" in registry._ESM_STATE_LINE and "승인이 아직 없어요" not in registry._ESM_WHY
+    assert "아직 자동 등록을 허락하지 않았어요" in registry._ESM_STATE_LINE and "허락하지 않았어요" not in registry._ESM_WHY
     for name in ("markets.json", "markets_connect_server.json"):
         cat = _en(name)
         assert cat.get(registry._ESM_WHY) and not [k for k in cat if k.startswith("ESM Trading API 이용 승인이 아직 없어요")]
@@ -464,7 +466,7 @@ def test_key_page_drops_developer_words_and_keeps_link_step():         # 58 · 6
         assert bad not in shown, bad
     assert "쓰는 연결 키가 없어요. ‘새 연결 키 발급’을 눌러 주세요." in shown
     assert "<li>주소 칸: 비워 두면 돼요</li>" in shown and "자동으로 채워져" not in shown and "수집 이력" not in shown
-    assert "지문·얼굴 정보는 <strong>이 기기에만</strong> 있고 서버로 보내지 않아요." in shown
+    assert "지문·얼굴 정보는 <strong>이 기기에만</strong> 있고 고가브릿지로 보내지 않아요." in shown   # 12-30 사용성 2차 11: 「서버」도 뺀다
     assert "/link" in shown and "gogaBridz_bot" in shown               # 봇은 이 명령으로만 계정을 잇는다
 
 
@@ -496,7 +498,7 @@ def test_me_rows_lead_where_they_say(client, monkeypatch):             # 61
     from src.seller_console import billing_store, nav
     monkeypatch.setattr(billing_store, "get_account", lambda sid: {"plan": "free", "token_balance": 0})
     html = client.get("/seller/billing").get_data(as_text=True)
-    assert re.search(r"남은 충전량 <strong>0</strong>", html)            # 0이어도 보인다
+    assert "남은 충전량" not in html and 'data-role="balance-link"' not in h   # 쓰이지 않는 충전량은 보이지 않는다(2차 56)
     labels = [it["label"] for g in nav.tree("/seller/me", advanced=False) for it in g["items"]]
     assert "내 작업공간" in labels and "내 정보" not in labels
 
@@ -547,11 +549,12 @@ def test_help_menu_names_match_their_screens(client):                  # 64 · 6
 def test_start_guide_steps_fit_a_logged_in_seller():                   # 66 · 67
     w = _t("onboarding_wizard.html")
     cat = _en("start.json")
-    for ko in ("고가수집기 설치", "설치 안내 보기", "이미 로그인되어 있어요. 다음으로 넘어가세요.", "연결 키 발급하러 가기"):
+    for ko in ("고가수집기 설치", "설치 안내 보기", "연결 키 발급하러 가기"):
         assert f'tx("{ko}")' in w and cat.get(ko), ko
     assert "로그인 완료 · 다음" not in w and "API 토큰" not in w and '"크롬 확장 설치"' not in w
-    assert "lead: LOGGED_IN ? '{{ tx(\"이미 로그인되어 있어요. 다음으로 넘어가세요.\") }}'" in w
-    assert '{{ tx("소셜 계정으로 시작") }}' in w and "확장" in w
+    # 12-30 사용성 2차 10: 로그인한 판매자에게는 로그인 단계를 아예 보이지 않는다(「이미 로그인되어 있어요」 빈 단계 삭제)
+    assert "이미 로그인되어 있어요" not in w and "].filter(s => !(s.key === 'google' && LOGGED_IN));" in w
+    assert '{{ tx("소셜 계정으로 시작") }}' in w and "고가수집기" in w
 
 
 def test_bookmarklet_page_plain_words_and_phone_button():              # 66 · 68 · 69

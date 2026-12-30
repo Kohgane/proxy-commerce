@@ -37,7 +37,7 @@ def test_bookmarklet_uses_shared_extractor():
     assert "gallery" in js.lower()                            # 갤러리 스코프(추출기 내)
     # 옛 경로 전용 재구현(PP/PR/GX/BS 함수) 제거 — 중복 0.
     assert "function PP(t)" not in js and "function PR()" not in js
-    assert "크롬 확장" in _bm()                                # 코어 CSP 실패 안내
+    assert "고가수집기를 쓰세요" in _bm()                                # 코어 CSP 실패 안내
 
 
 @pytest.mark.skipif(shutil.which("node") is None, reason="node 미설치")

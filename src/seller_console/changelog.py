@@ -14,6 +14,40 @@ KST = timezone(timedelta(hours=9))
 
 # 최신이 맨 앞(prepend). 3줄 요약 = 사용자 눈높이(무엇이 좋아졌나).
 CHANGELOG: List[Dict] = [
+    # `version`은 배너를 한 번만 띄우는 표식이다 — 화면에는 날짜만 보인다(내부 번호는 판매자에게 뜻이 없다).
+    # `banner: False` = 나중에 채워 적은 지난 소식. 목록에는 나오고, 화면 위 「이번 업데이트」 띠는 띄우지 않는다.
+    {
+        "version": "2026-12-24",
+        "date": "2026-12-24",
+        "banner": False,
+        "title": "영어 화면",
+        "lines": [
+            "오른쪽 위 계정 단추(폰은 더보기)를 열어 EN을 누르면 영어 화면을 쓸 수 있어요.",
+            "메뉴 · 홈 · 마켓 현황 · 마켓 연결 · 정산 · 로그인 · 가입 화면이 영어로 나와요.",
+            "아직 옮기지 못한 화면은 한국어 그대로 보여요. 차례로 옮기고 있어요.",
+        ],
+    },
+    {
+        "version": "2026-11-26",
+        "date": "2026-11-26",
+        "banner": False,
+        "title": "계정 삭제 요청",
+        "lines": [
+            "계정 삭제를 화면에서 바로 요청할 수 있어요.",
+            "요청하면 7일 안에 지워요. 그 전에 다시 로그인하면 요청을 거둘 수 있어요.",
+        ],
+    },
+    {
+        "version": "2026-09-28",
+        "date": "2026-09-28",
+        "banner": False,
+        "title": "아이폰으로 상품 담기",
+        "lines": [
+            "아이폰에서 타오바오 상품을 단축어 한 번으로 담을 수 있어요. 처음 한 번만 설치하면 돼요.",
+            "텔레그램으로 상품 공유 글을 보내도 똑같이 담겨요.",
+            "PC 없이 폰에서 사진과 옵션을 직접 넣어 등록할 수 있어요.",
+        ],
+    },
     {
         "version": "v81",
         "date": "2026-07-22",
@@ -80,6 +114,8 @@ def latest() -> Dict:
 def banner_summary(today: date | None = None) -> Dict:
     """게시일을 포함한 한국 날짜 14일 동안만 제목 전체를 보여 준다."""
     top = latest()
+    if top.get("banner") is False:
+        return {}
     try:
         published = date.fromisoformat(top.get("date", ""))
     except (ValueError, TypeError):

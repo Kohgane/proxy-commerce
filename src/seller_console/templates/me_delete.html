@@ -55,9 +55,10 @@
   <section class="ad-card ad-danger ad-step" data-role="ad-step2" hidden>
     <h2>한 번 더 확인할게요</h2>
     <p class="mb-2">확인 칸에 <strong>{{ confirm_word }}</strong>를 적고 눌러 주세요.</p>
-    <input class="form-control ad-word mb-2" data-role="ad-word" autocomplete="off" aria-label="확인 낱말">
+    <input class="form-control ad-word mb-2" data-role="ad-word" autocomplete="off" aria-label="확인 낱말" placeholder="{{ confirm_word }}">
     <textarea class="form-control mb-3" rows="2" maxlength="300" data-role="ad-reason" placeholder="떠나시는 이유(선택)"></textarea>
-    <button type="button" class="btn btn-primary ad-btn" data-role="ad-submit">계정 삭제 요청</button>
+    <p class="small text-muted mb-2" data-role="ad-terms">요청하면 7일 안에 지워요. 그 전에 다시 로그인하면 거둘 수 있어요.</p>
+    <button type="button" class="btn btn-danger-line ad-btn" data-role="ad-submit">계정 삭제 요청</button>
     <button type="button" class="btn btn-ghost ad-btn mt-2" data-role="ad-back">그만두기</button>
     <div class="small mt-2" data-role="ad-state" aria-live="polite"></div>
   </section>

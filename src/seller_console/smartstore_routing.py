@@ -417,7 +417,7 @@ def own_key_why(why: str, state: str = "") -> str:
     if state == "off":
         return "스마트스토어 연결을 지금은 확인할 수 없어요 — 잠시 뒤 다시 해 주세요."
     if "ip_not_allowed" in low or "허용되지 않은 ip" in low:
-        return ("네이버가 우리 서버 주소를 아직 허용하지 않아요 — 마켓 연결에 적힌 고정 IP를 "
+        return ("네이버가 고가브릿지 주소를 아직 허용하지 않아요 — 마켓 연결 화면 위쪽의 주소를 "
                 "네이버 커머스API센터의 「API 호출 IP」에 넣어 주세요.")
     if any(k in low for k in ("invalid_client", "client_secret", "client_id", "전자서명", "unauthorized", "http 401")):
         return "스마트스토어 키가 맞지 않아요 — 마켓 연결에서 애플리케이션 ID와 시크릿을 다시 넣어 주세요."
@@ -425,7 +425,7 @@ def own_key_why(why: str, state: str = "") -> str:
         return "네이버와 연결이 잠시 안 됐어요 — 몇 분 뒤 다시 해 주세요. 키는 그대로 두면 돼요."
     code = re.search(r"http (\d{3})", low)
     return ("네이버가 연결을 받아 주지 않았어요" + (f"(응답 {code.group(1)})" if code else "")
-            + " — 마켓 연결에서 키와 허용 IP를 확인해 주세요.")
+            + " — 마켓 연결에서 연결 정보와 허용 주소를 확인해 주세요.")
 
 
 def seller_why(why: str, state: str = "") -> str:

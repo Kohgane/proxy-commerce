@@ -132,7 +132,10 @@ def test_mark_registered_unchecks_rows():
     assert rows[1]["checked"] is True and "registered" not in rows[1] and list(reg) == ["coupang:woojoo"]
 
 
-def test_desktop_modal_unchecks_registered_tile():
+def test_desktop_modal_unchecks_registered_tile(monkeypatch):
+    # 12-30 사용성 32: 연결 안 된 마켓은 체크 칸이 없다(「연결하기」만) — 이 검사는 11번가를 연결한 판매자의 타일을 본다.
+    from src.seller_console import market_credentials as _mc
+    monkeypatch.setattr(_mc, "connected_markets", lambda sid, markets: {m: m == "elevenst" for m in markets})
     iid = _item("m7-desk", [UPLOADED[-2]])                                    # 11번가에 이미 등록
     h = _client("m7-desk").get(f"/seller/collect/preview/{iid}").get_data(as_text=True)
     box = h.split('id="chkElevenst"')[0].rsplit("<input", 1)[1] + h.split('id="chkElevenst"')[1].split(">")[0]
@@ -193,8 +196,11 @@ def test_chips_wrap_at_390px_without_overflow():
 
 
 @BROWSER
-def test_duplicate_confirm_once():
+def test_duplicate_confirm_once(monkeypatch):
     """이미 등록된 11번가 타일을 체크하면 확인 한 줄 → 「중복 등록」으로 체크 → 다시 체크할 땐 묻지 않는다."""
+    # 12-30 사용성 32: 연결 안 된 마켓은 체크 칸이 없다(「연결하기」만) — 이 검사는 11번가를 연결한 판매자의 타일을 본다.
+    from src.seller_console import market_credentials as _mc
+    monkeypatch.setattr(_mc, "connected_markets", lambda sid, markets: {m: m == "elevenst" for m in markets})
     iid = _item("m7-dup", [UPLOADED[-2]])
     c = _client("m7-dup")
     path = f"/seller/collect/preview/{iid}"

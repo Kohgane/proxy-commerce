@@ -29,8 +29,8 @@ def _client(monkeypatch):
 
 
 @pytest.mark.parametrize("url,name,wall", [
-    ("https://www.temu.com/kr/goods.html?goods_id=601099512345", "테무(www.temu.com)", True),
-    ("https://www.amazon.com/dp/B0TEST0001", "아마존(www.amazon.com)", True),
+    ("https://www.temu.com/kr/goods.html?goods_id=601099512345", "테무 상품은", True),
+    ("https://www.amazon.com/dp/B0TEST0001", "아마존 상품은", True),
     ("https://www.yoshidakaban.com/product/100.html", "요시다카반(www.yoshidakaban.com)", False),
     ("https://shop.example.org/p/1", "shop.example.org", False),
 ])
@@ -38,7 +38,9 @@ def test_failure_names_the_site_and_carries_the_marker(monkeypatch, url, name, w
     d = _client(monkeypatch).post("/seller/collect/preview", json={"url": url}).get_json()
     assert d["ok"] is False and d["user_message"] is True and d["manual_entry"] is True
     assert d["error"].startswith(name)
-    assert ("(봇 차단)" in d["error"]) is wall and "고가수집기" in d["error"]   # 단정은 실측된 곳만
+    # 12-30 사용성 2차 12: 「서버·봇 차단」 대신 할 수 있는 일만 — 주소만으로 안 되는 곳(실측)과 그 밖의 문장은 여전히 다르다
+    assert ("주소만으로는 가져올 수 없어요" in d["error"]) is wall and "고가수집기" in d["error"]
+    assert "봇" not in d["error"] and "서버" not in d["error"]
 
 
 def test_pipeline_crash_still_names_the_host(monkeypatch):
@@ -77,7 +79,7 @@ def _chromium():
 @pytest.mark.parametrize("scenario,expect", [
     ("html502", "서버가 답을 제대로 주지 못했어요(응답 502)"),
     ("login", "로그인이 풀렸어요"),
-    ("temu", "테무(www.temu.com)는 서버에서 상품 페이지를 읽을 수 없어요"),
+    ("temu", "테무 상품은 주소만으로는 가져올 수 없어요"),
 ])
 def test_clicking_preview_always_shows_a_sentence(monkeypatch, scenario, expect):
     pytest.importorskip("playwright.sync_api")

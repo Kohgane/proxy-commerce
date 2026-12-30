@@ -563,7 +563,7 @@ def _latest_ext_version() -> str:
 def extension_latest():
     ver = _latest_ext_version()
     if not ver:
-        return jsonify({"ok": False, "error": "서버에서 확장 버전을 읽지 못했어요"}), 503
+        return jsonify({"ok": False, "error": "서버에서 고가수집기 버전을 읽지 못했어요"}), 503
     return jsonify({"ok": True, "version": ver, "zip_name": f"kgp-ext-{ver}.zip",
                     "download_page": "/seller/extension", "download_url": "/seller/extension/download"})
 
@@ -575,7 +575,7 @@ def extension_rules():
         got = load()
     except Exception as exc:
         logger.warning("[ext-rules] 규칙 파일을 읽지 못함: %s", exc)
-        return jsonify({"ok": False, "error": "규칙을 읽지 못했어요 — 확장은 번들 규칙으로 동작합니다"}), 503
+        return jsonify({"ok": False, "error": "규칙을 읽지 못했어요 — 고가수집기는 번들 규칙으로 동작합니다"}), 503
     return jsonify({"ok": True, **got})
 
 
@@ -1261,7 +1261,7 @@ def collect_from_extension():
                 _n(payload.get("reviews")), payload.get("rating"))
     if not url:
         # 구버전 확장이 url 없이 보내면 조용한 실패 대신 업데이트 안내(정직).
-        _hint = " 확장을 최신 버전으로 업데이트해 주세요." if not _ext_ver else ""
+        _hint = " 고가수집기를 최신 버전으로 업데이트해 주세요." if not _ext_ver else ""
         return jsonify({"ok": False, "error": "url 필드가 필요합니다." + _hint,
                         "corr": _corr, "update_extension": not bool(_ext_ver)}), 400
 
@@ -1908,7 +1908,7 @@ def collect_one():
     return jsonify({"ok": False, "duplicate": False, "url": res.get("url", ""),
                     "error": res.get("error") or "수집 실패",
                     "timings": _timings,
-                    "message": "수집하지 못했습니다. 봇 차단 사이트는 PC 확장을 권합니다."}), 502
+                    "message": "수집하지 못했습니다. 봇 차단 사이트는 PC 고가수집기를 권합니다."}), 502
 
 
 def share_collect_core(raw: str, *, url: str, seller_id: str, seller_ids, final_url: str = "",

@@ -32,7 +32,7 @@ def test_onboarding_no_new_tab_inplace():
 def test_onboarding_no_fake_completion():
     # 링크 클릭만으로 완료 처리(markDone) 금지 — 실제 상태로만 자동 체크
     assert "markDone" not in WIZ
-    assert "autoDone: LOGGED_IN" in WIZ          # 구글 로그인 실제 완료 반영
+    assert "s.key === 'google' && LOGGED_IN" in WIZ   # 12-30: 로그인했으면 로그인 단계 자체가 없다(실제 상태로만)
     assert "autoDone: MARKETS > 0" in WIZ         # 마켓 연결 실제 완료 반영
 
 

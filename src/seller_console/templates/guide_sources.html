@@ -10,20 +10,19 @@
     <div class="op-card-body">
       <h2 class="pc-h3">상품 담는 법</h2>
       <p>목록에서는 상품에 마우스를 올리고 ‘수집’을 누르세요. 여러 개를 담을 때는 화면 위에서 상품을 선택하세요. 상품 상세 화면에서는 오른쪽의 수집 버튼을 쓰세요.</p>
-      <p class="small text-muted mb-0">버튼이 안 보이면 확장 프로그램에 이 사이트의 접근 권한이 있는지 확인하고 새로고침하세요.</p>
+      <p class="small text-muted mb-0">버튼이 안 보이면 고가수집기에 이 사이트의 접근 권한이 있는지 확인하고 새로고침하세요.</p>
     </div>
   </div>
 
   <!-- 레지스트리 표 -->
   <div class="op-card mb-4">
     <div class="table-responsive">
-      <table class="table align-middle mb-0 gs-table">
+      {# 12-30 사용성 2차 47: 폰에서는 사이트마다 카드 한 장(.table-cards). 수집 단추 세 칸은 실제 값으로 한 줄로 접는다. #}
+      <table class="table align-middle mb-0 gs-table table-cards">
         <thead>
           <tr class="small text-muted text-nowrap">
             <th>소싱처</th><th>사이트 주소</th>
-            <th class="text-center">목록 버튼</th>
-            <th class="text-center">목록에서 개별 수집</th>
-            <th class="text-center">상세 버튼</th>
+            <th>수집 버튼</th>
             <th class="text-center">가져오는 정보</th>
             <th>비고</th>
           </tr>
@@ -31,15 +30,14 @@
         <tbody>
           {% for s in sites %}
           <tr>
-            <td class="fw-bold">{{ s.label }}</td>
-            <td class="small text-muted">{{ s.domains }}</td>
-            <td class="text-center">{% if s.list_btn %}<i class="bi bi-check-lg text-success"></i>{% else %}<span class="text-muted">—</span>{% endif %}</td>
-            <td class="text-center">{% if s.hover %}<i class="bi bi-check-lg text-success"></i>{% else %}<span class="text-muted">—</span>{% endif %}</td>
-            <td class="text-center">{% if s.detail_btn %}<i class="bi bi-check-lg text-success"></i>{% else %}<span class="text-muted">—</span>{% endif %}</td>
-            <td class="text-center">
+            {% set _where = (['목록'] if (s.list_btn or s.hover) else []) + (['상세'] if s.detail_btn else []) %}
+            <td class="fw-bold cardcell-title">{{ s.label }}</td>
+            <td class="small text-muted" data-label="사이트 주소">{{ s.domains|replace('qoo10.*', 'qoo10.com 등') }}</td>
+            <td class="small" data-label="수집 버튼" data-role="gs-where">{% if _where %}{{ _where|join('·') }}에서 수집{% else %}<span class="text-muted">아직 없어요</span>{% endif %}</td>
+            <td class="text-center" data-label="가져오는 정보">
               <span class="pc-badge pc-badge-{{ s.coverage.pc }}">{{ s.coverage.label }}</span>
             </td>
-            <td class="small text-muted">
+            <td class="small text-muted" data-label="비고">
               {% if s.coverage.level == 'full' %}
               상품명·가격·사진·옵션·상세 설명 확인{% if '리뷰 미검증' in s.coverage.detail %} · 리뷰 미확인{% endif %}
               {% elif s.coverage.level == 'partial' %}
@@ -76,7 +74,7 @@
 
   <!-- 미지원 사이트 정직 안내 -->
   <div class="pc-status pc-status-info small mb-0">
-    <i class="bi bi-info-circle"></i> 목록에 없는 사이트는 확장 프로그램의 <strong>소싱처 관리</strong>에서 사이트 주소를 추가하세요. 사이트에 따라 일부 상품 정보는 직접 입력해야 해요.
+    <i class="bi bi-info-circle"></i> 목록에 없는 사이트는 고가수집기의 <strong>소싱처 관리</strong>에서 사이트 주소를 추가하세요. 사이트에 따라 일부 상품 정보는 직접 입력해야 해요.
   </div>
 </div>
 {% endblock %}

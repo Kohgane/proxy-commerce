@@ -112,7 +112,7 @@ def test_connect_page_shows_two_account_cards_and_new_wording(env, monkeypatch):
     assert h.count('data-role="coupang-account-card"') == 2
     assert 'data-account="gogane"' in h and 'data-account="woojoo"' in h and "A01504840" in h
     # 판매자에게는 연결 상태만 보여 주며 내부 설정 이름과 키 값은 숨긴다.
-    assert "서버에 저장된 키 사용 중" in h
+    assert "고가브릿지에 저장된 연결 정보 사용 중" in h
     for private in ("COUPANG_WOOJOO_ACCESS_KEY", "COUPANG_WOOJOO_SECRET_KEY", "w-ak", "w-sk"):
         assert private not in h
     assert "쿠팡 판매자 계정마다 1개" in h and "판매자당 1개" not in h

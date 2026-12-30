@@ -72,6 +72,16 @@ def credentials_missing(market_label: str, envs: Iterable[str]) -> str:
     return f"{market_label} 연결 정보가 비어 있어요{tail} → 마켓 연결 › {market_label}에서 입력"
 
 
+def connect_info_missing(market_label: str) -> str:
+    """판매자가 아직 이 마켓을 연결하지 않았다 — 칸 이름을 늘어놓지 않고 갈 곳만 말한다."""
+    return f"{market_label} 연결 정보가 아직 없어요. 마켓 연결 화면에서 입력해 주세요."
+
+
+def saved_values_unreadable() -> str:
+    """저장한 값을 지금 읽지 못했다 — 없다고 말하지 않고, 다시 넣으라고도 하지 않는다."""
+    return "저장한 값을 지금 읽지 못했어요. 잠시 뒤 다시 확인해 주세요."
+
+
 def coupang_courier_missing() -> str:
     """쿠팡 택배사 코드가 정해지지 않았다(쿠팡 목록에 있는 코드만 보낸다)."""
     return "쿠팡 택배사가 정해지지 않았어요 → 마켓 연결 › 쿠팡에서 택배사를 확인해 주세요"

@@ -61,7 +61,7 @@ MARKET_GUIDE: List[Dict[str, Any]] = [
                 {"env": "COUPANG_RETURN_ADDRESS", "label": "반품지 주소",
                  "where": "반품을 받을 기본주소", "ex": "서울특별시 강남구 테헤란로 123"},
                 {"env": "COUPANG_RETURN_CHARGE_NAME", "label": "반품지 담당자명",
-                 "where": "반품을 받는 담당자명 또는 상호", "ex": "코가네CS"},
+                 "where": "반품을 받는 담당자명 또는 상호", "ex": "홍길동"},
                 {"env": "COUPANG_COMPANY_CONTACT_NUMBER", "label": "반품지 연락처",
                  "where": "반품 문의 전화번호", "ex": "02-123-4567"},
             ],
@@ -108,7 +108,7 @@ MARKET_GUIDE: List[Dict[str, Any]] = [
         "flow": ["셀러오피스 로그인", "오픈API 신청", "API Key 발급", "여기에 붙여넣기"],
         "steps": [
             {"t": "11번가 셀러오피스(soffice.11st.co.kr) 로그인", "d": "판매자 계정으로 로그인합니다."},
-            {"t": "‘오픈API’ 메뉴에서 사용 신청", "d": "11번가는 OpenAPI 사용 신청/승인이 필요합니다(승인 전에는 연결되지 않아요)."},
+            {"t": "‘오픈API’ 메뉴에서 사용 신청", "d": "11번가는 판매자센터에서 연동 신청을 먼저 해야 해요(받아들여지기 전에는 연결되지 않아요)."},
             {"t": "승인 후 API Key 발급/확인", "d": "발급된 키 한 개를 복사합니다."},
             {"t": "API Key를 아래 입력칸에 붙여넣고 저장", "d": "[연결 테스트]에서 ‘연결됨’이 뜨면 완료."},
         ],
@@ -117,7 +117,7 @@ MARKET_GUIDE: List[Dict[str, Any]] = [
             {"env": "ELEVENST_DISP_CTGR_NO", "label": "기본 카테고리 번호(선택)", "where": "셀러 카테고리 번호(첫 등록 오류 시 입력)"},
         ],
         "tips": [
-            "연결이 안 되면 OpenAPI 사용이 ‘승인’되었는지 먼저 확인하세요.",
+            "연결이 안 되면 연동 신청이 받아들여졌는지 먼저 확인하세요.",
             "상품 등록 시 카테고리 오류가 나면 ELEVENST_DISP_CTGR_NO에 본인 카테고리 번호를 넣으세요.",
         ],
     },

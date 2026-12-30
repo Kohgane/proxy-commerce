@@ -44,5 +44,5 @@ def test_pricing_console_fx_label_not_dev_term():
 
 def test_markets_connect_hides_server_key_even_in_tooltips():
     assert "MARKET_CRED_ENC_KEY" not in CONNECT_TXT
-    assert "서버에 저장된 키 사용 중" in CONNECT_TXT
+    assert "고가브릿지에 저장된 연결 정보 사용 중" in CONNECT_TXT and "서버에 저장된 키" not in CONNECT_TXT
     assert "f.display or f.env" not in CONNECT_TXT and "{{ a.key_env }}" not in CONNECT_TXT

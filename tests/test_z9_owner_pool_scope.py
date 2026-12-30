@@ -49,7 +49,7 @@ def test_stranger_gets_403(path):
     h = r.get_data(as_text=True)
     assert "Forbidden" not in h and "read-protected" not in h               # 영문 서버 기본 문구 노출 0
     if path in PAGES:
-        assert 'data-role="forbidden"' in h and "관리자·가족" in h
+        assert 'data-role="forbidden"' in h and "이 화면은 운영자와 함께 쓰는 계정만 볼 수 있어요." in h   # 12-30: 안쪽 낱말(관리자·가족) 대신 판매자 말
 
 
 @pytest.mark.parametrize("path", POSTS)

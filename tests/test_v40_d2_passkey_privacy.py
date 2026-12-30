@@ -32,7 +32,7 @@ def test_store_add_credential_signature_no_secret():
 def test_passkey_card_states_privacy():
     tpl = Path("src/seller_console/templates/personal_tokens.html").read_text(encoding="utf-8")
     assert "개인정보 보호" in tpl
-    assert "이 기기에만" in tpl and "서버로 보내지 않아요" in tpl
+    assert "이 기기에만" in tpl and "고가브릿지로 보내지 않아요" in tpl
     assert "공개키" not in tpl and "평문" not in tpl   # 12-30: 개발 낱말 없이 같은 약속
 
 

@@ -31,10 +31,15 @@
           <tr>
             <td data-label="등록 시각">{{ item.at_kst or '기록 없음' }}</td>
             <td data-label="마켓">{{ item.store_name }}</td>
-            <td class="cardcell-title">{{ item.title }}</td>
+            {# 12-30 2차 감독(23): 수집 상품 번호가 있으면 상품명이 그 상품 편집 화면으로 간다(시트·장부에서 온 줄은 번호가 없어 글자 그대로). #}
+            <td class="cardcell-title">{% if item.item_id %}<a class="lh-link" href="/seller/collect/preview/{{ item.item_id }}">{{ item.title }}</a>{% else %}{{ item.title }}{% endif %}</td>
             <td data-label="상품번호">{{ item.product_no or '—' }}</td>
-            <td data-label="현재 상태"><span class="pc-badge pc-badge-{{ item.tone }}">{{ item.word }}</span>
+            <td data-label="현재 상태" class="lh-state"><span class="pc-badge pc-badge-{{ item.tone }}">{{ item.word }}</span>
               {% if item.reason %}<div class="small lh-reason">{{ item.reason }}</div>{% endif %}
+              {# 반려 · 등록 실패 줄은 고치러 가는 길 하나를 준다. #}
+              {% if item.bucket in ('rejected', 'failed') %}
+              <div class="lh-fix">{% if item.item_id %}<a class="lh-link" data-role="lh-fix" href="/seller/collect/preview/{{ item.item_id }}">고쳐서 다시 올리기</a>{% else %}<a class="lh-link" data-role="lh-fix" href="/seller/sourcing/reject-watch">승인 반려 보기</a>{% endif %}</div>
+              {% endif %}
             </td>
           </tr>
         {% endfor %}</tbody>

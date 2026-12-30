@@ -98,5 +98,9 @@
  "분리배송 확인 필요": "Split shipment needs review",
  "주문 계정 확인 필요": "Order account needs review",
  "정산 월을 연도와 월로 입력하세요.": "Enter the settlement month as a year and month.",
- "장부를 불러오지 못했습니다. 잠시 후 다시 시도하세요.": "Could not load the ledger. Try again in a moment."
+ "장부를 불러오지 못했습니다. 잠시 후 다시 시도하세요.": "Could not load the ledger. Try again in a moment.",
+ "외 {n}건": {
+  "one": "+{n} more item",
+  "other": "+{n} more items"
+ }
 }

@@ -155,6 +155,8 @@
 let revision = 0;
 let _debounceTimer = null;
 let _chartInstance = null;
+// 12-30 2차 감독(19): 수수료를 모르는 마켓에 직접 적어 본 수수료율(%). 이 화면에서 계산해 볼 때만 쓴다 — 저장하지도 마켓에 보내지도 않는다.
+const manualFees = {};
 
 const MARKETPLACE_LABELS = {
   coupang: '쿠팡',
@@ -228,6 +230,7 @@ async function runCompare() {
     target_margin_pct: parseFloat(document.getElementById('targetMargin').value) || {{ default_target_margin|tojson }},
     marketplaces: marketplaces,
     fx_override: fxOverride,
+    commissions: Object.fromEntries(Object.entries(manualFees).filter(([market]) => marketplaces.includes(market))),
   };
 
   const btn = document.getElementById('calcBtn');
@@ -300,13 +303,60 @@ function renderResults(results, targetMarginPct) {
       body.appendChild(el);
       return el;
     }
-    line('h2', 'h6 fw-bold', MARKETPLACE_LABELS[r.marketplace] || r.marketplace);
+    const marketName = MARKETPLACE_LABELS[r.marketplace] || r.marketplace;
+    line('h2', 'h6 fw-bold', marketName);
+    // 수수료를 모르는 마켓 — 판매자센터에서 확인한 내 수수료율을 적으면 그 값으로 계산해 본다.
+    function feeForm() {
+      const form = document.createElement('form');
+      form.className = 'pr-fee';
+      form.noValidate = true;   // 범위 밖 값은 아래 안내 글로 알린다
+      form.dataset.market = r.marketplace;
+      const id = 'fee_' + r.marketplace;
+      const label = document.createElement('label');
+      label.className = 'form-label small mb-1';
+      label.htmlFor = id;
+      label.textContent = '내 수수료율(%)';
+      const row = document.createElement('div');
+      row.className = 'pr-fee-row';
+      const input = document.createElement('input');
+      Object.assign(input, {type: 'number', id, className: 'form-control', min: '0.01', max: '99.99', step: '0.01', inputMode: 'decimal'});
+      input.setAttribute('aria-label', marketName + ' 내 수수료율(%)');
+      if (manualFees[r.marketplace] != null) input.value = manualFees[r.marketplace];
+      const button = document.createElement('button');
+      button.type = 'submit';
+      button.className = 'btn btn-ghost';
+      button.textContent = '이 값으로 계산';
+      const note = document.createElement('div');
+      note.className = 'small text-muted mt-1';
+      note.setAttribute('role', 'status');
+      note.textContent = manualFees[r.marketplace] != null
+        ? '저장되지 않아요. 칸을 비우고 누르면 직접 적은 값을 지워요.'
+        : '저장되지 않아요. 이 화면에서 계산해 볼 때만 써요.';
+      row.append(input, button);
+      form.append(label, row, note);
+      form.addEventListener('submit', event => {
+        event.preventDefault();
+        const text = input.value.trim();
+        if (!text) {
+          if (manualFees[r.marketplace] == null) { note.textContent = '수수료율을 적어 주세요.'; return; }
+          delete manualFees[r.marketplace];
+          return runCompare();
+        }
+        const value = Number(text);
+        if (!(value > 0 && value < 100)) { note.textContent = '0보다 크고 100보다 작은 숫자를 적어 주세요.'; return; }
+        manualFees[r.marketplace] = value;
+        runCompare();
+      });
+      body.appendChild(form);
+    }
     if (!r.fee_known || r.recommended_price == null) {
-      line('p', 'text-muted mb-0', '이 마켓은 수수료율이 아직 준비되지 않아 권장가를 계산하지 못했어요. 마켓 판매자센터에서 내 수수료율을 확인해 주세요.');
+      line('p', 'text-muted', '이 마켓은 수수료율이 아직 준비되지 않아 권장가를 계산하지 못했어요. 마켓 판매자센터에서 내 수수료율을 확인해 아래에 적으면 그 값으로 계산해 드려요.');
+      feeForm();
       return;
     }
     if (!(r.recommended_price > 0)) {
       line('p', 'text-muted mb-0', '수수료와 목표 마진율을 확인해 주세요. 현재 조건으로는 권장가를 낼 수 없어요.');
+      if (r.fee_manual) feeForm();
       return;
     }
     const won = value => Number(value).toLocaleString('ko-KR') + '원';
@@ -315,8 +365,9 @@ function renderResults(results, targetMarginPct) {
     line('div', Number(r.actual_margin_pct) < 0 ? 'text-danger' : 'fw-semibold',
       '예상 이익 ' + won(r.actual_margin_krw) + ' (' + r.actual_margin_pct + '%)');
     line('div', 'text-muted', '손익분기 ' + won(r.breakeven_price));
-    line('div', 'text-muted', '수수료 ' + r.commission_pct + '%');
+    line('div', 'text-muted', (r.fee_manual ? '직접 적은 수수료 ' : '수수료 ') + r.commission_pct + '%');
     for (const warning of r.warnings || []) line('div', 'mt-2', warning);
+    if (r.fee_manual) feeForm();
     if (pages[r.marketplace]) line('a', 'btn btn-ghost mt-2', '상품별 현재가 확인').href = pages[r.marketplace];
   });
 

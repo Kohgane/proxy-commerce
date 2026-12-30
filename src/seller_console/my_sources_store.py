@@ -556,7 +556,7 @@ def diagnose_source_fields(example_url: str, timeout: float = 6.0) -> dict:
     except Exception as exc:
         logger.debug("진단 추출 실패(%s): %s", url, exc)
         return {"status": "blocked",
-                "detail": "서버에서 페이지를 읽지 못했어요(봇 차단 가능) — 확장으로 진단해 주세요."}
+                "detail": "서버에서 페이지를 읽지 못했어요(봇 차단 가능) — 고가수집기로 진단해 주세요."}
     diag = diag_from_scraped(scraped)
     diag["status"] = "ok" if diag["core3_ok"] else "partial"   # partial=3핵심 미달(수동 보완 필요)
     diag["url"] = url

@@ -3,6 +3,9 @@
 {% block title %}주문 관리{% endblock %}
 
 {% block content %}
+{# 12-30 사용성 2차 54: 이 화면은 아직 한국어 화면이다 — 영어 모드에서도 옛 사전의 영어 몇 마디가 섞여 나오지 않게,
+   화면이 영어로 등록(screen_en)됐을 때만 영어 낱말을 쓴다. #}
+{% set _olang = current_lang if screen_en else 'ko' %}
 {# 디자인 v3 Stage 6-e — 6-a/6-c/6-d 문법 승계: 카드 1장에 헤더/바디/푸터, 액션은 푸터.
    로직 변경 0: id·onclick 핸들러·data-* 훅 이름은 그대로 둔다(JS가 잡는 자리다). #}
 <div class="od-page" aria-label="주문·배송 관리 화면" role="region">
@@ -79,12 +82,12 @@
       </div>
       <form method="get" action="/seller/orders" class="op-filter od-find">
         <div class="od-f od-f-wide od-search">
-          <label class="form-label small mb-0" for="ordersSearch">{{ t('orders.search') }}</label>
+          <label class="form-label small mb-0" for="ordersSearch">{{ t('orders.search', _olang) }}</label>
           <input type="search" id="ordersSearch" name="search" class="form-control" placeholder="주문번호·상품·구매자·운송장" value="{{ filters.get('search', '') }}">
         </div>
-        <button type="submit" class="btn btn-ghost">{{ t('orders.search') }}</button>
+        <button type="submit" class="btn btn-ghost">{{ t('orders.search', _olang) }}</button>
         <div class="od-f od-markets">
-          <div class="od-checks" role="group" aria-label="{{ t('orders.market') }}">
+          <div class="od-checks" role="group" aria-label="{{ t('orders.market', _olang) }}">
             {% for mp in ["coupang", "smartstore", "11st", "kohganemultishop", "shopify"] %}
             <div class="form-check form-check-inline m-0">
               <input class="form-check-input" type="checkbox" name="marketplace" value="{{ mp }}" id="mp-{{ mp }}"
@@ -97,7 +100,7 @@
         {# 걸려 있는 조건은 접어 숨기지 않는다 — 하나라도 있으면 펼친 채로 연다. #}
         {% set _more_on = filters.get('store') or filters.get('status') or filters.get('date_from') or filters.get('date_to') or filters.get('tracking_hold') or limit != 50 %}
         <details class="od-more" {% if _more_on %}open{% endif %}>
-          <summary>{{ 'More filters' if current_lang == 'en' else '상세 조건' }}</summary>
+          <summary>{{ 'More filters' if _olang == 'en' else '상세 조건' }}</summary>
           <div class="od-more-body">
         {% if store_names %}
         <div class="od-f">
@@ -109,10 +112,10 @@
         </div>
         {% endif %}
         <div class="od-f">
-          <label class="form-label small mb-0" for="ordersStatus">{{ t('orders.status') }}</label>
+          <label class="form-label small mb-0" for="ordersStatus">{{ t('orders.status', _olang) }}</label>
           {# v33 3-5: 주문 상태값 한글화(EN 화면은 영문 유지) #}
           {% set _status_ko = order_status_ko %}
-          {% set _en_orders = (current_lang == 'en') %}
+          {% set _en_orders = (_olang == 'en') %}
           <select name="status" id="ordersStatus" class="form-select form-select-sm">
             <option value="">전체</option>
             {% for combo, label in [('new,paid','신규·결제완료'), ('paid,preparing','발송대기'), ('returned,exchanged,refund_requested','반품·교환·환불')] %}
@@ -124,12 +127,16 @@
           </select>
         </div>
         <div class="od-f">
-          <label class="form-label small mb-0" for="ordersFrom">{{ t('orders.start_date') }}</label>
+          <label class="form-label small mb-0" for="ordersFrom">{{ t('orders.start_date', _olang) }}</label>
           <input type="date" id="ordersFrom" name="date_from" class="form-control form-control-sm" value="{{ filters.get('date_from', '') }}">
         </div>
         <div class="od-f">
-          <label class="form-label small mb-0" for="ordersTo">{{ t('orders.end_date') }}</label>
+          <label class="form-label small mb-0" for="ordersTo">{{ t('orders.end_date', _olang) }}</label>
           <input type="date" id="ordersTo" name="date_to" class="form-control form-control-sm" value="{{ filters.get('date_to', '') }}">
+          {# 12-30 감독(사용성 36): 기간이 뒤집혀 0건인데 아무 말이 없었다. 날짜는 YYYY-MM-DD라 글자 비교로 충분하다. #}
+          {% if filters.get('date_from') and filters.get('date_to') and filters.get('date_from') > filters.get('date_to') %}
+          <div class="small text-danger" role="alert" data-role="date-order-warning">시작일이 종료일보다 늦어요.</div>
+          {% endif %}
         </div>
         {% if track_markets %}
         <select class="form-select form-select-sm w-auto" name="tracking_hold" aria-label="송장 전송 상태">
@@ -194,10 +201,6 @@
       <a class="small" href="{{ url_for('seller_console.orders', limit=limit, **other_filters) }}">보류 필터 해제</a>
       {% endif %}
       {% if total %}<span class="small">전체 {{ total }}건 중 {{ offset + 1 }}–{{ offset + orders|length }}건</span>{% endif %}
-      {% if orders %}
-      <span id="bulkSelectionCount" class="pc-badge pc-badge-muted">0건 선택</span>
-      <span id="bulkActionHint" class="od-stat-k ms-auto">선택한 주문이 없어 일괄 처리를 사용할 수 없습니다.</span>
-      {% endif %}
     </div>
     <div class="op-card-body p-0">
     {% if orders %}
@@ -270,6 +273,7 @@
             <td class="cardcell-actions">
               {# v56 STEP2: 주문 → 소싱처 원클릭 + 주문정보 복사 + 소싱완료 토글 (데스크톱·모바일 공용) #}
               {% set si = o.source_info %}
+              {% set _next_ok = ('new', 'paid', 'preparing', 'shipped', 'delivered', 'refund_requested') %}
               <div class="od-tools">
                 {% if o.tracking_hold %}
                 <small role="status" data-tracking-hold>{{ o.tracking_hold }}</small>
@@ -282,8 +286,12 @@
                 <a class="btn btn-sm btn-ghost" href="{{ si.source_url }}" target="_blank" rel="noopener">소싱처에서 주문</a>
                 {% elif not o.tracking_hold and o.marketplace in track_markets and o.status in ('paid','preparing') and not o.tracking_no %}
                 <button class="btn btn-ghost btn-sm" onclick='openTrackingModal({{ o.marketplace|tojson }}, {{ o.order_id|tojson }})'>운송장 입력</button>
-                {% elif not o.tracking_hold %}
+                {# 12-30 2차 감독(16): 다음 상태가 없는 주문(취소·반품·교환)에는 「상태 관리」를 그리지 않는다 — 눌러도 경고만 뜨는 죽은 단추였다.
+                   목록은 orders.js 의 STATUS_TRANSITIONS 열쇠와 같다. #}
+                {% elif not o.tracking_hold and o.status in _next_ok %}
                 <button class="btn btn-ghost btn-sm" onclick='openStatusPrompt({{ o.marketplace|tojson }}, {{ o.order_id|tojson }}, {{ o.status|tojson }})'>상태 관리</button>
+                {% elif not o.tracking_hold and o.status in ('canceled', 'returned', 'exchanged') %}
+                <small class="text-muted od-done" data-role="order-done">처리 끝난 주문</small>
                 {% endif %}
                 <button class="btn btn-sm btn-ghost" popovertarget="od-actions-{{ loop.index }}" aria-label="{{ o.order_id }} 더보기">더보기</button>
                 <div popover id="od-actions-{{ loop.index }}" class="od-menu">
@@ -301,7 +309,7 @@
                   {% elif o.marketplace in track_markets %}
                   <button class="btn btn-ghost btn-sm" onclick='this.parentElement.hidePopover();openTrackingModal({{ o.marketplace|tojson }}, {{ o.order_id|tojson }})'>운송장 입력</button>
                   {% else %}<small>송장은 마켓에서 등록하세요.</small>{% endif %}
-                  <button class="btn btn-ghost btn-sm" onclick='this.parentElement.hidePopover();openStatusPrompt({{ o.marketplace|tojson }}, {{ o.order_id|tojson }}, {{ o.status|tojson }})'>상태 관리</button>
+                  {% if o.status in _next_ok %}<button class="btn btn-ghost btn-sm" onclick='this.parentElement.hidePopover();openStatusPrompt({{ o.marketplace|tojson }}, {{ o.order_id|tojson }}, {{ o.status|tojson }})'>상태 관리</button>{% endif %}
                   <button class="btn btn-sm btn-ghost" popovertarget="od-actions-{{ loop.index }}" popovertargetaction="hide">닫기</button>
                 </div>
               </div>
@@ -326,8 +334,14 @@
       <div class="fw-semibold mb-1">현재 조건에서 바로 재조회할 송장이 없습니다.</div>
       {% elif filters.get('tracking_hold') %}
       <div class="fw-semibold mb-1">현재 조건에서 송장 전송이 보류된 주문이 없습니다.</div>
+      {% elif filters %}
+      {# 12-30 감독(사용성 36): 조건 때문에 0건인데 주 단추가 「마켓 연결하기」였다 — 조건을 푸는 단추 하나만 둔다. #}
+      <div class="fw-semibold mb-1" data-role="orders-no-match">조건에 맞는 주문이 없어요.</div>
+      <div class="console-empty-state-actions">
+        <a href="/seller/orders" class="btn btn-sm btn-primary">필터 풀기</a>
+      </div>
       {% else %}
-      <div class="fw-semibold mb-1">{% if filters %}조건에 맞는 주문이 없습니다. <a href="/seller/orders">필터 초기화</a>{% else %}아직 주문이 없습니다.{% endif %}</div>
+      <div class="fw-semibold mb-1">아직 주문이 없습니다.</div>
       {% if can_sync_own %}
       <div class="small">마켓은 연결돼 있어요. 주문이 들어오면 자동으로 여기에 쌓이고, 「지금 동기화」를 누르면 바로 확인해요.</div>
       {% else %}
@@ -345,16 +359,19 @@
     </div>
     {% endif %}
     </div>
-    <div class="op-card-foot">
+    {# 12-30 2차 감독(20): 고른 건수 · 단추 · 못 누르는 이유를 한 띠에 모았다. 1건 이상 고르면 이 띠가 화면 아래에 붙는다(orders.js 가 od-bulk-on 을 켠다). #}
+    <div class="op-card-foot od-bulk" id="ordersBulkBar">
       {% if orders %}
-      {% if track_markets %}<button id="bulkTrackingButton" type="button" class="btn btn-ghost btn-sm" onclick="openBulkTrackingModal()" disabled title="주문을 선택하면 사용할 수 있습니다.">{{ t('orders.bulk_tracking') }}</button>{% endif %}
+      <span id="bulkSelectionCount" class="pc-badge pc-badge-muted">0건 선택</span>
+      {% if track_markets %}<button id="bulkTrackingButton" type="button" class="btn btn-ghost btn-sm" onclick="openBulkTrackingModal()" disabled title="주문을 선택하면 사용할 수 있습니다.">{{ t('orders.bulk_tracking', _olang) }}</button>{% endif %}
       <button id="bulkShipButton" type="button" class="btn btn-ghost btn-sm" onclick="bulkUpdateSelectedStatus('shipped')" disabled title="배송중으로 변경 가능한 주문을 선택하면 사용할 수 있습니다.">배송중으로 기록(마켓 미반영)</button>
-      <button id="bulkStatusButton" type="button" class="btn btn-ghost btn-sm" onclick="openBulkStatusModal()" disabled title="함께 바꿀 수 있는 상태가 있는 주문을 선택하면 사용할 수 있습니다.">{{ t('orders.bulk_status') }}</button>
+      <button id="bulkStatusButton" type="button" class="btn btn-ghost btn-sm" onclick="openBulkStatusModal()" disabled title="함께 바꿀 수 있는 상태가 있는 주문을 선택하면 사용할 수 있습니다.">{{ t('orders.bulk_status', _olang) }}</button>
+      <span id="bulkActionHint" class="od-bulk-hint" role="status">주문을 고르면 한꺼번에 처리할 수 있어요.</span>
       {% endif %}
       {% if ops_health.service_available %}
-      <a href="{{ url_for('seller_console.orders_export_csv', **filters) }}" class="btn btn-ghost btn-sm ms-auto">{{ t('orders.export_csv') }}</a>
+      <a href="{{ url_for('seller_console.orders_export_csv', **filters) }}" class="btn btn-ghost btn-sm ms-auto od-bulk-rest">{{ t('orders.export_csv', _olang) }}</a>
       {% else %}
-      <button type="button" class="btn btn-ghost btn-sm ms-auto" disabled title="주문 서비스가 준비되면 주문 목록 내려받기를 다시 사용할 수 있습니다.">주문 목록 내려받기 (서비스 준비 중)</button>
+      <button type="button" class="btn btn-ghost btn-sm ms-auto od-bulk-rest" disabled title="주문 서비스가 준비되면 주문 목록 내려받기를 다시 사용할 수 있습니다.">주문 목록 내려받기 (서비스 준비 중)</button>
       {% endif %}
     </div>
   </section>

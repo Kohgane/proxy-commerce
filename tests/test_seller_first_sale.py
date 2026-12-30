@@ -54,7 +54,7 @@ def test_market_number_wins_over_general_code():
 
 # ── 스마트스토어 사유 ────────────────────────────────────────────────────────
 @pytest.mark.parametrize("raw,word", [
-    ("토큰 발급 실패 — HTTP 403: GW.IP_NOT_ALLOWED", "고정 IP"),
+    ("토큰 발급 실패 — HTTP 403: GW.IP_NOT_ALLOWED", "고가브릿지 주소를 아직 허용하지 않아요"),
     ("토큰 발급 실패 — HTTP 400: {\"code\":\"invalid_client\"}", "키가 맞지 않아요"),
     ("토큰 발급 실패 — 토큰 요청 실패: HTTPSConnectionPool(host='api.commerce.naver.com')", "잠시 안 됐어요"),
     ("키 없음 — NAVER_CLIENT_ID 를 설정하세요", "내 키를 넣어 주세요"),
@@ -169,7 +169,7 @@ def test_address_book_limit_and_short_page(monkeypatch):
 def test_address_book_failure_is_plain(monkeypatch):
     from src.seller_console.market_credentials import isolated_market_env
     from src.seller_console.smartstore_address_lookup import fetch
-    for res, word in (({"error": "네이버 토큰 발급 실패 — HTTP 403: GW.IP_NOT_ALLOWED"}, "고정 IP"), ({"addressBooks": []}, "비어 있어요")):
+    for res, word in (({"error": "네이버 토큰 발급 실패 — HTTP 403: GW.IP_NOT_ALLOWED"}, "고가브릿지 주소를 아직 허용하지 않아요"), ({"addressBooks": []}, "비어 있어요")):
         _book(monkeypatch, res)
         with isolated_market_env(OWN_KEY):
             out = fetch()

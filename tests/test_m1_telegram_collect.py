@@ -158,7 +158,7 @@ def test_collect_failure_is_honest(client, monkeypatch, _quiet):
                             "url": url, "ok": False, "error": "봇 차단(403)"})
     r = _post(client, "https://x.com/dp/1")
     assert r.status_code == 502
-    assert "봇 차단" in _quiet[0] and "확장" in _quiet[0]
+    assert "봇 차단" in _quiet[0] and "고가수집기" in _quiet[0]
     assert "담지 못했어요" in _quiet[0]
 
 

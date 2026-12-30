@@ -200,6 +200,8 @@ def test_3_coupang_panel_gets_candidate(monkeypatch):
         seen["options"] = product.get("options")
         return {"ok": True, "category": "x", "fields": [], "choices": [], "holds": ["옵션 값 미해석: 【BLACKHOLES】"]}
     monkeypatch.setattr(CU, "option_form", fake)
+    # 12-30 사용성 31: 쿠팡 미연결이면 쿠팡에 묻지 않고 「연결하기」로 안내한다 — 이 시험은 연결된 판매자의 응답을 본다.
+    monkeypatch.setattr("src.seller_console.market_credentials.is_connected", lambda sid, market: True)
     c = _client("y7n-cp")
     d = c.post("/seller/collect/coupang/options", json={"product": {"title": BH_TITLE, "options": BH_OPTS}}).get_json()
     assert d["holds"] == ["옵션 값 미해석: 【BLACKHOLES】"]                        # 메타 매핑 그대로

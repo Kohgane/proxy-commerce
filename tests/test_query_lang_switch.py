@@ -189,7 +189,7 @@ def test_root_with_session_carries_query_lang_to_console(monkeypatch):
     ("/seller/pricing/rules", "가격 규칙", "Price rules"),
     ("/seller/settings/ship-route", "발주 경로 기본값", "Default order route"),
     ("/seller/settings", "기본 등록 마켓", "Default markets"),
-    ("/seller/markets/guide", "API 키 발급 가이드", "API key guide"),
+    ("/seller/markets/guide", "마켓 연결 가이드", "Market connection guide"),
     ("/seller/markets/connect", "마켓 연결", "Connect markets"),
     ("/seller/discovery/keywords", "찾을 키워드", "Keywords to search"),
     ("/seller/messaging", "고객 메시징 허브", "Customer messaging hub"),

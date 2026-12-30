@@ -52,7 +52,7 @@
       <span class="m5-v">{{ m5.coupang_name or "(규칙안을 만들 재료가 없어요)" }}</span></div>
     {% for w in m5.coupang_warnings %}<div class="m5-warn">{{ w }}</div>{% endfor %}
     {# Z6(오너 2026-10-08): 배송비 엔진(배대지 요율표 데이터) — 카드·사전검증·마진 계산기가 같은 결과. 숨기지 않는다. #}
-    {% if m5.ship_line %}<div class="m5-ship" data-role="m5-ship-line">{% if m5.ship_bulky %}<span class="pc-badge pc-badge-off" data-role="m5-bulky">국내 배송비 별도(경동택배 표준운임)</span> {% endif %}배송비 판정: {{ m5.ship_line }}
+    {% if m5.ship_line %}<div class="m5-ship" data-role="m5-ship-line">{% if m5.ship_bulky %}<span class="pc-badge pc-badge-off" data-role="m5-bulky">국내 배송비 별도(경동택배 표준운임)</span> {% endif %}배송비: {{ m5.ship_line }}
       {% if m5.ship_origin == 'cn' %}
       {% if m5.ship_lines %}<ul class="m5-ship-lines" data-role="m5-ship-3lines">{% for l in m5.ship_lines %}<li>{{ l }}</li>{% endfor %}</ul>{% endif %}
       {% if m5.ship_lcl_line %}<div class="m5-note" data-role="m5-ship-lcl">{{ m5.ship_lcl_line }}</div>{% endif %}
@@ -102,7 +102,7 @@
     {% if m5.pc_fill %}
     {# 오너 11-26 감독 2: 알리 등 공유 초안 — 서버는 그 페이지를 못 읽는다(실측: 스크립트만 있는 빈 껍데기). 채우는 두 길을 그대로. #}
     <div class="m5-needs m5-pcfill" data-role="m5-pc-fill">
-      <b>PC 확장으로 채우기</b>
+      <b>PC 고가수집기로 채우기</b>
       <ol class="m5-pcfill-steps">
         <li>PC 크롬에서 아래 주소를 열어요(고가수집기가 깔린 브라우저).</li>
         <li>상품 페이지 오른쪽의 「고가수집기」를 누르면 사진·옵션·가격이 이 상품에 채워져요.</li>
@@ -222,6 +222,8 @@
     {# M5 후속(실사용 1호): 안내는 「우주대행 묶음」인데 6개가 전부 켜져 있었다 — 서버는 묶음만 켠다(브라우저가 이전 체크 상태를
        되살리거나 손으로 켠 것). 글은 **지금 상태**를 센다: 「현재 선택 N개」 · 처음 체크 출처는 그 옆에. #}
     <p class="m5-note" data-role="m5-pick-source">현재 선택: <strong data-role="m5-pick-count">{{ m5.markets|selectattr('checked')|list|length }}</strong>개{% if m5.market_pick and m5.market_pick.label %} · 처음 체크: {{ m5.market_pick.label }}{% endif %} · <a class="kgp-tap" href="/seller/settings">기본 등록 마켓 바꾸기</a></p>
+    {# 12-30 감독(사용성 2차 3): 연결이 먼저라는 것을 목록 위에서 말한다(사전검증을 눌러야 알던 것). #}
+    {% if m5.none_connected %}<p class="m5-none" data-role="m5-none-connected">연결된 마켓이 없어요 — <a class="kgp-tap" href="/seller/markets/connect">마켓 연결하기</a></p>{% endif %}
     {% set _g = namespace(last='') %}
     {% for m in m5.markets %}
     {# U0b: 사업자 축(고가네 = 쿠팡 고가네 + 스스 셰고가 · 우주대행 = 쿠팡 우주대행 + 스스 고코스모스)으로 묶는다 #}
@@ -237,7 +239,7 @@
           <button type="button" class="m5-limit-more" data-role="m5-limit-more" aria-expanded="false">{{ m.suspended_text }} <i class="bi bi-info-circle" aria-hidden="true"></i></button>
           <span class="m5-limit-explain" data-role="m5-limit-explain" hidden>{{ m.limit_explain }}</span>{% endif %}</span>{% endif %}
         {% if m.registered %}<span class="mk-dup" data-role="mk-dup">{{ m.registered.line }}</span>{% endif %}</span>
-      {% if not m.connected %}<span class="m5-off" data-role="m5-unconnected">{{ '키 없음' if m.group else '연결 안 됨' }}</span>{% endif %}
+      {% if not m.connected %}{% if m.group %}<span class="m5-off" data-role="m5-unconnected">키 없음</span>{% else %}<a class="m5-off m5-connect" data-role="m5-unconnected" href="/seller/markets/connect/{{ m.code }}">연결 안 됨</a>{% endif %}{% endif %}
     </label>
     {% endfor %}
   </fieldset>
@@ -1033,9 +1035,11 @@
         : '통과한 마켓이 없어요 — 위 사유를 고친 뒤 다시 사전검증해 주세요.')));
     // 오너 11-23 A: 잡 진행 한 줄(셸) — 사전검증 중·대기 · 끝나면 결과 한 마디(같은 상태는 다시 안 띄운다)
     if (window.kgpJobLine && pvOrder.length) {
+      var stuck = pvOrder.filter(function (m) { return !pvOff[m] && pvRows[m] && !pvRows[m].ok && !pvRows[m].hold; }).length;
       var line = pvBusy()
         ? (pvQueue ? '사전검증 대기 — ' + pvQueue : '사전검증 중 — 마켓 ' + (pvOrder.length - pvPending.length) + '/' + pvOrder.length + '곳')
         : '사전검증 끝 — 통과 ' + n + ' · 보류 ' + pvOrder.filter(function (m) { return !pvOff[m] && pvRows[m] && pvRows[m].hold; }).length +
+          (stuck ? ' · 막힘 ' + stuck : '') +      // 12-30 감독(사용성 2차 4): 막힌 마켓이 「통과 0 · 보류 0」에 숨지 않게
           (pvState === 'running' ? ' (자동 보강은 이어서 해요)' : '');
       if (line !== pvJobLine) {
         pvJobLine = line;

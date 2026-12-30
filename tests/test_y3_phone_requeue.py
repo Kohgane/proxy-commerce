@@ -21,7 +21,7 @@ def test_queue_mode_puts_item_where_the_extension_poller_looks(monkeypatch):
         s["user_id"] = seller
     d = c.post(f"/seller/collect/{iid}/recollect?mode=queue", json={}).get_json()
     assert d["ok"] and d["queued"] and d["position"] == 1
-    assert d["message"] == "PC 확장이 켜지면 자동으로 다시 보강됩니다 (대기 1번째)" and "open_url" not in d
+    assert d["message"] == "PC 고가수집기가 켜지면 자동으로 다시 보강됩니다 (대기 1번째)" and "open_url" not in d
     monkeypatch.setattr(E, "_require_token", lambda scopes=None: {"user_id": seller})
     pend = c.get("/api/v1/collect/enrich/pending").get_json()
     assert iid in [it["item_id"] for it in pend["items"]]

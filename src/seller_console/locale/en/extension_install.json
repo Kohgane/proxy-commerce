@@ -1,7 +1,7 @@
 {
  "고가수집기 설치##page title": "Install Goga Collector",
  "폰에서 수집하기": "Collect on your phone",
- "고가수집기 확장은 PC 크롬에서 설치할 수 있어요.": "The Goga Collector extension installs in Chrome on a computer.",
+ "고가수집기는 PC 크롬에서 설치할 수 있어요. 폰에서는 아래 세 가지 방법으로 담아요.": "Goga Collector installs in Chrome on a PC. On your phone, collect in one of the three ways below.",
  "단축어를 설치하면 공유 메뉴에서 상품을 보낼 수 있어요.": "Install the shortcut to send products from the share menu.",
  "아이폰 단축어 설치 안내": "iPhone shortcut setup guide",
  "안드로이드에서 공유로 수집하기": "Collect by sharing on Android",
@@ -10,8 +10,8 @@
  "고가수집기 설치하기": "Install Goga Collector",
  "설치하면 쇼핑몰에서 <b>버튼 한 번</b>으로 상품이 담겨요. 한 단계씩 따라오면 1~2분이면 끝나요.": "Once installed, <b>one click</b> on a shopping site saves the product. Follow the steps one at a time and you are done in 1–2 minutes.",
  "새 버전으로 바꾸기": "Update to the new version",
- "최신 확장 버전": "Latest extension version",
- "최신 확장 내려받기(<span data-role=\"zip-name\">kgp-ext-{version}.zip</span>)": "Download the latest extension (<span data-role=\"zip-name\">kgp-ext-{version}.zip</span>)",
+ "최신 고가수집기 버전": "Latest Goga Collector version",
+ "최신 고가수집기 내려받기(<span data-role=\"zip-name\">kgp-ext-{version}.zip</span>)": "Download the latest Goga Collector (<span data-role=\"zip-name\">kgp-ext-{version}.zip</span>)",
  "받은 zip을 <b>압축 풀어, 지금 쓰는 고가수집기 폴더에 덮어쓰기</b>": "<b>Unzip the downloaded file over the Goga Collector folder you use now</b>, replacing its files",
  "<code>chrome://extensions</code>에서 고가수집기 <b>새로고침(↻)</b> — 열려 있던 쇼핑몰 탭도 새로고침": "On <code>chrome://extensions</code>, click <b>Reload (↻)</b> on Goga Collector — then reload any shopping tabs you had open",
  "그래도 옛 버전이면 <b>삭제 후 ‘압축해제된 확장 프로그램 로드’로 새 폴더를 다시 불러오기</b>": "If it still shows the old version, <b>click Remove, then load the new folder again with ‘Load unpacked’</b>",
@@ -58,12 +58,12 @@
   "en": "6) Enter the connection key once",
   "critical": true
  },
- "확장이 내 계정과 연결되도록 <b>연결 키</b>를 한 번만 넣어요. 연결 키를 발급받아 확장 <b>옵션</b>에 붙여넣으세요.": {
-  "en": "Enter the <b>connection key</b> once so the extension is linked to your account. Create a connection key and paste it into the extension’s <b>Options</b>.",
+ "고가수집기가 내 계정과 연결되도록 <b>연결 키</b>를 한 번만 넣어요. 연결 키를 발급받아 고가수집기 <b>옵션</b>에 붙여넣으세요.": {
+  "en": "Enter the <b>connection key</b> once so Goga Collector is linked to your account. Create a connection key and paste it into Goga Collector’s <b>Options</b>.",
   "critical": true
  },
- "확장 아이콘을 오른쪽 클릭 → 옵션 → 연결 키를 붙여넣기. 주소 칸은 비워 두면 돼요.": {
-  "en": "Right-click the extension icon → Options → paste the connection key. Leave the address box empty.",
+ "고가수집기 아이콘을 오른쪽 클릭 → 옵션 → 연결 키를 붙여넣기. 주소 칸은 비워 두면 돼요.": {
+  "en": "Right-click the Goga Collector icon → Options → paste the connection key. Leave the address box empty.",
   "critical": true
  },
  "연결 키 발급받기": "Create a connection key",
@@ -72,5 +72,11 @@
  "상품 수집하러 가기": "Go collect products",
  "설치 단계": "Setup step",
  "주소를 복사했어요. 크롬 주소창에 붙여넣고 엔터!": "Address copied. Paste it into the Chrome address bar and press Enter.",
- "복사가 안 됐어요. 주소를 직접 입력해 주세요:": "Could not copy. Type the address yourself:"
+ "복사가 안 됐어요. 주소를 직접 입력해 주세요:": "Could not copy. Type the address yourself:",
+ "텔레그램으로 수집하기": "Collect through Telegram",
+ "텔레그램에서 <b>@gogaBridz_bot</b> 검색": "Find <b>@gogaBridz_bot</b> on Telegram",
+ "<code>/link</code> 다음에 연결 키를 붙여 1회 보내기": "Send <code>/link</code> followed by your connection key once",
+ "타오바오 공유 글을 그대로 붙여넣기": "Paste the Taobao share text as it is",
+ "중국에서는 VPN을 켜고 보내 주세요.": "In China, turn on a VPN before you send.",
+ "연결 키 발급하러 가기": "Get a connection key"
 }

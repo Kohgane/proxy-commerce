@@ -137,7 +137,7 @@
         <div class="ch-stat">
           <div class="op-tile-k">수집 경로</div>
           <div class="op-tile-sub">
-            확장 <strong>{{ summary.by_source.extension }}</strong> ·
+            고가수집기 <strong>{{ summary.by_source.extension }}</strong> ·
             북마클릿 <strong>{{ summary.by_source.bookmarklet }}</strong> ·
             수동 <strong>{{ summary.by_source.manual }}</strong> ·
             일괄 수집 <strong>{{ summary.by_source.bulk }}</strong>
@@ -168,7 +168,7 @@
           <label class="form-label small text-muted mb-1">수집 경로</label>
           <select name="source" class="form-select form-select-sm">
             <option value="">전체 경로</option>
-            <option value="extension" {% if filters.source == "extension" %}selected{% endif %}>크롬 확장</option>
+            <option value="extension" {% if filters.source == "extension" %}selected{% endif %}>고가수집기</option>
             <option value="bookmarklet" {% if filters.source == "bookmarklet" %}selected{% endif %}>북마클릿</option>
             <option value="manual" {% if filters.source == "manual" %}selected{% endif %}>수동</option>
             <option value="bulk" {% if filters.source == "bulk" %}selected{% endif %}>일괄 수집</option>
@@ -300,44 +300,46 @@
       <div class="op-card-foot pc-bulk-toolbar ch-toolbar" id="chToolbar" data-role="ch-toolbar" hidden>
         <span class="small text-muted">선택 <strong id="selCount">0</strong>개</span>
         <button type="button" class="btn btn-success btn-sm" id="bulkUploadBtn" onclick="openBulkUploadModal()" disabled>
-          <i class="bi bi-box-arrow-up-right"></i> 선택 상품 일괄 마켓 등록
+          <i class="bi bi-box-arrow-up-right"></i> <span class="ch-tb-long">선택 상품 일괄 마켓 등록</span><span class="ch-tb-short">마켓 등록</span>
         </button>
-        <button type="button" class="btn btn-ghost btn-sm" id="bulkCategoryBtn" onclick="openBulkCategoryModal()" disabled>
+        {# 12-30 감독(사용성 30): 휴대폰에서 단추 열 개가 화면 밖으로 잘렸다 — 주 단추 밖은 「더보기」 시트로(같은 단추를 대신 누른다). #}
+        <button type="button" class="btn btn-ghost btn-sm ch-tb-more" id="bulkMoreBtn" data-role="ch-bulk-more" aria-haspopup="dialog">더보기</button>
+        <button type="button" class="btn btn-ghost btn-sm ch-tb-extra" id="bulkCategoryBtn" onclick="openBulkCategoryModal()" disabled>
           <i class="bi bi-tag"></i> 카테고리 지정
         </button>
-        <button type="button" class="btn btn-ghost btn-sm" id="bulkGroupBtn" onclick="openBulkGroupModal()" disabled>
+        <button type="button" class="btn btn-ghost btn-sm ch-tb-extra" id="bulkGroupBtn" onclick="openBulkGroupModal()" disabled>
           <i class="bi bi-folder"></i> 그룹 지정
         </button>
-        <button type="button" class="btn btn-ghost btn-sm" id="bulkTranslateBtn" onclick="runBulkTranslate()" disabled
+        <button type="button" class="btn btn-ghost btn-sm ch-tb-extra" id="bulkTranslateBtn" onclick="runBulkTranslate()" disabled
                 {% if translation_free %}title="무료 번역 {{ translation_free.remaining }}/{{ translation_free.limit }}회 남음"{% endif %}>
           <i class="bi bi-translate"></i> 한국어 번역
         </button>
-        <button type="button" class="btn btn-ghost btn-sm" id="bulkCleanBtn" onclick="runBulkClean()" disabled
+        <button type="button" class="btn btn-ghost btn-sm ch-tb-extra" id="bulkCleanBtn" onclick="runBulkClean()" disabled
                 title="설정한 금지어 제거 + 단어 바꾸기를 제목에 적용">
           <i class="bi bi-stars"></i> 상품명 정제
         </button>
         {% if translation_free %}
-        <span class="small {{ 'text-muted' if translation_free.remaining > 0 else 'text-danger' }}" id="translFree" hidden
+        <span class="small ch-tb-extra {{ 'text-muted' if translation_free.remaining > 0 else 'text-danger' }}" id="translFree" hidden
               title="무료 번역은 실제 번역된 건수만 차감됩니다(번역기 미설정 시 차감 없음).">
           무료 번역 <strong id="translRemain">{{ translation_free.remaining }}</strong>/{{ translation_free.limit }}회 남음
         </span>
         {% endif %}
-        <button type="button" class="btn btn-ghost btn-sm" id="bulkPriceBtn" onclick="openBulkPriceModal()" disabled>
+        <button type="button" class="btn btn-ghost btn-sm ch-tb-extra" id="bulkPriceBtn" onclick="openBulkPriceModal()" disabled>
           <i class="bi bi-cash-coin"></i> 가격/마진
         </button>
-        <button type="button" class="btn btn-ghost btn-sm" id="bulkStatusBtn" onclick="openBulkStatusModal()" disabled>
+        <button type="button" class="btn btn-ghost btn-sm ch-tb-extra" id="bulkStatusBtn" onclick="openBulkStatusModal()" disabled>
           <i class="bi bi-box-seam"></i> 상태
         </button>
-        <button type="button" class="btn btn-ghost btn-sm" id="bulkDuplicateBtn" onclick="runBulkDuplicate()" disabled>
+        <button type="button" class="btn btn-ghost btn-sm ch-tb-extra" id="bulkDuplicateBtn" onclick="runBulkDuplicate()" disabled>
           <i class="bi bi-files"></i> 복제
         </button>
         {% if hygiene_mode %}
         {# v87-W1: 정리 후보의 기본 동작 = 보관(복원 가능). 여기선 영구 삭제 버튼을 숨겨 archive-first를 강제. #}
-        <button type="button" class="btn btn-warning btn-sm" id="bulkArchiveBtn" onclick="runBulkArchiveCandidates()" disabled>
+        <button type="button" class="btn btn-warning btn-sm ch-tb-extra" id="bulkArchiveBtn" onclick="runBulkArchiveCandidates()" disabled>
           <i class="bi bi-archive"></i> 선택 보관 (복원 가능)
         </button>
         {% else %}
-        <button type="button" class="btn btn-ghost btn-sm" id="bulkDeleteBtn" onclick="openBulkDeleteModal()" disabled>
+        <button type="button" class="btn btn-ghost btn-sm ch-tb-extra" id="bulkDeleteBtn" onclick="openBulkDeleteModal()" disabled>
           <i class="bi bi-trash"></i> 선택 삭제
         </button>
         {% endif %}
@@ -1832,7 +1834,7 @@ async function runBulkUpload(retry, originalMargin, earlier = []) {
         if (window.matchMedia('(max-width: 767.98px)').matches) { el.classList.add('d-none'); return; }
         el.classList.add('pc-status-info');
         el.title = '최신 v' + expected;                       // Y12-A: 버전은 접음(마우스 올림)
-        el.innerHTML = '<i class="bi bi-info-circle"></i><span>고가수집기 확장이 없어요 · <a href="/seller/extension">설치</a></span>';
+        el.innerHTML = '<i class="bi bi-info-circle"></i><span>고가수집기가 설치되지 않았어요 · <a href="/seller/extension">설치</a></span>';
         return;
       }
       var c = cmp(installed, expected);
@@ -1862,11 +1864,50 @@ async function runBulkUpload(retry, originalMargin, earlier = []) {
   })();
 </script>
 {% include "_market_status.html" %}
+<div class="ch-sheet" data-role="ch-bulk-sheet" role="dialog" aria-modal="true" aria-label="선택한 상품 일괄 작업" hidden>
+  <div class="ch-sheet-box">
+    <div class="ch-sheet-title">선택 <span data-role="ch-bulk-count">0</span>개</div>
+    <div class="ch-bulk-list" data-role="ch-bulk-list"></div>
+    <button type="button" class="btn btn-ghost ch-sheet-btn" data-role="ch-bulk-close">닫기</button>
+  </div>
+</div>
+<script>
+/* 12-30 감독(사용성 30): 「더보기」 시트 — 바에 숨긴 단추를 그대로 옮겨 적고, 누르면 **원래 단추를 대신 누른다**(동작은 한 벌). */
+(function () {
+  var sheet = document.querySelector('[data-role=ch-bulk-sheet]'), more = document.getElementById('bulkMoreBtn'), bar = document.getElementById('chToolbar');
+  if (!sheet || !more || !bar) return;
+  var list = sheet.querySelector('[data-role=ch-bulk-list]');
+  function close() { sheet.hidden = true; list.replaceChildren(); more.focus(); }
+  more.addEventListener('click', function () {
+    sheet.querySelector('[data-role=ch-bulk-count]').textContent = (document.getElementById('selCount') || {}).textContent || '0';
+    list.replaceChildren();
+    var items = Array.prototype.slice.call(bar.querySelectorAll('button.ch-tb-extra'));
+    items.sort(function (a, b) { return (a.id === 'bulkDeleteBtn') - (b.id === 'bulkDeleteBtn'); });   // 선택 삭제는 맨 아래
+    items.forEach(function (src) {
+      var b = document.createElement('button');
+      b.type = 'button'; b.innerHTML = src.innerHTML; b.disabled = src.disabled;
+      b.className = 'btn btn-ghost ch-sheet-btn' + (src.id === 'bulkDeleteBtn' ? ' ch-bulk-danger' : '');
+      b.setAttribute('data-bulk-for', src.id);
+      b.addEventListener('click', function () { close(); src.click(); });
+      list.appendChild(b);
+    });
+    var free = document.getElementById('translFree');
+    if (free && !free.hidden) { var n = document.createElement('div'); n.className = 'ch-sheet-note'; n.textContent = free.textContent.replace(/\s+/g, ' ').trim(); list.appendChild(n); }
+    sheet.hidden = false;
+    var first = list.querySelector('button'); if (first) first.focus();
+  });
+  sheet.addEventListener('click', function (e) {
+    if (e.target === sheet || (e.target.closest && e.target.closest('[data-role=ch-bulk-close]'))) close();
+  });
+  document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && !sheet.hidden) close(); });
+})();
+</script>
 <div class="ch-sheet" data-role="ch-row-sheet" role="dialog" aria-modal="true" aria-label="상품 동작" hidden>
   <div class="ch-sheet-box">
     <div class="ch-sheet-title" data-role="ch-sheet-title"></div>
     <button type="button" class="btn btn-primary ch-sheet-btn" data-role="ch-sheet-refetch">다시 가져오기</button>
-    <div class="ch-sheet-note" data-role="ch-sheet-nosrv" hidden>이 쇼핑몰은 여기서 다시 가져올 수 없어요. PC의 고가수집기로 다시 가져와 주세요.</div>
+    <div class="ch-sheet-note" data-role="ch-sheet-nosrv" hidden>이 쇼핑몰은 목록에서 바로 다시 가져올 수 없어요. 상품을 열어 「원본에서 다시 수집」을 눌러 주세요.</div>
+    <div class="ch-sheet-note" data-role="ch-sheet-nosrv-phone" hidden>이 쇼핑몰은 폰에서 다시 가져올 수 없어요. PC 크롬에서 상품을 열어 「원본에서 다시 수집」을 눌러 주세요.</div>
     <a class="btn btn-ghost ch-sheet-btn" data-role="ch-sheet-open" href="/seller/collect/history">상품 열기</a>
     <div class="ch-sheet-note" data-role="ch-sheet-state" aria-live="polite"></div>
     <button type="button" class="btn btn-ghost ch-sheet-btn" data-role="ch-sheet-close">닫기</button>
@@ -1883,8 +1924,12 @@ async function runBulkUpload(retry, originalMargin, earlier = []) {
     sheet.querySelector('[data-role=ch-sheet-title]').textContent = cur.title;
     sheet.querySelector('[data-role=ch-sheet-refetch]').hidden = !cur.kind;
     sheet.querySelector('[data-role=ch-sheet-refetch]').disabled = false;
-    sheet.querySelector('[data-role=ch-sheet-nosrv]').hidden = !!cur.kind;
+    // 폰의 「상품 열기」는 폰 상품 화면으로 간다 — 거기엔 「원본에서 다시 수집」이 없다. 폰에서는 PC에서 할 일이라고 적고 단추 이름도 그대로 둔다.
+    const phone = _chPhone();
+    sheet.querySelector('[data-role=ch-sheet-nosrv]').hidden = !!cur.kind || phone;
+    sheet.querySelector('[data-role=ch-sheet-nosrv-phone]').hidden = !!cur.kind || !phone;
     const link = sheet.querySelector('[data-role=ch-sheet-open]');
+    link.textContent = (cur.kind || phone) ? '상품 열기' : '상품 열어 다시 수집하기';   // 사용성 38: 안내가 가리키는 단추와 같은 이름(PC 서랍에만 그 단추가 있다)
     link.href = _chPhone() ? '/seller/m/item/' + encodeURIComponent(cur.id) : '/seller/collect/preview/' + encodeURIComponent(cur.id);
     link.onclick = function (event) {
       if (_chPhone()) return;

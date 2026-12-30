@@ -163,7 +163,7 @@ def test_s2b_guide_uses_single_ip_source():
     """
     g = _markup(MG)
     assert "Outbound IP Addresses" not in g, "Render 공유 대역 안내 잔존(재발 지뢰)"
-    assert "allowlist_ips" in _t(MG) and "고정 IP" in g
+    assert "allowlist_ips" in _t(MG) and "늘 같은 주소로 나갑니다" in g and "<strong>하나만</strong> 등록하면 되고, 주소가 바뀌지 않아요." in g   # 12-30: 「고정 IP」 대신 판매자 말
     v = _t(VIEWS)
     guide_fn = v.split("def markets_guide()")[1].split("\ndef ")[0]
     assert "_connect_ip_ctx()" in guide_fn, "가이드가 IP 컨텍스트를 따로 만들고 있다(이중 구현)"

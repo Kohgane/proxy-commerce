@@ -141,7 +141,7 @@ def test_card_three_lines_toggle_and_input_route():
     iid = _item({"title_ko": "파우치(크기 모름)"})
     c = _client()
     h = c.get(f"/seller/m/item/{iid}").get_data(as_text=True)
-    assert 'data-role="m5-ship-input" open' in h and "부피 미확인" in h                       # 모르면 입력칸이 열려 있다
+    assert 'data-role="m5-ship-input" open' in h and "무게와 크기를 아직 몰라 배송비를 계산하지 못했어요" in h                       # 모르면 입력칸이 열려 있다
     assert c.post(f"/seller/collect/{iid}/ship-input", json={"weight_kg": "1.72", "l": "", "w": "", "h": ""}).get_json()["ok"]
     h = c.get(f"/seller/m/item/{iid}").get_data(as_text=True)
     lines = re.findall(r"<li>([^<]*)</li>", h.split('data-role="m5-ship-3lines"')[1].split("</ul>")[0])

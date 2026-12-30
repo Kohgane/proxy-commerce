@@ -52,7 +52,7 @@ def test_sofa_is_held_by_shipping_ratio_and_lamp_passes(monkeypatch):
     h = [x for x in UploadDispatcher.readiness_holds(dict(SOFA_DIMS), "coupang") if x["fix"] == "ship_ratio"]
     assert h and h[0]["short"].startswith("운임 94,500원 · 판매가 대비 ") and h[0]["short"].endswith("(LCL 추정)")
     lamp = estimate(LAMP)
-    assert lamp["state"] == "unknown" and lamp["line"].startswith("부피 미확인")       # 못 잰 건 통과
+    assert lamp["state"] == "unknown" and lamp["line"].startswith("무게와 크기를 아직 몰라") and "통과" not in lamp["line"]       # 못 잰 건 통과
     assert hold(dict(LAMP)) is None
     assert not [x for x in UploadDispatcher.readiness_holds(dict(LAMP), "coupang") if x["fix"] == "ship_ratio"]
 

@@ -324,9 +324,9 @@ def test_api_messages_follow_the_calling_screen(app, monkeypatch):
     monkeypatch.setattr(views, "_enrich_queue_position", lambda item_id: 3)
     monkeypatch.setattr(views, "_server_refetch_kind", lambda url: "")
     got = c.post("/seller/collect/it1/recollect", json={"mode": "queue"}, headers=en).get_json()
-    assert got["ok"] and got["message"] == "Collects again automatically when the PC extension is on (position 3 in the queue)"
+    assert got["ok"] and got["message"] == "Collects again automatically once Goga Collector is running on your PC (position 3 in the queue)"
     got = c.post("/seller/collect/it1/recollect", json={"mode": "queue"}, headers=ko).get_json()
-    assert got["message"] == "PC 확장이 켜지면 자동으로 다시 보강됩니다 (대기 3번째)"
+    assert got["message"] == "PC 고가수집기가 켜지면 자동으로 다시 보강됩니다 (대기 3번째)"
     # 카드 숫자 — 영어 화면엔 꽂을 두 줄까지, 한국어 화면엔 예전 값 그대로
     cards = c.get("/seller/admin/today-cards.json", headers=en).get_json()["cards"]
     assert cards[0]["label"] == "Chezgoga" and cards[0]["first"] == "Mark sold out" and cards[0]["count_html"] == "<b>3</b> steps, 2 ready now"

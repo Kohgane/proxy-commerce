@@ -10,13 +10,15 @@
    J6(2026-09-30-J) 자기 검수: 코드·캡처로 확인 못 한 **iOS 화면 이름**(「단축어 추가」·붙여넣기 허용 창·공유 목록 모양·
    홈 화면에 올리는 법) 옆에는 「(캡처 참고)」를 단다. 타오바오 「分享」「复制链接」은 오너 실측(09-30 M3-iOS 실측 2),
    「고가브릿지수집」은 우리 단축어 이름, 「담았어요」는 우리 결과 화면 제목, 「단축어」는 앱 이름 — 표시 없음. #}
-{% macro shot(k) %}
+{# 12-30 사용성 2차 45: 사진이 없는 자리는 아무것도 그리지 않는다 — 빈 「준비 중」 상자는 화면만 길게 만들었다. #}
+{% macro shot(k, alt) %}
 {% set _dup = (shots.get('_dups') or {}).get(k) %}
+{% if shots.get(k) or _dup %}
 <figure class="ig-shot{{ ' ig-shot-dup' if _dup and not shots.get(k) else '' }}" data-role="shot-{{ k }}">
-  {% if shots.get(k) %}<img src="{{ shots[k] }}" alt="{{ k|upper }} 단계 화면">
-  {% elif _dup %}<div class="ig-shot-dupnote" data-role="shot-dup-{{ k }}">위 사진과 같은 화면이에요.</div>
-  {% else %}<div class="ig-shot-empty">화면 사진 준비 중</div>{% endif %}
+  {% if shots.get(k) %}<img src="{{ shots[k] }}" alt="{{ alt or '이 단계의 화면 사진' }}">
+  {% else %}<div class="ig-shot-dupnote" data-role="shot-dup-{{ k }}">위 사진과 같은 화면이에요.</div>{% endif %}
 </figure>
+{% endif %}
 {% endmacro %}
 <div class="iphone-guide mx-auto" data-screen="{{ screen }}">
   <nav class="ig-tabs" aria-label="안내 단계">
@@ -40,21 +42,21 @@
       <div class="ig-soon" data-role="install-soon">설치 버튼 준비 중이에요 — 곧 열립니다.</div>
       {% endif %}
       <p class="ig-note">(이 단축어는 상품 주소를 고가브릿지에 보내는 일만 합니다.)</p>
-      {{ shot("a1") }}
+      {{ shot("a1", "「단축어 추가」 단추가 보이는 설치 화면") }}
     </div>
   </section>
   <section class="ig-step" data-role="step-a2">
     <div class="ig-num">2</div>
     <div class="ig-body">
       <p>타오바오 앱에서 담을 상품을 열고 「分享(공유)」 → 「复制链接(링크 복사)」을 누르세요.</p>
-      {{ shot("a2") }}
+      {{ shot("a2", "타오바오 공유 화면의 「复制链接」 단추") }}
     </div>
   </section>
   <section class="ig-step" data-role="step-a3">
     <div class="ig-num">3</div>
     <div class="ig-body">
       <p>홈 화면의 「고가브릿지수집」을 한 번 누르세요. 사파리가 열리고 「담았어요」가 나오면 끝입니다.</p>
-      <p class="ig-note" data-role="a4-no-home">홈 화면에 아이콘이 없으면 「단축어」 앱을 열고 「고가브릿지수집」을 누르세요 — 설치하면 먼저 「단축어」 앱에 들어갑니다. 홈 화면에 올리는 방법은 <span class="ig-verify" data-role="unverified">(캡처 참고)</span></p>
+      <p class="ig-note" data-role="a4-no-home">홈 화면에 아이콘이 없으면 「단축어」 앱을 열고 「고가브릿지수집」을 누르세요 — 설치하면 먼저 「단축어」 앱에 들어갑니다.</p>
       <p class="ig-note">처음엔 로그인 화면이 나올 수 있어요 — 로그인(또는 가입)하면 그 결과 화면으로 이어집니다.</p>
       {{ shot("a3") }}
     </div>
@@ -101,7 +103,7 @@
       <p>나오는 목록을 옆으로 밀어 「고가브릿지수집」을 누릅니다. <span class="ig-verify" data-role="unverified">(캡처 참고)</span></p>
       <p>→ 사파리가 열리고 「담았어요」 화면이 나오면 성공입니다. 제목과 가격이 보입니다.</p>
       <p>→ 사진이 없거나 1장뿐인 건 정상입니다. 나머지 사진과 옵션은 PC 크롬 + 고가수집기가 있는 계정만 자동으로 채워져요. 폰만 쓰면 <a href="/seller/guide/iphone/photos">폰에서 사진·옵션 넣기</a>를 보세요.</p>
-      {{ shot("b3") }}
+      {{ shot("b3", "「담았어요」 결과 화면") }}
     </div>
   </section>
   <section class="ig-help" data-role="use-trouble">

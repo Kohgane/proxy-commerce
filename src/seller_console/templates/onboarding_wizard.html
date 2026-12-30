@@ -86,35 +86,37 @@ const STEPS = [
           '<b>‘마켓 연결’이란?</b> 내가 파는 쇼핑몰(쿠팡·네이버 등)에 고가브릿지를 연결하는 거예요. 연결해 두면 수집한 상품을 ' +
           '그 쇼핑몰에 <b>자동으로 올릴 수</b> 있어요. 그래서 꼭 한 번은 연결이 필요해요 — 차근차근 같이 해봐요.'{% endif %},
     primary: { label: '{{ tx("시작하기") }}', cls: 'btn-cta', act: 'next' } },
+  // 12-30 감독(사용성 2차 10): 이 단계는 로그인하지 않은 방문자에게만 — 로그인한 판매자에겐 할 일이 없는 빈 단계였다.
+  { key: 'google', title: '{{ tx("소셜 계정으로 시작") }}', icon: 'bi-key',
+    lead: '{{ tx("구글·네이버·카카오·애플 중 편한 걸로 1초 로그인하세요. 내 수집·마켓·주문이 안전하게 개인화됩니다.") }}',
+    social: true, primary: null },
   { key: 'business', title: '{{ tx("사업자 등록부터") }}', icon: 'bi-person-badge',
     lead: '{{ tx("구매대행은 보통 사업자등록 → 통신판매업 신고가 필요해요. 가이드를 보고 천천히 준비하세요.") }}',
     primary: { label: '{{ tx("사업자 가이드 보기") }}', cls: 'btn-primary', href: '/seller/guide/business' },
     secondary: { label: '{{ tx("나중에 · 다음") }}', cls: 'btn-ghost', act: 'next' } },
-  { key: 'google', title: '{{ tx("소셜 계정으로 시작") }}', icon: 'bi-key',
-    lead: LOGGED_IN ? '{{ tx("이미 로그인되어 있어요. 다음으로 넘어가세요.") }}' : '{{ tx("구글·네이버·카카오·애플 중 편한 걸로 1초 로그인하세요. 내 수집·마켓·주문이 안전하게 개인화됩니다.") }}',
-    social: !LOGGED_IN,
-    primary: LOGGED_IN ? { label: '{{ tx("다음", _ctx="onboarding step button") }}', cls: 'btn-primary', act: 'next' } : null,
-    autoDone: LOGGED_IN },
   { key: 'market', title: '{{ tx("마켓 연결하기") }}', icon: 'bi-shop',
     lead: '{{ tx("쿠팡·스마트스토어·11번가 등 판매할 마켓을 연결하세요. 키를 붙여넣고 연결 테스트까지 한 번에. <b>연결을 마치면 이 단계가 자동으로 체크됩니다.</b>") }}',
     primary: { label: '{{ tx("마켓 연결하러 가기") }}', cls: 'btn-cta', href: '/seller/markets/connect' },
     secondary: { label: '{{ tx("다음", _ctx="onboarding step button") }}', cls: 'btn-ghost', act: 'next' },
     autoDone: MARKETS > 0 },
   { key: 'extension', title: '{{ tx("고가수집기 설치") }}', icon: 'bi-puzzle',
-    lead: '{{ tx("상품 페이지에서 버튼 한 번으로 수집되는 확장을 설치하세요. 모바일은 공유로 수집해요.") }}',
+    lead: '{{ tx("상품 페이지에서 버튼 한 번으로 수집되는 고가수집기를 설치하세요. 모바일은 공유로 수집해요.") }}',
     primary: { label: '{{ tx("설치 안내 보기") }}', cls: 'btn-primary', href: '/seller/extension' },
     secondary: { label: '{{ tx("다음", _ctx="onboarding step button") }}', cls: 'btn-ghost', act: 'next' } },
   // C-F18: 폰 수집은 **기본 경로**다(단축어는 선택). 같은 3줄을 토큰 화면·가이드와 함께 쓴다 —
   //   세 곳이 제각각 설명하면 사람이 어느 게 맞는지 모른다.
   { key: 'phone', title: '{{ tx("폰에서 수집하기") }}', icon: 'bi-telegram',
-    lead: '{{ tx("① 텔레그램에서 <b>@gogaBridz_bot</b> 검색 → ② <code>/link</code> 다음에 연결 키를 붙여 1회 보내기 → ③ 타오바오 공유 글을 그대로 붙여넣기. 중국에서는 VPN을 켜고 보내 주세요.") }}',
+    steps: ['{{ tx("텔레그램에서 <b>@gogaBridz_bot</b> 검색") }}',
+            '{{ tx("<code>/link</code> 다음에 연결 키를 붙여 1회 보내기") }}',
+            '{{ tx("타오바오 공유 글을 그대로 붙여넣기") }}'],
+    note: '{{ tx("중국에서는 VPN을 켜고 보내 주세요.") }} <a href="/seller/extension#phone" class="kgp-tap">{{ tx("폰에서 담는 다른 방법 보기") }}</a>',
     primary: { label: '{{ tx("연결 키 발급하러 가기") }}', cls: 'btn-primary', href: '/seller/me/tokens' },
     secondary: { label: '{{ tx("다음", _ctx="onboarding step button") }}', cls: 'btn-ghost', act: 'next' } },
   { key: 'first', title: '{{ tx("첫 상품 수집하기") }}', icon: 'bi-cloud-download',
     lead: '{{ tx("이제 상품을 수집해 보세요. 수집 → 편집 → 마켓 등록까지, 여기서 다 됩니다.") }}',
     primary: { label: '{{ tx("상품 수집 시작") }}', cls: 'btn-cta', href: '/seller/manual-collect' },
     secondary: { label: '{{ tx("대시보드로") }}', cls: 'btn-ghost', href: '/seller/dashboard' } },
-];
+].filter(s => !(s.key === 'google' && LOGGED_IN));
 
 const KEY = 'kgp_onboarding_done_v2';   // v14: 옛 가짜-완료(localStorage) 폐기 → 정직 상태로 초기화
 let done = {};
@@ -159,7 +161,9 @@ function renderPanel() {
   document.getElementById('panel').innerHTML =
     `<div class="ob-emoji"><i class="bi ${s.icon}"></i></div>
      <h1>${s.title}</h1>
-     <p class="lead">${s.lead}</p>
+     ${s.lead ? `<p class="lead">${s.lead}</p>` : ''}
+     ${s.steps ? `<ol class="ob-list">${s.steps.map(t => `<li>${t}</li>`).join('')}</ol>` : ''}
+     ${s.note ? `<p class="ob-note">${s.note}</p>` : ''}
      ${s.social ? socialHtml() : ''}
      <div class="ob-actions d-flex flex-wrap gap-2 justify-content-center mt-2">
        ${btnHtml(s.primary, 'primary')}

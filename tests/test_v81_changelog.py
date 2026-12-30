@@ -31,13 +31,16 @@ def test_changelog_source_newest_first_and_3lines():
     from src.seller_console.changelog import get_changelog, banner_summary, latest
     cl = get_changelog()
     assert cl, "체인지로그 비어 있음"
-    assert cl[0]["version"] == "v81", "최신이 맨 앞이어야(v81)"
+    assert cl[0]["date"] == max(e["date"] for e in cl), "최신이 맨 앞이어야"
     for e in cl:
         assert e.get("version") and e.get("title") and e.get("date")
         assert 1 <= len(e.get("lines") or []) <= 3, ("배치당 최대 3줄", e)
     b = banner_summary(today=date.fromisoformat(cl[0]["date"]))
-    assert b["version"] == "v81" and b["title"] == cl[0]["title"]
-    assert latest()["version"] == "v81"
+    if cl[0].get("banner") is False:           # 나중에 채워 적은 지난 소식은 띠를 띄우지 않는다(2차 51)
+        assert b == {}
+    else:
+        assert b["version"] == cl[0]["version"] and b["title"] == cl[0]["title"]
+    assert latest()["version"] == cl[0]["version"]
 
 
 # ── 라우트 ──
@@ -57,7 +60,7 @@ def test_changelog_page_renders_all_batches(client):
     from src.seller_console.changelog import get_changelog
     from markupsafe import escape as _esc
     for e in get_changelog():
-        assert e["version"] in h
+        assert e["date"] in h                # 화면에는 안쪽 판 이름 대신 날짜(2차 51)
         for ln in e["lines"]:
             assert str(_esc(ln)) in h   # 3줄 요약 전부 렌더(HTML 이스케이프 반영)
     # (이모지 검사는 changelog.html 템플릿 단위로 — 전체 페이지는 base chrome의 텍스트 화살표 등 포함)
@@ -65,6 +68,7 @@ def test_changelog_page_renders_all_batches(client):
 
 def test_recent_banner_window(monkeypatch):
     from src.seller_console import changelog as cl
+    monkeypatch.setitem(cl.latest(), "banner", True)      # 지난 소식 표시(banner False)가 없는 새 소식의 창
     published = date.fromisoformat(cl.latest()["date"])
     assert not cl.banner_summary(published - timedelta(days=1))
     assert cl.banner_summary(published + timedelta(days=13))
@@ -76,6 +80,7 @@ def test_recent_banner_window(monkeypatch):
 def test_console_banner_present_and_links_changelog(client, monkeypatch):
     from src.seller_console import changelog as cl
     today = datetime.now(cl.KST).date()
+    monkeypatch.setitem(cl.latest(), "banner", True)
     monkeypatch.setitem(cl.latest(), "date", (today - timedelta(days=14)).isoformat())
     assert 'id="kgpUpdateBanner"' not in client.get("/seller/orders").get_data(as_text=True)
     title = "수집 화면에서 상품명과 옵션을 함께 확인하고 등록하기 전에 가격도 검토할 수 있어요"

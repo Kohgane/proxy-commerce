@@ -49,5 +49,5 @@ def test_collect_preview_clean_gallery_and_advanced_raw_urls():
 
 def test_markets_connect_clarifies_app_key_vs_env():
     html = Path("src/seller_console/templates/markets_connect.html").read_text(encoding="utf-8")
-    assert "내 마켓 키" in html
+    assert "내 마켓 연결 정보" in html                 # 12-30: 화면의 이름을 「연결 정보」 하나로
     assert "MARKET_CRED_ENC_KEY" not in html and "연결 확인" in html

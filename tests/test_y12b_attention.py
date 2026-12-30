@@ -105,7 +105,9 @@ def test_drawer_flags_say_refetch_waiting():
     iid = _add(uid, dict(WAIT_PC), url="https://item.taobao.com/item.htm?id=31")
     html = _client(uid).get(f"/seller/collect/preview/{iid}?drawer=1").get_data(as_text=True)
     flags = html[html.index('data-role="item-flags"'):]
-    assert "재수집 대기 · PC 고가수집기가 켜지면 차례로 엽니다" in flags[:flags.index("</p>")]
+    # 12-30 사용성 42: 판매자에게는 내부 상태 낱말 대신 한 문장(오너 화면·요청 밖은 예전 그대로)
+    line = flags[:flags.index("</p>")]
+    assert "아직 다 가져오지 못했어요. PC 고가수집기를 켜 두면 이어서 가져와요" in line and "재수집 대기" not in line
 
 
 # ── Y12A-4 지우기 제안 넘김 ─────────────────────────────────────────────────────────────────────────────

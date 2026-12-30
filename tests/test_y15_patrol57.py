@@ -65,7 +65,7 @@ def test_shared_is_identity_not_session_role_and_403_says_why(monkeypatch):
             s["user_id"], s["user_email"], s["user_role"] = "36ba2852-aaaa-bbbb", "me@example.com", "admin"
         r = c.get("/seller/wholesale/tiers")
         page = r.get_data(as_text=True)
-        assert r.status_code == 403 and "앞 8자리 36ba2852" in page and "ADMIN_USER_IDS" not in page
+        assert r.status_code == 403 and "앞 8자리 <strong>36ba2852</strong>" in page and "ADMIN_USER_IDS" not in page
         js = c.get("/seller/messaging/log").get_json()
         assert js["hint"].startswith("이 화면은 로그인 계정 번호로 판정해요")
         monkeypatch.setenv("ADMIN_USER_IDS", "x, 36BA2852-aaaa-bbbb")

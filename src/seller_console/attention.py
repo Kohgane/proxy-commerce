@@ -336,7 +336,7 @@ def collect_fail(extra: dict, title: str = "") -> Optional[Dict]:
             return None
         if st == "blocked" or att >= cap:
             return {"phase": "exhausted", "text": "수집 실패 · " + (ax["reason"] or f"{att}회 시도 후 멈춤"),
-                    "why": f"자동 재수집 {cap}회를 다 썼어요 — 「원본에서 다시 수집」"}
+                    "why": f"자동 재수집 {cap}회를 다 썼어요 — PC에서 상품을 열어 「원본에서 다시 수집」을 눌러 주세요"}
         ae = ex.get("auto_enrich") if isinstance(ex.get("auto_enrich"), dict) else {}
         failed = att > 0 or bool(ex.get("enrich_fail")) or str(ae.get("state") or "") == "manual"
         if not (failed or ex.get("enrich_rerun")):
@@ -350,7 +350,7 @@ def collect_fail(extra: dict, title: str = "") -> Optional[Dict]:
                 "since": max(moved).astimezone(timezone.utc).isoformat() if moved else ""}
     if compute_collect_status(ex, title)["status"] == "실패":
         return {"phase": "exhausted", "text": "수집 실패 · 가격·갤러리를 못 읽었어요",
-                "why": "자동 재수집이 없어요 — 「원본에서 다시 수집」"}
+                "why": "자동 재수집이 없어요 — PC에서 상품을 열어 「원본에서 다시 수집」을 눌러 주세요"}
     return None
 
 

@@ -263,9 +263,9 @@ def test_start_wizard_mobile_header_and_stepper_visible(app_client, width):
             page.route("**/*", _route_handler(app, lang="ko"))
             page.goto("http://kgp.test/seller/start", wait_until="domcontentloaded")
             assert page.locator(".ob-skip").is_visible()
-            assert page.locator("#stepper .ob-step").count() == 7
+            assert page.locator("#stepper .ob-step").count() == 7     # 로그인 전 — 로그인 단계가 있다(로그인한 판매자는 6: test_round2_first_run_1230)
             assert page.locator("#stepper .ob-step").first.is_visible()
-            page.locator("#stepper .ob-step").nth(2).click()
+            page.locator("#stepper .ob-step").nth(1).click()          # 12-30 사용성 2차 10: 로그인 단계는 소개 바로 다음
             assert "소셜 계정으로 시작" in page.inner_text("#panel h1")
             assert page.evaluate("document.documentElement.scrollWidth - window.innerWidth") <= 0
         finally:

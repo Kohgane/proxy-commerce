@@ -36,7 +36,8 @@
         <tr>
           <td class="cardcell-title">
             <span class="pc-badge pc-badge-muted">{{ market_labels.get(order.marketplace, '기타 마켓') }}</span>
-            <a class="btn btn-ghost" href="{{ url_for('seller_console.orders', marketplace=order.marketplace, search=order.order_id) }}">{{ order.order_id }}</a>
+            {# 12-30 2차 감독(27): 주문번호는 보통 링크다 — 단추 모양이라 이 화면의 주행동처럼 보였다. #}
+            <a class="os-link" href="{{ url_for('seller_console.orders', marketplace=order.marketplace, search=order.order_id) }}">{{ order.order_id }}</a>
           </td>
           <td data-label="주문 시각">{{ order.placed_at|kst or "미확인" }}</td>
           <td data-label="상품">
@@ -45,7 +46,13 @@
           </td>
           <td data-label="상태">{{ status_badge(status, statuses[status]) }}</td>
           {% if shipping %}
-            <td data-label="운송장">{{ order.courier or "택배사 미확인" }} · {{ order.tracking_no or "번호 미등록" }}</td>
+            <td data-label="운송장">
+              <span class="os-track">
+                <span>{{ order.courier or "택배사 미확인" }} · {{ order.tracking_no or "번호 미등록" }}</span>
+                {# 택배사에서 조회하라고 안내하는 화면이라 번호를 바로 복사하게 한다(폰에서 길게 눌러 고르지 않게). #}
+                {% if order.tracking_no %}<button type="button" class="btn btn-ghost btn-sm" data-copy-tracking="{{ order.tracking_no }}" aria-label="운송장 번호 {{ order.tracking_no }} 복사">번호 복사</button>{% endif %}
+              </span>
+            </td>
           {% endif %}
         </tr>
       {% endfor %}
@@ -60,4 +67,17 @@
     {% endif %}
   </div>
 {% endif %}
+{% endblock %}
+{% block extra_js %}
+<script>
+document.querySelectorAll('[data-copy-tracking]').forEach(function (button) {
+  button.addEventListener('click', function () {
+    function say(text) { button.textContent = text; setTimeout(function () { button.textContent = '번호 복사'; }, 1800); }
+    function failed() { say('복사하지 못했어요'); }
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(button.dataset.copyTracking).then(function () { say('복사했어요'); }, failed);
+    } else { failed(); }
+  });
+});
+</script>
 {% endblock %}

@@ -405,13 +405,13 @@ def test_english_text_fits_at_five_widths(app, monkeypatch, width):
             assert probe["overflow"] <= 0 and not probe["clipped"] and not (touch and probe["small"]), f"더보기 칸 {width}: {probe}"
             page.goto("http://localhost/seller/start", wait_until="domcontentloaded")
             titles = []
-            for step in range(7):
+            for step in range(6):                                   # 12-30 사용성 2차 10: 로그인한 판매자에게 로그인 단계는 없다
                 page.evaluate(f"goStep({step})")
                 titles.append(page.inner_text("#panel h1"))
                 probe = page.evaluate(_PROBE)
                 assert probe["overflow"] <= 0 and not probe["clipped"], f"처음 안내 {step}단계 {width}: {probe}"
                 assert not HANGUL.search(page.inner_text("body")), f"처음 안내 {step}단계에 한글"
-            assert titles == ["Welcome to gogabridj", "Start with business registration", "Start with a social account",
+            assert titles == ["Welcome to gogabridj", "Start with business registration",
                               "Connect a market", "Install Goga Collector", "Collect on your phone",
                               "Collect your first product"]
             assert not errors, errors
