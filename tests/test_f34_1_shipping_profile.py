@@ -338,7 +338,8 @@ def test_the_route_answers_400_for_a_refused_save(clean_env, tmp_path):
                    json={"values": {"NOT_A_FIELD": "x"}})
     assert r.status_code == 400, r.get_json()
     body = r.get_json()
-    assert body["ok"] is False and "NOT_A_FIELD" in body["error"]
+    # 12-31 6차: 판매자에게는 칸 이름(영문 키) 대신 할 일을 말한다 — 이름은 기록과 관리자에게만.
+    assert body["ok"] is False and body["error"] == "저장할 값이 없어요. 칸에 값을 넣은 뒤 다시 저장해 주세요."
 
 
 def test_a_prefilled_suggestion_is_not_a_saved_value(clean_env, tmp_path):

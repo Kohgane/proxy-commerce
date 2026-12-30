@@ -35,7 +35,7 @@ def client(monkeypatch):
     from src.order_webhook import app
     c = app.test_client()
     with c.session_transaction() as s:
-        s["user_id"] = "u-t5"
+        s["user_id"], s["user_role"] = "u-t5", "admin"  # 경로·처리 단계는 관리자 진단 칸이다(6차 손질)
     return c
 
 

@@ -331,7 +331,9 @@ def test_37_settlement_says_the_month_in_words(seller):
 def test_38_market_strip_wraps_instead_of_scrolling():
     block = CSS[CSS.index("@media (max-width: 860px) {\r\n  .mc-wrap") if "\r\n" in CSS else CSS.index("@media (max-width: 860px) {\n  .mc-wrap"):][:1200]
     assert ".mc-nav { display: flex; flex-wrap: wrap; overflow: visible; }" in block and "overflow-x: auto" not in block
-    assert "white-space: nowrap" not in block and ".mc-nav-item .mc-st { display: none; }" in block
+    # 12-31 최종 점검: 폰에서도 연결 상태 글자를 보여 준다(이름 아랫줄) — 감추던 규칙은 없다.
+    assert "white-space: nowrap" not in block and ".mc-nav-item .mc-st { display: none; }" not in block
+    assert ".mc-nav-item .mc-st { flex: 1 1 100%;" in block
     assert "min-height: var(--touch-min)" in block
     assert '<div class="mc-empty-hint">' in _t("markets_connect.html") and "word-break: keep-all" in _rule(".mc-empty-hint")
 

@@ -891,8 +891,8 @@ function uploadProduct() {
       const rows = result.results || [];
       const pending = rows.filter(r => r.error_code === 'registration_unknown');
       const partial = rows.filter(r => r.success && r.split_failures?.length).length;
-      const unknown = pending.filter(r => !r.success && !r.queued).length;
-      const detail = [['{{ tx('완료') }}', result.succeeded - partial], ['{{ tx('일부 등록') }}', partial], ['{{ tx('등록 대기') }}', result.queued],
+      const unknown = pending.filter(r => !r.success).length;
+      const detail = [['{{ tx('완료') }}', result.succeeded - partial], ['{{ tx('일부 등록') }}', partial],
                       ['{{ tx('확인 필요') }}', unknown], ['{{ tx('실패') }}', result.failed - unknown]]
         .filter(([, n]) => n > 0).map(([label, n]) => label + ' ' + n).join(' · ');
       if (currentItemId === upBody.item_id) {
@@ -901,7 +901,7 @@ function uploadProduct() {
         });
       }
       const lines = (result.results || [])
-        .map((item) => `• ${escapeHtml(item.market_label || item.market)}: ${escapeHtml(kgpMarketMessage(item.message || (item.success ? '{{ tx('성공') }}' : item.queued ? '{{ tx('등록 대기') }}' : '{{ tx('실패') }}')))}`)
+        .map((item) => `• ${escapeHtml(item.market_label || item.market)}: ${escapeHtml(kgpMarketMessage(item.message || (item.success ? '{{ tx('성공') }}' : '{{ tx('실패') }}')))}`)
         .join('<br>');
       const type = pending.length || partial ? 'warning' : result.failed ? 'danger' : 'success';
       const note = pending.length ? '<br>{{ tx('다시 보내기 전에 판매자센터에서 상품명과 등록 시각을 확인하세요.') }}' : '';

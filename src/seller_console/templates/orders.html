@@ -29,7 +29,7 @@
       <div>
         <div class="console-kpi-label mb-1">주문</div>
         <h1 class="h4 mb-0 fw-bold">주문 관리</h1>
-        {% if last_order_sync %}<small class="text-muted" data-order-last-sync>마지막 동기화 {{ last_order_sync }}</small>{% endif %}
+        {% if last_order_sync %}<small class="text-muted d-block mt-2" data-order-last-sync>마지막 동기화 {{ last_order_sync }}</small>{% endif %}
       </div>
       {# Z7: 동기화는 공유 마켓 계정만 — 그 밖의 계정엔 누르면 거절만 나는 버튼을 두지 않는다. #}
       {% if can_sync is not defined or can_sync or can_sync_own %}
@@ -45,8 +45,8 @@
   {% include "_order_refresh_notice.html" %}
   {% include "_order_auto_pause.html" %}
   {% if can_sync is defined and not can_sync %}{# 오너·공유가 아닌 셀러: 주문은 자기 키로 읽고, 송장은 열어 둔 때만(track_markets) 자기 키로 보낸다 — 주문이 한 건도 없을 때만이 아니라 늘 화면 맨 위에 적는다. 오너·공유 화면은 한 바이트도 안 바뀌게 이 줄에 붙여 쓴다. #}<section class="pc-status pc-status-info small" data-role="orders-listing-only">
-    {% if can_sync_own %}<div class="fw-semibold mb-1">내 쿠팡·스마트스토어 주문을 읽어 옵니다</div>
-    <div>「지금 동기화」를 누르면 최근 7일 주문을 가져와요.<span data-auto-frequency>{% if own_auto_status == "enabled" %} 약 30분마다 자동으로도 가져와요.{% elif own_auto_status == "ready" %} 한 번 가져온 뒤에는 30분쯤마다 자동으로도 가져옵니다.{% endif %}</span>{% if track_markets %} 송장도 「운송장 입력」으로 바로 보낼 수 있어요. 쿠팡은 윙에서 상품 준비 중으로 바꾼 뒤 다시 동기화한 주문만 보낼 수 있습니다.{% elif own_track_open %} 송장을 보내려면 마켓 연결에서 저장한 연결 정보를 확인해 주세요.{% else %} 송장 전송은 준비 중이라, 송장은 각 마켓 판매자센터에서 등록해 주세요.{% endif %}</div>
+    {% if can_sync_own %}<div class="fw-semibold mb-1">내 쿠팡·스마트스토어 주문을 읽어 와요</div>
+    <div>「지금 동기화」를 누르면 최근 7일 주문을 가져와요.<span data-auto-frequency>{% if own_auto_status == "enabled" %} 약 30분마다 자동으로도 가져와요.{% elif own_auto_status == "ready" %} 한 번 가져온 뒤에는 30분쯤마다 자동으로도 가져와요.{% endif %}</span>{% if track_markets %} 송장도 「운송장 입력」으로 바로 보낼 수 있어요. 쿠팡은 윙에서 상품 준비 중으로 바꾼 뒤 다시 동기화한 주문만 보낼 수 있어요.{% elif own_track_open %} 송장을 보내려면 마켓 연결에서 저장한 연결 정보를 확인해 주세요.{% else %} 송장 전송은 준비 중이라, 송장은 각 마켓 판매자센터에서 등록해 주세요.{% endif %}</div>
     {% else %}<div class="fw-semibold mb-1">마켓을 연결하면 내 주문을 볼 수 있어요</div>
     <div>쿠팡이나 스마트스토어를 연결한 뒤 「지금 동기화」를 누르면 최근 7일 주문을 가져와요.{% if own_track_open %} 가져온 주문의 송장도 바로 보낼 수 있어요.{% else %} 송장 전송은 준비 중이라, 송장은 각 마켓 판매자센터에서 등록해 주세요.{% endif %} <a href="/seller/markets/connect">마켓 연결하기</a></div>{% endif %}
   </section>
@@ -344,9 +344,10 @@
         <a href="/seller/orders" class="btn btn-sm btn-primary">필터 풀기</a>
       </div>
       {% else %}
-      <div class="fw-semibold mb-1">아직 주문이 없습니다.</div>
+      <div class="fw-semibold mb-1">아직 주문이 없어요.</div>
       {% if can_sync_own %}
-      <div class="small">마켓은 연결돼 있어요. 주문이 들어오면 자동으로 여기에 쌓이고, 「지금 동기화」를 누르면 바로 확인해요.</div>
+      {# 자동 불러오기가 실제로 도는 때에만 「자동으로 쌓인다」고 말한다 — 위 안내(자동 불러오기를 쓸 수 없어요)와 어긋나지 않게. #}
+      <div class="small" data-role="orders-empty-how">마켓은 연결돼 있어요. {% if own_auto_status == "enabled" %}주문이 들어오면 자동으로 여기에 쌓이고, 「지금 동기화」를 누르면 바로 확인해요.{% else %}「지금 동기화」를 누르면 새 주문을 여기로 가져와요.{% endif %}</div>
       {% else %}
       <div class="small text-muted">쿠팡이나 스마트스토어를 연결한 뒤 「지금 동기화」를 누르면 최근 7일 주문을 한곳에서 확인할 수 있어요.</div>
       {% endif %}

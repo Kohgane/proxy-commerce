@@ -882,6 +882,18 @@ def _plain_seller_view() -> bool:
         return False
 
 
+_PV_FAIL_SELLER = "검증 못 함 — 잠시 뒤 다시 확인해 주세요"
+_UPLOAD_FAIL_SELLER = "등록 결과를 확인하지 못했어요. 다시 등록하기 전에 마켓에서 먼저 확인해 주세요."
+
+
+def _for_seller(seller_msg: str, raw: str = "") -> str:
+    """보는 사람에 맞는 실패 문장 — 일반 판매자에게는 풀어 쓴 문장, 관리자와 요청 밖에는 원문(raw).
+
+    원문(예외 이름·설정 이름)은 부르는 쪽이 로그에 남긴다. 여기는 화면에 나갈 글만 고른다.
+    """
+    return seller_msg if (_plain_seller_view() or not raw) else raw
+
+
 def _parse_keywords(raw: str | None) -> list[str]:
     keywords = []
     for chunk in (raw or "").replace("\n", ",").split(","):
@@ -1229,10 +1241,10 @@ def _build_dashboard_home_context(widgets: list[dict[str, Any]], dismissed: bool
         "description": (
             f"{connected_count}개 연결됨 · {disconnected_count}개 미연결"
             if market_connection_badges
-            else "연동 정보가 아직 없습니다."
+            else "마켓 연결 정보가 아직 없어요."
         ),
         "tone": "success" if disconnected_count == 0 else "warning",
-        "cta_label": "연동 관리" if disconnected_count == 0 else "지금 연동하기",
+        "cta_label": "마켓 연결 관리" if disconnected_count == 0 else "지금 연결하기",
         "cta_href": "/seller/markets",
         "badges": market_connection_badges,
     }
@@ -1408,14 +1420,14 @@ def _build_dashboard_home_context(widgets: list[dict[str, Any]], dismissed: bool
         "fx_meta": fx_meta,
         "info_cards": [
             {
-                "title": "시스템/연동 요약",
+                "title": "마켓 연결 요약",
                 "icon": "bi-diagram-3",
                 "items": [
-                    f"연동된 마켓 {connected_count}개",
+                    f"연결된 마켓 {connected_count}개",
                     f"등록 대기 {queue_data.get('pending', 0)}건",
                     f"재고 경고 {low_stock}건",
                 ],
-                "link_label": "연동/현황 보기",
+                "link_label": "마켓 연결 보기",
                 "link_href": "/seller/markets",
             },
             {
@@ -1435,7 +1447,7 @@ def _build_dashboard_home_context(widgets: list[dict[str, Any]], dismissed: bool
                 "items": [
                     "상품 수집 → 등록: 수집기에서 시작하세요.",
                     "마진 계산: 환율/수수료를 반영해 판매가를 산출합니다.",
-                    "마켓 동기화: 연동 후 상태 표를 확인하세요.",
+                    "마켓 동기화: 마켓 연결 뒤 상태 표를 확인하세요.",
                 ],
                 "link_label": "도움말 바로가기",
                 "link_href": "/seller/cs/messaging",
@@ -2873,7 +2885,7 @@ def collect_video_reconvert(item_id):
     from . import collect_history_store as _chs
     _chs.update(str(item_id), seller_ids=_seller_identities(), extra_json=json.dumps(ex, ensure_ascii=False))
     if not _ta.kick_video(owner, str(item_id), src):
-        return jsonify({"ok": False, "error": "동영상 수집이 꺼져 있어요(VIDEO_COLLECT=0)."}), 409
+        return jsonify({"ok": False, "error": _for_seller("지금은 동영상을 다시 가져올 수 없어요. 문의해 주세요.", "동영상 수집이 꺼져 있어요(VIDEO_COLLECT=0).")}), 409
     return jsonify({"ok": True, "state": "pending"})
 
 
@@ -3080,10 +3092,10 @@ def coupang_preview_data(item: dict) -> dict:
                          "confirm": bool(i.get("confirm"))} for i in items]
         if _meta_missing:
             out["estimated"] = True
-            out["notes"] = ["쿠팡 카테고리 기준을 받지 못해 예상 모습입니다 — 사전검증에서 다시 확인합니다."] + out["notes"]
+            out["notes"] = ["쿠팡 카테고리 기준을 받지 못해 예상 모습이에요 — 사전검증에서 다시 확인해요."] + out["notes"]
     else:
         out["estimated"] = True
-        out["notes"] = ["쿠팡 카테고리 기준을 불러오지 못해 예상 모습입니다 — 사전검증에서 다시 확인합니다."]
+        out["notes"] = ["쿠팡 카테고리 기준을 불러오지 못해 예상 모습이에요 — 사전검증에서 다시 확인해요."]
         try:
             from src.channel_sync.coupang_uploader import prepared_input
             pi = prepared_input(product)
@@ -3130,7 +3142,7 @@ def mobile_coupang_preview(item_id: str):
         return jsonify(coupang_preview_data(item))
     except Exception as exc:
         logger.warning("[쿠팡 미리보기] 실패: %s", exc)
-        return jsonify({"ok": False, "error": f"미리보기를 만들지 못했어요 — {type(exc).__name__}"}), 500
+        return jsonify({"ok": False, "error": _for_seller("미리보기를 만들지 못했어요. 잠시 뒤 다시 열어 주세요.", f"미리보기를 만들지 못했어요 — {type(exc).__name__}")}), 500
 
 
 @bp.get("/m/item/<item_id>")
@@ -3866,7 +3878,7 @@ def _upload_job(job_id: str, data: dict) -> None:
                 body, code = _resp_parts(_bulk_upload_run(data, job_id=job_id) if _bulk else _collect_upload_run(data))
             except Exception as exc:                             # noqa: BLE001 — 잡이 죽어도 「끝남 + 사유」는 남긴다
                 logger.warning("[등록 잡] %s 실패: %s", job_id[:8], exc)
-                body, code = {"ok": False, "error": f"업로드 중 오류: {exc}"}, 500
+                body, code = {"ok": False, "error": _for_seller(_UPLOAD_FAIL_SELLER, f"업로드 중 오류: {exc}")}, 500
         st = _pv_store()
         cur = st.state_get(_UP_JOB_KEY + job_id) or {}
         cur.update(state="done", http_status=code, body=body, wait_sec=waited,
@@ -4028,8 +4040,13 @@ def _bulk_upload_one(item_id: str, markets: list, margin) -> dict:
                 "reason": next((k for k in ("needs_dup_confirm", "risk", "unreachable", "needs_confirm", "enrich_required",
                                             "relist_only") if body.get(k)), "")}
     rd = body.get("result") or {}
+    unloaded = 0
     for r in rd.get("results") or []:
-        st = "done" if r.get("success") else ("waiting" if r.get("queued") else "failed")
+        # 등록 기능을 불러오지 못한 줄은 「대기」가 아니다 — 뒤에서 다시 보내 주는 것이 없다. 실패로 적고 그 문장을 보인다.
+        no_module = not r.get("success") and r.get("error_code") == "module_missing"
+        if no_module and r.get("queued"):
+            unloaded += 1
+        st = "done" if r.get("success") else ("waiting" if r.get("queued") and not no_module else "failed")
         if r.get("split_failures"):
             st = "partial"
         row["lines"].append(_bulk_market_line(
@@ -4038,6 +4055,8 @@ def _bulk_upload_one(item_id: str, markets: list, margin) -> dict:
             details=[str(d) for d in (r.get("details") or [])][:8], action_url=r.get("action_url") or "",
             action_label=r.get("action_label") or "", external_url=r.get("external_url") or ""))
     ok, bad, wait = (int(rd.get(k) or 0) for k in ("succeeded", "failed", "queued"))
+    moved = min(unloaded, wait)                                   # 합계가 그 줄을 「대기」로 셌으면 실패 쪽으로 옮긴다
+    bad, wait = bad + moved, wait - moved
     partial = any(line["state"] == "partial" for line in row["lines"])
     state = ("partial" if bad or wait or partial else "done") if ok else ("waiting" if wait and not bad else "failed")
     return {**row, "ok": state == "done", "state": state, "result": rd}
@@ -4214,7 +4233,7 @@ def _collect_upload_run(data: dict):
 
     dispatcher = _get_upload_dispatcher()
     if dispatcher is None:
-        return jsonify({"ok": False, "error": "업로드 디스패처 준비 중입니다."}), 503
+        return jsonify({"ok": False, "error": "지금은 마켓에 등록할 수 없어요. 잠시 뒤 다시 시도해 주세요."}), 503
 
     try:
         from . import market_credentials as mc
@@ -4252,7 +4271,7 @@ def _collect_upload_run(data: dict):
     except Exception as exc:
         # v11 P0: 가짜 일반 실패 금지 — 실제 사유를 패스스루로 노출.
         logger.warning("업로드 디스패처 오류: %s", exc)
-        return jsonify({"ok": False, "error": f"업로드 중 오류: {exc}"}), 500
+        return jsonify({"ok": False, "error": _for_seller(_UPLOAD_FAIL_SELLER, f"업로드 중 오류: {exc}")}), 500
 
 
 def _reg_mem_before():
@@ -4648,7 +4667,7 @@ def collect_review_status(item_id):
         try:
             st = _coupang_up_for(u["account"]).review_status(u["sid"])
         except Exception as exc:
-            st = {"sid": u["sid"], "state": "unknown", "label": "확인 못 함", "error": str(exc)[:200],
+            st = {"sid": u["sid"], "state": "unknown", "label": "확인 못 함", "error": _for_seller("쿠팡에서 상태를 확인하지 못했어요. 잠시 뒤 다시 확인해 주세요.", str(exc)[:200]),
                   "wing_url": f"https://wing.coupang.com/vendor-inventory/list?searchKeywords={u['sid']}"}
         st.update(market=u["market"], market_label=u["label"], checked_at=now)
         rows.append(st)
@@ -4887,7 +4906,8 @@ def collect_naver_resend_detail(item_id):
                 res = up.update_detail_content(rec["product_id"], v["html"])
     except Exception as exc:                                     # noqa: BLE001 — 원문 그대로
         logger.warning("[본문 다시 보내기] item=%s market=%s 실패: %s", str(item_id)[:8], market, exc)
-        return jsonify({"ok": False, "error": f"{type(exc).__name__}: {str(exc)[:200]}"}), 200
+        return jsonify({"ok": False, "error": _for_seller("상세 본문을 다시 보내지 못했어요. 잠시 뒤 다시 시도해 주세요.",
+                                                          f"{type(exc).__name__}: {str(exc)[:200]}")}), 200
     imgs = len(__import__("re").findall(r"<img\b", v["html"]))
     summary = {"images": imgs, "dropped": v["dropped"], "cached": v["cached"],
                "text_chars": len(__import__("re").sub(r"<[^>]+>", "", v["html"])),
@@ -4970,11 +4990,15 @@ def collect_naver_resend_photos(item_id):
                 up = make_uploader()
                 upl = up.upload_images(imgs)
                 if not upl.get("ok"):
-                    return jsonify({"ok": False, "error": "네이버에 사진을 올리지 못했어요 — " + str(upl.get("reason") or "")[:300]}), 200
+                    logger.warning("[사진 다시 보내기] item=%s 사진 올리기 실패: %s", str(item_id)[:8], str(upl.get("reason") or "")[:300])
+                    return jsonify({"ok": False, "error": _for_seller(
+                        "네이버에 사진을 올리지 못했어요. 사진을 확인한 뒤 다시 시도해 주세요.",
+                        "네이버에 사진을 올리지 못했어요 — " + str(upl.get("reason") or "")[:300])}), 200
                 res = up.update_images(rec["product_id"], upl.get("urls") or [])
     except Exception as exc:                                     # noqa: BLE001 — 원문 그대로
         logger.warning("[사진 다시 보내기] item=%s market=%s 실패: %s", str(item_id)[:8], market, exc)
-        return jsonify({"ok": False, "error": f"{type(exc).__name__}: {str(exc)[:200]}"}), 200
+        return jsonify({"ok": False, "error": _for_seller("사진을 다시 보내지 못했어요. 잠시 뒤 다시 시도해 주세요.",
+                                                          f"{type(exc).__name__}: {str(exc)[:200]}")}), 200
     logger.info("[사진 다시 보내기] item=%s market=%s 원상품=%s ok=%s %s→%s장 오류=%s", str(item_id)[:8], market, rec["product_id"],
                 res.get("success"), res.get("before_n"), res.get("after_n"), str(res.get("error") or "")[:200])
     if not res.get("success"):
@@ -5101,7 +5125,8 @@ def collect_coupang_options():
     except Exception as exc:
         logger.warning("[쿠팡 옵션] 조회 실패: %s", exc)
         return jsonify({"ok": False, "user_message": True,
-                        "error": f"쿠팡 기준을 불러오지 못했습니다 — {type(exc).__name__}"}), 502
+                        "error": _for_seller("쿠팡 기준을 불러오지 못했어요. 잠시 뒤 다시 시도해 주세요.",
+                                             f"쿠팡 기준을 불러오지 못했습니다 — {type(exc).__name__}")}), 502
     return jsonify(out), (200 if out.get("ok") else 422)
 
 
@@ -5178,7 +5203,8 @@ def collect_manual_photos(item_id):
         try:
             up = upload_bytes(raw, folder="manual")
         except Exception as exc:                          # noqa: BLE001
-            up = {"ok": False, "error": f"{type(exc).__name__}: {str(exc)[:120]}"}
+            logger.warning("[직접 올린 사진] item=%s %d번째 실패: %s", str(item_id)[:8], i, exc)
+            up = {"ok": False, "error": _for_seller("잠시 뒤 다시 올려 주세요", f"{type(exc).__name__}: {str(exc)[:120]}")}
         if up.get("ok") and up.get("secure_url"):
             added.append(up["secure_url"])
         else:
@@ -5538,7 +5564,9 @@ def collect_coupang_detail_refresh_now(item_id):
                 pass
             _CDR_NOW[job].update(state="done", row=r)
         except Exception as exc:                                 # noqa: BLE001 — 원문 그대로
-            _CDR_NOW[job].update(state="done", row={"error": f"{type(exc).__name__}: {str(exc)[:300]}"})
+            logger.warning("[쿠팡 상세 새로 고침] item=%s 실패: %s", str(item_id)[:8], exc)
+            _CDR_NOW[job].update(state="done", row={"error": _for_seller(
+                "쿠팡 상세를 새로 고치지 못했어요. 잠시 뒤 다시 시도해 주세요.", f"{type(exc).__name__}: {str(exc)[:300]}")})
     _th.Thread(target=_cv.copy_context().run, args=(_run,), daemon=True).start()
     while len(_CDR_NOW) > 50:                                    # 오래된 잡은 버린다(한 워커 메모리)
         _CDR_NOW.pop(next(iter(_CDR_NOW)))
@@ -5813,7 +5841,8 @@ def collect_coupang_exposure(item_id):
     except Exception as exc:                                     # noqa: BLE001
         # M5 후속(실사용 1호): 「불러오지 못했어요」만 나왔다 — 500 HTML이라 화면이 사유를 못 읽었다. 예외명·메시지를 그대로.
         logger.warning("[쿠팡 노출] item=%s 미리보기 실패: %s", item_id, exc)
-        return jsonify({"ok": False, "error": f"미리보기를 만들지 못했어요 — {type(exc).__name__}: {str(exc)[:160]}"}), 200
+        return jsonify({"ok": False, "error": _for_seller("미리보기를 만들지 못했어요. 잠시 뒤 다시 열어 주세요.",
+                                                          f"미리보기를 만들지 못했어요 — {type(exc).__name__}: {str(exc)[:160]}")}), 200
 
 
 @bp.post("/collect/<item_id>/image-translate/retry")
@@ -6906,7 +6935,7 @@ def collect_prevalidate():
 
     dispatcher = _get_upload_dispatcher()
     if dispatcher is None:
-        return jsonify({"ok": False, "error": "업로드 디스패처 준비 중입니다."}), 503
+        return jsonify({"ok": False, "error": "지금은 마켓에 등록할 수 없어요. 잠시 뒤 다시 시도해 주세요."}), 503
     # Y15(오너 2026-10-22): 요금제 월 사전검증 한도 — 누를 때 1회(마켓 수와 무관). 공유 사용자·유료 무제한은 안 센다.
     try:
         from .usage_meter import take_precheck
@@ -7351,7 +7380,8 @@ def _pv_auto_detail(product_data: dict, data: dict, results, *, force: bool = Fa
         res = _ai_detail_draft(title, {**ex, "options": product_data.get("options") or ex.get("options") or []})
     except Exception as exc:                                     # noqa: BLE001 — 실패면 지금처럼 보류
         logger.warning("[사전검증] 상세 자동 생성 실패 item=%s: %s", iid[:8], exc)
-        return {"status": "failed", "error": f"{type(exc).__name__}: {str(exc)[:120]}"}, product_data
+        return {"status": "failed", "error": _for_seller("상세 설명을 자동으로 만들지 못했어요. 직접 적어 주세요.",
+                                                         f"{type(exc).__name__}: {str(exc)[:120]}")}, product_data
     text = str((res or {}).get("text") or "").strip()
     imgs = [u for u in (product_data.get("images_effective") or product_data.get("images") or [])
             if isinstance(u, str) and u.strip()][:_PV_AUTO_DETAIL_IMAGES]
@@ -7658,7 +7688,7 @@ def _pv_run_markets(job_id: str, product_data: dict, markets: list, dispatcher, 
                 logger.info("[PV] job=%s market=%s ms=%d code=%s", job_id[:8], m, ms, r.error_code or "ok")
             except Exception as exc:                             # noqa: BLE001 — 그 마켓만
                 logger.warning("[사전검증 잡] %s %s 예외: %s", job_id[:8], m, exc)
-                _pv_update(job_id, results={m: _pv_transport_fail(m, "error", f"검증 못 함 — {type(exc).__name__}: {str(exc)[:120]}")})
+                _pv_update(job_id, results={m: _pv_transport_fail(m, "error", _for_seller(_PV_FAIL_SELLER, f"검증 못 함 — {type(exc).__name__}: {str(exc)[:120]}"))})
     except _cf.TimeoutError:
         pass
     orphans = 0
@@ -8042,9 +8072,10 @@ def _pv_job_body(job_id: str, data: dict, markets: list, dispatcher) -> None:
         except Exception as exc:                                     # noqa: BLE001 — 잡은 죽지 않는다
             logger.warning("[사전검증 잡] %s 실패: %s", job_id[:8], exc)
             cur = _pv_store().state_get(_PV_JOB_KEY + job_id) or {}
-            missing = {m: _pv_transport_fail(m, "error", f"검증 못 함 — {type(exc).__name__}")
+            missing = {m: _pv_transport_fail(m, "error", _for_seller(_PV_FAIL_SELLER, f"검증 못 함 — {type(exc).__name__}"))
                        for m in markets if m not in (cur.get("results") or {})}
-            _pv_update(job_id, results=missing, error=f"{type(exc).__name__}: {str(exc)[:160]}")
+            _pv_update(job_id, results=missing, error=_for_seller(
+                "사전검증을 끝내지 못했어요. 잠시 뒤 다시 확인해 주세요.", f"{type(exc).__name__}: {str(exc)[:160]}"))
         finally:
             _sg.end()
         _pv_ai_review_finish(job_id, locals().get("_air"), deadline_ts)
@@ -8612,7 +8643,8 @@ def collect_localize():
             {
                 "ok": True,
                 "configured": False,
-                "message": "번역 API가 설정되지 않아 원문을 유지했습니다. /admin/diagnostics에서 API 키를 설정하세요.",
+                "message": _for_seller("지금은 번역할 수 없어 원문 그대로 두었어요. 문의해 주세요.",
+                                       "번역 API가 설정되지 않아 원문을 유지했습니다. /admin/diagnostics에서 API 키를 설정하세요."),
                 "total": len(products),
                 "success": 0,
                 "cache_hits": 0,
@@ -8706,7 +8738,7 @@ def collect_save():
         return jsonify({"ok": True, "saved": saved})
     except Exception as exc:
         logger.warning("collect_save 오류: %s", exc)
-        return jsonify({"ok": False, "error": "저장 중 오류가 발생했습니다."}), 500
+        return jsonify({"ok": False, "error": "저장 중 문제가 생겼어요. 잠시 뒤 다시 시도해 주세요."}), 500
 
 
 @bp.post("/collect/bulk")
@@ -8815,7 +8847,7 @@ def collect_bulk_upload():
     if forbidden:
         return forbidden
     if _get_upload_dispatcher() is None:
-        return jsonify({"ok": False, "error": "업로드 디스패처 준비 중입니다."}), 503
+        return jsonify({"ok": False, "error": "지금은 마켓에 등록할 수 없어요. 잠시 뒤 다시 시도해 주세요."}), 503
 
     body = {"item_ids": item_ids, "markets": markets, "target_margin_pct": data.get("target_margin_pct")}
     if "request_id" in data and (not data.get("async") or data["request_id"] is None):
@@ -8859,7 +8891,7 @@ def collect_bulk_delete():
         still = collect_history_store.existing_ids(item_ids, seller_ids=ids_set)
     except Exception as exc:
         logger.warning("일괄 삭제 오류: %s", exc)
-        return jsonify({"ok": False, "error": "일괄 삭제 중 오류가 발생했습니다."}), 500
+        return jsonify({"ok": False, "error": "일괄 삭제 중 문제가 생겼어요. 잠시 뒤 다시 시도해 주세요."}), 500
 
     # 실제 삭제된 id 중 재읽기로도 사라짐이 검증된 것만 프론트에 통보 → 그 행만 DOM에서 제거.
     # (still = 삭제 시도했으나 여전히 잔존 = 미영속. 검증 통과분만 verified_gone.)
@@ -8905,7 +8937,7 @@ def collect_export_xlsx():
         xls = build_workbook(items)
     except Exception as exc:
         logger.warning("엑셀 내보내기 실패: %s", exc)
-        return jsonify({"ok": False, "error": "엑셀 생성 중 오류가 발생했어요."}), 500
+        return jsonify({"ok": False, "error": "엑셀 생성 중 문제가 생겼어요. 잠시 뒤 다시 시도해 주세요."}), 500
     resp = Response(xls, mimetype="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
     fname = quote_plus("고가브릿지_상품.xlsx").replace("+", "%20")
     resp.headers["Content-Disposition"] = "attachment; filename=goga_products.xlsx; filename*=UTF-8''" + fname
@@ -8955,7 +8987,7 @@ def collect_import_xlsx():
         report, code = _excel_parse_and_validate()
     except Exception as exc:
         logger.warning("엑셀 검증 실패: %s", exc)
-        return jsonify({"ok": False, "error": "엑셀을 읽는 중 오류가 발생했어요. 템플릿 형식인지 확인해 주세요."}), 400
+        return jsonify({"ok": False, "error": "엑셀을 읽지 못했어요. 내려받은 양식 그대로인지 확인한 뒤 다시 올려 주세요."}), 400
     if not report.get("ok"):
         return jsonify(report), code
     # 미리보기(최대 30행 요약)만 반환 — 적용은 같은 파일 재전송(stateless).
@@ -8977,7 +9009,7 @@ def collect_import_apply():
         report, code = _excel_parse_and_validate()
     except Exception as exc:
         logger.warning("엑셀 적용 파싱 실패: %s", exc)
-        return jsonify({"ok": False, "error": "엑셀을 읽는 중 오류가 발생했어요."}), 400
+        return jsonify({"ok": False, "error": "엑셀을 읽지 못했어요. 내려받은 양식 그대로인지 확인한 뒤 다시 올려 주세요."}), 400
     if not report.get("ok"):
         return jsonify(report), code
     from . import collect_history_store as ch
@@ -9103,7 +9135,7 @@ def collect_bulk_category():
             results.append({"id": item_id, "ok": bool(ok), "category_code": code})
     except Exception as exc:
         logger.warning("일괄 카테고리 오류: %s", exc)
-        return jsonify({"ok": False, "error": "일괄 카테고리 지정 중 오류가 발생했습니다."}), 500
+        return jsonify({"ok": False, "error": "일괄 카테고리 지정 중 문제가 생겼어요. 잠시 뒤 다시 시도해 주세요."}), 500
 
     return jsonify({"ok": True, "updated": updated, "results": results})
 
@@ -9165,7 +9197,7 @@ def collect_translate_status():
         return jsonify({"ok": True, "background": True, "jobs": jobs.get_by_ids(ids, user_id=_seller_id())})
     except Exception as exc:
         logger.warning("번역 상태 조회 실패: %s", exc)
-        return jsonify({"ok": False, "error": "상태 조회 중 오류가 발생했습니다."}), 500
+        return jsonify({"ok": False, "error": "상태 조회 중 문제가 생겼어요. 잠시 뒤 다시 시도해 주세요."}), 500
 
 
 @bp.post("/collect/bulk-translate")
@@ -9346,7 +9378,7 @@ def collect_bulk_translate():
                             "title": fields.get("title", item.get("title"))})
     except Exception as exc:
         logger.warning("일괄 번역 오류: %s", exc)
-        return jsonify({"ok": False, "error": "일괄 번역 중 오류가 발생했습니다."}), 500
+        return jsonify({"ok": False, "error": "일괄 번역 중 문제가 생겼어요. 잠시 뒤 다시 시도해 주세요."}), 500
 
     # 실제 번역된 건수만큼만 무료 사용량 차감(정직).
     if translated > 0 and not _unlimited:
@@ -9417,7 +9449,7 @@ def collect_group_create():
         g = collect_groups.create_group(_seller_id(), name)
     except Exception as exc:
         logger.warning("그룹 생성 오류: %s", exc)
-        return jsonify({"ok": False, "error": "그룹 생성 중 오류가 발생했습니다."}), 500
+        return jsonify({"ok": False, "error": "그룹 생성 중 문제가 생겼어요. 잠시 뒤 다시 시도해 주세요."}), 500
     if not g:
         return jsonify({"ok": False, "error": "그룹 이름이 올바르지 않습니다."}), 400
     return jsonify({"ok": True, "group": g})
@@ -9437,7 +9469,7 @@ def collect_group_delete():
         ok = collect_groups.delete_group(_seller_id(), gid)
     except Exception as exc:
         logger.warning("그룹 삭제 오류: %s", exc)
-        return jsonify({"ok": False, "error": "그룹 삭제 중 오류가 발생했습니다."}), 500
+        return jsonify({"ok": False, "error": "그룹 삭제 중 문제가 생겼어요. 잠시 뒤 다시 시도해 주세요."}), 500
     return jsonify({"ok": bool(ok)})
 
 
@@ -9488,7 +9520,7 @@ def collect_bulk_group():
                 updated += 1
     except Exception as exc:
         logger.warning("일괄 그룹 배정 오류: %s", exc)
-        return jsonify({"ok": False, "error": "그룹 배정 중 오류가 발생했습니다."}), 500
+        return jsonify({"ok": False, "error": "그룹 배정 중 문제가 생겼어요. 잠시 뒤 다시 시도해 주세요."}), 500
 
     return jsonify({"ok": True, "updated": updated, "group": group_obj, "group_id": group_id})
 
@@ -9521,7 +9553,7 @@ def pccc_add():
                              phone=str(data.get("phone") or ""), memo=str(data.get("memo") or ""))
     except Exception as exc:
         logger.warning("PCCC 추가 오류: %s", exc)
-        return jsonify({"ok": False, "error": "저장 중 오류가 발생했습니다."}), 500
+        return jsonify({"ok": False, "error": "저장 중 문제가 생겼어요. 잠시 뒤 다시 시도해 주세요."}), 500
     # 형식이 P+12자리가 아니면 저장은 하되 경고(정직).
     msg = None if valid else "형식이 'P+12자리 숫자'와 달라요. 한 번 더 확인하세요(저장은 됨)."
     return jsonify({"ok": True, "record": rec, "valid_format": valid, "message": msg})
@@ -9614,7 +9646,7 @@ def collect_bulk_clean():
                             "removed": res["removed"], "substituted": res["substituted"]})
     except Exception as exc:
         logger.warning("상품명 정제 오류: %s", exc)
-        return jsonify({"ok": False, "error": "상품명 정제 중 오류가 발생했습니다."}), 500
+        return jsonify({"ok": False, "error": "상품명 정제 중 문제가 생겼어요. 잠시 뒤 다시 시도해 주세요."}), 500
 
     return jsonify({"ok": True, "updated": updated, "results": results})
 
@@ -9644,7 +9676,7 @@ def media_process_image():
         d = res.to_dict()
     except Exception as exc:
         logger.warning("이미지 처리 오류: %s", exc)
-        return jsonify({"ok": False, "error": "이미지 처리 중 오류가 발생했습니다."}), 500
+        return jsonify({"ok": False, "error": "이미지 처리 중 문제가 생겼어요. 잠시 뒤 다시 시도해 주세요."}), 500
     processed = d.get("processed_url") or image_url
     cdn = bool(d.get("cdn_uploaded"))
     parts = []
@@ -9740,7 +9772,7 @@ def collect_bulk_price():
             results.append({"id": item_id, "ok": bool(ok), "price": new_price})
     except Exception as exc:
         logger.warning("일괄 가격/마진 오류: %s", exc)
-        return jsonify({"ok": False, "error": "일괄 가격/마진 적용 중 오류가 발생했습니다."}), 500
+        return jsonify({"ok": False, "error": "일괄 가격/마진 적용 중 문제가 생겼어요. 잠시 뒤 다시 시도해 주세요."}), 500
 
     return jsonify({"ok": True, "updated": updated, "results": results})
 
@@ -9776,7 +9808,7 @@ def collect_bulk_status():
                 updated += 1
     except Exception as exc:
         logger.warning("일괄 상태변경 오류: %s", exc)
-        return jsonify({"ok": False, "error": "일괄 상태변경 중 오류가 발생했습니다."}), 500
+        return jsonify({"ok": False, "error": "일괄 상태변경 중 문제가 생겼어요. 잠시 뒤 다시 시도해 주세요."}), 500
 
     return jsonify({"ok": True, "updated": updated, "status": status})
 
@@ -9825,7 +9857,7 @@ def collect_bulk_duplicate():
             new_ids.append(new_id)
     except Exception as exc:
         logger.warning("일괄 복제 오류: %s", exc)
-        return jsonify({"ok": False, "error": "일괄 복제 중 오류가 발생했습니다."}), 500
+        return jsonify({"ok": False, "error": "일괄 복제 중 문제가 생겼어요. 잠시 뒤 다시 시도해 주세요."}), 500
 
     return jsonify({"ok": True, "duplicated": len(new_ids), "new_ids": new_ids})
 
@@ -10365,7 +10397,7 @@ def _run_orders_sync(*, retry):
                         "error": "" if completed else "일부 또는 전체 마켓의 동기화가 완료되지 않았습니다."})
     except Exception as exc:
         _log_order_op("error", "orders_sync", reason="internal_error", exc=exc)
-        return jsonify({"ok": False, "error": "동기화 중 오류가 발생했습니다."}), 500
+        return jsonify({"ok": False, "error": "동기화 중 문제가 생겼어요. 잠시 뒤 다시 시도해 주세요."}), 500
 
 
 @bp.post("/orders/<marketplace>/<order_id>/status")
@@ -10419,7 +10451,7 @@ def order_update_status(marketplace: str, order_id: str):
         return jsonify(result)
     except Exception as exc:
         _log_order_op("error", "status_update", marketplace=marketplace, order_id=order_id, reason="internal_error", exc=exc)
-        return jsonify({"ok": False, "error": "상태 변경 중 오류가 발생했습니다."}), 500
+        return jsonify({"ok": False, "error": "상태 변경 중 문제가 생겼어요. 잠시 뒤 다시 시도해 주세요."}), 500
 
 
 @bp.get("/orders/<marketplace>/<order_id>")
@@ -10445,7 +10477,7 @@ def order_detail(marketplace: str, order_id: str):
         return jsonify({"ok": True, "order": matched[0].to_dict()})
     except Exception as exc:
         logger.warning("order_detail 오류: %s", exc)
-        return jsonify({"ok": False, "error": "조회 중 오류가 발생했습니다."}), 500
+        return jsonify({"ok": False, "error": "조회 중 문제가 생겼어요. 잠시 뒤 다시 시도해 주세요."}), 500
 
 
 @bp.post("/orders/<marketplace>/<order_id>/tracking/recheck")
@@ -10510,7 +10542,7 @@ def order_tracking(marketplace: str, order_id: str):
         })
     except Exception as exc:
         _log_order_op("error", "tracking_update", marketplace=marketplace, order_id=order_id, reason="internal_error", exc=exc)
-        return jsonify({"ok": False, "error": "운송장 등록 중 오류가 발생했습니다."}), 500
+        return jsonify({"ok": False, "error": "운송장 등록 중 문제가 생겼어요. 잠시 뒤 다시 시도해 주세요."}), 500
 
 
 @bp.post("/orders/<marketplace>/<order_id>/cost")
@@ -10571,7 +10603,7 @@ def order_toggle_sourced(marketplace: str, order_id: str):
         return jsonify({"ok": True, "sourced": sourced})
     except Exception as exc:
         _log_order_op("error", "sourced_toggle", marketplace=marketplace, order_id=order_id, reason="internal_error", exc=exc)
-        return jsonify({"ok": False, "error": "소싱 완료 표시 중 오류가 발생했습니다."}), 500
+        return jsonify({"ok": False, "error": "소싱 완료 표시 중 문제가 생겼어요. 잠시 뒤 다시 시도해 주세요."}), 500
 
 
 @bp.post("/orders/bulk/tracking/preview")
@@ -10688,7 +10720,7 @@ def orders_bulk_tracking():
             })
         except Exception as exc:
             _log_order_op("error", "bulk_tracking_update", marketplace=marketplace, order_id=order_id, reason="internal_error", exc=exc)
-            results.append({"order_id": order_id, "marketplace": marketplace, "ok": False, "error": "운송장 등록 중 오류가 발생했습니다."})
+            results.append({"order_id": order_id, "marketplace": marketplace, "ok": False, "error": "운송장 등록 중 문제가 생겼어요. 잠시 뒤 다시 시도해 주세요."})
 
     failed_count = len([x for x in results if not x.get("ok")])
     return jsonify({"ok": failed_count == 0, "success_count": success_count, "failed_count": failed_count, "results": results})
@@ -10777,7 +10809,7 @@ def orders_bulk_status():
                 results.append({"order_id": order_id, "marketplace": marketplace, "ok": False, "error": result.get("error") or "상태 변경 실패"})
         except Exception as exc:
             _log_order_op("error", "bulk_status_update", marketplace=marketplace, order_id=order_id, reason="internal_error", exc=exc)
-            results.append({"order_id": order_id, "marketplace": marketplace, "ok": False, "error": "상태 변경 중 오류가 발생했습니다."})
+            results.append({"order_id": order_id, "marketplace": marketplace, "ok": False, "error": "상태 변경 중 문제가 생겼어요. 잠시 뒤 다시 시도해 주세요."})
 
     failed_count = len([x for x in results if not x.get("ok")])
     return jsonify({"ok": failed_count == 0, "success_count": success_count, "failed_count": failed_count, "results": results})
@@ -11119,7 +11151,7 @@ def deactivate_account():
         return jsonify({"ok": True, "message": _me_say("계정이 비활성화되었습니다.")})
     except Exception as exc:
         logger.warning("계정 비활성화 오류: %s", exc)
-        return jsonify({"ok": False, "error": _me_say("계정 비활성화 중 오류가 발생했습니다.")}), 500
+        return jsonify({"ok": False, "error": _me_say("계정 비활성화 중 문제가 생겼어요. 잠시 뒤 다시 시도해 주세요.")}), 500
 
 
 # ── 오너 11-26 감독 3a: 앱 안 「계정 삭제」 — 요청은 유저가, 실제 삭제는 오너가 관리자 화면에서 누를 때만 ──────────────
@@ -11235,7 +11267,7 @@ def _pricing_response(*, compare):
     from .margin_calculator import CostInput, MarginCalculator, MarketInput, default_target_margin
     data = request.get_json(force=True, silent=True) or {}
     if not isinstance(data, dict):
-        return jsonify({"ok": False, "error": "입력값 형식이 올바르지 않습니다."}), 400
+        return jsonify({"ok": False, "error": "입력한 값을 읽지 못했어요. 화면을 새로고침한 뒤 다시 계산해 주세요."}), 400
 
     def number(key, default):
         value = Decimal(str(data.get(key, default)))
@@ -11394,7 +11426,7 @@ def markets_status():
         return jsonify({"summaries": summaries, "fetched_at": datetime.now(timezone.utc).isoformat(), "source": "registrations"})
     except Exception as exc:
         logger.warning("markets_status API 오류: %s", exc)
-        return jsonify({"error": "마켓 상태 조회 중 오류가 발생했습니다."}), 500
+        return jsonify({"error": "마켓 상태 조회 중 문제가 생겼어요. 잠시 뒤 다시 시도해 주세요."}), 500
 
 
 @bp.post("/markets/sync")
@@ -11469,7 +11501,7 @@ def markets_shopify_check_connection():
             {
                 "ok": False,
                 "status": "internal_error",
-                "message": "쇼피파이 연결 확인 중 오류가 발생했습니다.",
+                "message": "쇼피파이 연결 확인 중 문제가 생겼어요. 잠시 뒤 다시 시도해 주세요.",
             }
         ), 500
 
@@ -11514,7 +11546,7 @@ def markets_integration_diagnostics():
     except Exception as exc:
         logger.warning("markets_integration_diagnostics API 오류: %s", exc)
         from .i18n import tr
-        return jsonify({"ok": False, "error": tr("마켓 연결 진단 중 오류가 발생했습니다.")}), 500
+        return jsonify({"ok": False, "error": tr("마켓 연결 진단 중 문제가 생겼어요. 잠시 뒤 다시 시도해 주세요.")}), 500
 
 
 @bp.post("/markets/integration-diagnostics")
@@ -11542,7 +11574,7 @@ def markets_integration_diagnostics_refresh():
     except Exception as exc:
         logger.warning("markets_integration_diagnostics_refresh API 오류 (%s): %s", market, exc)
         from .i18n import tr
-        return jsonify({"ok": False, "error": tr("마켓 연결 진단 중 오류가 발생했습니다.")}), 500
+        return jsonify({"ok": False, "error": tr("마켓 연결 진단 중 문제가 생겼어요. 잠시 뒤 다시 시도해 주세요.")}), 500
 
 
 # ---------------------------------------------------------------------------
@@ -11798,7 +11830,7 @@ def _server_outbound_ips() -> list:
     그래서 `SERVER_OUTBOUND_IP`에 쉼표로 여러 개를 넣을 수 있게 하고, 화면은 **전부** 보여준다.
     env가 비면 실행 중 조회 1개로 폴백하되, 그게 전부가 아닐 수 있다고 화면이 말한다.
     """
-    raw = (os.getenv("SERVER_OUTBOUND_IP") or "").strip()
+    raw = (os.getenv("SERVER_OUTBOUND_IP") or "").strip() or _outbound_ip_setting()
     if raw:
         return [ip for ip in (x.strip() for x in raw.replace(";", ",").split(",")) if ip]
     probed = _server_outbound_ip()
@@ -11807,30 +11839,61 @@ def _server_outbound_ips() -> list:
 
 def _server_outbound_ip() -> str:
     """서버 아웃바운드 IP 1개(실행 중 조회). 목록은 `_server_outbound_ips()`를 쓴다."""
-    env_ip = (os.getenv("SERVER_OUTBOUND_IP") or "").strip()
+    env_ip = (os.getenv("SERVER_OUTBOUND_IP") or "").strip() or _outbound_ip_setting()
     if env_ip:
         return env_ip.replace(";", ",").split(",")[0].strip()
     if _SERVER_IP_CACHE["ip"] is not None:
         return _SERVER_IP_CACHE["ip"]
-    if _SERVER_IP_CACHE["tried"]:
+    if _SERVER_IP_CACHE["tried"] or _outbound_ip_lookup_off():
         return ""
     _SERVER_IP_CACHE["tried"] = True
-    ip = ""
     try:
-        import urllib.request
-        for svc in ("https://api.ipify.org", "https://checkip.amazonaws.com"):
-            try:
-                with urllib.request.urlopen(svc, timeout=3) as r:
-                    cand = (r.read().decode("utf-8") or "").strip()
-                    if cand and len(cand) <= 45:
-                        ip = cand
-                        break
-            except Exception:
-                continue
+        ip = str(_probe_outbound_ip() or "")
     except Exception:
         ip = ""
     _SERVER_IP_CACHE["ip"] = ip
     return ip
+
+
+def _outbound_ip_setting() -> str:
+    """앱 설정 `SERVER_OUTBOUND_IP` — 환경 값이 비었을 때 본다(요청 밖이면 빈 값)."""
+    try:
+        from flask import current_app, has_app_context
+        return str(current_app.config.get("SERVER_OUTBOUND_IP") or "").strip() if has_app_context() else ""
+    except Exception:
+        return ""
+
+
+def _outbound_ip_lookup_off() -> bool:
+    """바깥 조회를 하지 않는 자리인가 — 시험이 소켓 없이 화면을 그리게 하는 스위치.
+
+    환경 `SERVER_OUTBOUND_IP_LOOKUP=off`(0·false·no), 앱 설정 `SERVER_OUTBOUND_IP_LOOKUP=False`, 앱 설정 `TESTING`.
+    운영은 셋 다 없으니 예전 그대로 한 번 물어 기억한다.
+    """
+    if (os.getenv("SERVER_OUTBOUND_IP_LOOKUP") or "").strip().lower() in ("0", "off", "false", "no"):
+        return True
+    try:
+        from flask import current_app, has_app_context
+        if not has_app_context():
+            return False
+        cfg = current_app.config
+        return cfg.get("SERVER_OUTBOUND_IP_LOOKUP") is False or bool(cfg.get("TESTING"))
+    except Exception:
+        return False
+
+
+def _probe_outbound_ip() -> str:
+    """바깥 조회 서비스에 물어 지금 나가는 IP 하나를 받는다 — 소켓을 여는 **유일한** 자리(시험은 이 함수만 갈아 끼운다)."""
+    import urllib.request
+    for svc in ("https://api.ipify.org", "https://checkip.amazonaws.com"):
+        try:
+            with urllib.request.urlopen(svc, timeout=3) as r:
+                cand = (r.read().decode("utf-8") or "").strip()
+                if cand and len(cand) <= 45:
+                    return cand
+        except Exception:
+            continue
+    return ""
 
 
 @bp.get("/markets/connect/<market>")
@@ -12513,7 +12576,7 @@ def markets_connect_save(market):
     data = request.get_json(force=True, silent=True) or {}
     values = data.get("values")
     if not isinstance(values, dict):
-        return jsonify({"ok": False, "error": tr("values 형식이 올바르지 않습니다.")}), 400
+        return jsonify({"ok": False, "error": tr("입력한 연결 정보를 읽지 못했어요. 화면을 새로고침한 뒤 다시 저장해 주세요.")}), 400
 
     try:
         if market in mc.STORE_IDS:
@@ -12590,7 +12653,7 @@ def markets_connect_test(market):
         return jsonify({"ok": False, "error": tr("지원하지 않는 마켓입니다.")}), 404
     except Exception as exc:
         logger.warning("마켓 연결 테스트 오류 (%s): %s", market, exc)
-        return jsonify({"ok": False, "error": tr("연결 테스트 중 오류가 발생했습니다.")}), 500
+        return jsonify({"ok": False, "error": tr("연결을 확인하지 못했어요. 잠시 뒤 다시 눌러 주세요.")}), 500
 
 
 def _expected_store_id(body):
@@ -12680,11 +12743,13 @@ def collect_ai_copy():
     except BudgetExceededError as exc:
         # v87-W7a: '서버' 월 예산임을 명시 — OpenAI 결제와 무관(오너가 지갑 뒤지지 않게).
         return jsonify({"ok": False,
-                        "error": "서버 월 예산(AI_MONTHLY_BUDGET_USD) 상한에 도달했습니다 — OpenAI 잔액 아님. 상한을 올리거나 내달 초까지 대기하세요.",
+                        "error": _for_seller(
+                            "이번 달 AI 사용 한도를 다 썼어요. 다음 달 초부터 다시 쓸 수 있어요.",
+                            "서버 월 예산(AI_MONTHLY_BUDGET_USD) 상한에 도달했습니다 — OpenAI 잔액 아님. 상한을 올리거나 내달 초까지 대기하세요."),
                         "budget": exc.summary}), 402
     except Exception as exc:
         logger.warning("AI 카피 생성 오류: %s", exc)
-        return jsonify({"ok": False, "error": "AI 카피 생성 중 오류가 발생했습니다."}), 500
+        return jsonify({"ok": False, "error": "AI 카피 생성 중 문제가 생겼어요. 잠시 뒤 다시 시도해 주세요."}), 500
 
 
 @bp.get("/ai-budget")
@@ -12696,7 +12761,7 @@ def ai_budget():
         return jsonify({"ok": True, "budget": guard.summary()})
     except Exception as exc:
         logger.warning("AI 예산 조회 오류: %s", exc)
-        return jsonify({"ok": False, "error": "예산 조회 중 오류가 발생했습니다."}), 500
+        return jsonify({"ok": False, "error": "예산 조회 중 문제가 생겼어요. 잠시 뒤 다시 시도해 주세요."}), 500
 
 
 # ---------------------------------------------------------------------------
@@ -12861,6 +12926,28 @@ def cs_faq():
     )
 
 
+def _cs_respond_back(message_id: str = "") -> str:
+    """답변을 처리한 뒤 돌아갈 곳 — 휴대폰 화면에서 보냈으면 휴대폰 화면, 아니면 큰 화면 문의함.
+
+    받은 주소로 보내지 않는다. 숨은 칸 `return_to=mobile` 이나 같은 사이트의 휴대폰 화면에서 왔다는
+    표시만 보고 **정해진 두 곳 중 하나**를 고른다(바깥 주소로 튕기는 길이 없다).
+    """
+    mobile = url_for("seller_console.cs_mobile")
+    want = (request.form.get("return_to") or "").strip().lower()
+    if not want:
+        try:
+            ref = urlparse(request.referrer or "")
+            if ref.path.rstrip("/") == mobile.rstrip("/") and ref.netloc in ("", request.host):
+                want = "mobile"
+        except ValueError:
+            want = ""
+    if want == "mobile":
+        return mobile
+    if message_id:
+        return url_for("seller_console.cs_inbox", msg=message_id)
+    return url_for("seller_console.cs_inbox")
+
+
 @bp.post("/cs/inbox/respond")
 def cs_inbox_respond():
     if not _check_auth():
@@ -12874,21 +12961,21 @@ def cs_inbox_respond():
     store = InboxStore()
     from src.cs_bot.inbox_store import claim_message
     if not message_id:
-        return redirect(url_for("seller_console.cs_inbox"))
+        return redirect(_cs_respond_back())
     acquired = None
     try:
         with claim_message(message_id, sending=False) as acquired:
             if not acquired:
                 flash("이미 처리 중이거나 발송 기록을 확인해야 하는 문의예요. 해당 채널을 확인해 주세요.", "warning")
-                return redirect(url_for("seller_console.cs_inbox", msg=message_id))
+                return redirect(_cs_respond_back(message_id))
             return _respond_claimed(store, message_id, action, acquired)
     except (InboxStorageError, OSError):
         logger.exception("문의 처리 기록 실패")
         if acquired and acquired.attempted:
             flash("발송 결과를 저장하지 못했습니다. 다시 보내지 말고 해당 채널에서 답변을 확인하세요.", "warning")
         else:
-            flash("문의 저장소에 연결하지 못했습니다. 답변은 보내지 않았습니다.", "warning")
-        return redirect(url_for("seller_console.cs_inbox", msg=message_id))
+            flash("문의를 불러오지 못했어요. 답변은 보내지 않았으니 잠시 뒤 다시 시도해 주세요.", "warning")
+        return redirect(_cs_respond_back(message_id))
 
 
 def _respond_claimed(store, message_id, action, claim):
@@ -12899,8 +12986,8 @@ def _respond_claimed(store, message_id, action, claim):
     row = store.get(message_id)
     if not row:
         flash("문의를 찾지 못했어요.", "warning")
-        return redirect(url_for("seller_console.cs_inbox"))
-    back = url_for("seller_console.cs_inbox", msg=message_id)
+        return redirect(_cs_respond_back())
+    back = _cs_respond_back(message_id)
     if row.done:
         flash("이미 처리한 문의라 다시 보내지 않았어요.", "warning")
         return redirect(back)
@@ -12917,7 +13004,7 @@ def _respond_claimed(store, message_id, action, claim):
                 confirmed = ADAPTERS[row.channel]().is_pending(row.account, row.raw_id, row.body, row.received_at)
             except Exception:
                 logger.warning("마켓 문의 재조회 실패", exc_info=True)
-        row.final_reply = request.form.get("final_reply", row.final_reply).strip()
+        row.final_reply = request.form.get("final_reply", row.final_reply).replace("[번역 검수 필요]", "").strip()
         if confirmed:
             row.status = "in_progress" if row.final_reply else "open"
             flash("미답변 문의를 확인했습니다. 답변 내용을 검토한 뒤 보내세요.", "success")
@@ -12932,7 +13019,8 @@ def _respond_claimed(store, message_id, action, claim):
     if action not in {"hold", "resolve", "send"}:
         flash("문의가 들어온 채널로만 답변할 수 있어요.", "warning")
         return redirect(back)
-    reply = (request.form.get("final_reply") or "").strip()
+    # 번역 실패 표시(「[번역 검수 필요]」)는 판매자에게 보이는 안내다 — 손님에게 가는 글에는 넣지 않는다.
+    reply = (request.form.get("final_reply") or "").replace("[번역 검수 필요]", "").strip()
     if action == "send":
         if not reply:
             flash("답변을 입력해 주세요.", "warning")
@@ -12987,7 +13075,7 @@ def cs_quality():
                 target.answer_template = final_reply
                 faq_store.update(target)
 
-    low_quality = get_low_quality_records(threshold=float(request.args.get("threshold", 0.5)))
+    low_quality = get_low_quality_records(threshold=_cs_quality_threshold(request.args.get("threshold")))
     rows = InboxStore().list_messages(limit=5000)
     response_minutes: list[float] = []
     for row in rows:
@@ -13007,6 +13095,15 @@ def cs_quality():
         avg_response=round(sum(response_minutes) / len(response_minutes), 1) if response_minutes else 0.0,
         p95_response=round(_p95(response_minutes), 1),
     )
+
+
+def _cs_quality_threshold(raw, default: float = 0.5) -> float:
+    """주소에 실려 온 기준값 — 숫자가 아니거나 0~1 밖이면 기본값(화면을 죽이지 않는다)."""
+    try:
+        value = float(raw)
+    except (TypeError, ValueError):
+        return default
+    return value if 0.0 <= value <= 1.0 else default
 
 
 def _text_similarity(a: str, b: str) -> float:
@@ -13074,7 +13171,7 @@ def cs_stats():
         return redirect(url_for("seller_console.index"))
     if not _cs_role_allowed():
         abort(403)
-    from src.cs_bot.inbox_store import InboxStore
+    from src.cs_bot.inbox_store import InboxStore, SENT_STATUSES
     store = InboxStore()
     rows = store.list_messages(limit=5000)
     # 채널별 통계
@@ -13113,7 +13210,8 @@ def cs_stats():
         # AI 제안 채택률
         if row.suggested_reply:
             ai_suggested += 1
-            if row.final_reply:
+            # 실제로 보낸 답변만 센다 — 임시 저장(보류)이나 보내지 않고 닫은 문의에도 추천 답변이 그대로 적혀 있다.
+            if row.final_reply and row.status in SENT_STATUSES:
                 # 간단한 유사도: 같거나 포함이면 채택
                 if row.final_reply.strip() == row.suggested_reply.strip() or row.suggested_reply.strip() in row.final_reply:
                     ai_used += 1
@@ -13161,10 +13259,16 @@ def messaging_test():
             "channel": result.get("channel", ""),
             "fallback": result.get("fallback"),
         }
+        if not safe_result["sent"]:
+            # 기록 줄이 안 남는 실패(쓸 채널이 하나도 없음 등)도 화면이 사유를 말하게 문장으로 싣는다 — 원문은 로그에만.
+            from src.messaging.labels import send_error_label
+            cause = str(result.get("error") or "").strip()
+            logger.warning("테스트 메시지 미발송: channel=%s event=%s 사유=%s", channel or "-", event, cause or "-")
+            safe_result["reason"] = send_error_label("not_configured" if cause in ("", "None") else cause)
         return jsonify({"ok": True, "result": safe_result})
     except Exception as exc:
         logger.warning("테스트 메시지 오류: %s", exc)
-        return jsonify({"ok": False, "error": "테스트 메시지 발송 중 오류가 발생했습니다."}), 500
+        return jsonify({"ok": False, "error": "테스트 메시지를 보내지 못했어요. 채널 연결을 확인한 뒤 다시 보내 주세요."}), 500
 
 
 @bp.get("/messaging/log")
@@ -13181,7 +13285,7 @@ def messaging_log():
         return jsonify({"ok": True, "log": rows})
     except Exception as exc:
         logger.warning("메시지 로그 조회 오류: %s", exc)
-        return jsonify({"ok": False, "error": "로그 조회 중 오류가 발생했습니다."}), 500
+        return jsonify({"ok": False, "error": "최근 보낸 기록을 불러오지 못했어요. 잠시 뒤 화면을 새로고침해 주세요."}), 500
 
 
 @bp.get("/changelog")
@@ -13469,7 +13573,7 @@ def personal_tokens_generate():
         return jsonify({"ok": False, "error": _me_msg(str(exc))}), 503
     except Exception as exc:
         logger.warning("토큰 발급 실패: %s", exc)
-        return jsonify({"ok": False, "error": _me_say("연결 키 발급 중 오류가 발생했습니다.")}), 500
+        return jsonify({"ok": False, "error": _me_say("연결 키 발급 중 문제가 생겼어요. 잠시 뒤 다시 시도해 주세요.")}), 500
 
 
 @bp.post("/me/tokens/revoke")
@@ -13486,7 +13590,7 @@ def personal_tokens_revoke():
     data = request.get_json(force=True, silent=True) or {}
     token_hash = (data.get("token_hash") or "").strip()
     if not token_hash:
-        return jsonify({"ok": False, "error": _me_say("token_hash가 필요합니다.")}), 400
+        return jsonify({"ok": False, "error": _me_say("어느 연결 키인지 알 수 없어요. 화면을 새로고침한 뒤 다시 눌러 주세요.")}), 400
 
     try:
         from src.auth.personal_tokens import revoke_token
@@ -13497,7 +13601,7 @@ def personal_tokens_revoke():
         return jsonify({"ok": ok})
     except Exception as exc:
         logger.warning("토큰 회수 실패: %s", exc)
-        return jsonify({"ok": False, "error": _me_say("연결 키 회수 중 오류가 발생했습니다.")}), 500
+        return jsonify({"ok": False, "error": _me_say("연결 키 회수 중 문제가 생겼어요. 잠시 뒤 다시 시도해 주세요.")}), 500
 
 
 @bp.post("/me/tokens/revoke-bulk")
@@ -13531,7 +13635,7 @@ def personal_tokens_revoke_bulk():
         return jsonify({"ok": len(revoked) > 0, "revoked": revoked, "revoked_count": len(revoked), "missed_count": len(missed)})
     except Exception as exc:
         logger.warning("토큰 다중 회수 실패: %s", exc)
-        return jsonify({"ok": False, "error": _me_say("연결 키 삭제 중 오류가 발생했습니다.")}), 500
+        return jsonify({"ok": False, "error": _me_say("연결 키 삭제 중 문제가 생겼어요. 잠시 뒤 다시 시도해 주세요.")}), 500
 
 
 # ---------------------------------------------------------------------------
@@ -14102,7 +14206,7 @@ def discovery_approve():
         logger.warning("Discovery 승인 실패: %s", exc)
         if own_owner:
             return jsonify({"ok": False, "error": "발굴 목록 저장소에 연결하지 못했어요. 잠시 뒤 다시 시도해 주세요."}), 503
-        return jsonify({"ok": False, "error": "승인 중 오류가 발생했습니다."}), 500
+        return jsonify({"ok": False, "error": "승인 중 문제가 생겼어요. 잠시 뒤 다시 시도해 주세요."}), 500
 
 
 @bp.post("/discovery/reject")
@@ -14129,7 +14233,7 @@ def discovery_reject():
         logger.warning("Discovery 거부 실패: %s", exc)
         if own_owner:
             return jsonify({"ok": False, "error": "발굴 목록 저장소에 연결하지 못했어요. 잠시 뒤 다시 시도해 주세요."}), 503
-        return jsonify({"ok": False, "error": "거부 중 오류가 발생했습니다."}), 500
+        return jsonify({"ok": False, "error": "거부 중 문제가 생겼어요. 잠시 뒤 다시 시도해 주세요."}), 500
 
 
 @bp.get("/discovery/keywords")
@@ -14185,7 +14289,7 @@ def discovery_keywords_add():
         logger.warning("키워드 추가 실패: %s", exc)
         if own_owner:
             return jsonify({"ok": False, "error": "발굴 목록 저장소에 연결하지 못했어요. 잠시 뒤 다시 시도해 주세요."}), 503
-        return jsonify({"ok": False, "error": "키워드 추가 중 오류가 발생했습니다."}), 500
+        return jsonify({"ok": False, "error": "키워드 추가 중 문제가 생겼어요. 잠시 뒤 다시 시도해 주세요."}), 500
 
 
 @bp.post("/discovery/keywords/remove")
@@ -14212,7 +14316,7 @@ def discovery_keywords_remove():
         logger.warning("키워드 삭제 실패: %s", exc)
         if own_owner:
             return jsonify({"ok": False, "error": "발굴 목록 저장소에 연결하지 못했어요. 잠시 뒤 다시 시도해 주세요."}), 503
-        return jsonify({"ok": False, "error": "키워드 삭제 중 오류가 발생했습니다."}), 500
+        return jsonify({"ok": False, "error": "키워드 삭제 중 문제가 생겼어요. 잠시 뒤 다시 시도해 주세요."}), 500
 
 
 # ---------------------------------------------------------------------------
@@ -14490,6 +14594,8 @@ def collect_link_diag_page():
     """
     if not _check_auth():
         return redirect(url_for("seller_console.index"))
+    if not _is_admin_user():                                     # 메뉴에서만 가렸었다 — 주소를 직접 쳐도 관리자만
+        abort(403)
 
     asked, result = "", None
     if request.method == "POST":
@@ -15287,7 +15393,7 @@ def collect_ai_description(item_id: str):
         res = _ai_detail_draft(title, extra, data)
     except Exception as exc:
         logger.warning("AI 상세 생성 오류: %s", exc)
-        return jsonify({"ok": False, "error": "AI 상세 생성 중 오류가 발생했습니다."}), 500
+        return jsonify({"ok": False, "error": "AI 상세 생성 중 문제가 생겼어요. 잠시 뒤 다시 시도해 주세요."}), 500
 
     # v87-W7a: 실패 사유 3분 — draft_status(openai/no_openai_key/openai_error) + draft_error(사유).
     #   UI가 '키 미설정'과 '키 있으나 호출 실패(401·모델·타임아웃)'를 구분 안내(오귀인 박멸).
@@ -15856,7 +15962,7 @@ def pricing_competitors_create():
     payload = request.get_json(force=True, silent=True) or {}
     monitor = _get_competitor_monitor()
     if monitor is None:
-        return jsonify({"ok": False, "error": "경쟁사 모니터 모듈 준비 중입니다."}), 503
+        return jsonify({"ok": False, "error": "지금은 경쟁사 가격을 볼 수 없어요. 잠시 뒤 다시 시도해 주세요."}), 503
     if not payload.get("url"):
         return jsonify({"ok": False, "error": "경쟁사 상품 주소를 적어 주세요."}), 400
     # 12-31 라운드3(18): 같은 주소를 두 번 넣으면 같은 카드가 두 장 생겼다(두 번 누름 포함).
@@ -15888,7 +15994,7 @@ def pricing_competitors_edit(competitor_id: str):
     payload = request.get_json(force=True, silent=True) or {}
     monitor = _get_competitor_monitor()
     if monitor is None:
-        return jsonify({"ok": False, "error": "경쟁사 모니터 모듈 준비 중입니다."}), 503
+        return jsonify({"ok": False, "error": "지금은 경쟁사 가격을 볼 수 없어요. 잠시 뒤 다시 시도해 주세요."}), 503
     from . import own_competitors
     try:
         target = monitor.update_target(competitor_id, payload)
@@ -15898,7 +16004,7 @@ def pricing_competitors_edit(competitor_id: str):
         logger.warning("경쟁사 수정 실패: %s", exc)
         if own_owner:
             return jsonify({"ok": False, "error": "경쟁 가격 저장소에 연결하지 못했어요. 잠시 뒤 다시 시도해 주세요."}), 503
-        return jsonify({"ok": False, "error": "경쟁사 수정 중 오류가 발생했습니다."}), 500
+        return jsonify({"ok": False, "error": "경쟁사 수정 중 문제가 생겼어요. 잠시 뒤 다시 시도해 주세요."}), 500
     if not target:
         return jsonify({"ok": False, "error": "대상을 찾을 수 없습니다."}), 404
     return jsonify({"ok": True, "target": target.to_dict()})
@@ -15911,14 +16017,14 @@ def pricing_competitors_delete(competitor_id: str):
     own_owner = _own_store_owner()
     monitor = _get_competitor_monitor()
     if monitor is None:
-        return jsonify({"ok": False, "error": "경쟁사 모니터 모듈 준비 중입니다."}), 503
+        return jsonify({"ok": False, "error": "지금은 경쟁사 가격을 볼 수 없어요. 잠시 뒤 다시 시도해 주세요."}), 503
     try:
         ok = monitor.delete_target(competitor_id)
     except Exception as exc:
         logger.warning("경쟁사 삭제 실패: %s", exc)
         if own_owner:
             return jsonify({"ok": False, "error": "경쟁 가격 저장소에 연결하지 못했어요. 잠시 뒤 다시 시도해 주세요."}), 503
-        return jsonify({"ok": False, "error": "경쟁사 삭제 중 오류가 발생했습니다."}), 500
+        return jsonify({"ok": False, "error": "경쟁사 삭제 중 문제가 생겼어요. 잠시 뒤 다시 시도해 주세요."}), 500
     if not ok:
         return jsonify({"ok": False, "error": "대상을 찾을 수 없습니다."}), 404
     return jsonify({"ok": True})
@@ -15932,7 +16038,7 @@ def pricing_competitors_monitor_now():
     own_owner = _own_store_owner()
     monitor = _get_competitor_monitor()
     if monitor is None:
-        return _scan_result(monitor, ok=False, error="경쟁사 모니터 모듈 준비 중입니다."), 503
+        return _scan_result(monitor, ok=False, error="지금은 경쟁사 가격을 볼 수 없어요. 잠시 뒤 다시 시도해 주세요."), 503
     payload = request.get_json(force=True, silent=True) or {}
     competitor_id = payload.get("competitor_id")
     try:
@@ -15944,7 +16050,7 @@ def pricing_competitors_monitor_now():
         logger.warning("경쟁사 모니터링 실패: %s", exc)
         if own_owner:
             return _scan_result(monitor, ok=False, error="경쟁 가격 저장소에 연결하지 못했어요. 잠시 뒤 다시 시도해 주세요."), 503
-        return _scan_result(monitor, ok=False, error="모니터링 중 오류가 발생했습니다."), 500
+        return _scan_result(monitor, ok=False, error="모니터링 중 문제가 생겼어요. 잠시 뒤 다시 시도해 주세요."), 500
 
 
 @bp.get("/pricing/fx-impact")
@@ -16009,7 +16115,7 @@ def pricing_fx_impact_reprice():
             return jsonify({"ok": False, "error": "환율 영향 저장소에 연결하지 못했어요. 잠시 뒤 다시 시도해 주세요."}), 503
     analyzer = _get_fx_impact_analyzer()
     if analyzer is None:
-        return jsonify({"ok": False, "error": "FX 영향 분석 모듈 준비 중입니다."}), 503
+        return jsonify({"ok": False, "error": "지금은 환율 영향을 계산할 수 없어요. 잠시 뒤 다시 시도해 주세요."}), 503
     impacted = analyzer.impacted_products()
     sku_filter = {str(x.get("sku") or "") for x in impacted if x.get("sku")}
     try:
@@ -16018,7 +16124,7 @@ def pricing_fx_impact_reprice():
         return jsonify(**preview_result(results), impacted=impacted)
     except Exception as exc:
         logger.warning("FX 일괄 재가격 오류: %s", exc)
-        return jsonify({"ok": False, "error": "일괄 재가격 실행 중 오류가 발생했습니다."}), 500
+        return jsonify({"ok": False, "error": "일괄 재가격 실행 중 문제가 생겼어요. 잠시 뒤 다시 시도해 주세요."}), 500
 
 
 @bp.get("/pricing/history")
@@ -16071,7 +16177,7 @@ def pricing_history_rollback(history_id: str):
         return jsonify(new_item), 409
     except Exception as exc:
         logger.warning("가격 롤백 오류: %s", exc)
-        return jsonify({"ok": False, "error": "롤백 중 오류가 발생했습니다."}), 500
+        return jsonify({"ok": False, "error": "롤백 중 문제가 생겼어요. 잠시 뒤 다시 시도해 주세요."}), 500
 
 
 # ---------------------------------------------------------------------------
@@ -16200,7 +16306,7 @@ def marketing_campaigns_approve():
         logger.warning("campaign_approve 오류: %s", exc)
         if own_owner:
             return jsonify({"ok": False, "error": "할인가 미리보기 저장소에 연결하지 못했어요. 잠시 뒤 다시 시도해 주세요."}), 503
-        return jsonify({"ok": False, "error": "처리 중 오류가 발생했습니다"}), 500
+        return jsonify({"ok": False, "error": "처리 중 문제가 생겼어요. 잠시 뒤 다시 시도해 주세요."}), 500
 
 
 # ---------------------------------------------------------------------------
@@ -16833,7 +16939,7 @@ def sourcing_registry_add():
         return jsonify({"ok": False, "error": str(exc) if own else "올바른 도메인 또는 URL을 입력해주세요."}), 400
     except Exception as exc:
         logger.warning("소싱처 등록 실패: %s", exc)
-        return jsonify({"ok": False, "error": "소싱처 등록 중 오류가 발생했습니다."}), 500
+        return jsonify({"ok": False, "error": "소싱처 등록 중 문제가 생겼어요. 잠시 뒤 다시 시도해 주세요."}), 500
 
 
 @bp.post("/sourcing/registry/<path:domain>/recollect")
@@ -16866,7 +16972,7 @@ def sourcing_registry_recollect(domain: str):
     except Exception as exc:
         logger.warning("소싱처 재수집 실패 (%s): %s", domain, exc)
         update_last_collect(clean_domain, f"오류: {str(exc)[:100]}")
-        return jsonify({"ok": False, "error": "재수집 중 오류가 발생했습니다."}), 500
+        return jsonify({"ok": False, "error": "재수집 중 문제가 생겼어요. 잠시 뒤 다시 시도해 주세요."}), 500
 
 
 def _parse_history_extra(item: dict) -> dict:
@@ -17255,7 +17361,7 @@ def sourcing_watches_add():
         return jsonify({"ok": False, "error": "입력값이 올바르지 않습니다"}), 400
     except Exception as exc:
         logger.warning("sourcing_watches_add 오류: %s", exc)
-        return jsonify({"ok": False, "error": "처리 중 오류가 발생했습니다"}), 500
+        return jsonify({"ok": False, "error": "처리 중 문제가 생겼어요. 잠시 뒤 다시 시도해 주세요."}), 500
 
 
 @bp.delete("/sourcing/watches/<watch_id>")
@@ -17288,7 +17394,7 @@ def sourcing_watches_run(watch_id: str):
         return jsonify({"ok": False, "error": "사용할 수 있는 검색 조건을 찾지 못했어요."}), 404
     except Exception as exc:
         logger.warning("sourcing_watches_run 오류: %s", exc)
-        return jsonify({"ok": False, "error": "실행 중 오류가 발생했습니다"}), 500
+        return jsonify({"ok": False, "error": "실행 중 문제가 생겼어요. 잠시 뒤 다시 시도해 주세요."}), 500
 
 
 @bp.get("/sourcing/candidates")
@@ -17529,7 +17635,7 @@ def sourcing_candidate_publish(candidate_id: str):
         return jsonify({**result, "ok": True})
     except Exception as exc:
         logger.warning("sourcing_candidate_publish 오류: %s", exc)
-        return jsonify({"ok": False, "error": "등록 중 오류가 발생했습니다"}), 500
+        return jsonify({"ok": False, "error": "등록 중 문제가 생겼어요. 잠시 뒤 다시 시도해 주세요."}), 500
 
 
 # ---------------------------------------------------------------------------
@@ -17753,7 +17859,7 @@ def returns_bulk_approve():
                 results.append({"request_id": rid, "ok": False, "error": "요청을 찾을 수 없습니다."})
             except Exception as exc:
                 logger.warning("returns_bulk_approve 항목 오류 %s: %s", rid, exc)
-                results.append({"request_id": rid, "ok": False, "error": "처리 중 오류가 발생했습니다."})
+                results.append({"request_id": rid, "ok": False, "error": "처리 중 문제가 생겼어요. 잠시 뒤 다시 시도해 주세요."})
     except Exception as exc:
         logger.error("returns_bulk_approve 서비스 오류: %s", exc)
         return jsonify({"ok": False, "error": "서비스 준비 중입니다."}), 503
@@ -17788,7 +17894,7 @@ def returns_bulk_reject():
                 results.append({"request_id": rid, "ok": False, "error": "요청을 찾을 수 없습니다."})
             except Exception as exc:
                 logger.warning("returns_bulk_reject 항목 오류 %s: %s", rid, exc)
-                results.append({"request_id": rid, "ok": False, "error": "처리 중 오류가 발생했습니다."})
+                results.append({"request_id": rid, "ok": False, "error": "처리 중 문제가 생겼어요. 잠시 뒤 다시 시도해 주세요."})
     except Exception as exc:
         logger.error("returns_bulk_reject 서비스 오류: %s", exc)
         return jsonify({"ok": False, "error": "서비스 준비 중입니다."}), 503
@@ -17829,7 +17935,7 @@ def returns_partial_refund(request_id: str):
         return jsonify({"ok": True, "request_id": request_id, "refund_amount": str(amount), "status": status_value, "result": result})
     except Exception as exc:
         logger.warning("returns_partial_refund 처리 오류 %s: %s", request_id, exc)
-        return jsonify({"ok": False, "error": "부분 환불 처리 중 오류가 발생했습니다."}), 500
+        return jsonify({"ok": False, "error": "부분 환불 처리 중 문제가 생겼어요. 잠시 뒤 다시 시도해 주세요."}), 500
 
 
 def _monthly_settlement(fmt):
@@ -18037,7 +18143,7 @@ def seller_keywords_search():
         return jsonify({"ok": True, "metrics": metrics, "period": period})
     except Exception as exc:
         logger.warning("키워드 검색 API 오류: %s", exc)
-        return jsonify({"ok": False, "error": "키워드 조회 중 오류가 발생했습니다."}), 500
+        return jsonify({"ok": False, "error": "키워드 조회 중 문제가 생겼어요. 잠시 뒤 다시 시도해 주세요."}), 500
 
 
 # ---------------------------------------------------------------------------
@@ -18058,7 +18164,7 @@ def seller_sourcing_recommend():
         return jsonify({"ok": True, "recommendations": recs})
     except Exception as exc:
         logger.warning("소싱 추천 API 오류: %s", exc)
-        return jsonify({"ok": False, "error": "소싱 추천 중 오류가 발생했습니다."}), 500
+        return jsonify({"ok": False, "error": "소싱 추천 중 문제가 생겼어요. 잠시 뒤 다시 시도해 주세요."}), 500
 
 
 @bp.post("/sourcing/collect")
@@ -18078,7 +18184,7 @@ def seller_sourcing_collect():
         result = collect(url)
     except Exception as exc:
         logger.warning("범용 수집 실패: %s", exc)
-        return jsonify({"ok": False, "error": "수집 중 오류가 발생했습니다."}), 500
+        return jsonify({"ok": False, "error": "수집 중 문제가 생겼어요. 잠시 뒤 다시 시도해 주세요."}), 500
 
     # 신규 도메인 → Discovery candidates 자동 등록
     try:
@@ -18148,7 +18254,7 @@ def sourcing_my_sources_add():
         return jsonify({"ok": False, "error": str(exc)}), 400
     except Exception as exc:
         logger.warning("My Sources 추가 실패: %s", exc)
-        return jsonify({"ok": False, "error": "즐겨찾기 추가 중 오류가 발생했습니다."}), 500
+        return jsonify({"ok": False, "error": "즐겨찾기 추가 중 문제가 생겼어요. 잠시 뒤 다시 시도해 주세요."}), 500
 
 
 @bp.post("/sourcing/my-sources/diagnose")
@@ -18180,7 +18286,7 @@ def sourcing_my_sources_diagnose():
         return jsonify({"ok": True, "domain": dom, "diag": diag})
     except Exception as exc:
         logger.warning("My Sources 진단 실패: %s", exc)
-        return jsonify({"ok": False, "error": "진단 중 오류가 발생했습니다."}), 500
+        return jsonify({"ok": False, "error": "진단 중 문제가 생겼어요. 잠시 뒤 다시 시도해 주세요."}), 500
 
 
 @bp.post("/sourcing/my-sources/remove")
@@ -18200,7 +18306,7 @@ def sourcing_my_sources_remove():
         return jsonify({"ok": ok})
     except Exception as exc:
         logger.warning("My Sources 삭제 실패: %s", exc)
-        return jsonify({"ok": False, "error": "즐겨찾기 삭제 중 오류가 발생했습니다."}), 500
+        return jsonify({"ok": False, "error": "즐겨찾기 삭제 중 문제가 생겼어요. 잠시 뒤 다시 시도해 주세요."}), 500
 
 
 @bp.get("/sourcing/my-sources")
@@ -18225,7 +18331,7 @@ def sourcing_my_sources_list():
         return jsonify({"ok": True, "sources": entries})
     except Exception as exc:
         logger.warning("My Sources 목록 조회 실패: %s", exc)
-        return jsonify({"ok": False, "error": "즐겨찾기 목록 조회 중 오류가 발생했습니다."}), 500
+        return jsonify({"ok": False, "error": "즐겨찾기 목록 조회 중 문제가 생겼어요. 잠시 뒤 다시 시도해 주세요."}), 500
 
 
 # ---------------------------------------------------------------------------
@@ -19683,8 +19789,10 @@ def coupang_invoice_upload_route():
     out = save_invoice(_seller_id(), f.read(), f.filename or "",
                        expected_client_id=_expected_store_id(request.form))
     if not out.get("ok"):
-        return jsonify({"ok": False, "error": out.get("error") or tr("올리지 못했습니다."),
-                        "user_message": True}), 502
+        body = {"ok": False, "error": out.get("error") or tr("올리지 못했습니다."), "user_message": True}
+        if out.get("admin_detail") and _is_admin_user():         # 저장소가 준 사유 원문 — 관리자에게만 싣는다(판매자 답에는 칸이 없다)
+            body["admin_detail"] = str(out["admin_detail"])[:300]
+        return jsonify(body), 502
     return jsonify({"ok": True, "secure_url": out["secure_url"], "kind": out.get("kind", "")})
 
 

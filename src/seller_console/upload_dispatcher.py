@@ -971,6 +971,28 @@ def _admin_detail(exc: BaseException) -> List[str]:
     return [f"{type(exc).__name__}: {first}" if first else type(exc).__name__]
 
 
+#: 판매자가 읽는 문장은 통째로 적어 둔다 — 영어 사전(`locale/en/manual_collect.json`)이 이 문장 그대로를 열쇠로 찾는다.
+_MODULE_MISSING_MESSAGES = {
+    "coupang": "지금은 쿠팡에 올릴 수 없어요. 문의해 주세요.",
+    "smartstore": "지금은 스마트스토어에 올릴 수 없어요. 문의해 주세요.",
+    "elevenst": "지금은 11번가에 올릴 수 없어요. 문의해 주세요.",
+    "woocommerce": "지금은 WooCommerce에 올릴 수 없어요. 문의해 주세요.",
+}
+
+
+def _module_missing(market: str, label: str, exc: BaseException) -> "UploadResult":
+    """그 마켓으로 보내는 코드를 불러오지 못했다 — **실패**다. 예전엔 「대기」로 돌려줬지만 그 대기열을 꺼내 보내는 것이 없어
+    화면이 영영 「등록 대기」였다. 판매자에게는 한 문장, 불러오기 오류 원문은 기록과 관리자 칸으로."""
+    logger.error("%s 업로더를 불러오지 못함 — 등록 실패로 돌려줌: %s: %s", label, type(exc).__name__, exc)
+    return UploadResult(
+        market=market,
+        success=False,
+        message=_MODULE_MISSING_MESSAGES.get(market) or f"지금은 {label}에 올릴 수 없어요. 문의해 주세요.",
+        error_code="module_missing",
+        details=_admin_detail(exc),
+    )
+
+
 _RETRY_HINT = "잠시 뒤 다시 시도해 보세요. 계속되면 마켓 연결 화면에서 ‘연결 확인’을 눌러 보세요."
 #: 쇼피파이가 상품 내용을 받아 주지 않았을 때 — 연결은 멀쩡하니 키를 다시 넣으라고 하지 않는다.
 _SHOPIFY_PRODUCT_HINT = "상품명, 가격, 이미지가 모두 채워졌는지 확인하세요."
@@ -983,7 +1005,7 @@ class UploadResult:
     market: str
     success: bool
     message: str
-    queued: bool = False                        # 모듈 없어 큐에만 적재된 경우
+    queued: bool = False                        # 예전 응답 모양으로만 남은 칸 — 대기열이 없어 늘 False다(못 올리면 실패)
     external_product_id: Optional[str] = None  # 마켓 등록 상품 ID
     external_url: Optional[str] = None         # 마켓 상품 URL
     error_code: Optional[str] = None           # 오류 코드 (token_missing, scope_insufficient 등)
@@ -1650,12 +1672,6 @@ def market_reach(market: str) -> Dict[str, Any]:
         logger.warning("[market-reach] market=%s reason=%s elapsed_ms=%d",
                        market, failure_kind(exc), ms)
         return {"ok": False, "ms": ms, "detail": f"{type(exc).__name__}"}
-
-
-# ---------------------------------------------------------------------------
-# 인메모리 큐 (모듈 미존재 시 폴백)
-# ---------------------------------------------------------------------------
-_pending_queue: List[Dict[str, Any]] = []
 
 
 class UploadDispatcher:
@@ -3089,18 +3105,8 @@ class UploadDispatcher:
                 external_url=ext_url,
                 sent=dict((upload_resp or {}).get("sent") or {}) if isinstance(upload_resp, dict) else {},
             )
-        except ImportError:
-            # 모듈 없음 → 큐에 적재
-            _pending_queue.append({"market": "coupang", "data": product_data})
-            logger.info("쿠팡 업로더 모듈 없음 — 큐에 적재 완료 (큐 크기: %d)", len(_pending_queue))
-            return UploadResult(
-                market="coupang",
-                success=False,
-                queued=True,
-                message="지금은 쿠팡에 올릴 수 없어요. 문의해 주세요.",
-                error_code="module_missing",
-                hint=_MARKET_TOKEN_HINTS.get("coupang"),
-            )
+        except ImportError as exc:
+            return _module_missing("coupang", "쿠팡", exc)
         except ChannelCredentialsMissing as exc:
             logger.info("쿠팡 자격증명 미설정: %s", exc)
             return UploadResult(
@@ -3210,17 +3216,8 @@ class UploadDispatcher:
                                  if k in x} for x in split],
                 sent=dict((upload_resp or {}).get("sent") or {}) if isinstance(upload_resp, dict) else {},   # Y11-S: 실제 판매가·상품명
             )
-        except ImportError:
-            _pending_queue.append({"market": "smartstore", "data": product_data})
-            logger.info("스마트스토어 업로더 모듈 없음 — 큐에 적재 완료 (큐 크기: %d)", len(_pending_queue))
-            return UploadResult(
-                market="smartstore",
-                success=False,
-                queued=True,
-                message="지금은 스마트스토어에 올릴 수 없어요. 문의해 주세요.",
-                error_code="module_missing",
-                hint=_MARKET_TOKEN_HINTS.get("smartstore"),
-            )
+        except ImportError as exc:
+            return _module_missing("smartstore", "스마트스토어", exc)
         except ChannelCredentialsMissing as exc:
             logger.info("스마트스토어 자격증명 미설정: %s", exc)
             return UploadResult(
@@ -3278,17 +3275,8 @@ class UploadDispatcher:
                 external_product_id=ext_id,
                 external_url=ext_url,
             )
-        except ImportError:
-            _pending_queue.append({"market": "elevenst", "data": product_data})
-            logger.info("11번가 업로더 모듈 없음 — 큐에 적재 완료 (큐 크기: %d)", len(_pending_queue))
-            return UploadResult(
-                market="elevenst",
-                success=False,
-                queued=True,
-                message="지금은 11번가에 올릴 수 없어요. 문의해 주세요.",
-                error_code="module_missing",
-                hint=_MARKET_TOKEN_HINTS.get("elevenst"),
-            )
+        except ImportError as exc:
+            return _module_missing("elevenst", "11번가", exc)
         except ChannelCredentialsMissing as exc:
             logger.info("11번가 자격증명 미설정: %s", exc)
             return UploadResult(
@@ -3380,17 +3368,8 @@ class UploadDispatcher:
                 external_product_id=ext_id,
                 external_url=ext_url,
             )
-        except ImportError:
-            _pending_queue.append({"market": "woocommerce", "data": product_data})
-            logger.info("WooCommerce 클라이언트 없음 — 큐에 적재 완료 (큐 크기: %d)", len(_pending_queue))
-            return UploadResult(
-                market="woocommerce",
-                success=False,
-                queued=True,
-                message="지금은 WooCommerce에 올릴 수 없어요. 문의해 주세요.",
-                error_code="module_missing",
-                hint=_MARKET_TOKEN_HINTS.get("woocommerce"),
-            )
+        except ImportError as exc:
+            return _module_missing("woocommerce", "WooCommerce", exc)
         except Exception as exc:
             logger.warning("WooCommerce 업로드 오류: %s", exc)
             return UploadResult(
@@ -3482,12 +3461,14 @@ class UploadDispatcher:
                 _later = _http == 429 or _http >= 500 or _raw.get("status") in ("network_error", "internal_error")
                 # 연결 정보·권한·상점 주소(401·403·404)가 아닌 거절은 상품 내용 문제다 — 문장이 「상품 정보를 확인」인데 힌트가 키를 다시 넣으라면 두 말이 된다.
                 _product = 400 <= _http < 500 and _http not in (401, 403, 404, 429)
+                # 쇼피파이 사유를 아는 갈래(상품명·판매가·이미지·옵션 수)면 문장이 이미 무엇을 고칠지 말한다 — 일반 조치 줄을 겹쳐 붙이지 않는다.
+                _known = bool(_raw.get("reject_kind"))
                 return UploadResult(
                     market="shopify",
                     success=False,
                     message=result.message,
                     error_code="api_error",
-                    hint=(_RETRY_HINT if _later else _SHOPIFY_PRODUCT_HINT if _product
+                    hint=(_RETRY_HINT if _later else None if _known else _SHOPIFY_PRODUCT_HINT if _product
                           else _MARKET_TOKEN_HINTS["shopify"]),
                     details=_det if _viewer_admin() else [],
                 )
@@ -3512,15 +3493,3 @@ class UploadDispatcher:
                 hint=_RETRY_HINT,
                 details=_admin_detail(exc),
             )
-
-    @staticmethod
-    def get_pending_queue() -> List[Dict[str, Any]]:
-        """현재 대기 큐 반환."""
-        return list(_pending_queue)
-
-    @staticmethod
-    def clear_pending_queue() -> int:
-        """대기 큐 초기화. 초기화된 항목 수 반환."""
-        count = len(_pending_queue)
-        _pending_queue.clear()
-        return count

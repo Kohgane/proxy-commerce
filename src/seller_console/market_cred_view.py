@@ -33,7 +33,7 @@ logger = logging.getLogger(__name__)
 
 # 쿠팡 등록에 반드시 필요한 배송 필드 — 라벨은 셀러가 Wing에서 보는 이름 그대로.
 COUPANG_SHIP_FIELDS = (
-    ("COUPANG_VENDOR_USER_ID", "Wing 로그인 ID"),
+    ("COUPANG_VENDOR_USER_ID", "쿠팡 윙 로그인 아이디"),
     ("COUPANG_RETURN_CENTER_CODE", "반품지센터코드"),
     ("COUPANG_OUTBOUND_SHIPPING_PLACE_CODE", "출고지코드(국내)"),
     ("COUPANG_RETURN_ZIP_CODE", "반품지우편번호"),

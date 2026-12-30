@@ -43,7 +43,7 @@ CHANNEL_LABELS = {
 SEND_CHANNEL_LABELS = {
     "kakao_alimtalk": "카카오 알림톡",
     "sms": "문자",
-    "line": "라인",
+    "line": "라인 메시지",          # 「라인 → 라인 알림」은 같은 길을 두 번 적은 것처럼 읽혔다 — 두 길을 이름으로 가른다
     "line_notify": "라인 알림",
     "whatsapp": "왓츠앱",
     "wechat": "위챗",
@@ -69,7 +69,8 @@ def account_label(channel: str, account: str) -> str:
         return str((COUPANG_ACCOUNTS.get(account) or {}).get("label") or "")
     if channel == "naver_qa":
         from src.seller_console.smartstore_routing import store_label
-        return store_label(account)
+        label = store_label(account)
+        return "" if label == account else label        # 이름을 모르는 스토어는 계정 키를 그대로 보여 주지 않는다
     return ""
 
 

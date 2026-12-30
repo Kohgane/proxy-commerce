@@ -45,7 +45,7 @@ def test_core_missing_is_partial_and_listed():
     part = {"title": "t", "price": "", "price_status": "needs_check", "images": ["a"], "reviews": []}
     st = compute_collect_status(part, sources={"title": "dom"})
     assert st["status"] == "부분"
-    assert "가격" in st["core_missing"] and "갤러리" not in st["core_missing"]   # 갤러리는 present
+    assert "가격" in st["core_missing"] and "사진" not in st["core_missing"]   # 갤러리는 present
     # 간결 요약은 핵심 누락 우선(노이즈 억제)
     assert st["missing_short"] == st["core_missing"]
     assert "부분 수집" in status_summary(st) and "가격" in status_summary(st)
@@ -58,7 +58,7 @@ def test_both_core_missing_is_failure():
     # v54: 가격·갤러리 둘 다 없으면 '실패'(추출 실패) — 정직.
     from src.collectors.collect_status import compute_collect_status
     st = compute_collect_status({"title": "t", "price": "", "images": []})
-    assert st["status"] == "실패" and "가격" in st["core_missing"] and "갤러리" in st["core_missing"]
+    assert st["status"] == "실패" and "가격" in st["core_missing"] and "사진" in st["core_missing"]
 
 
 def test_needs_check_price_not_counted_present():

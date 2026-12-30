@@ -73,6 +73,7 @@
  "준비 중": "Coming soon",
  "조건에 맞는 등록 기록이 없어요.": "No listings match these filters.",
  "수집한 상품에서 업로드": "Upload from collected products",
+ "마켓 연결하기": "Connect a market",
  "등록 목록": "Listing pages",
  "이전": {
   "en": "Previous",
@@ -94,7 +95,6 @@
   "other": "Checking… {n} done",
   "ctx": "sync button while it runs — {n} is the running count of listings already checked"
  },
- "조회 오류": "Lookup error",
  "{ok}건 확인, {bad}건 실패 · ": "{ok} checked, {bad} failed · ",
  "{n}건 확인했어요.": {
   "one": "Checked {n} listing.",
@@ -125,7 +125,7 @@
  "연결 상태를 받지 못했어요. 잠시 후 다시 확인해 주세요.": "Could not get the connection status. Check again in a moment.",
  "등록 기록을 읽지 못했어요. 잠시 뒤 새로고침해 주세요.": "Could not read your listings. Refresh in a moment.",
  "마켓 상태를 확인하지 못했어요. 잠시 뒤 다시 눌러 주세요.": "Could not check market status. Try again in a moment.",
- "마켓 연결 진단 중 오류가 발생했습니다.": "Something went wrong while checking the market connection.",
+ "마켓 연결 진단 중 문제가 생겼어요. 잠시 뒤 다시 시도해 주세요.": "Something went wrong while checking the market connection. Try again in a moment.",
  "market 값이 필요합니다.": "A market value is required.",
  "지원하지 않는 마켓입니다.": "This market is not supported.",
  "{who} · {word} · {price}으로 확인했어요": "{who} · {word} · {price} confirmed",
@@ -190,6 +190,19 @@
  "그동안은 등록 시트를 보고 ESM PLUS에서 직접 등록해요.": "Until then, use the listing sheet and list the product yourself in ESM PLUS.",
  "자동 등록은 카카오가 이 서비스를 연동대행사로 승인해야 할 수 있는데, 아직 승인 전이에요. 그동안은 등록 시트를 보고 톡스토어 판매자센터에서 직접 등록해요.": "Automatic listing may need Kakao to approve this service as an integration agency, and that approval has not been given yet. Until then, use the listing sheet and list the product yourself in the TalkStore seller center.",
  "초기화": "Reset",
+ "한국": {
+  "en": "South Korea",
+  "ctx": "country filter option"
+ },
+ "미국": {
+  "en": "United States",
+  "ctx": "country filter option"
+ },
+ "영국": {
+  "en": "United Kingdom",
+  "ctx": "country filter option"
+ },
+ "싱가포르": "Singapore",
  "마켓과 연결이 잠시 안 됐어요. 키는 그대로 두고 잠시 후 다시 확인해 주세요.": "Could not reach the market for a moment. Keep your key and check again shortly.",
  "허용 주소를 아직 등록하지 않았어요. 마켓 연결 화면의 주소를 판매자센터에 등록해 주세요.": "Allowed IP address is not registered yet. Add the address from Connect markets in the seller center.",
  "판매자센터에서 마켓 연동 승인을 먼저 확인해 주세요.": "First check that market integration is approved in the seller center."

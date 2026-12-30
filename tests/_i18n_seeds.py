@@ -110,7 +110,7 @@ def _connect_statuses(real):
             for f in st["fields"]:
                 f.update(has_value=True, display="A0123" if not f.get("secret") else "ab••••yz")
                 if f["env"] == "COUPANG_SECRET_KEY":
-                    f.update(from_global=True, display="(서버 환경변수)")
+                    f.update(from_global=True, display="(고가브릿지에 저장된 값)")
                 if f["env"] in ("COUPANG_RETURN_ADDRESS", "COUPANG_RETURN_ADDRESS_DETAIL", "COUPANG_RETURN_CHARGE_NAME"):
                     f.update(display=SENTINEL)                      # 사람이 넣은 한국어 주소·이름
                 if f["env"] == "COUPANG_RETURN_CHARGE":

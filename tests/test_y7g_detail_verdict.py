@@ -297,7 +297,9 @@ def test_auto_draft_failure_keeps_the_hold(monkeypatch, cdn):
     row = d["results"][0]
     assert row["ok"] is False and row["error_code"] == "naver_required_detailContent"
     st = V._pv_store().state_get(V._PV_JOB_KEY + d["job_id"])
-    assert st["auto_detail"]["status"] == "failed" and "openai 503" in st["auto_detail"]["error"]
+    # 셀러에게는 할 일만 — 원문("openai 503")은 서버 로그로만 간다
+    assert st["auto_detail"]["status"] == "failed"
+    assert st["auto_detail"]["error"] == "상세 설명을 자동으로 만들지 못했어요. 직접 적어 주세요."
     from src.seller_console import collect_history_store as CH
     assert "detail_auto" not in json.loads(CH.get(iid, seller_ids={"y7g-fail"})["extra_json"])
 

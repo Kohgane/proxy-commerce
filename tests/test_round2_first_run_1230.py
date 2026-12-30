@@ -224,7 +224,7 @@ def test_07_return_contact_example_is_neutral(seller):
 
 def test_08_after_sales_phone_comes_after_account_settings(seller):
     html = seller.get("/seller/markets/connect/smartstore").get_data(as_text=True)
-    card = html.split('class="mc-wrap"', 1)[1].split('id="mcDrawer"', 1)[0]
+    card = html.split('class="mc-wrap', 1)[1].split('id="mcDrawer"', 1)[0]
     assert 'id="naver-as"' in card                                           # 카드 링크(#naver-as)가 오는 자리는 그대로
     assert card.index("mc-open-drawer") < card.index('id="naver-as"')
     assert card.index("아직 연결 정보가 없어요.") < card.index('id="naver-as"')

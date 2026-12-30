@@ -471,7 +471,11 @@ def _limit_fields(st: str, ok: bool) -> dict:
     if not ok:
         return {"limit_text": "", "suspended_text": "", "limit_explain": ""}
     ls = limit_state(st)
-    return {"limit_text": ls["text"], "suspended_text": ls.get("suspended_text", ""), "limit_explain": ls.get("explain", "")}
+    text = ls["text"]
+    if ls.get("count") is None and not _viewer_is_admin():
+        # 못 센 사유는 네이버가 준 원문(응답 번호·본문)이다 — 판매자 줄에는 못 셌다는 말만, 원문은 관리자 화면과 `probe` 기록에.
+        text = f"{store_label(st)} ?/{int(ls.get('limit') or 0):,} — 지금은 상품 수를 확인하지 못했어요"
+    return {"limit_text": text, "suspended_text": ls.get("suspended_text", ""), "limit_explain": ls.get("explain", "")}
 
 
 def store_choices(product: Optional[dict] = None) -> list:

@@ -29,7 +29,7 @@
 
   {% if error_msg %}
   <section class="pc-status pc-status-warning small">
-    <div class="fw-semibold mb-1">카탈로그를 불러오지 못했어요</div>
+    <div class="fw-semibold mb-1">상품 목록을 불러오지 못했어요</div>
     <div>{{ error_msg }}</div>
   </section>
   {% endif %}
@@ -45,7 +45,7 @@
         <i class="bi bi-funnel"></i> 필터 <i class="bi bi-chevron-down small"></i>
       </button>
     </div>
-    <div class="op-card-body">
+    <div class="op-card-body ct-fold-body">
       <form method="get" id="catalogFilters" class="op-filter collapse{{ ' show' if _ct_filtered }}">
         <div class="op-f">
           <label class="form-label small mb-1" for="ctMarket">마켓</label>
@@ -62,8 +62,10 @@
           <label class="form-label small mb-1" for="ctCountry">국가</label>
           <select name="country" id="ctCountry" class="form-select form-select-sm">
             <option value="">전체</option>
+            {# 나라 값은 두 글자 부호다 — 고르는 사람에게는 나라 이름으로 보인다. #}
+            {% set _country_names = {'KR': '한국', 'US': '미국', 'GB': '영국', 'SG': '싱가포르'} %}
             {% for country in country_options %}
-            <option value="{{ country }}" {% if filters.country == country %}selected{% endif %}>{{ country }}</option>
+            <option value="{{ country }}" {% if filters.country == country %}selected{% endif %}>{{ _country_names.get(country, country) }}</option>
             {% endfor %}
           </select>
         </div>
@@ -112,7 +114,7 @@
     <div class="op-card-body p-0" data-fs-root>
       {# 이동할 게 없으면 이동 안내도 없다 — 0건 화면에서 레일 설명은 소음이다. #}
       {% if total %}
-      <div class="ct-railnote"{% if total <= filters.per_page %} hidden{% endif %}>오른쪽 <strong>인덱스 레일</strong>(ㄱ~ㅎ·A~Z·#)을 누르거나 긁어 빠르게 이동하세요.{% if not fastscroll %} (다른 정렬 중엔 눌렀을 때 이름순으로 전환됩니다.){% endif %}</div>
+      <div class="ct-railnote"{% if total <= filters.per_page %} hidden{% endif %}>오른쪽 <strong>글자 줄</strong>(ㄱ~ㅎ·A~Z·#)을 누르거나 밀어서 빠르게 이동하세요.{% if not fastscroll %} (다른 정렬 중엔 눌렀을 때 이름순으로 전환됩니다.){% endif %}</div>
       {% endif %}
       {# 0건이면 표를 감춘다 — 값이 없는 열 제목만 남기는 건 정보가 아니라 자리 낭비다.
          지우지 않고 감추는 이유: 무한스크롤·나이아 레일이 `#catalogRows`를 잡는다(훅 보존). #}
@@ -153,7 +155,7 @@
       {% endif %}
     </div>
     <!-- 속도: 무한스크롤 — 스크롤이 바닥에 닿으면 다음 50건을 fmt=rows로 이어붙인다(페이지 이동 없음). -->
-    <div class="op-card-foot justify-content-center">
+    <div class="op-card-foot justify-content-center{% if total == 0 %} d-none{% endif %}">
       <div id="fsInfiniteScroll"
            data-loaded="{{ items|length }}"
            data-total="{{ total }}"
@@ -194,9 +196,11 @@ async function syncItem(button, productId, marketplace) {
       setTimeout(() => window.location.reload(), 800);
       return;
     }
-    showCatalogToast(data.error || '동기화에 실패했습니다.', 'warning');
+    // 서버가 사람 말로 준 사유(4xx)만 싣는다 — 서버 쪽 오류·브라우저 원문은 화면에 내지 않는다.
+    showCatalogToast((res.status < 500 && typeof data.error === 'string' && data.error) || '상태를 확인하지 못했어요. 잠시 뒤 다시 눌러 주세요.', 'warning');
   } catch (err) {
-    showCatalogToast('동기화 요청 실패: ' + err.message, 'danger');
+    console.warn('catalog:', err);
+    showCatalogToast('상태를 확인하지 못했어요. 인터넷 연결을 확인하고 다시 눌러 주세요.', 'danger');
   } finally {
     if (window.setButtonLoading) {
       window.setButtonLoading(button, false);

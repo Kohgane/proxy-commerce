@@ -11,6 +11,7 @@
 from __future__ import annotations
 
 import os
+import sys
 from decimal import Decimal
 from unittest.mock import MagicMock, patch
 
@@ -340,38 +341,30 @@ class TestUploadFailureHandling:
         assert r.error_code == "api_error"
         assert r.hint
 
-    def test_queued_result_has_error_code_and_hint(self, monkeypatch):
-        """모듈 없어 큐 적재 시 error_code='module_missing' + hint 포함."""
+    def test_module_missing_result_is_a_failure_not_a_queue(self, monkeypatch):
+        """업로더를 불러오지 못하면 실패다 — 대기(queued)로 돌려주지 않는다(꺼내 보내는 것이 없는 대기열이었다)."""
         from src.seller_console import upload_dispatcher as mod
 
         dispatcher = mod.UploadDispatcher()
-
-        # _upload_coupang 을 직접 호출해 ImportError 경로(큐 적재) 동작 확인
-        import sys
-        for key in list(sys.modules.keys()):
-            if "channel_sync" in key and "coupang" in key:
-                del sys.modules[key]
+        import src.channel_sync as pkg
+        monkeypatch.delattr(pkg, "coupang_uploader", raising=False)                     # 이미 불러온 적이 있어도
+        monkeypatch.setitem(sys.modules, "src.channel_sync.coupang_uploader", None)     # import → ImportError
 
         result = dispatcher._upload_coupang({"title": "T", "price": 1000})
-        # 모듈 없음 → queued 경로 OR exception 경로 — 크래시 없이 UploadResult 반환
         assert isinstance(result, mod.UploadResult)
         assert result.market == "coupang"
-        if result.queued:
-            assert result.error_code == "module_missing"
-            assert result.hint
-        else:
-            # 모듈이 실제로 있어 성공했거나 예외 경로 — 어느 쪽이든 market 필드는 올바름
-            assert result.success is True or result.error_code is not None
+        assert result.success is False and result.queued is False
+        assert result.error_code == "module_missing"
+        assert result.message == "지금은 쿠팡에 올릴 수 없어요. 문의해 주세요."
 
-    def test_coupang_import_error_queues_and_sets_error_code(self):
-        """pend_queue 적재 경로: queued=True, error_code='module_missing', hint 포함."""
+    def test_coupang_upload_never_reports_queued(self):
+        """모듈이 있든 없든 크래시 없이 답하고, 어느 쪽이든 「대기」는 아니다."""
         from src.seller_console import upload_dispatcher as mod
 
         dispatcher = mod.UploadDispatcher()
         result = dispatcher._upload_coupang({"title": "T"})
-        # 모듈이 없으면 queued=True + error_code='module_missing'
-        # 모듈이 있으면 성공 경로 — 어느 쪽이든 크래시 없이 동작해야 함
         assert isinstance(result.market, str)
+        assert result.queued is False
 
 
 # ═══════════════════════════════════════════════════════════════════════════════

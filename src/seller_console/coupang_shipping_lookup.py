@@ -243,7 +243,7 @@ def fetch(account: str = "", *, expected_vendor_id=None) -> dict:
     except Exception as exc:
         logger.warning("[쿠팡 불러오기] 업로더 생성 실패: %s", exc)
         from .i18n import tr
-        return {"ok": False, "reason": tr("쿠팡 자격을 읽지 못했습니다."), "account": acct}
+        return {"ok": False, "reason": tr("쿠팡 연결 정보를 읽지 못했어요. 마켓 연결 › 쿠팡에서 연결 정보를 다시 저장해 주세요."), "account": acct}
 
     vendor_id = str(getattr(up, "vendor_id", "") or "").strip()
     if expected_vendor_id is not None and expected_vendor_id != vendor_id:
@@ -257,8 +257,14 @@ def fetch(account: str = "", *, expected_vendor_id=None) -> dict:
             from src.pipeline.coupang_replicate import account_cred_problem
             why = account_cred_problem(acct)
         from .i18n import tr                                # 부른 화면이 영어로 등록돼 있을 때만 영어
-        return {"ok": False, "account": acct, "vendor_id": vendor_id,
-                "reason": (tr("쿠팡 키 사용 안 함 — {why}", why=why) if why else tr("쿠팡 API 키와 업체코드를 먼저 저장해 주세요."))}
+        if why:
+            # 막은 사유(어느 이름의 값이 어긋났는지)는 판매자가 고칠 수 없는 안쪽 말이다 — 기록에 남기고 관리자에게만 그대로 보인다.
+            logger.warning("[쿠팡 불러오기] 연결 정보 사용 안 함: %s", why[:500])
+            reason = (tr("쿠팡 키 사용 안 함 — {why}", why=why) if _viewer_admin()
+                      else tr("쿠팡 연결 정보가 서로 맞지 않아요. 마켓 연결 › 쿠팡에서 연결 정보를 다시 넣고 저장해 주세요."))
+        else:
+            reason = tr("쿠팡 연결 정보를 먼저 저장해 주세요. 마켓 연결 › 쿠팡에서 넣을 수 있어요.")
+        return {"ok": False, "account": acct, "vendor_id": vendor_id, "reason": reason}
 
     ret = _fetch_one(up, RETURN_CENTERS_PATH.format(vendor_id=vendor_id),
                      RETURN_FIELD_CANDIDATES)

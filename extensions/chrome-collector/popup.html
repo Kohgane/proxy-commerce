@@ -27,17 +27,52 @@
     .preview-link { display: block; margin-top: 8px; color: #119a8e; text-decoration: none; font-size: 12px; }
     .footer { padding: 8px 16px; border-top: 1px solid #f0e9d9; display: flex; justify-content: space-between; font-size: 11px; color: #a39a87; }
     .footer a { color: #119a8e; text-decoration: none; cursor: pointer; }
+    /* 아래는 태그에 붙어 있던 모양을 이름으로 옮긴 것 — 누르는 자리는 44px 이상이다. */
+    .btn-collect { min-height: 44px; }
+    .pop-mark { vertical-align: -4px; }
+    .pop-mark-sm { vertical-align: -2px; }
+    .upd-banner { display: none; margin-bottom: 12px; padding: 10px 12px; border-radius: 9px; background: #fdf0e2; border: 1px solid #f5821f; color: #1a1714; font-size: 12.5px; line-height: 1.5; }
+    .fab-toggle { cursor: pointer; }
+    .pop-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 44px; margin-top: 8px; padding: 9px 12px; background: #f8f6f0; border-radius: 8px; font-size: 12.5px; font-weight: 600; }
+    .pop-row-first { margin-top: 12px; }
+    .pop-row-select { padding-top: 0; padding-bottom: 0; }
+    .pop-tap { cursor: pointer; }
+    .pop-quiet { font-weight: 400; color: #7a726a; }
+    .pop-nowrap { white-space: nowrap; }
+    .pop-strong { font-weight: 700; color: #1a1714; }
+    .pop-check { width: 36px; height: 20px; cursor: pointer; }
+    .pop-select { min-height: 44px; font-size: 12.5px; font-weight: 600; padding: 4px 8px; border: 1px solid #d8d0c0; border-radius: 6px; background: #fff; cursor: pointer; }
+    .pop-select-fit { min-width: 0; }
+    .pop-box { margin-top: 8px; padding: 4px 12px 9px; background: #f8f6f0; border-radius: 8px; font-size: 12.5px; }
+    .pop-box-hidden { display: none; }
+    .pop-line { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+    .pop-line-strong { min-height: 44px; font-weight: 600; }
+    .pop-note { margin-top: 3px; color: #7a726a; font-size: 11.5px; }
+    .pop-note-sm { margin-top: 4px; font-size: 11px; line-height: 1.5; }
+    .pop-fold { margin-top: 10px; border-top: 1px solid #f0e9d9; padding-top: 6px; }
+    .pop-fold-sum { min-height: 44px; line-height: 32px; font-size: 12px; font-weight: 600; color: #7a726a; cursor: pointer; padding: 6px 2px; }
+    .pop-btn { min-height: 44px; width: 100%; font-size: 12.5px; font-weight: 600; padding: 9px 12px; border-radius: 8px; cursor: pointer; }
+    .pop-btn-line { margin-top: 8px; border: 1px solid #c9a24b; background: #fff; color: #1a1714; }
+    .pop-btn-fill { margin-top: 6px; border: 1px solid #119a8e; background: #119a8e; color: #fff; }
+    .pop-detect { margin-top: 8px; padding: 9px 12px; background: #1a1714; color: #f5efe3; border-radius: 8px; font-size: 11.5px; line-height: 1.7; }
+    .pop-detect-head { font-weight: 700; color: #c9a24b; margin-bottom: 3px; }
+    .pop-detect-body { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; color: #e8ded0; }
+    .pop-mini { min-height: 44px; font-size: 12px; font-weight: 600; padding: 3px 12px; border-radius: 6px; background: #fff; cursor: pointer; }
+    .pop-mini-gold { border: 1px solid #c9a24b; color: #1a1714; }
+    .pop-mini-quiet { border: 1px solid #d8d0c0; color: #8a5a2b; }
+    .footer { padding-top: 0; padding-bottom: 0; }
+    .footer a { display: inline-flex; align-items: center; gap: 4px; min-height: 44px; }
   </style>
 </head>
 <body>
   <div class="header">
-    <h1><svg width="22" height="22" viewBox="0 0 512 512" style="vertical-align:-4px" aria-hidden="true"><circle cx="256" cy="205" r="92" fill="none" stroke="#c9a24b" stroke-width="40"/><line x1="80" y1="338" x2="432" y2="338" stroke="#119a8e" stroke-width="36" stroke-linecap="round"/><line x1="80" y1="378" x2="432" y2="378" stroke="#119a8e" stroke-width="36" stroke-linecap="round"/><line x1="150" y1="338" x2="150" y2="378" stroke="#c9a24b" stroke-width="14"/><line x1="256" y1="338" x2="256" y2="378" stroke="#c9a24b" stroke-width="14"/><line x1="362" y1="338" x2="362" y2="378" stroke="#c9a24b" stroke-width="14"/><circle cx="256" cy="113" r="40" fill="#f5821f"/></svg> 고가수집기</h1>
+    <h1><svg width="22" height="22" viewBox="0 0 512 512" class="pop-mark" aria-hidden="true"><circle cx="256" cy="205" r="92" fill="none" stroke="#c9a24b" stroke-width="40"/><line x1="80" y1="338" x2="432" y2="338" stroke="#119a8e" stroke-width="36" stroke-linecap="round"/><line x1="80" y1="378" x2="432" y2="378" stroke="#119a8e" stroke-width="36" stroke-linecap="round"/><line x1="150" y1="338" x2="150" y2="378" stroke="#c9a24b" stroke-width="14"/><line x1="256" y1="338" x2="256" y2="378" stroke="#c9a24b" stroke-width="14"/><line x1="362" y1="338" x2="362" y2="378" stroke="#c9a24b" stroke-width="14"/><circle cx="256" cy="113" r="40" fill="#f5821f"/></svg> 고가수집기</h1>
     <p>지정 소싱처에서 한 번에 수집</p>
   </div>
 
   <div class="content">
     <!-- F50: 새 버전 배너 — 서버 최신 버전이 설치 버전보다 높을 때만 보인다. -->
-    <div id="updBanner" data-role="update-banner" style="display:none;margin-bottom:12px;padding:10px 12px;border-radius:9px;background:#fdf0e2;border:1px solid #f5821f;color:#1a1714;font-size:12.5px;line-height:1.5"></div>
+    <div id="updBanner" data-role="update-banner" class="upd-banner"></div>
     <div class="src-badge off" id="srcBadge">확인 중…</div>
 
     <div class="page-info">
@@ -47,20 +82,20 @@
     <button class="btn-collect" id="btnCollect">이 상품 수집하기</button>
 
     <!-- v83.1 STEP1: 한국어 번역 토글(기본 ON). 끄면 원문 그대로 저장 — 원문은 어느 쪽이든 항상 보존된다. -->
-    <label class="fab-toggle" id="translateToggleWrap" style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:12px;padding:9px 12px;background:#f8f6f0;border-radius:8px;font-size:12.5px;font-weight:600;cursor:pointer">
-      <span>한국어 번역 <span id="translateNote" style="font-weight:400;color:#7a726a">(원문은 항상 보존돼요)</span></span>
-      <input type="checkbox" id="translateToggle" checked style="width:36px;height:20px;cursor:pointer">
+    <label class="fab-toggle pop-row pop-row-first pop-tap" id="translateToggleWrap">
+      <span>한국어 번역 <span id="translateNote" class="pop-quiet">(원문은 항상 보존돼요)</span></span>
+      <input type="checkbox" id="translateToggle" checked class="pop-check">
     </label>
 
-    <label class="fab-toggle" id="fabToggleWrap" style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:8px;padding:9px 12px;background:#f8f6f0;border-radius:8px;font-size:12.5px;font-weight:600;cursor:pointer">
+    <label class="fab-toggle pop-row pop-tap" id="fabToggleWrap">
       <span>페이지에 ‘수집’ 버튼 표시</span>
-      <input type="checkbox" id="fabToggle" checked style="width:36px;height:20px;cursor:pointer">
+      <input type="checkbox" id="fabToggle" checked class="pop-check">
     </label>
 
     <!-- v64 STEP3: 호버 수집 버튼 위치(이미지 영역 앵커) -->
-    <label class="fab-toggle" id="anchorWrap" style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:8px;padding:9px 12px;background:#f8f6f0;border-radius:8px;font-size:12.5px;font-weight:600">
+    <label class="fab-toggle pop-row pop-row-select" id="anchorWrap">
       <span>수집 버튼 위치</span>
-      <select id="hoverAnchor" style="font-size:12.5px;font-weight:600;padding:4px 8px;border:1px solid #d8d0c0;border-radius:6px;background:#fff;cursor:pointer">
+      <select id="hoverAnchor" class="pop-select">
         <option value="center">가운데</option>
         <option value="bl">좌하(7시)</option>
         <option value="br">우하(5시)</option>
@@ -68,62 +103,62 @@
     </label>
 
     <!-- v67 STEP2: 상세 보강 렌더 모드(테무 1/5 근원 — 백그라운드 탭 스로틀 대응) -->
-    <label class="fab-toggle" id="enrichModeWrap" style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:8px;padding:9px 12px;background:#f8f6f0;border-radius:8px;font-size:12.5px;font-weight:600">
-      <span style="white-space:nowrap">상세 보강 방식</span>
-      <select id="enrichMode" title="백그라운드 탭은 작업 중인 창의 포커스를 뺏지 않습니다. 최소화 창은 만들 때 포커스가 잠깐 바뀔 수 있어요." style="min-width:0;font-size:12.5px;font-weight:600;padding:4px 8px;border:1px solid #d8d0c0;border-radius:6px;background:#fff;cursor:pointer">
+    <label class="fab-toggle pop-row pop-row-select" id="enrichModeWrap">
+      <span class="pop-nowrap">상세 보강 방식</span>
+      <select id="enrichMode" title="백그라운드 탭은 작업 중인 창의 포커스를 뺏지 않습니다. 최소화 창은 만들 때 포커스가 잠깐 바뀔 수 있어요." class="pop-select pop-select-fit">
         <option value="background">백그라운드 탭(권장)</option>
         <option value="minimized">최소화 창(포커스 바뀜)</option>
       </select>
     </label>
 
     <!-- R1: 보강 잠시 멈춤(1시간) + 진행 수 — 보강은 화면에 창을 띄우지 않고, 포커스를 뺏지 않는다. -->
-    <div id="enrichPauseWrap" style="margin-top:8px;padding:9px 12px;background:#f8f6f0;border-radius:8px;font-size:12.5px">
-      <label style="display:flex;align-items:center;justify-content:space-between;gap:8px;font-weight:600;cursor:pointer">
+    <div id="enrichPauseWrap" class="pop-box">
+      <label class="pop-line pop-line-strong pop-tap">
         <span>보강 잠시 멈춤(1시간)</span>
-        <input type="checkbox" id="enrichPause1h" style="width:36px;height:20px;cursor:pointer">
+        <input type="checkbox" id="enrichPause1h" class="pop-check">
       </label>
-      <div id="enrichPauseNote" data-role="enrich-progress" style="margin-top:3px;color:#7a726a;font-size:11.5px">보강 대기 확인 중…</div>
+      <div id="enrichPauseNote" data-role="enrich-progress" class="pop-note">보강 대기 확인 중…</div>
     </div>
 
     <!-- v54/v63/v70/v75: 개발자 진단 도구는 기본 접힘(일반 판매자 화면 단순화 · ID/바인딩 100% 유지) -->
-    <details id="advDiagFold" style="margin-top:10px;border-top:1px solid #f0e9d9;padding-top:6px">
-      <summary style="font-size:12px;font-weight:600;color:#7a726a;cursor:pointer;padding:6px 2px">수집이 잘 안 될 때 (진단 도구)</summary>
+    <details id="advDiagFold" class="pop-fold">
+      <summary class="pop-fold-sum">수집이 잘 안 될 때 (진단 도구)</summary>
       <!-- v54 STEP2: 자가진단 모드 — 상품 API 응답을 스스로 찾도록 콘솔 표 출력 -->
-      <label class="fab-toggle" id="diagToggleWrap" style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:8px;padding:9px 12px;background:#f8f6f0;border-radius:8px;font-size:12.5px;font-weight:600;cursor:pointer">
-        <span>수집 자가진단 모드 <span style="font-weight:400;color:#7a726a">(개발자 도구에 후보 기록)</span></span>
-        <input type="checkbox" id="diagToggle" style="width:36px;height:20px;cursor:pointer">
+      <label class="fab-toggle pop-row pop-tap" id="diagToggleWrap">
+        <span>수집 자가진단 모드 <span class="pop-quiet">(개발자 도구에 후보 기록)</span></span>
+        <input type="checkbox" id="diagToggle" class="pop-check">
       </label>
 
       <!-- v70 STEP5: 진단 스냅샷 저장 — 현재 페이지 DOM을 파일로 내려받아 실페이지 하네스 픽스처로. -->
-      <button id="btnSnapshot" style="margin-top:8px;width:100%;font-size:12.5px;font-weight:600;padding:9px 12px;border:1px solid #c9a24b;border-radius:8px;background:#fff;color:#1a1714;cursor:pointer">진단 스냅샷 저장 (현재 페이지 DOM)</button>
+      <button id="btnSnapshot" class="pop-btn pop-btn-line">진단 스냅샷 저장 (현재 화면)</button>
       <!-- v75 STEP3: 스냅샷 + 추출 결과 로그를 하나의 진단 파일로 — 파일 하나만 전달하면 하네스 재현. -->
-      <button id="btnDiagBundle" style="margin-top:6px;width:100%;font-size:12.5px;font-weight:600;padding:9px 12px;border:1px solid #119a8e;border-radius:8px;background:#119a8e;color:#fff;cursor:pointer">이 페이지 수집이 이상해요 (진단 파일 저장)</button>
-      <div id="snapshotNote" style="margin-top:4px;color:#7a726a;font-size:11px;line-height:1.5"></div>
+      <button id="btnDiagBundle" class="pop-btn pop-btn-fill">이 페이지 수집이 이상해요 (진단 파일 저장)</button>
+      <div id="snapshotNote" class="pop-note pop-note-sm"></div>
 
       <!-- v63 STEP1: 감지 디버그 패널 — '왜 버튼이 안 떠?'를 캡처 한 장으로. 현재 탭의 실측 상태. -->
-      <div id="detectPanel" style="margin-top:8px;padding:9px 12px;background:#1a1714;color:#f5efe3;border-radius:8px;font-size:11.5px;line-height:1.7">
-        <div style="font-weight:700;color:#c9a24b;margin-bottom:3px">감지 진단</div>
-        <div id="detectBody" style="font-family:ui-monospace,SFMono-Regular,Menlo,monospace;color:#e8ded0">불러오는 중…</div>
+      <div id="detectPanel" class="pop-detect">
+        <div class="pop-detect-head">감지 진단</div>
+        <div id="detectBody" class="pop-detect-body">불러오는 중…</div>
       </div>
     </details>
 
     <!-- v64 STEP1: 벌크 상세 보강 큐 진행률(n/총 · 일시정지 · 중단) -->
-    <div id="enrichPanel" style="display:none;margin-top:8px;padding:9px 12px;background:#f8f6f0;border-radius:8px;font-size:12.5px">
-      <div style="display:flex;align-items:center;justify-content:space-between;gap:8px">
-        <span style="font-weight:700;color:#1a1714">상세 보강 <span id="enrichCount">0/0</span></span>
+    <div id="enrichPanel" class="pop-box pop-box-hidden">
+      <div class="pop-line">
+        <span class="pop-strong">상세 보강 <span id="enrichCount">0/0</span></span>
         <span>
-          <button id="enrichPause" style="font-size:12px;font-weight:600;padding:3px 9px;border:1px solid #c9a24b;border-radius:6px;background:#fff;color:#1a1714;cursor:pointer">일시정지</button>
-          <button id="enrichStop" style="font-size:12px;font-weight:600;padding:3px 9px;border:1px solid #d8d0c0;border-radius:6px;background:#fff;color:#8a5a2b;cursor:pointer">중단</button>
+          <button id="enrichPause" class="pop-mini pop-mini-gold">일시정지</button>
+          <button id="enrichStop" class="pop-mini pop-mini-quiet">중단</button>
         </span>
       </div>
-      <div id="enrichNote" style="margin-top:3px;color:#7a726a;font-size:11.5px"></div>
+      <div id="enrichNote" class="pop-note"></div>
     </div>
 
     <div class="status" id="status"></div>
   </div>
 
   <div class="footer">
-    <a id="manageLink"><svg width="14" height="14" viewBox="0 0 512 512" style="vertical-align:-2px" aria-hidden="true"><circle cx="256" cy="205" r="92" fill="none" stroke="#119a8e" stroke-width="46"/><line x1="80" y1="356" x2="432" y2="356" stroke="#119a8e" stroke-width="46" stroke-linecap="round"/><circle cx="256" cy="108" r="40" fill="#f5821f"/></svg> 소싱처 관리</a>
+    <a id="manageLink"><svg width="14" height="14" viewBox="0 0 512 512" class="pop-mark-sm" aria-hidden="true"><circle cx="256" cy="205" r="92" fill="none" stroke="#119a8e" stroke-width="46"/><line x1="80" y1="356" x2="432" y2="356" stroke="#119a8e" stroke-width="46" stroke-linecap="round"/><circle cx="256" cy="108" r="40" fill="#f5821f"/></svg> 소싱처 관리</a>
     <a id="optionsLink">설정</a>
   </div>
 

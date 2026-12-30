@@ -276,7 +276,7 @@ def test_monitor_rows_are_cards_on_phones_and_the_check_button_is_reachable(widt
     assert got["sw"] <= got["cw"] and got["over"] <= 0 and got["cells"] <= width, got       # 전에는 390px에서 950/334
     assert got["rowDisplay"] == "flex" and not got["head"], got
     assert got["labels"] == [[k, f'"{k}"'] for k in ("소싱처", "수집가", "마지막 확인", "변화")], got
-    for part in ("캔버스 토트백 베이지", "www.example-shop-with-a-long-name.com", "58.00 USD", _kst_stamp("12-29 19:00"), _STATUS, "변화 확인"):
+    for part in ("캔버스 토트백 베이지", "www.example-shop-with-a-long-name.com", "58.00 USD", _kst_stamp("12-29 19:00"), "쇼핑몰이 자동 확인을 막았거나 연결이 끊겼어요. 잠시 뒤 다시 확인해 주세요.", "변화 확인"):
         assert part in got["text"], (part, got["text"])
     assert 0 <= got["badge"][0] and got["badge"][1] <= width and got["badge"][2] <= 80, got   # 긴 상태 글이 화면 안에서 꺾인다
     assert got["title"][1] <= width and got["title"][2] >= 44 and got["link"][1] <= width and got["link"][2] >= 44, got

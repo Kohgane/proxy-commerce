@@ -155,7 +155,7 @@ def test_42_connected_shopify_check_is_plain_too(seller, no_network, monkeypatch
     from src.markets.adapters import shopify as live
     from src.seller_console.market_adapters import shopify_adapter as console
     monkeypatch.setattr(live.ShopifyAdapter, "check_connection", lambda self: {
-        "ok": True, "status": "connected", "message": "쇼피파이 연결 확인 완료 (GraphQL)", "shop_name": "My shop",
+        "ok": True, "status": "connected", "message": "쇼피파이 연결을 확인했어요.", "shop_name": "My shop",
         "shop_domain": "my-shop.myshopify.com", "api_version": "2025-01"})
     monkeypatch.setattr(console.ShopifyAdapter, "upload_product", lambda self, product: {"status": "dry_run", "detail": "dry-run OK"})
     result = seller.post("/seller/markets/connect/shopify/test", json={"values": {}}).get_json()["result"]

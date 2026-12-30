@@ -50,7 +50,7 @@ MARKET_GUIDE: List[Dict[str, Any]] = [
                 "등록된 출고지/반품지를 클릭 → ‘코드(번호)’와 주소·우편번호·연락처를 그대로 복사",
             ],
             "fields": [
-                {"env": "COUPANG_VENDOR_USER_ID", "label": "Wing 로그인 ID",
+                {"env": "COUPANG_VENDOR_USER_ID", "label": "쿠팡 윙 로그인 아이디",
                  "where": "쿠팡 윙에 로그인할 때 쓰는 아이디(이메일/ID). Vendor ID(A+숫자)와 다름", "ex": "mystore@example.com"},
                 {"env": "COUPANG_OUTBOUND_SHIPPING_PLACE_CODE", "label": "출고지 코드",
                  "where": "배송정보 관리 → ‘출고지’의 코드(숫자)", "ex": "7437895"},
@@ -113,7 +113,7 @@ MARKET_GUIDE: List[Dict[str, Any]] = [
             {"t": "API Key를 아래 입력칸에 붙여넣고 저장", "d": "‘연결 확인’을 눌러 ‘연결됨’이 뜨면 저장하세요."},
         ],
         "fields": [
-            {"env": "ELEVENST_API_KEY", "label": "API Key", "where": "오픈API 발급 화면의 키"},
+            {"env": "ELEVENST_API_KEY", "label": "연결 키", "where": "오픈API 발급 화면에 ‘API Key’라고 적힌 값"},
             {"env": "ELEVENST_DISP_CTGR_NO", "label": "기본 카테고리 번호(선택)", "where": "셀러 카테고리 번호(첫 등록 오류 시 입력)"},
         ],
         "tips": [

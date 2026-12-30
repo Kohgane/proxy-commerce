@@ -388,7 +388,8 @@ def test_monitor_status_badge_keeps_a_readable_width_on_narrow_desktop(width):
                      badge: [Math.round(b.width), Math.round(b.height)], btn: Math.round(btn.right), box: Math.round(w.getBoundingClientRect().right),
                      over: document.documentElement.scrollWidth - innerWidth }; }""")
     got = _browser(_client(uid), width, act)
-    assert got["text"] == status, got
+    # 6차 손질: 저장된 사유 원문 대신 판매자가 할 일을 적는다
+    assert got["text"] == "쇼핑몰이 자동 확인을 막았거나 연결이 끊겼어요. 잠시 뒤 다시 확인해 주세요.", got
     assert got["badge"][0] >= 80 and got["badge"][1] <= 80, got                      # 한 글자씩 세로로 서지 않는다(전에는 33x274, 줄 291px)
     # 12-31: 1200px 아래에서는 표가 아니라 줄 묶음으로 선다(값이 여러 줄로 쌓인다) — 대신 칸 밖으로 나가지 않는다.
     assert (got["row"] <= 110) if width >= 1200 else (got["sw"] <= got["cw"] and got["row"] <= 460), got

@@ -51,7 +51,7 @@ MARKET_CRED_FIELDS: Dict[str, List[Dict[str, Any]]] = {
          "help": "쿠팡 상품정보제공고시의 ‘수입자’ 칸에 그대로 나가는 내 상호(사업자등록증의 상호). "
                  "비어 있으면 쿠팡 등록은 전송 전에 보류됩니다."},
         # 📦 출고지·반품지 — 상품 등록 시 쿠팡이 필수로 요구(없으면 등록 거부). 한 번만 입력하면 됨.
-        {"env": "COUPANG_VENDOR_USER_ID", "label": "Wing 로그인 ID", "secret": False, "required": False,
+        {"env": "COUPANG_VENDOR_USER_ID", "label": "쿠팡 윙 로그인 아이디", "secret": False, "required": False,
          "section": "출고지·반품지 정보 — 상품 등록에 필수 (한 번만 입력하면 모든 등록에 자동 사용)",
          "help": "쿠팡 윙에 로그인할 때 쓰는 아이디(이메일/ID). Vendor ID(A+숫자)와 다릅니다."},
         {"env": "COUPANG_OUTBOUND_SHIPPING_PLACE_CODE", "label": "출고지 코드 (국내 · 일반배송)", "secret": False, "required": False,
@@ -97,7 +97,9 @@ MARKET_CRED_FIELDS: Dict[str, List[Dict[str, Any]]] = {
                  "비어 있으면 스마트스토어 등록은 전송 전에 보류됩니다."},
     ],
     "elevenst": [
-        {"env": "ELEVENST_API_KEY", "label": "API Key", "secret": True, "required": True},
+        # 칸 이름은 우리 말(「연결 키」)로, 11번가 화면에 적힌 이름(‘API Key’)은 찾을 수 있게 도움말에 남긴다.
+        {"env": "ELEVENST_API_KEY", "label": "연결 키", "secret": True, "required": True,
+         "help": "11번가 셀러오피스의 오픈API 화면에 ‘API Key’라고 적힌 값이에요. 그대로 복사해 붙여 넣어 주세요."},
         {"env": "ELEVENST_DISP_CTGR_NO", "label": "기본 카테고리 번호 (선택)", "secret": False, "required": False},
     ],
     "shopify": [
@@ -305,6 +307,27 @@ def linked_sellers(markets) -> List[str]:
     return backend.linked_sellers(markets) if backend is not None else []
 
 
+def _viewer_admin() -> bool:
+    """칸의 안쪽 이름 같은 원문을 문장에 실어도 되는 사람인가 — 요청 밖(서버 작업)은 관리자, 판단을 못 하면 싣지 않는다."""
+    try:
+        from .smartstore_routing import _viewer_is_admin
+        return bool(_viewer_is_admin())
+    except Exception:                                       # noqa: BLE001
+        return False
+
+
+def _names_for_viewer(bad: List[str]) -> bool:
+    """보낸 값이 전부 이 자리에 없는 이름일 때 — 그 안쪽 이름을 문장에 실어도 되는가. 이름은 늘 기록에 남긴다."""
+    logger.warning("연결 정보 저장 거절 — 이 자리에 없는 이름: %s", ", ".join(bad)[:300])
+    return _viewer_admin()
+
+
+def _nothing_to_save() -> str:
+    """판매자가 읽는 문장 — 안쪽 이름 없이 무엇을 할지만."""
+    from .i18n import tr
+    return tr("저장할 값이 없어요. 칸에 값을 넣은 뒤 다시 저장해 주세요.")
+
+
 def unknown_fields(market: str, values: Dict[str, str]) -> List[str]:
     """이 마켓에 **없는 칸 이름** — 조용히 버리지 않고 이름을 돌려준다 (F34-1)."""
     allowed = {f["env"] for f in MARKET_CRED_FIELDS.get(canonical_market(market), [])}
@@ -383,6 +406,8 @@ def save(seller_id: str, market: str, values: Dict[str, str], *,
     # 보낸 값이 **전부** 이 마켓에 없는 이름이면, 아무것도 안 하고 「저장됨」이라 하지 않는다.
     if (values or {}) and not cleaned:
         bad = unknown_fields(market, values)
+        if bad and not _names_for_viewer(bad):
+            raise ValueError(_nothing_to_save())
         raise ValueError(tr("저장할 값이 없습니다 — 이 마켓에 없는 칸: {names}", names=", ".join(bad)) if bad else
                          tr("저장할 값이 없습니다 — 보낸 값이 모두 비어 있습니다"))
     data = _load_all(seller_id)
@@ -560,6 +585,8 @@ def save_account_profile(seller_id: str, account: str, values: Dict[str, str]) -
     if not cleaned:
         bad = sorted(k for k, v in (values or {}).items() if k not in COUPANG_SHIPPING_ENVS and str(v or "").strip())
         from .i18n import tr
+        if bad and not _names_for_viewer(bad):
+            raise ValueError(_nothing_to_save())
         raise ValueError(tr("저장할 값이 없습니다 — 배송 칸이 아닌 이름: {names}", names=", ".join(bad)) if bad else
                          tr("저장할 값이 없습니다"))
     key = account_profile_key(acct)
@@ -1069,7 +1096,7 @@ def status(seller_id: str, market: str) -> Dict[str, Any]:
         if stored_val:
             display = _mask(stored_val) if field.get("secret") else stored_val
         elif global_val:
-            display = "(서버 환경변수)" if field.get("secret") else global_val
+            display = "(고가브릿지에 저장된 값)" if field.get("secret") else global_val
         fields.append({
             "env": env,
             "label": field["label"],

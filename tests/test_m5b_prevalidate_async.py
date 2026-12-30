@@ -102,7 +102,7 @@ def test_all_time_out_then_nothing_registrable(monkeypatch):
 
 
 def test_exception_in_one_market_is_transport_error(monkeypatch):
-    j, _ = _run(_client(), ["coupang:woojoo", "shopify"], _Disp(boom=["shopify"]), monkeypatch)
+    j, _ = _run(_client(user_role="admin"), ["coupang:woojoo", "shopify"], _Disp(boom=["shopify"]), monkeypatch)   # 예외 이름은 관리자에게만
     by = {r["market"]: r for r in j["results"]}
     assert by["coupang:woojoo"]["ok"] and by["shopify"]["transport"] == "error"
     assert "RuntimeError" in by["shopify"]["message"]

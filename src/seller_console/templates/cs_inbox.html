@@ -2,6 +2,8 @@
 {% block title %}고객 문의{% endblock %}
 
 {% block content %}
+{# 숫자는 필요한 자리까지만 — 5.0분 · 50.0%처럼 뜻 없는 소수 0을 붙이지 않는다. #}
+{% macro n1(v) %}{{ ('%.1f'|format(v|float)).rstrip('0').rstrip('.') }}{% endmacro %}
 {% for category, message in get_flashed_messages(with_categories=true, category_filter=['warning','success']) %}
 {% if category == 'success' %}
 <div class="pc-inline-feedback pc-inline-feedback-success mb-3" role="status">{{ message }}</div>
@@ -30,8 +32,8 @@
     <div class="row g-3">
       <div class="col-6 col-md-3"><div class="text-muted small">24시간 신규</div><div class="fs-5 fw-bold">{{ stats.new_24h }}</div></div>
       <div class="col-6 col-md-3"><div class="text-muted small">미응답</div><div class="fs-5 fw-bold">{{ stats.unanswered }} <span class="pc-badge pc-badge-danger">긴급 {{ stats.urgent_unanswered }}</span></div></div>
-      <div class="col-6 col-md-3"><div class="text-muted small">평균 응답</div><div class="fs-5 fw-bold">{{ (stats.avg_response_minutes|string ~ '분') if stats.responded else '—' }}</div></div>
-      <div class="col-6 col-md-3"><div class="text-muted small">응답률</div><div class="fs-5 fw-bold">{{ (stats.response_rate|string ~ '%') if stats.new_24h else '—' }}</div></div>
+      <div class="col-6 col-md-3"><div class="text-muted small">평균 응답</div><div class="fs-5 fw-bold">{{ (n1(stats.avg_response_minutes) ~ '분') if stats.responded else '—' }}</div></div>
+      <div class="col-6 col-md-3"><div class="text-muted small">응답률</div><div class="fs-5 fw-bold">{{ (n1(stats.response_rate) ~ '%') if stats.new_24h else '—' }}</div></div>
     </div>
     {% if market_poll %}
     <div class="d-flex flex-wrap gap-2 align-items-center border-top mt-3 pt-3 small" role="status">
@@ -81,7 +83,7 @@
           <span class="pc-badge {% if msg.priority >= 2 %}pc-badge-danger{% elif msg.priority == 1 %}pc-badge-off{% else %}pc-badge-muted{% endif %}">{{ '긴급' if msg.priority >= 2 else '우선' if msg.priority == 1 else '일반' }}</span>
         </div>
         <div class="small">{{ msg.body[:70] }}</div>
-        <div class="small text-muted">{{ channel_labels.get(msg.channel, '기타') }}{% if msg.account %} · {{ account_label(msg.channel, msg.account) }}{% endif %} · {{ msg.status_label }}</div>
+        <div class="small text-muted">{{ channel_labels.get(msg.channel, '기타') }}{% set _acct = account_label(msg.channel, msg.account) if msg.account else '' %}{% if _acct %} · {{ _acct }}{% endif %} · {{ msg.status_label }}</div>
       </a>
       {% else %}
       <div class="list-group-item text-muted">조건에 맞는 문의가 없어요.</div>
@@ -96,7 +98,7 @@
         <div class="d-flex flex-wrap gap-2 justify-content-between mb-2">
           <h5 class="mb-0">{{ selected.customer_name }}</h5>
           <div class="d-flex gap-1">
-            <span class="pc-badge pc-badge-muted">{{ channel_labels.get(selected.channel, '기타') }}{% if selected.account %} · {{ account_label(selected.channel, selected.account) }}{% endif %} · {{ selected.status_label }}</span>
+            <span class="pc-badge pc-badge-muted">{{ channel_labels.get(selected.channel, '기타') }}{% set _sel_acct = account_label(selected.channel, selected.account) if selected.account else '' %}{% if _sel_acct %} · {{ _sel_acct }}{% endif %} · {{ selected.status_label }}</span>
 
           </div>
         </div>
@@ -119,9 +121,12 @@
           <p class="small text-muted">마켓에서 직접 답변한 문의입니다. 이곳에서 보낸 답변은 없습니다.</p>
           {% else %}
           <label class="form-label small" for="cs-reply">답변 내용</label>
-          <textarea id="cs-reply" name="final_reply" class="form-control" rows="6" {% if selected.done %}readonly{% endif %}>{{ selected.final_reply or selected.suggested_reply }}</textarea>
+          {# 번역 실패 표시는 답변 글에서 빼고(손님에게 가면 안 된다) 아래 한 줄로 알린다. #}
+          {% set _reply = selected.final_reply or selected.suggested_reply or '' %}
+          <textarea id="cs-reply" name="final_reply" class="form-control" rows="6" {% if selected.done %}readonly{% endif %}>{{ _reply|replace('[번역 검수 필요]', '')|trim }}</textarea>
+          {% if '[번역 검수 필요]' in _reply and not selected.done %}<p class="small text-muted mt-2 mb-0" data-role="cs-translate-note">자동 번역을 하지 못해 원래 답변 그대로예요. 손님이 쓰는 말로 고친 뒤 보내 주세요.</p>{% endif %}
           {% endif %}
-          <div class="small text-muted mt-2">주문번호: {{ selected.order_no or '-' }} · 답변 기한: {{ (selected.sla_deadline|kst) if selected.sla_deadline else '-' }}</div>
+          {% if selected.order_no or selected.sla_deadline %}<div class="small text-muted mt-2" data-role="cs-meta">{% if selected.order_no %}주문번호: {{ selected.order_no }}{% endif %}{% if selected.order_no and selected.sla_deadline %} · {% endif %}{% if selected.sla_deadline %}답변 기한: {{ selected.sla_deadline|kst }}{% endif %}</div>{% endif %}
           {% if not selected.done %}
           <div class="d-flex flex-wrap gap-2 mt-3">
             {% if selected.channel in ['telegram','email_imap'] or (selected.channel in ['coupang_qa','naver_qa'] and selected.raw_id and selected.account and selected.status != 'market_check') %}

@@ -121,7 +121,9 @@ def test_client_credentials_grant_failure(monkeypatch):
     result = adapter.check_connection()
 
     assert result["ok"] is False
-    assert "client_credentials 토큰 발급 실패" in result["message"]
+    # 12-31 6차: 판매자 문장은 한 줄, 발급 실패 원문은 관리자 칸(요청 밖 = 서버 자신)으로 간다
+    assert "client_credentials" not in result["message"] and "연결 키가 맞지 않거나 권한이 부족해요" in result["message"]
+    assert "client_credentials 토큰 발급 실패" in result["admin_detail"]
     shopify_mod._cc_token_cache.clear()
 
 

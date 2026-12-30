@@ -231,7 +231,7 @@ def test_no_credentials_means_we_do_not_pretend_to_have_asked():
     with patch.object(L, "_uploader", lambda a: _Up()):
         out = L.fetch("gogane")
     assert out["ok"] is False
-    assert "API 키" in out["reason"]
+    assert "쿠팡 연결 정보를 먼저 저장해 주세요" in out["reason"]
 
 
 # ---------------------------------------------------------------------------
