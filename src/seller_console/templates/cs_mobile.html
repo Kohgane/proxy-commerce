@@ -1,20 +1,20 @@
 {% extends "_base.html" %}
-{% block title %}고객 문의 (휴대폰){% endblock %}
+{% block title %}{{ tx('고객 문의 (휴대폰)') }}{% endblock %}
 
 {% block content %}
 <div class="container-sm py-3 cs-m">
   {% for category, message in get_flashed_messages(with_categories=true, category_filter=['warning','success']) %}
   {% if category == 'success' %}
-  <div class="pc-inline-feedback pc-inline-feedback-success mb-3" role="status">{{ message }}</div>
+  <div class="pc-inline-feedback pc-inline-feedback-success mb-3" role="status">{{ trmsg(message) }}</div>
   {% else %}
-  <div class="pc-inline-feedback pc-inline-feedback-warning mb-3" role="alert">{{ message }}</div>
+  <div class="pc-inline-feedback pc-inline-feedback-warning mb-3" role="alert">{{ trmsg(message) }}</div>
   {% endif %}
   {% endfor %}
   <div class="d-flex flex-wrap gap-2 justify-content-between align-items-center mb-3">
-    <h5 class="mb-0"><i class="bi bi-phone" aria-hidden="true"></i> 고객 문의 (휴대폰)</h5>
+    <h5 class="mb-0"><i class="bi bi-phone" aria-hidden="true"></i> {{ tx('고객 문의 (휴대폰)') }}</h5>
     <div class="d-flex gap-2">
-      <a class="btn btn-ghost btn-sm" href="/seller/cs/inbox">큰 화면으로 보기</a>
-      <button type="button" class="btn btn-ghost btn-sm" id="install-banner" hidden>홈 화면에 추가</button>
+      <a class="btn btn-ghost btn-sm" href="/seller/cs/inbox">{{ tx('큰 화면으로 보기') }}</a>
+      <button type="button" class="btn btn-ghost btn-sm" id="install-banner" hidden>{{ tx('홈 화면에 추가') }}</button>
     </div>
   </div>
 
@@ -22,19 +22,19 @@
   <div class="row g-2 mb-3">
     <div class="col-4 text-center">
       <div class="op-card py-2">
-        <div class="text-muted cs-m-kpi-k">미응답</div>
+        <div class="text-muted cs-m-kpi-k">{{ tx('미응답') }}</div>
         <div class="fs-5 fw-bold">{{ stats.unanswered }}</div>
       </div>
     </div>
     <div class="col-4 text-center">
       <div class="op-card py-2">
-        <div class="text-muted cs-m-kpi-k">긴급</div>
+        <div class="text-muted cs-m-kpi-k">{{ tx('긴급') }}</div>
         <div class="fs-5 fw-bold text-danger">{{ stats.urgent_unanswered }}</div>
       </div>
     </div>
     <div class="col-4 text-center">
       <div class="op-card py-2">
-        <div class="text-muted cs-m-kpi-k">24시간 신규</div>
+        <div class="text-muted cs-m-kpi-k">{{ tx('24시간 신규') }}</div>
         <div class="fs-5 fw-bold">{{ stats.new_24h }}</div>
       </div>
     </div>
@@ -49,20 +49,20 @@
     <div class="op-card-body pb-2">
       <div class="d-flex flex-wrap gap-1 justify-content-between align-items-start mb-1">
         <div>
-          <span class="fw-semibold">{{ msg.customer_name }}</span>
-          <span class="pc-badge pc-badge-muted ms-1">{{ channel_label(msg.channel) }}{% if account_name %} · {{ account_name }}{% endif %}</span>
+          <span class="fw-semibold"{{ ko_data(msg.customer_name) }}>{{ msg.customer_name }}</span>
+          <span class="pc-badge pc-badge-muted ms-1">{{ channel_label(msg.channel) }}{% if account_name %} · {{ trl(account_name) }}{% endif %}</span>
           {% if msg.priority >= 2 %}
-            <span class="pc-badge pc-badge-danger ms-1">긴급</span>
+            <span class="pc-badge pc-badge-danger ms-1">{{ tx('긴급') }}</span>
           {% endif %}
         </div>
         <small class="text-muted text-nowrap">{{ msg.received_at|kst }}</small>
       </div>
-      <p class="mb-2 small text-break">{{ msg.body }}</p>
+      <p class="mb-2 small text-break"{{ ko_data(msg.body) }}>{{ msg.body }}</p>
 
       {% if msg.suggested_reply %}
       <details class="cs-m-suggest text-muted border-start ps-2 mb-2">
-        <summary><i class="bi bi-lightbulb" aria-hidden="true"></i> 추천 답변</summary>
-        <div class="pb-2">{{ msg.suggested_reply|replace('[번역 검수 필요]', '')|trim }}</div>
+        <summary><i class="bi bi-lightbulb" aria-hidden="true"></i> {{ tx('추천 답변') }}</summary>
+        <div class="pb-2"{{ ko_data(msg.suggested_reply) }}>{{ msg.suggested_reply|replace('[번역 검수 필요]', '')|trim }}</div>
       </details>
       {% endif %}
 
@@ -70,22 +70,22 @@
       <form method="post" action="/seller/cs/inbox/respond">
         <input type="hidden" name="message_id" value="{{ msg.message_id }}">
         <input type="hidden" name="return_to" value="mobile">
-        <label class="form-label small" for="reply-{{ msg.message_id }}">답변 내용</label>
+        <label class="form-label small" for="reply-{{ msg.message_id }}">{{ tx('답변 내용') }}</label>
         <textarea class="form-control mb-2" id="reply-{{ msg.message_id }}" name="final_reply" rows="3"
-                  placeholder="답변을 입력해 주세요"{% if can_send %} required aria-describedby="reply-note-{{ msg.message_id }}"{% endif %}>{{ (msg.final_reply or msg.suggested_reply or '')|replace('[번역 검수 필요]', '')|trim }}</textarea>
-        {% if '[번역 검수 필요]' in (msg.final_reply or msg.suggested_reply or '') %}<p class="small text-muted mb-2" data-role="cs-translate-note">자동 번역을 하지 못해 원래 답변 그대로예요. 손님이 쓰는 말로 고친 뒤 보내 주세요.</p>{% endif %}
-        {% if can_send %}<p class="small text-muted mb-2" id="reply-note-{{ msg.message_id }}">답변 내용이 비어 있으면 보내지 않아요.</p>{% endif %}
+                  placeholder="{{ tx('답변을 입력해 주세요') }}"{% if can_send %} required aria-describedby="reply-note-{{ msg.message_id }}"{% endif %}>{{ (msg.final_reply or msg.suggested_reply or '')|replace('[번역 검수 필요]', '')|trim }}</textarea>
+        {% if '[번역 검수 필요]' in (msg.final_reply or msg.suggested_reply or '') %}<p class="small text-muted mb-2" data-role="cs-translate-note">{{ tx('자동 번역을 하지 못해 원래 답변 그대로예요. 손님이 쓰는 말로 고친 뒤 보내 주세요.') }}</p>{% endif %}
+        {% if can_send %}<p class="small text-muted mb-2" id="reply-note-{{ msg.message_id }}">{{ tx('답변 내용이 비어 있으면 보내지 않아요.') }}</p>{% endif %}
         <div class="d-flex flex-wrap gap-2 cs-m-actions">
           {% if can_send %}
           <button type="submit" name="action" value="send"
-                  class="btn btn-primary"><i class="bi bi-send" aria-hidden="true"></i> 답변 보내기</button>
+                  class="btn btn-primary"><i class="bi bi-send" aria-hidden="true"></i> {{ tx('답변 보내기') }}</button>
           {% else %}
-          <a class="btn btn-primary" href="/seller/cs/inbox?msg={{ msg.message_id }}"><i class="bi bi-box-arrow-up-right" aria-hidden="true"></i> 큰 화면에서 답변</a>
+          <a class="btn btn-primary" href="/seller/cs/inbox?msg={{ msg.message_id }}"><i class="bi bi-box-arrow-up-right" aria-hidden="true"></i> {{ tx('큰 화면에서 답변') }}</a>
           {% endif %}
           <button type="submit" name="action" value="hold" formnovalidate
-                  class="btn btn-ghost"><i class="bi bi-pause" aria-hidden="true"></i> 답변 임시 저장</button>
+                  class="btn btn-ghost"><i class="bi bi-pause" aria-hidden="true"></i> {{ tx('답변 임시 저장') }}</button>
           <button type="submit" name="action" value="resolve" formnovalidate
-                  class="btn btn-ghost"><i class="bi bi-check-lg" aria-hidden="true"></i> 발송 없이 종료</button>
+                  class="btn btn-ghost"><i class="bi bi-check-lg" aria-hidden="true"></i> {{ tx('발송 없이 종료') }}</button>
         </div>
       </form>
     </div>
@@ -93,7 +93,7 @@
   {% else %}
   <div class="text-center text-muted py-5">
     <div class="fs-1"><i class="bi bi-inbox" aria-hidden="true"></i></div>
-    <div>답변을 기다리는 문의가 없어요.</div>
+    <div>{{ tx('답변을 기다리는 문의가 없어요.') }}</div>
   </div>
   {% endfor %}
 </div>

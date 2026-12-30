@@ -1,16 +1,20 @@
-{% extends "_base_app.html" %}
-{% block title %}{{ "담았어요" if out.ok else "담지 못했어요" }} — 고가브릿지{% endblock %}
+{% extends "_base.html" %}
+{% block title %}{{ ("이미 담은 상품이에요" if out.duplicate else "담았어요") if out.ok else "담지 못했어요" }}{% endblock %}
 {% block content %}
 {# M3 결과 화면 — 오너 보충(2026-09-28): 큰 글자 · 버튼 2개(「목록 보기」「하나 더 담기」)만.
    유저는 폰에 익숙하지 않다 — 무엇이 담겼는지만 말하고, 못 읽은 칸은 비워 둔다(0·임의값 금지). #}
-<div class="share-done mx-auto">
-  {% if out.ok and out.duplicate %}
-  <h1 class="sd-big" data-role="share-state" data-state="duplicate">이미 담은 상품이에요</h1>
-  {% elif out.ok %}
-  <h1 class="sd-big" data-role="share-state" data-state="{{ 'draft' if out.partial else 'collected' }}">담았어요</h1>
-  {% else %}
-  <h1 class="sd-big" data-role="share-state" data-state="failed">담지 못했어요</h1>
-  {% endif %}
+{# 7차 손질: 콘솔 틀(_base.html) 안에서 그린다 — 폰은 위 얇은 줄·아래 탭, PC는 옆 메뉴. 제목 줄은 다른 화면과 같은 묶음(ch-head). #}
+<div class="share-done sd-result mx-auto" data-role="share-result">
+  <div class="ch-head">
+    <div class="console-kpi-label mb-1">상품 수집</div>
+    {% if out.ok and out.duplicate %}
+    <h1 class="h4 mb-0 fw-bold" data-role="share-state" data-state="duplicate">이미 담은 상품이에요</h1>
+    {% elif out.ok %}
+    <h1 class="h4 mb-0 fw-bold" data-role="share-state" data-state="{{ 'draft' if out.partial else 'collected' }}">담았어요</h1>
+    {% else %}
+    <h1 class="h4 mb-0 fw-bold" data-role="share-state" data-state="failed">담지 못했어요</h1>
+    {% endif %}
+  </div>
 
   {# T5(2026-09-30-H): 옛 단축어(판단 로직이 든 것·v<2)면 다시 설치하게 — 담기 결과와 상관없이 늘 보인다. #}
   {% if old_shortcut is defined and old_shortcut %}
@@ -44,7 +48,8 @@
     {% if is_admin %}<span class="sd-src" data-role="share-src">경로: {{ share_src or "알 수 없음(옛 단축어)" }}</span>{% endif %}</p>
   {# O(2026-10-01): 「붙여넣기 허용 창」 안내는 뺐다 — 오너 실측에서 그 창은 뜨지 않았다. #}
   {% endif %}
-  <p class="sd-note">컴퓨터의 고가수집기로는 담을 수 있어요.</p>
+  {# 받은 주소는 있는데 쇼핑몰이 막아 못 읽었을 때만 — 없는 상품 · 빈 공유 · 주소 없는 글에는 맞지 않는 말이다. #}
+  {% if pc_hint is defined and pc_hint %}<p class="sd-note" data-role="share-pc-hint">컴퓨터의 고가수집기로는 담을 수 있어요.</p>{% endif %}
   {% endif %}
 
   {# O-5: 어느 단계에서 멈췄나 — 받은 글 → 링크 찾기 → 단축 링크 펴기 → 상품 번호. 성공해도 보인다(접힘).
@@ -67,28 +72,4 @@
     <a class="btn btn-ghost sd-btn" href="/seller/guide/iphone/use" data-role="btn-more">하나 더 담기</a>
   </div>
 </div>
-<style>
-  .share-done { max-width: 520px; padding: 24px var(--space-2, 16px) 40px; text-align: center; }
-  .sd-big { font-family: var(--font-display); font-weight: 800; font-size: 2.1rem; margin: 16px 0 18px; }
-  .sd-title { font-size: 1.15rem; font-weight: 700; line-height: 1.5; word-break: break-word; margin: 0 0 10px; }
-  .sd-line { font-size: 1.08rem; margin: 0 0 8px; }
-  .sd-raw { font-size: .98rem; line-height: 1.5; word-break: break-all; background: var(--surface-2, var(--bg));
-            border: 1px solid var(--border); border-radius: 12px; padding: 10px 12px; margin: 4px 0 12px; }
-  .sd-oldver { border: 1px solid var(--warn); border-radius: 12px; padding: 10px 12px; margin: 0 0 14px;
-               background: var(--bg); font-size: 1rem; line-height: 1.5; }
-  .sd-reinstall { display: block; margin-top: 8px; min-height: 48px; line-height: 32px; border-radius: 12px; }
-  .sd-src { display: block; margin-top: 6px; color: var(--text-muted); font-size: .92rem; }
-  .sd-note { color: var(--text-muted); font-size: 1rem; line-height: 1.55; margin: 0 0 8px; }
-  .sd-stages { text-align: left; border: 1px solid var(--border); border-radius: 12px; padding: 10px 12px; margin: 14px 0 0;
-                background: var(--bg); font-size: .98rem; }
-  .sd-stages summary { cursor: pointer; font-weight: 700; min-height: 44px; display: flex; align-items: center; }
-  .sd-stages ol { margin: 6px 0 0; padding-left: 1.1rem; line-height: 1.6; }
-  .sd-stages li { word-break: break-all; }
-  .sd-st-mark { display: inline-block; min-width: 3em; font-size: .85rem; color: var(--text-muted); }
-  .sd-stages li[data-ok="yes"] .sd-st-mark { color: var(--teal); }
-  .sd-stages li[data-ok="no"] .sd-st-mark { color: var(--danger); font-weight: 700; }
-  .sd-st-detail { color: var(--text-muted); }
-  .sd-btns { display: grid; gap: 12px; margin-top: 28px; }
-  .sd-btn { min-height: 56px; display: flex; align-items: center; justify-content: center; font-size: 1.15rem; border-radius: 16px; }
-</style>
 {% endblock %}

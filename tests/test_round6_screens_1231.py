@@ -96,6 +96,11 @@ def test_monitor_server_still_keeps_the_raw_cause_for_the_record():
 
 
 # ── 2. 폰 공유 결과: 어느 길·어느 단계는 관리자 진단이다 ─────────────────────────────────
+def _main(html):
+    """화면 본문만 — 공유 결과는 콘솔 틀 안에 그려진다(제 <style>은 app.css로 옮겼다)."""
+    return html.split("<main", 1)[1].split("</main>", 1)[0]
+
+
 def _share(role, query="/seller/collect/share?src=share&text="):
     r = _client(f"r6-share-{role}", role).get(query)
     assert r.status_code == 200
@@ -107,7 +112,7 @@ def test_share_result_gives_the_seller_one_line_with_the_next_step():
     assert 'data-state="failed"' in html and "담지 못했어요" in html
     line = _text(re.search(r'<p class="sd-line" data-role="share-error">(.*?)</p>', html, re.S).group(1))
     assert line.startswith("공유 시트로 왔는데 내용이 비어 있어요") and "눌러 주세요" in line
-    body = html.split("<style>")[0]
+    body = _main(html)
     for diag in ('data-role="share-src"', 'data-role="share-stages"', "경로:", "처리 단계", "받은 글", "링크 찾기",
                  "알 수 없음(옛 단축어)", "둘 다 비어 있음", "0자"):
         assert diag not in body, diag
@@ -123,7 +128,7 @@ def test_share_result_keeps_the_route_and_stages_for_admins():
 
 def test_share_result_old_shortcut_route_is_admin_only():
     q = "/seller/collect/share?text="
-    assert "알 수 없음(옛 단축어)" not in _share("seller", q).split("<style>")[0]
+    assert "알 수 없음(옛 단축어)" not in _main(_share("seller", q))
     assert "경로: 둘 다 비어 있음" in _share("admin", q)
 
 
@@ -133,7 +138,7 @@ def test_share_result_has_a_fallback_line_when_no_cause_came():
         from flask import render_template
         html = render_template("collect_share_result.html", out={"ok": False, "error": ""})
     assert "상품 주소를 읽지 못했어요. 앱에서 「링크 복사」를 누른 뒤 다시 공유해 주세요." in html
-    assert "None" not in _text(html.split("<style>")[0])
+    assert "None" not in _text(_main(html))
 
 
 # ── 3. 빠진 항목 이름: 상품 사진 칸은 어디서나 「사진」 ──────────────────────────────────

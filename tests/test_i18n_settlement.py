@@ -113,7 +113,7 @@ def test_reason_is_translated_only_when_shown_on_the_english_screen(app):
     assert [display_reason(c) for c in cases] == list(cases) and display_reason(None) == ""
     with app.test_request_context(PATH, headers={"Cookie": "kgp_lang=ko"}):
         assert [display_reason(c) for c in cases] == list(cases)
-    with app.test_request_context("/seller/orders", headers={"Cookie": "kgp_lang=en"}):
+    with app.test_request_context("/seller/guide/business", headers={"Cookie": "kgp_lang=en"}):
         assert [display_reason(c) for c in cases] == list(cases)
     with app.test_request_context(PATH, headers={"Cookie": "kgp_lang=en"}):
         assert [display_reason(c) for c in cases] == [

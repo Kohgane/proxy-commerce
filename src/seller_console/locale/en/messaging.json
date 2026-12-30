@@ -1,0 +1,96 @@
+{
+ "고객 메시지": "Customer messages",
+ "주문·배송 안내를 손님에게 보내는 채널이에요.": "These channels send order and shipping notices to your customers.",
+ "설정됨##channel status badge": "Set up",
+ "미연결": "Not connected",
+ "보낼 수 있어요": "Ready to send",
+ "아직 연결 전이에요. 쓰려면 문의로 알려 주세요.": "Not connected yet. Contact us if you want to use it.",
+ "테스트 메시지 보내기": "Send a test message",
+ "보낼 안내": "Notice to send",
+ "받는 사람 언어": "Recipient language",
+ "채널": {
+  "en": "Channel",
+  "ctx": "the way a message or an inquiry travels, such as email or Telegram"
+ },
+ "자동 (언어에 맞는 채널)": "Automatic (by language)",
+ "(미연결)": "(not connected)",
+ "채널을 고르면 그 채널로만 보내요.": "If you pick a channel, the message goes through that channel only.",
+ "운영자에게 테스트 메시지 보내기": "Send test to the operator",
+ "언어별 보내는 순서": "Sending order by language",
+ "언어": {
+  "en": "Language",
+  "ctx": "column and field label"
+ },
+ "보내는 순서": "Sending order",
+ "최근 보낸 기록": "Recently sent",
+ "새로고침": "Refresh",
+ "시각": {
+  "en": "Time",
+  "ctx": "column for when a message was sent"
+ },
+ "안내 종류": "Notice type",
+ "상태": {
+  "en": "Status",
+  "ctx": "table column"
+ },
+ "보냄": {
+  "en": "Sent",
+  "ctx": "message status"
+ },
+ "못 보냄": "Not sent",
+ "아직 보낸 기록이 없어요.": "Nothing sent yet.",
+ "테스트 메시지를 보내면 여기에 기록이 남아요.": "Send a test message and it shows up here.",
+ "기록을 불러오지 못했어요. 잠시 뒤 새로고침을 다시 눌러 주세요.": "Could not load the records. Press Refresh again in a moment.",
+ "보내는 중이에요…": "Sending…",
+ "테스트 메시지를 보냈어요": "Test message sent",
+ "고른 채널로 테스트 메시지를 보내지 못했어요. 「최근 보낸 기록」에서 사유를 확인해 주세요.": "Could not send the test message through the channel you picked. Check the reason under Recently sent.",
+ "테스트 메시지를 보내지 못했어요. 위에서 연결된 채널이 있는지 확인한 뒤 다시 보내 주세요.": "Could not send the test message. Check above that a channel is connected, then send it again.",
+ "테스트 메시지를 보내지 못했어요. 잠시 뒤 다시 보내 주세요.": "Could not send the test message. Please send it again in a moment.",
+ "연결이 끊겼어요. 인터넷 연결을 확인하고 다시 보내 주세요.": "The connection dropped. Check your internet connection and send it again.",
+ "테스트 메시지를 보내지 못했어요. 채널 연결을 확인한 뒤 다시 보내 주세요.": "Could not send the test message. Check the channel connection, then send it again.",
+ "최근 보낸 기록을 불러오지 못했어요. 잠시 뒤 화면을 새로고침해 주세요.": "Could not load the recently sent records. Please refresh the screen in a moment.",
+ "로그인이 필요합니다.": "Log in to continue.",
+ "기타": {
+  "en": "Other",
+  "ctx": "a channel, language or inquiry type that has no name of its own"
+ },
+ "기타 안내": "Other notice",
+ "주문 접수 안내": "Order received notice",
+ "결제 확인 안내": "Payment confirmed notice",
+ "발송 안내": "Shipping notice",
+ "배송 완료 안내": "Delivery notice",
+ "환불 접수 안내": "Refund request notice",
+ "환불 완료 안내": "Refund completed notice",
+ "품절 안내": "Out-of-stock notice",
+ "문의 자동 답변": "Automatic inquiry reply",
+ "한국어": "Korean",
+ "일본어": "Japanese",
+ "영어": {
+  "en": "English",
+  "ctx": "language name"
+ },
+ "중국어": "Chinese",
+ "중국어 간체": "Simplified Chinese",
+ "중국어 번체": "Traditional Chinese",
+ "채널이 연결되지 않았어요": "The channel is not connected",
+ "시험 모드라 보내지 않았어요": "Not sent because test mode is on",
+ "이 채널로 테스트를 받을 운영자 연락처가 없어요": "There is no operator contact to receive a test on this channel",
+ "보내지 못했어요. 채널 연결을 확인해 주세요": "Could not send. Check the channel connection",
+ "카카오 알림톡": "Kakao Alimtalk",
+ "문자": {
+  "en": "Text message",
+  "ctx": "SMS channel name"
+ },
+ "라인 메시지": "LINE message",
+ "라인 알림": "LINE Notify",
+ "왓츠앱": "WhatsApp",
+ "위챗": {
+  "en": "WeChat",
+  "ctx": "messaging channel name"
+ },
+ "디스코드": "Discord",
+ "이메일": "Email",
+ "텔레그램": "Telegram",
+ "네이버 톡톡": "Naver TalkTalk",
+ "카카오톡": "KakaoTalk"
+}

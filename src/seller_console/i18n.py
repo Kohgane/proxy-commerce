@@ -223,7 +223,11 @@ SERVER_ONLY_CATALOGS = frozenset({OWNER_SHELL_CATALOG, "markets_connect_server",
                                   "collect_quick_result", "extension_install",
                                   # 내 작업공간 · 요금제 · 계정 삭제 · 연결 키 · 알림 설정 — 스크립트의 문장도 서버가 `tx`로 그려 넣는다
                                   # (내 작업공간 사전에는 관리자에게만 보이는 서류 표의 말도 있다).
-                                  "my_page", "billing", "account_delete", "personal_tokens", "notifications"})
+                                  "my_page", "billing", "account_delete", "personal_tokens", "notifications",
+                                  # 고객 메시지 · 고객 문의 — 스크립트의 문장도 서버가 `tx`로 그려 넣는다(이름표는 `labels.say`).
+                                  "messaging", "cs",
+                                  # 주문 관리의 서버 문장(주문 주소가 돌려주는 사유 · 틀 · 택배사 이름) — 스크립트 문장은 `orders`에 따로 있고 `kt`가 쓴다.
+                                  "orders_server"})
 #: 메일 문장을 찾는 사전(앞이 먼저) — 메일 전용 문장, 로그인 화면과 같이 쓰는 말(소셜 이름 · 「비밀번호 만들기」), 마켓 이름.
 MAIL_CATALOGS = ("auth_mail", "auth", "market_names")
 #: 사전이 아닌 파일 — 용어집(사람이 보는 표)과 손으로 가른 영어 블록의 잠금표(`tests/test_i18n_catalog_lint.py`).
@@ -554,10 +558,64 @@ MESSAGE_FRAMES = (
     "쇼피파이 업로드 성공 (ID: {id})",
     "지원하지 않는 마켓: {market}",
     "오류: {why}",
+    # 스마트스토어 연결 보류(`upload_dispatcher._ss_shared_why`) · 올리는 코드를 못 불러온 마켓 · 연결 정보가 없는 마켓 — 자리로 시작하는 틀이라
+    # 앞머리가 정해진 틀(「전송 전에 보류했습니다 — …」) 뒤에 둔다. 스토어 · 마켓 이름은 사전(`market_names`)에서 옮긴다.
+    "{store} — 스마트스토어 연결이 아직 확인되지 않았어요.",
+    "{store} — 스마트스토어 키 미설정 — 오너에게 요청",
+    "지금은 {label}에 올릴 수 없어요. 문의해 주세요.",
+    "{market} 연결 정보가 아직 없어요. 마켓 연결 화면에서 입력해 주세요.",
     # 요금제 화면(`locale/en/billing.json`) — 결제 콜백이 주소에 실어 돌려보낸 한 줄. 토스가 준 사유 원문은 한국어로 남을 수 있다(KO 표).
     "{plan} 요금제 결제가 완료되었습니다.",
     "현재 {plan} 요금제가 적용 중이에요.",
     "{message} (사유: {code})",
+    # 고객 문의 화면(`locale/en/cs.json`) — 마켓 문의 자동 수집 한 줄(`cs_bot.scheduler.market_poll_status`). 화면이 낼 때 옮긴다.
+    # 자리로 시작하는 틀이라 맨 뒤에 둔다(이 사전을 읽는 화면에서만 맞는다).
+    "마지막 자동 수집 {stamp} KST",
+    "{name} 조회 완료",
+    "{name} 연결 확인",
+    "{name} 조회 오류",
+    "{name} 결과 미확인",
+    # 주문 관리(`locale/en/orders_server.json`) — 상태 변경 · 동기화 · 운송장 · 여러 건 미리보기 · 마지막 동기화 한 줄.
+    "‘취소’에서 ‘{target}’ 상태로 바로 변경할 수 없습니다.",
+    "‘{current}’에서 ‘취소’ 상태로 바로 변경할 수 없습니다.",
+    "‘{current}’에서 ‘{target}’ 상태로 바로 변경할 수 없습니다.",
+    "방금 동기화를 요청했어요. {wait}초 뒤에 다시 시도하세요.",
+    "알 수 없는 마켓: {market}",
+    "주문 {count}건의 번호·원화 금액·저장 상태를 확인하세요.",
+    "{saved}건 저장, 기존 발송 유지 {kept}건, 분리배송·번호 충돌 등 {skipped}건 보류. 마켓에서 확인하세요.",
+    "{saved}건 저장, 분리배송·번호 충돌 등 {skipped}건 보류. 마켓에서 확인하세요.",
+    "{market}는 운송장 연동이 없습니다. 판매자센터에서 등록하세요.",
+    "마켓 호출 중 오류: {kind}",
+    "쿠팡 코드표의 코드가 필요합니다 — 「{val}」은(는) 택배사 **이름**으로 보입니다. 쿠팡 Wing의 택배사 코드(영문/숫자)를 넣어 주세요.",
+    "쿠팡 코드표에 없는 코드입니다 — 「{val}」",
+    "{name}({code})는 합병/폐업 — 쿠팡 미지원입니다 — 다른 택배사를 골라 주세요",
+    "{name}({code})는 합병/폐업 — 쿠팡 미지원입니다",
+    "쿠팡 규격에 맞지 않습니다 — {name}({code}) {spec} · 예: {example}",
+    "쿠팡 규격에 맞지 않습니다 — {name}({code}) {spec}",
+    "{name}({code})는 숫자만 받습니다",
+    "쿠팡 규격: {spec} — 넣은 값은 {len}자리입니다 · 예: {example}",
+    "쿠팡 규격: {spec} — 넣은 값은 {len}자리입니다",
+    "형식 {pattern}",
+    "{min}~{max}자리",
+    "{digits}자리",
+    "마켓 재조회 중입니다. {when} KST 이후 목록을 새로고침하세요.",
+    "송장 처리 중 · 다시 보내지 말고 마켓에서 등록 여부를 확인하세요. {when} KST 이후 목록을 새로고침하세요.",
+    "송장 확인 필요 · 판매자센터에서 송장번호를 대조한 뒤 동기화하세요. {when} KST 이후 목록을 새로고침하세요.",
+    "마켓 등록 완료 · 다시 보내지 말고 주문을 동기화하세요. {when} KST 이후 목록을 새로고침하세요.",
+    "쇼피파이 등록 완료 · 재전송하지 마세요. {when} KST 이후 목록을 새로고침하세요.",
+    "쇼피파이 송장 확인 필요 · 재전송하지 마세요. {when} KST 이후 목록을 새로고침하세요.",
+    "{index}행의 주문 정보를 확인하세요.",
+    "{index}행 주문을 찾을 수 없어요. 다시 동기화하세요.",
+    "{oid} 주문번호가 중복됐어요. 마켓별로 나눠 선택하세요.",
+    "{oid} 주문은 마켓 판매자센터에서 송장을 등록하세요.",
+    "{oid} 주문은 미발송 상태가 아니에요. 주문 상태를 확인하세요.",
+    "{oid} 주문은 쿠팡에서 상품 준비 중으로 변경한 뒤 동기화하세요.",
+    "{oid} 택배사와 운송장 번호를 확인하세요. 엑셀의 번호 열은 텍스트로 복사하세요.",
+    "{oid} 가게를 확인하지 못했어요. 다시 동기화하세요.",
+    "{oid} 운송장이 중복됐어요. 묶음배송은 마켓에서 확인하세요.",
+    "송장을 보내지 않았습니다. {reason}",
+    "{min}분 전 · {rest}",
+    "{min}분 전",
 )
 #: 틀에 끼는 값이 **코드 이름**일 때 영어 문장에 넣는 표기(자리 이름 → 값 → 표기). 한국어 문장은 만든 그대로다.
 SLOT_NAMES = {"provider": {"google": "Google", "kakao": "Kakao", "naver": "Naver", "apple": "Apple"}}
@@ -792,7 +850,8 @@ def tag_nav(tree: list, resolve) -> list:
                 endpoint = resolve(urlsplit(item["href"]).path)
             except Exception:
                 endpoint = None
-            item["ko"] = i18n_screens.status(endpoint) != "en"
+            # 넘겨 보내기만 하는 옛 주소(메뉴의 /seller/cs/messaging)는 도착하는 화면의 언어를 따른다
+            item["ko"] = i18n_screens.status(i18n_screens.SAME_SCREEN.get(endpoint, endpoint)) != "en"
     return tree
 
 
@@ -814,6 +873,65 @@ def js_dictionary() -> dict:
     return out
 
 
+_SAY_KEYS = ("error", "message", "last_sync")
+
+
+def _say_text(text: str) -> str:
+    """한 줄을 옮긴다. 「주문번호 · 사유」처럼 앞에 번호가 붙은 줄은 번호를 두고 뒤의 사유만 옮긴다(사유 안의 가운뎃점은 그대로)."""
+    head, gap, rest = text.partition(_LIST_GAP)
+    if gap and rest and not _HANGUL.search(head):
+        out = _msg_en(rest, _screen_catalogs())
+        if not _HANGUL.search(out):
+            return head + gap + out
+    return trmsg(text)
+
+
+def _say_row(row) -> bool:
+    changed = False
+    if isinstance(row, dict):
+        for key in _SAY_KEYS:
+            val = row.get(key)
+            if isinstance(val, str) and val and _HANGUL.search(val):
+                row[key] = _say_text(val)
+                changed = changed or row[key] != val
+    return changed
+
+
+def say_response(resp):
+    """문장을 한국어로만 만드는 주소의 답을 **나가는 길목에서** 옮긴다 — 등록부 `SAY_SCREENS`의 화면이 부른 답, 영어 모드에서만.
+
+    JSON은 맨 위와 `results`(줄마다)의 `error` · `message` · `last_sync`만 본다. 그 밖의 칸(주문 · 미리보기 `items`)은 데이터라
+    건드리지 않는다(화면이 받은 값을 그대로 되돌려 보내 대조한다). CSV는 머리글 한 줄, 짧은 오류 한 줄(태그 없는 글)은 통째로.
+    한국어 모드 · 다른 화면 · 다른 사이트에서 온 호출은 한 바이트도 안 바뀐다. 무엇이 어긋나도 받은 답 그대로 나간다."""
+    try:
+        from . import i18n_screens
+        if screen_endpoint() not in i18n_screens.SAY_SCREENS or not screen_is_en() or resp.direct_passthrough:
+            return resp
+        kind = resp.mimetype or ""
+        if kind == "application/json":
+            body = resp.get_json(silent=True)
+            if not isinstance(body, dict):
+                return resp
+            rows = body.get("results")
+            rows = list(rows.values()) if isinstance(rows, dict) else rows if isinstance(rows, list) else []
+            if any([_say_row(row) for row in [body, *rows]]):
+                from flask import current_app
+                resp.set_data(current_app.json.dumps(body) + "\n")
+        elif kind == "text/csv":
+            text = resp.get_data(as_text=True)
+            head, gap, rest = text.partition("\r\n")
+            names = _screen_catalogs()
+            cells = [lookup(cell, names) or cell for cell in head.lstrip("\ufeff").split(",")]
+            resp.set_data(("\ufeff" if head.startswith("\ufeff") else "") + ",".join(cells) + gap + rest)
+        elif kind in ("text/plain", "text/html") and resp.status_code >= 400:
+            text = resp.get_data(as_text=True)
+            if len(text) <= 300 and "<" not in text and _HANGUL.search(text):
+                resp.set_data(trmsg(text))
+    except Exception:
+        pass
+    return resp
+
+
 def install_jinja(env) -> None:
     """Jinja 환경 전역으로 싣는다 — 문맥 없이 불러온 매크로(`partials/m_shell.html` 등)에서도 닿는다."""
     env.globals.update(
@@ -821,6 +939,10 @@ def install_jinja(env) -> None:
         EN=_Flag(shell_is_en), screen_en=_Flag(screen_is_en),
         i18n_notice=notice_text,
     )
+    # 문장을 한국어로만 만드는 주소(주문 관리)의 답은 나가는 길목에서 옮긴다 — 앱마다 한 번만 건다.
+    funcs = getattr(getattr(env, "app", None), "after_request_funcs", None)
+    if funcs is not None and say_response not in funcs.setdefault(None, []):
+        funcs[None].append(say_response)
     # 고객 문의·고객 메시지 화면의 이름표 — 채널·안내 종류·언어·문의 종류를 코드 대신 판매자 말로(한 곳에서).
     from src.cs_bot.channels import ALL_CHANNEL_LABELS, account_label, channel_label
     from src.cs_bot.classifier import CATEGORY_LABELS, category_label
@@ -831,5 +953,5 @@ def install_jinja(env) -> None:
         event_label=_msg_labels.event_label, EVENT_LABELS=_msg_labels.EVENT_LABELS,
         locale_label=_msg_labels.locale_label, LOCALE_LABELS=_msg_labels.LOCALE_LABELS,
         send_error_label=_msg_labels.send_error_label, SEND_ERROR_LABELS=_msg_labels.SEND_ERROR_LABELS,
-        message_routes=_msg_labels.message_routes,
+        message_routes=_msg_labels.message_routes, label_table=_msg_labels.label_table,
     )

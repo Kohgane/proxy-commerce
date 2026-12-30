@@ -415,9 +415,9 @@ def test_4_estimate_button_fills_the_fee_and_labels_the_result(seller, fees, wid
 def test_5_cost_form_explains_in_korean_instead_of_browser_bubbles():
     html = _t("orders.html")
     assert '<form id="order-cost-form" class="d-grid gap-2" novalidate>' in html
-    assert "<label>구매한 상품 페이지 주소<input type=\"text\" inputmode=\"url\"" in html
-    assert 'placeholder="쇼핑몰 상품 페이지를 붙여 넣으세요"' in html and 'type="url" name="url"' not in html
-    for text in ('"주소는 쇼핑몰 상품 페이지를 그대로 붙여 넣어 주세요"', '"원가는 1원 이상으로 적어 주세요"', 'address = "https://" + address'):
+    assert "<label>{{ tx('구매한 상품 페이지 주소') }}<input type=\"text\" inputmode=\"url\"" in html
+    assert """placeholder="{{ tx('쇼핑몰 상품 페이지를 붙여 넣으세요') }}\"""" in html and 'type="url" name="url"' not in html
+    for text in ('kt("주소는 쇼핑몰 상품 페이지를 그대로 붙여 넣어 주세요")', 'kt("원가는 1원 이상으로 적어 주세요")', 'address = "https://" + address'):
         assert text in ORDERS_JS, text
 
 
@@ -481,10 +481,10 @@ def test_7_status_dialogs_close_with_close_and_other_dialogs_keep_cancel():
     for save in ('id="statusSaveButton"', 'id="bulkStatusSaveButton"'):
         foot = html[:html.index(save)]
         foot = foot[foot.rindex('<div class="modal-footer">'):]
-        assert 'data-bs-dismiss="modal">닫기</button>' in foot and ">취소</button>" not in foot
+        assert """data-bs-dismiss="modal">{{ tx('닫기') }}</button>""" in foot and ">{{ tx('취소') }}</button>" not in foot
     cost = html[html.index('id="order-cost-dialog"'):html.index("</dialog>")]
-    assert ">취소</button>" in cost                                          # 「취소」 상태가 없는 대화상자는 그대로
-    assert 'orderStatusChoiceName = value => (value === "canceled" && orderStatusName(value) === "취소") ? "주문 취소"' in ORDERS_JS
+    assert ">{{ tx('취소') }}</button>" in cost                                          # 「취소」 상태가 없는 대화상자는 그대로
+    assert 'orderStatusChoiceName = value => (value === "canceled" && orderLabels.status?.canceled) ? kt("주문 취소")' in ORDERS_JS
     assert ORDERS_JS.count("${orderStatusChoiceName(status)}</option>") == 2
 
 
@@ -528,7 +528,7 @@ def test_7_14_dialog_options_and_bulk_hint_in_the_browser(seller, orders_mem, wi
 def test_14_hint_is_built_from_the_selection():
     assert "function shipBlockNote(selectedOrders)" in ORDERS_JS
     assert '(STATUS_TRANSITIONS[order.status] || []).includes("shipped")' in ORDERS_JS
-    assert "건은 이미 지난 단계라 빼 주세요`" in ORDERS_JS and "건은 배송중으로 바꿀 수 없어 빼 주세요`" in ORDERS_JS
+    assert '건은 이미 지난 단계라 빼 주세요", { name, count })' in ORDERS_JS and '건은 배송중으로 바꿀 수 없어 빼 주세요", { name, count })' in ORDERS_JS
 
 
 # ── 8: 폰 주문 카드를 누르면 그 주문이 열린다 ────────────────────────────────────────
@@ -547,7 +547,7 @@ def test_8_phone_order_cards_link_to_the_order_and_tiles_use_the_same_words(sell
     assert ">배송대기<" not in html
     orders_page = _t("orders.html")
     for word in ("신규(오늘)", "발송대기", "반품·환불·교환"):
-        assert f'<div class="od-stat-k">{word}</div>' in orders_page, word   # 두 화면이 같은 낱말을 쓴다
+        assert f"<div class=\"od-stat-k\">{{{{ tx('{word}') }}}}</div>" in orders_page, word   # 두 화면이 같은 낱말을 쓴다
     assert "var(--touch-min)" in _rule(".m-order-link") and "min-width: 0" in _rule(".m-order-main")
 
 

@@ -117,7 +117,7 @@ def test_ko_lang_marks_only_korean_values_on_english_screens(app):
     with app.test_request_context("/seller/markets/connect", headers={"Cookie": "kgp_lang=en"}):
         assert str(i18n.ko_lang("서울시 강남구")) == ' lang="ko"'
         assert i18n.ko_lang("123 Teheran-ro") == "" and i18n.ko_lang("") == "" and i18n.ko_lang(None) == "" and i18n.ko_lang(5000) == ""
-    for cookie, path in (("ko", "/seller/markets/connect"), ("en", "/seller/orders")):   # 한국어 모드 · 미등록 화면 = 아무것도 안 붙인다
+    for cookie, path in (("ko", "/seller/markets/connect"), ("en", "/seller/guide/business")):   # 한국어 모드 · 미등록 화면 = 아무것도 안 붙인다
         with app.test_request_context(path, headers={"Cookie": f"kgp_lang={cookie}"}):
             assert i18n.ko_lang("서울시 강남구") == ""
 
@@ -207,7 +207,7 @@ def test_untranslated_server_text_is_marked_and_counted(app, monkeypatch):
         assert i18n.message_misses() == {
             ("seller_console.markets_connect", '쿠팡 거부 — stage=GET /x body={"message":"요청하신 업체를 찾을 수 없습니다"}'): 1,
             ("seller_console.markets_connect", "처음 보는 문장입니다"): 1}
-    for cookie, path in (("kgp_lang=ko", "/seller/markets/connect"), ("kgp_lang=en", "/seller/orders")):
+    for cookie, path in (("kgp_lang=ko", "/seller/markets/connect"), ("kgp_lang=en", "/seller/guide/business")):
         with app.test_request_context(path, headers={"Cookie": cookie}):
             assert i18n.trmsg("쿠팡 거부 — x") == "쿠팡 거부 — x" and i18n.trmsg("처음 보는 문장입니다") == "처음 보는 문장입니다"
     assert i18n.trmsg("쿠팡 거부 — x") == "쿠팡 거부 — x"                       # 요청 밖
@@ -229,8 +229,14 @@ def test_untranslated_server_text_is_marked_and_counted(app, monkeypatch):
         "현재 {plan} 요금제가 적용 중이에요.",
         "{message} (사유: {code})",
     }
-    quota = [frame for frame in elsewhere if frame not in auth and frame not in collect and frame not in billing]
+    # 고객 문의 화면의 틀(마켓 문의 자동 수집 한 줄 · 마켓 이름이 낀 결과 넷)은 그 화면의 사전(`cs`)에 있다.
+    inbox = [frame for frame in elsewhere if frame in i18n.catalog("cs")]
+    assert len(inbox) == 5
+    # 주문 관리 화면의 틀(상태 변경 · 동기화 · 운송장 · 여러 건 미리보기 · 마지막 동기화 한 줄)은 그 화면의 서버 사전(`orders_server`)에 있다.
+    orders = [frame for frame in elsewhere if frame in i18n.catalog("orders_server")]
+    assert len(orders) == 40
+    quota = [frame for frame in elsewhere if frame not in auth and frame not in collect and frame not in billing and frame not in inbox and frame not in orders]
     assert len(quota) == 3 and all(frame.startswith("이번 달 ") and frame in i18n.catalog("mobile_home") for frame in quota)
     assert len([frame for frame in elsewhere if frame in auth]) == 11          # 10 + 메일 링크로 들어온 뒤의 환영 한 줄
-    assert len(elsewhere) - len(quota) - len(paid) == 11 + 39                              # 로그인 11 + 상품 수집 39(등록 전 가격 관문 · 위험 항목 줄 포함 · 빠진 칸 사유는 틀 1개)
+    assert len(elsewhere) - len(quota) - len(paid) - len(inbox) - len(orders) == 11 + 43                              # 로그인 11 + 상품 수집 43(등록 전 가격 관문 · 위험 항목 줄 포함 · 빠진 칸 사유는 틀 1개 · 스마트스토어 연결 보류와 마켓 이름이 낀 틀 4개)
 

@@ -261,7 +261,7 @@ def test_korean_product_titles_are_marked_as_korean_data(app, monkeypatch):
     assert "data-i18n-data" not in ko and f'<span class="hb-todo-t text-truncate">{SENTINEL} 0</span>' in ko
     with _en_ctx(app):
         assert str(i18n.ko_data("가방")) == ' lang="ko" data-i18n-data' and i18n.ko_data("Backpack") == "" and i18n.ko_data(None) == ""
-    with app.test_request_context("/seller/orders", headers={"Cookie": "kgp_lang=en"}):      # 등록하지 않은 화면 = 빈 글자
+    with app.test_request_context("/seller/guide/business", headers={"Cookie": "kgp_lang=en"}):      # 한국어로 두는 화면 = 빈 글자
         assert i18n.ko_data("가방") == ""
 
 
@@ -273,7 +273,7 @@ def test_lines_are_translated_only_when_shown_on_the_english_screen(app):
             "markets": {"rows": [{"slot": "coupang:gogane", "name": "고가네", "market_ko": "쿠팡"}]}, "products": {"error": "확인 못 함"}}
     cards = [{"store": "chezgoga", "label": "셰고가", "todo_n": 2, "now_n": 0, "first": "자리 비우기", "age": "방금", "stale": False}]
     assert home_i18n.display(home) is home and home_i18n.cards(cards) is cards and home_i18n.line(stored) is stored       # 요청 밖
-    for headers, path in (({"Cookie": "kgp_lang=ko"}, PATH), ({"Cookie": "kgp_lang=en"}, "/seller/orders"), ({}, PATH)):
+    for headers, path in (({"Cookie": "kgp_lang=ko"}, PATH), ({"Cookie": "kgp_lang=en"}, "/seller/guide/business"), ({}, PATH)):
         with app.test_request_context(path, headers=headers):
             assert home_i18n.display(home) is home and home_i18n.cards(cards, paint=True) is cards and home_i18n.plain(stored) is stored
     with _en_ctx(app):

@@ -57,8 +57,11 @@ ALL_CHANNEL_LABELS = {**SEND_CHANNEL_LABELS, **CHANNEL_LABELS}
 
 
 def channel_label(channel: str) -> str:
-    """채널 코드 → 판매자가 읽는 이름. 모르는 값은 코드를 내보이지 않고 「기타」."""
-    return ALL_CHANNEL_LABELS.get(str(channel or "").strip(), "기타")
+    """채널 코드 → 판매자가 읽는 이름. 모르는 값은 코드를 내보이지 않고 「기타」.
+
+    영어로 등록된 화면의 영어 모드에서는 그 화면의 사전에서 옮긴 이름이다(`labels.say` — 한국어 모드·요청 밖은 표 그대로)."""
+    from src.messaging.labels import say
+    return say(ALL_CHANNEL_LABELS.get(str(channel or "").strip(), "기타"))
 
 
 def account_label(channel: str, account: str) -> str:
@@ -75,14 +78,16 @@ def account_label(channel: str, account: str) -> str:
 
 
 def market_screen(channel: str) -> dict:
-    """마켓에서 직접 답할 때 여는 화면 `{url, label, hint}` — 없으면 빈 dict."""
+    """마켓에서 직접 답할 때 여는 화면 `{url, label, hint}` — 없으면 빈 dict. 글자는 화면의 말로(`labels.say`)."""
+    from src.messaging.labels import say
     from src.seller_console.listing_status import ELEVENST_SELLER_HOME, NAVER_SELLER_HOME
-    return {
+    screen = {
         "coupang_qa": {"url": "https://wing.coupang.com/", "label": "쿠팡 윙에서 답변", "hint": "윙의 고객 문의 메뉴에서 답할 수 있어요"},
         "naver_qa": {"url": NAVER_SELLER_HOME, "label": "판매자센터에서 답변", "hint": "판매자센터의 문의 메뉴에서 답할 수 있어요"},
         "eleven_qa": {"url": ELEVENST_SELLER_HOME, "label": "셀러오피스에서 답변", "hint": "셀러오피스의 문의 메뉴에서 답할 수 있어요"},
         "naver_talk": {"url": "https://partner.talk.naver.com/", "label": "톡톡 파트너센터에서 답변", "hint": "톡톡은 여기서 바로 보낼 수 없어요"},
     }.get(channel or "", {})
+    return dict(screen, label=say(screen["label"]), hint=say(screen["hint"])) if screen else {}
 
 
 def deliver(msg, text: str, *, on_attempt=None) -> tuple[bool, str]:

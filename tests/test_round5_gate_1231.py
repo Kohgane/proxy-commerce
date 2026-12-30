@@ -95,16 +95,16 @@ def test_four_phone_tables_are_card_tables_with_named_cells():
     msg = _tpl("messaging.html")
     assert '<table class="table table-sm table-hover mb-0 small table-cards tc-inset">' in msg
     for name in _LOG_LABELS:
-        assert msg.count(f'data-label="{name}"') == 1, name
-    assert "['시각', '채널', '안내 종류', '언어', '상태'].forEach((name, i) => { tr.cells[i].dataset.label = name; });" in msg   # 새로고침으로 그린 줄도 같은 이름
+        assert msg.count(f'data-label="{{{{ tx(\'{name}\') }}}}"') == 1, name   # 영어 화면에서는 이름이 영어로 바뀐다
+    assert "[" + ", ".join("'{{ tx('%s') }}'" % name for name in ("시각", "채널", "안내 종류", "언어", "상태")) + "].forEach((name, i) => { tr.cells[i].dataset.label = name; });" in msg   # 새로고침으로 그린 줄도 같은 이름
     faq = _tpl("cs_faq.html")
     assert '<table class="table table-sm mb-0 table-cards">' in faq and '<td class="cardcell-actions tc-wide">' in faq
     for name in ("문의 종류", "언어", "질문", "찾는 말", "답변"):
-        assert faq.count(f'data-label="{name}"') == 1, name
+        assert faq.count(f'data-label="{{{{ tx(\'{name}\') }}}}"') == 1, name
     quality = _tpl("cs_quality.html")
     assert '<table class="table table-sm mb-0 table-cards">' in quality and '<td class="cardcell-actions tc-wide">' in quality
     for name in ("질문", "문의 종류", "언어", "추천 답변과 비슷한 정도", "쓰인 횟수"):
-        assert quality.count(f'data-label="{name}"') == 1, name
+        assert quality.count(f'data-label="{{{{ tx(\'{name}\') }}}}"') == 1, name
     book = _tpl("bookmarklet.html")
     assert '<table class="table table-sm mb-0 align-middle table-cards">' in book
     assert book.count('class="cardcell-title"') == 4 and book.count('data-label="고가수집기"') == 4 and book.count('data-label="북마클릿"') == 4

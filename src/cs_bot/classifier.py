@@ -42,7 +42,9 @@ CATEGORY_LABELS = {
 
 
 def category_label(category: str) -> str:
-    return CATEGORY_LABELS.get(str(category or "").strip() or "general", "기타")
+    """문의 종류 이름 — 영어로 등록된 화면의 영어 모드에서는 그 화면의 말(`labels.say`), 그 밖엔 표 그대로."""
+    from src.messaging.labels import say
+    return say(CATEGORY_LABELS.get(str(category or "").strip() or "general", "기타"))
 
 
 PRIORITY_BY_CATEGORY = {

@@ -23,8 +23,8 @@ def test_orders_table_cards():
     # 주문일시는 카드 제목에 주문번호와 함께 표시되고 보조기기용 레이블을 갖는다.
     title = ORDERS.split('<td class="cardcell-title">', 1)[1].split("</td>", 1)[0]
     assert "주문일시" in title and "{{ o.placed_at|kst }}" in title
-    for lbl in ('data-label="상품"', 'data-label="금액"',
-                'data-label="상태"', 'data-label="운송장"'):
+    for lbl in ("""data-label="{{ tx('상품') }}\"""", """data-label="{{ tx('금액') }}\"""",
+                """data-label="{{ tx('상태') }}\"""", """data-label="{{ tx('운송장') }}\""""):
         assert lbl in ORDERS, f"{lbl} 누락"
     assert "cardcell-title" in ORDERS and "cardcell-actions" in ORDERS
 

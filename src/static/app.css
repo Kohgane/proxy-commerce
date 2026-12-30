@@ -1885,6 +1885,8 @@ body:has(.mc-drawer.open) #pcConfirmModal :is(.modal-title, .modal-body) { word-
 .mc-later-sum { padding-block: calc((var(--touch-min) - 1lh) / 2); font-weight: var(--w-semi); cursor: pointer; }
 @media (max-width: 860px) {
   .mc-wrap { grid-template-columns: minmax(0, 1fr); }
+  /* 영어 화면의 넓힌 목록 칸(위 :lang(en) 규칙)이 폰에서 이기면 상세가 글자 한 칸 폭으로 눌린다 — 같은 선택자로 한 칸을 다시 건다. */
+  .mc-wrap:lang(en):not(.mc-wrap-one) { grid-template-columns: minmax(0, 1fr); }
   /* 12-31 사용성 3차(38): 옆으로 미는 띠 대신 두 칸씩 접는다 — 뒤쪽 마켓이 화면 밖에 숨지 않는다. 상태 글자는 아래 카드가 다시 말한다(점은 남는다). */
   .mc-nav { display: flex; flex-wrap: wrap; overflow: visible; }
   .mc-nav .mc-nav-head { display: none; }
@@ -1960,6 +1962,8 @@ body:has(.mc-drawer.open) #pcConfirmModal :is(.modal-title, .modal-body) { word-
   background: color-mix(in srgb, var(--ink) 3%, var(--surface));
 }
 .od-stat-k { font-size: var(--caption); letter-spacing: .1em; text-transform: uppercase; color: var(--text-muted); }
+/* 이름이 두 줄로 접히는 칸(영어 「Returns, refunds & exchanges」)이 있어도 숫자는 네 칸이 같은 높이에 선다 — 숫자를 칸 바닥에 붙인다. */
+.od-page .od-stat { display: flex; flex-direction: column; justify-content: space-between; }
 .od-stat-v {
   font-family: var(--font-display); font-weight: var(--w-semi);
   font-size: 1.9rem; line-height: 1.1; color: var(--text-strong);
@@ -3178,6 +3182,9 @@ a.hb-tile:hover { border-color: var(--teal); }
 
 /* fin:ordersui */
 .od-page .od-tools { display:flex; align-items:center; gap:.25rem; white-space:nowrap; }
+/* 보류 안내는 긴 문장이다 — 한 줄로 버티면 표가 칸보다 넓어지고(PC) 카드 밖으로 나간다(폰). 문장만 줄을 바꾼다. */
+.od-page .od-tools > small[role="status"]:not(:empty) { flex:1 1 11rem; min-width:11rem; max-width:18rem; white-space:normal; text-align:left; }
+.od-page .od-tools:has(> small[role="status"]:not(:empty)) { flex-wrap:wrap; }
 .od-page .od-menu { background:var(--paper); color:var(--ink); padding:1rem; border:1px solid var(--line); border-radius:var(--radius-lg); box-shadow:var(--shadow); }
 .od-page .od-menu:popover-open { display:grid; text-align:center; gap:.25rem; }
 .od-page .od-menu .btn { min-height:2.75rem; }
@@ -3187,9 +3194,12 @@ a.hb-tile:hover { border-color: var(--teal); }
 @media (min-width: 48rem) {
   .od-page .pc-action-table .cardcell-actions { width:1%; white-space:nowrap; }
   .od-page .pc-action-table td[data-label="상품"] { max-width:14rem; white-space:normal; }
+  /* 영어 화면은 칸 이름표(data-label)가 영어다 — 같은 규칙을 영어 이름으로도 건다(이름은 사전 orders.json 과 같아야 한다 · 시험이 지킨다). */
+  .od-page .pc-action-table td[data-label="Products"] { max-width:14rem; white-space:normal; }
 }
 @media (max-width: 47.99rem) {
-  .od-page .od-tools { width:100%; }
+  .od-page .od-tools { width:100%; flex-wrap:wrap; }
+  .od-page .od-tools > small[role="status"]:not(:empty) { flex-basis:100%; min-width:0; max-width:none; }
   .od-page .table-cards .od-tools > .btn { flex:1 1 0; width:auto; min-width:max-content; min-height:2.75rem; }
   .od-page .table-cards .od-tools > .btn:first-child { flex-grow:2; }
 }
@@ -3733,11 +3743,15 @@ body.bg-light { background: var(--paper) !important; }
 .od-item { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; color: var(--text-strong); line-height: 1.45; overflow-wrap: anywhere; }
 @media (min-width: 48rem) {
   .od-page .pc-action-table td.od-product[data-label="상품"] { width: 24%; min-width: 9.5rem; max-width: none; }
+  .od-page .pc-action-table td.od-product[data-label="Products"] { width: 24%; min-width: 9.5rem; max-width: none; }
   .od-page .pc-action-table .cardcell-actions.is-note { width: auto; min-width: 9rem; max-width: 13rem; white-space: normal; text-align: left; }
 }
 /* 1200px 안팎 PC — 표가 칸보다 넓어 「처리」 단추가 카드 밖에서 잘렸다. 상품 칸 고정 폭을 풀고 칸 사이를 좁힌다. */
 @media (min-width: 48rem) and (max-width: 87.5rem) {
   .od-page .pc-action-table td.od-product[data-label="상품"] { width: auto; min-width: 6rem; }
+  .od-page .pc-action-table td.od-product[data-label="Products"] { width: auto; min-width: 6rem; }
+  /* 영어 보류 이름표(「Split shipment needs review」)는 한국어보다 훨씬 길어 상태 칸이 넓어지고 상품 칸이 한 낱말 폭으로 눌렸다 — 영어에서만 이름표가 두 줄로 접힌다. */
+  .od-page .pc-action-table td > .pc-badge-caution:lang(en) { white-space: normal; line-height: 1.25; }
   .od-page .od-list .table > :not(caption) > * > * { padding-inline: .35rem; }
 }
 @media (max-width: 767.98px) {
@@ -4813,6 +4827,8 @@ h1, h2, h3, h4, h5, h6, .h1, .h2, .h3, .h4, .h5, .h6, label, legend, summary, .p
 /* 자주 묻는 질문 표 — 질문 · 찾는 말이 답변 칸에 밀려 두세 낱말마다 꺾이지 않게 바닥 폭을 준다(표일 때만). */
 @media (min-width: 48rem) { .faq-q { min-width: 12rem; } }
 @media (min-width: 768px) { .tc-inset > * > tr > :first-child { padding-left: var(--space-4); } }
+/* 요금표 — 마지막 칸 글자(영어 「Unlimited」·「Included」)가 카드 오른쪽 끝에 닿았다. 첫 칸과 같은 만큼 안으로 들인다. */
+[data-plan-table] .table > * > tr > :last-child { padding-right: var(--space-4); }
 @media (max-width: 767.98px) {
   table.table-cards > tbody > tr > td.tc-wide:not(.cardcell-title) { flex: 1 1 100%; flex-wrap: wrap; align-items: baseline; min-width: 0; overflow-wrap: anywhere; }
   table.table-cards > tbody > tr > td.tc-wide:not(.cardcell-title) > .tc-form { display: block; flex: 1 1 100%; }
@@ -4844,6 +4860,8 @@ h1, h2, h3, h4, h5, h6, .h1, .h2, .h3, .h4, .h5, .h6, label, legend, summary, .p
   .od-page .od-list table.table-cards-lg > tbody > tr > td[data-label]::before { grid-row: 1; }
   .od-page .od-list table.table-cards-lg > tbody > tr > td:is([data-label="상품"], [data-label="상태"]) { grid-column: 2; }
   .od-page .od-list table.table-cards-lg > tbody > tr > td:is([data-label="금액"], [data-label="운송장"]) { grid-column: 3; }
+  .od-page .od-list table.table-cards-lg > tbody > tr > td:is([data-label="Products"], [data-label="Status"]) { grid-column: 2; }
+  .od-page .od-list table.table-cards-lg > tbody > tr > td:is([data-label="Amount"], [data-label="Tracking"]) { grid-column: 3; }
   .od-page .od-list table.table-cards-lg > tbody > tr > td.cardcell-actions { grid-column: 2 / -1; min-width: 0; max-width: none; }
   .od-page .od-list table.table-cards-lg .od-tools { flex-wrap: wrap; white-space: normal; }
 }
@@ -4993,6 +5011,44 @@ table { overflow-wrap: normal; }
 /* 12-30 감독(사용성 2차 3) 폰 등록 화면: 연결한 마켓이 없을 때의 한 줄 · 「연결 안 됨」은 그 마켓 연결 화면으로 가는 링크(누르는 높이 44px). */
 .m5-none { margin: var(--space-2) 0; color: var(--warning-text); font-weight: var(--w-semi); }
 .m5-connect { display: inline-flex; align-items: center; min-height: var(--touch-min); padding-inline: var(--space-2); color: var(--teal); text-decoration: underline; }
+/* 7차 손질 — 폰 공유로 담은 결과 · 폰 등록 화면 · 네이버 카테고리 지정: 콘솔 틀 안의 좁은 한 단(큰 글자 · 큰 단추). 템플릿 안 <style>에서 옮겨 왔다. */
+.share-done { max-width: 32.5rem; padding: 0 0 var(--space-6); }
+.share-done.sd-result { text-align: center; }
+/* 좁은 기둥(32.5rem · 40rem) 안의 화면 제목 — 넓은 화면용 큰 제목 크기를 그대로 받으면 PC에서 두 줄로 꺾여 화면을 덮는다. 한 줄에 드는 크기로 받고 낱말 사이에서만 꺾는다. */
+.share-done .ch-head .h4, .ncp .ch-head .h4 { font-size: var(--h1-size); line-height: var(--h1-lh); word-break: keep-all; }
+.sd-title { font-size: var(--body-lg); font-weight: var(--w-bold); line-height: 1.5; overflow-wrap: anywhere; margin: 0 0 var(--space-2); }
+.sd-line { font-size: var(--body-lg); margin: 0 0 var(--space-2); }
+.sd-note { color: var(--text-muted); font-size: var(--body); line-height: 1.55; margin: 0 0 var(--space-2); }
+.sd-raw { font-size: var(--body); line-height: 1.5; overflow-wrap: anywhere; background: var(--surface); border: thin solid var(--border); border-radius: var(--radius); padding: var(--space-2) var(--space-3); margin: var(--space-1) 0 var(--space-3); }
+.sd-oldver { border: thin solid var(--warn); border-radius: var(--radius); padding: var(--space-2) var(--space-3); margin: 0 0 var(--space-4); background: var(--surface); font-size: var(--body); line-height: 1.5; }
+.sd-reinstall { display: flex; align-items: center; justify-content: center; margin-top: var(--space-2); min-height: var(--touch-min); border-radius: var(--radius); }
+.sd-src { display: block; margin-top: var(--space-1); color: var(--text-muted); font-size: var(--small); }
+.sd-stages { text-align: left; border: thin solid var(--border); border-radius: var(--radius); padding: var(--space-2) var(--space-3); margin: var(--space-4) 0 0; background: var(--surface); font-size: var(--body); }
+.sd-stages summary { cursor: pointer; font-weight: var(--w-bold); min-height: var(--touch-min); display: flex; align-items: center; }
+.sd-stages ol { margin: var(--space-1) 0 0; padding-left: var(--space-4); line-height: 1.6; }
+.sd-stages li { word-break: break-all; }
+.sd-st-mark { display: inline-block; min-width: 3em; font-size: var(--small); color: var(--text-muted); }
+.sd-stages li[data-ok="yes"] .sd-st-mark { color: var(--success-ink); }
+.sd-stages li[data-ok="no"] .sd-st-mark { color: var(--danger); font-weight: var(--w-bold); }
+.sd-st-detail { color: var(--text-muted); }
+.sd-btns { display: grid; gap: var(--space-3); margin-top: var(--space-5); }
+.sd-btn { min-height: calc(var(--touch-min) + var(--space-3)); display: flex; align-items: center; justify-content: center; font-size: var(--body-lg); border-radius: var(--radius-lg); }
+.ncp { max-width: 40rem; }
+.ncp-title { font-weight: var(--w-semi); margin: var(--space-1) 0 var(--space-2); overflow-wrap: anywhere; }
+.ncp-now { padding: var(--space-3) var(--space-4); border: thin solid var(--border); border-radius: var(--radius); background: var(--surface); margin-bottom: var(--space-3); }
+.ncp-msg { padding: var(--space-2) var(--space-3); border: thin solid var(--border); border-radius: var(--radius); background: var(--surface); font-weight: var(--w-semi); }
+.ncp-msg.is-ok { border-color: var(--success); }
+.ncp-msg.is-bad { border-color: var(--danger); }
+.ncp-search { display: flex; gap: var(--space-2); margin: var(--space-2) 0; }
+.ncp-search .form-control, .ncp-search .btn { min-height: var(--touch-min); }
+.ncp-search .btn { flex: none; white-space: nowrap; }
+.ncp-words { display: flex; flex-wrap: wrap; gap: var(--space-2); margin-bottom: var(--space-3); }
+.ncp-chip { display: inline-flex; align-items: center; min-height: var(--touch-min); padding: 0 var(--space-3); border: thin solid var(--border); border-radius: var(--radius-pill); color: var(--text); text-decoration: none; }
+.ncp-list { list-style: none; padding: 0; margin: 0 0 var(--space-3); }
+.ncp-list li { border-bottom: thin solid var(--border); }
+.ncp-list label { display: flex; align-items: center; gap: var(--space-3); min-height: var(--space-7); padding: var(--space-1); overflow-wrap: anywhere; }
+.ncp-list input[type=radio] { width: var(--space-5); height: var(--space-5); flex: none; accent-color: var(--teal); }
+.ncp-back { display: inline-flex; align-items: center; min-height: var(--touch-min); }
 
 .mc-phone-hint { margin: var(--space-3) 0; }
 /* 12-30 감독(사용성 2차 15) 수집한 상품 목록: 미등록 상품의 상태 한 마디 + 「등록하기」(누르는 높이 44px). */
