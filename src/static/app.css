@@ -4047,7 +4047,8 @@ a.mk-store-st { color: var(--text-strong); text-decoration: underline; text-unde
 .st-pct-k { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; }
 .st-loss { font-size: var(--caption); }
 .st-table .st-fix { white-space: normal; }
-.st-why { font-size: var(--caption); color: var(--text-muted); word-break: keep-all; }
+.st-table.pc-swiss-table > tbody > tr > td.st-fix { max-width: none; overflow: visible; white-space: normal; }
+.st-why { font-size: var(--caption); color: var(--text-muted); word-break: keep-all; overflow-wrap: anywhere; }
 .st-page .st-table > tbody > tr.st-hold > * { font-size: var(--small); color: var(--text-muted); }
 .st-link { color: var(--teal-strong); text-decoration: underline; text-underline-offset: 4px; text-decoration-color: color-mix(in srgb, var(--teal) 40%, transparent); }
 .st-link:hover { color: var(--teal-strong); text-decoration-color: currentColor; }
@@ -4914,6 +4915,7 @@ h1, h2, h3, h4, h5, h6, .h1, .h2, .h3, .h4, .h5, .h6, label, legend, summary, .p
 .st-title-n { flex: 0 0 auto; white-space: nowrap; }
 @media (max-width: 1199.98px) {
   .st-table .st-id { flex: 1 1 0; min-width: 0; padding-right: var(--space-3); }
+  .st-table .st-id .st-link { display: inline-block; max-width: 100%; min-height: 0; padding-block: calc((var(--touch-min) - 1lh) / 2); white-space: normal; overflow-wrap: anywhere; }
   .st-title { width: auto; max-width: none; }
 }
 /* 12-31 사용성 3차(43): 표로 보이는 폭 가운데 좁은 쪽(1200~1660px)에서 표가 칸보다 넓어져 「확인이 필요한 주문」의 이유와 링크가 오른쪽에서 잘렸다.

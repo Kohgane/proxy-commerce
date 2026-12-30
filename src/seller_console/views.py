@@ -10224,7 +10224,9 @@ def orders():
     from .net_profit import _default_find
     find = _default_find() if order_dicts else None
     for _od, obj in zip(order_dicts, order_list):                       # v56 STEP2: 주문마다 소싱처 링크·복사텍스트·소싱완료 부착
-        _od["source_info"] = _order_source_info(_od, find)
+        si_info = _order_source_info(_od, find)
+        _od["auto_source_url"] = str(si_info.get("source_url") or "") if si_info.get("linked") else ""
+        _od["source_info"] = si_info
         raw = getattr(obj, "raw", None)
         url = str(raw.get("source_url") or "") if isinstance(raw, dict) else ""
         _od["store_name"] = raw.get("store_name") if isinstance(raw, dict) and can_sync else ""

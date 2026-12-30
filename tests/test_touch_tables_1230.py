@@ -157,6 +157,8 @@ _TITLE = "캔버스 토트백 베이지 대형 사이즈 여행용 숄더백 방
 _ORDERS = """() => { const w = document.querySelector('.od-list .table-responsive'), t = w.querySelector('table'), box = w.getBoundingClientRect();
     const vis = e => { const r = e.getBoundingClientRect(); return r.width > 0 && r.height > 0; };
     const rows = [...t.tBodies[0].rows];
+    // 구매 주소 유무에 따라 소싱 링크와 대체 버튼 중 하나만 표시한다.
+    const actions = rows.map(row => [...row.querySelectorAll('.od-tools > .btn')].filter(vis));
     const cells = rows.flatMap(r => [...r.cells]);          // 체크 칸은 44px 누름 자리가 칸 밖으로 나가게 그린 것이라 잘림 검사에서 뺀다
     const all = document.getElementById('ordersSelectAll'), txt = t.querySelector('.od-chk-all');
     const out = { sw: w.scrollWidth, cw: w.clientWidth, over: document.documentElement.scrollWidth - innerWidth,
@@ -167,8 +169,9 @@ _ORDERS = """() => { const w = document.querySelector('.od-list .table-responsiv
         clipped: cells.filter(c => !c.classList.contains('cardcell-check') && c.scrollWidth > c.clientWidth + 1).map(c => c.dataset.label || c.className),
         labels: [...rows[0].querySelectorAll('td[data-label]')].map(c => [c.dataset.label, getComputedStyle(c, '::before').content, vis(c)]),
         text: rows.map(r => r.innerText.replace(/\\s+/g, ' ')),
-        btnRight: Math.max(...[...t.querySelectorAll('tbody .od-tools > .btn')].map(b => Math.round(b.getBoundingClientRect().right - box.right))),
-        btnH: Math.min(...[...t.querySelectorAll('tbody .od-tools > .btn')].map(b => Math.round(b.getBoundingClientRect().height))),
+        actions: actions.map(buttons => buttons.map(b => b.innerText.trim())),
+        btnRight: Math.max(...actions.flat().map(b => Math.round(b.getBoundingClientRect().right - box.right))),
+        btnH: Math.min(...actions.flat().map(b => Math.round(b.getBoundingClientRect().height))),
         rowH: Math.max(...rows.map(r => Math.round(r.getBoundingClientRect().height))) };
     all.click();
     out.checked = [...document.querySelectorAll('.order-row-chk')].filter(c => c.checked).length;
@@ -182,6 +185,7 @@ def _seed_orders(monkeypatch):
     for i, (status, courier, no) in enumerate([("paid", "", ""), ("preparing", "", ""), ("shipped", "CJ대한통운", "123456789012")]):
         db.rows.append(dict(order_id=f"202612300000{i}", marketplace="smartstore" if i == 1 else "coupang", status=status,
                             placed_at="2026-12-29T16:01:00", total_krw="1239000", courier=courier, tracking_no=no,
+                            source_url="https://shop.example.com/item/1" if i == 0 else "",
                             items_json=json.dumps([{"title": _TITLE, "qty": 1, "unit_price_krw": "1239000"}])))
 
 
@@ -206,6 +210,9 @@ def test_orders_list_fits_without_sideways_scroll_between_768_and_1199(monkeypat
     assert "CJ대한통운 123456789012" in got["text"][2] and "배송중" in got["text"][2], got
     assert got["checked"] == 3, got                                   # 「전체 선택」이 그대로 눌린다
     assert got["rowH"] <= 320, got                                    # 한 주문이 화면 반 장을 넘기지 않는다(로컬 실측 200px 안팎, CI 글꼴 여유)
+    assert got["actions"][0] == ["소싱처에서 주문", "더보기"], got["actions"]
+    assert got["actions"][1] in (["운송장 입력", "더보기"], ["상태 관리", "더보기"]), got["actions"]
+    assert got["actions"][2] == ["상태 관리", "더보기"], got["actions"]
     if touch:
         assert got["btnH"] >= 44, got
 
