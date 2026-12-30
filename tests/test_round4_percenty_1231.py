@@ -72,19 +72,15 @@ _SETTLE_CHECK_JS = """() => {
     const fix = tr.querySelector('.st-fix');
     const why = tr.querySelector('.st-why');
     const link = fix.querySelector('.st-link');
-    const idLink = tr.querySelector('.st-id .st-link');
     const f = fix.getBoundingClientRect();
     const w = why.getBoundingClientRect();
     const l = link.getBoundingClientRect();
-    const idr = idLink ? idLink.getBoundingClientRect() : null;
     return {
       why: why.innerText.trim(),
       left: Math.min(w.left, l.left),
       right: Math.max(f.right, w.right, l.right),
       linkH: l.height,
       whyW: w.width,
-      idLeft: idr ? idr.left : b.left,
-      idRight: idr ? idr.right : b.right,
     };
   });
   return {
@@ -92,6 +88,10 @@ _SETTLE_CHECK_JS = """() => {
     boxOver: box.scrollWidth - box.clientWidth,
     boxLeft: b.left,
     boxRight: b.right,
+    ids: [...document.querySelectorAll('.st-table tr.st-row')].map(tr => {
+      const r = tr.querySelector('.st-id .st-link').getBoundingClientRect();
+      return [r.left, r.right];
+    }),
     rows,
   };
 }"""
@@ -114,10 +114,12 @@ def test_settlement_fix_never_clips_across_viewports(settle_srv, lang, width):
     assert got["pageOver"] <= 0, f"{lang} {width}px horizontal overflow: {got['pageOver']}"
     assert got["boxOver"] <= 1, f"{lang} {width}px table overflow: {got['boxOver']}"
     assert len(got["rows"]) >= 10
+    assert len(got["ids"]) > len(got["rows"])
+    for left, right in got["ids"]:
+        assert got["boxLeft"] - 1 <= left < right <= got["boxRight"] + 1, (lang, width, left, right)
     for row in got["rows"]:
         assert row["why"]
         assert row["left"] >= got["boxLeft"] - 1 and row["right"] <= got["boxRight"] + 1, (lang, width, row)
-        assert row["idLeft"] >= got["boxLeft"] - 1 and row["idRight"] <= got["boxRight"] + 1, (lang, width, row)
         assert row["linkH"] >= 43.5, (lang, width, row)
         assert row["whyW"] >= 40, (lang, width, row)
 
@@ -142,16 +144,18 @@ def test_shopify_read_step_is_seller_friendly_and_classifies_unreachable(monkeyp
     })
     miss = diag._shopify_read_step()
     assert miss["error_code"] == "token_missing"
-    assert "상점 도메인" in miss["detail"] and "Client ID" in miss["detail"]
-    assert "미설정 env:" not in miss["detail"] and "SHOPIFY_SHOP" not in miss["detail"]
+    assert "SHOPIFY_SHOP" in miss["detail"]
+    assert "SHOPIFY_SHOP" not in repr(diag.seller_safe_result({"status": "token_missing", "steps": [miss]}))
+    ui = diag.build_market_ui_state({"status": "token_missing", "hint": "WC_KEY", "steps": []})
+    assert "WC_KEY" not in ui["hint"] + ui["action_text"]
 
-    for code, expected in ((401, "token_expired"), (403, "scope_insufficient"), (429, "unreachable"), (503, "unreachable")):
+    for code, expected in ((401, "token_expired"), (403, "scope_insufficient"), (429, "unreachable"), (502, "api_error"), (503, "unreachable"), (504, "unreachable")):
         monkeypatch.setattr(live.ShopifyAdapter, "check_connection", lambda self, c=code: {
             "ok": False, "status": "error", "http_status": c, "message": "실패",
         })
         step = diag._shopify_read_step()
         assert step["error_code"] == expected, (code, step)
-        assert f"HTTP {code}" not in step["detail"]
+        assert f"HTTP {code}" in step["detail"]
 
 
 def test_write_step_and_ui_state_drop_jargon(monkeypatch):
@@ -166,6 +170,11 @@ def test_write_step_and_ui_state_drop_jargon(monkeypatch):
     monkeypatch.setattr(coupang_adapter.CoupangAdapter, "upload_product", lambda self, p: {"status": "stub", "detail": "missing"})
     stub_w = diag._write_dry_run_step("coupang")
     assert stub_w["error_code"] == "token_missing" and "safe write" not in stub_w["hint"]
+
+    monkeypatch.setattr(coupang_adapter.CoupangAdapter, "upload_product", lambda self, p: {"status": "error", "detail": "HTTP 400 internal-reason"})
+    failed = diag._write_dry_run_step("coupang")
+    assert failed["hint"] == "HTTP 400 internal-reason"
+    assert "internal-reason" not in repr(diag.seller_safe_result({"steps": [failed], "hint": failed["hint"]}))
 
     for key, badge in diag._STATUS_BADGES.items():
         assert "토큰" not in badge["title"] and "API" not in badge["title"], (key, badge)
@@ -289,7 +298,8 @@ def test_catalog_filters_auto_expand_when_active(monkeypatch):
 # ── 5. 주문번호 1클릭 복사 + 구매 주소 즉시 반영 ────────────────────────────────
 
 @BROWSER
-def test_orders_copy_id_and_live_source_link_update(settle_srv, monkeypatch):
+@pytest.mark.parametrize("linked", [True, False])
+def test_orders_copy_id_and_live_source_link_update(settle_srv, monkeypatch, linked):
     from werkzeug.serving import make_server
     from src.order_webhook import app
     from src.seller_console import net_profit
@@ -300,13 +310,13 @@ def test_orders_copy_id_and_live_source_link_update(settle_srv, monkeypatch):
     db.rows.append(dict(
         order_id="OD-R4-001", marketplace="coupang", status="preparing",
         placed_at="2026-12-30T10:00:00", total_krw="45000",
-        source_url="https://manual.example.com/old",
+        source_url="https://manual.example.com/old" if linked else "",
         items_json=json.dumps([{"title": "캔버스 토트백", "qty": 1, "order_account": "private-고가네"}]),
     ))
     monkeypatch.setenv("SELLER_CONSOLE_AUTH", "0")
     monkeypatch.setattr(sync_service.OrderSyncService, "list_orders", orig_list_orders)
     monkeypatch.setattr(sheets_adapter, "_order_backend", lambda: db)
-    monkeypatch.setattr(net_profit, "_default_find", lambda: lambda market, item: {"url": "https://catalog.example.com/bag/1", "title": "캔버스 토트백"})
+    monkeypatch.setattr(net_profit, "_default_find", lambda: lambda market, item: {"url": "https://catalog.example.com/bag/1", "title": "캔버스 토트백"} if linked else {"url": "", "title": ""})
     monkeypatch.setattr(accounts, "linked", lambda m: [("고가네", "private-고가네", None)] if m == "coupang" else [])
 
     srv = make_server("127.0.0.1", 0, app, threaded=True)
@@ -326,21 +336,35 @@ def test_orders_copy_id_and_live_source_link_update(settle_srv, monkeypatch):
         pg.goto(f"http://127.0.0.1:{srv.server_port}/seller/orders", wait_until="load")
         inline_link = pg.locator("tr[data-order-row='coupang::OD-R4-001'] [data-role='order-inline-source']")
         src_link = pg.locator("#od-actions-1 [data-role='order-source-link']")
-        assert inline_link.get_attribute("href") == "https://manual.example.com/old"
-        assert src_link.get_attribute("href") == "https://manual.example.com/old"
+        alt = pg.locator("[data-role='order-source-alternative']")
+        assert inline_link.is_visible() == linked and alt.is_visible() != linked
+        assert inline_link.get_attribute("href") == ("https://manual.example.com/old" if linked else "#")
+        assert src_link.get_attribute("href") == ("https://manual.example.com/old" if linked else "#")
 
         pg.locator("button[popovertarget='od-actions-1']:not([popovertargetaction])").click()
         pg.locator("#od-actions-1 [data-role='copy-order-id']").click()
         pg.wait_for_timeout(150)
         assert pg.evaluate("() => window.__copied") == ["OD-R4-001"]
 
+        assert pg.evaluate("""() => {
+            const notices = [];
+            window.pcToast = (m,t) => notices.push(t);
+            Object.defineProperty(navigator, 'clipboard', {value: undefined, configurable: true});
+            document.execCommand = () => false;
+            kgpCopyOrderId(document.querySelector('[data-role="copy-order-id"]'));
+            window.__sameDocument = true;
+            return notices;
+        }""") == ["warning"]
+
         # 잘못된 주소 거부(링크 변경 없음)
         pg.locator("#od-actions-1 button[onclick='editOrderCost(this)']").click()
         pg.locator("#order-cost-dialog input[name='url']").fill("ftp://bad")
         pg.locator("#order-cost-dialog [type='submit']").click()
         assert "쇼핑몰 상품 페이지" in pg.locator("#order-cost-dialog").inner_text()
-        assert inline_link.get_attribute("href") == "https://manual.example.com/old"
-        assert src_link.get_attribute("href") == "https://manual.example.com/old"
+        alt = pg.locator("[data-role='order-source-alternative']")
+        assert inline_link.is_visible() == linked and alt.is_visible() != linked
+        assert inline_link.get_attribute("href") == ("https://manual.example.com/old" if linked else "#")
+        assert src_link.get_attribute("href") == ("https://manual.example.com/old" if linked else "#")
 
         # 새 구매 주소 저장 → 새로고침 없이 메뉴 링크와 바깥 링크가 함께 즉시 갱신된다
         pg.locator("#order-cost-dialog input[name='url']").fill("https://shop.example.com/item/77")
@@ -348,7 +372,10 @@ def test_orders_copy_id_and_live_source_link_update(settle_srv, monkeypatch):
         with pg.expect_response(lambda r: r.url.endswith("/orders/coupang/OD-R4-001/cost")) as res:
             pg.locator("#order-cost-dialog [type='submit']").click()
         assert res.value.ok
-        pg.wait_for_timeout(150)
+        pg.locator("#order-cost-dialog").wait_for(state="hidden")
+        pg.wait_for_timeout(2700)
+        assert pg.evaluate("window.__sameDocument === true")
+        assert inline_link.is_visible() and alt.is_hidden()
         assert inline_link.get_attribute("href") == "https://shop.example.com/item/77"
         assert src_link.get_attribute("href") == "https://shop.example.com/item/77"
         assert not src_link.evaluate("el => el.classList.contains('d-none')")
@@ -362,7 +389,11 @@ def test_orders_copy_id_and_live_source_link_update(settle_srv, monkeypatch):
         with pg.expect_response(lambda r: r.url.endswith("/orders/coupang/OD-R4-001/cost")) as res2:
             pg.locator("#order-cost-dialog [type='submit']").click()
         assert res2.value.ok
-        pg.wait_for_timeout(150)
+        pg.locator("#order-cost-dialog").wait_for(state="hidden")
+        if not linked:
+            assert inline_link.is_hidden() and alt.is_visible()
+            assert src_link.evaluate("el => el.classList.contains('d-none')")
+            return
         assert inline_link.get_attribute("href") == "https://catalog.example.com/bag/1"
         assert src_link.get_attribute("href") == "https://catalog.example.com/bag/1"
         assert not src_link.evaluate("el => el.classList.contains('d-none')")

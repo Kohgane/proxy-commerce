@@ -159,7 +159,7 @@ def test_42_connected_shopify_check_is_plain_too(seller, no_network, monkeypatch
         "shop_domain": "my-shop.myshopify.com", "api_version": "2025-01"})
     monkeypatch.setattr(console.ShopifyAdapter, "upload_product", lambda self, product: {"status": "dry_run", "detail": "dry-run OK"})
     result = seller.post("/seller/markets/connect/shopify/test", json={"values": {}}).get_json()["result"]
-    assert result["status"] == "connected" and result["ok"] is True and result["summary"] == "키와 권한을 확인했어요."
+    assert result["status"] == "connected" and result["ok"] is True and result["summary"] == "연결과 등록 준비 상태를 확인했어요."
     assert not _clean(json.dumps(result, ensure_ascii=False)), result
 
 

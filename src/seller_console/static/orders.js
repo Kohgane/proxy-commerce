@@ -1440,6 +1440,7 @@ function editOrderCost(button) {
         }
         const inlineLink = row?.querySelector('[data-role="order-inline-source"]');
         if (inlineLink) {
+          row.querySelector('[data-role="order-source-alternative"]')?.classList.toggle("d-none", !!fallbackUrl);
           if (fallbackUrl) { inlineLink.setAttribute("href", fallbackUrl); inlineLink.classList.remove("d-none"); }
           else { inlineLink.setAttribute("href", "#"); inlineLink.classList.add("d-none"); }
         }
@@ -1447,7 +1448,7 @@ function editOrderCost(button) {
           dialog.close();
           (window.pcToast || function(){})('저장했어요 — 순이익은 장부·정산에서 볼 수 있어요', 'success');
         }
-        scheduleOrderRefresh(2500);
+
       } else if (form.onsubmit === saveCost) {
         error.textContent = data.error || "저장하지 못했습니다.";
       }

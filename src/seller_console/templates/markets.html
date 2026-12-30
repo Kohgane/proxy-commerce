@@ -183,7 +183,7 @@
     </summary>
   <section class="op-card">
     <div class="op-card-head">
-      <span class="mk-tile-sub">{{ tx('연결 확인을 누르면 키와 권한을 함께 확인해요. ‘연결됨’이 아니면 안내에 따라 먼저 조치해 주세요.') }}</span>
+      <span class="mk-tile-sub">{{ tx('연결 확인을 누르면 연결과 등록 준비 상태를 점검해요. ‘연결됨’이 아니면 안내에 따라 먼저 조치해 주세요.') }}</span>
       <button class="btn btn-ghost btn-sm ms-auto" id="marketDiagnosticsBtn" type="button" onclick="document.getElementById('market-diag').open = true; runMarketDiagnostic()">
         <i class="bi bi-plug"></i> {{ tx('전체 연결 확인') }}
       </button>
@@ -269,13 +269,13 @@ function renderMarketDiagnostic(result) {
   const connected = result.status === 'connected';
   const keyNeeded = ['token_missing', 'token_expired'].includes(result.status);
   const reasons = {
-    connected: '{{ tx("키와 권한을 확인했어요.") }}',
+    connected: '{{ tx("연결과 등록 준비 상태를 확인했어요.") }}',
     token_missing: '{{ tx("판매자센터에서 발급받은 키를 입력해 주세요.") }}',
     token_expired: '{{ tx("인증 기간이 끝났어요. 새 키를 입력해 주세요.") }}',
     scope_insufficient: '{{ tx("판매자센터에서 상품 조회와 등록 권한을 확인해 주세요.") }}',
     unreachable: '{{ tx("마켓과 연결이 잠시 안 됐어요. 키는 그대로 두고 잠시 후 다시 확인해 주세요.") }}',
     address_blocked: '{{ tx("허용 주소를 아직 등록하지 않았어요. 마켓 연결 화면의 주소를 판매자센터에 등록해 주세요.") }}',
-    openapi_not_registered: '{{ tx("판매자센터에서 오픈API 이용 승인을 먼저 확인해 주세요.") }}'
+    openapi_not_registered: '{{ tx("판매자센터에서 마켓 연동 승인을 먼저 확인해 주세요.") }}'
   };
   card.dataset.marketState = result.status || 'api_error';
   const badge = card.querySelector('[data-market-badge]');

@@ -147,24 +147,11 @@ def _shopify_read_step() -> dict[str, Any]:
         error_code = "scope_insufficient"
     elif http_status in (429, 503, 504) or raw.get("status") == "unreachable":
         error_code = "unreachable"
-    _field_labels = {
-        "SHOPIFY_SHOP": "상점 도메인",
-        "SHOPIFY_CLIENT_ID": "Client ID",
-        "SHOPIFY_CLIENT_SECRET": "Client Secret",
-        "SHOPIFY_AUTO_TOKEN": "접근 토큰",
-    }
-    _missing = [_field_labels.get(str(k), str(k).removeprefix("SHOPIFY_")) for k in (raw.get("missing_env") or [])]
-    _http_label = (
-        "인증 정보를 확인해 주세요" if http_status == 401
-        else "권한이 부족해요" if http_status == 403
-        else "상점 주소를 찾지 못했어요" if http_status == 404
-        else "요청이 몰려 잠시 지연됐어요" if http_status == 429
-        else "마켓 서버 응답이 지연되고 있어요" if http_status >= 500
-        else ""
-    )
+    # 관리자 진단에만 쓰는 정보. 판매자 응답은 seller_safe_result에서 별도로 구성한다.
+    _missing = raw.get("missing_env") or []
     _detail_bits = [
-        (f"비어 있는 항목: {', '.join(_missing)}" if _missing else ""),          # 값 미표시 — 쉬운 이름만
-        _http_label,
+        (f"미설정 env: {', '.join(_missing)}" if _missing else ""),
+        (f"HTTP {http_status}" if http_status else ""),
         str(raw.get("reason") or raw.get("message") or "").strip(),
     ]
     return _step(False, "shopify", "read_connection", error_code=error_code,
@@ -245,7 +232,7 @@ def _write_dry_run_step(market: str) -> dict[str, Any]:
         return _step(True, market, "write_dry_run", hint="상품을 올리지 않고 등록 준비 상태만 안전하게 점검했어요.", detail=detail or status or "등록 준비 점검 완료", raw=raw)
     if status == "stub":
         return _step(False, market, "write_dry_run", error_code="token_missing", hint="연결 정보가 없어 등록 준비 상태를 점검하지 못했어요.", detail=detail or "연결 정보 미설정", raw=raw)
-    return _step(False, market, "write_dry_run", error_code=_parse_error_code(detail), hint="등록 준비 점검에 실패했어요.", detail=detail or status or "등록 준비 점검 실패", raw=raw)
+    return _step(False, market, "write_dry_run", error_code=_parse_error_code(detail), hint=detail or "등록 준비 점검에 실패했어요.", detail=detail or status or "등록 준비 점검 실패", raw=raw)
 
 
 # 오류 코드 → **셀러가 실제로 할 일**. 상태만 빨갛게 칠하면 무엇을 해야 하는지 모른다.
@@ -326,16 +313,16 @@ def build_market_ui_state(result: dict[str, Any]) -> dict[str, Any]:
         action_text = "마켓 연결 화면의 주소를 판매자센터 허용 주소에 등록해 주세요."
     else:
         action_text = "다시 확인을 눌러 보고 계속 안 되면 마켓 연결 화면과 판매자센터를 함께 확인해 주세요."
-    # 어댑터가 마켓별 정확한 조치 힌트를 제공하면 그것을 우선 노출(일반 상태 문구보다 정확).
-    result_hint = str(result.get("hint") or "").strip()
-    if result_hint:
-        action_text = result_hint
+    # 관리자에게는 인증 실패·기타 오류의 마켓별 조치법을 우선한다.
+    # 판매자 응답은 seller_safe_result에서 ui와 원문을 제외한다.
+    if status in {"token_expired", "api_error"}:
+        action_text = str(result.get("hint") or "").strip() or action_text
     return {
         "badge_label": badge["label"],
         "badge_class": badge["class_name"],
         "badge_text": badge["title"],
         "summary": str(result.get("summary") or "").strip(),
-        "hint": str(result.get("hint") or "").strip(),
+        "hint": action_text,
         "cause_text": cause_text,
         "action_text": action_text,
         "recommended_action": recommended_action,
@@ -349,7 +336,7 @@ def build_market_ui_state(result: dict[str, Any]) -> dict[str, Any]:
 #   상태 코드는 그대로 두고(화면이 그것으로 제 문장을 고른다) 문장은 「무슨 일 + 다음에 할 일」 한 줄로 바꾼다.
 #   자세한 원문(단계별 hint·detail·raw, 설정 이름, 문서 경로)은 관리자 응답에만 남는다.
 SELLER_SENTENCES: dict[str, str] = {
-    "connected": "키와 권한을 확인했어요.",
+    "connected": "연결과 등록 준비 상태를 확인했어요.",
     "token_missing": "판매자센터에서 발급받은 키를 입력해 주세요.",
     "token_expired": "인증 기간이 끝났어요. 새 키를 입력해 주세요.",
     "scope_insufficient": "판매자센터에서 상품 조회와 등록 권한을 확인해 주세요.",

@@ -999,7 +999,7 @@ def test_cost_result_does_not_close_next_order(console, page):
     page.clock.fast_forward(2600)
     assert page.locator("#order-cost-dialog").is_visible()
     assert page.locator("#order-cost-form [name=cost]").input_value() == "31000"
-    assert page.locator("#orderRefreshNotice").is_visible() and page.evaluate("reloads") == 0
+    assert page.locator("#orderRefreshNotice").is_hidden() and page.evaluate("reloads") == 0
 
 
 @pytest.mark.parametrize("outcome", ["saved", "unknown", "blocked", "rejected", "offline", "local_error"])
