@@ -1,12 +1,12 @@
 {% extends "_base.html" %}
-{% block title %}연결 키 관리{% endblock %}
+{% block title %}{{ tx('연결 키 관리') }}{% endblock %}
 {% block content %}
-{% set _scope_ko = {'collect.write': '상품 수집 저장', 'catalog.read': '올린 상품 보기', 'markets.write': '마켓에 올리기'} %}
+{% set _scope_ko = {'collect.write': tx('상품 수집 저장'), 'catalog.read': tx('올린 상품 보기'), 'markets.write': tx('마켓에 올리기')} %}
 <div class="container-fluid py-4">
   <div class="d-flex justify-content-between align-items-start flex-wrap gap-2 mb-2">
     <div>
-      <div class="console-kpi-label mb-1">연결 키</div>
-      <h1 class="h4 fw-bold mb-0"><i class="bi bi-key"></i> 연결 키 관리</h1>
+      <div class="console-kpi-label mb-1">{{ tx('연결 키') }}</div>
+      <h1 class="h4 fw-bold mb-0"><i class="bi bi-key"></i> {{ tx('연결 키 관리') }}</h1>
       {# C-F15-A1/A3: 발급 계정을 **첫 줄**에 말한다. 계정이 갈리면 담은 상품이 다른 목록으로
          가는데 화면엔 아무 표시가 없었다(오너 실측: PC 0건 vs 폰 4건). #}
       {% if session_account %}
@@ -14,66 +14,63 @@
         {# C-F17-A5: 「다른 계정」 뱃지가 있던 자리. 뱃지는 뜰 수 없는 신호였다 —
            아래 목록은 본인 토큰만 담기므로, 말해야 할 사실은 **여기 없다는 것**이다.
            12-30 사용성 2차 49: 굵은 세 줄을 한 문장으로 줄였다. #}
-        <i class="bi bi-person-badge"></i> 지금 발급하면 <strong>{{ session_account }}</strong> 계정의 연결 키가 돼요 — 고가수집기가 도는 크롬에 로그인한 계정에서 발급해 주세요(다른 계정에서 만든 키는 여기 보이지 않아요).
+        <i class="bi bi-person-badge"></i> {{ tx('지금 발급하면 <strong>{account}</strong> 계정의 연결 키가 돼요 — 고가수집기가 도는 크롬에 로그인한 계정에서 발급해 주세요(다른 계정에서 만든 키는 여기 보이지 않아요).', account=session_account) }}
       </p>
       {% endif %}
-      <small class="text-muted">고가수집기와 텔레그램이 “내 계정”으로 수집하도록 알려 주는 열쇠입니다.</small>
+      <small class="text-muted">{{ tx('고가수집기와 텔레그램이 “내 계정”으로 수집하도록 알려 주는 열쇠입니다.') }}</small>
       {# C-F18: 「텔레그램 수집 시작하기」 3줄 — 온보딩·가이드와 **같은 문장**을 쓴다.
          발급 화면에서 "이걸 어디에 쓰나"가 바로 보이지 않으면 토큰만 쌓이고 안 쓰인다. #}
       <div class="pc-status pc-status-info mt-2 mb-0">
-        <i class="bi bi-telegram"></i> <strong>폰에서 수집하기</strong>
+        <i class="bi bi-telegram"></i> <strong>{{ tx('폰에서 수집하기') }}</strong>
         {# 12-30 감독(사용성 2차 11): 한 문장으로 이어 쓰지 않는다 — 시작 화면(/seller/start)과 같은 세 줄. #}
         <ol class="tk-steps" data-role="phone-steps">
-          <li>텔레그램에서 <b>@gogaBridz_bot</b> 검색</li>
-          <li><code>/link</code> 다음에 연결 키를 붙여 1회 보내기</li>
-          <li>타오바오 공유 글을 그대로 붙여넣기</li>
+          <li>{{ tx('텔레그램에서 <b>@gogaBridz_bot</b> 검색') }}</li>
+          <li>{{ tx('<code>/link</code> 다음에 연결 키를 붙여 1회 보내기') }}</li>
+          <li>{{ tx('타오바오 공유 글을 그대로 붙여넣기') }}</li>
         </ol>
-        <div class="small text-muted">중국에서는 VPN을 켜고 보내 주세요. <a href="/seller/extension#phone" class="kgp-tap">폰에서 담는 다른 방법 보기</a></div>
+        <div class="small text-muted">{{ tx('중국에서는 VPN을 켜고 보내 주세요.') }} <a href="/seller/extension#phone" class="kgp-tap">{{ tx('폰에서 담는 다른 방법 보기') }}</a></div>
       </div>
     </div>
     <button class="btn btn-primary flex-shrink-0 text-nowrap" data-bs-toggle="modal" data-bs-target="#generateModal">
-      새 연결 키 발급
+      {{ tx('새 연결 키 발급') }}
     </button>
   </div>
   <hr class="pc-hairline mt-0 mb-4">
   {# 12-30 사용성 2차 49: 키가 없다는 말은 발급 단추 바로 아래에 — 설명 상자 밑에 묻혀 있었다. #}
   {% if not tokens %}
-  <div class="pc-status pc-status-info mb-4" data-role="no-keys">쓰는 연결 키가 없어요. ‘새 연결 키 발급’을 눌러 주세요.{% if revoked_tokens %} (지난 발급/폐기 내역은 아래 ‘발급·폐기 이력’에서 볼 수 있어요.){% endif %}</div>
+  <div class="pc-status pc-status-info mb-4" data-role="no-keys">{{ tx('쓰는 연결 키가 없어요. ‘새 연결 키 발급’을 눌러 주세요.') }}{% if revoked_tokens %} {{ tx('(지난 발급/폐기 내역은 아래 ‘발급·폐기 이력’에서 볼 수 있어요.)') }}{% endif %}</div>
   {% endif %}
 
   <!-- 토큰이 무엇인지 / 어떻게 동작하는지 설명 -->
   <div class="op-card border-primary-subtle bg-primary-subtle mb-4">
     <div class="op-card-body">
-      <h2 class="h6 mb-2"><i class="bi bi-key"></i> 연결 키는 어디에 쓰나요?</h2>
+      <h2 class="h6 mb-2"><i class="bi bi-key"></i> {{ tx('연결 키는 어디에 쓰나요?') }}</h2>
       <p class="small mb-2">
-        연결 키는 <strong>비밀번호 대신 쓰는 긴 열쇠 문자열</strong>입니다.
-        고가수집기나 텔레그램으로 상품을 수집할 때, 이 연결 키가 “이 수집은 <strong>당신 계정</strong>의 것”이라고
-        고가브릿지에 알려줍니다. 연결 키가 없으면 수집한 상품이 저장되지 않아요.
+        {{ tx('연결 키는 <strong>비밀번호 대신 쓰는 긴 열쇠 문자열</strong>입니다. 고가수집기나 텔레그램으로 상품을 수집할 때, 이 연결 키가 “이 수집은 <strong>당신 계정</strong>의 것”이라고 고가브릿지에 알려줍니다. 연결 키가 없으면 수집한 상품이 저장되지 않아요.') }}
       </p>
       <div class="row g-2 small">
         <div class="col-md-4">
           <div class="pc-inset h-100">
-            <div class="fw-semibold">① 어떻게 쓰나</div>
-            연결 키를 발급해 고가수집기 설정에 한 번 붙여넣으면 끝. 이후 자동으로 사용됩니다.
+            <div class="fw-semibold">{{ tx('① 어떻게 쓰나') }}</div>
+            {{ tx('연결 키를 발급해 고가수집기 설정에 한 번 붙여넣으면 끝. 이후 자동으로 사용됩니다.') }}
           </div>
         </div>
         <div class="col-md-4">
           <div class="pc-inset h-100">
-            <div class="fw-semibold">② 어떻게 동작하나</div>
-            수집할 때 이 연결 키로 <strong>‘내 계정 것’임을 자동 확인</strong>하고 ‘수집한 상품’에 저장해요.
-            상품 수집만 허용하는 등 용도에 맞게 권한을 정할 수 있어요.
+            <div class="fw-semibold">{{ tx('② 어떻게 동작하나') }}</div>
+            {{ tx('수집할 때 이 연결 키로 <strong>‘내 계정 것’임을 자동 확인</strong>하고 ‘수집한 상품’에 저장해요.') }}
+            {{ tx('상품 수집만 허용하는 등 용도에 맞게 권한을 정할 수 있어요.') }}
           </div>
         </div>
         <div class="col-md-4">
           <div class="pc-inset h-100">
-            <div class="fw-semibold">③ 안전한가</div>
-            연결 키는 발급 시 <strong>한 번만</strong> 보이고, 원래 글자는 고가브릿지에 남기지 않습니다. 새어나간 것 같으면
-            언제든 <strong>삭제</strong>하면 즉시 무효화돼요. 만료일도 정할 수 있습니다.
+            <div class="fw-semibold">{{ tx('③ 안전한가') }}</div>
+            {{ tx('연결 키는 발급 시 <strong>한 번만</strong> 보이고, 원래 글자는 고가브릿지에 남기지 않습니다. 새어나간 것 같으면 언제든 <strong>삭제</strong>하면 즉시 무효화돼요. 만료일도 정할 수 있습니다.') }}
           </div>
         </div>
       </div>
       <div class="small text-muted mt-2">
-        권한은 <strong>상품 수집 저장 · 올린 상품 보기 · 마켓에 올리기</strong> 중에서 고를 수 있어요.
+        {{ tx('권한은 <strong>상품 수집 저장 · 올린 상품 보기 · 마켓에 올리기</strong> 중에서 고를 수 있어요.') }}
       </div>
     </div>
   </div>
@@ -82,32 +79,32 @@
   <div class="op-card mb-4">
     <div class="op-card-body p-2 border-bottom d-flex align-items-center gap-2">
       <button id="bulkRevokeBtn" class="btn btn-sm btn-ghost" type="button" disabled>
-        <i class="bi bi-trash"></i> 선택 삭제 <span id="bulkRevokeCount">0</span>
+        <i class="bi bi-trash"></i> {{ tx('선택 삭제') }} <span id="bulkRevokeCount">0</span>
       </button>
-      <span class="text-muted small">체크박스로 여러 연결 키를 골라 한 번에 삭제할 수 있어요.</span>
+      <span class="text-muted small">{{ tx('체크박스로 여러 연결 키를 골라 한 번에 삭제할 수 있어요.') }}</span>
     </div>
     <div class="op-card-body p-0 table-responsive">
       <table class="table table-hover mb-0 text-nowrap">
         <thead class="table-light">
           <tr>
-            <th style="width:38px"><input class="form-check-input" type="checkbox" id="tokSelectAll" aria-label="전체 선택"></th>
-            <th>연결 키 <span class="pc-help" data-bs-toggle="tooltip" data-bs-title="보안을 위해 연결 키 원문은 발급 때 한 번만 보이고, 여기엔 알아볼 수 있게 앞부분만 보여요.">?</span></th>
-            <th>권한</th>
+            <th style="width:38px"><input class="form-check-input" type="checkbox" id="tokSelectAll" aria-label="{{ tx('전체 선택') }}"></th>
+            <th>{{ tx('연결 키', _ctx='table column') }} <span class="pc-help" data-bs-toggle="tooltip" data-bs-title="{{ tx('보안을 위해 연결 키 원문은 발급 때 한 번만 보이고, 여기엔 알아볼 수 있게 앞부분만 보여요.') }}">?</span></th>
+            <th>{{ tx('권한', _ctx='table column') }}</th>
             {# C-F15-A1: **발급 계정**을 보여 준다. 실측(오너): 단축어 토큰이 PC 세션과 다른
                계정으로 발급돼 있었고, 어느 화면도 그 사실을 말하지 않아 목록이 비어 보이는
                이유를 알 길이 없었다. 계정은 '보이지 않는 필터'라 눈에 보여야 한다. #}
-            <th>발급 계정</th>
-            <th>발급일</th>
-            <th>마지막 사용</th>
-            <th>만료일</th>
-            <th>상태</th>
+            <th>{{ tx('발급 계정') }}</th>
+            <th>{{ tx('발급일') }}</th>
+            <th>{{ tx('마지막 사용') }}</th>
+            <th>{{ tx('만료일') }}</th>
+            <th>{{ tx('상태', _ctx='table column') }}</th>
             <th></th>
           </tr>
         </thead>
         <tbody>
           {% for tok in tokens %}
           <tr>
-            <td>{% if not tok.revoked %}<input class="form-check-input tok-check" type="checkbox" data-hash="{{ tok.token_hash }}" aria-label="연결 키 선택">{% endif %}</td>
+            <td>{% if not tok.revoked %}<input class="form-check-input tok-check" type="checkbox" data-hash="{{ tok.token_hash }}" aria-label="{{ tx('연결 키 선택') }}">{% endif %}</td>
             <td><code>{{ tok.token_hash_prefix }}</code></td>
             <td>
               {% for scope in tok.scopes %}
@@ -118,24 +115,24 @@
                이름은 `account_label`이 짓고(이메일 우선), 못 찾으면 **비운다** — UUID는 찍지 않는다.
                「다른 계정」 뱃지는 뺐다: 이 목록은 본인 식별자 집합으로만 조회되므로
                다른 계정 토큰은 애초에 여기 없다(뜰 수 없는 뱃지 = 가짜 신호). #}
-            <td class="small">{{ tok.account or '—' }}</td>
+            <td class="small"{{ ko_data(tok.account) }}>{{ tok.account or '—' }}</td>
             <td>{{ tok.created_at[:10] if tok.created_at else '-' }}</td>
-            <td>{{ tok.last_used_at[:10] if tok.last_used_at else '아직 미사용' }}</td>
+            <td>{{ tok.last_used_at[:10] if tok.last_used_at else tx('아직 미사용') }}</td>
             <td>{{ tok.expires_at[:10] if tok.expires_at else '-' }}</td>
             <td>
               {% if tok.revoked %}
-              <span class="pc-badge pc-badge-muted">삭제됨</span>
+              <span class="pc-badge pc-badge-muted">{{ tx('삭제됨') }}</span>
               {% elif tok.idle_expired %}
               {# v81 STEP2: 90일 미사용 유휴 만료(정직 표기) — 재발급 필요. #}
-              <span class="pc-badge pc-badge-off" data-bs-toggle="tooltip" title="90일 이상 사용하지 않아 자동 만료됐어요. ‘새 연결 키 발급’으로 다시 받아 주세요."><i class="bi bi-hourglass-bottom"></i> 유휴 만료</span>
+              <span class="pc-badge pc-badge-off" data-bs-toggle="tooltip" title="{{ tx('90일 이상 사용하지 않아 자동 만료됐어요. ‘새 연결 키 발급’으로 다시 받아 주세요.') }}"><i class="bi bi-hourglass-bottom"></i> {{ tx('유휴 만료') }}</span>
               {% else %}
-              <span class="pc-badge pc-badge-on">활성</span>
+              <span class="pc-badge pc-badge-on">{{ tx('활성', _ctx='key status badge') }}</span>
               {% endif %}
             </td>
             <td>
               {% if not tok.revoked %}
               <button class="btn btn-sm btn-ghost revoke-btn"
-                      data-hash="{{ tok.token_hash }}">삭제</button>
+                      data-hash="{{ tok.token_hash }}">{{ tx('삭제', _ctx='button') }}</button>
               {% endif %}
             </td>
           </tr>
@@ -152,12 +149,12 @@
     <div class="op-card-body">
       <details>
         <summary class="text-muted small" style="cursor:pointer">
-          <i class="bi bi-clock-history"></i> 발급·폐기 이력 ({{ revoked_tokens|length }}건) — 삭제된 연결 키 보기
+          <i class="bi bi-clock-history"></i> {{ txn('발급·폐기 이력 ({n}건) — 삭제된 연결 키 보기', revoked_tokens|length) }}
         </summary>
         <div class="table-responsive mt-2">
           <table class="table table-sm mb-0">
             <thead class="table-light">
-              <tr><th>연결 키</th><th>권한</th><th>발급일</th><th>마지막 사용</th><th>상태</th></tr>
+              <tr><th>{{ tx('연결 키', _ctx='table column') }}</th><th>{{ tx('권한', _ctx='table column') }}</th><th>{{ tx('발급일') }}</th><th>{{ tx('마지막 사용') }}</th><th>{{ tx('상태', _ctx='table column') }}</th></tr>
             </thead>
             <tbody>
               {% for tok in revoked_tokens %}
@@ -165,14 +162,14 @@
                 <td><code>{{ tok.token_hash_prefix }}</code></td>
                 <td>{% for scope in tok.scopes %}<span class="pc-badge pc-badge-muted me-1">{{ _scope_ko.get(scope, scope) }}</span>{% endfor %}</td>
                 <td>{{ tok.created_at[:10] if tok.created_at else '-' }}</td>
-                <td>{{ tok.last_used_at[:10] if tok.last_used_at else '미사용' }}</td>
-                <td><span class="pc-badge pc-badge-muted">삭제됨</span></td>
+                <td>{{ tok.last_used_at[:10] if tok.last_used_at else tx('미사용') }}</td>
+                <td><span class="pc-badge pc-badge-muted">{{ tx('삭제됨') }}</span></td>
               </tr>
               {% endfor %}
             </tbody>
           </table>
         </div>
-        <p class="text-muted small mt-2 mb-0">삭제한 연결 키는 바로 못 쓰게 됩니다. 드물게 다른 창에서는 5분쯤 더 보일 수 있어요. 이력은 보안 확인용으로만 보관됩니다.</p>
+        <p class="text-muted small mt-2 mb-0">{{ tx('삭제한 연결 키는 바로 못 쓰게 됩니다. 드물게 다른 창에서는 5분쯤 더 보일 수 있어요. 이력은 보안 확인용으로만 보관됩니다.') }}</p>
       </details>
     </div>
   </div>
@@ -180,19 +177,19 @@
 
   <!-- 사용 가이드 -->
   <div class="op-card">
-    <div class="op-card-head"><strong><i class="bi bi-card-list"></i> 사용 방법</strong></div>
+    <div class="op-card-head"><strong><i class="bi bi-card-list"></i> {{ tx('사용 방법') }}</strong></div>
     <div class="op-card-body">
-      <h6>고가수집기에서</h6>
+      <h6>{{ tx('고가수집기에서') }}</h6>
       <ol>
-        <li>고가수집기 아이콘 우클릭 → <strong>옵션</strong></li>
-        <li>주소 칸: 비워 두면 돼요</li>
-        <li>발급된 키를 <strong>연결 키</strong> 칸에 붙여넣기</li>
+        <li>{{ tx('고가수집기 아이콘 우클릭 → <strong>옵션</strong>') }}</li>
+        <li>{{ tx('주소 칸: 비워 두면 돼요') }}</li>
+        <li>{{ tx('발급된 키를 <strong>연결 키</strong> 칸에 붙여넣기') }}</li>
       </ol>
       {# 12-30 감독(사용성 2차 11): 북마클릿은 고가수집기를 못 까는 브라우저용 — 접어 둔다. #}
       <details class="tk-adv" data-role="key-advanced">
-        <summary>고급 — 고가수집기를 설치할 수 없을 때</summary>
-        <p class="small text-muted mb-2">즐겨찾기 단추(북마클릿)로도 담을 수 있어요. 연결 키는 그 화면에서 자동으로 들어가요.</p>
-        <p class="mb-0"><a href="/seller/bookmarklet" class="btn btn-sm btn-ghost">북마클릿 화면 열기</a></p>
+        <summary>{{ tx('고급 — 고가수집기를 설치할 수 없을 때') }}</summary>
+        <p class="small text-muted mb-2">{{ tx('즐겨찾기 단추(북마클릿)로도 담을 수 있어요. 연결 키는 그 화면에서 자동으로 들어가요.') }}</p>
+        <p class="mb-0"><a href="/seller/bookmarklet" class="btn btn-sm btn-ghost">{{ tx('북마클릿 화면 열기') }}</a></p>
       </details>
     </div>
   </div>
@@ -203,12 +200,12 @@
     <div class="op-card-body">
       <div class="d-flex justify-content-between align-items-start flex-wrap gap-2">
         <div>
-          <h2 class="h6 mb-1"><i class="bi bi-fingerprint"></i> 패스키 (지문·Face·PIN 로그인)</h2>
-          <p class="small text-muted mb-0">비밀번호 대신 이 기기에 저장된 패스키로 로그인해요. 피싱·유출에 강하고, 다음부턴 지문·얼굴·PIN만으로 들어옵니다. <span id="passkeyUnsupported" class="text-warning" style="display:none;">— 이 기기는 패스키를 지원하지 않아 구글·이메일을 쓰세요.</span></p>
-          <p class="small mb-0 mt-1" style="color:var(--teal);"><i class="bi bi-shield-lock"></i> <strong>개인정보 보호:</strong> 지문·얼굴 정보는 <strong>이 기기에만</strong> 있고 고가브릿지로 보내지 않아요.</p>
+          <h2 class="h6 mb-1"><i class="bi bi-fingerprint"></i> {{ tx('패스키 (지문·Face·PIN 로그인)') }}</h2>
+          <p class="small text-muted mb-0">{{ tx('비밀번호 대신 이 기기에 저장된 패스키로 로그인해요. 피싱·유출에 강하고, 다음부턴 지문·얼굴·PIN만으로 들어옵니다.') }} <span id="passkeyUnsupported" class="text-warning" style="display:none;">{{ tx('— 이 기기는 패스키를 지원하지 않아 구글·이메일을 쓰세요.') }}</span></p>
+          <p class="small mb-0 mt-1" style="color:var(--teal);"><i class="bi bi-shield-lock"></i> {{ tx('<strong>개인정보 보호:</strong> 지문·얼굴 정보는 <strong>이 기기에만</strong> 있고 고가브릿지로 보내지 않아요.') }}</p>
         </div>
         <button type="button" id="passkeyRegBtn" class="btn btn-dark btn-sm" onclick="kgpPasskeyRegister()" style="display:none;">
-          <i class="bi bi-plus-lg"></i> 이 기기에 패스키 등록
+          <i class="bi bi-plus-lg"></i> {{ tx('이 기기에 패스키 등록') }}
         </button>
       </div>
       <div id="passkeyMsg" class="small mt-2" style="display:none;"></div>
@@ -222,12 +219,12 @@
   <div class="modal-dialog">
     <div class="modal-content">
       <div class="modal-header">
-        <h5 class="modal-title">새 연결 키 발급</h5>
-        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="닫기"></button>
+        <h5 class="modal-title">{{ tx('새 연결 키 발급') }}</h5>
+        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="{{ tx('닫기') }}"></button>
       </div>
       <div class="modal-body">
         <div class="mb-3">
-          <label class="form-label fw-semibold">허용할 작업</label>
+          <label class="form-label fw-semibold">{{ tx('허용할 작업') }}</label>
           {% for scope in valid_scopes %}
           <div class="form-check">
             <input class="form-check-input scope-check" type="checkbox"
@@ -240,28 +237,28 @@
           {% endfor %}
         </div>
         <div class="mb-3">
-          <label class="form-label fw-semibold" for="expiresDays">만료 기간</label>
+          <label class="form-label fw-semibold" for="expiresDays">{{ tx('만료 기간') }}</label>
           <select class="form-select" id="expiresDays">
-            <option value="30">30일</option>
-            <option value="90">90일</option>
-            <option value="365" selected>1년</option>
-            <option value="3650">10년 (사실상 무기한)</option>
+            <option value="30">{{ tx('30일', _ctx='expiry option') }}</option>
+            <option value="90">{{ tx('90일', _ctx='expiry option') }}</option>
+            <option value="365" selected>{{ tx('1년', _ctx='expiry option') }}</option>
+            <option value="3650">{{ tx('10년 (사실상 무기한)') }}</option>
           </select>
         </div>
         <div id="tokenResult" class="d-none">
           <div class="pc-status pc-status-warning">
-            <i class="bi bi-exclamation-triangle"></i> 이 연결 키는 <strong>지금 한 번만</strong> 표시됩니다. 안전한 곳에 복사해두세요.
+            <i class="bi bi-exclamation-triangle"></i> {{ tx('이 연결 키는 <strong>지금 한 번만</strong> 표시됩니다. 안전한 곳에 복사해두세요.') }}
           </div>
           <div class="input-group">
-            <input type="text" class="form-control font-monospace" id="rawToken" aria-label="발급된 연결 키" readonly>
-            <button class="btn btn-ghost" onclick="copyToken()">복사</button>
+            <input type="text" class="form-control font-monospace" id="rawToken" aria-label="{{ tx('발급된 연결 키') }}" readonly>
+            <button class="btn btn-ghost" onclick="copyToken()">{{ tx('복사') }}</button>
           </div>
         </div>
         <div id="tokenGenerateError" class="pc-status pc-status-danger d-none mt-3 mb-0"></div>
       </div>
       <div class="modal-footer">
-        <button type="button" class="btn btn-ghost" data-bs-dismiss="modal">닫기</button>
-        <button type="button" class="btn btn-primary" id="generateBtn">발급하기</button>
+        <button type="button" class="btn btn-ghost" data-bs-dismiss="modal">{{ tx('닫기') }}</button>
+        <button type="button" class="btn btn-primary" id="generateBtn">{{ tx('발급하기') }}</button>
       </div>
     </div>
   </div>
@@ -297,8 +294,8 @@ function _closeGenerateModal() {
 _genBtn.addEventListener('click', async () => {
   // 발급 후 = '닫기' 모드(죽은 '발급 완료' 버튼 수정) — 저장 확인 후 닫고 목록 갱신
   if (_genBtn.dataset.mode === 'done') {
-    if (await pcConfirm('연결 키를 안전한 곳에 복사·저장하셨나요? 이 전체 값은 다시 볼 수 없어요(분실 시 폐기 후 재발급).',
-                        {title: '발급 완료', confirmLabel: '저장했어요 · 닫기', danger: false})) {
+    if (await pcConfirm('{{ tx('연결 키를 안전한 곳에 복사·저장하셨나요? 이 전체 값은 다시 볼 수 없어요(분실 시 폐기 후 재발급).') }}',
+                        {title: '{{ tx('발급 완료') }}', confirmLabel: '{{ tx('저장했어요 · 닫기') }}', danger: false})) {
       _closeGenerateModal();
     }
     return;
@@ -306,7 +303,7 @@ _genBtn.addEventListener('click', async () => {
   const scopes = [...document.querySelectorAll('.scope-check:checked')].map(el => el.value);
   const expiresDays = parseInt(document.getElementById('expiresDays').value);
   _genBtn.disabled = true;
-  _genBtn.textContent = '발급 중...';
+  _genBtn.textContent = '{{ tx('발급 중...') }}';
   _hideGenerateError();
   try {
     const resp = await fetch('/seller/me/tokens/generate', {
@@ -320,19 +317,19 @@ _genBtn.addEventListener('click', async () => {
       document.getElementById('tokenResult').classList.remove('d-none');
       _hideGenerateError();
       _genBtn.classList.replace('btn-primary', 'btn-success');
-      _genBtn.textContent = '발급 완료 · 닫기';
+      _genBtn.textContent = '{{ tx('발급 완료 · 닫기') }}';
       _genBtn.dataset.mode = 'done';
       if (_genPlainClose) _genPlainClose.classList.add('d-none');   // 닫는 길은 「발급 완료 · 닫기」 하나
       _genBtn.disabled = false;            // 재활성화 — 클릭 시 닫힘(죽은 버튼 0)
     } else {
-      _showGenerateError(data.error || '연결 키를 저장하지 못했어요. 잠시 후 다시 시도해 주세요.');
+      _showGenerateError(data.error || '{{ tx('연결 키를 저장하지 못했어요. 잠시 후 다시 시도해 주세요.') }}');
       _genBtn.disabled = false;
-      _genBtn.textContent = '발급하기';
+      _genBtn.textContent = '{{ tx('발급하기') }}';
     }
   } catch(e) {
-    _showGenerateError('오류: ' + e.message);
+    _showGenerateError('{{ tx('오류: ', _ctx='prefix before an error message') }}' + e.message);
     _genBtn.disabled = false;
-    _genBtn.textContent = '발급하기';
+    _genBtn.textContent = '{{ tx('발급하기') }}';
   }
 });
 
@@ -341,7 +338,7 @@ if (_genModalEl) _genModalEl.addEventListener('show.bs.modal', () => {
   document.getElementById('tokenResult').classList.add('d-none');
   document.getElementById('rawToken').value = '';
   _genBtn.classList.replace('btn-success', 'btn-primary');
-  _genBtn.textContent = '발급하기';
+  _genBtn.textContent = '{{ tx('발급하기') }}';
   _genBtn.dataset.mode = '';
   _genBtn.disabled = false;
   if (_genPlainClose) _genPlainClose.classList.remove('d-none');
@@ -360,18 +357,18 @@ async function copyToken() {
       await navigator.clipboard.writeText(val);
     } else {
       input.select();
-      if (!document.execCommand('copy')) throw new Error('execCommand 실패');
+      if (!document.execCommand('copy')) throw new Error('{{ tx('execCommand 실패') }}');
     }
-    pcToast('연결 키가 클립보드에 복사되었습니다.', 'success');
+    pcToast('{{ tx('연결 키가 클립보드에 복사되었습니다.') }}', 'success');
   } catch (e) {
     input.select();
-    pcToast('자동 복사가 안 됐어요. 선택된 연결 키를 Ctrl/Cmd+C로 복사하세요.', 'warning');
+    pcToast('{{ tx('자동 복사가 안 됐어요. 선택된 연결 키를 Ctrl/Cmd+C로 복사하세요.') }}', 'warning');
   }
 }
 
 document.querySelectorAll('.revoke-btn').forEach(btn => {
   btn.addEventListener('click', async () => {
-    if (!(await pcConfirm('이 연결 키를 삭제하시겠습니까? 삭제하면 즉시 무효화되며 복구할 수 없습니다.', {title: '연결 키 삭제', confirmLabel: '삭제'}))) return;
+    if (!(await pcConfirm('{{ tx('이 연결 키를 삭제하시겠습니까? 삭제하면 즉시 무효화되며 복구할 수 없습니다.') }}', {title: '{{ tx('연결 키 삭제') }}', confirmLabel: '{{ tx('삭제', _ctx='button') }}'}))) return;
     const hash = btn.dataset.hash;
     try {
       const resp = await fetch('/seller/me/tokens/revoke', {
@@ -383,10 +380,10 @@ document.querySelectorAll('.revoke-btn').forEach(btn => {
       if (data.ok) {
         location.reload();
       } else {
-        pcToast('삭제 실패: ' + (data.error || '알 수 없는 오류'), 'error');
+        pcToast('{{ tx('삭제 실패: ') }}' + (data.error || '{{ tx('알 수 없는 오류') }}'), 'error');
       }
     } catch(e) {
-      pcToast('오류: ' + e.message, 'error');
+      pcToast('{{ tx('오류: ', _ctx='prefix before an error message') }}' + e.message, 'error');
     }
   });
 });
@@ -413,7 +410,7 @@ document.querySelectorAll('.revoke-btn').forEach(btn => {
   if (bulkBtn) bulkBtn.addEventListener('click', async () => {
     const hashes = selected().map(c => c.dataset.hash);
     if (!hashes.length) return;
-    if (!(await pcConfirm(`선택한 연결 키 ${hashes.length}개를 삭제하시겠습니까? 삭제하면 즉시 무효화되며 복구할 수 없습니다.`, {title: '연결 키 다중 삭제', confirmLabel: '삭제'}))) return;
+    if (!(await pcConfirm('{{ tx('선택한 연결 키 {count}개를 삭제하시겠습니까? 삭제하면 즉시 무효화되며 복구할 수 없습니다.') }}'.replace('{count}', hashes.length), {title: '{{ tx('연결 키 다중 삭제') }}', confirmLabel: '{{ tx('삭제', _ctx='button') }}'}))) return;
     try {
       const resp = await fetch('/seller/me/tokens/revoke-bulk', {
         method: 'POST', headers: {'Content-Type': 'application/json'},
@@ -423,9 +420,9 @@ document.querySelectorAll('.revoke-btn').forEach(btn => {
       if (data.ok) {
         location.reload();   // 서버 재조회(부활 0 검증) — PG durable
       } else {
-        pcToast('삭제 실패: ' + (data.error || '알 수 없는 오류'), 'error');
+        pcToast('{{ tx('삭제 실패: ') }}' + (data.error || '{{ tx('알 수 없는 오류') }}'), 'error');
       }
-    } catch (e) { pcToast('오류: ' + e.message, 'error'); }
+    } catch (e) { pcToast('{{ tx('오류: ', _ctx='prefix before an error message') }}' + e.message, 'error'); }
   });
   sync();
 })();
@@ -449,13 +446,13 @@ function _pkMsg(text, ok) {
 }
 async function kgpPasskeyRegister() {
   var btn = document.getElementById('passkeyRegBtn');
-  if (typeof setButtonLoading === 'function') setButtonLoading(btn, true, '등록 중…');
+  if (typeof setButtonLoading === 'function') setButtonLoading(btn, true, '{{ tx('등록 중…') }}');
   try {
-    await window.kgpPasskey.register('이 기기');
-    _pkMsg('패스키가 등록됐어요. 다음부턴 지문·Face·PIN으로 로그인하세요.', true);
+    await window.kgpPasskey.register('{{ tx('이 기기') }}');
+    _pkMsg('{{ tx('패스키가 등록됐어요. 다음부턴 지문·Face·PIN으로 로그인하세요.') }}', true);
     kgpLoadPasskeys();
   } catch (e) {
-    _pkMsg(window.kgpPasskey && window.kgpPasskey.friendlyError ? window.kgpPasskey.friendlyError(e) : '패스키 등록을 마치지 못했어요.', false);
+    _pkMsg(window.kgpPasskey && window.kgpPasskey.friendlyError ? window.kgpPasskey.friendlyError(e) : '{{ tx('패스키 등록을 마치지 못했어요.') }}', false);
   } finally {
     if (typeof setButtonLoading === 'function') setButtonLoading(btn, false);
   }
@@ -468,30 +465,30 @@ async function kgpLoadPasskeys() {
     var d = await resp.json();
     ul.innerHTML = '';
     if (!d.ok || !(d.passkeys || []).length) {
-      ul.innerHTML = '<li class="list-group-item px-0 text-muted">아직 등록된 패스키가 없어요.</li>';
+      ul.innerHTML = '<li class="list-group-item px-0 text-muted">{{ tx('아직 등록된 패스키가 없어요.') }}</li>';
       return;
     }
     d.passkeys.forEach(function (p) {
       var li = document.createElement('li');
       li.className = 'list-group-item px-0 d-flex justify-content-between align-items-center';
       var when = (p.created_at || '').slice(0, 10);
-      li.innerHTML = '<span><i class="bi bi-fingerprint"></i> ' + (p.label || '패스키') +
+      li.innerHTML = '<span><i class="bi bi-fingerprint"></i> ' + (p.label || '{{ tx('패스키', _ctx='fallback name of one passkey') }}') +
         ' <span class="text-muted">· ' + when + '</span></span>';
       var del = document.createElement('button');
-      del.className = 'btn btn-sm btn-ghost py-0'; del.textContent = '삭제';
+      del.className = 'btn btn-sm btn-ghost py-0'; del.textContent = '{{ tx('삭제', _ctx='button') }}';
       del.onclick = function () { kgpDeletePasskey(p.credential_id); };
       li.appendChild(del); ul.appendChild(li);
     });
   } catch (e) { /* noop */ }
 }
 async function kgpDeletePasskey(cid) {
-  if (typeof pcConfirm === 'function' && !(await pcConfirm('이 패스키를 삭제할까요? 이 기기로는 더 이상 패스키 로그인이 안 됩니다.', {title: '패스키 삭제', confirmLabel: '삭제'}))) return;
+  if (typeof pcConfirm === 'function' && !(await pcConfirm('{{ tx('이 패스키를 삭제할까요? 이 기기로는 더 이상 패스키 로그인이 안 됩니다.') }}', {title: '{{ tx('패스키 삭제') }}', confirmLabel: '{{ tx('삭제', _ctx='button') }}'}))) return;
   try {
     var resp = await fetch('/auth/passkey/delete', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({credential_id: cid})});
     var d = await resp.json();
-    if (d.ok) { _pkMsg('패스키를 삭제했어요.', true); kgpLoadPasskeys(); }
-    else _pkMsg(d.error || '삭제 실패', false);
-  } catch (e) { _pkMsg('삭제 오류', false); }
+    if (d.ok) { _pkMsg('{{ tx('패스키를 삭제했어요.') }}', true); kgpLoadPasskeys(); }
+    else _pkMsg(d.error || '{{ tx('삭제 실패') }}', false);
+  } catch (e) { _pkMsg('{{ tx('삭제 오류') }}', false); }
 }
 </script>
 {% endblock %}

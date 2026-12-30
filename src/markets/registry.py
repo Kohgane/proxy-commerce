@@ -115,7 +115,7 @@ _MARKETS: Tuple[Market, ...] = (
     # 11번가: 코드 길(칸·업로드·진단)은 있지만 공개 페이지는 「준비 중」이다 — 실제 등록이 확인되기 전까지 soon.
     Market(id="elevenst", label="11번가", state=STATE_SOON,
            env_prefixes=("ELEVENST_",), aliases=("11st", "eleven"), capabilities=_ALL_CAPS),
-    Market(id="shopify", label="Shopify", state=STATE_LIVE,
+    Market(id="shopify", label="쇼피파이", state=STATE_LIVE, public_label="Shopify",
            env_prefixes=("SHOPIFY_",), capabilities=_ALL_CAPS),
     Market(id="woocommerce", label="WooCommerce", state=STATE_LIVE,
            env_prefixes=("WC_", "WOO_", "WOOCOMMERCE_"), aliases=("woo", "wc"), capabilities=_ALL_CAPS),

@@ -215,8 +215,12 @@ def test_untranslated_server_text_is_marked_and_counted(app, monkeypatch):
     auth = i18n.catalog("auth")
     # 3단계: 상품 수집 화면의 틀(못 읽은 소싱처 · 링크 사유 · 빠진 칸)은 그 화면의 사전(`manual_collect`)에 있다.
     collect = i18n.catalog("manual_collect")
-    quota = [frame for frame in elsewhere if frame not in auth and frame not in collect]
+    # 결제 화면의 틀(결제 완료 한 줄 · 결제사가 돌려준 사유)은 그 화면의 사전(`billing`)에 있다.
+    billing = i18n.catalog("billing")
+    paid = [frame for frame in elsewhere if frame in billing]
+    assert len(paid) == 2
+    quota = [frame for frame in elsewhere if frame not in auth and frame not in collect and frame not in billing]
     assert len(quota) == 3 and all(frame.startswith("이번 달 ") and frame in i18n.catalog("mobile_home") for frame in quota)
     assert len([frame for frame in elsewhere if frame in auth]) == 11          # 10 + 메일 링크로 들어온 뒤의 환영 한 줄
-    assert len(elsewhere) - len(quota) == 11 + 41                              # 로그인 11 + 상품 수집 41(등록 전 가격 관문 · 위험 항목 줄 포함)
+    assert len(elsewhere) - len(quota) - len(paid) == 11 + 41                              # 로그인 11 + 상품 수집 41(등록 전 가격 관문 · 위험 항목 줄 포함)
 

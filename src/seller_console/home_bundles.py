@@ -30,7 +30,7 @@ MARKET_ROWS = (("coupang:gogane", "고가네", "쿠팡"), ("coupang:woojoo", "�
 _ACCOUNT_KO = {"gogane": "고가네", "woojoo": "우주대행"}
 #: 12-04 저녁 감독 1a — 위 4행은 **오너 서버 공유 계정**(오너·가족만). 공개 가입자는 자기 마켓만 「내 스토어 · 마켓」으로.
 #:   (예전엔 누구에게나 이 4행이 찍혔다 — 새로 가입한 남의 계정 대시보드에 오너 스토어 이름·연결 상태가 보였다.)
-MY_MARKETS = (("coupang", "쿠팡"), ("smartstore", "스마트스토어"), ("elevenst", "11번가"), ("shopify", "Shopify"),
+MY_MARKETS = (("coupang", "쿠팡"), ("smartstore", "스마트스토어"), ("elevenst", "11번가"), ("shopify", "쇼피파이"),
               ("woocommerce", "WooCommerce"))
 
 

@@ -67,7 +67,7 @@ def test_token_page_uses_plain_permission_names():
     tpl = Path("src/seller_console/templates/personal_tokens.html").read_text(encoding="utf-8")
     # 발급 폼과 이력 모두 같은 한글 권한명을 쓴다.
     assert "‘내 계정 것’임을 자동 확인" in tpl
-    assert "'collect.write': '상품 수집 저장'" in tpl
+    assert "'collect.write': tx('상품 수집 저장')" in tpl
     assert tpl.count("_scope_ko.get(scope, scope)") == 3
     assert 'title="{{ scope }}"' not in tpl and "Authorization: Bearer" not in tpl
 

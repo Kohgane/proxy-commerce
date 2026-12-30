@@ -19,6 +19,8 @@ logger = logging.getLogger(__name__)
 KEY = "account_delete:requests"
 MAX_ROWS = 500
 CONFIRM_WORD = "삭제"
+#: 영어 화면의 확인 낱말 — 한글을 칠 수 없는 사람도 요청할 수 있게(대소문자는 가리지 않는다).
+CONFIRM_WORD_EN = "DELETE"
 
 SCOPE_DELETE = ("로그인 계정(이메일·소셜 연결 — 애플로 가입했으면 애플 쪽 연결도 끊어요)", "수집한 상품과 편집 내용", "마켓 연결 정보(마켓 연결 화면에 넣은 키)", "발급한 연결 키")
 SCOPE_KEEP = ("주문·정산 기록 — 전자상거래법에 따라 5년 보관한 뒤 지워요",

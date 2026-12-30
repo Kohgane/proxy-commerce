@@ -220,7 +220,10 @@ OWNER_SHELL_CATALOG = "_shell_owner"
 #: (`collect_receiver`)은 개수 문장 둘을 스크립트가 `ktn`으로 세므로 여기 넣지 않는다.
 SERVER_ONLY_CATALOGS = frozenset({OWNER_SHELL_CATALOG, "markets_connect_server", "dashboard", "dashboard_owner",
                                   "mobile_home", "start", "errors", "auth_mail", "manual_collect",
-                                  "collect_quick_result", "extension_install"})
+                                  "collect_quick_result", "extension_install",
+                                  # 내 작업공간 · 요금제 · 계정 삭제 · 연결 키 · 알림 설정 — 스크립트의 문장도 서버가 `tx`로 그려 넣는다
+                                  # (내 작업공간 사전에는 관리자에게만 보이는 서류 표의 말도 있다).
+                                  "my_page", "billing", "account_delete", "personal_tokens", "notifications"})
 #: 메일 문장을 찾는 사전(앞이 먼저) — 메일 전용 문장, 로그인 화면과 같이 쓰는 말(소셜 이름 · 「비밀번호 만들기」), 마켓 이름.
 MAIL_CATALOGS = ("auth_mail", "auth", "market_names")
 #: 사전이 아닌 파일 — 용어집(사람이 보는 표)과 손으로 가른 영어 블록의 잠금표(`tests/test_i18n_catalog_lint.py`).
@@ -343,7 +346,9 @@ def shell_is_en() -> bool:
         return True
     path = req.path or ""
     if not (path == "/seller" or path.startswith("/seller/")):
-        return False
+        # 콘솔 밖 JSON 주소(패스키 `/auth/passkey/…`)라도 **영어로 등록한 콘솔 화면이 제 `apis`에 적고 부른 호출**이면 그 화면을 따른다.
+        host = screen_endpoint()
+        return bool(host and host != req.endpoint and i18n_screens.status(host) == "en")
     # 제 한국어 문서를 통째로 그리는 화면(주소 값으로 고르는 한국어 칸 포함)은 껍데기도 한국어 그대로
     return i18n_screens.shell(req.endpoint, req.args) != "ko"
 
@@ -548,9 +553,12 @@ MESSAGE_FRAMES = (
     "남는 비율이 {pct}%로 최소 {least}%보다 낮아요.",
     "마켓 연결 › {lbl}에서 키를 입력하고 ‘연결 확인’을 눌러 주세요.",
     "업로드 중 오류: {why}",
-    "Shopify 업로드 성공 (ID: {id})",
+    "쇼피파이 업로드 성공 (ID: {id})",
     "지원하지 않는 마켓: {market}",
     "오류: {why}",
+    # 요금제 화면(`locale/en/billing.json`) — 결제 콜백이 주소에 실어 돌려보낸 한 줄. 토스가 준 사유 원문은 한국어로 남을 수 있다(KO 표).
+    "{plan} 플랜 결제가 완료되었습니다.",
+    "{message} (사유: {code})",
 )
 #: 틀에 끼는 값이 **코드 이름**일 때 영어 문장에 넣는 표기(자리 이름 → 값 → 표기). 한국어 문장은 만든 그대로다.
 SLOT_NAMES = {"provider": {"google": "Google", "kakao": "Kakao", "naver": "Naver", "apple": "Apple"}}

@@ -66,7 +66,7 @@ def _require_login():
 def register_options():
     uid = _require_login()
     if not uid:
-        return jsonify({"ok": False, "error": "로그인이 필요합니다."}), 401
+        return jsonify({"ok": False, "error": _say("로그인이 필요합니다.")}), 401
     try:
         from webauthn import generate_registration_options, options_to_json
         from webauthn.helpers.structs import (
@@ -76,7 +76,7 @@ def register_options():
         from . import passkey_store
     except Exception as exc:
         logger.warning("webauthn 미설치/로드 실패: %s", exc)
-        return jsonify({"ok": False, "error": "패스키 모듈을 사용할 수 없습니다(서버 설정 필요)."}), 503
+        return jsonify({"ok": False, "error": _say("패스키 모듈을 사용할 수 없습니다(서버 설정 필요).")}), 503
 
     existing = passkey_store.list_for_user(str(uid), user_ids={session.get("user_id"), session.get("user_email")})
     exclude = []
@@ -107,16 +107,16 @@ def register_options():
 def register_verify():
     uid = _require_login()
     if not uid:
-        return jsonify({"ok": False, "error": "로그인이 필요합니다."}), 401
+        return jsonify({"ok": False, "error": _say("로그인이 필요합니다.")}), 401
     challenge_b64 = session.pop("_pk_reg_challenge", "")
     if not challenge_b64:
-        return jsonify({"ok": False, "error": "등록 세션이 만료됐어요. 다시 시도해 주세요."}), 400
+        return jsonify({"ok": False, "error": _say("등록 세션이 만료됐어요. 다시 시도해 주세요.")}), 400
     try:
         from webauthn import verify_registration_response
         from . import passkey_store
     except Exception as exc:
         logger.warning("webauthn 로드 실패: %s", exc)
-        return jsonify({"ok": False, "error": "패스키 모듈을 사용할 수 없습니다."}), 503
+        return jsonify({"ok": False, "error": _say("패스키 모듈을 사용할 수 없습니다.")}), 503
 
     data = request.get_json(force=True, silent=True) or {}
     cred = data.get("credential")
@@ -130,7 +130,7 @@ def register_verify():
         )
     except Exception as exc:
         logger.warning("패스키 등록 검증 실패: %s", exc)
-        return jsonify({"ok": False, "error": "패스키 검증에 실패했어요. 다시 시도해 주세요."}), 400
+        return jsonify({"ok": False, "error": _say("패스키 검증에 실패했어요. 다시 시도해 주세요.")}), 400
 
     ok = passkey_store.add_credential(
         credential_id=_b64url(verification.credential_id),
@@ -140,7 +140,7 @@ def register_verify():
         label=label,
     )
     if not ok:
-        return jsonify({"ok": False, "error": "패스키 저장에 실패했어요."}), 502
+        return jsonify({"ok": False, "error": _say("패스키 저장에 실패했어요.")}), 502
     return jsonify({"ok": True})
 
 
@@ -241,11 +241,11 @@ def login_verify():
 def list_my():
     uid = _require_login()
     if not uid:
-        return jsonify({"ok": False, "error": "로그인이 필요합니다."}), 401
+        return jsonify({"ok": False, "error": _say("로그인이 필요합니다.")}), 401
     from . import passkey_store
     items = passkey_store.list_for_user(
         str(uid), user_ids={session.get("user_id"), session.get("user_email")})
-    out = [{"credential_id": c.get("credential_id"), "label": c.get("label"),
+    out = [{"credential_id": c.get("credential_id"), "label": _say(c["label"]) if c.get("label") == "이 기기" else c.get("label"),   # 기본 이름(「이 기기」)만 옮긴다 — 셀러가 지은 이름은 그대로
             "created_at": c.get("created_at"), "last_used_at": c.get("last_used_at")} for c in items]
     return jsonify({"ok": True, "passkeys": out})
 
@@ -254,13 +254,13 @@ def list_my():
 def delete_my():
     uid = _require_login()
     if not uid:
-        return jsonify({"ok": False, "error": "로그인이 필요합니다."}), 401
+        return jsonify({"ok": False, "error": _say("로그인이 필요합니다.")}), 401
     from . import passkey_store
     data = request.get_json(force=True, silent=True) or {}
     cid = (data.get("credential_id") or "").strip()
     if not cid:
-        return jsonify({"ok": False, "error": "credential_id가 필요합니다."}), 400
+        return jsonify({"ok": False, "error": _say("credential_id가 필요합니다.")}), 400
     ok = passkey_store.delete_credential(cid, user_ids={session.get("user_id"), session.get("user_email")})
     if not ok:
-        return jsonify({"ok": False, "error": "삭제할 패스키를 찾지 못했어요."}), 200
+        return jsonify({"ok": False, "error": _say("삭제할 패스키를 찾지 못했어요.")}), 200
     return jsonify({"ok": True})

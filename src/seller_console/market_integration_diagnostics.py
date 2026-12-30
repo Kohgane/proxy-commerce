@@ -31,11 +31,11 @@ MARKET_GUIDES: dict[str, dict[str, Any]] = {
         "check_locations": ["/admin/diagnostics", "/seller/markets", "11번가 seller office"],
     },
     "shopify": {
-        "label": "Shopify",
+        "label": "쇼피파이",
         "docs_path": "docs/operations/SHOPIFY_MARKET.md",
         "required_env": ["SHOPIFY_CLIENT_ID", "SHOPIFY_CLIENT_SECRET", "SHOPIFY_AUTO_TOKEN", "SHOPIFY_API_VERSION", "SHOPIFY_SHOP"],
         "required_scopes": ["read_products", "write_products", "read_inventory", "write_inventory", "read_orders", "write_orders"],
-        "check_locations": ["/admin/diagnostics", "/seller/markets", "Shopify Admin > Apps"],
+        "check_locations": ["/admin/diagnostics", "/seller/markets", "쇼피파이 관리자 > Apps"],
     },
     "woocommerce": {
         "label": "WooCommerce",
@@ -115,7 +115,7 @@ def _shopify_read_step() -> dict[str, Any]:
             str(raw.get("plan_name") or "").strip(),
             (f"API {raw.get('api_version')}" if raw.get("api_version") else ""),   # v61 STEP2: 버전 표기
         ]))
-        return _step(True, "shopify", "read_connection", hint="GraphQL shop 조회 성공", detail=detail or "Shopify 연결 확인 완료", raw=raw)
+        return _step(True, "shopify", "read_connection", hint="GraphQL shop 조회 성공", detail=detail or "쇼피파이 연결 확인 완료", raw=raw)
 
     http_status = int(raw.get("http_status") or 0)
     # v61 STEP2: 실패 지점 구분(미설정/401/403). api_error 뭉뚱그림 금지 — 실제 HTTP·본문 요약을 detail에.
@@ -134,7 +134,7 @@ def _shopify_read_step() -> dict[str, Any]:
     ]
     return _step(False, "shopify", "read_connection", error_code=error_code,
                  hint=str(raw.get("message") or "").strip(),
-                 detail=" · ".join([b for b in _detail_bits if b]) or "Shopify 연결 실패", raw=raw)
+                 detail=" · ".join([b for b in _detail_bits if b]) or "쇼피파이 연결 실패", raw=raw)
 
 
 def _adapter_health_step(market: str) -> dict[str, Any]:

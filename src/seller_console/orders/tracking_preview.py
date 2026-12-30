@@ -88,14 +88,14 @@ def checked_batch(items, svc, seller):
         from .accounts import shopify_account
         shop = shopify_account()
         if not shop:
-            raise ValueError("Shopify 가게 연결을 확인하세요.")
+            raise ValueError("쇼피파이 가게 연결을 확인하세요.")
     expected = {}
     snapshot = []
     for item in checked:
         key = item["marketplace"], item["order_id"]
         row = orders[key]
         if key[0] == "shopify" and row.get("user_id"):
-            raise ValueError("Shopify 주문의 소유자를 확인하세요.")
+            raise ValueError("쇼피파이 주문의 소유자를 확인하세요.")
         fields = {name: row.get(name) for name in ("user_id", "status", "items_json", "tracking_no")}
         expected[key] = (fields, shop if key[0] == "shopify" else None)
         snapshot.append([item, *expected[key]])

@@ -170,10 +170,10 @@ class ShopifyAdapter(MarketAdapter):
         """
         if not self._orders_configured():
             logger.warning("Shopify 자격증명 미설정 — fetch_orders stub")
-            raise RuntimeError("Shopify 주문 조회를 완료하지 못했습니다. 설정과 연결 상태를 확인하세요.") from None
+            raise RuntimeError("쇼피파이 주문 조회를 완료하지 못했습니다. 설정과 연결 상태를 확인하세요.") from None
         if _dry_run():
             logger.info("ADAPTER_DRY_RUN=1 — Shopify fetch_orders dry-run")
-            raise RuntimeError("Shopify 주문 조회를 완료하지 못했습니다. 설정과 연결 상태를 확인하세요.") from None
+            raise RuntimeError("쇼피파이 주문 조회를 완료하지 못했습니다. 설정과 연결 상태를 확인하세요.") from None
 
         search = ""
         if since is not None:
@@ -234,7 +234,7 @@ class ShopifyAdapter(MarketAdapter):
             raise ValueError("order_page_budget_exhausted")
         except Exception as exc:
             logger.warning("Shopify fetch_orders 실패: %s", type(exc).__name__)
-            raise RuntimeError("Shopify 주문 조회가 완료되지 않아 저장하지 않았습니다.") from None
+            raise RuntimeError("쇼피파이 주문 조회가 완료되지 않아 저장하지 않았습니다.") from None
 
     def fetch_orders_unified(self, since=None, until=None) -> list:
         """OrderSyncService 호환 메서드 — fetch_orders() 위임."""
@@ -479,7 +479,7 @@ class ShopifyAdapter(MarketAdapter):
                 timeout=5,
             )
             if resp.status_code == 200:
-                return {"status": "ok", "detail": "Shopify API 연결 성공"}
+                return {"status": "ok", "detail": "쇼피파이 API 연결 성공"}
             return {"status": "fail", "detail": f"HTTP {resp.status_code}"}
         except Exception as exc:
             logger.warning("Shopify health_check 실패: %s", exc)

@@ -291,7 +291,7 @@
  "쿠팡 업로드 성공": "Uploaded to Coupang",
  "11번가 업로드 성공": "Uploaded to 11st",
  "WooCommerce 업로드 성공": "Uploaded to WooCommerce",
- "Shopify 업로드 성공 (ID: {id})": "Uploaded to Shopify (ID: {id})",
+ "쇼피파이 업로드 성공 (ID: {id})": "Uploaded to Shopify (ID: {id})",
  "지원하지 않는 마켓: {market}": "Unsupported market: {market}",
  "알 수 없는 마켓": "Unknown market",
  "오류: {why}": "Error: {why}",

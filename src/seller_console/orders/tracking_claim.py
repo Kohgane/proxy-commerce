@@ -63,7 +63,7 @@ def tracking_holds(orders, *, recheck=None, strict=False, owners=None):
                 if (not row.get("token") or not row.get("account")
                         or (order[0] == "coupang" and not row.get("box"))
                         or (order[0] == "shopify" and not row.get("number_tag"))):
-                    holds[order] = ("전송 기록이 부족해 자동 대조할 수 없습니다. 재전송하지 말고 Shopify 관리자에서 출고 내역을 직접 확인하세요."
+                    holds[order] = ("전송 기록이 부족해 자동 대조할 수 없습니다. 재전송하지 말고 쇼피파이 관리자에서 출고 내역을 직접 확인하세요."
                                     if order[0] == "shopify" else
                                     "전송 기록이 부족합니다. 판매자센터에서 송장을 확인하고 주문을 동기화하세요.")
                     continue
@@ -78,7 +78,7 @@ def tracking_holds(orders, *, recheck=None, strict=False, owners=None):
                 holds[order] = _MESSAGES.get(row.get("state"), _MESSAGES["sending"])
                 if requires_check(order[0], row):
                     if order[0] == "shopify" and row["state"] in ("approved", "unknown"):
-                        label = "Shopify 등록 완료" if row["state"] == "approved" else "Shopify 송장 확인 필요"
+                        label = "쇼피파이 등록 완료" if row["state"] == "approved" else "쇼피파이 송장 확인 필요"
                         holds[order] = label + " · 재전송하지 마세요."
                     holds[order] += _refresh_hint(row["until"])
         return holds
