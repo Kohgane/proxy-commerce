@@ -1333,21 +1333,30 @@ document.getElementById("tm-tracking-no")?.addEventListener("keydown", (event) =
 });
 
 // v56 STEP2: 주문 정보 복사(소싱처 주문서 붙여넣기용) — 옵션·수량·수취인 메모.
-function kgpCopyOrder(btn) {
-  var text = btn.getAttribute('data-copy-order') || '';
-  function ok() { try { (window.pcToast || function (m) { alert(m); })('주문 정보를 복사했어요. 소싱처 주문서에 붙여넣으세요.', 'success'); } catch (e) {} }
+function _kgpCopyText(text, okMsg) {
+  function ok() { try { (window.pcToast || function (m) { alert(m); })(okMsg, 'success'); } catch (e) {} }
   function fail() { try { (window.pcToast || function (m) { alert(m); })('복사 실패 — 길게 눌러 직접 복사하세요.', 'warning'); } catch (e) {} }
+  function fallback() {
+    var ta = document.createElement('textarea'); ta.value = text; document.body.appendChild(ta); ta.select();
+    try { if (document.execCommand('copy')) ok(); else fail(); } catch (e) { fail(); } ta.remove();
+  }
   try {
     if (navigator.clipboard && navigator.clipboard.writeText) {
-      navigator.clipboard.writeText(text).then(ok, function () {
-        var ta = document.createElement('textarea'); ta.value = text; document.body.appendChild(ta); ta.select();
-        try { document.execCommand('copy'); ok(); } catch (e) { fail(); } ta.remove();
-      });
+      navigator.clipboard.writeText(text).then(ok, fallback);
     } else {
-      var ta = document.createElement('textarea'); ta.value = text; document.body.appendChild(ta); ta.select();
-      try { document.execCommand('copy'); ok(); } catch (e) { fail(); } ta.remove();
+      fallback();
     }
   } catch (e) { fail(); }
+}
+
+function kgpCopyOrder(btn) {
+  _kgpCopyText(btn.getAttribute('data-copy-order') || '', '주문 정보를 복사했어요. 소싱처 주문서에 붙여넣으세요.');
+}
+
+function kgpCopyOrderId(btn) {
+  var id = btn.getAttribute('data-copy-id') || '';
+  if (!id) return;
+  _kgpCopyText(id, '주문번호를 복사했어요.');
 }
 
 // v56 STEP2: '소싱 주문 완료' 토글 — 서버 notes 마커 영속(무엇을 시켰는지 추적).
@@ -1409,11 +1418,30 @@ function editOrderCost(button) {
       if (response.ok && data.ok) {
         button.dataset.source = saved.url;
         button.dataset.cost = saved.cost;
-        // 12-31 걸어보기 6: 적은 원가를 그 줄 금액 아래에 바로 보인다(새로고침을 기다리지 않는다).
-        const costLine = button.closest("tr")?.querySelector('[data-role="order-cost"]');
+        // 12-31 걸어보기 6: 적은 원가·구매 주소를 그 줄에 바로 반영한다(새로고침을 기다리지 않는다).
+        const row = button.closest("tr");
+        const costLine = row?.querySelector('[data-role="order-cost"]');
         if (costLine) {
           costLine.textContent = saved.cost ? `원가 ${Number(saved.cost).toLocaleString("ko-KR")}원` : "";
           costLine.classList.toggle("d-none", !saved.cost);
+        }
+        const menu = button.closest(".od-menu");
+        const fallbackUrl = saved.url || button.dataset.initialSource || "";
+        if (menu) {
+          const srcLink = menu.querySelector('[data-role="order-source-link"]');
+          const srcEmpty = menu.querySelector('[data-role="order-source-empty"]');
+          if (fallbackUrl) {
+            if (srcLink) { srcLink.setAttribute("href", fallbackUrl); srcLink.classList.remove("d-none"); }
+            if (srcEmpty) srcEmpty.classList.add("d-none");
+          } else if (srcLink) {
+            srcLink.setAttribute("href", "#"); srcLink.classList.add("d-none");
+            if (srcEmpty) srcEmpty.classList.remove("d-none");
+          }
+        }
+        const inlineLink = row?.querySelector('[data-role="order-inline-source"]');
+        if (inlineLink) {
+          if (fallbackUrl) { inlineLink.setAttribute("href", fallbackUrl); inlineLink.classList.remove("d-none"); }
+          else { inlineLink.setAttribute("href", "#"); inlineLink.classList.add("d-none"); }
         }
         if (form.onsubmit === saveCost && saved.url === url.value.trim() && saved.cost === cost.value.trim()) {
           dialog.close();

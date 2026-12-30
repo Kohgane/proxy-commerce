@@ -48,10 +48,10 @@ MARKET_GUIDES: dict[str, dict[str, Any]] = {
 
 _STATUS_BADGES = {
     "connected": {"label": "connected", "class_name": "pc-market-badge pc-market-badge-connected", "icon": "✅", "title": "연결됨"},
-    "token_missing": {"label": "token_missing", "class_name": "pc-market-badge pc-market-badge-token-missing", "icon": "🪪", "title": "토큰 없음"},
-    "token_expired": {"label": "token_expired", "class_name": "pc-market-badge pc-market-badge-token-expired", "icon": "⏰", "title": "토큰 만료"},
+    "token_missing": {"label": "token_missing", "class_name": "pc-market-badge pc-market-badge-token-missing", "icon": "🪪", "title": "연결 키 없음"},
+    "token_expired": {"label": "token_expired", "class_name": "pc-market-badge pc-market-badge-token-expired", "icon": "⏰", "title": "연결 키 만료"},
     "scope_insufficient": {"label": "scope_insufficient", "class_name": "pc-market-badge pc-market-badge-scope-insufficient", "icon": "🔐", "title": "권한 부족"},
-    "api_error": {"label": "api_error", "class_name": "pc-market-badge pc-market-badge-api-error", "icon": "⚠️", "title": "API 오류"},
+    "api_error": {"label": "api_error", "class_name": "pc-market-badge pc-market-badge-api-error", "icon": "⚠️", "title": "연결 오류"},
     # 12-31: 닿지 못함·허용 주소 — 모양은 「확인 실패」와 같고 이름만 다르다(화면이 사유를 골라 말한다).
     "unreachable": {"label": "unreachable", "class_name": "pc-market-badge pc-market-badge-api-error", "icon": "⚠️", "title": "연결 안 됨"},
     "address_blocked": {"label": "address_blocked", "class_name": "pc-market-badge pc-market-badge-api-error", "icon": "⚠️", "title": "허용 주소 확인"},
@@ -134,10 +134,10 @@ def _shopify_read_step() -> dict[str, Any]:
             str(raw.get("plan_name") or "").strip(),
             (f"API {raw.get('api_version')}" if raw.get("api_version") else ""),   # v61 STEP2: 버전 표기
         ]))
-        return _step(True, "shopify", "read_connection", hint="GraphQL shop 조회 성공", detail=detail or "쇼피파이 연결 확인 완료", raw=raw)
+        return _step(True, "shopify", "read_connection", hint="상점 연결을 확인했어요.", detail=detail or "쇼피파이 연결 확인 완료", raw=raw)
 
     http_status = int(raw.get("http_status") or 0)
-    # v61 STEP2: 실패 지점 구분(미설정/401/403). api_error 뭉뚱그림 금지 — 실제 HTTP·본문 요약을 detail에.
+    # v61 STEP2: 실패 지점 구분(미설정/401/403/429/5xx). api_error 뭉뚱그림 금지 — 셀러 친화 문장으로.
     error_code = "api_error"
     if raw.get("status") == "not_configured":
         error_code = "token_missing"
@@ -145,14 +145,30 @@ def _shopify_read_step() -> dict[str, Any]:
         error_code = "token_expired"
     elif http_status == 403 or raw.get("status") == "scope_insufficient":
         error_code = "scope_insufficient"
-    _missing = raw.get("missing_env") or []
+    elif http_status in (429, 503, 504) or raw.get("status") == "unreachable":
+        error_code = "unreachable"
+    _field_labels = {
+        "SHOPIFY_SHOP": "상점 도메인",
+        "SHOPIFY_CLIENT_ID": "Client ID",
+        "SHOPIFY_CLIENT_SECRET": "Client Secret",
+        "SHOPIFY_AUTO_TOKEN": "접근 토큰",
+    }
+    _missing = [_field_labels.get(str(k), str(k).removeprefix("SHOPIFY_")) for k in (raw.get("missing_env") or [])]
+    _http_label = (
+        "인증 정보를 확인해 주세요" if http_status == 401
+        else "권한이 부족해요" if http_status == 403
+        else "상점 주소를 찾지 못했어요" if http_status == 404
+        else "요청이 몰려 잠시 지연됐어요" if http_status == 429
+        else "마켓 서버 응답이 지연되고 있어요" if http_status >= 500
+        else ""
+    )
     _detail_bits = [
-        (f"미설정 env: {', '.join(_missing)}" if _missing else ""),          # 값 미표시 — 이름만
-        (f"HTTP {http_status}" if http_status else ""),
+        (f"비어 있는 항목: {', '.join(_missing)}" if _missing else ""),          # 값 미표시 — 쉬운 이름만
+        _http_label,
         str(raw.get("reason") or raw.get("message") or "").strip(),
     ]
     return _step(False, "shopify", "read_connection", error_code=error_code,
-                 hint=str(raw.get("message") or "").strip(),
+                 hint="",
                  detail=" · ".join([b for b in _detail_bits if b]) or "쇼피파이 연결 실패", raw=raw)
 
 
@@ -178,8 +194,8 @@ def _adapter_health_step(market: str) -> dict[str, Any]:
     if status == "ok":
         return _step(True, market, "read_connection", hint=hint or "실제 연결 확인 성공", detail=detail or "연결 성공", raw=raw)
     if status == "missing":
-        return _step(False, market, "read_connection", error_code="token_missing", hint=hint or "필수 환경변수를 먼저 설정하세요.", detail=detail, raw=raw)
-    return _step(False, market, "read_connection", error_code=_parse_error_code(detail), hint=hint or detail or "API 연결 실패", detail=detail or status or "연결 실패", raw=raw)
+        return _step(False, market, "read_connection", error_code="token_missing", hint=hint or "필수 연결 정보를 먼저 입력해 주세요.", detail=detail, raw=raw)
+    return _step(False, market, "read_connection", error_code=_parse_error_code(detail), hint=hint, detail=detail or status or "연결 실패", raw=raw)
 
 
 def _build_write_probe(market: str) -> dict[str, Any]:
@@ -226,10 +242,10 @@ def _write_dry_run_step(market: str) -> dict[str, Any]:
     status = str(raw.get("status") or "").strip().lower()
     detail = str(raw.get("detail") or "").strip()
     if status in {"dry_run", "ok"}:
-        return _step(True, market, "write_dry_run", hint="실 쓰기 대신 안전 dry-run 검증 완료", detail=detail or status or "dry-run 검증 완료", raw=raw)
+        return _step(True, market, "write_dry_run", hint="상품을 올리지 않고 등록 준비 상태만 안전하게 점검했어요.", detail=detail or status or "등록 준비 점검 완료", raw=raw)
     if status == "stub":
-        return _step(False, market, "write_dry_run", error_code="token_missing", hint="연동 정보가 없어 safe write 검증을 진행하지 못했습니다.", detail=detail or "자격증명 미설정", raw=raw)
-    return _step(False, market, "write_dry_run", error_code=_parse_error_code(detail), hint=detail or "safe write 검증 실패", detail=detail or status or "write 검증 실패", raw=raw)
+        return _step(False, market, "write_dry_run", error_code="token_missing", hint="연결 정보가 없어 등록 준비 상태를 점검하지 못했어요.", detail=detail or "연결 정보 미설정", raw=raw)
+    return _step(False, market, "write_dry_run", error_code=_parse_error_code(detail), hint="등록 준비 점검에 실패했어요.", detail=detail or status or "등록 준비 점검 실패", raw=raw)
 
 
 # 오류 코드 → **셀러가 실제로 할 일**. 상태만 빨갛게 칠하면 무엇을 해야 하는지 모른다.
@@ -294,18 +310,22 @@ def build_market_ui_state(result: dict[str, Any]) -> dict[str, Any]:
         action_text = "추가 조치 없이 마지막 성공 시간과 판매자센터 결과를 함께 점검하세요."
         recommended_action = "connection"
     elif status == "token_missing":
-        disabled_reason = "필수 환경변수/시크릿을 먼저 등록하세요."
-        action_text = "마켓 설정에서 필수 토큰/시크릿을 등록한 뒤 연결 확인을 다시 실행하세요."
+        disabled_reason = "필수 연결 정보를 먼저 입력해 주세요."
+        action_text = "마켓 연결 화면에서 필수 연결 정보를 입력한 뒤 연결 확인을 다시 실행하세요."
         recommended_action = "connection"
     elif status == "scope_insufficient":
         disabled_reason = "앱 권한을 보강한 뒤 다시 시도하세요."
-        action_text = "권한 확인 버튼으로 필요한 scope를 대조하고 앱 권한을 보강하세요."
+        action_text = "판매자센터에서 상품 조회·등록 권한이 켜져 있는지 확인해 주세요."
         recommended_action = "scope"
     elif status == "token_expired":
-        disabled_reason = "토큰 재발급 후 다시 시도하세요."
-        action_text = "토큰을 재발급한 뒤 재시도 버튼으로 다시 점검하세요."
+        disabled_reason = "연결 키 재발급 후 다시 시도하세요."
+        action_text = "연결 키를 재발급한 뒤 다시 확인을 눌러 점검하세요."
+    elif status == "unreachable":
+        action_text = "잠시 후 다시 확인을 눌러 보세요. 키는 그대로 두면 돼요."
+    elif status == "address_blocked":
+        action_text = "마켓 연결 화면의 주소를 판매자센터 허용 주소에 등록해 주세요."
     else:
-        action_text = "재시도 버튼으로 다시 점검하고 지속되면 diagnostics와 판매자센터 로그를 함께 확인하세요."
+        action_text = "다시 확인을 눌러 보고 계속 안 되면 마켓 연결 화면과 판매자센터를 함께 확인해 주세요."
     # 어댑터가 마켓별 정확한 조치 힌트를 제공하면 그것을 우선 노출(일반 상태 문구보다 정확).
     result_hint = str(result.get("hint") or "").strip()
     if result_hint:
@@ -386,15 +406,15 @@ def run_market_diagnostic(market: str) -> dict[str, Any]:
     if not read_step["ok"]:
         status = read_step["error_code"] or "api_error"
         summary = read_step["detail"] or read_step["hint"] or "연결 확인 실패"
-        hint = read_step["hint"] or "환경변수/권한을 확인한 뒤 다시 시도하세요."
+        hint = read_step["hint"]
     elif not write_step["ok"]:
         status = write_step["error_code"] or "api_error"
-        summary = write_step["detail"] or write_step["hint"] or "safe write 검증 실패"
-        hint = write_step["hint"] or "안전한 검증 호출이 실패했습니다."
+        summary = write_step["detail"] or write_step["hint"] or "등록 준비 점검 실패"
+        hint = write_step["hint"]
     else:
         status = "connected"
-        summary = "read 연결 확인 + safe write dry-run 검증 완료"
-        hint = "실제 운영 전 `/admin/diagnostics`와 판매자센터에서 마지막 성공 시간을 함께 확인하세요."
+        summary = "연결과 등록 준비 상태를 확인했어요."
+        hint = "마켓 판매자센터에서도 연결 상태를 함께 확인할 수 있어요."
 
     result = {
         "ok": status == "connected",

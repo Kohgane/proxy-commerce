@@ -188,5 +188,9 @@
  "이 마켓은 자동 등록 길이 없어요.": "This marketplace has no way to list automatically.",
  "직접 등록": "Listed by hand",
  "그동안은 등록 시트를 보고 ESM PLUS에서 직접 등록해요.": "Until then, use the listing sheet and list the product yourself in ESM PLUS.",
- "자동 등록은 카카오가 이 서비스를 연동대행사로 승인해야 할 수 있는데, 아직 승인 전이에요. 그동안은 등록 시트를 보고 톡스토어 판매자센터에서 직접 등록해요.": "Automatic listing may need Kakao to approve this service as an integration agency, and that approval has not been given yet. Until then, use the listing sheet and list the product yourself in the TalkStore seller center."
+ "자동 등록은 카카오가 이 서비스를 연동대행사로 승인해야 할 수 있는데, 아직 승인 전이에요. 그동안은 등록 시트를 보고 톡스토어 판매자센터에서 직접 등록해요.": "Automatic listing may need Kakao to approve this service as an integration agency, and that approval has not been given yet. Until then, use the listing sheet and list the product yourself in the TalkStore seller center.",
+ "초기화": "Reset",
+ "마켓과 연결이 잠시 안 됐어요. 키는 그대로 두고 잠시 후 다시 확인해 주세요.": "Could not reach the market for a moment. Keep your key and check again shortly.",
+ "허용 주소를 아직 등록하지 않았어요. 마켓 연결 화면의 주소를 판매자센터에 등록해 주세요.": "Allowed IP address is not registered yet. Add the address from Connect markets in the seller center.",
+ "판매자센터에서 오픈API 이용 승인을 먼저 확인해 주세요.": "First check that OpenAPI access is approved in the seller center."
 }

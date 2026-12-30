@@ -39,13 +39,14 @@
       <strong>상품 목록 · 찾기</strong>
       {% if sheet_count %}<span class="small text-muted">옛 기록 {{ sheet_count }}건 포함</span>{% endif %}
       {# 항목4: 모바일서 필터가 첫 화면을 다 먹지 않게 접이식. 기본 접힘(collapse), '필터'로 펼침. #}
+      {% set _ct_filtered = filters.store or filters.country or filters.state or filters.search or (filters.sort and filters.sort != 'recent') %}
       <button class="btn btn-ghost btn-sm d-flex align-items-center gap-1 kgp-filter-toggle ms-auto" type="button"
-              data-bs-toggle="collapse" data-bs-target="#catalogFilters" aria-expanded="false" aria-controls="catalogFilters">
+              data-bs-toggle="collapse" data-bs-target="#catalogFilters" aria-expanded="{{ 'true' if _ct_filtered else 'false' }}" aria-controls="catalogFilters">
         <i class="bi bi-funnel"></i> 필터 <i class="bi bi-chevron-down small"></i>
       </button>
     </div>
     <div class="op-card-body">
-      <form method="get" id="catalogFilters" class="op-filter collapse">
+      <form method="get" id="catalogFilters" class="op-filter collapse{{ ' show' if _ct_filtered }}">
         <div class="op-f">
           <label class="form-label small mb-1" for="ctMarket">마켓</label>
           <select name="store" id="ctMarket" class="form-select form-select-sm">
