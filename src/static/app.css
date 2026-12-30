@@ -4018,8 +4018,8 @@ a.mk-store-st { color: var(--text-strong); text-decoration: underline; text-unde
    묶음 제목 줄은 문장이라 대문자로 바꾸지 않는다(seller.css `.table th` 대문자 규칙 예외). */
 .st-page .st-table > thead > tr > th { white-space: normal; word-break: keep-all; }
 .st-page .st-table > tbody > tr.st-sub > th { text-transform: none; }
-/* 표로 보이는 폭 가운데 좁은 쪽(1200~1320px)에서 마켓 이름이 여러 낱말이면(「Naver Smart Store」) 자리가 모자랄 때만 낱말 사이에서 접힌다 — 표가 옆으로 밀리는 것보다 낫다. */
-@media (min-width: 1200px) and (max-width: 1319.98px) { .st-table .st-mk { white-space: normal; word-break: keep-all; } }
+/* 표로 보이는 폭 가운데 좁은 쪽(1200~1660px)에서 마켓 이름이 여러 낱말이면(「Naver Smart Store」) 자리가 모자랄 때만 낱말 사이에서 접힌다 — 표가 옆으로 밀리는 것보다 낫다. */
+@media (min-width: 1200px) and (max-width: 1659.98px) { .st-table .st-mk { white-space: normal; word-break: keep-all; } }
 /* 원가 내역은 열 너비 계산에 끼지 않는다(너비 0 · 최소 100%) — 펼쳐도 다른 열이 움직이지 않고 그 줄만 길어진다. */
 .st-cost-list { display: flex; flex-direction: column; align-items: flex-end; width: 0; min-width: 100%; padding-top: var(--space-1); font-size: var(--caption); line-height: var(--caption-lh); color: var(--text-muted); }
 .st-cost-i { white-space: nowrap; }
@@ -4890,9 +4890,11 @@ h1, h2, h3, h4, h5, h6, .h1, .h2, .h3, .h4, .h5, .h6, label, legend, summary, .p
   .st-table .st-id .st-link { display: inline-block; max-width: 100%; min-height: 0; padding-block: calc((var(--touch-min) - 1lh) / 2); white-space: normal; overflow-wrap: anywhere; }
   .st-title { width: auto; max-width: none; }
 }
-/* 12-31 사용성 3차(43): 표로 보이는 폭 가운데 좁은 쪽(1200~1440px)에서 표가 칸보다 넓어져 「확인이 필요한 주문」의 이유와 링크가 오른쪽에서 잘렸다.
+/* 12-31 사용성 3차(43): 표로 보이는 폭 가운데 좁은 쪽(1200~1660px)에서 표가 칸보다 넓어져 「확인이 필요한 주문」의 이유와 링크가 오른쪽에서 잘렸다.
    상품명 칸을 좁히고 두 줄까지 쓰게 하고, 긴 주문번호는 자리가 모자랄 때만 접는다 — 이유 칸은 줄이지 않는다. */
-@media (min-width: 1200px) and (max-width: 1519.98px) {
+@media (min-width: 1200px) and (max-width: 1659.98px) {
+  /* 수수료율을 금액 아래에 맞춰 긴 숫자와 영문 마켓명에 자리를 내준다. */
+  .st-table .st-rate { display: block; min-width: 0; margin-left: 0; text-align: right; }
   .st-table .st-id .st-title { width: 9rem; max-width: 9rem; }
   .st-table .st-id .st-title-t { -webkit-line-clamp: 2; }
 }
@@ -4901,26 +4903,26 @@ h1, h2, h3, h4, h5, h6, .h1, .h2, .h3, .h4, .h5, .h6, label, legend, summary, .p
   /* 두 줄로 접힌 주문번호가 아래 상품명을 덮지 않게 — 누르는 자리 44px은 안여백으로 채워 줄 수만큼 자란다. */
   .st-table .st-id .st-link { display: inline-block; min-height: 0; padding-block: calc((var(--touch-min) - 1lh) / 2); }
 }
-/* 같은 폭(1200~1440px)에서는 칸 사이도 한 단계 좁힌다 — 수수료 머리글은 금액 끝에 맞춘 채로. */
-@media (min-width: 1200px) and (max-width: 1519.98px) {
-  .st-page .st-table > :is(thead, tbody) > tr > * { padding-inline: var(--space-3); }
+/* 같은 폭(1200~1660px)에서는 칸 사이도 한 단계 좁힌다 — 수수료 머리글은 금액 끝에 맞춘 채로. */
+@media (min-width: 1200px) and (max-width: 1659.98px) {
+  .st-page .st-table > :is(thead, tbody) > tr > *,
+  .st-page .st-table > thead > tr > th.st-th-fee { padding-inline: var(--space-3); }
   .st-page .st-table > :is(thead, tbody) > tr > :first-child { padding-left: 0; }
   .st-page .st-table > :is(thead, tbody) > tr > :last-child { padding-right: 0; }
   .st-page .st-table > tbody > tr.st-sub > th { padding-inline: 0; }
-  .st-page .st-table > thead > tr > th.st-th-fee { padding-right: calc(var(--space-3) + var(--st-rate-w) + var(--space-1)); }
 }
-/* 표로 보이는 폭의 맨 아래(1200~1280px)는 한 단계 더 — 손해 금액이 큰 줄에서 마진 칸과 「원가 적으러 가기」가 오른쪽에서 잘렸다.
-   위쪽 끝은 영어 화면의 긴 줄이 다 들어가는 1520px까지 좁힌 채로 둔다(1440px에서 끊으면 그 바로 위에서 다시 넘쳤다). */
-@media (min-width: 1200px) and (max-width: 1279.98px) {
+/* 표로 보이는 폭의 맨 아래(1200~1400px)는 한 단계 더 — 손해 금액이 큰 줄에서 마진 칸과 「원가 적으러 가기」가 오른쪽에서 잘렸다.
+   위쪽 끝은 영어 화면의 긴 줄이 다 들어가는 1660px까지 좁힌 채로 둔다(1440px에서 끊으면 그 바로 위에서 다시 넘쳤다). */
+@media (min-width: 1200px) and (max-width: 1399.98px) {
   .st-table .st-id .st-title { width: 6.5rem; max-width: 6.5rem; }
   /* 금액은 부호와 숫자가 한 줄에 — 자리가 모자라면 「손실」 낱말이 마진율 아래로 내려간다. */
   .st-table .st-net strong { white-space: nowrap; }
   .st-table .st-pct.is-loss { white-space: normal; }
-  .st-page .st-table > :is(thead, tbody) > tr > * { padding-inline: var(--space-2); }
+  .st-page .st-table > :is(thead, tbody) > tr > *,
+  .st-page .st-table > thead > tr > th.st-th-fee { padding-inline: var(--space-2); }
   .st-page .st-table > :is(thead, tbody) > tr > :first-child { padding-left: 0; }
   .st-page .st-table > :is(thead, tbody) > tr > :last-child { padding-right: 0; }
   .st-page .st-table > tbody > tr.st-sub > th { padding-inline: 0; }
-  .st-page .st-table > thead > tr > th.st-th-fee { padding-right: calc(var(--space-2) + var(--st-rate-w) + var(--space-1)); }
 }
 
 /* 12-30 감독(사용성 2차 9·11) 시작 화면(/seller/start): 제목·안내가 낱말 사이에서만 줄을 바꾸고, 폰 수집 세 단계는 한 줄에 하나씩. */

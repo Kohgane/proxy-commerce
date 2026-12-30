@@ -241,18 +241,17 @@ def _media(query: str) -> str:
     return " ".join(blocks)
 
 
-def test_43_table_gives_the_reason_room_between_1200_and_1440():
-    narrow = _media("(min-width: 1200px) and (max-width: 1519.98px)")          # 영어 화면의 긴 줄은 1440px 바로 위에서도 넘쳤다
+def test_43_table_gives_the_reason_room_between_1200_and_1660():
+    narrow = _media("(min-width: 1200px) and (max-width: 1659.98px)")          # 영어 화면의 긴 줄은 1440px 바로 위에서도 넘쳤다
     assert ".st-table .st-id .st-title { width: 9rem; max-width: 9rem; }" in narrow       # 상품명 칸을 좁히고
     assert ".st-table .st-id .st-title-t { -webkit-line-clamp: 2; }" in narrow            # 대신 두 줄까지
-    assert ".st-page .st-table > :is(thead, tbody) > tr > * { padding-inline: var(--space-3); }" in narrow
-    assert ".st-page .st-table > thead > tr > th.st-th-fee { padding-right: calc(var(--space-3) + var(--st-rate-w) + var(--space-1)); }" in narrow
-    tight = _media("(min-width: 1200px) and (max-width: 1279.98px)")           # 맨 아래 폭은 한 단계 더
+    assert ".st-page .st-table > thead > tr > th.st-th-fee { padding-inline: var(--space-3); }" in narrow
+    assert ".st-table .st-rate { display: block;" in narrow
+    tight = _media("(min-width: 1200px) and (max-width: 1399.98px)")           # 맨 아래 폭은 한 단계 더
     assert ".st-table .st-id .st-title { width: 6.5rem; max-width: 6.5rem; }" in tight
-    assert ".st-page .st-table > :is(thead, tbody) > tr > * { padding-inline: var(--space-2); }" in tight
+    assert ".st-page .st-table > thead > tr > th.st-th-fee { padding-inline: var(--space-2); }" in tight
     assert ".st-table .st-net strong { white-space: nowrap; }" in tight and ".st-table .st-pct.is-loss { white-space: normal; }" in tight
-    assert ".st-page .st-table > thead > tr > th.st-th-fee { padding-right: calc(var(--space-2) + var(--st-rate-w) + var(--space-1)); }" in tight
-    assert CSS.index("max-width: 1519.98px) {\n  .st-page") < CSS.index("max-width: 1279.98px) {\n  .st-table .st-id .st-title"), "좁은 단계가 뒤에 와야 이긴다"
+    assert CSS.index("max-width: 1659.98px) {\n  .st-page") < CSS.index("max-width: 1399.98px) {\n  .st-table .st-id .st-title"), "좁은 단계가 뒤에 와야 이긴다"
     wide = _media("(min-width: 1200px)")
     assert ".st-table .st-id, .st-table .st-id .st-link { white-space: normal; overflow-wrap: anywhere; }" in wide
     assert "padding-block: calc((var(--touch-min) - 1lh) / 2)" in wide and "min-height: 0" in wide   # 접혀도 누르는 자리는 44px
@@ -309,7 +308,7 @@ _LEDGER_JS = """() => {
 
 @BROWSER
 @pytest.mark.parametrize("lang", ["ko", "en"])
-@pytest.mark.parametrize("width", [1200, 1240, 1279, 1280, 1366, 1440, 1480, 1519, 1520, 820, 390])
+@pytest.mark.parametrize("width", [1200, 1240, 1279, 1280, 1366, 1399, 1400, 1440, 1480, 1519, 1520, 1659, 1660, 1920, 820, 390])
 def test_43_reason_and_link_stay_inside_the_list(ledger, width, lang):
     browser, url = ledger
     cx = browser.new_context(viewport={"width": width, "height": 900}, locale="ko-KR")
@@ -323,6 +322,16 @@ def test_43_reason_and_link_stay_inside_the_list(ledger, width, lang):
             os.makedirs(out, exist_ok=True)
             pg.screenshot(path=os.path.join(out, f"{width}-43-settlement-{lang}.png"), full_page=True)
         got = pg.evaluate(_LEDGER_JS)
+        if 1200 <= width < 1660:
+            assert pg.locator(".st-rate").first.evaluate("el => getComputedStyle(el).display") == "block"
+        # Windows에서만 CI 글꼴의 추가 폭(최대 88px)을 모사한다. Linux에서는 실제 폭으로 검증한다.
+        if os.name == "nt" and width >= 1200:
+            pg.evaluate("""() => {
+                const box = document.querySelector('.st-page .table-responsive');
+                box.style.maxWidth = (box.clientWidth - 90) + 'px';
+            }""")
+            narrow = pg.evaluate(_LEDGER_JS)
+            assert narrow["inner"] <= 1, (width, lang, narrow["inner"])
     finally:
         cx.close()
     assert got["page"] <= 0, "화면이 옆으로 밀린다"
