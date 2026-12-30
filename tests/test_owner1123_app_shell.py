@@ -63,10 +63,9 @@ def test_base_app_seller_pages_get_the_shell_landing_does_not(client):
     for path in ("/seller/guide/iphone", "/seller/m/item/none"):
         html = client.get(path).get_data(as_text=True)
         assert 'class="kgp-mtop"' in html and 'class="kgp-mtab"' in html, path
-        if path == "/seller/guide/iphone":
-            assert 'data-testid="seller-sidebar"' in html and 'data-role="m-back"' in html
-        else:
-            assert '<div class="kgp-pc-only">' in html, path
+        # 7차 손질: M5·공유 결과도 콘솔 틀(_base.html)에서 그린다 — 옛 검은 상단 줄(kgp-pc-only 안의 topnav)은 없다.
+        assert 'data-testid="seller-sidebar"' in html and 'data-role="m-back"' in html, path
+        assert '<div class="kgp-pc-only">' not in html and "navbar-dark" not in html, path
     for path in ("/", "/lane"):
         html = client.get(path).get_data(as_text=True)
         assert 'class="kgp-mtab"' not in html, path

@@ -2,6 +2,9 @@
 
 화면에는 안내 종류·언어·실패 사유를 코드 그대로 내보이지 않는다. 선택 상자의 value 는 코드 그대로 두고 글자만 이 표로 바꾼다.
 채널 이름은 `src.cs_bot.channels.channel_label` 한 곳을 쓴다.
+
+표는 한국어 그대로 둔다(기록·알림·시험이 같은 값을 읽는다). 이름을 **화면에 낼 때** `say`가 옮긴다 — 영어로 등록된 화면의
+영어 모드에서만 영어이고, 한국어 모드·요청 밖에서는 표의 글자 그대로다.
 """
 from __future__ import annotations
 
@@ -38,16 +41,30 @@ SEND_ERROR_FALLBACK = "보내지 못했어요. 채널 연결을 확인해 주세
 _ROUTE_LOCALES = ("ko", "ja", "en", "zh-CN", "zh-TW", "default")
 
 
+def say(ko: str) -> str:
+    """이름표의 한국어를 화면에 낼 때 — 영어로 등록된 화면의 영어 모드에서만 사전의 영어(`i18n.tr`), 그 밖엔 받은 그대로.
+
+    콘솔이 떠 있지 않은 자리(일꾼·시험)에서는 콘솔을 불러들이지 않고 한국어를 돌려준다."""
+    import sys
+    i18n = sys.modules.get("src.seller_console.i18n")
+    return i18n.tr(ko) if i18n is not None and ko else ko
+
+
+def label_table(table: dict) -> dict:
+    """화면 스크립트에 통째로 넘기는 이름표 — 값만 그 화면의 말로(`say`). 한국어 화면에서는 받은 표와 글자가 같다."""
+    return {key: say(name) for key, name in table.items()}
+
+
 def event_label(event: str) -> str:
-    return EVENT_LABELS.get(str(event or "").strip(), "기타 안내")
+    return say(EVENT_LABELS.get(str(event or "").strip(), "기타 안내"))
 
 
 def locale_label(locale: str) -> str:
-    return LOCALE_LABELS.get(str(locale or "").strip(), "기타")
+    return say(LOCALE_LABELS.get(str(locale or "").strip(), "기타"))
 
 
 def send_error_label(error: str) -> str:
-    return SEND_ERROR_LABELS.get(str(error or "").strip(), SEND_ERROR_FALLBACK)
+    return say(SEND_ERROR_LABELS.get(str(error or "").strip(), SEND_ERROR_FALLBACK))
 
 
 def message_routes() -> list[dict]:

@@ -1,15 +1,15 @@
 {% extends "_base.html" %}
-{% block title %}문의 통계{% endblock %}
+{% block title %}{{ tx('문의 통계') }}{% endblock %}
 
 {% block content %}
 {# 숫자는 필요한 자리까지만 — 5.0분 · 50.0%처럼 뜻 없는 소수 0을 붙이지 않는다. #}
 {% macro n1(v) %}{{ ('%.1f'|format(v|float)).rstrip('0').rstrip('.') }}{% endmacro %}
 <div class="d-flex flex-wrap gap-2 justify-content-between align-items-center mb-3">
-  <h4 class="mb-0"><i class="bi bi-bar-chart" aria-hidden="true"></i> 문의 통계</h4>
+  <h4 class="mb-0"><i class="bi bi-bar-chart" aria-hidden="true"></i> {{ tx('문의 통계') }}</h4>
   <div class="d-flex flex-wrap gap-2">
-    <a class="btn btn-ghost btn-sm" href="/seller/cs/inbox">고객 문의</a>
-    <a class="btn btn-ghost btn-sm" href="/seller/cs/mobile">휴대폰 화면</a>
-    <a class="btn btn-ghost btn-sm" href="/seller/cs/quality">답변 품질</a>
+    <a class="btn btn-ghost btn-sm" href="/seller/cs/inbox">{{ tx('고객 문의') }}</a>
+    <a class="btn btn-ghost btn-sm" href="/seller/cs/mobile">{{ tx('휴대폰 화면') }}</a>
+    <a class="btn btn-ghost btn-sm" href="/seller/cs/quality">{{ tx('답변 품질') }}</a>
   </div>
 </div>
 
@@ -17,25 +17,25 @@
 <div class="row g-3 mb-4">
   <div class="col-md-3">
     <div class="op-card text-center py-3">
-      <div class="op-kpi-k">전체 문의</div>
+      <div class="op-kpi-k">{{ tx('전체 문의') }}</div>
       <div class="op-kpi-v mt-1">{{ total_messages }}</div>
     </div>
   </div>
   <div class="col-md-3">
     <div class="op-card text-center py-3">
-      <div class="op-kpi-k">24시간 미응답</div>
+      <div class="op-kpi-k">{{ tx('24시간 미응답') }}</div>
       <div class="op-kpi-v mt-1 text-danger">{{ stats.unanswered }}</div>
     </div>
   </div>
   <div class="col-md-3">
     <div class="op-card text-center py-3">
-      <div class="op-kpi-k">평균 응답 시간</div>
-      <div class="op-kpi-v mt-1">{{ n1(avg_response) }}분</div>
+      <div class="op-kpi-k">{{ tx('평균 응답 시간') }}</div>
+      <div class="op-kpi-v mt-1">{{ tx('{min}분', min=n1(avg_response)) }}</div>
     </div>
   </div>
   <div class="col-md-3">
     <div class="op-card text-center py-3">
-      <div class="op-kpi-k">추천 답변 사용률</div>
+      <div class="op-kpi-k">{{ tx('추천 답변 사용률') }}</div>
       <div class="op-kpi-v mt-1 text-primary">{{ n1(ai_adoption_rate) }}%</div>
     </div>
   </div>
@@ -45,10 +45,10 @@
   <!-- 채널별 -->
   <div class="col-md-4">
     <div class="op-card">
-      <div class="op-card-head fw-semibold"><i class="bi bi-broadcast" aria-hidden="true"></i> 채널별</div>
+      <div class="op-card-head fw-semibold"><i class="bi bi-broadcast" aria-hidden="true"></i> {{ tx('채널별') }}</div>
       <div class="op-card-body p-0">
         <table class="table table-sm mb-0">
-          <thead><tr><th>채널</th><th>전체</th><th>해결</th></tr></thead>
+          <thead><tr><th>{{ tx('채널') }}</th><th>{{ tx('전체', _ctx='inquiry count column') }}</th><th>{{ tx('해결') }}</th></tr></thead>
           <tbody>
           {% for ch, d in by_channel.items() %}
           <tr>
@@ -57,7 +57,7 @@
             <td>{{ d.resolved }}</td>
           </tr>
           {% else %}
-          <tr><td colspan="3" class="text-muted text-center">아직 문의가 없어요.</td></tr>
+          <tr><td colspan="3" class="text-muted text-center">{{ tx('아직 문의가 없어요.') }}</td></tr>
           {% endfor %}
           </tbody>
         </table>
@@ -68,10 +68,10 @@
   <!-- 문의 종류별 -->
   <div class="col-md-4">
     <div class="op-card">
-      <div class="op-card-head fw-semibold"><i class="bi bi-tag" aria-hidden="true"></i> 문의 종류별</div>
+      <div class="op-card-head fw-semibold"><i class="bi bi-tag" aria-hidden="true"></i> {{ tx('문의 종류별') }}</div>
       <div class="op-card-body p-0">
         <table class="table table-sm mb-0">
-          <thead><tr><th>문의 종류</th><th>전체</th><th>해결</th></tr></thead>
+          <thead><tr><th>{{ tx('문의 종류') }}</th><th>{{ tx('전체', _ctx='inquiry count column') }}</th><th>{{ tx('해결') }}</th></tr></thead>
           <tbody>
           {% for cat, d in by_category.items() %}
           <tr>
@@ -80,7 +80,7 @@
             <td>{{ d.resolved }}</td>
           </tr>
           {% else %}
-          <tr><td colspan="3" class="text-muted text-center">아직 문의가 없어요.</td></tr>
+          <tr><td colspan="3" class="text-muted text-center">{{ tx('아직 문의가 없어요.') }}</td></tr>
           {% endfor %}
           </tbody>
         </table>
@@ -91,15 +91,15 @@
   <!-- 언어별 -->
   <div class="col-md-4">
     <div class="op-card">
-      <div class="op-card-head fw-semibold"><i class="bi bi-translate" aria-hidden="true"></i> 언어별</div>
+      <div class="op-card-head fw-semibold"><i class="bi bi-translate" aria-hidden="true"></i> {{ tx('언어별') }}</div>
       <div class="op-card-body p-0">
         <table class="table table-sm mb-0">
-          <thead><tr><th>언어</th><th>건수</th></tr></thead>
+          <thead><tr><th>{{ tx('언어') }}</th><th>{{ tx('건수') }}</th></tr></thead>
           <tbody>
           {% for lang, cnt in by_language.items() %}
           <tr><td>{{ locale_label(lang) }}</td><td>{{ cnt }}</td></tr>
           {% else %}
-          <tr><td colspan="2" class="text-muted text-center">아직 문의가 없어요.</td></tr>
+          <tr><td colspan="2" class="text-muted text-center">{{ tx('아직 문의가 없어요.') }}</td></tr>
           {% endfor %}
           </tbody>
         </table>
@@ -109,6 +109,6 @@
 </div>
 
 <div class="mt-3">
-  <small class="text-muted">추천 답변이 붙은 문의 {{ ai_suggested }}건 중 {{ n1(ai_adoption_rate) }}%를 그대로 보냈어요 · 24시간 응답률 {{ n1(stats.response_rate) }}%</small>
+  <small class="text-muted">{{ txn('추천 답변이 붙은 문의 {n}건 중 {pct}%를 그대로 보냈어요 · 24시간 응답률 {rate}%', ai_suggested, pct=n1(ai_adoption_rate), rate=n1(stats.response_rate)) }}</small>
 </div>
 {% endblock %}

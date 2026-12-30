@@ -6,7 +6,7 @@
 {%- set _steps = {"new": 1, "paid": 2, "preparing": 3, "shipped": 4} -%}
 {%- if status in _steps -%}
   {%- set _n = _steps[status] -%}
-  <span class="pc-lc pc-lc-progress" data-st="{{ status }}" data-step="{{ _n }}" title="진행 {{ _n }}/4단계">
+  <span class="pc-lc pc-lc-progress" data-st="{{ status }}" data-step="{{ _n }}" title="{{ tx('진행 {step}/4단계', step=_n) }}">
     <span class="pc-lc-dots" aria-hidden="true">{% for i in range(1, 5) %}<span class="pc-lc-dot{{ ' pc-lc-dot--on' if i <= _n else '' }}"></span>{% endfor %}</span>{{ label }}</span>
 {%- elif status == "delivered" -%}
   <span class="pc-lc pc-lc-done" data-st="{{ status }}"><i class="bi bi-check-circle" aria-hidden="true"></i>{{ label }}</span>

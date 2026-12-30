@@ -79,12 +79,6 @@ _PENDING = (
     "seller_console.collect_history",                      # /seller/collect/history
     "seller_console.collect_preview_by_id",                # /seller/collect/preview/<item_id>
     "seller_console.collect_share",                        # /seller/collect/share
-    "seller_console.cs_faq",                               # /seller/cs/faq
-    "seller_console.cs_inbox",                             # /seller/cs/inbox
-    "seller_console.cs_mobile",                            # /seller/cs/mobile
-    "seller_console.cs_quality",                           # /seller/cs/quality
-    "seller_console.cs_sla",                               # /seller/cs/sla
-    "seller_console.cs_stats",                             # /seller/cs/stats
     "seller_console.pccc_page",                            # /seller/customs/pccc
     "seller_console.discovery",                            # /seller/discovery
     "seller_console.discovery_keywords",                   # /seller/discovery/keywords
@@ -93,8 +87,6 @@ _PENDING = (
     "seller_console.listing_history",                      # /seller/listing/history
     "seller_console.word_rules_page",                      # /seller/listing/word-rules
     "seller_console.mobile_list_flow",                     # /seller/m/item/<item_id>
-    "seller_console.messaging",                            # /seller/messaging
-    "seller_console.orders",                               # /seller/orders
     "seller_console.order_detail",                         # /seller/orders/<marketplace>/<order_id>
     "seller_console.po_card",                              # /seller/po/<token>
     "seller_console.pricing",                              # /seller/pricing
@@ -218,15 +210,33 @@ del _ep
 #: 스크립트의 문장(수집 진행 한 줄 · 실패 안내 · 공유로 받은 줄)은 서버가 `tx`로 그려 넣는다(사전 `mobile_home`은 서버 전용).
 #: 부르는 JSON = 링크 수집(`collect/quick?fmt=json` — 실패 사유를 `trmsg`가 옮긴다) · 공유로 받은 줄(담지 못한 사유) · 그 줄 닫기.
 #: 섬 1 = 언어 고르기의 「한국어」(그 언어의 제 이름).
-#: ★ 주문 칸(`?tab=orders`)은 아직 한국어다 — 주문 화면의 스크립트(`orders.js` — 문장 백여 줄)와 송장 · 동기화 JSON을
-#:   함께 옮겨야 영어가 된다(주문 관리 화면을 옮기는 단계의 일). 그 주소는 예전 그대로 제 한국어 문서로 나간다.
-#:   폰 아래 탭의 「주문」은 이 칸이 아니라 /seller/orders 로 간다(영어 껍데기 + 「아직 한국어」 한 줄).
+#: ★ 주문 칸(`?tab=orders`)은 아직 한국어다 — 그 칸의 문장은 이 템플릿(`mobile_home.html`)에 따로 적혀 있다. 스크립트(`orders.js`)와
+#:   송장 · 동기화 JSON은 주문 관리 화면과 함께 영어가 됐으니, 칸의 문장만 `tx`로 옮기면 이 `ko_query`를 뗄 수 있다.
+#:   그때까지 그 주소는 제 한국어 문서로 나간다(사전을 싣지 않아 스크립트도 한국어 그대로). 폰 아래 탭의 「주문」은 /seller/orders 로 간다(영어).
 SCREENS["seller_console.mobile_home"] = _en(
     "2단계 — 폰 홈: 링크로 수집 · 최근 수집 · 공유로 받은 줄 · 더보기(메뉴 · 계정 · 언어)까지 영어. 주문 칸은 한국어",
     ("mobile_home", "dashboard"),
     apis=("/seller/collect/quick?fmt=json", "/seller/collect/share/inbox.json", "/seller/collect/share/inbox/<job_id>/dismiss"),
     islands=1,
     ko_query={"tab": ("orders",)})
+#: /seller/orders — 주문 관리(목록 · 찾기 · 운송장 · 상태 변경 · 동기화). 스크립트(`orders.js`)의 문장은 전부 `kt`로 사전을 거친다.
+#: 주문 주소의 JSON 문장(동기화 · 운송장 · 상태 · 원가)은 만든 자리(views · orders/*)가 한국어 그대로 두고, 나가는 길목
+#: (`i18n.say_response` — 아래 `SAY_SCREENS`)에서 `trmsg`로 옮긴다(서버 문장 사전 = `orders_server`, 브라우저 사전에는 안 싣는다). 내려받는 CSV는 머리글 한 줄만 옮긴다(칸의 값은 데이터).
+#: `data-copy-order` = 소싱처 주문서에 붙여 넣을 글(상품 이름 · 옵션 — 판매자 데이터). 섬 1 = 관리자에게만 보이는 택배사 판별 카드(오너 도구).
+#: 쿠팡 미발송 확인(`coupang-pending` — 공유 계정의 오너 도구)의 답은 옮기지 않는다. 주문 한 건 JSON(`order_detail`)은 화면이 부르지 않는다.
+SCREENS["seller_console.orders"] = _en(
+    "주문 관리 — 목록 · 찾기 · 운송장 입력(한 건 · 여러 건) · 상태 변경 · 동기화 결과 · 스크립트 문장 · 주문 주소의 JSON 문장까지 영어",
+    ("orders", "orders_server", "market_names"),
+    apis=("/seller/orders/sync", "/seller/orders/sync/failed", "/seller/orders/sync/status",
+          "/seller/orders/<marketplace>/<order_id>/status", "/seller/orders/<marketplace>/<order_id>/tracking",
+          "/seller/orders/<marketplace>/<order_id>/tracking/recheck", "/seller/orders/<marketplace>/<order_id>/cost",
+          "/seller/orders/<marketplace>/<order_id>/sourced", "/seller/orders/bulk/status", "/seller/orders/bulk/tracking",
+          "/seller/orders/bulk/tracking/preview", "/seller/orders/export.csv"),
+    islands=1,
+    data_ok=("data-copy-order",))
+#: 문장을 한국어로만 만들어 돌려주는 주소를 부르는 화면 — 그 화면이 제 `apis`에 적고 부른 답(JSON의 `error` · `message` ·
+#: `last_sync`, CSV 머리글, 짧은 오류 한 줄)을 나가는 길목에서 옮긴다. 제 손으로 `tr`을 부르는 주소의 화면은 여기 적지 않는다.
+SAY_SCREENS = frozenset({"seller_console.orders"})
 #: /seller/usage — 요금제와 사용 한도(앱의 요금제 메뉴가 여는 화면). 데이터는 숫자와 요금제 이름(Free · Plus · Pro)뿐이다.
 SCREENS["seller_console.usage_limits_page"] = _en(
     "요금제와 사용 한도 — 결제 안내 · 지금 한도 · 쓴 양까지 영어",
@@ -324,6 +334,32 @@ for _ep in ("seller_console.notifications", "seller_console.me_notifications"):
 del _ep
 
 
+# ── 고객 메시지 · 고객 문의 ─────────────────────────────────────────────────────
+#: 이름표(채널 · 안내 종류 · 언어 · 보내지 못한 사유 · 문의 종류)는 파이썬 표가 한국어로 쥐고, **화면에 낼 때** `messaging.labels.say`가
+#: 옮긴다(표 · 기록 · 알림은 한국어 그대로). 문의 상태 · 계정 이름은 `trl`, 마켓 문의 자동 수집 한 줄 · 답변을 처리한 뒤의 한 줄(플래시)
+#: · 답변이 나가지 않은 사유는 `trmsg`가 화면에서 옮긴다. 스크립트의 문장은 서버가 `tx`로 그려 넣는다(사전 둘은 서버 전용).
+#: /seller/messaging — 고객 메시지. 데이터 = 보낸 기록의 시각뿐(채널 · 안내 종류 · 언어 · 사유는 정해진 이름). 스크립트가 다시 그리는
+#: 기록 줄도 같은 이름표(`label_table`)를 받는다. 부르는 JSON 둘 = 테스트 보내기(못 보낸 사유를 `send_error_label`이 옮긴다) · 기록 다시 읽기.
+SCREENS["seller_console.messaging"] = _en(
+    "고객 메시지 — 채널 상태 · 테스트 메시지 · 언어별 보내는 순서 · 최근 보낸 기록(스크립트가 다시 그리는 줄 포함)까지 영어",
+    ("messaging", "market_names"),
+    apis=("/seller/messaging/test", "/seller/messaging/log"),
+    no_data=True)
+#: /seller/cs/… — 고객 문의 여섯 화면(문의함 · 휴대폰 · 통계 · 답변 기한 · 자주 묻는 질문 · 답변 품질). 채널 · 언어 이름은 고객 메시지
+#: 사전을 같이 읽는다. 손님 이름 · 문의 원문 · 추천 답변 · 넣어 둔 질문과 답변 · 주문번호는 데이터다 — 옮기지 않고 `ko_data`로 표시한다.
+#: 부르는 JSON은 없다(답변 폼은 화면으로 돌려보내고, 그 한 줄은 도착한 화면이 낸다). 문의 기록을 못 읽은 화면(503)도 같은 사전이다.
+_CS = ("cs", "messaging", "market_names")
+SCREENS["seller_console.cs_inbox"] = _en(
+    "고객 문의 — 숫자 띠 · 마켓 문의 수집 한 줄 · 필터 · 문의 목록 · 답변 폼 · 처리 결과 한 줄까지 영어", _CS)
+SCREENS["seller_console.cs_mobile"] = _en(
+    "고객 문의(휴대폰) — 숫자 셋 · 문의 카드 · 답변 폼 · 처리 결과 한 줄까지 영어", _CS)
+#: 통계 · 답변 기한은 숫자와 정해진 이름만 그린다(사람이 쓴 글이 없다 — `no_data`. 씨앗은 그래도 줄을 심어 이름표를 다 그린다).
+SCREENS["seller_console.cs_stats"] = _en("문의 통계 — 숫자 띠 · 채널별 · 문의 종류별 · 언어별 표까지 영어", _CS, no_data=True)
+SCREENS["seller_console.cs_sla"] = _en("답변 기한 — 기한 숫자 둘 · 채널별 · 문의 종류별 개수까지 영어", _CS, no_data=True)
+SCREENS["seller_console.cs_faq"] = _en("자주 묻는 질문 — 추가 폼 · 미리 보기 · 질문 표 · 삭제 확인까지 영어", _CS)
+SCREENS["seller_console.cs_quality"] = _en("답변 품질 — 응답 시간 둘 · 고쳐 쓰면 좋은 답변 표까지 영어", _CS)
+
+
 # ── 콘솔 밖 — 로그인 · 가입 · 비밀번호 · 오류 화면(3단계) ───────────────────────
 #: /auth/login · /auth/signup · /auth/reset · /auth/magic-link — 제 문서를 통째로 그리는 화면 넷(사전 `auth` 하나를 같이 읽는다).
 #: 문장은 템플릿이 `tx`로, 서버가 한국어로 만든 오류 · 안내 · 플래시 한 줄은 **화면에 낼 때** `trmsg`가 옮긴다 — 인증 코드는
@@ -365,6 +401,10 @@ SAME_SCREEN = {
     "seller_console.markets_hand_remove": "seller_console.markets_connect_one",
     # 등록 시트(자동 등록이 안 되는 마켓의 한 상품) — 같은 마켓 화면의 한 장이다(같은 사전 · 같은 언어)
     "seller_console.markets_hand_sheet": "seller_console.markets_connect_one",
+    # 문의 답변 폼 — 보통은 문의함으로 돌려보내지만, 문의 기록을 못 읽으면 그 자리에서 문의함의 장애 화면을 그린다
+    "seller_console.cs_inbox_respond": "seller_console.cs_inbox",
+    # 메뉴의 「고객 메시지」가 가리키는 옛 주소(/seller/cs/messaging) — 고객 메시지 화면으로 넘겨 보내기만 한다. 적지 않으면 메뉴가 영어 화면에 KO 표를 붙인다
+    "seller_console.cs_messaging_alias": "seller_console.messaging",
 }
 
 #: 주소가 없는 화면 — 오류 화면 둘. 404 템플릿은 405도 그린다. /seller 아래에서는 콘솔 틀 안에, 그 밖에서는 바깥 틀에 그려진다.

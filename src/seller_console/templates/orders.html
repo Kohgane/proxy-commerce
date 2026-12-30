@@ -1,41 +1,41 @@
 {% extends "_base.html" %}
 {% from "_status_badge.html" import status_badge %}
-{% block title %}주문 관리{% endblock %}
+{% block title %}{{ tx('주문 관리') }}{% endblock %}
 
 {% block content %}
 {# 12-30 사용성 2차 54: 이 화면은 아직 한국어 화면이다 — 영어 모드에서도 옛 사전의 영어 몇 마디가 섞여 나오지 않게,
    화면이 영어로 등록(screen_en)됐을 때만 영어 낱말을 쓴다. #}
-{% set _olang = current_lang if screen_en else 'ko' %}
+{% set _olang = current_lang if screen_en else 'ko' %}{% set _status_en = {'new': tx('신규접수'), 'paid': tx('결제완료'), 'preparing': tx('상품준비중'), 'shipped': tx('배송중'), 'delivered': tx('배송완료'), 'canceled': tx('취소', _ctx='order status'), 'returned': tx('반품'), 'exchanged': tx('교환'), 'refund_requested': tx('환불요청'), 'split_hold': tx('분리배송 확인 필요'), 'account_hold': tx('주문 계정 확인 필요')} %}
 {# 디자인 v3 Stage 6-e — 6-a/6-c/6-d 문법 승계: 카드 1장에 헤더/바디/푸터, 액션은 푸터.
    로직 변경 0: id·onclick 핸들러·data-* 훅 이름은 그대로 둔다(JS가 잡는 자리다). #}
-<div class="od-page" aria-label="주문·배송 관리 화면" role="region">
+<div class="od-page" aria-label="{{ tx('주문·배송 관리 화면') }}" role="region">
   <dialog id="order-cost-dialog" class="od-menu">
     <form id="order-cost-form" class="d-grid gap-2" novalidate>
-      <strong>구매 주소와 원가 · <span id="order-cost-id"></span></strong>
-      <label>구매한 상품 페이지 주소<input type="text" inputmode="url" autocomplete="off" autocapitalize="none" spellcheck="false" name="url" maxlength="2048" class="form-control" placeholder="쇼핑몰 상품 페이지를 붙여 넣으세요"></label>
-      <label>주문 전체 도착원가(원)<input name="cost" type="number" min="1" step="1" max="100000000" class="form-control"></label>
-      <small>상품값·해외배송비·관부가세를 합쳐 적어 주세요.<br>국내배송비는 따로 계산합니다. 빈칸은 자동 계산으로 돌아갑니다.</small>
+      <strong>{{ tx('구매 주소와 원가') }} · <span id="order-cost-id"></span></strong>
+      <label>{{ tx('구매한 상품 페이지 주소') }}<input type="text" inputmode="url" autocomplete="off" autocapitalize="none" spellcheck="false" name="url" maxlength="2048" class="form-control" placeholder="{{ tx('쇼핑몰 상품 페이지를 붙여 넣으세요') }}"></label>
+      <label>{{ tx('주문 전체 도착원가(원)') }}<input name="cost" type="number" min="1" step="1" max="100000000" class="form-control"></label>
+      <small>{{ tx('상품값·해외배송비·관부가세를 합쳐 적어 주세요.') }}<br>{{ tx('국내배송비는 따로 계산합니다. 빈칸은 자동 계산으로 돌아갑니다.') }}</small>
       <span class="text-danger" role="alert"></span>
       <div class="d-flex gap-2 justify-content-end">
-        <button type="button" class="btn btn-ghost" onclick="this.closest('dialog').close()">취소</button>
-        <button type="submit" class="btn btn-primary">이 주문에 저장</button>
+        <button type="button" class="btn btn-ghost" onclick="this.closest('dialog').close()">{{ tx('취소') }}</button>
+        <button type="submit" class="btn btn-primary">{{ tx('이 주문에 저장') }}</button>
       </div>
     </form>
   </dialog>
-  {% set _mp_label = order_market_ko %}
+  {% set _mp_label = {} %}{% for _k, _v in order_market_ko.items() %}{% set _ = _mp_label.update({_k: trl(_v)}) %}{% endfor %}
 
   <div class="ch-head">
     <div class="d-flex justify-content-between align-items-start gap-3 flex-wrap">
       <div>
-        <div class="console-kpi-label mb-1">주문</div>
-        <h1 class="h4 mb-0 fw-bold">주문 관리</h1>
-        {% if last_order_sync %}<small class="text-muted d-block mt-2" data-order-last-sync>마지막 동기화 {{ last_order_sync }}</small>{% endif %}
+        <div class="console-kpi-label mb-1">{{ tx('주문') }}</div>
+        <h1 class="h4 mb-0 fw-bold">{{ tx('주문 관리') }}</h1>
+        {% if last_order_sync %}<small class="text-muted d-block mt-2" data-order-last-sync>{{ tx('마지막 동기화 {when}', when=trmsg(last_order_sync)) }}</small>{% endif %}
       </div>
       {# Z7: 동기화는 공유 마켓 계정만 — 그 밖의 계정엔 누르면 거절만 나는 버튼을 두지 않는다. #}
       {% if can_sync is not defined or can_sync or can_sync_own %}
-      <button id="ordersSyncButton"{% if own_sync_active %} data-sync-active="1" disabled{% elif own_sync_wait %} data-sync-wait="{{ own_sync_wait }}" disabled{% endif %} class="btn btn-primary btn-sm" onclick="syncNow()" aria-label="주문 즉시 동기화">
+      <button id="ordersSyncButton"{% if own_sync_active %} data-sync-active="1" disabled{% elif own_sync_wait %} data-sync-wait="{{ own_sync_wait }}" disabled{% endif %} class="btn btn-primary btn-sm" onclick="syncNow()" aria-label="{{ tx('주문 즉시 동기화') }}">
         <span id="sync-spinner" class="spinner-border spinner-border-sm d-none" role="status"></span>
-        <i class="bi bi-arrow-clockwise"></i> 지금 동기화
+        <i class="bi bi-arrow-clockwise"></i> {{ tx('지금 동기화') }}
       </button>
       {% endif %}
     </div>
@@ -45,45 +45,45 @@
   {% include "_order_refresh_notice.html" %}
   {% include "_order_auto_pause.html" %}
   {% if can_sync is defined and not can_sync %}{# 오너·공유가 아닌 셀러: 주문은 자기 키로 읽고, 송장은 열어 둔 때만(track_markets) 자기 키로 보낸다 — 주문이 한 건도 없을 때만이 아니라 늘 화면 맨 위에 적는다. 오너·공유 화면은 한 바이트도 안 바뀌게 이 줄에 붙여 쓴다. #}<section class="pc-status pc-status-info small" data-role="orders-listing-only">
-    {% if can_sync_own %}<div class="fw-semibold mb-1">내 쿠팡·스마트스토어 주문을 읽어 와요</div>
-    <div>「지금 동기화」를 누르면 최근 7일 주문을 가져와요.<span data-auto-frequency>{% if own_auto_status == "enabled" %} 약 30분마다 자동으로도 가져와요.{% elif own_auto_status == "ready" %} 한 번 가져온 뒤에는 30분쯤마다 자동으로도 가져와요.{% endif %}</span>{% if track_markets %} 송장도 「운송장 입력」으로 바로 보낼 수 있어요. 쿠팡은 윙에서 상품 준비 중으로 바꾼 뒤 다시 동기화한 주문만 보낼 수 있어요.{% elif own_track_open %} 송장을 보내려면 마켓 연결에서 저장한 연결 정보를 확인해 주세요.{% else %} 송장 전송은 준비 중이라, 송장은 각 마켓 판매자센터에서 등록해 주세요.{% endif %}</div>
-    {% else %}<div class="fw-semibold mb-1">마켓을 연결하면 내 주문을 볼 수 있어요</div>
-    <div>쿠팡이나 스마트스토어를 연결한 뒤 「지금 동기화」를 누르면 최근 7일 주문을 가져와요.{% if own_track_open %} 가져온 주문의 송장도 바로 보낼 수 있어요.{% else %} 송장 전송은 준비 중이라, 송장은 각 마켓 판매자센터에서 등록해 주세요.{% endif %} <a href="/seller/markets/connect">마켓 연결하기</a></div>{% endif %}
+    {% if can_sync_own %}<div class="fw-semibold mb-1">{{ tx('내 쿠팡·스마트스토어 주문을 읽어 와요') }}</div>
+    <div>{{ tx('「지금 동기화」를 누르면 최근 7일 주문을 가져와요.') }}<span data-auto-frequency>{% if own_auto_status == "enabled" %} {{ tx('약 30분마다 자동으로도 가져와요.') }}{% elif own_auto_status == "ready" %} {{ tx('한 번 가져온 뒤에는 30분쯤마다 자동으로도 가져와요.') }}{% endif %}</span>{% if track_markets %} {{ tx('송장도 「운송장 입력」으로 바로 보낼 수 있어요. 쿠팡은 윙에서 상품 준비 중으로 바꾼 뒤 다시 동기화한 주문만 보낼 수 있어요.') }}{% elif own_track_open %} {{ tx('송장을 보내려면 마켓 연결에서 저장한 연결 정보를 확인해 주세요.') }}{% else %} {{ tx('송장 전송은 준비 중이라, 송장은 각 마켓 판매자센터에서 등록해 주세요.') }}{% endif %}</div>
+    {% else %}<div class="fw-semibold mb-1">{{ tx('마켓을 연결하면 내 주문을 볼 수 있어요') }}</div>
+    <div>{{ tx('쿠팡이나 스마트스토어를 연결한 뒤 「지금 동기화」를 누르면 최근 7일 주문을 가져와요.') }}{% if own_track_open %} {{ tx('가져온 주문의 송장도 바로 보낼 수 있어요.') }}{% else %} {{ tx('송장 전송은 준비 중이라, 송장은 각 마켓 판매자센터에서 등록해 주세요.') }}{% endif %} <a href="/seller/markets/connect">{{ tx('마켓 연결하기') }}</a></div>{% endif %}
   </section>
 
   {% endif %}{# 라우트 진단은 **문제일 때만** 띄운다. 정상일 때 '정상입니다' 줄이 상시로 있으면
      화면이 그 줄에 익숙해져 진짜 503일 때도 안 읽힌다(경보 피로). #}
   {% if not ops_health.service_available %}
   <section class="pc-status pc-status-warning small">
-    <div class="fw-semibold mb-1">주문을 불러오지 못했어요</div>
-    <div>주문 서비스 연결이 지연되고 있어요. 잠시 후 새로고침해 주세요.</div>
+    <div class="fw-semibold mb-1">{{ tx('주문을 불러오지 못했어요') }}</div>
+    <div>{{ tx('주문 서비스 연결이 지연되고 있어요. 잠시 후 새로고침해 주세요.') }}</div>
   </section>
   {% endif %}
 
   <!-- 요약 · 필터 — 상자 없이 숫자와 검색이 먼저 -->
   <section class="op-card od-lead">
     <div class="op-card-head">
-      <strong>주문 현황 · 찾기</strong>
+      <strong>{{ tx('주문 현황 · 찾기') }}</strong>
     </div>
     <div class="op-card-body">
       <div class="od-stats">
         <a href="/seller/orders?status=new,paid&date_from={{ today }}&date_to={{ today }}" class="od-stat text-decoration-none text-reset {{ 'is-on' if kpi.today_new else 'is-on is-zero' }}">
-          <div class="od-stat-k">신규(오늘)</div><div class="od-stat-v">{{ kpi.today_new }}</div>
+          <div class="od-stat-k">{{ tx('신규(오늘)') }}</div><div class="od-stat-v">{{ kpi.today_new }}</div>
         </a>
         <a href="/seller/orders?status=paid,preparing" class="od-stat text-decoration-none text-reset">
-          <div class="od-stat-k">발송대기</div><div class="od-stat-v">{{ kpi.pending_ship }}</div>
+          <div class="od-stat-k">{{ tx('발송대기') }}</div><div class="od-stat-v">{{ kpi.pending_ship }}</div>
         </a>
         <a href="/seller/orders?status=shipped" class="od-stat text-decoration-none text-reset">
-          <div class="od-stat-k">배송중</div><div class="od-stat-v">{{ kpi.shipped }}</div>
+          <div class="od-stat-k">{{ tx('배송중') }}</div><div class="od-stat-v">{{ kpi.shipped }}</div>
         </a>
         <a href="/seller/orders?status=returned,exchanged,refund_requested" class="od-stat text-decoration-none text-reset {{ 'is-alert' if kpi.returned_exchanged else 'is-alert is-zero' }}">
-          <div class="od-stat-k">반품·환불·교환</div><div class="od-stat-v">{{ kpi.returned_exchanged }}</div>
+          <div class="od-stat-k">{{ tx('반품·환불·교환') }}</div><div class="od-stat-v">{{ kpi.returned_exchanged }}</div>
         </a>
       </div>
       <form method="get" action="/seller/orders" class="op-filter od-find">
         <div class="od-f od-f-wide od-search">
           <label class="form-label small mb-0" for="ordersSearch">{{ t('orders.search', _olang) }}</label>
-          <input type="search" id="ordersSearch" name="search" class="form-control" placeholder="주문번호·상품·구매자·운송장" value="{{ filters.get('search', '') }}">
+          <input type="search" id="ordersSearch" name="search" class="form-control" placeholder="{{ tx('주문번호·상품·구매자·운송장') }}" value="{{ filters.get('search', '') }}">
         </div>
         <button type="submit" class="btn btn-ghost">{{ t('orders.search', _olang) }}</button>
         <div class="od-f od-markets">
@@ -100,29 +100,29 @@
         {# 걸려 있는 조건은 접어 숨기지 않는다 — 하나라도 있으면 펼친 채로 연다. #}
         {% set _more_on = filters.get('store') or filters.get('status') or filters.get('date_from') or filters.get('date_to') or filters.get('tracking_hold') or limit != 50 %}
         <details class="od-more" {% if _more_on %}open{% endif %}>
-          <summary>{{ 'More filters' if _olang == 'en' else '상세 조건' }}</summary>
+          <summary>{{ tx('상세 조건') }}</summary>
           <div class="od-more-body">
         {% if store_names %}
         <div class="od-f">
-          <label class="form-label small mb-0" for="ordersStore">가게</label>
+          <label class="form-label small mb-0" for="ordersStore">{{ tx('가게') }}</label>
           <select name="store" id="ordersStore" class="form-select form-select-sm">
-            <option value="">전체 가게</option>
-            {% for name in store_names %}<option value="{{ name }}" {% if filters.get('store') == name %}selected{% endif %}>{{ name }}</option>{% endfor %}
+            <option value="">{{ tx('전체 가게') }}</option>
+            {% for name in store_names %}<option value="{{ name }}" {% if filters.get('store') == name %}selected{% endif %}>{{ trl(name) }}</option>{% endfor %}
           </select>
         </div>
         {% endif %}
         <div class="od-f">
           <label class="form-label small mb-0" for="ordersStatus">{{ t('orders.status', _olang) }}</label>
           {# v33 3-5: 주문 상태값 한글화(EN 화면은 영문 유지) #}
-          {% set _status_ko = order_status_ko %}
-          {% set _en_orders = (_olang == 'en') %}
+          {% set _status_ko = _status_en if screen_en else order_status_ko %}
+          {# 상태 이름: 영어 화면은 사전의 말, 한국어 화면은 서버가 준 이름 그대로 #}
           <select name="status" id="ordersStatus" class="form-select form-select-sm">
-            <option value="">전체</option>
-            {% for combo, label in [('new,paid','신규·결제완료'), ('paid,preparing','발송대기'), ('returned,exchanged,refund_requested','반품·교환·환불')] %}
+            <option value="">{{ tx('전체') }}</option>
+            {% for combo, label in [('new,paid', tx('신규·결제완료')), ('paid,preparing', tx('발송대기')), ('returned,exchanged,refund_requested', tx('반품·교환·환불'))] %}
             {% if filters.get('status') == combo %}<option value="{{ combo }}" selected>{{ label }}</option>{% endif %}
             {% endfor %}
             {% for s in ["split_hold","account_hold","new","paid","preparing","shipped","delivered","canceled","returned","exchanged","refund_requested"] %}
-            <option value="{{ s }}" {% if filters.get('status') == s %}selected{% endif %}>{{ s if _en_orders else _status_ko.get(s, s) }}</option>
+            <option value="{{ s }}" {% if filters.get('status') == s %}selected{% endif %}>{{ _status_ko.get(s, s) }}</option>
             {% endfor %}
           </select>
         </div>
@@ -135,50 +135,50 @@
           <input type="date" id="ordersTo" name="date_to" class="form-control form-control-sm" value="{{ filters.get('date_to', '') }}">
           {# 12-30 감독(사용성 36): 기간이 뒤집혀 0건인데 아무 말이 없었다. 날짜는 YYYY-MM-DD라 글자 비교로 충분하다. #}
           {% if filters.get('date_from') and filters.get('date_to') and filters.get('date_from') > filters.get('date_to') %}
-          <div class="small text-danger" role="alert" data-role="date-order-warning">시작일이 종료일보다 늦어요.</div>
+          <div class="small text-danger" role="alert" data-role="date-order-warning">{{ tx('시작일이 종료일보다 늦어요.') }}</div>
           {% endif %}
         </div>
         {% if track_markets %}
-        <select class="form-select form-select-sm w-auto" name="tracking_hold" aria-label="송장 전송 상태">
-          <option value="">송장 상태 전체</option>
-          <option value="1" {% if filters.get('tracking_hold') == '1' %}selected{% endif %}>송장 전송 보류만</option>
-          <option value="ready" {% if filters.get('tracking_hold') == 'ready' %}selected{% endif %}>지금 재조회 가능</option>
+        <select class="form-select form-select-sm w-auto" name="tracking_hold" aria-label="{{ tx('송장 전송 상태') }}">
+          <option value="">{{ tx('송장 상태 전체') }}</option>
+          <option value="1" {% if filters.get('tracking_hold') == '1' %}selected{% endif %}>{{ tx('송장 전송 보류만') }}</option>
+          <option value="ready" {% if filters.get('tracking_hold') == 'ready' %}selected{% endif %}>{{ tx('지금 재조회 가능') }}</option>
         </select>
         {% endif %}
-        <select class="form-select form-select-sm w-auto" name="limit" aria-label="한 쪽에 표시할 주문 수">
-          {% for size in [50,100,200] %}<option value="{{ size }}" {% if limit == size %}selected{% endif %}>{{ size }}건씩</option>{% endfor %}
+        <select class="form-select form-select-sm w-auto" name="limit" aria-label="{{ tx('한 쪽에 표시할 주문 수') }}">
+          {% for size in [50,100,200] %}<option value="{{ size }}" {% if limit == size %}selected{% endif %}>{{ tx('{size}건씩', size=size) }}</option>{% endfor %}
         </select>
           </div>
         </details>
-        <a class="od-all" href="/seller/orders">전체 주문 보기</a>
+        <a class="od-all" href="/seller/orders">{{ tx('전체 주문 보기') }}</a>
       </form>
       {% if can_sync %}
       <details id="pendingPanel" class="od-disclose">
-        <summary class="fw-semibold">쿠팡 미발송 확인 <span class="small text-muted ms-1">최근 112일</span></summary>
-        <p class="small text-muted mt-2 mb-2">기본 동기화는 최근 7일입니다. 두 가게의 결제완료·상품준비중 주문 중 송장이 없는 건을 오래된 순으로 확인하세요. 위 검색 조건과 관계없이 조회하며 주문과 송장은 변경하지 않습니다.</p>
+        <summary class="fw-semibold">{{ tx('쿠팡 미발송 확인') }} <span class="small text-muted ms-1">{{ tx('최근 112일') }}</span></summary>
+        <p class="small text-muted mt-2 mb-2">{{ tx('기본 동기화는 최근 7일입니다. 두 가게의 결제완료·상품준비중 주문 중 송장이 없는 건을 오래된 순으로 확인하세요. 위 검색 조건과 관계없이 조회하며 주문과 송장은 변경하지 않습니다.') }}</p>
         <div class="d-flex gap-2 flex-wrap">
-          <button type="button" class="btn btn-outline-primary btn-sm" id="pendingScan">쿠팡에서 조회</button>
-          <button type="button" class="btn btn-outline-secondary btn-sm" id="pendingRetry" hidden>미완료 구간 다시 조회</button>
+          <button type="button" class="btn btn-outline-primary btn-sm" id="pendingScan">{{ tx('쿠팡에서 조회') }}</button>
+          <button type="button" class="btn btn-outline-secondary btn-sm" id="pendingRetry" hidden>{{ tx('미완료 구간 다시 조회') }}</button>
         </div>
         <div class="small mt-2" id="pendingProgress" role="status"></div>
         <div id="pendingErrors" class="small text-danger" role="alert"></div>
         <div id="pendingTools" hidden>
-          <div class="small text-muted my-2" id="pendingAgeHint">주문 후 경과일 · 한국 날짜 기준입니다. 예약 주문도 포함하며 발송 기한과 다를 수 있습니다.</div>
-          <div class="row row-cols-2 row-cols-lg-4 g-2" role="group" aria-label="주문 후 경과일" aria-describedby="pendingAgeHint" id="pendingAge">
+          <div class="small text-muted my-2" id="pendingAgeHint">{{ tx('주문 후 경과일 · 한국 날짜 기준입니다. 예약 주문도 포함하며 발송 기한과 다를 수 있습니다.') }}</div>
+          <div class="row row-cols-2 row-cols-lg-4 g-2" role="group" aria-label="{{ tx('주문 후 경과일') }}" aria-describedby="pendingAgeHint" id="pendingAge">
             {% for days in [0, 7, 14, 30] %}
             <div class="col"><button type="button" class="btn btn-sm w-100 rounded-pill {{ 'btn-primary' if not days else 'btn-outline-secondary' }}"
                     data-days="{{ days }}" aria-pressed="{{ 'false' if days else 'true' }}">
-              {{ (days|string ~ '일 이상') if days else '전체' }} <span class="fw-bold"></span>
+              {{ tx('{days}일 이상', days=days) if days else tx('전체') }} <span class="fw-bold"></span>
             </button></div>
             {% endfor %}
           </div>
           <div class="d-flex flex-wrap gap-2 align-items-center my-2">
             <input id="pendingSearch" class="form-control form-control-sm" type="search"
-                   autocomplete="off" placeholder="주문번호 끝자리, 상품명, 가게명" aria-label="미발송 주문 검색">
+                   autocomplete="off" placeholder="{{ tx('주문번호 끝자리, 상품명, 가게명') }}" aria-label="{{ tx('미발송 주문 검색') }}">
             <label class="small d-flex align-items-center gap-1">
-              <input type="checkbox" class="form-check-input m-0" id="pendingReview"> 확인 필요만
+              <input type="checkbox" class="form-check-input m-0" id="pendingReview"> {{ tx('확인 필요만') }}
             </label>
-            <button id="pendingClear" class="btn btn-sm btn-link" type="button" hidden>필터 초기화</button>
+            <button id="pendingClear" class="btn btn-sm btn-link" type="button" hidden>{{ tx('필터 초기화') }}</button>
             <span class="small text-muted ms-auto" id="pendingCount" aria-live="polite"></span>
           </div>
         </div>
@@ -191,16 +191,16 @@
 <!-- 주문 목록 — 일괄 액션은 카드 푸터(6-c 문법) -->
   <section class="op-card pc-action-table od-list">
     <div class="op-card-head flex-wrap">
-      <strong class="text-nowrap">{{ {'1': '송장 전송 보류', 'ready': '지금 재조회 가능한 송장'}.get(filters.get('tracking_hold'), '주문 목록') }}</strong>
+      <strong class="text-nowrap">{{ {'1': tx('송장 전송 보류'), 'ready': tx('지금 재조회 가능한 송장')}.get(filters.get('tracking_hold'), tx('주문 목록')) }}</strong>
       {% if filters.get('tracking_hold') %}
       {% if filters.tracking_hold == 'ready' %}
-      <a class="small" href="{{ url_for('seller_console.orders', limit=limit, tracking_hold='1', **other_filters) }}">보류 전체 보기</a>
+      <a class="small" href="{{ url_for('seller_console.orders', limit=limit, tracking_hold='1', **other_filters) }}">{{ tx('보류 전체 보기') }}</a>
       {% else %}
-      <a class="small" href="{{ url_for('seller_console.orders', limit=limit, tracking_hold='ready', **other_filters) }}">지금 재조회 가능</a>
+      <a class="small" href="{{ url_for('seller_console.orders', limit=limit, tracking_hold='ready', **other_filters) }}">{{ tx('지금 재조회 가능') }}</a>
       {% endif %}
-      <a class="small" href="{{ url_for('seller_console.orders', limit=limit, **other_filters) }}">보류 필터 해제</a>
+      <a class="small" href="{{ url_for('seller_console.orders', limit=limit, **other_filters) }}">{{ tx('보류 필터 해제') }}</a>
       {% endif %}
-      {% if total %}<span class="small">전체 {{ total }}건 중 {{ offset + 1 }}–{{ offset + orders|length }}건</span>{% endif %}
+      {% if total %}<span class="small">{{ tx('전체 {total}건 중 {first}–{last}건', total=total, first=offset + 1, last=offset + orders|length) }}</span>{% endif %}
     </div>
     <div class="op-card-body p-0">
     {% if orders %}
@@ -209,14 +209,14 @@
         <thead class="table-light">
           <tr>
             <th class="text-center od-check-col">
-              <label class="od-chk"><input type="checkbox" id="ordersSelectAll" title="전체 선택" aria-label="주문 전체 선택"><span class="od-chk-all" aria-hidden="true">전체 선택</span></label>
+              <label class="od-chk"><input type="checkbox" id="ordersSelectAll" title="{{ tx('전체 선택') }}" aria-label="{{ tx('주문 전체 선택') }}"><span class="od-chk-all" aria-hidden="true">{{ tx('전체 선택') }}</span></label>
             </th>
-            <th>마켓 · 주문번호 / 주문일시</th>
-            <th>상품</th>
-            <th class="text-end">금액</th>
-            <th>상태</th>
-            <th>운송장</th>
-            <th>처리</th>
+            <th>{{ tx('마켓 · 주문번호 / 주문일시') }}</th>
+            <th>{{ tx('상품') }}</th>
+            <th class="text-end">{{ tx('금액') }}</th>
+            <th>{{ tx('상태') }}</th>
+            <th>{{ tx('운송장') }}</th>
+            <th>{{ tx('처리') }}</th>
           </tr>
         </thead>
         <tbody>
@@ -230,45 +230,45 @@
                 data-order-id="{{ o.order_id }}"
                 data-marketplace="{{ o.marketplace }}"
                 data-status="{{ o.status }}"
-                data-store="{{ o.store_name }}"
+                data-store="{{ trl(o.store_name) }}"
                 {% if o.tracking_hold %}data-tracking-blocked="1"{% endif %}
-                aria-label="{{ o.order_id }} 주문 선택"
+                aria-label="{{ tx('{id} 주문 선택', id=o.order_id) }}"
               ></label>
             </td>
             <td class="cardcell-title">
-              <span class="pc-badge pc-badge-muted">{{ _mp_label.get(o.marketplace, '기타 마켓') }}</span>
-              {% if can_sync and o.marketplace in ('coupang', 'smartstore') %}<small class="d-block">{{ o.store_name or '가게 확인 필요' }}</small>{% endif %}
+              <span class="pc-badge pc-badge-muted">{{ _mp_label.get(o.marketplace, tx('기타 마켓')) }}</span>
+              {% if can_sync and o.marketplace in ('coupang', 'smartstore') %}<small class="d-block">{{ trl(o.store_name) or tx('가게 확인 필요') }}</small>{% endif %}
               <small class="font-monospace">{{ o.order_id }}</small>
-              <small class="d-block text-muted"><span class="visually-hidden">주문일시 </span>{{ o.placed_at|kst }}</small>
+              <small class="d-block text-muted"><span class="visually-hidden">{{ tx('주문일시') }} </span>{{ o.placed_at|kst }}</small>
             </td>
-            <td data-label="상품" class="od-product">
+            <td data-label="{{ tx('상품') }}" class="od-product">
               {% if o["items"] %}
-                <span class="od-item" title="{{ o["items"][0]["title"] }}">{{ o["items"][0]["title"] }}</span>
+                <span class="od-item"{{ ko_data(o["items"][0]["title"]) }} title="{{ o["items"][0]["title"] }}">{{ o["items"][0]["title"] }}</span>
                 {% if o["items"]|length > 1 %}<span class="pc-badge pc-badge-muted">+{{ o["items"]|length - 1 }}</span>{% endif %}
               {% endif %}
             </td>
             {% if o.sync_hold %}
-            <td class="text-end" data-label="금액">—</td>
-            <td data-label="상태"><span class="pc-badge pc-badge-caution">{{ o.sync_hold }}</span></td>
-            <td data-label="운송장">전송 보류</td>
+            <td class="text-end" data-label="{{ tx('금액') }}">—</td>
+            <td data-label="{{ tx('상태') }}"><span class="pc-badge pc-badge-caution">{{ trmsg(o.sync_hold) }}</span></td>
+            <td data-label="{{ tx('운송장') }}">{{ tx('전송 보류') }}</td>
             <td class="cardcell-actions is-note"><small>
-              {% if o.status == 'split_hold' %}마켓에서 박스별로 배송을 처리하세요.
-              {% else %}연결된 스토어의 주문번호와 판매 계정을 확인하세요.{% endif %}
-              {% if can_sync_own and o.status == 'split_hold' %}다음 동기화에서 단일 주문으로 확인되면 보류가 풀립니다.
-              {% elif can_sync_own %}연결한 판매자 계정이 바뀌어 잠근 주문이에요. 마켓 판매자센터에서 확인해 주세요.
-              {% elif can_sync is not defined or can_sync %}모든 계정을 동기화해 단일 주문으로 확인되면 보류가 풀립니다.
-              {% else %}담당자에게 전체 계정 동기화를 요청하세요.{% endif %}
+              {% if o.status == 'split_hold' %}{{ tx('마켓에서 박스별로 배송을 처리하세요.') }}
+              {% else %}{{ tx('연결된 스토어의 주문번호와 판매 계정을 확인하세요.') }}{% endif %}
+              {% if can_sync_own and o.status == 'split_hold' %}{{ tx('다음 동기화에서 단일 주문으로 확인되면 보류가 풀립니다.') }}
+              {% elif can_sync_own %}{{ tx('연결한 판매자 계정이 바뀌어 잠근 주문이에요. 마켓 판매자센터에서 확인해 주세요.') }}
+              {% elif can_sync is not defined or can_sync %}{{ tx('모든 계정을 동기화해 단일 주문으로 확인되면 보류가 풀립니다.') }}
+              {% else %}{{ tx('담당자에게 전체 계정 동기화를 요청하세요.') }}{% endif %}
             </small></td>
             {% else %}
             {# 12-31 걸어보기 6: 적어 둔 원가가 목록에서도 보이게 — 금액 아래 한 줄(없으면 감춰 두고, 저장하면 그 자리에서 채운다). #}
-            <td class="text-end" data-label="금액"><span class="od-amount"><small>{{ "{:,}".format(o.total_krw|int) }}원</small><small class="od-cost text-muted{{ '' if o.landed_cost_krw else ' d-none' }}" data-role="order-cost">{% if o.landed_cost_krw %}원가 {{ "{:,}".format(o.landed_cost_krw|int) }}원{% endif %}</small></span></td>
-            <td data-label="상태">
+            <td class="text-end" data-label="{{ tx('금액') }}"><span class="od-amount"><small>{{ won(o.total_krw|int) }}</small><small class="od-cost text-muted{{ '' if o.landed_cost_krw else ' d-none' }}" data-role="order-cost">{% if o.landed_cost_krw %}{{ tx('원가 {amount}', amount=won(o.landed_cost_krw|int)) }}{% endif %}</small></span></td>
+            <td data-label="{{ tx('상태') }}">
               {# v87-W2-impl: 부트스트랩 무순서 색 → 계층색+비색 단서(단계 도트·아이콘). 그레이스케일·색약 생존. #}
-              {{ status_badge(o.status, o.status if _en_orders else _status_ko.get(o.status, '상태 확인 필요')) }}
+              {{ status_badge(o.status, _status_ko.get(o.status, tx('상태 확인 필요'))) }}
             </td>
-            <td data-label="운송장">
-              {% if o.tracking_hold %}<span class="pc-badge pc-badge-caution">전송 보류</span>
-              {% elif o.tracking_no %}<small class="font-monospace">{{ o.courier }} {{ o.tracking_no }}</small>
+            <td data-label="{{ tx('운송장') }}">
+              {% if o.tracking_hold %}<span class="pc-badge pc-badge-caution">{{ tx('전송 보류') }}</span>
+              {% elif o.tracking_no %}<small class="font-monospace">{{ trl(o.courier) }} {{ o.tracking_no }}</small>
               {% else %}<span class="text-muted small">-</span>{% endif %}
             </td>
             <td class="cardcell-actions">
@@ -277,43 +277,43 @@
               {% set _next_ok = ('new', 'paid', 'preparing', 'shipped', 'delivered', 'refund_requested') %}
               <div class="od-tools">
                 {% if o.tracking_hold %}
-                <small role="status" data-tracking-hold>{{ o.tracking_hold }}</small>
+                <small role="status" data-tracking-hold>{{ trmsg(o.tracking_hold) }}</small>
                 {% if o.tracking_recheck %}
-                <button type="button" class="btn btn-ghost btn-sm" data-tracking-recheck="{{ url_for('seller_console.order_tracking_recheck', marketplace=o.marketplace, order_id=o.order_id) }}">마켓 재조회</button>
+                <button type="button" class="btn btn-ghost btn-sm" data-tracking-recheck="{{ url_for('seller_console.order_tracking_recheck', marketplace=o.marketplace, order_id=o.order_id) }}">{{ tx('마켓 재조회') }}</button>
                 <small role="status" aria-live="polite"></small>
                 {% endif %}
                 {% endif %}
                 {% set can_source = si and not si.sourced and o["items"]|length == 1 and o.status in ('paid','preparing') %}
                 {% if can_source %}
-                <a class="btn btn-sm btn-ghost{% if not si.linked %} d-none{% endif %}" data-role="order-inline-source" href="{{ si.source_url if si.linked else '#' }}" target="_blank" rel="noopener">소싱처에서 주문</a>
+                <a class="btn btn-sm btn-ghost{% if not si.linked %} d-none{% endif %}" data-role="order-inline-source" href="{{ si.source_url if si.linked else '#' }}" target="_blank" rel="noopener">{{ tx('소싱처에서 주문') }}</a>
                 {% endif %}
                 {% if not o.tracking_hold and o.marketplace in track_markets and o.status in ('paid','preparing') and not o.tracking_no %}
-                <button class="btn btn-ghost btn-sm{% if can_source and si.linked %} d-none{% endif %}" data-role="order-source-alternative" onclick='openTrackingModal({{ o.marketplace|tojson }}, {{ o.order_id|tojson }})'>운송장 입력</button>
+                <button class="btn btn-ghost btn-sm{% if can_source and si.linked %} d-none{% endif %}" data-role="order-source-alternative" onclick='openTrackingModal({{ o.marketplace|tojson }}, {{ o.order_id|tojson }})'>{{ tx('운송장 입력') }}</button>
                 {# 12-30 2차 감독(16): 다음 상태가 없는 주문(취소·반품·교환)에는 「상태 관리」를 그리지 않는다 — 눌러도 경고만 뜨는 죽은 단추였다.
                    목록은 orders.js 의 STATUS_TRANSITIONS 열쇠와 같다. #}
                 {% elif not o.tracking_hold and o.status in _next_ok %}
-                <button class="btn btn-ghost btn-sm{% if can_source and si.linked %} d-none{% endif %}" data-role="order-source-alternative" onclick='openStatusPrompt({{ o.marketplace|tojson }}, {{ o.order_id|tojson }}, {{ o.status|tojson }})'>상태 관리</button>
+                <button class="btn btn-ghost btn-sm{% if can_source and si.linked %} d-none{% endif %}" data-role="order-source-alternative" onclick='openStatusPrompt({{ o.marketplace|tojson }}, {{ o.order_id|tojson }}, {{ o.status|tojson }})'>{{ tx('상태 관리') }}</button>
                 {% elif not o.tracking_hold and o.status in ('canceled', 'returned', 'exchanged') %}
-                <small class="text-muted od-done" data-role="order-done">처리 끝난 주문</small>
+                <small class="text-muted od-done" data-role="order-done">{{ tx('처리 끝난 주문') }}</small>
                 {% endif %}
-                <button class="btn btn-sm btn-ghost" popovertarget="od-actions-{{ loop.index }}" aria-label="{{ o.order_id }} 더보기">더보기</button>
+                <button class="btn btn-sm btn-ghost" popovertarget="od-actions-{{ loop.index }}" aria-label="{{ tx('{id} 더보기', id=o.order_id) }}">{{ tx('더보기') }}</button>
                 <div popover id="od-actions-{{ loop.index }}" class="od-menu">
                   <strong>{{ o.order_id }}</strong>
-                  <a class="btn btn-sm btn-ghost{{ '' if si and si.linked else ' d-none' }}" data-role="order-source-link" href="{{ si.source_url if si and si.linked else '#' }}" target="_blank" rel="noopener">소싱처 열기</a>
-                  <small class="text-muted{{ ' d-none' if si and si.linked else '' }}" data-role="order-source-empty">구매한 곳이 아직 연결되지 않았어요</small>
-                  <button type="button" class="btn btn-sm btn-ghost" data-role="copy-order-id" data-copy-id="{{ o.order_id }}" onclick="kgpCopyOrderId(this)">주문번호 복사</button>
+                  <a class="btn btn-sm btn-ghost{{ '' if si and si.linked else ' d-none' }}" data-role="order-source-link" href="{{ si.source_url if si and si.linked else '#' }}" target="_blank" rel="noopener">{{ tx('소싱처 열기') }}</a>
+                  <small class="text-muted{{ ' d-none' if si and si.linked else '' }}" data-role="order-source-empty">{{ tx('구매한 곳이 아직 연결되지 않았어요') }}</small>
+                  <button type="button" class="btn btn-sm btn-ghost" data-role="copy-order-id" data-copy-id="{{ o.order_id }}" onclick="kgpCopyOrderId(this)">{{ tx('주문번호 복사') }}</button>
                   <button class="btn btn-sm btn-ghost" data-cost="{{ o.landed_cost_krw|int if o.landed_cost_krw else '' }}" data-source="{{ o.manual_url }}" data-initial-source="{{ (o.auto_source_url or '')|e }}"
                     data-endpoint="{{ url_for('seller_console.order_cost', marketplace=o.marketplace, order_id=o.order_id) }}"
-                    onclick="editOrderCost(this)">구매 주소·원가 적기</button>
-                  <button class="btn btn-sm btn-ghost" data-copy-order="{{ (si.copy_text if si else '')|e }}" onclick="kgpCopyOrder(this)">상품·옵션·수량 복사</button>
+                    onclick="editOrderCost(this)">{{ tx('구매 주소·원가 적기') }}</button>
+                  <button class="btn btn-sm btn-ghost" data-copy-order="{{ (si.copy_text if si else '')|replace('\n수취인: ', '\n' ~ tx('수취인') ~ ': ')|e }}" onclick="kgpCopyOrder(this)">{{ tx('상품·옵션·수량 복사') }}</button>
                   <button class="btn btn-sm btn-ghost{{ ' is-done' if si and si.sourced else '' }}" data-sourced="{{ '1' if si and si.sourced else '0' }}"
-                    onclick='kgpToggleSourced(this, {{ o.marketplace|tojson }}, {{ o.order_id|tojson }})'><i class="bi bi-check2-circle"></i> <span>{{ '소싱 주문 완료' if si and si.sourced else '소싱 주문 완료로 표시' }}</span></button>
-                  {% if o.tracking_hold %}<small>송장 전송 보류 중</small>
+                    onclick='kgpToggleSourced(this, {{ o.marketplace|tojson }}, {{ o.order_id|tojson }})'><i class="bi bi-check2-circle"></i> <span>{{ tx('소싱 주문 완료') if si and si.sourced else tx('소싱 주문 완료로 표시') }}</span></button>
+                  {% if o.tracking_hold %}<small>{{ tx('송장 전송 보류 중') }}</small>
                   {% elif o.marketplace in track_markets %}
-                  <button class="btn btn-ghost btn-sm" onclick='this.parentElement.hidePopover();openTrackingModal({{ o.marketplace|tojson }}, {{ o.order_id|tojson }})'>운송장 입력</button>
-                  {% else %}<small>송장은 마켓에서 등록하세요.</small>{% endif %}
-                  {% if o.status in _next_ok %}<button class="btn btn-ghost btn-sm" onclick='this.parentElement.hidePopover();openStatusPrompt({{ o.marketplace|tojson }}, {{ o.order_id|tojson }}, {{ o.status|tojson }})'>상태 관리</button>{% endif %}
-                  <button class="btn btn-sm btn-ghost" popovertarget="od-actions-{{ loop.index }}" popovertargetaction="hide">닫기</button>
+                  <button class="btn btn-ghost btn-sm" onclick='this.parentElement.hidePopover();openTrackingModal({{ o.marketplace|tojson }}, {{ o.order_id|tojson }})'>{{ tx('운송장 입력') }}</button>
+                  {% else %}<small>{{ tx('송장은 마켓에서 등록하세요.') }}</small>{% endif %}
+                  {% if o.status in _next_ok %}<button class="btn btn-ghost btn-sm" onclick='this.parentElement.hidePopover();openStatusPrompt({{ o.marketplace|tojson }}, {{ o.order_id|tojson }}, {{ o.status|tojson }})'>{{ tx('상태 관리') }}</button>{% endif %}
+                  <button class="btn btn-sm btn-ghost" popovertarget="od-actions-{{ loop.index }}" popovertargetaction="hide">{{ tx('닫기') }}</button>
                 </div>
               </div>
               <div class="pc-inline-feedback d-none" data-order-feedback="{{ o.marketplace }}::{{ o.order_id }}" role="status" aria-live="polite"></div>
@@ -325,38 +325,38 @@
       </table>
     </div>
     {% if total and total > limit %}
-    <nav class="d-flex justify-content-center gap-2 p-2" aria-label="주문 페이지">
-      {% if offset %}<a class="btn btn-ghost btn-sm" href="{{ url_for('seller_console.orders', limit=limit, offset=[0,offset-limit]|max, **filters) }}">이전</a>{% endif %}
-      {% if offset + limit < total %}<a class="btn btn-ghost btn-sm" href="{{ url_for('seller_console.orders', limit=limit, offset=offset+limit, **filters) }}">다음</a>{% endif %}
+    <nav class="d-flex justify-content-center gap-2 p-2" aria-label="{{ tx('주문 페이지') }}">
+      {% if offset %}<a class="btn btn-ghost btn-sm" href="{{ url_for('seller_console.orders', limit=limit, offset=[0,offset-limit]|max, **filters) }}">{{ tx('이전') }}</a>{% endif %}
+      {% if offset + limit < total %}<a class="btn btn-ghost btn-sm" href="{{ url_for('seller_console.orders', limit=limit, offset=offset+limit, **filters) }}">{{ tx('다음') }}</a>{% endif %}
     </nav>
     {% endif %}
     {% else %}
     <div class="console-empty-state">
       <div class="console-empty-icon"><i class="bi bi-receipt-cutoff"></i></div>
       {% if filters.get('tracking_hold') == 'ready' %}
-      <div class="fw-semibold mb-1">현재 조건에서 바로 재조회할 송장이 없습니다.</div>
+      <div class="fw-semibold mb-1">{{ tx('현재 조건에서 바로 재조회할 송장이 없습니다.') }}</div>
       {% elif filters.get('tracking_hold') %}
-      <div class="fw-semibold mb-1">현재 조건에서 송장 전송이 보류된 주문이 없습니다.</div>
+      <div class="fw-semibold mb-1">{{ tx('현재 조건에서 송장 전송이 보류된 주문이 없습니다.') }}</div>
       {% elif filters %}
       {# 12-30 감독(사용성 36): 조건 때문에 0건인데 주 단추가 「마켓 연결하기」였다 — 조건을 푸는 단추 하나만 둔다. #}
-      <div class="fw-semibold mb-1" data-role="orders-no-match">조건에 맞는 주문이 없어요.</div>
+      <div class="fw-semibold mb-1" data-role="orders-no-match">{{ tx('조건에 맞는 주문이 없어요.') }}</div>
       <div class="console-empty-state-actions">
-        <a href="/seller/orders" class="btn btn-sm btn-primary">필터 풀기</a>
+        <a href="/seller/orders" class="btn btn-sm btn-primary">{{ tx('필터 풀기') }}</a>
       </div>
       {% else %}
-      <div class="fw-semibold mb-1">아직 주문이 없어요.</div>
+      <div class="fw-semibold mb-1">{{ tx('아직 주문이 없어요.') }}</div>
       {% if can_sync_own %}
       {# 자동 불러오기가 실제로 도는 때에만 「자동으로 쌓인다」고 말한다 — 위 안내(자동 불러오기를 쓸 수 없어요)와 어긋나지 않게. #}
-      <div class="small" data-role="orders-empty-how">마켓은 연결돼 있어요. {% if own_auto_status == "enabled" %}주문이 들어오면 자동으로 여기에 쌓이고, 「지금 동기화」를 누르면 바로 확인해요.{% else %}「지금 동기화」를 누르면 새 주문을 여기로 가져와요.{% endif %}</div>
+      <div class="small" data-role="orders-empty-how">{{ tx('마켓은 연결돼 있어요.') }} {% if own_auto_status == "enabled" %}{{ tx('주문이 들어오면 자동으로 여기에 쌓이고, 「지금 동기화」를 누르면 바로 확인해요.') }}{% else %}{{ tx('「지금 동기화」를 누르면 새 주문을 여기로 가져와요.') }}{% endif %}</div>
       {% else %}
-      <div class="small text-muted">쿠팡이나 스마트스토어를 연결한 뒤 「지금 동기화」를 누르면 최근 7일 주문을 한곳에서 확인할 수 있어요.</div>
+      <div class="small text-muted">{{ tx('쿠팡이나 스마트스토어를 연결한 뒤 「지금 동기화」를 누르면 최근 7일 주문을 한곳에서 확인할 수 있어요.') }}</div>
       {% endif %}
       <div class="console-empty-state-actions">
         {% if not can_sync_own %}
-        <a href="/seller/markets/connect" class="btn btn-sm btn-cta">마켓 연결하기</a>
-        <a href="/seller/listing/ai-create" class="btn btn-sm btn-ghost">상품 등록하기</a>
+        <a href="/seller/markets/connect" class="btn btn-sm btn-cta">{{ tx('마켓 연결하기') }}</a>
+        <a href="/seller/listing/ai-create" class="btn btn-sm btn-ghost">{{ tx('상품 등록하기') }}</a>
         {% else %}
-        <a href="/seller/listing/ai-create" class="btn btn-sm btn-primary">상품 등록하기</a>
+        <a href="/seller/listing/ai-create" class="btn btn-sm btn-primary">{{ tx('상품 등록하기') }}</a>
         {% endif %}
       </div>
       {% endif %}
@@ -366,16 +366,16 @@
     {# 12-30 2차 감독(20): 고른 건수 · 단추 · 못 누르는 이유를 한 띠에 모았다. 1건 이상 고르면 이 띠가 화면 아래에 붙는다(orders.js 가 od-bulk-on 을 켠다). #}
     <div class="op-card-foot od-bulk" id="ordersBulkBar">
       {% if orders %}
-      <span id="bulkSelectionCount" class="pc-badge pc-badge-muted">0건 선택</span>
-      {% if track_markets %}<button id="bulkTrackingButton" type="button" class="btn btn-ghost btn-sm" onclick="openBulkTrackingModal()" disabled title="주문을 선택하면 사용할 수 있습니다.">{{ t('orders.bulk_tracking', _olang) }}</button>{% endif %}
-      <button id="bulkShipButton" type="button" class="btn btn-ghost btn-sm" onclick="bulkUpdateSelectedStatus('shipped')" disabled title="배송중으로 변경 가능한 주문을 선택하면 사용할 수 있습니다.">배송중으로 기록(마켓 미반영)</button>
-      <button id="bulkStatusButton" type="button" class="btn btn-ghost btn-sm" onclick="openBulkStatusModal()" disabled title="함께 바꿀 수 있는 상태가 있는 주문을 선택하면 사용할 수 있습니다.">{{ t('orders.bulk_status', _olang) }}</button>
-      <span id="bulkActionHint" class="od-bulk-hint" role="status">주문을 고르면 한꺼번에 처리할 수 있어요.</span>
+      <span id="bulkSelectionCount" class="pc-badge pc-badge-muted">{{ txn('{n}건 선택', 0) }}</span>
+      {% if track_markets %}<button id="bulkTrackingButton" type="button" class="btn btn-ghost btn-sm" onclick="openBulkTrackingModal()" disabled title="{{ tx('주문을 선택하면 사용할 수 있습니다.') }}">{{ t('orders.bulk_tracking', _olang) }}</button>{% endif %}
+      <button id="bulkShipButton" type="button" class="btn btn-ghost btn-sm" onclick="bulkUpdateSelectedStatus('shipped')" disabled title="{{ tx('배송중으로 변경 가능한 주문을 선택하면 사용할 수 있습니다.') }}">{{ tx('배송중으로 기록(마켓 미반영)') }}</button>
+      <button id="bulkStatusButton" type="button" class="btn btn-ghost btn-sm" onclick="openBulkStatusModal()" disabled title="{{ tx('함께 바꿀 수 있는 상태가 있는 주문을 선택하면 사용할 수 있습니다.') }}">{{ t('orders.bulk_status', _olang) }}</button>
+      <span id="bulkActionHint" class="od-bulk-hint" role="status">{{ tx('주문을 고르면 한꺼번에 처리할 수 있어요.') }}</span>
       {% endif %}
       {% if ops_health.service_available %}
       <a href="{{ url_for('seller_console.orders_export_csv', **filters) }}" class="btn btn-ghost btn-sm ms-auto od-bulk-rest">{{ t('orders.export_csv', _olang) }}</a>
       {% else %}
-      <button type="button" class="btn btn-ghost btn-sm ms-auto od-bulk-rest" disabled title="주문 서비스가 준비되면 주문 목록 내려받기를 다시 사용할 수 있습니다.">주문 목록 내려받기 (서비스 준비 중)</button>
+      <button type="button" class="btn btn-ghost btn-sm ms-auto od-bulk-rest" disabled title="{{ tx('주문 서비스가 준비되면 주문 목록 내려받기를 다시 사용할 수 있습니다.') }}">{{ tx('주문 목록 내려받기 (서비스 준비 중)') }}</button>
       {% endif %}
     </div>
   </section>
@@ -386,20 +386,20 @@
   <div class="modal-dialog">
     <div class="modal-content">
       <div class="modal-header">
-        <h5 class="modal-title">운송장 등록</h5>
+        <h5 class="modal-title">{{ tx('운송장 등록') }}</h5>
         <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
       </div>
       <div class="modal-body">
         <input type="hidden" id="tm-marketplace">
         <input type="hidden" id="tm-order-id">
         <div class="mb-3">
-          <label class="form-label" for="tm-courier">택배사</label>
+          <label class="form-label" for="tm-courier">{{ tx('택배사') }}</label>
           <div class="position-relative">
             <input
               type="text"
               id="tm-courier"
               class="form-control"
-              placeholder="택배사 검색 또는 직접 입력"
+              placeholder="{{ tx('택배사 검색 또는 직접 입력') }}"
               autocomplete="off"
               role="combobox"
               aria-autocomplete="list"
@@ -410,21 +410,21 @@
               id="tm-courier-listbox"
               class="list-group position-absolute w-100 shadow-sm d-none od-courier-list"
               role="listbox"
-              aria-label="택배사 자동완성"
+              aria-label="{{ tx('택배사 자동완성') }}"
             ></div>
           </div>
-          <div class="form-text">택배사 이름을 치고 목록에서 고르세요. 마켓에 보내는 택배사 코드로 자동으로 바뀝니다.</div>
+          <div class="form-text">{{ tx('택배사 이름을 치고 목록에서 고르세요. 마켓에 보내는 택배사 코드로 자동으로 바뀝니다.') }}</div>
         </div>
         <div class="mb-3">
-          <label class="form-label">운송장 번호</label>
-          <input type="text" id="tm-tracking-no" class="form-control" placeholder="운송장 번호 입력">
-          <div class="form-text">번호 입력 후 저장하면 주문 행에 결과가 표시됩니다.</div>
+          <label class="form-label">{{ tx('운송장 번호') }}</label>
+          <input type="text" id="tm-tracking-no" class="form-control" placeholder="{{ tx('운송장 번호 입력') }}">
+          <div class="form-text">{{ tx('번호 입력 후 저장하면 주문 행에 결과가 표시됩니다.') }}</div>
         </div>
         <div id="trackingModalFeedback" class="pc-inline-feedback d-none" role="alert"></div>
       </div>
       <div class="modal-footer">
-        <button type="button" class="btn btn-ghost" data-bs-dismiss="modal">취소</button>
-        <button type="button" class="btn btn-primary" id="trackingSaveButton" onclick="saveTracking()">마켓에 송장 전송</button>
+        <button type="button" class="btn btn-ghost" data-bs-dismiss="modal">{{ tx('취소') }}</button>
+        <button type="button" class="btn btn-primary" id="trackingSaveButton" onclick="saveTracking()">{{ tx('마켓에 송장 전송') }}</button>
       </div>
     </div>
   </div>
@@ -435,27 +435,27 @@
   <div class="modal-dialog modal-dialog-scrollable">
     <div class="modal-content">
       <div class="modal-header">
-        <h5 class="modal-title" id="bulkTrackingModalLabel">선택 주문 일괄 운송장 등록</h5>
-        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="닫기"></button>
+        <h5 class="modal-title" id="bulkTrackingModalLabel">{{ tx('선택 주문 일괄 운송장 등록') }}</h5>
+        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="{{ tx('닫기') }}"></button>
       </div>
       <div class="modal-body">
-        <div class="small text-muted mb-3" id="bulkTrackingSelectionSummary">선택한 주문 정보를 확인하세요.</div>
+        <div class="small text-muted mb-3" id="bulkTrackingSelectionSummary">{{ tx('선택한 주문 정보를 확인하세요.') }}</div>
         <div class="mb-3">
-          <label class="form-label" for="btm-paste">엑셀에서 붙여넣기</label>
-          <textarea class="form-control" rows="4" id="btm-paste" placeholder="주문번호, 택배사, 운송장번호"></textarea>
-          <small>선택한 주문을 한 줄에 하나씩 탭이나 쉼표로 구분해 주세요. 번호 열은 텍스트로 복사하세요. 붙여넣으면 아래 직접 입력값 대신 사용해요.</small>
+          <label class="form-label" for="btm-paste">{{ tx('엑셀에서 붙여넣기') }}</label>
+          <textarea class="form-control" rows="4" id="btm-paste" placeholder="{{ tx('주문번호, 택배사, 운송장번호') }}"></textarea>
+          <small>{{ tx('선택한 주문을 한 줄에 하나씩 탭이나 쉼표로 구분해 주세요. 번호 열은 텍스트로 복사하세요. 붙여넣으면 아래 직접 입력값 대신 사용해요.') }}</small>
         </div>
         <div class="mb-3">
-          <label class="form-label" for="btm-courier">직접 입력 · 공통 택배사</label>
-          <input type="text" id="btm-courier" class="form-control" placeholder="택배사 이름 또는 코드">
+          <label class="form-label" for="btm-courier">{{ tx('직접 입력 · 공통 택배사') }}</label>
+          <input type="text" id="btm-courier" class="form-control" placeholder="{{ tx('택배사 이름 또는 코드') }}">
         </div>
         <div id="bulkTrackingRows" class="d-grid gap-2"></div>
         <div id="bulkTrackingPreview" aria-live="polite"></div>
         <div id="bulkTrackingModalFeedback" class="pc-inline-feedback d-none mt-3" role="alert"></div>
       </div>
       <div class="modal-footer">
-        <button type="button" class="btn btn-ghost" data-bs-dismiss="modal">취소</button>
-        <button type="button" class="btn btn-primary" id="bulkTrackingSaveButton" onclick="saveBulkTracking()">검증 및 미리보기</button>
+        <button type="button" class="btn btn-ghost" data-bs-dismiss="modal">{{ tx('취소') }}</button>
+        <button type="button" class="btn btn-primary" id="bulkTrackingSaveButton" onclick="saveBulkTracking()">{{ tx('검증 및 미리보기') }}</button>
       </div>
     </div>
   </div>
@@ -466,27 +466,27 @@
   <div class="modal-dialog">
     <div class="modal-content">
       <div class="modal-header">
-        <h5 class="modal-title" id="statusModalLabel">주문 상태 변경</h5>
-        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="닫기"></button>
+        <h5 class="modal-title" id="statusModalLabel">{{ tx('주문 상태 변경') }}</h5>
+        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="{{ tx('닫기') }}"></button>
       </div>
       <div class="modal-body">
-        <p class="small">고가브릿지에만 저장합니다. 마켓에 발송·취소 요청을 보내지 않습니다. 동기화하면 마켓 상태로 바뀔 수 있습니다.</p>
+        <p class="small">{{ tx('고가브릿지에만 저장합니다. 마켓에 발송·취소 요청을 보내지 않습니다. 동기화하면 마켓 상태로 바뀔 수 있습니다.') }}</p>
         <input type="hidden" id="sm-marketplace">
         <input type="hidden" id="sm-order-id">
         <div class="mb-3">
-          <label class="form-label" for="sm-next-status">다음 상태</label>
+          <label class="form-label" for="sm-next-status">{{ tx('다음 상태') }}</label>
           <select id="sm-next-status" class="form-select"></select>
           <div class="form-text" id="sm-status-help"></div>
         </div>
         <div class="mb-0">
-          <label class="form-label" for="sm-reason">사유 (선택)</label>
-          <textarea id="sm-reason" class="form-control" rows="3" placeholder="메모가 필요하면 입력하세요."></textarea>
+          <label class="form-label" for="sm-reason">{{ tx('사유 (선택)') }}</label>
+          <textarea id="sm-reason" class="form-control" rows="3" placeholder="{{ tx('메모가 필요하면 입력하세요.') }}"></textarea>
         </div>
         <div id="statusModalFeedback" class="pc-inline-feedback d-none mt-3" role="alert"></div>
       </div>
       <div class="modal-footer">
-        <button type="button" class="btn btn-ghost" data-bs-dismiss="modal">닫기</button>
-        <button type="button" class="btn btn-primary" id="statusSaveButton" onclick="submitStatusChange()">저장</button>
+        <button type="button" class="btn btn-ghost" data-bs-dismiss="modal">{{ tx('닫기') }}</button>
+        <button type="button" class="btn btn-primary" id="statusSaveButton" onclick="submitStatusChange()">{{ tx('저장') }}</button>
       </div>
     </div>
   </div>
@@ -497,26 +497,26 @@
   <div class="modal-dialog">
     <div class="modal-content">
       <div class="modal-header">
-        <h5 class="modal-title" id="bulkStatusModalLabel">선택 주문 일괄 상태 변경</h5>
-        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="닫기"></button>
+        <h5 class="modal-title" id="bulkStatusModalLabel">{{ tx('선택 주문 일괄 상태 변경') }}</h5>
+        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="{{ tx('닫기') }}"></button>
       </div>
       <div class="modal-body">
-        <p class="small">고가브릿지에만 저장합니다. 마켓에 발송·취소 요청을 보내지 않습니다. 동기화하면 마켓 상태로 바뀔 수 있습니다.</p>
-        <div class="small text-muted mb-3" id="bulkStatusSelectionSummary">같은 상태 흐름을 공유하는 주문만 함께 변경할 수 있습니다.</div>
+        <p class="small">{{ tx('고가브릿지에만 저장합니다. 마켓에 발송·취소 요청을 보내지 않습니다. 동기화하면 마켓 상태로 바뀔 수 있습니다.') }}</p>
+        <div class="small text-muted mb-3" id="bulkStatusSelectionSummary">{{ tx('같은 상태 흐름을 공유하는 주문만 함께 변경할 수 있습니다.') }}</div>
         <div class="mb-3">
-          <label class="form-label" for="bsm-next-status">다음 상태</label>
+          <label class="form-label" for="bsm-next-status">{{ tx('다음 상태') }}</label>
           <select id="bsm-next-status" class="form-select"></select>
           <div class="form-text" id="bsm-status-help"></div>
         </div>
         <div class="mb-0">
-          <label class="form-label" for="bsm-reason">사유 (선택)</label>
-          <textarea id="bsm-reason" class="form-control" rows="3" placeholder="일괄 상태 변경 메모가 있으면 입력하세요."></textarea>
+          <label class="form-label" for="bsm-reason">{{ tx('사유 (선택)') }}</label>
+          <textarea id="bsm-reason" class="form-control" rows="3" placeholder="{{ tx('일괄 상태 변경 메모가 있으면 입력하세요.') }}"></textarea>
         </div>
         <div id="bulkStatusModalFeedback" class="pc-inline-feedback d-none mt-3" role="alert"></div>
       </div>
       <div class="modal-footer">
-        <button type="button" class="btn btn-ghost" data-bs-dismiss="modal">닫기</button>
-        <button type="button" class="btn btn-primary" id="bulkStatusSaveButton" onclick="submitBulkStatusChange()">저장</button>
+        <button type="button" class="btn btn-ghost" data-bs-dismiss="modal">{{ tx('닫기') }}</button>
+        <button type="button" class="btn btn-primary" id="bulkStatusSaveButton" onclick="submitBulkStatusChange()">{{ tx('저장') }}</button>
       </div>
     </div>
   </div>
@@ -527,16 +527,16 @@
   <div class="modal-dialog">
     <div class="modal-content">
       <div class="modal-header">
-        <h5 class="modal-title" id="bulkActionConfirmLabel">선택 주문 실행 확인</h5>
-        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="닫기"></button>
+        <h5 class="modal-title" id="bulkActionConfirmLabel">{{ tx('선택 주문 실행 확인') }}</h5>
+        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="{{ tx('닫기') }}"></button>
       </div>
       <div class="modal-body">
-        <div class="fw-semibold" id="bulkActionConfirmSummary">선택한 주문을 한꺼번에 처리합니다.</div>
-        <div class="small text-muted mt-2" id="bulkActionConfirmImpact">대상 수와 영향 범위를 확인하세요.</div>
+        <div class="fw-semibold" id="bulkActionConfirmSummary">{{ tx('선택한 주문을 한꺼번에 처리합니다.') }}</div>
+        <div class="small text-muted mt-2" id="bulkActionConfirmImpact">{{ tx('대상 수와 영향 범위를 확인하세요.') }}</div>
       </div>
       <div class="modal-footer">
-        <button type="button" class="btn btn-ghost" data-bs-dismiss="modal">취소</button>
-        <button type="button" class="btn btn-primary" id="bulkActionConfirmButton" onclick="confirmBulkAction()">실행</button>
+        <button type="button" class="btn btn-ghost" data-bs-dismiss="modal">{{ tx('취소') }}</button>
+        <button type="button" class="btn btn-primary" id="bulkActionConfirmButton" onclick="confirmBulkAction()">{{ tx('실행') }}</button>
       </div>
     </div>
   </div>
@@ -546,7 +546,7 @@
 <div class="position-fixed bottom-0 end-0 p-3 pc-toast-stack">
   <div id="toast" class="toast" role="alert">
     <div class="toast-header">
-      <strong class="me-auto">알림</strong>
+      <strong class="me-auto">{{ tx('알림') }}</strong>
       <button type="button" class="btn-close" data-bs-dismiss="toast"></button>
     </div>
     <div class="toast-body" id="toast-msg"></div>
@@ -557,7 +557,7 @@
 {# F44-p·F44-b 택배사 판별 프로브 — **관리자 전용**.
    오너 규칙(2026-09-21): 외부 키가 필요한 측정은 **키가 있는 곳**에서 돌린다.
    서버 env의 SEVENTEENTRACK_API_KEY를 그대로 읽고, 오너는 송장번호만 붙여 넣는다. #}
-<div class="op-card mt-4" id="courierDetectCard">
+<div class="op-card mt-4" id="courierDetectCard"{{ ko_lang('관리자') }}>
   <div class="op-card-head">
     <h2 class="h6 mb-0"><i class="bi bi-search"></i> 택배사 판별 테스트
       <span class="pc-badge pc-badge-muted ms-1">관리자</span></h2>
@@ -637,7 +637,7 @@
 </script>
 {% endif %}
 
-<script id="tm-courier-catalog" type="application/json">{{ courier_catalog|tojson }}</script>
-<script type="application/json" id="order-labels">{{ {"status": order_status_ko, "market": order_market_ko}|tojson }}</script>
+{# 영어 화면의 택배사 목록 — 이름은 사전의 말(없으면 마켓 코드), 찾는 말은 한글 아닌 것만. 한국어 화면에는 아무것도 안 돈다. #}{% set _courier_en = [] %}{% for r in (courier_catalog if screen_en else []) %}{% set _nm = trl(r.name) %}{% set _nm = (r.coupang_code or r.naver_code or r.elevenst_code or '') if ko_lang(_nm) else _nm %}{% set _terms = [_nm] %}{% for t in r.search_terms if not ko_lang(t) %}{% set _ = _terms.append(t) %}{% endfor %}{% if _nm %}{% set _ = _courier_en.append({'name': _nm, 'coupang_code': r.coupang_code, 'naver_code': r.naver_code, 'elevenst_code': r.elevenst_code, 'search_terms': _terms, 'coupang_status': {'found': (r.coupang_status or {}).get('found'), 'selectable': (r.coupang_status or {}).get('selectable'), 'reason': trmsg((r.coupang_status or {}).get('reason') or '')}}) %}{% endif %}{% endfor %}<script id="tm-courier-catalog" type="application/json">{{ (_courier_en if screen_en else courier_catalog)|tojson }}</script>
+<script type="application/json" id="order-labels">{{ {"status": _status_en if screen_en else order_status_ko, "market": _mp_label}|tojson }}</script>
 <script src="/seller/static/orders.js?v={{ build_sha }}"></script>
 {% endblock %}

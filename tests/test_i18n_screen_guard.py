@@ -35,6 +35,8 @@ JS_BARE_ALLOWED = {
     ),
     # 패스키 스크립트(로그인 화면) — 「서버가 준 문장에 한글이 있나」를 보는 정규식 한 줄. 사람 화면에 나오는 글자가 아니다.
     "seller_console/static/passkey.js": ("[가-힣]",),
+    # 주문 관리 스크립트 — 붙여 넣은 표의 머리글(「주문번호」로 시작하는 첫 줄을 건너뛴다). 한국어 엑셀에서 온 데이터라 옮기지 않는다.
+    "seller_console/static/orders.js": ("주문번호",),
 }
 #: 껍데기 인라인 스크립트에 남겨도 되는 한글 글자(개발자 콘솔 로그 — 사람 화면에 안 나온다).
 INLINE_BARE_ALLOWED = {"[SW] 등록 성공", "[SW] 등록 실패"}
@@ -287,7 +289,7 @@ def test_own_korean_document_gets_nothing_from_the_catalogs(app, monkeypatch, pa
 
     탭·버튼 이름만 영어로 바뀌면 안내 없는 반쪽 화면이 된다. 사전을 통째로 비우고 그린 것과 바이트가 같아야 한다.
     폰 홈(/seller/m)과 처음 안내(/seller/start)는 2단계에서 영어로 등록돼 여기서 빠졌다 — 폰 홈의 주문 칸만 아직 한국어다
-    (등록부 `ko_query`). 계정 삭제(/seller/me/delete)도 영어로 등록돼 빠졌다."""
+    (등록부 `ko_query` — 주문 관리 화면은 영어가 됐고, 이 칸의 문장만 남았다). 계정 삭제(/seller/me/delete)도 영어로 등록돼 빠졌다."""
     with_catalogs = _client(app, "en").get(path)
     assert with_catalogs.status_code == 200
     monkeypatch.setattr(i18n, "lookup", lambda *a, **k: None)
@@ -320,12 +322,12 @@ def test_korean_mode_has_no_english_mode_marks(app):
 def test_english_shell_on_korean_screen(app):
     """영어 모드의 한국어 화면 — 껍데기는 영어, 본문은 한국어라고 표시, 한국어로 남은 메뉴 줄에는 KO 표.
 
-    보기 화면 = 주문 관리(아직 안 옮긴 화면). 첫 화면(대시보드)은 2단계에서 영어로 등록돼 보기에서 뺐다."""
-    assert i18n_screens.status("seller_console.orders") == "ko"
-    html = _client(app, "en").get("/seller/orders").get_data(as_text=True)
+    보기 화면 = 사업자 등록 가이드(오너 결정으로 계속 한국어인 안내). 첫 화면 · 주문 관리는 영어로 등록돼 보기에서 뺐다."""
+    assert i18n_screens.status("seller_console.guide_business") == "ko" and i18n_screens.status("seller_console.orders") == "en"
+    html = _client(app, "en").get("/seller/guide/business").get_data(as_text=True)
     w = G.walk(html)
     assert w.html_lang == "en" and w.main_lang == "ko"
-    assert i18n_screens.NOTICES[""] in html
+    assert i18n_screens.NOTICES["guide"] in html
     assert html.count('class="kgp-nav-ko"') >= 5
     assert re.search(r'<a href="/contact\?lang=en"[^>]*data-role="i18n-report"[^>]*>Report a translation issue</a>', html)
     assert "window.kt = " in html and 'data-role="i18n-dict"' not in html
@@ -599,7 +601,7 @@ def test_fixture_korean_mode_is_byte_identical_to_hand_written(app, fixture_scre
     ("<script>alert('kt 밖 문장');</script>", "인라인 스크립트: kt 밖 한글"),
     ("<script>alert(kt('사전에 없는 kt'));</script>", "인라인 스크립트: kt 문장이 사전에 없다"),
     # 화면이 실제로 싣는 스크립트 — 등록부 scripts에 안 적어도 잰다
-    ('<script src="/seller/static/orders.js?v=1"></script>', "seller_console/static/orders.js: kt 밖 한글"),
+    ('<script src="/seller/static/bulk-resume.js?v=1"></script>', "seller_console/static/bulk-resume.js: kt 밖 한글"),
     ('<script src="/seller/static/no-such-file.js"></script>', "싣는 스크립트를 저장소에서 못 찾았다"),
     # 파이썬에서 스크립트로 넘어온 한글 — tojson의 \\uXXXX, 데이터 스크립트
     ("<script>var LABELS = {{ {'shipped': '배송중'}|tojson }}; el.textContent = LABELS[s];</script>", "인라인 스크립트: kt 밖 한글: 배송중"),
@@ -661,13 +663,12 @@ def test_registered_apis_are_called_as_seeded(app, monkeypatch, fixture_screen):
 def test_guard_fails_a_real_korean_screen_if_registered_early(app, monkeypatch):
     """아직 안 옮긴 진짜 화면을 등록만 먼저 하면 가드가 막는다(등록 = 약속이 아니라 검사 대상).
 
-    보기 화면 = 주문 관리. 예전 보기였던 첫 화면(대시보드)은 2단계에서 실제로 옮겨 등록했다 — 주문 관리를 옮기는 PR이
-    이 보기를 다음 한국어 화면으로 옮긴다."""
-    ep = "seller_console.orders"
+    보기 화면 = 사업자 등록 가이드(계속 한국어인 안내). 예전 보기였던 첫 화면 · 주문 관리는 실제로 옮겨 등록했다."""
+    ep = "seller_console.guide_business"
     assert i18n_screens.status(ep) == "ko"
     entry = dict(i18n_screens.SCREENS[ep], status="en")
     monkeypatch.setitem(i18n_screens.SCREENS, ep, entry)
-    html = _client(app, "en").get("/seller/orders").get_data(as_text=True)
+    html = _client(app, "en").get("/seller/guide/business").get_data(as_text=True)
     assert len(check_english_screen(html, entry)) >= 5
 
 

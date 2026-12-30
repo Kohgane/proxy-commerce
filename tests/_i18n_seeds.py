@@ -710,3 +710,295 @@ def _notifications(path):
 
 SEEDS["seller_console.notifications"] = _notifications("/seller/notifications")
 SEEDS["seller_console.me_notifications"] = _notifications("/seller/me/notifications")
+
+
+# ── /seller/orders — 주문 관리 ────────────────────────────────────────────────
+ORDER_SELLER = "seller-en-7"
+ORDER_SESSION = {"user_id": ORDER_SELLER, "user_email": "seller7@example.com", "user_role": "seller"}
+#: 주문 줄 — (주문번호, 마켓, 상태). 상태 뱃지 전부(진행 넷 · 완료 · 취소 · 되돌림 셋 · 동기화 보류 둘)와 마켓 이름 다섯이 그려진다.
+ORDER_STATES = (
+    ("EN-01", "coupang", "new"), ("EN-02", "smartstore", "paid"), ("EN-03", "coupang", "preparing"),
+    ("EN-04", "coupang", "shipped"), ("EN-05", "smartstore", "delivered"), ("EN-06", "11st", "canceled"),
+    ("EN-07", "shopify", "returned"), ("EN-08", "kohganemultishop", "exchanged"), ("EN-09", "coupang", "refund_requested"),
+    ("EN-10", "coupang", "split_hold"), ("EN-11", "smartstore", "account_hold"),
+)
+#: 송장 전송 보류 줄 — (주문번호, 마켓, 전송 기록). 아래층(`tracking_claim.tracking_holds`)이 진짜로 문장을 만든다:
+#: 처리 중 · 확인 필요 · 등록 완료(시각이 붙는다) · 쇼피파이 둘 · 재조회 중 · 기록 부족 둘 · 재조회할 수 있는 줄 둘.
+ORDER_HOLDS = (
+    ("EN-H1", "coupang", {"state": "sending", "until": 600}),
+    ("EN-H2", "smartstore", {"state": "unknown", "until": 600}),
+    ("EN-H3", "coupang", {"state": "approved", "until": 600}),
+    ("EN-H4", "shopify", {"state": "approved", "until": 600}),
+    ("EN-H5", "shopify", {"state": "unknown", "until": 600}),
+    ("EN-H6", "coupang", {"state": "unknown", "until": -5, "checking_until": 600}),
+    ("EN-H7", "coupang", {"state": "unknown", "until": -5}),
+    ("EN-H8", "shopify", {"state": "unknown", "until": -5}),
+    ("EN-H9", "coupang", {"state": "approved", "until": -5, "token": "t", "account": "acct", "box": "1"}),
+    ("EN-H10", "smartstore", {"state": "unknown", "until": -5, "token": "t", "account": "acct"}),
+)
+
+
+def order_row(order_id, marketplace, status, **extra):
+    row = {
+        "order_id": order_id, "marketplace": marketplace, "status": status,
+        "placed_at": "2026-12-18T16:01:00", "paid_at": "2026-12-18T16:02:00",
+        "buyer_name_masked": "J*n", "buyer_phone_masked": "010-****-1234", "buyer_address_masked": "Seoul **",
+        "total_krw": "39000", "shipping_fee_krw": "0",
+        "items_json": '[{"sku":"S1","title":"%s","qty":1,"unit_price_krw":"39000","options":{}}]' % SENTINEL,
+        "courier": "", "tracking_no": "", "shipped_at": "", "landed_cost_krw": "", "margin_krw": "", "margin_pct": "",
+        "last_synced_at": "2026-12-18T16:05:00", "notes": "", "user_id": ORDER_SELLER,
+    }
+    row.update(extra)
+    return row
+
+
+def order_rows():
+    """주문 스물한 줄 — 운송장이 적힌 줄(택배사 코드 · 택배사 이름), 원가를 적은 줄, 상품이 둘인 줄, 소싱 완료로 표시한 줄 포함."""
+    rows = [order_row(oid, market, status) for oid, market, status in ORDER_STATES]
+    rows[3].update(courier="CJGLS", tracking_no="123456789012")
+    rows[4].update(courier="한진택배", tracking_no="987654321098")
+    rows[1].update(landed_cost_krw="21000", notes="[소싱완료]")
+    rows[2]["items_json"] = ('[{"sku":"S1","title":"%s","qty":1,"unit_price_krw":"20000","options":{"color":"red"}},'
+                             '{"sku":"S2","title":"%s 2","qty":2,"unit_price_krw":"9500","options":{}}]' % (SENTINEL, SENTINEL))
+    rows += [order_row(oid, market, "preparing") for oid, market, _rec in ORDER_HOLDS]
+    return rows
+
+
+def patch_orders(monkeypatch, rows=None):
+    """자기 키로 주문을 읽는 셀러(쿠팡 · 스마트스토어 연결 · 송장 전송 열림)의 주문 화면 — 저장소 · 전송 기록 · 동기화 상태만 심는다.
+
+    화면 · 주소의 코드는 진짜 그대로 돈다. 마켓은 한 번도 부르지 않는다(동기화 · 송장 주소는 씨앗이 정한 오류 갈래만 부른다)."""
+    import json
+    import time
+    from src.db import image_translate_queue_pg as state
+    from src.seller_console import net_profit
+    from src.seller_console.orders import accounts, sheets_adapter, sync_service, tracking_claim
+
+    mem = sheets_adapter._InMemoryOrders()
+    mem.rows.extend(order_rows() if rows is None else rows)
+    monkeypatch.setattr(sheets_adapter, "_order_backend", lambda: mem)
+    monkeypatch.setattr(net_profit, "_default_find", lambda: lambda market, item: {})
+    monkeypatch.setenv("SELLER_TRACKING_SEND_ENABLED", "1")
+    monkeypatch.setenv("ADAPTER_DRY_RUN", "0")       # 다른 시험 파일이 불러올 때 켜 둔 시험 모드가 송장 주소의 사유를 가리지 않게(마켓은 어차피 안 부른다)
+    monkeypatch.setattr(accounts, "own_markets", lambda _sid: ["coupang", "smartstore"])
+    monkeypatch.setattr(accounts, "own_ready_markets", lambda _sid: ["coupang", "smartstore", "shopify"])
+    now = time.time()
+    records = {tracking_claim._key(market, oid): json.dumps({k: (now + v if k.endswith("until") else v) for k, v in rec.items()})
+               for oid, market, rec in ORDER_HOLDS}
+    monkeypatch.setattr(tracking_claim, "_fetch_many_text", lambda keys: {k: records.get(k, "{}") for k in keys})
+    real_holds = tracking_claim.tracking_holds
+    monkeypatch.setattr(tracking_claim, "tracking_holds", lambda orders, *, recheck=None, strict=False, owners=None: real_holds(
+        orders, recheck=recheck, strict=strict, owners=None if owners is None else dict.fromkeys(owners, "acct")))
+    # 동기화 상태 — 7분 전 · 실패 마켓만 다시 조회 · 일부만 완료, 자동 불러오기는 다시 시도 중, 쿠팡이 실패 목록에 있다
+    monkeypatch.setattr(sync_service, "last_sync_label", lambda owner="", **_k: sync_service_label())
+    monkeypatch.setattr(sync_service, "own_auto_status", lambda _owner: "paused")
+    monkeypatch.setattr(sync_service, "own_sync_receipt", lambda _owner: (["coupang"], "retry-token"))
+    monkeypatch.setattr(sync_service, "own_sync_progress", lambda _owner, **_k: (False, 0))
+    monkeypatch.setattr(state, "_enabled", lambda: False)
+    return mem
+
+
+def sync_service_label():
+    """`last_sync_label`이 만드는 가장 긴 줄(시각 + 꼬리 셋)."""
+    return "7분 전 · 실패 마켓만 재조회 · 일부만 완료 · 최근 동기화 실패"
+
+
+#: 「지금 동기화」가 받는 결과 — 마켓마다 한 갈래(완료 · 일부만 저장 · 실패). 문장은 아래층이 만드는 글자 그대로다.
+ORDER_SYNC_RESULTS = {
+    "coupang": {"status": "ok", "fetched": 3, "protected": 1},
+    "smartstore": {"status": "partial", "fetched": 4,
+                   "error": "2건 저장, 기존 발송 유지 1건, 분리배송·번호 충돌 등 1건 보류. 마켓에서 확인하세요."},
+    "shopify": {"status": "fail", "error": "주문 조회 실패. 연결과 권한을 확인하세요."},
+}
+
+
+def order_api_calls():
+    """주문 화면이 부르는 JSON 주소의 오류 · 안내 갈래 — 동기화 결과, 다시 조회, 상태 변경(못 가는 길 둘), 운송장(빈 칸 ·
+    택배사 이름 · 없는 주문), 재조회, 원가, 소싱 표시, 여러 건 상태 · 운송장 · 미리보기, 수집 상태."""
+    def post(path, body):
+        return {"method": "POST", "path": path, "json": body}
+    one = "/seller/orders/coupang/EN-01"
+    return [
+        post("/seller/orders/sync", {}),
+        post("/seller/orders/sync/failed", {"retry_token": 5}),
+        {"method": "GET", "path": "/seller/orders/sync/status"},
+        post(one + "/status", {}),
+        post(one + "/status", {"next_status": "delivered"}),                       # 신규접수 → 배송완료: 바로 못 간다
+        post("/seller/orders/11st/EN-06/status", {"next_status": "shipped"}),       # 취소 → 배송중
+        post(one + "/status", {"next_status": "canceled"}),
+        post("/seller/orders/coupang/NO-SUCH/status", {"next_status": "paid"}),
+        post(one + "/tracking", {}),
+        post("/seller/orders/coupang/EN-03/tracking", {"courier": "CJ대한통운", "tracking_no": "123456789012"}),
+        post("/seller/orders/coupang/EN-03/tracking", {"courier": "NOSUCHCODE", "tracking_no": "123456789012"}),
+        post("/seller/orders/coupang/EN-03/tracking", {"courier": "KOREX", "tracking_no": "123456789012"}),
+        post("/seller/orders/coupang/EN-03/tracking", {"courier": "CJGLS", "tracking_no": "12"}),
+        post("/seller/orders/smartstore/EN-02/tracking", {"courier": "한진택배", "tracking_no": "123456789012"}),
+        post("/seller/orders/coupang/NO-SUCH/tracking", {"courier": "CJGLS", "tracking_no": "123456789012"}),
+        post(one + "/tracking/recheck", {}),
+        post("/seller/orders/coupang/EN-H9/tracking/recheck", {}),
+        post(one + "/cost", {"url": "not a link"}),
+        post(one + "/cost", {"cost": "-5"}),
+        post(one + "/cost", {"cost": "999999999999"}),
+        post("/seller/orders/coupang/NO-SUCH/cost", {"cost": "1000"}),
+        post("/seller/orders/coupang/NO-SUCH/sourced", {}),
+        post("/seller/orders/bulk/status", {"items": []}),
+        post("/seller/orders/bulk/status", {"items": [{"order_id": "EN-01", "marketplace": "coupang"}]}),
+        post("/seller/orders/bulk/status", {"next_status": "delivered", "items": [
+            {"order_id": "EN-01", "marketplace": "coupang"}, {"order_id": "", "marketplace": ""},
+            {"order_id": "NO-SUCH", "marketplace": "coupang"}, {"order_id": "EN-06", "marketplace": "11st"}]}),
+        post("/seller/orders/bulk/tracking", {"items": []}),
+        post("/seller/orders/bulk/tracking", {"items": [
+            {"order_id": "EN-03", "marketplace": "coupang", "courier": "", "tracking_no": ""},
+            {"order_id": "EN-02", "marketplace": "smartstore", "courier": "한진택배", "tracking_no": "123456789012"}]}),
+        post("/seller/orders/bulk/tracking", {"confirmed": True, "items": [
+            {"order_id": "EN-03", "marketplace": "coupang", "courier": "CJGLS", "tracking_no": "123456789012"}]}),
+        post("/seller/orders/bulk/tracking/preview", {"items": []}),
+        post("/seller/orders/bulk/tracking/preview", {"items": ["x"]}),
+        post("/seller/orders/bulk/tracking/preview", {"items": [
+            {"order_id": "NO-SUCH", "marketplace": "coupang", "courier": "CJGLS", "tracking_no": "123456789012"}]}),
+        post("/seller/orders/bulk/tracking/preview", {"items": [
+            {"order_id": "EN-04", "marketplace": "coupang", "courier": "CJGLS", "tracking_no": "123456789012"}]}),
+        post("/seller/orders/bulk/tracking/preview", {"items": [
+            {"order_id": "EN-03", "marketplace": "coupang", "courier": "CJGLS", "tracking_no": "12"}]}),
+        post("/seller/orders/bulk/tracking/preview", {"items": [
+            {"order_id": "EN-02", "marketplace": "smartstore", "courier": "한진택배", "tracking_no": "123456789012"}]}),
+        post("/seller/orders/bulk/tracking/preview", {"items": [
+            {"order_id": "EN-06", "marketplace": "11st", "courier": "CJGLS", "tracking_no": "123456789012"}]}),
+    ]
+
+
+def _orders(app, monkeypatch):
+    """주문 스물한 줄(상태 전부 · 송장 전송 보류 열 갈래) · 동기화 실패 띠 · 자동 불러오기 멈춤 안내 · 일괄 처리 띠 · 대화상자 넷이 그려진다.
+
+    JSON 호출은 진짜 주소를 지난다 — 마켓으로 나가는 한 군데(`sync_all`)만 정해 둔 결과를 돌려준다."""
+    from src.seller_console.orders import sync_service
+    patch_orders(monkeypatch)
+    monkeypatch.setattr(sync_service.OrderSyncService, "sync_all",
+                        lambda self, **_k: {name: dict(row) for name, row in ORDER_SYNC_RESULTS.items()})
+    return {"sentinels": [SENTINEL], "path": "/seller/orders?limit=100", "session": dict(ORDER_SESSION), "api_calls": order_api_calls()}
+
+
+SEEDS["seller_console.orders"] = _orders
+
+
+# ── /seller/messaging · /seller/cs/… — 고객 메시지 · 고객 문의 ─────────────────
+MESSAGING_CHANNELS = [{"name": "email", "status": "ok"}, {"name": "telegram", "status": "error"},
+                      {"name": "kakao_alimtalk", "status": "error"}, {"name": "sms", "status": "error"},
+                      {"name": "line", "status": "ok"}, {"name": "line_notify", "status": "error"},
+                      {"name": "whatsapp", "status": "error"}, {"name": "wechat", "status": "error"},
+                      {"name": "discord", "status": "error"}, {"name": "brand_new_channel", "status": "error"}]
+#: 보낸 기록 — 보냄 · 알려진 사유 셋 · 모르는 사유(원문은 내보이지 않는다) · 이름표에 없는 안내와 언어(「기타」).
+MESSAGING_LOG = [
+    {"sent_at": "2026-12-30T01:05:00+00:00", "locale": "ko", "channel": "kakao_alimtalk", "event": "order_shipped",
+     "status": "fail", "error": "send_returned_false"},
+    {"sent_at": "2026-12-30T02:10:00+00:00", "locale": "zh-CN", "channel": "email", "event": "order_received", "status": "ok", "error": ""},
+    {"sent_at": "2026-12-30T02:20:00+00:00", "locale": "ja", "channel": "line_notify", "event": "refund_requested",
+     "status": "fail", "error": "not_configured"},
+    {"sent_at": "2026-12-30T02:30:00+00:00", "locale": "en", "channel": "sms", "event": "out_of_stock", "status": "fail", "error": "dry_run"},
+    {"sent_at": "2026-12-30T02:40:00+00:00", "locale": "zh-TW", "channel": "telegram", "event": "cs_auto_reply",
+     "status": "fail", "error": "no_test_recipient"},
+    {"sent_at": "2026-12-30T02:50:00+00:00", "locale": "xx", "channel": "coupang_qa", "event": "something_new", "status": "ok", "error": ""},
+]
+#: 테스트 보내기가 돌려주는 사유 — 고른 채널마다 다른 갈래(연결 안 됨 · 받을 연락처 없음 · 모르는 원문).
+MESSAGING_TEST_CAUSES = {"": "None", "sms": "no_test_recipient", "email": "SMTPAuthenticationError(535)", "line": "dry_run"}
+
+
+def patch_messaging(monkeypatch):
+    """채널 열(연결됨 · 미연결 · 이름표에 없는 채널)과 보낸 기록 여섯 줄을 심는다. 테스트 보내기는 밖으로 나가지 않고 사유만 돌려준다."""
+    from src.messaging import router as R
+    monkeypatch.setattr(R.MessageRouter, "channels_status", lambda self: [dict(c) for c in MESSAGING_CHANNELS])
+    monkeypatch.setattr(R.MessageLog, "recent", lambda self, n=50: [dict(r) for r in MESSAGING_LOG])
+    monkeypatch.setattr(R.MessageRouter, "test_send", lambda self, ch, loc, ev, ctx: {
+        "sent": False, "channel": ch, "error": MESSAGING_TEST_CAUSES.get(ch, "not_configured")})
+
+
+def _messaging(app, monkeypatch):
+    """고객 메시지 — 그려지는 것은 정해진 이름뿐(no_data). JSON은 테스트 보내기의 사유 네 갈래와 기록 다시 읽기."""
+    patch_messaging(monkeypatch)
+    post = {"method": "POST", "path": "/seller/messaging/test"}
+    return {"sentinels": [], "path": "/seller/messaging", "api_calls": [
+        dict(post, json={"channel": ch, "locale": "ko", "event": "order_received"}) for ch in MESSAGING_TEST_CAUSES
+    ] + [{"method": "GET", "path": "/seller/messaging/log?n=50"}]}
+
+
+SEEDS["seller_console.messaging"] = _messaging
+
+CS_STATS = {"new_24h": 3, "unanswered": 2, "urgent_unanswered": 1, "responded": 1, "avg_response_minutes": 5.0, "response_rate": 50.0}
+#: 마켓 문의 자동 수집 한 줄 — 마켓마다 네 갈래(조회 완료 · 연결 확인 · 조회 오류 · 결과 미확인).
+CS_MARKET_POLL = {"label": "마지막 자동 수집 12.30 10:05 KST", "details": [
+    {"label": "쿠팡 조회 완료", "state": "ok"}, {"label": "스마트스토어 연결 확인", "state": "skipped"},
+    {"label": "쿠팡 조회 오류", "state": "error"}, {"label": "스마트스토어 결과 미확인", "state": None}]}
+
+
+def cs_rows():
+    """문의 여덟 — 채널 일곱(모르는 채널 포함) · 상태 여덟 · 우선순위 셋 · 문의 종류 다섯과 모르는 종류 · 언어 넷이 다 그려진다.
+
+    손님 이름 · 문의 원문 · 추천 답변 · 주문번호는 사람의 값이다(센티널). 첫 줄 = 여기서 답을 보낼 수 있는 쿠팡 문의(번역 실패 표시 포함)."""
+    from src.cs_bot.inbox_store import CSMessage
+
+    def row(mid, channel, status, **more):
+        base = dict(message_id=mid, channel=channel, direction="in", customer_id="c-" + mid, customer_name=f"{SENTINEL} name {mid}",
+                    body=f"{SENTINEL} body {mid}", category="shipping", language="ko", status=status,
+                    received_at="2026-12-30T01:05:00+00:00", sla_deadline="2026-12-30T03:05:11.482913+00:00")
+        return CSMessage(**dict(base, **more))
+    return [
+        row("m1", "coupang_qa", "open", raw_id="77", account="gogane", priority=2, order_no=f"{SENTINEL}-1001",
+            suggested_reply=f"{SENTINEL} suggested [번역 검수 필요]"),
+        row("m2", "naver_qa", "market_check", raw_id="88", account="chezgoga", priority=1, category="refund",
+            final_reply=f"{SENTINEL} draft"),
+        row("m3", "naver_talk", "in_progress", category="size", language="ja"),
+        row("m4", "email_imap", "sent", category="stock", language="en", responded_at="2026-12-30T01:10:00+00:00",
+            suggested_reply=f"{SENTINEL} suggested", final_reply=f"{SENTINEL} suggested"),
+        row("m5", "telegram", "auto_handled", category="general", language="zh"),
+        row("m6", "eleven_qa", "closed", category="weird_new", language="xx"),
+        row("m7", "kakao", "elsewhere", category=""),
+        row("m8", "brand_new_channel", "resolved"),
+    ]
+
+
+def patch_cs(monkeypatch, rows=None):
+    """문의 줄 · 24시간 숫자 · 마켓 문의 수집 한 줄 · 자주 묻는 질문 · 고쳐 쓰면 좋은 답변을 심는다(저장소 · 마켓에는 가지 않는다)."""
+    import tempfile
+    from src.cs_bot import faq_store, scheduler
+    from src.cs_bot import quality_logger as Q
+    from src.cs_bot.inbox_store import InboxStore
+    tmp = tempfile.mkdtemp(prefix="kgp-cs-seed-")
+    for env, name in (("CS_FAQ_FALLBACK_PATH", "cs_faq.jsonl"), ("CS_INBOX_FALLBACK_PATH", "cs_inbox.jsonl"),
+                      ("CS_QUALITY_FALLBACK_PATH", "cs_quality.jsonl")):
+        monkeypatch.setenv(env, f"{tmp}/{name}")
+    rows = cs_rows() if rows is None else rows
+    by_id = {r.message_id: r for r in rows}
+
+    def listing(self, status=None, channel=None, limit=200, **_kw):
+        return [r for r in rows if (not status or r.status == status) and (not channel or r.channel == channel)][:limit]
+    monkeypatch.setattr(InboxStore, "list_messages", listing)
+    monkeypatch.setattr(InboxStore, "get", lambda self, mid: by_id.get(mid), raising=False)
+    monkeypatch.setattr(InboxStore, "stats_24h", lambda self: dict(CS_STATS))
+    monkeypatch.setattr(scheduler, "market_poll_status", lambda: {"label": CS_MARKET_POLL["label"],
+                                                                 "details": [dict(d) for d in CS_MARKET_POLL["details"]]})
+    faqs = [faq_store.FAQEntry(faq_id=f"faq_seed{i:04d}", category=cat, language=lang, question=f"{SENTINEL} question {i}",
+                               keywords=[f"{SENTINEL} keyword {i}"], answer_template=f"{SENTINEL} answer {i}")
+            for i, (cat, lang) in enumerate((("refund", "ko"), ("shipping", "ja"), ("size", "en"), ("stock", "zh"),
+                                             ("general", "zh-TW"), ("weird_new", "xx")))]
+    monkeypatch.setattr(faq_store.FAQStore, "list_all", lambda self, **_kw: list(faqs))
+    monkeypatch.setattr(faq_store.FAQStore, "search_by_keywords", lambda self, text, **_kw: list(faqs[:2]))
+    monkeypatch.setattr(Q, "get_low_quality_records", lambda threshold=0.5, limit=20: [
+        {"faq": faqs[0], "score": 0.31, "hits": 4, "last_final": f"{SENTINEL} last reply"},
+        {"faq": faqs[2], "score": 0.1, "hits": 1, "last_final": ""}])
+    return rows
+
+
+def _cs(path, sentinel=True):
+    def seed(app, monkeypatch):
+        """고객 문의 화면 — 문의 여덟 줄과 질문 여섯을 심고 그린다. 숫자와 정해진 이름만 그리는 화면(통계 · 답변 기한)은 센티널이 없다."""
+        patch_cs(monkeypatch)
+        return {"sentinels": [SENTINEL] if sentinel else [], "path": path, "api_calls": []}
+    return seed
+
+
+SEEDS["seller_console.cs_inbox"] = _cs("/seller/cs/inbox?msg=m1")
+SEEDS["seller_console.cs_mobile"] = _cs("/seller/cs/mobile")
+SEEDS["seller_console.cs_stats"] = _cs("/seller/cs/stats", sentinel=False)
+SEEDS["seller_console.cs_sla"] = _cs("/seller/cs/sla", sentinel=False)
+SEEDS["seller_console.cs_faq"] = _cs("/seller/cs/faq?preview=" + "refund")
+SEEDS["seller_console.cs_quality"] = _cs("/seller/cs/quality")

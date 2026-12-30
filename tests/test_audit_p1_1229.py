@@ -123,10 +123,10 @@ def test_tokens_table_can_scroll_sideways():
 
 def test_orders_hint_says_why_ship_button_is_locked():
     js = (STATIC / "orders.js").read_text(encoding="utf-8")
-    assert '(shipBlockNote(selectedOrders) || "「배송중으로 기록」은 배송중으로 바꿀 수 있는 주문만 골랐을 때 눌러져요")' in js
+    assert '(shipBlockNote(selectedOrders) || kt("「배송중으로 기록」은 배송중으로 바꿀 수 있는 주문만 골랐을 때 눌러져요"))' in js
     assert 'const shipLockNote =' in js
-    assert '나머지 송장을 등록할 수 있습니다.` + shipLockNote;' in js
-    assert 'allowedStatuses.map(orderStatusName).join(", ")}` + shipLockNote;' in js
+    assert '나머지 송장을 등록할 수 있습니다.", { count: blocked }) + shipLockNote;' in js
+    assert 'allowedStatuses.map(orderStatusName).join(", ") }) + shipLockNote;' in js
 
 
 def test_markets_connect_save_messages_in_both_languages():

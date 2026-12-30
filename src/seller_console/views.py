@@ -575,9 +575,10 @@ def _seller_forbidden(_err):
 
 def _owner_pool_gate(json_resp: bool = False):
     """Z9: 오너 풀 화면·API 입구. 통과면 None, 막히면 응답(로그인 없음 → 로그인/401, 공유 아님 → 403)."""
+    from .i18n import tr                                     # 영어 화면이 부른 JSON 호출만 옮긴다(그 밖엔 받은 글자 그대로)
     if not _check_auth():
         if json_resp:
-            return jsonify({"ok": False, "error": "로그인이 필요합니다."}), 401
+            return jsonify({"ok": False, "error": tr("로그인이 필요합니다.")}), 401
         return redirect(url_for("auth.login", next=request.full_path))
     if _owner_pool_denied():
         if json_resp:
@@ -2316,6 +2317,8 @@ def collect_share():
                 ctx["m5"] = mobile_list_ctx(_it)
         except Exception as exc:
             logger.warning("[M5] 결과 화면 등록 흐름 준비 실패(담기는 됨): %s", exc)
+    if not out.get("ok"):
+        ctx["pc_hint"] = True   # 주소는 받았는데 못 읽은 경우만 — 「컴퓨터의 고가수집기로는 담을 수 있어요」가 맞는 자리
     return render_template("collect_share_result.html", out=out, **ctx)
 
 
@@ -13241,6 +13244,7 @@ def messaging_test():
     Request body: {"channel": str, "locale": str, "event": str}
     Response: {"ok": true, "result": {...}}
     """
+    from .i18n import tr
     _g = _owner_pool_gate(json_resp=True)                    # Z9: 오너 채널로 실제 발송 — 인증조차 없었다
     if _g is not None:
         return _g
@@ -13268,12 +13272,13 @@ def messaging_test():
         return jsonify({"ok": True, "result": safe_result})
     except Exception as exc:
         logger.warning("테스트 메시지 오류: %s", exc)
-        return jsonify({"ok": False, "error": "테스트 메시지를 보내지 못했어요. 채널 연결을 확인한 뒤 다시 보내 주세요."}), 500
+        return jsonify({"ok": False, "error": tr("테스트 메시지를 보내지 못했어요. 채널 연결을 확인한 뒤 다시 보내 주세요.")}), 500
 
 
 @bp.get("/messaging/log")
 def messaging_log():
     """메시지 발송 로그 JSON (Phase 134)."""
+    from .i18n import tr
     _g = _owner_pool_gate(json_resp=True)                    # Z9: 인증 없이 발송 로그가 나갔다
     if _g is not None:
         return _g
@@ -13285,7 +13290,7 @@ def messaging_log():
         return jsonify({"ok": True, "log": rows})
     except Exception as exc:
         logger.warning("메시지 로그 조회 오류: %s", exc)
-        return jsonify({"ok": False, "error": "최근 보낸 기록을 불러오지 못했어요. 잠시 뒤 화면을 새로고침해 주세요."}), 500
+        return jsonify({"ok": False, "error": tr("최근 보낸 기록을 불러오지 못했어요. 잠시 뒤 화면을 새로고침해 주세요.")}), 500
 
 
 @bp.get("/changelog")

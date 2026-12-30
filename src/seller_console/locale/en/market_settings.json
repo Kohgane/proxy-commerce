@@ -14,6 +14,7 @@
  "우주대행 묶음 줄이 아직 준비 안 돼 비워 뒀어요": "The Woojoo bundle is not ready yet, so nothing is checked",
  "연결 정보 필요": "Details needed",
  "승인 대기": "pending approval",
+ "연결 확인 안 됨": "connection not confirmed",
  "저장": {
   "en": "Save",
   "ctx": "form button"

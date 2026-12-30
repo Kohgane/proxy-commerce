@@ -14,7 +14,7 @@
   <form method="post" class="vstack gap-2">
     {% for m in rows %}
     <label class="sr-opt" data-market="{{ m.code }}"><input type="checkbox" name="codes" value="{{ m.code }}" {{ 'checked' if m.code in selected }}> {{ trl(m.label) }}
-      {% if not m.connected %}<span class="small text-muted">—</span> <a class="sr-need" href="/seller/markets/connect/{{ m.code.split(':')[0] }}" data-role="market-need-keys">{{ tx('연결 정보 필요') }}</a>{% elif m.pending %}<span class="small text-muted"{% if screen_en and m.pending_head %} lang="ko"{% endif %}>— {{ m.pending_head or tx('승인 대기') }}</span>{% endif %}</label>
+      {% if not m.connected %}<span class="small text-muted">—</span> <a class="sr-need" href="/seller/markets/connect/{{ m.code.split(':')[0] }}" data-role="market-need-keys">{{ tx('연결 정보 필요') }}</a>{% elif m.pending %}<span class="small text-muted"{% if screen_en and m.pending_head and trl(m.pending_head) == m.pending_head %} lang="ko"{% endif %}>— {{ trl(m.pending_head) or tx('승인 대기') }}</span>{% endif %}</label>
     {% endfor %}
     <button class="btn btn-primary sr-save" type="submit">{{ tx('저장') }}</button>
   </form>

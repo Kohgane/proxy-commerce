@@ -18,11 +18,15 @@ const TYPEAHEAD_LIMIT = 10;
 if (document.querySelector(".od-page")) {
   setInterval(() => autoRefreshOrders(false), POLL_INTERVAL);
 }
+// 영어 화면에서는 사전의 말로(kt · ktn — partials/_i18n_kt.html). 한국어 화면에는 그 함수가 없어 받은 글자 그대로 쓴다.
+var kt = (typeof kt === 'function') ? kt : ((ko, vars) => vars ? String(ko).replace(/\{(\w+)\}/g, (m, key) => (key in vars) ? vars[key] : m) : ko);
+var ktn = (typeof ktn === 'function') ? ktn : ((ko, n, vars) => kt(ko, Object.assign({ n: n }, vars)));
+const ORDER_NO_HEADER = "주문번호";   // 붙여 넣은 표의 머리글(데이터) — 옮기지 않는다
 const orderLabels = JSON.parse(document.getElementById("order-labels")?.textContent || "{}");
-const orderStatusName = value => orderLabels.status?.[value] || "상태 확인 필요";
-const orderMarketName = value => orderLabels.market?.[value] || "기타 마켓";
+const orderStatusName = value => orderLabels.status?.[value] || kt("상태 확인 필요");
+const orderMarketName = value => orderLabels.market?.[value] || kt("기타 마켓");
 // 12-31 걸어보기 7: 상태를 고르는 대화상자 안에서만 — 「취소」가 「닫기」로 읽히지 않게 「주문 취소」라고 적는다(뱃지·탭 이름은 그대로).
-const orderStatusChoiceName = value => (value === "canceled" && orderStatusName(value) === "취소") ? "주문 취소" : orderStatusName(value);
+const orderStatusChoiceName = value => (value === "canceled" && orderLabels.status?.canceled) ? kt("주문 취소") : orderStatusName(value);
 const typeaheadState = {
   activeIndex: -1,
   suggestions: [],
@@ -100,7 +104,7 @@ function renderCourierSuggestions() {
       nameEl.textContent = courier.name;
       const why = document.createElement("small");
       why.className = "d-block";
-      why.textContent = missingNaver ? "스마트스토어 발송 코드 미확인" : cs.reason || "합병/폐업 — 쿠팡 미지원";
+      why.textContent = missingNaver ? kt("스마트스토어 발송 코드 미확인") : cs.reason || kt("합병/폐업 — 쿠팡 미지원");
       option.appendChild(nameEl);
       option.appendChild(why);
     } else {
@@ -152,7 +156,7 @@ function getSelectedOrders() {
 const orderKey = (marketplace, orderId) => JSON.stringify([marketplace, orderId]);
 const orderSelectionKey = orders => JSON.stringify(orders.map(order => JSON.stringify([order.marketplace, order.orderId])).sort());
 const orderTargetName = orders => orders.slice(0, 2).map(order => `${orderMarketName(order.marketplace)} · ${order.orderId}`).join(", ")
-  + (orders.length > 2 ? ` 외 ${orders.length - 2}건` : "");
+  + (orders.length > 2 ? " " + kt("외 {count}건", { count: orders.length - 2 }) : "");
 
 function getAllowedStatusesForSelection(selectedOrders) {
   if (!selectedOrders.length) return [];
@@ -172,10 +176,10 @@ function shipBlockNote(selectedOrders) {
   });
   return [...counts].map(([status, count]) => {
     const name = orderStatusName(status);
-    if (status === "paid") return `${name} ${count}건은 먼저 ‘${orderStatusName("preparing")}’으로 바꿔야 배송중으로 기록할 수 있어요`;
-    if (status === "new") return `${name} ${count}건은 먼저 ‘${orderStatusName("paid")}’, ‘${orderStatusName("preparing")}’ 순서로 바꿔야 배송중으로 기록할 수 있어요`;
-    if (status === "shipped" || status === "delivered") return `${name} ${count}건은 이미 지난 단계라 빼 주세요`;
-    return `${name} ${count}건은 배송중으로 바꿀 수 없어 빼 주세요`;
+    if (status === "paid") return kt("{name} {count}건은 먼저 ‘{next}’으로 바꿔야 배송중으로 기록할 수 있어요", { name, count, next: orderStatusName("preparing") });
+    if (status === "new") return kt("{name} {count}건은 먼저 ‘{first}’, ‘{second}’ 순서로 바꿔야 배송중으로 기록할 수 있어요", { name, count, first: orderStatusName("paid"), second: orderStatusName("preparing") });
+    if (status === "shipped" || status === "delivered") return kt("{name} {count}건은 이미 지난 단계라 빼 주세요", { name, count });
+    return kt("{name} {count}건은 배송중으로 바꿀 수 없어 빼 주세요", { name, count });
   }).join(" · ");
 }
 
@@ -199,39 +203,39 @@ function updateBulkActionState() {
   const bulkStatusButton = document.getElementById("bulkStatusButton");
 
   if (selectionCountEl) {
-    selectionCountEl.textContent = `${selectedOrders.length}건 선택`;
+    selectionCountEl.textContent = ktn("{n}건 선택", selectedOrders.length);
   }
   // 12-30 2차 감독(20): 1건 이상 고르면 일괄 처리 띠를 화면 아래에 붙인다 — 긴 목록에서 맨 아래까지 내려가지 않게.
   document.getElementById("ordersBulkBar")?.classList.toggle("od-bulk-on", selectedOrders.length > 0);
   if (bulkTrackingButton) {
     bulkTrackingButton.disabled = selectedOrders.length === 0 || blocked > 0;
-    bulkTrackingButton.title = blocked ? "송장 전송 보류 주문을 선택에서 제외하세요." : selectedOrders.length === 0
-      ? "주문을 1건 이상 선택하면 일괄 운송장 등록을 사용할 수 있습니다."
+    bulkTrackingButton.title = blocked ? kt("송장 전송 보류 주문을 선택에서 제외하세요.") : selectedOrders.length === 0
+      ? kt("주문을 1건 이상 선택하면 일괄 운송장 등록을 사용할 수 있습니다.")
       : "";
   }
   if (bulkShipButton) {
     bulkShipButton.disabled = !allowedStatuses.includes("shipped");
     bulkShipButton.title = allowedStatuses.includes("shipped")
       ? ""
-      : "선택한 주문을 모두 배송중으로 변경할 수는 없어요.";
+      : kt("선택한 주문을 모두 배송중으로 변경할 수는 없어요.");
   }
   if (bulkStatusButton) {
     bulkStatusButton.disabled = allowedStatuses.length === 0;
     bulkStatusButton.title = allowedStatuses.length === 0
-      ? "함께 바꿀 수 있는 상태가 있는 주문을 선택하면 일괄 상태 변경을 사용할 수 있습니다."
+      ? kt("함께 바꿀 수 있는 상태가 있는 주문을 선택하면 일괄 상태 변경을 사용할 수 있습니다.")
       : "";
   }
   if (hintEl) {
     const shipLockNote = bulkShipButton && bulkShipButton.disabled
-      ? " · " + (shipBlockNote(selectedOrders) || "「배송중으로 기록」은 배송중으로 바꿀 수 있는 주문만 골랐을 때 눌러져요") : "";
+      ? " · " + (shipBlockNote(selectedOrders) || kt("「배송중으로 기록」은 배송중으로 바꿀 수 있는 주문만 골랐을 때 눌러져요")) : "";
     if (!selectedOrders.length) {
-      hintEl.textContent = "주문을 고르면 한꺼번에 처리할 수 있어요.";
+      hintEl.textContent = kt("주문을 고르면 한꺼번에 처리할 수 있어요.");
     } else if (blocked) {
-      hintEl.textContent = `송장 전송 보류 ${blocked}건을 선택에서 제외하면 나머지 송장을 등록할 수 있습니다.` + shipLockNote;
+      hintEl.textContent = kt("송장 전송 보류 {count}건을 선택에서 제외하면 나머지 송장을 등록할 수 있습니다.", { count: blocked }) + shipLockNote;
     } else if (!allowedStatuses.length) {
-      hintEl.textContent = "선택한 주문들의 지금 상태가 달라 함께 바꿀 수 있는 상태가 없어요." + shipLockNote;
+      hintEl.textContent = kt("선택한 주문들의 지금 상태가 달라 함께 바꿀 수 있는 상태가 없어요.") + shipLockNote;
     } else {
-      hintEl.textContent = `함께 바꿀 수 있는 상태: ${allowedStatuses.map(orderStatusName).join(", ")}` + shipLockNote;
+      hintEl.textContent = kt("함께 바꿀 수 있는 상태: {list}", { list: allowedStatuses.map(orderStatusName).join(", ") }) + shipLockNote;
     }
   }
 
@@ -351,7 +355,7 @@ async function parseJsonSafe(response, context) {
     return await response.json();
   } catch (error) {
     // 12-31 라운드3(23): 「응답 파싱에 실패했습니다」는 판매자 말이 아니다 — 사유는 비워 두고 부른 쪽이 제 문장을 쓴다.
-    console.warn(`${context}: 답을 읽지 못함`, error);
+    console.warn(context + ": unreadable response", error);
     return { ok: false, error: "", unreadable: true };
   }
 }
@@ -366,9 +370,9 @@ function formatOperatorGuidance(cause, action) {
 }
 
 // 12-31 라운드3(23): 실패 문장 — 서버가 한국어로 준 사유(4xx)는 그대로, 답을 못 읽었거나 5xx면 정해 둔 한 문장. 브라우저 원문(`Failed to fetch`)은 싣지 않는다.
-const ORDER_OFFLINE = "인터넷 연결을 확인하고 다시 눌러 주세요.";
-const ORDER_STATUS_FAIL = "상태를 바꾸지 못했어요. 잠시 후 다시 눌러 주세요.";
-const ORDER_SYNC_FAIL = "주문을 가져오지 못했어요. 잠시 후 다시 눌러 주세요.";
+const ORDER_OFFLINE = kt("인터넷 연결을 확인하고 다시 눌러 주세요.");
+const ORDER_STATUS_FAIL = kt("상태를 바꾸지 못했어요. 잠시 후 다시 눌러 주세요.");
+const ORDER_SYNC_FAIL = kt("주문을 가져오지 못했어요. 잠시 후 다시 눌러 주세요.");
 function orderFailText(resp, data, fallback) {
   const said = data && typeof data.error === "string" ? data.error.trim() : "";
   return said && !(resp && resp.status >= 500) ? said : fallback;
@@ -422,10 +426,10 @@ function openBulkActionConfirm({ title, summary, impact, confirmText, onConfirm 
   const summaryEl = document.getElementById("bulkActionConfirmSummary");
   const impactEl = document.getElementById("bulkActionConfirmImpact");
   const confirmButton = document.getElementById("bulkActionConfirmButton");
-  if (titleEl) titleEl.textContent = title || "선택 주문 실행 확인";
-  if (summaryEl) summaryEl.textContent = summary || "선택한 주문을 처리합니다.";
-  if (impactEl) impactEl.textContent = impact || "대상 수와 영향 범위를 확인하세요.";
-  if (confirmButton) confirmButton.textContent = confirmText || "실행";
+  if (titleEl) titleEl.textContent = title || kt("선택 주문 실행 확인");
+  if (summaryEl) summaryEl.textContent = summary || kt("선택한 주문을 처리합니다.");
+  if (impactEl) impactEl.textContent = impact || kt("대상 수와 영향 범위를 확인하세요.");
+  if (confirmButton) confirmButton.textContent = confirmText || kt("실행");
   pendingBulkAction = onConfirm;
   new bootstrap.Modal(modalEl).show();
 }
@@ -436,7 +440,7 @@ async function confirmBulkAction() {
   const action = pendingBulkAction;
   pendingBulkAction = null;
   if (window.setButtonLoading) {
-    window.setButtonLoading(confirmButton, true, "실행 중…");
+    window.setButtonLoading(confirmButton, true, kt("실행 중…"));
   }
   bootstrap.Modal.getInstance(document.getElementById("bulkActionConfirmModal"))?.hide();
   try {
@@ -516,7 +520,7 @@ async function runOrderSync(retry) {
   let active = false;
   const spinner = document.getElementById("sync-spinner");
   if (window.setButtonLoading) {
-    window.setButtonLoading(btn, true, "동기화 중…");
+    window.setButtonLoading(btn, true, kt("동기화 중…"));
   } else if (btn) {
     btn.disabled = true;
   }
@@ -537,17 +541,18 @@ async function runOrderSync(retry) {
     const results = Object.entries(data.results || {});
     const completed = results.filter(([, value]) => value && value.status === "ok");
     const failed = results.filter(([, value]) => !value || value.status !== "ok");
-    const marketName = name => name.replace(/^coupang/, "쿠팡").replace(/^smartstore/, "스마트스토어")
-      .replace(/^11st/, "11번가").replace(/^woocommerce/, "자체몰").replace(/^shopify/, "쇼피파이");
+    const marketName = name => name.replace(/^coupang/, kt("쿠팡")).replace(/^smartstore/, kt("스마트스토어"))
+      .replace(/^11st/, kt("11번가")).replace(/^woocommerce/, kt("자체몰")).replace(/^shopify/, kt("쇼피파이"))
+      .split(" · ").map(part => kt(part)).join(" · ");
     const counts = completed.map(([name, value]) => {
-      const total = `${marketName(name)}: ${value.fetched ?? "?"}건`;
-      return value.protected ? `${total} 중 기존 발송 유지 ${value.protected}건` : total;
+      const total = kt("{market}: {count}건", { market: marketName(name), count: value.fetched ?? "?" });
+      return value.protected ? kt("{total} 중 기존 발송 유지 {count}건", { total, count: value.protected }) : total;
     }).join(", ");
     if (data.ok && results.length > 0 && failed.length === 0) {
-      showToast(`동기화 완료 — ${counts}`);
+      showToast(kt("동기화 완료 — {counts}", { counts }));
     } else {
-      const details = failed.map(([name, value]) => `${marketName(name)}: ${value?.error || "확인 실패"}`).join(", ");
-      showToast(`동기화 미완료 — ${details || data.error || "결과를 확인할 수 없습니다"}${counts ? ` / 완료: ${counts}` : ""}`, "danger");
+      const details = failed.map(([name, value]) => (marketName(name) + ": " + (value?.error || kt("확인 실패")))).join(", ");
+      showToast(kt("동기화 미완료 — {details}", { details: details || data.error || kt("결과를 확인할 수 없습니다") }) + (counts ? " / " + kt("완료: {counts}", { counts }) : ""), "danger");
     }
     if (data.ok && completed.length > 0) {
       scheduleOrderRefresh();
@@ -557,9 +562,9 @@ async function runOrderSync(retry) {
         const check = document.createElement("button");
         check.type = "button";
         check.className = "btn btn-ghost btn-sm";
-        check.textContent = "목록 새로고침";
+        check.textContent = kt("목록 새로고침");
         check.onclick = refreshOrders;
-        notice.replaceChildren("일부만 동기화됐어요. 목록을 새로고침해 주문과 자동 불러오기 상태를 확인하세요. ", check);
+        notice.replaceChildren(kt("일부만 동기화됐어요. 목록을 새로고침해 주문과 자동 불러오기 상태를 확인하세요.") + " ", check);
       }
     }
   } catch (e) {
@@ -596,7 +601,7 @@ function startOrderSyncWait(button, seconds) {
       if (retryBtn) retryBtn.disabled = !retryBtn.dataset.retryToken;
       return;
     }
-    button.textContent = "동기화 대기 " + Math.ceil(remaining / 1000) + "초";
+    button.textContent = kt("동기화 대기 {sec}초", { sec: Math.ceil(remaining / 1000) });
     button.setAttribute("aria-label", button.textContent);
     setTimeout(tick, Math.min(1000, remaining));
   }
@@ -622,7 +627,7 @@ function applyOrderSyncReceipt(data, retryBtn) {
   }
   if (typeof data.last_sync === "string") {
     const label = document.querySelector("[data-order-last-sync]");
-    if (label) label.textContent = "마지막 동기화 " + data.last_sync;
+    if (label) label.textContent = kt("마지막 동기화 {when}", { when: data.last_sync });
   }
 }
 
@@ -636,7 +641,7 @@ function followOrderSync(button) {
   const label = button.getAttribute("aria-label");
   button.disabled = true;
   if (retry) retry.disabled = true;
-  button.textContent = "주문 수집 중…";
+  button.textContent = kt("주문 수집 중…");
   button.setAttribute("aria-label", button.textContent);
   async function check() {
     if (!button.isConnected) {
@@ -654,11 +659,11 @@ function followOrderSync(button) {
       });
       if (response.type === "opaqueredirect" || response.status === 401 || response.status === 403) {
         syncInFlight = false;
-        button.textContent = "로그인 확인 필요";
+        button.textContent = kt("로그인 확인 필요");
         button.setAttribute("aria-label", button.textContent);
         if (retry) retry.dataset.retryToken = "";
         if (panel) panel.hidden = true;
-        showToast("로그인 계정이 바뀌었거나 만료됐어요. 주문 목록을 새로고침해 주세요.", "warning");
+        showToast(kt("로그인 계정이 바뀌었거나 만료됐어요. 주문 목록을 새로고침해 주세요."), "warning");
         return;
       }
       if (!response.ok) throw new Error();
@@ -671,10 +676,10 @@ function followOrderSync(button) {
       if (scope && data.orders_updated === true) {
         scheduleOrderRefresh();
       } else {
-        showToast("진행 중인 수집이 없어요. 목록을 새로고침해 결과를 확인하세요.", "info");
+        showToast(kt("진행 중인 수집이 없어요. 목록을 새로고침해 결과를 확인하세요."), "info");
       }
     } catch {
-      showToast("수집 상태를 확인하지 못했어요. 목록을 새로고침해 주세요.", "warning");
+      showToast(kt("수집 상태를 확인하지 못했어요. 목록을 새로고침해 주세요."), "warning");
     } finally {
       clearTimeout(timer);
     }
@@ -704,15 +709,15 @@ function trackingToast(message, tone) {
 
 function openTrackingModal(marketplace, orderId) {
   if (trackingSave?.marketplace === marketplace && trackingSave.orderId === String(orderId)) {
-    trackingToast("이 주문의 송장 등록 결과를 기다리고 있어요.", "warning");
+    trackingToast(kt("이 주문의 송장 등록 결과를 기다리고 있어요."), "warning");
     return;
   }
   document.querySelector("#trackingModal .modal-title").textContent =
-    "운송장 등록 · " + orderMarketName(marketplace) + " · " + orderId;
+    kt("운송장 등록") + " · " + orderMarketName(marketplace) + " · " + orderId;
   document.getElementById("tm-courier").disabled = false;
   document.getElementById("tm-tracking-no").disabled = false;
   if (trackingSave) {
-    document.getElementById("trackingSaveButton").textContent = "이전 주문 처리 중…";
+    document.getElementById("trackingSaveButton").textContent = kt("이전 주문 처리 중…");
   }
   document.getElementById("tm-marketplace").value = marketplace;
   document.getElementById("tm-order-id").value = orderId;
@@ -729,7 +734,7 @@ function openTrackingModal(marketplace, orderId) {
 function openBulkTrackingModal() {
   const selectedOrders = getSelectedOrders();
   if (!selectedOrders.length) {
-    showToast(formatOperatorGuidance("선택된 주문이 없습니다.", "주문을 1건 이상 선택한 뒤 다시 시도하세요."), "warning");
+    showToast(formatOperatorGuidance(kt("선택된 주문이 없습니다."), kt("주문을 1건 이상 선택한 뒤 다시 시도하세요.")), "warning");
     return;
   }
 
@@ -739,7 +744,7 @@ function openBulkTrackingModal() {
   if (!rowsEl || !summaryEl || !courierInput) return;
 
   resetModalFeedback("bulkTrackingModalFeedback");
-  summaryEl.textContent = selectedOrders.length + "건 선택 · 송장을 붙여넣거나 직접 입력한 뒤 전송 내용을 확인하세요.";
+  summaryEl.textContent = kt("{count}건 선택 · 송장을 붙여넣거나 직접 입력한 뒤 전송 내용을 확인하세요.", { count: selectedOrders.length });
   document.getElementById("btm-paste").value = "";
   resetTrackingPreview();
   courierInput.value = "";
@@ -757,8 +762,8 @@ function openBulkTrackingModal() {
     input.className = "form-control bulk-tracking-no";
     input.dataset.orderId = order.orderId;
     input.dataset.marketplace = order.marketplace;
-    input.placeholder = "운송장 번호";
-    input.setAttribute("aria-label", `${order.orderId} 운송장 번호`);
+    input.placeholder = kt("운송장 번호");
+    input.setAttribute("aria-label", kt("{id} 운송장 번호", { id: order.orderId }));
 
     group.append(label, input);
     rowsEl.appendChild(group);
@@ -780,13 +785,13 @@ async function saveTracking() {
   resetModalFeedback("trackingModalFeedback");
 
   if (!courier) {
-    const message = formatOperatorGuidance("택배사가 비어 있습니다.", "택배사를 입력한 뒤 다시 저장하세요.");
+    const message = formatOperatorGuidance(kt("택배사가 비어 있습니다."), kt("택배사를 입력한 뒤 다시 저장하세요."));
     setModalFeedback("trackingModalFeedback", "warning", message);
     trackingToast(message, "warning");
     return;
   }
   if (!trackingNo) {
-    const message = formatOperatorGuidance("운송장 번호가 비어 있습니다.", "번호를 입력한 뒤 다시 저장하세요.");
+    const message = formatOperatorGuidance(kt("운송장 번호가 비어 있습니다."), kt("번호를 입력한 뒤 다시 저장하세요."));
     setModalFeedback("trackingModalFeedback", "warning", message);
     trackingToast(message, "warning");
     return;
@@ -800,7 +805,7 @@ async function saveTracking() {
     setOrderRowFeedback(marketplace, orderId, tone, message);
     if (current()) {
       if (tone !== "success") setModalFeedback("trackingModalFeedback", tone, message);
-      trackingToast(tone === "success" ? "운송장이 등록되었습니다." : message, tone);
+      trackingToast(tone === "success" ? kt("운송장이 등록되었습니다.") : message, tone);
     } else {
       trackingToast(orderMarketName(marketplace) + " · " + orderId + " · " + message, tone);
     }
@@ -811,7 +816,7 @@ async function saveTracking() {
   closeCourierSuggestions();
   document.getElementById("tm-courier").disabled = true;
   document.getElementById("tm-tracking-no").disabled = true;
-  if (window.setButtonLoading) window.setButtonLoading(saveButton, true, "저장 중…");
+  if (window.setButtonLoading) window.setButtonLoading(saveButton, true, kt("저장 중…"));
   else saveButton.disabled = true;
 
   try {
@@ -820,30 +825,30 @@ async function saveTracking() {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ courier, tracking_no: trackingNo }),
     });
-    const data = await parseJsonSafe(resp, "운송장 등록");
+    const data = await parseJsonSafe(resp, "tracking");
     if (data.tracking_unknown || data.tracking_not_sent) {
       report("warning", data.error);
       return;
     }
     if (!resp.ok || data.ok !== true) {
       const retryHint = getRetryHint(resp.status);
-      const message = formatOperatorGuidance(data.error || "운송장 등록에 실패했습니다.", `재전송 전 마켓에서 등록 여부를 확인하세요.${retryHint}`.trim());
+      const message = formatOperatorGuidance(data.error || kt("운송장 등록에 실패했습니다."), (kt("재전송 전 마켓에서 등록 여부를 확인하세요.") + retryHint).trim());
       report("danger", message);
       return;
     }
     const modalEl = document.getElementById("trackingModal");
     if (current()) bootstrap.Modal.getInstance(modalEl)?.hide();
     if (data.ok && data.local_ok !== true) {
-      const warning = data.error || "마켓 등록 완료 · 주문 기록은 동기화하세요. 다시 전송하지 마세요.";
+      const warning = data.error || kt("마켓 등록 완료 · 주문 기록은 동기화하세요. 다시 전송하지 마세요.");
       report("warning", warning);
       return;
     }
     if (data.ok) {
-      report("success", `운송장 저장 완료 · ${courier} ${trackingNo}`);
+      report("success", kt("운송장 저장 완료 · {courier} {no}", { courier, no: trackingNo }));
       scheduleOrderRefresh(1000);
     }
   } catch (e) {
-    const message = formatOperatorGuidance("운송장이 등록됐는지 확인하지 못했어요.", "재전송하기 전에 마켓에서 송장 등록 여부를 확인하세요.");
+    const message = formatOperatorGuidance(kt("운송장이 등록됐는지 확인하지 못했어요."), kt("재전송하기 전에 마켓에서 송장 등록 여부를 확인하세요."));
     report("danger", message);
   } finally {
     trackingSave = null;
@@ -859,25 +864,25 @@ async function saveTracking() {
 
 function trackingItems(orders, pasted, common, inputs) {
   const byId = new Map();
-  if (!orders.length) throw new Error("주문을 먼저 선택하세요.");
+  if (!orders.length) throw new Error(kt("주문을 먼저 선택하세요."));
   for (const order of orders) {
-    if (byId.has(order.orderId)) throw new Error("주문번호가 겹쳐요. 마켓별로 나눠 선택하세요.");
+    if (byId.has(order.orderId)) throw new Error(kt("주문번호가 겹쳐요. 마켓별로 나눠 선택하세요."));
     byId.set(order.orderId, order);
   }
   const lines = pasted.trim() ? pasted.split(/\r?\n/).filter(line => line.trim()).map(line =>
     line.split(line.includes("\t") ? "\t" : ",").map(value => value.trim())
   ) : inputs.map(input => [input.dataset.orderId, common, input.value.trim()]);
-  if (lines[0]?.[0] === "주문번호") lines.shift();
+  if (lines[0]?.[0] === ORDER_NO_HEADER || lines[0]?.[0] === kt("주문번호")) lines.shift();
   const items = lines.map((values, index) => {
     const [order_id, courier, tracking_no] = values;
     if (values.length !== 3 || !order_id || !courier || !tracking_no)
-      throw new Error((index + 1) + "행의 주문번호, 택배사, 운송장 번호를 확인하세요.");
+      throw new Error(kt("{row}행의 주문번호, 택배사, 운송장 번호를 확인하세요.", { row: index + 1 }));
     const order = byId.get(order_id);
-    if (!order) throw new Error(order_id + " 주문이 선택되지 않았거나 중복됐어요.");
+    if (!order) throw new Error(kt("{id} 주문이 선택되지 않았거나 중복됐어요.", { id: order_id }));
     byId.delete(order_id);
     return {order_id, marketplace: order.marketplace, courier, tracking_no};
   });
-  if (byId.size) throw new Error("송장 누락 · " + [...byId.keys()].join(", "));
+  if (byId.size) throw new Error(kt("송장 누락") + " · " + [...byId.keys()].join(", "));
   return items;
 }
 
@@ -888,7 +893,7 @@ function resetTrackingPreview() {
   bulkTrackingRevision++;
   trackingPreview = null;
   document.getElementById("bulkTrackingPreview").replaceChildren();
-  document.getElementById("bulkTrackingSaveButton").textContent = "검증 및 미리보기";
+  document.getElementById("bulkTrackingSaveButton").textContent = kt("검증 및 미리보기");
   resetModalFeedback("bulkTrackingModalFeedback");
 }
 document.getElementById("bulkTrackingModal")?.addEventListener("input", resetTrackingPreview);
@@ -922,7 +927,7 @@ async function saveBulkTracking() {
           data.items.length !== requested.length || requested.some((row, i) =>
             row.marketplace !== data.items[i]?.marketplace || row.order_id !== data.items[i]?.order_id ||
             row.tracking_no !== data.items[i]?.tracking_no)) {
-        setModalFeedback("bulkTrackingModalFeedback", "warning", data.error || "입력값을 확인하세요.");
+        setModalFeedback("bulkTrackingModalFeedback", "warning", data.error || kt("입력값을 확인하세요."));
         return;
       }
       const preview = document.getElementById("bulkTrackingPreview");
@@ -934,10 +939,10 @@ async function saveBulkTracking() {
       }
       preview.scrollIntoView({block: "nearest"});
       trackingPreview = {snapshot, items: data.items};
-      saveButton.textContent = "마켓에 송장 " + data.items.length + "건 전송";
+      saveButton.textContent = kt("마켓에 송장 {count}건 전송", { count: data.items.length });
     } catch {
       if (revision !== bulkTrackingRevision) return;
-      setModalFeedback("bulkTrackingModalFeedback", "warning", "미리보기를 불러오지 못했어요. 입력을 확인하고 다시 시도하세요.");
+      setModalFeedback("bulkTrackingModalFeedback", "warning", kt("미리보기를 불러오지 못했어요. 입력을 확인하고 다시 시도하세요."));
     } finally {
       saveButton.disabled = false;
     }
@@ -950,7 +955,7 @@ async function saveBulkTracking() {
   const current = () => revision === bulkTrackingRevision;
   const notify = (message, tone = "success") => {
     const first = items[0];
-    const prefix = current() ? "" : [orderMarketName(first.marketplace), first.order_id, items.length + "건", ""].join(" · ");
+    const prefix = current() ? "" : [orderMarketName(first.marketplace), first.order_id, kt("{count}건", { count: items.length }), ""].join(" · ");
     trackingToast(prefix + message, tone);
   };
   const reportError = message => {
@@ -965,23 +970,23 @@ async function saveBulkTracking() {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ items }),
     });
-    const data = await parseJsonSafe(resp, "일괄 운송장 등록");
+    const data = await parseJsonSafe(resp, "bulk tracking");
     if (!resp.ok) {
       const message = data.tracking_not_sent === true && data.error ? data.error
-        : formatOperatorGuidance(data.error || "일괄 운송장 등록을 확인하지 못했습니다.", "재전송 전에 마켓에서 등록 여부를 확인하세요.");
+        : formatOperatorGuidance(data.error || kt("일괄 운송장 등록을 확인하지 못했습니다."), kt("재전송 전에 마켓에서 등록 여부를 확인하세요."));
       reportError(message);
       return;
     }
     const results = Array.isArray(data.results) ? data.results : [];
     if (results.length !== items.length || results.some((r, i) =>
       r.order_id !== items[i].order_id || r.marketplace !== items[i].marketplace)) {
-      reportError("결과를 모두 받지 못했습니다. 마켓에서 주문별로 확인하세요.");
+      reportError(kt("결과를 모두 받지 못했습니다. 마켓에서 주문별로 확인하세요."));
       return;
     }
     results.forEach((item) => {
       if (item.ok === true) {
         setOrderRowFeedback(item.marketplace, item.order_id, item.local_ok === true ? "success" : "warning",
-          item.local_ok === true ? "운송장 일괄 저장 완료" : (item.error || "마켓 등록 완료 · 재전송하지 말고 동기화하세요."));
+          item.local_ok === true ? kt("운송장 일괄 저장 완료") : (item.error || kt("마켓 등록 완료 · 재전송하지 말고 동기화하세요.")));
         return;
       }
       if (item.tracking_unknown || item.tracking_not_sent) {
@@ -992,7 +997,7 @@ async function saveBulkTracking() {
         item.marketplace,
         item.order_id,
         "danger",
-        formatOperatorGuidance(item.error || "운송장 저장 실패", "재전송 전 마켓에서 등록 여부를 확인하세요."),
+        formatOperatorGuidance(item.error || kt("운송장 저장 실패"), kt("재전송 전 마켓에서 등록 여부를 확인하세요.")),
       );
     });
     const failedCount = results.filter((item) => item.ok !== true || item.local_ok !== true).length;
@@ -1000,16 +1005,16 @@ async function saveBulkTracking() {
     if (failedCount) {
       notify(
         results.filter(item => item.tracking_not_sent).length === failedCount
-          ? `${failedCount}건은 전송 전에 중단했습니다. 주문별 안내를 확인하세요.`
-          : formatOperatorGuidance(`${failedCount}건 확인이 필요합니다.`, "재전송 전 주문별 결과와 마켓을 확인하세요."),
+          ? kt("{count}건은 전송 전에 중단했습니다. 주문별 안내를 확인하세요.", { count: failedCount })
+          : formatOperatorGuidance(kt("{count}건 확인이 필요합니다.", { count: failedCount }), kt("재전송 전 주문별 결과와 마켓을 확인하세요.")),
         "warning",
       );
     } else {
-      notify(`일괄 운송장 등록 완료 (${items.length}건)`);
+      notify(kt("일괄 운송장 등록 완료 ({count}건)", { count: items.length }));
       scheduleOrderRefresh(REFRESH_DELAY_MS, items);
     }
   } catch (error) {
-    const message = formatOperatorGuidance("운송장이 등록됐는지 확인하지 못했어요.", "재전송하기 전에 마켓에서 송장 등록 여부를 확인하세요.");
+    const message = formatOperatorGuidance(kt("운송장이 등록됐는지 확인하지 못했어요."), kt("재전송하기 전에 마켓에서 송장 등록 여부를 확인하세요."));
     reportError(message);
   } finally {
     saveButton.disabled = false;
@@ -1073,7 +1078,7 @@ function openStatusPrompt(marketplace, orderId, currentStatus) {
   const options = STATUS_TRANSITIONS[currentStatus] || [];
   if (!options.length) {
     // 안전망 — 화면은 다음 상태가 없는 주문에 이 단추를 그리지 않는다.
-    showToast(`「${orderStatusName(currentStatus)}」 상태인 주문은 상태를 더 바꿀 수 없어요.`, "warning");
+    showToast(kt("「{status}」 상태인 주문은 상태를 더 바꿀 수 없어요.", { status: orderStatusName(currentStatus) }), "warning");
     return;
   }
   const statusSelect = document.getElementById("sm-next-status");
@@ -1086,7 +1091,7 @@ function openStatusPrompt(marketplace, orderId, currentStatus) {
   resetOrderRowFeedback(marketplace, orderId);
   statusSelect.innerHTML = options.map((status) => `<option value="${status}">${orderStatusChoiceName(status)}</option>`).join("");
   reasonInput.value = "";
-  helpEl.textContent = `지금 상태: ${orderStatusName(currentStatus)} · 바꿀 수 있는 상태: ${options.map(orderStatusChoiceName).join(", ")}`;
+  helpEl.textContent = kt("지금 상태: {now} · 바꿀 수 있는 상태: {list}", { now: orderStatusName(currentStatus), list: options.map(orderStatusChoiceName).join(", ") });
   const modal = new bootstrap.Modal(document.getElementById("statusModal"));
   modal.show();
   setTimeout(() => statusSelect.focus(), MODAL_FOCUS_DELAY_MS);
@@ -1099,9 +1104,9 @@ async function updateOrderStatus(marketplace, orderId, nextStatus, reason = "") 
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ next_status: nextStatus, reason }),
     });
-    const data = await parseJsonSafe(resp, "상태 변경");
+    const data = await parseJsonSafe(resp, "status");
     if (resp.ok && (typeof data?.ok !== "boolean" || data.unreadable)) {
-      reportStatusFailure(marketplace, orderId, "저장 결과를 확인하지 못했어요. 주문 목록을 새로고침해 확인해 주세요.");
+      reportStatusFailure(marketplace, orderId, kt("저장 결과를 확인하지 못했어요. 주문 목록을 새로고침해 확인해 주세요."));
       return false;
     }
     if (!resp.ok || !data.ok) {
@@ -1113,12 +1118,12 @@ async function updateOrderStatus(marketplace, orderId, nextStatus, reason = "") 
       marketplace,
       orderId,
       simulated ? "warning" : "success",
-      simulated ? `상태 저장 완료 · ${orderStatusName(nextStatus)} (고가브릿지에만 저장 · 마켓 미반영)` : `상태 저장 완료 · ${orderStatusName(nextStatus)}`,
+      simulated ? kt("상태 저장 완료 · {status} (고가브릿지에만 저장 · 마켓 미반영)", { status: orderStatusName(nextStatus) }) : kt("상태 저장 완료 · {status}", { status: orderStatusName(nextStatus) }),
     );
     showToast(
       simulated
-        ? `상태 저장 완료(${orderStatusName(nextStatus)}) · 고가브릿지에만 저장 · 마켓 미반영`
-        : `상태가 ${orderStatusName(nextStatus)}(으)로 변경되었습니다.`,
+        ? kt("상태 저장 완료({status}) · 고가브릿지에만 저장 · 마켓 미반영", { status: orderStatusName(nextStatus) })
+        : kt("상태가 {status}(으)로 변경되었습니다.", { status: orderStatusName(nextStatus) }),
       simulated ? "warning" : "success",
     );
     scheduleOrderRefresh(REFRESH_DELAY_MS);
@@ -1145,14 +1150,14 @@ async function submitStatusChange() {
   const nextStatus = document.getElementById("sm-next-status")?.value || "";
   const reason = document.getElementById("sm-reason")?.value.trim() || "";
   if (!nextStatus) {
-    const message = formatOperatorGuidance("변경할 상태가 선택되지 않았습니다.", "다음 상태를 선택한 뒤 다시 저장하세요.");
+    const message = formatOperatorGuidance(kt("변경할 상태가 선택되지 않았습니다."), kt("다음 상태를 선택한 뒤 다시 저장하세요."));
     setModalFeedback("statusModalFeedback", "warning", message);
     showToast(message, "warning");
     return;
   }
   const saveButton = document.getElementById("statusSaveButton");
   if (window.setButtonLoading) {
-    window.setButtonLoading(saveButton, true, "저장 중…");
+    window.setButtonLoading(saveButton, true, kt("저장 중…"));
   }
   try {
     const ok = await updateOrderStatus(marketplace, orderId, nextStatus, reason);
@@ -1170,12 +1175,12 @@ function openBulkStatusModal() {
   const selectedOrders = getSelectedOrders();
   const allowedStatuses = getAllowedStatusesForSelection(selectedOrders);
   if (!selectedOrders.length) {
-    showToast(formatOperatorGuidance("선택된 주문이 없습니다.", "주문을 1건 이상 선택한 뒤 다시 시도하세요."), "warning");
+    showToast(formatOperatorGuidance(kt("선택된 주문이 없습니다."), kt("주문을 1건 이상 선택한 뒤 다시 시도하세요.")), "warning");
     return;
   }
   if (!allowedStatuses.length) {
     showToast(
-      formatOperatorGuidance("공통으로 적용할 수 있는 다음 상태가 없습니다.", "같은 상태 흐름을 공유하는 주문만 함께 선택하세요."),
+      formatOperatorGuidance(kt("공통으로 적용할 수 있는 다음 상태가 없습니다."), kt("같은 상태 흐름을 공유하는 주문만 함께 선택하세요.")),
       "warning",
     );
     return;
@@ -1191,8 +1196,8 @@ function openBulkStatusModal() {
   resetModalFeedback("bulkStatusModalFeedback");
   select.innerHTML = allowedStatuses.map((status) => `<option value="${status}">${orderStatusChoiceName(status)}</option>`).join("");
   reason.value = "";
-  summaryEl.textContent = `${selectedOrders.length}건 선택 · 공통으로 가능한 상태만 표시합니다.`;
-  helpEl.textContent = `바꿀 수 있는 상태: ${allowedStatuses.map(orderStatusChoiceName).join(", ")}`;
+  summaryEl.textContent = kt("{count}건 선택 · 공통으로 가능한 상태만 표시합니다.", { count: selectedOrders.length });
+  helpEl.textContent = kt("바꿀 수 있는 상태: {list}", { list: allowedStatuses.map(orderStatusChoiceName).join(", ") });
 
   const modal = new bootstrap.Modal(document.getElementById("bulkStatusModal"));
   modal.show();
@@ -1201,23 +1206,23 @@ function openBulkStatusModal() {
 
 function requestBulkStatusChange(nextStatus, reason = "") {
   if (bulkStatusSaving) {
-    showToast(`${bulkStatusSaving}: 상태 변경을 저장하고 있어요. 끝난 뒤 다시 눌러 주세요.`, "warning");
+    showToast(kt("{target}: 상태 변경을 저장하고 있어요. 끝난 뒤 다시 눌러 주세요.", { target: bulkStatusSaving }), "warning");
     return;
   }
   const orders = getSelectedOrders();
   if (!orders.length) {
-    showToast(formatOperatorGuidance("선택된 주문이 없습니다.", "주문을 다시 선택한 뒤 재시도하세요."), "warning");
+    showToast(formatOperatorGuidance(kt("선택된 주문이 없습니다."), kt("주문을 다시 선택한 뒤 재시도하세요.")), "warning");
     return;
   }
   resetModalFeedback("bulkStatusModalFeedback");
   openBulkActionConfirm({
-    title: "선택 주문 일괄 상태 변경",
-    summary: `대상 ${orders.length}건을 ${orderStatusName(nextStatus)}(으)로 변경합니다.`,
-    impact: "고가브릿지에만 저장됩니다. 실제 발송·취소는 마켓에서 처리하세요. 동기화하면 마켓 상태로 바뀔 수 있습니다.",
-    confirmText: "내 기록에 저장",
+    title: kt("선택 주문 일괄 상태 변경"),
+    summary: kt("대상 {count}건을 {status}(으)로 변경합니다.", { count: orders.length, status: orderStatusName(nextStatus) }),
+    impact: kt("고가브릿지에만 저장됩니다. 실제 발송·취소는 마켓에서 처리하세요. 동기화하면 마켓 상태로 바뀔 수 있습니다."),
+    confirmText: kt("내 기록에 저장"),
     onConfirm: () => {
       if (orderSelectionKey(getSelectedOrders()) !== orderSelectionKey(orders)) {
-        showToast(`${orderTargetName(orders)}: 확인하는 사이 선택이 달라져 저장하지 않았어요. 선택을 확인하고 다시 눌러 주세요.`, "warning");
+        showToast(kt("{target}: 확인하는 사이 선택이 달라져 저장하지 않았어요. 선택을 확인하고 다시 눌러 주세요.", { target: orderTargetName(orders) }), "warning");
         return false;
       }
       return saveBulkStatusChange(orders, nextStatus, reason);
@@ -1240,7 +1245,7 @@ async function saveBulkStatusChange(orders, nextStatus, reason) {
   };
   const saveButton = document.getElementById("bulkStatusSaveButton");
   if (window.setButtonLoading && saveButton) {
-    window.setButtonLoading(saveButton, true, "저장 중…");
+    window.setButtonLoading(saveButton, true, kt("저장 중…"));
   }
 
   try {
@@ -1253,12 +1258,12 @@ async function saveBulkStatusChange(orders, nextStatus, reason) {
         reason,
       }),
     });
-    const data = await parseJsonSafe(resp, "일괄 상태 변경");
+    const data = await parseJsonSafe(resp, "bulk status");
     if (!resp.ok) {
       return fail(orderFailText(resp, data, ORDER_STATUS_FAIL));
     }
     const results = Array.isArray(data?.results) ? data.results : [];
-    const unknown = () => fail(formatOperatorGuidance("저장 결과를 확인하지 못했습니다.", "주문 목록을 새로고침해 상태를 확인하세요."));
+    const unknown = () => fail(formatOperatorGuidance(kt("저장 결과를 확인하지 못했습니다."), kt("주문 목록을 새로고침해 상태를 확인하세요.")));
     if (results.length !== orders.length || results.some(item => typeof item?.ok !== "boolean")) return unknown();
     const answered = results.map(item => ({ marketplace: item.marketplace, orderId: item.order_id }));
     const failedCount = results.filter(item => !item.ok).length;
@@ -1271,23 +1276,23 @@ async function saveBulkStatusChange(orders, nextStatus, reason) {
           item.marketplace,
           item.order_id,
           "warning",
-          item.unchanged ? "상태 유지" : "고가브릿지에만 저장 · 마켓에는 반영되지 않음",
+          item.unchanged ? kt("상태 유지") : kt("고가브릿지에만 저장 · 마켓에는 반영되지 않음"),
         );
         return;
       }
       const action = Array.isArray(item.allowed) && item.allowed.length
-        ? `허용 상태(${item.allowed.map(orderStatusName).join(", ")}) 중 하나를 선택한 뒤 다시 시도하세요.`
-        : "현재 주문 상태와 마켓 권한을 확인한 뒤 다시 시도하세요.";
-      setOrderRowFeedback(item.marketplace, item.order_id, "danger", formatOperatorGuidance(item.error || "상태 변경 실패", action));
+        ? kt("허용 상태({list}) 중 하나를 선택한 뒤 다시 시도하세요.", { list: item.allowed.map(orderStatusName).join(", ") })
+        : kt("현재 주문 상태와 마켓 권한을 확인한 뒤 다시 시도하세요.");
+      setOrderRowFeedback(item.marketplace, item.order_id, "danger", formatOperatorGuidance(item.error || kt("상태 변경 실패"), action));
     });
     if (isCurrent()) bootstrap.Modal.getInstance(document.getElementById("bulkStatusModal"))?.hide();
     if (failedCount) {
       showToast(
-        `${target}: ${formatOperatorGuidance(`${failedCount}건 상태 변경에 실패했습니다.`, "주문마다 표시된 안내를 확인한 뒤 다시 시도하세요.")}`,
+        target + ": " + formatOperatorGuidance(kt("{count}건 상태 변경에 실패했습니다.", { count: failedCount }), kt("주문마다 표시된 안내를 확인한 뒤 다시 시도하세요.")),
         "warning",
       );
     } else {
-      showToast(`${target}: ${results.length}건 처리 · 마켓 상태는 바뀌지 않았습니다.`, "warning");
+      showToast(kt("{target}: {count}건 처리 · 마켓 상태는 바뀌지 않았습니다.", { target, count: results.length }), "warning");
       scheduleOrderRefresh(REFRESH_DELAY_MS, results);
     }
     return true;
@@ -1305,7 +1310,7 @@ function submitBulkStatusChange() {
   const nextStatus = document.getElementById("bsm-next-status")?.value || "";
   const reason = document.getElementById("bsm-reason")?.value.trim() || "";
   if (!nextStatus) {
-    const message = formatOperatorGuidance("변경할 상태가 선택되지 않았습니다.", "다음 상태를 선택한 뒤 다시 시도하세요.");
+    const message = formatOperatorGuidance(kt("변경할 상태가 선택되지 않았습니다."), kt("다음 상태를 선택한 뒤 다시 시도하세요."));
     setModalFeedback("bulkStatusModalFeedback", "warning", message);
     showToast(message, "warning");
     return;
@@ -1317,7 +1322,7 @@ function bulkUpdateSelectedStatus(nextStatus) {
   const allowedStatuses = getAllowedStatusesForSelection(getSelectedOrders());
   if (!allowedStatuses.includes(nextStatus)) {
     showToast(
-      formatOperatorGuidance("선택한 주문에 공통으로 적용할 수 없는 상태입니다.", "같은 상태 흐름을 공유하는 주문만 선택한 뒤 다시 시도하세요."),
+      formatOperatorGuidance(kt("선택한 주문에 공통으로 적용할 수 없는 상태입니다."), kt("같은 상태 흐름을 공유하는 주문만 선택한 뒤 다시 시도하세요.")),
       "warning",
     );
     return;
@@ -1337,7 +1342,7 @@ document.getElementById("tm-tracking-no")?.addEventListener("keydown", (event) =
 // v56 STEP2: 주문 정보 복사(소싱처 주문서 붙여넣기용) — 옵션·수량·수취인 메모.
 function _kgpCopyText(text, okMsg) {
   function ok() { try { (window.pcToast || function (m) { alert(m); })(okMsg, 'success'); } catch (e) {} }
-  function fail() { try { (window.pcToast || function (m) { alert(m); })('복사 실패 — 길게 눌러 직접 복사하세요.', 'warning'); } catch (e) {} }
+  function fail() { try { (window.pcToast || function (m) { alert(m); })(kt('복사 실패 — 길게 눌러 직접 복사하세요.'), 'warning'); } catch (e) {} }
   function fallback() {
     var ta = document.createElement('textarea'); ta.value = text; document.body.appendChild(ta); ta.select();
     try { if (document.execCommand('copy')) ok(); else fail(); } catch (e) { fail(); } ta.remove();
@@ -1352,13 +1357,13 @@ function _kgpCopyText(text, okMsg) {
 }
 
 function kgpCopyOrder(btn) {
-  _kgpCopyText(btn.getAttribute('data-copy-order') || '', '주문 정보를 복사했어요. 소싱처 주문서에 붙여넣으세요.');
+  _kgpCopyText(btn.getAttribute('data-copy-order') || '', kt('주문 정보를 복사했어요. 소싱처 주문서에 붙여넣으세요.'));
 }
 
 function kgpCopyOrderId(btn) {
   var id = btn.getAttribute('data-copy-id') || '';
   if (!id) return;
-  _kgpCopyText(id, '주문번호를 복사했어요.');
+  _kgpCopyText(id, kt('주문번호를 복사했어요.'));
 }
 
 // v56 STEP2: '소싱 주문 완료' 토글 — 서버 notes 마커 영속(무엇을 시켰는지 추적).
@@ -1367,13 +1372,13 @@ function kgpToggleSourced(btn, marketplace, orderId) {
   fetch('/seller/orders/' + encodeURIComponent(marketplace) + '/' + encodeURIComponent(orderId) + '/sourced', {
     method: 'POST', headers: { 'Content-Type': 'application/json' }, credentials: 'same-origin', body: '{}'
   }).then(function (r) { return r.json(); }).then(function (d) {
-    if (!d.ok) { try { (window.pcToast || function (m) { alert(m); })(d.error || '표시 실패', 'error'); } catch (e) {} return; }
+    if (!d.ok) { try { (window.pcToast || function (m) { alert(m); })(d.error || kt('표시 실패'), 'error'); } catch (e) {} return; }
     var span = btn.querySelector('span');
-    if (d.sourced) { btn.classList.add('btn-success'); btn.classList.remove('btn-outline-success'); if (span) span.textContent = '소싱 주문 완료'; }
-    else { btn.classList.remove('btn-success'); btn.classList.add('btn-outline-success'); if (span) span.textContent = '소싱 주문 완료로 표시'; }
+    if (d.sourced) { btn.classList.add('btn-success'); btn.classList.remove('btn-outline-success'); if (span) span.textContent = kt('소싱 주문 완료'); }
+    else { btn.classList.remove('btn-success'); btn.classList.add('btn-outline-success'); if (span) span.textContent = kt('소싱 주문 완료로 표시'); }
     btn.setAttribute('data-sourced', d.sourced ? '1' : '0');
-    try { (window.pcToast || function (m) {})(d.sourced ? '소싱 주문 완료로 표시했어요.' : '소싱 완료 표시를 해제했어요.', 'success'); } catch (e) {}
-  }).catch(function () { try { (window.pcToast || function (m) { alert(m); })('네트워크 오류', 'error'); } catch (e) {} })
+    try { (window.pcToast || function (m) {})(d.sourced ? kt('소싱 주문 완료로 표시했어요.') : kt('소싱 완료 표시를 해제했어요.'), 'success'); } catch (e) {}
+  }).catch(function () { try { (window.pcToast || function (m) { alert(m); })(kt('네트워크 오류'), 'error'); } catch (e) {} })
     .then(function () { btn.disabled = false; });
 }
 
@@ -1400,13 +1405,13 @@ function editOrderCost(button) {
         const parsed = new URL(address);
         ok = /^https?:$/.test(parsed.protocol) && parsed.hostname.includes(".") && !parsed.username && !/\s/.test(address);
       } catch (_) { ok = false; }
-      if (!ok) { error.textContent = "주소는 쇼핑몰 상품 페이지를 그대로 붙여 넣어 주세요"; url.focus(); return; }
+      if (!ok) { error.textContent = kt("주소는 쇼핑몰 상품 페이지를 그대로 붙여 넣어 주세요"); url.focus(); return; }
     }
     const amount = cost.value.trim();
     if ((!amount && cost.validity && cost.validity.badInput) || (amount && !(/^\d{1,12}$/.test(amount) && Number(amount) >= 1))) {
-      error.textContent = "원가는 1원 이상으로 적어 주세요"; cost.focus(); return;
+      error.textContent = kt("원가는 1원 이상으로 적어 주세요"); cost.focus(); return;
     }
-    if (amount && Number(amount) > 100000000) { error.textContent = "원가가 너무 커요. 숫자를 확인해 주세요."; cost.focus(); return; }
+    if (amount && Number(amount) > 100000000) { error.textContent = kt("원가가 너무 커요. 숫자를 확인해 주세요."); cost.focus(); return; }
     error.textContent = "";
     url.value = address;
     const saved = {url: address, cost: amount};
@@ -1424,7 +1429,7 @@ function editOrderCost(button) {
         const row = button.closest("tr");
         const costLine = row?.querySelector('[data-role="order-cost"]');
         if (costLine) {
-          costLine.textContent = saved.cost ? `원가 ${Number(saved.cost).toLocaleString("ko-KR")}원` : "";
+          costLine.textContent = saved.cost ? kt("원가 {amount}", { amount: kt("{amount}원", { amount: Number(saved.cost).toLocaleString("ko-KR") }) }) : "";
           costLine.classList.toggle("d-none", !saved.cost);
         }
         const menu = button.closest(".od-menu");
@@ -1448,14 +1453,14 @@ function editOrderCost(button) {
         }
         if (form.onsubmit === saveCost && saved.url === url.value.trim() && saved.cost === cost.value.trim()) {
           dialog.close();
-          (window.pcToast || function(){})('저장했어요 — 순이익은 장부·정산에서 볼 수 있어요', 'success');
+          (window.pcToast || function(){})(kt('저장했어요 — 순이익은 장부·정산에서 볼 수 있어요'), 'success');
         }
 
       } else if (form.onsubmit === saveCost) {
-        error.textContent = data.error || "저장하지 못했습니다.";
+        error.textContent = data.error || kt("저장하지 못했습니다.");
       }
     } catch (_) {
-      if (form.onsubmit === saveCost) error.textContent = "저장 여부를 확인하지 못했습니다. 새로고침해 확인하세요.";
+      if (form.onsubmit === saveCost) error.textContent = kt("저장 여부를 확인하지 못했습니다. 새로고침해 확인하세요.");
     } finally {
       submit.disabled = false;
     }
@@ -1479,13 +1484,13 @@ function initMobileTracking() {
       form.reset();
       sheet.querySelector("#mobileTrackingOrder").textContent = button.dataset.label;
       notice.textContent = "";
-      choices.replaceChildren(new Option("택배사를 선택하세요", ""));
+      choices.replaceChildren(new Option(kt("택배사를 선택하세요"), ""));
       const market = button.dataset.mobileTrack;
       COURIER_CATALOG.forEach(row => {
         const code = market === "smartstore" ? row.naver_code :
           market === "coupang" ? row.coupang_code : row.name;
         const disabled = !code || (market === "coupang" && !row.coupang_status?.selectable);
-        const option = new Option(row.name + (disabled ? " · 발송 코드 미지원" : ""), code || "");
+        const option = new Option(row.name + (disabled ? " · " + kt("발송 코드 미지원") : ""), code || "");
         option.disabled = disabled;
         choices.add(option);
       });
@@ -1500,7 +1505,7 @@ function initMobileTracking() {
     submit.disabled = true;
     const close = form.querySelector("[type=button]");
     close.disabled = true;
-    notice.textContent = "마켓에서 등록 결과를 확인하고 있어요.";
+    notice.textContent = kt("마켓에서 등록 결과를 확인하고 있어요.");
     try {
       const response = await fetch(current.dataset.endpoint, {
         method: "POST", headers: {"Content-Type": "application/json"},
@@ -1509,26 +1514,26 @@ function initMobileTracking() {
       const result = await response.json();
       if (result.tracking_unknown) {
         current.disabled = true;
-        current.textContent = "송장 확인 필요";
+        current.textContent = kt("송장 확인 필요");
         sheet.close();
         showToast(result.error, "warning");
         return;
       }
       if (!response.ok || result.ok !== true) {
-        notice.textContent = result.error || "송장 등록을 확인하지 못했어요. 마켓에서 확인해 주세요.";
+        notice.textContent = result.error || kt("송장 등록을 확인하지 못했어요. 마켓에서 확인해 주세요.");
         return;
       }
       current.disabled = true;
-      current.textContent = "마켓 송장 등록 완료";
+      current.textContent = kt("마켓 송장 등록 완료");
       sheet.close();
       if (result.local_ok === true) {
-        showToast("송장을 등록했어요.");
+        showToast(kt("송장을 등록했어요."));
         scheduleOrderRefresh(REFRESH_DELAY_MS);
       } else {
-        showToast(result.error || "마켓에 등록됐지만 주문 기록을 저장하지 못했어요. 다시 보내지 말고 동기화하세요.", "warning");
+        showToast(result.error || kt("마켓에 등록됐지만 주문 기록을 저장하지 못했어요. 다시 보내지 말고 동기화하세요."), "warning");
       }
     } catch {
-      notice.textContent = "응답을 받지 못했어요. 다시 보내기 전에 마켓에서 확인하세요.";
+      notice.textContent = kt("응답을 받지 못했어요. 다시 보내기 전에 마켓에서 확인하세요.");
     } finally {
       submit.disabled = false;
       close.disabled = false;
@@ -1542,7 +1547,7 @@ document.querySelectorAll("[data-tracking-recheck]").forEach(button => {
     if (button.disabled) return;
     const note = button.nextElementSibling;
     button.disabled = true;
-    note.textContent = "마켓에서 등록 여부를 확인하고 있습니다.";
+    note.textContent = kt("마켓에서 등록 여부를 확인하고 있습니다.");
     try {
       const response = await fetch(button.dataset.trackingRecheck, {
         method: "POST", headers: {"Content-Type": "application/json"}, body: "{}"
@@ -1550,14 +1555,14 @@ document.querySelectorAll("[data-tracking-recheck]").forEach(button => {
       const data = await response.json();
       if (response.ok && data.ok === true) {
         note.textContent = data.message;
-        button.textContent = "조회 완료";
+        button.textContent = kt("조회 완료");
         button.dataset.recheckDone = "1";
         scheduleOrderRefresh(REFRESH_DELAY_MS);
         return;
       }
-      note.textContent = data.error || "주문을 확인하지 못했습니다.";
+      note.textContent = data.error || kt("주문을 확인하지 못했습니다.");
     } catch {
-      note.textContent = "조회 결과를 받지 못했습니다. 주문 목록을 새로고침하세요.";
+      note.textContent = kt("조회 결과를 받지 못했습니다. 주문 목록을 새로고침하세요.");
     }
     button.disabled = false;
   });
@@ -1601,7 +1606,7 @@ function setupPendingScan(button) {
       option.setAttribute("aria-pressed", String(active));
       option.classList.toggle("btn-primary", active);
       option.classList.toggle("btn-outline-secondary", !active);
-      option.querySelector("span").textContent = matches.filter(row => row.age >= days).length + "건";
+      option.querySelector("span").textContent = kt("{count}건", { count: matches.filter(row => row.age >= days).length });
     }
     clear.hidden = !query && !reviewOnly.checked && !minDays;
     const filtered = matches.filter(row => row.age >= minDays);
@@ -1610,28 +1615,28 @@ function setupPendingScan(button) {
       const item = document.createElement("li");
       item.className = "border-top mt-2 pt-2 small text-break";
       const title = document.createElement("strong");
-      title.textContent = row.quantity ? `${row.title} · 총 ${row.quantity}개` : `${row.title} · 쿠팡 윙에서 상자별 확인`;
+      title.textContent = row.quantity ? row.title + " · " + kt("총 {count}개", { count: row.quantity }) : row.title + " · " + kt("쿠팡 윙에서 상자별 확인");
       const meta = document.createElement("div");
       meta.className = row.review ? "text-danger fw-semibold" : "text-muted";
-      meta.textContent = `${row.date} · ${row.store} · ${row.id} · ${row.status}${row.stale ? " · 이전 조회 결과" : ""}`;
+      meta.textContent = [row.date, row.store, row.id, row.status].join(" · ") + (row.stale ? " · " + kt("이전 조회 결과") : "");
       const age = document.createElement("span");
       age.className = "badge rounded-pill me-2 bg-secondary";
-      age.textContent = row.age ? `주문 후 ${row.age}일` : "당일 주문";
+      age.textContent = row.age ? kt("주문 후 {days}일", { days: row.age }) : kt("당일 주문");
       item.append(age, title, meta);
       fragment.append(item);
     }
     list.replaceChildren(fragment);
     tools.hidden = rows.length === 0;
-    count.textContent = filtered.length ? `${filtered.length} / ${rows.length}건 표시` : "조건에 맞는 주문이 없습니다";
+    count.textContent = filtered.length ? kt("{shown} / {total}건 표시", { shown: filtered.length, total: rows.length }) : kt("조건에 맞는 주문이 없습니다");
   }
 
   function render(message) {
     rows = [...results.values()].flat().sort((a, b) => a.date.localeCompare(b.date));
     const review = rows.filter(row => row.review).length;
-    const prefix = [anchor && `${anchor} 기준`, message || (gaps.size && "조회 미완료")].filter(Boolean).join(" · ");
+    const prefix = [anchor && kt("{date} 기준", { date: anchor }), message || (gaps.size && kt("조회 미완료"))].filter(Boolean).join(" · ");
     const stale = rows.filter(row => row.stale).length;
-    progress.textContent = `${prefix} · 목록 ${rows.length}건 · 확인 필요 ${review}건`
-      + (stale ? ` · 이전 결과 ${stale}건 포함` : "");
+    progress.textContent = [prefix, kt("목록 {count}건", { count: rows.length }), kt("확인 필요 {count}건", { count: review })].join(" · ")
+      + (stale ? " · " + kt("이전 결과 {count}건 포함", { count: stale }) : "");
     errors.replaceChildren();
     for (const gap of gaps.values()) {
       const line = document.createElement("div");
@@ -1663,8 +1668,8 @@ function setupPendingScan(button) {
     const previous = (results.get(index) || []).filter(row => failed.includes(row.store));
     results.set(index, batch.concat(previous.map(row => ({...row, stale: true, review: true}))));
     const issues = [];
-    if (failed.length) issues.push(`${failed.join(", ")} 조회 실패`);
-    if (unchecked.length) issues.push(`${unchecked.join(", ")} 출고 이력 미확인. 쿠팡 윙에서 분리배송 여부를 확인하세요.`);
+    if (failed.length) issues.push(kt("{names} 조회 실패", { names: failed.join(", ") }));
+    if (unchecked.length) issues.push(kt("{names} 출고 이력 미확인. 쿠팡 윙에서 분리배송 여부를 확인하세요.", { names: unchecked.join(", ") }));
     if (issues.length) gaps.set(index, `${data.first} ~ ${data.last} · ${issues.join(" / ")}`);
     else gaps.delete(index);
   }
@@ -1689,7 +1694,7 @@ function setupPendingScan(button) {
     retry.hidden = true;
     try {
       for (const [step, index] of indices.entries()) {
-        render(`쿠팡 조회 중 · ${step + 1}/${indices.length} 구간`);
+        render(kt("쿠팡 조회 중 · {step}/{total} 구간", { step: step + 1, total: indices.length }));
         const controller = new AbortController();
         const timeout = setTimeout(() => controller.abort(), 120000);
         try {
@@ -1699,12 +1704,12 @@ function setupPendingScan(button) {
           });
           if ([401, 403].includes(response.status) || response.redirected) {
             reset();
-            render("로그인과 주문 조회 권한을 확인하세요.");
+            render(kt("로그인과 주문 조회 권한을 확인하세요."));
             return;
           }
           if (response.status === 400 && anchor) {
             reset();
-            render("기준일이 만료됐습니다. 전체를 다시 조회하세요.");
+            render(kt("기준일이 만료됐습니다. 전체를 다시 조회하세요."));
             return;
           }
           if (!response.ok) throw Error();
@@ -1712,9 +1717,9 @@ function setupPendingScan(button) {
         } catch {
           const old = results.get(index) || [];
           results.set(index, old.map(row => ({...row, stale: true, review: true})));
-          gaps.set(index, `최근 ${index * 28 + 1}~${(index + 1) * 28}일 구간 조회 실패`);
+          gaps.set(index, kt("최근 {first}~{last}일 구간 조회 실패", { first: index * 28 + 1, last: (index + 1) * 28 }));
           if (!anchor) {
-            render("기준일을 확인하지 못했습니다. 전체를 다시 조회하세요.");
+            render(kt("기준일을 확인하지 못했습니다. 전체를 다시 조회하세요."));
             return;
           }
         } finally {
@@ -1723,7 +1728,7 @@ function setupPendingScan(button) {
       }
       render();
       retry.hidden = !gaps.size;
-      retry.textContent = `미완료 ${gaps.size}구간 다시 조회`;
+      retry.textContent = kt("미완료 {count}구간 다시 조회", { count: gaps.size });
     } finally {
       button.disabled = false;
     }

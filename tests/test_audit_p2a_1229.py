@@ -34,9 +34,9 @@ def test_orders_plain_language_and_cost_save_toast():
     assert "함께 바꿀 수 있는 상태:" in js and "바꿀 수 있는 상태:" in js
     assert "저장했어요 — 순이익은 장부·정산에서 볼 수 있어요" in js and "scheduleOrderRefresh(2500)" not in js
     assert "구매 주소·원가 적기" in html and "반품·환불·교환" in html
-    assert '<div class="od-stat-k">배송중</div>' in html and "발송중" not in html and "반품/교환" not in html
+    assert "<div class=\"od-stat-k\">{{ tx('배송중') }}</div>" in html and "발송중" not in html and "반품/교환" not in html
     assert "공통 상태 흐름" not in html and "공통 상태 흐름" not in js
-    assert '<label class="form-label" for="tm-courier">택배사</label>' in html
+    assert "<label class=\"form-label\" for=\"tm-courier\">{{ tx('택배사') }}</label>" in html
     assert "택배사 이름을 치고 목록에서 고르세요." in html and "마켓 코드를 선택하거나 입력하세요" not in html
     assert "쿠팡이나 스마트스토어를 연결한 뒤 「지금 동기화」를 누르면 최근 7일 주문을 가져와요." in html
     assert "주문 목록 내려받기 (서비스 준비 중)" in html

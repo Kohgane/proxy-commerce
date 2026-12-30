@@ -148,7 +148,7 @@ def test_trl_rules(app, monkeypatch):
         assert i18n.trl("쿠팡 고가네") == "Coupang Gogane" and i18n.trl("스마트스토어 — 셰고가") == "Naver Smart Store — Chezgoga"
         assert i18n.trl("12,000원") == "₩12,000" and i18n.trl("옛 기록 · 품절") == "Old record · sold out"
         assert i18n.trl("모르는 낱말 쿠팡") == "모르는 낱말 Coupang" and i18n.trl("") == "" and i18n.trl(None) is None
-    for cookie, path in (("ko", "/seller/markets"), ("en", "/seller/orders")):   # 한국어 모드·미등록 화면 = 받은 값 그대로
+    for cookie, path in (("ko", "/seller/markets"), ("en", "/seller/guide/business")):   # 한국어 모드·미등록 화면 = 받은 값 그대로
         with app.test_request_context(path, headers={"Cookie": f"kgp_lang={cookie}"}):
             name = "쿠팡 고가네"
             assert i18n.trl(name) is name and i18n.trl("12,000원") == "12,000원"
