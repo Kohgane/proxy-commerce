@@ -24,7 +24,7 @@
   "one": "The fee for {n} order with an unknown fee rate is estimated from the market’s default rate.",
   "other": "The fees for {n} orders with an unknown fee rate are estimated from the market’s default rate."
  },
- "내 수수료율을 알면 <a class=\"kgp-tap\" href=\"/seller/pricing\">마진 계산기</a>에 적어 보세요.": "If you know your own fee rate, try it in the <a class=\"kgp-tap\" href=\"/seller/pricing\">margin calculator</a>.",
+ "내 수수료율로 계산한 값은 <a class=\"kgp-tap\" href=\"/seller/pricing\">마진 계산기</a>에서 미리 볼 수 있어요(장부 숫자는 바뀌지 않아요).": "You can preview the numbers with your own fee rate in the <a class=\"kgp-tap\" href=\"/seller/pricing\">margin calculator</a> (the ledger numbers do not change).",
  "예상값이라 마켓에서 실제로 정산받는 금액과 다를 수 있습니다.": "These are estimates and can differ from what the market actually pays out.",
  "주문별 순이익": "Net profit by order",
  "도착원가는 상품값 · 해외배송비 · 관부가세를 더한 금액입니다. 국내배송비는 따로 뺍니다.": "Landed cost is goods, overseas shipping, and duties and VAT added together. Domestic shipping is deducted separately.",

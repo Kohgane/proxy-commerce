@@ -324,6 +324,39 @@ def build_market_ui_state(result: dict[str, Any]) -> dict[str, Any]:
     }
 
 
+# 12-31 사용성 3차(42): 판매자에게 가는 진단 결과에는 개발 낱말을 싣지 않는다. 쇼피파이 확인이 실패하면 응답의
+#   summary·hint·steps 에 `client_credentials`·`atkn_`·`GraphQL`·`SHOPIFY_SHOP` 같은 안쪽 말이 그대로 실려 나갔다.
+#   상태 코드는 그대로 두고(화면이 그것으로 제 문장을 고른다) 문장은 「무슨 일 + 다음에 할 일」 한 줄로 바꾼다.
+#   자세한 원문(단계별 hint·detail·raw, 설정 이름, 문서 경로)은 관리자 응답에만 남는다.
+SELLER_SENTENCES: dict[str, str] = {
+    "connected": "키와 권한을 확인했어요.",
+    "token_missing": "판매자센터에서 발급받은 키를 입력해 주세요.",
+    "token_expired": "인증 기간이 끝났어요. 새 키를 입력해 주세요.",
+    "scope_insufficient": "판매자센터에서 상품 조회와 등록 권한을 확인해 주세요.",
+}
+SELLER_FALLBACK_SENTENCE = "마켓에 연결하지 못했어요. 잠시 후 다시 확인해 주세요."
+
+
+def seller_safe_result(result: dict[str, Any], say=None) -> dict[str, Any]:
+    """판매자 화면으로 보낼 진단 결과 — 상태·시각은 그대로, 문장은 쉬운 한 줄, 기술 원문은 뺀다.
+
+    `say` 는 문장을 화면 언어로 옮기는 함수(없으면 한국어 그대로)."""
+    src = dict(result or {})
+    status = str(src.get("status") or "api_error")
+    sentence = SELLER_SENTENCES.get(status, SELLER_FALLBACK_SENTENCE)
+    if say:
+        sentence = say(sentence)
+    out = {key: src[key] for key in ("ok", "market", "label", "status", "checked_at", "last_checked_at") if key in src}
+    out["status"] = status
+    out["summary"] = sentence
+    out["hint"] = ""
+    names = {"read_connection": "read", "write_dry_run": "write"}
+    out["steps"] = [{"step": names.get(str(step.get("step") or ""), "check"), "ok": bool(step.get("ok")),
+                     "error_code": str(step.get("error_code") or "")}
+                    for step in (src.get("steps") or []) if isinstance(step, dict)]
+    return out
+
+
 def resolve_market_key(market: str) -> str:
     """진단 레지스트리 키로 정규화. **별칭을 여기 하나에서 흡수한다.**
 

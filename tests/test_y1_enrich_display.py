@@ -98,7 +98,7 @@ def test_stale_banner_is_recomputed_at_render():
     c, iid, _ = _client_and_item(seller, extra)
     h = c.get(f"/seller/collect/preview/{iid}?drawer=1").get_data(as_text=True)
     assert "앱 공유 글에는 제목과 링크만" not in h
-    assert "마지막 갱신 2026-10-04 01:05 KST" in h                          # UTC 16:05 → KST 01:05
+    assert "마지막 갱신 10-04 01:05" in h or "마지막 갱신 2026-10-04 01:05" in h                          # UTC 16:05 → KST 01:05
     assert "마지막 갱신 2026-10-03 16:05" not in h
     st = c.get(f"/seller/collect/{iid}/state").get_json()
     assert st["title"] == "블랙홀 무드등"

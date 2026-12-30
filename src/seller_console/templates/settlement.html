@@ -65,7 +65,7 @@
       </div>
     </dl>
     {% if summary.excluded_count %}<p class="st-note">{{ txn('취소·반품·환불 요청 {n}건({amount})은 합계에 넣지 않았습니다.', summary.excluded_count, amount=won(summary.excluded_krw)) }}</p>{% endif %}
-    {% if summary.estimated_fee_count %}<p class="st-note">{{ txn('수수료율을 알 수 없는 {n}건은 마켓 기본 수수료율로 추정했습니다.', summary.estimated_fee_count) }} {{ tx('내 수수료율을 알면 <a class="kgp-tap" href="/seller/pricing">마진 계산기</a>에 적어 보세요.') }}</p>{% endif %}
+    {% if summary.estimated_fee_count %}<p class="st-note">{{ txn('수수료율을 알 수 없는 {n}건은 마켓 기본 수수료율로 추정했습니다.', summary.estimated_fee_count) }} {{ tx('내 수수료율로 계산한 값은 <a class="kgp-tap" href="/seller/pricing">마진 계산기</a>에서 미리 볼 수 있어요(장부 숫자는 바뀌지 않아요).') }}</p>{% endif %}
     <p class="st-note">{{ tx('예상값이라 마켓에서 실제로 정산받는 금액과 다를 수 있습니다.') }}</p>
   </section>
 

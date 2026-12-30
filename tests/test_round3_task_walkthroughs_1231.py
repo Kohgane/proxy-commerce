@@ -375,10 +375,12 @@ def test_4_both_screens_use_the_same_words():
     assert "'추정 ' + r.default_fee_pct + '%로 계산해 보기'" in pc and "'추정 수수료 ' + r.default_fee_pct + '%로 계산'" in pc
     assert "수수료율이 아직 준비되지 않아" not in pc
     st = _t("settlement.html")
-    key = '내 수수료율을 알면 <a class="kgp-tap" href="/seller/pricing">마진 계산기</a>에 적어 보세요.'
+    # 계산기에 적은 수수료율은 저장되지 않는다 — 장부가 바뀐다고 읽히지 않게 「미리 본다」고만 말한다.
+    key = '내 수수료율로 계산한 값은 <a class="kgp-tap" href="/seller/pricing">마진 계산기</a>에서 미리 볼 수 있어요(장부 숫자는 바뀌지 않아요).'
     assert "tx('" + key + "')" in st
     en = json.loads((LOCALE / "settlement.json").read_text(encoding="utf-8"))
-    assert 'href="/seller/pricing"' in en[key] and "margin calculator" in en[key]
+    assert 'href="/seller/pricing"' in en[key] and "margin calculator" in en[key] and "do not change" in en[key]
+    assert "적어 보세요" not in st
     assert "var(--touch-min)" in _rule(".pr-fee-est")
 
 

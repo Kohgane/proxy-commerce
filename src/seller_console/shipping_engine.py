@@ -256,6 +256,8 @@ def save_settings(seller_id: str, values: Dict[str, Any], shared: Optional[bool]
         thr = float(values.get("lcl_threshold_cbm") or cur["lcl_threshold_cbm"] or 0.5)
     except (TypeError, ValueError):
         raise ValueError("묶음 배송 견적 부피는 숫자로 적어 주세요.")
+    if not (0.1 <= thr <= 40):                       # 음수·nan·inf 도 이 비교에서 걸린다(화면 칸의 0.1~40 과 같다)
+        raise ValueError("묶음 배송 견적 부피는 0.1~40 사이로 적어 주세요.")
     new = {"provider": prov, "default_mode": mode, "vol_divisor": div,
            "addons": [k for k in (values.get("addons") or []) if k in keys],
            "business": bool(values.get("business")), "lcl_threshold_cbm": thr}

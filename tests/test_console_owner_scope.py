@@ -456,7 +456,8 @@ def test_integration_diagnostics_does_not_name_the_owner_shop_to_a_fresh_seller(
     assert got.status_code == 200 and one.status_code == 200
     for r in (got, one):
         assert host not in r.get_data(as_text=True) and host not in str(r.get_json())
-        assert "내 쇼핑몰" in str(r.get_json())
+        # 12-31 사용성 3차(42): 일반 판매자에게는 기술 원문 자체를 보내지 않는다 — 쉬운 한 줄만 간다.
+        assert "WP 관리자" not in str(r.get_json()) and "판매자센터에서 발급받은 키를 입력해 주세요." in str(r.get_json())
 
     _as(c, _owner_uid(), "", "admin")
     assert host in str(c.get("/seller/markets/integration-diagnostics").get_json())

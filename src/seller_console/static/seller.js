@@ -215,16 +215,20 @@ function kgpFriendlyError(raw) {
     if (status === 401 || (parseFail && status < 400)) return prefix + kt('로그인이 풀렸어요. 다시 로그인해 주세요.');
     if (parseFail || wasTrace) return prefix + calm;
     if (status === 403) return prefix + rules[1][1];
-    for (let i = 0; i < rules.length; i++) {
-      if (rules[i][0].test(msg)) return prefix + (i === 0 ? kt('인터넷 연결을 확인하고 다시 눌러 주세요.') : rules[i][1]);
-    }
     // 서버가 사람 말로 준 짧은 문장은 그대로(번호·코드 없이). 개발자 말이 섞였으면 차분한 한 문장으로.
+    //   **낱말 규칙보다 먼저 본다** — 서버 문장에 「로그인이 필요」가 들어 있다고 「마켓 연결에서 키를 확인」으로
+    //   바꾸면 틀린 안내가 되고, 서버가 적어 준 다음 할 일이 사라진다. 규칙은 사람 말이 아닌 원문에만 쓴다.
     let en = false;
     try { en = document.documentElement.lang === 'en'; } catch (e) { en = false; }
     const C2 = String.fromCharCode;
     const hasKo = new RegExp('[' + C2(12593) + '-' + C2(12686) + C2(44032) + '-' + C2(55203) + ']').test(msg);
     const devWords = /^(undefined|null)$|<!doctype|<html|traceback|cannot read prop|is not defined|\b[A-Z][A-Z0-9]+_[A-Z0-9_]+\b|\bHTTP\s?\d{3}\b|\w+(Error|Exception)\b|worker timeout|bad gateway/i;
-    if (msg && msg.length <= (en ? 400 : 140) && (hasKo || en) && !devWords.test(msg)) return prefix + msg;
+    // 브라우저·서버가 내는 날것(영문 연결 실패 · 번호 · 권한 낱말)은 사람 말이 아니다 — 아래 규칙으로 보낸다.
+    const rawWords = /failed to fetch|networkerror|load failed|\b40[13]\b|unauthor|forbidden/i;
+    if (msg && msg.length <= (en ? 400 : 140) && (hasKo || en) && !devWords.test(msg) && !rawWords.test(msg)) return prefix + msg;
+    for (let i = 0; i < rules.length; i++) {
+      if (rules[i][0].test(msg)) return prefix + (i === 0 ? kt('인터넷 연결을 확인하고 다시 눌러 주세요.') : rules[i][1]);
+    }
     return prefix + calm;
   }
   if (status === 401 || status === 403) return withDetail(rules[1][1]);

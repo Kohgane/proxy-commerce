@@ -260,7 +260,7 @@ def test_34_english_home_title(seller):
 def test_35_one_word_for_one_thing(seller):
     me = _main(_html(seller, "/seller/me?lang=ko"))
     assert ">연결한 마켓<" in me and "연동 마켓" not in me
-    assert '<span class="ac-go">수집한 상품</span>' in me and "수집 내역" not in me
+    assert '<span class="ac-go">목록 보기</span>' in me and "수집 내역" not in me     # 줄 이름(수집 상품)과 같은 말을 두 번 쓰지 않는다
     assert re.search(r'data-role="billing-link">요금제</a>', me) and ">플랜<" not in me
     bill = _main(_html(seller, "/seller/billing"))
     assert "플랜" not in bill and "현재 요금제" in bill and "유료 요금제는 결제 준비 중이에요. 무료 요금제는 바로 쓸 수 있어요." in bill
@@ -269,7 +269,7 @@ def test_35_one_word_for_one_thing(seller):
     assert not [k for k in en if "플랜" in k]
     assert en["현재 요금제"] == "Current plan" and en["무료 요금제로 전환할까요?"] == "Switch to the Free plan?"
     my = _en("my_page.json")
-    assert my["연결한 마켓"] == "Connected markets" and my["수집한 상품"] == "Collected products"
+    assert my["연결한 마켓"] == "Connected markets" and my["목록 보기"] == "View products" and my["수집 상품"] == "Collected products"
     assert "연동 마켓" not in my and "수집 내역" not in my
 
 

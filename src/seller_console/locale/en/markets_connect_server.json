@@ -232,5 +232,10 @@
  "네이버가 고가브릿지 주소를 아직 허용하지 않아요 — 마켓 연결 화면 위쪽의 주소를 네이버 커머스API센터의 「API 호출 IP」에 넣어 주세요.": "Naver does not allow the gogabridj address yet. Add the address shown at the top of the market connections page to the API call IP list in Naver Commerce API Center.",
  "스마트스토어 키가 맞지 않아요 — 마켓 연결에서 애플리케이션 ID와 시크릿을 다시 넣어 주세요.": "The Smart Store key is not right. Enter the application ID and secret again.",
  "네이버와 연결이 잠시 안 됐어요 — 몇 분 뒤 다시 해 주세요. 키는 그대로 두면 돼요.": "The connection to Naver dropped. Try again in a few minutes. Your key is fine.",
- "네이버가 연결을 받아 주지 않았어요 — 마켓 연결에서 연결 정보와 허용 주소를 확인해 주세요.": "Naver refused the connection. Check your connection details and the allowed address."
+ "네이버가 연결을 받아 주지 않았어요 — 마켓 연결에서 연결 정보와 허용 주소를 확인해 주세요.": "Naver refused the connection. Check your connection details and the allowed address.",
+ "키와 권한을 확인했어요.": "Key and permissions verified.",
+ "판매자센터에서 발급받은 키를 입력해 주세요.": "Enter the key issued in the seller center.",
+ "인증 기간이 끝났어요. 새 키를 입력해 주세요.": "The key has expired. Enter a new key.",
+ "판매자센터에서 상품 조회와 등록 권한을 확인해 주세요.": "Check the product read and listing permissions in the seller center.",
+ "마켓에 연결하지 못했어요. 잠시 후 다시 확인해 주세요.": "Could not connect to the market. Check again in a moment."
 }

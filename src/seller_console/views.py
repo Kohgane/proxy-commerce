@@ -9221,6 +9221,8 @@ def collect_bulk_translate():
     #   요청 전체 예산(기본 20초, 항목당 8초 캡과 별개)을 두고, 소진되면 남은 항목은 '지연'으로 정직 반환
     #   (원문 유지, 다음 [다시 번역]에 재시도). 워커를 무한정 잡지 않게 한다.
     import time as _t_bulk
+    import re as _re_bulk
+    _re_hangul = _re_bulk.compile("[가-힣]")
     try:
         _bulk_budget = float(os.getenv("TRANSLATE_BULK_BUDGET_SEC", "20") or "20")
     except (TypeError, ValueError):
@@ -9282,7 +9284,10 @@ def collect_bulk_translate():
             answered = provider not in ("none", "stub", "")
             changed = bool((title_ko and title_ko != title) or (desc and desc_ko and desc_ko != desc))
             real = answered and not item_err and changed
-            unchanged = answered and not item_err and not changed     # 이미 한국어
+            # 글이 그대로라고 다 한국어는 아니다 — 번역기가 영어 제목을 그대로 돌려줘도 그대로다.
+            #   원문에 한글이 있을 때만 「이미 한국어」로 센다. 아니면 번역하지 못한 것이다.
+            unchanged = bool(answered and not item_err and not changed
+                             and _re_hangul.search(f"{title} {desc}"))     # 이미 한국어
             if unchanged:
                 same += 1
             # 실 번역기가 있는데 무료 한도로 막힌 경우만 '차단'으로 집계(stub은 차단 아님).
@@ -9380,6 +9385,10 @@ def collect_bulk_translate():
             notice = "이미 한국어예요."
         else:
             notice = "번역하지 못했어요. 잠시 후 다시 눌러 주세요."
+    elif blocked > 0:
+        # 무료 횟수를 다 쓴 것은 다시 눌러도 풀리지 않는다 — 「잠시 후 다시」가 아니라 실제 사유를 말한다.
+        notice = (f"무료 번역 {_limit}회를 모두 썼어요. {blocked}개는 번역하지 못했어요 — "
+                  "구독하거나 충전하면 계속 번역할 수 있어요.")
     try:
         _adm = bool(_is_admin_user())
     except Exception:
@@ -11477,6 +11486,15 @@ def _without_owner_shop(payload):
         return [] if isinstance(payload, list) else {}
 
 
+def _seller_diagnostic(result):
+    """일반 판매자에게는 진단 결과의 기술 원문(설정 이름·단계별 원문·문서 경로)을 빼고 쉬운 한 줄만 보낸다. 관리자는 그대로."""
+    if not _plain_seller_view():
+        return result
+    from .i18n import tr
+    from .market_integration_diagnostics import seller_safe_result
+    return seller_safe_result(result, say=tr)
+
+
 @bp.get("/markets/integration-diagnostics")
 def markets_integration_diagnostics():
     """JSON: 마켓 실연동 smoke 진단."""
@@ -11489,6 +11507,7 @@ def markets_integration_diagnostics():
 
         with mc.temp_env(mc.all_credential_env(_seller_id())):
             results = [normalize_market_diagnostic_result(item) for item in run_all_market_diagnostics()]
+        results = [_seller_diagnostic(item) for item in results]
         return jsonify({"ok": True, "results": _without_owner_shop(results)}), 200
     except Exception as exc:
         logger.warning("markets_integration_diagnostics API 오류: %s", exc)
@@ -11514,7 +11533,7 @@ def markets_integration_diagnostics_refresh():
 
         with mc.temp_env(mc.all_credential_env(_seller_id())):
             result = normalize_market_diagnostic_result(run_market_diagnostic(market))
-        return jsonify({"ok": True, "result": _without_owner_shop(result)}), 200
+        return jsonify({"ok": True, "result": _without_owner_shop(_seller_diagnostic(result))}), 200
     except KeyError:
         from .i18n import tr
         return jsonify({"ok": False, "error": tr("지원하지 않는 마켓입니다.")}), 404
@@ -12564,7 +12583,7 @@ def markets_connect_test(market):
             markets = []  # Use the checked snapshot without reloading a different store.
         with mc.seller_market_env(sid, markets, extra=extra):
             result = normalize_market_diagnostic_result(run_market_diagnostic(_diag_market_key(market)))
-        return jsonify({"ok": True, "result": result})
+        return jsonify({"ok": True, "result": _seller_diagnostic(result)})
     except KeyError:
         return jsonify({"ok": False, "error": tr("지원하지 않는 마켓입니다.")}), 404
     except Exception as exc:
@@ -15310,7 +15329,8 @@ PREVIEW_CURRENCIES = tuple(dict.fromkeys(MANUAL_CURRENCIES + ("GBP",)))
 
 
 ORDER_COST_MAX = 100_000_000        # 주문 한 건 도착원가 상한(원)
-PREVIEW_PRICE_MAX = 10_000_000      # 드로어 가격 상한(상품의 통화 기준)
+PREVIEW_PRICE_MAX = 10_000_000      # 드로어 가격 상한(달러·유로·파운드·위안 — 상품의 통화 기준)
+PREVIEW_PRICE_MAX_SMALL_UNIT = 1_000_000_000    # 원·엔은 한 단위가 작다 — 천만 원짜리 상품도 저장돼야 한다
 
 
 def _preview_edit_problem(title, price, currency, item, extra):
@@ -15326,7 +15346,8 @@ def _preview_edit_problem(title, price, currency, item, extra):
             _num = 0.0
         if not (_num > 0) or _num == float("inf"):
             return ("price", "가격은 0보다 큰 숫자로 적어 주세요.")
-        if _num > PREVIEW_PRICE_MAX:                 # 12-31 라운드3(26): 스무 자리 숫자도 그대로 저장됐다
+        _cap = PREVIEW_PRICE_MAX_SMALL_UNIT if str(currency or "").upper() in ("KRW", "JPY") else PREVIEW_PRICE_MAX
+        if _num > _cap:                              # 12-31 라운드3(26): 스무 자리 숫자도 그대로 저장됐다
             return ("price", "가격이 너무 커요. 숫자를 확인해 주세요.")
     if currency and currency not in PREVIEW_CURRENCIES and currency not in _had("currency"):
         return ("currency", f"통화는 {'·'.join(PREVIEW_CURRENCIES)} 중에서 골라 주세요.")

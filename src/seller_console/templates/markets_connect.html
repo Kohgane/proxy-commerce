@@ -472,7 +472,7 @@ function renderTestResult(form, result) {
     address_blocked: '{{ tx('마켓이 고가브릿지 주소를 아직 허용하지 않아요 — 이 화면 위쪽의 주소를 마켓의 허용 목록에 넣어 주세요.') }}'
   };
   // 허용 주소는 사유가 주소일 때만 말한다. 이 화면에 보여 줄 주소가 아직 없으면 「확인하세요」 대신 문의 길을 준다.
-  if (result?.status === 'address_blocked' && !document.querySelector('[data-role="allow-ip-box"] code')) {
+  if (result?.status === 'address_blocked' && !document.querySelector('[data-role=allow-ip-box] code')) {
     const ask = document.createElement('a');
     ask.className = 'kgp-tap'; ask.href = '/contact'; ask.dataset.role = 'test-ask'; ask.textContent = '{{ tx('문의하기') }}';
     box.append('{{ tx('허용 주소 준비 중이에요 — ') }}', ask);

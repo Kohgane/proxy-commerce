@@ -23,6 +23,13 @@ MID = "(min-width: 768px) and (max-width: 1199.98px)"
 PHONE = "(max-width: 767.98px)"
 
 
+def _kst_stamp(day_time: str, year: int = 2026) -> str:
+    """화면의 날짜 표기 — 올해면 「MM-DD HH:MM」, 다른 해면 앞에 연도가 붙는다(해가 바뀌어도 이 시험이 맞게)."""
+    from datetime import datetime, timedelta, timezone
+    now = datetime.now(timezone(timedelta(hours=9)))
+    return (f"{year}-" if now.year != year else "") + day_time
+
+
 def _tpl(name: str) -> str:
     return (TPL / name).read_text(encoding="utf-8")
 
@@ -193,7 +200,7 @@ def test_orders_list_fits_without_sideways_scroll_between_768_and_1199(monkeypat
     assert got["rowDisplay"] == "grid" and got["heads"] == ["전체 선택"] and got["allText"] and got["allBox"], got
     assert got["labels"] == [[k, f'"{k}"', True] for k in ("상품", "금액", "상태", "운송장")], got   # 접힌 머리줄 대신 값마다 이름표
     for i, row in enumerate(got["text"]):                             # 표에 있던 값이 하나도 빠지지 않는다
-        for part in (f"202612300000{i}", "2026-12-30 01:01", "캔버스 토트백", "1,239,000원", "더보기"):
+        for part in (f"202612300000{i}", _kst_stamp("12-30 01:01"), "캔버스 토트백", "1,239,000원", "더보기"):
             assert part in row, (part, row)
     assert "스마트스토어" in got["text"][1] and "상품준비중" in got["text"][1], got
     assert "CJ대한통운 123456789012" in got["text"][2] and "배송중" in got["text"][2], got
@@ -262,7 +269,7 @@ def test_monitor_rows_are_cards_on_phones_and_the_check_button_is_reachable(widt
     assert got["sw"] <= got["cw"] and got["over"] <= 0 and got["cells"] <= width, got       # 전에는 390px에서 950/334
     assert got["rowDisplay"] == "flex" and not got["head"], got
     assert got["labels"] == [[k, f'"{k}"'] for k in ("소싱처", "수집가", "마지막 확인", "변화")], got
-    for part in ("캔버스 토트백 베이지", "www.example-shop-with-a-long-name.com", "58.00 USD", "2026-12-29 19:00", _STATUS, "변화 확인"):
+    for part in ("캔버스 토트백 베이지", "www.example-shop-with-a-long-name.com", "58.00 USD", _kst_stamp("12-29 19:00"), _STATUS, "변화 확인"):
         assert part in got["text"], (part, got["text"])
     assert 0 <= got["badge"][0] and got["badge"][1] <= width and got["badge"][2] <= 80, got   # 긴 상태 글이 화면 안에서 꺾인다
     assert got["title"][1] <= width and got["title"][2] >= 44 and got["link"][1] <= width and got["link"][2] >= 44, got

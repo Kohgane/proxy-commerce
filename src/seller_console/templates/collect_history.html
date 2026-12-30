@@ -1238,7 +1238,7 @@ async function runBulkTranslate() {
       if (failed.length) msg += ` · ${failed.length}개는 번역하지 못했어요${adminWhy ? ' (관리자: ' + adminWhy + ')' : ''}`;
       pcToast(msg, failed.length ? 'warning' : 'success');
     } else if (data.blocked > 0) {
-      pcToast(data.message || `무료 번역 한도 소진 — ${data.blocked}개 번역 못 함.`, 'warning');
+      pcToast(data.notice || data.message || `무료 번역 횟수를 모두 썼어요 — ${data.blocked}개는 번역하지 못했어요.`, 'warning');
     } else {
       const plain = data.notice || '번역하지 못했어요. 잠시 후 다시 눌러 주세요.';
       pcToast(plain + (adminWhy ? ' (관리자: ' + adminWhy + ')' : ''), data.already_korean && !topReason ? 'info' : 'warning');

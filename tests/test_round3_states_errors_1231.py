@@ -217,6 +217,36 @@ def test_15_already_korean_is_said_as_such_and_real_translation_still_counts(sel
     assert _extra(real)["translated"] is True and d["results"][0]["title_ok"] is True
 
 
+def test_15_echoed_foreign_title_is_not_called_korean(seller, translator):
+    # 번역기가 영어 제목을 그대로 돌려줬다 — 글이 같다고 「이미 한국어」가 아니다.
+    _Translator.answer = staticmethod(lambda t, d: {"title_ko": t, "description_ko": d, "provider": "openai"})
+    from src.seller_console import collect_history_store as ch
+    made = ch.append(source="extension", url="https://www.example-shop.com/products/echo", title="Heavy Canvas Tote Bag Beige", image="",
+                     price="58.00", currency="USD", seller_id=SELLER,
+                     extra={"title": "Heavy Canvas Tote Bag Beige", "description": "Thick cotton canvas tote.", "translate_error": "old"})
+    made = made if isinstance(made, str) else made["id"]
+    d = seller.post("/seller/collect/bulk-translate", json={"item_ids": [made]}).get_json()
+    assert d["translated"] == 0 and d["already_korean"] == 0 and d["results"][0]["unchanged"] is False
+    assert d["notice"] == "번역하지 못했어요. 잠시 후 다시 눌러 주세요." and translator == []
+    assert _extra(made).get("translate_error") == "old", "번역하지 못했는데 옛 실패 표시를 지웠다"
+
+
+def test_15_used_up_free_quota_says_so_instead_of_try_again(seller, translator, monkeypatch):
+    from src.seller_console import translation_usage
+    monkeypatch.setattr(translation_usage, "get_used", lambda sid: translation_usage.free_limit())
+    _Translator.answer = staticmethod(lambda t, d: {"title_ko": "번역됨", "description_ko": "번역됨", "provider": "openai"})
+    item_id = _item()
+    d = seller.post("/seller/collect/bulk-translate", json={"item_ids": [item_id]}).get_json()
+    limit = translation_usage.free_limit()
+    assert d["ok"] and d["translated"] == 0 and d["blocked"] == 1 and translator == []
+    assert d["notice"] == f"무료 번역 {limit}회를 모두 썼어요. 1개는 번역하지 못했어요 — 구독하거나 충전하면 계속 번역할 수 있어요."
+    assert "잠시 후" not in d["notice"] and "운영자" not in d["notice"]
+    drawer, listing = _t("collect_preview.html"), _t("collect_history.html")
+    branch = drawer[drawer.index("async function translateToKo()"):drawer.index("// 영문 상품명 칸")]
+    assert branch.index("} else if (out.blocked > 0) {") < branch.index("const plain = out.notice ||")
+    assert "pcToast(data.notice || data.message ||" in listing
+
+
 def test_15_translator_crash_is_a_plain_failure_and_admin_gets_the_reason(seller, admin, translator):
     def boom(_t, _d):
         raise RuntimeError("connection refused")
@@ -365,6 +395,16 @@ def test_19_shipping_result_sits_above_the_form_and_rejection_keeps_what_was_typ
     for raw in ("abc", "1e999"):
         text = seller.post("/seller/settings/shipping", data=dict(SHIP_OK, vol_divisor=raw)).get_data(as_text=True)
         assert "부피무게 나누는 값은 1000~10000 사이로 적어 주세요." in text and "could not convert" not in text
+    # 묶음 배송 견적 부피 — 화면 칸은 0.1~40 인데 음수·nan·inf 가 「저장했어요」로 끝났다.
+    for raw in ("-5", "0", "40.1", "nan", "inf", "1e309"):
+        text = seller.post("/seller/settings/shipping", data=dict(SHIP_OK, lcl_threshold_cbm=raw)).get_data(as_text=True)
+        line = _before_form(text, "shipping-msg")
+        assert "묶음 배송 견적 부피는 0.1~40 사이로 적어 주세요." in line and "pc-status-danger" in line, raw
+        assert "저장했어요" not in line
+    assert "묶음 배송 견적 부피는 숫자로 적어 주세요." in seller.post(
+        "/seller/settings/shipping", data=dict(SHIP_OK, lcl_threshold_cbm="abc")).get_data(as_text=True)
+    kept = seller.post("/seller/settings/shipping", data=dict(SHIP_OK, lcl_threshold_cbm="40")).get_data(as_text=True)
+    assert "저장했어요" in _before_form(kept, "shipping-msg")
 
 
 def test_19_naver_notice_result_sits_above_the_form(seller):
@@ -707,7 +747,15 @@ def test_26_preview_price_has_a_ceiling_but_collected_value_passes(seller):
     big = big if isinstance(big, str) else big["id"]
     kept = seller.post(f"/seller/collect/preview/{big}/save", json={"title": "큰 가격 상품", "price": "25000000", "currency": "KRW"})
     assert kept.status_code == 200, "수집 때 값 그대로인데 막았다"
-    assert 'step="0.01" min="0" max="10000000" class="form-control" id="editPrice"' in _t("collect_preview.html")
+    # 상한은 통화마다 다르다 — 원·엔은 한 단위가 작아서 천만을 넘는 값도 맞는 값이다.
+    for price, currency, code in (("25000001", "KRW", 200), ("12000000", "JPY", 200), ("1000000001", "KRW", 400),
+                                  ("1000000001", "JPY", 400), ("10000001", "USD", 400), ("10000001", "CNY", 400)):
+        r = seller.post(f"/seller/collect/preview/{item_id}/save", json={"title": "캔버스 토트백", "price": price, "currency": currency})
+        assert r.status_code == code, (price, currency, r.get_json())
+        if code == 400:
+            assert r.get_json() == {"ok": False, "error": "가격이 너무 커요. 숫자를 확인해 주세요.", "field": "price"}
+    # 칸에는 통화를 모르는 고정 상한을 두지 않는다 — 넘쳤을 때는 저장 응답의 문장이 말한다.
+    assert 'step="0.01" min="0" class="form-control" id="editPrice"' in _t("collect_preview.html")
 
 
 # ── 28: 없는 상품 화면 — 목록으로 가는 길이 먼저 ───────────────────────────────────────────────
