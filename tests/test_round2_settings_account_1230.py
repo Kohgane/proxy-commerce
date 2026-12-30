@@ -119,13 +119,30 @@ def test_50_allow_addresses_can_be_copied_and_unknown_one_offers_contact(seller,
     assert "[data-role=\"copy-ip\"]" in tpl and "pcToast" in tpl
     assert '<a class="kgp-tap" href="/contact" data-role="allow-ip-ask">문의</a>해 주시면 알려 드려요.' in tpl
     assert "@media (max-width: 575.98px) { .guide-step:not(:last-child)::after { content: none; } }" in BLOCK
+    # 주소는 이 테스트가 정한다 — 안 정하면 화면이 바깥 주소 조회(인터넷)와 프로세스에 남은 조회 결과에 기대고, 도는 곳·순서마다 답이 달라진다.
+    from src import market_relay as mr
+    from src.seller_console import views as V
+    monkeypatch.setattr(mr, "_naver_endpoint", lambda: None)
+    monkeypatch.setenv("MARKET_RELAY_IP", "203.0.113.20")
+    monkeypatch.setenv("SERVER_OUTBOUND_IP", "203.0.113.10, 203.0.113.11")
     html = seller.get("/seller/markets/guide").get_data(as_text=True)
     box = _main(html)
-    codes = len(re.findall(r"<code>\d{1,3}(?:\.\d{1,3}){3}</code>", box))
-    assert codes >= 1 and box.count('data-role="copy-ip">복사</button>') == codes, "주소마다 복사 단추가 하나씩"
+    codes = re.findall(r"<code>(\d{1,3}(?:\.\d{1,3}){3})</code>", box)
+    assert codes == ["203.0.113.20", "203.0.113.10", "203.0.113.11"], codes
+    assert box.count('data-role="copy-ip">복사</button>') == len(codes), "주소마다 복사 단추가 하나씩"
     shown = _shown(box)
     for dev in ("고정 IP", "아웃바운드", "프록시", "릴레이", "SERVER_OUTBOUND_IP"):
         assert dev not in shown, dev
+    # 주소를 하나도 모를 때: 복사 단추 없이 문의 길 하나.
+    for k in ("MARKET_RELAY_IP", "MARKET_RELAY_URL", "SERVER_OUTBOUND_IP"):
+        monkeypatch.delenv(k, raising=False)
+    monkeypatch.setattr(mr, "relay_outbound_ip", lambda market="": "")
+    monkeypatch.setattr(V, "_server_outbound_ip", lambda: "")
+    none = _main(seller.get("/seller/markets/guide").get_data(as_text=True))
+    assert 'data-role="copy-ip">복사</button>' not in none and not re.search(r"<code>\d{1,3}(?:\.\d{1,3}){3}</code>", none)
+    assert none.count('data-role="allow-ip-ask">문의</a>') == 1
+    for dev in ("고정 IP", "아웃바운드", "프록시", "릴레이", "SERVER_OUTBOUND_IP"):
+        assert dev not in _shown(none), dev
 
 
 # ── 47: 기본 지원 소싱처 표 ─────────────────────────────────────────────────────

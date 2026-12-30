@@ -40,6 +40,12 @@ def _clear_read_error() -> None:
     _LAST_READ_ERROR.clear()
 
 
+def _tag_read_error(seller_id) -> None:
+    """방금 난 읽기 실패가 **누구의 값**을 읽다 난 것인지 적는다 — 다른 사람이 물을 때 그 사람 일로 말하지 않게."""
+    if _LAST_READ_ERROR:
+        _LAST_READ_ERROR["seller"] = str(seller_id or "")
+
+
 def _encode(values: dict):
     """values dict → (enc_blob, is_encrypted). 키 있으면 Fernet 암호문, 없으면 평문 JSON."""
     from src.seller_console import market_credentials as mc
@@ -83,6 +89,7 @@ def load_all(seller_id: str) -> dict:
                     (str(seller_id or ""),))
         for market, enc_blob, is_enc in cur.fetchall():
             out[market] = _decode(enc_blob, is_enc)
+    _tag_read_error(seller_id)
     return out
 
 
@@ -100,7 +107,9 @@ def get(seller_id: str, market: str) -> dict:
         cur.execute("SELECT enc_blob, is_encrypted FROM market_links WHERE user_id=%s AND market=%s AND deleted_at IS NULL LIMIT 1",
                     (str(seller_id or ""), market))
         r = cur.fetchone()
-        return _decode(r[0], r[1]) if r else {}
+        out = _decode(r[0], r[1]) if r else {}
+    _tag_read_error(seller_id)
+    return out
 
 
 def save(seller_id: str, market: str, merged: dict) -> dict:

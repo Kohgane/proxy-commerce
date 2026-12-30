@@ -82,6 +82,11 @@ def saved_values_unreadable() -> str:
     return "저장한 값을 지금 읽지 못했어요. 잠시 뒤 다시 확인해 주세요."
 
 
+def saved_values_unreadable_next() -> str:
+    """읽지 못했을 때 판매자가 할 일 — 넣어 둔 값을 다시 넣게 하지 않고, 계속되면 물어볼 곳을 말한다."""
+    return "넣어 둔 값은 그대로 두셔도 돼요. 계속 같으면 문의해 주세요."
+
+
 def coupang_courier_missing() -> str:
     """쿠팡 택배사 코드가 정해지지 않았다(쿠팡 목록에 있는 코드만 보낸다)."""
     return "쿠팡 택배사가 정해지지 않았어요 → 마켓 연결 › 쿠팡에서 택배사를 확인해 주세요"

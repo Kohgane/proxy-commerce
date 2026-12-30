@@ -1124,6 +1124,10 @@ class TestLogisticsAPI:
         self._ctx = wh.app.test_request_context()
         self._ctx.push()
 
+    def teardown_method(self):
+        # 밀어 넣은 요청은 여기서 꺼낸다 — 안 꺼내면 뒤에 도는 모든 테스트가 「요청 안」(로그인 안 한 손님)으로 보인다.
+        self._ctx.pop()
+
     def test_dashboard_200(self):
         resp = self.client.get("/api/v1/logistics/dashboard")
         assert resp.status_code == 200

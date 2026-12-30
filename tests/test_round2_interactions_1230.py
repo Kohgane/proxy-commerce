@@ -308,7 +308,8 @@ def test_32_precheck_does_not_call_an_unreadable_store_empty(monkeypatch):
         monkeypatch.delenv(k, raising=False)
     res = _precheck_as_seller("coupang")
     assert res.ok is False and res.error_code == "token_missing"
-    assert res.message == "저장한 값을 지금 읽지 못했어요. 잠시 뒤 다시 확인해 주세요." and res.hint == "" and res.action_url == ""
+    assert res.message == "저장한 값을 지금 읽지 못했어요. 잠시 뒤 다시 확인해 주세요." and res.action_url == ""
+    assert res.hint == "넣어 둔 값은 그대로 두셔도 돼요. 계속 같으면 문의해 주세요."      # 할 일 한 줄 — 다시 넣으라는 말도, 연결 화면으로 가는 단추도 없다
     assert "복호화" not in res.message and res.missing_envs
 
 

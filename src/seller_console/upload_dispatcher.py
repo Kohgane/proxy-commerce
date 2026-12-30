@@ -2238,7 +2238,7 @@ class UploadDispatcher:
                 #   일부만 저장됐으면 빈 칸 이름을(연결 화면의 라벨 · 서버 말 없이), 읽지 못했으면 읽지 못했다고 말한다 — 다시 넣으라고 하지 않는다.
                 _seller_names = um._uniq(um.label_for(n) for e in missing for n in _plain_names.get(e, [e]))
                 if _unread:
-                    _msg, _hint, _action_url = um.saved_values_unreadable(), "", ""
+                    _msg, _hint, _action_url = um.saved_values_unreadable(), um.saved_values_unreadable_next(), ""
                 elif market == "coupang" and not _cp_api:
                     _hint = "비어 있는 값: " + ", ".join(_seller_names)
                 elif len(missing) >= _slots:
