@@ -891,6 +891,23 @@ function hasTrackingReceipt(items) {
     typeof item.store === "string" && (item.marketplace === "shopify" || item.store.trim()));
 }
 
+// The server counts market acceptance separately from saving the local order.
+function consistentTrackingResults(data, results) {
+  let accepted = 0;
+  for (const row of results) {
+    if (typeof row?.ok !== "boolean") return false;
+    if (["local_ok", "tracking_unknown", "tracking_not_sent"].some(
+      key => key in row && typeof row[key] !== "boolean")) return false;
+    if (row.tracking_unknown && row.tracking_not_sent) return false;
+    if (row.ok) {
+      if (row.tracking_unknown || row.tracking_not_sent || typeof row.local_ok !== "boolean") return false;
+      accepted++;
+    } else if (row.local_ok) return false;
+  }
+  return data.ok === (accepted === results.length) &&
+    data.success_count === accepted && data.failed_count === results.length - accepted;
+}
+
 let trackingPreview = null;
 // Reopening or editing starts a new draft, even when the values are identical.
 let bulkTrackingRevision = 0;
@@ -987,7 +1004,7 @@ async function saveBulkTracking() {
       return;
     }
     const results = Array.isArray(data.results) ? data.results : [];
-    if (results.length !== items.length || results.some((r, i) =>
+    if (!consistentTrackingResults(data, results) || results.length !== items.length || results.some((r, i) =>
       r.order_id !== items[i].order_id || r.marketplace !== items[i].marketplace)) {
       reportError("결과를 모두 받지 못했습니다. 마켓에서 주문별로 확인하세요.");
       return;
