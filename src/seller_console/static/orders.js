@@ -29,6 +29,9 @@ const typeaheadState = {
   debounceTimer: null,
 };
 let pendingBulkAction = null;
+let statusSave = null;
+const statusSavingOrders = new Set();
+let pendingFailedStatusSelection = null;
 let bulkStatusSaving = "";
 let bulkStatusRevision = 0;
 // 확인 창을 닫으면 그 요청은 버린다. 실행을 누른 경우는 이미 꺼내 간 뒤라 영향이 없다.
@@ -221,6 +224,9 @@ function updateBulkActionState() {
       ? "함께 바꿀 수 있는 상태가 있는 주문을 선택하면 일괄 상태 변경을 사용할 수 있습니다."
       : "";
   }
+  if (pendingFailedStatusSelection && orderSelectionKey(selectedOrders) !== pendingFailedStatusSelection.selection) {
+    pendingFailedStatusSelection = null;
+  }
   if (hintEl) {
     const shipLockNote = bulkShipButton && bulkShipButton.disabled
       ? " · " + (shipBlockNote(selectedOrders) || "「배송중으로 기록」은 배송중으로 바꿀 수 있는 주문만 골랐을 때 눌러져요") : "";
@@ -233,6 +239,7 @@ function updateBulkActionState() {
     } else {
       hintEl.textContent = `함께 바꿀 수 있는 상태: ${allowedStatuses.map(orderStatusName).join(", ")}` + shipLockNote;
     }
+    if (pendingFailedStatusSelection) renderFailedStatusSelectionButton(hintEl);
   }
 
   syncOrdersSelectAllState();
@@ -427,7 +434,7 @@ function openBulkActionConfirm({ title, summary, impact, confirmText, onConfirm 
   if (impactEl) impactEl.textContent = impact || "대상 수와 영향 범위를 확인하세요.";
   if (confirmButton) confirmButton.textContent = confirmText || "실행";
   pendingBulkAction = onConfirm;
-  new bootstrap.Modal(modalEl).show();
+  bootstrap.Modal.getOrCreateInstance(modalEl).show();
 }
 
 async function confirmBulkAction() {
@@ -1210,7 +1217,159 @@ const STATUS_TRANSITIONS = {
   refund_requested: ["returned", "canceled"],
 };
 
+function findOrderRow(marketplace, orderId) {
+  const id = String(orderId);
+  const match = Array.from(document.querySelectorAll(".order-row-chk")).find(
+    (box) => box.dataset.marketplace === marketplace && String(box.dataset.orderId || box.value) === id,
+  );
+  if (match) return match.closest("tr");
+  const rowKey = `${marketplace}::${id}`;
+  return Array.from(document.querySelectorAll("tr[data-order-row]")).find(
+    (row) => row.dataset.orderRow === rowKey,
+  ) || null;
+}
+
+function syncOrderSourceActions(row) {
+  if (!row) return;
+  const status = row.querySelector(".order-row-chk")?.dataset.status || "";
+  const sourced = row.querySelector("[data-sourced]")?.getAttribute("data-sourced") === "1";
+  const srcLink = row.querySelector('[data-role="order-source-link"]');
+  const url = srcLink && !srcLink.classList.contains("d-none") ? (srcLink.getAttribute("href") || "") : "";
+  const hasUrl = Boolean(url && url !== "#");
+  const singleItem = Boolean(row.querySelector(".od-product .od-item")) && !row.querySelector(".od-product .pc-badge");
+  const canSourceNow = hasUrl && !sourced && singleItem && (status === "paid" || status === "preparing");
+  let inlineLink = row.querySelector('[data-role="order-inline-source"]');
+  const altBtn = row.querySelector('[data-role="order-source-alternative"]');
+  if (!inlineLink && canSourceNow) {
+    inlineLink = document.createElement("a");
+    inlineLink.className = "btn btn-sm btn-ghost";
+    inlineLink.dataset.role = "order-inline-source";
+    inlineLink.target = "_blank";
+    inlineLink.rel = "noopener";
+    inlineLink.textContent = document.documentElement.lang.startsWith("en") ? "Order from source" : "소싱처에서 주문";
+    (altBtn || row.querySelector(".od-tools [popovertarget]"))?.before(inlineLink);
+  }
+  if (inlineLink) {
+    inlineLink.setAttribute("href", hasUrl ? url : "#");
+    inlineLink.classList.toggle("d-none", !canSourceNow);
+  }
+  if (altBtn) {
+    altBtn.classList.toggle("d-none", canSourceNow);
+  }
+}
+
+function buildOrderStatusBadge(status) {
+  const label = document.documentElement.lang.startsWith("en") ? status : orderStatusName(status);
+  const steps = { new: 1, paid: 2, preparing: 3, shipped: 4 };
+  const badge = document.createElement("span");
+  badge.dataset.st = status;
+  if (Object.prototype.hasOwnProperty.call(steps, status)) {
+    const n = steps[status];
+    badge.className = "pc-lc pc-lc-progress";
+    badge.dataset.step = String(n);
+    badge.title = `진행 ${n}/4단계`;
+    const dots = document.createElement("span");
+    dots.className = "pc-lc-dots";
+    dots.setAttribute("aria-hidden", "true");
+    for (let i = 1; i <= 4; i++) {
+      const dot = document.createElement("span");
+      dot.className = i <= n ? "pc-lc-dot pc-lc-dot--on" : "pc-lc-dot";
+      dots.appendChild(dot);
+    }
+    badge.append(dots, label);
+    return badge;
+  }
+  const icon = document.createElement("i");
+  icon.setAttribute("aria-hidden", "true");
+  if (status === "delivered") {
+    badge.className = "pc-lc pc-lc-done";
+    icon.className = "bi bi-check-circle";
+    badge.append(icon, label);
+  } else if (status === "canceled") {
+    badge.className = "pc-lc pc-lc-cancel";
+    icon.className = "bi bi-slash-circle";
+    badge.append(icon, label);
+  } else if (status === "returned" || status === "exchanged" || status === "refund_requested") {
+    badge.className = "pc-lc pc-lc-return";
+    icon.className = "bi bi-arrow-counterclockwise";
+    badge.append(icon, label);
+  } else {
+    badge.className = "pc-lc pc-lc-cancel";
+    badge.append(label);
+  }
+  return badge;
+}
+
+function bindStatusPromptButton(button, marketplace, orderId, status, inMenu) {
+  const call = (inMenu ? "this.parentElement.hidePopover();" : "") +
+    `openStatusPrompt(${JSON.stringify(marketplace)}, ${JSON.stringify(String(orderId))}, ${JSON.stringify(status)})`;
+  button.onclick = null;
+  button.setAttribute("onclick", call);
+}
+
+function consistentStatusReceipt(row, nextStatus) {
+  if (!row || typeof row.ok !== "boolean" || row.unreadable) return false;
+  if ("unchanged" in row && typeof row.unchanged !== "boolean") return false;
+  if (!row.ok) return !row.unchanged;
+  if ("status" in row && (typeof row.status !== "string" || row.status !== nextStatus)) return false;
+  return true;
+}
+
+function applyOrderStatusInRow(marketplace, orderId, nextStatus) {
+  const row = findOrderRow(marketplace, orderId);
+  if (row) {
+    const checkbox = row.querySelector(".order-row-chk");
+    if (checkbox) checkbox.dataset.status = nextStatus;
+    const currentBadge = row.querySelector(".pc-lc");
+    if (currentBadge) currentBadge.replaceWith(buildOrderStatusBadge(nextStatus));
+    const hasNext = Boolean((STATUS_TRANSITIONS[nextStatus] || []).length);
+    row.querySelectorAll('.od-menu button[onclick*="openStatusPrompt("]').forEach((btn) => {
+      if (hasNext) bindStatusPromptButton(btn, marketplace, orderId, nextStatus, true);
+      else btn.remove();
+    });
+    const altBtn = row.querySelector('[data-role="order-source-alternative"]');
+    if (!hasNext) {
+      altBtn?.remove();
+      row.querySelector('[data-role="order-inline-source"]')?.classList.add("d-none");
+      if (!row.querySelector('[data-role="order-done"]') && !row.querySelector("[data-tracking-hold]")) {
+        const done = document.createElement("small");
+        done.className = "text-muted od-done";
+        done.dataset.role = "order-done";
+        done.textContent = document.documentElement.lang.startsWith("en") ? "Completed" : "처리 끝난 주문";
+        row.querySelector(".od-tools [popovertarget]")?.before(done);
+      }
+    } else if (altBtn) {
+      row.querySelector('[data-role="order-done"]')?.remove();
+      const canTrackInMarket = Boolean(row.querySelector('.od-menu button[onclick*="openTrackingModal("]'));
+      const hasTrackingNo = Boolean(row.querySelector("td.cardcell-actions")?.previousElementSibling?.querySelector(".font-monospace"));
+      const hasTrackingHold = Boolean(row.querySelector("[data-tracking-hold]"));
+      const shouldTrackInline = !hasTrackingHold && canTrackInMarket && (nextStatus === "paid" || nextStatus === "preparing") && !hasTrackingNo;
+      if (shouldTrackInline) {
+        altBtn.textContent = document.documentElement.lang.startsWith("en") ? "Add tracking" : "운송장 입력";
+        altBtn.onclick = null;
+        altBtn.setAttribute("onclick", `openTrackingModal(${JSON.stringify(marketplace)}, ${JSON.stringify(String(orderId))})`);
+      } else {
+        altBtn.textContent = document.documentElement.lang.startsWith("en") ? "Manage status" : "상태 관리";
+        bindStatusPromptButton(altBtn, marketplace, orderId, nextStatus, false);
+      }
+    }
+    syncOrderSourceActions(row);
+  }
+  updateBulkActionState();
+}
+
 function openStatusPrompt(marketplace, orderId, currentStatus) {
+  const id = String(orderId);
+  const key = orderKey(marketplace, id);
+  if (statusSavingOrders.has(key)) {
+    showToast(
+      document.documentElement.lang.startsWith("en")
+        ? "Saving status change for this order. Try again once it finishes."
+        : "이 주문의 상태 변경을 저장하고 있어요. 끝난 뒤 다시 눌러 주세요.",
+      "warning",
+    );
+    return;
+  }
   const options = STATUS_TRANSITIONS[currentStatus] || [];
   if (!options.length) {
     // 안전망 — 화면은 다음 상태가 없는 주문에 이 단추를 그리지 않는다.
@@ -1220,94 +1379,205 @@ function openStatusPrompt(marketplace, orderId, currentStatus) {
   const statusSelect = document.getElementById("sm-next-status");
   const reasonInput = document.getElementById("sm-reason");
   const helpEl = document.getElementById("sm-status-help");
+  const titleEl = document.getElementById("statusModalLabel");
+  const saveButton = document.getElementById("statusSaveButton");
   if (!statusSelect || !reasonInput || !helpEl) return;
   document.getElementById("sm-marketplace").value = marketplace;
-  document.getElementById("sm-order-id").value = orderId;
+  document.getElementById("sm-order-id").value = id;
+  if (titleEl) {
+    titleEl.textContent = (document.documentElement.lang.startsWith("en") ? "Change order status" : "주문 상태 변경")
+      + " · " + [orderMarketName(marketplace), id].filter(Boolean).join(" · ");
+  }
   resetModalFeedback("statusModalFeedback");
-  resetOrderRowFeedback(marketplace, orderId);
+  resetOrderRowFeedback(marketplace, id);
+  statusSelect.disabled = false;
+  reasonInput.disabled = false;
   statusSelect.innerHTML = options.map((status) => `<option value="${status}">${orderStatusChoiceName(status)}</option>`).join("");
   reasonInput.value = "";
   helpEl.textContent = `지금 상태: ${orderStatusName(currentStatus)} · 바꿀 수 있는 상태: ${options.map(orderStatusChoiceName).join(", ")}`;
-  const modal = new bootstrap.Modal(document.getElementById("statusModal"));
+  if (saveButton) {
+    if (statusSave) {
+      saveButton.disabled = true;
+      saveButton.textContent = "이전 주문 처리 중…";
+    } else {
+      saveButton.disabled = false;
+      saveButton.textContent = "저장";
+    }
+  }
+  const modal = bootstrap.Modal.getOrCreateInstance(document.getElementById("statusModal"));
   modal.show();
   setTimeout(() => statusSelect.focus(), MODAL_FOCUS_DELAY_MS);
 }
 
-async function updateOrderStatus(marketplace, orderId, nextStatus, reason = "") {
+async function updateOrderStatus(marketplace, orderId, nextStatus, reason = "", options = {}) {
+  const id = String(orderId);
+  const isCurrentModal = options?.isCurrentModal || null;
   try {
-    const resp = await fetch(`/seller/orders/${encodeURIComponent(marketplace)}/${encodeURIComponent(orderId)}/status`, {
+    const resp = await fetch(`/seller/orders/${encodeURIComponent(marketplace)}/${encodeURIComponent(id)}/status`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ next_status: nextStatus, reason }),
     });
     const data = await parseJsonSafe(resp, "상태 변경");
-    if (resp.ok && (typeof data?.ok !== "boolean" || data.unreadable)) {
-      reportStatusFailure(marketplace, orderId, "저장 결과를 확인하지 못했어요. 주문 목록을 새로고침해 확인해 주세요.");
+    if (resp.ok && !consistentStatusReceipt(data, nextStatus)) {
+      reportStatusFailure(marketplace, id, "저장 결과를 확인하지 못했어요. 주문 목록을 새로고침해 확인해 주세요.", isCurrentModal);
       return false;
     }
-    if (!resp.ok || !data.ok) {
-      reportStatusFailure(marketplace, orderId, orderFailText(resp, data, ORDER_STATUS_FAIL));
+    if (!resp.ok || data.ok !== true) {
+      reportStatusFailure(marketplace, id, orderFailText(resp, data, ORDER_STATUS_FAIL), isCurrentModal);
       return false;
     }
+    const appliedStatus = nextStatus;
     const simulated = !data.adapter?.applied || data.adapter?.simulated;
+    applyOrderStatusInRow(marketplace, id, appliedStatus);
     setOrderRowFeedback(
       marketplace,
-      orderId,
+      id,
       simulated ? "warning" : "success",
-      simulated ? `상태 저장 완료 · ${orderStatusName(nextStatus)} (고가브릿지에만 저장 · 마켓 미반영)` : `상태 저장 완료 · ${orderStatusName(nextStatus)}`,
+      simulated ? `상태 저장 완료 · ${orderStatusName(appliedStatus)} (고가브릿지에만 저장 · 마켓 미반영)` : `상태 저장 완료 · ${orderStatusName(appliedStatus)}`,
     );
+    const current = isCurrentModal ? isCurrentModal() : true;
+    const prefix = !current && orderModalOpen("statusModal") ? `${orderMarketName(marketplace)} · ${id}: ` : "";
     showToast(
-      simulated
-        ? `상태 저장 완료(${orderStatusName(nextStatus)}) · 고가브릿지에만 저장 · 마켓 미반영`
-        : `상태가 ${orderStatusName(nextStatus)}(으)로 변경되었습니다.`,
+      prefix + (simulated
+        ? `상태 저장 완료(${orderStatusName(appliedStatus)}) · 고가브릿지에만 저장 · 마켓 미반영`
+        : `상태가 ${orderStatusName(appliedStatus)}(으)로 변경되었습니다.`),
       simulated ? "warning" : "success",
     );
     scheduleOrderRefresh(REFRESH_DELAY_MS);
     return true;
   } catch (e) {
-    reportStatusFailure(marketplace, orderId, orderCatchText(e, ORDER_STATUS_FAIL));
+    reportStatusFailure(marketplace, id, orderCatchText(e, ORDER_STATUS_FAIL), isCurrentModal);
     return false;
   }
 }
 
 // 같은 말을 창 안과 토스트에 두 번 띄우지 않는다 — 창이 열려 있으면 창 안에, 닫혀 있으면 토스트로 한 번.
-function reportStatusFailure(marketplace, orderId, message) {
-  if (orderModalOpen("statusModal")) {
+function reportStatusFailure(marketplace, orderId, message, isCurrentModal = null) {
+  const id = String(orderId);
+  const current = isCurrentModal
+    ? isCurrentModal()
+    : (document.getElementById("sm-marketplace")?.value === marketplace && document.getElementById("sm-order-id")?.value === id);
+  if (current && orderModalOpen("statusModal")) {
     setModalFeedback("statusModalFeedback", "danger", message);
     return;
   }
-  setOrderRowFeedback(marketplace, orderId, "danger", message);
-  showToast(message, "danger");
+  setOrderRowFeedback(marketplace, id, "danger", message);
+  const prefix = !current && orderModalOpen("statusModal") ? `${orderMarketName(marketplace)} · ${id}: ` : "";
+  showToast(prefix + message, "danger");
 }
 
 async function submitStatusChange() {
+  if (statusSave) return;
   const marketplace = document.getElementById("sm-marketplace")?.value || "";
-  const orderId = document.getElementById("sm-order-id")?.value || "";
+  const orderId = String(document.getElementById("sm-order-id")?.value || "");
   const nextStatus = document.getElementById("sm-next-status")?.value || "";
   const reason = document.getElementById("sm-reason")?.value.trim() || "";
+  const key = orderKey(marketplace, orderId);
+  if (statusSavingOrders.has(key)) {
+    const busyMsg = document.documentElement.lang.startsWith("en")
+      ? "Saving status change for this order. Try again once it finishes."
+      : "이 주문의 상태 변경을 저장하고 있어요. 끝난 뒤 다시 눌러 주세요.";
+    setModalFeedback("statusModalFeedback", "warning", busyMsg);
+    return;
+  }
   if (!nextStatus) {
     const message = formatOperatorGuidance("변경할 상태가 선택되지 않았습니다.", "다음 상태를 선택한 뒤 다시 저장하세요.");
     setModalFeedback("statusModalFeedback", "warning", message);
     showToast(message, "warning");
     return;
   }
+  if (getSelectedOrders().some((o) => o.marketplace === marketplace && String(o.orderId) === orderId)) {
+    pendingFailedStatusSelection = null;
+    document.getElementById("selectFailedStatus")?.remove();
+  }
   const saveButton = document.getElementById("statusSaveButton");
-  if (window.setButtonLoading) {
+  const statusSelect = document.getElementById("sm-next-status");
+  const reasonInput = document.getElementById("sm-reason");
+  const current = () =>
+    document.getElementById("sm-marketplace")?.value === marketplace
+    && document.getElementById("sm-order-id")?.value === orderId;
+  statusSave = { marketplace, orderId };
+  statusSavingOrders.add(key);
+  if (statusSelect) statusSelect.disabled = true;
+  if (reasonInput) reasonInput.disabled = true;
+  if (window.setButtonLoading && saveButton) {
     window.setButtonLoading(saveButton, true, "저장 중…");
+  } else if (saveButton) {
+    saveButton.disabled = true;
+    saveButton.textContent = "저장 중…";
   }
   try {
-    const ok = await updateOrderStatus(marketplace, orderId, nextStatus, reason);
-    if (ok) {
+    const ok = await updateOrderStatus(marketplace, orderId, nextStatus, reason, { isCurrentModal: current });
+    if (ok && current()) {
       bootstrap.Modal.getInstance(document.getElementById("statusModal"))?.hide();
     }
   } finally {
-    if (window.setButtonLoading) {
+    statusSave = null;
+    statusSavingOrders.delete(key);
+    if (statusSelect) statusSelect.disabled = false;
+    if (reasonInput) reasonInput.disabled = false;
+    if (window.setButtonLoading && saveButton) {
       window.setButtonLoading(saveButton, false);
+    }
+    if (saveButton) {
+      saveButton.disabled = false;
+      saveButton.textContent = "저장";
     }
   }
 }
 
+function renderFailedStatusSelectionButton(hintEl) {
+  if (!hintEl || !pendingFailedStatusSelection) return;
+  const { selection, failedKeys, count } = pendingFailedStatusSelection;
+  if (orderSelectionKey(getSelectedOrders()) !== selection) {
+    pendingFailedStatusSelection = null;
+    return;
+  }
+  const button = document.createElement("button");
+  button.type = "button";
+  button.id = "selectFailedStatus";
+  button.className = "btn btn-primary btn-sm";
+  button.textContent = document.documentElement.lang.startsWith("en")
+    ? `Select failed orders (${count})`
+    : `실패 ${count}건만 선택`;
+  button.onclick = () => {
+    if (!button.isConnected || !pendingFailedStatusSelection || orderSelectionKey(getSelectedOrders()) !== selection) {
+      pendingFailedStatusSelection = null;
+      button.remove();
+      return;
+    }
+    pendingFailedStatusSelection = null;
+    for (const box of getSelectedOrderCheckboxes()) {
+      box.checked = failedKeys.has(orderKey(box.dataset.marketplace, String(box.dataset.orderId || box.value)));
+    }
+    updateBulkActionState();
+  };
+  hintEl.prepend(button, " ");
+}
+
+function offerFailedStatusSelection(requested, results) {
+  const failed = results.filter((item) => !item.ok);
+  if (!failed.length || failed.length === results.length) {
+    pendingFailedStatusSelection = null;
+    return;
+  }
+  const selection = orderSelectionKey(requested);
+  if (orderSelectionKey(getSelectedOrders()) !== selection) {
+    pendingFailedStatusSelection = null;
+    return;
+  }
+  pendingFailedStatusSelection = {
+    selection,
+    failedKeys: new Set(failed.map((item) => orderKey(item.marketplace, String(item.order_id)))),
+    count: failed.length,
+  };
+  updateBulkActionState();
+}
+
 function openBulkStatusModal() {
+  pendingFailedStatusSelection = null;
+  document.getElementById("selectFailedStatus")?.remove();
   const selectedOrders = getSelectedOrders();
   const allowedStatuses = getAllowedStatusesForSelection(selectedOrders);
   if (!selectedOrders.length) {
@@ -1335,7 +1605,7 @@ function openBulkStatusModal() {
   summaryEl.textContent = `${selectedOrders.length}건 선택 · 공통으로 가능한 상태만 표시합니다.`;
   helpEl.textContent = `바꿀 수 있는 상태: ${allowedStatuses.map(orderStatusChoiceName).join(", ")}`;
 
-  const modal = new bootstrap.Modal(document.getElementById("bulkStatusModal"));
+  const modal = bootstrap.Modal.getOrCreateInstance(document.getElementById("bulkStatusModal"));
   modal.show();
   setTimeout(() => select.focus(), MODAL_FOCUS_DELAY_MS);
 }
@@ -1350,6 +1620,12 @@ function requestBulkStatusChange(nextStatus, reason = "") {
     showToast(formatOperatorGuidance("선택된 주문이 없습니다.", "주문을 다시 선택한 뒤 재시도하세요."), "warning");
     return;
   }
+  const savingOne = orders.find((o) => statusSavingOrders.has(orderKey(o.marketplace, String(o.orderId))));
+  if (savingOne) {
+    showToast(`${orderMarketName(savingOne.marketplace)} · ${savingOne.orderId}: 상태 변경을 저장하고 있어요. 끝난 뒤 다시 눌러 주세요.`, "warning");
+    return;
+  }
+  pendingFailedStatusSelection = null;
   resetModalFeedback("bulkStatusModalFeedback");
   openBulkActionConfirm({
     title: "선택 주문 일괄 상태 변경",
@@ -1369,9 +1645,17 @@ function requestBulkStatusChange(nextStatus, reason = "") {
 /** 확인한 주문만 저장한다. 답이 늦게 와도 그사이 새로 고른 주문의 창과 입력은 건드리지 않는다. */
 async function saveBulkStatusChange(orders, nextStatus, reason) {
   if (bulkStatusSaving) return false;
+  const keys = orders.map((o) => orderKey(o.marketplace, String(o.orderId)));
+  if (keys.some((k) => statusSavingOrders.has(k))) {
+    showToast("상태 변경을 저장 중인 주문이 포함되어 있어요. 끝난 뒤 다시 눌러 주세요.", "warning");
+    return false;
+  }
+  pendingFailedStatusSelection = null;
+  document.getElementById("selectFailedStatus")?.remove();
   const revision = bulkStatusRevision;
   const target = orderTargetName(orders);
   bulkStatusSaving = target;
+  keys.forEach((k) => statusSavingOrders.add(k));
   const isCurrent = () => revision === bulkStatusRevision && orderSelectionKey(getSelectedOrders()) === orderSelectionKey(orders);
   const fail = (message) => {
     // 창이 열려 있으면 창 안에 한 번, 닫혔으면 토스트로 한 번.
@@ -1382,6 +1666,8 @@ async function saveBulkStatusChange(orders, nextStatus, reason) {
   const saveButton = document.getElementById("bulkStatusSaveButton");
   if (window.setButtonLoading && saveButton) {
     window.setButtonLoading(saveButton, true, "저장 중…");
+  } else if (saveButton) {
+    saveButton.disabled = true;
   }
 
   try {
@@ -1400,14 +1686,16 @@ async function saveBulkStatusChange(orders, nextStatus, reason) {
     }
     const results = Array.isArray(data?.results) ? data.results : [];
     const unknown = () => fail(formatOperatorGuidance("저장 결과를 확인하지 못했습니다.", "주문 목록을 새로고침해 상태를 확인하세요."));
-    if (results.length !== orders.length || results.some(item => typeof item?.ok !== "boolean")) return unknown();
+    if (results.length !== orders.length || !results.every((item) => consistentStatusReceipt(item, nextStatus))) return unknown();
     const answered = results.map(item => ({ marketplace: item.marketplace, orderId: item.order_id }));
     const failedCount = results.filter(item => !item.ok).length;
     if (orderSelectionKey(answered) !== orderSelectionKey(orders)
         || data.ok !== (failedCount === 0) || data.failed_count !== failedCount
         || data.success_count !== results.length - failedCount) return unknown();
+    const wasCurrent = isCurrent();
     results.forEach((item) => {
       if (item.ok) {
+        applyOrderStatusInRow(item.marketplace, String(item.order_id), nextStatus);
         setOrderRowFeedback(
           item.marketplace,
           item.order_id,
@@ -1421,8 +1709,9 @@ async function saveBulkStatusChange(orders, nextStatus, reason) {
         : "현재 주문 상태와 마켓 권한을 확인한 뒤 다시 시도하세요.";
       setOrderRowFeedback(item.marketplace, item.order_id, "danger", formatOperatorGuidance(item.error || "상태 변경 실패", action));
     });
-    if (isCurrent()) bootstrap.Modal.getInstance(document.getElementById("bulkStatusModal"))?.hide();
+    if (wasCurrent) bootstrap.Modal.getInstance(document.getElementById("bulkStatusModal"))?.hide();
     if (failedCount) {
+      if (wasCurrent) offerFailedStatusSelection(orders, results);
       showToast(
         `${target}: ${formatOperatorGuidance(`${failedCount}건 상태 변경에 실패했습니다.`, "주문마다 표시된 안내를 확인한 뒤 다시 시도하세요.")}`,
         "warning",
@@ -1435,9 +1724,12 @@ async function saveBulkStatusChange(orders, nextStatus, reason) {
   } catch (error) {
     return fail(orderCatchText(error, ORDER_STATUS_FAIL));
   } finally {
+    keys.forEach((k) => statusSavingOrders.delete(k));
     bulkStatusSaving = "";
     if (window.setButtonLoading && saveButton) {
       window.setButtonLoading(saveButton, false);
+    } else if (saveButton) {
+      saveButton.disabled = false;
     }
   }
 }
@@ -1503,19 +1795,46 @@ function kgpCopyOrderId(btn) {
 }
 
 // v56 STEP2: '소싱 주문 완료' 토글 — 서버 notes 마커 영속(무엇을 시켰는지 추적).
-function kgpToggleSourced(btn, marketplace, orderId) {
+async function kgpToggleSourced(btn, marketplace, orderId) {
+  if (!btn || btn.disabled) return;
+  const notify = (msg, tone) => { try { (window.pcToast || showToast)(msg, tone); } catch (_) {} };
+  const isEn = document.documentElement.lang.startsWith("en");
+  const failMsg = isEn ? "Couldn't update sourcing status. Please try again." : "소싱 완료 상태를 바꾸지 못했어요. 잠시 후 다시 눌러 주세요.";
   btn.disabled = true;
-  fetch('/seller/orders/' + encodeURIComponent(marketplace) + '/' + encodeURIComponent(orderId) + '/sourced', {
-    method: 'POST', headers: { 'Content-Type': 'application/json' }, credentials: 'same-origin', body: '{}'
-  }).then(function (r) { return r.json(); }).then(function (d) {
-    if (!d.ok) { try { (window.pcToast || function (m) { alert(m); })(d.error || '표시 실패', 'error'); } catch (e) {} return; }
-    var span = btn.querySelector('span');
-    if (d.sourced) { btn.classList.add('btn-success'); btn.classList.remove('btn-outline-success'); if (span) span.textContent = '소싱 주문 완료'; }
-    else { btn.classList.remove('btn-success'); btn.classList.add('btn-outline-success'); if (span) span.textContent = '소싱 주문 완료로 표시'; }
-    btn.setAttribute('data-sourced', d.sourced ? '1' : '0');
-    try { (window.pcToast || function (m) {})(d.sourced ? '소싱 주문 완료로 표시했어요.' : '소싱 완료 표시를 해제했어요.', 'success'); } catch (e) {}
-  }).catch(function () { try { (window.pcToast || function (m) { alert(m); })('네트워크 오류', 'error'); } catch (e) {} })
-    .then(function () { btn.disabled = false; });
+  try {
+    const resp = await fetch('/seller/orders/' + encodeURIComponent(marketplace) + '/' + encodeURIComponent(orderId) + '/sourced', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, credentials: 'same-origin', body: '{}'
+    });
+    const data = await parseJsonSafe(resp, "소싱 완료 표시");
+    if (resp.ok && (data?.ok !== true || typeof data.sourced !== "boolean" || data.unreadable)) {
+      notify(isEn ? "Couldn't confirm sourcing status. Refresh orders to check." : "소싱 완료 상태를 확인하지 못했어요. 새로고침해 확인해 주세요.", "danger");
+      return;
+    }
+    if (!resp.ok || data?.ok !== true) {
+      notify(orderFailText(resp, data, failMsg), "danger");
+      return;
+    }
+    const span = btn.querySelector('span');
+    btn.classList.toggle('is-done', data.sourced);
+    btn.classList.remove('btn-success', 'btn-outline-success');
+    btn.setAttribute('data-sourced', data.sourced ? '1' : '0');
+    if (span) {
+      span.textContent = data.sourced
+        ? (isEn ? "Sourced" : "소싱 주문 완료")
+        : (isEn ? "Mark as sourced" : "소싱 주문 완료로 표시");
+    }
+    syncOrderSourceActions(btn.closest("tr"));
+    notify(
+      data.sourced
+        ? (isEn ? "Marked as sourced." : "소싱 주문 완료로 표시했어요.")
+        : (isEn ? "Cleared sourced mark." : "소싱 완료 표시를 해제했어요."),
+      "success",
+    );
+  } catch (err) {
+    notify(orderCatchText(err, failMsg), "danger");
+  } finally {
+    btn.disabled = false;
+  }
 }
 
 function editOrderCost(button) {
@@ -1557,8 +1876,8 @@ function editOrderCost(button) {
         method:"POST", headers:{"Content-Type":"application/json"},
         body: JSON.stringify(saved)
       });
-      const data = await response.json();
-      if (response.ok && data.ok) {
+      const data = await parseJsonSafe(response, "구매 주소·원가 저장");
+      if (response.ok && data?.ok === true && !data.unreadable) {
         button.dataset.source = saved.url;
         button.dataset.cost = saved.cost;
         // 12-31 걸어보기 6: 적은 원가·구매 주소를 그 줄에 바로 반영한다(새로고침을 기다리지 않는다).
@@ -1581,19 +1900,16 @@ function editOrderCost(button) {
             if (srcEmpty) srcEmpty.classList.remove("d-none");
           }
         }
-        const inlineLink = row?.querySelector('[data-role="order-inline-source"]');
-        if (inlineLink) {
-          row.querySelector('[data-role="order-source-alternative"]')?.classList.toggle("d-none", !!fallbackUrl);
-          if (fallbackUrl) { inlineLink.setAttribute("href", fallbackUrl); inlineLink.classList.remove("d-none"); }
-          else { inlineLink.setAttribute("href", "#"); inlineLink.classList.add("d-none"); }
-        }
+        syncOrderSourceActions(row);
         if (form.onsubmit === saveCost && saved.url === url.value.trim() && saved.cost === cost.value.trim()) {
           dialog.close();
           (window.pcToast || function(){})('저장했어요 — 순이익은 장부·정산에서 볼 수 있어요', 'success');
         }
 
       } else if (form.onsubmit === saveCost) {
-        error.textContent = data.error || "저장하지 못했습니다.";
+        error.textContent = response.ok
+          ? "저장 여부를 확인하지 못했습니다. 새로고침해 확인하세요."
+          : orderFailText(response, data, "저장하지 못했습니다.");
       }
     } catch (_) {
       if (form.onsubmit === saveCost) error.textContent = "저장 여부를 확인하지 못했습니다. 새로고침해 확인하세요.";

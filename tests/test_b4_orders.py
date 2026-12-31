@@ -1638,3 +1638,285 @@ def test_review_unsent_tracking_uses_only_untouched_blocked_drafts(console, page
                    "courier": "CJGLS" if mode == "direct" else "CJ대한통운"}],
     }
     assert page.evaluate("calls.length") == 3
+
+
+@pytest.mark.parametrize("outcome", ["saved", "rejected", "html", "mismatch", "unchanged_mismatch", "null_status", "empty_status", "offline"])
+def test_late_single_status_reply_and_bulk_status_lock(console, page, outcome):
+    client, _ = console
+    page.clock.install()
+    load_orders(page, client.get("/seller/orders").text)
+    page.add_script_tag(path="src/seller_console/static/seller.js")
+    page.evaluate("""() => {
+        window.sent = []; window.messages = []; window.reloads = 0;
+        window.refreshOrders = () => reloads++;
+        window.showToast = window.showGlobalToast = (msg, tone) => messages.push([tone, msg]);
+        window.fetch = (url, init) => new Promise((resolve, reject) => {
+            sent.push({url, body: JSON.parse(init.body)});
+            window.reply = kind => {
+                if (kind === "offline") return reject(new TypeError("Failed to fetch"));
+                if (kind === "html") return resolve(new Response("<html>bad</html>", {status: 200}));
+                if (kind === "rejected") return resolve(Response.json({ok: false, error: "변경 거절"}, {status: 400}));
+                if (kind === "mismatch") return resolve(Response.json({ok: true, status: "canceled"}));
+                if (kind === "unchanged_mismatch") return resolve(Response.json({ok: true, status: "canceled", unchanged: true}));
+                if (kind === "null_status") return resolve(Response.json({ok: true, status: null}));
+                if (kind === "empty_status") return resolve(Response.json({ok: true, status: ""}));
+                return resolve(Response.json({ok: true, status: "shipped", adapter: {applied: false, simulated: true}}));
+            };
+        });
+        openStatusPrompt("coupang", "00", "preparing");
+    }""")
+    page.clock.run_for(500)
+    assert "쿠팡 · 00" in page.locator("#statusModalLabel").inner_text()
+    page.locator("#sm-next-status").select_option("shipped")
+    page.locator("#sm-reason").fill("첫째 메모")
+    page.evaluate("() => { window.saving = submitStatusChange(); }")
+    assert page.locator("#sm-next-status").is_disabled()
+    assert page.locator("#sm-reason").is_disabled()
+    assert page.locator("#statusSaveButton").is_disabled()
+    page.evaluate("""() => {
+        openStatusPrompt("coupang", "00", "preparing");
+        document.querySelector('.order-row-chk[data-order-id="00"]').checked = true;
+        bulkUpdateSelectedStatus("shipped");
+    }""")
+    assert page.locator("#sm-reason").input_value() == "첫째 메모"
+    assert page.locator("#bulkActionConfirmModal").is_hidden()
+    assert len(page.evaluate("messages")) == 2
+    page.evaluate("bootstrap.Modal.getInstance(document.querySelector('#statusModal')).hide()")
+    page.clock.run_for(500)
+    page.evaluate("openStatusPrompt('smartstore', '02', 'preparing')")
+    page.clock.run_for(500)
+    assert "스마트스토어 · 02" in page.locator("#statusModalLabel").inner_text()
+    assert page.locator("#sm-next-status").is_enabled()
+    assert page.locator("#sm-reason").is_enabled()
+    assert page.locator("#statusSaveButton").is_disabled()
+    assert "이전 주문 처리 중" in page.locator("#statusSaveButton").inner_text()
+    page.locator("#sm-reason").fill("둘째 메모")
+    page.evaluate("submitStatusChange()")
+    assert page.evaluate("sent.length") == 1
+    page.evaluate("kind => { reply(kind); return saving; }", outcome)
+    page.clock.run_for(1500)
+    assert page.locator("#statusModal").is_visible()
+    assert page.locator("#statusModalFeedback").is_hidden()
+    assert page.locator("#sm-reason").input_value() == "둘째 메모"
+    assert page.locator("#statusSaveButton").is_enabled()
+    assert page.locator("#statusSaveButton").inner_text().strip() == "저장"
+    assert page.evaluate("sent.length") == 1 and page.evaluate("reloads") == 0
+    row_fb = page.locator('[data-order-feedback="coupang::00"]').inner_text().strip()
+    assert row_fb
+    assert page.locator('[data-order-feedback="smartstore::02"]').is_hidden()
+    chk_00 = page.locator('.order-row-chk[data-order-id="00"]')
+    if outcome == "saved":
+        assert chk_00.get_attribute("data-status") == "shipped"
+        badge = page.locator('tr[data-order-row="coupang::00"] td[data-label="상태"] .pc-lc')
+        assert badge.get_attribute("data-st") == "shipped"
+        assert badge.get_attribute("data-step") == "4"
+        assert "배송중" in badge.inner_text()
+        assert "쿠팡 · 00" in page.evaluate("messages.at(-1)[1]")
+    else:
+        assert chk_00.get_attribute("data-status") == "preparing"
+        if outcome in ("html", "mismatch", "unchanged_mismatch", "null_status", "empty_status"):
+            assert "확인하지 못했어요" in row_fb
+        # Reverse lock: bulk status in flight on order 02 blocks single status prompt for 02.
+        page.evaluate("""() => {
+            bootstrap.Modal.getInstance(document.querySelector('#statusModal')).hide();
+            document.querySelectorAll('.order-row-chk').forEach(c => c.checked = c.dataset.orderId === '02');
+            bulkUpdateSelectedStatus('shipped');
+        }""")
+        page.clock.run_for(500)
+        page.evaluate("() => { window.bulkSaving = confirmBulkAction(); }")
+        page.clock.run_for(500)
+        page.evaluate("openStatusPrompt('smartstore', '02', 'preparing')")
+        assert page.locator("#statusModal").is_hidden()
+        assert "저장하고 있어요" in page.evaluate("messages.at(-1)[1]")
+        page.evaluate("() => { reply('saved'); return bulkSaving; }")
+        page.clock.run_for(500)
+
+
+@pytest.mark.parametrize("mode", ["retry_failed", "manual_selection", "all_failed", "terminal_cancel"])
+def test_partial_bulk_status_syncs_succeeded_rows_and_selects_failed_only(console, page, mode):
+    client, _ = console
+    page.clock.install()
+    load_orders(page, client.get("/seller/orders").text)
+    page.add_script_tag(path="src/seller_console/static/seller.js")
+    target_status = "canceled" if mode == "terminal_cancel" else "shipped"
+    for oid in ("00", "02", "03"):
+        page.locator(f'.order-row-chk[data-order-id="{oid}"]').check()
+    page.evaluate("""mode => {
+        window.sent = []; window.reloads = 0; window.messages = [];
+        window.refreshOrders = () => reloads++;
+        window.showToast = window.showGlobalToast = (msg, tone) => messages.push([tone, msg]);
+        window.fetch = async (url, init) => {
+            const payload = JSON.parse(init.body);
+            sent.push(payload);
+            const results = payload.items.map(item => {
+                const ok = mode !== "all_failed" && item.order_id !== "03";
+                return ok
+                    ? {order_id: item.order_id, marketplace: item.marketplace, ok: true, status: payload.next_status}
+                    : {order_id: item.order_id, marketplace: item.marketplace, ok: false, error: "변경 불가", allowed: ["delivered", "returned", "exchanged"]};
+            });
+            const failed = results.filter(r => !r.ok).length;
+            return Response.json({ok: failed === 0, success_count: results.length - failed, failed_count: failed, results});
+        };
+    }""", mode)
+    page.evaluate("status => bulkUpdateSelectedStatus(status)", target_status)
+    page.clock.run_for(500)
+    page.evaluate("() => confirmBulkAction()")
+    page.clock.run_for(1500)
+    assert page.evaluate("sent.length") == 1 and page.evaluate("reloads") == 0
+    if mode == "all_failed":
+        assert page.locator("#selectFailedStatus").count() == 0
+        assert page.locator('.order-row-chk[data-order-id="00"]').get_attribute("data-status") == "preparing"
+        return
+    for oid, market in (("00", "coupang"), ("02", "smartstore")):
+        assert page.locator(f'.order-row-chk[data-order-id="{oid}"]').get_attribute("data-status") == target_status
+        badge = page.locator(f'tr[data-order-row="{market}::{oid}"] td[data-label="상태"] .pc-lc')
+        assert badge.get_attribute("data-st") == target_status
+        if mode == "terminal_cancel":
+            row = page.locator(f'tr[data-order-row="{market}::{oid}"]')
+            assert "취소" in badge.inner_text()
+            assert row.locator('[data-role="order-done"]').is_visible()
+            assert row.locator('[data-role="order-source-alternative"]').count() == 0
+            assert row.locator('.od-menu button[onclick*="openStatusPrompt("]').count() == 0
+        else:
+            assert "배송중" in badge.inner_text()
+            alt = page.locator(f'tr[data-order-row="{market}::{oid}"] [data-role="order-source-alternative"]')
+            assert alt.inner_text().strip() == "상태 관리"
+    assert page.locator('.order-row-chk[data-order-id="03"]').get_attribute("data-status") == "preparing"
+    assert "변경 불가" in page.locator('[data-order-feedback="smartstore::03"]').inner_text()
+    btn = page.locator("#selectFailedStatus")
+    assert btn.is_visible() and "실패 1건만 선택" in btn.inner_text()
+    if mode == "manual_selection":
+        page.locator('.order-row-chk[data-order-id="00"]').uncheck()
+        assert page.locator("#selectFailedStatus").count() == 0
+        return
+    # Unrelated single-order status update must keep #selectFailedStatus intact while selection is unchanged.
+    page.evaluate("""async () => {
+        const origFetch = window.fetch;
+        window.fetch = async () => Response.json({ok: true, status: "shipped", adapter: {applied: false, simulated: true}});
+        await updateOrderStatus("coupang", "01", "shipped", "");
+        window.fetch = origFetch;
+    }""")
+    assert page.locator('.order-row-chk[data-order-id="01"]').get_attribute("data-status") == "shipped"
+    assert btn.is_visible() and "실패 1건만 선택" in btn.inner_text()
+    btn.click()
+    checked = page.evaluate("[...document.querySelectorAll('.order-row-chk:checked')].map(c => c.dataset.orderId)")
+    assert checked == ["03"]
+    assert page.locator("#bulkSelectionCount").inner_text().strip() == "1건 선택"
+    assert page.locator("#selectFailedStatus").count() == 0
+
+
+@pytest.mark.parametrize("bad_receipt", [
+    {"ok": True, "status": "canceled", "unchanged": True},
+    {"ok": True, "status": None},
+    {"ok": True, "status": ""},
+    {"ok": False, "unchanged": True},
+])
+def test_bulk_status_rejects_contradictory_receipts(console, page, bad_receipt):
+    client, _ = console
+    page.clock.install()
+    load_orders(page, client.get("/seller/orders").text)
+    page.add_script_tag(path="src/seller_console/static/seller.js")
+    page.locator('.order-row-chk[data-order-id="00"]').check()
+    page.evaluate("""receipt => {
+        window.messages = [];
+        window.showToast = window.showGlobalToast = (msg, tone) => messages.push([tone, msg]);
+        window.fetch = async () => Response.json({
+            ok: receipt.ok,
+            success_count: receipt.ok ? 1 : 0,
+            failed_count: receipt.ok ? 0 : 1,
+            results: [{order_id: "00", marketplace: "coupang", ...receipt}],
+        });
+    }""", bad_receipt)
+    page.evaluate("bulkUpdateSelectedStatus('shipped')")
+    page.clock.run_for(500)
+    page.evaluate("() => confirmBulkAction()")
+    page.clock.run_for(500)
+    assert page.locator('.order-row-chk[data-order-id="00"]').get_attribute("data-status") == "preparing"
+    assert "확인하지 못했습니다" in page.evaluate("messages.at(-1)[1]")
+
+
+def test_new_to_paid_status_sync_enables_inline_tracking_then_restores_status_manage(console, page):
+    client, db = console
+    db.rows[0]["status"] = "new"
+    load_orders(page, client.get("/seller/orders").text)
+    page.add_script_tag(path="src/seller_console/static/seller.js")
+    row = page.locator('tr[data-order-row="coupang::00"]')
+    alt = row.locator('[data-role="order-source-alternative"]')
+    assert alt.inner_text().strip() == "상태 관리"
+    page.evaluate("""async () => {
+        window.fetch = async (url, init) => Response.json({ok: true, status: JSON.parse(init.body).next_status});
+        await updateOrderStatus("coupang", "00", "paid", "");
+    }""")
+    assert alt.inner_text().strip() == "운송장 입력"
+    assert "openTrackingModal(" in (alt.get_attribute("onclick") or "")
+    page.evaluate("() => updateOrderStatus('coupang', '00', 'shipped', '')")
+    assert alt.inner_text().strip() == "상태 관리"
+    assert "openStatusPrompt(" in (alt.get_attribute("onclick") or "")
+
+
+@pytest.mark.parametrize("bad_reply", [None, "html", "missing_bool", "http_500"])
+def test_sourced_toggle_hides_duplicate_source_cta_across_cost_save(console, page, bad_reply):
+    client, db = console
+    db.rows[0]["source_url"] = "https://shop.example.com/item/1"
+    load_orders(page, client.get("/seller/orders").text)
+    page.add_style_tag(path="src/static/app.css")
+    page.add_script_tag(path="src/seller_console/static/seller.js")
+    row = page.locator('tr[data-order-row="coupang::00"]')
+    inline_link = row.locator('[data-role="order-inline-source"]')
+    alt_btn = row.locator('[data-role="order-source-alternative"]')
+    toggle_btn = row.locator('[data-sourced]')
+    assert inline_link.is_visible() and inline_link.get_attribute("href") == "https://shop.example.com/item/1"
+    assert alt_btn.is_hidden()
+    assert toggle_btn.get_attribute("data-sourced") == "0"
+    page.evaluate("""bad => {
+        window.alerts = 0; window.toasts = [];
+        window.alert = () => alerts++;
+        window.pcToast = (msg, tone) => toasts.push([tone, msg]);
+        window.fetch = async (url) => {
+            if (url.endsWith('/sourced')) {
+                if (bad === "html") return new Response("<html>err</html>", {status: 200});
+                if (bad === "missing_bool") return Response.json({ok: true, sourced: "yes"});
+                if (bad === "http_500") return Response.json({ok: false, error: "server boom"}, {status: 500});
+                window.__sourced = !window.__sourced;
+                return Response.json({ok: true, sourced: window.__sourced});
+            }
+            return Response.json({ok: true});
+        };
+    }""", bad_reply)
+    page.locator("button[popovertarget='od-actions-1']:not([popovertargetaction])").click()
+    toggle_btn.click()
+    page.wait_for_function("() => !document.querySelector('tr[data-order-row=\"coupang::00\"] [data-sourced]').disabled")
+    assert page.evaluate("alerts") == 0
+    if bad_reply is not None:
+        assert toggle_btn.get_attribute("data-sourced") == "0"
+        assert not toggle_btn.evaluate("el => el.classList.contains('is-done')")
+        assert inline_link.is_visible() and alt_btn.is_hidden()
+        assert page.evaluate("toasts.at(-1)[0]") == "danger"
+        if bad_reply in ("html", "missing_bool"):
+            assert "확인하지 못했어요" in page.evaluate("toasts.at(-1)[1]")
+        else:
+            assert "server boom" not in page.evaluate("toasts.at(-1)[1]")
+        return
+    assert toggle_btn.get_attribute("data-sourced") == "1"
+    assert toggle_btn.evaluate("el => el.classList.contains('is-done') && !el.classList.contains('btn-success')")
+    assert "소싱 주문 완료" in toggle_btn.inner_text()
+    assert inline_link.is_hidden() and alt_btn.is_visible()
+
+    # Save landed cost + new purchase URL on the already-sourced order: CTA must stay hidden.
+    row.locator("button[onclick='editOrderCost(this)']").click()
+    page.locator("#order-cost-dialog input[name='url']").fill("https://shop.example.com/item/2")
+    page.locator("#order-cost-dialog input[name='cost']").fill("23000")
+    page.locator("#order-cost-dialog [type='submit']").click()
+    page.locator("#order-cost-dialog").wait_for(state="hidden")
+    assert "원가 23,000원" in row.locator('[data-role="order-cost"]').inner_text()
+    assert row.locator('[data-role="order-source-link"]').get_attribute("href") == "https://shop.example.com/item/2"
+    assert inline_link.is_hidden() and alt_btn.is_visible()
+
+    # Unmark sourced: duplicate-purchase guard lifts and restores CTA pointing at updated URL.
+    page.locator("button[popovertarget='od-actions-1']:not([popovertargetaction])").click()
+    toggle_btn.click()
+    page.wait_for_function("() => !document.querySelector('tr[data-order-row=\"coupang::00\"] [data-sourced]').disabled")
+    assert toggle_btn.get_attribute("data-sourced") == "0"
+    assert not toggle_btn.evaluate("el => el.classList.contains('is-done') || el.classList.contains('btn-outline-success')")
+    assert inline_link.is_visible() and inline_link.get_attribute("href") == "https://shop.example.com/item/2"
+    assert alt_btn.is_hidden()
