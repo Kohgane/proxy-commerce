@@ -1481,3 +1481,88 @@ def test_mobile_invalid_tracking_receipt_links_only_submitted_order(console, pag
     link = page.locator("[data-tracking-review]")
     assert link.is_visible() and link.get_attribute("href") == "/seller/orders?marketplace=smartstore&search=02"
     assert page.evaluate("calls") == [endpoint] and page.evaluate("reloads") == 0
+
+
+@pytest.mark.parametrize("outcome", ["offline", "html", "unknown", "blocked", "saved"])
+def test_single_tracking_lock_blocks_prepared_batch(console, page, outcome):
+    client, _ = console
+    page.clock.install()
+    load_orders(page, client.get("/seller/orders").text)
+    page.locator('.order-row-chk[data-order-id="00"]').check()
+    page.evaluate("""() => {
+        window.sent = [];
+        window.fetch = async (url, init) => {
+            sent.push(url);
+            if (url.endsWith("/preview")) {
+                const items = JSON.parse(init.body).items.map(i=>({...i,store:"가게",preview_token:"batch"}));
+                return {ok:true,json:async()=>({ok:true,items})};
+            }
+            return new Promise((resolve,reject) => {
+                window.finish = result => result === "offline" ? reject(new Error("offline")) :
+                    resolve(result === "html" ? new Response("<html>") : Response.json(result));
+            });
+        };
+        openBulkTrackingModal();
+    }""")
+    page.clock.run_for(500)
+    page.locator("#btm-paste").fill("00,CJGLS,0123456789")
+    page.evaluate("saveBulkTracking()")
+    page.evaluate("bootstrap.Modal.getInstance(document.querySelector('#bulkTrackingModal')).hide()")
+    page.clock.run_for(500)
+    page.evaluate("openTrackingModal('coupang','00')")
+    page.clock.run_for(500)
+    page.locator("#tm-courier").fill("CJGLS")
+    page.locator("#tm-tracking-no").fill("0123456789")
+    page.evaluate("() => { window.saving = saveTracking(); }")
+    result = {"saved": {"ok": True, "local_ok": True},
+              "blocked": {"ok": False, "tracking_not_sent": True, "error": "전송 전 차단"},
+              "unknown": {"ok": False, "tracking_unknown": True, "error": "미확인"}}.get(outcome, outcome)
+    page.evaluate("result => { finish(result); return saving; }", result)
+    if outcome in ("offline", "html", "unknown"):
+        assert page.locator("#trackingSaveButton").is_hidden()
+        assert page.locator("#tm-tracking-no").input_value() == "0123456789"
+        assert page.locator("#trackingModalFeedback a").get_attribute("href") == "/seller/orders?marketplace=coupang&search=00"
+    if outcome == "blocked":
+        assert page.locator("#trackingSaveButton").is_visible()
+        page.evaluate("() => { window.retry = saveTracking(); }")
+        assert page.evaluate("sent.length") == 3
+        return
+    page.evaluate("saveTracking()")
+    page.evaluate("saveBulkTracking()")
+    assert page.locator("#bulkTrackingModalFeedback a").get_attribute("href") == "/seller/orders?marketplace=coupang&search=00"
+    assert page.evaluate("sent") == ["/seller/orders/bulk/tracking/preview", "/seller/orders/coupang/00/tracking"]
+
+
+def test_bulk_tracking_pending_and_partial_lock_only_accepted_order(console, page):
+    client, _ = console
+    page.clock.install()
+    load_orders(page, client.get("/seller/orders").text)
+    for oid in ("00", "02"):
+        page.locator(f'.order-row-chk[data-order-id="{oid}"]').check()
+    page.evaluate("openBulkTrackingModal()")
+    page.clock.run_for(500)
+    page.locator("#btm-paste").fill("00,CJGLS,0123456789\n02,HANJIN,9876543210")
+    page.evaluate("""async () => {
+        window.sent = [];
+        window.fetch = async (url, init) => {
+            sent.push(url);
+            const items = JSON.parse(init.body).items.map(i=>({...i,store:"가게",preview_token:"batch"}));
+            if (url.endsWith("/preview")) return Response.json({ok:true,items});
+            return new Promise(resolve => {
+                window.finish = () => resolve(Response.json({ok:false,success_count:1,failed_count:1,
+                    results:[{...items[0],ok:true,local_ok:true},{...items[1],ok:false,tracking_not_sent:true}]}));
+            });
+        };
+        await saveBulkTracking();
+        window.saving = saveBulkTracking();
+        openTrackingModal("smartstore","02");
+    }""")
+    assert page.locator("#trackingModal").is_hidden()
+    page.evaluate("() => {finish(); return saving;}")
+    page.clock.run_for(500)
+    page.evaluate("openTrackingModal('coupang','00')")
+    assert page.locator("#trackingModal").is_hidden()
+    page.evaluate("openTrackingModal('smartstore','02')")
+    page.clock.run_for(500)
+    assert page.locator("#trackingModal").is_visible()
+    assert page.evaluate("sent") == ["/seller/orders/bulk/tracking/preview", "/seller/orders/bulk/tracking"]
