@@ -882,18 +882,13 @@ function trackingItems(orders, pasted, common, inputs) {
 }
 
 // Only a complete batch may advance to dispatch. The server verifies the signature again.
-function matchesTrackingPreview(requested, items) {
-  if (!Array.isArray(items) || !items.length || items.length !== requested.length) return false;
+function hasTrackingReceipt(items) {
   const token = items[0]?.preview_token;
   if (typeof token !== "string" || !token.trim()) return false;
-  return requested.every((row, i) => {
-    const item = items[i];
-    // The server normalizes courier names to codes. Shopify has no store label.
-    return item?.preview_token === token && item.marketplace === row.marketplace &&
-      item.order_id === row.order_id && item.tracking_no === row.tracking_no &&
-      typeof item.courier === "string" && item.courier.trim() &&
-      typeof item.store === "string" && (item.marketplace === "shopify" || item.store.trim());
-  });
+  // The server normalizes courier names to codes. Shopify has no store label.
+  return items.every(item => item.preview_token === token &&
+    typeof item.courier === "string" && item.courier.trim() &&
+    typeof item.store === "string" && (item.marketplace === "shopify" || item.store.trim()));
 }
 
 let trackingPreview = null;
@@ -935,11 +930,14 @@ async function saveBulkTracking() {
       });
       const data = await response.json();
       if (revision !== bulkTrackingRevision || JSON.stringify({items: readItems()}) !== snapshot) return;
-      if (!response.ok || data.ok !== true) {
+      if (!response.ok || data.ok !== true || !Array.isArray(data.items) ||
+          data.items.length !== requested.length || requested.some((row, i) =>
+            row.marketplace !== data.items[i]?.marketplace || row.order_id !== data.items[i]?.order_id ||
+            row.tracking_no !== data.items[i]?.tracking_no)) {
         setModalFeedback("bulkTrackingModalFeedback", "warning", data.error || "입력값을 확인하세요.");
         return;
       }
-      if (!matchesTrackingPreview(requested, data.items)) throw new Error("Incomplete tracking preview");
+      if (!hasTrackingReceipt(data.items)) throw new Error("Incomplete tracking preview");
       const preview = document.getElementById("bulkTrackingPreview");
       for (const item of data.items) {
         const line = document.createElement("div");
