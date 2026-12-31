@@ -881,6 +881,21 @@ function trackingItems(orders, pasted, common, inputs) {
   return items;
 }
 
+// Only a complete batch may advance to dispatch. The server verifies the signature again.
+function matchesTrackingPreview(requested, items) {
+  if (!Array.isArray(items) || !items.length || items.length !== requested.length) return false;
+  const token = items[0]?.preview_token;
+  if (typeof token !== "string" || !token.trim()) return false;
+  return requested.every((row, i) => {
+    const item = items[i];
+    // The server normalizes courier names to codes. Shopify has no store label.
+    return item?.preview_token === token && item.marketplace === row.marketplace &&
+      item.order_id === row.order_id && item.tracking_no === row.tracking_no &&
+      typeof item.courier === "string" && item.courier.trim() &&
+      typeof item.store === "string" && (item.marketplace === "shopify" || item.store.trim());
+  });
+}
+
 let trackingPreview = null;
 // Reopening or editing starts a new draft, even when the values are identical.
 let bulkTrackingRevision = 0;
@@ -911,20 +926,20 @@ async function saveBulkTracking() {
   if (trackingPreview?.snapshot !== snapshot) {
     resetTrackingPreview();
     const revision = bulkTrackingRevision;
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), 15000);
     saveButton.disabled = true;
     try {
       const response = await fetch("/seller/orders/bulk/tracking/preview", {
-        method: "POST", headers: {"Content-Type": "application/json"}, body: snapshot
+        method: "POST", headers: {"Content-Type": "application/json"}, body: snapshot, signal: controller.signal
       });
       const data = await response.json();
       if (revision !== bulkTrackingRevision || JSON.stringify({items: readItems()}) !== snapshot) return;
-      if (!response.ok || data.ok !== true || !Array.isArray(data.items) ||
-          data.items.length !== requested.length || requested.some((row, i) =>
-            row.marketplace !== data.items[i]?.marketplace || row.order_id !== data.items[i]?.order_id ||
-            row.tracking_no !== data.items[i]?.tracking_no)) {
+      if (!response.ok || data.ok !== true) {
         setModalFeedback("bulkTrackingModalFeedback", "warning", data.error || "입력값을 확인하세요.");
         return;
       }
+      if (!matchesTrackingPreview(requested, data.items)) throw new Error("Incomplete tracking preview");
       const preview = document.getElementById("bulkTrackingPreview");
       for (const item of data.items) {
         const line = document.createElement("div");
@@ -939,6 +954,7 @@ async function saveBulkTracking() {
       if (revision !== bulkTrackingRevision) return;
       setModalFeedback("bulkTrackingModalFeedback", "warning", "미리보기를 불러오지 못했어요. 입력을 확인하고 다시 시도하세요.");
     } finally {
+      clearTimeout(timeout);
       saveButton.disabled = false;
     }
     return;
