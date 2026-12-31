@@ -1399,7 +1399,7 @@ def test_order_notices_are_visible_on_the_real_page(console, page, width):
     page.get_by_text("송장 안내").wait_for(state="visible", timeout=5000)
 
 
-@pytest.mark.parametrize("offline", [False, True])
+@pytest.mark.parametrize("offline", [False, True, "html"])
 def test_mobile_tracking_pending_locks_draft(console, page, offline):
     client, _ = console
     page.set_viewport_size({"width": 390, "height": 844})
@@ -1408,7 +1408,8 @@ def test_mobile_tracking_pending_locks_draft(console, page, offline):
         window.sent = [];
         window.fetch = (url, opts) => new Promise((resolve, reject) => {
             sent.push([url, opts.method, JSON.parse(opts.body)]);
-            window.reply = offline => offline ? reject(new Error("offline")) :
+            window.reply = offline => offline === "html" ? resolve(new Response("<html>")) :
+                offline ? reject(new Error("offline")) :
                 resolve({ok:false, json:async()=>({ok:false, tracking_not_sent:true, error:"전송 전 차단"})});
         });
     }""")
@@ -1431,9 +1432,20 @@ def test_mobile_tracking_pending_locks_draft(console, page, offline):
     sheet.get_by_text("응답을 받지 못했어요" if offline else "전송 전 차단").wait_for()
     assert courier.is_enabled() and number.is_enabled() and submit.is_enabled()
     assert courier.input_value() == "CJGLS" and number.input_value() == "0123456789"
+    if offline:
+        assert submit.is_hidden()
+        assert sheet.locator("[data-tracking-review]").get_attribute("href") == "/seller/orders?marketplace=smartstore&search=02"
+        sheet.locator("form").dispatch_event("submit")
+    else:
+        assert submit.is_visible() and not page.locator("[data-tracking-review]").count()
     assert page.evaluate("sent") == [[endpoint, "POST", {"courier": "CJGLS", "tracking_no": "0123456789"}]]
     page.keyboard.press("Escape")
     sheet.wait_for(state="hidden")
+    if offline:
+        assert page.locator(f'[data-endpoint="{endpoint}"]').is_disabled()
+        page.locator('[data-endpoint="/seller/orders/smartstore/03/tracking"]').click()
+        assert submit.is_visible() and submit.is_enabled() and not number.input_value()
+        assert not sheet.locator("[data-tracking-review]").count()
 
 
 @pytest.mark.parametrize("receipt", [

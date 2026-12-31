@@ -1513,7 +1513,7 @@ function initMobileTracking() {
   const submit = form.querySelector("[type=submit]");
   const notice = form.querySelector("[role=status]");
   let current;
-  function showReviewLink() {
+  function showReviewLink(keepDraft = false) {
     const order = current.closest(".m-card")?.querySelector('[data-role="m-order"]');
     if (!order) return;
     const link = document.createElement("a");
@@ -1523,6 +1523,10 @@ function initMobileTracking() {
     link.textContent = document.documentElement.lang.startsWith("en")
       ? "Check shipment status →" : "이 주문의 송장 상태 확인 →";
     current.after(link);
+    if (keepDraft) {
+      notice.append(link.cloneNode(true));
+      return;
+    }
     // Keep the new action above the fixed mobile tab bar.
     link.scrollIntoView({block: "center"});
   }
@@ -1530,6 +1534,7 @@ function initMobileTracking() {
     button.addEventListener("click", () => {
       if (submit.disabled) return;
       current = button;
+      submit.hidden = false;
       form.reset();
       sheet.querySelector("#mobileTrackingOrder").textContent = button.dataset.label;
       notice.textContent = "";
@@ -1552,7 +1557,7 @@ function initMobileTracking() {
     const number = form.elements.tracking_no;
     const tracking_no = number.value.trim();
     const courier = choices.value;
-    if (submit.disabled || !current || !tracking_no || !courier) return;
+    if (submit.disabled || !current || current.disabled || !tracking_no || !courier) return;
     choices.disabled = number.disabled = true;
     sheet.setAttribute("closedby", "none");
     submit.disabled = true;
@@ -1589,14 +1594,21 @@ function initMobileTracking() {
         showToast(result.error || "마켓에 등록됐지만 주문 기록을 저장하지 못했어요. 다시 보내지 말고 동기화하세요.", "warning");
       }
     } catch {
-      notice.textContent = "응답을 받지 못했어요. 다시 보내기 전에 마켓에서 확인하세요.";
+      // The marketplace may have accepted the shipment even if the reply was lost.
+      if (current.disabled) return;
+      current.disabled = true;
+      current.textContent = document.documentElement.lang.startsWith("en") ? "Check shipment" : "송장 확인 필요";
+      submit.hidden = true;
+      notice.textContent = document.documentElement.lang.startsWith("en")
+        ? "No response received. Check the marketplace before sending again."
+        : "응답을 받지 못했어요. 다시 보내기 전에 마켓에서 확인하세요.";
+      showReviewLink(true);
     } finally {
       submit.disabled = false;
       close.disabled = false;
       choices.disabled = number.disabled = false;
       sheet.removeAttribute("closedby");
-      // Only accepted or unconfirmed orders disable their row button and close intentionally.
-      if (!current.disabled && !sheet.open) sheet.showModal();
+      if ((!current.disabled || submit.hidden) && !sheet.open) sheet.showModal();
     }
   });
 }
