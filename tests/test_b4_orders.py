@@ -233,7 +233,7 @@ def test_paste_preview_requires_second_click_and_rechecks_edits(console, page):
           if (!url.endsWith("/preview")) {
             return {ok:false, status:409, json:async()=>({tracking_not_sent:true,error:"한 건도 보내지 않았습니다."})};
           }
-          return {ok:true, json:async()=>({ok:true, items:items.map(i=>({...i,store:"가게",preview_token:"batch"})), results:items.map(row=>({...row,ok:true,local_ok:true}))})};
+          return {ok:true, json:async()=>({ok:true, success_count:items.length, failed_count:0, items:items.map(i=>({...i,store:"가게",preview_token:"batch"})), results:items.map(row=>({...row,ok:true,local_ok:true}))})};
         };
     }""")
     for oid in ("00", "02"):
@@ -956,7 +956,7 @@ def test_batch_refresh_only_discards_completed_selection(console, page, changed)
         window.fetch = async (url, opts) => {
             calls.push(url);
             const items = JSON.parse(opts.body).items;
-            return {ok:true,json:async()=>({ok:true, items:items.map(i=>({...i,store:"가게",preview_token:"batch"})), results:items.map(row=>({...row,ok:true,local_ok:true}))})};
+            return {ok:true,json:async()=>({ok:true, success_count:items.length, failed_count:0, items:items.map(i=>({...i,store:"가게",preview_token:"batch"})), results:items.map(row=>({...row,ok:true,local_ok:true}))})};
         };
     }""")
     page.locator('input[data-order-id="02"]').check()
@@ -1118,7 +1118,8 @@ def test_late_bulk_tracking_reply(console, page, outcome):
             const preview = url.endsWith('/preview');
             const result = {ok:outcome !== 'blocked' || preview, json:async () => preview
                 ? {ok:true, items:items.map(i=>({...i,store:"가게",preview_token:"batch"}))}
-                : {error:'전송 중단', tracking_not_sent:true,
+                : {ok:outcome !== 'blocked', success_count:items.length, failed_count:0,
+                   ...(outcome === 'blocked' ? {error:'전송 중단', tracking_not_sent:true} : {}),
                    results:outcome === 'unknown' ? [] : items.map(i=>({...i,ok:true,local_ok:true}))}};
             if (preview && !['preview','offline'].includes(outcome)) return Promise.resolve(result);
             return new Promise((resolve,reject) => {
@@ -1161,6 +1162,62 @@ def test_late_bulk_tracking_reply(console, page, outcome):
             assert "다시 눌러" not in page.evaluate("messages.at(-1)")
         assert page.locator('[data-order-feedback="coupang::00"]').text_content().strip()
         assert page.locator('[data-order-feedback="smartstore::02"]').is_hidden()
+
+
+@pytest.mark.parametrize("case", ["conflict", "count", "flag", "missing", "unknown", "not_sent", "local", "partial"])
+def test_bulk_tracking_receipt_consistency(console, page, case):
+    client, _ = console
+    page.clock.install()
+    load_orders(page, client.get("/seller/orders").text)
+    for oid in ("00", "02"):
+        page.locator(f'.order-row-chk[data-order-id="{oid}"]').check()
+    page.evaluate("openBulkTrackingModal()")
+    page.clock.run_for(600)
+    draft = "00,CJGLS,0123456789\n02,HANJIN,9876543210"
+    paste = page.locator("#btm-paste")
+    paste.fill(draft)
+    page.evaluate("""async scenario => {
+        window.sent = []; window.reloads = 0;
+        window.refreshOrders = () => reloads++;
+        window.showGlobalToast = m => window.message = m;
+        window.fetch = async (url, init) => {
+            sent.push(url);
+            const items = JSON.parse(init.body).items;
+            if (url.endsWith('/preview')) return {ok:true,json:async()=>({
+                ok:true,items:items.map(i=>({...i,store:'가게',preview_token:'batch'}))})};
+            const results = items.map(i=>({...i,ok:true,local_ok:true}));
+            const data = {ok:true, success_count:2, failed_count:0, results};
+            const last = results[1];
+            if (scenario === 'conflict') data.ok = false;
+            if (scenario === 'count') data.success_count = 1;
+            if (scenario === 'flag') last.ok = 'false';
+            if (scenario === 'missing') delete last.local_ok;
+            if (scenario === 'unknown') last.tracking_unknown = true;
+            if (scenario === 'not_sent') last.tracking_not_sent = true;
+            if (scenario === 'local') last.local_ok = false;
+            if (scenario === 'partial') {
+                Object.assign(data,{ok:false,success_count:1,failed_count:1});
+                Object.assign(last,{ok:false,local_ok:false,tracking_not_sent:true,error:'전송 전 차단'});
+            }
+            return {ok:true,json:async()=>data};
+        };
+        await saveBulkTracking();
+        await saveBulkTracking();
+    }""", case)
+    page.clock.run_for(5000)
+    first = page.locator('[data-order-feedback="coupang::00"]').text_content()
+    second = page.locator('[data-order-feedback="smartstore::02"]').text_content()
+    if case in ("local", "partial"):
+        assert "저장 완료" in first
+        assert ("동기화" if case == "local" else "전송 전 차단") in second
+    else:
+        assert page.locator("#bulkTrackingModal").is_visible()
+        assert "마켓" in first and first == second and "완료" not in first
+        assert paste.input_value() == draft and not page.locator("#bulkTrackingPreview").inner_text()
+        assert page.locator("#bulkTrackingSaveButton").is_enabled()
+    assert "등록 완료" not in page.evaluate("message")
+    assert page.evaluate("reloads") == 0
+    assert page.evaluate("sent") == ["/seller/orders/bulk/tracking/preview", "/seller/orders/bulk/tracking"]
 
 
 def test_bulk_preview_must_match_draft(console, page):
