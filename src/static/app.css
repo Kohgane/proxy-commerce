@@ -1991,7 +1991,7 @@ body:has(.mc-drawer.open) #pcConfirmModal :is(.modal-title, .modal-body) { word-
    (실측: 주황 CTA가 14행에 반복돼 화면 전체가 깜빡였다). 완료 상태만 청록 글자로 표시한다. */
 .od-page .cardcell-actions .btn,
 .ct-page .cardcell-actions .btn { border-color: var(--border); }
-.od-page .cardcell-actions .btn.is-done { color: var(--teal); border-color: var(--teal); }
+.od-page .cardcell-actions .btn.is-done { color: var(--teal-ink); border-color: var(--teal); }
 
 /* ── 표 정렬 문법 (오너 계약 6-e-2) ──────────────────────────────────────────
    **표 정렬은 화면이 아니라 문법이다.** 화면마다 고치면 화면마다 다시 어긋난다.
