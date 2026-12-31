@@ -1526,8 +1526,12 @@ function initMobileTracking() {
   sheet.addEventListener("cancel", event => { if (submit.disabled) event.preventDefault(); });
   form.addEventListener("submit", async event => {
     event.preventDefault();
-    const tracking_no = form.elements.tracking_no.value.trim();
-    if (submit.disabled || !current || !tracking_no || !choices.value) return;
+    const number = form.elements.tracking_no;
+    const tracking_no = number.value.trim();
+    const courier = choices.value;
+    if (submit.disabled || !current || !tracking_no || !courier) return;
+    choices.disabled = number.disabled = true;
+    sheet.setAttribute("closedby", "none");
     submit.disabled = true;
     const close = form.querySelector("[type=button]");
     close.disabled = true;
@@ -1535,7 +1539,7 @@ function initMobileTracking() {
     try {
       const response = await fetch(current.dataset.endpoint, {
         method: "POST", headers: {"Content-Type": "application/json"},
-        body: JSON.stringify({courier: choices.value, tracking_no})
+        body: JSON.stringify({courier, tracking_no})
       });
       const result = await response.json();
       if (result.tracking_unknown) {
@@ -1563,6 +1567,10 @@ function initMobileTracking() {
     } finally {
       submit.disabled = false;
       close.disabled = false;
+      choices.disabled = number.disabled = false;
+      sheet.removeAttribute("closedby");
+      // Only accepted or unconfirmed orders disable their row button and close intentionally.
+      if (!current.disabled && !sheet.open) sheet.showModal();
     }
   });
 }
