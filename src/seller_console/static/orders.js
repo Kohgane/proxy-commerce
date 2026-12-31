@@ -881,6 +881,16 @@ function trackingItems(orders, pasted, common, inputs) {
   return items;
 }
 
+// Only a complete batch may advance to dispatch. The server verifies the signature again.
+function hasTrackingReceipt(items) {
+  const token = items[0]?.preview_token;
+  if (typeof token !== "string" || !token.trim()) return false;
+  // The server normalizes courier names to codes. Shopify has no store label.
+  return items.every(item => item.preview_token === token &&
+    typeof item.courier === "string" && item.courier.trim() &&
+    typeof item.store === "string" && (item.marketplace === "shopify" || item.store.trim()));
+}
+
 let trackingPreview = null;
 // Reopening or editing starts a new draft, even when the values are identical.
 let bulkTrackingRevision = 0;
@@ -911,10 +921,12 @@ async function saveBulkTracking() {
   if (trackingPreview?.snapshot !== snapshot) {
     resetTrackingPreview();
     const revision = bulkTrackingRevision;
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), 15000);
     saveButton.disabled = true;
     try {
       const response = await fetch("/seller/orders/bulk/tracking/preview", {
-        method: "POST", headers: {"Content-Type": "application/json"}, body: snapshot
+        method: "POST", headers: {"Content-Type": "application/json"}, body: snapshot, signal: controller.signal
       });
       const data = await response.json();
       if (revision !== bulkTrackingRevision || JSON.stringify({items: readItems()}) !== snapshot) return;
@@ -925,6 +937,7 @@ async function saveBulkTracking() {
         setModalFeedback("bulkTrackingModalFeedback", "warning", data.error || "입력값을 확인하세요.");
         return;
       }
+      if (!hasTrackingReceipt(data.items)) throw new Error("Incomplete tracking preview");
       const preview = document.getElementById("bulkTrackingPreview");
       for (const item of data.items) {
         const line = document.createElement("div");
@@ -939,6 +952,7 @@ async function saveBulkTracking() {
       if (revision !== bulkTrackingRevision) return;
       setModalFeedback("bulkTrackingModalFeedback", "warning", "미리보기를 불러오지 못했어요. 입력을 확인하고 다시 시도하세요.");
     } finally {
+      clearTimeout(timeout);
       saveButton.disabled = false;
     }
     return;

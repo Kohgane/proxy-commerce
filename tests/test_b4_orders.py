@@ -233,7 +233,7 @@ def test_paste_preview_requires_second_click_and_rechecks_edits(console, page):
           if (!url.endsWith("/preview")) {
             return {ok:false, status:409, json:async()=>({tracking_not_sent:true,error:"한 건도 보내지 않았습니다."})};
           }
-          return {ok:true, json:async()=>({ok:true, items, results:items.map(row=>({...row,ok:true,local_ok:true}))})};
+          return {ok:true, json:async()=>({ok:true, items:items.map(i=>({...i,store:"가게",preview_token:"batch"})), results:items.map(row=>({...row,ok:true,local_ok:true}))})};
         };
     }""")
     for oid in ("00", "02"):
@@ -250,7 +250,7 @@ def test_paste_preview_requires_second_click_and_rechecks_edits(console, page):
     rows = "주문번호\t택배사\t운송장번호\n02\tHANJIN\t0123456780\n00\tCJGLS\t0123456789"
     paste.fill(rows)
     submit.click()
-    assert "스마트스토어 · 02 · HANJIN · 0123456780" in page.locator("#bulkTrackingPreview").inner_text()
+    assert "스마트스토어 · 가게 · 02 · HANJIN · 0123456780" in page.locator("#bulkTrackingPreview").inner_text()
     paste.fill(rows.replace("6780", "6781"))
     assert not page.locator("#bulkTrackingPreview").inner_text()
     submit.click()
@@ -956,7 +956,7 @@ def test_batch_refresh_only_discards_completed_selection(console, page, changed)
         window.fetch = async (url, opts) => {
             calls.push(url);
             const items = JSON.parse(opts.body).items;
-            return {ok:true,json:async()=>({ok:true, items, results:items.map(row=>({...row,ok:true,local_ok:true}))})};
+            return {ok:true,json:async()=>({ok:true, items:items.map(i=>({...i,store:"가게",preview_token:"batch"})), results:items.map(row=>({...row,ok:true,local_ok:true}))})};
         };
     }""")
     page.locator('input[data-order-id="02"]').check()
@@ -1117,7 +1117,7 @@ def test_late_bulk_tracking_reply(console, page, outcome):
             sent.push([url, items]);
             const preview = url.endsWith('/preview');
             const result = {ok:outcome !== 'blocked' || preview, json:async () => preview
-                ? {ok:true, items}
+                ? {ok:true, items:items.map(i=>({...i,store:"가게",preview_token:"batch"}))}
                 : {error:'전송 중단', tracking_not_sent:true,
                    results:outcome === 'unknown' ? [] : items.map(i=>({...i,ok:true,local_ok:true}))}};
             if (preview && !['preview','offline'].includes(outcome)) return Promise.resolve(result);
@@ -1174,14 +1174,51 @@ def test_bulk_preview_must_match_draft(console, page):
         window.fetch = async (url, init) => {
             sent.push(url);
             const items = JSON.parse(init.body).items;
-            items[0][window.field] = 'different';
+            Object.assign(items[0], {store:"가게", preview_token:"batch"});
+            items[0][window.field] = ['store','courier','preview_token'].includes(window.field) ? ' ' : 'different';
             return {ok:true, json:async()=>({ok:true,items})};
         };
     }""")
-    for field in ("order_id", "marketplace", "tracking_no"):
+    for field in ("order_id", "marketplace", "tracking_no", "preview_token", "store", "courier"):
         page.evaluate("field => { window.field = field; return saveBulkTracking(); }", field)
         assert not page.locator("#bulkTrackingPreview").inner_text()
         assert page.locator("#bulkTrackingModalFeedback").is_visible()
+    assert page.evaluate("sent") == ["/seller/orders/bulk/tracking/preview"] * 6
+
+
+def test_bulk_preview_timeout_and_inconsistent_receipt(console, page):
+    client, _ = console
+    page.clock.install()
+    load_orders(page, client.get("/seller/orders").text)
+    for oid in ("00", "02"):
+        page.locator(f'.order-row-chk[data-order-id="{oid}"]').check()
+    page.evaluate("openBulkTrackingModal()")
+    page.clock.run_for(600)
+    draft = "00,CJGLS,0123456789\n02,HANJIN,9876543210"
+    paste = page.locator("#btm-paste")
+    paste.fill(draft)
+    page.evaluate("""() => {
+        window.sent = [];
+        window.fetch = async (url, init) => {
+            sent.push(url);
+            if (sent.length === 1) return new Promise((_, reject) =>
+                init.signal?.addEventListener("abort", () => reject(new Error("timeout"))));
+            const items = JSON.parse(init.body).items.map((item, i) =>
+                ({...item, store:"가게", preview_token:sent.length === 2 ? String(i) : "same"}));
+            return {ok:true, json:async()=>({ok:true, items})};
+        };
+        saveBulkTracking();
+    }""")
+    button = page.locator("#bulkTrackingSaveButton")
+    assert button.is_disabled()
+    page.clock.run_for(16000)
+    assert button.is_enabled() and paste.input_value() == draft
+    assert page.locator("#bulkTrackingModalFeedback").is_visible()
+    assert page.evaluate("sent.length") == 1
+    page.evaluate("saveBulkTracking()")
+    assert not page.locator("#bulkTrackingPreview").inner_text()
+    page.evaluate("saveBulkTracking()")
+    assert "9876543210" in page.locator("#bulkTrackingPreview").inner_text()
     assert page.evaluate("sent") == ["/seller/orders/bulk/tracking/preview"] * 3
 
 
