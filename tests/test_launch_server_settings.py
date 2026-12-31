@@ -195,7 +195,12 @@ def test_relay_route_is_the_same_for_owner_and_isolated_seller(store):
 # ── 통째 등록: 남의 셀러도 오너와 같은 릴레이 길로 ─────────────────────────────
 
 def test_isolated_seller_upload_goes_through_the_relay_exactly_like_the_owners(store, monkeypatch):
-    from src.uploaders import naver_as
+    from urllib.parse import parse_qs
+    from src.uploaders import naver_as, naver_categories
+
+    # 카테고리 갱신 스레드의 별도 오너 인증이 상품 등록 릴레이 기록에 섞이지 않게 한다.
+    tree = naver_categories._pack([{"id": PRODUCT["category_id"], "name": "머그컵", "last": True}])
+    monkeypatch.setattr(naver_categories, "_MEM", {"data": tree})
     calls = _relay_stub(monkeypatch)
     up = NaverSmartStoreUploader()
     res = up.upload_product(dict(PRODUCT))
@@ -225,8 +230,8 @@ def test_isolated_seller_upload_goes_through_the_relay_exactly_like_the_owners(s
         assert set(legs) == {token_leg, create_leg} and legs[0] == token_leg and legs[-1] == create_leg
         assert legs.count(create_leg) == 1
     assert {(c["relay_url"], c["relay_key"]) for c in owner + mine} == {(RELAY_URL, RELAY_KEY)}   # 다른 호출도 전부 같은 릴레이
-    token = [c for c in mine if "oauth2/token" in c["url"]][0]["body"]
-    assert "client_id=my-id" in token and "owner-id" not in token
+    tokens = [parse_qs(c["body"]) for c in mine if "oauth2/token" in c["url"]]
+    assert tokens and all(token.get("client_id") == ["my-id"] for token in tokens)
     body = json.loads([c for c in mine if c["url"].endswith("/v2/products")][0]["body"])
     claim = body["originProduct"]["deliveryInfo"]["claimDeliveryInfo"]
     assert (claim["shippingAddressId"], claim["returnAddressId"]) == (901, 902)

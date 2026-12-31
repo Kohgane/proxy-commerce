@@ -284,6 +284,9 @@ def test_mobile_sheet_posts_to_selected_order_and_warns_on_local_failure(console
     page.locator("#mobileTracking button[type=submit]").click()
     assert page.evaluate("sent") == ["/seller/orders/smartstore/02/tracking", {"courier": "CJGLS", "tracking_no": "0123456789"}]
     assert button.is_disabled()
+    assert page.locator("[data-tracking-review]").get_attribute("href") == (
+        "/seller/orders?marketplace=smartstore&search=02"
+    )
     if unknown:
         assert "송장 확인 필요" in button.inner_text()
         assert "판매자센터 확인 필요" in page.locator("#mobileOrderNotice").inner_text()
@@ -1002,7 +1005,7 @@ def test_cost_result_does_not_close_next_order(console, page):
     assert page.locator("#orderRefreshNotice").is_hidden() and page.evaluate("reloads") == 0
 
 
-@pytest.mark.parametrize("outcome", ["saved", "unknown", "blocked", "rejected", "offline", "local_error"])
+@pytest.mark.parametrize("outcome", ["saved", "unknown", "blocked", "rejected", "offline", "local_error", "conflict"])
 def test_late_tracking_reply_stays_with_original_order(console, page, outcome):
     client, _ = console
     page.clock.install()
@@ -1041,6 +1044,7 @@ def test_late_tracking_reply_stays_with_original_order(console, page, outcome):
         "rejected": dict(ok=False, error="첫 주문 거절"),
         "offline": None,
         "local_error": dict(ok=True, local_ok=False, error="첫 주문 저장 확인 필요"),
+        "conflict": dict(ok=True, local_ok="false", error="잘못된 완료"),
     }[outcome]
     page.evaluate("data => {reply(data); return first}", result)
     page.clock.run_for(1500)
@@ -1055,6 +1059,9 @@ def test_late_tracking_reply_stays_with_original_order(console, page, outcome):
                                         {"courier": "CJGLS", "tracking_no": "000123"}]]
     notice = page.locator(".pc-toast-msg", has_text="쿠팡 · 00 · ")
     assert notice.first.is_visible()
+    if outcome == "conflict":
+        assert "다시 보내기 전에" in notice.first.inner_text()
+        assert "잘못된 완료" not in notice.first.inner_text()
     if outcome == "offline":
         assert "마켓에서 송장 등록 여부" in notice.first.inner_text()
         assert "다시 눌러" not in notice.first.inner_text()
@@ -1427,3 +1434,38 @@ def test_mobile_tracking_pending_locks_draft(console, page, offline):
     assert page.evaluate("sent") == [[endpoint, "POST", {"courier": "CJGLS", "tracking_no": "0123456789"}]]
     page.keyboard.press("Escape")
     sheet.wait_for(state="hidden")
+
+
+@pytest.mark.parametrize("receipt", [
+    {"ok": True, "local_ok": True, "tracking_not_sent": True},
+    {"ok": True, "local_ok": "false"},
+    {"ok": True},
+    {"ok": False, "tracking_unknown": True, "tracking_not_sent": True},
+    None,
+])
+def test_mobile_invalid_tracking_receipt_links_only_submitted_order(console, page, receipt):
+    client, _ = console
+    page.set_viewport_size({"width": 390, "height": 844})
+    page.clock.install()
+    load_orders(page, client.get("/seller/m?tab=orders").text)
+    page.evaluate("""receipt => {
+        window.calls = [];
+        window.reloads = 0;
+        window.refreshOrders = () => window.reloads++;
+        window.fetch = async url => {
+            calls.push(url);
+            return {ok:true, json:async()=>receipt};
+        };
+    }""", receipt)
+    endpoint = "/seller/orders/smartstore/02/tracking"
+    button = page.locator(f'[data-endpoint="{endpoint}"]')
+    button.click()
+    page.locator("#mobileTracking select").select_option("CJGLS")
+    page.locator("#mobileTracking input").fill("0123456789")
+    page.locator("#mobileTracking button[type=submit]").click()
+    page.clock.fast_forward(5000)
+    assert button.is_disabled() and "확인 필요" in button.inner_text()
+    assert page.locator('[data-endpoint="/seller/orders/smartstore/03/tracking"]').is_enabled()
+    link = page.locator("[data-tracking-review]")
+    assert link.is_visible() and link.get_attribute("href") == "/seller/orders?marketplace=smartstore&search=02"
+    assert page.evaluate("calls") == [endpoint] and page.evaluate("reloads") == 0

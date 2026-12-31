@@ -821,6 +821,10 @@ async function saveTracking() {
       body: JSON.stringify({ courier, tracking_no: trackingNo }),
     });
     const data = await parseJsonSafe(resp, "운송장 등록");
+    if (!consistentTrackingRow(data) || (data.ok && !resp.ok) || data.unreadable) {
+      report("danger", trackingCheckMessage());
+      return;
+    }
     if (data.tracking_unknown || data.tracking_not_sent) {
       report("warning", data.error);
       return;
@@ -892,20 +896,26 @@ function hasTrackingReceipt(items) {
 }
 
 // The server counts market acceptance separately from saving the local order.
+function consistentTrackingRow(row) {
+  if (typeof row?.ok !== "boolean") return false;
+  if (["local_ok", "tracking_unknown", "tracking_not_sent"].some(
+    key => key in row && typeof row[key] !== "boolean")) return false;
+  if (row.tracking_unknown && row.tracking_not_sent) return false;
+  if (!row.ok) return !row.local_ok;
+  return !row.tracking_unknown && !row.tracking_not_sent && typeof row.local_ok === "boolean";
+}
+
 function consistentTrackingResults(data, results) {
-  let accepted = 0;
-  for (const row of results) {
-    if (typeof row?.ok !== "boolean") return false;
-    if (["local_ok", "tracking_unknown", "tracking_not_sent"].some(
-      key => key in row && typeof row[key] !== "boolean")) return false;
-    if (row.tracking_unknown && row.tracking_not_sent) return false;
-    if (row.ok) {
-      if (row.tracking_unknown || row.tracking_not_sent || typeof row.local_ok !== "boolean") return false;
-      accepted++;
-    } else if (row.local_ok) return false;
-  }
+  if (!results.every(consistentTrackingRow)) return false;
+  const accepted = results.filter(row => row.ok).length;
   return data.ok === (accepted === results.length) &&
     data.success_count === accepted && data.failed_count === results.length - accepted;
+}
+
+function trackingCheckMessage() {
+  return document.documentElement.lang.startsWith("en")
+    ? "We couldn't confirm the shipment. Check the marketplace before sending again."
+    : "송장 등록 여부를 확인하지 못했어요. 다시 보내기 전에 마켓에서 확인하세요.";
 }
 
 let trackingPreview = null;
@@ -1503,6 +1513,19 @@ function initMobileTracking() {
   const submit = form.querySelector("[type=submit]");
   const notice = form.querySelector("[role=status]");
   let current;
+  function showReviewLink() {
+    const order = current.closest(".m-card")?.querySelector('[data-role="m-order"]');
+    if (!order) return;
+    const link = document.createElement("a");
+    link.href = order.href;
+    link.className = "btn btn-ghost w-100 mt-2";
+    link.dataset.trackingReview = "";
+    link.textContent = document.documentElement.lang.startsWith("en")
+      ? "Check shipment status →" : "이 주문의 송장 상태 확인 →";
+    current.after(link);
+    // Keep the new action above the fixed mobile tab bar.
+    link.scrollIntoView({block: "center"});
+  }
   for (const button of document.querySelectorAll("[data-mobile-track]")) {
     button.addEventListener("click", () => {
       if (submit.disabled) return;
@@ -1542,11 +1565,13 @@ function initMobileTracking() {
         body: JSON.stringify({courier, tracking_no})
       });
       const result = await response.json();
-      if (result.tracking_unknown) {
+      const valid = consistentTrackingRow(result) && (!result.ok || response.ok);
+      if (!valid || result.tracking_unknown) {
         current.disabled = true;
         current.textContent = "송장 확인 필요";
         sheet.close();
-        showToast(result.error, "warning");
+        showReviewLink();
+        showToast((valid && result.error) || trackingCheckMessage(), "warning");
         return;
       }
       if (!response.ok || result.ok !== true) {
@@ -1560,6 +1585,7 @@ function initMobileTracking() {
         showToast("송장을 등록했어요.");
         scheduleOrderRefresh(REFRESH_DELAY_MS);
       } else {
+        showReviewLink();
         showToast(result.error || "마켓에 등록됐지만 주문 기록을 저장하지 못했어요. 다시 보내지 말고 동기화하세요.", "warning");
       }
     } catch {
