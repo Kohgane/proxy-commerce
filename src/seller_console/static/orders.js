@@ -692,6 +692,26 @@ function followOrderSync(button) {
 /** 운송장 모달 열기 */
 // A shared dialog can be reopened for another order while a POST is outstanding.
 let trackingSave = null;
+// Both dispatch paths share the same per-page guard. A lost reply never releases it.
+const trackingLocks = new Set();
+const trackingKey = (market, id) => JSON.stringify([market, String(id)]);
+
+function trackingLockMessage(market, id) {
+  const action = document.documentElement.lang.startsWith("en")
+    ? "Check shipment status before sending again."
+    : "이미 전송을 요청했어요. 마켓에서 등록 여부를 확인하세요.";
+  return [orderMarketName(market), id, action].join(" · ");
+}
+
+function showTrackingReview(elementId, market, id, message = "") {
+  setModalFeedback(elementId, "warning", message || trackingLockMessage(market, id));
+  const link = document.createElement("a");
+  link.href = "/seller/orders?" + new URLSearchParams({marketplace: market, search: id});
+  link.className = "d-block mt-2";
+  link.textContent = document.documentElement.lang.startsWith("en")
+    ? "View order →" : "해당 주문 확인 →";
+  document.getElementById(elementId).append(link);
+}
 
 // seller.js also defines showToast for the upload page. Target the order toast explicitly.
 function trackingToast(message, tone) {
@@ -707,6 +727,11 @@ function openTrackingModal(marketplace, orderId) {
     trackingToast("이 주문의 송장 등록 결과를 기다리고 있어요.", "warning");
     return;
   }
+  if (trackingLocks.has(trackingKey(marketplace, orderId))) {
+    trackingToast(trackingLockMessage(marketplace, orderId), "warning");
+    return;
+  }
+  document.getElementById("trackingSaveButton").hidden = false;
   document.querySelector("#trackingModal .modal-title").textContent =
     "운송장 등록 · " + orderMarketName(marketplace) + " · " + orderId;
   document.getElementById("tm-courier").disabled = false;
@@ -774,6 +799,11 @@ async function saveTracking() {
   if (trackingSave) return;
   const marketplace = document.getElementById("tm-marketplace").value;
   const orderId = document.getElementById("tm-order-id").value;
+  const key = trackingKey(marketplace, orderId);
+  if (trackingLocks.has(key)) {
+    showTrackingReview("trackingModalFeedback", marketplace, orderId);
+    return;
+  }
   // 저장 시에는 사용자가 입력한 free text를 유지하되 앞뒤 공백만 제거한다.
   const courier = document.getElementById("tm-courier").value.trim();
   const trackingNo = document.getElementById("tm-tracking-no").value.trim();
@@ -807,6 +837,7 @@ async function saveTracking() {
   }
 
   trackingSave = {marketplace, orderId};
+  trackingLocks.add(key);
   clearTimeout(typeaheadState.debounceTimer);
   closeCourierSuggestions();
   document.getElementById("tm-courier").disabled = true;
@@ -824,6 +855,9 @@ async function saveTracking() {
     if (!consistentTrackingRow(data) || (data.ok && !resp.ok) || data.unreadable) {
       report("danger", trackingCheckMessage());
       return;
+    }
+    if (!data.ok && !data.tracking_unknown && (data.tracking_not_sent || resp.status < 500)) {
+      trackingLocks.delete(key);
     }
     if (data.tracking_unknown || data.tracking_not_sent) {
       report("warning", data.error);
@@ -851,6 +885,10 @@ async function saveTracking() {
     report("danger", message);
   } finally {
     trackingSave = null;
+    if (current() && trackingLocks.has(key) && orderModalOpen("trackingModal")) {
+      saveButton.hidden = true;
+      showTrackingReview("trackingModalFeedback", marketplace, orderId, document.getElementById("trackingModalFeedback").textContent);
+    }
     document.getElementById("tm-courier").disabled = false;
     document.getElementById("tm-tracking-no").disabled = false;
     if (window.setButtonLoading) window.setButtonLoading(saveButton, false);
@@ -945,6 +983,12 @@ async function saveBulkTracking() {
     setModalFeedback("bulkTrackingModalFeedback", "warning", error.message);
     return;
   }
+  const locked = requested.find(item => trackingLocks.has(trackingKey(item.marketplace, item.order_id)));
+  if (locked) {
+    resetTrackingPreview();
+    showTrackingReview("bulkTrackingModalFeedback", locked.marketplace, locked.order_id);
+    return;
+  }
   if (trackingPreview?.snapshot !== snapshot) {
     resetTrackingPreview();
     const revision = bulkTrackingRevision;
@@ -985,6 +1029,8 @@ async function saveBulkTracking() {
     return;
   }
   const items = trackingPreview.items;
+  const keys = items.map(item => trackingKey(item.marketplace, item.order_id));
+  keys.forEach(key => trackingLocks.add(key));
   resetTrackingPreview();
   saveButton.disabled = true;
   const revision = bulkTrackingRevision;
@@ -1008,6 +1054,12 @@ async function saveBulkTracking() {
     });
     const data = await parseJsonSafe(resp, "일괄 운송장 등록");
     if (!resp.ok) {
+      // Older preflight rejections omit ok. Never release on mixed per-order results.
+      if (data?.tracking_not_sent === true && !("results" in data) &&
+          (resp.status === 400 || resp.status === 409) &&
+          (data.ok === false || !("ok" in data)) && consistentTrackingRow({ok: false, ...data})) {
+        keys.forEach(key => trackingLocks.delete(key));
+      }
       const message = data.tracking_not_sent === true && data.error ? data.error
         : formatOperatorGuidance(data.error || "일괄 운송장 등록을 확인하지 못했습니다.", "재전송 전에 마켓에서 등록 여부를 확인하세요.");
       reportError(message);
@@ -1019,7 +1071,8 @@ async function saveBulkTracking() {
       reportError("결과를 모두 받지 못했습니다. 마켓에서 주문별로 확인하세요.");
       return;
     }
-    results.forEach((item) => {
+    results.forEach((item, index) => {
+      if (!item.ok && (item.tracking_not_sent || item.tracking_unknown === false)) trackingLocks.delete(keys[index]);
       if (item.ok === true) {
         setOrderRowFeedback(item.marketplace, item.order_id, item.local_ok === true ? "success" : "warning",
           item.local_ok === true ? "운송장 일괄 저장 완료" : (item.error || "마켓 등록 완료 · 재전송하지 말고 동기화하세요."));
