@@ -1390,3 +1390,40 @@ def test_order_notices_are_visible_on_the_real_page(console, page, width):
     assert box["x"] >= 0 and box["x"] + box["width"] <= width and box["y"] >= 0
     page.evaluate("trackingToast('송장 안내', 'warning')")
     page.get_by_text("송장 안내").wait_for(state="visible", timeout=5000)
+
+
+@pytest.mark.parametrize("offline", [False, True])
+def test_mobile_tracking_pending_locks_draft(console, page, offline):
+    client, _ = console
+    page.set_viewport_size({"width": 390, "height": 844})
+    load_orders(page, client.get("/seller/m?tab=orders").text)
+    page.evaluate("""() => {
+        window.sent = [];
+        window.fetch = (url, opts) => new Promise((resolve, reject) => {
+            sent.push([url, opts.method, JSON.parse(opts.body)]);
+            window.reply = offline => offline ? reject(new Error("offline")) :
+                resolve({ok:false, json:async()=>({ok:false, tracking_not_sent:true, error:"전송 전 차단"})});
+        });
+    }""")
+    endpoint = "/seller/orders/smartstore/02/tracking"
+    page.locator(f'[data-endpoint="{endpoint}"]').click()
+    sheet = page.locator("#mobileTracking")
+    courier, number = sheet.locator("select"), sheet.locator("input")
+    courier.select_option("CJGLS")
+    number.fill("0123456789")
+    submit = sheet.locator("button[type=submit]")
+    submit.click()
+    assert courier.is_disabled() and number.is_disabled() and submit.is_disabled()
+    page.keyboard.press("Escape")
+    page.keyboard.press("Escape")
+    assert sheet.is_visible()
+    sheet.locator("form").dispatch_event("submit")
+    if offline:
+        sheet.evaluate("dialog => dialog.close()")
+    page.evaluate("offline => window.reply(offline)", offline)
+    sheet.get_by_text("응답을 받지 못했어요" if offline else "전송 전 차단").wait_for()
+    assert courier.is_enabled() and number.is_enabled() and submit.is_enabled()
+    assert courier.input_value() == "CJGLS" and number.input_value() == "0123456789"
+    assert page.evaluate("sent") == [[endpoint, "POST", {"courier": "CJGLS", "tracking_no": "0123456789"}]]
+    page.keyboard.press("Escape")
+    sheet.wait_for(state="hidden")
