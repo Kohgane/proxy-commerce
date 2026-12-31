@@ -751,7 +751,51 @@ function openTrackingModal(marketplace, orderId) {
   setTimeout(() => document.getElementById("tm-courier")?.focus(), MODAL_FOCUS_DELAY_MS);
 }
 
+// Restore only drafts explicitly stopped before dispatch. Never reuse preview tokens.
+function offerUnsentTracking(requested, results, pasted) {
+  const hint = document.getElementById("bulkActionHint");
+  const rows = requested.filter((_, i) => results[i].tracking_not_sent === true);
+  if (!hint || !rows.length) return;
+  const selection = orderSelectionKey(requested.map(row => ({
+    marketplace: row.marketplace, orderId: row.order_id
+  })));
+  if (orderSelectionKey(getSelectedOrders()) !== selection) return;
+  const drafts = new Map(rows.map(row => [trackingKey(row.marketplace, row.order_id), row]));
+  const button = document.createElement("button");
+  button.type = "button";
+  button.id = "reviewUnsentTracking";
+  button.className = "btn btn-primary btn-sm";
+  button.textContent = document.documentElement.lang.startsWith("en")
+    ? `Select and review unsent shipments (${rows.length})`
+    : `전송 전 차단 ${rows.length}건만 선택해 다시 검토`;
+  button.onclick = () => {
+    const selected = getSelectedOrders();
+    if (!button.isConnected || orderSelectionKey(selected) !== selection ||
+        selected.some(row => row.trackingBlocked && drafts.has(trackingKey(row.marketplace, row.orderId))) ||
+        [...drafts.keys()].some(key => trackingLocks.has(key))) {
+      button.remove();
+      return;
+    }
+    for (const box of getSelectedOrderCheckboxes()) {
+      box.checked = drafts.has(trackingKey(box.dataset.marketplace, box.dataset.orderId || box.value));
+    }
+    updateBulkActionState();
+    openBulkTrackingModal();
+    if (pasted) {
+      document.getElementById("btm-paste").value = rows.map(row =>
+        [row.order_id, row.courier, row.tracking_no].join("\t")).join("\n");
+    } else {
+      document.getElementById("btm-courier").value = rows[0].courier;
+      for (const input of document.querySelectorAll("#bulkTrackingRows .bulk-tracking-no")) {
+        input.value = drafts.get(trackingKey(input.dataset.marketplace, input.dataset.orderId)).tracking_no;
+      }
+    }
+  };
+  hint.prepend(button, " ");
+}
+
 function openBulkTrackingModal() {
+  document.getElementById("reviewUnsentTracking")?.remove();
   const selectedOrders = getSelectedOrders();
   if (!selectedOrders.length) {
     showToast(formatOperatorGuidance("선택된 주문이 없습니다.", "주문을 1건 이상 선택한 뒤 다시 시도하세요."), "warning");
@@ -837,6 +881,7 @@ async function saveTracking() {
   }
 
   trackingSave = {marketplace, orderId};
+  document.getElementById("reviewUnsentTracking")?.remove();
   trackingLocks.add(key);
   clearTimeout(typeaheadState.debounceTimer);
   closeCourierSuggestions();
@@ -1028,6 +1073,7 @@ async function saveBulkTracking() {
     }
     return;
   }
+  const pasted = !!document.getElementById("btm-paste").value.trim();
   const items = trackingPreview.items;
   const keys = items.map(item => trackingKey(item.marketplace, item.order_id));
   keys.forEach(key => trackingLocks.add(key));
@@ -1092,6 +1138,7 @@ async function saveBulkTracking() {
     const failedCount = results.filter((item) => item.ok !== true || item.local_ok !== true).length;
     if (current()) bootstrap.Modal.getInstance(document.getElementById("bulkTrackingModal"))?.hide();
     if (failedCount) {
+      if (current()) offerUnsentTracking(requested, results, pasted);
       notify(
         results.filter(item => item.tracking_not_sent).length === failedCount
           ? `${failedCount}건은 전송 전에 중단했습니다. 주문별 안내를 확인하세요.`

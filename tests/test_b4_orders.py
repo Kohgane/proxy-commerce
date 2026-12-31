@@ -1566,3 +1566,75 @@ def test_bulk_tracking_pending_and_partial_lock_only_accepted_order(console, pag
     page.clock.run_for(500)
     assert page.locator("#trackingModal").is_visible()
     assert page.evaluate("sent") == ["/seller/orders/bulk/tracking/preview", "/seller/orders/bulk/tracking"]
+
+
+@pytest.mark.parametrize("mode", ["paste", "direct", "selection", "edited", "unknown", "rejected", "hold"])
+def test_review_unsent_tracking_uses_only_untouched_blocked_drafts(console, page, mode):
+    client, _ = console
+    page.clock.install()
+    load_orders(page, client.get("/seller/orders").text)
+    for oid in ("00", "02", "03"):
+        page.locator(f'.order-row-chk[data-order-id="{oid}"]').check()
+    page.evaluate("openBulkTrackingModal()")
+    page.clock.run_for(500)
+    paste = page.locator("#btm-paste")
+    if mode == "direct":
+        page.locator("#btm-courier").fill("CJGLS")
+        for oid in ("00", "02", "03"):
+            page.locator(f'.bulk-tracking-no[data-order-id="{oid}"]').fill("00012345" + oid)
+    else:
+        paste.fill("03,HANJIN,0001234503\n00,CJGLS,0001234500\n02,CJ대한통운,0001234502")
+    page.evaluate("""async mode => {
+        window.calls = [];
+        window.fetch = async (url, init) => {
+            const items = JSON.parse(init.body).items;
+            calls.push({url,items});
+            if (url.endsWith("/preview")) return Response.json({ok:true,items:items.map(i=>({
+                ...i,store:"가게",courier:"CJGLS",preview_token:"token"+calls.length
+            }))});
+            return new Promise(resolve => {
+                window.finish = () => resolve(Response.json({ok:false,success_count:1,failed_count:2,
+                    results:items.map(i=>({...i,ok:i.order_id==="00",local_ok:i.order_id==="00",
+                        tracking_unknown:i.order_id==="03" || (mode==="unknown" && i.order_id==="02"),
+                        tracking_not_sent:mode!=="unknown" && mode!=="rejected" && i.order_id==="02"}))}));
+            });
+        };
+        await saveBulkTracking();
+        window.saving = saveBulkTracking();
+    }""", mode)
+    if mode == "edited":
+        paste.fill("다음 입력")
+    page.evaluate("() => { finish(); return saving; }")
+    page.clock.run_for(500)
+    review = page.locator("#reviewUnsentTracking")
+    assert page.evaluate("calls.length") == 2
+    if mode in ("unknown", "edited", "rejected"):
+        assert not review.count()
+        if mode == "edited":
+            assert paste.input_value() == "다음 입력"
+        return
+    assert review.is_visible() and "1건" in review.inner_text()
+    assert page.locator(".order-row-chk:checked").count() == 3
+    if mode == "selection":
+        page.locator('.order-row-chk[data-order-id="00"]').uncheck()
+        assert not review.count() and page.evaluate("calls.length") == 2
+        return
+    if mode == "hold":
+        page.locator('.order-row-chk[data-order-id="02"]').evaluate("box => box.dataset.trackingBlocked = '1'")
+        review.click()
+        assert page.locator("#bulkTrackingModal").is_hidden()
+        assert page.locator(".order-row-chk:checked").count() == 3
+        assert page.evaluate("calls.length") == 2
+        return
+    review.click()
+    page.clock.run_for(500)
+    assert page.locator(".order-row-chk:checked").get_attribute("data-order-id") == "02"
+    assert page.locator("#bulkTrackingPreview").inner_text() == ""
+    assert page.evaluate("calls.length") == 2
+    page.evaluate("saveBulkTracking()")
+    assert page.evaluate("calls[2]") == {
+        "url": "/seller/orders/bulk/tracking/preview",
+        "items": [{"marketplace": "smartstore", "order_id": "02", "tracking_no": "0001234502",
+                   "courier": "CJGLS" if mode == "direct" else "CJ대한통운"}],
+    }
+    assert page.evaluate("calls.length") == 3
