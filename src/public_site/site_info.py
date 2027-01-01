@@ -35,8 +35,9 @@ def plans() -> dict:
 
 
 def pay_ready() -> bool:
-    """유료 플랜 결제가 열려 있는가 — 요금제 화면(`/seller/billing`)의 결제 버튼과 같은 조건(결제 키 둘 다)."""
-    return bool(_env("TOSS_CLIENT_KEY")) and bool(_env("TOSS_SECRET_KEY"))
+    """유료 플랜 결제가 열려 있는가 — 요금제 화면(`/seller/billing`)과 같은 조건(결제 키 둘 다 + 같은 모드)."""
+    from src.seller_console import billing_store
+    return billing_store.toss_mode()[0]
 
 
 def plan_free_items() -> int | None:

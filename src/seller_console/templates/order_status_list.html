@@ -51,8 +51,14 @@
             <td data-label="운송장">
               <span class="os-track">
                 <span>{{ order.courier or "택배사 미확인" }} · {{ order.tracking_no or "번호 미등록" }}</span>
-                {# 택배사에서 조회하라고 안내하는 화면이라 번호를 바로 복사하게 한다(폰에서 길게 눌러 고르지 않게). #}
-                {% if order.tracking_no %}<button type="button" class="btn btn-ghost btn-sm" data-copy-tracking="{{ order.tracking_no }}" aria-label="운송장 번호 {{ order.tracking_no }} 복사">번호 복사</button>{% endif %}
+                {# 택배사에서 조회하라고 안내하는 화면이라 번호 복사 + 공식 조회 링크를 바로 둔다(0쿼터). #}
+                {% if order.tracking_no %}
+                  <span class="os-track-actions">
+                    <button type="button" class="btn btn-ghost btn-sm" data-copy-tracking="{{ order.tracking_no }}" aria-label="운송장 번호 {{ order.tracking_no }} 복사">번호 복사</button>
+                    {% set _track_href = tracking_url(order.courier, order.tracking_no) if tracking_url is defined else '' %}
+                    {% if _track_href %}<a class="btn btn-ghost btn-sm" href="{{ _track_href }}" target="_blank" rel="noopener" data-role="carrier-track-link" aria-label="운송장 번호 {{ order.tracking_no }} 택배사 조회">택배사 조회</a>{% endif %}
+                  </span>
+                {% endif %}
               </span>
             </td>
           {% endif %}

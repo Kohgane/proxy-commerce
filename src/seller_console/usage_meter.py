@@ -97,11 +97,36 @@ def is_exempt(seller_id, email: str = "") -> bool:
 
 def plan_of(seller_id) -> str:
     sid = str(seller_id or "")
+    from . import billing_store
+    default_get = getattr(billing_store, "_DEFAULT_GET_ACCOUNT", None)
+    use_strict = bool(
+        default_get is not None
+        and billing_store.get_account is default_get
+        and hasattr(billing_store, "get_account_with_status")
+    )
     hit = _plan_cache.get(sid)
     if hit and time.time() - hit[0] < _PLAN_TTL:
-        return hit[1]
-    from . import billing_store
-    plan = str((billing_store.get_account(sid) or {}).get("plan") or "free")
+        if hit[1] == "free" or not use_strict:
+            return hit[1]
+        # 캐시된 유료 플랜은 영속 상태를 다시 확인해, 다른 워커에서 내려갔거나 조회 장애 시 옛 유료 권한을 주지 않는다.
+        acc, had_err = billing_store.get_account_with_status(sid)
+        if had_err:
+            _plan_cache.pop(sid, None)
+            return "free"
+        plan = str((acc or {}).get("plan") or "free")
+        if plan not in billing_store.PLANS:
+            plan = "free"
+        _plan_cache[sid] = (time.time(), plan)
+        return plan
+    if use_strict:
+        acc, had_err = billing_store.get_account_with_status(sid)
+        if had_err:
+            # 영속 조회 실패 시 오래된 유료 캐시나 오염된 free 캐시를 쓰지 않는다 — 이번 판정만 free
+            _plan_cache.pop(sid, None)
+            return "free"
+    else:
+        acc = billing_store.get_account(sid) or {}
+    plan = str((acc or {}).get("plan") or "free")
     if plan not in billing_store.PLANS:
         plan = "free"
     if len(_plan_cache) >= _PLAN_CACHE_MAX:

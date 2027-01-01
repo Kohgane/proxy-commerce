@@ -224,7 +224,11 @@ def test_untranslated_server_text_is_marked_and_counted(app, monkeypatch):
     # 결제 화면의 틀(결제 완료 한 줄 · 결제사가 돌려준 사유)은 그 화면의 사전(`billing`)에 있다.
     billing = i18n.catalog("billing")
     paid = [frame for frame in elsewhere if frame in billing]
-    assert len(paid) == 2
+    assert set(paid) == {
+        "{plan} 요금제 결제가 완료되었습니다.",
+        "현재 {plan} 요금제가 적용 중이에요.",
+        "{message} (사유: {code})",
+    }
     quota = [frame for frame in elsewhere if frame not in auth and frame not in collect and frame not in billing]
     assert len(quota) == 3 and all(frame.startswith("이번 달 ") and frame in i18n.catalog("mobile_home") for frame in quota)
     assert len([frame for frame in elsewhere if frame in auth]) == 11          # 10 + 메일 링크로 들어온 뒤의 환영 한 줄

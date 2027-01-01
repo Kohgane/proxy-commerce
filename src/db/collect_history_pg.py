@@ -577,11 +577,19 @@ def set_source_url(item_id: str, url: str, *, raw_url: str = "", seller_id=None,
         return {"ok": False, "why": "같은 상품이 이미 다른 수집 행에 있어요(상품 키 겹침) — 안 바꿈"}
 
 
-def summary(days: int = 30, seller_id=None, seller_ids=None) -> dict:
+def summary(days: int = 30, seller_id=None, seller_ids=None, *, include_domains=False) -> dict:
     # 속도: 전체 행을 파이썬으로 가져와 세지 않고 SQL 집계(count/FILTER) 1회로 — 스캔 대신 인덱스 count.
     cutoff = datetime.now(timezone.utc) - timedelta(days=days)
     today_start = datetime.now(timezone.utc).replace(hour=0, minute=0, second=0, microsecond=0)
     sc, params = _scope(seller_id, seller_ids)
+    # Keep the filter's 90-day window independent of the selected summary period.
+    domain_sql = ""
+    args = [today_start]
+    if include_domains:
+        domain_sql = (f", ARRAY(SELECT DISTINCT domain FROM collect_history "
+                      f"WHERE deleted_at IS NULL AND created_at >= %s AND {sc} "
+                      "AND domain <> '' ORDER BY domain) ")
+        args.extend([datetime.now(timezone.utc) - timedelta(days=90), *params])
     sql = (
         "SELECT count(*) AS total, "
         "count(*) FILTER (WHERE created_at >= %s) AS today, "
@@ -590,15 +598,18 @@ def summary(days: int = 30, seller_id=None, seller_ids=None) -> dict:
         "count(*) FILTER (WHERE source = 'bookmarklet') AS bm, "
         "count(*) FILTER (WHERE source = 'manual') AS manual, "
         "count(*) FILTER (WHERE source IN ('bulk','bulk_collect')) AS bulk, MAX(created_at) "
-        f"FROM collect_history WHERE deleted_at IS NULL AND created_at >= %s AND {sc}"
+        f"{domain_sql}FROM collect_history WHERE deleted_at IS NULL AND created_at >= %s AND {sc}"
     )
     with pg.query() as cur:
-        cur.execute(sql, [today_start, cutoff] + params)
+        cur.execute(sql, [*args, cutoff, *params])
         r = cur.fetchone() or (0, 0, 0, 0, 0, 0, 0)
-    return {"total": r[0] or 0, "latest_created": r[7].astimezone(timezone.utc).isoformat() if len(r) > 7 and r[7] else "",
+    result = {"total": r[0] or 0, "latest_created": r[7].astimezone(timezone.utc).isoformat() if len(r) > 7 and r[7] else "",
             "today": r[1] or 0, "domains": r[2] or 0,
             "by_source": {"extension": r[3] or 0, "bookmarklet": r[4] or 0,
                           "manual": r[5] or 0, "bulk": r[6] or 0}}
+    if include_domains:
+        result["domain_options"] = r[8]
+    return result
 
 
 def distinct_domains(days: int = 90, seller_id=None, seller_ids=None) -> list:
