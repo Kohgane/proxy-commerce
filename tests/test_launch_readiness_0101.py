@@ -122,7 +122,7 @@ def test_billing_select_fails_closed_when_state_write_fails(billing_env, monkeyp
     def _boom(_k, _v):
         raise RuntimeError("pg down")
 
-    monkeypatch.setattr(st, "state_set", _boom)
+    monkeypatch.setattr(st, "state_update", _boom)
     resp = client.post("/seller/billing/select", json={"plan": "plus"})
     data = resp.get_json()
     assert resp.status_code == 503
@@ -506,7 +506,7 @@ def test_live_checkout_fails_closed_even_when_pg_disabled_if_state_fails(monkeyp
     def _boom(_k, _v):
         raise RuntimeError("state unavailable")
 
-    monkeypatch.setattr(st, "state_set", _boom)
+    monkeypatch.setattr(st, "state_update", _boom)
     c = app.test_client()
     with c.session_transaction() as s:
         s.update(user_id="seller-fc", user_email="fc@example.com", user_role="seller")
@@ -581,7 +581,7 @@ def test_payment_env_immutability_across_key_switch(billing_env, monkeypatch):
     with patch("src.payments.toss.confirm_payment") as mock_confirm2:
         r2 = client.get("/seller/billing/success?paymentKey=pk_el&orderId=BILL-ENV-LIVE&amount=19000")
     assert r2.status_code == 302 and mock_confirm2.call_count == 0
-    assert bs.get_pending_payment("BILL-ENV-LIVE") is not None
+    assert bs.get_pending_payment("BILL-ENV-LIVE", seller_id=sid) is not None
     assert "BILL-ENV-LIVE" in store[bs._LEDGER_PREFIX + sid]["confirming"]
 
 
@@ -656,7 +656,7 @@ def test_canceled_upgrade_terminates_order_and_never_fakes_success_for_plus_user
     assert redir.status_code == 302 and "error=" not in redir.headers["Location"]
     assert oid in store[bs._LEDGER_PREFIX + sid]["terminated"]
     assert bs._TERMINATED_PREFIX + oid in store
-    assert bs.get_pending_payment(oid) is None
+    assert bs.get_pending_payment(oid, seller_id=sid) is None
     page_html = client.get(redir.headers["Location"]).get_data(as_text=True)
     assert "Plus 요금제 결제가 완료되었습니다." not in page_html
     assert "결제 상태를 완료로 확인하지 못했어요." in page_html
@@ -789,7 +789,7 @@ def test_unapplied_live_receipt_stays_paused_under_test_keys(billing_env, monkey
     with pytest.raises(bs.BillingCommitError):
         bs.apply_confirmed_payment("BILL-LK-1", seller_id=sid)
     assert bs.get_account(sid)["plan"] == "free"
-    assert bs.get_pending_payment("BILL-LK-1") is not None
+    assert bs.get_pending_payment("BILL-LK-1", seller_id=sid) is not None
     assert "BILL-LK-1" in store[bs._LEDGER_PREFIX + sid]["unapplied"]
 
     assert bs.recover_unapplied_plan(sid) is None
@@ -1195,7 +1195,7 @@ def test_test_mode_concurrent_pending_read_only_confirms_once(billing_env, monke
 
     payload = client.post("/seller/billing/select", json={"plan": "plus"}).get_json()["checkout_payload"]
     oid = payload["order_id"]
-    stale_pending = bs.get_pending_payment(oid)
+    stale_pending = bs.get_pending_payment(oid, seller_id=sid)
     confirm_calls = {"n": 0}
 
     def _ok_confirm(**kw):
@@ -1632,7 +1632,7 @@ def test_test_cancel_never_upgrades_sheet_and_done_survives_late_term_and_revisi
         "ok": True, "status": "DONE", "order_id": oid_d, "amount": 19000, "payment_key": "pk_td", "sandbox": False,
     }):
         rd1 = client.get(f"/seller/billing/success?paymentKey=pk_td&orderId={oid_d}&amount=19000")
-    assert rd1.status_code == 302 and bs.get_pending_payment(oid_d) is None
+    assert rd1.status_code == 302 and bs.get_pending_payment(oid_d, seller_id=sid) is None
     bs.mark_payment_terminated(seller_id=sid, order_id=oid_d, status="CANCELED")
     assert store[bs._TEST_CLAIMED_PREFIX + oid_d]["done"] is True
     assert store[bs._TEST_CLAIMED_PREFIX + oid_d]["deleted"] is False
@@ -1663,7 +1663,7 @@ def test_get_pending_payment_strict_single_read_and_warm_cache_503(billing_env, 
 
     monkeypatch.setattr(st, "state_get_fresh", count_and_fail_second)
     # Single read succeeds and does not hit a second read.
-    p = bs.get_pending_payment_strict(oid)
+    p = bs.get_pending_payment_strict(oid, seller_id=sid)
     assert p is not None and calls["n"] == 1
 
     # Next call fails on its single read -> HTTP 503 even with warm RAM cache.
@@ -1843,7 +1843,7 @@ def test_post_confirm_ledger_write_failure_recovers_via_lookup(billing_env, monk
         r1 = client.get(f"/seller/billing/success?paymentKey=pk_fl&orderId={oid}&amount=19000")
         assert r1.status_code == 302
         assert oid in store[bs._LEDGER_PREFIX + sid]["confirming"]
-        assert bs.get_pending_payment(oid) is not None
+        assert bs.get_pending_payment(oid, seller_id=sid) is not None
         assert bs.get_account(sid)["plan"] == "free"
 
         # Restore ledger write and visit /seller/billing — reconciles via lookup without double confirm.
@@ -2742,7 +2742,7 @@ def test_finish_test_confirm_returns_503_when_confirming_cleanup_fails(billing_e
     assert r.status_code == 503
     assert (store.get(bs._TEST_CLAIMED_PREFIX + oid) or {}).get("done") is not True
     # pending과 confirming도 모두 보존되어 장애 복구 후 재시도가 정상 완료된다.
-    assert bs.get_pending_payment(oid) is not None
+    assert bs.get_pending_payment(oid, seller_id=sid) is not None
     assert oid in (store.get(bs._LEDGER_PREFIX + sid) or {}).get("confirming", {})
     fail_led["on"] = False
     monkeypatch.setattr(st, "state_update", orig_update)
@@ -3225,14 +3225,14 @@ def test_active_test_confirming_survives_billing_page_until_finish(billing_env, 
     bs.claim_confirm_payment(seller_id=sid, plan="plus", order_id=oid, amount=19000, payment_key="pk_r13tc", live=False)
     assert client.get("/seller/billing").status_code == 200
     assert oid in store[bs._LEDGER_PREFIX + sid]["confirming"]
-    assert bs.get_pending_payment(oid) is not None
+    assert bs.get_pending_payment(oid, seller_id=sid) is not None
     assert bs.has_pending_recovery(sid) is False
 
     bs.finish_test_confirm_payment(
         seller_id=sid, order_id=oid, completed=True, amount=19000, payment_key="pk_r13tc", plan="plus"
     )
     assert oid not in store[bs._LEDGER_PREFIX + sid]["confirming"]
-    assert bs.get_pending_payment(oid) is None
+    assert bs.get_pending_payment(oid, seller_id=sid) is None
 
 
 def test_canceled_order_a_redirect_suppresses_order_b_complete_banner(billing_env):
@@ -3903,17 +3903,17 @@ def test_r15_p2_toss_cancel_clear_pop_and_get_account_view(billing_env, monkeypa
     with pytest.raises(bs.BillingCommitError):
         bs.clear_confirming_payment(seller_id="s15", order_id="BILL-15")
     with pytest.raises(bs.BillingCommitError):
-        bs.pop_pending_payment("BILL-15")
+        bs.pop_pending_payment("BILL-15", seller_id="s15")
     monkeypatch.setattr(bs, "_persistence_unavailable_in_prod", lambda: False)
 
     # 3) pop_pending_payment keeps RAM entry if durable delete fails while PG is enabled
     bs._pending_payments["BILL-R15-POP"] = {"order_id": "BILL-R15-POP", "seller_id": "s15", "plan": "plus", "amount": 19000}
-    orig_set = st.state_set
-    monkeypatch.setattr(st, "state_set", lambda k, v: (_ for _ in ()).throw(RuntimeError("pg down")) if k == bs._PENDING_PREFIX + "BILL-R15-POP" else orig_set(k, v))
+    orig_set = st.state_update
+    monkeypatch.setattr(st, "state_update", lambda k, v: (_ for _ in ()).throw(RuntimeError("pg down")) if k == bs._PENDING_PREFIX + "BILL-R15-POP" else orig_set(k, v))
     with pytest.raises(bs.BillingCommitError):
-        bs.pop_pending_payment("BILL-R15-POP")
+        bs.pop_pending_payment("BILL-R15-POP", seller_id="s15")
     assert "BILL-R15-POP" in bs._pending_payments
-    monkeypatch.setattr(st, "state_set", orig_set)
+    monkeypatch.setattr(st, "state_update", orig_set)
 
     # 4) get_account_view returns conservative free/0 on SWR/Sheets failure even when _in_memory has pro/999
     bs._in_memory["s15-view"] = {"plan": "pro", "token_balance": 999}
@@ -4059,3 +4059,39 @@ def test_receipt_commit_failure_does_not_publish_state(billing_env, monkeypatch,
     assert oid not in bs._terminated_payments
     assert not store[bs._CONFIRMED_PREFIX + oid].get("applied")
     assert not (bs.get_confirmed_payment(oid, seller_id=sid) or {"applied": True}).get("applied")
+
+
+def test_pending_expiration_cannot_remove_replacement(billing_env, monkeypatch):
+    from src.db import image_translate_queue_pg as state
+
+    _, bs, store = billing_env
+    sid, oid = "pending-owner", "BILL-EXPIRED-SWAP"
+    key = bs._PENDING_PREFIX + oid
+    active = bs.create_pending_payment(seller_id=sid, order_id=oid, plan="plus", amount=19000)
+    expired = {**active, "created_at": "2020-01-01T00:00:00+00:00"}
+    store[key] = expired
+    for other in ("pending-other", "", None):
+        assert bs.get_pending_payment_strict(oid, seller_id=other) is None
+        assert bs.pop_pending_payment(oid, seller_id=other) is None
+        assert store[key] == expired
+    update = state.state_update
+
+    def replace_before_lock(k, fn):
+        assert k == key
+        store[k] = active
+        return update(k, fn)
+
+    monkeypatch.setattr(state, "state_update", replace_before_lock)
+    assert bs.get_pending_payment_strict(oid, seller_id=sid) is None
+    assert store[key] == active
+    assert bs.get_pending_payment_strict(oid, seller_id=sid) == active
+
+
+def test_pending_retry_cannot_change_checkout(billing_env):
+    _, bs, store = billing_env
+    args = dict(seller_id="owner", order_id="BILL-IMMUTABLE", plan="plus", amount=19000, live=True)
+    original = bs.create_pending_payment(**args)
+    for change in ({"seller_id": "other"}, {"amount": 1}, {"plan": "pro"}, {"live": False}):
+        with pytest.raises(bs.BillingCommitError):
+            bs.create_pending_payment(**{**args, **change})
+        assert store[bs._PENDING_PREFIX + args["order_id"]] == original

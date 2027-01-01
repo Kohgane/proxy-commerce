@@ -130,3 +130,38 @@ def test_simultaneous_first_receipt_has_one_owner(seller):
         assert bool(billing.get_confirmed_payment(oid, seller_id=sid)) is expected
         ledger = state.state_get_fresh(billing._LEDGER_PREFIX + sid) or {}
         assert (oid in ledger.get("receipts", {})) is expected
+
+
+def test_pending_owner_and_single_consumer(seller):
+    from concurrent.futures import ThreadPoolExecutor
+    from threading import Barrier
+
+    oid = "BILL-" + seller
+    payment = dict(order_id=oid, plan="plus", amount=19000, live=True)
+    def last_write():
+        with pg.query() as cur:
+            cur.execute("SELECT updated_at FROM app_state WHERE key=%s", (billing._PENDING_PREFIX + oid,))
+            return cur.fetchone()[0]
+
+    original = billing.create_pending_payment(seller_id=seller, **payment)
+    created = last_write()
+    other = uuid4().hex
+    with pytest.raises(billing.BillingCommitError):
+        billing.create_pending_payment(seller_id=other, **payment)
+    assert billing.get_pending_payment_strict(oid, seller_id=other) is None
+    assert billing.pop_pending_payment(oid, seller_id=other) is None
+    assert billing.create_pending_payment(seller_id=seller, **payment) == original
+    assert last_write() == created
+    start = Barrier(2)
+
+    def consume(_):
+        start.wait(timeout=5)
+        return billing.pop_pending_payment(oid, seller_id=seller)
+
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        results = list(pool.map(consume, range(2)))
+    assert results.count(original) == results.count(None) == 1
+    billing.clear_memory()
+    assert billing.get_pending_payment_strict(oid, seller_id=seller) is None
+    with pytest.raises(billing.BillingCommitError):
+        billing.create_pending_payment(seller_id=seller, **payment)
