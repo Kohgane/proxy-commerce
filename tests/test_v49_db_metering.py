@@ -64,9 +64,30 @@ def test_query_count_and_timing_measured():
         import re
         m = re.search(r'dbconn;desc=(\d+)', st)
         assert m and int(m.group(1)) == 1, st
-        # 쿼리 수 ≤3(list+summary+distinct)
+        # 쿼리 수 ≤3(목록 + 요약·도메인 + 헤더 요금제)
         mq = re.search(r'dbq;desc="(\d+) queries"', st)
         assert mq and int(mq.group(1)) <= 3, st
+
+
+@pytest.mark.skipif(not _has_pg, reason="로컬 PostgreSQL 설정 시만")
+def test_history_overview_keeps_filter_window_and_seller_scope():
+    from uuid import uuid4
+    from src.db import pg
+    from src.seller_console import collect_history_store as ch
+
+    pg.reset_state()
+    pg.init_schema()
+    sid = "overview-" + uuid4().hex
+    for owner, domain in [(sid, "new.test"), (sid, "old.test"), (sid + "-other", "private.test")]:
+        ch.append(source="extension", url=f"https://{domain}/item", title="item", seller_id=owner)
+    with pg.tx() as cur:
+        cur.execute("UPDATE collect_history SET created_at = now() - interval '45 days' "
+                    "WHERE user_id = %s AND domain = 'old.test'", (sid,))
+    summary, domains = ch.history_overview(days=30, seller_ids={sid})
+    assert summary == ch.summary(days=30, seller_ids={sid})
+    assert summary["total"] == 1
+    assert domains == ["new.test", "old.test"]
+    assert ch.history_overview(days=30, seller_ids=set())[1] == []
 
 
 @pytest.mark.skipif(not _has_pg, reason="로컬 PostgreSQL 설정 시만")

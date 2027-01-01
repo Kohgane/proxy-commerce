@@ -15068,7 +15068,7 @@ def collect_history():
     summ = {"total": 0, "today": 0, "domains": 0, "by_source": {"extension": 0, "bookmarklet": 0, "manual": 0, "bulk": 0}}
     domains = []
     try:
-        from .collect_history_store import list_items, summary, distinct_domains
+        from .collect_history_store import list_items, history_overview
         from src.utils.perf import perf_block
         _sid = _seller_id()
         _ids = _seller_identities()
@@ -15082,10 +15082,9 @@ def collect_history():
         else:
             items = list_items(domain=domain, source=source, days=days, seller_ids=_ids, lean=_use_lean,
                                order=_order, attn_only=attn_f, discarded=disc_f, **selection)
-        # 속도: 무한스크롤 조각(fmt=rows)은 행만 렌더 → summary·도메인 스캔 2회 전부 생략(1쿼리).
+        # 속도: 무한스크롤 조각(fmt=rows)은 행만 렌더 → 요약·도메인 조회 생략(1쿼리).
         if fmt != "rows":
-            summ = summary(days=days, seller_ids=_ids)
-            domains = distinct_domains(seller_ids=_ids)
+            summ, domains = history_overview(days=days, seller_ids=_ids)
         logger.info("[collect-history] seller_id=%s identities=%s total=%s sql_page=%s fmt=%s", _sid, sorted(_ids), summ.get("total"), _sql_page, fmt or "-")
     except Exception as exc:
         logger.warning("수집 이력 조회 실패: %s", exc)

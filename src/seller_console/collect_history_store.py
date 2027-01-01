@@ -663,6 +663,16 @@ def summary(days: int = 30, seller_id: Optional[str] = None, seller_ids: Optiona
             "today": today_count, "domains": len(domain_set), "by_source": by_source}
 
 
+def history_overview(*, days: int, seller_ids: Optional[set]) -> tuple[dict, list[str]]:
+    """수집 요약과 도메인 필터를 같은 판매자 범위에서 한 번에 읽는다."""
+    backend = _pg_backend()
+    if backend:
+        result = backend.summary(days=days, seller_ids=seller_ids, include_domains=True)
+        domains = result.pop("domain_options")
+        return result, domains
+    return summary(days=days, seller_ids=seller_ids), distinct_domains(seller_ids=seller_ids)
+
+
 def distinct_domains(days: int = 90, seller_id: Optional[str] = None, seller_ids: Optional[set] = None) -> list[str]:
     """최근 N일 내 수집된 도메인 목록 (중복 제거, 알파벳순)."""
     # 속도(v46 STEP1): PG면 SELECT DISTINCT domain(도메인 컬럼만)로 위임 — 전체 행 detoast 회피.
