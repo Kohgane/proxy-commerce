@@ -12643,7 +12643,7 @@ def billing_success():
         return _billing_redirect(error=env_err_msg)
 
     try:
-        pending = billing_store.get_pending_payment_strict(order_id)
+        pending = billing_store.get_pending_payment_strict(order_id, seller_id=sid)
     except billing_store.BillingCommitError:
         return _render_billing_503("결제 승인 확인을 시작하지 못했어요. 잠시 후 다시 시도해주세요.")
     if not pending or pending.get("seller_id") != sid:
@@ -12789,7 +12789,7 @@ def billing_success():
     if result.get("sandbox") is True:
         try:
             billing_store.clear_confirming_payment(seller_id=sid, order_id=order_id)
-            billing_store.pop_pending_payment(order_id)
+            billing_store.pop_pending_payment(order_id, seller_id=sid)
         except billing_store.BillingCommitError:
             return _render_billing_503("결제 상태를 저장하지 못했어요. 잠시 후 다시 시도해주세요.")
         return _billing_redirect(error="결제 승인 확인에 실패했어요. 잠시 후 다시 확인해주세요.")

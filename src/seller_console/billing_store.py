@@ -2621,6 +2621,29 @@ def _is_expired(created_at: str, ttl_sec: int = PENDING_TTL_SEC) -> bool:
         return True
 
 
+def _update_pending(oid, change):
+    """주문을 잠근 뒤에만 변경한다. 거절·반복 요청은 updated_at도 건드리지 않는다."""
+    if _persistence_unavailable_in_prod():
+        raise BillingCommitError(DELAY_NOTICE_ERROR)
+
+    class Unchanged(Exception):
+        pass
+
+    def update(current):
+        result = change(current)
+        if result == current:
+            # Abort the provisional INSERT as well when the order does not exist.
+            raise Unchanged(current)
+        return result
+
+    try:
+        return _pg_state().state_update(_PENDING_PREFIX + oid, update)
+    except Unchanged as same:
+        return same.args[0]
+    except Exception as exc:
+        raise BillingCommitError(DELAY_NOTICE_ERROR) from exc
+
+
 def create_pending_payment(
     *, seller_id: Optional[str], plan: str, order_id: str, amount: int, live: Optional[bool] = None
 ) -> dict:
@@ -2642,43 +2665,27 @@ def create_pending_payment(
         "live": bool(is_live),
         "created_at": datetime.now(timezone.utc).isoformat(),
     }
-    if oid:
-        _state_set_checked(
-            _PENDING_PREFIX + oid,
-            payload,
-            required=(_payment_persistence_required() if is_live else _test_persistence_required()),
-        )
-    _pending_payments[oid] = dict(payload)
-    return dict(payload)
+    if not sid or not oid:
+        raise BillingCommitError(DELAY_NOTICE_ERROR)
+    # First writer owns the order. A repeat must not restart the payment TTL.
+    saved = _update_pending(oid, lambda current: current or payload)
+    if (saved.get("deleted") or _is_expired(saved.get("created_at", ""))
+            or any(saved.get(k) != payload[k] for k in ("seller_id", "order_id", "plan", "amount", "live"))):
+        raise BillingCommitError(DELAY_NOTICE_ERROR)
+    _cache_payment(_pending_payments, oid, saved)
+    return dict(saved)
 
 
-def get_pending_payment(order_id: str) -> Optional[dict]:
-    oid = str(order_id or "")
-    if not oid:
+def get_pending_payment(order_id: str, *, seller_id: str) -> Optional[dict]:
+    try:
+        return get_pending_payment_strict(order_id, seller_id=seller_id)
+    except BillingCommitError:
         return None
-    item, had_err = _state_get_or_error(_PENDING_PREFIX + oid)
-    if isinstance(item, dict) and item and not item.get("deleted"):
-        if _is_expired(item.get("created_at", "")):
-            pop_pending_payment(oid)
-            return None
-        return dict(item)
-    if isinstance(item, dict) and item.get("deleted"):
-        _cache_payment(_pending_payments, oid)
-        return None
-    mem = _pending_payments.get(oid)
-    if mem:
-        if _is_expired(mem.get("created_at", "")):
-            pop_pending_payment(oid)
-            return None
-        return dict(mem)
-    if had_err and _durable_state_required():
-        return None
-    return None
 
 
 def get_test_claimed_payment(order_id: str, *, seller_id: Optional[str] = None) -> Optional[dict]:
     oid = str(order_id or "")
-    if not oid:
+    if not oid or not seller_id:
         return None
     saved, had_err = _state_get_or_error(_TEST_CLAIMED_PREFIX + oid)
     if had_err and _test_persistence_required():
@@ -2695,49 +2702,49 @@ def get_test_claimed_payment(order_id: str, *, seller_id: Optional[str] = None) 
     return None
 
 
-def get_pending_payment_strict(order_id: str) -> Optional[dict]:
-    """승인 전 단일 조회 — 영속 저장소 일시 오류를 캐시 폴백이나 '주문 없음'으로 삼키지 않고 올린다."""
+def get_pending_payment_strict(order_id: str, *, seller_id: str) -> Optional[dict]:
+    """승인 전에 저장된 주문을 한 번 읽고 소유자를 확인한 뒤에만 만료를 처리한다."""
     oid = str(order_id or "")
-    if not oid:
+    if not oid or not seller_id:
         return None
-    need = bool(_durable_state_required() or _payment_persistence_required() or _test_persistence_required())
     item, had_err = _state_get_or_error(_PENDING_PREFIX + oid)
-    if had_err and need:
-        raise BillingCommitError("결제 승인 확인을 시작하지 못했어요. 잠시 후 다시 시도해주세요.")
-    if isinstance(item, dict) and item:
-        if item.get("deleted"):
-            _cache_payment(_pending_payments, oid)
-            return None
-        if _is_expired(item.get("created_at", "")):
-            pop_pending_payment(oid)
-            return None
-        return dict(item)
-    if not need:
-        mem = _pending_payments.get(oid)
-        if mem:
-            if _is_expired(mem.get("created_at", "")):
-                pop_pending_payment(oid)
-                return None
-            return dict(mem)
-    return None
-
-
-def pop_pending_payment(order_id: str) -> Optional[dict]:
-    if _persistence_unavailable_in_prod():
-        raise BillingCommitError("결제 정보를 저장하지 못했어요. 잠시 후 다시 시도해 주세요.")
-    oid = str(order_id or "")
-    if not oid:
-        return None
-    saved, _had_err = _state_get_or_error(_PENDING_PREFIX + oid)
-    if _had_err and _durable_state_required():
+    if had_err:
         raise BillingCommitError(DELAY_NOTICE_ERROR)
-    ok = _state_set_checked(_PENDING_PREFIX + oid, {"deleted": True}, required=_durable_state_required())
-    item = _pending_payments.pop(oid, None) if (ok or not _durable_state_required()) else _pending_payments.get(oid)
-    if item:
-        return dict(item)
-    if isinstance(saved, dict) and saved and not saved.get("deleted"):
-        return dict(saved)
-    return None
+    if not item or item.get("deleted"):
+        _cache_payment(_pending_payments, oid)
+        return None
+    scoped = _scoped_receipt(item, seller_id)
+    if scoped is None or scoped.get("order_id") != oid:
+        return None
+    if _is_expired(scoped.get("created_at", "")):
+        _consume_pending(oid, seller_id=seller_id, expected=scoped)
+        return None
+    return scoped
+
+
+def _consume_pending(oid: str, *, seller_id: Optional[str], expected=None) -> Optional[dict]:
+    removed = None
+
+    def consume(current):
+        nonlocal removed
+        if not current or current.get("deleted") or current.get("order_id") != oid:
+            return current
+        if expected is not None and current != expected:
+            return current
+        removed = _scoped_receipt(current, seller_id)
+        return {"deleted": True} if removed is not None else current
+
+    saved = _update_pending(oid, consume)
+    if saved.get("deleted"):
+        _cache_payment(_pending_payments, oid)
+    return removed
+
+
+def pop_pending_payment(order_id: str, *, seller_id: str) -> Optional[dict]:
+    oid = str(order_id or "")
+    if not oid or not seller_id:
+        return None
+    return _consume_pending(oid, seller_id=seller_id)
 
 
 def _merge_confirmed_receipt(cur: dict, new_rec: dict) -> dict:
@@ -3348,7 +3355,7 @@ def apply_confirmed_payment(order_id: str, *, seller_id: Optional[str] = None) -
             outcome = _apply_plan_and_ledger_atomic(
                 sid, target_plan=plan, oid=oid, manual=False, fallback_receipt=receipt
             )
-            pop_pending_payment(oid)
+            pop_pending_payment(oid, seller_id=sid)
             return {
                 "applied": True,
                 "superseded": bool(outcome.get("superseded")),
@@ -3460,7 +3467,7 @@ def apply_confirmed_payment(order_id: str, *, seller_id: Optional[str] = None) -
                     pass
             raise
         # pending 삭제는 외부 PG 트랜잭션 커밋 뒤 실행한다(별도 연결 자기 잠금 대기 방지).
-        pop_pending_payment(oid)
+        pop_pending_payment(oid, seller_id=sid)
         return res_out
 
 
