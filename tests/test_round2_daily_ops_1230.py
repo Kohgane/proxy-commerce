@@ -345,7 +345,8 @@ def test_tracking_list_copies_the_number_and_links_the_order(seller, orders_mem)
         assert f'<a class="os-link" href="/seller/orders?marketplace=coupang&amp;search={order_id}">{order_id}</a>' in html
     assert "navigator.clipboard.writeText(button.dataset.copyTracking)" in html and "say('복사했어요')" in html
     assert "배송 조회</a>" not in html                                  # 확인 안 된 택배사 주소를 지어 달지 않는다
-    assert "min-height: var(--touch-min)" in _rule(".os-link") and "min-height: var(--touch-min)" in _rule(".os-track > .btn")
+    assert re.search(r'<span class="os-track-actions">\s*<button [^>]*data-copy-tracking=', html)
+    assert "min-height: var(--touch-min)" in _rule(".os-link") and "min-height: var(--touch-min)" in _rule(".os-track-actions > .btn")
     returns = seller.get("/seller/returns/inbox").get_data(as_text=True)
     assert "data-copy-tracking" not in returns.split("<script>")[0]
 

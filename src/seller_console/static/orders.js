@@ -864,8 +864,9 @@ async function saveTracking() {
     trackingNo = cleanTrackingInput(trackingInput.value);
     trackingInput.value = trackingNo;
   } catch (error) {
-    setModalFeedback("trackingModalFeedback", "warning", error.message);
-    trackingToast(error.message, "warning");
+    const message = trackingInputNotice(error);
+    setModalFeedback("trackingModalFeedback", "warning", message);
+    trackingToast(message, "warning");
     return;
   }
 
@@ -970,10 +971,19 @@ function unwrapPasteCell(raw) {
   return text.replace(/^'+/, "").trim();
 }
 
+class TrackingInputError extends Error {}
+
+function trackingInputNotice(problem) {
+  if (problem instanceof TrackingInputError) return problem.message;
+  return document.documentElement.lang.startsWith("en")
+    ? "Check the tracking number format."
+    : "운송장 번호 형식을 확인해 주세요.";
+}
+
 function cleanTrackingInput(raw) {
   // Unwrapping trims controls at the edges of quoted spreadsheet values.
   if (/[\r\n\t]/.test(raw)) {
-    throw new Error(
+    throw new TrackingInputError(
       document.documentElement.lang.startsWith("en")
         ? "Check the tracking number format."
         : "운송장 번호 형식을 확인해 주세요."
@@ -983,14 +993,14 @@ function cleanTrackingInput(raw) {
   if (!text) return "";
   const compact = text.replace(/\s+/g, "");
   if (/^=?[+-]?(?:\d+\.?\d*|\.\d+)e[+-]?\d+$/i.test(compact)) {
-    throw new Error(
+    throw new TrackingInputError(
       document.documentElement.lang.startsWith("en")
         ? "The tracking number looks corrupted in Excel scientific notation (e.g. 1.2E+11). Copy it as plain text."
         : "운송장 번호가 지수(1.2E+11)로 깨졌어요. 엑셀에서 텍스트 형식으로 복사해 주세요."
     );
   }
   if (/^[=+#@-]/.test(text) || !/^[A-Za-z0-9]+(?:(?:[ \u00A0]*-[ \u00A0]*|[ \u00A0]+)[A-Za-z0-9]+)*$/.test(text)) {
-    throw new Error(
+    throw new TrackingInputError(
       document.documentElement.lang.startsWith("en")
         ? "Check the tracking number format."
         : "운송장 번호 형식을 확인해 주세요."
@@ -998,7 +1008,7 @@ function cleanTrackingInput(raw) {
   }
   const cleaned = text.replace(/[\s-]+/g, "");
   if (/^\d+e\d+$/i.test(cleaned)) {
-    throw new Error(
+    throw new TrackingInputError(
       document.documentElement.lang.startsWith("en")
         ? "The tracking number looks corrupted in Excel scientific notation (e.g. 1.2E+11). Copy it as plain text."
         : "운송장 번호가 지수(1.2E+11)로 깨졌어요. 엑셀에서 텍스트 형식으로 복사해 주세요."
@@ -1008,7 +1018,7 @@ function cleanTrackingInput(raw) {
 }
 
 function trackingQuoteError() {
-  return new Error(
+  return new TrackingInputError(
     document.documentElement.lang.startsWith("en")
       ? "Check the quotation marks in the pasted rows."
       : "붙여넣은 표의 따옴표 형식이 올바르지 않아요. 표를 다시 확인해 주세요."
@@ -1119,23 +1129,23 @@ function classifyTrackingHeader(cells) {
     if (isForeign(norm) && /운송장|송장|tracking|waybill/.test(norm)) hasForeignTracking = true;
   });
   if (!orderCols.length && !courierCols.length && !trackingCols.length && !hasForeignTracking) return null;
-  if (orderCols.length > 1) throw new Error("주문번호 열이 여러 개예요. 필요한 열 하나만 남겨 주세요.");
-  if (courierCols.length > 1) throw new Error("택배사 열이 여러 개예요. 국내 택배사 열 하나만 남겨 주세요.");
-  if (trackingCols.length > 1) throw new Error("운송장 번호 열이 여러 개예요. 국내 운송장 열 하나만 남겨 주세요.");
+  if (orderCols.length > 1) throw new TrackingInputError("주문번호 열이 여러 개예요. 필요한 열 하나만 남겨 주세요.");
+  if (courierCols.length > 1) throw new TrackingInputError("택배사 열이 여러 개예요. 국내 택배사 열 하나만 남겨 주세요.");
+  if (trackingCols.length > 1) throw new TrackingInputError("운송장 번호 열이 여러 개예요. 국내 운송장 열 하나만 남겨 주세요.");
   if (hasForeignTracking && !trackingCols.length) {
-    throw new Error("국내 운송장 번호 열을 찾지 못했어요. 해외 송장이 아닌 국내 운송장 열을 확인해 주세요.");
+    throw new TrackingInputError("국내 운송장 번호 열을 찾지 못했어요. 해외 송장이 아닌 국내 운송장 열을 확인해 주세요.");
   }
   if (orderCols.length !== 1 || trackingCols.length !== 1) {
-    throw new Error("붙여넣은 표의 머리글에서 주문번호와 운송장 번호 열을 모두 확인해 주세요.");
+    throw new TrackingInputError("붙여넣은 표의 머리글에서 주문번호와 운송장 번호 열을 모두 확인해 주세요.");
   }
   return { orderIdx: orderCols[0], courierIdx: courierCols.length === 1 ? courierCols[0] : -1, trackingIdx: trackingCols[0], colCount: cells.length };
 }
 
 function trackingItems(orders, pasted, common, inputs) {
   const byId = new Map();
-  if (!orders.length) throw new Error("주문을 먼저 선택하세요.");
+  if (!orders.length) throw new TrackingInputError("주문을 먼저 선택하세요.");
   for (const order of orders) {
-    if (byId.has(order.orderId)) throw new Error("주문번호가 겹쳐요. 마켓별로 나눠 선택하세요.");
+    if (byId.has(order.orderId)) throw new TrackingInputError("주문번호가 겹쳐요. 마켓별로 나눠 선택하세요.");
     byId.set(order.orderId, order);
   }
   const commonCourier = unwrapPasteCell(common);
@@ -1146,11 +1156,11 @@ function trackingItems(orders, pasted, common, inputs) {
   if (rawLines) {
     headerMap = classifyTrackingHeader(rawLines[0] || []);
     rows = headerMap ? rawLines.slice(1) : rawLines;
-    if (!rows.length) throw new Error("머리글 아래에 붙여넣을 주문 행이 없어요.");
+    if (!rows.length) throw new TrackingInputError("머리글 아래에 붙여넣을 주문 행이 없어요.");
     if (!headerMap) {
       expectedCols = rows[0].length;
       if (expectedCols !== 2 && expectedCols !== 3) {
-        throw new Error("1행의 주문번호, 택배사, 운송장 번호를 확인하세요.");
+        throw new TrackingInputError("1행의 주문번호, 택배사, 운송장 번호를 확인하세요.");
       }
     }
   } else {
@@ -1161,16 +1171,16 @@ function trackingItems(orders, pasted, common, inputs) {
     let rawOrder, rawCourier, rawTracking;
     if (headerMap) {
       if (values.length !== headerMap.colCount) {
-        throw new Error(rowNo + "행의 열 개수가 머리글(" + headerMap.colCount + "열)과 달라요. 표를 다시 확인해 주세요.");
+        throw new TrackingInputError(rowNo + "행의 열 개수가 머리글(" + headerMap.colCount + "열)과 달라요. 표를 다시 확인해 주세요.");
       }
       rawOrder = values[headerMap.orderIdx] ?? "";
       rawCourier = headerMap.courierIdx >= 0 ? (values[headerMap.courierIdx] ?? "") : commonCourier;
       rawTracking = values[headerMap.trackingIdx] ?? "";
       if (headerMap.courierIdx < 0 && !unwrapPasteCell(rawCourier)) {
-        throw new Error("택배사 열이 없어요. 위 ‘공통 택배사’를 입력한 뒤 다시 확인하세요.");
+        throw new TrackingInputError("택배사 열이 없어요. 위 ‘공통 택배사’를 입력한 뒤 다시 확인하세요.");
       }
     } else if (rawLines && values.length !== expectedCols) {
-      throw new Error(
+      throw new TrackingInputError(
         document.documentElement.lang.startsWith("en")
           ? "Row " + rowNo + " has a different number of columns than row 1 (" + expectedCols + "). Check the pasted rows."
           : rowNo + "행의 열 개수가 첫 행(" + expectedCols + "열)과 달라요. 표를 다시 확인해 주세요."
@@ -1180,12 +1190,12 @@ function trackingItems(orders, pasted, common, inputs) {
       rawCourier = commonCourier;
       rawTracking = values[1];
       if (!rawCourier) {
-        throw new Error(rowNo + "행처럼 2열로 붙여넣으려면 위 ‘공통 택배사’를 먼저 입력해 주세요.");
+        throw new TrackingInputError(rowNo + "행처럼 2열로 붙여넣으려면 위 ‘공통 택배사’를 먼저 입력해 주세요.");
       }
     } else if (values.length === 3) {
       [rawOrder, rawCourier, rawTracking] = values;
     } else {
-      throw new Error(rowNo + "행의 주문번호, 택배사, 운송장 번호를 확인하세요.");
+      throw new TrackingInputError(rowNo + "행의 주문번호, 택배사, 운송장 번호를 확인하세요.");
     }
     const order_id = unwrapPasteCell(rawOrder);
     const courier = unwrapPasteCell(rawCourier);
@@ -1193,17 +1203,17 @@ function trackingItems(orders, pasted, common, inputs) {
     try {
       tracking_no = cleanTrackingInput(rawTracking);
     } catch (err) {
-      throw new Error(rowNo + "행 · " + err.message);
+      throw new TrackingInputError(rowNo + "행 · " + trackingInputNotice(err));
     }
     if (!order_id || !courier || !tracking_no) {
-      throw new Error(rowNo + "행의 주문번호, 택배사, 운송장 번호를 확인하세요.");
+      throw new TrackingInputError(rowNo + "행의 주문번호, 택배사, 운송장 번호를 확인하세요.");
     }
     const order = byId.get(order_id);
-    if (!order) throw new Error(order_id + " 주문이 선택되지 않았거나 중복됐어요.");
+    if (!order) throw new TrackingInputError(order_id + " 주문이 선택되지 않았거나 중복됐어요.");
     byId.delete(order_id);
     return { order_id, marketplace: order.marketplace, courier, tracking_no };
   });
-  if (byId.size) throw new Error("송장 누락 · " + [...byId.keys()].join(", "));
+  if (byId.size) throw new TrackingInputError("송장 누락 · " + [...byId.keys()].join(", "));
   return items;
 }
 
@@ -1264,7 +1274,7 @@ async function saveBulkTracking() {
     snapshot = JSON.stringify({items: requested});
   } catch (error) {
     resetTrackingPreview();
-    setModalFeedback("bulkTrackingModalFeedback", "warning", error.message);
+    setModalFeedback("bulkTrackingModalFeedback", "warning", trackingInputNotice(error));
     return;
   }
   const locked = requested.find(item => trackingLocks.has(trackingKey(item.marketplace, item.order_id)));
@@ -2208,7 +2218,7 @@ function initMobileTracking() {
       tracking_no = cleanTrackingInput(number.value);
       number.value = tracking_no;
     } catch (err) {
-      notice.textContent = err.message;
+      notice.textContent = trackingInputNotice(err);
       return;
     }
     const courier = choices.value;

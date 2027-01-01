@@ -19,6 +19,12 @@ def test_tracking_controls_checked_before_unwrapping():
             const paste = cell => trackingItems(orders,
                 'order_id\ttracking_no\tmemo\r\nA1\t' + cell + '\t"first\nsecond"\r\n', "CJ", []);
             const failures = [];
+            if (trackingInputNotice(new Error("private detail")) !== "Check the tracking number format.") {
+                failures.push("unexpected error exposed");
+            }
+            if (trackingInputNotice(trackingQuoteError()) !== "Check the quotation marks in the pasted rows.") {
+                failures.push("quotation guidance lost");
+            }
             for (const control of ["\r", "\n", "\t"]) {
                 for (const value of [control + "12345678", "12345678" + control]) {
                     for (const cell of ['"' + value + '"', '="' + value + '"']) {
