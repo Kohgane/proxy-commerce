@@ -4918,14 +4918,15 @@ h1, h2, h3, h4, h5, h6, .h1, .h2, .h3, .h4, .h5, .h6, label, legend, summary, .p
 /* 배송 중 주문 · 반품(27): 주문번호는 보통 링크, 운송장 번호 옆에 「번호 복사」. */
 .os-link { display: inline-flex; align-items: center; min-height: var(--touch-min); color: var(--teal-strong); text-decoration: underline; text-underline-offset: 4px; overflow-wrap: anywhere; }
 .os-link:hover { color: var(--teal-strong); }
-.os-track { display: inline-flex; flex-wrap: wrap; align-items: center; gap: var(--space-1) var(--space-3); }
-.os-track > .btn { flex: 0 0 auto; }
+.os-track { display: inline-flex; flex-wrap: wrap; align-items: center; gap: var(--space-1) var(--space-2); }
+.os-track-actions { display: inline-flex; flex-wrap: nowrap; align-items: center; gap: var(--space-1); flex: 0 0 auto; white-space: nowrap; }
+.os-track > .btn, .os-track-actions > .btn { flex: 0 0 auto; }
 /* 등록 기록(23): 상품명 · 고치러 가는 링크. 폰 카드에서는 누르는 높이 44px. */
 .lh-link { color: var(--teal-strong); text-decoration: underline; text-underline-offset: 4px; }
 .lh-link:hover { color: var(--teal-strong); }
 .lh-fix { min-width: 0; }
 @media (max-width: 1199.98px) {
-  .os-track > .btn { min-height: var(--touch-min); }
+  .os-track > .btn, .os-track-actions > .btn { min-height: var(--touch-min); }
   .lh-link { display: inline-flex; align-items: center; min-height: var(--touch-min); }
 }
 @media (max-width: 767.98px) {

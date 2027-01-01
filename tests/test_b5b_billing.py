@@ -9,8 +9,8 @@ def test_toss_script_and_csp_only_for_ready_billing(monkeypatch, client_key, sec
     from src.seller_console import billing_store
 
     monkeypatch.setattr(billing_store, "get_account", lambda *a, **kw: {"plan": "free", "token_balance": 0})
-    monkeypatch.setenv("TOSS_CLIENT_KEY", "test_client" if client_key else "")
-    monkeypatch.setenv("TOSS_SECRET_KEY", "test_private" if secret_key else "")
+    monkeypatch.setenv("TOSS_CLIENT_KEY", "test_client_key" if client_key else "")
+    monkeypatch.setenv("TOSS_SECRET_KEY", "test_private_key" if secret_key else "")
     client = app.test_client()
     response = client.get("/seller/billing")
     assert response.status_code == 200

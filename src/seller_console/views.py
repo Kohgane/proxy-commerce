@@ -12358,6 +12358,14 @@ def mobile_home():
     return render_template("mobile_home.html", recent=recent, kpi=kpi, orders=orders, can_sync=can_sync, **context)
 
 
+def _billing_redirect(**params):
+    from . import i18n as _i18n
+    ql = _i18n.query_lang(request)
+    if ql and "lang" not in params:
+        params["lang"] = ql
+    return redirect(url_for("seller_console.billing_page", **params))
+
+
 @bp.get("/billing")
 def billing_page():
     """요금제·충전 — 쉽고 간편(v6). 무료/Plus/Pro 카드 + 토큰 잔액."""
@@ -12365,14 +12373,98 @@ def billing_page():
         return redirect(url_for("auth.login", next=request.url))
     from . import billing_store, translation_usage
     sid = _seller_id()
-    acc = billing_store.get_account(sid)
-    pay_ready = bool(os.getenv("TOSS_CLIENT_KEY")) and bool(os.getenv("TOSS_SECRET_KEY"))
     notice = (request.args.get("notice") or "").strip()
     error = (request.args.get("error") or "").strip()
-    toss_client_key = os.getenv("TOSS_CLIENT_KEY", "") if pay_ready else ""
-    # Y15 G: 테스트 키(`test_` 접두)면 「테스트 결제 모드」 배지 — 결제 버튼 열림 조건(키 둘 다)은 그대로(가짜 활성 금지)
-    pay_test_mode = pay_ready and os.getenv("TOSS_CLIENT_KEY", "").startswith("test_") \
-        and os.getenv("TOSS_SECRET_KEY", "").startswith("test_")
+    flash_error = str(session.pop("_billing_flash_error", "") or "").strip()
+    flash_terminal_oid = str(session.pop("_billing_flash_terminal_oid", "") or "").strip()
+    if not error and flash_error:
+        error = flash_error
+    delay_oid = (request.args.get("order_id") or "").strip()
+    delay_errors = (billing_store.DELAY_NOTICE_ERROR, billing_store.CONFIRM_CHECK_DELAY_ERROR)
+    terminal_err_msg = "결제 상태를 완료로 확인하지 못했어요."
+    _billing_redir = _billing_redirect
+    commit_failed = False
+
+    try:
+        rec_outcome = billing_store.recover_unapplied_plan_outcome(sid)
+        recovered = None if rec_outcome.get("restored_baseline") else rec_outcome.get("plan")
+        restored_base = rec_outcome.get("plan") if rec_outcome.get("restored_baseline") else None
+
+        def _restored_base_notice() -> str:
+            if notice:
+                return notice
+            if restored_base:
+                lbl = billing_store.PLANS.get(restored_base, {}).get("label", restored_base)
+                return f"현재 {lbl} 요금제가 적용 중이에요."
+            return ""
+
+        if error in delay_errors and delay_oid:
+            term = billing_store.get_terminated_payment(delay_oid, seller_id=sid)
+            if term:
+                session["_billing_flash_error"] = terminal_err_msg
+                session["_billing_flash_terminal_oid"] = delay_oid
+                keep_notice = _restored_base_notice()
+                return _billing_redir(notice=keep_notice) if keep_notice else _billing_redir()
+            rec = billing_store.get_confirmed_payment(delay_oid, seller_id=sid)
+            if rec and rec.get("seller_id") == sid and rec.get("applied") and rec.get("live") is not False:
+                cur_plan = str(billing_store.get_account(sid).get("plan") or "free")
+                rec_plan = str(rec.get("plan") or "free")
+                if rec.get("superseded") or cur_plan != rec_plan or cur_plan == "free":
+                    label = billing_store.PLANS.get(cur_plan, {}).get("label", cur_plan)
+                    return _billing_redir(notice=notice or f"현재 {label} 요금제가 적용 중이에요.")
+                label = billing_store.PLANS.get(rec_plan, {}).get("label", rec_plan)
+                return _billing_redir(notice=notice or f"{label} 요금제 결제가 완료되었습니다.")
+        elif recovered and not flash_terminal_oid:
+            label = billing_store.PLANS.get(recovered, {}).get("label", recovered)
+            msg = notice or f"{label} 요금제 결제가 완료되었습니다."
+            if error in delay_errors:
+                return _billing_redir(notice=msg)
+            notice = msg
+        elif restored_base:
+            label = billing_store.PLANS.get(restored_base, {}).get("label", restored_base)
+            msg = notice or f"현재 {label} 요금제가 적용 중이에요."
+            if error in delay_errors:
+                return _billing_redir(notice=msg)
+            notice = msg
+        elif error in delay_errors:
+            pending_rec = billing_store.has_pending_recovery(sid)
+            outcome_tag = billing_store.latest_ledger_outcome(sid)
+            cur_acc = billing_store.get_account(sid)
+            if not pending_rec and outcome_tag == "terminated":
+                session["_billing_flash_error"] = terminal_err_msg
+                session["_billing_flash_terminal_oid"] = delay_oid or "_terminal"
+                keep_notice = _restored_base_notice()
+                return _billing_redir(notice=keep_notice) if keep_notice else _billing_redir()
+            if not pending_rec and outcome_tag == "applied":
+                cur_plan = str(cur_acc.get("plan") or "free")
+                label = billing_store.PLANS.get(cur_plan, {}).get("label", cur_plan)
+                if cur_plan == "free":
+                    return _billing_redir(notice=notice or f"현재 {label} 요금제가 적용 중이에요.")
+                return _billing_redir(notice=notice or f"{label} 요금제 결제가 완료되었습니다.")
+    except billing_store.BillingTerminationPersistError:
+        acc = billing_store.get_account(sid)
+        pay_ready, pay_test_mode = billing_store.toss_mode()
+        toss_client_key = (os.getenv("TOSS_CLIENT_KEY") or "").strip() if pay_ready else ""
+        try:
+            from . import usage_meter
+            usage = usage_meter.summary(sid, str(session.get("user_email") or ""))
+        except Exception:
+            usage = {"plan": acc.get("plan", "free"), "exempt": False, "rows": []}
+        return render_template("billing.html", account=acc, plans=billing_store.PLANS, usage=usage,
+                               pay_ready=False,
+                               pay_test_mode=pay_test_mode,
+                               toss_client_key="",
+                               notice="",
+                               error="결제 상태를 저장하지 못했어요. 잠시 후 다시 시도해주세요.",
+                               free_remaining=translation_usage.remaining(sid),
+                               free_limit=translation_usage.free_limit()), 503
+    except billing_store.BillingCommitError:
+        commit_failed = True
+        if not error:
+            error = "결제 정보를 불러오지 못했어요. 잠시 후 다시 시도해 주세요."
+    acc = billing_store.get_account(sid)
+    pay_ready, pay_test_mode = billing_store.toss_mode()
+    toss_client_key = (os.getenv("TOSS_CLIENT_KEY") or "").strip() if pay_ready else ""
     # Y15: 이번 달 쓴 양 — 표는 billing_store.PLANS 그대로, 숫자는 실제 센 값(못 세면 「—」)
     try:
         from . import usage_meter
@@ -12380,14 +12472,17 @@ def billing_page():
     except Exception as exc:
         logger.warning("요금제 사용량 집계 실패: %s", exc)
         usage = {"plan": acc.get("plan", "free"), "exempt": False, "rows": []}
-    return render_template("billing.html", account=acc, plans=billing_store.PLANS, usage=usage,
-                           pay_ready=pay_ready,
-                           pay_test_mode=pay_test_mode,
-                           toss_client_key=toss_client_key,
-                           notice=notice,
-                           error=error,
-                           free_remaining=translation_usage.remaining(sid),
-                           free_limit=translation_usage.free_limit())
+    eff_pay_ready = False if commit_failed else pay_ready
+    eff_toss_key = "" if commit_failed else toss_client_key
+    rendered = render_template("billing.html", account=acc, plans=billing_store.PLANS, usage=usage,
+                               pay_ready=eff_pay_ready,
+                               pay_test_mode=pay_test_mode,
+                               toss_client_key=eff_toss_key,
+                               notice=notice,
+                               error=error,
+                               free_remaining=translation_usage.remaining(sid),
+                               free_limit=translation_usage.free_limit())
+    return (rendered, 503) if commit_failed else rendered
 
 
 @bp.get("/usage")
@@ -12413,14 +12508,20 @@ def billing_select():
     from . import billing_store
     if plan not in billing_store.PLANS:
         return jsonify({"ok": False, "error": _me_say("알 수 없는 요금제입니다.")}), 400
+    if billing_store._persistence_unavailable_in_prod():
+        return jsonify({"ok": False, "error": _me_say("결제 정보를 저장하지 못했어요. 잠시 후 다시 시도해 주세요.")}), 503
     if plan == "free":
         try:
-            billing_store.set_plan(_seller_id(), "free")
+            acc = billing_store.set_plan(_seller_id(), "free")
         except billing_store.BillingCommitError as exc:
             return jsonify({"ok": False, "error": _me_msg(str(exc))}), 503
+        if (
+            billing_store._durable_state_required() or billing_store._persistence_unavailable_in_prod()
+        ) and not (acc or {}).get("durable"):
+            return jsonify({"ok": False, "error": _me_say("결제 정보를 저장하지 못했어요. 잠시 후 다시 시도해 주세요.")}), 503
         return jsonify({"ok": True, "plan": "free", "message": _me_say("무료 요금제로 전환했습니다.")})
     # 유료: 결제 연동 필요 — 미설정이면 정직 안내(활성 안 함)
-    pay_ready = bool(os.getenv("TOSS_CLIENT_KEY")) and bool(os.getenv("TOSS_SECRET_KEY"))
+    pay_ready, _pay_test_mode = billing_store.toss_mode()
     if not pay_ready:
         return jsonify({"ok": False, "pay_unconfigured": True,
                         "error": _me_say("결제 준비 중입니다 — 곧 열립니다.")}), 200
@@ -12429,19 +12530,22 @@ def billing_select():
     amount = int(billing_store.PLANS[plan]["price_krw"] or 0)
     order_id = f"BILL-{uuid.uuid4().hex[:20]}"
     order_name = f"{billing_store.PLANS[plan]['label']} 월 구독"
-    billing_store.create_pending_payment(
-        seller_id=sid,
-        plan=plan,
-        order_id=order_id,
-        amount=amount,
-    )
+    try:
+        billing_store.create_pending_payment(
+            seller_id=sid,
+            plan=plan,
+            order_id=order_id,
+            amount=amount,
+        )
+    except billing_store.BillingCommitError:
+        return jsonify({"ok": False, "error": _me_say("결제를 시작하지 못했어요. 잠시 후 다시 시도해주세요.")}), 503
     return jsonify({
         "ok": True,
         "checkout": True,
         "plan": plan,
         "message": _me_say("결제창을 여는 중입니다."),
         "checkout_payload": {
-            "client_key": os.getenv("TOSS_CLIENT_KEY", ""),
+            "client_key": (os.getenv("TOSS_CLIENT_KEY") or "").strip(),
             "amount": amount,
             "order_id": order_id,
             "order_name": order_name,
@@ -12465,36 +12569,280 @@ def billing_success():
     except (TypeError, ValueError):
         amount = 0
 
-    from . import billing_store
-    pending = billing_store.get_pending_payment(order_id)
+    from . import billing_store, translation_usage
     sid = _seller_id()
-    if not pending or pending.get("seller_id") != sid:
-        return redirect(url_for("seller_console.billing_page", error="결제 확인 정보를 찾지 못했어요. 다시 시도해주세요."))
-    if int(pending.get("amount") or 0) != amount:
-        return redirect(url_for("seller_console.billing_page", error="결제 금액이 일치하지 않아 확인에 실패했어요."))
-    if not payment_key:
-        return redirect(url_for("seller_console.billing_page", error="결제 확인 키가 없어 결제를 완료하지 못했어요."))
+    delay_msg = billing_store.DELAY_NOTICE_ERROR
+    check_delay_msg = billing_store.CONFIRM_CHECK_DELAY_ERROR
+    env_err_msg = "결제 환경이 변경되어 승인 상태를 확인하지 못했어요. 잠시 후 다시 확인해주세요."
+    terminal_err_msg = "결제 상태를 완료로 확인하지 못했어요."
 
-    from src.payments.toss import confirm_payment
-    result = confirm_payment(payment_key=payment_key, order_id=order_id, amount=amount) or {}
-    if not result.get("ok"):
-        return redirect(url_for("seller_console.billing_page", error="결제 승인 확인에 실패했어요. 잠시 후 다시 확인해주세요."))
-    if str(result.get("status") or "").upper() != "DONE":
-        return redirect(url_for("seller_console.billing_page", error="결제 상태를 완료로 확인하지 못했어요."))
+    def _redirect_terminal():
+        session["_billing_flash_error"] = terminal_err_msg
+        session["_billing_flash_terminal_oid"] = order_id or "_terminal"
+        return _billing_redirect()
 
-    plan = str(pending.get("plan") or "free")
-    if os.getenv("TOSS_SECRET_KEY", "").startswith("test_"):
-        # Y15 G: 테스트 키 결제는 돈이 안 나간다 — 요금제를 바꾸면 가짜 활성이다. 승인 확인까지만 하고 그렇다고 말한다.
-        billing_store.pop_pending_payment(order_id)
-        return redirect(url_for("seller_console.billing_page",
-                                notice="테스트 결제가 승인됐어요 — 테스트 키라 요금제는 바꾸지 않았어요."))
+    def _redirect_applied_notice(outcome: dict, target_plan: str):
+        active_plan = str(outcome.get("plan") or target_plan or "free")
+        label = billing_store.PLANS.get(active_plan, {}).get("label", active_plan)
+        if outcome.get("superseded") or active_plan == "free" or active_plan != str(target_plan or ""):
+            return _billing_redirect(notice=f"현재 {label} 요금제가 적용 중이에요.")
+        return _billing_redirect(notice=f"{label} 요금제 결제가 완료되었습니다.")
+
+    def _render_billing_503(err_msg: str):
+        acc = billing_store.get_account(sid)
+        pr, ptm = billing_store.toss_mode()
+        tck = (os.getenv("TOSS_CLIENT_KEY") or "").strip() if pr else ""
+        try:
+            from . import usage_meter
+            usage = usage_meter.summary(sid, str(session.get("user_email") or ""))
+        except Exception:
+            usage = {"plan": acc.get("plan", "free"), "exempt": False, "rows": []}
+        return render_template("billing.html", account=acc, plans=billing_store.PLANS, usage=usage,
+                               pay_ready=False, pay_test_mode=ptm, toss_client_key="",
+                               notice="", error=err_msg,
+                               free_remaining=translation_usage.remaining(sid),
+                               free_limit=translation_usage.free_limit()), 503
+
+    pay_ready, pay_test_mode = billing_store.toss_mode()
+    current_live = bool(pay_ready and not pay_test_mode)
     try:
-        billing_store.set_plan(sid, plan)
-    except billing_store.BillingCommitError as exc:
-        return redirect(url_for("seller_console.billing_page", error=str(exc)))
-    billing_store.pop_pending_payment(order_id)
-    label = billing_store.PLANS.get(plan, {}).get("label", plan)
-    return redirect(url_for("seller_console.billing_page", notice=f"{label} 요금제 결제가 완료되었습니다."))
+        term = billing_store.get_terminated_payment(order_id, seller_id=sid)
+        confirmed = billing_store.get_confirmed_payment(order_id, seller_id=sid)
+        test_claimed = billing_store.get_test_claimed_payment(order_id, seller_id=sid)
+        existing_intent = billing_store.get_confirming_payment(order_id, seller_id=sid)
+    except billing_store.BillingCommitError:
+        return _render_billing_503("결제 승인 확인을 시작하지 못했어요. 잠시 후 다시 시도해주세요.")
+    if term:
+        return _redirect_terminal()
+    if confirmed:
+        if confirmed.get("seller_id") != sid or int(confirmed.get("amount") or 0) != amount or (
+            confirmed.get("payment_key") and confirmed.get("payment_key") != payment_key
+        ):
+            return _billing_redirect(error="결제 확인 정보를 찾지 못했어요. 다시 시도해주세요.")
+        if pay_ready and bool(confirmed.get("live", True)) != current_live:
+            return _billing_redirect(error=env_err_msg)
+        try:
+            outcome = billing_store.apply_confirmed_payment(order_id, seller_id=sid)
+        except billing_store.BillingTerminatedError:
+            return _redirect_terminal()
+        except billing_store.BillingCommitError:
+            return _billing_redirect(error=delay_msg, order_id=order_id)
+        return _redirect_applied_notice(outcome, str(confirmed.get("plan") or "free"))
+    if test_claimed:
+        if test_claimed.get("seller_id") != sid or int(test_claimed.get("amount") or 0) != amount or (
+            test_claimed.get("payment_key") and test_claimed.get("payment_key") != payment_key
+        ):
+            return _billing_redirect(error="결제 확인 정보를 찾지 못했어요. 다시 시도해주세요.")
+        if pay_ready and bool(test_claimed.get("live", False)) != current_live:
+            return _billing_redirect(error=env_err_msg)
+        if test_claimed.get("done") is True:
+            return _billing_redirect(notice="테스트 결제가 승인됐어요 — 테스트 키라 요금제는 바꾸지 않았어요.")
+        if test_claimed.get("sandbox_rejected") is True:
+            return _billing_redirect(error="결제 승인 확인에 실패했어요. 잠시 후 다시 확인해주세요.")
+    if existing_intent and pay_ready and bool(existing_intent.get("live", True)) != current_live:
+        return _billing_redirect(error=env_err_msg)
+
+    try:
+        pending = billing_store.get_pending_payment_strict(order_id)
+    except billing_store.BillingCommitError:
+        return _render_billing_503("결제 승인 확인을 시작하지 못했어요. 잠시 후 다시 시도해주세요.")
+    if not pending or pending.get("seller_id") != sid:
+        return _billing_redirect(error="결제 확인 정보를 찾지 못했어요. 다시 시도해주세요.")
+    if int(pending.get("amount") or 0) != amount:
+        return _billing_redirect(error="결제 금액이 일치하지 않아 확인에 실패했어요.")
+    if not payment_key:
+        return _billing_redirect(error="결제 확인 키가 없어 결제를 완료하지 못했어요.")
+    if not pay_ready:
+        return _billing_redirect(error="결제 승인 확인에 실패했어요. 잠시 후 다시 확인해주세요.")
+    if "live" in pending and bool(pending.get("live")) != current_live:
+        return _billing_redirect(error=env_err_msg)
+
+    from src.payments.toss import confirm_payment, lookup_payment
+    plan = str(pending.get("plan") or "free")
+    if pay_test_mode:
+        # Y15 G: 테스트 키 결제는 돈이 안 나간다 — 요금제를 바꾸면 가짜 활성이다. 호출권은 환경 고정으로 예약해 중복 /confirm을 막는다.
+        try:
+            _test_intent, test_claim_state = billing_store.claim_confirm_payment(
+                seller_id=sid,
+                plan=plan,
+                order_id=order_id,
+                amount=amount,
+                payment_key=payment_key,
+                live=False,
+            )
+        except billing_store.BillingCommitError:
+            return _render_billing_503("결제 승인 확인을 시작하지 못했어요. 잠시 후 다시 시도해주세요.")
+        if test_claim_state == "terminated":
+            return _redirect_terminal()
+        if test_claim_state == "env_mismatch":
+            return _billing_redirect(error=env_err_msg)
+        if test_claim_state == "mismatch":
+            return _billing_redirect(error="결제 확인 정보를 찾지 못했어요. 다시 시도해주세요.")
+        if test_claim_state == "already_confirmed":
+            return _billing_redirect(notice="테스트 결제가 승인됐어요 — 테스트 키라 요금제는 바꾸지 않았어요.")
+        if test_claim_state == "already_confirming":
+            looked = lookup_payment(order_id=order_id, payment_key=payment_key, expected_amount=amount) or {}
+            if looked.get("ok") and str(looked.get("status") or "").upper() == "DONE" and not looked.get("sandbox"):
+                result = looked
+            elif looked.get("terminal_failure") is True:
+                try:
+                    billing_store.mark_payment_terminated(
+                        seller_id=sid, order_id=order_id, status=str(looked.get("status") or "CANCELED")
+                    )
+                except billing_store.BillingCommitError:
+                    return _render_billing_503("결제 상태를 저장하지 못했어요. 잠시 후 다시 시도해주세요.")
+                return _redirect_terminal()
+            else:
+                return _billing_redirect(error="결제 승인 확인에 실패했어요. 잠시 후 다시 확인해주세요.")
+        else:
+            result = confirm_payment(payment_key=payment_key, order_id=order_id, amount=amount) or {}
+        if result.get("sandbox") is True:
+            try:
+                billing_store.finish_test_confirm_payment(
+                    seller_id=sid, order_id=order_id, completed=False,
+                    amount=amount, payment_key=payment_key, plan=plan,
+                )
+            except billing_store.BillingTerminatedError:
+                return _redirect_terminal()
+            except billing_store.BillingCommitError:
+                return _render_billing_503("결제 상태를 저장하지 못했어요. 잠시 후 다시 시도해주세요.")
+            return _billing_redirect(error="결제 승인 확인에 실패했어요. 잠시 후 다시 확인해주세요.")
+        if not result.get("ok") or str(result.get("status") or "").upper() != "DONE":
+            if result.get("terminal_failure") is True:
+                try:
+                    billing_store.mark_payment_terminated(
+                        seller_id=sid, order_id=order_id, status=str(result.get("status") or "CANCELED")
+                    )
+                except billing_store.BillingCommitError:
+                    return _render_billing_503("결제 상태를 저장하지 못했어요. 잠시 후 다시 시도해주세요.")
+                return _redirect_terminal()
+            return _billing_redirect(error="결제 승인 확인에 실패했어요. 잠시 후 다시 확인해주세요.")
+        if "payment_key" in result and str(result.get("payment_key") or "").strip() != payment_key:
+            return _billing_redirect(error="결제 확인 정보를 찾지 못했어요. 다시 시도해주세요.")
+        if "order_id" in result and str(result.get("order_id") or "") != order_id:
+            return _billing_redirect(error="결제 확인 정보를 찾지 못했어요. 다시 시도해주세요.")
+        if "amount" in result:
+            raw_amount = result.get("amount")
+            if raw_amount is None or isinstance(raw_amount, bool) or isinstance(raw_amount, float):
+                confirmed_amount = -1
+            elif isinstance(raw_amount, int):
+                confirmed_amount = raw_amount
+            elif isinstance(raw_amount, str) and raw_amount.strip().isdigit():
+                confirmed_amount = int(raw_amount.strip())
+            else:
+                confirmed_amount = -1
+            if confirmed_amount != amount:
+                return _billing_redirect(error="결제 금액이 일치하지 않아 확인에 실패했어요.")
+        try:
+            billing_store.finish_test_confirm_payment(
+                seller_id=sid, order_id=order_id, completed=True,
+                amount=amount, payment_key=payment_key, plan=plan,
+            )
+        except billing_store.BillingTerminatedError:
+            return _redirect_terminal()
+        except billing_store.BillingCommitError:
+            return _render_billing_503("결제 상태를 저장하지 못했어요. 잠시 후 다시 시도해주세요.")
+        return _billing_redirect(notice="테스트 결제가 승인됐어요 — 테스트 키라 요금제는 바꾸지 않았어요.")
+
+    try:
+        claimed_intent, claim_state = billing_store.claim_confirm_payment(
+            seller_id=sid,
+            plan=plan,
+            order_id=order_id,
+            amount=amount,
+            payment_key=payment_key,
+            live=True,
+        )
+    except billing_store.BillingCommitError:
+        return _render_billing_503("결제 승인 확인을 시작하지 못했어요. 잠시 후 다시 시도해주세요.")
+    if claim_state == "terminated":
+        return _redirect_terminal()
+    if claim_state == "env_mismatch":
+        return _billing_redirect(error=env_err_msg)
+    if claim_state == "mismatch":
+        return _billing_redirect(error="결제 확인 정보를 찾지 못했어요. 다시 시도해주세요.")
+    if claim_state == "already_confirmed":
+        try:
+            outcome = billing_store.apply_confirmed_payment(order_id, seller_id=sid)
+        except billing_store.BillingTerminatedError:
+            return _redirect_terminal()
+        except billing_store.BillingCommitError:
+            return _billing_redirect(error=delay_msg, order_id=order_id)
+        return _redirect_applied_notice(outcome, plan)
+    if claim_state == "already_confirming":
+        looked = lookup_payment(order_id=order_id, payment_key=payment_key, expected_amount=amount) or {}
+        if looked.get("ok") and str(looked.get("status") or "").upper() == "DONE" and not looked.get("sandbox"):
+            result = looked
+        elif looked.get("terminal_failure") is True:
+            try:
+                billing_store.mark_payment_terminated(
+                    seller_id=sid, order_id=order_id, status=str(looked.get("status") or "CANCELED")
+                )
+            except billing_store.BillingCommitError:
+                return _render_billing_503("결제 상태를 저장하지 못했어요. 잠시 후 다시 시도해주세요.")
+            return _redirect_terminal()
+        else:
+            return _billing_redirect(error=check_delay_msg, order_id=order_id)
+    else:
+        result = confirm_payment(payment_key=payment_key, order_id=order_id, amount=amount) or {}
+
+    if result.get("sandbox") is True:
+        try:
+            billing_store.clear_confirming_payment(seller_id=sid, order_id=order_id)
+            billing_store.pop_pending_payment(order_id)
+        except billing_store.BillingCommitError:
+            return _render_billing_503("결제 상태를 저장하지 못했어요. 잠시 후 다시 시도해주세요.")
+        return _billing_redirect(error="결제 승인 확인에 실패했어요. 잠시 후 다시 확인해주세요.")
+    if not result.get("ok") or str(result.get("status") or "").upper() != "DONE":
+        if result.get("terminal_failure") is True:
+            try:
+                billing_store.mark_payment_terminated(
+                    seller_id=sid, order_id=order_id, status=str(result.get("status") or "CANCELED")
+                )
+            except billing_store.BillingCommitError:
+                return _render_billing_503("결제 상태를 저장하지 못했어요. 잠시 후 다시 시도해주세요.")
+            return _redirect_terminal()
+        return _billing_redirect(error=check_delay_msg, order_id=order_id)
+    if "payment_key" in result and str(result.get("payment_key") or "").strip() != payment_key:
+        logger.warning("Toss 승인 키 불일치(seller=%s, order=%s)", sid, order_id)
+        return _billing_redirect(error="결제 확인 정보를 찾지 못했어요. 다시 시도해주세요.")
+    if "order_id" in result and str(result.get("order_id") or "") != order_id:
+        logger.warning("Toss 승인 주문번호 불일치(seller=%s, expected=%s, got=%s)", sid, order_id, result.get("order_id"))
+        return _billing_redirect(error="결제 확인 정보를 찾지 못했어요. 다시 시도해주세요.")
+    if "amount" in result:
+        raw_amount = result.get("amount")
+        if raw_amount is None or isinstance(raw_amount, bool) or isinstance(raw_amount, float):
+            confirmed_amount = -1
+        elif isinstance(raw_amount, int):
+            confirmed_amount = raw_amount
+        elif isinstance(raw_amount, str) and raw_amount.strip().isdigit():
+            confirmed_amount = int(raw_amount.strip())
+        else:
+            confirmed_amount = -1
+        if confirmed_amount != amount:
+            logger.warning("Toss 승인 금액 불일치(seller=%s, order=%s, expected=%s, got=%s)",
+                           sid, order_id, amount, raw_amount)
+            return _billing_redirect(error="결제 금액이 일치하지 않아 확인에 실패했어요.")
+
+    try:
+        billing_store.record_confirmed_payment(
+            seller_id=sid,
+            plan=plan,
+            order_id=order_id,
+            amount=amount,
+            payment_key=payment_key,
+            strict=billing_store._payment_persistence_required(),
+            live=True,
+            reserved_seq=int((claimed_intent or {}).get("seq") or 0),
+        )
+        outcome = billing_store.apply_confirmed_payment(order_id, seller_id=sid)
+    except billing_store.BillingTerminatedError:
+        return _redirect_terminal()
+    except billing_store.BillingCommitError:
+        logger.error("Toss 승인 후 원장/플랜 반영 지연(seller=%s, order=%s, plan=%s, amount=%s)",
+                     sid, order_id, plan, amount)
+        return _billing_redirect(error=delay_msg, order_id=order_id)
+    return _redirect_applied_notice(outcome, plan)
 
 
 @bp.get("/billing/fail")
@@ -12505,7 +12853,7 @@ def billing_fail():
     reason = message or "결제가 완료되지 않았어요."
     if code:
         reason = f"{reason} (사유: {code})"
-    return redirect(url_for("seller_console.billing_page", error=reason))
+    return _billing_redirect(error=reason)
 
 
 @bp.get("/about")
@@ -17814,10 +18162,12 @@ def _order_status_list(page, title, statuses):
         "kohganemultishop": woo,
         "woocommerce": woo,
     }
+    from .orders.courier_shape import tracking_url
     return render_template(
         "order_status_list.html", page=page, title=title, statuses=statuses,
         orders=rows[offset:offset + page_size] if rows is not None else None,
         market_labels=order_market_labels, offset=offset, total=total, page_size=page_size,
+        tracking_url=tracking_url,
     ), 503 if rows is None else 200
 
 

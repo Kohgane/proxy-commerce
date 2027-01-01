@@ -226,6 +226,7 @@ class TestConfirmPayment:
 
 class TestCancelPayment:
     def test_cancel_ok(self, mock_sheets_adapter, monkeypatch):
+        monkeypatch.delenv("TOSS_CLIENT_KEY", raising=False)
         monkeypatch.delenv("TOSS_SECRET_KEY", raising=False)
         order_row = {
             "order_id": "ORD-TEST-CANCEL",

@@ -80,8 +80,15 @@ def resolve_commit(repo_root: Path) -> Tuple[str, str]:
     return "", "unknown"
 
 
+_SOURCES = ("ci", "render", "env", "git", "unknown")
+
+
 def build_info(repo_root: Path, version: str) -> dict:
     commit, source = resolve_commit(repo_root)
+    # 재현 빌드(저장소에 올린 스토어 ZIP을 바이트 그대로 다시 만들 때)는 출처 표기도 맞춰야 한다 — 허용된 값만
+    src_override = (os.environ.get("KGP_BUILD_SOURCE") or "").strip()
+    if src_override in _SOURCES:
+        source = src_override
     # PR 이벤트의 GITHUB_REF_NAME은 '551/merge' 형태라 브랜치명이 아니다 → ci.yml이 head_ref를 넘긴다.
     branch = ((os.environ.get("KGP_BUILD_BRANCH") or "").strip()
               or (os.environ.get("GITHUB_REF_NAME") or "").strip()
@@ -92,8 +99,19 @@ def build_info(repo_root: Path, version: str) -> dict:
         "commit_short": commit[:7] if commit else "",
         "branch": branch,
         "source": source,                 # ci | render | env | git | unknown
-        "built_at": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
+        "built_at": (os.environ.get("KGP_BUILD_TIME") or "").strip() or datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
     }
+
+
+_FIXED_ZIP_DT = (2026, 1, 1, 0, 0, 0)
+
+
+def _zip_entry(arcname: str) -> zipfile.ZipInfo:
+    zi = zipfile.ZipInfo(filename=arcname, date_time=_FIXED_ZIP_DT)
+    zi.compress_type = zipfile.ZIP_DEFLATED
+    zi.create_system = 3
+    zi.external_attr = 0o100644 << 16
+    return zi
 
 
 def read_version(ext_dir: Path) -> str:
@@ -117,15 +135,16 @@ def build_zip_bytes(repo_root: Optional[Path] = None) -> Tuple[bytes, str, dict]
         for name in INCLUDE_FILES:
             p = ext_dir / name
             if p.is_file():
-                z.write(p, arcname=name)
+                raw = p.read_bytes().replace(b"\r\n", b"\n")
+                z.writestr(_zip_entry(name), raw)
         for d in INCLUDE_DIRS:
             dp = ext_dir / d
             if dp.is_dir():
-                for f in sorted(dp.iterdir()):
+                for f in sorted(dp.iterdir(), key=lambda p: p.name):
                     if f.is_file():
-                        z.write(f, arcname=f"{d}/{f.name}")
+                        z.writestr(_zip_entry(f"{d}/{f.name}"), f.read_bytes())
         # v83.1 STEP2: 빌드 각인(소스 트리는 건드리지 않고 ZIP 안에만 넣는다).
-        z.writestr("build-info.json", json.dumps(info, ensure_ascii=False, indent=2))
+        z.writestr(_zip_entry("build-info.json"), json.dumps(info, ensure_ascii=False, indent=2).encode("utf-8"))
     return buf.getvalue(), f"kgp-ext-{version}.zip", info
 
 

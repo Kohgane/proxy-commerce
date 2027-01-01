@@ -175,7 +175,8 @@ def search(q: str, limit: int = 30) -> List[Dict[str, str]]:
 #   카테고리별 속성·표준형 옵션, 카탈로그 조회뿐). 그래서 **쿠팡 카테고리 예측**(`categorization/predict`)이 돌려준
 #   리프 이름을 네이버 리프 이름과 맞춰 본다. 확신(점수·2등과의 차이)이 모자라면 후보 3개를 보여 주고 1탭으로 고르게,
 #   오너가 고른 결과는 상품명 낱말 → 리프로 기억한다(같은 류 다음 상품은 자동).
-SUGGEST_KEY = "naver_cat_suggest:v4"     # Y11O-1: 상품명 규칙(리클라이너·라운지…)·매핑표 50 — 예전(v3) 기억은 쓰지 않는다
+SUGGEST_KEY = "naver_cat_suggest:v5"     # 동의어·리프 일치·숨은 2등 격차 반영 — 예전(v4) 기억은 쓰지 않는다
+#   (v4 = Y11O-1 상품명 규칙·매핑표 50 시절 기억 — 새 점수식과 어긋나 버린다)
 LEARN_KEY = "naver_cat_learn:"
 REASON_CANDIDATES = "category_candidates"
 SOURCE_LABEL = {"map": "자동(고정 매핑표)", "ai": "자동(AI가 고름)", "manual": "지정", "learned": "자동(내가 고른 기록)", "pattern": "자동(상품명 사전)",
@@ -271,15 +272,62 @@ def path_tokens(path: str) -> List[Tuple[str, float]]:
     return out
 
 
+_SYNONYM_GROUPS: Tuple[Tuple[str, ...], ...] = (
+    ("반팔", "반소매"),
+    ("긴팔", "긴소매"),
+    ("나시", "민소매", "슬리브리스"),
+    ("카라티", "카라티셔츠", "폴로티셔츠"),
+    ("맨투맨", "스웨트셔츠"),
+    ("후드티", "후드티셔츠"),
+    ("청바지", "데님팬츠"),
+    ("반바지", "숏팬츠"),
+    ("바람막이", "윈드브레이커"),
+    ("백팩", "배낭"),
+    ("키링", "키홀더", "열쇠고리"),
+    ("휴대폰", "핸드폰", "스마트폰"),
+    ("무선이어폰", "블루투스이어폰"),
+    ("무선헤드폰", "블루투스헤드폰"),
+    ("슬리퍼", "실내슬리퍼"),
+)
+_SYNONYM_MAP: Dict[str, Tuple[str, ...]] = {}
+for _grp in _SYNONYM_GROUPS:
+    for _w in _grp:
+        _SYNONYM_MAP[_w] = _grp
+
+
+def _expand_synonym_forms(tok: str) -> set:
+    t = str(tok or "").strip()
+    if not t:
+        return set()
+    forms = {t}
+    grp = _SYNONYM_MAP.get(t)
+    if grp:
+        forms.update(grp)
+    for word, aliases in _SYNONYM_MAP.items():
+        if len(word) >= 2 and t.startswith(word) and len(t) > len(word):
+            tail = t[len(word):]
+            for alt in aliases:
+                forms.add(alt + tail)
+    return forms
+
+
 def _tok_match(a: str, toks: List[str]) -> float:
-    """토큰 하나 ↔ 상대 토큰들 — 같으면 1, 핵심(범용 꼬리 뗀 것)이 같거나 한쪽이 다른 쪽을 품으면 0.8."""
+    """토큰 하나 ↔ 상대 토큰들 — 같으면 1, 동의어(복합어 앞머리 치환 포함)면 0.88, 핵심 포함 관계면 0.8."""
     ca = _core(a)
+    a_forms = _expand_synonym_forms(a) | _expand_synonym_forms(ca)
     best = 0.0
     for b in toks:
         cb = _core(b)
         if a == b or ca == cb:
             return 1.0
+        b_forms = _expand_synonym_forms(b) | _expand_synonym_forms(cb)
+        if a_forms & b_forms:
+            best = max(best, 0.88)
+            continue
         if min(len(ca), len(cb)) >= 2 and (ca in cb or cb in ca):
+            best = max(best, 0.8)
+            continue
+        if any(len(fa) >= 3 and len(fb) >= 3 and (fa in fb or fb in fa) for fa in a_forms for fb in b_forms):
             best = max(best, 0.8)
     return best
 
@@ -305,6 +353,23 @@ def allowed_tops(cp_path: str) -> Optional[List[str]]:
     return tops
 
 
+def _norm_seg_match(seg: str, target_norms: List[str]) -> float:
+    """공백·구분자를 뺀 카테고리 한 칸 전체 일치(복사·동의어 포함) — 「백 팩」↔「백팩」이 토큰 분리로 0점이 되지 않게."""
+    na = _core(_norm(seg))
+    if len(na) < 2 or na in GENERIC:
+        return 0.0
+    a_forms = _expand_synonym_forms(na)
+    best = 0.0
+    for nb in target_norms:
+        if not nb or len(nb) < 2 or nb in GENERIC:
+            continue
+        if na == nb:
+            return 1.0
+        if a_forms & _expand_synonym_forms(nb):
+            best = max(best, 0.88)
+    return best
+
+
 def score_path(cp_path: str, whole: str, title: str = "") -> float:
     """쿠팡 경로(또는 리프 이름) ↔ 네이버 리프 전체 경로 점수 0~1.
 
@@ -312,17 +377,46 @@ def score_path(cp_path: str, whole: str, title: str = "") -> float:
     + 0.1 × 네이버 리프 핵심 낱말이 상품명에 있나 − 갈래 어긋남(여성↔남성 0.3 · 아이 말 없이 유아동 0.2).
     네이버 리프 핵심 낱말이 쿠팡 쪽에 없으면 0(상품명만으로는 정하지 않는다 — 「…상의와 스커트 투피스 세트」가 스커트로 가지 않게).
     """
+    cp_segs = [x.strip() for x in str(cp_path or "").split(">") if x.strip()]
+    nv_segs = [x.strip() for x in str(whole or "").split(">") if x.strip()]
     cp = path_tokens(cp_path)
     nv_all = [t for t, _w in path_tokens(whole)]
-    leaf_core = [t for t, _w in path_tokens(str(whole or "").split(">")[-1])]
-    if not cp or not leaf_core:
+    leaf_core = [t for t, _w in path_tokens(nv_segs[-1])] if nv_segs else []
+    nv_leaf_norm = _core(_norm(nv_segs[-1])) if nv_segs else ""
+    if not cp or (not leaf_core and not nv_leaf_norm):
         return 0.0
-    wsum = sum(w for _t, w in cp) or 1.0
-    s1 = sum(w * _tok_match(t, nv_all) for t, w in cp) / wsum
+    cp_seg_norms = [_core(_norm(s)) for s in cp_segs if _core(_norm(s))]
+    nv_seg_norms = [_core(_norm(s)) for s in nv_segs if _core(_norm(s))]
+    n_cp = len(cp_segs)
+    weighted_hits = 0.0
+    wsum = 0.0
+    for i, seg in enumerate(cp_segs):
+        w = 0.5 + 0.5 * (i / (n_cp - 1)) if n_cp > 1 else 1.0
+        seg_hit = _norm_seg_match(seg, nv_seg_norms)
+        for t in _TOK_SPLIT.split(seg):
+            t = t.strip()
+            if len(t) < 1 or t in GENERIC:
+                continue
+            wsum += w
+            weighted_hits += w * max(_tok_match(t, nv_all), seg_hit)
+    s1 = weighted_hits / (wsum or 1.0)
     cp_toks = [t for t, _w in cp]
-    s2 = max(_tok_match(t, cp_toks) for t in leaf_core)
+    tok_s2 = max((_tok_match(t, cp_toks) for t in leaf_core), default=0.0)
+    seg_s2 = _norm_seg_match(nv_segs[-1], cp_seg_norms) if nv_segs else 0.0
+    s2 = max(tok_s2, seg_s2)
     tnorm = _norm(title)
-    s3 = 1.0 if any(len(_core(t)) >= 2 and _core(t) in tnorm for t in leaf_core) else 0.0
+    s3 = 0.0
+    if tnorm:
+        if (nv_leaf_norm and len(nv_leaf_norm) >= 2 and nv_leaf_norm in tnorm) or any(
+            len(_core(t)) >= 2 and _core(t) in tnorm for t in leaf_core
+        ):
+            s3 = 1.0
+        else:
+            for t in leaf_core:
+                forms = _expand_synonym_forms(t) | _expand_synonym_forms(_core(t))
+                if any(len(_core(f)) >= 2 and _core(f) in tnorm for f in forms):
+                    s3 = 0.88
+                    break
     if s2 == 0.0:                                     # 네이버 리프 낱말을 쿠팡이 말하지 않았으면 근거 없음(상품명만으론 안 정한다)
         return 0.0
     said = str(cp_path or "") + " " + str(title or "")
@@ -340,6 +434,39 @@ def score_path(cp_path: str, whole: str, title: str = "") -> float:
 score_leaf = score_path          # Y7-C 이름 호환(리프 이름 하나도 경로 한 칸으로 받는다)
 
 
+def _leaf_match_tier(cp_path: str, whole: str) -> int:
+    cp_leaf_raw = str(cp_path or "").split(">")[-1]
+    nv_leaf_raw = str(whole or "").split(">")[-1]
+    cp_norm = _norm(cp_leaf_raw)
+    nv_norm = _norm(nv_leaf_raw)
+    if cp_norm and nv_norm and cp_norm == nv_norm:
+        return 3
+    cp_leaf = {_core(t) for t, _w in path_tokens(cp_leaf_raw)}
+    nv_leaf = {_core(t) for t, _w in path_tokens(nv_leaf_raw)}
+    if cp_leaf and nv_leaf:
+        if nv_leaf == cp_leaf:
+            return 2
+        if nv_leaf < cp_leaf:
+            return 1
+    return 0
+
+
+def _has_conflict_penalty(cp_path: str, whole: str, title: str = "") -> bool:
+    said = str(cp_path or "") + " " + str(title or "")
+    if any(g in said for g in ("여성", "여자", "우먼")) and "남성" in whole and "여성" not in whole:
+        return True
+    if any(g in said for g in ("남성", "남자", "맨즈")) and "여성" in whole and "남성" not in whole:
+        return True
+    if any(k in whole for k in ("유아", "아동", "키즈", "신생아")) and not any(
+            k in said for k in ("유아", "아동", "키즈", "아기", "베이비", "주니어", "신생아", "출산")):
+        return True
+    return False
+
+
+def _has_exact_leaf_match(cp_path: str, whole: str) -> bool:
+    return _leaf_match_tier(cp_path, whole) >= 1
+
+
 def rank(cp_path: str, title: str = "", *, limit: int = 3) -> List[Dict]:
     """네이버 리프 상위 `limit`개 `[{id, name, score}]` — 쿠팡 1단계 대응표 밖은 뺀다. 트리를 못 받았으면 빈 목록."""
     t = tree() or {}
@@ -352,9 +479,18 @@ def rank(cp_path: str, title: str = "", *, limit: int = 3) -> List[Dict]:
             continue
         sc = score_path(cp_path, whole, title)
         if sc > 0:
-            scored.append((sc, len(whole), cid, whole))
-    scored.sort(key=lambda x: (-x[0], x[1], x[3]))
-    return [{"id": cid, "name": whole, "score": sc} for sc, _l, cid, whole in scored[:limit]]
+            tier = _leaf_match_tier(cp_path, whole)
+            penalized = _has_conflict_penalty(cp_path, whole, title)
+            full_exact = tier if (tier >= 2 and not penalized) else 0
+            literal_leaf = 1 if (
+                str(cp_path or "").split(">")[-1].strip()
+                and str(cp_path or "").split(">")[-1].strip() == str(whole or "").split(">")[-1].strip()
+            ) else 0
+            subset_exact = 1 if (tier == 1 and not penalized) else 0
+            scored.append((full_exact, sc, literal_leaf, subset_exact, len(whole), cid, whole))
+    scored.sort(key=lambda x: (-x[0], -x[1], -x[2], -x[3], x[4], x[6]))
+    picked = scored if limit <= 0 else scored[:limit]
+    return [{"id": cid, "name": whole, "score": sc} for _fe, sc, _ll, _se, _l, cid, whole in picked]
 
 
 def _predict_input(p: dict) -> Tuple[str, str]:
@@ -523,13 +659,15 @@ def compute_suggestion(p: dict, *, remember: bool = False) -> dict:
         return out
     if fx:
         logger.warning("[네이버 카테고리] 고정 매핑표의 네이버 ID %s가 트리에 리프로 없음 — 점수 비교로", fx.get("naver"))
-    top = [c for c in rank(cp, name, limit=3) if c["score"] >= 0.25]   # 거의 안 닮은 후보는 보이지 않는다
+    raw_ranked = rank(cp, name, limit=0)
+    top = [c for c in raw_ranked if c["score"] >= 0.25][:3]   # 거의 안 닮은 후보는 보이지 않는다
     if not top:
         out["why"] = f"쿠팡 예측 「{cp}」와 닮은 네이버 카테고리가 없어요"
         if remember:
             _suggest_cache_put(name, out)
         return out
-    second = top[1]["score"] if len(top) > 1 else 0.0
+    # 2등 점수는 보이기 기준(0.25) 아래 후보까지 포함해 잰다 — 숨긴 경쟁 후보 때문에 격차가 부풀면 안 된다
+    second = max((c["score"] for c in raw_ranked[1:]), default=0.0)
     gap = top[0]["score"] - second
     if (top[0]["score"] >= auto_min() and gap >= auto_margin()) or (top[0]["score"] >= sole_min() and gap >= 0.25):
         out.update(id=top[0]["id"], name=top[0]["name"], score=top[0]["score"])

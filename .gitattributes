@@ -7,3 +7,9 @@ fixtures/realpages/** -text
 *.sql text eol=lf
 *.service text eol=lf
 *.timer text eol=lf
+
+# 크롬 확장 텍스트 파일은 Windows 체크아웃에서도 LF로 고정해 OS 간 ZIP 바이트 일치를 유지한다.
+extensions/chrome-collector/*.js text eol=lf
+extensions/chrome-collector/*.json text eol=lf
+extensions/chrome-collector/*.html text eol=lf
+extensions/chrome-collector/*.md text eol=lf

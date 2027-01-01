@@ -92,3 +92,54 @@ def plan(numbers: List[str]) -> Dict:
     """여러 번호 — 17TRACK에 물을 것과 안 물을 것을 가른다. `{rows, ask, skip}`(ask = 칸을 쓸 개수)."""
     rows = [guess(x) for x in numbers]
     return {"rows": rows, "ask": sum(1 for r in rows if not r["skip_17track"]), "skip": sum(1 for r in rows if r["skip_17track"])}
+
+
+_TRACK_URLS: Dict[str, str] = {
+    "cj대한통운": "https://www.cjlogistics.com/ko/tool/parcel/tracking?gnbInvcNo={n}",
+    "한진택배": "https://www.hanjin.com/kor/CMS/DeliveryMgr/WaybillResult.do?mCode=MN038&schLang=KR&wblnumText2={n}",
+    "롯데택배": "https://www.lotteglogis.com/home/reservation/tracking/linkView?InvNo={n}",
+    "우체국택배": "https://service.epost.go.kr/trace.RetrieveDomRigiTraceList.comm?sid1={n}",
+    "로젠택배": "https://www.ilogen.com/web/personal/trace/{n}",
+    "경동택배": "https://kdexp.com/basicNewDelivery.kd?barcode={n}",
+    "대신택배": "https://www.ds3211.co.kr/freight/internalFreightSearch.ht?billno={n}",
+    "ems": "https://service.epost.go.kr/trace.RetrieveEmsRigiTraceList.comm?POST_CODE={n}",
+    "ups": "https://www.ups.com/track?loc=ko_KR&tracknum={n}",
+    "dhl": "https://www.dhl.com/kr-ko/home/tracking/tracking-express.html?submit=1&tracking-id={n}",
+    "fedex": "https://www.fedex.com/fedextrack/?trknbr={n}",
+    "sfexpress": "https://www.sf-international.com/kr/ko/dynamic_function/waybill/#search/bill-number/{n}",
+}
+
+_TRACK_ALIASES: Dict[str, str] = {
+    "cjgls": "cj대한통운", "cj": "cj대한통운", "대한통운": "cj대한통운",
+    "hanjin": "한진택배", "한진": "한진택배",
+    "hyundai": "롯데택배", "롯데": "롯데택배", "lotte": "롯데택배", "lotteglobal": "롯데택배",
+    "epost": "우체국택배", "registpost": "우체국택배", "우체국": "우체국택배", "우편등기": "우체국택배",
+    "kgb": "로젠택배", "로젠": "로젠택배",
+    "kdexp": "경동택배", "경동": "경동택배",
+    "daesin": "대신택배", "대신": "대신택배",
+    "우체국ems": "ems",
+    "sf": "sfexpress", "순펑": "sfexpress",
+}
+
+
+def tracking_url(courier: str, number: str) -> str:
+    """택배사 공식 실시간 조회 링크(0쿼터). 모호하거나 미지원(업체직송·폐업 등)이면 빈 문자열."""
+    from urllib.parse import quote
+    from .coupang_courier_codes import INACTIVE
+    n = clean(number)
+    if not n or n.startswith(("QSP", "QXP")):
+        return ""
+    raw = str(courier or "").strip().casefold().replace(" ", "")
+    retired = {c.casefold() for c in INACTIVE} | {"qxpress", "큐익스프레스", "대한통운[합병]", "순풍택배"}
+    if raw in ("direct", "업체직송", "직접전달", "직배송") or raw in retired:
+        return ""
+    if raw:
+        key = _TRACK_ALIASES.get(raw, raw)
+        tpl = _TRACK_URLS.get(key)
+        return tpl.format(n=quote(n, safe="")) if tpl else ""
+    g = guess(n)
+    if g["verdict"] == VERDICT_SURE and g["carriers"]:
+        ck = g["carriers"][0].casefold().replace(" ", "")
+        tpl = _TRACK_URLS.get(_TRACK_ALIASES.get(ck, ck))
+        return tpl.format(n=quote(n, safe="")) if tpl else ""
+    return ""

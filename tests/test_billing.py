@@ -92,8 +92,8 @@ def test_select_paid_without_payment_is_honest(client, monkeypatch):
 
 
 def test_select_paid_with_payment_returns_checkout_payload(client, monkeypatch):
-    monkeypatch.setenv("TOSS_CLIENT_KEY", "test_ck")
-    monkeypatch.setenv("TOSS_SECRET_KEY", "test_sk")
+    monkeypatch.setenv("TOSS_CLIENT_KEY", "test_ck_sample")
+    monkeypatch.setenv("TOSS_SECRET_KEY", "test_sk_sample")
     r = client.post("/seller/billing/select", json={"plan": "plus"})
     data = r.get_json()
     assert data["ok"] is True
@@ -109,8 +109,8 @@ def test_select_paid_with_payment_returns_checkout_payload(client, monkeypatch):
 def test_billing_success_confirms_and_activates_plan(client, monkeypatch):
     from src.seller_console import billing_store as bs
     # Y15 G: `test_` 키는 테스트 결제 모드(요금제 안 바뀜 — test_y15_p0_failclosed) — 여기는 실키 모양으로 활성을 잰다
-    monkeypatch.setenv("TOSS_CLIENT_KEY", "live_ck")
-    monkeypatch.setenv("TOSS_SECRET_KEY", "live_sk")
+    monkeypatch.setenv("TOSS_CLIENT_KEY", "live_ck_sample")
+    monkeypatch.setenv("TOSS_SECRET_KEY", "live_sk_sample")
     created = client.post("/seller/billing/select", json={"plan": "pro"}).get_json()["checkout_payload"]
     with patch("src.payments.toss.confirm_payment") as mocked_confirm:
         mocked_confirm.return_value = {"ok": True, "status": "DONE"}
@@ -123,8 +123,8 @@ def test_billing_success_confirms_and_activates_plan(client, monkeypatch):
 
 def test_billing_success_does_not_activate_on_failed_confirm(client, monkeypatch):
     from src.seller_console import billing_store as bs
-    monkeypatch.setenv("TOSS_CLIENT_KEY", "test_ck")
-    monkeypatch.setenv("TOSS_SECRET_KEY", "test_sk")
+    monkeypatch.setenv("TOSS_CLIENT_KEY", "test_ck_sample")
+    monkeypatch.setenv("TOSS_SECRET_KEY", "test_sk_sample")
     created = client.post("/seller/billing/select", json={"plan": "plus"}).get_json()["checkout_payload"]
     with patch("src.payments.toss.confirm_payment") as mocked_confirm:
         mocked_confirm.return_value = {"ok": False, "status": "FAILED"}

@@ -149,3 +149,9 @@ def clear() -> None:
         _BUSY.clear()
         _FAIL.clear()
         _ERR.clear()
+
+
+def refresh_failed(key: str) -> bool:
+    """A previous value may still be cached after a failed refresh."""
+    with _LOCK:
+        return key in _FAIL
