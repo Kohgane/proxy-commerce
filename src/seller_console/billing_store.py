@@ -428,6 +428,10 @@ def _lock_pg_billing_keys(
     }
     if sid and need_account:
         locked["account"] = _tx_lock_and_read(cur, _ACCOUNT_PREFIX + sid)
+    # FOR UPDATE cannot lock an absent receipt. Serialize first writers even
+    # when two sellers hold different ledger rows for the same order ID.
+    if oid and hasattr(cur, "execute"):
+        cur.execute("SELECT pg_advisory_xact_lock(hashtext(%s))", ("billing:order:" + oid,))
     if oid and need_terminated:
         locked["terminated"] = _tx_peek_for_update(cur, _TERMINATED_PREFIX + oid)
     if oid and need_confirmed:
@@ -2333,6 +2337,19 @@ def get_terminated_payment(order_id: str, *, seller_id: Optional[str]) -> Option
     return None
 
 
+def _require_payment_owner(sid, *records):
+    for record in records:
+        if isinstance(record, dict) and record and not record.get("deleted"):
+            if not sid or record.get("seller_id") != sid:
+                raise BillingCommitError(DELAY_NOTICE_ERROR)
+
+
+def _scoped_receipt(record, seller_id):
+    if seller_id is not None and (not seller_id or record.get("seller_id") != str(seller_id)):
+        return None
+    return dict(record)
+
+
 def mark_payment_terminated(*, seller_id: Optional[str], order_id: str, status: str = "CANCELED") -> None:
     """명시적 취소·중단·만료 결제를 원장과 종결 키에 원자적으로 기록하고 미반영 영수증·pending을 함께 닫는다."""
     sid = str(seller_id or "")
@@ -2393,6 +2410,9 @@ def mark_payment_terminated(*, seller_id: Optional[str], order_id: str, status: 
                                 need_confirmed=True,
                                 need_pending=True,
                                 need_test_claimed=True,
+                            )
+                            _require_payment_owner(
+                                sid, locked["confirmed"], locked["pending"], locked["test_claimed"], locked["terminated"],
                             )
                             tval = locked["terminated"]
                             led_tval = (_normalize_ledger(locked["ledger"]).get("terminated") or {}).get(oid)
@@ -2467,6 +2487,10 @@ def mark_payment_terminated(*, seller_id: Optional[str], order_id: str, status: 
                 if isinstance(prior_tc, dict) and not prior_tc.get("deleted") and prior_tc.get("done") is True:
                     return
                 prior_pend, _pend_err = _state_get_or_error(_PENDING_PREFIX + oid)
+                if _pend_err and need:
+                    raise BillingTerminationPersistError(persist_err_msg)
+                _require_payment_owner(sid, prior_confirmed or _confirmed_payments.get(oid),
+                                       prior_pend or _pending_payments.get(oid), prior_tc)
                 if (
                     (isinstance(prior_tc, dict) and prior_tc and prior_tc.get("live") is False)
                     or (isinstance(prior_pend, dict) and prior_pend and prior_pend.get("live") is False)
@@ -2663,11 +2687,11 @@ def get_test_claimed_payment(order_id: str, *, seller_id: Optional[str] = None) 
         if saved.get("deleted"):
             _cache_payment(_test_claimed_payments, oid)
             return None
-        return dict(saved)
+        return _scoped_receipt(saved, seller_id)
     if not _test_persistence_required():
         mem = _test_claimed_payments.get(oid)
         if isinstance(mem, dict) and mem and not mem.get("deleted"):
-            return dict(mem)
+            return _scoped_receipt(mem, seller_id)
     return None
 
 
@@ -2847,6 +2871,9 @@ def record_confirmed_payment(
                                 need_pending=True,
                                 need_test_claimed=True,
                             )
+                            _require_payment_owner(
+                                sid, locked["confirmed"], locked["pending"], locked["test_claimed"], locked["terminated"],
+                            )
                             prior_term = locked["terminated"]
                             prior_confirmed = locked["confirmed"]
                             pending_rec = locked["pending"]
@@ -2912,6 +2939,8 @@ def record_confirmed_payment(
                 prior_term, t_err = _state_get_or_error(_TERMINATED_PREFIX + oid)
                 if t_err and need:
                     raise BillingCommitError(DELAY_NOTICE_ERROR)
+                _require_payment_owner(sid, prior_confirmed or _confirmed_payments.get(oid),
+                                       pending_rec, prior_tc, prior_term)
                 has_prior_applied = bool(
                     isinstance(prior_confirmed, dict) and prior_confirmed and not prior_confirmed.get("deleted") and prior_confirmed.get("applied") is True
                 )
@@ -3032,8 +3061,8 @@ def get_confirmed_payment(order_id: str, *, seller_id: Optional[str] = None) -> 
             if ledger:
                 rec = (ledger.get("receipts") or {}).get(oid)
                 if isinstance(rec, dict) and rec and rec.get("applied") is True and rec.get("seller_id") == saved.get("seller_id"):
-                    return dict(rec)
-        return dict(saved)
+                    return _scoped_receipt(rec, seller_id)
+        return _scoped_receipt(saved, seller_id)
     if sid:
         ledger, l_err = _read_ledger(sid, strict_on_error=False)
         if ledger:
@@ -3042,11 +3071,11 @@ def get_confirmed_payment(order_id: str, *, seller_id: Optional[str] = None) -> 
                 return None
             rec = (ledger.get("receipts") or {}).get(oid)
             if isinstance(rec, dict) and rec and not rec.get("deleted"):
-                return dict(rec)
+                return _scoped_receipt(rec, seller_id)
         had_err = had_err or l_err
     mem = _confirmed_payments.get(oid)
     if mem:
-        return dict(mem)
+        return _scoped_receipt(mem, seller_id)
     if had_err and _plan_change_persistence_required():
         raise BillingCommitError(DELAY_NOTICE_ERROR)
     return None

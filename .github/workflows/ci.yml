@@ -130,6 +130,7 @@ jobs:
             --ignore=tests/test_v45_supabase_stage2.py \
             --ignore=tests/test_v45_supabase_stage3.py \
             --ignore=tests/test_v45_token_bulk_delete.py \
+            --ignore=tests/test_billing_pg_recovery.py \
             --ignore=tests/test_v49_db_metering.py \
             --ignore=tests/test_v88_b_impl_translation_jobs.py \
             --ignore=tests/test_z9b_job_conn_pg.py \
@@ -201,6 +202,7 @@ jobs:
             tests/test_v45_supabase_stage2.py \
             tests/test_v45_supabase_stage3.py \
             tests/test_v45_token_bulk_delete.py \
+            tests/test_billing_pg_recovery.py \
             tests/test_v49_db_metering.py \
             tests/test_v88_b_impl_translation_jobs.py \
             tests/test_auth1_gunicorn_two_workers.py \
