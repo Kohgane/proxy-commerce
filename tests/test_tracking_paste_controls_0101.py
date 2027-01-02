@@ -1,16 +1,27 @@
+import json
 from pathlib import Path
 
 from playwright.sync_api import sync_playwright
 
 
 def test_tracking_controls_checked_before_unwrapping():
-    source = (Path(__file__).resolve().parents[1] / "src/seller_console/static/orders.js").read_text(
+    root = Path(__file__).resolve().parents[1]
+    source = (root / "src/seller_console/static/orders.js").read_text(
         encoding="utf-8"
     )
+    en_dict = json.loads((root / "src/seller_console/locale/en/orders.json").read_text(encoding="utf-8"))
     with sync_playwright() as playwright:
         browser = playwright.chromium.launch()
         page = browser.new_page()
         page.set_content('<html lang="en"></html>')
+        page.add_script_tag(content=(
+            "window.KGP_I18N = " + json.dumps(en_dict, ensure_ascii=False) + ";\n"
+            "window.kt = function (ko, vars) {"
+            " var d = window.KGP_I18N, s = (d && Object.prototype.hasOwnProperty.call(d, ko)) ? d[ko] : ko;"
+            " if (s && typeof s === 'object') s = s.other || ko;"
+            " return vars ? String(s).replace(/\\{(\\w+)\\}/g, function (m, k) { return (k in vars) ? vars[k] : m; }) : s;"
+            " };"
+        ))
         start = source.index("function unwrapPasteCell(")
         end = source.index("function hasTrackingReceipt(")
         page.add_script_tag(content=source[start:end])

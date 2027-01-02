@@ -155,8 +155,10 @@ def test_messaging_log_cells_wrap_only_on_the_english_screen(app, monkeypatch):
     seeds.patch_messaging(monkeypatch)
     ko = _lang_client(app, "ko").get("/seller/messaging").get_data(as_text=True)
     en = _lang_client(app, "en").get("/seller/messaging").get_data(as_text=True)
+    assert '<td class="text-muted text-nowrap" data-label="시각">' in ko and "msgNode('td', 'text-muted text-nowrap', msgKst(" in ko
     assert '<td class="text-nowrap" data-label="안내 종류">' in ko and '<td class="text-nowrap" data-label="언어">' in ko
     assert "msgNode('td', 'text-nowrap', msgLabel(MSG_EVENTS" in ko and "msgNode('td', 'text-nowrap', msgLabel(MSG_LOCALES" in ko
+    assert '<td class="text-muted" data-label="Time">' in en and "msgNode('td', 'text-muted', msgKst(" in en
     assert '<td data-label="Notice type">' in en and '<td data-label="Language">' in en
     assert "msgNode('td', '', msgLabel(MSG_EVENTS" in en and "msgNode('td', '', msgLabel(MSG_LOCALES" in en
 

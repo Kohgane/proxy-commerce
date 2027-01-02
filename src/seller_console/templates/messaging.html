@@ -108,7 +108,7 @@
             <tbody id="logRows">
               {% for row in log|reverse %}
               <tr>
-                <td class="text-muted text-nowrap" data-label="{{ tx('시각') }}">{{ (row.sent_at|kst) if row.sent_at else '-' }}</td>
+                <td class="text-muted{% if _nw %} {{ _nw }}{% endif %}" data-label="{{ tx('시각') }}">{{ (row.sent_at|kst) if row.sent_at else '-' }}</td>
                 <td data-label="{{ tx('채널') }}"><span class="pc-badge pc-badge-muted">{{ channel_label(row.channel) }}</span></td>
                 <td{% if _nw %} class="{{ _nw }}"{% endif %} data-label="{{ tx('안내 종류') }}">{{ event_label(row.event) }}</td>
                 <td{% if _nw %} class="{{ _nw }}"{% endif %} data-label="{{ tx('언어') }}">{{ locale_label(row.locale) }}</td>
@@ -231,7 +231,7 @@ async function refreshLog() {
     rows.textContent = '';
     for (const row of [...data.log].reverse()) {
       const tr = msgNode('tr');
-      tr.append(msgNode('td', 'text-muted text-nowrap', msgKst(row.sent_at)));
+      tr.append(msgNode('td', 'text-muted{{ (" " ~ _nw) if _nw else "" }}', msgKst(row.sent_at)));
       const channelCell = msgNode('td');
       channelCell.append(msgNode('span', 'pc-badge pc-badge-muted', msgLabel(MSG_CHANNELS, row.channel, '{{ tx('기타') }}')));
       const statusCell = msgNode('td', 'tc-wide');
