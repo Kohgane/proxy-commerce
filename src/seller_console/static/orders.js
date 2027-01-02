@@ -525,6 +525,25 @@ function scheduleOrderRefresh(delay = 3500, completed = []) {
   }, delay);
 }
 
+function syncLoginRequired(response) {
+  return response.type === "opaqueredirect" || response.status === 401 || response.status === 403;
+}
+
+function lockOrderSync(button, retry) {
+  if (button) {
+    button.disabled = true;
+    button.textContent = kt("로그인 확인 필요");
+    button.setAttribute("aria-label", button.textContent);
+  }
+  if (retry) {
+    retry.disabled = true;
+    retry.dataset.retryToken = "";
+  }
+  const panel = document.getElementById("orderSyncFailures");
+  if (panel) panel.hidden = true;
+  showToast(kt("로그인 계정이 바뀌었거나 만료됐어요. 주문 목록을 새로고침해 주세요."), "warning");
+}
+
 async function runOrderSync(retry) {
   const btn = document.getElementById("ordersSyncButton");
   const retryBtn = document.getElementById("ordersRetryFailed");
@@ -537,6 +556,8 @@ async function runOrderSync(retry) {
   if (retryBtn) retryBtn.disabled = true;
   let wait = 0;
   let active = false;
+  let accountChanged = false;
+  const scope = btn?.dataset?.syncScope;
   const spinner = document.getElementById("sync-spinner");
   if (window.setButtonLoading) {
     window.setButtonLoading(btn, true, kt("동기화 중…"));
@@ -549,8 +570,13 @@ async function runOrderSync(retry) {
     const resp = await fetch(retry ? "/seller/orders/sync/failed" : "/seller/orders/sync", {
       ...(retry ? {body: JSON.stringify({retry_token: retryBtn.dataset.retryToken})} : {}),
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      redirect: "manual",
+      headers: { "Content-Type": "application/json", ...(scope ? {"X-Order-Sync-Scope": scope} : {}) },
     });
+    if (syncLoginRequired(resp)) {
+      accountChanged = true;
+      return;
+    }
     const data = await resp.json();
     wait = data.retry_after;
     active = resp.status === 429 && data.sync_active === true;
@@ -597,7 +623,8 @@ async function runOrderSync(retry) {
     if (spinner) spinner.classList.add("d-none");
     if (retryBtn) retryBtn.disabled = !retryBtn.dataset.retryToken;
     syncInFlight = false;
-    if (active) followOrderSync(btn);
+    if (accountChanged) lockOrderSync(btn, retryBtn);
+    else if (active) followOrderSync(btn);
     else startOrderSyncWait(btn, wait);
   }
 }
@@ -676,13 +703,9 @@ function followOrderSync(button) {
         method: "GET", cache: "no-store", redirect: "manual", signal: controller.signal,
         headers: scope ? {"X-Order-Sync-Scope": scope} : {},
       });
-      if (response.type === "opaqueredirect" || response.status === 401 || response.status === 403) {
+      if (syncLoginRequired(response)) {
         syncInFlight = false;
-        button.textContent = kt("로그인 확인 필요");
-        button.setAttribute("aria-label", button.textContent);
-        if (retry) retry.dataset.retryToken = "";
-        if (panel) panel.hidden = true;
-        showToast(kt("로그인 계정이 바뀌었거나 만료됐어요. 주문 목록을 새로고침해 주세요."), "warning");
+        lockOrderSync(button, retry);
         return;
       }
       if (!response.ok) throw new Error();

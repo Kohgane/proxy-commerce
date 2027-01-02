@@ -33,7 +33,7 @@
       </div>
       {# Z7: 동기화는 공유 마켓 계정만 — 그 밖의 계정엔 누르면 거절만 나는 버튼을 두지 않는다. #}
       {% if can_sync is not defined or can_sync or can_sync_own %}
-      <button id="ordersSyncButton"{% if own_sync_active %} data-sync-active="1" disabled{% elif own_sync_wait %} data-sync-wait="{{ own_sync_wait }}" disabled{% endif %} class="btn btn-primary btn-sm" onclick="syncNow()" aria-label="{{ tx('주문 즉시 동기화') }}">
+      <button id="ordersSyncButton" data-sync-scope="{{ order_sync_scope }}"{% if own_sync_active %} data-sync-active="1" disabled{% elif own_sync_wait %} data-sync-wait="{{ own_sync_wait }}" disabled{% endif %} class="btn btn-primary btn-sm" onclick="syncNow()" aria-label="{{ tx('주문 즉시 동기화') }}">
         <span id="sync-spinner" class="spinner-border spinner-border-sm d-none" role="status"></span>
         <i class="bi bi-arrow-clockwise"></i> {{ tx('지금 동기화') }}
       </button>

@@ -89,14 +89,14 @@
   {% if can_sync %}
   <div class="op-actions">
     <small>{{ tx('마지막 동기화 {when}', when=trmsg(last_order_sync)) }}</small>
-    <button type="button" class="btn btn-ghost py-3" id="ordersSyncButton" onclick="syncNow()">{{ tx('지금 동기화') }}</button>
+    <button type="button" class="btn btn-ghost py-3" id="ordersSyncButton" data-sync-scope="{{ order_sync_scope }}" onclick="syncNow()">{{ tx('지금 동기화') }}</button>
   </div>
   <a href="/seller/orders?tracking_hold=1" class="btn btn-ghost w-100 mt-2">{{ tx('송장 전송 보류 모아보기 →') }}</a>
   <div id="mobileOrderNotice" role="status"></div>
   {% elif can_sync_own %}
   <div class="op-actions">
     <small data-order-last-sync>{{ tx('마지막 동기화 {when}', when=trmsg(last_order_sync)) }}</small>
-    <button type="button" class="btn btn-ghost py-3" id="ordersSyncButton"{% if own_sync_active %} data-sync-active="1" disabled{% elif own_sync_wait %} data-sync-wait="{{ own_sync_wait }}" disabled{% endif %} onclick="syncNow()">{{ tx('지금 동기화') }}</button>
+    <button type="button" class="btn btn-ghost py-3" id="ordersSyncButton" data-sync-scope="{{ order_sync_scope }}"{% if own_sync_active %} data-sync-active="1" disabled{% elif own_sync_wait %} data-sync-wait="{{ own_sync_wait }}" disabled{% endif %} onclick="syncNow()">{{ tx('지금 동기화') }}</button>
   </div>
   {% include "_order_auto_pause.html" %}
   <p class="small text-muted mt-2">{{ tx('최근 7일 주문을 읽어 옵니다.') }}<span data-auto-frequency>{% if own_auto_status == "enabled" %} {{ tx('약 30분마다 자동으로도 가져와요.') }}{% elif own_auto_status == "ready" %} {{ tx('한 번 가져온 뒤에는 30분쯤마다 자동으로도 가져와요.') }}{% endif %}</span>{% if track_markets %} {{ tx('송장도 여기서 바로 보낼 수 있어요.') }}{% elif own_track_open %} {{ tx('송장을 보내려면 마켓 연결에서 저장한 연결 정보를 확인해 주세요.') }}{% else %} {{ tx('송장 전송은 준비 중이라, 송장은 각 마켓 판매자센터에서 등록해 주세요.') }}{% endif %}</p>

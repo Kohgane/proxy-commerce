@@ -400,3 +400,78 @@ def test_status_without_new_result_does_not_reload(receipt, seller, clock, auto,
         auto._release_sync_claim("seller-7", claim)
     data = seller.get(STATUS, headers={"X-Order-Sync-Scope": tag("order-sync", "seller-7")}).json
     assert data["active"] is False and data["orders_updated"] is False
+
+
+@pytest.mark.parametrize("retry", [False, True])
+def test_sync_post_rejects_changed_pool_before_market_call(receipt, seller, saved, market, clock, auto, retry):
+    from src.seller_console.orders.accounts import tag
+
+    clock.value += timedelta(seconds=61)
+    path = URL if retry else "/seller/orders/sync"
+    personal = {"X-Order-Sync-Scope": tag("order-sync", "seller-7")}
+    shared = {"X-Order-Sync-Scope": tag("order-sync-shared", "mom-1")}
+    body = receipt if retry else {}
+    saved["seller-8"] = {"smartstore": dict(NAVER)}
+    other = _client("seller-8", "other@example.com")
+    family = _client("mom-1", "mom@example.com")
+    before = state.state_get_fresh(auto._sync_key("seller-7")).copy()
+    for client, headers in [(other, personal), (family, personal), (seller, shared),
+                            (seller, {"X-Order-Sync-Scope": ""})]:
+        response = client.post(path, headers=headers, json=body)
+        assert response.status_code == 403
+        assert set(response.json) == {"ok", "error"}
+    assert not market["calls"]
+    assert state.state_get_fresh(auto._sync_key("seller-7")) == before
+    market["fail"].clear()
+    assert seller.post(path, headers=personal, json=body).json["ok"]
+    assert len(market["calls"]) == (1 if retry else 2)
+
+
+@pytest.mark.parametrize("path,width", [("/seller/orders", 1366), ("/seller/m?tab=orders", 390)])
+@pytest.mark.parametrize("retry", [False, True])
+def test_account_switch_locks_both_sync_actions(receipt, seller, market, clock, page, path, width, retry):
+    from src.seller_console.orders.accounts import tag
+
+    clock.value += timedelta(seconds=61)
+    page.set_viewport_size({"width": width, "height": 844})
+    load_orders(page, seller.get(path).text)
+    page.evaluate("""async retry => {
+        window.calls = [];
+        window.showToast = () => {};
+        window.fetch = async (url, opts) => {
+            calls.push([url, opts.headers['X-Order-Sync-Scope'], opts.redirect]);
+            return {status:403, json: () => {throw Error('Do not read another account');}};
+        };
+        await runOrderSync(retry);
+        await syncNow();
+        await runOrderSync(true);
+    }""", retry)
+    button = page.locator("#ordersSyncButton")
+    assert button.is_disabled() and "로그인 확인 필요" in button.inner_text()
+    assert page.locator("#orderSyncFailures").is_hidden()
+    assert page.locator("#ordersRetryFailed").get_attribute("data-retry-token") == ""
+    assert page.evaluate("calls") == [[URL if retry else "/seller/orders/sync", tag("order-sync", "seller-7"), "manual"]]
+    assert not market["calls"]
+
+
+@pytest.mark.parametrize("path", ["/seller/orders", "/seller/m?tab=orders"])
+def test_shared_sync_scope_matches_only_current_login(env, orders_mem, monkeypatch, path):
+    from src.seller_console.orders.accounts import tag
+    from src.seller_console.orders.sync_service import OrderSyncService
+
+    calls = []
+
+    def sync(self):
+        calls.append(self.can_sync)
+        return {"coupang": {"status": "ok", "count": 0}}
+
+    monkeypatch.setattr(OrderSyncService, "sync_all", sync)
+    family = _client("mom-1", "mom@example.com")
+    scope = tag("order-sync-shared", "mom-1")
+    assert f'data-sync-scope="{scope}"' in family.get(path).text
+    headers = {"X-Order-Sync-Scope": scope}
+    other = _client("mom-2", "mom@example.com")
+    assert other.post("/seller/orders/sync", headers=headers).status_code == 403
+    assert not calls
+    assert family.post("/seller/orders/sync", headers=headers).json["ok"]
+    assert calls == [True]
