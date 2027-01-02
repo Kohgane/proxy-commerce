@@ -93,7 +93,7 @@ def test_orders_with_hold_rows_never_scroll_sideways(app, monkeypatch, lang):
 
     def measure(pg):
         pg.goto("https://kgp.test/seller/orders?limit=100", wait_until="load")
-        return pg.evaluate(_ORDERS)
+        return {**pg.evaluate(_ORDERS), "thWs": pg.evaluate("() => getComputedStyle(document.querySelector('.od-list thead th')).whiteSpace")}
     phone = _browser(client, 390, measure)
     assert phone["holds"] >= 5, phone                                            # 보류 줄이 실제로 그려졌다
     assert phone["over"] <= 0 and phone["right"] <= 390, phone                   # 폰: 옆으로 밀 것이 없고 문장이 카드 안에서 꺾인다
@@ -101,6 +101,11 @@ def test_orders_with_hold_rows_never_scroll_sideways(app, monkeypatch, lang):
     assert wide["over"] <= 0 and wide["sw"] <= wide["cw"] + 1, wide              # PC: 표가 제 칸 안에 든다
     assert wide["narrow"] >= 170, wide                                           # 꺾이되 한 낱말 폭으로 눌리지는 않는다
     assert wide["product"] >= 96, wide                                           # 상품 칸이 한 낱말 폭으로 눌리지 않는다
+    if lang == "en":
+        assert wide["thWs"] == "normal", wide
+        desk = _browser(client, 1366, measure)
+        assert desk["over"] <= 0 and desk["sw"] <= desk["cw"] + 1, desk
+        assert desk["product"] >= 96 and desk["thWs"] == "nowrap", desk
 
 
 def test_copy_text_names_the_recipient_in_the_screen_language(app, monkeypatch):

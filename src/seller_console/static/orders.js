@@ -1093,13 +1093,14 @@ function parseTrackingPaste(pasted) {
 }
 
 function classifyTrackingHeader(cells) {
-  const norms = cells.map((cell) => unwrapPasteCell(cell).toLowerCase().replace(/[\s_\-()\[\]]+/g, ""));
+  const normHeaderCell = (cell) => unwrapPasteCell(cell).toLowerCase().replace(/[\s_\-()\[\].]+/g, "");
+  const norms = cells.map(normHeaderCell);
   const isForeign = (norm) => /해외|현지|international|overseas|origin|중국|미국|일본/.test(norm);
   const orderCols = [];
   const courierCols = [];
   const trackingCols = [];
   let hasForeignTracking = false;
-  const enOrderHeader = kt("주문번호").toLowerCase().replace(/[\s_\-()\[\].]+/g, "");
+  const enOrderHeader = normHeaderCell(kt("주문번호"));
   norms.forEach((norm, idx) => {
     if (norm === enOrderHeader || /^(주문번호|마켓주문번호|쇼핑몰주문번호|원주문번호|orderid|orderno|ordernumber)$/.test(norm)) orderCols.push(idx);
     if (!isForeign(norm) && /^(택배사|배송사|택배사명|택배사코드|국내택배사|courier|carrier|couriercode|deliverycompany)$/.test(norm)) courierCols.push(idx);
