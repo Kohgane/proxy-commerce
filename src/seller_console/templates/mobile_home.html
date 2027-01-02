@@ -30,7 +30,7 @@
 {% import "partials/m_shell.html" as ms %}
 {% set _pane = request.args.get('tab') if request.args.get('tab') in ('orders', 'more') else 'collect' %}
 <body data-mshell="1">
-{{ ms.topbar({'collect': tx('상품 수집'), 'orders': '주문', 'more': tx('더보기')}[_pane]) }}
+{{ ms.topbar({'collect': tx('상품 수집'), 'orders': tx('주문'), 'more': tx('더보기')}[_pane]) }}
 
 {# 감독 12-09 아침 2: 수집·더보기 칸은 한 응답에 같이 싣는다 — 탭을 넘길 때 서버를 다시 부르지 않는다(아래 스크립트가 칸만 바꾼다). #}
 {% if _pane != 'orders' %}
@@ -76,30 +76,31 @@
 </section>
 {% endif %}
 {% if _pane == 'orders' %}
+{% set _status_en = {'new': tx('신규접수'), 'paid': tx('결제완료'), 'preparing': tx('상품준비중'), 'shipped': tx('배송중'), 'delivered': tx('배송완료'), 'canceled': tx('취소', _ctx='order status'), 'returned': tx('반품'), 'exchanged': tx('교환'), 'refund_requested': tx('환불요청'), 'split_hold': tx('분리배송 확인 필요'), 'account_hold': tx('주문 계정 확인 필요')} %}
 <section class="m-pane" id="pane-orders" data-pane="orders">
   <div class="row g-2 mb-3">
     {# 12-31 걸어보기 8: 주문 관리(orders.html) 타일과 같은 낱말 — 같은 숫자를 다른 이름으로 부르지 않는다. 긴 이름이 들어가게 폰에선 두 칸씩. #}
-    <div class="col-6 col-sm-3"><div class="m-kpi"><div class="v">{{ kpi.today_new }}</div><div class="small text-muted">신규(오늘)</div></div></div>
-    <div class="col-6 col-sm-3"><div class="m-kpi"><div class="v text-warning">{{ kpi.pending_ship }}</div><div class="small text-muted">발송대기</div></div></div>
-    <div class="col-6 col-sm-3"><div class="m-kpi"><div class="v text-success">{{ kpi.shipped }}</div><div class="small text-muted">배송중</div></div></div>
-    <div class="col-6 col-sm-3"><div class="m-kpi"><div class="v text-danger">{{ kpi.returned_exchanged }}</div><div class="small text-muted">반품·환불·교환</div></div></div>
+    <div class="col-6 col-sm-3"><div class="m-kpi"><div class="v">{{ kpi.today_new }}</div><div class="small text-muted">{{ tx('신규(오늘)') }}</div></div></div>
+    <div class="col-6 col-sm-3"><div class="m-kpi"><div class="v text-warning">{{ kpi.pending_ship }}</div><div class="small text-muted">{{ tx('발송대기') }}</div></div></div>
+    <div class="col-6 col-sm-3"><div class="m-kpi"><div class="v text-success">{{ kpi.shipped }}</div><div class="small text-muted">{{ tx('배송중') }}</div></div></div>
+    <div class="col-6 col-sm-3"><div class="m-kpi"><div class="v text-danger">{{ kpi.returned_exchanged }}</div><div class="small text-muted">{{ tx('반품·환불·교환') }}</div></div></div>
   </div>
   {# 주문 관리(orders.html)와 같은 상태 이름 — 영문 코드(paid 등)를 그대로 보이지 않는다. #}
   {% if can_sync %}
   <div class="op-actions">
-    <small>마지막 동기화 {{ last_order_sync }}</small>
-    <button type="button" class="btn btn-ghost py-3" id="ordersSyncButton" onclick="syncNow()">지금 동기화</button>
+    <small>{{ tx('마지막 동기화 {when}', when=trmsg(last_order_sync)) }}</small>
+    <button type="button" class="btn btn-ghost py-3" id="ordersSyncButton" onclick="syncNow()">{{ tx('지금 동기화') }}</button>
   </div>
-  <a href="/seller/orders?tracking_hold=1" class="btn btn-ghost w-100 mt-2">송장 전송 보류 모아보기 →</a>
+  <a href="/seller/orders?tracking_hold=1" class="btn btn-ghost w-100 mt-2">{{ tx('송장 전송 보류 모아보기 →') }}</a>
   <div id="mobileOrderNotice" role="status"></div>
   {% elif can_sync_own %}
   <div class="op-actions">
-    <small data-order-last-sync>마지막 동기화 {{ last_order_sync }}</small>
-    <button type="button" class="btn btn-ghost py-3" id="ordersSyncButton"{% if own_sync_active %} data-sync-active="1" disabled{% elif own_sync_wait %} data-sync-wait="{{ own_sync_wait }}" disabled{% endif %} onclick="syncNow()">지금 동기화</button>
+    <small data-order-last-sync>{{ tx('마지막 동기화 {when}', when=trmsg(last_order_sync)) }}</small>
+    <button type="button" class="btn btn-ghost py-3" id="ordersSyncButton"{% if own_sync_active %} data-sync-active="1" disabled{% elif own_sync_wait %} data-sync-wait="{{ own_sync_wait }}" disabled{% endif %} onclick="syncNow()">{{ tx('지금 동기화') }}</button>
   </div>
   {% include "_order_auto_pause.html" %}
-  <p class="small text-muted mt-2">최근 7일 주문을 읽어 옵니다.<span data-auto-frequency>{% if own_auto_status == "enabled" %} 약 30분마다 자동으로도 가져와요.{% elif own_auto_status == "ready" %} 한 번 가져온 뒤에는 30분쯤마다 자동으로도 가져와요.{% endif %}</span>{% if track_markets %} 송장도 여기서 바로 보낼 수 있어요.{% elif own_track_open %} 송장을 보내려면 마켓 연결에서 저장한 연결 정보를 확인해 주세요.{% else %} 송장 전송은 준비 중이라, 송장은 각 마켓 판매자센터에서 등록해 주세요.{% endif %}</p>
-  {% if track_markets %}<a href="/seller/orders?tracking_hold=1" class="btn btn-ghost w-100 mt-2">송장 전송 보류 모아보기 →</a>{% endif %}
+  <p class="small text-muted mt-2">{{ tx('최근 7일 주문을 읽어 옵니다.') }}<span data-auto-frequency>{% if own_auto_status == "enabled" %} {{ tx('약 30분마다 자동으로도 가져와요.') }}{% elif own_auto_status == "ready" %} {{ tx('한 번 가져온 뒤에는 30분쯤마다 자동으로도 가져와요.') }}{% endif %}</span>{% if track_markets %} {{ tx('송장도 여기서 바로 보낼 수 있어요.') }}{% elif own_track_open %} {{ tx('송장을 보내려면 마켓 연결에서 저장한 연결 정보를 확인해 주세요.') }}{% else %} {{ tx('송장 전송은 준비 중이라, 송장은 각 마켓 판매자센터에서 등록해 주세요.') }}{% endif %}</p>
+  {% if track_markets %}<a href="/seller/orders?tracking_hold=1" class="btn btn-ghost w-100 mt-2">{{ tx('송장 전송 보류 모아보기 →') }}</a>{% endif %}
   <div id="mobileOrderNotice" role="status"></div>
   {% endif %}
   {% include "_order_refresh_notice.html" %}
@@ -108,62 +109,62 @@
     {% for o in orders %}
     <div class="m-card p-2">
       {# 12-31 걸어보기 8: 카드를 눌러도 아무 일이 없었다 — 주문 관리에서 그 주문만 걸러 연다(송장 단추는 카드 안에 그대로). #}
-      {% set market = o.get('marketplace') or o.get('channel') %}{% set label = order_market_ko.get(market, '기타 마켓') %}
+      {% set market = o.get('marketplace') or o.get('channel') %}{% set label = trl(order_market_ko.get(market, '기타 마켓')) %}{% set _prod = o.get('product_name') or o.get('order_id') %}
       <a class="m-order-link text-decoration-none text-dark" data-role="m-order" href="{{ url_for('seller_console.orders', marketplace=market or None, search=o.get('order_id') or None) }}">
         <span class="m-order-main">
-          <span class="d-flex justify-content-between gap-2"><span class="fw-semibold text-truncate">{{ o.get('product_name') or o.get('order_id') or '주문' }}</span>
-            <span class="small text-muted flex-shrink-0">{{ order_status_ko.get(o.get('status'), '상태 확인 필요') if current_lang != 'en' else (o.get('status') or '') }}</span></span>
-          <span class="small text-muted d-block text-truncate">{{ label }}{% if o.store_name %} · {{ o.store_name }}{% endif %} · {{ o.order_id }}</span>
+          <span class="d-flex justify-content-between gap-2"><span class="fw-semibold text-truncate"{{ ko_data(_prod) if _prod else '' }}>{{ _prod or tx('주문', _ctx='fallback title for a single order') }}</span>
+            <span class="small text-muted flex-shrink-0">{{ _status_en.get(o.get('status'), tx('상태 확인 필요')) if screen_en else order_status_ko.get(o.get('status'), '상태 확인 필요') }}</span></span>
+          <span class="small text-muted d-block text-truncate">{{ label }}{% if o.store_name %} · {{ trl(o.store_name) }}{% endif %} · {{ o.order_id }}</span>
         </span>
         <i class="bi bi-chevron-right text-muted" aria-hidden="true"></i>
       </a>
       {% if track_markets and not o.tracking_no and not o.sync_hold and (o.tracking_hold or o.status in ('paid','preparing')) %}
         {% if o.tracking_hold %}
         <div class="mt-2" role="status" data-tracking-hold>
-          <span class="pc-badge pc-badge-caution">전송 보류</span>
-          <small class="d-block mt-1">{{ o.tracking_hold }}</small>
+          <span class="pc-badge pc-badge-caution">{{ tx('전송 보류') }}</span>
+          <small class="d-block mt-1">{{ trmsg(o.tracking_hold) }}</small>
           {% if o.tracking_recheck %}
-          <button type="button" class="btn btn-ghost mt-2 w-100" data-tracking-recheck="{{ url_for('seller_console.order_tracking_recheck', marketplace=o.marketplace, order_id=o.order_id) }}">마켓 재조회</button>
+          <button type="button" class="btn btn-ghost mt-2 w-100" data-tracking-recheck="{{ url_for('seller_console.order_tracking_recheck', marketplace=o.marketplace, order_id=o.order_id) }}">{{ tx('마켓 재조회') }}</button>
           <small role="status" aria-live="polite"></small>
           {% endif %}
         </div>
         {% elif market == 'coupang' and o.status != 'preparing' %}
-        <small>쿠팡에서 상품 준비 중으로 변경한 뒤 동기화해 주세요.</small>
+        <small>{{ tx('쿠팡에서 상품 준비 중으로 변경한 뒤 동기화해 주세요.') }}</small>
         {% elif market in track_markets %}
         <button type="button" class="btn btn-ghost py-3 w-100" data-mobile-track="{{ market }}"
-                data-label="{{ label }} · {{ o.store_name or '' }} {{ o.order_id }}"
-                data-endpoint="{{ url_for('seller_console.order_tracking', marketplace=market, order_id=o.order_id) }}">송장 입력</button>
-        {% else %}<small>송장은 마켓 판매자센터에서 등록해 주세요.</small>{% endif %}
+                data-label="{{ label }} · {{ trl(o.store_name or '') }} {{ o.order_id }}"
+                data-endpoint="{{ url_for('seller_console.order_tracking', marketplace=market, order_id=o.order_id) }}">{{ tx('송장 입력') }}</button>
+        {% else %}<small>{{ tx('송장은 마켓 판매자센터에서 등록해 주세요.') }}</small>{% endif %}
       {% endif %}
     </div>
     {% endfor %}
   </div>
   {% else %}
   {% if can_sync is not defined or can_sync %}
-  <div class="m-card p-4 text-center text-muted">표시할 주문이 없어요. 마켓을 연결하면 주문이 모여요.<br><a href="/seller/markets/connect" class="btn btn-ghost mt-2">마켓 연결하기 →</a></div>
+  <div class="m-card p-4 text-center text-muted">{{ tx('표시할 주문이 없어요. 마켓을 연결하면 주문이 모여요.') }}<br><a href="/seller/markets/connect" class="btn btn-ghost mt-2">{{ tx('마켓 연결하기 →') }}</a></div>
   {% elif can_sync_own %}
-  <div class="m-card p-4 text-center text-muted">표시할 주문이 없어요. 「지금 동기화」를 누르면 최근 7일 주문을 가져와요.</div>
+  <div class="m-card p-4 text-center text-muted">{{ tx('표시할 주문이 없어요. 「지금 동기화」를 누르면 최근 7일 주문을 가져와요.') }}</div>
   {% else %}
   {# 자기 키로 읽어 올 수 있는 마켓은 두 곳뿐 — 「마켓을 연동하면 모여요」라고 뭉뚱그리지 않는다. #}
-  <div class="m-card p-4 text-center text-muted">표시할 주문이 없어요. 쿠팡이나 스마트스토어 키를 넣으면 최근 7일 주문을 가져올 수 있어요.{% if not own_track_open %} 송장 전송은 준비 중이에요.{% endif %}<br><a href="/seller/markets/connect" class="btn btn-ghost mt-2">마켓 연결하기 →</a></div>
+  <div class="m-card p-4 text-center text-muted">{{ tx('표시할 주문이 없어요. 쿠팡이나 스마트스토어 키를 넣으면 최근 7일 주문을 가져올 수 있어요.') }}{% if not own_track_open %} {{ tx('송장 전송은 준비 중이에요.') }}{% endif %}<br><a href="/seller/markets/connect" class="btn btn-ghost mt-2">{{ tx('마켓 연결하기 →') }}</a></div>
   {% endif %}
   {% endif %}
-  <a href="/seller/orders" class="btn btn-ghost w-100 mt-2">주문 전체 관리 →</a>
+  <a href="/seller/orders" class="btn btn-ghost w-100 mt-2">{{ tx('주문 전체 관리 →') }}</a>
   {% if track_markets %}
   <dialog id="mobileTracking" class="mt-auto mb-0 w-100 rounded-top border-0 p-3" aria-labelledby="mobileTrackingTitle">
     <form class="d-grid gap-2">
-      <h2 class="h5" id="mobileTrackingTitle">송장 입력</h2>
+      <h2 class="h5" id="mobileTrackingTitle">{{ tx('송장 입력') }}</h2>
       <strong id="mobileTrackingOrder"></strong>
-      <label>택배사<select class="form-select py-3" name="courier" required></select></label>
-      <label>운송장 번호<input class="form-control py-3" name="tracking_no" required autocomplete="off"></label>
+      <label>{{ tx('택배사') }}<select class="form-select py-3" name="courier" required></select></label>
+      <label>{{ tx('운송장 번호') }}<input class="form-control py-3" name="tracking_no" required autocomplete="off"></label>
       <div role="status"></div>
-      <button type="submit" class="btn btn-primary py-3">마켓에 송장 전송</button>
-      <button type="button" class="btn btn-ghost py-3" onclick="this.closest('dialog').close()">닫기</button>
+      <button type="submit" class="btn btn-primary py-3">{{ tx('마켓에 송장 전송') }}</button>
+      <button type="button" class="btn btn-ghost py-3" onclick="this.closest('dialog').close()">{{ tx('닫기') }}</button>
     </form>
   </dialog>
   {% endif %}
   {% if can_sync or can_sync_own %}
-  <script id="tm-courier-catalog" type="application/json">{{ courier_catalog|tojson }}</script>
+  {% include '_order_courier_catalog.html' %}
   <script src="/seller/static/orders.js?v={{ build_sha }}"></script>
   {% endif %}
 </section>

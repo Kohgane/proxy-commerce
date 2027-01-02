@@ -211,9 +211,8 @@ def test_console_english_titles_are_distinct_per_page(client):
 def test_korean_only_console_page_does_not_flip_the_cookie(client):
     """한국어로만 있는 화면은 `?lang=en`을 받아도 화면이 그대로 — 쿠키만 바꾸지 않는다.
 
-    보기 = 아직 영어로 등록하지 않은 제 한국어 문서(북마클릿 시험 화면 — 계정 삭제는 영어로 등록돼 빠졌다)와, 영어로 등록된 폰 홈의 **주문 칸**
-    (그 칸만 아직 한국어다). 폰 홈 · 처음 안내는 영어로 등록돼 아래 시험으로 옮겨 갔다."""
-    for path in ("/seller/bookmarklet/testpage?lang=en", "/seller/m?tab=orders&lang=en"):
+    보기 = 아직 영어로 등록하지 않은 제 한국어 문서(북마클릿 시험 화면). 폰 홈(주문 칸 포함) · 처음 안내 · 계정 삭제는 영어로 등록됐다."""
+    for path in ("/seller/bookmarklet/testpage?lang=en",):
         r = client.get(path)
         assert r.status_code == 200, path
         assert _lang_attr(_html(r)) == "ko", path
@@ -223,7 +222,7 @@ def test_korean_only_console_page_does_not_flip_the_cookie(client):
 
 def test_registered_standalone_page_speaks_english_and_remembers_it(client):
     """제 문서를 통째로 그리는 화면도 영어로 등록되면 `?lang=en`에 `<html lang="en">`로 답하고 쿠키로 기억한다 — 한국어는 그대로."""
-    for path in ("/seller/m", "/seller/m?tab=more", "/seller/start"):
+    for path in ("/seller/m", "/seller/m?tab=more", "/seller/m?tab=orders", "/seller/start"):
         sep = "&" if "?" in path else "?"
         r = client.get(path + sep + "lang=en")
         assert _lang_attr(_html(r)) == "en", path

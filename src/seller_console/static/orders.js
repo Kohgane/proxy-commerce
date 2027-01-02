@@ -51,13 +51,21 @@ function loadCourierCatalog() {
   if (!scriptEl) return [];
   try {
     const parsed = JSON.parse(scriptEl.textContent || "[]");
-    return Array.isArray(parsed) ? parsed : [];
+    if (!Array.isArray(parsed)) return [];
+    const shopify = document.getElementById("tm-shopify-names");
+    if (shopify) {
+      const names = JSON.parse(shopify.value);
+      if (!Array.isArray(names) || names.length !== parsed.length) return [];
+      parsed.forEach((row, index) => { row.shopify_name = names[index]; });
+    }
+    return parsed;
   } catch (_error) {
     return [];
   }
 }
 
 const COURIER_CATALOG = loadCourierCatalog();
+let selectedShopifyCourier = null;
 
 function getCourierTypeaheadElements() {
   return {
@@ -265,6 +273,7 @@ function selectCourierSuggestion(index) {
   const cs = selected.coupang_status || {};
   if (cs.found === true && cs.selectable === false) return;
   if (document.getElementById("tm-marketplace")?.value === "smartstore" && !selected.naver_code) return;
+  selectedShopifyCourier = selected.shopify_name ? selected : null;
   input.value = trackingCourierCode(selected) || selected.name;
   closeCourierSuggestions();
   trackingInput?.focus();
@@ -291,7 +300,10 @@ function initCourierTypeahead() {
   const { input, listbox } = getCourierTypeaheadElements();
   if (!input || !listbox) return;
 
-  input.addEventListener("input", scheduleCourierFilter);
+  input.addEventListener("input", () => {
+    selectedShopifyCourier = null;
+    scheduleCourierFilter();
+  });
   input.addEventListener("keydown", (event) => {
     if (event.key === "ArrowDown") {
       event.preventDefault();
@@ -749,6 +761,7 @@ function openTrackingModal(marketplace, orderId) {
   }
   document.getElementById("tm-marketplace").value = marketplace;
   document.getElementById("tm-order-id").value = orderId;
+  selectedShopifyCourier = null;
   document.getElementById("tm-courier").value = "";
   document.getElementById("tm-tracking-no").value = "";
   resetModalFeedback("trackingModalFeedback");
@@ -855,7 +868,9 @@ async function saveTracking() {
     return;
   }
   // 저장 시에는 사용자가 입력한 free text를 유지하되 앞뒤 공백만 제거한다.
-  const courier = unwrapPasteCell(document.getElementById("tm-courier").value);
+  const typed = document.getElementById("tm-courier").value;
+  const courier = marketplace === "shopify" && selectedShopifyCourier?.name === typed
+    ? selectedShopifyCourier.shopify_name : unwrapPasteCell(typed);
   const trackingInput = document.getElementById("tm-tracking-no");
   let trackingNo = "";
   resetModalFeedback("trackingModalFeedback");
@@ -2157,7 +2172,8 @@ function initMobileTracking() {
       const market = button.dataset.mobileTrack;
       COURIER_CATALOG.forEach(row => {
         const code = market === "smartstore" ? row.naver_code :
-          market === "coupang" ? row.coupang_code : row.name;
+          market === "coupang" ? row.coupang_code :
+          market === "shopify" ? row.shopify_name || row.name : row.name;
         const disabled = !code || (market === "coupang" && !row.coupang_status?.selectable);
         const option = new Option(row.name + (disabled ? " · " + kt("발송 코드 미지원") : ""), code || "");
         option.disabled = disabled;

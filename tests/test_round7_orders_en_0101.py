@@ -127,8 +127,9 @@ def test_orders_is_registered_english_and_the_note_is_gone(app, monkeypatch):
     assert w.html_lang == "en" and not w.main_lang
     link = re.search(r'<a class="console-nav-link[^"]*" href="/seller/orders"[^>]*>(.*?)</a>', html, re.S)
     assert link and "kgp-nav-ko" not in link.group(1) and "<span>Orders</span>" in link.group(1)
-    # 폰 홈의 주문 칸은 그 템플릿의 문장이 남아 아직 한국어다(등록부 ko_query) — 주문 화면의 등록과 따로 간다
-    assert i18n_screens.entry("seller_console.mobile_home")["ko_query"] == {"tab": ("orders",)}
+    # 폰 홈의 주문 칸도 이제 영어다(등록부 ko_query 제거 · SAY_SCREENS 합류)
+    assert not i18n_screens.entry("seller_console.mobile_home")["ko_query"]
+    assert "seller_console.mobile_home" in i18n_screens.SAY_SCREENS
 
 
 # ── 2. 화면 ──────────────────────────────────────────────────────────────────
@@ -270,19 +271,31 @@ def test_korean_states_keep_their_sentences(app, monkeypatch, name):
         assert text in english, text
 
 
-def test_phone_orders_pane_still_gets_korean(app, monkeypatch):
-    """폰 홈의 주문 칸은 같은 스크립트 · 같은 조각을 싣지만 한국어 문서다 — 사전을 싣지 않아 스크립트도 조각도 한국어 그대로 돈다."""
+def test_phone_orders_pane_speaks_english_while_korean_stays_untouched(app, monkeypatch):
+    """폰 홈의 주문 칸도 영어 모드에서는 영어(사전 · orders.js · 택배사 목록)로, 한국어 모드에서는 사전을 안 거친다."""
     _plant(monkeypatch)
     en = _client(app, "en").get("/seller/m?tab=orders")
     ko = _client(app, "ko").get("/seller/m?tab=orders")
     assert en.status_code == ko.status_code == 200
-    for html in (en.get_data(as_text=True), ko.get_data(as_text=True)):
-        assert "/seller/static/orders.js" in html and 'data-role="i18n-dict"' not in html and "window.kt = " not in html
-        for text in ("주문 자동 불러오기 일시 중지", "자동 새로고침을 보류했어요. 작업을 마친 뒤 목록을 갱신하세요.",
-                     "쿠팡 연결 설정"):
-            assert text in html, text
-        for text in ("Automatic order sync is paused", "Coupang connection settings"):
-            assert text not in html, text
+    ko_html = ko.get_data(as_text=True)
+    assert G.walk(ko_html).html_lang == "ko"
+    assert "/seller/static/orders.js" in ko_html and 'data-role="i18n-dict"' not in ko_html and "window.kt = " not in ko_html
+    for text in ("주문 자동 불러오기 일시 중지", "자동 새로고침을 보류했어요. 작업을 마친 뒤 목록을 갱신하세요.", "쿠팡 연결 설정"):
+        assert text in ko_html, text
+    for text in ("Automatic order sync is paused", "Coupang connection settings"):
+        assert text not in ko_html, text
+    en_html = en.get_data(as_text=True)
+    assert not check_english_screen(en_html, i18n_screens.entry("seller_console.mobile_home"), [SENTINEL])
+    assert "/seller/static/orders.js" in en_html and 'data-role="i18n-dict"' in en_html and "window.kt = " in en_html
+    for text in ("Automatic order sync is paused", "Auto-refresh is paused. Refresh the list when you are done.",
+                 "Coupang connection settings", "Manage all orders →"):
+        assert text in en_html, text
+    couriers = json.loads(re.search(r'<script id="tm-courier-catalog" type="application/json">(.*?)</script>', en_html, re.S).group(1))
+    by_code = {row["coupang_code"]: row for row in couriers}
+    assert by_code["CJGLS"]["name"] == "CJ Logistics" and by_code["HANJIN"]["name"] == "Hanjin Express"
+    assert not HANGUL.search(json.dumps(couriers, ensure_ascii=False))
+    monkeypatch.setattr(i18n, "lookup", lambda *a, **k: None)
+    assert _client(app, "ko").get("/seller/m?tab=orders").get_data() == ko.get_data()
 
 
 # ── 4. 스크립트 ──────────────────────────────────────────────────────────────
@@ -392,9 +405,16 @@ def test_order_json_messages_follow_the_calling_screen(app, monkeypatch):
         strip = lambda body: json.dumps({k: v for k, v in body.items() if k not in ("error", "message", "results")}, sort_keys=True)
         assert strip(ko_body) == strip(en_body), path                      # 문장 말고는 한 칸도 안 바뀐다
     assert spoken >= 35
-    # 부른 화면이 한국어(폰 홈의 주문 칸) · 다른 사이트 · 부른 화면 없음 = 영어 모드여도 받은 그대로
-    for referer in ("/seller/m?tab=orders", "https://evil.example/seller/orders", "/seller/guide/business", ""):
+    # 부른 화면이 한국어(수집 목록) · 다른 사이트 · 부른 화면 없음 = 영어 모드여도 받은 그대로
+    for referer in ("/seller/collect/history", "https://evil.example/seller/orders", "/seller/guide/business", ""):
         assert _answers(app, monkeypatch, "en", referer) == ko, referer
+    # 폰 홈 주문 칸이 부른 동기화 · 송장 · 재조회 주소는 영어, 그 밖의 일괄 상태 변경 등은 한국어 그대로
+    mobile_paths = {"/seller/orders/sync", "/seller/orders/sync/failed", "/seller/orders/sync/status",
+                    "/seller/orders/coupang/EN-03/tracking", "/seller/orders/coupang/EN-01/tracking/recheck"}
+    mobile_ans = _answers(app, monkeypatch, "en", "/seller/m?tab=orders")
+    assert [row for row in mobile_ans if row[0] in mobile_paths] == [row for row in en if row[0] in mobile_paths]
+    assert [row for row in mobile_ans if row[0] == "/seller/orders/bulk/status"] == [
+        row for row in ko if row[0] == "/seller/orders/bulk/status"]
 
 
 def test_order_json_sentences(app, monkeypatch):
@@ -441,7 +461,8 @@ def test_say_response_leaves_data_alone(app, monkeypatch):
     assert en["last_sync"] == "3 min ago · partly finished" and en["error"] == ""
     assert en["results"] == [{"order_id": "EN-02", "error": "Order not found.", "error_body": "원문 그대로"}, "줄이 아닌 값"]
     assert en["items"] == body["items"] and en["order"] == body["order"]
-    for cookie, referer in (("ko", PAGE), ("en", ""), ("en", "/seller/m?tab=orders"), ("en", "/seller/markets")):
+    assert say("en", "/seller/m?tab=orders") == en
+    for cookie, referer in (("ko", PAGE), ("ko", "/seller/m?tab=orders"), ("en", ""), ("en", "/seller/collect/history"), ("en", "/seller/markets")):
         assert say(cookie, referer) == body, (cookie, referer)
     assert say("en", PAGE, rule="/seller/markets/sync") == body               # 이 화면의 apis에 없는 주소
     assert app.after_request_funcs[None].count(i18n.say_response) == 1        # 앱마다 한 번만 건다

@@ -28,7 +28,7 @@ BARE_COUNTERS = {"건", "개", "장", "원"}
 LANG_BRANCH_CEILING = 5
 #: 같은 일을 다르게 적은 모양까지(`lang == 'en'`, `current_lang != 'ko'`, `'en' == current_lang` …) 센 수 —
 #: origin/main의 19에서 마켓 현황(`markets.html`)의 둘(`L(ko, en)` 매크로와 빈 목록 문장)이 사전으로 옮겨 가 17.
-LANG_COMPARE_CEILING = 15
+LANG_COMPARE_CEILING = 14
 #: `{% if EN … %}` · `{% if screen_en … %}` 블록 수 — 껍데기의 표시(lang="ko"·알림·사전 싣기)와 통째로 가른 문장 둘.
 #: 화면 문장은 사전으로 간다. 꼭 통째로 갈라야 하는 문장을 더하면 이 수와 잠금표(blocks.lock.json)를 함께 고친다.
 #: 1단계 b(+7): 마켓 현황 6 — 스크립트의 어순이 바뀌는 문장 다섯(개수·실패 수·점검 시각·요약 줄)과 관리자 진단 원문 목록의 lang="ko",
