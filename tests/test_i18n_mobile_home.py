@@ -181,8 +181,10 @@ def test_phone_home_korean_mode_has_no_english_marks(app, monkeypatch, lang):
 
 # ── 주문 칸은 아직 한국어 ────────────────────────────────────────────────────
 def test_orders_pane_stays_a_whole_korean_document(app):
-    """주문 칸은 주문 화면의 스크립트와 JSON을 함께 옮겨야 영어가 된다 — 그때까지 그 주소는 영어 모드에서도 한 글자도 안 바뀐다."""
-    assert i18n_screens.status("seller_console.orders") == "ko"            # 주문 화면이 영어가 되면 이 칸도 옮기고 ko_query를 지운다
+    """주문 칸의 문장은 이 템플릿에 따로 적혀 있어 아직 한국어다 — 그 주소는 영어 모드에서도 한 글자도 안 바뀐다.
+
+    주문 관리 화면(스크립트 · JSON)은 영어가 됐다. 이 칸은 사전을 싣지 않아, 같은 스크립트가 한국어 그대로 돈다."""
+    assert i18n_screens.status("seller_console.orders") == "en"            # 칸의 문장을 `tx`로 옮기면 ko_query를 지운다
     en = _client(app, "en").get("/seller/m?tab=orders")
     ko = _client(app, "ko").get("/seller/m?tab=orders")
     html = en.get_data(as_text=True)
@@ -193,7 +195,7 @@ def test_orders_pane_stays_a_whole_korean_document(app):
         assert korean in html, korean
     # 언어 고르기는 이 칸에 없다 — 두 언어로 그린 문서가 같다
     assert en.get_data() == ko.get_data()
-    # 폰 아래 탭의 「주문」은 이 칸이 아니라 주문 화면으로 간다(영어 껍데기 + 「아직 한국어」 한 줄)
+    # 폰 아래 탭의 「주문」은 이 칸이 아니라 주문 화면으로 간다(영어)
     assert 'href="/seller/orders" data-tab="orders"' in _html(app, "en", "/seller/m")
 
 

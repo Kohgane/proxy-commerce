@@ -127,7 +127,7 @@ def test_cost_instruction_only_when_a_row_lacks_cost(monkeypatch):
     html = app.test_client().get("/seller/settlement").get_data(as_text=True)
     assert "줄마다 적힌 이유를 확인해 주세요" in html and "구매 주소·원가 적기" not in html, "보류뿐이면 원가를 적으라고 하지 않는다"
     # 안내에 적은 메뉴 이름은 주문 관리의 더보기 메뉴에 실제로 있는 이름이어야 한다.
-    assert ">구매 주소·원가 적기</button>" in Path("src/seller_console/templates/orders.html").read_text(encoding="utf-8")
+    assert ">{{ tx('구매 주소·원가 적기') }}</button>" in Path("src/seller_console/templates/orders.html").read_text(encoding="utf-8")
 
 
 # ── 브라우저에서 재 본다(헤드리스) ───────────────────────────────────────────

@@ -262,15 +262,20 @@ def test_53_delete_button_is_not_the_save_colour_and_terms_sit_beside_it(seller)
     assert ".btn-danger-line:disabled { background: transparent; border-color: var(--border); color: var(--text-muted); }" in BLOCK   # 글자를 흐리지 않는다
 
 
-# ── 54: 한국어 화면에 영어가 섞이지 않는다 ───────────────────────────────────────────
+# ── 54: 한 화면에 두 언어가 섞이지 않는다 ───────────────────────────────────────────
+# 01-01: 주문 화면이 영어 화면으로 등록됐다 — 한국어 모드는 한국어만, 영어 모드는 영어만 보인다.
 
-def test_54_orders_screen_stays_korean_in_english_mode(seller):
-    seller.set_cookie("kgp_lang", "en")
-    main = _main(seller.get("/seller/orders").get_data(as_text=True))
-    shown = _shown(main)
+def test_54_orders_screen_keeps_one_language(seller):
+    seller.set_cookie("kgp_lang", "ko")
+    shown = _shown(_main(seller.get("/seller/orders").get_data(as_text=True)))
     for leak in ("Download order list", "More filters", "Export CSV"):
         assert leak not in shown, leak
     assert "주문 목록 내려받기" in shown and "주문 관리" in shown
+    seller.set_cookie("kgp_lang", "en")
+    shown = _shown(_main(seller.get("/seller/orders").get_data(as_text=True)))
+    assert "Download order list" in shown and "More filters" in shown
+    for leak in ("주문 목록 내려받기", "주문 관리", "상세 조건"):
+        assert leak not in shown, leak
     tpl = _t("orders.html")
     assert "{% set _olang = current_lang if screen_en else 'ko' %}" in tpl
     assert not re.search(r"\{\{ t\('orders\.[a-z_.]+'\) \}\}", tpl), "언어를 넘기지 않은 t()가 남았다"

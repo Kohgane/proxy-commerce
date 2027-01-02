@@ -24,6 +24,7 @@ const cases = [
   const notices=[]; const pause={replaceChildren:(msg,btn)=>pause.btn=btn}; const button={disabled:false}; let scheduled=0;
   const ctx={window:{},document:{getElementById:id=>id==='ordersSyncButton'?button:id==='orderAutoPause'?pause:null,createElement:()=>({})},
    fetch:async()=>({json:async()=>data}),showToast:(...x)=>notices.push(x),
+   kt:(s,v)=>v?String(s).replace(/\{(\w+)\}/g,(m,k)=>(k in v)?v[k]:m):s,ktn:(s,n,v)=>ctx.kt(s,Object.assign({n:n},v)),
    setTimeout:()=>scheduled++,refreshOrders:()=>{}};
   vm.createContext(ctx);vm.runInContext(HANDLER,ctx);await ctx.syncNow();
   assert.equal(!!pause.btn,partial);

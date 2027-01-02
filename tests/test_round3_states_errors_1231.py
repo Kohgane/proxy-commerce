@@ -610,9 +610,9 @@ def test_23_orders_script_has_no_operator_prefixes_or_raw_errors():
     for line in code.splitlines():
         if re.search(r"\b(e|error)\.message", line) and "console." not in line:
             assert "String(error.message)" in line or "setModalFeedback(\"bulkTrackingModalFeedback\", \"warning\", error.message)" in line, line.strip()
-    assert 'const ORDER_STATUS_FAIL = "상태를 바꾸지 못했어요. 잠시 후 다시 눌러 주세요.";' in ORDERS_JS
-    assert 'const ORDER_SYNC_FAIL = "주문을 가져오지 못했어요. 잠시 후 다시 눌러 주세요.";' in ORDERS_JS
-    assert f'const ORDER_OFFLINE = "{OFFLINE}";' in ORDERS_JS
+    assert 'const ORDER_STATUS_FAIL = kt("상태를 바꾸지 못했어요. 잠시 후 다시 눌러 주세요.");' in ORDERS_JS
+    assert 'const ORDER_SYNC_FAIL = kt("주문을 가져오지 못했어요. 잠시 후 다시 눌러 주세요.");' in ORDERS_JS
+    assert f'const ORDER_OFFLINE = kt("{OFFLINE}");' in ORDERS_JS
 
 
 @BROWSER
@@ -732,7 +732,7 @@ def test_26_order_cost_has_a_ceiling(seller, orders_mem):
     r = seller.post("/seller/orders/coupang/R3E-3001/cost", json={"cost": "100000000", "url": ""})
     assert "너무 커요" not in str(r.get_json().get("error") or "")
     assert 'name="cost" type="number" min="1" step="1" max="100000000"' in _t("orders.html")
-    assert 'Number(amount) > 100000000) { error.textContent = "원가가 너무 커요. 숫자를 확인해 주세요.";' in ORDERS_JS
+    assert 'Number(amount) > 100000000) { error.textContent = kt("원가가 너무 커요. 숫자를 확인해 주세요.");' in ORDERS_JS
 
 
 def test_26_preview_price_has_a_ceiling_but_collected_value_passes(seller):

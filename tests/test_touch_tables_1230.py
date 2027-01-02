@@ -72,7 +72,7 @@ def test_icon_only_small_button_is_44_wide_on_touch_only():
 def test_orders_table_turns_into_row_groups_below_1200():
     html = _tpl("orders.html")
     assert 'class="table table-hover table-sm mb-0 table-cards table-cards-lg pc-swiss-table"' in html
-    assert '<span class="od-chk-all" aria-hidden="true">전체 선택</span></label>' in html   # 머리줄을 접어도 전체 선택은 남는다
+    assert """<span class="od-chk-all" aria-hidden="true">{{ tx('전체 선택') }}</span></label>""" in html   # 머리줄을 접어도 전체 선택은 남는다
     assert ".od-chk-all { display: none; }" in NEW                    # 표로 설 때는 글 없이 체크 칸만
     body = _media(NEW, MID)
     for part in ("th.od-check-col .od-chk-all { display: inline;",
@@ -82,7 +82,7 @@ def test_orders_table_turns_into_row_groups_below_1200():
                  "> td.cardcell-actions { grid-column: 2 / -1;"):
         assert part in body, part
     for label in ("상품", "금액", "상태", "운송장"):                    # 이름표가 없으면 머리줄을 접었을 때 무슨 값인지 모른다
-        assert f'data-label="{label}"' in html, label
+        assert f"data-label=\"{{{{ tx('{label}') }}}}\"" in html, label
 
 
 def test_monitor_table_is_a_card_table_on_phones():

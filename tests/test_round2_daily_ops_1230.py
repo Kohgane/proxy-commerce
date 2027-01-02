@@ -147,7 +147,7 @@ def test_bulk_bar_holds_count_buttons_and_reason_together(seller, orders_mem):
 # ── 21: 폰 카드에서 상품명은 한 줄을 통째로 쓰고 세 줄까지 보인다 ──────────────────
 
 def test_phone_order_card_gives_the_product_name_a_full_row():
-    assert 'data-label="상품" class="od-product"' in _t("orders.html")
+    assert """data-label="{{ tx('상품') }}" class="od-product\"""" in _t("orders.html")
     phone = CSS[CSS.index("/* 주문(21)"):]
     phone = phone[:phone.index("\n}")]
     assert ".od-page table.table-cards > tbody > tr > td.od-product[data-label] { flex: 1 1 100%; }" in phone

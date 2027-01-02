@@ -3925,20 +3925,28 @@ def test_r15_p2_toss_cancel_clear_pop_and_get_account_view(billing_env, monkeypa
 
 
 def test_r15_playwright_orders_paste_rejects_multiline_tracking_allows_multiline_memo(tmp_path):
+    import json
     from playwright.sync_api import sync_playwright
-    js_path = Path(__file__).resolve().parents[1] / "src" / "seller_console" / "static" / "orders.js"
+    repo_root = Path(__file__).resolve().parents[1]
+    js_path = repo_root / "src" / "seller_console" / "static" / "orders.js"
     js_src = js_path.read_text(encoding="utf-8")
+    en_dict = json.loads((repo_root / "src" / "seller_console" / "locale" / "en" / "orders.json").read_text(encoding="utf-8"))
     # Extract cleanTrackingInput + helpers from orders.js to verify exact runtime behavior in Chromium
     with sync_playwright() as p:
         browser = p.chromium.launch()
         page = browser.new_page()
         page.set_content('<html lang="en"><body></body></html>')
+        page.add_script_tag(content=(
+            "window.KGP_I18N = " + json.dumps(en_dict, ensure_ascii=False) + ";\n"
+            "window.kt = function (ko, vars) {"
+            " var d = window.KGP_I18N, s = (d && Object.prototype.hasOwnProperty.call(d, ko)) ? d[ko] : ko;"
+            " if (s && typeof s === 'object') s = s.other || ko;"
+            " return vars ? String(s).replace(/\\{(\\w+)\\}/g, function (m, k) { return (k in vars) ? vars[k] : m; }) : s;"
+            " };"
+        ))
         start = js_src.index("function unwrapPasteCell(")
-        end = js_src.index("function parseTrackingPaste(")
-        helper_src = js_src[start:end]
-        p_end = js_src.index("\n}\n", end)
-        parse_src = js_src[end:p_end + 2]
-        page.add_script_tag(content=helper_src + "\n" + parse_src)
+        end = js_src.index("\n// Only a complete batch may advance to dispatch.", start)
+        page.add_script_tag(content=js_src[start:end])
         res = page.evaluate("""() => {
             let errMsg = "";
             try { cleanTrackingInput('"1234567890\\n0987654321"'); } catch (e) { errMsg = e.message; }
@@ -3946,7 +3954,15 @@ def test_r15_playwright_orders_paste_rejects_multiline_tracking_allows_multiline
             try { cleanTrackingInput('"12345\\t67890"'); } catch (e) { tabErr = e.message; }
             const okNum = cleanTrackingInput('1234 5678-90');
             const parsed = parseTrackingPaste('ORD-1\\t1234567890\\t"line1\\nline2 memo"');
-            return { errMsg, tabErr, okNum, parsed };
+            const enCsvItems = trackingItems(
+                [{ orderId: "ORD-1", marketplace: "smartstore" }],
+                "Order no.\\tCourier\\tTracking number\\nORD-1\\tCJ대한통운\\t1234-5678-90",
+                "",
+                []
+            );
+            let dupOrderErr = "";
+            try { classifyTrackingHeader(["Order no.", "Order ID", "Courier", "Tracking number"]); } catch (e) { dupOrderErr = e.message; }
+            return { errMsg, tabErr, okNum, parsed, enCsvItems, dupOrderErr };
         }""")
         browser.close()
     assert res["errMsg"] == "Check the tracking number format."
@@ -3954,6 +3970,8 @@ def test_r15_playwright_orders_paste_rejects_multiline_tracking_allows_multiline
     assert res["okNum"] == "1234567890"
     assert len(res["parsed"]) == 1
     assert res["parsed"][0][2] == '"line1\nline2 memo"'
+    assert res["enCsvItems"] == [{"order_id": "ORD-1", "marketplace": "smartstore", "courier": "CJ대한통운", "tracking_no": "1234567890"}]
+    assert res["dupOrderErr"] == "There are multiple order number columns. Keep only the one you need."
 
 
 @pytest.mark.parametrize("concurrent", [True, False])

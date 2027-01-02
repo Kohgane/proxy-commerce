@@ -160,7 +160,7 @@ def test_31_primary_button_is_flat_ink():
     assert "gradient" not in body and "rgba(15, 157, 140" not in body
     hover = re.search(r"(?m)^\.btn-primary:hover,\s*\n\.btn-primary:focus \{([^}]*)\}", CSS).group(1)
     assert "gradient" not in hover and "rgba(15, 157, 140" not in hover and "var(--ink-soft)" in hover
-    assert 'href="/seller/markets/connect" class="btn btn-sm btn-cta">마켓 연결하기</a>' in _t("orders.html")
+    assert """href="/seller/markets/connect" class="btn btn-sm btn-cta">{{ tx('마켓 연결하기') }}</a>""" in _t("orders.html")
     assert 'btn btn-cta hb-hero-cta' in _t("dashboard.html")
 
 

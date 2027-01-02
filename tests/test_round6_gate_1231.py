@@ -113,7 +113,7 @@ def test_unknown_store_key_is_not_shown_as_a_name(monkeypatch):
     assert channels.account_label("naver_qa", "some_raw_key") == ""
     assert channels.channel_label("line") == "라인 메시지" and channels.channel_label("line_notify") == "라인 알림"
     inbox = _t("cs_inbox.html")
-    assert "{% if _acct %} · {{ _acct }}{% endif %}" in inbox and "{% if _sel_acct %} · {{ _sel_acct }}{% endif %}" in inbox
+    assert "{% if _acct %} · {{ trl(_acct) }}{% endif %}" in inbox and "{% if _sel_acct %} · {{ trl(_sel_acct) }}{% endif %}" in inbox
 
 
 @pytest.mark.parametrize("value, shown", [(5.0, "5"), (0.0, "0"), (50.0, "50"), (12.5, "12.5"), (100.0, "100"), (0.04, "0")])
@@ -137,7 +137,7 @@ def test_inbox_meta_line_has_no_bare_placeholder(app):
 
 def test_phone_inbox_shows_the_whole_question():
     tpl = _t("cs_mobile.html")
-    assert '<p class="mb-2 small text-break">{{ msg.body }}</p>' in tpl and "text-truncate\">{{ msg.body" not in tpl
+    assert '<p class="mb-2 small text-break"{{ ko_data(msg.body) }}>{{ msg.body }}</p>' in tpl and "text-truncate\">{{ msg.body" not in tpl
 
 
 # ── 5. 마켓 현황 · 상품 목록 빈 화면 ───────────────────────────────────────────

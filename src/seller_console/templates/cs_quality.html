@@ -1,53 +1,53 @@
 {% extends "_base.html" %}
-{% block title %}답변 품질{% endblock %}
+{% block title %}{{ tx('답변 품질') }}{% endblock %}
 
 {% block content %}
 {# 숫자는 필요한 자리까지만 — 5.0분 · 50.0%처럼 뜻 없는 소수 0을 붙이지 않는다. #}
 {% macro n1(v) %}{{ ('%.1f'|format(v|float)).rstrip('0').rstrip('.') }}{% endmacro %}
 <div class="d-flex flex-wrap gap-2 justify-content-between align-items-center mb-3">
-  <h4 class="mb-0"><i class="bi bi-clipboard-check" aria-hidden="true"></i> 답변 품질</h4>
+  <h4 class="mb-0"><i class="bi bi-clipboard-check" aria-hidden="true"></i> {{ tx('답변 품질') }}</h4>
   <div class="d-flex flex-wrap gap-2">
-    <a class="btn btn-ghost btn-sm" href="/seller/cs/inbox">고객 문의</a>
-    <a class="btn btn-ghost btn-sm" href="/seller/cs/faq">자주 묻는 질문</a>
+    <a class="btn btn-ghost btn-sm" href="/seller/cs/inbox">{{ tx('고객 문의') }}</a>
+    <a class="btn btn-ghost btn-sm" href="/seller/cs/faq">{{ tx('자주 묻는 질문') }}</a>
   </div>
 </div>
 
 <div class="op-card mb-3">
   <div class="op-card-body">
     <div class="row g-3">
-      <div class="col-md-6"><span class="text-muted small">평균 응답 시간</span><div class="fs-5 fw-bold">{{ n1(avg_response) }}분</div></div>
-      <div class="col-md-6"><span class="text-muted small">100건 중 95건은 이 시간 안에 답변</span><div class="fs-5 fw-bold">{{ n1(p95_response) }}분</div></div>
+      <div class="col-md-6"><span class="text-muted small">{{ tx('평균 응답 시간') }}</span><div class="fs-5 fw-bold">{{ tx('{min}분', min=n1(avg_response)) }}</div></div>
+      <div class="col-md-6"><span class="text-muted small">{{ tx('100건 중 95건은 이 시간 안에 답변') }}</span><div class="fs-5 fw-bold">{{ tx('{min}분', min=n1(p95_response)) }}</div></div>
     </div>
   </div>
 </div>
 
 <div class="op-card">
-  <div class="op-card-head fw-semibold">고쳐 쓰면 좋은 답변</div>
+  <div class="op-card-head fw-semibold">{{ tx('고쳐 쓰면 좋은 답변') }}</div>
   <div class="op-card-body p-0">
-    <p class="small text-muted px-3 pt-3 mb-2">추천 답변을 많이 고쳐서 보낸 질문이에요. 「추천 답변과 비슷한 정도」는 보낸 답변이 추천 답변과 글자로 얼마나 같았는지의 평균이에요. 마지막에 보낸 답변으로 바꿔 두면 다음부터 그 답변이 추천돼요.</p>
+    <p class="small text-muted px-3 pt-3 mb-2">{{ tx('추천 답변을 많이 고쳐서 보낸 질문이에요. 「추천 답변과 비슷한 정도」는 보낸 답변이 추천 답변과 글자로 얼마나 같았는지의 평균이에요. 마지막에 보낸 답변으로 바꿔 두면 다음부터 그 답변이 추천돼요.') }}</p>
     <div class="table-responsive">
     <table class="table table-sm mb-0 table-cards">
-      <thead><tr><th>질문</th><th>문의 종류</th><th>언어</th><th>추천 답변과 비슷한 정도</th><th>쓰인 횟수</th><th><span class="visually-hidden">답변 바꾸기</span></th></tr></thead>
+      <thead><tr><th>{{ tx('질문') }}</th><th>{{ tx('문의 종류') }}</th><th>{{ tx('언어') }}</th><th>{{ tx('추천 답변과 비슷한 정도') }}</th><th>{{ tx('쓰인 횟수') }}</th><th><span class="visually-hidden">{{ tx('답변 바꾸기') }}</span></th></tr></thead>
       <tbody>
       {% for row in low_quality %}
       <tr>
-        <td class="tc-wide" data-label="질문">{{ row.faq.question }}</td>
-        <td class="text-nowrap" data-label="문의 종류">{{ category_label(row.faq.category) }}</td>
-        <td class="text-nowrap" data-label="언어">{{ locale_label(row.faq.language) }}</td>
-        <td class="tc-wide text-danger fw-semibold" data-label="추천 답변과 비슷한 정도">{{ (row.score * 100)|round|int }}%</td>
-        <td class="tc-wide" data-label="쓰인 횟수">{{ row.hits }}번</td>
+        <td class="tc-wide" data-label="{{ tx('질문') }}"{{ ko_data(row.faq.question) }}>{{ row.faq.question }}</td>
+        <td class="text-nowrap" data-label="{{ tx('문의 종류') }}">{{ category_label(row.faq.category) }}</td>
+        <td class="text-nowrap" data-label="{{ tx('언어') }}">{{ locale_label(row.faq.language) }}</td>
+        <td class="tc-wide text-danger fw-semibold" data-label="{{ tx('추천 답변과 비슷한 정도') }}">{{ (row.score * 100)|round|int }}%</td>
+        <td class="tc-wide" data-label="{{ tx('쓰인 횟수') }}">{{ txn('{n}번', row.hits) }}</td>
         <td class="cardcell-actions tc-wide">
           <form method="post" class="tc-form">
             <input type="hidden" name="action" value="promote">
             <input type="hidden" name="faq_id" value="{{ row.faq.faq_id }}">
             <input type="hidden" name="last_final" value="{{ row.last_final }}">
-            <button class="btn btn-ghost btn-sm" {% if not row.last_final %}disabled{% endif %}>마지막에 보낸 답변으로 바꾸기</button>
+            <button class="btn btn-ghost btn-sm" {% if not row.last_final %}disabled{% endif %}>{{ tx('마지막에 보낸 답변으로 바꾸기') }}</button>
           </form>
-          {% if not row.last_final %}<div class="small text-muted">아직 보낸 답변이 없어요</div>{% endif %}
+          {% if not row.last_final %}<div class="small text-muted">{{ tx('아직 보낸 답변이 없어요') }}</div>{% endif %}
         </td>
       </tr>
       {% else %}
-      <tr><td colspan="6" class="text-muted text-center py-4">고칠 답변이 없어요.</td></tr>
+      <tr><td colspan="6" class="text-muted text-center py-4">{{ tx('고칠 답변이 없어요.') }}</td></tr>
       {% endfor %}
       </tbody>
     </table>
