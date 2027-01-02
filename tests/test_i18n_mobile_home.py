@@ -62,9 +62,11 @@ def _catalog(name):
 def test_both_screens_are_registered_english():
     home, start = i18n_screens.entry(HOME), i18n_screens.entry(START)
     assert {HOME, START} <= set(i18n_screens.english_screens())
-    assert home["catalogs"] == ("mobile_home", "dashboard") and start["catalogs"] == ("start",)
-    assert home["apis"] == ("/seller/collect/quick?fmt=json", INBOX, "/seller/collect/share/inbox/<job_id>/dismiss")
-    assert home["ko_query"] == {"tab": ("orders",)} and not start["ko_query"]
+    assert home["catalogs"] == ("mobile_home", "dashboard", "orders", "orders_server", "market_names") and start["catalogs"] == ("start",)
+    assert home["apis"] == ("/seller/collect/quick?fmt=json", INBOX, "/seller/collect/share/inbox/<job_id>/dismiss",
+                            "/seller/orders/sync", "/seller/orders/sync/failed", "/seller/orders/sync/status",
+                            "/seller/orders/<marketplace>/<order_id>/tracking", "/seller/orders/<marketplace>/<order_id>/tracking/recheck")
+    assert not home["ko_query"] and not start["ko_query"] and HOME in i18n_screens.SAY_SCREENS
     assert HOME in seeds.SEEDS and not home["no_data"] and start["no_data"] and not start["apis"]
     assert home["islands"] == 1 and start["islands"] == 0
     assert not home["shell"] and not start["shell"]                       # 「통째로 한국어」 묶음에서 나왔다
@@ -119,7 +121,7 @@ def test_recent_product_titles_are_marked_as_korean_data(app, monkeypatch):
 def test_phone_home_title_follows_the_open_pane(app):
     def title(path):
         return re.search(r'data-role="m-title"[^>]*>([^<]*)<', _html(app, "en", path)).group(1)
-    assert title("/seller/m") == "Collect products" and title("/seller/m?tab=more") == "More"
+    assert title("/seller/m") == "Collect products" and title("/seller/m?tab=orders") == "Orders" and title("/seller/m?tab=more") == "More"
     assert 'data-role="m-title" lang="ko"' not in _html(app, "en", "/seller/m")
 
 
@@ -179,33 +181,109 @@ def test_phone_home_korean_mode_has_no_english_marks(app, monkeypatch, lang):
         assert text in html, text
 
 
-# ── 주문 칸은 아직 한국어 ────────────────────────────────────────────────────
-def test_orders_pane_stays_a_whole_korean_document(app):
-    """주문 칸의 문장은 이 템플릿에 따로 적혀 있어 아직 한국어다 — 그 주소는 영어 모드에서도 한 글자도 안 바뀐다.
+# ── 주문 칸도 영어 ───────────────────────────────────────────────────────────
+def test_orders_pane_is_english_across_all_states(app, monkeypatch):
+    """주문 칸(?tab=orders)은 공유/자체 키/빈 목록/보류/재조회/송장 입력/fallback 제목/한국어 상품명 모두 영어 가드를 통과한다."""
+    from src.seller_console.orders import accounts, sync_service
+    from tests.test_round7_orders_en_0101 import _plant as _plant_orders
+    entry = i18n_screens.entry(HOME)
 
-    주문 관리 화면(스크립트 · JSON)은 영어가 됐다. 이 칸은 사전을 싣지 않아, 같은 스크립트가 한국어 그대로 돈다."""
-    assert i18n_screens.status("seller_console.orders") == "en"            # 칸의 문장을 `tx`로 옮기면 ko_query를 지운다
-    en = _client(app, "en").get("/seller/m?tab=orders")
-    ko = _client(app, "ko").get("/seller/m?tab=orders")
-    html = en.get_data(as_text=True)
-    w = G.walk(html)
-    assert w.html_lang == "ko" and not w.main_lang and not [m for m in _EN_MARKS if m in html]
-    for korean in ("<title>고가브릿지 · 모바일</title>", "주문 전체 관리 →", "<span>수집</span>", "<span>더보기</span>",
-                   'aria-label="주요 메뉴"'):
-        assert korean in html, korean
-    # 언어 고르기는 이 칸에 없다 — 두 언어로 그린 문서가 같다
-    assert en.get_data() == ko.get_data()
-    # 폰 아래 탭의 「주문」은 이 칸이 아니라 주문 화면으로 간다(영어)
-    assert 'href="/seller/orders" data-tab="orders"' in _html(app, "en", "/seller/m")
+    def get_en(session=None):
+        html = _html(app, "en", "/seller/m?tab=orders", session=session or seeds.ORDER_SESSION)
+        return html
+
+    # 1) 자기 키 주문 있음(결제완료·상품준비중·취소·한국어 제목 — 최근 10건)
+    _plant_orders(monkeypatch)
+    html = get_en()
+    problems = check_english_screen(html, entry, [SENTINEL])
+    assert not problems, "\n  ".join(problems)
+    for text in ("New (today)", "To ship", "In transit", "Returns, refunds & exchanges",
+                 "View tracking on hold →", "Brings in orders from the last 7 days.",
+                 "You can also send tracking numbers right here.",
+                 "Enter tracking", "Manage all orders →",
+                 "Send tracking to market", "Courier", "Tracking number", "Close", "Canceled"):
+        assert text in html, text
+    assert "Cancel<" not in html
+    assert 'lang="ko" data-i18n-data>' in html
+
+    # 1b) 쿠팡 결제완료 · 11번가 결제완료 · 송장 보류 · 재조회 가능 줄까지 전부 검증
+    _plant_orders(monkeypatch, {"rows": [
+        seeds.order_row("CP-PAID", "coupang", "paid"),
+        seeds.order_row("EL-PAID", "11st", "paid"),
+        seeds.order_row("EN-H9", "coupang", "preparing"),
+        seeds.order_row("EN-H1", "coupang", "preparing"),
+    ]})
+    html_branches = get_en()
+    problems = check_english_screen(html_branches, entry, [SENTINEL])
+    assert not problems, "\n  ".join(problems)
+    for text in ("In Coupang Wing, set the order to preparing, then sync again.",
+                 "Enter the tracking number in the market’s seller center.",
+                 "On hold", "Recheck with market",
+                 "Refresh the list after 12/31 10:00:00 KST."):
+        assert text in html_branches, text
+
+    # 2) 공유 계정(can_sync=True) + 제목/주문번호 빈 fallback 주문
+    from src.seller_console import views
+    orig_mo = views._mobile_orders
+    monkeypatch.setattr(views, "_mobile_orders", lambda kpi: (
+        dict(kpi, pending_ship=1),
+        [{"marketplace": "coupang", "order_id": "", "product_name": "", "status": "paid", "store_name": "고가네"}],
+        True, "", ("coupang", "smartstore", "shopify")))
+    html_shared = get_en()
+    problems = check_english_screen(html_shared, entry, [])
+    assert not problems, "\n  ".join(problems)
+    assert "Order</span>" in html_shared and "View tracking on hold →" in html_shared
+    assert "Coupang · Gogane" in html_shared
+    monkeypatch.setattr(views, "_mobile_orders", orig_mo)
+
+    # 3) 빈 목록 — 공유(can_sync=True)
+    _plant_orders(monkeypatch, {"rows": []})
+    monkeypatch.setattr(sync_service.OrderSyncService, "can_sync", property(lambda self: True))
+    html_emp_shared = get_en()
+    assert not check_english_screen(html_emp_shared, entry, [])
+    assert "No orders to show. Connect a market to bring your orders in here." in html_emp_shared
+
+    # 4) 빈 목록 — 자기 키 연결(enabled / ready) · 송장 미개방 / 미연결
+    _plant_orders(monkeypatch, {"rows": [], "auto": "enabled"})
+    monkeypatch.setattr(sync_service.OrderSyncService, "can_sync", property(lambda self: False))
+    html_emp_own = get_en()
+    assert not check_english_screen(html_emp_own, entry, [])
+    assert "No orders to show. Select Sync now to bring in orders from the last 7 days." in html_emp_own
+    assert "Orders also come in automatically about every 30 minutes." in html_emp_own
+
+    _plant_orders(monkeypatch, {"rows": [], "auto": "ready", "no_tracking": True})
+    html_ready_no_track = get_en()
+    assert not check_english_screen(html_ready_no_track, entry, [])
+    assert "After the first sync, orders also come in automatically about every 30 minutes." in html_ready_no_track
+    assert "Sending tracking numbers from here is not available yet. Enter them in each market’s seller center." in html_ready_no_track
+
+    monkeypatch.setattr(sync_service, "own_tracking_open", lambda: True)
+    monkeypatch.setattr(accounts, "own_ready_markets", lambda _s: [])
+    html_open_no_key = get_en()
+    assert not check_english_screen(html_open_no_key, entry, [])
+    assert "To send tracking numbers, check the connection details saved in Connect markets." in html_open_no_key
+
+    _plant_orders(monkeypatch, {"rows": [], "no_markets": True, "no_tracking": True})
+    monkeypatch.setattr(sync_service, "own_tracking_open", lambda: False)
+    monkeypatch.setattr(accounts, "own_markets", lambda _s: [])
+    monkeypatch.setattr(accounts, "own_ready_markets", lambda _s: [])
+    html_no_mk = get_en()
+    assert not check_english_screen(html_no_mk, entry, [])
+    assert "No orders to show. Enter your Coupang or Naver Smart Store keys to bring in orders from the last 7 days." in html_no_mk
+    assert "Sending tracking numbers from here is not available yet." in html_no_mk
 
 
-def test_shell_rule_reads_the_address_value():
+def test_shell_rule_reads_the_address_value(monkeypatch):
     assert i18n_screens.shell(HOME) == "" and i18n_screens.shell(HOME, {}) == ""
-    assert i18n_screens.shell(HOME, {"tab": "orders"}) == "ko"
+    assert i18n_screens.shell(HOME, {"tab": "orders"}) == ""
     for tab in ("more", "items", "collect", ""):
         assert i18n_screens.shell(HOME, {"tab": tab}) == ""
     assert i18n_screens.shell("seller_console.bookmarklet_testpage", {"tab": "more"}) == "ko"
     assert i18n_screens.shell("seller_console.dashboard", {"tab": "orders"}) == ""       # 다른 화면의 값은 상관없다
+    patched = dict(i18n_screens.SCREENS[HOME], ko_query={"tab": ("legacy",)})
+    monkeypatch.setitem(i18n_screens.SCREENS, HOME, patched)
+    assert i18n_screens.shell(HOME, {"tab": "legacy"}) == "ko"
+    assert i18n_screens.shell(HOME, {"tab": "orders"}) == ""
 
 
 # ── 이 화면이 부르는 JSON ────────────────────────────────────────────────────
@@ -215,10 +293,10 @@ def test_link_collect_answers_in_the_callers_language(app, monkeypatch):
     en_invalid = _catalog("mobile_home")[ko_invalid]
     assert _api(app, "en", QUICK + "not-a-link")["message"] == en_invalid
     assert _api(app, "en", QUICK + "not-a-link", referer="/seller/m?tab=more")["message"] == en_invalid
-    # 한국어 모드 · 한국어 화면이 부른 호출 · 주문 칸이 부른 호출 · 부른 화면을 모르는 호출 · 남의 사이트는 한국어 그대로
+    assert _api(app, "en", QUICK + "not-a-link", referer="/seller/m?tab=orders")["message"] == en_invalid
+    # 한국어 모드 · 한국어 화면이 부른 호출 · 부른 화면을 모르는 호출 · 남의 사이트는 한국어 그대로
     assert _api(app, "ko", QUICK + "not-a-link")["message"] == ko_invalid
     assert _api(app, "en", QUICK + "not-a-link", referer="/seller/collect/history")["message"] == ko_invalid
-    assert _api(app, "en", QUICK + "not-a-link", referer="/seller/m?tab=orders")["message"] == ko_invalid
     assert _api(app, "en", QUICK + "not-a-link", referer="")["message"] == ko_invalid
     assert _api(app, "en", QUICK + "not-a-link", referer="https://evil.example/seller/m")["message"] == ko_invalid
     # 읽지 못한 페이지 · 이미 수집한 상품 · 이번 달 한도
@@ -333,7 +411,7 @@ def test_every_catalog_sentence_is_used_by_a_template_or_a_frame():
 
 
 # ── 실제 브라우저: 영어 글자가 넘치지 않고, 스크립트가 영어 문장을 꽂는다 ────────
-def _serve(app, lang):
+def _serve(app, lang, session=USER):
     """브라우저 요청을 전부 테스트 클라이언트가 답한다 — 소켓도 바깥 호출도 없다."""
     from urllib.parse import urlsplit
 
@@ -341,7 +419,7 @@ def _serve(app, lang):
         url = urlsplit(route.request.url)
         if url.netloc != "localhost":
             return route.abort()
-        c = _client(app, lang, session=USER)
+        c = _client(app, lang, session=session)
         r = c.open(url.path + ("?" + url.query if url.query else ""), method=route.request.method,
                    headers={"Referer": route.request.headers.get("referer", "")})
         route.fulfill(status=r.status_code, headers={"Content-Type": r.headers.get("Content-Type", "text/html")}, body=r.get_data())
@@ -371,7 +449,9 @@ _PROBE = r"""() => {
 def test_english_text_fits_at_five_widths(app, monkeypatch, width):
     from playwright.sync_api import sync_playwright
     from src.services import share_inbox as SI
+    from tests.test_round7_orders_en_0101 import _plant as _plant_orders
     seeds.SEEDS[HOME](app, monkeypatch)
+    _plant_orders(monkeypatch)
     real = SI.for_user(None)
     monkeypatch.setattr(SI, "for_user", lambda _ids: dict(real, failed=real["failed"] + [
         {"id": "f9", "host": "shop.example", "error": "마켓이 준 한국어 원문 사유", "at": "x"}]))
@@ -382,7 +462,7 @@ def test_english_text_fits_at_five_widths(app, monkeypatch, width):
             page.set_default_timeout(15000)
             errors = []
             page.on("pageerror", lambda e: errors.append(str(e)))
-            page.route("**/*", _serve(app, "en"))
+            page.route("**/*", _serve(app, "en", session=seeds.ORDER_SESSION))
             page.goto("http://localhost/seller/m", wait_until="domcontentloaded")
             page.wait_for_selector('[data-role="share-inbox"]:not([hidden])')
             inbox = page.inner_text('[data-role="share-inbox"]')
@@ -402,6 +482,19 @@ def test_english_text_fits_at_five_widths(app, monkeypatch, width):
             probe = page.evaluate(_PROBE)
             touch = width < 768        # 44px 터치 타깃은 폰 폭의 약속이다 — 넓은 화면의 작은 버튼은 한국어와 같은 기존 크기
             assert probe["overflow"] <= 0 and not probe["clipped"] and not (touch and probe["small"]), f"수집 칸 {width}: {probe}"
+            page.goto("http://localhost/seller/m?tab=orders", wait_until="domcontentloaded")
+            page.wait_for_selector('[data-mobile-track]')
+            probe = page.evaluate(_PROBE)
+            assert probe["overflow"] <= 0 and not probe["clipped"] and not (touch and probe["small"]), f"주문 칸 {width}: {probe}"
+            page.click('[data-mobile-track]')
+            page.wait_for_selector('#mobileTracking[open]')
+            dlg = page.inner_text('#mobileTracking')
+            assert "Enter tracking" in dlg and "Choose a courier" in dlg
+            assert "CJ Logistics" in (page.text_content('#mobileTracking select[name=courier]') or "")
+            assert "Send tracking to market" in dlg and "Close" in dlg
+            probe = page.evaluate(_PROBE)
+            assert probe["overflow"] <= 0 and not probe["clipped"] and not (touch and probe["small"]), f"송장 창 {width}: {probe}"
+            page.click('#mobileTracking button[onclick*="close"]')
             page.goto("http://localhost/seller/m?tab=more", wait_until="domcontentloaded")
             page.evaluate("document.querySelectorAll('details').forEach(d => { d.open = true; })")
             probe = page.evaluate(_PROBE)

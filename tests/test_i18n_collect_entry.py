@@ -313,8 +313,9 @@ def test_quick_json_call_still_follows_the_caller(app, stub):
     def said(lang, referer):
         r = _client(app, lang, session=USER).get(path, headers={"Referer": referer} if referer else {})
         return r.get_json()["message"]
-    assert said("en", "/seller/m").startswith("Could not read product details from this link.")
-    for referer in ("/seller/collect/history", "/seller/m?tab=orders", "", QUICK_PATH, "https://evil.example/seller/m"):
+    for referer in ("/seller/m", "/seller/m?tab=orders"):
+        assert said("en", referer).startswith("Could not read product details from this link."), referer
+    for referer in ("/seller/collect/history", "", QUICK_PATH, "https://evil.example/seller/m"):
         assert said("en", referer) == ko, referer
     assert said("ko", "/seller/m") == ko
     # 값 없이 연 화면은 부른 곳과 상관없이 제 등록(영어)이다

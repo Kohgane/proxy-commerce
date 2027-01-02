@@ -206,19 +206,19 @@ for _ep in ("seller_console.dashboard", "seller_console.index"):
         islands=2)
 del _ep
 
-#: /seller/m — 폰 홈(수집 칸 + 더보기 칸이 한 응답에 같이 실린다). 공용 껍데기 밖의 제 문서라 `<html lang>`도 스스로 고른다.
-#: 스크립트의 문장(수집 진행 한 줄 · 실패 안내 · 공유로 받은 줄)은 서버가 `tx`로 그려 넣는다(사전 `mobile_home`은 서버 전용).
-#: 부르는 JSON = 링크 수집(`collect/quick?fmt=json` — 실패 사유를 `trmsg`가 옮긴다) · 공유로 받은 줄(담지 못한 사유) · 그 줄 닫기.
+#: /seller/m — 폰 홈(수집 칸 · 주문 칸 · 더보기 칸). 공용 껍데기 밖의 제 문서라 `<html lang>`도 스스로 고른다.
+#: 수집·더보기 스크립트의 문장(수집 진행 한 줄 · 실패 안내 · 공유로 받은 줄)은 서버가 `tx`로 그려 넣는다(사전 `mobile_home`은 서버 전용).
+#: 주문 칸(`?tab=orders`)은 주문 관리와 같은 `orders.js` + `SAY_SCREENS`(송장 · 동기화 JSON)를 쓰며, 템플릿 문장은 `tx`/`trl`/`trmsg`로 옮긴다.
+#: 부르는 JSON = 링크 수집(`collect/quick?fmt=json` — 실패 사유를 `trmsg`가 옮긴다) · 공유로 받은 줄(담지 못한 사유) · 그 줄 닫기 ·
+#: 주문 칸의 동기화 · 송장 · 재조회 주소.
 #: 섬 1 = 언어 고르기의 「한국어」(그 언어의 제 이름).
-#: ★ 주문 칸(`?tab=orders`)은 아직 한국어다 — 그 칸의 문장은 이 템플릿(`mobile_home.html`)에 따로 적혀 있다. 스크립트(`orders.js`)와
-#:   송장 · 동기화 JSON은 주문 관리 화면과 함께 영어가 됐으니, 칸의 문장만 `tx`로 옮기면 이 `ko_query`를 뗄 수 있다.
-#:   그때까지 그 주소는 제 한국어 문서로 나간다(사전을 싣지 않아 스크립트도 한국어 그대로). 폰 아래 탭의 「주문」은 /seller/orders 로 간다(영어).
 SCREENS["seller_console.mobile_home"] = _en(
-    "2단계 — 폰 홈: 링크로 수집 · 최근 수집 · 공유로 받은 줄 · 더보기(메뉴 · 계정 · 언어)까지 영어. 주문 칸은 한국어",
-    ("mobile_home", "dashboard"),
-    apis=("/seller/collect/quick?fmt=json", "/seller/collect/share/inbox.json", "/seller/collect/share/inbox/<job_id>/dismiss"),
-    islands=1,
-    ko_query={"tab": ("orders",)})
+    "2단계 — 폰 홈: 링크로 수집 · 최근 수집 · 공유로 받은 줄 · 주문 칸(동기화 · 보류 · 송장 입력) · 더보기(메뉴 · 계정 · 언어)까지 영어",
+    ("mobile_home", "dashboard", "orders", "orders_server", "market_names"),
+    apis=("/seller/collect/quick?fmt=json", "/seller/collect/share/inbox.json", "/seller/collect/share/inbox/<job_id>/dismiss",
+          "/seller/orders/sync", "/seller/orders/sync/failed", "/seller/orders/sync/status",
+          "/seller/orders/<marketplace>/<order_id>/tracking", "/seller/orders/<marketplace>/<order_id>/tracking/recheck"),
+    islands=1)
 #: /seller/orders — 주문 관리(목록 · 찾기 · 운송장 · 상태 변경 · 동기화). 스크립트(`orders.js`)의 문장은 전부 `kt`로 사전을 거친다.
 #: 주문 주소의 JSON 문장(동기화 · 운송장 · 상태 · 원가)은 만든 자리(views · orders/*)가 한국어 그대로 두고, 나가는 길목
 #: (`i18n.say_response` — 아래 `SAY_SCREENS`)에서 `trmsg`로 옮긴다(서버 문장 사전 = `orders_server`, 브라우저 사전에는 안 싣는다). 내려받는 CSV는 머리글 한 줄만 옮긴다(칸의 값은 데이터).
@@ -236,7 +236,7 @@ SCREENS["seller_console.orders"] = _en(
     data_ok=("data-copy-order",))
 #: 문장을 한국어로만 만들어 돌려주는 주소를 부르는 화면 — 그 화면이 제 `apis`에 적고 부른 답(JSON의 `error` · `message` ·
 #: `last_sync`, CSV 머리글, 짧은 오류 한 줄)을 나가는 길목에서 옮긴다. 제 손으로 `tr`을 부르는 주소의 화면은 여기 적지 않는다.
-SAY_SCREENS = frozenset({"seller_console.orders"})
+SAY_SCREENS = frozenset({"seller_console.orders", "seller_console.mobile_home"})
 #: /seller/usage — 요금제와 사용 한도(앱의 요금제 메뉴가 여는 화면). 데이터는 숫자와 요금제 이름(Free · Plus · Pro)뿐이다.
 SCREENS["seller_console.usage_limits_page"] = _en(
     "요금제와 사용 한도 — 결제 안내 · 지금 한도 · 쓴 양까지 영어",
