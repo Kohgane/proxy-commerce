@@ -218,7 +218,7 @@ SCREENS["seller_console.mobile_home"] = _en(
     apis=("/seller/collect/quick?fmt=json", "/seller/collect/share/inbox.json", "/seller/collect/share/inbox/<job_id>/dismiss",
           "/seller/orders/sync", "/seller/orders/sync/failed", "/seller/orders/sync/status",
           "/seller/orders/<marketplace>/<order_id>/tracking", "/seller/orders/<marketplace>/<order_id>/tracking/recheck"),
-    islands=1)
+    islands=1, data_ok=("hidden:shopify_courier_names",))
 #: /seller/orders — 주문 관리(목록 · 찾기 · 운송장 · 상태 변경 · 동기화). 스크립트(`orders.js`)의 문장은 전부 `kt`로 사전을 거친다.
 #: 주문 주소의 JSON 문장(동기화 · 운송장 · 상태 · 원가)은 만든 자리(views · orders/*)가 한국어 그대로 두고, 나가는 길목
 #: (`i18n.say_response` — 아래 `SAY_SCREENS`)에서 `trmsg`로 옮긴다(서버 문장 사전 = `orders_server`, 브라우저 사전에는 안 싣는다). 내려받는 CSV는 머리글 한 줄만 옮긴다(칸의 값은 데이터).
@@ -233,7 +233,7 @@ SCREENS["seller_console.orders"] = _en(
           "/seller/orders/<marketplace>/<order_id>/sourced", "/seller/orders/bulk/status", "/seller/orders/bulk/tracking",
           "/seller/orders/bulk/tracking/preview", "/seller/orders/export.csv"),
     islands=1,
-    data_ok=("data-copy-order",))
+    data_ok=("data-copy-order", "hidden:shopify_courier_names"))
 #: 문장을 한국어로만 만들어 돌려주는 주소를 부르는 화면 — 그 화면이 제 `apis`에 적고 부른 답(JSON의 `error` · `message` ·
 #: `last_sync`, CSV 머리글, 짧은 오류 한 줄)을 나가는 길목에서 옮긴다. 제 손으로 `tr`을 부르는 주소의 화면은 여기 적지 않는다.
 SAY_SCREENS = frozenset({"seller_console.orders", "seller_console.mobile_home"})

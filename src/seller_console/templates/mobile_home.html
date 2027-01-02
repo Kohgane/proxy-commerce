@@ -164,7 +164,7 @@
   </dialog>
   {% endif %}
   {% if can_sync or can_sync_own %}
-  {# 영어 화면의 택배사 목록 — 이름은 사전의 말(없으면 마켓 코드), 찾는 말은 한글 아닌 것만. 한국어 화면에는 아무것도 안 돈다. #}{% set _courier_en = [] %}{% for r in (courier_catalog if screen_en else []) %}{% set _nm = trl(r.name) %}{% set _nm = (r.coupang_code or r.naver_code or r.elevenst_code or '') if ko_lang(_nm) else _nm %}{% set _terms = [_nm] %}{% for t in r.search_terms if not ko_lang(t) %}{% set _ = _terms.append(t) %}{% endfor %}{% if _nm %}{% set _ = _courier_en.append({'name': _nm, 'coupang_code': r.coupang_code, 'naver_code': r.naver_code, 'elevenst_code': r.elevenst_code, 'search_terms': _terms, 'coupang_status': {'found': (r.coupang_status or {}).get('found'), 'selectable': (r.coupang_status or {}).get('selectable'), 'reason': trmsg((r.coupang_status or {}).get('reason') or '')}}) %}{% endif %}{% endfor %}<script id="tm-courier-catalog" type="application/json">{{ (_courier_en if screen_en else courier_catalog)|tojson }}</script>
+  {% include '_order_courier_catalog.html' %}
   <script src="/seller/static/orders.js?v={{ build_sha }}"></script>
   {% endif %}
 </section>

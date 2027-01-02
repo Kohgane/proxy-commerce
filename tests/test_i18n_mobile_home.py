@@ -516,12 +516,15 @@ def test_english_text_fits_at_five_widths(app, monkeypatch, width):
 
 
 @pytest.mark.skipif(not _pw.chromium_hits(), reason="크로미움 없음")
-@pytest.mark.parametrize("market", ["coupang", "smartstore"])
+@pytest.mark.parametrize("market", ["coupang", "smartstore", "shopify"])
 def test_mobile_english_courier_submission(app, monkeypatch, market):
     from playwright.sync_api import expect, sync_playwright
 
     seeds.SEEDS[HOME](app, monkeypatch)
     seeds.patch_orders(monkeypatch, [seeds.order_row("EN-01", market, "preparing")])
+    if market == "shopify":
+        from src.seller_console import views
+        monkeypatch.setattr(views, "_track_markets", lambda svc: ("shopify",))
     sent = []
 
     def capture(route):
@@ -541,13 +544,58 @@ def test_mobile_english_courier_submission(app, monkeypatch, market):
             button.click()
             dialog = page.locator("#mobileTracking")
             choices = dialog.locator("select[name=courier]")
-            assert choices.locator("option:disabled").count() > 0
+            if market != "shopify":
+                assert choices.locator("option:disabled").count() > 0
             choices.select_option(label="CJ Logistics")
             dialog.locator("input[name=tracking_no]").fill("000123456789")
             dialog.locator("button[type=submit]").click()
             expect(dialog).to_be_hidden()
             expect(button).to_be_disabled()
             assert sent == [("POST", f"http://localhost/seller/orders/{market}/EN-01/tracking",
-                             {"courier": "CJGLS", "tracking_no": "000123456789"})]
+                             {"courier": "CJ대한통운" if market == "shopify" else "CJGLS", "tracking_no": "000123456789"})]
+        finally:
+            browser.close()
+
+
+@pytest.mark.skipif(not _pw.chromium_hits(), reason="크로미움 없음")
+def test_desktop_shopify_courier_selection_and_edit(app, monkeypatch):
+    from playwright.sync_api import expect, sync_playwright
+    from src.seller_console import views
+
+    seeds.patch_orders(monkeypatch, [seeds.order_row("EN-01", "shopify", "preparing")])
+    monkeypatch.setattr(views, "_track_markets", lambda svc: ("shopify",))
+    sent = []
+
+    def capture(route):
+        sent.append(route.request.post_data_json["courier"])
+        route.fulfill(json={"ok": False, "tracking_not_sent": True, "error": "Not sent"})
+
+    with sync_playwright() as pw:
+        browser = pw.chromium.launch(**_pw.launch_opts())
+        try:
+            page = browser.new_page()
+            page.set_default_timeout(5000)
+            page.route("**/*", _serve(app, "en", session=seeds.ORDER_SESSION))
+            page.route("**/tracking", capture)
+            page.goto("http://localhost/seller/orders", wait_until="domcontentloaded")
+            page.evaluate("""() => new Promise(resolve => {
+                document.getElementById('trackingModal').addEventListener(
+                    'shown.bs.modal', () => resolve(true), {once: true});
+                openTrackingModal('shopify', 'EN-01');
+            })""")
+            courier = page.locator("#tm-courier")
+            courier.fill("CJ Logistics")
+            page.locator("#tm-courier-listbox button").filter(has_text="CJ Logistics").first.click()
+            expect(courier).to_have_value("CJ Logistics")
+            page.fill("#tm-tracking-no", "000123456789")
+            save = page.locator("#trackingSaveButton")
+            save.click()
+            expect(page.locator("#trackingModalFeedback")).to_be_visible()
+            assert sent == ["CJ대한통운"]
+            courier.fill("Custom Carrier")
+            with page.expect_response("**/tracking"):
+                save.click()
+            expect(save).to_be_enabled()
+            assert sent == ["CJ대한통운", "Custom Carrier"]
         finally:
             browser.close()
