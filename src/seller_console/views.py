@@ -10148,8 +10148,16 @@ def _track_markets(svc) -> tuple:
     return own if isinstance(own, tuple) else ()
 
 
+def _order_sync_scope(can_sync, own):
+    """Match the account and order pool shown in the tab. Authorization still comes from the session."""
+    from .orders.accounts import tag
+    if can_sync:
+        return tag("order-sync-shared", _seller_id())
+    return tag("order-sync", own) if own else ""
+
+
 def _order_labels(can_sync, own=""):
-    from .orders.accounts import LABELS, OWN_MARKETS, tag
+    from .orders.accounts import LABELS, OWN_MARKETS
     from .orders.sync_service import last_sync_label, own_auto_status, own_sync_receipt, own_sync_progress, own_tracking_open
     failures, token = own_sync_receipt(own) if own else ([], None)
     active, wait = own_sync_progress(own) if own else (False, 0)
@@ -10161,7 +10169,7 @@ def _order_labels(can_sync, own=""):
             "store_names": [name for names in LABELS.values() for name in names] if can_sync else [],
             "last_order_sync": last_sync_label() if can_sync else last_sync_label(own) if own else "",
             "sync_market_labels": OWN_MARKETS if own else {},
-            "order_sync_scope": tag("order-sync", own) if own else "",
+            "order_sync_scope": _order_sync_scope(can_sync, own),
             "sync_failures": failures, "sync_retry_token": token,
             "own_sync_wait": wait, "own_sync_active": active,
             "own_auto_status": own_auto_status(own) if own else "", "own_track_open": own_tracking_open()}
@@ -10358,14 +10366,18 @@ def _run_orders_sync(*, retry):
     if svc is None:
         _log_order_op("warning", "orders_sync", reason="service_unavailable")
         return jsonify({"ok": False, "error": "OrderSyncService 준비 중입니다."}), 503
-    if not getattr(svc, "can_sync", True) and not _own_sync_seller(svc):
+    shared = getattr(svc, "can_sync", True)
+    own = "" if shared else _own_sync_seller(svc)
+    expected = request.headers.get("X-Order-Sync-Scope")
+    if expected is not None and (not expected or expected != _order_sync_scope(shared, own)):
+        return jsonify(ok=False, error="주문 목록을 새로고침해 주세요."), 403
+    if not shared and not own:
         from .orders.sync_service import SYNC_NOT_SHARED
         _log_order_op("warning", "orders_sync", reason="not_shared_user")
         return jsonify({"ok": False, "error": SYNC_NOT_SHARED}), 403
 
     try:
         from .orders.sync_service import own_sync_receipt, own_sync_progress
-        own = svc.own_seller if not getattr(svc, "can_sync", True) else ""
         if retry:
             if not own:
                 return jsonify(ok=False, error="개인 판매자만 다시 조회할 수 있어요."), 403
