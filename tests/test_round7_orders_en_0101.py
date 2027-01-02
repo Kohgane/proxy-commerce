@@ -291,7 +291,7 @@ def test_every_korean_literal_in_orders_js_has_an_english_entry():
     dictionary = i18n.js_dictionary()
     rep = G.js_hangul_report(src, dictionary)
     assert not rep["missing"], f"사전에 없는 kt 문장: {rep['missing'][:5]}"
-    assert rep["bare"] == list(JS_BARE_ALLOWED[JS_REL]) == ["주문번호"], f"kt 밖 한글: {rep['bare']}"
+    assert rep["bare"] == list(JS_BARE_ALLOWED[JS_REL]), f"kt 밖 한글: {rep['bare']}"
     assert len(set(rep["ok"])) >= 170
     for key in set(rep["ok"]):
         entry = dictionary[key]

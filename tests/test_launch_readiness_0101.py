@@ -3925,14 +3925,25 @@ def test_r15_p2_toss_cancel_clear_pop_and_get_account_view(billing_env, monkeypa
 
 
 def test_r15_playwright_orders_paste_rejects_multiline_tracking_allows_multiline_memo(tmp_path):
+    import json
     from playwright.sync_api import sync_playwright
-    js_path = Path(__file__).resolve().parents[1] / "src" / "seller_console" / "static" / "orders.js"
+    repo_root = Path(__file__).resolve().parents[1]
+    js_path = repo_root / "src" / "seller_console" / "static" / "orders.js"
     js_src = js_path.read_text(encoding="utf-8")
+    en_dict = json.loads((repo_root / "src" / "seller_console" / "locale" / "en" / "orders.json").read_text(encoding="utf-8"))
     # Extract cleanTrackingInput + helpers from orders.js to verify exact runtime behavior in Chromium
     with sync_playwright() as p:
         browser = p.chromium.launch()
         page = browser.new_page()
         page.set_content('<html lang="en"><body></body></html>')
+        page.add_script_tag(content=(
+            "window.KGP_I18N = " + json.dumps(en_dict, ensure_ascii=False) + ";\n"
+            "window.kt = function (ko, vars) {"
+            " var d = window.KGP_I18N, s = (d && Object.prototype.hasOwnProperty.call(d, ko)) ? d[ko] : ko;"
+            " if (s && typeof s === 'object') s = s.other || ko;"
+            " return vars ? String(s).replace(/\\{(\\w+)\\}/g, function (m, k) { return (k in vars) ? vars[k] : m; }) : s;"
+            " };"
+        ))
         start = js_src.index("function unwrapPasteCell(")
         end = js_src.index("function parseTrackingPaste(")
         helper_src = js_src[start:end]

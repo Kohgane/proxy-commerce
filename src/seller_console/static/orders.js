@@ -1099,8 +1099,9 @@ function classifyTrackingHeader(cells) {
   const courierCols = [];
   const trackingCols = [];
   let hasForeignTracking = false;
+  const enOrderHeader = kt("주문번호").toLowerCase().replace(/[\s_\-()\[\].]+/g, "");
   norms.forEach((norm, idx) => {
-    if (/^(주문번호|마켓주문번호|쇼핑몰주문번호|원주문번호|orderid|orderno|ordernumber)$/.test(norm)) orderCols.push(idx);
+    if (norm === enOrderHeader || /^(주문번호|마켓주문번호|쇼핑몰주문번호|원주문번호|orderid|orderno|ordernumber)$/.test(norm)) orderCols.push(idx);
     if (!isForeign(norm) && /^(택배사|배송사|택배사명|택배사코드|국내택배사|courier|carrier|couriercode|deliverycompany)$/.test(norm)) courierCols.push(idx);
     if (/^(운송장번호|송장번호|국내운송장|국내운송장번호|국내송장|국내송장번호|운송장|송장|trackingno|trackingnumber|invoiceno|waybill)$/.test(norm) && !isForeign(norm)) trackingCols.push(idx);
     if (isForeign(norm) && /운송장|송장|tracking|waybill/.test(norm)) hasForeignTracking = true;

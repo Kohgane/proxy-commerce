@@ -3752,6 +3752,9 @@ body.bg-light { background: var(--paper) !important; }
   .od-page .pc-action-table td.od-product[data-label="Products"] { width: auto; min-width: 6rem; }
   /* 영어 보류 이름표(「Split shipment needs review」)는 한국어보다 훨씬 길어 상태 칸이 넓어지고 상품 칸이 한 낱말 폭으로 눌렸다 — 영어에서만 이름표가 두 줄로 접힌다. */
   .od-page .pc-action-table td > .pc-badge-caution:lang(en) { white-space: normal; line-height: 1.25; }
+  /* 영어 1280px 안팎 PC — 긴 표 머리글(「MARKET · ORDER NO. / ORDERED」)이 한 줄로 버텨 Linux 글꼴에서 표가 20px 넘친다. 영어에서만 머리글과 주문 칸이 자연스럽게 줄바꿈되도록 한다. */
+  .od-page .od-list thead th:lang(en) { white-space: normal; line-height: 1.25; }
+  .od-page .pc-action-table td.cardcell-title:lang(en) { max-width: 12.5rem; white-space: normal; }
   .od-page .od-list .table > :not(caption) > * > * { padding-inline: .35rem; }
 }
 @media (max-width: 767.98px) {
