@@ -513,3 +513,41 @@ def test_english_text_fits_at_five_widths(app, monkeypatch, width):
             assert not errors, errors
         finally:
             browser.close()
+
+
+@pytest.mark.skipif(not _pw.chromium_hits(), reason="크로미움 없음")
+@pytest.mark.parametrize("market", ["coupang", "smartstore"])
+def test_mobile_english_courier_submission(app, monkeypatch, market):
+    from playwright.sync_api import expect, sync_playwright
+
+    seeds.SEEDS[HOME](app, monkeypatch)
+    seeds.patch_orders(monkeypatch, [seeds.order_row("EN-01", market, "preparing")])
+    sent = []
+
+    def capture(route):
+        req = route.request
+        sent.append((req.method, req.url, req.post_data_json))
+        route.fulfill(json={"ok": True, "local_ok": True})
+
+    with sync_playwright() as pw:
+        browser = pw.chromium.launch(**_pw.launch_opts())
+        try:
+            page = browser.new_page(viewport={"width": 390, "height": 844})
+            page.set_default_timeout(5000)
+            page.route("**/*", _serve(app, "en", session=seeds.ORDER_SESSION))
+            page.route("**/tracking", capture)
+            page.goto("http://localhost/seller/m?tab=orders", wait_until="domcontentloaded")
+            button = page.locator(f'[data-mobile-track="{market}"]')
+            button.click()
+            dialog = page.locator("#mobileTracking")
+            choices = dialog.locator("select[name=courier]")
+            assert choices.locator("option:disabled").count() > 0
+            choices.select_option(label="CJ Logistics")
+            dialog.locator("input[name=tracking_no]").fill("000123456789")
+            dialog.locator("button[type=submit]").click()
+            expect(dialog).to_be_hidden()
+            expect(button).to_be_disabled()
+            assert sent == [("POST", f"http://localhost/seller/orders/{market}/EN-01/tracking",
+                             {"courier": "CJGLS", "tracking_no": "000123456789"})]
+        finally:
+            browser.close()
